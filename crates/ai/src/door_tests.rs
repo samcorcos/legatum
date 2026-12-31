@@ -33,7 +33,7 @@ fn view(gold: i32, enemies: &[(u32, UnitKind, Hex, i32)]) -> PlayerView {
 
 fn planner(v: &PlayerView, door: i32) -> Planner<'_> {
     let mut p = crate::fixture::planner(v, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.decisions.door_defense = door;
     p
 }

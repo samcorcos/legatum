@@ -588,7 +588,7 @@ fn ui_rules_match_core() {
         "romeBarbarianBonusPercent": data::ROME_BARBARIAN_BONUS_PERCENT,
         "russiaConscriptionCostPercent": data::RUSSIA_CONSCRIPTION_COST_PERCENT,
         "russiaConscriptPenaltyPercent": data::RUSSIA_CONSCRIPT_PENALTY_PERCENT,
-        "aiHandicap": BTreeMap::from([AiDifficulty::Easy, AiDifficulty::Normal].map(|level| {
+        "aiHandicap": BTreeMap::from([AiDifficulty::VeryEasy, AiDifficulty::Easy].map(|level| {
             let h = legatum_core::handicap::Handicap::of(level);
             (format!("{level:?}"), json!({ "yields": h.yields, "strength": h.strength }))
         })),

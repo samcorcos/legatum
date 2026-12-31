@@ -67,7 +67,7 @@ fn campaign_ai_does_not_declare_during_a_saved_peace_truce() {
     );
 }
 
-/// The pre-8.8.1 plain-Hard Sparta war policy: no forced
+/// The pre-8.8.1 plain-Normal Sparta war policy: no forced
 /// campaign or follow-up targets, so peace is judged on strength and danger alone.
 fn legacy_choices(view: &PlayerView) -> Vec<Order> {
     with_legacy_sparta(ScriptedBrain::new(Faction::Sparta, 99, PlayerId(0)))
@@ -283,7 +283,7 @@ fn wounded_or_home_bound_armies_do_not_start_paper_campaigns() {
         .filter(|u| u.owner == PlayerId(0) && u.kind != UnitKind::Scout)
     {
         // Sparta never rest-heal, so their march and recovery floor is 20 HP, not 60
-        // (plain Hard plays the Sparta war policy since playtest 8.8.1).
+        // (plain Normal plays the Sparta war policy since playtest 8.8.1).
         u.hp = 19;
     }
     assert!(!declares(&player_view(&s, PlayerId(0)), 1));
@@ -558,7 +558,7 @@ fn accepts(v: &PlayerView) -> bool {
 }
 
 fn alliance_reasons(v: &PlayerView) -> Vec<String> {
-    let mut brain = ScriptedBrain::with_difficulty(Faction::Russia, 99, v.me, AiDifficulty::Hard);
+    let mut brain = ScriptedBrain::with_difficulty(Faction::Russia, 99, v.me, AiDifficulty::Normal);
     let order = brain
         .orders(v)
         .into_iter()
@@ -973,7 +973,7 @@ fn joined_coalition_wars_offer_peace_after_the_old_target_falls_behind() {
 }
 
 #[test]
-fn hard_answers_both_calls_from_one_ally() {
+fn normal_answers_both_calls_from_one_ally() {
     let mut s = flat_game(
         44,
         24,
@@ -1017,9 +1017,9 @@ fn hard_answers_both_calls_from_one_ally() {
     let (s, _) = resolve_player(&s, PlayerId(2), wars.to_vec());
     let view = player_view(&s, PlayerId(0));
     assert_eq!(view.diplomacy.calls.len(), 2);
-    let mut hard =
-        ScriptedBrain::with_difficulty(Faction::India, 44, PlayerId(0), AiDifficulty::Hard);
-    let orders = hard.orders(&view);
+    let mut normal =
+        ScriptedBrain::with_difficulty(Faction::India, 44, PlayerId(0), AiDifficulty::Normal);
+    let orders = normal.orders(&view);
     assert_valid(&s, PlayerId(0), &orders);
     for call in &view.diplomacy.calls {
         assert!(
@@ -1027,13 +1027,13 @@ fn hard_answers_both_calls_from_one_ally() {
                 o,
                 Order::RespondToProposal { proposal, .. } if *proposal == call.id
             )),
-            "Hard missed {call:?}: {orders:?}"
+            "Normal missed {call:?}: {orders:?}"
         );
     }
 }
 
 /// Fixture for `ally_deterrence` (#3937 1a): three empires on a flat map at turn 60.
-/// Player 0 (Switzerland, Hard) holds a capital at (4, 8) and a second city at (4, 12), with an
+/// Player 0 (Switzerland, Normal) holds a capital at (4, 8) and a second city at (4, 12), with an
 /// assault force poised next to Player 1's (Athens) unwalled city at (10, 8) — a clean routed
 /// `Campaign` win. Player 2 (Rome) sits either near Player 0's capital or far away (>16 hexes).
 fn ally_deterrence_game(ally_near: bool, allied: bool) -> GameState {
@@ -1105,9 +1105,9 @@ fn ally_deterrence_game(ally_near: bool, allied: bool) -> GameState {
     s
 }
 
-fn hard_orders_with_deterrence(v: &PlayerView, gene: i32) -> Vec<Order> {
+fn normal_orders_with_deterrence(v: &PlayerView, gene: i32) -> Vec<Order> {
     let mut brain =
-        ScriptedBrain::with_difficulty(Faction::Switzerland, 77, PlayerId(0), AiDifficulty::Hard);
+        ScriptedBrain::with_difficulty(Faction::Switzerland, 77, PlayerId(0), AiDifficulty::Normal);
     brain.decisions.ally_deterrence = gene;
     brain.orders(v)
 }
@@ -1131,15 +1131,15 @@ fn ally_deterrence_near_defensive_ally_deters_campaign_declaration() {
         "expected Team 2 defender in new_wars: {:?}",
         action.new_wars
     );
-    // Without the gene, Hard ignores Team 2's army at its doorstep and declares war on Team 1.
-    let off_orders = hard_orders_with_deterrence(&v, 0);
+    // Without the gene, Normal ignores Team 2's army at its doorstep and declares war on Team 1.
+    let off_orders = normal_orders_with_deterrence(&v, 0);
     assert_valid(&s, PlayerId(0), &off_orders);
     assert!(
         off_orders.contains(&DECLARE_WAR_1),
         "baseline (ally_deterrence=0) should declare on team 1: {off_orders:?}"
     );
     // With ally_deterrence=1, Team 2's nearby retaliation + defensive-ally front deters the war.
-    let on_orders = hard_orders_with_deterrence(&v, 1);
+    let on_orders = normal_orders_with_deterrence(&v, 1);
     assert_valid(&s, PlayerId(0), &on_orders);
     assert!(
         !on_orders.contains(&DECLARE_WAR_1),
@@ -1148,7 +1148,7 @@ fn ally_deterrence_near_defensive_ally_deters_campaign_declaration() {
     // Flipping ONLY the Alliance to Peace (same units, same vision) restores the declaration.
     let s_peace = ally_deterrence_game(true, false);
     let v_peace = player_view(&s_peace, PlayerId(0));
-    let peace_orders = hard_orders_with_deterrence(&v_peace, 1);
+    let peace_orders = normal_orders_with_deterrence(&v_peace, 1);
     assert_valid(&s_peace, PlayerId(0), &peace_orders);
     assert!(
         peace_orders.contains(&DECLARE_WAR_1),
@@ -1160,8 +1160,8 @@ fn ally_deterrence_near_defensive_ally_deters_campaign_declaration() {
 fn ally_deterrence_distant_defensive_ally_does_not_deter() {
     let s = ally_deterrence_game(false, true);
     let v = player_view(&s, PlayerId(0));
-    let off_orders = hard_orders_with_deterrence(&v, 0);
-    let on_orders = hard_orders_with_deterrence(&v, 1);
+    let off_orders = normal_orders_with_deterrence(&v, 0);
+    let on_orders = normal_orders_with_deterrence(&v, 1);
     assert_valid(&s, PlayerId(0), &on_orders);
     assert!(
         off_orders.contains(&DECLARE_WAR_1),
@@ -1187,7 +1187,7 @@ fn ally_deterrence_does_not_shield_vp_holder_or_diplomatic_target() {
             });
         }
     }
-    let on_orders = hard_orders_with_deterrence(&v, 1);
+    let on_orders = normal_orders_with_deterrence(&v, 1);
     assert!(
         on_orders.contains(&DECLARE_WAR_1),
         "victory holder must not be shielded by ally_deterrence: {on_orders:?}"
@@ -1198,7 +1198,7 @@ fn ally_deterrence_does_not_shield_vp_holder_or_diplomatic_target() {
         standing.target = 10;
         standing.vp = if standing.team == TeamId(1) { 8 } else { 2 };
     }
-    let lead_orders = hard_orders_with_deterrence(&v_lead, 1);
+    let lead_orders = normal_orders_with_deterrence(&v_lead, 1);
     assert!(
         lead_orders.contains(&DECLARE_WAR_1),
         "coalition diplomatic_target must not be shielded by ally_deterrence: {lead_orders:?}"
@@ -1210,8 +1210,8 @@ fn ally_deterrence_without_defenders_produces_identical_orders() {
     let s = ally_deterrence_game(true, false);
     let v = player_view(&s, PlayerId(0));
     assert_eq!(
-        hard_orders_with_deterrence(&v, 0),
-        hard_orders_with_deterrence(&v, 1),
+        normal_orders_with_deterrence(&v, 0),
+        normal_orders_with_deterrence(&v, 1),
         "when target has no defensive allies in new_wars, orders must be bit-identical"
     );
 }
@@ -1279,7 +1279,7 @@ fn coalition_alliance_rolls_over_to_new_third_party_threat_and_preserves_runaway
  {
     let s = four_team_coalition_game();
     let leaves_ally = |v: &PlayerView| {
-        ScriptedBrain::with_difficulty(Faction::Athens, 88, PlayerId(0), AiDifficulty::Hard)
+        ScriptedBrain::with_difficulty(Faction::Athens, 88, PlayerId(0), AiDifficulty::Normal)
             .orders(v)
             .iter()
             .any(|o| {
@@ -1516,7 +1516,7 @@ fn alliance_exit_hysteresis_blocks_5_turns_symmetrically_with_victory_hold_escap
     };
 
     let brain =
-        || ScriptedBrain::with_difficulty(Faction::Athens, 88, PlayerId(0), AiDifficulty::Hard);
+        || ScriptedBrain::with_difficulty(Faction::Athens, 88, PlayerId(0), AiDifficulty::Normal);
 
     // Turns 41..=45 (`turn - 41 < 5`): outgoing offers, incoming responses, AND quotes are blocked.
     for t in 41..=45 {
@@ -1779,10 +1779,10 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
     };
 
     let sparta_brain =
-        || ScriptedBrain::with_difficulty(Faction::Sparta, 99, PlayerId(0), AiDifficulty::Hard);
+        || ScriptedBrain::with_difficulty(Faction::Sparta, 99, PlayerId(0), AiDifficulty::Normal);
 
     // 1. Real core turn resolution: T159 Sparta breaks Security with Rome as Team 2 offers Peace
-    // for 300 Gold; T160 Rome proposes a legal paid Alliance (976 Gold + 1 GPT); T161 Hard Sparta
+    // for 300 Gold; T160 Rome proposes a legal paid Alliance (976 Gold + 1 GPT); T161 Normal Sparta
     // must decline and Team 0-1 must remain at Peace (no paid bypass of 5-turn hysteresis).
     let s159 = build_sparta_state(true);
     let mut orders159 = common::skip_all_units(&s159);
@@ -2015,11 +2015,11 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
     );
 }
 
-/// Hard plays through its search wrapper. It clears its units
+/// Normal plays through its search wrapper. It clears its units
 /// out of the enemy's land and then declares, the one behind mountains included, so none of them
 /// holds the War up for good (#4136).
 #[test]
-fn hard_leaves_the_enemys_land_and_then_declares() {
+fn normal_leaves_the_enemys_land_and_then_declares() {
     let mut s = ally_deterrence_game(false, false);
     s.diplomacy.as_mut().unwrap().grown_over.clear();
     let shut_in = h(11, 8);
@@ -2030,7 +2030,7 @@ fn hard_leaves_the_enemys_land_and_then_declares() {
         }
     }
     let mut brain = legatum_ai::search::SearchBrain::new(
-        ScriptedBrain::with_difficulty(Faction::Switzerland, 77, PlayerId(0), AiDifficulty::Hard),
+        ScriptedBrain::with_difficulty(Faction::Switzerland, 77, PlayerId(0), AiDifficulty::Normal),
         legatum_ai::search::SearchConfig::default(),
     );
     for turn in 0..8 {
@@ -2126,16 +2126,16 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
         r02.declarers = vec![TeamId(2)];
     }
 
-    let make_hard = || {
-        ScriptedBrain::with_difficulty(Faction::Byzantium, 19, PlayerId(0), AiDifficulty::Hard)
-            .with_search(SearchConfig::fast_hard())
+    let make_normal = || {
+        ScriptedBrain::with_difficulty(Faction::Byzantium, 19, PlayerId(0), AiDifficulty::Normal)
+            .with_search(SearchConfig::fast_normal())
     };
 
     // Helper: sweep Gold in -999..=999 on a real synthetic proposal through the live brain
     // (or `suggest_deal_gold`) to verify 0 accept-to-refuse reversals.
     let assert_monotone = |state: &GameState, label: &str| {
         let v = player_view(state, PlayerId(0));
-        let quote = make_hard().suggest_deal_gold(&v, TeamId(1), TreatyKind::Peace, 0, 999, 999);
+        let quote = make_normal().suggest_deal_gold(&v, TeamId(1), TreatyKind::Peace, 0, 999, 999);
         let mut prev_accepted = false;
         let mut first_accept: Option<i32> = None;
         for gold in -999..=999 {
@@ -2183,7 +2183,7 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
                 continue;
             }
             let vp = player_view(&s_probe, PlayerId(0));
-            let orders = make_hard().orders(&vp);
+            let orders = make_normal().orders(&vp);
             let accepted = orders.iter().any(|o| {
                 matches!(
                     o,
@@ -2212,7 +2212,7 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
     } = quote_fresh
     else {
         let v_dbg = player_view(&s, PlayerId(0));
-        let diag = make_hard().peace_diagnosis(&v_dbg, TeamId(1));
+        let diag = make_normal().peace_diagnosis(&v_dbg, TeamId(1));
         panic!(
             "expected affordable positive Peace quote on fresh chosen war, got {quote_fresh:?}, first_fresh={first_fresh:?}, diag={diag:?}"
         );
@@ -2246,7 +2246,7 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
         .find(|p| p.kind == TreatyKind::Peace && p.from == TeamId(1))
         .expect("paid peace proposal pending on T61")
         .id;
-    let orders61_paid = make_hard().orders(&v61_paid);
+    let orders61_paid = make_normal().orders(&v61_paid);
     assert!(
         orders61_paid.iter().any(|o| matches!(
             o,
@@ -2278,7 +2278,7 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
         .find(|p| p.kind == TreatyKind::Peace && p.from == TeamId(1))
         .expect("zero-gold peace proposal pending on T61")
         .id;
-    let orders61_zero = make_hard().orders(&v61_zero);
+    let orders61_zero = make_normal().orders(&v61_zero);
     assert!(
         orders61_zero.iter().any(|o| matches!(
             o,
@@ -2307,7 +2307,7 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
     );
     let v_pact = player_view(&s_pact, PlayerId(0));
     assert_eq!(
-        make_hard().suggest_deal_gold(&v_pact, TeamId(1), TreatyKind::Peace, 20, 999, 999),
+        make_normal().suggest_deal_gold(&v_pact, TeamId(1), TreatyKind::Peace, 20, 999, 999),
         DealSuggestion::Refused { reason: None },
         "launched pact (< 8t) must refuse Peace even with 20 GPT"
     );
@@ -2330,7 +2330,7 @@ fn anti_blink_war_quote_monotonicity_next_turn_consistency_and_pact_hold_refusal
     );
     let v_hold = player_view(&s_hold, PlayerId(0));
     assert_eq!(
-        make_hard().suggest_deal_gold(&v_hold, TeamId(1), TreatyKind::Peace, 20, 999, 999),
+        make_normal().suggest_deal_gold(&v_hold, TeamId(1), TreatyKind::Peace, 20, 999, 999),
         DealSuggestion::Refused { reason: None },
         "active rival VictoryHold must refuse Peace even with 20 GPT"
     );
@@ -2425,8 +2425,8 @@ fn caller_same_boundary_non_abandonment_and_survival_escape() {
     };
 
     let make_russia = || {
-        ScriptedBrain::with_difficulty(Faction::Russia, 7, PlayerId(0), AiDifficulty::Hard)
-            .with_search(SearchConfig::fast_hard())
+        ScriptedBrain::with_difficulty(Faction::Russia, 7, PlayerId(0), AiDifficulty::Normal)
+            .with_search(SearchConfig::fast_normal())
     };
 
     // 0. Baseline control on T150 (no Sparta Alliance proposal): Russia DOES propose Peace to
@@ -2800,8 +2800,8 @@ fn outgoing_trap_alliance_guard_covers_new_wars_and_calls_while_pillar5_keeps_in
     };
 
     let make_india = || {
-        ScriptedBrain::with_difficulty(Faction::India, 11, PlayerId(0), AiDifficulty::Hard)
-            .with_search(SearchConfig::fast_hard())
+        ScriptedBrain::with_difficulty(Faction::India, 11, PlayerId(0), AiDifficulty::Normal)
+            .with_search(SearchConfig::fast_normal())
     };
     let offers_celts_alliance = |orders: &[Order]| {
         orders.iter().any(|o| {
@@ -3084,8 +3084,8 @@ fn offensive_call_to_arms_declined_when_unreachable_and_accepted_with_ground_or_
     let answer_of = |s: &GameState, call_id: diplomacy::ProposalId| {
         let v = player_view(s, PlayerId(0));
         let mut brain =
-            ScriptedBrain::with_difficulty(Faction::India, 13, PlayerId(0), AiDifficulty::Hard)
-                .with_search(SearchConfig::fast_hard());
+            ScriptedBrain::with_difficulty(Faction::India, 13, PlayerId(0), AiDifficulty::Normal)
+                .with_search(SearchConfig::fast_normal());
         let orders = brain.orders(&v);
         orders
             .into_iter()
@@ -3102,21 +3102,21 @@ fn offensive_call_to_arms_declined_when_unreachable_and_accepted_with_ground_or_
     let (s_blocked, cid1) = make_call_state(false, false);
     assert!(
         !answer_of(&s_blocked, cid1),
-        "unreachable offensive CallToArms must be declined on Hard"
+        "unreachable offensive CallToArms must be declined on Normal"
     );
 
     // 2. Open ground path -> ACCEPTED!
     let (s_ground, cid2) = make_call_state(true, false);
     assert!(
         answer_of(&s_ground, cid2),
-        "ground-reachable offensive CallToArms must be accepted on Hard"
+        "ground-reachable offensive CallToArms must be accepted on Normal"
     );
 
     // 3. Blocked by Mountains, Bomber in range of visible enemy city (shared alliance sight!) -> ACCEPTED!
     let (s_air, cid3) = make_call_state(false, true);
     assert!(
         answer_of(&s_air, cid3),
-        "air-reachable offensive CallToArms (Bomber in range) must be accepted on Hard"
+        "air-reachable offensive CallToArms (Bomber in range) must be accepted on Normal"
     );
 }
 
@@ -3187,7 +3187,7 @@ fn quick_alliance_exit_save_reload_replan_quote_parity_and_monotonicity() {
         r01.security.as_mut().unwrap().protected_until = 41;
     }
     let mut brain =
-        ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), AiDifficulty::Hard);
+        ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), AiDifficulty::Normal);
     let _ = brain.orders(&player_view(&s40, PlayerId(0)));
 
     let mut ord40 = common::skip_all_units(&s40);
@@ -3215,7 +3215,7 @@ fn quick_alliance_exit_save_reload_replan_quote_parity_and_monotonicity() {
     relation_mut(&mut s41_no_hyst, 0, 1).guarantee_until = 41 + diplomacy::PEACE_TRUCE_TURNS;
     let v41_nh = player_view(&s41_no_hyst, PlayerId(0));
     let clean_ctrl =
-        ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), AiDifficulty::Hard);
+        ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), AiDifficulty::Normal);
     let quote_clean_t41 =
         clean_ctrl.suggest_deal_gold(&v41_nh, TeamId(1), TreatyKind::Alliance, 0, 999, 999);
     let quote_before_orders =
@@ -3341,11 +3341,11 @@ fn quick_alliance_exit_save_reload_replan_quote_parity_and_monotonicity() {
         plan_obj.remove(key);
     }
     let mut legacy_loaded =
-        ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), AiDifficulty::Hard);
+        ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), AiDifficulty::Normal);
     legacy_loaded.restore_opponent_memory(serde_json::from_value(legacy_json).unwrap());
 
     let mut reloaded =
-        ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), AiDifficulty::Hard);
+        ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), AiDifficulty::Normal);
     reloaded.restore_opponent_memory(serde_json::from_value(saved_json).unwrap());
 
     // Advance turn-by-turn through cooldown to Turn 46 (effective_turn 41 + 5).
@@ -3534,7 +3534,7 @@ fn quick_alliance_exit_self_break_in_live_orders_carries_no_penalty() {
     visibility::update_explored(&mut s40);
 
     let mut brain =
-        ScriptedBrain::with_difficulty(Faction::Germany, 43, PlayerId(0), AiDifficulty::Hard);
+        ScriptedBrain::with_difficulty(Faction::Germany, 43, PlayerId(0), AiDifficulty::Normal);
     let orders40 = brain.orders(&player_view(&s40, PlayerId(0)));
     assert!(
         orders40.iter().any(|o| matches!(
@@ -3573,7 +3573,7 @@ fn quick_alliance_exit_self_break_in_live_orders_carries_no_penalty() {
     }
     let v41 = player_view(&s41, PlayerId(0));
     let clean_ctrl =
-        ScriptedBrain::with_difficulty(Faction::Germany, 43, PlayerId(0), AiDifficulty::Hard);
+        ScriptedBrain::with_difficulty(Faction::Germany, 43, PlayerId(0), AiDifficulty::Normal);
     let quote_clean =
         clean_ctrl.suggest_deal_gold(&v41, TeamId(1), TreatyKind::Alliance, 0, 999, 999);
     let quote_self = brain.suggest_deal_gold(&v41, TeamId(1), TreatyKind::Alliance, 0, 999, 999);
@@ -3627,8 +3627,8 @@ fn a_betrayal_held_up_by_units_inside_is_not_remembered_as_an_early_exit() {
     };
     for (orders, remembered) in [(vec![betray, march], false), (vec![leave], true)] {
         assert_valid(&s, PlayerId(1), &orders);
-        let hard = AiDifficulty::Hard;
-        let mut brain = ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), hard);
+        let normal = AiDifficulty::Normal;
+        let mut brain = ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), normal);
         // The AI's turn only fills its memory: its own orders are left out of the game.
         brain.orders(&player_view(&s, PlayerId(0)));
         let mut turn = common::skip_all_units(&s);
@@ -3752,9 +3752,9 @@ fn d2_pre_hold_9vp_leader_peace_premium_blocks_free_peace_and_clears_monotonical
         s
     };
 
-    let make_hard = || {
-        ScriptedBrain::with_difficulty(Faction::Byzantium, 19, PlayerId(0), AiDifficulty::Hard)
-            .with_search(SearchConfig::fast_hard())
+    let make_normal = || {
+        ScriptedBrain::with_difficulty(Faction::Byzantium, 19, PlayerId(0), AiDifficulty::Normal)
+            .with_search(SearchConfig::fast_normal())
     };
 
     // 0. Pillar 5 hidden-troop regression: moving Team 0's forward Spearman from h(13,8) to
@@ -3776,7 +3776,7 @@ fn d2_pre_hold_9vp_leader_peace_premium_blocks_free_peace_and_clears_monotonical
             .any(|u| u.owner == PlayerId(0)),
         "precondition: Team 0 Spearman at h(14,8) must be hidden from Team 2"
     );
-    let q_hidden_a = make_hard().suggest_deal_gold(
+    let q_hidden_a = make_normal().suggest_deal_gold(
         &player_view(&s_hidden_a, PlayerId(0)),
         TeamId(2),
         TreatyKind::Peace,
@@ -3784,7 +3784,7 @@ fn d2_pre_hold_9vp_leader_peace_premium_blocks_free_peace_and_clears_monotonical
         999,
         999,
     );
-    let q_hidden_b = make_hard().suggest_deal_gold(
+    let q_hidden_b = make_normal().suggest_deal_gold(
         &player_view(&s_hidden_b, PlayerId(0)),
         TeamId(2),
         TreatyKind::Peace,
@@ -3840,7 +3840,7 @@ fn d2_pre_hold_9vp_leader_peace_premium_blocks_free_peace_and_clears_monotonical
         !player_view(&s_route_known, PlayerId(2)).tiles[idx_19_19].explored,
         "precondition: h(19,19) must be unexplored for Team 2"
     );
-    let q_route_known = make_hard().suggest_deal_gold(
+    let q_route_known = make_normal().suggest_deal_gold(
         &player_view(&s_route_known, PlayerId(0)),
         TeamId(2),
         TreatyKind::Peace,
@@ -3848,7 +3848,7 @@ fn d2_pre_hold_9vp_leader_peace_premium_blocks_free_peace_and_clears_monotonical
         999,
         999,
     );
-    let q_route_fog = make_hard().suggest_deal_gold(
+    let q_route_fog = make_normal().suggest_deal_gold(
         &player_view(&s_route_fog, PlayerId(0)),
         TeamId(2),
         TreatyKind::Peace,
@@ -3898,8 +3898,8 @@ fn d2_pre_hold_9vp_leader_peace_premium_blocks_free_peace_and_clears_monotonical
     );
     let v_city_full = player_view(&s_city_full, PlayerId(0));
     let v_city_dmg = player_view(&s_city_dmg, PlayerId(0));
-    let diag_city_full = make_hard().peace_diagnosis(&v_city_full, TeamId(2));
-    let diag_city_dmg = make_hard().peace_diagnosis(&v_city_dmg, TeamId(2));
+    let diag_city_full = make_normal().peace_diagnosis(&v_city_full, TeamId(2));
+    let diag_city_dmg = make_normal().peace_diagnosis(&v_city_dmg, TeamId(2));
     assert_eq!(
         diag_city_full, diag_city_dmg,
         "1-HP damage on an unseen own city must not change Peace terms (Pillar 5): {diag_city_full:?} vs {diag_city_dmg:?}"
@@ -3912,9 +3912,9 @@ fn d2_pre_hold_9vp_leader_peace_premium_blocks_free_peace_and_clears_monotonical
         "Scout contact + unseen 1-HP city damage must not trigger D2 continuation premium: {diag_city_dmg:?}"
     );
     let q_city_full =
-        make_hard().suggest_deal_gold(&v_city_full, TeamId(2), TreatyKind::Peace, 0, 999, 0);
+        make_normal().suggest_deal_gold(&v_city_full, TeamId(2), TreatyKind::Peace, 0, 999, 0);
     let q_city_dmg =
-        make_hard().suggest_deal_gold(&v_city_dmg, TeamId(2), TreatyKind::Peace, 0, 999, 0);
+        make_normal().suggest_deal_gold(&v_city_dmg, TeamId(2), TreatyKind::Peace, 0, 999, 0);
     assert_eq!(
         q_city_full, q_city_dmg,
         "1-HP damage on an unseen own city must not raise Team 2's Peace quote (Pillar 5): {q_city_full:?} vs {q_city_dmg:?}"
@@ -3948,9 +3948,9 @@ fn d2_pre_hold_9vp_leader_peace_premium_blocks_free_peace_and_clears_monotonical
         "precondition: h(20,8) must be fogged (not currently visible) to Team 0 from h(17,8)"
     );
     let q_fog_mem =
-        make_hard().suggest_deal_gold(&v_fog_mem, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+        make_normal().suggest_deal_gold(&v_fog_mem, TeamId(2), TreatyKind::Peace, 0, 999, 999);
     let q_fog_unexp =
-        make_hard().suggest_deal_gold(&v_fog_unexp, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+        make_normal().suggest_deal_gold(&v_fog_unexp, TeamId(2), TreatyKind::Peace, 0, 999, 999);
     assert_eq!(
         q_fog_mem, q_fog_unexp,
         "toggling Team 0's fogged memory of h(20,8) must not change Team 2's Peace quote (Pillar 5): {q_fog_mem:?} vs {q_fog_unexp:?}"
@@ -3975,25 +3975,25 @@ fn d2_pre_hold_9vp_leader_peace_premium_blocks_free_peace_and_clears_monotonical
         "precondition: Team 0 Spearman at h(18,8) must be visible in Team 2's PlayerView"
     );
     let v0 = player_view(&s, PlayerId(0));
-    let diag = make_hard().peace_diagnosis(&v0, TeamId(2));
+    let diag = make_normal().peace_diagnosis(&v0, TeamId(2));
     assert!(
         diag.terms
             .iter()
             .any(|&(k, val)| k == "pre-hold leader continuation" && val == -50),
         "peace_diagnosis must show -50 pre-hold leader continuation term: {diag:?}"
     );
-    let out_orders = make_hard().orders(&v0);
+    let out_orders = make_normal().orders(&v0);
     assert!(
         !out_orders.iter().any(|o| matches!(
             o,
             Order::ProposeTreaty { to, kind: TreatyKind::Peace, .. } if *to == TeamId(2)
         )),
-        "actively fighting Hard empire must NOT offer free Peace to 9-VP leader: {out_orders:?}"
+        "actively fighting Normal empire must NOT offer free Peace to 9-VP leader: {out_orders:?}"
     );
 
     // 2. Quote is strictly positive (blocks 0-Gold free Peace) AND substantial tribute clears
     //    monotonically across -999..=999 Gold!
-    let quote = make_hard().suggest_deal_gold(&v0, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    let quote = make_normal().suggest_deal_gold(&v0, TeamId(2), TreatyKind::Peace, 0, 999, 999);
     let DealSuggestion::Accepted {
         gold: quoted_gold,
         affordable: true,
@@ -4054,7 +4054,7 @@ fn d2_pre_hold_9vp_leader_peace_premium_blocks_free_peace_and_clears_monotonical
                 required_teams: vec![TeamId(2), TeamId(0)],
             });
         let vp = player_view(&s_probe, PlayerId(0));
-        let accepted = make_hard().orders(&vp).iter().any(|o| {
+        let accepted = make_normal().orders(&vp).iter().any(|o| {
             matches!(
                 o,
                 Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid

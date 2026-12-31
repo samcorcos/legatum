@@ -32,7 +32,7 @@ fn orders(v: &PlayerView, keep_settler: i32) -> Vec<Order> {
     let mut params = AiParams::builtin();
     params.decisions.keep_settler = keep_settler;
     params.decisions.army_door_production = 0;
-    ScriptedBrain::with_params(Faction::Celts, 7, ME, AiDifficulty::Hard, &params).orders(v)
+    ScriptedBrain::with_params(Faction::Celts, 7, ME, AiDifficulty::Normal, &params).orders(v)
 }
 
 fn swapped(orders: &[Order]) -> bool {

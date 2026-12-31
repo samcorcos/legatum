@@ -42,9 +42,9 @@ const STRIKE_FORCE: [UnitId; 4] = [UnitId(39), UnitId(40), UnitId(41), UnitId(42
 fn last_bridge_start() -> GameState {
     let mut state: GameState = load_gz(include_bytes!("fixtures/rush-offense-t22.json.gz"));
     assert_eq!(state.turn, 22);
-    // The run was the human's: as in the scenario baselines, the seat is the Hard AI here.
+    // The run was the human's: as in the scenario baselines, the seat is the Normal AI here.
     state.players[SPARTA.0 as usize].is_human = false;
-    state.setup.players[SPARTA.0 as usize].difficulty = AiDifficulty::Hard;
+    state.setup.players[SPARTA.0 as usize].difficulty = AiDifficulty::Normal;
     assert!(!state.at_war(SPARTA, PlayerId(4)));
     let city = state
         .cities
@@ -102,7 +102,7 @@ fn sparta_captures_last_bridge_as_fast_as_the_user() {
         }
         state = next;
     }
-    // The user captured on turn 26; 50 Hard baselines on the old AI captured around turn 33.
+    // The user captured on turn 26; 50 Normal baselines on the old AI captured around turn 33.
     let turn = captured.expect("Last Bridge falls inside the window");
     assert!(turn <= 27, "captured on turn {turn}");
 }

@@ -1,6 +1,6 @@
 //! Replay a playtest tape and dump everything needed to audit the AI empires, read-only.
 //! playtest_ai_trace [--search <spec>] <tape.json> <out-dir> [check-brains=1]
-//! Pass `--search fast` for headless/legacy Fast tapes or `--search live` (default) for Live Hard.
+//! Pass `--search fast` for headless/legacy Fast tapes or `--search live` (default) for Live Normal.
 //! Writes, one JSON object per line and per turn (state before that turn's orders resolve):
 //!   snap.jsonl   players (gold, income, techs, research, supply), cities
 //!                (build, stored/cost, yields, buildings) and units
@@ -10,21 +10,21 @@
 use legatum_ai::search::SearchConfig;
 use legatum_core::economy::{city_production_cost, city_yields, player_income};
 use legatum_core::{PlayerId, resolve_turn};
-use legatum_wasm::session::{BrainKind, make_brain_with_hard_search};
+use legatum_wasm::session::{BrainKind, make_brain_with_normal_search};
 use legatum_wasm::tape::Tape;
 use serde_json::json;
 use std::io::Write;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut hard_search = SearchConfig::live_hard();
+    let mut normal_search = SearchConfig::live_normal();
     let mut positional = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--search" {
             let spec = args.next().ok_or("--search requires a SearchConfig spec")?;
-            hard_search = SearchConfig::parse(&spec)?;
+            normal_search = SearchConfig::parse(&spec)?;
         } else if let Some(spec) = arg.strip_prefix("--search=") {
-            hard_search = SearchConfig::parse(spec)?;
+            normal_search = SearchConfig::parse(spec)?;
         } else {
             positional.push(arg);
         }
@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tape = Tape::from_json(&std::fs::read_to_string(&positional[0])?)?;
     let out = std::path::Path::new(&positional[1]);
     let check = positional.get(2).is_none_or(|x| x != "0");
-    eprintln!("hard search profile: {}", hard_search.label());
+    eprintln!("hard search profile: {}", normal_search.label());
     std::fs::create_dir_all(out)?;
     let mut snap = std::io::BufWriter::new(std::fs::File::create(out.join("snap.jsonl"))?);
     let mut evs = std::io::BufWriter::new(std::fs::File::create(out.join("events.jsonl"))?);
@@ -115,7 +115,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     continue;
                 }
                 let mut brain =
-                    make_brain_with_hard_search(BrainKind::Scripted, &state, p.id, hard_search);
+                    make_brain_with_normal_search(BrainKind::Scripted, &state, p.id, normal_search);
                 let mine = brain.orders(&legatum_core::ai_view(&state, p.id));
                 let taped = turn.orders.get(&p.id).cloned().unwrap_or_default();
                 let same = serde_json::to_string(&mine)? == serde_json::to_string(&taped)?;

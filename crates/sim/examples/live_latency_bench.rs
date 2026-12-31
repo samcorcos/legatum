@@ -392,8 +392,8 @@ fn system_load_avg() -> Option<[f64; 3]> {
 
 fn parse_search_spec(spec: &str, players: usize) -> Result<SearchConfig, String> {
     match spec.trim().to_ascii_lowercase().as_str() {
-        "fast" => Ok(SearchConfig::fast_hard()),
-        "live" => Ok(SearchConfig::live_hard()),
+        "fast" => Ok(SearchConfig::fast_normal()),
+        "live" => Ok(SearchConfig::live_normal()),
         "in-app" | "in_app" => Ok(SearchConfig::in_app(players)),
         _ => SearchConfig::parse(spec.trim()),
     }
@@ -465,14 +465,14 @@ fn build_setup(players: usize, seed: u64, deals: bool, all_ai: bool) -> GameSetu
         factions.swap(i, rng.range(0, i as i64) as usize);
     }
     for (idx, (p, f)) in setup.players.iter_mut().zip(factions).enumerate() {
-        (p.faction, p.difficulty, p.is_human) = (f, AiDifficulty::Hard, !all_ai && idx == 0);
+        (p.faction, p.difficulty, p.is_human) = (f, AiDifficulty::Normal, !all_ai && idx == 0);
     }
     setup
 }
 
 fn make_brain(f: Faction, seed: u64, id: PlayerId, cfg: SearchConfig) -> Box<dyn Brain> {
-    let hard = ScriptedBrain::with_difficulty(f, brain_seed(seed, id), id, AiDifficulty::Hard);
-    Box::new(SearchBrain::new(hard, cfg))
+    let normal = ScriptedBrain::with_difficulty(f, brain_seed(seed, id), id, AiDifficulty::Normal);
+    Box::new(SearchBrain::new(normal, cfg))
 }
 
 struct GameSummary {
@@ -508,7 +508,7 @@ fn run_game(
     }
 
     // Live-lobby mode (!all_ai_seats): seat 0 is an active human stand-in played outside AI timers
-    // so games progress realistically without mixing shipped Hard into candidate metrics.
+    // so games progress realistically without mixing shipped Normal into candidate metrics.
     let mut stand_in = (!opts.all_ai_seats).then(|| {
         let f = session.state.player(PlayerId(0)).faction;
         let b = make_brain(
@@ -793,8 +793,8 @@ fn attach_g3_baselines(cells: &mut [CellReport], explicit: &BTreeMap<usize, f64>
         }
         return;
     }
-    // Without an explicit external baseline, emit informational relative % vs Fast Hard only (no PASS/FAIL).
-    let fast_baseline = SearchConfig::fast_hard();
+    // Without an explicit external baseline, emit informational relative % vs Fast Normal only (no PASS/FAIL).
+    let fast_baseline = SearchConfig::fast_normal();
     let mut in_run = BTreeMap::new();
     for c in cells.iter() {
         if c.config == fast_baseline
@@ -1041,11 +1041,11 @@ mod tests {
         assert!(cli.deals() && !cli.all_ai_seats);
         assert!(!test_cli(&["--no-deals"]).deals());
 
-        let fast = SearchConfig::fast_hard();
+        let fast = SearchConfig::fast_normal();
         assert_eq!(parse_search_spec("fast", 8).unwrap(), fast);
         assert_eq!(
             parse_search_spec("live", 6).unwrap(),
-            SearchConfig::live_hard()
+            SearchConfig::live_normal()
         );
         assert_eq!(parse_search_spec("k=0,jt,vf,wp", 6).unwrap(), fast);
         assert!(parse_search_spec("shipped", 6).is_err());

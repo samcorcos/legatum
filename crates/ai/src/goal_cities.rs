@@ -14,7 +14,7 @@
 //!   (`tomb_site_denial`, in `rival_objective_denial`).
 //!
 //! Gene `goal_city_capture` (percent) scales every rival's valuation; 0 turns it off. The
-//! founders guard their own: Rome on Hard, Egypt at every difficulty.
+//! founders guard their own: Rome on Normal, Egypt at every difficulty.
 
 use crate::scripted::Planner;
 use legatum_core::view::CityView;
@@ -52,7 +52,7 @@ impl Planner<'_> {
             || (self.faction == Faction::Egypt
                 && crate::goal_tomb::tomb_guard_site(
                     self.view(),
-                    self.difficulty == legatum_core::AiDifficulty::Hard,
+                    self.difficulty == legatum_core::AiDifficulty::Normal,
                 ) == Some(c.id))
     }
 

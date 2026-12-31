@@ -291,7 +291,7 @@ impl Planner<'_> {
         let v = self.view();
         self.ctx.threat[ci] > 0
             || (self.faction == legatum_core::Faction::India
-                && self.difficulty == legatum_core::AiDifficulty::Hard
+                && self.difficulty == legatum_core::AiDifficulty::Normal
                 && self.assessed_border_threat(c.pos))
             || c.detail.as_ref().is_some_and(|d| d.resistance > 0)
             || self.ctx.enemy_units.iter().any(|e| {
@@ -320,7 +320,7 @@ impl Planner<'_> {
     /// last unit to disband for upkeep (playtest 8.2: AIs disbanded healthy units beside the
     /// city the human was besieging, two turns before losing it).
     pub(crate) fn defending(&self, pos: legatum_core::Hex) -> bool {
-        self.hard_defense()
+        self.normal_defense()
             && self.ctx.own_cities.iter().any(|c| {
                 c.pos.distance(pos) <= crate::military::DEFEND_RADIUS
                     && self.ctx.enemy_units.iter().any(|e| {
@@ -369,7 +369,7 @@ impl Planner<'_> {
             let civilian = matches!(item, Some(ProductionItem::Unit { .. })) && !troop;
             // A troop completing this turn is already in the planned upkeep.
             let counted = ordered.is_none() && d.turns_to_complete == Some(1);
-            let front_insolvent = self.difficulty == legatum_core::AiDifficulty::Hard
+            let front_insolvent = self.difficulty == legatum_core::AiDifficulty::Normal
                 && matches!(item, Some(ProductionItem::Unit { unit })
                     if legatum_core::data::pays_upkeep(unit))
                 && self.planned_runway(i32::from(!counted)) == Some(0);
@@ -527,18 +527,18 @@ mod tests {
     }
 
     #[test]
-    fn insolvent_front_pauses_completing_troop_on_hard() {
+    fn insolvent_front_pauses_completing_troop_on_normal() {
         let view = insolvent_front();
         let front = &view.cities[0];
         let mut planner =
             Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
-        planner.difficulty = AiDifficulty::Normal;
+        planner.difficulty = AiDifficulty::Easy;
         assert!(planner.funding_front(0, front));
         assert_eq!(planner.planned_runway(0), Some(0));
         planner.fund_production_runway();
         assert!(planner.orders.is_empty());
 
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.fund_production_runway();
         assert!(planner.orders.iter().any(|order| matches!(order,
             Order::SetProduction { city, item } if *city == front.id && !matches!(item, ProductionItem::Unit { .. })
@@ -547,7 +547,7 @@ mod tests {
     }
 
     #[test]
-    fn insolvent_front_rejects_new_upkeep_on_hard() {
+    fn insolvent_front_rejects_new_upkeep_on_normal() {
         let mut view = insolvent_front();
         let detail = view.cities[0].detail.as_mut().unwrap();
         detail.producing = None;
@@ -555,11 +555,11 @@ mod tests {
         let front = &view.cities[0];
         let mut planner =
             Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
-        planner.difficulty = AiDifficulty::Hard;
-        assert!(planner.troop_unfunded(0, front, UnitKind::Spearman));
         planner.difficulty = AiDifficulty::Normal;
+        assert!(planner.troop_unfunded(0, front, UnitKind::Spearman));
+        planner.difficulty = AiDifficulty::Easy;
         assert!(planner.funding_front(0, front));
-        // On Normal, India's 10-turn runway still refuses a troop with 0 runway.
+        // On Easy, India's 10-turn runway still refuses a troop with 0 runway.
         assert!(planner.troop_unfunded(0, front, UnitKind::Spearman));
     }
 
@@ -573,7 +573,7 @@ mod tests {
         view.economy.gold_per_turn.total = 0;
         let mut planner =
             Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         assert_eq!(planner.planned_runway(0), Some(0));
         planner.disband_if_this_turn_overspent();
         assert!(
@@ -628,7 +628,7 @@ mod tests {
             Faction::Athens,
             7,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions = p.decisions.for_faction(Faction::Athens);
         assert_eq!(p.planned_net_gold(0), 1);
 

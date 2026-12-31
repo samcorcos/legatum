@@ -225,50 +225,50 @@ decision_params! {
     buy_city_bank_turns: 10, 0, 100, "Byzantium (Buy a city): a city is within reach when it is affordable now or net income pays the rest within this many turns; the best city within reach is bought immediately, or its price is held in the treasury (`gold_reserve`) until it is (0: only buys affordable now)";
     byz_capital_guard: 100, 0, 300, "Byzantium (the fall of Constantinople): while the capital's capture would cost every other city, it counts as pressed when a rival unit can reach it, wants one guard plus one per three other cities (at 100), and values a missing guard and Walls at 1200 plus this percent of 400 per other city (capped at 8000) (0: off)";
     byz_border_guard: 30, 0, 200, "Rivals of Byzantium: percent of the garrison-floor value (2200) for a defender trained in an own city whose land touches a Byzantium's while no armed unit of ours stands in or next to it; each one raises the city's price by 20% (0: off)";
-    sparta_opening_ready: 2, 0, 3, "Hard Sparta: melee units needed to declare the opening war, at least two of them within four hexes of the target (0: Rome's three)";
-    sparta_opening_search: 10, 0, 20, "Hard Sparta: while no rival city is known (through the opening window), the capital trains the opening melee and up to two melee units that are not a city's only defender explore the nearest unexplored land within this many hexes of the capital (0: off)";
-    mongol_horde: 0, 0, 3, "Hard Mongols: 1 mounted war force and early counter plus Iron Working, 2 funded veteran Keshig upgrades and retreat, 3 ranged siege of walled cities before capture";
+    sparta_opening_ready: 2, 0, 3, "Normal Sparta: melee units needed to declare the opening war, at least two of them within four hexes of the target (0: Rome's three)";
+    sparta_opening_search: 10, 0, 20, "Normal Sparta: while no rival city is known (through the opening window), the capital trains the opening melee and up to two melee units that are not a city's only defender explore the nearest unexplored land within this many hexes of the capital (0: off)";
+    mongol_horde: 0, 0, 3, "Normal Mongols: 1 mounted war force and early counter plus Iron Working, 2 funded veteran Keshig upgrades and retreat, 3 ranged siege of walled cities before capture";
     modernization_value: 100, 0, 200, "Weight squared combat strength against observed opponents in unit production and purchases (0: old valuation)";
-    production_threat_agreement: 1, 0, 1, "Hard: routine production values a ranged defender after normal weights when emergency or threat exposure sees a nearby visible army; emergency leaves shooter-only choices to routine scoring and routine defers Settlers under visible threat (0: former alternating passes)";
+    production_threat_agreement: 1, 0, 1, "Normal: routine production values a ranged defender after normal weights when emergency or threat exposure sees a nearby visible army; emergency leaves shooter-only choices to routine scoring and routine defers Settlers under visible threat (0: former alternating passes)";
     modernization_upgrade: 100, 0, 200, "Value funded upgrade chains before optional purchases (0: idle upgrades only)";
     modernization_return: 100, 0, 200, "Value returning to own territory for a funded refit, charging travel and lost service (0: no refit routing)";
-    modern_army: 2, 0, 2, "Keep the army near the empire's era (`modernization.rs`, `production.rs`, `threat.rs`): a combat unit two or more eras behind the empire is refitted even when a faction goal (the Swiss hoard) is saving Gold, keeping the ordinary reserve and a held hoard's live VP; defender and emergency builds skip a unit two or more eras older than the newest one the city can train; 2: on Hard, also disband one unrefittable unit three or more eras behind per turn, beyond one such unit per city (0: off)";
+    modern_army: 2, 0, 2, "Keep the army near the empire's era (`modernization.rs`, `production.rs`, `threat.rs`): a combat unit two or more eras behind the empire is refitted even when a faction goal (the Swiss hoard) is saving Gold, keeping the ordinary reserve and a held hoard's live VP; defender and emergency builds skip a unit two or more eras older than the newest one the city can train; 2: on Normal, also disband one unrefittable unit three or more eras behind per turn, beyond one such unit per city (0: off)";
     recover_hp: 60, 25, 90, "Recover field troops below this HP";
     ranged_survival_weight: 200, 0, 400, "Production-equivalent HP value of retreating or resting a shooter before committing fire (0: legacy fire-first and overwrite held rests)";
     hold_exchange_percent: 100, 50, 175, "Incoming damage tolerated relative to retaliation when defending";
     garrison_doom_percent: 100, 50, 150, "Retreat when certain incoming damage reaches this percent of garrison HP";
-    supported_defence: 1, 0, 1, "Hard: hold a threatened city and order useful melee supporters into it (0: former orders)";
+    supported_defence: 1, 0, 1, "Normal: hold a threatened city and order useful melee supporters into it (0: former orders)";
     war_commit_ratio: 100, 100, 250, "Campaign commitment multiplier on the personality power ratio, hundredths (100 = 1.0)";
     attack_ratio_percent: 100, 70, 150, "Multiplier on personality-derived local attack power ratio";
     counterattack_loss_percent: 25, 0, 60, "Maximum forecast loss chance for a counterattack or garrison sortie";
     melee_response_weight: 100, 0, 300, "Charge a melee duel for the enemy response at its post-kill and plausible pursuit positions (0: immediate duel only)";
-    unit_preservation: 100, 100, 250, "Hard (#1130, opt-in candidate default 100): tactical own-unit loss aversion multiplier in percent (100 = symmetric 1:1 trades; >100 weighs own unit death/damage heavier than enemy kills in melee reply, too_risky, and joint_tactics without damping strategic war/siege aggression; 1,600-game 3v3 H2H at 135/35 vs 100/0: 818 vs 765, p=0.19, +0.30 caps/seat, -2.4 pp elim, Aztecs +5.4 pp, India +3.8 pp; ready for per-faction screening under #1102)";
-    veteran_value_percent: 0, 0, 100, "Hard (#1130, opt-in candidate default 0): percent of base Production cost added per veteran promotion level in tactical trade, ranged survival, recovery HP, and joint_tactics scoring (0: promotion-blind)";
+    unit_preservation: 100, 100, 250, "Normal (#1130, opt-in candidate default 100): tactical own-unit loss aversion multiplier in percent (100 = symmetric 1:1 trades; >100 weighs own unit death/damage heavier than enemy kills in melee reply, too_risky, and joint_tactics without damping strategic war/siege aggression; 1,600-game 3v3 H2H at 135/35 vs 100/0: 818 vs 765, p=0.19, +0.30 caps/seat, -2.4 pp elim, Aztecs +5.4 pp, India +3.8 pp; ready for per-faction screening under #1102)";
+    veteran_value_percent: 0, 0, 100, "Normal (#1130, opt-in candidate default 0): percent of base Production cost added per veteran promotion level in tactical trade, ranged survival, recovery HP, and joint_tactics scoring (0: promotion-blind)";
     counterattack_win_percent: 75, 40, 100, "Forecast win chance sufficient for a sortie";
     staging_damage_percent: 100, 50, 200, "Safety charge on forecast damage during assault staging";
     escort_home_distance: 2, 0, 6, "Escort settlement sites farther than this from home";
     escort_search_distance: 6, 2, 12, "Maximum distance to recruit a free settler escort";
-    site_terrain_weight: 20, 0, 200, "Hard: percent added to a candidate site's settlement value per point of terrain Production on its explored ring-one tiles that are unowned or ours (every owned ring-one tile is worked, so the whole ring is the new city's early Production, not just its best two tiles; the designer's new cities in recorded games out-produce Hard's through ring-one Hills and Forest); 0: off";
+    site_terrain_weight: 20, 0, 200, "Normal: percent added to a candidate site's settlement value per point of terrain Production on its explored ring-one tiles that are unowned or ours (every owned ring-one tile is worked, so the whole ring is the new city's early Production, not just its best two tiles; the designer's new cities in recorded games out-produce Normal's through ring-one Hills and Forest); 0: off";
     settler_min_site_score: 60, 20, 120, "Minimum preferred site score when training and moving settlers";
     settler_max_site_distance: 10, 4, 20, "Maximum preferred settlement distance from home";
     settler_travel_penalty: 0, 0, 20, "Extra site score penalty per travel turn";
     settler_commit_percent: 150, 100, 225, "Hysteresis multiplier on an existing safe settlement destination";
     settler_commit_bonus: 20, 0, 80, "Additional score for an existing safe settlement destination";
     settle_patience: 20, 8, 32, "Standard turns before an unfounded settler chooses a nearby safe site";
-    campaign_contain_only: 0, 0, 1, "Hard: no campaign target except for a containment war (so no city campaign or diplomatic campaign); former hard-coded gate (climb program stage 1): Germany";
-    scout_front: 1, 0, 1, "Hard: send one healthy idle unit to find a neighbour's nearby cities when none are known (0: never); former hard-coded gate (climb program stage 1): Germany 0";
+    campaign_contain_only: 0, 0, 1, "Normal: no campaign target except for a containment war (so no city campaign or diplomatic campaign); former hard-coded gate (climb program stage 1): Germany";
+    scout_front: 1, 0, 1, "Normal: send one healthy idle unit to find a neighbour's nearby cities when none are known (0: never); former hard-coded gate (climb program stage 1): Germany 0";
     second_front_temperament: 0, -60, 60, "Percent added to the value of opening a second front against the top threat; former hard-coded per-faction table (climb program stage 1)";
-    second_front_siege_price: 1, 0, 1, "Hard: price the least costly reachable siege against a walled top threat instead of requiring an open or damaged city (0: old soft-city veto)";
-    neighbour_fall: 100, 0, 100, "Hard: percent of the recent neighbour-fall warning from the conqueror's public army used in city threat, defender reserves and alliance value while its wars continue (0: former defence orders)";
-    ally_defense_percent: 100, 0, 200, "Hard: keep Walls valuable against a stronger ally massing near our city, scaling the army's threat; 0 ignores allied armies as before";
-    ally_vision_cost: 10, 0, 100, "Hard: score each own city whose vision an Alliance shares with a prospective partner; 0 keeps the old free-vision score";
-    ally_passage_cost: 15, 0, 100, "Hard: price a prospective ally's passage into our land and the free exit after ten turns; 0 keeps the old free-passage score";
-    ally_exit_discount_percent: 50, 0, 100, "Hard: discount Alliance security because either partner may leave free after ten turns; 0 keeps the old permanent-security valuation";
-    ally_commitment_model: 1, 0, 1, "Hard: count actual war participants and direct defensive entrants; offensive allies join only by probability, rather than counting the whole Alliance chain (0: old whole-side army)";
-    ally_offensive_join_percent: 50, 0, 100, "Hard: chance-weight the army of a direct ally asked to join a new offensive war";
-    ally_deterrence: 1, 0, 1, "Hard (issue 3937, 1a): price the target's direct defensive allies (from the legal DeclareWar action's new_wars) in Campaign and Snipe plans: sum retaliation_permille across target and defenders (capped at 1000) and charge each defender the 4% second-front penalty scaled by helper_reach_percent(defender, own_team). Exempts diplomatic_target() and victory-hold targets so leaders are never shielded. 0: off";
+    second_front_siege_price: 1, 0, 1, "Normal: price the least costly reachable siege against a walled top threat instead of requiring an open or damaged city (0: old soft-city veto)";
+    neighbour_fall: 100, 0, 100, "Normal: percent of the recent neighbour-fall warning from the conqueror's public army used in city threat, defender reserves and alliance value while its wars continue (0: former defence orders)";
+    ally_defense_percent: 100, 0, 200, "Normal: keep Walls valuable against a stronger ally massing near our city, scaling the army's threat; 0 ignores allied armies as before";
+    ally_vision_cost: 10, 0, 100, "Normal: score each own city whose vision an Alliance shares with a prospective partner; 0 keeps the old free-vision score";
+    ally_passage_cost: 15, 0, 100, "Normal: price a prospective ally's passage into our land and the free exit after ten turns; 0 keeps the old free-passage score";
+    ally_exit_discount_percent: 50, 0, 100, "Normal: discount Alliance security because either partner may leave free after ten turns; 0 keeps the old permanent-security valuation";
+    ally_commitment_model: 1, 0, 1, "Normal: count actual war participants and direct defensive entrants; offensive allies join only by probability, rather than counting the whole Alliance chain (0: old whole-side army)";
+    ally_offensive_join_percent: 50, 0, 100, "Normal: chance-weight the army of a direct ally asked to join a new offensive war";
+    ally_deterrence: 1, 0, 1, "Normal (issue 3937, 1a): price the target's direct defensive allies (from the legal DeclareWar action's new_wars) in Campaign and Snipe plans: sum retaliation_permille across target and defenders (capped at 1000) and charge each defender the 4% second-front penalty scaled by helper_reach_percent(defender, own_team). Exempts diplomatic_target() and victory-hold targets so leaders are never shielded. 0: off";
     open_prize_radius: 10, 5, 16, "Hexes from our cities within which an open enemy city is an early prize (follow-up, assault wing, expedition force, early prize opening, march second-front test); former hard-coded threshold (climb program stage 1)";
-    courier_raid_only: 0, 0, 1, "Hard: units raid exposed civilians but take no field battle more than 3 hexes from home, and a city strike skips a remote enemy-held target; former hard-coded gate (climb program stage 1): Mongols";
+    courier_raid_only: 0, 0, 1, "Normal: units raid exposed civilians but take no field battle more than 3 hexes from home, and a city strike skips a remote enemy-held target; former hard-coded gate (climb program stage 1): Mongols";
     walls_near_enemy_bonus: 0, 0, 400, "Added production value of Walls in a city within 8 hexes of an enemy city (the faction-bonus slot); former hard-coded bonus (climb program stage 1): Switzerland 150";
     bronze_bias: 0, 0, 300, "Research value added to Bronze Working; former hard-coded faction bias (climb program stage 1): Germany 100, Celts 70";
     irrigation_bias: 0, 0, 300, "Research value added to Irrigation; former hard-coded faction bias (climb program stage 1): Celts 70";
@@ -277,24 +277,24 @@ decision_params! {
     feudalism_bias: 0, 0, 300, "Research value added to Feudalism; former hard-coded faction bias (climb program stage 1): Sparta 180, Byzantium 60";
     chivalry_bias: 0, 0, 300, "Research value added to Chivalry; former hard-coded faction bias (climb program stage 1): Sparta 120";
     flower_wars_value: 100, 0, 300, "Aztec captive value as a percent of the nearest city growth cost; rivals value denying captives with ranged units and Walls";
-    egypt_food_buildings: 0, 0, 1, "Hard Egypt: value buildings by turns of surplus Food and lost growth, and wait for growth after the Royal Granary (1: on)";
+    egypt_food_buildings: 0, 0, 1, "Normal Egypt: value buildings by turns of surplus Food and lost growth, and wait for growth after the Royal Granary (1: on)";
     chariot_archer_bonus: 0, 0, 300, "Production value added to Egypt's Chariot Archer (its Archer: 3 moves, +40% shooting the melee line) while the army is below quota, so Egypt fields its fast defender against a foot rush (Sam, 2026-11-25)";
-    egypt_peace_army: 0, 0, 300, "Hard Egypt on the Nile: while no enemy or Barbarian military unit is in sight within 8 hexes of a city, the city chooses Grow instead of a new combat unit once Egypt's land army (Scouts aside) is at least this percent of its city count, at least 1 (0: off)";
+    egypt_peace_army: 0, 0, 300, "Normal Egypt on the Nile: while no enemy or Barbarian military unit is in sight within 8 hexes of a city, the city chooses Grow instead of a new combat unit once Egypt's land army (Scouts aside) is at least this percent of its city count, at least 1 (0: off)";
     egypt_grow_payback: 30, 0, 200, "Egypt on the Nile: a city chooses Grow instead of a building, wonder or improvement when the Food the next population costs is repaid by its extra surplus within this many turns (0: never grows by choice)";
     scribe_bias: 0, 0, 300, "Research value added to Writing, Code of Laws and Philosophy; former hard-coded faction bias (climb program stage 1): Athens 140";
     currency_tech_bonus: 0, 0, 200, "Research value added to Currency in its tech value; former hard-coded faction bonus (climb program stage 1): Switzerland 20";
     industry_tech_bonus: 0, 0, 300, "Research value added to Iron Working and Industrialization; former hard-coded faction bonus (climb program stage 1): Germany 100";
-    reveal_tech_bonus: 150, 0, 400, "Hard: research value added to the technology that reveals a strategic resource (Iron Working, Gunpowder, Industrialization, Combustion, Autonomous Systems), so the empire learns where the era's deposits are early in the era, as the designer does (2026-11-07)";
+    reveal_tech_bonus: 150, 0, 400, "Normal: research value added to the technology that reveals a strategic resource (Iron Working, Gunpowder, Industrialization, Combustion, Autonomous Systems), so the empire learns where the era's deposits are early in the era, as the designer does (2026-11-07)";
     law_tech_bonus: 0, 0, 300, "Research value added to Code of Laws in its tech value; former hard-coded faction bonus (climb program stage 1): India 80";
     crop_tech_bonus: 0, 0, 300, "Research value added to Crop Rotation; former hard-coded faction bonus (climb program stage 1): Celts 100";
     veteran_infantry_bonus: 0, 0, 300, "Production value added to a veteran-infantry unit while the army is below quota; former hard-coded faction bonus (climb program stage 1): Byzantium 100";
     infantry_bonus: 0, 0, 300, "Production value added to an infantry unit while the army is below quota; former hard-coded faction bonus (climb program stage 1): Sparta 100";
     roadworks_war_base: 0, 0, 2000, "Roadworks value added before a target is committed; former hard-coded faction value (climb program stage 1): Sparta 1000, Mongols 240";
     roadworks_war_per_enemy: 0, 0, 300, "Roadworks value per enemy city in range (at most 4); former hard-coded faction value (climb program stage 1): Sparta 100, Mongols 40";
-    campaign_range: 14, 6, 24, "Hard and others: hexes (plus a tenth of the conquest pressure) within which a staged campaign picks its target city; former hard-coded constant (climb program stage 1)";
-    early_campaign_value: 0, 0, 400, "Hard: campaign plan value added in the Ancient era, half in the Classical era, and none later; a faction's early veteran advantage can make a funded rush worth its opportunity cost";
-    target_wall_cost: 0, 0, 500, "Hard: extra defence cost of a city with Walls when nominating a conquest target; value of the city can still outweigh this cost";
-    campaign_wall_cost: 0, 0, 400, "Hard: extra plan-value cost of attacking a city with Walls; a valuable and winnable siege can still win the plan choice";
+    campaign_range: 14, 6, 24, "Normal and others: hexes (plus a tenth of the conquest pressure) within which a staged campaign picks its target city; former hard-coded constant (climb program stage 1)";
+    early_campaign_value: 0, 0, 400, "Normal: campaign plan value added in the Ancient era, half in the Classical era, and none later; a faction's early veteran advantage can make a funded rush worth its opportunity cost";
+    target_wall_cost: 0, 0, 500, "Normal: extra defence cost of a city with Walls when nominating a conquest target; value of the city can still outweigh this cost";
+    campaign_wall_cost: 0, 0, 400, "Normal: extra plan-value cost of attacking a city with Walls; a valuable and winnable siege can still win the plan choice";
     contain_extra_range: 6, 0, 12, "Hexes added to campaign_range for a containment march; former hard-coded constant (climb program stage 1)";
     switch_margin: 40, 0, 120, "Plan value a new plan must beat the running one by (doubled before its review turn); former hard-coded constant (climb program stage 1)";
     min_seat_war_odds: 15, 0, 50, "Capture odds in percent below which a campaign is not offered by the plan layer; former hard-coded constant (climb program stage 1)";
@@ -304,7 +304,7 @@ decision_params! {
     approach_turns: 2, 1, 4, "Turns of approach the strike forecast allows a unit to reach a city; former hard-coded constant (climb program stage 1)";
     retaliation_radius: 6, 3, 10, "Hexes from home within which an enemy army counts as retaliation for a strike; former hard-coded constant (climb program stage 1)";
     siege_reach: 8, 4, 14, "Our units this close to an enemy city count toward a siege of it (war_siege); former hard-coded constant (climb program stage 1)";
-    raid_arrival_weight: 100, 0, 300, "Hard field raids: count only troops arriving together and price their forecast losses before comparing force with the target; 100 fully prices the reply (0: nearby nominal force)";
+    raid_arrival_weight: 100, 0, 300, "Normal field raids: count only troops arriving together and price their forecast losses before comparing force with the target; 100 fully prices the reply (0: nearby nominal force)";
     raid_reach: 6, 2, 12, "Enemy field units this close to our army are raid targets when no city siege is on; former hard-coded constant (climb program stage 1)";
     ally_progress_limit: 70, 40, 95, "Leave an Alliance with a team at this public victory progress, and never sign one with it; former hard-coded constant (climb program stage 1)";
     ally_offer_progress: 60, 30, 90, "Never sign a new Alliance with a team at or above this victory progress; former hard-coded constant (climb program stage 1)";
@@ -324,39 +324,39 @@ decision_params! {
     conquest_nearby_weight: 20, 0, 80, "Conquest city value per own military unit within 5 hexes of it; former hard-coded weight (climb program stage 1)";
     strike_eagerness: 0, -60, 60, "Percent added to the eagerness for an early strike (60 plus aggression plus this); former hard-coded per-faction table (climb program stage 1)";
     ruin_bonus: 40, 0, 120, "Known ruin value for Scouts and available units (Scout frontier scores are lower-is-better); former hard-coded gate (climb program stage 1): Byzantium and Athens 80";
-    approach_scout: 0, 0, 1, "Hard: a lone first-city seat reveals the approach around home before chasing distant ruins while a Byzantium player lives; former hard-coded gate (climb program stage 1): Sparta";
+    approach_scout: 0, 0, 1, "Normal: a lone first-city seat reveals the approach around home before chasing distant ruins while a Byzantium player lives; former hard-coded gate (climb program stage 1): Sparta";
     approach_scout_turn: 24, 4, 60, "Last turn of approach_scout; former hard-coded threshold (climb program stage 1)";
     recon_weight: 0, 0, 6, "Scout frontier score per hex from home (capped at 12): distant reconnaissance is worth this much; former hard-coded gate (climb program stage 1): Mongols 2";
     scout_priority_bonus: 0, 0, 400, "Added production value of the first Scout in a city with unexplored land; former hard-coded bonus (climb program stage 1): Byzantium, Mongols and Athens 150";
     toll_market_bonus: 0, 0, 200, "Added production value of a Market; former hard-coded bonus (climb program stage 1): Switzerland 60";
-    army_war_extra: 1, 0, 10, "Armed units wanted beyond one per city while a conquest or containment war is on; former hard-coded constant (climb program stage 1). Shared default 1 since 2026-11-06 (was 5; strategy-gap quota ablation, docs/sim-results/strategy-gap-1105/: 4,096 eight-empire Hard games, own effect Byzantium +3.2 pp, Celts +2.5, Mongols +1.6, Sparta and India null, less upkeep; with walls_garrison the human-seat gate's rivals arm -4.15 pp [-6.35, -1.90]). Athens keeps its built-in 0";
+    army_war_extra: 1, 0, 10, "Armed units wanted beyond one per city while a conquest or containment war is on; former hard-coded constant (climb program stage 1). Shared default 1 since 2026-11-06 (was 5; strategy-gap quota ablation, docs/sim-results/strategy-gap-1105/: 4,096 eight-empire Normal games, own effect Byzantium +3.2 pp, Celts +2.5, Mongols +1.6, Sparta and India null, less upkeep; with walls_garrison the human-seat gate's rivals arm -4.15 pp [-6.35, -1.90]). Athens keeps its built-in 0";
     army_rush_extra: 4, 0, 10, "Armed units wanted beyond one per city for a Rush strategy (one more after turn 120); former hard-coded constant (climb program stage 1)";
-    army_hard_extra: 2, 0, 8, "Hard at peace with no threat: armed units wanted beyond one per city; former hard-coded constant (climb program stage 1): Sparta 4";
-    army_military_bonus: 1, 0, 3, "Hard at peace with no threat: units added to that quota when the military knob is 70 or more; former hard-coded constant (climb program stage 1): Sparta 0";
-    army_banker: 0, 0, 1, "Hard at peace with no threat: the army quota is max(cities, 2) plus one under pressure, to leave the treasury alone; former hard-coded gate (climb program stage 1): Switzerland";
+    army_hard_extra: 2, 0, 8, "Normal at peace with no threat: armed units wanted beyond one per city; former hard-coded constant (climb program stage 1): Sparta 4";
+    army_military_bonus: 1, 0, 3, "Normal at peace with no threat: units added to that quota when the military knob is 70 or more; former hard-coded constant (climb program stage 1): Sparta 0";
+    army_banker: 0, 0, 1, "Normal at peace with no threat: the army quota is max(cities, 2) plus one under pressure, to leave the treasury alone; former hard-coded gate (climb program stage 1): Switzerland";
     chain_press_turn: 130, 40, 300, "Last turn of chain_press; former hard-coded threshold (climb program stage 1)";
     open_followup_turn: 84, 30, 200, "Last turn of open_followup; former hard-coded threshold (climb program stage 1)";
     opening_strike_turn: 70, 20, 150, "Last turn a lone first city strikes an open Byzantium city (lone_city_strike); former hard-coded threshold (climb program stage 1)";
     lone_city_sortie_turn: 48, 10, 120, "Last turn of the lone-city sortie (lone_city_strike); former hard-coded threshold (climb program stage 1)";
     early_prize_turn: 110, 30, 250, "Last turn the capital builds melee first for early_prize_opening; former hard-coded threshold (climb program stage 1)";
-    conquest_enabled: 1, 0, 1, "Hard: the AI nominates a conquest city at all (0: never); former hard-coded gate (climb program stage 1): Germany never conquered";
-    conquest_min_cities: 2, 0, 6, "Hard: own cities needed before a conquest city is nominated; former hard-coded gate (climb program stage 1): every faction but Sparta needed two";
-    conquest_bank_goal: 0, 0, 1, "Hard: bank for the treasury goal and nominate a conquest city only against a runaway; former hard-coded gate (climb program stage 1): Switzerland";
-    conquest_runaway_percent: 45, 20, 90, "Hard: public VP share of its target at which a leader counts as a runaway for conquest_bank_goal; former hard-coded threshold (climb program stage 1)";
-    conquest_walled_forecast: 0, 0, 1, "Hard: a walled city above a third HP is not a conquest target unless a campaign forecast takes it; former hard-coded gate (climb program stage 1): Mongols";
-    lone_city_strike: 0, 0, 1, "Hard: with one city, strike a nearby open Byzantium or India city before settling (conquest nominee, sortie); former hard-coded gate (climb program stage 1): Sparta";
-    lone_city_strike_radius: 7, 3, 12, "Hard: hexes within which a lone first city looks for an open Byzantium city (conquest nominee, sortie, early prize, approach scouting); former hard-coded threshold (climb program stage 1)";
-    conquest_home_distance: 14, 6, 24, "Hard: a conquest city is nominated only within this many hexes of our nearest city; former hard-coded threshold (climb program stage 1)";
-    conquest_path_len: 20, 8, 32, "Hard: and only if the path to it is at most this many steps; former hard-coded threshold (climb program stage 1)";
-    contain_march_outlook: 0, 0, 1, "Hard: a containment march is staged only on a city the campaign outlook can take; former hard-coded gate (climb program stage 1): Sparta";
-    contain_stack_weight: 0, 0, 100, "Hard: containment march priority per own military unit within 2 hexes of the target city; former hard-coded weight (climb program stage 1): Sparta 35";
-    march_ignores_dead_war: 0, 0, 1, "Hard: a campaign march ignores a second war against a team with no cities when judging a second front; former hard-coded gate (climb program stage 1): Sparta";
-    march_ignores_second_war: 0, 0, 1, "Hard: a march on a nearby open target (chain press, valued or India city) ignores a second war whose army is not near home; former hard-coded gate (climb program stage 1): Sparta";
-    chain_press: 0, 0, 1, "Hard: with three cities or more, a field wing presses a newly founded open city while one regiment holds the last capture; former hard-coded gate (climb program stage 1): Sparta";
-    open_followup: 0, 0, 1, "Hard: with two cities after a first capture, the field army follows up on the next nearby open city (campaign, sortie); former hard-coded gate (climb program stage 1): Sparta";
-    walled_prize: 0, 0, 1, "Hard: a walled city whose capture can change the race (capital, population 3, title, last city) is worth paying through the wall; former hard-coded gate (climb program stage 1): Sparta";
-    engaged_assault_keep: 0, 0, 1, "Hard: a funded assault already engaged on a damaged open city is kept while its capture force is present; former hard-coded gate (climb program stage 1): Sparta";
-    early_prize_opening: 0, 0, 1, "Hard: the opening plays for an early open prize city (settler timing, assault wing, melee first) instead of the ordinary muster; former hard-coded gate (climb program stage 1): Sparta";
+    conquest_enabled: 1, 0, 1, "Normal: the AI nominates a conquest city at all (0: never); former hard-coded gate (climb program stage 1): Germany never conquered";
+    conquest_min_cities: 2, 0, 6, "Normal: own cities needed before a conquest city is nominated; former hard-coded gate (climb program stage 1): every faction but Sparta needed two";
+    conquest_bank_goal: 0, 0, 1, "Normal: bank for the treasury goal and nominate a conquest city only against a runaway; former hard-coded gate (climb program stage 1): Switzerland";
+    conquest_runaway_percent: 45, 20, 90, "Normal: public VP share of its target at which a leader counts as a runaway for conquest_bank_goal; former hard-coded threshold (climb program stage 1)";
+    conquest_walled_forecast: 0, 0, 1, "Normal: a walled city above a third HP is not a conquest target unless a campaign forecast takes it; former hard-coded gate (climb program stage 1): Mongols";
+    lone_city_strike: 0, 0, 1, "Normal: with one city, strike a nearby open Byzantium or India city before settling (conquest nominee, sortie); former hard-coded gate (climb program stage 1): Sparta";
+    lone_city_strike_radius: 7, 3, 12, "Normal: hexes within which a lone first city looks for an open Byzantium city (conquest nominee, sortie, early prize, approach scouting); former hard-coded threshold (climb program stage 1)";
+    conquest_home_distance: 14, 6, 24, "Normal: a conquest city is nominated only within this many hexes of our nearest city; former hard-coded threshold (climb program stage 1)";
+    conquest_path_len: 20, 8, 32, "Normal: and only if the path to it is at most this many steps; former hard-coded threshold (climb program stage 1)";
+    contain_march_outlook: 0, 0, 1, "Normal: a containment march is staged only on a city the campaign outlook can take; former hard-coded gate (climb program stage 1): Sparta";
+    contain_stack_weight: 0, 0, 100, "Normal: containment march priority per own military unit within 2 hexes of the target city; former hard-coded weight (climb program stage 1): Sparta 35";
+    march_ignores_dead_war: 0, 0, 1, "Normal: a campaign march ignores a second war against a team with no cities when judging a second front; former hard-coded gate (climb program stage 1): Sparta";
+    march_ignores_second_war: 0, 0, 1, "Normal: a march on a nearby open target (chain press, valued or India city) ignores a second war whose army is not near home; former hard-coded gate (climb program stage 1): Sparta";
+    chain_press: 0, 0, 1, "Normal: with three cities or more, a field wing presses a newly founded open city while one regiment holds the last capture; former hard-coded gate (climb program stage 1): Sparta";
+    open_followup: 0, 0, 1, "Normal: with two cities after a first capture, the field army follows up on the next nearby open city (campaign, sortie); former hard-coded gate (climb program stage 1): Sparta";
+    walled_prize: 0, 0, 1, "Normal: a walled city whose capture can change the race (capital, population 3, title, last city) is worth paying through the wall; former hard-coded gate (climb program stage 1): Sparta";
+    engaged_assault_keep: 0, 0, 1, "Normal: a funded assault already engaged on a damaged open city is kept while its capture force is present; former hard-coded gate (climb program stage 1): Sparta";
+    early_prize_opening: 0, 0, 1, "Normal: the opening plays for an early open prize city (settler timing, assault wing, melee first) instead of the ordinary muster; former hard-coded gate (climb program stage 1): Sparta";
     army_item_bonus: 0, 0, 300, "Added production value of an army unit while the army is below its quota; former hard-coded bonus (climb program stage 1): Sparta 100";
     war_shrine_drive: 0, 0, 1, "A War Shrine is worth 240 plus military weight while the army is below its quota; former hard-coded gate (climb program stage 1): Sparta";
     reserve_deficit_turns: 10, 0, 40, "Standard-turn deficit runway kept before discretionary purchases";
@@ -370,171 +370,171 @@ decision_params! {
     production_military_percent: 100, 40, 200, "Weight military unit production preferences";
     production_settler_percent: 100, 40, 200, "Weight settler production preferences";
     production_building_percent: 100, 40, 200, "Weight building production preferences";
-    leader_pressure_hard_percent: 40, 15, 75, "Public VP progress that starts Hard's leader pressure";
+    leader_pressure_hard_percent: 40, 15, 75, "Public VP progress that starts Normal's leader pressure";
     leader_pressure_percent: 60, 25, 90, "Public VP progress that starts other difficulties' leader pressure";
-    leader_siege_percent: 60, 30, 90, "Public VP progress that permits a riskier Hard siege";
-    defend_margin_percent: 200, 100, 300, "Hard: defensive weight a threatened city gathers, percent of its attackers' weight";
-    relieve_radius: 3, 0, 5, "Hard: healthy defenders this close to an attacked city stand in its attackers' reach (0: off)";
-    open_city_radius: 6, 0, 12, "Hard: free field units this close go for an unguarded enemy city at war (0: off)";
-    contain_march_radius: 12, 0, 20, "Hard: the same for the target of a containment war";
-    late_capture_value: 100, 0, 200, "Hard: value a capture that starts our VP hold or breaks a rival hold even if the win-chance softmax is saturated, and value a feasible city-by-city elimination path in a late duel; percent of the secondary race value (0: off)";
-    sentry: 1, 0, 2, "Hard: a Scout stands sentry by the nearest city of each rush-capable or aggressive neighbour (2: of every bordering rival)";
-    army_growth_trigger: 150, 0, 400, "Hard: before turn 40, a rival within 12 hexes whose public army exceeds ours by this percent is a border threat (0: off)";
-    rush_prior_turn: 45, 0, 100, "Hard: before this turn a rush-capable rival whose cities we have not seen makes our capital a border city in a lobby of any size, not only of four or fewer (0: off, small lobbies only). Default 45 since 2026-12-05: one seat vs five, 4,000 paired held-out games, VP share +0.45 +/- 0.17 points, wins +0.2 +/- 0.7, seats eliminated before turn 50 381 to 241, cities on turn 100 4.23 to 4.37; recorded human early conquests replayed on their maps succeed on time 61% to 48% (tools/ai-quality/rush_replays.py)";
-    rush_prior_percent: 50, 0, 101, "Hard: the chance, in percent, that an empire we have not met plays a rush-capable people (`opponents::unmet_rusher_percent`) at which rush_prior_turn guards our capital (0: always, 101: only against a rusher we have met)";
-    veteran_drill: 3, 0, 6, "Hard Sparta: this many units nearest the retire level take favourable fights and hunt barbarians (0: off)";
-    roman_promotion_value: 100, 0, 300, "Hard Rome (with roman_founders): each first promotion a siege should earn (3 XP per city attack a turn, 10 for the capture) is priced as the city it founds, in strike gains and campaign plans; percent of a new city's value (0: off)";
-    roman_hunt_radius: 8, 0, 30, "Hard Rome (with roman_founders): promotion hunts stay within this many hexes of an own city, there is no frontier reconnaissance, and the hunt leaves the army to a planned campaign, so a strike force can gather (0: the old unbounded hunt and reconnaissance)";
-    rome_found_now: 1, 0, 1, "Hard Rome (with roman_founders; `rome_found_now.rs`): full-health level-1 melee veterans found safe legal sites up to a six-city cap (five after turn 130) while preserving a standing-army floor (at least 1-3 soldiers at peace, cities + 1 at war) and filtering out war-front or low-score sites once established; the founder is claimed before the guard and garrison passes unless it is the garrison of a city with an at-war unit within two hexes or a live siege still needs it; a wounded veteran rests or steps out of reach and a siege keeps it only at 50 HP or more; melee replacements are trained while below 5 cities (through turn 90, army- and funding-gated)";
-    rome_drill_rotation: 0, 0, 1, "Hard Rome (with roman_founders; `rome_drill.rs`): sieges are fought for first promotions (3 XP a city hit, 10 XP to every attacker in the stage that breaks it, 16 to found): at each visible at-war city with HP a fit level-0 melee unit under 6 XP takes a hit each turn while the hits cannot break the city, then every fit recruit beside it charges in one stage; ready recruits and veterans hold meanwhile, veterans join only when the recruits fall short, a veteran leaves the opening siege to found once two recruits stand in its wing, and adjacent favourable fights (barbarians included) are taken during the opening march";
-    rome_opening_finish: 1, 0, 1, "Hard Rome (with rome_opening_march; `rome_finish.rs`): the opening eliminates its victim. The first target is the softest reachable rival (few known cities, no Walls under way, then distance; Egypt and Sparta only from turn 25 and at a heavy handicap) and may change until the war starts; once at war only that rival's cities, nearest open one first, through turn 50 or its elimination, with no Peace with it, no razing of its cities and a search of its land when none of its cities is in sight. Units stage two hexes out where the land is open, every fit melee unit that can hit the open city does so each turn, a fallen city's garrison is fought only by hits that outpace its healing, wounded units rest at the siege instead of walking home, and veterans stay on the campaign while the victim's open city stands. The capital trains a fourth melee unit before the war and a fifth during it, and a peaceful neighbour near the capital holds the garrison without recalling the march";
-    rome_siege_prereq_push: 0, 0, 1, "Hard Rome (#2172): after IronWorking is known (while !Mathematics and a rival city is reachable), boost Writing and Irrigation (+350); after Mathematics (while !Engineering), boost Masonry (+200); raise Mathematics (180->350), Engineering (120->250), and Machinery (150->300). 0: off";
-    rome_barb_hunt_min_win: 70, 50, 90, "Hard Rome (#2172): minimum immediate melee win chance in rome_barbarian_xp_hunt while own_cities < 4 (default 70; Hard Rome 60)";
-    rome_colonia_holdback: 0, 0, 1, "Hard Rome (#2172): sort founding veterans lowest-level first, rest wounded Level-2+ melee below 70 HP while Colonia Victrix is open, and hold back the single highest-XP Level-2+ melee candidate from ordinary founding once own_cities >= 3. 0: off";
-    rome_camp_cities: 0, 0, 1, "Hard Rome (#2228): prioritize clearing legal barbarian camps with non-Scout combat units for Camp-to-City expansion and keep Scouts off legal camps. 0: off";
+    leader_siege_percent: 60, 30, 90, "Public VP progress that permits a riskier Normal siege";
+    defend_margin_percent: 200, 100, 300, "Normal: defensive weight a threatened city gathers, percent of its attackers' weight";
+    relieve_radius: 3, 0, 5, "Normal: healthy defenders this close to an attacked city stand in its attackers' reach (0: off)";
+    open_city_radius: 6, 0, 12, "Normal: free field units this close go for an unguarded enemy city at war (0: off)";
+    contain_march_radius: 12, 0, 20, "Normal: the same for the target of a containment war";
+    late_capture_value: 100, 0, 200, "Normal: value a capture that starts our VP hold or breaks a rival hold even if the win-chance softmax is saturated, and value a feasible city-by-city elimination path in a late duel; percent of the secondary race value (0: off)";
+    sentry: 1, 0, 2, "Normal: a Scout stands sentry by the nearest city of each rush-capable or aggressive neighbour (2: of every bordering rival)";
+    army_growth_trigger: 150, 0, 400, "Normal: before turn 40, a rival within 12 hexes whose public army exceeds ours by this percent is a border threat (0: off)";
+    rush_prior_turn: 45, 0, 100, "Normal: before this turn a rush-capable rival whose cities we have not seen makes our capital a border city in a lobby of any size, not only of four or fewer (0: off, small lobbies only). Default 45 since 2026-12-05: one seat vs five, 4,000 paired held-out games, VP share +0.45 +/- 0.17 points, wins +0.2 +/- 0.7, seats eliminated before turn 50 381 to 241, cities on turn 100 4.23 to 4.37; recorded human early conquests replayed on their maps succeed on time 61% to 48% (tools/ai-quality/rush_replays.py)";
+    rush_prior_percent: 50, 0, 101, "Normal: the chance, in percent, that an empire we have not met plays a rush-capable people (`opponents::unmet_rusher_percent`) at which rush_prior_turn guards our capital (0: always, 101: only against a rusher we have met)";
+    veteran_drill: 3, 0, 6, "Normal Sparta: this many units nearest the retire level take favourable fights and hunt barbarians (0: off)";
+    roman_promotion_value: 100, 0, 300, "Normal Rome (with roman_founders): each first promotion a siege should earn (3 XP per city attack a turn, 10 for the capture) is priced as the city it founds, in strike gains and campaign plans; percent of a new city's value (0: off)";
+    roman_hunt_radius: 8, 0, 30, "Normal Rome (with roman_founders): promotion hunts stay within this many hexes of an own city, there is no frontier reconnaissance, and the hunt leaves the army to a planned campaign, so a strike force can gather (0: the old unbounded hunt and reconnaissance)";
+    rome_found_now: 1, 0, 1, "Normal Rome (with roman_founders; `rome_found_now.rs`): full-health level-1 melee veterans found safe legal sites up to a six-city cap (five after turn 130) while preserving a standing-army floor (at least 1-3 soldiers at peace, cities + 1 at war) and filtering out war-front or low-score sites once established; the founder is claimed before the guard and garrison passes unless it is the garrison of a city with an at-war unit within two hexes or a live siege still needs it; a wounded veteran rests or steps out of reach and a siege keeps it only at 50 HP or more; melee replacements are trained while below 5 cities (through turn 90, army- and funding-gated)";
+    rome_drill_rotation: 0, 0, 1, "Normal Rome (with roman_founders; `rome_drill.rs`): sieges are fought for first promotions (3 XP a city hit, 10 XP to every attacker in the stage that breaks it, 16 to found): at each visible at-war city with HP a fit level-0 melee unit under 6 XP takes a hit each turn while the hits cannot break the city, then every fit recruit beside it charges in one stage; ready recruits and veterans hold meanwhile, veterans join only when the recruits fall short, a veteran leaves the opening siege to found once two recruits stand in its wing, and adjacent favourable fights (barbarians included) are taken during the opening march";
+    rome_opening_finish: 1, 0, 1, "Normal Rome (with rome_opening_march; `rome_finish.rs`): the opening eliminates its victim. The first target is the softest reachable rival (few known cities, no Walls under way, then distance; Egypt and Sparta only from turn 25 and at a heavy handicap) and may change until the war starts; once at war only that rival's cities, nearest open one first, through turn 50 or its elimination, with no Peace with it, no razing of its cities and a search of its land when none of its cities is in sight. Units stage two hexes out where the land is open, every fit melee unit that can hit the open city does so each turn, a fallen city's garrison is fought only by hits that outpace its healing, wounded units rest at the siege instead of walking home, and veterans stay on the campaign while the victim's open city stands. The capital trains a fourth melee unit before the war and a fifth during it, and a peaceful neighbour near the capital holds the garrison without recalling the march";
+    rome_siege_prereq_push: 0, 0, 1, "Normal Rome (#2172): after IronWorking is known (while !Mathematics and a rival city is reachable), boost Writing and Irrigation (+350); after Mathematics (while !Engineering), boost Masonry (+200); raise Mathematics (180->350), Engineering (120->250), and Machinery (150->300). 0: off";
+    rome_barb_hunt_min_win: 70, 50, 90, "Normal Rome (#2172): minimum immediate melee win chance in rome_barbarian_xp_hunt while own_cities < 4 (default 70; Normal Rome 60)";
+    rome_colonia_holdback: 0, 0, 1, "Normal Rome (#2172): sort founding veterans lowest-level first, rest wounded Level-2+ melee below 70 HP while Colonia Victrix is open, and hold back the single highest-XP Level-2+ melee candidate from ordinary founding once own_cities >= 3. 0: off";
+    rome_camp_cities: 0, 0, 1, "Normal Rome (#2228): prioritize clearing legal barbarian camps with non-Scout combat units for Camp-to-City expansion and keep Scouts off legal camps. 0: off";
     goal_city_capture: 100, 0, 300, "Every empire (Rules 54 goals, 2026-11-22; `goal_cities.rs`): percent weight on the swing a public Colonia Victrix or royal tomb city brings when captured (the Courier Hall's valuation, its founder's retake higher), on a working Egypt's cities that build nothing until the tomb stands, and on the city its tomb will stand in (priced as a Great Work under construction) (0: these cities are priced as ordinary cities)";
-    army_ratio_walls: 200, 0, 400, "Hard: a rival within 12 hexes whose public army is this percent of ours is a border threat at any time (0: off; playtest 8.4)";
-    threat_aim_slack: 1, 0, 5, "Hard: an army threatens own cities this many hexes beyond its nearest one (5: all in reach)";
-    keep_settler: 40, 0, 100, "Hard: a Settler this percent built is finished, not swapped for an emergency unit, unless the city is actually threatened (0: off; playtest 8.4)";
-    settler_pipeline: 2, 1, 4, "Hard: Settlers alive or in production at once before another is started";
-    settler_open_cities: 4, 2, 8, "Hard: cities plus Settlers in the pipeline below this claim sites before developing each colony";
-    settler_priority: 0, 0, 4000, "Hard at peace with every rival: added to a routine Settler's value, over the army and building quotas it competes with";
-    settler_chain_priority: 500, 0, 10000, "Hard: extra capital production score for each quiet-opening Settler after Granary";
-    settler_raid: 1, 0, 1, "Hard: consider declaring war to capture an exposed rival Settler within its configured reach";
-    settler_raid_range: 2, 0, 2, "Hard: exposed rival Settler raid reach (0: adjacent; 1: this turn; 2: this turn or next)";
+    army_ratio_walls: 200, 0, 400, "Normal: a rival within 12 hexes whose public army is this percent of ours is a border threat at any time (0: off; playtest 8.4)";
+    threat_aim_slack: 1, 0, 5, "Normal: an army threatens own cities this many hexes beyond its nearest one (5: all in reach)";
+    keep_settler: 40, 0, 100, "Normal: a Settler this percent built is finished, not swapped for an emergency unit, unless the city is actually threatened (0: off; playtest 8.4)";
+    settler_pipeline: 2, 1, 4, "Normal: Settlers alive or in production at once before another is started";
+    settler_open_cities: 4, 2, 8, "Normal: cities plus Settlers in the pipeline below this claim sites before developing each colony";
+    settler_priority: 0, 0, 4000, "Normal at peace with every rival: added to a routine Settler's value, over the army and building quotas it competes with";
+    settler_chain_priority: 500, 0, 10000, "Normal: extra capital production score for each quiet-opening Settler after Granary";
+    settler_raid: 1, 0, 1, "Normal: consider declaring war to capture an exposed rival Settler within its configured reach";
+    settler_raid_range: 2, 0, 2, "Normal: exposed rival Settler raid reach (0: adjacent; 1: this turn; 2: this turn or next)";
     settler_risk_escort: 40, 1, 200, "Trip exposure at which an exposed Settler seeks an escort or waits";
     settler_risk_avoid: 100, 1, 300, "Trip exposure at which a site becomes a last resort";
     lone_city_radius: 4, 2, 8, "A lone surviving city builds no Settler while an army of a rival at war stands this close (playtest 8.4: eight kept a one-city empire at one city for 94 turns)";
-    peace_follows_plan: 1, 0, 2, "Hard + Search: a searched plan that chose Peace with a team makes peace with it: no older veto, and the score floor is zero (playtest 8.4). 2: plain Hard's plan too (it never searches; playtest 8.9.17: 6 of the Celts' 11 refusals of Athens's Peace came under their own Peace plan, on the score)";
+    peace_follows_plan: 1, 0, 2, "Normal + Search: a searched plan that chose Peace with a team makes peace with it: no older veto, and the score floor is zero (playtest 8.4). 2: plain Normal's plan too (it never searches; playtest 8.9.17: 6 of the Celts' 11 refusals of Athens's Peace came under their own Peace plan, on the score)";
     fog_army_forward_percent: 70, 0, 100, "Share of unseen public army strength sampled toward the active front of a wartime rival or the top threat (0: all unseen units at home)";
     #[serde(alias = "tollkeeper_market_priority")]
-    swiss_market_priority: 300, 0, 600, "Hard Switzerland: add this production value to Markets while the treasury goal is pending (0: off)";
+    swiss_market_priority: 300, 0, 600, "Normal Switzerland: add this production value to Markets while the treasury goal is pending (0: off)";
     strain_percent: 20, 0, 100, "A rival whose weighted decadence reaches this percent is straining: its cities rank higher as campaign targets and are worth a slightly riskier siege (0: off)";
     strain_priority: 400, 0, 2000, "Campaign priority added per hundred percent of a straining rival's weighted decadence";
     decadence_weight: 200, 0, 1000, "Percent of a rival's decadence counted as burden (200 means 10% decadence counts as 20% burden; with decadence off, burden is zero)";
-    greece_captive_attack: 100, 0, 300, "Hard: percent of the research value of the free technology gained by capturing an Athenian city in city target and campaign scores";
-    greece_captive_defend: 100, 0, 300, "Hard Athens: percent of the free technology a rival gains in the value of holding a threatened Athenian city";
+    greece_captive_attack: 100, 0, 300, "Normal: percent of the research value of the free technology gained by capturing an Athenian city in city target and campaign scores";
+    greece_captive_defend: 100, 0, 300, "Normal Athens: percent of the free technology a rival gains in the value of holding a threatened Athenian city";
     era_entry_percent: 25, 0, 100, "Added to a technology's value when it opens the next era (and so may begin the next Age)";
-    contain_leader_percent: 70, 0, 100, "Hard: the public VP leader at this share of its target, strictly ahead of every other team, can be contained (0: off; playtest 8.4)";
-    contain_share: 250, 0, 1000, "Hard: permille of the leader's win chance a containment war at full strength and reach takes away";
-    campaign_march_patience: 0, 0, 24, "Hard Sparta: turns a chosen, still-unwalled Campaign may stage despite a temporarily missing siege forecast";
-    planned_stage: 0, 0, 1, "Hard Sparta: stage the field force toward a chosen Campaign city before its local siege can open";
-    contain_min_odds: 30, 15, 70, "Hard Sparta: minimum calibrated capture odds for declaring a new Contain war";
-    stale_intel: 15, 0, 60, "Hard: a rival city not in sight for more than this many turns (the clock starts when the AI first notes the city) is priced as aged (Walls once its owner is past the first era, population grown from the turns away, full HP) and cannot be declared on until the AI sees it again; Scouts revisit it first (0: off; idea 24a, 24b)";
-    capture_economy_percent: 200, 0, 200, "Hard: credit a captured city's share of its owner's public Production plus Gold economy in a campaign forecast";
-    sack_commit: 1, 0, 1, "Hard, Celts: a new Contain war is declared only with a funded siege route to a city the siege forecast can take, as Sparta's contain_commit does (0: any Contain war the plan prices well; coach review of the 8.9.7 Celts win: Celtic seats that declared wars and never sacked won 2% against 6% without the wars)";
-    sack_loss_percent: 60, 0, 200, "Hard, Celts, strike value: percent of a city's keep value a sack counts as the victim's lost output, in place of the keep value itself (a kept city is worth that to its captor; a razed one is worth the harm to its owner)";
-    buy_hold: 3, 0, 3, "Hard (decision audit 2026-10-31: in the designer's seat Hard made 80 to 396 purchases a game, he made 0 to 7): a purchase competes with keeping the Gold. Routine purchases (buildings, improvements, Settlers, surplus army) spend only the Gold above its later uses, the upgrade bill for units whose next form is researched or due within 10 turns and, at war or under threat, a defender for each threatened city (two at most), capped at 25 turns of income; upgrades, rescues, door defense, threat, victory, goal and hoard purchases don't see it (2: readiness and frontline defenders also leave it unless an attack can reach the city this turn; 3: it also banks the army spike, the dearest unit we can buy now for each of up to four cities); default 3 since 2026-10-31: 2,048-game gate (batch w29-1031-013833, control 358/2,048) with raze_value 1: seat-only +5.03 pp [+2.98, +7.08], opponents-only +3.47 [+1.48, +5.46]; alone, opponents-only +2.54 [+0.53, +4.55]";
+    contain_leader_percent: 70, 0, 100, "Normal: the public VP leader at this share of its target, strictly ahead of every other team, can be contained (0: off; playtest 8.4)";
+    contain_share: 250, 0, 1000, "Normal: permille of the leader's win chance a containment war at full strength and reach takes away";
+    campaign_march_patience: 0, 0, 24, "Normal Sparta: turns a chosen, still-unwalled Campaign may stage despite a temporarily missing siege forecast";
+    planned_stage: 0, 0, 1, "Normal Sparta: stage the field force toward a chosen Campaign city before its local siege can open";
+    contain_min_odds: 30, 15, 70, "Normal Sparta: minimum calibrated capture odds for declaring a new Contain war";
+    stale_intel: 15, 0, 60, "Normal: a rival city not in sight for more than this many turns (the clock starts when the AI first notes the city) is priced as aged (Walls once its owner is past the first era, population grown from the turns away, full HP) and cannot be declared on until the AI sees it again; Scouts revisit it first (0: off; idea 24a, 24b)";
+    capture_economy_percent: 200, 0, 200, "Normal: credit a captured city's share of its owner's public Production plus Gold economy in a campaign forecast";
+    sack_commit: 1, 0, 1, "Normal, Celts: a new Contain war is declared only with a funded siege route to a city the siege forecast can take, as Sparta's contain_commit does (0: any Contain war the plan prices well; coach review of the 8.9.7 Celts win: Celtic seats that declared wars and never sacked won 2% against 6% without the wars)";
+    sack_loss_percent: 60, 0, 200, "Normal, Celts, strike value: percent of a city's keep value a sack counts as the victim's lost output, in place of the keep value itself (a kept city is worth that to its captor; a razed one is worth the harm to its owner)";
+    buy_hold: 3, 0, 3, "Normal (decision audit 2026-10-31: in the designer's seat Normal made 80 to 396 purchases a game, he made 0 to 7): a purchase competes with keeping the Gold. Routine purchases (buildings, improvements, Settlers, surplus army) spend only the Gold above its later uses, the upgrade bill for units whose next form is researched or due within 10 turns and, at war or under threat, a defender for each threatened city (two at most), capped at 25 turns of income; upgrades, rescues, door defense, threat, victory, goal and hoard purchases don't see it (2: readiness and frontline defenders also leave it unless an attack can reach the city this turn; 3: it also banks the army spike, the dearest unit we can buy now for each of up to four cities); default 3 since 2026-10-31: 2,048-game gate (batch w29-1031-013833, control 358/2,048) with raze_value 1: seat-only +5.03 pp [+2.98, +7.08], opponents-only +3.47 [+1.48, +5.46]; alone, opponents-only +2.54 [+0.53, +4.55]";
     raze_pressure_percent: 130, 0, 400, "Unused. Kept for compatibility with existing parameter files that specify values from 0 to 400.";
     supply_value_percent: 100, 0, 300, "Strategic supply (user, 2026-10-19: resources are a reason for war): a known strategic deposit (each era's resource) is worth this percent of the Production per turn its income would pay for over 30 turns, the best uses the stock leaves unpaid first; counted in campaign targets (and the owner's loss), city sites and Mines (0: deposits are only tiles)";
     industry_priority: 300, 0, 1000, "Strategic supply: a Forge or Factory whose materials the empire holds is worth this many production points per Production per turn it yields, on top of its payback value, so a city that can pay for one builds it ahead of lesser buildings (0: payback value only)";
     supply_war_percent: 800, 0, 2000, "Strategic supply: where Forge-ready cities want all the Iron the empire has or soon will, a Pikeman (or an upgrade into one) takes it only if its strength premium over a Phalangite, counted this percent at war (100 = no extra), beats the Production of the Forge that would wait (0: a Pikeman always takes the Iron)";
     supply_term: 400, 0, 2000, "Strategic supply: a campaign's value gains this many win-chance points (1/10000) per Production per turn the target city's deposits would pay for (half the owner's loss), times the capture odds (0: the public economy share alone, which is too small to move a target choice)";
     supply_shortage_percent: 300, 100, 1000, "Strategic supply: a seat with uses for its era's resource that its stock and income will not pay for counts that supply term this percent, so a shortage is a reason to take a deposit city";
-    relative_city_percent: 100, 50, 200, "Hard and Search: weight city and population gaps against rivals in the win race";
-    relative_economy_percent: 100, 50, 250, "Hard and Search: weight public Production plus Gold economy gaps against rivals";
-    relative_vp_percent: 100, 50, 200, "Hard and Search: weight VP and projected title gaps against rivals";
+    relative_city_percent: 100, 50, 200, "Normal and Search: weight city and population gaps against rivals in the win race";
+    relative_economy_percent: 100, 50, 250, "Normal and Search: weight public Production plus Gold economy gaps against rivals";
+    relative_vp_percent: 100, 50, 200, "Normal and Search: weight VP and projected title gaps against rivals";
     vp_race: 100, 0, 300, "Value our VP relative to the public leader and closest rival, increasing as they approach the target (0: fitted win chance alone)";
     vp_denial: 100, 0, 300, "Project live faction-goal VP lost or transferred by a city capture and price denial of a rival's public Great Work under construction there (0: old city projection)";
     vp_hold_break: 100, 0, 300, "Extra value for breaking a rival's public victory hold and for a coalition fighting it (0: old hold valuation)";
     vp_peace: 100, 0, 300, "Cost of making Peace with a holder or a team one point from holding, offset by the danger of continuing the war (0: old peace policy)";
-    early_campaign_muster: 0, 0, 1, "Hard Sparta: stage a chosen early unwalled Campaign before declaring, until its local funded siege forecast is ready";
+    early_campaign_muster: 0, 0, 1, "Normal Sparta: stage a chosen early unwalled Campaign before declaring, until its local funded siege forecast is ready";
     #[serde(alias = "oathbound_conquest_bundle")]
-    sparta_conquest_bundle: 1, 0, 1, "Hard Sparta: train an assault wing for a known nearby unwalled city";
+    sparta_conquest_bundle: 1, 0, 1, "Normal Sparta: train an assault wing for a known nearby unwalled city";
     #[serde(alias = "oathbound_force_campaign")]
-    sparta_force_campaign: 0, 0, 1, "Hard Sparta: choose a feasible Campaign despite plan/search valuation veto";
-    sparta_valued_expedition: 1, 0, 1, "Hard Sparta: only a positive Campaign plan may compel an expedition or declaration (0: legacy zero-value forced expeditions)";
+    sparta_force_campaign: 0, 0, 1, "Normal Sparta: choose a feasible Campaign despite plan/search valuation veto";
+    sparta_valued_expedition: 1, 0, 1, "Normal Sparta: only a positive Campaign plan may compel an expedition or declaration (0: legacy zero-value forced expeditions)";
     #[serde(alias = "oathbound_strike_min_hp")]
-    sparta_strike_min_hp: 50, 30, 60, "Hard Sparta: minimum HP for a wounded regiment to join a forecast city strike";
+    sparta_strike_min_hp: 50, 30, 60, "Normal Sparta: minimum HP for a wounded regiment to join a forecast city strike";
     #[serde(alias = "oathbound_expedition_min_hp")]
-    sparta_expedition_min_hp: 60, 30, 70, "Hard Sparta: minimum HP counted toward a nearby war expedition or open-city follow-up";
+    sparta_expedition_min_hp: 60, 30, 70, "Normal Sparta: minimum HP counted toward a nearby war expedition or open-city follow-up";
     #[serde(alias = "oathbound_march_min_hp")]
-    sparta_march_min_hp: 20, 10, 50, "Hard Sparta: minimum HP to keep a wounded regiment marching with its campaign";
+    sparta_march_min_hp: 20, 10, 50, "Normal Sparta: minimum HP to keep a wounded regiment marching with its campaign";
     #[serde(alias = "oathbound_capture_heal_forecast")]
-    sparta_capture_heal_forecast: 1, 0, 2, "Hard Sparta: price capture healing in siege losses (0: off, 1: erase new wounds, 2: also credit repaired old wounds)";
+    sparta_capture_heal_forecast: 1, 0, 2, "Normal Sparta: price capture healing in siege losses (0: off, 1: erase new wounds, 2: also credit repaired old wounds)";
     #[serde(alias = "oathbound_peace_guard")]
-    troop_runway: 10, 0, 80, "Hard: away from the front, no troop is started whose upkeep, leaves under this many turns of Gold runway; such troops were trained, then disbanded for upkeep (0: off, the 2-turn ledger floor only)";
-    unit_concentration_turns: 10, 0, 30, "Hard: defer a new combat-unit build slower than this many turns when another eligible city can finish the same unit sooner (0: off); cities that can finish within the window may build in parallel";
-    rival_redeclare_percent: 100, 0, 200, "Hard: price the rival's public declaration record and army left at our border when accepting Peace; 0 keeps the old free-Peace estimate";
-    peace_withdraw_price: 1, 0, 1, "Hard: replace the flat Peace bonus after a campaign withdraws with the value of healing its wounded army; 0 keeps the old +100";
-    peace_credibility: 300, 0, 1000, "Hard: value charged to a new Contain or Campaign war on a team we signed Peace with after a war, falling to 0 over the next 30 turns; never charged against a team counting down to victory (default 300 since 2026-10-17: seat-only +0.4 pp [-1.8, +2.5], opponents-only -3.3 pp, war suite unchanged; 0: off; playtest 8.9.2)";
-    value_first_target: 1, 0, 2, "Hard: choose the conquest target by value among every reachable rival city, scoring public softness (an empty garrison, the owner's other wars, a last city), never by the owner's faction (1: Sparta, which drops its one-city India/Byzantium filter; 2: every conquest faction; 0: off; playtest 8.9.2 Sparta; default 1 since 2026-10-17: seat-only +2.0 pp [+0.2, +3.7] with storm_forecast and campaign_commit, opponents-only 0.0)";
+    troop_runway: 10, 0, 80, "Normal: away from the front, no troop is started whose upkeep, leaves under this many turns of Gold runway; such troops were trained, then disbanded for upkeep (0: off, the 2-turn ledger floor only)";
+    unit_concentration_turns: 10, 0, 30, "Normal: defer a new combat-unit build slower than this many turns when another eligible city can finish the same unit sooner (0: off); cities that can finish within the window may build in parallel";
+    rival_redeclare_percent: 100, 0, 200, "Normal: price the rival's public declaration record and army left at our border when accepting Peace; 0 keeps the old free-Peace estimate";
+    peace_withdraw_price: 1, 0, 1, "Normal: replace the flat Peace bonus after a campaign withdraws with the value of healing its wounded army; 0 keeps the old +100";
+    peace_credibility: 300, 0, 1000, "Normal: value charged to a new Contain or Campaign war on a team we signed Peace with after a war, falling to 0 over the next 30 turns; never charged against a team counting down to victory (default 300 since 2026-10-17: seat-only +0.4 pp [-1.8, +2.5], opponents-only -3.3 pp, war suite unchanged; 0: off; playtest 8.9.2)";
+    value_first_target: 1, 0, 2, "Normal: choose the conquest target by value among every reachable rival city, scoring public softness (an empty garrison, the owner's other wars, a last city), never by the owner's faction (1: Sparta, which drops its one-city India/Byzantium filter; 2: every conquest faction; 0: off; playtest 8.9.2 Sparta; default 1 since 2026-10-17: seat-only +2.0 pp [+0.2, +3.7] with storm_forecast and campaign_commit, opponents-only 0.0)";
     storm_forecast: 1, 0, 2, "Compatibility-only (no-op): simultaneous melee city counterattack splitting is now always on for every faction (`split_counterattack` retired in #3162); retained as 0..=2 for existing presets and `climb-r2.json`";
-    campaign_commit: 300, 0, 1000, "Hard: value charged to any plan that walks away from a Campaign war we declared while its target city stands open (no Walls) for peace or another war, and repositioning charge (full weight while damaged/active, half while staging) against switching mid-war to another city of the same enemy unless it is unwalled or breaks a rival victory hold (0: off; playtest 8.9.2 Sparta; default 300 since 2026-10-17; same-war commitment added 2026-12-26)";
-    peace_redeclare: 2, 0, 2, "Hard: while the army holds a city it just captured (2: or fought the enemy in the last 8 turns), no Peace (offered or accepted) with an enemy whose charges for declaring again (aggressor risk, second front, broken peace, peace credibility) exceed the retaliation it can bring meanwhile, unless the empire is endangered (playtest 8.9.5 Athens: Sparta signed Peace after every capture and declared again, Nagoya changed hands 11 times; 0: off; default 2 since 2026-10-21: all-AI wars per game 47.2 -> 36.3, declarations within 10 turns of a Peace 13.4 -> 8.1 per game, human-seat benchmark seat-only -0.6 pp [-3.2, +2.1], opponents-only -1.2 [-4.5, +2.1])";
-    siege_window: 0, 0, 8, "Hard: rounds past the arrival that the siege forecast and the city-assault check play out (0: the built-in four; combat lab 2026-10-17: a four-round window calls a third of winnable cities hopeless, melee storms often take five or six)";
-    leader_commit: 0, 0, 2, "Hard: wars on the leader are commitments: a plan that ends our war with the strict VP leader at half its target pays the VP that war could still take; 2 also makes every faction declare a Contain war only with a funded siege route to a named city (contain_commit) (0: off; playtest 8.9.2 Switzerland, user 2026-10-17)";
-    leader_peace_horizon: 1, 0, 1, "Hard: price an ongoing campaign against a strict leader one point from its target before its hold starts; 0 keeps the old active-hold-only protection";
-    walled_quota: 4, 0, 8, "Hard: while our plan's war marches on a walled city, shooters are worth as much as a counter-class unit until this many stand in our army, with a melee escort of two (0: off; the Golden Horde finding, playtest 8.9.2)";
+    campaign_commit: 300, 0, 1000, "Normal: value charged to any plan that walks away from a Campaign war we declared while its target city stands open (no Walls) for peace or another war, and repositioning charge (full weight while damaged/active, half while staging) against switching mid-war to another city of the same enemy unless it is unwalled or breaks a rival victory hold (0: off; playtest 8.9.2 Sparta; default 300 since 2026-10-17; same-war commitment added 2026-12-26)";
+    peace_redeclare: 2, 0, 2, "Normal: while the army holds a city it just captured (2: or fought the enemy in the last 8 turns), no Peace (offered or accepted) with an enemy whose charges for declaring again (aggressor risk, second front, broken peace, peace credibility) exceed the retaliation it can bring meanwhile, unless the empire is endangered (playtest 8.9.5 Athens: Sparta signed Peace after every capture and declared again, Nagoya changed hands 11 times; 0: off; default 2 since 2026-10-21: all-AI wars per game 47.2 -> 36.3, declarations within 10 turns of a Peace 13.4 -> 8.1 per game, human-seat benchmark seat-only -0.6 pp [-3.2, +2.1], opponents-only -1.2 [-4.5, +2.1])";
+    siege_window: 0, 0, 8, "Normal: rounds past the arrival that the siege forecast and the city-assault check play out (0: the built-in four; combat lab 2026-10-17: a four-round window calls a third of winnable cities hopeless, melee storms often take five or six)";
+    leader_commit: 0, 0, 2, "Normal: wars on the leader are commitments: a plan that ends our war with the strict VP leader at half its target pays the VP that war could still take; 2 also makes every faction declare a Contain war only with a funded siege route to a named city (contain_commit) (0: off; playtest 8.9.2 Switzerland, user 2026-10-17)";
+    leader_peace_horizon: 1, 0, 1, "Normal: price an ongoing campaign against a strict leader one point from its target before its hold starts; 0 keeps the old active-hold-only protection";
+    walled_quota: 4, 0, 8, "Normal: while our plan's war marches on a walled city, shooters are worth as much as a counter-class unit until this many stand in our army, with a melee escort of two (0: off; the Golden Horde finding, playtest 8.9.2)";
     #[serde(alias = "japan_network_guard")]
-    india_network_guard: 1, 0, 1, "Hard India: linked cities keep a guard against a single arriving attacker and fund one extra defender per two linked cities (0: normal defense)";
-    india_office_goal_value: 800, 0, 1000, "Hard India: after turn 60, extra value for each missing Revenue Office while the held Imperial Diwan goal is pending; emergency defense still takes precedence (0: no goal preparation)";
-    india_last_office_value: 0, 0, 2000, "Hard India: extra goal value divided among the last two missing Revenue Offices, so the final prerequisite can complete the Diwan chain (0: no final-office priority)";
-    india_diwan_commit: 0, 0, 1, "Hard India: once every city has an Office, start the Imperial Diwan in a safe productive city, keeping emergency defense and the army minimum first (0: routine production scoring only)";
-    india_diwan_defer_turn: 0, 0, 200, "Hard India: defer Imperial Diwan goal routing and slow (>14t) Diwan builds until this turn so economy and Science mature first (0: legacy Turn 55/60)";
+    india_network_guard: 1, 0, 1, "Normal India: linked cities keep a guard against a single arriving attacker and fund one extra defender per two linked cities (0: normal defense)";
+    india_office_goal_value: 800, 0, 1000, "Normal India: after turn 60, extra value for each missing Revenue Office while the held Imperial Diwan goal is pending; emergency defense still takes precedence (0: no goal preparation)";
+    india_last_office_value: 0, 0, 2000, "Normal India: extra goal value divided among the last two missing Revenue Offices, so the final prerequisite can complete the Diwan chain (0: no final-office priority)";
+    india_diwan_commit: 0, 0, 1, "Normal India: once every city has an Office, start the Imperial Diwan in a safe productive city, keeping emergency defense and the army minimum first (0: routine production scoring only)";
+    india_diwan_defer_turn: 0, 0, 200, "Normal India: defer Imperial Diwan goal routing and slow (>14t) Diwan builds until this turn so economy and Science mature first (0: legacy Turn 55/60)";
     india_early_office_min_gold: 3, 1, 6, "Minimum estimated Gold per turn (half the city's Gold with the Office's +3) for an early provincial Revenue Office";
-    war_siege: 100, 0, 300, "Hard: every war our plan fights (Contain or Campaign) has an active objective: when the force near one of the enemy's cities is at least this percent of its local defence (two thirds of it while another coalition member's army stands at the enemy's cities), shooters take firing positions in range of the city, accepting its strike, and melee screens them; with no city in reach, the army goes for the enemy's field units near it on the same test. A failed campaign's army stays to siege instead of walking home. Per-faction siege_exempt 1 restores a faction's old exclusion (0: off; user 2026-10-18, EU4-style wars: \"they pretty much always attack with whatever they have\")";
-    siege_parts: 15, 0, 15, "Hard, with war_siege: which parts run, as a sum: 1 the early pass on the running campaign's city, 2 the late pass for every plan war, 4 the raid on field units when no city qualifies, 8 keeping a failed campaign's army at the front";
-    siege_home_radius: 2, 0, 8, "Hard, with war_siege: units within this many hexes of a home under real threat (more than half its strength) stay to defend it instead of besieging";
-    siege_shooters: 1, 1, 6, "Hard, with war_siege: the fewest shooters near a city to besiege it";
-    campaign_persist: 100, 0, 300, "Hard: a running campaign whose committed force at the city is still at least this percent of the city's local defence doesn't end when the capture forecast misses (a defender buying a garrison unit each turn breaks it every turn, and pays for each one); it is priced as a grind: shooters' fire takes the city's HP down, then one turn to storm it, at a strike's loss a turn; not for Sparta (0: off; playtest 8.9.2 Golden Horde, coordinator 2026-10-18; default 100 since 2026-10-18 with war_siege 100)";
-    war_pressure: 0, 0, 50, "Hard: a war we declared whose units have not attacked the enemy for more than eight turns loses this much plan value per idle turn (prosecute it or make peace), and an idle war's peace offer scores one point more per idle turn, up to 30; never for a war on the strict VP leader, a team counting down or our diplomatic target, where peace helps the leader (0: off; user 2026-10-18: no token wars)";
+    war_siege: 100, 0, 300, "Normal: every war our plan fights (Contain or Campaign) has an active objective: when the force near one of the enemy's cities is at least this percent of its local defence (two thirds of it while another coalition member's army stands at the enemy's cities), shooters take firing positions in range of the city, accepting its strike, and melee screens them; with no city in reach, the army goes for the enemy's field units near it on the same test. A failed campaign's army stays to siege instead of walking home. Per-faction siege_exempt 1 restores a faction's old exclusion (0: off; user 2026-10-18, EU4-style wars: \"they pretty much always attack with whatever they have\")";
+    siege_parts: 15, 0, 15, "Normal, with war_siege: which parts run, as a sum: 1 the early pass on the running campaign's city, 2 the late pass for every plan war, 4 the raid on field units when no city qualifies, 8 keeping a failed campaign's army at the front";
+    siege_home_radius: 2, 0, 8, "Normal, with war_siege: units within this many hexes of a home under real threat (more than half its strength) stay to defend it instead of besieging";
+    siege_shooters: 1, 1, 6, "Normal, with war_siege: the fewest shooters near a city to besiege it";
+    campaign_persist: 100, 0, 300, "Normal: a running campaign whose committed force at the city is still at least this percent of the city's local defence doesn't end when the capture forecast misses (a defender buying a garrison unit each turn breaks it every turn, and pays for each one); it is priced as a grind: shooters' fire takes the city's HP down, then one turn to storm it, at a strike's loss a turn; not for Sparta (0: off; playtest 8.9.2 Golden Horde, coordinator 2026-10-18; default 100 since 2026-10-18 with war_siege 100)";
+    war_pressure: 0, 0, 50, "Normal: a war we declared whose units have not attacked the enemy for more than eight turns loses this much plan value per idle turn (prosecute it or make peace), and an idle war's peace offer scores one point more per idle turn, up to 30; never for a war on the strict VP leader, a team counting down or our diplomatic target, where peace helps the leader (0: off; user 2026-10-18: no token wars)";
     air_defense: 100, 0, 300, "Price Fighter production and guard duty by uncovered cities and troops within reach of public Flight-era rival bases (percent; 0: bomber-count production and fixed guard value)";
-    air_tech: 150, 0, 400, "Hard: research value added to Air Power and Jet Engines (Fighters and Bombers) and Guided Missiles (Air Defence) while we know Flight and are at war with a rival, or a rival has shown aircraft (sighted planes or reported air battles); doubled for that evidence (0: off). Default 150 since 2026-12-12 (docs/learnings/2026-12/12-ai-air-oil.md)";
-    air_front_era: 2, 0, 2, "Hard (issue 2205; widens the threat the air_front and air_guard genes read): a rival whose public era is Flight's or later counts as basing aircraft without having been seen to, so Biplanes are built in time to become Fighters when Air Power lands (1: from Air Power's era; 0: only seen aircraft count; 2 since issue 2219)";
-    air_front_hold: 2, 0, 2, "Hard and Normal (issue 2205; Normal since rules 164, 2026-12-20): while that threat exists our Fighters stay on guard and do not strike (2: except enemy units within two tiles of our own cities; 0: off)";
-    air_guard_fighters: 5, 0, 6, "Hard and Normal (issue 2205; Normal since rules 164, 2026-12-20): while that threat exists, keep this many Fighters (Biplanes too, unless they lack the materials to upgrade once a Fighter can be built): the missing ones are put into production, first where a ground unit under way already holds the Oil, then in our most productive cities, in at most a third of them, and are finished once started (0: off)";
-    bomber_avoid_cover: 12, 0, 40, "Hard (issue 2205): an air strike takes no return fire, so a strike that came back damaged or not at all met a Fighter on guard; for this many turns only escorted Bombers strike within a Fighter's guard radius of that target (0: off)";
-    air_offense: 7, 0, 7, "Hard (#1917): proactive Bomber offense bit mask (1: unconditional Combustion research bonus to reveal Oil, plus Flight/AirPower/JetEngines when Oil is supplied or deposited and StealthTechnology when Silicon is supplied or deposited; 2: per-city Bomber scoring thresholds of cities.clamp(1, 6) at war and cities.clamp(1, 2) at peace on existing Bombers, rear-city Bomber builds, OilWell priority, shared pre-spend 3-Oil admission check for ground builds/upgrades once AirPower is known or underway, and forward-rebasing idle Bombers toward rival borders; 4: proactive Gold purchases of up to 1 Bomber/turn in front cities while below 4 Bombers [2 at peace], respecting ordinary_gold_reserve and skipping Swiss saving_for_goal; 0: off). Default 7 since 2026-12-15; see docs/learnings/2026-12/15-ai-bomber-offense.md for held-out and census measurements";
-    air_offense_v2: 3, 0, 3, "Hard (#2237): Bomber offense bit mask (1: split Biplane upgrades into Fighters and Bombers once Air Power lands; 2: proactive Bomber production pass mirroring plan_air_guard up to 4 Bombers; 0: off)";
-    scout_find: 200, 0, 2000, "Hard: value-scored scouting. In the opening (before turn 40) while a rival capital is unseen, the Scout's frontier choice adds, to the usual 3 points a tile it would reveal, this percent of a point per hex of reach (the map's expected spacing between capitals, about 24 on the 48x32 map) the tile lies inside our nearest city: the land around home is explored before the far edge, so sites and neighbours are known sooner (0: off; default 200 since 2026-10-18: league of 9,000 fresh 8-player games 58% against 51% for the control, 8 seats 57.7% on held-out seeds, 4 seats 54.5%, cities at turn 100 3.54 against 3.26; the fixed-map benchmark with each salt's own dice, seat-only +1.5 pp [-1.7, +4.5]; saturates from 200 to 1600)";
-    focus_fire: 100, 0, 300, "Hard: battle tactics that concentrate on kills (AI war plan step 2). Before the ordinary passes pick each unit's attack alone, the free shooters and healthy chargers that can reach a visible enemy field unit this turn are priced as one plan: whether their summed damage kills, a kill worth the target's cost plus the threat it carries (this percent), against the chargers' split counterattack, death chance and the fire they stand in after the kill, and each attacker's value as a lone hit; the best plan goes first until none pays (0: off)";
-    gather_hold: 50, 0, 200, "Hard: stragglers wait for the army (AI war plan step 2). The last military pass: a move that would end where the visible enemy can hit the unit next turn, with its expected share of that fire (split among our units ending beside it) at least this percent of its HP, stops at the last tile of its route below that, or stays; attacks, retreats, coordinated assaults and moves into or beside our own cities are exempt (0: off)";
-    door_defense: 100, 0, 300, "Hard: defend where the enemy army is (idea #23, AI war plan W2). A visible enemy field army within three turns' march of a city is weighed (squared strength, this percent) against the defenders near it; the gap is closed with the era's best unit bought there, Gold upgrades of the units already there, the nearest free unit into an empty threatened city and its production, and favourable focused strikes on the attackers' few or wounded units, and a weakened lost city nearby is retaken while lightly held. Everything follows the visible threat and stops when it leaves (0: off)";
-    army_door_production: 1, 0, 1, "Hard: while a visible at-war army leaves a city's door front short, build the newest trainable line defender there and in reachable own cities within four hexes until the gap closes; replace weaker units, buildings and wonders (0: old production choice)";
+    air_tech: 150, 0, 400, "Normal: research value added to Air Power and Jet Engines (Fighters and Bombers) and Guided Missiles (Air Defence) while we know Flight and are at war with a rival, or a rival has shown aircraft (sighted planes or reported air battles); doubled for that evidence (0: off). Default 150 since 2026-12-12 (docs/learnings/2026-12/12-ai-air-oil.md)";
+    air_front_era: 2, 0, 2, "Normal (issue 2205; widens the threat the air_front and air_guard genes read): a rival whose public era is Flight's or later counts as basing aircraft without having been seen to, so Biplanes are built in time to become Fighters when Air Power lands (1: from Air Power's era; 0: only seen aircraft count; 2 since issue 2219)";
+    air_front_hold: 2, 0, 2, "Normal and Easy (issue 2205; Easy since rules 164, 2026-12-20): while that threat exists our Fighters stay on guard and do not strike (2: except enemy units within two tiles of our own cities; 0: off)";
+    air_guard_fighters: 5, 0, 6, "Normal and Easy (issue 2205; Easy since rules 164, 2026-12-20): while that threat exists, keep this many Fighters (Biplanes too, unless they lack the materials to upgrade once a Fighter can be built): the missing ones are put into production, first where a ground unit under way already holds the Oil, then in our most productive cities, in at most a third of them, and are finished once started (0: off)";
+    bomber_avoid_cover: 12, 0, 40, "Normal (issue 2205): an air strike takes no return fire, so a strike that came back damaged or not at all met a Fighter on guard; for this many turns only escorted Bombers strike within a Fighter's guard radius of that target (0: off)";
+    air_offense: 7, 0, 7, "Normal (#1917): proactive Bomber offense bit mask (1: unconditional Combustion research bonus to reveal Oil, plus Flight/AirPower/JetEngines when Oil is supplied or deposited and StealthTechnology when Silicon is supplied or deposited; 2: per-city Bomber scoring thresholds of cities.clamp(1, 6) at war and cities.clamp(1, 2) at peace on existing Bombers, rear-city Bomber builds, OilWell priority, shared pre-spend 3-Oil admission check for ground builds/upgrades once AirPower is known or underway, and forward-rebasing idle Bombers toward rival borders; 4: proactive Gold purchases of up to 1 Bomber/turn in front cities while below 4 Bombers [2 at peace], respecting ordinary_gold_reserve and skipping Swiss saving_for_goal; 0: off). Default 7 since 2026-12-15; see docs/learnings/2026-12/15-ai-bomber-offense.md for held-out and census measurements";
+    air_offense_v2: 3, 0, 3, "Normal (#2237): Bomber offense bit mask (1: split Biplane upgrades into Fighters and Bombers once Air Power lands; 2: proactive Bomber production pass mirroring plan_air_guard up to 4 Bombers; 0: off)";
+    scout_find: 200, 0, 2000, "Normal: value-scored scouting. In the opening (before turn 40) while a rival capital is unseen, the Scout's frontier choice adds, to the usual 3 points a tile it would reveal, this percent of a point per hex of reach (the map's expected spacing between capitals, about 24 on the 48x32 map) the tile lies inside our nearest city: the land around home is explored before the far edge, so sites and neighbours are known sooner (0: off; default 200 since 2026-10-18: league of 9,000 fresh 8-player games 58% against 51% for the control, 8 seats 57.7% on held-out seeds, 4 seats 54.5%, cities at turn 100 3.54 against 3.26; the fixed-map benchmark with each salt's own dice, seat-only +1.5 pp [-1.7, +4.5]; saturates from 200 to 1600)";
+    focus_fire: 100, 0, 300, "Normal: battle tactics that concentrate on kills (AI war plan step 2). Before the ordinary passes pick each unit's attack alone, the free shooters and healthy chargers that can reach a visible enemy field unit this turn are priced as one plan: whether their summed damage kills, a kill worth the target's cost plus the threat it carries (this percent), against the chargers' split counterattack, death chance and the fire they stand in after the kill, and each attacker's value as a lone hit; the best plan goes first until none pays (0: off)";
+    gather_hold: 50, 0, 200, "Normal: stragglers wait for the army (AI war plan step 2). The last military pass: a move that would end where the visible enemy can hit the unit next turn, with its expected share of that fire (split among our units ending beside it) at least this percent of its HP, stops at the last tile of its route below that, or stays; attacks, retreats, coordinated assaults and moves into or beside our own cities are exempt (0: off)";
+    door_defense: 100, 0, 300, "Normal: defend where the enemy army is (idea #23, AI war plan W2). A visible enemy field army within three turns' march of a city is weighed (squared strength, this percent) against the defenders near it; the gap is closed with the era's best unit bought there, Gold upgrades of the units already there, the nearest free unit into an empty threatened city and its production, and favourable focused strikes on the attackers' few or wounded units, and a weakened lost city nearby is retaken while lightly held. Everything follows the visible threat and stops when it leaves (0: off)";
+    army_door_production: 1, 0, 1, "Normal: while a visible at-war army leaves a city's door front short, build the newest trainable line defender there and in reachable own cities within four hexes until the gap closes; replace weaker units, buildings and wonders (0: old production choice)";
     door_parts: 29, 0, 63, "With door_defense: which parts act, a bit mask (1 buys, 4 production, 8 focused strikes, 16 garrisons for empty threatened cities; default 29). Bits 2 (upgrades) and 32 (retake) measured negative on the Oct 2026 war suite, stayed permanently off, and were retired in 2026-12 (#1229/#1160); the 0..=63 range stays intact for gene compatibility";
-    war_reaim: 1, 0, 2, "Hard: re-aim, don't quit (AI war plan W2, 8.9.15 Swiss review rec 1). When the plan's campaign against an enemy ends (insufficient army, Walls before arrival, negative value, target gone) or its target drops out of reach, the same enemy's other cities are ranked by value over defence and march time and the best few are priced as campaigns, with the field army's march counted even while another war is on (the war on this enemy is already open); the plan stands down to Peace only when none is winnable. 2: also price an empty target as holding one defender bought there, since the owner can buy one unit per city per turn and its treasury is hidden (0: off; playtest 8.9.15: one bought Arquebusier in Chur ended the Mongol war on the empty, rich leader); default 1 since 2026-10-29 with hollow_read, persist_hollow and peace_own_danger 2: AWS gate rivals-only +0.34 pp [-1.38, +2.07], all seats +0.88 [-0.97, +2.73], Chur T137 3% -> 34%";
-    persist_hollow: 1, 0, 1, "Hard: war_reaim and peace_own_danger act only against an enemy that reads as a hollow leader (public army per city at most half the median empire's, and rich in public: threat::hollow_bonus); against anyone else a war ends as before (0: they act against every enemy; W2.2 found blanket persistence cost the AIs +2.1 pp in full games); default 1 since 2026-10-29 with war_reaim 1 and peace_own_danger 2";
-    decisive_buy: 1, 0, 2, "Hard (designer-decision patterns 2026-11, fix 2: at the 8.9.24 Swiss T140 he bought a Bomber the turn after Flight for 805 of 4,358 Gold, +2.38 VP in the paired diff; Hard kept the Gold, its plan read Peace and the 5,000 hoard savings were the reserve): a purchase whose forecast effect on a live war is worth more VP than the reserve holds spends the reserve, whatever the plan is called. For every enemy city at war whose capture brings VP (an original capital, a live goal, a Fight objective, a title), the siege forecast of the field force that can reach it (aircraft striking in the volley) runs without and with the bought unit; the gain is the added capture odds times that VP, the price the VP the Gold puts at risk (a Swiss hoard still to bank arrives later by the income turns the purchase costs, out of the turns left; a held hoard is never spent). The purchase leaves the deficit reserve and its upkeep payable, at most one a turn; a Bomber goes to the qualifying city whose range holds the most of the war. 1: Bombers (from the next turn, out of reach of a rival in the Flight era); 2: land units too, marching from the city that buys them (0: off; routine and peacetime buys keep the reserve either way); default 1 since 2026-11-03: the 8.9.24 T140 Bomber fires under the recorded view, in his city (Shangdu), and Hard with it from T140 scores +1.71 VP [+1.14, +2.27] by T161 over 48 paired runs; 2,048-game gate (batch spend-hoard-gate-1103-113520) identical to the control at 1 in every game, rivals-only and seat-only (no benchmark game reaches a decisive Bomber), and neutral at 2 (rivals-only +0.05 pp [-0.98, +1.12], seat-only -0.49 [-1.22, +0.24])";
+    war_reaim: 1, 0, 2, "Normal: re-aim, don't quit (AI war plan W2, 8.9.15 Swiss review rec 1). When the plan's campaign against an enemy ends (insufficient army, Walls before arrival, negative value, target gone) or its target drops out of reach, the same enemy's other cities are ranked by value over defence and march time and the best few are priced as campaigns, with the field army's march counted even while another war is on (the war on this enemy is already open); the plan stands down to Peace only when none is winnable. 2: also price an empty target as holding one defender bought there, since the owner can buy one unit per city per turn and its treasury is hidden (0: off; playtest 8.9.15: one bought Arquebusier in Chur ended the Mongol war on the empty, rich leader); default 1 since 2026-10-29 with hollow_read, persist_hollow and peace_own_danger 2: AWS gate rivals-only +0.34 pp [-1.38, +2.07], all seats +0.88 [-0.97, +2.73], Chur T137 3% -> 34%";
+    persist_hollow: 1, 0, 1, "Normal: war_reaim and peace_own_danger act only against an enemy that reads as a hollow leader (public army per city at most half the median empire's, and rich in public: threat::hollow_bonus); against anyone else a war ends as before (0: they act against every enemy; W2.2 found blanket persistence cost the AIs +2.1 pp in full games); default 1 since 2026-10-29 with war_reaim 1 and peace_own_danger 2";
+    decisive_buy: 1, 0, 2, "Normal (designer-decision patterns 2026-11, fix 2: at the 8.9.24 Swiss T140 he bought a Bomber the turn after Flight for 805 of 4,358 Gold, +2.38 VP in the paired diff; Normal kept the Gold, its plan read Peace and the 5,000 hoard savings were the reserve): a purchase whose forecast effect on a live war is worth more VP than the reserve holds spends the reserve, whatever the plan is called. For every enemy city at war whose capture brings VP (an original capital, a live goal, a Fight objective, a title), the siege forecast of the field force that can reach it (aircraft striking in the volley) runs without and with the bought unit; the gain is the added capture odds times that VP, the price the VP the Gold puts at risk (a Swiss hoard still to bank arrives later by the income turns the purchase costs, out of the turns left; a held hoard is never spent). The purchase leaves the deficit reserve and its upkeep payable, at most one a turn; a Bomber goes to the qualifying city whose range holds the most of the war. 1: Bombers (from the next turn, out of reach of a rival in the Flight era); 2: land units too, marching from the city that buys them (0: off; routine and peacetime buys keep the reserve either way); default 1 since 2026-11-03: the 8.9.24 T140 Bomber fires under the recorded view, in his city (Shangdu), and Normal with it from T140 scores +1.71 VP [+1.14, +2.27] by T161 over 48 paired runs; 2,048-game gate (batch spend-hoard-gate-1103-113520) identical to the control at 1 in every game, rivals-only and seat-only (no benchmark game reaches a decisive Bomber), and neutral at 2 (rivals-only +0.05 pp [-0.98, +1.12], seat-only -0.49 [-1.22, +0.24])";
     decisive_buy_min: 20, 0, 200, "With decisive_buy: the least net gain, in VP percent (added capture odds in percent times the capture's VP, less the price), that releases the reserve";
-    peace_own_danger: 2, 0, 2,"Hard: Peace follows the plan (8.9.15 Swiss review rec 3). Toward the enemy our plan fights, only danger from that enemy, or a city of ours at half HP or less with an enemy beside it, makes us want Peace; pressure from a third war no longer does. 1: that enemy's danger is the usual local test (its army near a city against our units within 2); 2: its army must outweigh all of ours within 5 hexes, or the city be at half HP (0: off, any enemy's pressure near our cities ends every war; the Mongols, pressed by Japan, offered the Swiss Peace mid-campaign on T161 and mid-hold on T175); default 2 since 2026-10-29, limited by persist_hollow";
-    dead_war_peace: 12, 0, 60, "Hard: end a war nobody fights (8.9.17 Mongols review rec 2). A war at least this many turns old counts as dead when the plan fights someone else (or nobody), no campaign or strike is aimed at that enemy, none of our units stands within two hexes of its cities, its army does not endanger us, and it is neither the leader the plan contains, a team counting down, our diplomatic target nor a hollow leader (W2.3's persistence stands). A dead war's Peace drops the redeclaration veto (no plan would declare again) and the truce's lost pressure (nothing is pressed), and scores a point per turn past this age, up to 30, plus 20 (10 if out of reach) while a rival leader is the war that matters (playtest 8.9.17: the Celts, strongest army on the map, refused 11 Peace offers from Athens over 85 turns of a war their own plan wanted ended; 0: off); default 12 since 2026-10-31: 2,048-game gate (batch w28-1030-233855, control 352) neutral, all seats +0.34 pp [-1.58, +2.27], rivals-only -0.34 [-2.28, +1.59], seat-only +0.24 [-1.35, +1.83]; on the designer's 8.9.17 Mongols game (replays from T96) the Celts declare on him in 32 of 32 with the gene on (12 of 32 off) and Hard's win rate in his seat falls 24/32 -> 19/32";
-    runaway_economy: 115, 0, 300, "Hard (diplomacy system, issue 2071): read a runaway from public economy and cities before VP shows one. With no strict VP leader, a team with at least 5 cities per member, as many cities as any other team and a public economy of at least this percent of the next richest team's is the runaway read, so the coalition genes (no Peace with it, Alliances against it, the busy-leader front, the second front) act on it; its score is its economy lead in percent points, up to 60, plus the army, capture and elimination signs. It is never made the diplomatic target: that broke the saved checkpoint war-sparta-next-door-t101 (0: off; 350 Hard-only games, 2026-12-16: economy and cities name the eventual winner earliest, VP last)";
-    enemy_of_enemy: 20, 0, 40, "Hard (diplomacy system, issue 2071; on at the maintainer's request, neutral in 640 paired Hard-only games and on the saved human games: delete if human games on a build with it show no use): enemy of my enemy. A Peace with an empire that is at War with another enemy of ours whose public army is at least its own scores this many points more (0: off; maintainer 2026-12-16)";
-    settle_for_runaway: 30, 0, 60, "Hard (diplomacy system, issue 2071): settle to face the leader. While a rival leader other than the enemy exists (the strict VP leader from 30% of its target, our diplomatic target or a hollow leader) and the enemy is not its ally, a live war's Peace scores this many points more (half when the leader's cities are more than 12 hexes from ours) and the plan's wish to keep fighting no longer refuses it; a winning strike still does (0: off; maintainer 2026-12-16: two AIs fought a long pointless war while he ran away; default 30 since 2026-12-16: 640 paired six-player games, fewer dead turns on 312 seeds and more on 248, p = 0.008, mean 38.3 to 33.4, games 4 turns longer, docs/learnings/2026-12/16-settle-for-runaway-first-benchmark.md)";
-    capture_hold: 1, 0, 1, "Hard (decision audit 2026-10-31: after a capture the designer keeps his few units attacking; Hard pulled the nearest one back into each city in resistance or damaged with enemies about, before any attack pass ran): a captured or damaged front city takes a holder first only when the visible attack would take it empty this turn, a holder would stop that, and the holder has no capture this turn worth more (enemy city population x its capture chance against ours x 90%); otherwise its holder comes from the units the attack passes left free (0: every front city takes the nearest unit within 3 first); default 1 since 2026-10-31: 2,048-game gate (batch w30-1031-032745, control 407/2,048), opponents-only +2.64 pp [+0.90, +4.37], seat-only +0.05 (noise; the 512-game quarter gate's +3.91 seat-only did not replicate)";
-    strike_kill: 1, 0, 1, "Hard (decision audit 2026-10-31: the designer's units kill the wounded or exposed enemy beside them on the way to a city; Hard's opportunity strike sent the same units to their staging tiles or held them there): a unit of the strike force that can kill a visible enemy field unit this turn alone (forecast kill chance at least 50%) for more than it risks (the target's cost times the kill chance against its own cost times its loss chance) is left to the attack passes instead of staging (0: the strike force always stages); default 1 since 2026-10-31: 2,048-game gate (batch w30-1031-032745, control 407/2,048) with capture_hold 1: opponents-only +3.32 pp [+1.51, +5.13], seat-only +1.17 [-0.44, +2.78]";
-    found_now: 10, 0, 100, "Hard (decision diff patterns across 23 of the designer's games, 2026-11-03, pattern 2: on 62 turns in 20 games he founded on the Settler's tile while Hard routed it on, retreated or went home, +5.79 VP [+1.28, +10.30]; at 8.3 Tollkeepers T36 and 8.9.5 Signalwrights T58 the only threat was a barbarian camp's Scout or guard, which the rules never let capture, and at T44 a Ranger of a rival at Peace): the Settler's own tile is weighed as `found_here` weighs it, but the chance it is captured before the found order resolves is priced per unit that can reach it this turn instead of ruling the tile out: an empire at war or a raiding barbarian 100 (still a veto), a barbarian Scout 5 (it only wanders and reports), a barbarian standing on its camp 0 (the guard holds the camp), a rival at Peace that can declare its `peace_settler_capture_chance`; an ordinary barbarian camp raids only a city its scout has reported, so only empires at war count toward the fresh city's loss. The tile must also pass the site search's border verdicts (remembered and visible foreign borders that could hide a city; the 8.9.24 Swiss T145 rejection). The search's own choice is discounted by the chance its land is gone before the Settler founds there: a visible foreign Settler that can reach within its city gap of the site by then, 50, and each other empire whose nearest known city lies within a Settler's reach of the site (twice its city gap plus 2), this gene's percent a turn times how close the site lies, over the travel turns plus one (0: off)";
-    border_explained: 1, 0, 1, "Hard (decision audit round 4, 2026-10-31: on 30 Settler-turns of the designer's four wins Hard's site search left out the tile he later founded on with that Settler, as a site a foreign border could hide a city near; in 29 of them every foreign tile behind that verdict lay within 2 of a city the AI already knew, so no unseen city was implied, and Hard sent the Settler to a site 2 to 10 hexes farther, a weak far fallback or home): a visible foreign border tile within a known city's work radius of a city of that owner is explained by it and implies no unseen city, as for remembered borders (`remembered_border_risks`); only unexplained borders put a site at risk (0: every visible foreign border tile is evidence, `settlement::border_city_risks`); default 1 since 2026-10-31: 2,048-game gate (batch w31-1031-070814, control 364/2,048), both genes: seat-only +4.35 pp [+2.47, +6.22], opponents-only +1.42 [-0.55, +3.38]";
-    colony_compound: 100, 0, 300, "Hard (8.9.23 Germany coach review, 2026-11-01: the designer had 3 cities at T23 and 4 at T32, Hard on his map T43 and T56; from his start, 641 of the capital's 918 Settler-ready choices to T60 went to a garrison or army quota worth more than the Settler): a Settler also carries a new city's compounding return, the best reachable site's early worked yield over a 40-turn window less the citizen it takes, raised by 1/cities for the Settlers the new city will train, per Production spent, scaled by this percent; with it on, one defender (not two) lets an early Settler start and a second troop must outbid it. Not while a conquest target is set (0: off)";
-    settler_escort: 2, 0, 2, "Hard (8.9.23 Germany coach review, 2026-11-01: from his start, 96 of the 106 Settlers rivals took were taken by a Scout, 88 by a surprise war from Peace, 105 with no escort beside them; the escort search skipped every unit standing in a city, the only troop most young empires have): a garrison may escort a threatened Settler when its city has no threat and no enemy at war within the threat radius (0: field units only). 2 (8.9.24 Swiss coach review, 2026-11-02: the Mongol escort turned back at T38 when the Swiss Soldier stood in fog, the Settler walked on alone two hexes past Thun and was taken at T41): a route within two hexes of a city of a rival that can declare a surprise war also calls for an escort, and a Settler with no escort this turn but one within two turns' reach waits where nobody can take it this turn while the escort comes";
-    settler_stalk: 3, 0, 4, "Hard (8.9.23 Germany coach review, 2026-11-01: the designer declared on Byzantium for an unescorted Settler four hexes from his capital, took it three turns later and Byzantium never founded a second city; Hard's snipe only looks one move past this turn): a Scout or field troop closes on an exposed rival Settler at Peace up to this many turns away, without declaring, while no own city is threatened, so the Snipe plan can price the war once the capture is in reach (0: off)";
-    finish_kill: 50, 0, 100, "Hard (8.9.24 Swiss coach review, 2026-11-02: the Mongols had unwalled Lugano at 61 of 200 HP on T61, 30 on T62, when two bought archers killed their two melee units; the campaign ended for an insufficient army, the city healed to 50 and built Walls before the next campaign): a campaign whose city is at most this percent of its HP, with a committed shooter still on it, does not end for want of a capturer while a melee-capable unit (a quiet city's garrison included) can arrive within march_turns; those units join the force and the siege goes on while the campaign's value with them is positive (0: off). Default 50 since 2026-11-02: 2,048-game gate on top of the Settler genes, rivals-only -0.59 pp [-1.51, +0.29], seat-only +0.44 [-0.05, +0.93]; the T58 replay of his game is unchanged (Lugano 0 of 32)";
-    site_denial: 100, 0, 200, "Hard (placement strategy, 2026-11-07: Biel and Bern cut India off from land and Niter it needed later): inside the nearest rival's Settler reach, a site gains this percent of its value at full denial, scaled by how much open land lies behind it from the rival's side and by the strategic deposits it would hold, and by how close it lies to the rival. Default 100 since 2026-11-07 (docs/sim-results/ai-quality/settle-strategy-1107/: 4,096 eight-Hard games per seed, best/worst 2.50 to 2.48 on 9311003 and 2.57 to 2.16 held out on 8241001, cities lost in their first 30 turns -0.05 and -0.24 a game; human-seat gate seat +1.03 pp [-0.77, +2.82], rivals -0.39 [-2.47, +1.69]) (0: off)";
-    celts_playbook: 0, 0, 7, "Hard Celts play the designer's 8.9.25 kit (factions skill, user 2026-11-05: the AI must play the kit), a bit mask, Celts only. Bit 2 (the Wild as a valued, repeatable call) is active by default on Hard (`BUILTIN_FACTION_DECISIONS`): a re-call adds a camp only to the cities without one, settling stays open after a call except while the goal decides the hold, Hard Celts may clear their own camps before the Wild window while Normal Celts keep them, and while the window is open or the goal is held Hard Celts spare own camp guards and keep the last camp per city; on Hard the window opens as a strict closer (when the 2 VP reach the target with time to hold it, including same-turn Age cards, or at `celts_wild_late` percent of the game). Bits 1 (light garrisons) and 4 (war targets) measured neutral in Nov 2026, stayed permanently off, and were retired in 2026-12 (#1241/#1160); the 0..=7 range stays intact for gene compatibility";
-    celts_wild_late: 70, 30, 95, "Hard Celts with `celts_playbook` part 2: the share of the game (percent of the turn limit, else 300 turns) after which the Wild is called whatever the standing. Default 70 (T210); Hard Celts overrides to 95 (T285) via `BUILTIN_HARD_FACTION_DECISIONS` (#1241) so late-game calls wait until true closer timing rather than drawing T210 coalition dogpiles";
-    march_past_reach: 2, 0, 2, "Hard (8.9.24 Swiss coach review, swiss-strongbox, 2026-11-03: the Mongols declared in 29 of 200 runs; on 10 to 15 of 25 turns a run the march force, a melee unit with it, forecast taking unwalled Lugano, but the Rangers within the two-turn approach had no melee unit among them, and a force in reach without a capturer ended the forecast, so no campaign was ever offered): a campaign forecast with no committed force whose in-reach units cannot take the city alone is judged by the march window's field army instead (1: only for a new war; 2: also a city we are already at war with); a Campaign plan then stages its field force toward the city (as planned_stage: at Peace, and at war every free unit marches, even alone) and, in the first third of the game against an open city, declares only once the force in reach takes it (as early_campaign_muster). The forecast alone declared in 200 of 200 runs at 7% capture odds and took Lugano in 1%; with the staging, 85% (0: off). Default 2 since 2026-11-03: 2,048-game gate rivals-only -2.54 pp [-4.35, -0.68], seat-only +1.46 [-0.05, +3.08] (1: -1.95 [-3.66, -0.24] and +0.49); in the designer's game from T58, his orders and purchases replayed, Lugano falls in 31 of 32 runs (0 of 32 without; the marching reinforcements do it, staging only at Peace gives 0); costs the late Mongol war scenarios Solothurn (14% to 0%) and Chur (32% to 23%)";
-    finish_fallen: 50, 0, 100, "Hard (8.9.25 Celts coach review, 2026-11-03: a Mongol Cataphract and Phalangite brought walled Celts Colony 7 to 0 HP on T92; on T93 the campaign was withdrawn and two full-HP Rangers two hexes from the city walked away while the Marksman inside, at 61 HP, survived): an enemy city at war at or below this percent of its HP, with a unit of ours within four hexes, gets the city-assault coordinator (its multi-turn capture forecast) before any withdrawal pass takes the units, whatever campaign is running (0: off). Default 50 since 2026-11-03: from his T93 position with Hard in his seat the Mongols take Colony 7 in 32 of 32 runs (13 of 32 without); 2,048-game gate rivals-only +0.68 pp [-0.68, +2.05], seat-only +0.78 [-0.39, +1.95]; war suite unchanged (docs/sim-results/ai-quality/joint-assault-1103/)";
-    snipe_read: 90, 0, 100, "Hard (8.9.25 India coach review, 2026-11-03: India declared on Germany at T16 and took its Settler at T17; the next turn the Celts, who had not yet met India and could see none of its units, sent their Settler out alone and lost it to his Scout at T18, while Hard priced every surprise war at the flat 10% prior): a rival whose team alone declared a war still running within the last 20 turns is a known Settler sniper. Its surprise-war chance against a Settler becomes this percent (in every use of `peace_settler_capture_chance`: founding in place, trip risk), and its Scouts mark settler danger like its troops. On plain Hard's escort path (`settler_safety` 0): a Settler trip with an unseen tile within two hexes of its route counts as threatened while such a rival is not known to be far (none of its known cities and units within 12 hexes of the route; one never seen counts), so it takes an escort or waits up to two turns for one; an escort that cannot reach where the Settler would stop makes the Settler wait for it; two or more rival troops (not Scouts) in reach of where an escorted Settler would stop send it back to a city it reaches this turn (one escort holds a tile against one attacker); and a threatened Settler falling back into one of our cities keeps its escort beside it even from a tile a rival could strike (8.9.25 T15: the German escort stood still while the Settler turned home). On by default since 2026-11-03 although the benchmark (2,048 games, seed 310001) read rivals with it +0.63 pp softer [-1.51, +2.69] and their T100 cities 5.35 to 5.28, both within noise: that benchmark's Hard seat rarely snipes, while the designer sniped in most of his games (Germany 8.9.23 T16, Swiss 8.9.24 T41, India 8.9.25 T16-T18), and on his 8.9.25 orders from T12 this gene alone keeps both the German and the Celtic Settler (his T37 1 city and 14 Production instead of 4 and 46; `capital_guard` alone changes nothing there) (0: the flat prior, no record read)";
-    capitals: 1, 0, 1, "Hard (the capitals victory, rules 37, 2026-11-15; the designer said he would beeline for the capital): the AI plays the rule. Our standing original capital with a known rival military unit within six hexes (seen at war or under a legal declaration, or remembered) keeps a troop (a shooter first) out of every other pass, calls the nearest free troop if empty, is never skipped as sheltered or spared, holds the escort-path guard whatever `capital_guard` says, and values its garrison and Walls at 4,000 above every other build; rival original capitals are worth more in target values as fewer rivals still hold one (4, 2, 2, 1 points, the last standing one 10 while ours stands), our team's fallen capital 10 to retake, and razing a captured capital keeps its founder from retaking it. 0: Hard ignores the rule in those places (the win chance still reads each team's public capital flag). On by default: the rule is always live; the switch exists for ablation and for tests of recorded older behaviour";
-    swiss_playbook: 0, 0, 3, "Hard Switzerland (the designer's Swiss playbook, 8.9.24 win; docs/sim-results/ai-quality/swiss-playbook-1105/README.md). 1: the Redoubt is a city's garrison: a walled city needs no troop of its own, so the garrison floor and the peacetime army quota count only unwalled cities beyond the two free units, a founded city's Redoubt is priced as the troop it replaces, and Masonry as the technology every new city's garrison waits on; 2: also lets the faction's expansion genes play the shared defaults where the climb set them lower (Settler chain priority, site floor, Settler weight); 3: raises the quiet-opening Settler chain priority to at least 1500 and accepts sites scoring at least 40. This prices earlier walled colonies without raising the general Settler production weight (0: off).";
-    swiss_hoard_any_war: 0, 0, 1, "Hard Switzerland: release unfinished Reserve Gold for ordinary purchases during an actual war even when the routed plan is Peace; a held or immediately winning hoard remains protected. Swiss builtin 1 since 2026-11-06: eight-Hard AI-only Swiss wins 388 to 404 on seed 9311003 (+0.44 pp [-0.66,+1.52]), 374 to 422 held out on 8241001 (+1.33 [+0.25,+2.35]); 256-salt human-seat gate noninferior for both seat and rivals (0: off)";
-    escort_buy: 90, 0, 100, "Hard (8.9.25 India coach review, 2026-11-03: Germany spent its 140 Gold of ruin and wonder rewards on a Pasture and a Mine at T2-T4 with one troop and its first Settler due, then had to choose between escorting the Settler and holding the capital): with at most one troop, a Settler out or in production and a rival troop (not a Scout) that can declare, or is at war, within six hexes of it or of the city training it, a second melee troop is worth the Settler's quote times this percent (the chance the visible army takes a Settler nobody guards); the cheapest troop worth that is bought before any routine purchase, and when it is five turns of income or less away routine purchases leave its price. Benchmark 2026-11-03 (rivals-only, 2,048 games): 0.00 pp [-0.49, +0.54]; it fires rarely, since a 160-Gold troop is rarely affordable when the army is in sight (0: off)";
-    aztecs_playbook: 0, 0, 7, "Hard Aztecs (the designer's two Playtest 8.9.22 wins, 2026-11-05; docs/sim-results/ai-quality/aztecs-playbook-1105/README.md): bit flags for his plan, each a valuation on the Aztec seat only. 1: Walls first in every frontier city (an unallied rival empire's known city within open_prize_radius), and Walls before the shooter whenever no visible army can arrive first (the stock rule also assumes one from the rival's nearest city, and waits for the opening's hand-off); he queued Walls first in 26 of his new or captured cities while Hard in his seat lost its fresh unwalled colonies (Tlacopan T77, Xochimilco T123) to neighbours at war. 4: a lean war army: a conquest or containment war wants one unit per city plus 1, not plus army_war_extra (5); he fought every war with 4 to 9 units for up to 20 cities, and Hard in his seat held 9 to 12 units for 6 cities (AI-only screening, Aztec seats only: plus 2 +1.6 pp, plus 1 +2.9 pp, plus 0 +2.7 pp of Aztec win rate) (0: off; 5: both). Hard Aztecs play both by default since 2026-11-05 (`BUILTIN_FACTION_DECISIONS`)";
-    walls_garrison: 1, 0, 1, "Hard, every faction (strategy-gap quota ablation, 2026-11-05; docs/design/strategy-gap/fable.md arm A3): the `swiss_playbook` 1 rule without its faction test. A city's Walls are its garrison: a walled city (or one with Walls under way or buildable) needs no troop of its own, so the garrison floor counts only the other cities beyond the two free units, a founded city's Walls are priced as the troop they replace, Walls come before the anticipatory shooter, and Masonry gains the Swiss Redoubt's research bonus. The Hard peacetime quota still counts every city except under `army_banker` (0: off). Shared default 1 since 2026-11-06 (docs/sim-results/strategy-gap-1105/: 4,096 eight-empire Hard games per arm, own effect +1.7 to +5.0 pp for each of the eight factions it reaches, held out on seed 8241001; human-seat gate rivals arm -3.03 pp [-5.37, -0.78], seat arm +1.90 [-0.20, +4.10])";
-    india_playbook: 0, 0, 6, "Hard India plays the designer's 8.9.25 plan (2026-11-05 review, section 4d; docs/sim-results/ai-quality/india-playbook-1105/): bit flags, India only. Bit 1 (Walls as a city's garrison) is retired: every Hard faction plays it through `walls_garrison` since 2026-11-06. Bit 2: remove India's extra network guard and use the shared defend margin (200) and door defense (100). Bit 4 (refuse Peace with strict VP leader) measured -0.05 in Nov 2026, stayed permanently off, and was retired in 2026-12 (#1229/#1160); 0..=6 stays intact for gene compatibility. Shared default 0; Hard India plays 2 via BUILTIN_FACTION_DECISIONS";
-    operations: 0, 0, 1, "Hard (AI strategy reset increment 1b, 2026-11-07): honour a committed operation (`operation.rs`): its rostered units take orders from the operation executor before every other military pass (a home city actually under attack releases the units near it, logged), its plan outranks the plan layer and faction rules such as Sparta's campaign rule until it completes or aborts, a strike declares War when assembled and refuses Peace while it runs, and a bought strike spends the treasury where the strike assembles. Nothing in live play creates an operation via this gene (0: off)";
-    defend_operation: 1, 0, 1, "Hard (RFC #3236 Phase 1 Step 1d, 2026-12-26; `defend_op.rs`): auto-start and honour `OperationKind::Defend` on live Hard when a border city faces a committed timing rush or siege, rallying nearby defenders into the garrison and defensive ring, prioritizing unblocked Walls or fast defender production, buying era-legal emergency defenders or Wall upgrades within a bounded reserve, focus-firing melee capturers and wall-breaking siege units, and releasing cleanly once the rush clears. Easy and Normal ignore this gene (0: off)";
-    forecast_garrison_holds: 1, 0, 2, "Hard (siege forecast calibration, 2026-11-08; `opportunity.rs::forecast_siege_rounds`): the strike forecast no longer has the besieged city's own garrison charge out at the weakest attacker every round; it holds the city and only shoots if it can. In the combat lab Hard garrisons made 0 melee sorties in 403 siege turns, and the old assumption made the forecast call winnable storms hopeless. 1: only in the siege stance's storm test (`breach.rs`); 2: in every siege forecast, including the plan layer's campaign and Peace valuations (on India 8.9.25 from T80, level 2 kept a losing war going: seat −12.5 pp). 0: off. Default on since 2026-11-08 with forecast_garrison_holds 1, siege_stance 6, stance_home_guard 6 and stance_plan_war 1 (docs/sim-results/ai-quality/siege-forecast-1108/: combat lab 29.8% to 41.7%, war suite +5.6, designer seat at 200 salts +1.2 [-0.5, +2.9] (held out +0.5 [-2.0, +3.0]), human seat seat-only +1.46 [-0.05, +2.98] and rivals-only -1.86 [-3.61, -0.10])";
-    stance_home_guard: 6, 0, 12, "Hard, with siege_stance (2026-11-08, from the Mongols 8.9.25 and India 8.9.25 designer-seat losses): units within this many hexes of an own city under real threat (more than half its strength) are left out of the storm and siege stance on any city farther than this many hexes from that home, so the army doesn't leave a threatened home to take a distant city (a city near the home is still fair game; without that exception Hollow Swiss T76 fell from 100% to 3%). 0: off. Default on since 2026-11-08 with forecast_garrison_holds 1, siege_stance 6, stance_home_guard 6 and stance_plan_war 1 (docs/sim-results/ai-quality/siege-forecast-1108/: combat lab 29.8% to 41.7%, war suite +5.6, designer seat at 200 salts +1.2 [-0.5, +2.9] (held out +0.5 [-2.0, +3.0]), human seat seat-only +1.46 [-0.05, +2.98] and rivals-only -1.86 [-3.61, -0.10])";
-    siege_stance: 6, 0, 12, "Hard (Training round 2 stances, distilled 2026-11-08; `breach.rs::siege_stance_cities`, a pass right after the city-assault coordinator): for each visible enemy city at war with our free units near it, a storm when the strike forecast (`forecast_siege_rounds` on the free units, this many rounds) takes the city for fewer Production lost than its value (400 + 80 per population): the units that hit it this turn do (shooters in range, melee that reach it), the rest stay with the other passes; otherwise a siege when the shooters near it and our aircraft zero it within this many turns at their expected damage per turn: the shooters take firing tiles (`siege_city`) and the melee hold out of the city's strike within a move of it, ready to walk in once it falls. The same test replaces the open-city seizure's wait while a walled city still fires above half HP (`military.rs::seize_open_city`). 0: off (the old half-HP wait). Default on since 2026-11-08 with forecast_garrison_holds 1, siege_stance 6, stance_home_guard 6 and stance_plan_war 1 (docs/sim-results/ai-quality/siege-forecast-1108/: combat lab 29.8% to 41.7%, war suite +5.6, designer seat at 200 salts +1.2 [-0.5, +2.9] (held out +0.5 [-2.0, +3.0]), human seat seat-only +1.46 [-0.05, +2.98] and rivals-only -1.86 [-3.61, -0.10])";
-    refit_before_siege: 1, 0, 3, "Hard (Lab card After the Riflemen, 2026-11-13, docs/sim-results/ai-quality/campaign-holds-1113/; `siege_buy.rs::wall_proof_refits`): Gold goes to a refit that brings Siege built in before Siege is bought. The force near the walled city our war marches on: each unit whose refit gives a Siege-built-in kind, orderable now or unlocked by the technology we finish within this many turns, keeps its refit Gold in hand (cheapest first, as far as Gold plus that many turns of income reaches); Siege is bought only beyond it, never for a unit about to refit, and nothing is saved for Siege while a refit waits. In 26 of 50 runs Hard bought Siege for a Horseman on T135, a turn before Cannonry, and could not refit two Arquebusiers to Field Cannons (74 Gold each, Siege built in); 24 of those 26 lost. 0: off. Default 1 since 2026-11-14 (designer approved after the full-game gate, docs/sim-results/ai-quality/refit-gate-1114/: 1,024 paired human-seat games, win 33.1% to 34.9%, +1.8 pp [0.0, +3.7], no measure worse)";
-    runaway_coalition: 55, 0, 63, "Hard (designer's Horde scenario and the 8.9.26 reviews, 2026-11-07; `runaway.rs`): bit flags against a runaway leader read from public information only (the strict VP leader with a VP lead, an army lead, cities captured recently, empires eliminated, or a hold). 1: diplomacy against the runaway. 2: second front when half its public army is visibly 8+ tiles away. 4: standing bloc (hidden wariness from public signs). 16: coalition wars fight at once (no army-away test). 32: wary guard. Bit 8 (strike a hollow runaway) stayed off since Nov 2026 and was retired in 2026-12 (#1229/#1160); 0..=63 stays intact for gene compatibility. Default 55 (bits 1, 2, 4, 16, 32)";
-    reachable_wars: 1, 0, 1, "Hard (Germany 8.9.43 review, 2026-11-15): a new Contain, runaway-leader Campaign, or coalition war needs two own field units near the same known target city and enough local army to meet nearby defenders, a per-city share of unseen public army and one-turn nearby purchases from public Gold. A new Contain or Campaign war waits after a recent Campaign against another empire; a Contain declaration during another war and a second-front operation need a funded campaign forecast. 0: old declaration pricing";
-    keep_unit_build: 2, 0, 2, "Hard (survive the rush; `production.rs::keeps_unit_build`, `keeps_committed_unit`): a combat unit under way is reconsidered only for another combat unit, once it holds Production only for a newer era's unit, and not even for a newer combat unit if it finishes within 2 turns or is non-obsolete and at least half built (shared with threat/emergency passes when finishing before any forecast siege deadline); 2: Walls may still replace it unless the unit finishes next turn (0: any switch). Default 2 since 2026-11-26: rusher test capital lost by T100 70.0% to 66.0%, full games win 14.8% to 15.0% (400 seeds, one seat vs five); level 1 cut rusher losses to 57% but lowered full-game survival 5.5 points (docs/learnings/2026-11/26-survive-the-rush-genes.md)";
-    capital_keep: 0, 0, 1, "Hard (survive the rush; `capitals.rs::guard_capital`): while a military unit of an empire at war with us stands within 6 hexes of our capital, the capital is never left empty: the last unit inside stays, and an empty capital calls the nearest free unit within 3 hexes that is not another city's only garrison (0: off)";
-    defensive_bloc: 2, 0, 2, "Hard (#3978, 2026-12-29; `runaway.rs::runaway_bloc_value`): relax the offensive `reachable_war_force` gate for standing defensive blocs when both acquainted seats are at Peace with a shared stronger threat within reach of both and the partner is neither `diplomatic_target()` nor on a victory hold (1: relaxed gate with `wary_draw`; 2: relaxed gate with smooth `(4 * strength_w).min(100) / 100` ramp and no draw on the relaxed path; 0: off)";
-    allied_pinning: 3, 0, 3, "Hard (Refs #3937, 2026-12-29; `allied_pinning.rs::allied_second_front_pin`): lightweight marginal 2-3 unit allied second-front pinning and relief pass after `raid_enemy_resources` (never claims the exclusive Operation slot, pulls units standing in an own city, or cannibalizes our own active Campaign siege against the same enemy). Bit flags: 1 = Part A allied-flank target generation (2-3 free field units within 10 hexes of an exposed shared-enemy flank >=4 hexes from the ally's front, or 1 mounted raider onto an unguarded exposure-0 strategic/improved tile); 2 = Part B safe next-step threat-range pricing (`exposure_at(step) * 2 < u.hp`, city fire, retreat step, local force safety) and flank retreat hysteresis when superior enemy force arrives or home defense calls; 3 = full coupled; 0 = off";
+    peace_own_danger: 2, 0, 2,"Normal: Peace follows the plan (8.9.15 Swiss review rec 3). Toward the enemy our plan fights, only danger from that enemy, or a city of ours at half HP or less with an enemy beside it, makes us want Peace; pressure from a third war no longer does. 1: that enemy's danger is the usual local test (its army near a city against our units within 2); 2: its army must outweigh all of ours within 5 hexes, or the city be at half HP (0: off, any enemy's pressure near our cities ends every war; the Mongols, pressed by Japan, offered the Swiss Peace mid-campaign on T161 and mid-hold on T175); default 2 since 2026-10-29, limited by persist_hollow";
+    dead_war_peace: 12, 0, 60, "Normal: end a war nobody fights (8.9.17 Mongols review rec 2). A war at least this many turns old counts as dead when the plan fights someone else (or nobody), no campaign or strike is aimed at that enemy, none of our units stands within two hexes of its cities, its army does not endanger us, and it is neither the leader the plan contains, a team counting down, our diplomatic target nor a hollow leader (W2.3's persistence stands). A dead war's Peace drops the redeclaration veto (no plan would declare again) and the truce's lost pressure (nothing is pressed), and scores a point per turn past this age, up to 30, plus 20 (10 if out of reach) while a rival leader is the war that matters (playtest 8.9.17: the Celts, strongest army on the map, refused 11 Peace offers from Athens over 85 turns of a war their own plan wanted ended; 0: off); default 12 since 2026-10-31: 2,048-game gate (batch w28-1030-233855, control 352) neutral, all seats +0.34 pp [-1.58, +2.27], rivals-only -0.34 [-2.28, +1.59], seat-only +0.24 [-1.35, +1.83]; on the designer's 8.9.17 Mongols game (replays from T96) the Celts declare on him in 32 of 32 with the gene on (12 of 32 off) and Normal's win rate in his seat falls 24/32 -> 19/32";
+    runaway_economy: 115, 0, 300, "Normal (diplomacy system, issue 2071): read a runaway from public economy and cities before VP shows one. With no strict VP leader, a team with at least 5 cities per member, as many cities as any other team and a public economy of at least this percent of the next richest team's is the runaway read, so the coalition genes (no Peace with it, Alliances against it, the busy-leader front, the second front) act on it; its score is its economy lead in percent points, up to 60, plus the army, capture and elimination signs. It is never made the diplomatic target: that broke the saved checkpoint war-sparta-next-door-t101 (0: off; 350 Normal-only games, 2026-12-16: economy and cities name the eventual winner earliest, VP last)";
+    enemy_of_enemy: 20, 0, 40, "Normal (diplomacy system, issue 2071; on at the maintainer's request, neutral in 640 paired Normal-only games and on the saved human games: delete if human games on a build with it show no use): enemy of my enemy. A Peace with an empire that is at War with another enemy of ours whose public army is at least its own scores this many points more (0: off; maintainer 2026-12-16)";
+    settle_for_runaway: 30, 0, 60, "Normal (diplomacy system, issue 2071): settle to face the leader. While a rival leader other than the enemy exists (the strict VP leader from 30% of its target, our diplomatic target or a hollow leader) and the enemy is not its ally, a live war's Peace scores this many points more (half when the leader's cities are more than 12 hexes from ours) and the plan's wish to keep fighting no longer refuses it; a winning strike still does (0: off; maintainer 2026-12-16: two AIs fought a long pointless war while he ran away; default 30 since 2026-12-16: 640 paired six-player games, fewer dead turns on 312 seeds and more on 248, p = 0.008, mean 38.3 to 33.4, games 4 turns longer, docs/learnings/2026-12/16-settle-for-runaway-first-benchmark.md)";
+    capture_hold: 1, 0, 1, "Normal (decision audit 2026-10-31: after a capture the designer keeps his few units attacking; Normal pulled the nearest one back into each city in resistance or damaged with enemies about, before any attack pass ran): a captured or damaged front city takes a holder first only when the visible attack would take it empty this turn, a holder would stop that, and the holder has no capture this turn worth more (enemy city population x its capture chance against ours x 90%); otherwise its holder comes from the units the attack passes left free (0: every front city takes the nearest unit within 3 first); default 1 since 2026-10-31: 2,048-game gate (batch w30-1031-032745, control 407/2,048), opponents-only +2.64 pp [+0.90, +4.37], seat-only +0.05 (noise; the 512-game quarter gate's +3.91 seat-only did not replicate)";
+    strike_kill: 1, 0, 1, "Normal (decision audit 2026-10-31: the designer's units kill the wounded or exposed enemy beside them on the way to a city; Normal's opportunity strike sent the same units to their staging tiles or held them there): a unit of the strike force that can kill a visible enemy field unit this turn alone (forecast kill chance at least 50%) for more than it risks (the target's cost times the kill chance against its own cost times its loss chance) is left to the attack passes instead of staging (0: the strike force always stages); default 1 since 2026-10-31: 2,048-game gate (batch w30-1031-032745, control 407/2,048) with capture_hold 1: opponents-only +3.32 pp [+1.51, +5.13], seat-only +1.17 [-0.44, +2.78]";
+    found_now: 10, 0, 100, "Normal (decision diff patterns across 23 of the designer's games, 2026-11-03, pattern 2: on 62 turns in 20 games he founded on the Settler's tile while Normal routed it on, retreated or went home, +5.79 VP [+1.28, +10.30]; at 8.3 Tollkeepers T36 and 8.9.5 Signalwrights T58 the only threat was a barbarian camp's Scout or guard, which the rules never let capture, and at T44 a Ranger of a rival at Peace): the Settler's own tile is weighed as `found_here` weighs it, but the chance it is captured before the found order resolves is priced per unit that can reach it this turn instead of ruling the tile out: an empire at war or a raiding barbarian 100 (still a veto), a barbarian Scout 5 (it only wanders and reports), a barbarian standing on its camp 0 (the guard holds the camp), a rival at Peace that can declare its `peace_settler_capture_chance`; an ordinary barbarian camp raids only a city its scout has reported, so only empires at war count toward the fresh city's loss. The tile must also pass the site search's border verdicts (remembered and visible foreign borders that could hide a city; the 8.9.24 Swiss T145 rejection). The search's own choice is discounted by the chance its land is gone before the Settler founds there: a visible foreign Settler that can reach within its city gap of the site by then, 50, and each other empire whose nearest known city lies within a Settler's reach of the site (twice its city gap plus 2), this gene's percent a turn times how close the site lies, over the travel turns plus one (0: off)";
+    border_explained: 1, 0, 1, "Normal (decision audit round 4, 2026-10-31: on 30 Settler-turns of the designer's four wins Normal's site search left out the tile he later founded on with that Settler, as a site a foreign border could hide a city near; in 29 of them every foreign tile behind that verdict lay within 2 of a city the AI already knew, so no unseen city was implied, and Normal sent the Settler to a site 2 to 10 hexes farther, a weak far fallback or home): a visible foreign border tile within a known city's work radius of a city of that owner is explained by it and implies no unseen city, as for remembered borders (`remembered_border_risks`); only unexplained borders put a site at risk (0: every visible foreign border tile is evidence, `settlement::border_city_risks`); default 1 since 2026-10-31: 2,048-game gate (batch w31-1031-070814, control 364/2,048), both genes: seat-only +4.35 pp [+2.47, +6.22], opponents-only +1.42 [-0.55, +3.38]";
+    colony_compound: 100, 0, 300, "Normal (8.9.23 Germany coach review, 2026-11-01: the designer had 3 cities at T23 and 4 at T32, Normal on his map T43 and T56; from his start, 641 of the capital's 918 Settler-ready choices to T60 went to a garrison or army quota worth more than the Settler): a Settler also carries a new city's compounding return, the best reachable site's early worked yield over a 40-turn window less the citizen it takes, raised by 1/cities for the Settlers the new city will train, per Production spent, scaled by this percent; with it on, one defender (not two) lets an early Settler start and a second troop must outbid it. Not while a conquest target is set (0: off)";
+    settler_escort: 2, 0, 2, "Normal (8.9.23 Germany coach review, 2026-11-01: from his start, 96 of the 106 Settlers rivals took were taken by a Scout, 88 by a surprise war from Peace, 105 with no escort beside them; the escort search skipped every unit standing in a city, the only troop most young empires have): a garrison may escort a threatened Settler when its city has no threat and no enemy at war within the threat radius (0: field units only). 2 (8.9.24 Swiss coach review, 2026-11-02: the Mongol escort turned back at T38 when the Swiss Soldier stood in fog, the Settler walked on alone two hexes past Thun and was taken at T41): a route within two hexes of a city of a rival that can declare a surprise war also calls for an escort, and a Settler with no escort this turn but one within two turns' reach waits where nobody can take it this turn while the escort comes";
+    settler_stalk: 3, 0, 4, "Normal (8.9.23 Germany coach review, 2026-11-01: the designer declared on Byzantium for an unescorted Settler four hexes from his capital, took it three turns later and Byzantium never founded a second city; Normal's snipe only looks one move past this turn): a Scout or field troop closes on an exposed rival Settler at Peace up to this many turns away, without declaring, while no own city is threatened, so the Snipe plan can price the war once the capture is in reach (0: off)";
+    finish_kill: 50, 0, 100, "Normal (8.9.24 Swiss coach review, 2026-11-02: the Mongols had unwalled Lugano at 61 of 200 HP on T61, 30 on T62, when two bought archers killed their two melee units; the campaign ended for an insufficient army, the city healed to 50 and built Walls before the next campaign): a campaign whose city is at most this percent of its HP, with a committed shooter still on it, does not end for want of a capturer while a melee-capable unit (a quiet city's garrison included) can arrive within march_turns; those units join the force and the siege goes on while the campaign's value with them is positive (0: off). Default 50 since 2026-11-02: 2,048-game gate on top of the Settler genes, rivals-only -0.59 pp [-1.51, +0.29], seat-only +0.44 [-0.05, +0.93]; the T58 replay of his game is unchanged (Lugano 0 of 32)";
+    site_denial: 100, 0, 200, "Normal (placement strategy, 2026-11-07: Biel and Bern cut India off from land and Niter it needed later): inside the nearest rival's Settler reach, a site gains this percent of its value at full denial, scaled by how much open land lies behind it from the rival's side and by the strategic deposits it would hold, and by how close it lies to the rival. Default 100 since 2026-11-07 (docs/sim-results/ai-quality/settle-strategy-1107/: 4,096 eight-Normal games per seed, best/worst 2.50 to 2.48 on 9311003 and 2.57 to 2.16 held out on 8241001, cities lost in their first 30 turns -0.05 and -0.24 a game; human-seat gate seat +1.03 pp [-0.77, +2.82], rivals -0.39 [-2.47, +1.69]) (0: off)";
+    celts_playbook: 0, 0, 7, "Normal Celts play the designer's 8.9.25 kit (factions skill, user 2026-11-05: the AI must play the kit), a bit mask, Celts only. Bit 2 (the Wild as a valued, repeatable call) is active by default on Normal (`BUILTIN_FACTION_DECISIONS`): a re-call adds a camp only to the cities without one, settling stays open after a call except while the goal decides the hold, Normal Celts may clear their own camps before the Wild window while Easy Celts keep them, and while the window is open or the goal is held Normal Celts spare own camp guards and keep the last camp per city; on Normal the window opens as a strict closer (when the 2 VP reach the target with time to hold it, including same-turn Age cards, or at `celts_wild_late` percent of the game). Bits 1 (light garrisons) and 4 (war targets) measured neutral in Nov 2026, stayed permanently off, and were retired in 2026-12 (#1241/#1160); the 0..=7 range stays intact for gene compatibility";
+    celts_wild_late: 70, 30, 95, "Normal Celts with `celts_playbook` part 2: the share of the game (percent of the turn limit, else 300 turns) after which the Wild is called whatever the standing. Default 70 (T210); Normal Celts overrides to 95 (T285) via `BUILTIN_NORMAL_FACTION_DECISIONS` (#1241) so late-game calls wait until true closer timing rather than drawing T210 coalition dogpiles";
+    march_past_reach: 2, 0, 2, "Normal (8.9.24 Swiss coach review, swiss-strongbox, 2026-11-03: the Mongols declared in 29 of 200 runs; on 10 to 15 of 25 turns a run the march force, a melee unit with it, forecast taking unwalled Lugano, but the Rangers within the two-turn approach had no melee unit among them, and a force in reach without a capturer ended the forecast, so no campaign was ever offered): a campaign forecast with no committed force whose in-reach units cannot take the city alone is judged by the march window's field army instead (1: only for a new war; 2: also a city we are already at war with); a Campaign plan then stages its field force toward the city (as planned_stage: at Peace, and at war every free unit marches, even alone) and, in the first third of the game against an open city, declares only once the force in reach takes it (as early_campaign_muster). The forecast alone declared in 200 of 200 runs at 7% capture odds and took Lugano in 1%; with the staging, 85% (0: off). Default 2 since 2026-11-03: 2,048-game gate rivals-only -2.54 pp [-4.35, -0.68], seat-only +1.46 [-0.05, +3.08] (1: -1.95 [-3.66, -0.24] and +0.49); in the designer's game from T58, his orders and purchases replayed, Lugano falls in 31 of 32 runs (0 of 32 without; the marching reinforcements do it, staging only at Peace gives 0); costs the late Mongol war scenarios Solothurn (14% to 0%) and Chur (32% to 23%)";
+    finish_fallen: 50, 0, 100, "Normal (8.9.25 Celts coach review, 2026-11-03: a Mongol Cataphract and Phalangite brought walled Celts Colony 7 to 0 HP on T92; on T93 the campaign was withdrawn and two full-HP Rangers two hexes from the city walked away while the Marksman inside, at 61 HP, survived): an enemy city at war at or below this percent of its HP, with a unit of ours within four hexes, gets the city-assault coordinator (its multi-turn capture forecast) before any withdrawal pass takes the units, whatever campaign is running (0: off). Default 50 since 2026-11-03: from his T93 position with Normal in his seat the Mongols take Colony 7 in 32 of 32 runs (13 of 32 without); 2,048-game gate rivals-only +0.68 pp [-0.68, +2.05], seat-only +0.78 [-0.39, +1.95]; war suite unchanged (docs/sim-results/ai-quality/joint-assault-1103/)";
+    snipe_read: 90, 0, 100, "Normal (8.9.25 India coach review, 2026-11-03: India declared on Germany at T16 and took its Settler at T17; the next turn the Celts, who had not yet met India and could see none of its units, sent their Settler out alone and lost it to his Scout at T18, while Normal priced every surprise war at the flat 10% prior): a rival whose team alone declared a war still running within the last 20 turns is a known Settler sniper. Its surprise-war chance against a Settler becomes this percent (in every use of `peace_settler_capture_chance`: founding in place, trip risk), and its Scouts mark settler danger like its troops. On plain Normal's escort path (`settler_safety` 0): a Settler trip with an unseen tile within two hexes of its route counts as threatened while such a rival is not known to be far (none of its known cities and units within 12 hexes of the route; one never seen counts), so it takes an escort or waits up to two turns for one; an escort that cannot reach where the Settler would stop makes the Settler wait for it; two or more rival troops (not Scouts) in reach of where an escorted Settler would stop send it back to a city it reaches this turn (one escort holds a tile against one attacker); and a threatened Settler falling back into one of our cities keeps its escort beside it even from a tile a rival could strike (8.9.25 T15: the German escort stood still while the Settler turned home). On by default since 2026-11-03 although the benchmark (2,048 games, seed 310001) read rivals with it +0.63 pp softer [-1.51, +2.69] and their T100 cities 5.35 to 5.28, both within noise: that benchmark's Normal seat rarely snipes, while the designer sniped in most of his games (Germany 8.9.23 T16, Swiss 8.9.24 T41, India 8.9.25 T16-T18), and on his 8.9.25 orders from T12 this gene alone keeps both the German and the Celtic Settler (his T37 1 city and 14 Production instead of 4 and 46; `capital_guard` alone changes nothing there) (0: the flat prior, no record read)";
+    capitals: 1, 0, 1, "Normal (the capitals victory, rules 37, 2026-11-15; the designer said he would beeline for the capital): the AI plays the rule. Our standing original capital with a known rival military unit within six hexes (seen at war or under a legal declaration, or remembered) keeps a troop (a shooter first) out of every other pass, calls the nearest free troop if empty, is never skipped as sheltered or spared, holds the escort-path guard whatever `capital_guard` says, and values its garrison and Walls at 4,000 above every other build; rival original capitals are worth more in target values as fewer rivals still hold one (4, 2, 2, 1 points, the last standing one 10 while ours stands), our team's fallen capital 10 to retake, and razing a captured capital keeps its founder from retaking it. 0: Normal ignores the rule in those places (the win chance still reads each team's public capital flag). On by default: the rule is always live; the switch exists for ablation and for tests of recorded older behaviour";
+    swiss_playbook: 0, 0, 3, "Normal Switzerland (the designer's Swiss playbook, 8.9.24 win; docs/sim-results/ai-quality/swiss-playbook-1105/README.md). 1: the Redoubt is a city's garrison: a walled city needs no troop of its own, so the garrison floor and the peacetime army quota count only unwalled cities beyond the two free units, a founded city's Redoubt is priced as the troop it replaces, and Masonry as the technology every new city's garrison waits on; 2: also lets the faction's expansion genes play the shared defaults where the climb set them lower (Settler chain priority, site floor, Settler weight); 3: raises the quiet-opening Settler chain priority to at least 1500 and accepts sites scoring at least 40. This prices earlier walled colonies without raising the general Settler production weight (0: off).";
+    swiss_hoard_any_war: 0, 0, 1, "Normal Switzerland: release unfinished Reserve Gold for ordinary purchases during an actual war even when the routed plan is Peace; a held or immediately winning hoard remains protected. Swiss builtin 1 since 2026-11-06: eight-Normal AI-only Swiss wins 388 to 404 on seed 9311003 (+0.44 pp [-0.66,+1.52]), 374 to 422 held out on 8241001 (+1.33 [+0.25,+2.35]); 256-salt human-seat gate noninferior for both seat and rivals (0: off)";
+    escort_buy: 90, 0, 100, "Normal (8.9.25 India coach review, 2026-11-03: Germany spent its 140 Gold of ruin and wonder rewards on a Pasture and a Mine at T2-T4 with one troop and its first Settler due, then had to choose between escorting the Settler and holding the capital): with at most one troop, a Settler out or in production and a rival troop (not a Scout) that can declare, or is at war, within six hexes of it or of the city training it, a second melee troop is worth the Settler's quote times this percent (the chance the visible army takes a Settler nobody guards); the cheapest troop worth that is bought before any routine purchase, and when it is five turns of income or less away routine purchases leave its price. Benchmark 2026-11-03 (rivals-only, 2,048 games): 0.00 pp [-0.49, +0.54]; it fires rarely, since a 160-Gold troop is rarely affordable when the army is in sight (0: off)";
+    aztecs_playbook: 0, 0, 7, "Normal Aztecs (the designer's two Playtest 8.9.22 wins, 2026-11-05; docs/sim-results/ai-quality/aztecs-playbook-1105/README.md): bit flags for his plan, each a valuation on the Aztec seat only. 1: Walls first in every frontier city (an unallied rival empire's known city within open_prize_radius), and Walls before the shooter whenever no visible army can arrive first (the stock rule also assumes one from the rival's nearest city, and waits for the opening's hand-off); he queued Walls first in 26 of his new or captured cities while Normal in his seat lost its fresh unwalled colonies (Tlacopan T77, Xochimilco T123) to neighbours at war. 4: a lean war army: a conquest or containment war wants one unit per city plus 1, not plus army_war_extra (5); he fought every war with 4 to 9 units for up to 20 cities, and Normal in his seat held 9 to 12 units for 6 cities (AI-only screening, Aztec seats only: plus 2 +1.6 pp, plus 1 +2.9 pp, plus 0 +2.7 pp of Aztec win rate) (0: off; 5: both). Normal Aztecs play both by default since 2026-11-05 (`BUILTIN_FACTION_DECISIONS`)";
+    walls_garrison: 1, 0, 1, "Normal, every faction (strategy-gap quota ablation, 2026-11-05; docs/design/strategy-gap/fable.md arm A3): the `swiss_playbook` 1 rule without its faction test. A city's Walls are its garrison: a walled city (or one with Walls under way or buildable) needs no troop of its own, so the garrison floor counts only the other cities beyond the two free units, a founded city's Walls are priced as the troop they replace, Walls come before the anticipatory shooter, and Masonry gains the Swiss Redoubt's research bonus. The Normal peacetime quota still counts every city except under `army_banker` (0: off). Shared default 1 since 2026-11-06 (docs/sim-results/strategy-gap-1105/: 4,096 eight-empire Normal games per arm, own effect +1.7 to +5.0 pp for each of the eight factions it reaches, held out on seed 8241001; human-seat gate rivals arm -3.03 pp [-5.37, -0.78], seat arm +1.90 [-0.20, +4.10])";
+    india_playbook: 0, 0, 6, "Normal India plays the designer's 8.9.25 plan (2026-11-05 review, section 4d; docs/sim-results/ai-quality/india-playbook-1105/): bit flags, India only. Bit 1 (Walls as a city's garrison) is retired: every Normal faction plays it through `walls_garrison` since 2026-11-06. Bit 2: remove India's extra network guard and use the shared defend margin (200) and door defense (100). Bit 4 (refuse Peace with strict VP leader) measured -0.05 in Nov 2026, stayed permanently off, and was retired in 2026-12 (#1229/#1160); 0..=6 stays intact for gene compatibility. Shared default 0; Normal India plays 2 via BUILTIN_FACTION_DECISIONS";
+    operations: 0, 0, 1, "Normal (AI strategy reset increment 1b, 2026-11-07): honour a committed operation (`operation.rs`): its rostered units take orders from the operation executor before every other military pass (a home city actually under attack releases the units near it, logged), its plan outranks the plan layer and faction rules such as Sparta's campaign rule until it completes or aborts, a strike declares War when assembled and refuses Peace while it runs, and a bought strike spends the treasury where the strike assembles. Nothing in live play creates an operation via this gene (0: off)";
+    defend_operation: 1, 0, 1, "Normal (RFC #3236 Phase 1 Step 1d, 2026-12-26; `defend_op.rs`): auto-start and honour `OperationKind::Defend` on live Normal when a border city faces a committed timing rush or siege, rallying nearby defenders into the garrison and defensive ring, prioritizing unblocked Walls or fast defender production, buying era-legal emergency defenders or Wall upgrades within a bounded reserve, focus-firing melee capturers and wall-breaking siege units, and releasing cleanly once the rush clears. Very Easy and Easy ignore this gene (0: off)";
+    forecast_garrison_holds: 1, 0, 2, "Normal (siege forecast calibration, 2026-11-08; `opportunity.rs::forecast_siege_rounds`): the strike forecast no longer has the besieged city's own garrison charge out at the weakest attacker every round; it holds the city and only shoots if it can. In the combat lab Normal garrisons made 0 melee sorties in 403 siege turns, and the old assumption made the forecast call winnable storms hopeless. 1: only in the siege stance's storm test (`breach.rs`); 2: in every siege forecast, including the plan layer's campaign and Peace valuations (on India 8.9.25 from T80, level 2 kept a losing war going: seat −12.5 pp). 0: off. Default on since 2026-11-08 with forecast_garrison_holds 1, siege_stance 6, stance_home_guard 6 and stance_plan_war 1 (docs/sim-results/ai-quality/siege-forecast-1108/: combat lab 29.8% to 41.7%, war suite +5.6, designer seat at 200 salts +1.2 [-0.5, +2.9] (held out +0.5 [-2.0, +3.0]), human seat seat-only +1.46 [-0.05, +2.98] and rivals-only -1.86 [-3.61, -0.10])";
+    stance_home_guard: 6, 0, 12, "Normal, with siege_stance (2026-11-08, from the Mongols 8.9.25 and India 8.9.25 designer-seat losses): units within this many hexes of an own city under real threat (more than half its strength) are left out of the storm and siege stance on any city farther than this many hexes from that home, so the army doesn't leave a threatened home to take a distant city (a city near the home is still fair game; without that exception Hollow Swiss T76 fell from 100% to 3%). 0: off. Default on since 2026-11-08 with forecast_garrison_holds 1, siege_stance 6, stance_home_guard 6 and stance_plan_war 1 (docs/sim-results/ai-quality/siege-forecast-1108/: combat lab 29.8% to 41.7%, war suite +5.6, designer seat at 200 salts +1.2 [-0.5, +2.9] (held out +0.5 [-2.0, +3.0]), human seat seat-only +1.46 [-0.05, +2.98] and rivals-only -1.86 [-3.61, -0.10])";
+    siege_stance: 6, 0, 12, "Normal (Training round 2 stances, distilled 2026-11-08; `breach.rs::siege_stance_cities`, a pass right after the city-assault coordinator): for each visible enemy city at war with our free units near it, a storm when the strike forecast (`forecast_siege_rounds` on the free units, this many rounds) takes the city for fewer Production lost than its value (400 + 80 per population): the units that hit it this turn do (shooters in range, melee that reach it), the rest stay with the other passes; otherwise a siege when the shooters near it and our aircraft zero it within this many turns at their expected damage per turn: the shooters take firing tiles (`siege_city`) and the melee hold out of the city's strike within a move of it, ready to walk in once it falls. The same test replaces the open-city seizure's wait while a walled city still fires above half HP (`military.rs::seize_open_city`). 0: off (the old half-HP wait). Default on since 2026-11-08 with forecast_garrison_holds 1, siege_stance 6, stance_home_guard 6 and stance_plan_war 1 (docs/sim-results/ai-quality/siege-forecast-1108/: combat lab 29.8% to 41.7%, war suite +5.6, designer seat at 200 salts +1.2 [-0.5, +2.9] (held out +0.5 [-2.0, +3.0]), human seat seat-only +1.46 [-0.05, +2.98] and rivals-only -1.86 [-3.61, -0.10])";
+    refit_before_siege: 1, 0, 3, "Normal (Lab card After the Riflemen, 2026-11-13, docs/sim-results/ai-quality/campaign-holds-1113/; `siege_buy.rs::wall_proof_refits`): Gold goes to a refit that brings Siege built in before Siege is bought. The force near the walled city our war marches on: each unit whose refit gives a Siege-built-in kind, orderable now or unlocked by the technology we finish within this many turns, keeps its refit Gold in hand (cheapest first, as far as Gold plus that many turns of income reaches); Siege is bought only beyond it, never for a unit about to refit, and nothing is saved for Siege while a refit waits. In 26 of 50 runs Normal bought Siege for a Horseman on T135, a turn before Cannonry, and could not refit two Arquebusiers to Field Cannons (74 Gold each, Siege built in); 24 of those 26 lost. 0: off. Default 1 since 2026-11-14 (designer approved after the full-game gate, docs/sim-results/ai-quality/refit-gate-1114/: 1,024 paired human-seat games, win 33.1% to 34.9%, +1.8 pp [0.0, +3.7], no measure worse)";
+    runaway_coalition: 55, 0, 63, "Normal (designer's Horde scenario and the 8.9.26 reviews, 2026-11-07; `runaway.rs`): bit flags against a runaway leader read from public information only (the strict VP leader with a VP lead, an army lead, cities captured recently, empires eliminated, or a hold). 1: diplomacy against the runaway. 2: second front when half its public army is visibly 8+ tiles away. 4: standing bloc (hidden wariness from public signs). 16: coalition wars fight at once (no army-away test). 32: wary guard. Bit 8 (strike a hollow runaway) stayed off since Nov 2026 and was retired in 2026-12 (#1229/#1160); 0..=63 stays intact for gene compatibility. Default 55 (bits 1, 2, 4, 16, 32)";
+    reachable_wars: 1, 0, 1, "Normal (Germany 8.9.43 review, 2026-11-15): a new Contain, runaway-leader Campaign, or coalition war needs two own field units near the same known target city and enough local army to meet nearby defenders, a per-city share of unseen public army and one-turn nearby purchases from public Gold. A new Contain or Campaign war waits after a recent Campaign against another empire; a Contain declaration during another war and a second-front operation need a funded campaign forecast. 0: old declaration pricing";
+    keep_unit_build: 2, 0, 2, "Normal (survive the rush; `production.rs::keeps_unit_build`, `keeps_committed_unit`): a combat unit under way is reconsidered only for another combat unit, once it holds Production only for a newer era's unit, and not even for a newer combat unit if it finishes within 2 turns or is non-obsolete and at least half built (shared with threat/emergency passes when finishing before any forecast siege deadline); 2: Walls may still replace it unless the unit finishes next turn (0: any switch). Default 2 since 2026-11-26: rusher test capital lost by T100 70.0% to 66.0%, full games win 14.8% to 15.0% (400 seeds, one seat vs five); level 1 cut rusher losses to 57% but lowered full-game survival 5.5 points (docs/learnings/2026-11/26-survive-the-rush-genes.md)";
+    capital_keep: 0, 0, 1, "Normal (survive the rush; `capitals.rs::guard_capital`): while a military unit of an empire at war with us stands within 6 hexes of our capital, the capital is never left empty: the last unit inside stays, and an empty capital calls the nearest free unit within 3 hexes that is not another city's only garrison (0: off)";
+    defensive_bloc: 2, 0, 2, "Normal (#3978, 2026-12-29; `runaway.rs::runaway_bloc_value`): relax the offensive `reachable_war_force` gate for standing defensive blocs when both acquainted seats are at Peace with a shared stronger threat within reach of both and the partner is neither `diplomatic_target()` nor on a victory hold (1: relaxed gate with `wary_draw`; 2: relaxed gate with smooth `(4 * strength_w).min(100) / 100` ramp and no draw on the relaxed path; 0: off)";
+    allied_pinning: 3, 0, 3, "Normal (Refs #3937, 2026-12-29; `allied_pinning.rs::allied_second_front_pin`): lightweight marginal 2-3 unit allied second-front pinning and relief pass after `raid_enemy_resources` (never claims the exclusive Operation slot, pulls units standing in an own city, or cannibalizes our own active Campaign siege against the same enemy). Bit flags: 1 = Part A allied-flank target generation (2-3 free field units within 10 hexes of an exposed shared-enemy flank >=4 hexes from the ally's front, or 1 mounted raider onto an unguarded exposure-0 strategic/improved tile); 2 = Part B safe next-step threat-range pricing (`exposure_at(step) * 2 < u.hp`, city fire, retreat step, local force safety) and flank retreat hysteresis when superior enemy force arrives or home defense calls; 3 = full coupled; 0 = off";
     @retired [
         // Class B batch 2 (#1109).
         named_fund, siege_survival_clock, learned_macro, learned_value, hollow_march,
@@ -866,41 +866,41 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Egypt, "egypt_peace_army", 100),
 ];
 
-/// Hard Rome base knobs (#2035; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(90, 78, 98, 100, 68);
-/// Hard Sparta base knobs (#1050/#2011; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(72, 68, 95, 100, 52);
-/// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
-/// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
-/// Hard Germany base knobs (#1351/#1160; Easy/Normal keep stock knobs).
-pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 60, 95, 100, 32);
-/// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
-pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
-/// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
-pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
-/// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
-pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(90, 76, 98, 100, 65);
+/// Normal Rome base knobs (#2035; Very Easy/Easy keep `Knobs::for_faction`).
+pub const NORMAL_ROME_BASE_KNOBS: Knobs = Knobs::new(90, 78, 98, 100, 68);
+/// Normal Sparta base knobs (#1050/#2011; Very Easy/Easy keep `Knobs::for_faction`).
+pub const NORMAL_SPARTA_BASE_KNOBS: Knobs = Knobs::new(72, 68, 95, 100, 52);
+/// Normal Athens base knobs (#1115; Very Easy/Easy keep `Knobs::for_faction`).
+pub const NORMAL_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
+/// Normal India base knobs (#1151; Very Easy/Easy keep `Knobs::for_faction`).
+pub const NORMAL_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
+/// Normal Germany base knobs (#1351/#1160; Very Easy/Easy keep stock knobs).
+pub const NORMAL_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 60, 95, 100, 32);
+/// Normal Switzerland base knobs (#1517; Very Easy/Easy keep stock knobs).
+pub const NORMAL_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
+/// Normal Celts base knobs (#1963; Very Easy/Easy keep stock knobs).
+pub const NORMAL_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
+/// Normal Russia base knobs (#1885/#2023; Very Easy/Easy keep stock knobs).
+pub const NORMAL_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(90, 76, 98, 100, 65);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
     match (faction, difficulty) {
-        (Faction::Rome, AiDifficulty::Hard) => HARD_ROME_BASE_KNOBS,
-        (Faction::Sparta, AiDifficulty::Hard) => HARD_SPARTA_BASE_KNOBS,
-        (Faction::Athens, AiDifficulty::Hard) => HARD_ATHENS_BASE_KNOBS,
-        (Faction::India, AiDifficulty::Hard) => HARD_INDIA_BASE_KNOBS,
-        (Faction::Germany, AiDifficulty::Hard) => HARD_GERMANY_BASE_KNOBS,
-        (Faction::Switzerland, AiDifficulty::Hard) => HARD_SWITZERLAND_BASE_KNOBS,
-        (Faction::Celts, AiDifficulty::Hard) => HARD_CELTS_BASE_KNOBS,
-        (Faction::Russia, AiDifficulty::Hard) => HARD_RUSSIA_BASE_KNOBS,
+        (Faction::Rome, AiDifficulty::Normal) => NORMAL_ROME_BASE_KNOBS,
+        (Faction::Sparta, AiDifficulty::Normal) => NORMAL_SPARTA_BASE_KNOBS,
+        (Faction::Athens, AiDifficulty::Normal) => NORMAL_ATHENS_BASE_KNOBS,
+        (Faction::India, AiDifficulty::Normal) => NORMAL_INDIA_BASE_KNOBS,
+        (Faction::Germany, AiDifficulty::Normal) => NORMAL_GERMANY_BASE_KNOBS,
+        (Faction::Switzerland, AiDifficulty::Normal) => NORMAL_SWITZERLAND_BASE_KNOBS,
+        (Faction::Celts, AiDifficulty::Normal) => NORMAL_CELTS_BASE_KNOBS,
+        (Faction::Russia, AiDifficulty::Normal) => NORMAL_RUSSIA_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
 
-/// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
-const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
+/// Normal-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
+const BUILTIN_NORMAL_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
+    // Normal Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
     (Faction::Aztecs, "second_front_temperament", -50),
     (Faction::Aztecs, "walls_near_enemy_bonus", 150),
     (Faction::Aztecs, "settler_open_cities", 6),
@@ -921,7 +921,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Celts, "research_science_percent", 115),
     (Faction::Celts, "research_economy_percent", 110),
     (Faction::Celts, "surplus_purchase_percent", 140),
-    // Hard Russia (#1885): wide 6-city empire + Zemstvo food-prod fuel + 50%-off Mass
+    // Normal Russia (#1885): wide 6-city empire + Zemstvo food-prod fuel + 50%-off Mass
     // Conscription swarm & Gold buys + walled avoidance + chain-press conversion.
     (Faction::Russia, "army_hard_extra", 5),
     (Faction::Russia, "army_war_extra", 5),
@@ -946,8 +946,8 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "chain_press", 1),
     (Faction::Russia, "open_followup", 1),
     (Faction::Russia, "walled_prize", 1),
-    // Hard Inca (#1490, #2063, #2068): preserve field units (no Gold rush-buy), fortify frontiers,
-    // avoid 2nd fronts, and add modern Hard siege/close-out, science, and wide-expansion genes.
+    // Normal Inca (#1490, #2063, #2068): preserve field units (no Gold rush-buy), fortify frontiers,
+    // avoid 2nd fronts, and add modern Normal siege/close-out, science, and wide-expansion genes.
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "second_front_temperament", -50),
@@ -997,8 +997,8 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "rome_barb_hunt_min_win", 60),
     (Faction::Rome, "rome_colonia_holdback", 1),
     (Faction::Rome, "rome_camp_cities", 1),
-    // Hard India (#1151/#2276): tight core, deferred Currency/Diwan push, frontier Walls,
-    // modern Hard preservation/surplus-buy/peace-credibility/air/era/closeout & post-core conquest.
+    // Normal India (#1151/#2276): tight core, deferred Currency/Diwan push, frontier Walls,
+    // modern Normal preservation/surplus-buy/peace-credibility/air/era/closeout & post-core conquest.
     (Faction::India, "air_tech", 400),
     (Faction::India, "army_hard_extra", 2),
     (Faction::India, "army_war_extra", 2),
@@ -1035,8 +1035,8 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "war_siege", 220),
 ];
 
-/// Hard Switzerland replacement table (replaces 52 legacy entries; Easy/Normal stay bit-identical).
-const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
+/// Normal Switzerland replacement table (replaces 52 legacy entries; Very Easy/Easy stay bit-identical).
+const BUILTIN_NORMAL_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
     ("air_tech", 400),
     ("army_banker", 1),
     ("chain_press", 1),
@@ -1062,10 +1062,10 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
     ("war_siege", 180),
 ];
 
-/// Hard Sparta zero-based replacement table (#1866, #1160): replaces the 30 legacy
-/// `BUILTIN_FACTION_DECISIONS` + 21 Hard undo overrides with the 19 effective non-default
-/// rules-grounded genes (Easy/Normal unchanged, Hard Sparta behavior bit-identical).
-const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
+/// Normal Sparta zero-based replacement table (#1866, #1160): replaces the 30 legacy
+/// `BUILTIN_FACTION_DECISIONS` + 21 Normal undo overrides with the 19 effective non-default
+/// rules-grounded genes (Very Easy/Easy unchanged, Normal Sparta behavior bit-identical).
+const BUILTIN_NORMAL_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("approach_scout", 1),
     ("army_military_bonus", 0),
     ("army_war_extra", 3),
@@ -1104,8 +1104,8 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("war_siege", 180),
 ];
 
-/// Hard Germany replacement table (replaces 47 legacy entries; Easy/Normal stay bit-identical).
-const BUILTIN_HARD_GERMANY_DECISIONS: &[(&str, i32)] = &[
+/// Normal Germany replacement table (replaces 47 legacy entries; Very Easy/Easy stay bit-identical).
+const BUILTIN_NORMAL_GERMANY_DECISIONS: &[(&str, i32)] = &[
     ("conquest_min_cities", 3),
     ("feudalism_bias", 140),
     ("industry_tech_bonus", 150),
@@ -1126,8 +1126,8 @@ const BUILTIN_HARD_GERMANY_DECISIONS: &[(&str, i32)] = &[
     ("war_siege", 220),
 ];
 
-/// Hard Byzantium replacement table (replaces 51 legacy entries; Easy/Normal stay bit-identical).
-const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
+/// Normal Byzantium replacement table (replaces 51 legacy entries; Very Easy/Easy stay bit-identical).
+const BUILTIN_NORMAL_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
     ("army_rush_extra", 2),
     ("buy_city_bank_turns", 16),
     ("buy_city_value", 300),
@@ -1150,9 +1150,9 @@ const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
     ("war_siege", 250),
 ];
 
-/// Hard Athens zero-based replacement table (#1866, #1160): replaces the 47 legacy
-/// `BUILTIN_FACTION_DECISIONS` overrides for Hard Athens only (Easy/Normal unchanged).
-const BUILTIN_HARD_ATHENS_DECISIONS: &[(&str, i32)] = &[
+/// Normal Athens zero-based replacement table (#1866, #1160): replaces the 47 legacy
+/// `BUILTIN_FACTION_DECISIONS` overrides for Normal Athens only (Very Easy/Easy unchanged).
+const BUILTIN_NORMAL_ATHENS_DECISIONS: &[(&str, i32)] = &[
     ("army_war_extra", 0),
     ("era_entry_percent", 45),
     ("production_building_percent", 95),
@@ -1192,7 +1192,7 @@ impl DecisionParams {
     fn with_builtin_faction(self, faction: Faction) -> Self {
         self.with_builtin_faction_difficulty(
             faction,
-            AiDifficulty::Normal,
+            AiDifficulty::Easy,
             &DecisionOverrides::default(),
         )
     }
@@ -1213,27 +1213,27 @@ impl DecisionParams {
                 debug_assert!(known, "unknown gene {name} in {table}");
             }
         };
-        if difficulty == AiDifficulty::Hard {
+        if difficulty == AiDifficulty::Normal {
             let replacement = match faction {
                 Faction::Sparta => Some((
-                    BUILTIN_HARD_SPARTA_DECISIONS,
-                    "BUILTIN_HARD_SPARTA_DECISIONS",
+                    BUILTIN_NORMAL_SPARTA_DECISIONS,
+                    "BUILTIN_NORMAL_SPARTA_DECISIONS",
                 )),
                 Faction::Germany => Some((
-                    BUILTIN_HARD_GERMANY_DECISIONS,
-                    "BUILTIN_HARD_GERMANY_DECISIONS",
+                    BUILTIN_NORMAL_GERMANY_DECISIONS,
+                    "BUILTIN_NORMAL_GERMANY_DECISIONS",
                 )),
                 Faction::Switzerland => Some((
-                    BUILTIN_HARD_SWITZERLAND_DECISIONS,
-                    "BUILTIN_HARD_SWITZERLAND_DECISIONS",
+                    BUILTIN_NORMAL_SWITZERLAND_DECISIONS,
+                    "BUILTIN_NORMAL_SWITZERLAND_DECISIONS",
                 )),
                 Faction::Athens => Some((
-                    BUILTIN_HARD_ATHENS_DECISIONS,
-                    "BUILTIN_HARD_ATHENS_DECISIONS",
+                    BUILTIN_NORMAL_ATHENS_DECISIONS,
+                    "BUILTIN_NORMAL_ATHENS_DECISIONS",
                 )),
                 Faction::Byzantium => Some((
-                    BUILTIN_HARD_BYZANTIUM_DECISIONS,
-                    "BUILTIN_HARD_BYZANTIUM_DECISIONS",
+                    BUILTIN_NORMAL_BYZANTIUM_DECISIONS,
+                    "BUILTIN_NORMAL_BYZANTIUM_DECISIONS",
                 )),
                 _ => None,
             };
@@ -1249,10 +1249,10 @@ impl DecisionParams {
                 apply(name, value, "BUILTIN_FACTION_DECISIONS");
             }
         }
-        if difficulty == AiDifficulty::Hard {
-            for &(f, name, value) in BUILTIN_HARD_FACTION_DECISIONS {
+        if difficulty == AiDifficulty::Normal {
+            for &(f, name, value) in BUILTIN_NORMAL_FACTION_DECISIONS {
                 if f == faction {
-                    apply(name, value, "BUILTIN_HARD_FACTION_DECISIONS");
+                    apply(name, value, "BUILTIN_NORMAL_FACTION_DECISIONS");
                 }
             }
             if faction == Faction::Mongols
@@ -1321,7 +1321,7 @@ pub struct AiParams {
     /// Free text: where the parameters came from (run id, generation, candidate).
     pub source: Option<String>,
     /// Base knobs per faction, replacing `Knobs::for_faction`. Difficulty scaling still
-    /// applies on top, so Easy < Normal < Hard stays ordered.
+    /// applies on top, so Very Easy < Easy < Normal stays ordered.
     pub factions: BTreeMap<Faction, KnobValues>,
     /// Final knobs for one difficulty and faction, used as-is instead of scaling the base.
     pub difficulty: BTreeMap<AiDifficulty, BTreeMap<Faction, KnobValues>>,
@@ -1458,7 +1458,7 @@ impl<'de> Deserialize<'de> for AiParams {
 
 impl AiParams {
     /// Explicitly set a shared decision gene by name so it overrides built-in faction and
-    /// Hard-only defaults even when `value` equals `DecisionParams::default()`.
+    /// Normal-only defaults even when `value` equals `DecisionParams::default()`.
     /// Returns `false` if `name` is not a known decision gene.
     pub fn set_decision_override(&mut self, name: &str, value: i32) -> bool {
         if self.decisions.set_named(name, value) {
@@ -1475,7 +1475,11 @@ impl AiParams {
     /// defaults live only in `Knobs::for_faction` / `builtin_base`.
     pub fn builtin() -> Self {
         let mut difficulty = BTreeMap::<AiDifficulty, BTreeMap<Faction, KnobValues>>::new();
-        for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        for d in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             for f in Faction::ALL {
                 let base = builtin_base(f, d);
                 if base != Knobs::for_faction(f) {
@@ -1580,11 +1584,11 @@ impl AiParams {
 
     /// Shared decision defaults with this faction's explicitly present genes applied.
     pub fn decisions(&self, faction: Faction) -> DecisionParams {
-        self.decisions_for(faction, AiDifficulty::Normal)
+        self.decisions_for(faction, AiDifficulty::Easy)
     }
 
     /// Decision defaults for `faction` at `difficulty`, with explicit overrides preserved.
-    /// For Hard Mongols, preserves legacy `BUILTIN_FACTION_DECISIONS` (`10`) when
+    /// For Normal Mongols, preserves legacy `BUILTIN_FACTION_DECISIONS` (`10`) when
     /// `mongol_horde <= 0`, while applying `-50` when `mongol_horde > 0` and neither
     /// `faction_overrides` nor an explicit/non-default top-level `second_front_temperament`
     /// was supplied.
@@ -1599,7 +1603,7 @@ impl AiParams {
             .get(&faction)
             .map_or(decisions, |overrides| decisions.with_overrides(overrides));
         if faction == Faction::Mongols
-            && difficulty == AiDifficulty::Hard
+            && difficulty == AiDifficulty::Normal
             && decisions.mongol_horde <= 0
             && !self
                 .explicit_decisions
@@ -1810,7 +1814,11 @@ mod tests {
                 .is_none()
         );
         let state = new_game(&GameSetup::all_ai(99));
-        for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        for d in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             for f in Faction::ALL {
                 assert_eq!(
                     p.knobs(f, d),
@@ -1843,17 +1851,17 @@ mod tests {
     }
 
     #[test]
-    fn hard_mongols_explicit_settings_remain_authoritative() {
+    fn normal_mongols_explicit_settings_remain_authoritative() {
         let legacy = Knobs::for_faction(Faction::Mongols);
-        let hard_default = difficulty::scale_knobs(
-            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Hard),
-            AiDifficulty::Hard,
+        let normal_default = difficulty::scale_knobs(
+            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Normal),
+            AiDifficulty::Normal,
         );
-        // Stock and omitted/control params resolve Hard Mongols defaults and stay stable across
-        // serialize -> reload for both Hard Mongols (-50) and Normal Sparta (25).
+        // Stock and omitted/control params resolve Normal Mongols defaults and stay stable across
+        // serialize -> reload for both Normal Mongols (-50) and Easy Sparta (25).
         let stock =
-            ScriptedBrain::with_difficulty(Faction::Mongols, 1, PlayerId(0), AiDifficulty::Hard);
-        assert_eq!(stock.knobs, hard_default);
+            ScriptedBrain::with_difficulty(Faction::Mongols, 1, PlayerId(0), AiDifficulty::Normal);
+        assert_eq!(stock.knobs, normal_default);
         assert_eq!(
             stock
                 .decisions
@@ -1870,10 +1878,10 @@ mod tests {
                 Faction::Mongols,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 cfg,
             );
-            assert_eq!(m.knobs, hard_default);
+            assert_eq!(m.knobs, normal_default);
             assert_eq!(
                 m.decisions
                     .for_faction(Faction::Mongols)
@@ -1884,7 +1892,7 @@ mod tests {
                 Faction::Sparta,
                 1,
                 PlayerId(0),
-                AiDifficulty::Normal,
+                AiDifficulty::Easy,
                 cfg,
             );
             assert_eq!(
@@ -1904,10 +1912,10 @@ mod tests {
             Faction::Mongols,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             &exported,
         );
-        assert_eq!(from_exported.knobs, hard_default);
+        assert_eq!(from_exported.knobs, normal_default);
         assert_eq!(
             from_exported
                 .decisions
@@ -1924,7 +1932,7 @@ mod tests {
             Faction::Mongols,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             &edited,
         );
         assert_eq!(
@@ -1943,7 +1951,7 @@ mod tests {
                 Faction::Mongols,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 &top_level,
             );
             assert_eq!(
@@ -1965,7 +1973,7 @@ mod tests {
             Faction::Mongols,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             &horde_off,
         );
         assert_eq!(from_horde_off.decisions.mongol_horde, 0);
@@ -1991,10 +1999,13 @@ mod tests {
                 Faction::Mongols,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 cfg,
             );
-            assert_eq!(b.knobs, difficulty::scale_knobs(legacy, AiDifficulty::Hard));
+            assert_eq!(
+                b.knobs,
+                difficulty::scale_knobs(legacy, AiDifficulty::Normal)
+            );
             assert_eq!(b.decisions.mongol_horde, 3);
             assert_eq!(
                 b.decisions
@@ -2004,8 +2015,8 @@ mod tests {
             );
         }
 
-        // Easy and Normal stay on legacy knobs.
-        for d in [AiDifficulty::Easy, AiDifficulty::Normal] {
+        // Very Easy and Easy stay on legacy knobs.
+        for d in [AiDifficulty::VeryEasy, AiDifficulty::Easy] {
             let b = ScriptedBrain::with_difficulty(Faction::Mongols, 1, PlayerId(0), d);
             assert_eq!(b.knobs, difficulty::scale_knobs(legacy, d));
         }
@@ -2022,19 +2033,19 @@ mod tests {
         p.validate().unwrap();
         let base = Knobs::new(10, 20, 30, 40, 50);
         assert_eq!(p.base(Faction::India), base);
-        assert_eq!(p.knobs(Faction::India, AiDifficulty::Normal), base);
+        assert_eq!(p.knobs(Faction::India, AiDifficulty::Easy), base);
         assert_eq!(
-            p.knobs(Faction::India, AiDifficulty::Hard),
-            difficulty::scale_knobs(base, AiDifficulty::Hard)
+            p.knobs(Faction::India, AiDifficulty::Normal),
+            difficulty::scale_knobs(base, AiDifficulty::Normal)
         );
         assert_eq!(
-            p.knobs(Faction::Celts, AiDifficulty::Easy),
+            p.knobs(Faction::Celts, AiDifficulty::VeryEasy),
             Knobs::new(1, 2, 3, 4, 5)
         );
         let brain =
-            ScriptedBrain::with_params(Faction::India, 1, PlayerId(0), AiDifficulty::Hard, &p);
+            ScriptedBrain::with_params(Faction::India, 1, PlayerId(0), AiDifficulty::Normal, &p);
         assert_eq!(brain.base, base);
-        assert_eq!(brain.knobs, p.knobs(Faction::India, AiDifficulty::Hard));
+        assert_eq!(brain.knobs, p.knobs(Faction::India, AiDifficulty::Normal));
         p.factions.get_mut(&Faction::India).unwrap().military = 101;
         assert!(p.validate().is_err());
     }
@@ -2083,7 +2094,7 @@ mod tests {
             serde_json::json!({"siege_window": 7})
         );
         let sparta_brain =
-            ScriptedBrain::with_params(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard, &p);
+            ScriptedBrain::with_params(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Normal, &p);
         assert_eq!(sparta_brain.decisions.siege_window, 7);
         assert_eq!(sparta_brain.decisions.recover_hp, 55);
         assert!(
@@ -2160,16 +2171,20 @@ mod tests {
     }
 
     #[test]
-    fn hard_rome_defaults_match_across_blank_builtin_and_explicit_equal_default_overrides() {
+    fn normal_rome_defaults_match_across_blank_builtin_and_explicit_equal_default_overrides() {
         let blank: AiParams = serde_json::from_str(r#"{"schema":1,"name":"blank"}"#).unwrap();
         let builtin = AiParams::builtin();
         let round_trip: AiParams =
             serde_json::from_str(&serde_json::to_string(&builtin).unwrap()).unwrap();
 
-        let expected_hard =
-            ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard);
+        let expected_normal =
+            ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Normal);
         for params in [&blank, &builtin, &round_trip] {
-            for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+            for d in [
+                AiDifficulty::VeryEasy,
+                AiDifficulty::Easy,
+                AiDifficulty::Normal,
+            ] {
                 let stock = ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), d);
                 let via_params =
                     ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), d, params);
@@ -2182,10 +2197,10 @@ mod tests {
                 );
             }
         }
-        assert_eq!(expected_hard.base, HARD_ROME_BASE_KNOBS);
-        assert_eq!(expected_hard.decisions.walls_near_enemy_bonus, 200);
+        assert_eq!(expected_normal.base, NORMAL_ROME_BASE_KNOBS);
+        assert_eq!(expected_normal.decisions.walls_near_enemy_bonus, 200);
 
-        // Explicit equal-default JSON overrides must win over Hard Rome's built-in defaults
+        // Explicit equal-default JSON overrides must win over Normal Rome's built-in defaults
         // both before and after a serialize/deserialize round trip.
         let stock_rome = Knobs::for_faction(Faction::Rome);
         let override_json = format!(
@@ -2205,13 +2220,13 @@ mod tests {
                 Faction::Rome,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 params,
             );
             assert_eq!(brain.base, stock_rome);
             assert_eq!(
                 brain.knobs,
-                difficulty::scale_knobs(stock_rome, AiDifficulty::Hard)
+                difficulty::scale_knobs(stock_rome, AiDifficulty::Normal)
             );
             assert_eq!(brain.decisions.walls_near_enemy_bonus, 0);
         }
@@ -2224,7 +2239,7 @@ mod tests {
             Faction::Rome,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             &blank_rt,
         );
         assert_eq!(blank_rt_brain.decisions.walls_near_enemy_bonus, 200);
@@ -2247,32 +2262,32 @@ mod tests {
                 Faction::Rome,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 params,
             );
             assert_eq!(rome.decisions.walls_near_enemy_bonus, 200);
             assert_eq!(
                 params
-                    .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                    .decisions_for(Faction::Switzerland, AiDifficulty::Normal)
                     .walls_near_enemy_bonus,
                 150
             );
             assert_eq!(
                 params
-                    .decisions_for(Faction::Sparta, AiDifficulty::Normal)
+                    .decisions_for(Faction::Sparta, AiDifficulty::Easy)
                     .second_front_temperament,
                 25
             );
             assert_eq!(
                 params
-                    .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                    .decisions_for(Faction::Sparta, AiDifficulty::Normal)
                     .second_front_temperament,
                 -50
             );
         }
 
         // Case 2a — Intentional per-faction equal-default override on a renamed stock export:
-        // overrides Hard Rome to 0 while preserving Switzerland/Sparta built-ins.
+        // overrides Normal Rome to 0 while preserving Switzerland/Sparta built-ins.
         let mut scoped_val: serde_json::Value = serde_json::from_str(&printed_json).unwrap();
         scoped_val["name"] = serde_json::json!("custom-rome-scoped");
         scoped_val["faction_overrides"] = serde_json::json!({
@@ -2289,25 +2304,25 @@ mod tests {
                 Faction::Rome,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 params,
             );
             assert_eq!(rome.decisions.walls_near_enemy_bonus, 0);
             assert_eq!(
                 params
-                    .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                    .decisions_for(Faction::Switzerland, AiDifficulty::Normal)
                     .walls_near_enemy_bonus,
                 150
             );
             assert_eq!(
                 params
-                    .decisions_for(Faction::Sparta, AiDifficulty::Normal)
+                    .decisions_for(Faction::Sparta, AiDifficulty::Easy)
                     .second_front_temperament,
                 25
             );
             assert_eq!(
                 params
-                    .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                    .decisions_for(Faction::Sparta, AiDifficulty::Normal)
                     .second_front_temperament,
                 -50
             );
@@ -2327,7 +2342,7 @@ mod tests {
                 Faction::Rome,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 params,
             );
             assert_eq!(b.decisions.walls_near_enemy_bonus, 0);
@@ -2336,7 +2351,7 @@ mod tests {
         // Pre-PR `--print-ai-params` fixture (schema-1 dense dump omitting `decisions_mode`
         // and missing a newly introduced field): untouched, renamed, and with one
         // `faction_overrides` entry must all preserve Switzerland/Sparta built-ins and
-        // inherit Hard Rome built-ins where not overridden.
+        // inherit Normal Rome built-ins where not overridden.
         let mut pre_pr_dump = serde_json::to_value(&builtin).unwrap();
         pre_pr_dump
             .as_object_mut()
@@ -2353,25 +2368,25 @@ mod tests {
             Faction::Rome,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             &legacy_untouched,
         );
         assert_eq!(legacy_brain.decisions.walls_near_enemy_bonus, 200);
         assert_eq!(
             legacy_untouched
-                .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                .decisions_for(Faction::Switzerland, AiDifficulty::Normal)
                 .walls_near_enemy_bonus,
             150
         );
         assert_eq!(
             legacy_untouched
-                .decisions_for(Faction::Sparta, AiDifficulty::Normal)
+                .decisions_for(Faction::Sparta, AiDifficulty::Easy)
                 .second_front_temperament,
             25
         );
         assert_eq!(
             legacy_untouched
-                .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                .decisions_for(Faction::Sparta, AiDifficulty::Normal)
                 .second_front_temperament,
             -50
         );
@@ -2384,25 +2399,25 @@ mod tests {
             Faction::Rome,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             &legacy_renamed,
         );
         assert_eq!(legacy_renamed_rome.decisions.walls_near_enemy_bonus, 200);
         assert_eq!(
             legacy_renamed
-                .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                .decisions_for(Faction::Switzerland, AiDifficulty::Normal)
                 .walls_near_enemy_bonus,
             150
         );
         assert_eq!(
             legacy_renamed
-                .decisions_for(Faction::Sparta, AiDifficulty::Normal)
+                .decisions_for(Faction::Sparta, AiDifficulty::Easy)
                 .second_front_temperament,
             25
         );
         assert_eq!(
             legacy_renamed
-                .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                .decisions_for(Faction::Sparta, AiDifficulty::Normal)
                 .second_front_temperament,
             -50
         );
@@ -2418,30 +2433,30 @@ mod tests {
             Faction::Rome,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             &legacy_with_fo,
         );
         assert_eq!(legacy_with_fo_rome.decisions.walls_near_enemy_bonus, 0);
         assert_eq!(
             legacy_with_fo
-                .decisions_for(Faction::Switzerland, AiDifficulty::Hard)
+                .decisions_for(Faction::Switzerland, AiDifficulty::Normal)
                 .walls_near_enemy_bonus,
             150
         );
         assert_eq!(
             legacy_with_fo
-                .decisions_for(Faction::Sparta, AiDifficulty::Normal)
+                .decisions_for(Faction::Sparta, AiDifficulty::Easy)
                 .second_front_temperament,
             25
         );
         assert_eq!(
             legacy_with_fo
-                .decisions_for(Faction::Sparta, AiDifficulty::Hard)
+                .decisions_for(Faction::Sparta, AiDifficulty::Normal)
                 .second_front_temperament,
             -50
         );
 
-        // Faction-specific equal-default overrides must also win over Hard Rome defaults.
+        // Faction-specific equal-default overrides must also win over Normal Rome defaults.
         let fo_override: AiParams = serde_json::from_str(
             r#"{"schema":1,"name":"rome-fo","faction_overrides":{"Rome":{"walls_near_enemy_bonus":0}}}"#,
         )
@@ -2450,14 +2465,14 @@ mod tests {
             Faction::Rome,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             &fo_override,
         );
         assert_eq!(fo_brain.decisions.walls_near_enemy_bonus, 0);
     }
 
     #[test]
-    fn hard_sparta_and_rome_combined_overrides_mixed_blocks_and_legacy_stock() {
+    fn normal_sparta_and_rome_combined_overrides_mixed_blocks_and_legacy_stock() {
         // 1. Mixed non-stock config supplying both `decisions` and `explicit_decisions`:
         //    fields from both blocks are preserved (with `explicit_decisions` winning overlaps)
         //    both before and after save -> reload.
@@ -2476,7 +2491,7 @@ mod tests {
                 Faction::Sparta,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 params,
             )
             .planner_decisions();
@@ -2489,7 +2504,7 @@ mod tests {
                 Faction::Rome,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 params,
             )
             .planner_decisions();
@@ -2497,8 +2512,8 @@ mod tests {
         }
 
         // 2. Builtin template with explicit benchmark overrides (`set_decision_override`, as used
-        //    by `rush_ladder`): preserves equal-default overrides for BOTH Hard
-        //    Sparta and Hard Rome across JSON round-trips while keeping untouched Hard defaults.
+        //    by `rush_ladder`): preserves equal-default overrides for BOTH Normal
+        //    Sparta and Normal Rome across JSON round-trips while keeping untouched Normal defaults.
         let mut arm = AiParams::builtin();
         arm.name = "bench-override".into();
         assert!(arm.set_decision_override("army_hard_extra", 2));
@@ -2514,10 +2529,10 @@ mod tests {
                 Faction::Sparta,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 params,
             );
-            assert_eq!(sparta.base, HARD_SPARTA_BASE_KNOBS);
+            assert_eq!(sparta.base, NORMAL_SPARTA_BASE_KNOBS);
             let sd = sparta.planner_decisions();
             assert_eq!(sd.army_hard_extra, 2);
             assert_eq!(sd.sparta_march_min_hp, 20);
@@ -2528,17 +2543,17 @@ mod tests {
                 Faction::Rome,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 params,
             );
-            assert_eq!(rome.base, HARD_ROME_BASE_KNOBS);
+            assert_eq!(rome.base, NORMAL_ROME_BASE_KNOBS);
             let rd = rome.planner_decisions();
             assert_eq!(rd.walls_near_enemy_bonus, 0);
         }
 
         // 3. Real pre-PR renamed legacy stock dump (no `decisions_mode`, no `difficulty` map,
         //    missing a newer decision field): preserves the dump's explicit `factions` base knobs
-        //    for both Sparta and Rome while applying current Hard decision defaults.
+        //    for both Sparta and Rome while applying current Normal decision defaults.
         let mut legacy_json = serde_json::to_value(AiParams::builtin()).unwrap();
         legacy_json["name"] = "renamed-pre-pr-stock".into();
         legacy_json.as_object_mut().unwrap().remove("source");
@@ -2557,11 +2572,11 @@ mod tests {
             (Faction::Rome, Knobs::for_faction(Faction::Rome)),
         ] {
             let brain =
-                ScriptedBrain::with_params(faction, 1, PlayerId(0), AiDifficulty::Hard, &legacy);
+                ScriptedBrain::with_params(faction, 1, PlayerId(0), AiDifficulty::Normal, &legacy);
             assert_eq!(brain.base, expected_base, "{faction:?}");
             assert_eq!(
                 brain.knobs,
-                difficulty::scale_knobs(expected_base, AiDifficulty::Hard),
+                difficulty::scale_knobs(expected_base, AiDifficulty::Normal),
                 "{faction:?}"
             );
         }
@@ -2569,16 +2584,21 @@ mod tests {
             Faction::Sparta,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             &legacy,
         )
         .planner_decisions();
         assert_eq!(sd.sparta_march_min_hp, 50);
         assert_eq!(sd.recover_hp, 50);
         assert_eq!(sd.army_hard_extra, 2);
-        let rd =
-            ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard, &legacy)
-                .planner_decisions();
+        let rd = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Normal,
+            &legacy,
+        )
+        .planner_decisions();
         assert_eq!(rd.walls_near_enemy_bonus, 200);
     }
 
@@ -2594,7 +2614,11 @@ mod tests {
         let parsed: AiParams = serde_json::from_value(stock_json).unwrap();
         parsed.validate().unwrap();
         for f in Faction::ALL {
-            for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+            for d in [
+                AiDifficulty::VeryEasy,
+                AiDifficulty::Easy,
+                AiDifficulty::Normal,
+            ] {
                 assert_eq!(
                     parsed.decisions_for(f, d),
                     AiParams::builtin().decisions_for(f, d),
@@ -2673,7 +2697,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             explicit_params
-                .decisions_for(Faction::Rome, AiDifficulty::Hard)
+                .decisions_for(Faction::Rome, AiDifficulty::Normal)
                 .walls_near_enemy_bonus,
             0
         );
@@ -2706,7 +2730,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             stock_params
-                .decisions_for(Faction::Rome, AiDifficulty::Hard)
+                .decisions_for(Faction::Rome, AiDifficulty::Normal)
                 .walls_near_enemy_bonus,
             200
         );
@@ -2723,7 +2747,11 @@ mod tests {
         let parsed: AiParams = serde_json::from_value(stock_json).unwrap();
         parsed.validate().unwrap();
         for f in Faction::ALL {
-            for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+            for d in [
+                AiDifficulty::VeryEasy,
+                AiDifficulty::Easy,
+                AiDifficulty::Normal,
+            ] {
                 assert_eq!(
                     parsed.decisions_for(f, d),
                     AiParams::builtin().decisions_for(f, d),
@@ -2758,11 +2786,11 @@ mod tests {
     }
 
     #[test]
-    fn hard_athens_defaults_preserve_easy_normal_and_respect_explicit_overrides() {
+    fn normal_athens_defaults_preserve_very_easy_easy_and_respect_explicit_overrides() {
         use crate::scripted::ScriptedBrain;
         use legatum_core::PlayerId;
 
-        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
+        for difficulty in [AiDifficulty::VeryEasy, AiDifficulty::Easy] {
             let brain = ScriptedBrain::with_difficulty(Faction::Athens, 1, PlayerId(0), difficulty);
             assert_eq!(brain.base, Knobs::for_faction(Faction::Athens));
             let d = brain.planner_decisions();
@@ -2773,10 +2801,10 @@ mod tests {
             assert_eq!(d.second_front_temperament, 0);
         }
 
-        let hard =
-            ScriptedBrain::with_difficulty(Faction::Athens, 1, PlayerId(0), AiDifficulty::Hard);
-        assert_eq!(hard.base, HARD_ATHENS_BASE_KNOBS);
-        let hd = hard.planner_decisions();
+        let normal =
+            ScriptedBrain::with_difficulty(Faction::Athens, 1, PlayerId(0), AiDifficulty::Normal);
+        assert_eq!(normal.base, NORMAL_ATHENS_BASE_KNOBS);
+        let hd = normal.planner_decisions();
         assert_eq!(hd.production_building_percent, 95);
         assert_eq!(hd.production_military_percent, 95);
         assert_eq!(hd.production_settler_percent, 140);
@@ -2798,7 +2826,7 @@ mod tests {
             Faction::Athens,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             &explicit,
         )
         .planner_decisions();
@@ -2808,9 +2836,9 @@ mod tests {
     }
 
     #[test]
-    fn hard_byzantium_defaults_preserve_easy_normal_and_respect_overrides() {
+    fn normal_byzantium_defaults_preserve_very_easy_easy_and_respect_overrides() {
         let legacy_knobs = Knobs::for_faction(Faction::Byzantium);
-        for d in [AiDifficulty::Easy, AiDifficulty::Normal] {
+        for d in [AiDifficulty::VeryEasy, AiDifficulty::Easy] {
             let b = ScriptedBrain::with_difficulty(Faction::Byzantium, 1, PlayerId(0), d);
             assert_eq!(b.base, legacy_knobs, "{d:?}");
             assert_eq!(b.knobs, difficulty::scale_knobs(legacy_knobs, d), "{d:?}");
@@ -2821,25 +2849,29 @@ mod tests {
         let builtin = AiParams::builtin();
         let round_trip: AiParams =
             serde_json::from_str(&serde_json::to_string(&builtin).unwrap()).unwrap();
-        let stock_hard =
-            ScriptedBrain::with_difficulty(Faction::Byzantium, 1, PlayerId(0), AiDifficulty::Hard);
-        assert_eq!(stock_hard.base, Knobs::new(70, 65, 95, 100, 45));
-        assert_eq!(stock_hard.decisions.army_hard_extra, 2);
-        assert_eq!(stock_hard.decisions.army_rush_extra, 2);
-        assert_eq!(stock_hard.decisions.buy_city_value, 300);
-        assert_eq!(stock_hard.decisions.buy_city_bank_turns, 16);
-        assert_eq!(stock_hard.decisions.walls_near_enemy_bonus, 150);
+        let stock_normal = ScriptedBrain::with_difficulty(
+            Faction::Byzantium,
+            1,
+            PlayerId(0),
+            AiDifficulty::Normal,
+        );
+        assert_eq!(stock_normal.base, Knobs::new(70, 65, 95, 100, 45));
+        assert_eq!(stock_normal.decisions.army_hard_extra, 2);
+        assert_eq!(stock_normal.decisions.army_rush_extra, 2);
+        assert_eq!(stock_normal.decisions.buy_city_value, 300);
+        assert_eq!(stock_normal.decisions.buy_city_bank_turns, 16);
+        assert_eq!(stock_normal.decisions.walls_near_enemy_bonus, 150);
         for params in [&blank, &builtin, &round_trip] {
             let via = ScriptedBrain::with_params(
                 Faction::Byzantium,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 params,
             );
-            assert_eq!(via.base, stock_hard.base, "{}", params.name);
-            assert_eq!(via.knobs, stock_hard.knobs, "{}", params.name);
-            assert_eq!(via.decisions, stock_hard.decisions, "{}", params.name);
+            assert_eq!(via.base, stock_normal.base, "{}", params.name);
+            assert_eq!(via.knobs, stock_normal.knobs, "{}", params.name);
+            assert_eq!(via.decisions, stock_normal.decisions, "{}", params.name);
         }
 
         let custom: AiParams = serde_json::from_str(
@@ -2851,7 +2883,7 @@ mod tests {
             Faction::Byzantium,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             &custom,
         );
         assert_eq!(custom_brain.decisions.army_hard_extra, 4);
@@ -2859,11 +2891,11 @@ mod tests {
     }
 
     #[test]
-    fn hard_india_defaults_preserve_easy_normal_and_respect_explicit_overrides() {
+    fn normal_india_defaults_preserve_very_easy_easy_and_respect_explicit_overrides() {
         use crate::scripted::ScriptedBrain;
         use legatum_core::PlayerId;
 
-        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
+        for difficulty in [AiDifficulty::VeryEasy, AiDifficulty::Easy] {
             let brain = ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), difficulty);
             assert_eq!(brain.base, Knobs::for_faction(Faction::India));
             let d = brain.planner_decisions();
@@ -2876,10 +2908,10 @@ mod tests {
             assert_eq!(d.campaign_contain_only, 1);
         }
 
-        let hard =
-            ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), AiDifficulty::Hard);
-        assert_eq!(hard.base, HARD_INDIA_BASE_KNOBS);
-        let hd = hard.planner_decisions();
+        let normal =
+            ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), AiDifficulty::Normal);
+        assert_eq!(normal.base, NORMAL_INDIA_BASE_KNOBS);
+        let hd = normal.planner_decisions();
         assert_eq!(hd.law_tech_bonus, 0);
         assert_eq!(hd.currency_bias, 100);
         assert_eq!(hd.india_diwan_commit, 1);
@@ -2899,39 +2931,40 @@ mod tests {
             r#"{"schema":1,"name":"india-override","faction_overrides":{"India":{"india_diwan_commit":0,"currency_bias":0}}}"#,
         )
         .unwrap();
-        let over = params.decisions_for(Faction::India, AiDifficulty::Hard);
+        let over = params.decisions_for(Faction::India, AiDifficulty::Normal);
         assert_eq!(over.india_diwan_commit, 0);
         assert_eq!(over.currency_bias, 0);
         assert_eq!(over.walls_near_enemy_bonus, 220);
     }
 
     #[test]
-    fn hard_inca_closeout_and_science_genes_leave_easy_and_normal_unchanged() {
-        let hard = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::Hard);
+    fn normal_inca_closeout_and_science_genes_leave_very_easy_and_easy_unchanged() {
         let normal = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::Normal);
         let easy = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::Easy);
+        let very_easy =
+            DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::VeryEasy);
 
-        assert_eq!(hard.unit_preservation, 135);
-        assert_eq!(hard.walls_near_enemy_bonus, 150);
-        assert_eq!(hard.second_front_temperament, -50);
-        assert_eq!(hard.storm_forecast, 2);
-        assert_eq!(hard.war_siege, 180);
-        assert_eq!(hard.chain_press, 1);
-        assert_eq!(hard.open_followup, 1);
-        assert_eq!(hard.walled_prize, 1);
-        assert_eq!(hard.recover_hp, 45);
-        assert_eq!(hard.production_building_percent, 115);
-        assert_eq!(hard.production_military_percent, 110);
-        assert_eq!(hard.research_science_percent, 140);
-        assert_eq!(hard.research_economy_percent, 110);
-        assert_eq!(hard.scribe_bias, 120);
-        assert_eq!(hard.era_entry_percent, 45);
-        assert_eq!(hard.settler_open_cities, 6);
-        assert_eq!(hard.settler_max_site_distance, 8);
-        assert_eq!(hard.air_tech, 400);
+        assert_eq!(normal.unit_preservation, 135);
+        assert_eq!(normal.walls_near_enemy_bonus, 150);
+        assert_eq!(normal.second_front_temperament, -50);
+        assert_eq!(normal.storm_forecast, 2);
+        assert_eq!(normal.war_siege, 180);
+        assert_eq!(normal.chain_press, 1);
+        assert_eq!(normal.open_followup, 1);
+        assert_eq!(normal.walled_prize, 1);
+        assert_eq!(normal.recover_hp, 45);
+        assert_eq!(normal.production_building_percent, 115);
+        assert_eq!(normal.production_military_percent, 110);
+        assert_eq!(normal.research_science_percent, 140);
+        assert_eq!(normal.research_economy_percent, 110);
+        assert_eq!(normal.scribe_bias, 120);
+        assert_eq!(normal.era_entry_percent, 45);
+        assert_eq!(normal.settler_open_cities, 6);
+        assert_eq!(normal.settler_max_site_distance, 8);
+        assert_eq!(normal.air_tech, 400);
 
         let shared = DecisionParams::default();
-        for other in [normal, easy] {
+        for other in [easy, very_easy] {
             assert_eq!(other.storm_forecast, shared.storm_forecast);
             assert_eq!(other.war_siege, shared.war_siege);
             assert_eq!(

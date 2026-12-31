@@ -433,7 +433,7 @@ pub unsafe extern "C" fn legatum_vec_last_turns_ptr(env: *const VectorEnv) -> *c
     .unwrap_or(ptr::null())
 }
 
-/// Configure per-seat controller modes (`[num_envs * 6]` u8: 0=neural, 1=hard_scripted, 2=hard_full).
+/// Configure per-seat controller modes (`[num_envs * 6]` u8: 0=neural, 1=normal_scripted, 2=normal_full).
 ///
 /// Returns `0` on success, `-1` on invalid arguments (null/misaligned `env`, null or
 /// buffer-aliasing `modes_ptr`, `modes_len != num_envs * 6`, or invalid mode enum) or panic.

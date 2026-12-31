@@ -60,19 +60,19 @@ impl Knobs {
         }
     }
 
-    /// Base personality before difficulty scaling. Hard-only faction retunes live here
-    /// (Easy and Normal retain `for_faction` to preserve tape pins):
-    /// - Hard Mongols: cannot build Walls, so economy/science/war discipline keeps cities safe.
-    /// - Hard Aztecs: economy- and science-first mid/late-game scaling with disciplined
+    /// Base personality before difficulty scaling. Normal-only faction retunes live here
+    /// (Very Easy and Easy retain `for_faction` to preserve tape pins):
+    /// - Normal Mongols: cannot build Walls, so economy/science/war discipline keeps cities safe.
+    /// - Normal Aztecs: economy- and science-first mid/late-game scaling with disciplined
     ///   aggression so strong T100-T150 empires convert instead of stalling at T200+.
-    /// - Hard Byzantium: balanced expansion/economy/science/offense to fund Buy a city and
+    /// - Normal Byzantium: balanced expansion/economy/science/offense to fund Buy a city and
     ///   protect Constantinople without pre-upkeep military bloat.
     pub fn for_faction_difficulty(faction: Faction, difficulty: AiDifficulty) -> Self {
         match (faction, difficulty) {
-            (Faction::Mongols, AiDifficulty::Hard) => Knobs::new(60, 70, 95, 100, 0),
-            (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(95, 58, 95, 100, 25),
-            (Faction::Byzantium, AiDifficulty::Hard) => Knobs::new(70, 65, 95, 100, 45),
-            (Faction::Switzerland, AiDifficulty::Hard) => Knobs::new(65, 55, 85, 100, 15),
+            (Faction::Mongols, AiDifficulty::Normal) => Knobs::new(60, 70, 95, 100, 0),
+            (Faction::Aztecs, AiDifficulty::Normal) => Knobs::new(95, 58, 95, 100, 25),
+            (Faction::Byzantium, AiDifficulty::Normal) => Knobs::new(70, 65, 95, 100, 45),
+            (Faction::Switzerland, AiDifficulty::Normal) => Knobs::new(65, 55, 85, 100, 15),
             _ => Self::for_faction(faction),
         }
     }
@@ -100,7 +100,7 @@ impl Knobs {
     }
 
     /// Opening defense competes with expansion and faction buildings. Difficulty's existing
-    /// military scaling makes Easy defer it more often and Hard invest sooner.
+    /// military scaling makes Very Easy defer it more often and Normal invest sooner.
     pub(crate) fn opening_defense_value(self) -> i32 {
         400 + self.military * 20
     }
@@ -122,7 +122,11 @@ mod tests {
         for f in Faction::ALL {
             let k = Knobs::for_faction(f);
             assert_eq!(k, k.clamped());
-            for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+            for d in [
+                AiDifficulty::VeryEasy,
+                AiDifficulty::Easy,
+                AiDifficulty::Normal,
+            ] {
                 let kd = Knobs::for_faction_difficulty(f, d);
                 assert_eq!(kd, kd.clamped());
             }
@@ -130,12 +134,12 @@ mod tests {
     }
 
     #[test]
-    fn hard_aztecs_knobs_leave_easy_normal_and_other_factions_unchanged() {
+    fn normal_aztecs_knobs_leave_very_easy_easy_and_other_factions_unchanged() {
         assert_eq!(
-            Knobs::for_faction_difficulty(Faction::Aztecs, AiDifficulty::Hard),
+            Knobs::for_faction_difficulty(Faction::Aztecs, AiDifficulty::Normal),
             Knobs::new(95, 58, 95, 100, 25)
         );
-        for d in [AiDifficulty::Easy, AiDifficulty::Normal] {
+        for d in [AiDifficulty::VeryEasy, AiDifficulty::Easy] {
             assert_eq!(
                 Knobs::for_faction_difficulty(Faction::Aztecs, d),
                 Knobs::for_faction(Faction::Aztecs)
@@ -147,7 +151,7 @@ mod tests {
                 Faction::Aztecs | Faction::Mongols | Faction::Byzantium | Faction::Switzerland
             ) {
                 assert_eq!(
-                    Knobs::for_faction_difficulty(f, AiDifficulty::Hard),
+                    Knobs::for_faction_difficulty(f, AiDifficulty::Normal),
                     Knobs::for_faction(f)
                 );
             }
@@ -155,26 +159,26 @@ mod tests {
     }
 
     #[test]
-    fn hard_faction_knobs_preserve_easy_and_normal() {
+    fn normal_faction_knobs_preserve_very_easy_and_easy() {
         use legatum_core::AiDifficulty;
         for f in [Faction::Mongols, Faction::Byzantium, Faction::Switzerland] {
+            assert_eq!(
+                Knobs::for_faction_difficulty(f, AiDifficulty::VeryEasy),
+                Knobs::for_faction(f)
+            );
             assert_eq!(
                 Knobs::for_faction_difficulty(f, AiDifficulty::Easy),
                 Knobs::for_faction(f)
             );
-            assert_eq!(
-                Knobs::for_faction_difficulty(f, AiDifficulty::Normal),
-                Knobs::for_faction(f)
-            );
-            let hard = Knobs::for_faction_difficulty(f, AiDifficulty::Hard);
-            assert_eq!(hard, hard.clamped());
+            let normal = Knobs::for_faction_difficulty(f, AiDifficulty::Normal);
+            assert_eq!(normal, normal.clamped());
         }
         assert_eq!(
-            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Hard).aggression,
+            Knobs::for_faction_difficulty(Faction::Mongols, AiDifficulty::Normal).aggression,
             0
         );
         assert_eq!(
-            Knobs::for_faction_difficulty(Faction::Byzantium, AiDifficulty::Hard),
+            Knobs::for_faction_difficulty(Faction::Byzantium, AiDifficulty::Normal),
             Knobs::new(70, 65, 95, 100, 45)
         );
         for f in Faction::ALL.into_iter().filter(|f| {
@@ -184,7 +188,7 @@ mod tests {
             )
         }) {
             assert_eq!(
-                Knobs::for_faction_difficulty(f, AiDifficulty::Hard),
+                Knobs::for_faction_difficulty(f, AiDifficulty::Normal),
                 Knobs::for_faction(f)
             );
         }

@@ -106,14 +106,14 @@ fn research_queue_tape_survives_every_save_boundary() {
 }
 
 #[test]
-fn scripted_hard_city_fire_tape_survives_every_save_boundary() {
+fn scripted_normal_city_fire_tape_survives_every_save_boundary() {
     let tape = Tape::from_json(include_str!("fixtures/city-strike-awareness.json")).unwrap();
     assert_eq!(tape.turns.len(), 160);
     assert!(
         tape.setup
             .players
             .iter()
-            .all(|p| p.difficulty == legatum_core::AiDifficulty::Hard)
+            .all(|p| p.difficulty == legatum_core::AiDifficulty::Normal)
     );
     replay_checked(&tape).unwrap();
 }

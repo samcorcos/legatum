@@ -1,12 +1,12 @@
 //! Read-only probe of the AI's city-assault forecasts for the combat lab
 //! (`crates/sim/examples/combat_lab.rs`). It changes no decision: it asks the same planner
-//! the same questions Hard asks, and reports the answers. Offline studies only.
+//! the same questions Normal asks, and reports the answers. Offline studies only.
 
 use super::*;
 use crate::ScriptedBrain;
 use legatum_core::{CityId, PlayerView};
 
-/// What Hard thinks of taking one visible enemy city from the current view.
+/// What Normal thinks of taking one visible enemy city from the current view.
 #[derive(Clone, Debug, Default)]
 pub struct AssaultProbe {
     /// The city is currently in sight (otherwise the forecast assumes one fortified Spearman).
