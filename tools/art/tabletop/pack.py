@@ -69,10 +69,12 @@ def level_of(folder, model, k):
             'uv': v['uv'] / 65535., 'extra': v['extra'].astype(float), **bent, 'tris': tris}
 
 
-def starts(level, late):
+def starts(level, late, under):
+    """The last `under` corners are the coarser copy's, which their open sky says by its sign."""
     out = np.zeros(len(level['pos']), CORNER)
     out['pos'], out['normal'] = level['pos'], (level['normal'] * 127).round()
     out['open'], out['uv'] = (level['open'] * 127).round(), (level['uv'] * 65535).round()
+    out['open'][len(out) - under:] = -out['open'][len(out) - under:].clip(1)
     out['extra'] = np.c_[np.asarray(level['extra']).round()[:, :3], (late * 255).round()]
     return out.tobytes()
 
@@ -131,7 +133,7 @@ def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=Non
             v, i, corner_count, index_count = corners(name, level)
             held = skin(name, level, poses.shape[1]) if 'skin.v' in files else b''
             first = begun[name][k] if begun else None
-            was = (starts(first, first['late']), skin(name, first, poses.shape[1]) if poses_of else b'') if begun else ()
+            was = (starts(first, first['late'], len(v) // 24 - level['tris'][:len(level['tris']) - level.get('under', 0)].max() - 1), skin(name, first, poses.shape[1]) if poses_of else b'') if begun else ()
             check(not begun or len(was[0]) == len(v), f'{name}: a start for each corner')
             if (v, i, held, *was) not in kept:
                 kept[v, i, held, *was] = {'corners': [len(files['mesh.v']) // 24, corner_count],

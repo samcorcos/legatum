@@ -109,7 +109,7 @@ fn out((mut corner, hold): (Corner, Hold), by: f32) -> (Corner, Hold) {
 }
 
 /// A level that grows out of this one: finer, with bumps so high. As tools/art/tabletop/grow.py lays them, each copy lies just under the
-/// other where that one shows, the coarser one below the deepest dip.
+/// other where that one shows.
 fn grow(coarse: &(Vec<(Corner, Hold)>, Vec<[u16; 3]>), triangles: usize, high: f32) -> Grows {
     let bump = |c: &Corner| {
         let wave = c.position.map(|v| (2.5 * v).sin());
@@ -118,10 +118,15 @@ fn grow(coarse: &(Vec<(Corner, Hold)>, Vec<[u16; 3]>), triangles: usize, high: f
     let (mut fine, mut sides) = coarse.clone();
     refine(&mut fine, &mut sides, triangles);
     let mut corners: Vec<_> = (fine.iter())
-        .map(|&c| [out(c, bump(&c.0)), out(c, -0.08)])
+        .map(|&c| [out(c, bump(&c.0)), out(c, -0.04)])
         .collect();
     let first = corners.len();
-    corners.extend((coarse.0.iter()).map(|&c| [out(c, -high - 0.04), c]));
+    corners.extend((coarse.0.iter()).map(|&c| {
+        // Its open sky says by its sign that it is the coarser copy's.
+        let mut start = c;
+        start.0.normal[3] = -start.0.normal[3].max(1);
+        [out(c, bump(&c.0) - 0.04), start]
+    }));
     let under = |side: &[u16; 3]| side.map(|k| u16::try_from(first + usize::from(k)).unwrap());
     sides.extend(coarse.1.iter().map(under));
     Grows {

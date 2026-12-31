@@ -226,12 +226,21 @@ fn growth(late: f32, s: Stand) -> vec2f {
     return vec2(place,smoothstep(.3,1.,place));
 }
 // A corner on its way from `f`.
-struct Grown { c: Corner, uv: vec2f, p: vec3f, n: vec3f, share: vec2f }
+// `back` is how far it is to hide.
+struct Grown { c: Corner, uv: vec2f, p: vec3f, n: vec3f, share: vec2f, back: f32 }
+// Of the two copies, one hides behind the other: first the finer, at the end the coarser. Neither lies all under the other, with its
+// thin parts, its dips and its bent limbs, so the one that hides goes back from the eye, each place along its own line of sight. That
+// moves nothing on the screen.
+const HIDES: f32 = 1.5;
+
 fn grown(c: Corner, f: From, s: Stand) -> Grown {
     let n = unpack4x8snorm(f.look.x);
     let extra = unpack4x8unorm(f.look.z);
-    var g = Grown(c,unpack2x16unorm(f.look.y),bitcast<vec3f>(f.p),n.xyz,growth(extra.w,s));
-    g.c.n.w = mix(n.w,c.n.w,g.share.y);
+    let share = growth(extra.w,s);
+    // The coarser copy's corners start under an open sky of less than nothing.
+    let back = HIDES*select(1.-share.x,share.x,n.w < 0.);
+    var g = Grown(c,unpack2x16unorm(f.look.y),bitcast<vec3f>(f.p),n.xyz,share,back);
+    g.c.n.w = mix(abs(n.w),c.n.w,g.share.y);
     g.c.extra = vec4(mix(extra.xyz,c.extra.xyz,g.share.y),c.extra.w);
     return g;
 }
@@ -239,6 +248,8 @@ fn shows_growth(v: Solid, g: Grown) -> Solid {
     var out = v;
     out.p.w = g.share.y;
     out.uv = vec4(v.uv.xy,g.uv);
+    let behind = board.view*vec4(v.p.xyz+normalize(v.p.xyz-board.eye)*g.back,1.);
+    out.clip.z = behind.z/behind.w*v.clip.w;
     return out;
 }
 // A copy below the one that grows goes in along its own directions, so far, and then down into the ground.
