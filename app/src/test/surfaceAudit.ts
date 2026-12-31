@@ -18,6 +18,8 @@ import type { Event, PlayerView } from '../types';
  *     also on land the seat has not explored, so a row is the tile, the name and the stage and nothing else.
  *   - Fish swim on a tile in sight now where the view lists Fish.
  *   - A caravan is one the view lists for this seat, and its road runs over explored tiles by the links the view has there.
+ *   - A hex that caravans keep away from is explored. The seat's own events have a fight or a fallen town there or beside its town,
+ *     or the view lists that town as attacked last turn or a rival's soldiers in sight beside it.
  *   - Border lines lie on explored tiles the view gives an owner, on the sides toward another's or unexplored land.
  *   - Roads lie on explored tiles only, and leave by the sides the view has there. So do rivers.
  *   - While a turn plays back (`before`, the seat's own view of the turn before), a town, a work, a camp, a ruin, a road
@@ -167,8 +169,20 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     for (let i = 1; i < rows.length; i += poseWidth) seen(rows[i], 'a unit placed');
     return found;
   }
-  const [owner, rows] = JSON.parse(args[0] as string) as [number, unknown[]];
+  const [owner, rows, shut] = JSON.parse(args[0] as string) as [number, unknown[], number[]?];
   seat(owner);
+  if (method === 'update_caravans') for (const tile of shut ?? []) {
+    const town = view.cities.find((c) => at(c.pos) === tile);
+    const near = (p?: { q: number; r: number } | null) => {
+      if (!p || !town) return !!p && at(p) === tile;
+      const q = p.q - town.pos.q, r = p.r - town.pos.r;
+      return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= 1;
+    };
+    const fought = told?.events?.some((e) => e.type === 'Battle' ? near(e.at) || near(e.attacker_at)
+      : e.type === 'CityRazed' || e.type === 'CityLiberated' ? near(e.at) : e.type === 'CityCaptured' && e.city === town?.id);
+    const camped = !!town && view.units.some((u) => u.military && u.owner !== town.owner && near(u.pos));
+    if (!tiles[tile]?.explored || !fought && !camped && !town?.detail?.attacked_last_turn) found.push(`caravans kept away from tile ${tile} for nothing the view shows`);
+  }
   for (const row of rows) {
     if (method === 'update_units') unit(row as { id: number; kind: string; faction: string | null });
     else if (method === 'update_cities') city(row as Parameters<typeof city>[0]);

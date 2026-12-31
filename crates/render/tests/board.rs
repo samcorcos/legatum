@@ -1,5 +1,5 @@
 //! The tabletop, drawn off screen from its packets.
-use legatum_render::{Board, board::packets::FORMAT};
+use legatum_render::{board::packets::FORMAT, Board};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -2742,7 +2742,7 @@ fn a_boat_rides_the_swell_only_in_sight() {
     assert_eq!(asked, 0, "a stopped clock");
     // A quarter of a swell apart, the masts and the rim have moved against the sky and the sea.
     let moments = [2., 4.4, 6.8, 9.2].map(|t| (t, draw(2.4, t, 0., 0.)));
-    let moved = moments.windows(2).map(|w| changed(&w[0].1.0, &w[1].1.0));
+    let moved = moments.windows(2).map(|w| changed(&w[0].1 .0, &w[1].1 .0));
     let moved = moved.max().unwrap();
     assert!(moved > 600, "{moved}");
     for (t, (alone, asked)) in &moments {
@@ -4671,6 +4671,12 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         assert!(differ(&there, &still) > 50, "nobody moves");
         assert!(looks.iter().all(|l| differ(l, &still) > 200), "era {era}");
         looks.push(still);
+        let shut = serde_json::json!([0, [{"path": path, "load": 40, "era": era}], [from + 5]]);
+        board.update_caravans(&shut.to_string()).unwrap();
+        assert!(
+            shot(&mut board, 0.) == empty,
+            "nobody goes to a fight, era {era}"
+        );
     }
     // A town's pennants beside the road ask for fewer frames, and take none from the caravans.
     let mut board = open(true);

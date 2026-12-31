@@ -10,7 +10,7 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 import { noteMapDraw } from '../frameTelemetry';
 import { noteGameMapDrawn } from '../perfTelemetry';
 import type { CityPlan } from './orderMarks';
-import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import type { BuildingKind, CityBuildFocus, CityView, Event, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress, type GrowthProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
 import { isWaterTerrain, unitIconName, itemIcon, itemName, sameItem, unitClass } from '../data';
@@ -267,6 +267,8 @@ export interface RenderInput {
   /** Natural wonders with ground of their own on the 3D board, which need no painting. */
   modeledWonders?: ReadonlySet<number>;
   view: PlayerView;
+  /** What this seat saw happen in the turn that just ended, one list a turn. */
+  events?: readonly Event[];
   cityFocuses?: ReadonlyMap<number, import('../types').CityBuildFocus | null>;
   /** What each own city was told to build this turn (an order not yet resolved), so its banner shows the choice at once. */
   cityBuilds?: ReadonlyMap<number, ProductionItem>;

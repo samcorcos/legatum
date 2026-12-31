@@ -854,3 +854,15 @@ it('asks for optional packs at the new quality without resizing or sending the s
   expect(boot.map.update).toHaveBeenCalledOnce();
   surface.dispose();
 });
+
+it('tells the board where caravans may not go when only the events of a turn change', async () => {
+  const { start, map } = activation(), surface = await start(), view = land();
+  surface.draw(frame(surface, view));
+  expect(sent(map.update_caravans)).toEqual([0, [], []]);
+  const at = { q: 2, r: 0 }, fight = [{ type: 'Battle', at, attacker_at: null }];
+  surface.draw(frame(surface, view, { events: fight }));
+  expect(sent(map.update_caravans)).toEqual([0, [], [2]]);
+  const calls = map.update_caravans.mock.calls.length;
+  surface.draw(frame(surface, view, { events: fight }));
+  expect(map.update_caravans.mock.calls.length, 'nothing new').toBe(calls);
+});

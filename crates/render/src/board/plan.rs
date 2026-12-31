@@ -1927,7 +1927,7 @@ mod tests {
                             path: vec![0, 1, 2],
                             load: 1,
                             era: 0,
-                        }]);
+                        }], Default::default());
                         let far = |t: u32| [HEX_W * t as f32 * cos, HEX_W * t as f32 * sin];
                         let ramp = |at: [f32; 2]| {
                             let bridge = Bridge {

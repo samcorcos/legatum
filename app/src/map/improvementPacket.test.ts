@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { neighbors, tileIndex } from '../hex';
 import { leaks } from '../test/surfaceAudit';
-import type { PlayerView } from '../types';
+import type { Event, PlayerView } from '../types';
 import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
 
 const kinds = ['Farm', 'Pasture', 'Mine', 'Quarry', 'LumberMill', 'SaltpetreWorks', 'OilWell', 'QuartzMine'];
@@ -121,8 +121,12 @@ it('sends a caravan only along roads the view has, and the audit catches any oth
   expect(told([road])).toEqual([]);
   expect(told([{ ...road, load: 30 }]), 'another load').toHaveLength(1);
   expect(told([{ ...road, city: 4 }]), 'more than its road and load').toHaveLength(1);
+  const shut = (tile: number, events?: Event[]) => leaks(view, 'update_caravans', [JSON.stringify([0, [], [tile]])], undefined, { events });
+  expect(shut(1), 'no fight there').toHaveLength(1);
+  expect(shut(1, [{ type: 'Battle', at: { q: 1, r: 0 } } as Event])).toEqual([]);
   view.tiles[2].explored = false;
   expect(told([road])).not.toEqual([]);
+  expect(shut(2, [{ type: 'Battle', at: { q: 2, r: 0 } } as Event]), 'a fight in the dark').toHaveLength(1);
   expect(caravanPacket(view), 'not explored yet').toEqual([]);
   Object.assign(view.tiles[2], { explored: true });
   view.tiles[1].road = 1 << 3;

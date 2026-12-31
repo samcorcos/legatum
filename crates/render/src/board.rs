@@ -1452,12 +1452,12 @@ impl Board {
         Ok(())
     }
 
-    /// Where the seat's goods travel this turn: `[seat, [{path, load, era}, ...]]`. After the roads.
+    /// Where the seat's goods travel this turn, and the hexes nobody goes to: `[seat, [{path, load, era}, ...], [tile, ...]]`.
+    /// After the roads.
     pub fn update_caravans(&mut self, json: &str) -> Result<(), String> {
-        self.caravans.set(caravans::read(
-            json,
-            self.land.sight.as_ref().ok_or("No land yet")?,
-        )?);
+        let sight = self.land.sight.as_ref().ok_or("No land yet")?;
+        let (routes, shut) = caravans::read(json, sight)?;
+        self.caravans.set(routes, shut);
         Ok(())
     }
 
@@ -2206,6 +2206,7 @@ impl Board {
             return;
         }
         let mut caravans = std::mem::take(&mut self.caravans);
+        caravans.bridges = self.bridges.iter().map(|b| b.at).collect();
         let [w, h] = self.size();
         let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
         caravans.lay(
