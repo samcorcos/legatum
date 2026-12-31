@@ -7,7 +7,9 @@
   2. A War declaration that is only queued is not contact. The map, the cards, Rivals, the leader ribbon, the Diplomacy
      panel, the notice and the battle forecast keep the empire unknown and mark the order "War queued".
   3. An Athenian city says "+1 free technology" only once you have met Athens. The reward itself is unchanged.
-  4. " · AI 2" tells two empires of one people apart only when you know both. Empire colours are unchanged.
+  4. " · AI 2" tells two empires of one people apart only when you know both. The rules engine's own texts (treaty
+     upkeep, why an order can't be given, who closed the borders) do the same, and a line that two teams read waits until
+     both know both. Empire colours are unchanged.
 - **Why:** a queued declaration can be cancelled for free, so declaring and cancelling named any empire and showed its Gold,
   army and cities. The other three gave the same facts away without a declaration.
 - **Replaces:** the #2805 rule that every screen names an empire once you queue War on it.

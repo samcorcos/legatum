@@ -10,3 +10,7 @@ trees and the command bar on the empire.
 
 `knownBounds` filters landmarks itself. Give it the view from `withDeclaredWars`, not one already passed through
 `hideUnmetLandmarks`, or the map frame leaves out the landmarks a queued War shows.
+
+The engine writes some names itself (treaty upkeep, refusals, "closed the borders"), so fixing `empires.ts` alone left the
+" · AI 2" suffix there. `diplomacy.rs::empire_label` now takes the teams that read the text. While a turn resolves,
+`state.diplomacy` has been taken out, so pass the `DiplomacyState` in hand: a missing one would count everyone as met.

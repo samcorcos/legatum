@@ -92,6 +92,15 @@ it('the tile card keeps a resource, a wonder and an ally-spotted unit unnamed', 
   }
 });
 
+it('watching through one empire\'s eyes, a resource names its owner only once that empire has met it (#4553)', async () => {
+  act(() => useGame.setState((st) => ({ observer: { ...st.observer, active: true, perspective: 0 } })));
+  const iron = (met: number[]) => { const v = view(met); return { ...v, tiles: v.tiles.map((t) => ({ ...t, resource: 'Iron' })) } as unknown as PlayerView; };
+  const unmet = await shown(<TileCard view={iron([])} hex={hex} />);
+  expect(unmet).toContain("an unknown empire’s borders");
+  expect(unmet).not.toMatch(NAMES);
+  expect(await shown(<TileCard view={iron([1])} hex={hex} />)).toContain('Switzerland’s borders');
+});
+
 it('the city card names the owner only once you have met it', async () => {
   const card = (v: PlayerView) => <ForeignCityActions city={city} view={v} />;
   const unmet = await shown(card(view([])));
@@ -244,8 +253,16 @@ it('War queued on a stranger marks the cards and names nobody, until the War beg
   });
   useGame.setState({ seat: 0, views: [withUnit], orders: [declare], errors: [[]] });
   const unitTileText = await shown(<TileCard view={withUnit} hex={neutralHex} />);
-  expect(unitTileText).toContain('Rival Scout');
+  expect(unitTileText).toContain('Rival Scout · War queued');
   expect(unitTileText).not.toMatch(NAMES);
+  // Refused or cancelled, the mark goes.
+  for (const plan of [{ orders: [declare], errors: [[{ index: 0, message: 'No' }]] }, { orders: [[]], errors: [[]] }]) {
+    useGame.setState(plan);
+    const text = await shown(<TileCard view={withUnit} hex={neutralHex} />);
+    expect(text).toContain('Rival Scout');
+    expect(text).not.toMatch(/War queued|Peace|Swiss|Switzerland/);
+  }
+  useGame.setState({ orders: [declare], errors: [[]] });
   // The treaty is still Peace this turn: no enemy-held tile penalty yet.
   expect(await shown(<TileCard view={withUnit} hex={{ q: 1, r: 0 }} />)).not.toContain('Enemy unit holds the tile');
 
