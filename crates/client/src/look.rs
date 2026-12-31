@@ -167,13 +167,13 @@ fn capital_line(view: &PlayerView, city: &CityView) -> Option<String> {
         ));
     }
     if founder == view.me {
-        return Some("Your original capital. A rival scores 1 VP while it holds it.".into());
+        return Some("Your original capital. A rival that keeps it at Peace scores 1 VP.".into());
     }
     let empire = self::empire(view, founder);
     let whose = cap(&possessive_of(&empire));
     if team_of(view, founder) == Some(view.team) {
         return Some(format!(
-            "Your teammate's original capital ({empire}). A rival scores 1 VP while it holds it."
+            "Your teammate's original capital ({empire}). A rival that keeps it at Peace scores 1 VP."
         ));
     }
     if view
@@ -185,7 +185,9 @@ fn capital_line(view: &PlayerView, city: &CityView) -> Option<String> {
             "{whose} original capital. Your teammate scores 1 VP while holding it."
         ));
     }
-    Some(format!("{whose} original capital. Hold it to score 1 VP."))
+    Some(format!(
+        "{whose} original capital. Keep it at Peace to score 1 VP."
+    ))
 }
 
 /// TS `replacementKickerLine`.
