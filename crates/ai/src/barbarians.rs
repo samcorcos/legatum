@@ -347,9 +347,9 @@ mod tests {
 
         let at = off(9, 6);
         for on_camp in [true, false] {
-            let sent = |from, extra: &[(UnitKind, legatum_core::Hex)]| {
+            let sent = |faction, from, extra: &[(UnitKind, legatum_core::Hex)]| {
                 let mut b = ViewBuilder::new(20, 14)
-                    .faction(Faction::Germany)
+                    .faction(faction)
                     .city(1, ME, off(5, 6), 3)
                     .unit(1, ME, UnitKind::CompositeArcher, from)
                     .unit(2, PlayerId::BARBARIAN, UnitKind::Settler, at);
@@ -363,8 +363,8 @@ mod tests {
                         visible: true,
                     });
                 }
-                let knobs = Knobs::for_faction(Faction::Germany);
-                let mut p = Planner::new(&v, knobs, Faction::Germany, 1);
+                let knobs = Knobs::for_faction(faction);
+                let mut p = Planner::new(&v, knobs, faction, 1);
                 p.difficulty = AiDifficulty::Hard;
                 let army: Vec<_> = p.ctx.own_units.clone();
                 p.fetch_captives(&army);
@@ -373,14 +373,23 @@ mod tests {
                     _ => None,
                 })
             };
-            assert_eq!(sent(off(8, 6), &[]), Some(at), "beside it: steps in");
-            let closer = sent(off(5, 7), &[]).expect("four tiles away: sets out");
+            assert_eq!(
+                sent(Faction::Germany, off(8, 6), &[]),
+                Some(at),
+                "beside it: steps in"
+            );
+            let closer = sent(Faction::Germany, off(5, 7), &[]).expect("four tiles away: sets out");
             assert_eq!(closer.distance(at), 1, "closes up beside it");
             let guard = [(UnitKind::Spearman, at)];
-            assert_eq!(sent(off(8, 6), &guard), None, "guarded");
+            assert_eq!(sent(Faction::Germany, off(8, 6), &guard), None, "guarded");
+            if !on_camp {
+                // Barbarians never attack the Celts, so a guard is no danger to them.
+                assert_eq!(sent(Faction::Celts, off(8, 6), &[]), Some(at));
+                assert_eq!(sent(Faction::Celts, off(8, 6), &guard), None, "guarded");
+            }
             let raider = [(UnitKind::Spearman, off(11, 6))];
             assert_eq!(
-                sent(off(8, 6), &raider),
+                sent(Faction::Germany, off(8, 6), &raider),
                 None,
                 "a raider in reach: not safe"
             );
