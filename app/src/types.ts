@@ -793,8 +793,6 @@ export interface PlayerPublic {
   power?: number;
   /** Its Power over the mean living empire's, in percent (negative below it). */
   lead_percent?: number;
-  /** Optional decadence: the percent cut from every yield of this empire's cities. */
-  decadence_percent?: number;
 }
 
 interface EconomyView {
@@ -2072,7 +2070,7 @@ export interface RuleSwitches {
   start_settlers?: number;
   tech_cost_percent?: number;
   walls_cost?: number;
-  decadence_slope?: number; vp_target?: number;
+  vp_target?: number;
   /** Experiment: a city can't buy a military unit while an enemy unit at War is within 2 tiles. */
   no_purchase_under_threat?: boolean;
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */

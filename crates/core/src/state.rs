@@ -1202,11 +1202,6 @@ pub struct Player {
     /// newest last. Its average is the empire's public Power (`scoring::power`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub power_history: Vec<i32>,
-    /// This empire's decadence in percent, the cut taken from every city yield
-    /// (`scoring::decadence_percent`). Refreshed once per turn from its lead over the average, right
-    /// after the turn's Power is recorded, so yields read one number and cost nothing to look up.
-    #[serde(default, skip_serializing_if = "is_zero_i32")]
-    pub decadence_percent: i32,
     /// Provinces (Beta): the cities run by hand and the provinces of the rest.
     #[serde(default, skip_serializing_if = "crate::provinces::Provinces::is_empty")]
     pub provinces: crate::provinces::Provinces,
@@ -1543,7 +1538,6 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
         next_id: 0,
         offer: false,
     },
-    decadence_percent: 0,
     missions: Default::default(),
     mission_cities: BTreeMap::new(),
     faction_goal_done: false,

@@ -67,55 +67,6 @@ pub fn lead_over_mean(state: &GameState, p: PlayerId) -> i32 {
     ((i64::from(power(state, p)) - mean) * 100 / mean).clamp(-100, 10_000) as i32
 }
 
-/// Decadence: the percent cut from every income of `p`, one rate for Food (as slower growth),
-/// Production, Gold and Science alike. Zero at or below the mean empire; above it in proportion to
-/// the lead (`RuleExperiments::decadence_percent`). Read from the value refreshed at the end of each turn.
-pub fn decadence_percent(state: &GameState, p: PlayerId) -> i32 {
-    if state.setup.rule_experiments.decadence_slope() == 0 {
-        0
-    } else {
-        state.player(p).decadence_percent
-    }
-}
-
-/// What decadence would be today, from the empire's current lead (what `refresh_decadence` stores).
-/// Nothing until the empire has a full window of Power behind it (50 turns at Standard): a lead
-/// measured over fewer turns is an opening, not a verdict, and the opening's pace is tuned.
-pub fn decadence_percent_now(state: &GameState, p: PlayerId) -> i32 {
-    if state.setup.rule_experiments.decadence_slope() == 0 {
-        return 0;
-    }
-    let window = usize::from(crate::experiments::POWER_WINDOW_TURNS);
-    if state.player(p).power_history.len() < window {
-        return 0;
-    }
-    state
-        .setup
-        .rule_experiments
-        .decadence_percent(lead_percent(state, p))
-}
-
-/// Stores each living empire's decadence for the coming turn. Called once, right after the turn's
-/// Power is recorded, so the rate depends only on the trailing window and no empire's yields
-/// depend on turn order.
-pub fn refresh_decadence(state: &mut GameState) {
-    let rates: Vec<(PlayerId, i32)> = state
-        .players
-        .iter()
-        .map(|p| {
-            let rate = if p.alive {
-                decadence_percent_now(state, p.id)
-            } else {
-                0
-            };
-            (p.id, rate)
-        })
-        .collect();
-    for (p, rate) in rates {
-        state.player_mut(p).decadence_percent = rate;
-    }
-}
-
 /// An empire's public economy value: Gold plus Production across its cities.
 pub fn economy_value(state: &GameState, p: PlayerId) -> i32 {
     let wonders = economy::map_wonders(state);

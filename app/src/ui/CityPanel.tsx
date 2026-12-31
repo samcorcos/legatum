@@ -27,7 +27,6 @@ import { BreakdownTable, Tip, YieldIcon, YieldSourceTable } from './index';
 import { YieldsAfter } from './bits';
 import { thousands } from '../score';
 import { CityYieldHover } from './CityYieldHover';
-import { OwnDecadenceNote, decadenceLinePercent, isDecadenceLine } from './DecadenceNote';
 import { TILE_PRIORITY_INFO, YIELD_KEYS, YIELD_LABEL, signed } from './bits';
 import { CityMeter } from './CityMeter';
 import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, wallsBarLine, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, upkeepText } from '../format';
@@ -508,7 +507,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     : growth?.state === 'growing' ? `${growth.turns} turn${growth.turns === 1 ? '' : 's'}`
     : foodTaken ? foodTaken.word
     : growth?.state === 'shortage' ? 'Short of Food' : 'Not growing';
-  const growthDecadence = d.growth_breakdown?.parts.find(([label]) => isDecadenceLine(label));
   // Egypt builds with surplus Food, so a city without any can only buy what adds Food.
   const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
   const foodAdvice = owner?.faction !== 'Egypt' ? ' Build a Farm or a Granary to add Food.'
@@ -533,7 +531,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       <div className="bd-note"><Amounts text={growthHeld ?? `Grows at ${d.growth_threshold} Food. The first growth costs ${FIRST_GROWTH} Food. After that, each growth costs ${GROWTH_BASE} Food plus ${GROWTH_PER_POP} for every population above 1. Leftover Food carries over, and a city grows at most 1 population a turn. Each growth claims one more tile.`} /></div>
       {unlockItems.map((item) => <div className="bd-note" key={itemKey(item)}>{unlockReason(item, itemName(item, owner?.faction), city.population + 1)}</div>)}
       {d.growth_breakdown && <BreakdownTable b={d.growth_breakdown} title="Growth threshold" unit="Food" />}
-      {growthDecadence && <OwnDecadenceNote fallback={decadenceLinePercent(growthDecadence[0])} />}
     </div>
   );
   const faction = owner?.faction;

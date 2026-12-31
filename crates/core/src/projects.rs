@@ -84,7 +84,7 @@ fn grow_to(
     city.resistance = 0;
     while city.population < target {
         let surplus = food(&city) - data::FOOD_PER_POP * city.population;
-        let threshold = economy::growth_threshold_total(state, &city);
+        let threshold = data::growth_threshold(city.population);
         let remaining = threshold - city.food_stored;
         let step = if remaining <= surplus {
             1
@@ -138,7 +138,7 @@ fn tall_empire_with(
             // another citizen assignment. Avoid recalculating yields every forecast turn.
             let rate = *food.get_or_insert_with(|| food_of(index, city));
             let population = city.population;
-            let threshold = economy::growth_threshold_total(state, city);
+            let threshold = data::growth_threshold(city.population);
             let _ = cities::grow_city(city, rate, threshold);
             if city.population != population {
                 *food = None;

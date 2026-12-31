@@ -18,7 +18,7 @@ export function victoryView(opts: VictoryFixture = {}): PlayerView {
   const vp = opts.vp ?? [4, 5, 6];
   const sources = (n: number): [VpSource, number][] => Array.from({ length: n }, (_, i): [VpSource, number] => [{ kind: 'CapitalTaken', capital: 100 + i }, 1]);
   const player = (id: number, name: string, faction: string, points: number) => ({ id, team: id, name, faction, alive: true, is_human: id === 0, era: 3, vp: points,
-    vp_sources: sources(points), capitals_taken: [], cities: 3, gold: 100, economy: 40, army: 40, advancement: 2000, power: 100, lead_percent: 0, decadence_percent: 0 });
+    vp_sources: sources(points), capitals_taken: [], cities: 3, gold: 100, economy: 40, army: 40, advancement: 2000, power: 100, lead_percent: 0 });
   return {
     me: 0, team: 0, turn: opts.turn ?? 118, turn_limit: 300, width: 8, height: 8, world_age: 3,
     players: [player(0, 'Ada', 'Rome', vp[0]), player(1, 'Bo', 'Celts', vp[1]), player(2, 'Cy', 'Athens', vp[2])],

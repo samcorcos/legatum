@@ -44,7 +44,6 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             science_history: Vec::new(),
             power_history: Vec::new(),
             provinces: Default::default(),
-            decadence_percent: 0,
             missions: Default::default(),
             mission_cities: Default::default(),
             faction_goal_done: false,

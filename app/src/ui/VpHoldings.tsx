@@ -1,11 +1,10 @@
 // The race panel's chips and hold strips: the public facts a rivals-table row carries beside its name
-// (Egypt's tomb work, lead and decadence, a fallen capital) and the countdown strips of
+// (Egypt's tomb work, a fallen capital) and the countdown strips of
 // a team holding its VP target. Every way to score, token by token, lives in the Score ledger.
 import { openLedger } from '../missions/state';
 import type { PlayerView } from '../types';
 import { holdBreakdown, lossToReset } from '../holdSources';
 import { Star } from '../brand/ornaments';
-import { DECADENCE_FOOD_RULE, POWER_RULE, decadenceCurveText, decadenceRules, type DecadenceRules } from '../data';
 import { Icon } from './bits';
 import { Tip } from './Tip';
 import { tombChip, tombPublicLine, tombShort } from '../goalCities';
@@ -41,37 +40,6 @@ export function TombChip({ members }: { members: VpEmpire[] }) {
       <Icon name="goal-royal-tomb" size={11} />{tombChip(st)}
     </span></Tip>;
   })}</>;
-}
-
-/** How far ahead of the average empire a row's empire is ("+60%", neutral: the cost is the red chip beside it), with the one rate it causes in the tooltip. */
-export function LeadChip({ members, rules = decadenceRules() }: { members: VpEmpire[]; rules?: DecadenceRules }) {
-  if (rules.decadenceSlope === 0) return null;
-  const ahead = members.filter((m) => m.lead > 0);
-  if (!ahead.length) return null;
-  const top = ahead.reduce((a, b) => (b.lead > a.lead ? b : a));
-  const says = (m: VpEmpire) => {
-    const who = m.isMe ? 'Your' : possessiveName(m.name), its = m.isMe ? 'your' : 'its';
-    return `${who} Power is ${m.lead}% above the average empire's. ${m.decadence > 0
-      ? `The further ahead an empire is, the more its people grow complacent, so ${its} cities grow ${m.decadence}% slower and lose ${m.decadence}% of their Production, Gold and Science.`
-      : `That is too little to cut any yield yet.`}`;
-  };
-  const title = ahead.map(says).join(' ') + ` ${POWER_RULE} ${decadenceCurveText(rules)}`;
-  return <Tip hoverOnly content={title}><span className="vhc-lead" data-testid="lead-chip" aria-label={`Power ${top.lead}% above the average empire`}>
-    +{top.lead}%
-  </span></Tip>;
-}
-
-/** The rate that lead costs: every yield of the row's empire cut by this percent (a red chip with a down arrow, since colour is never alone). */
-export function DecadenceChip({ members, rules = decadenceRules() }: { members: VpEmpire[]; rules?: DecadenceRules }) {
-  if (rules.decadenceSlope === 0) return null;
-  const cut = members.filter((m) => m.decadence > 0);
-  if (!cut.length) return null;
-  const top = cut.reduce((a, b) => (b.decadence > a.decadence ? b : a));
-  const title = cut.map((m) => `${m.isMe ? 'Your' : possessiveName(m.name)} cities grow ${m.decadence}% slower (smaller families) and lose ${m.decadence}% of their Production (sloth), Gold (luxury) and Science (complacency).`).join(' ')
-    + ` ${DECADENCE_FOOD_RULE}`;
-  return <Tip hoverOnly content={title}><span className="vhc-decadence" data-testid="decadence-chip" aria-label={`Decadence: growth ${top.decadence}% slower, Production, Gold and Science cut by ${top.decadence}%`}>
-    <Icon name="ui-trend-down" size={9} className="ui-mark" />{top.decadence}%
-  </span></Tip>;
 }
 
 export { holdHeadline, holdWords, rowRelation, type RowRelation } from '../raceView';

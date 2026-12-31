@@ -1026,7 +1026,6 @@ fn sim_city_yields_with_tile_bonus(
     science_conversion: Option<ScienceConversion>,
     tomb_stopped: bool,
     inca_food_upkeep: i32,
-    decadence_percent: i32,
     corridor_export: i32,
     edits: &SimMapEdits,
     extra_tile_yields: Yields,
@@ -1085,7 +1084,6 @@ fn sim_city_yields_with_tile_bonus(
         india_neighbors,
         capital_distance,
         silk_road: d.silk_road,
-        decadence_percent,
         handicap_percent: legatum_core::handicap::in_view(view, view.me).yields,
         converts_science: science_conversion.is_some()
             && legatum_core::eras::all_researched(known_techs),
@@ -1121,7 +1119,6 @@ fn sim_city_yields(
     science_conversion: Option<ScienceConversion>,
     tomb_stopped: bool,
     inca_food_upkeep: i32,
-    decadence_percent: i32,
     corridor_export: i32,
     edits: &SimMapEdits,
 ) -> Yields {
@@ -1134,7 +1131,6 @@ fn sim_city_yields(
         science_conversion,
         tomb_stopped,
         inca_food_upkeep,
-        decadence_percent,
         corridor_export,
         edits,
         Yields::ZERO,
@@ -1392,12 +1388,11 @@ fn projected_city_growth(
     razing: bool,
     egypt: bool,
     gate_open: bool,
-    decadence_percent: i32,
 ) -> (i32, bool) {
     let growth_threshold = if population == c.population {
         d.growth_threshold
     } else {
-        economy::decadence_growth(data::growth_threshold(population), decadence_percent)
+        data::growth_threshold(population)
     };
     if razing || d.growth_threshold <= 0 || growth_threshold <= 0 {
         return (population, false);
@@ -3196,7 +3191,6 @@ fn raze_forecast_internal(
 
     let tomb_toggled = tomb_stopped != tomb_working;
     let conversion_changed = effective_conversion != original_conversion;
-    let decadence_percent = me_player.map_or(0, |p| p.decadence_percent);
     let newly_revealed: Vec<Resource> = Resource::STRATEGIC
         .into_iter()
         .filter(|&r| {
@@ -3300,7 +3294,6 @@ fn raze_forecast_internal(
                 effective_conversion,
                 tomb_stopped,
                 inca_upkeep,
-                decadence_percent,
                 0,
                 &edits,
             )
@@ -3599,7 +3592,6 @@ fn raze_forecast_internal(
                         effective_conversion,
                         tomb_stopped,
                         inca_upkeep,
-                        decadence_percent,
                         exported,
                         &edits,
                     ),
@@ -3895,7 +3887,6 @@ fn raze_forecast_internal(
             razing,
             egypt,
             gate_open,
-            decadence_percent,
         );
         sim.population = next_pop;
         if c.occupation_lock.is_none() && (!egypt || (gate_open && surplus > 0)) {
@@ -4306,7 +4297,6 @@ fn raze_forecast_internal(
                 effective_conversion,
                 tomb_stopped,
                 c_inca,
-                decadence_percent,
                 c_export,
                 &pre_phase6_edits,
                 min_delta,
@@ -4320,7 +4310,6 @@ fn raze_forecast_internal(
                 effective_conversion,
                 tomb_stopped,
                 c_inca,
-                decadence_percent,
                 0,
                 &pre_phase6_edits,
                 max_delta,
@@ -4475,7 +4464,6 @@ fn raze_forecast_internal(
             c_razing,
             c_egypt,
             c_gate_open,
-            decadence_percent,
         );
         let (pop_max, _) = projected_city_growth(
             c,
@@ -4486,7 +4474,6 @@ fn raze_forecast_internal(
             c_razing,
             c_egypt,
             c_gate_open,
-            decadence_percent,
         );
         let min_surplus = (min_y.food - data::FOOD_PER_POP * c_pre.population).max(0);
         let max_surplus = (max_y.food - data::FOOD_PER_POP * c_pre.population).max(0);
@@ -4744,7 +4731,6 @@ fn raze_forecast_internal(
         effective_conversion,
         tomb_stopped,
         dest_inca_upkeep,
-        decadence_percent,
         dest_export,
         &pre_phase6_edits,
         dest_min_delta,
@@ -4761,7 +4747,6 @@ fn raze_forecast_internal(
         effective_conversion,
         tomb_stopped,
         dest_inca_upkeep,
-        decadence_percent,
         0,
         &pre_phase6_edits,
         dest_max_delta,
@@ -5521,7 +5506,7 @@ mod tests {
         // Just enough Food to grow while the army is within the free allowance.
         let c = &s.cities[&home];
         let food = economy::city_yield_totals(&s, c, Some(settler), None).food - data::FOOD_PER_POP;
-        let stored = economy::growth_threshold(&s, c).total - food;
+        let stored = economy::growth_threshold(c).total - food;
         s.cities.get_mut(&home).unwrap().food_stored = stored;
         let third = unit(&mut s, 0, UnitKind::Spearman, third_at);
         let plane = s.alloc_unit_id();

@@ -8,7 +8,6 @@
 import type { Faction, PlayerId, PlayerView } from './types';
 import { missionText } from './missions/catalog';
 import { cityOf, HELD_FROM, MISSION_ICON, viewOf } from './missions/model';
-import { decadenceRules, type DecadenceRules } from './data';
 import { empireOfPlayer, livingPlayers, unmetTeam } from './empires';
 import { empireHolds } from './resources';
 import { playerColor, playerInk } from './theme';
@@ -71,11 +70,6 @@ export interface VpEmpire {
   gold: number;
   /** Its original capital still stands in its team's hands (public); the last team that holds one wins. */
   capitalStands: boolean;
-  /** Public Power and its lead over the average empire, used when decadence is active. */
-  power: number;
-  lead: number;
-  /** The percent cut from yields when decadence is active. */
-  decadence: number;
   /** The sources it holds, in token order (kept ones first, then live ones). */
   held: Source[];
 }
@@ -113,8 +107,6 @@ export interface VpModel {
   capitalSources: Source[];
   /** Every mission that scores now. */
   missions: Source[];
-  /** The viewer's era and optional decadence setting. */
-  raceRules: { era: number; decadence: number; rules: DecadenceRules };
   /** Teams holding their VP target, soonest win first: the countdown every surface shows. */
   holds: VpRow[];
 }
@@ -142,7 +134,6 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
   const teamOf = (id: PlayerId) => view.players.find((p) => p.id === id)?.team ?? -1;
   const hidden = (id: PlayerId) => unmetTeam(view, teamOf(id));
 
-  const mePublic = view.players.find((p) => p.id === me);
   const capitalSources: Source[] = alive.flatMap((p) => (p.capitals_taken ?? []).map(([id, name]) => ({
     id: `capital-${p.id}-${id}`, kind: 'capital' as const, name, icon: 'city', vp: 1,
     rule: `${hidden(p.id) ? `${UNMET_NAME} holds` : empireHolds([empireOfPlayer(view, p.id)])} the original capital ${name}: 1 VP while holding it`,
@@ -167,7 +158,7 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
     const mine = [...capitalSources, ...missions].filter((s) => s.owners.includes(p.id));
     return {
       id: p.id, team: p.team, name: nameOfId(p.id), faction: p.faction, aiLevel: shownAiLevel(p, alive), color: playerColor(p.id), ink: playerInk(p.id),
-      isMe: isMe(p.id), unmet: hidden(p.id), isMine: team.has(p.id), power: p.power ?? 0, lead: p.lead_percent ?? 0, decadence: p.decadence_percent ?? 0, gold: p.gold ?? 0, capitalStands: p.capital_stands ?? true, tomb: p.faction === 'Egypt' ? tombStatus(p) : null, held: [...mine.filter((s) => !s.live), ...mine.filter((s) => s.live)],
+      isMe: isMe(p.id), unmet: hidden(p.id), isMine: team.has(p.id), gold: p.gold ?? 0, capitalStands: p.capital_stands ?? true, tomb: p.faction === 'Egypt' ? tombStatus(p) : null, held: [...mine.filter((s) => !s.live), ...mine.filter((s) => s.live)],
     };
   });
 
@@ -181,7 +172,7 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
       id: p.id, team: p.team, name: nameOfId(p.id), faction: p.faction,
       aiLevel: shownAiLevel(p, view.players), color: playerColor(p.id), ink: playerInk(p.id),
       isMe: isMe(p.id), unmet: hidden(p.id), isMine: team.has(p.id),
-      power: 0, lead: 0, decadence: 0, gold: 0, capitalStands: p.capital_stands ?? false, held: [],
+      gold: 0, capitalStands: p.capital_stands ?? false, held: [],
     };
   };
 
@@ -203,6 +194,6 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
 
   return { me, turn: view.turn, rows, empires, capitalSources, missions,
     capitals: view.players.map((p) => ({ owner: p.id, names: (p.capitals_taken ?? []).map(([, name]) => name) })),
-    gold: view.economy.gold, raceRules: { era: mePublic?.era ?? 1, decadence: mePublic?.decadence_percent ?? 0, rules: decadenceRules(view.rule_experiments) },
+    gold: view.economy.gold,
     holds: rows.filter((r) => r.hold).sort((a, b) => a.hold!.left - b.hold!.left || Number(b.isMine) - Number(a.isMine)) };
 }

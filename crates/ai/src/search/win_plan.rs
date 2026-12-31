@@ -1039,22 +1039,11 @@ fn refine_gold_spending(
         && net_gpt > 0
         && view.economy.gold >= 1_200
         && view.economy.gold + net_gpt * 40 >= hoard;
-    let swiss_dec = view
-        .players
-        .iter()
-        .find(|p| p.id == me)
-        .map_or(0, |p| p.decadence_percent);
     let swiss_interest_at = |gold: i32| -> i32 {
         if !is_swiss || view.rule_experiments.rule_off(FactionRule::SwissInterest) {
             return 0;
         }
-        let gross = gold.max(0) / data::SWISS_INTEREST_THRESHOLD;
-        gross
-            - legatum_core::economy::decadence_cut(
-                legatum_core::Yields::new(0, 0, gross, 0),
-                swiss_dec,
-            )
-            .gold
+        gold.max(0) / data::SWISS_INTEREST_THRESHOLD
     };
     let base_interest = swiss_interest_at(view.economy.gold);
     let swiss_keeps_reserve = |orders: &[Order], after_spend: i32, extra_units: i32| -> bool {

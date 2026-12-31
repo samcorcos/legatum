@@ -1755,14 +1755,13 @@ pub(crate) fn process_cities_recorded(
         history.drain(..excess);
     }
     let window = usize::from(crate::experiments::POWER_WINDOW_TURNS);
-    // Power remains public for AI economic threat estimates and optional decadence.
+    // Power remains public for AI economic threat estimates.
     for (p, total) in powers {
         let history = &mut state.player_mut(p).power_history;
         history.push(total.clamp(0, crate::validation::MAX_STORED));
         let excess = history.len().saturating_sub(window);
         history.drain(..excess);
     }
-    crate::scoring::refresh_decadence(state);
 
     heal_cities(state);
     scale_walls_to_era(state);
@@ -1910,7 +1909,7 @@ fn constantinople_walls_turn(state: &mut GameState) {
 }
 
 pub(crate) fn grow(state: &mut GameState, id: CityId, food: i32, events: &mut Vec<Event>) -> bool {
-    let threshold = economy::growth_threshold(state, &state.cities[&id]).total;
+    let threshold = crate::data::growth_threshold(state.cities[&id].population);
     let c = state.cities.get_mut(&id).expect("city exists");
     let event = grow_city(c, food, threshold);
     let grew = matches!(event, Some(Event::CityGrew { .. }));
