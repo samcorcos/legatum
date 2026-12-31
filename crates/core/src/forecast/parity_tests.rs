@@ -205,13 +205,13 @@ fn an_easier_ai_has_the_turns_lines() {
                 level(&mut d, P0, crate::AiDifficulty::Hard);
                 level(&mut d, P2, crate::AiDifficulty::Hard);
                 level(&mut d, side, easy);
-                d.single(&format!("{easy:?} {side:?} {kind:?}"), &["Easier AI"]);
+                d.single(&format!("{easy:?} {side:?} {kind:?}"), &["Easy level"]);
             }
         }
         let (mut d, _) = Duel::new(Faction::India, Phalangite, AttackMode::Melee).at_city(60, 0);
         level(&mut d, P0, easy);
         level(&mut d, P2, easy);
-        d.both(&format!("{easy:?} against a city"), &["Easier AI"]);
+        d.both(&format!("{easy:?} against a city"), &["Easy level"]);
     }
 }
 
@@ -367,7 +367,7 @@ fn barbarians_have_the_turns_lines_on_an_easier_level() {
         for level in [crate::AiDifficulty::Easy, crate::AiDifficulty::Normal] {
             let weaker = against(level);
             assert!(weaker.total < full.total, "{level:?}");
-            let named = |(l, _): &(String, i32)| l.starts_with("Easier game");
+            let named = |(l, _): &(String, i32)| l.contains("Easy level");
             assert!(weaker.parts.iter().any(named), "{level:?}");
         }
     }

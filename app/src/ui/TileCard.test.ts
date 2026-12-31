@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CityDetail, CityView, PlayerView, ProductionItem, ProductionOption } from '../types';
 import { useGame } from '../store';
 import { TileCard } from './TileCard';
+import { unitDefenseStrength } from '../combat';
 import { terrainYields } from '../settlement';
 import { tileIndex } from '../hex';
 import { blockerText } from '../map/settleAdvice';
@@ -532,6 +533,19 @@ it("shows an easier AI's unit at the strength it fights with", async () => {
   const v = view('India');
   const unit = { id: 1, owner: 0, kind: 'Spearman', pos: { q: 1, r: 1 }, hp: 100, strength: 20, ranged: 0, military: true, fortify: 0, level: 0 };
   expect(await card({ ...v, units: [unit] } as unknown as PlayerView)).toContain('strength 20');
-  expect(await card({ ...v, units: [{ ...unit, handicap: 20 }] } as unknown as PlayerView)).toContain('strength 16 (easier AI)');
-  expect(await card({ ...v, units: [{ ...unit, owner: 255, handicap: 20 }] } as unknown as PlayerView)).toContain('strength 16 (easier game)');
+  expect(await card({ ...v, units: [{ ...unit, handicap: 20 }] } as unknown as PlayerView)).toContain('strength 16 (Very Easy level)');
+  expect(await card({ ...v, units: [{ ...unit, owner: 255, handicap: 20 }] } as unknown as PlayerView)).toContain('strength 16 (Very Easy level)');
+  // Promotions and wounds count, as they do in the combat forecast.
+  expect(await card({ ...v, units: [{ ...unit, level: 2, hp: 70 }] } as unknown as PlayerView)).toContain(`strength ${unitDefenseStrength('Spearman', 70, 'Grassland', 0, 'India', 2).total}`);
+  expect(unitDefenseStrength('Spearman', 70, 'Grassland', 0, 'India', 2).total).toBe(21);
+});
+
+it("counts a Russian unit's 10% cut only once you have met Russia (#4553)", async () => {
+  const v = view('India');
+  const seat = (met: number[]) => ({ ...v, team: 0, diplomacy: { met, relations: [], proposals: [], actions: [], deals: false },
+    players: [v.players[0], { id: 1, team: 1, faction: 'Russia', name: 'AI 1' }],
+    units: [{ id: 1, owner: 1, kind: 'Spearman', pos: { q: 1, r: 1 }, hp: 100, strength: 20, ranged: 0, military: true, fortify: 0, level: 0 }],
+  }) as unknown as PlayerView;
+  expect(await card(seat([1]))).toContain('strength 18');
+  expect(await card(seat([]))).toContain('strength 20');
 });

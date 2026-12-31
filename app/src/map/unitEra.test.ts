@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { unitEraFixture } from '../test/unitEraFixture';
-import { attackableEnemies, drawStrengthChip, eraDeltaWords, forecastEraHeadline, matchupStrength, outclasses, shoots } from './unitEra';
+import { attackableEnemies, drawStrengthChip, eraDeltaWords, forecastEraHeadline, matchupStrength, outclasses, shoots, unitStrength } from './unitEra';
 import { classBonusStrength, unitDefenseStrength } from '../combat';
 import { unitStatsFor } from '../data';
 import { addUnit, arenaView } from '../test/arenaView';
@@ -62,6 +62,28 @@ describe('era cues', () => {
     const base = unitDefenseStrength('Spearman', 100, 'Grassland', 0, 'Byzantium', 0).total;
     expect(matchupStrength(near, 'Byzantium', keshig, false)).toBe(base);
     expect(matchupStrength(far, 'Byzantium', keshig, false)).toBe(base + classBonusStrength(unitStatsFor('Byzantium', 'Spearman').strength));
+  });
+
+  it.each([['Easy', 'Very Easy level'], ['Normal', 'Easy level'], ['Hard', undefined]] as const)("counts a unit's own strength line by line as the forecast does (%s)", (difficulty, level) => {
+    const setup = unitEraFixture();
+    const { fixture } = setup;
+    fixture.players[1].isHuman = false;
+    Object.assign(fixture.setup.players[1], { is_human: false, difficulty });
+    const foe = fixture.units.find((u) => u.id === setup.phalangite)!;
+    foe.hp = 65; foe.xp = 60; foe.fortify = 6;
+    const client = new FixtureClient();
+    client.load(JSON.stringify(fixture));
+    const view = client.view(0);
+    const unit = view.units.find((u) => u.id === setup.phalangite)!;
+    expect(unit.level).toBeGreaterThan(0);
+    const forecast = client.forecast(0, setup.hoplite, unit.pos, 'Melee')!.defender_strength;
+    const own = unitStrength(unit, 'Athens', 'defend');
+    // Every line is the forecast's, name and number. The rest of the forecast is terrain, resting and class.
+    expect(forecast.parts).toEqual(expect.arrayContaining(own.parts));
+    expect(own.parts.map(([label]) => label)).toEqual(expect.arrayContaining(['Wounded']));
+    expect(own.parts.length).toBe(level ? 4 : 3);
+    expect(own.parts.some(([label]) => label.startsWith(`${level} (`))).toBe(!!level);
+    expect(own.total).toBe(own.parts.reduce((sum, [, n]) => sum + n, 0));
   });
 
   it('memoizes matchupStrength and attackableEnemies across repeated frames without re-invoking WASM', async () => {
