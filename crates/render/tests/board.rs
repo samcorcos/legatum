@@ -664,8 +664,14 @@ fn small_board(gpu: &Gpu, land: &str, shore: ([u32; 2], Vec<u8>)) -> Board {
 }
 
 /// The same without a single model.
-fn bare_board(gpu: &Gpu, land: &str, (size, texels): ([u32; 2], Vec<u8>)) -> Board {
+fn bare_board(gpu: &Gpu, land: &str, shore: ([u32; 2], Vec<u8>)) -> Board {
     let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    // As the page does.
+    board.warm(&gpu.device, &gpu.queue);
+    lay(gpu, board, land, shore)
+}
+
+fn lay(gpu: &Gpu, mut board: Board, land: &str, (size, texels): ([u32; 2], Vec<u8>)) -> Board {
     gpu.grounds(&mut board);
     board.update(&gpu.device, land).unwrap();
     board
@@ -5358,7 +5364,10 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
         .unwrap();
     let fast_img = gpu.picture(&mut via_paint_ground, size);
 
-    let mut via_full_draw = small_board(&gpu, &packet, (tile_grid, dry));
+    // Its shaders have not been used ahead of the first frame either.
+    let cold = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    let mut via_full_draw = lay(&gpu, cold, &packet, (tile_grid, dry));
+    gpu.packs(&mut via_full_draw);
     via_full_draw
         .set_view(aim, 1.4, 50., 0., [360., 225.])
         .unwrap();
