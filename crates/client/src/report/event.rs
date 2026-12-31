@@ -439,6 +439,11 @@ fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                     "others".into()
                 });
             }
+            // More than two names make the sentence too long to read.
+            if others.len() > 2 {
+                others.truncate(1);
+                others.push("others".into());
+            }
             let (joined, reason) = match why {
                 BuyShort::Limit => {
                     let all = if *asked == 1 { "" } else { "all " };

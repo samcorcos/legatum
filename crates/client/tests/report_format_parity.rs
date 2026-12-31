@@ -3642,6 +3642,16 @@ fn a_short_market_order_says_why() {
         format_one(&v, bought(0, Shared, &[], true)).text,
         "You got only 80 of 100 Machines for 3000 Gold: other empires bought too, and the last ones went to them."
     );
+    for (rivals, unmet) in [(&[1, 2, 3][..], false), (&[1, 2][..], true)] {
+        assert_eq!(
+            format_one(&v, bought(0, Limit, rivals, unmet)).text,
+            "You got only 80 of 100 Machines for 3000 Gold: India and others bought too, so all 100 cost more than your limit of 3200 Gold."
+        );
+    }
+    assert_eq!(
+        format_one(&v, bought(0, Limit, &[1, 2], false)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: India and the Mongols bought too, so all 100 cost more than your limit of 3200 Gold."
+    );
     let none = |asked| Event::MarketBought {
         player: PlayerId(0),
         kind: legatum_core::industry::SupplyKind::Machines,
