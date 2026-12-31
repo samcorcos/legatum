@@ -386,7 +386,9 @@ impl Place {
 
     /// How far a place lies from its walls, 0 inside them.
     fn distance(&self, [x, y]: [f32; 2]) -> f32 {
-        let [a, b] = turned([x - self.at[0], y - self.at[1]], -self.turn);
+        let ([x, y], [cos, sin]) = ([x - self.at[0], y - self.at[1]], self.way);
+        // Turned back.
+        let [a, b] = [cos * x + sin * y, cos * y - sin * x];
         let out = [a.abs() - self.half[0], b.abs() - self.half[1]];
         out[0].max(0.).hypot(out[1].max(0.))
     }

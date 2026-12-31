@@ -130,9 +130,9 @@ def arms(who):
 ARMS = {who: arms(who) for who in ("mahout", "warrior")}
 
 
-def arm(out, who, name, chest, hand, pole=None):
+def arm(out, who, name, chest, hand, pole=None, arms=ARMS):
     """His arm from a chest that has moved to a hand that has. A hand too far is drawn in along with what it holds."""
-    a, c = ARMS[who][name], CREW[who]
+    a, c = arms[who][name], CREW[who]
     s, w = at(chest, a["joints"][0]), at(hand, a["joints"][2])
     p = chest[:3, :3] @ a["pole"] if pole is None else np.asarray(pole, float)
     elbow, end = bend(s, w, UPPER * c["scale"], FORE * c["scale"], p)
@@ -152,13 +152,16 @@ def held(who, place, way, chest):
     return m
 
 
-def rows_of(men, animal=None, feet=None):
+def rows_of(men, animal=None, feet=None, *, standing=None, arms=ARMS):
     """One row. `animal` holds turns by bone and `body`, a matrix; `men` what each man does; `feet` each foot's shift and tip."""
+    def pivot(bone, point):
+        return point if standing is None else at(standing[bone], point)
+
     animal, feet = animal or {}, feet or {}
     out = {"stone": np.eye(4)}
     body = out["body"] = animal.get("body", np.eye(4))
     for name, parent in PARTS["parents"].items():
-        out[name] = hung(out[parent], JOINTS[name], animal.get(name, ()))
+        out[name] = hung(out[parent], pivot(name, JOINTS[name]), animal.get(name, ()))
     for name, rest in LEGS.items():
         rest = np.array(rest, float)
         shift, tip, carried = feet.get(name, ((0, 0, 0), 0, None))
@@ -174,19 +177,19 @@ def rows_of(men, animal=None, feet=None):
         out[name + ".foot"] = foot
     for who, seat, rests in (("mahout", "body", "head"), ("warrior", "howdah", "howdah")):
         m = men.get(who, {})
-        chest = out[who] = hung(out[seat], body_point(who, WAIST), m.get("lean", ()), m.get("shift", (0, 0, 0)))
-        out[who + ".head"] = hung(chest, body_point(who, NAPE), m.get("head", ()))
-        a = ARMS[who]["right"]
+        chest = out[who] = hung(out[seat], pivot(who, body_point(who, WAIST)), m.get("lean", ()), m.get("shift", (0, 0, 0)))
+        out[who + ".head"] = hung(chest, pivot(who + ".head", body_point(who, NAPE)), m.get("head", ()))
+        a = arms[who]["right"]
         if "place" in m:
             hand = held(who, at(out[seat], np.array(m["place"], float)), out[seat][:3, :3] @ unit(np.array(m["way"], float)), chest)
         else:
             hand = hung(chest, a["hand"], m.get("hand", ()))
-        out[who + ".right.hand"] = arm(out, who, "right", chest, hand, m.get("pole"))
+        out[who + ".right.hand"] = arm(out, who, "right", chest, hand, m.get("pole"), arms)
         # The other hand rests on the animal or on the rail, and stays there unless he lets go.
         free = m.get("free")
         slide = m.get("slide", (0, 0, 0))
         left = hung(out[rests], np.zeros(3), (), slide) if free is None else hung(chest, ARMS[who]["left"]["hand"], (), free)
-        out[who + ".left.hand"] = arm(out, who, "left", chest, left)
+        out[who + ".left.hand"] = arm(out, who, "left", chest, left, arms=arms)
     # In steps that move no corner by more than 0.02: what stays where it is stays there to the last bit, and the file packs to half.
     steps = np.array([4096, 4096, 4096, 256.0])
     return np.stack([np.round(out[name][:3] * steps) / steps + 0.0 for name in BONES])
@@ -401,9 +404,28 @@ def march(count):
     return np.array(rows)
 
 
-def idle(count):
+def idle(count, rest=None):
     """It fans its ears twice and lets them hang, feels about with its trunk, nods a little and swings its tail; its feet stay where
     they are. The driver breathes, looks round and lifts the goad a little; the soldier looks the other way with his hand on the rail."""
+    standing, arms = None, ARMS
+    if rest is not None and np.any(rest != np.eye(3, 4)):
+        standing = dict(zip(BONES, rest))
+        arms = {}
+        for who, pair in ARMS.items():
+            arms[who] = {}
+            for side, arm_data in pair.items():
+                bones = [standing[f"{who}.{side}.{part}"] for part in ("upper", "fore", "hand")]
+                joints = np.stack([at(m, p) for m, p in zip(bones, arm_data["joints"])])
+                shoulder, elbow, wrist = joints
+                axis = unit(wrist - shoulder)
+                # Keep the original pole's angle to the arm as the elbow changes sides.
+                old = arm_data["joints"]
+                along = unit(old[2] - old[0])
+                pole = arm_data["pole"]
+                parallel = along @ pole
+                side_axis = unit(elbow - shoulder - axis * (axis @ (elbow - shoulder)))
+                pole = axis * parallel + side_axis * np.linalg.norm(pole - along * parallel)
+                arms[who][side] = dict(joints=joints, hand=at(bones[2], arm_data["hand"]), pole=pole)
     rows = []
     for t in np.arange(count) / count:
         animal = {
@@ -427,5 +449,5 @@ def idle(count):
                 "hand": [("x", -2 * wave(t, 1, 0.1)), ("y", 1.0 * wave(t, 1, 0.3))],
             },
         }
-        rows.append(rows_of(men, animal))
+        rows.append(rows_of(men, animal, standing=standing, arms=arms))
     return np.array(rows)

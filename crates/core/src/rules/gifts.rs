@@ -3,10 +3,11 @@
 //! another team that its team has met and is not at War with.
 //!
 //! A gift is checked against the giver's Gold at the start of the turn (all its gifts together).
-//! It moves after every empire's city orders and actions, so the giver's own purchases this turn
-//! are paid first and the gift is capped at the Gold left then; the teammate can spend it from
-//! next turn. Gifts resolve in player-id order, then in each giver's order list. The AI gives Gold
-//! only with deals on (`legatum_ai` `deals.rs`, coalition Gold).
+//! It moves after combat and elimination, so the giver's own purchases this turn are paid first, a
+//! treasury cannot be hidden from the empire taking a city this turn (the Swiss capture bounty),
+//! and the gift is capped at the Gold left then; the teammate can spend it from next turn. An
+//! empire eliminated by the fighting gives nothing. Gifts resolve in player-id order, then in each
+//! giver's order list. The AI gives Gold only with deals on (`legatum_ai` `deals.rs`, coalition Gold).
 use crate::events::Event;
 use crate::orders::{Order, OrderError};
 use crate::state::GameState;
@@ -86,7 +87,7 @@ pub fn validate_gifts(state: &GameState, player: PlayerId, orders: &[Order]) -> 
     errors
 }
 
-/// Move every valid gift, after the turn's purchases. An invalid gift is skipped with an
+/// Move every valid gift, after the turn's purchases and combat. An invalid gift is skipped with an
 /// `OrderFailed` event; a gift larger than the Gold left gives what is left.
 pub fn apply_gifts(
     state: &mut GameState,
@@ -94,6 +95,10 @@ pub fn apply_gifts(
     events: &mut Vec<Event>,
 ) {
     for (player, os) in orders {
+        // Eliminated by this turn's fighting.
+        if !state.player(*player).alive {
+            continue;
+        }
         for order in os.iter() {
             let Order::GiveGold { to, amount } = order else {
                 continue;
@@ -109,7 +114,9 @@ pub fn apply_gifts(
             if given == 0 {
                 events.push(Event::OrderFailed {
                     player: *player,
-                    reason: "Gold gift not given: no Gold left after this turn's purchases".into(),
+                    reason:
+                        "Gold gift not given: no Gold left after this turn's purchases and combat"
+                            .into(),
                 });
                 continue;
             }

@@ -153,14 +153,6 @@
   .seat-table.compact .seat-row { grid-template-columns: 4px minmax(0, 1fr) 140px 44px; }
 }
 
-/* Tablet production owns two rows: Build + its explanation, then Queue / Buy + its
-   explanation. The desktop's 76px Buy column cannot also hold a 44px touch target. */
-@media (pointer: coarse) and (min-width: 700px) and (max-width: 1280px) {
-  .production-choice { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .production-secondary { flex-direction: row; gap: 8px; border: 0; }
-  .production-secondary > * { flex: 1; min-width: 0; }
-}
-
 /* Above the compact race strip, keep the race and turn dock in separate slots.
    Reserve a real row for each touch control: generic Tip flex styling must not
    replace the race grid, or its controls paint outside the short desktop rows. */
