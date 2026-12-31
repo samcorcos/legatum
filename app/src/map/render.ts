@@ -42,6 +42,7 @@ import { embarkHullImage, miniatureImage } from '../unitArt';
 import { syncedAttackElapsedMs, unitAnimFrame, unitAnimMeta, type UnitAnimFrame, type UnitSpriteMode } from '../unitAnim';
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
+import type { Boarding } from './unitPoses';
 import { rankLevel } from '../rankInsignia';
 import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, farRankRect, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
 import { mapFeatureImage, RUIN_MASS } from './mapFeatures';
@@ -224,7 +225,7 @@ export interface RenderInput {
   /** While the host is occupied, leave room for its next view. */
   hostBusy?: boolean;
   /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels, and on which tile (`home`): on its way that is not yet where it is going. */
-  modeledUnits?: ReadonlyMap<number, { x: number; y: number; home?: number }>;
+  modeledUnits?: ReadonlyMap<number, { x: number; y: number; home?: number; boarding?: Boarding }>;
   /** What machines on the move raise behind them (`Poses`). */
   dust?: Poses['dust'];
   /** The same for the units that have no solid piece there: they stand as their paintings. */
@@ -821,7 +822,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const tableSpot = (u: UnitView) => {
     const faction = factionOf.get(u.owner);
     const solid = inp.modeledUnits?.get(u.id);
-    const spot = pieceSpot(cam, w, h, solid ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceShape(view, u, faction, solid?.home));
+    const spot = pieceSpot(cam, w, h, solid ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceShape(view, u, faction, solid?.home, solid?.boarding));
     // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right, and the aircraft shown over it at the lower left.
     if (far && vc.cityHexes.has(`${u.pos.q},${u.pos.r}`)) spot.badge = bySeal(S2(u.pos), hexPx, u.id === plane?.id, planeAlarm);
     return { faction, spot };
@@ -1513,7 +1514,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (x < -60 || x > w + 60 || y < -60 || y > h + 60 || g.alpha <= 0) continue;
     if (table) {
       // Its body falls in 3D, and its badge fades with it.
-      const faction = factionOf.get(g.unit.owner), solid = inp.modeledUnits?.get(g.unit.id), { badge } = pieceSpot(cam, w, h, solid ?? g, pieceShape(view, g.unit, faction, solid?.home));
+      const faction = factionOf.get(g.unit.owner), solid = inp.modeledUnits?.get(g.unit.id), { badge } = pieceSpot(cam, w, h, solid ?? g, pieceShape(view, g.unit, faction, solid?.home, solid?.boarding));
       ctx.save();
       ctx.globalAlpha = g.alpha;
       drawPieceBadge(ctx, g.unit, badge, badgeRadius(hexPx), dpr, faction);

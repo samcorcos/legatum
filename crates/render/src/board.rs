@@ -433,7 +433,8 @@ impl Pose {
     /// place of its siege gear, its own without a lunge or a blow, and how it leans.
     ///
     /// An aircraft in the air has [`ALOFT`] more for its clip. It covers no ground, so of how much says how high its stand would
-    /// be, and the distance rolled how far it banks. It doesn't lean. Nobody fades on a march, which has [`Pose::ahead`] there.
+    /// be, and the distance rolled how far it banks. It doesn't lean. A march has [`Pose::ahead`] in place of the fade, unless its
+    /// clip is below zero: then it fades, as it does for whoever goes aboard a boat and for the boat itself.
     fn read(row: &[f32; POSE]) -> Option<Self> {
         let &[
             unit,
@@ -458,6 +459,8 @@ impl Pose {
         if !row.iter().all(|v| v.is_finite()) || !whole(unit) || !whole(home) {
             return None;
         }
+        let boards = clip < 0.;
+        let clip = clip.abs();
         let air = (clip >= ALOFT).then_some(flight::Air {
             height: total.clamp(-100., 400.),
             roll: rolled,
@@ -475,6 +478,9 @@ impl Pose {
             _ => return None,
         };
         let marches = clip == Some("march");
+        if boards && !marches {
+            return None;
+        }
         Some(Self {
             unit: unit as usize,
             home: home as u32,
@@ -487,8 +493,12 @@ impl Pose {
             advancing,
             closing,
             steps: total,
-            fade: if marches { 0. } else { fade.clamp(0., 1.) },
-            ahead: if marches { fade } else { 0. },
+            fade: if marches && !boards {
+                0.
+            } else {
+                fade.clamp(0., 1.)
+            },
+            ahead: if marches && !boards { fade } else { 0. },
             gear: [gear_x, gear_y],
             rest: [rest_x, rest_y],
             air,
@@ -1430,22 +1440,28 @@ impl Board {
         Ok(())
     }
 
-    /// Place the named units until the next call, [`POSE`] numbers each. Returns the ids of those that stand as solid
-    /// pieces. The page draws the rest: their pack is still to come, or their land is not known.
+    /// Place the named units until the next call, [`POSE`] numbers each. One who goes aboard has a second row, for the boat.
+    /// Returns the ids of those that stand as solid pieces. The page draws the rest: their pack is still to come, or their
+    /// land is not known.
     pub fn pose_units(&mut self, rows: &[f32]) -> Vec<u32> {
         let mut seen = BTreeSet::new();
         self.poses = (rows.as_chunks().0.iter())
             .filter_map(Pose::read)
-            .filter(|p| p.unit < self.units.len() && seen.insert(p.unit) && self.sees(p.home))
+            .filter(|p| {
+                p.unit < self.units.len()
+                    && seen.insert((p.unit, self.wet(p.home)))
+                    && self.sees(p.home)
+            })
             .collect();
         self.track_lunges();
         let solid = |p: &&Pose| {
             let found = self.models.find(&self.piece(p).0);
             found.is_some_and(|(_, loaded)| p.air.is_none() || loaded.aloft.is_some())
         };
+        let mut first = BTreeSet::new();
         self.poses
             .iter()
-            .filter(solid)
+            .filter(|p| first.insert(p.unit) && solid(p))
             .map(|p| self.units[p.unit].id)
             .collect()
     }
@@ -1453,9 +1469,15 @@ impl Board {
     /// The pack and the model of a posed unit. A land unit crossing water is a boat.
     fn piece(&self, p: &Pose) -> (String, &'static str) {
         let unit = &self.units[p.unit];
-        let tile = self.land.sight.as_ref().and_then(|s| s.tile(p.home));
-        let wet = matches!(tile, Some((Terrain::Coast | Terrain::Ocean, ..)));
-        piece(unit, wet && !legatum_core::data::is_aircraft(unit.kind))
+        piece(
+            unit,
+            self.wet(p.home) && !legatum_core::data::is_aircraft(unit.kind),
+        )
+    }
+
+    fn wet(&self, tile: u32) -> bool {
+        let tile = self.land.sight.as_ref().and_then(|s| s.tile(tile));
+        matches!(tile, Some((Terrain::Coast | Terrain::Ocean, ..)))
     }
 
     fn sees(&self, tile: u32) -> bool {

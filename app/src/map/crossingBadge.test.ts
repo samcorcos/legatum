@@ -43,7 +43,7 @@ const W = 1000, H = 600, A = hexAt(14, 6), B = hexAt(15, 6), SHIP = 17 * boat - 
 const DAM = ELEPHANT + 14.5;
 const ground = (name: string) => name === 'Dam' ? { terrain: 'Plains', landmark: { building: 'MaribDam', city: 1, of: 1 } } : { terrain: name };
 /** Each share of the way from A to B, all from one cast, as the page draws it. */
-function crossing(from: string, to: string, faction: string, met: boolean, shares: number[], kind = 'Knight') {
+function crossing(from: string, to: string, faction: string, met: boolean, shares: number[], kind = 'Knight', ms = 1000) {
   const view = {
     me: 0, team: 0, turn: 5, width: 6, height: 6, finished: false, diplomacy: { met: met ? [0, 1] : [0], strangers: met ? [] : [1], relations: [] },
     tiles: Array.from({ length: 36 }, (_, i) => ({ explored: true, visible: true, ...ground(i === 14 ? from : i === 15 ? to : 'Plains'), owner: null, resource: null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
@@ -63,7 +63,7 @@ function crossing(from: string, to: string, faction: string, met: boolean, share
       walks: new Map([[7, { path: [A, B], share, elapsed: share }]]),
     };
     expect(!!poser.cast(input)).toBe(k === 0);
-    input.modeledUnits = poser.pose(input, 1000 * k).places;
+    input.modeledUnits = poser.pose(input, ms * k).places;
     input.fx = { plan: { seat: 0, turn: 5, hp: new Map(), ghosts: [], deaths: [], shots: [shot] } as unknown as CombatPlan, t: 0 } as RenderInput['fx'];
     vi.mocked(drawUnitStandard).mockClear();
     vi.mocked(drawTableFx).mockClear();
@@ -79,6 +79,20 @@ function crossing(from: string, to: string, faction: string, met: boolean, share
   });
 }
 
+/** Whether it is drawn on the hex it goes to. A figure shows over the water until it is aboard, and from as far out as it comes ashore. */
+const left = (from: string, to: string, share: number) => share >= (to === 'Coast' ? 0.72 : from === 'Coast' ? 0.28 : 0.5);
+
+it.each([['Plains', 'Coast'], ['Coast', 'Plains']] as const)('never lets the badge or its clicks jump, from %s to %s', (from, to) => {
+  for (const faction of ['Rome', 'India']) {
+    const shares = Array.from({ length: 101 }, (_, k) => k / 100), all = crossing(from, to, faction, true, shares, 'Knight', 5);
+    const steps = (of: (f: typeof all[number]) => number) => all.slice(1).map((f, k) => Math.abs(of(f) - of(all[k]!)));
+    // The way is 78 px long, and the badge comes down by 25 px or so. An elephant also stands aside for its gear.
+    expect(Math.max(...steps(f => f.badge.x)), `${faction} x`).toBeLessThan(3);
+    expect(Math.max(...steps(f => f.badge.y)), `${faction} y`).toBeLessThan(3);
+    expect(Math.max(...steps(f => f.hit.y)), `${faction} clicks`).toBeLessThan(3);
+  }
+});
+
 it.each([
   ['Plains', 'Coast', 'India', true, ELEPHANT, SHIP], ['Coast', 'Plains', 'India', true, SHIP, ELEPHANT],
   ['Plains', 'Coast', 'Rome', true, RIDER, SHIP], ['Coast', 'Plains', 'Rome', true, SHIP, RIDER],
@@ -87,9 +101,13 @@ it.each([
 ] as const)('goes with the piece drawn, from %s to %s, of %s, met: %s', (from, to, faction, met, before, after) => {
   const shares = [0, 0.25, 0.49, 0.51, 0.75, 1];
   crossing(from, to, faction, met, shares).forEach(({ home, badge, hit, unit, hole, spot }, k) => {
-    const share = shares[k]!, high = share < 0.5 ? before : after, want = spot(high), wrong = spot(share < 0.5 ? after : before);
-    expect(home, `${share}`).toBe(share < 0.5 ? 14 : 15);
-    expect(Math.abs(want.badge.y - wrong.badge.y)).toBeGreaterThan(10);
+    const share = shares[k]!, first = spot(before), last = spot(after), gone = left(from, to, share);
+    // Between land and water the badge comes down from over the figure to over the boat, all of it after the water's edge.
+    const out = to === 'Coast' ? share : 1 - share, low = Math.max(0, 2 * out - 1), down = low * low * (3 - 2 * low);
+    const k1 = from === 'Coast' ? 1 - down : to === 'Coast' ? down : Number(share >= 0.5);
+    const want = { front: first.front, badge: { x: first.badge.x + (last.badge.x - first.badge.x) * k1, y: first.badge.y + (last.badge.y - first.badge.y) * k1 } };
+    expect(home, `${share}`).toBe(gone ? 15 : 14);
+    expect(Math.abs(first.badge.y - last.badge.y)).toBeGreaterThan(10);
     expect([badge.x, badge.y], `badge at ${share}`).toEqual([expect.closeTo(want.badge.x, 4), expect.closeTo(want.badge.y, 4)]);
     const box = badgeRect(want.badge, badgeRadius(HEX_SIZE * 1.25), unit, met ? faction : undefined, false, false);
     for (const side of ['x', 'y', 'w', 'h'] as const) expect(hit[side], `clicks at ${share}, ${side}`).toBeCloseTo(box[side], 4);
@@ -110,7 +128,7 @@ it.each([
 ] as const)('shoots from the piece drawn, from %s to %s, a %s of %s, met: %s', (from, to, kind, faction, met, before, after) => {
   const shares = [0, 0.25, 0.49, 0.51, 0.75, 1];
   crossing(from, to, faction, met, shares, kind).forEach(({ muzzle, start }, k) => {
-    const share = shares[k]!, [reach, high, tail, side] = (share < 0.5 ? before : after) as [number, number, boolean, number], want = start(reach, high, side);
+    const share = shares[k]!, [reach, high, tail, side] = (left(from, to, share) ? after : before) as [number, number, boolean, number], want = start(reach, high, side);
     expect(muzzle, `${share}`).toEqual({ x: expect.closeTo(want.x, 4), y: expect.closeTo(want.y, 4), tail });
   });
 });

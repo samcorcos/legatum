@@ -12,6 +12,7 @@ import type { LookId } from '../brand/look';
 import { CITY_TIERS } from './cityArt';
 import type { TownLook } from './cityOrigin';
 import type { Rect } from './compass';
+import type { Boarding } from './unitPoses';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, isFar, pieceOffset, sealRadius, townStack } from './grid';
 import { ELEPHANT_ASIDE, elephantWithGear, isRigid, unitPiece } from './unitModel';
 import { TOKEN_INK } from './sprites';
@@ -37,7 +38,9 @@ const AIRCRAFT: Partial<Record<UnitKind, ReturnType<typeof aircraft>>> = {
 };
 const LARGEST_AIRCRAFT = Object.values(AIRCRAFT).reduce((a, b) => a.high >= b.high ? a : b);
 const SHIP = { high: onStone(17, sizes['unit-ship']), half: 22.5 * sizes['unit-ship'] };
-type PieceShape = number | typeof SHIP | ReturnType<typeof aircraft>;
+type Solid = number | typeof SHIP | ReturnType<typeof aircraft>;
+/** `share` of the way from a figure's shape to the ship's, as it goes aboard. */
+type PieceShape = Solid | { figure: Solid; share: number };
 
 /** A bridge lifts a piece this high at most (`BANK` + `OVER` in crates/render/src/board). Always counted, so that no badge jumps on the way over. */
 const BRIDGE = 7.3;
@@ -49,7 +52,10 @@ const tileOf = (view: PlayerView, u: UnitView, home: number) => view.tiles[home 
 
 /** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship.
  * `home` is the tile it is drawn on while it moves, which is not yet the one it is going to. */
-export function pieceShape(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): PieceShape {
+export function pieceShape(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1, boarding?: Boarding): PieceShape {
+  return boarding ? { figure: solidShape(view, u, faction, boarding.land), share: boarding.share } : solidShape(view, u, faction, home);
+}
+function solidShape(view: PlayerView, u: UnitView, faction: Faction | undefined, home: number): Solid {
   const kind = u.kind as UnitKind;
   const tile = tileOf(view, u, home);
   if (isWaterTerrain(tile?.terrain)) return SHIP;
@@ -62,7 +68,7 @@ export function pieceShape(view: PlayerView, u: UnitView, faction: Faction | und
   return onStone(27, groundScale(kind, faction));
 }
 export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): number {
-  const shape = pieceShape(view, u, faction, home);
+  const shape = solidShape(view, u, faction, home);
   return typeof shape === 'number' ? shape : shape.high;
 }
 export type HandStrike = 'cut' | 'thrust' | 'throw';
@@ -173,6 +179,10 @@ export const badgeRadius = (hexPx: number) => Math.round(Math.max(8, Math.min(13
 
 /** Where a piece posed at a world point shows, and where its badge goes: clear of its head, and of the whole piece from straight above. */
 export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, shape: PieceShape): { foot: Point; front: Point; badge: Point; half: number } {
+  if (typeof shape !== 'number' && 'figure' in shape) {
+    const a = pieceSpot(cam, w, h, posed, shape.figure), b = pieceSpot(cam, w, h, posed, SHIP), mix = (from: number, to: number) => from + (to - from) * shape.share;
+    return { ...a, half: mix(a.half, b.half), badge: { x: mix(a.badge.x, b.badge.x), y: mix(a.badge.y, b.badge.y) } };
+  }
   const high = typeof shape === 'number' ? shape : shape.high;
   const at = cam.table!.board.stand(cam, w, h, posed);
   const r = badgeRadius(HEX_SIZE * cam.zoom);
@@ -225,13 +235,13 @@ export function badgeRect(at: Point, r: number, u: UnitView, faction: Faction | 
 }
 
 /** Takes the flat pictures (built wonders, remembered towns) off every solid piece, which stands on the board under them. */
-export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, posed: ReadonlyMap<number, Point & { home?: number }>, factions: ReadonlyMap<number, Faction>): void {
+export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, posed: ReadonlyMap<number, Point & { home?: number; boarding?: Boarding }>, factions: ReadonlyMap<number, Faction>): void {
   ctx.save();
   ctx.globalCompositeOperation = 'destination-out';
   for (const u of view.units) {
     const at = posed.get(u.id);
     if (!at) continue;
-    const { foot, front, badge } = pieceSpot(cam, w, h, at, pieceShape(view, u, factions.get(u.owner), at.home));
+    const { foot, front, badge } = pieceSpot(cam, w, h, at, pieceShape(view, u, factions.get(u.owner), at.home, at.boarding));
     // Out to a gun's trail or a spear's point.
     const rx = 1.7 * PIECE_BASE * cam.zoom, ry = 0.62 * (front.y - badge.y), y = (front.y + badge.y) / 2;
     if (foot.x < -rx || foot.x > w + rx || y < -ry || y > h + ry) continue;

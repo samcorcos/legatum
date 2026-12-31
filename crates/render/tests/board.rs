@@ -4290,6 +4290,11 @@ fn sea(gpu: &Gpu, [remembered, hidden]: [i32; 2], shore: f32) -> Board {
     let tile = |i| (i != hidden).then_some(("Coast", i != remembered, 0));
     let tiles: Vec<_> = (0..SIZE[0] * SIZE[1]).map(tile).collect();
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    small_board(gpu, &land.to_string(), coast(shore))
+}
+
+/// The shore of a map with land west of `shore` and water east of it.
+fn coast(shore: f32) -> ([u32; 2], Vec<u8>) {
     let size = [
         ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
         (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
@@ -4298,8 +4303,84 @@ fn sea(gpu: &Gpu, [remembered, hidden]: [i32; 2], shore: f32) -> Board {
         let x = 2. * (k % size[0]) as f32 + 1. - 62.353_83 / 2.;
         [(128. + 8. * (shore - x)).clamp(8., 248.) as u8, 0, 160, 0]
     });
-    let texels = texels.collect();
-    small_board(gpu, &land.to_string(), (size, texels))
+    (size, texels.collect())
+}
+
+/// Going aboard, a unit has a row for itself and one for its boat (`Pose::read`). Each fades by its own amount, and once one
+/// is gone nothing of it is left.
+#[test]
+fn a_unit_going_aboard_shows_with_its_boat() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let edge = x + 62.353_83 / 2.;
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|t| {
+            let wet = middle(t)[0] > edge;
+            (if wet { "Coast" } else { "Plains" }, true, 0)
+        })
+        .collect();
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let mut board = small_board(&gpu, &land.to_string(), coast(edge));
+    let units =
+        serde_json::json!([0, [{"id": 7, "kind": "Spearman", "color": [40, 90, 160, 255]}]]);
+    board.update_units(&units.to_string()).unwrap();
+    gpu.packs(&mut board);
+    board
+        .set_view([edge, y - 10.], 2.4, 50., 0., [180., 120.])
+        .unwrap();
+    // On its way east: `gone` of it no longer shows.
+    let row = |home: i32, x: f32, gone: f32| -> [f32; legatum_render::board::POSE] {
+        let turned = -std::f32::consts::FRAC_PI_2;
+        [
+            0.,
+            home as f32,
+            x,
+            y,
+            turned,
+            1.,
+            -1.,
+            0.5,
+            1.,
+            0.,
+            gone,
+            x,
+            y,
+            x,
+            y,
+            0.,
+            0.,
+        ]
+    };
+    let man = |gone| row(tile, edge + 6., gone);
+    let boat = |gone| row(tile + 1, edge + 17.5, gone);
+    let mut shot = |rows: &[[f32; legatum_render::board::POSE]]| {
+        // The page counts it once.
+        let had = board.pose_units(rows.as_flattened());
+        assert_eq!(had, if rows.is_empty() { vec![] } else { vec![7] });
+        gpu.picture_at(&mut board, [360, 240], 0.)
+    };
+    let differ = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        a.pixels().zip(b.pixels()).filter(|(a, b)| a != b).count()
+    };
+    let bare = shot(&[]);
+    let [him, it] = [man(0.), boat(0.)].map(|r| shot(&[r]));
+    let both = shot(&[man(0.), boat(0.)]);
+    let halfway = shot(&[man(0.5), boat(0.)]);
+    for (name, a, b) in [
+        ("him", &him, &bare),
+        ("the boat", &it, &bare),
+        ("the boat beside him", &both, &him),
+        ("him beside the boat", &both, &it),
+        ("him as he goes", &halfway, &it),
+        ("what has gone of him", &halfway, &both),
+    ] {
+        assert!(differ(a, b) > 400, "{name}: {}", differ(a, b));
+    }
+    assert_eq!(differ(&shot(&[man(1.), boat(0.)]), &it), 0, "he is gone");
+    assert_eq!(differ(&shot(&[man(0.), boat(1.)]), &him), 0, "no boat yet");
 }
 
 #[test]
