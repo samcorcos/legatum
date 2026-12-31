@@ -216,7 +216,7 @@ describe('rivalWin', () => {
     expect(pactLaunchLine({ ...leader, diplomacy: { ...leader.diplomacy, pact: { ...mine, launched: 30 } } }, 1)).toBeNull();
     expect(pactLaunchLine({ ...leader, diplomacy: { ...leader.diplomacy, pact: { ...mine, members: [2] } } }, 1)).toBeNull();
     expect(pactLaunchLine({ ...leader, diplomacy: { ...leader.diplomacy, pact: { ...mine, members: [1] } } }, 1)).toBeNull();
-    // A launched member still to declare is told the button brings its War forward.
+    // A launched member still to declare gets the plain label: its War starts this turn either way.
     const joining = fighting([2, 1]);
     const asMember = { ...joining, diplomacy: { ...joining.diplomacy, pact: launched } };
     expect(joinButtonLabel(asMember, 1, [2], [])).toBe('Declare War and offer an Alliance');

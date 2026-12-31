@@ -288,6 +288,7 @@ test('Strategic Industry shows all five Farms and the cost of ammonia in the cit
   }, 150, f => {
     Object.assign(f.setup, { industry: true, rule_experiments: { industry: true } });
     f.players[0].techs = TECHS.slice(0, TECHS.indexOf('MassMobilisation') + 1);
+    f.players[0].stock = { Niter: 10 };
     const city = f.cities.find(c => c.owner === 0)!;
     f.resource ??= f.terrain.map(() => null);
     f.improved ??= f.terrain.map(() => 0);
@@ -308,7 +309,7 @@ test('Strategic Industry shows all five Farms and the cost of ammonia in the cit
     await page.setViewportSize({ width, height });
     for (const kind of ['FertilizerWorks', 'HaberBoschPlant']) {
       const card = panel.locator(`.production-choice[data-item="b:${kind}"]`);
-      await expect(card).toContainText(kind === 'FertilizerWorks' ? /10.*Food/ : /2 Niter.*Machines 1 → 0/);
+      await expect(card).toContainText(kind === 'FertilizerWorks' ? /10.*Food/ : /2 Niter a turn.*−1 Steel a turn/);
       await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
       await expect(card.locator('button.prod')).toBeEnabled();
       if (process.env.NITER_SHOTS) await page.screenshot({ path: `/tmp/niter-${kind}-${width}.png`, animations: 'disabled' });

@@ -14,7 +14,7 @@ import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { chipStockpiles, waitingBuilds } from './SupplyChips';
-import { COST, shortKind } from '../stockpile';
+import { COST, freeStock, shortKind } from '../stockpile';
 import { provincesOn } from '../provinces';
 import { pendingSpend } from './productionPurchases';
 import { atWar, incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
@@ -197,8 +197,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     if (chip) {
       const builds = short.filter((o) => shortKind(o.resource_blocker!) === chip.kind);
       const deals = dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === chip.kind);
+      const oneTime = builds.some((o) => costs(o.resource_blocker!, chip.kind));
+      if (!oneTime && chip.keep > 0 && freeStock(chip) > (chip.works_take ?? 0)) {
+        return lesson('stockpiles', `You keep ${chip.keep} ${chip.kind}`,
+          `Your buildings only use ${chip.kind} above ${chip.keep}. You can lower that amount or get more.`,
+          [{ instruction: `${click} ${chip.kind}, then − to keep less.`, target: control('stockpile', chip.kind) }], 0);
+      }
       return lesson('stockpiles', `You need more ${chip.kind}`,
-        builds.some((o) => costs(o.resource_blocker!, chip.kind))
+        oneTime
           ? `Something that needs ${chip.kind} costs ${COST} ${chip.kind}, once. Save up, ${deals ? `or buy ${chip.kind} in a deal` : 'then build'}.`
           : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more first${deals ? ', or buy it in a deal' : ''}.`,
         [{ instruction: `${click} ${chip.kind} to see where it comes from.`, target: control('stockpile', chip.kind) }], 0);

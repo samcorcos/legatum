@@ -635,6 +635,52 @@ mod tests {
             .into();
     }
 
+    /// While a rival holds its victory target, Hard opens no side war (#3937). Its own unit in the
+    /// holder's land doesn't turn it to one: it walks out, then declares on the holder.
+    #[test]
+    fn hard_leaves_the_holders_land_and_opens_no_side_war_meanwhile() {
+        use crate::scripted::Planner;
+        use legatum_core::diplomacy::RelationState;
+        let (mut s, unit) = defended();
+        let (holder, side) = (TeamId(1), TeamId(2));
+        let d = s.diplomacy.as_mut().unwrap();
+        for r in &mut d.relations {
+            r.state = RelationState::Peace;
+        }
+        d.open_borders.insert((TeamId(0), holder));
+        // Beside the holder's city.
+        s.units.get_mut(&unit).unwrap().pos = h(19, 5);
+        for turn in 0..2 {
+            let mut view = player_view(&s, ME);
+            about_to_win(&mut view, 10);
+            // A capital is worth a side war; an ordinary city isn't.
+            for i in 0..view.cities.len() {
+                if view.team_of(view.cities[i].owner) == side {
+                    let c = &mut view.cities[i];
+                    (c.is_capital, c.original_capital, c.original_capital_of) =
+                        (false, false, None);
+                }
+            }
+            let open = as_if_outside(Cow::Borrowed(&view));
+            let rome = legatum_core::Faction::Rome;
+            let mut planner = Planner::new(&open, crate::Knobs::for_faction(rome), rome, 7);
+            planner.difficulty = legatum_core::AiDifficulty::Hard;
+            assert!(planner.rival_hold_blocks_discretionary_side_war(side));
+            planner.plan_diplomacy();
+            let mut orders = std::mem::take(&mut planner.orders);
+            let wars = |orders: &[Order]| -> Vec<Order> {
+                let war = |o: &&Order| matches!(o, Order::DeclareWar { .. });
+                orders.iter().filter(war).cloned().collect()
+            };
+            assert_eq!(wars(&orders), [declare()]);
+            leave_first(&view, None, &mut orders);
+            let moves = orders.iter().any(|o| order_unit(o) == Some(unit));
+            let expected = if turn == 0 { vec![] } else { vec![declare()] };
+            assert_eq!((wars(&orders), moves), (expected, turn == 0));
+            s.units.get_mut(&unit).unwrap().pos = h(16, 5);
+        }
+    }
+
     /// One soldier outside is enough to give up a sealed-in one for; with none, it waits.
     #[test]
     fn a_sealed_unit_is_given_up_while_any_soldier_stands_outside() {
