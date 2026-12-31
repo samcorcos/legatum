@@ -1345,6 +1345,36 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
             L.append(f"- … and {len(rewinds) - 50} more")
         L.append("")
 
+    # Counts only, never the words: agents with tools read this file. The words are in player_words().
+    notes = [f for f in (record.get("live_feedback") or []) if isinstance(f, dict)]
+    if notes:
+        L += ["## Live game feedback", "", f"{len(notes)} spoken notes, words left out (live-feedback.json).", ""]
+
+    picked, typed = asked_questions(record)
+    if picked or typed:
+        L.append("## Questions the player asked the game")
+        L.append("")
+        for q in picked:
+            L.append(f"- T{q['turn']}: {q['id']}" + (f" ({q['about']})" if "about" in q else ""))
+        # Never the words: agents with tools read this file.
+        for q in typed:
+            L.append(f"- T{q['turn']}: typed, {q['answer']}")
+        L.append("")
+
+    answers = [a for a in (record.get("coach_answers") or []) if isinstance(a, dict)]
+    if answers:
+        L += ["## Coach questions", "", f"{len(answers)} answers, words left out (coach-answers.json).", ""]
+    if narrative:
+        L.append("## AI incident detector (legatum-analyze)")
+        L.append("")
+        L.append(narrative[:12000])
+    return "\n".join(L) + "\n"
+
+
+def player_words(record: dict) -> str:
+    """What the player said: spoken notes and coach answers. Anyone can upload a game, so these go only to the
+    reviewer, which has no tools, and never into facts.md, which agents with tools read."""
+    L: list[str] = []
     feedback = [f for f in (record.get("live_feedback") or []) if isinstance(f, dict)]
     if feedback:
         L.append("## Live game feedback")
@@ -1366,32 +1396,15 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
             L.append(f"- … and {len(feedback) - 200} more")
         L.append("")
 
-    picked, typed = asked_questions(record)
-    if picked or typed:
-        L.append("## Questions the player asked the game")
+    answers = [a for a in (record.get("coach_answers") or []) if isinstance(a, dict)]
+    if answers:
+        L.append("## Coach questions and the player's answers")
         L.append("")
-        for q in picked:
-            L.append(f"- T{q['turn']}: {q['id']}" + (f" ({q['about']})" if "about" in q else ""))
-        # Never the words: agents with tools read this file.
-        for q in typed:
-            L.append(f"- T{q['turn']}: typed, {q['answer']}")
-        L.append("")
-
-    answers = record.get("coach_answers") or []
-    L.append("## Coach questions and the player's answers")
-    L.append("")
-    if not answers:
-        L.append("None recorded (coach questions off, or a build that did not upload them).")
     for a in answers[:200]:
         q, ans = clip(a.get("question")), clip(a.get("answer"))
         L.append(f"- T{clip(a.get('turn'), 6)} [{clip(a.get('category'), 20)}] Q: {q}")
         L.append(f"  A: {ans}")
-    L.append("")
-    if narrative:
-        L.append("## AI incident detector (legatum-analyze)")
-        L.append("")
-        L.append(narrative[:12000])
-    return "\n".join(L) + "\n"
+    return "\n".join(L)
 
 
 # ---------------------------------------------------------------- review (cheap model on this Mac)
@@ -1417,13 +1430,15 @@ def reviewer_works(log) -> bool:
     return False
 
 
-def review(game_dir: Path, log) -> str:
-    """The reviewer sees only facts.md, pasted into its prompt, and gets no tools: an upload is written by a
-    stranger, and coach answers are free text, so a prompt injection must have nothing to reach (no files, no
+def review(game_dir: Path, log, words: str = "") -> str:
+    """The reviewer sees only facts.md and the player's words, pasted into its prompt, and gets no tools: an
+    upload is written by a stranger, and what players say is free text, so a prompt injection must have nothing to reach (no files, no
     shell, no network). The default is Haiku through Claude Code with every tool off; Codex has no way to turn
-    off its shell, so it is opt-in (LEGATUM_REVIEWER=codex,claude) and always runs read-only."""
+    off its shell, so it is opt-in (LEGATUM_REVIEWER=codex,claude), always runs read-only and is not
+    given the player's words."""
     facts = (game_dir / "facts.md").read_text()[:60000]
-    prompt = (HERE / "review_prompt.md").read_text().replace("{FACTS}", facts)
+    template = (HERE / "review_prompt.md").read_text()
+    prompt = template.replace("{FACTS}", facts + "\n" + (words[:60000] or "The player said nothing."))
     out = game_dir / "review.md"
     for engine in os.environ.get("LEGATUM_REVIEWER", "claude").split(","):
         if engine == "claude" and shutil.which("claude"):
@@ -1433,7 +1448,8 @@ def review(game_dir: Path, log) -> str:
                 out.write_text(UNTRUSTED_HEADER + p.stdout)
                 return "Haiku (Claude Code)"
         if engine == "codex" and shutil.which("codex"):
-            p = run(codex_command(game_dir, out), log, check=False, input=prompt, timeout=900)
+            p = run(codex_command(game_dir, out), log, check=False,
+                    input=template.replace("{FACTS}", facts + "\nThe player's words were left out."), timeout=900)
             if p.returncode == 0 and out.exists() and out.stat().st_size > 200:
                 out.write_text(UNTRUSTED_HEADER + out.read_text())
                 return "Luna (Codex)"
@@ -1502,7 +1518,7 @@ def analyse_game(home: Path, base: str, token: str, key: str, entry: dict, kind:
     header = f"<!-- {kind} report, upload etag {entry.get('etag')}, {now_iso()} -->\n"
     (game_dir / "facts.md").write_text(header + facts)
     if do_review:
-        entry["reviewer"] = review(game_dir, log)
+        entry["reviewer"] = review(game_dir, log, player_words(record))
     return game_dir
 
 

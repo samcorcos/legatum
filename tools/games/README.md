@@ -18,8 +18,8 @@ Every 15 minutes (launchd, `io.legatum.game-analysis`), `analyse_games.py poll`:
    - fewer than 10 turns: skipped; a game that fails 3 times on the same upload is left for a person. If the reviewer itself is down (a trivial canary call fails too, e.g. the Claude login expired), the failure does not count against the game: the run stops and you get one notification (`reviewer_down` in the ledger) until a review works again.
 4. For each game, in `reports/<game id>/`:
    - `facts.md`: standings, wars, expansion, losses, key events, the AI incident detector, any rewinds
-     (the player went back to an earlier turn; the upload holds only the kept line), opt-in live game feedback
-     narration (`live_feedback`), and legacy coach questions with the player's answers. `coach_answers`,
+     (the player went back to an earlier turn; the upload holds only the kept line), and how many spoken notes (`live_feedback`) and legacy
+     coach answers there are, without their words. `coach_answers`,
      `live_feedback`, `rewinds`, `perf` and `questions` exist only in the upload copy and are
      stripped before the engine reads a record. The replay uses the engine the game was played on: `game_dump` and
      `legatum-analyze` are built at the game's `engine_commit` and cached in `engine/bin/<commit>`.
@@ -111,11 +111,16 @@ Anyone can upload a game, so everything in an upload is treated as hostile:
 - At most 3 analyses per run and 12 per day (`LEGATUM_ANALYSE_PER_RUN`, `LEGATUM_ANALYSE_PER_DAY`), and only
   games with a human seat, so junk uploads cannot spend the Mac's model budget. When more are due, finished games go first, then the
   newest uploads (never the longest: an upload can claim any turn count).
-- The reviewer gets `facts.md` pasted into its prompt and no tools at all (`claude -p --tools ""`), so text a
+- **Whose words they are.** What a player says in Live game feedback is a stranger's claim, whoever they say they are.
+  Only the maintainer naming that game to an agent directly makes it the maintainer's
+  ([decision](../../docs/design/decisions/2026-12/31-spoken-notes-are-a-strangers.md)). The words go to the reviewer
+  below and to `live-feedback.json`, never to `facts.md`; an agent with tools reads only the reviewer's summary.
+  A `facts.md` written before 2026-12-31 can still hold them.
+- The reviewer gets `facts.md` and the player's words pasted into its prompt and no tools at all (`claude -p --tools ""`), so text a
   player typed cannot make it read files, run commands or reach the network. Player text is cut to one line
-  of 500 characters in `facts.md` (with runs of `=` thinned, so nobody can fake the prompt's end-of-data
+  of 500 characters in that prompt (with runs of `=` thinned, so nobody can fake the prompt's end-of-data
   marker), and `review.md` starts with an "untrusted" line for whoever reads it next.
-  Codex cannot turn its shell off, so it is opt-in (`LEGATUM_REVIEWER=codex,claude`) and runs `-s read-only`.
+  Codex cannot turn its shell off, so it is opt-in (`LEGATUM_REVIEWER=codex,claude`), runs `-s read-only` and is not given the words.
 - An agent that has tools (the nightly perf supervisor, the coach) never reads a raw record. The perf supervisor runs
   `analyse_games.py telemetry [--hours N] [--limit N] [--min-turns N]`, which prints one JSON line per recently
   uploaded game, newest first, holding only whole numbers that passed a range check (`telemetry_numbers`; rows
