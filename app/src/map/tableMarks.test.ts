@@ -148,6 +148,26 @@ describe('a unit\'s badge', () => {
     expect(weaponSpot(stand, { from, to }, { reach: 54, side: 0 }).x).toBeCloseTo(-50.4);
   });
 
+  /** Return a corner as the renderer sees it. Row zero can differ from the mesh. */
+  const posed = (mesh: Buffer, skin: Buffer, poses: Buffer, bones: number, row = 0) => {
+    const whole = Math.floor(row), part = row - whole;
+    const frames = part ? [[whole, 1 - part], [whole + 1, part]] as const : [[whole, 1]] as const;
+    return (k: number) => {
+      const from = [mesh.readFloatLE(k * 24), mesh.readFloatLE(k * 24 + 4), mesh.readFloatLE(k * 24 + 8)] as const;
+      if (!bones) return from;
+      const to: [number, number, number] = [0, 0, 0];
+      for (let j = 0; j < 4; j++) for (const [frame, share] of frames) {
+        const by = skin[k * 8 + 4 + j]! / 255 * share;
+        if (!by) continue;
+        for (let axis = 0; axis < 3; axis++) {
+          const m = ((frame * bones + skin[k * 8 + j]!) * 12 + axis * 4) * 4;
+          to[axis]! += by * (from[0] * poses.readFloatLE(m) + from[1] * poses.readFloatLE(m + 4) + from[2] * poses.readFloatLE(m + 8) + poses.readFloatLE(m + 12));
+        }
+      }
+      return to;
+    };
+  };
+
   it.each([
     ['crossbowman', 'Crossbowman', 'Rome', true], ['arquebusier', 'Arquebusier', 'Rome', true], ['musketman', 'Musketman', 'Rome', true],
     ['rifleman', 'Rifleman', 'Rome', true],
@@ -175,18 +195,14 @@ describe('a unit\'s badge', () => {
   ] as const)('lets a shot go from where the weapon is on the model: %s', (pack, kind, faction, barrel) => {
     const at = `../assets/tabletop/unit-${pack}/`, { bones, clips: { strike }, models, base } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8'));
     const mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`), poses = readFileSync(`${at}poses.f32`);
-    const row = strike.first + CONTACT * (strike.count - 1), whole = Math.floor(row), part = row - whole;
+    const corner = posed(mesh, skin, poses, bones, strike.first + CONTACT * (strike.count - 1));
     // Every corner of the finest model as the shot goes: how far ahead, to the right, and up. A model faces along its y, with its right at -x.
     const [first, count] = models[pack].levels[0].corners as [number, number];
     // Of the rocket truck only its tubes (bone 2) count, or a part of the cab nearby would do.
     const scale = (sizes as Record<string, number>)[`unit-${pack}`] ?? 1;
     const own = (i: number) => pack !== 'rockets' || skin[(first + i) * 8] === 2;
     const corners = Array.from({ length: count }, (_, i) => {
-      const k = first + i, from = [0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)), to = [0, 0, 0];
-      for (let j = 0; j < 4; j++) for (let axis = 0; axis < 3; axis++) for (const [frame, share] of [[whole, 1 - part], [whole + 1, part]] as const) {
-        const m = ((frame * bones + skin[k * 8 + j]!) * 12 + axis * 4) * 4, by = skin[k * 8 + 4 + j]! / 255 * share;
-        if (by) to[axis]! += by * (from[0]! * poses.readFloatLE(m) + from[1]! * poses.readFloatLE(m + 4) + from[2]! * poses.readFloatLE(m + 8) + poses.readFloatLE(m + 12));
-      }
+      const k = first + i, to = corner(k);
       return { ahead: to[1]! * scale, right: -to[0]! * scale, up: to[2]! * scale - base.high * (scale - 1), bone: skin[k * 8]! };
     }).filter((_, i) => own(i));
     const v = view([{ pos: { q: 1, r: 1 }, kind, owner: pack === 'barbarian-spearman' ? 255 : 0 }]), { reach, side, high } = clashStart(v, v.units[0], faction);
@@ -230,12 +246,14 @@ describe('a unit\'s badge', () => {
     bomber: 'Bomber', 'jet-bomber': 'JetBomber', 'stealth-bomber': 'StealthBomber', drones: 'CombatDrone' } as const;
   /** Scale about the top of the stone. The foot of a rod within the stone cannot affect its outline. */
   const corners = (pack: string) => {
-    const at = `../assets/tabletop/unit-${pack}/`, mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`);
-    const { rest, high } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8')).base as { rest: number; high: number };
+    const at = `../assets/tabletop/unit-${pack}/`, mesh = readFileSync(`${at}mesh.v`);
+    const { base: { rest, high }, bones = 0 } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8'));
+    const skin = bones ? readFileSync(`${at}skin.v`) : Buffer.alloc(0);
+    const corner = posed(mesh, skin, bones ? readFileSync(`${at}poses.f32`) : Buffer.alloc(0), bones);
     const scale = (sizes as Record<string, number>)[`unit-${pack}`] ?? 1;
     const points = Array.from({ length: mesh.length / 24 }, (_, i) => {
-      const k = i * 24, z = mesh.readFloatLE(k + 8), width = skin[i * 8] === 0 && z <= Math.fround(high) ? 1 : scale;
-      return [mesh.readFloatLE(k) * width, mesh.readFloatLE(k + 4) * width, high + (z - high) * scale] as const;
+      const [x, y, z] = corner(i), width = skin[i * 8] === 0 && z <= Math.fround(high) ? 1 : scale;
+      return [x * width, y * width, high + (z - high) * scale] as const;
     });
     return { rest, points };
   };
@@ -332,11 +350,12 @@ describe('a unit\'s badge', () => {
   /** The outermost corners of both men on the War Elephant, arms and weapons aside, at every level. No other corner can be the highest on a screen. */
   const men = () => {
     const at = '../assets/tabletop/unit-elephant/', { bones } = JSON.parse(readFileSync('../tools/art/war-elephant/parts.json', 'utf8')) as { bones: string[] };
-    const { base } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8')) as { base: { rest: number } };
+    const { base, bones: count } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8')) as { base: { rest: number }, bones: number };
     const mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`), all: number[][] = [];
+    const corner = posed(mesh, skin, readFileSync(`${at}poses.f32`), count);
     for (let k = 0; k < mesh.length / 24; k++) {
       const shares = [...skin.subarray(k * 8 + 4, k * 8 + 8)], bone = bones[skin[k * 8 + shares.indexOf(Math.max(...shares))]!];
-      if (/^(mahout|warrior)(\.head)?$/.test(bone!)) all.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
+      if (/^(mahout|warrior)(\.head)?$/.test(bone!)) all.push([...corner(k)]);
     }
     expect(all.length).toBeGreaterThan(1000);
     const outer = new Set<number[]>();

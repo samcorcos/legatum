@@ -18,7 +18,6 @@ import hashlib
 import json
 import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -271,10 +270,7 @@ def made(folder, unit):
     rows[0] = war_elephant(clips) if unit == "elephant" else chariot(clips)
     clips["strike"][0] = clips["strike"][-1] = clips["fall"][0] = rows[0]
     if unit == "elephant":
-        # idle.made reads row zero from disk. Keep the original intact during verification.
-        with TemporaryDirectory() as tmp:
-            write(Path(tmp), rows, info)
-            return idle.made(Path(tmp), unit)
+        return idle.made(folder, unit, rows)
     info["sha256"]["poses.f32"] = hashlib.sha256(rows.tobytes()).hexdigest()
     return rows, info
 
