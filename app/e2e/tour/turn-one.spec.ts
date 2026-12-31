@@ -144,6 +144,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     });
     await selectThing(page, 'city', opening.capital);
     await shot(page, size, '05-first-turn');
+    // The advisor speaks beside the open city, clear of every button on the minimap (#4780).
+    await expect(page.getByTestId('advisor')).toBeVisible();
+    expect(await page.locator('.minimap button').evaluateAll((els) => els.filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }).map((el) => el.getAttribute('aria-label') ?? el.textContent))).toEqual([]);
     // The Settle lens still advises from the capital when no Settler is on the map.
     const lensToggle = page.getByRole('button', { name: /^Lens: / });
     if (await lensToggle.isVisible()) await lensToggle.click();
