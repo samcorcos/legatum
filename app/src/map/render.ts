@@ -81,6 +81,7 @@ import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
 import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceShape, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { BANNER_FIGHT_ALPHA, fightShare } from './signFade';
 import { contactPlace, type Poses } from './unitPoses';
 import { gunTurn, isArtilleryKind, isGunKind, lowered, STONE } from './gunKind';
 import { townLook, type TownLook } from './cityOrigin';
@@ -1561,6 +1562,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // (steady under reduced motion) and a siege badge, on top of the banner or seal at both zoom levels.
   const route = table ? routeBoxes(inp, S2) : [];
   const touchBanners = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+  // On the 3D map a sign nearly clears over whoever fights behind it, the fallen too (signFade.ts): only for this view's own fights.
+  const fighters = table && !far && fxNow && fxNow.plan.seat === view.me && fxNow.plan.turn === view.turn && banners.length ? [...drawnUnits, ...[...losses].map(([id, { rect }]) => ({ id, rect }))].map(({ id, rect }) => ({ rect, share: fightShare(fxNow.plan, id, fxNow.t) })) : [];
+  const overFight = (box: Rect, alpha: number) => alpha + Math.min(0, BANNER_FIGHT_ALPHA - alpha) * Math.max(0, ...fighters.filter((f) => rectsMeet(box, f.rect)).map((f) => f.share));
   for (const { c, spec, x, y, fs, alpha, meters, cover, far: city, off } of banners) {
     const level = siege.get(c.id);
     if (city) {
@@ -1573,8 +1577,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     } else {
       const motion = bannerMotion?.get(c.id);
       // A 3D garrison can project above its own roofs, unlike a flat counter.
-      const overlapAlpha = route.some((r) => rectsMeet(cover, r)) ? BANNER_FOCUS_ALPHA
-        : bannerUnitOverlapAlpha(cover, table ? null : c.pos, c.id === inp.selectedCity, drawnUnits, inp.hover, inp.selectedUnit ?? (table ? selAir : null), touchBanners);
+      const overlapAlpha = overFight(cover, route.some((r) => rectsMeet(cover, r)) ? BANNER_FOCUS_ALPHA
+        : bannerUnitOverlapAlpha(cover, table ? null : c.pos, c.id === inp.selectedCity, drawnUnits, inp.hover, inp.selectedUnit ?? (table ? selAir : null), touchBanners));
       const baseAlpha = alpha * (motion?.alpha ?? 1);
       const drawAlpha = baseAlpha * overlapAlpha;
       if (drawAlpha <= 0.01) continue;
@@ -1594,10 +1598,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         }
         ctx.globalAlpha = healthAlpha;
         if (off) ctx.translate(-off.x, -off.y);
-        drawSiegeRing(ctx, cover, level, inp.pulseTime ?? inp.time, inp.reducedMotion);
+        drawSiegeRing(ctx, cover, level, inp.pulseTime ?? inp.time, inp.reducedMotion, overFight(cover, 1));
         ambient.push(siegeRingBox(cover));
         // On the 3D table the badge keeps its corner and fades over a unit under it, also where the banner itself is clear of that unit.
-        const under = table ? bannerUnitOverlapAlpha(siegeBadgeBox(cover), null, false, drawnUnits, inp.hover, inp.selectedUnit ?? selAir) : 1;
+        const under = table ? overFight(siegeBadgeBox(cover), bannerUnitOverlapAlpha(siegeBadgeBox(cover), null, false, drawnUnits, inp.hover, inp.selectedUnit ?? selAir)) : 1;
         ctx.globalAlpha = under < 1 ? under * baseAlpha : healthAlpha;
         drawSiegeBadge(ctx, cover.x + cover.w, cover.y, 11, dpr);
       } else {

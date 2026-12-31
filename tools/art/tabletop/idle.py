@@ -42,7 +42,7 @@ EMPTY = 'l', [], 1, 'spine_03'
 UNITS = {
     'foot': ([('r', [19], .45, 'hand'), ('l', [20], 1., '')], []),
     'archer': ([BOW, FREE], []),
-    'rifleman': ([('lr', [19, 20], .6, '')], []),
+    'rifleman': ([('r', [19, 20], .4, 'end'), EMPTY], []),
     'legionary': ([('r', [19], .45, 'end'), SHIELD], []),
     'spartan-hoplite': ([('r', [19], .45, 'end'), SHIELD], [21, 22]),  # And his cloak.
     'phalangite': ([('lr', [19, 20], .7, 'end')], []),  # His shield hangs on the arm that holds the pike, and keeps clear of it.
@@ -58,10 +58,10 @@ UNITS = {
     'barbarian-archer': ([BOW, FREE], []),
     'crossbowman': ([('r', [19, 20], .4, 'end'), ('l', [22], .2, 'end')], [], [21]),  # His next bolt is in the case at his belt.
     'arquebusier': ([('r', [19, 20], .45, 'end'), ('l', [], 1, 'spine_01')], []),  # His left hand is on his hip.
-    'musketman': ([('lr', [19, 20, 21], .5, 'end')], []),  # The foot of the rest under his musket stays where it stands.
+    'musketman': ([('r', [19, 20], .4, 'end'), ('l', [21], .4, 'end')], []),  # Gun and fork stand separately.
     'infantry': ([('l', [19], .4, 'end'), ('r', [20], .8, '')], []),
     'trench-infantry': ([('r', [19, 20], .4, 'end'), EMPTY], []),
-    'scout': ([('r', [20], .45, 'end'), ('l', [], 1, 'Head')], [19, 21]),
+    'scout': ([('r', [20], .45, 'end'), EMPTY], [19, 21]),
     'settler': ([('r', [20], .45, 'end'), EMPTY], [19]),
 }
 

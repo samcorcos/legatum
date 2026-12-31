@@ -20,7 +20,6 @@ use legatum_core::diplomacy::{
     RelationState, ResourceTerm, TreatyKind,
 };
 use legatum_core::industry::SupplyKind;
-use legatum_core::resources::Resource;
 use legatum_core::view::{PlayerPublic, PlayerView};
 use legatum_core::{Order, PlayerId, TeamId};
 use serde::{Deserialize, Serialize};
@@ -77,13 +76,6 @@ pub fn thousands(n: i32) -> String {
 }
 
 /// A resource as the deal table names it ("Iron").
-pub fn resource_name(r: Resource) -> String {
-    serde_json::to_value(r)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_string))
-        .unwrap_or_else(|| format!("{r:?}"))
-}
-
 /// The order without the ones toward `team` (TS `withoutOrdersTo`): an offer to them replaces whatever is queued.
 pub fn without_orders_to(view: &PlayerView, orders: &[Order], team: TeamId) -> Vec<Order> {
     orders
@@ -232,7 +224,7 @@ pub fn offer_gpt_forecast(view: &PlayerView, gpt: i32, orders: &[Order]) -> Opti
 }
 
 /// How much `resource` `player` could sell now, if mutually revealed (TS `spareSupplyOf`).
-pub fn spare_supply_of(view: &PlayerView, player: PlayerId, resource: Resource) -> Option<i32> {
+pub fn spare_supply_of(view: &PlayerView, player: PlayerId, resource: SupplyKind) -> Option<i32> {
     view.diplomacy
         .spare_supply
         .get(&player)
@@ -241,7 +233,7 @@ pub fn spare_supply_of(view: &PlayerView, player: PlayerId, resource: Resource) 
 }
 
 /// What `terms` give of `resource`.
-fn given(terms: &[ResourceTerm], resource: Resource) -> i32 {
+fn given(terms: &[ResourceTerm], resource: SupplyKind) -> i32 {
     terms
         .iter()
         .find(|t| t.resource == resource)
@@ -249,7 +241,7 @@ fn given(terms: &[ResourceTerm], resource: Resource) -> i32 {
 }
 
 /// Units of `resource` already pledged in open offers the viewer sent (TS `pendingOutgoingResources`).
-pub fn pending_outgoing_resources(view: &PlayerView, resource: Resource) -> i32 {
+pub fn pending_outgoing_resources(view: &PlayerView, resource: SupplyKind) -> i32 {
     view.diplomacy
         .proposals
         .iter()
@@ -258,12 +250,13 @@ pub fn pending_outgoing_resources(view: &PlayerView, resource: Resource) -> i32 
         .sum()
 }
 
-/// Units of `resource` queued orders already promise to give (TS `promisedResources`).
-pub fn promised_resources(view: &PlayerView, orders: &[Order], resource: Resource) -> i32 {
+/// Units of `resource` queued orders already promise to give or sell (TS `promisedResources`).
+pub fn promised_resources(view: &PlayerView, orders: &[Order], resource: SupplyKind) -> i32 {
     orders
         .iter()
         .map(|o| match o {
             Order::ProposeTreaty { resources, .. } => given(resources, resource),
+            Order::MarketSell { kind, amount } if *kind == resource => *amount,
             Order::RespondToProposal {
                 proposal,
                 accept: true,
@@ -285,15 +278,16 @@ pub fn promised_resources(view: &PlayerView, orders: &[Order], resource: Resourc
 }
 
 /// Units of `resource` that queued builds, purchases and upgrades use.
-fn used_by_orders(view: &PlayerView, orders: &[Order], resource: Resource) -> i32 {
-    SupplyKind::from_resource(resource).map_or(0, |kind| {
-        let now = PlannedStock::from_view(view).free(kind, None);
-        (now - PlannedStock::after(view, orders, &[]).0.free(kind, None)).max(0)
-    })
+fn used_by_orders(view: &PlayerView, orders: &[Order], resource: SupplyKind) -> i32 {
+    let now = PlannedStock::from_view(view).free(resource, None);
+    (now - PlannedStock::after(view, orders, &[])
+        .0
+        .free(resource, None))
+    .max(0)
 }
 
 /// Units of `resource` the viewer can still sell (TS `freeExportableResource`).
-pub fn free_exportable_resource(view: &PlayerView, orders: &[Order], resource: Resource) -> i32 {
+pub fn free_exportable_resource(view: &PlayerView, orders: &[Order], resource: SupplyKind) -> i32 {
     let spare = spare_supply_of(view, view.me, resource).unwrap_or(0);
     (spare
         - used_by_orders(view, orders, resource)
@@ -326,7 +320,7 @@ pub fn eligible_team_recipients<'v>(
 pub fn their_exportable_resource(
     view: &PlayerView,
     team: TeamId,
-    resource: Resource,
+    resource: SupplyKind,
     terms: &[ResourceTerm],
 ) -> i32 {
     eligible_team_recipients(view, team, terms)
@@ -335,18 +329,18 @@ pub fn their_exportable_resource(
         .fold(0, i32::max)
 }
 
-/// Strategic resources mutually revealed with an eligible member of `team`, in era order
+/// Materials an eligible member of `team` can trade too: raw resources in era order, then goods
 /// (TS `mutuallyRevealedResources`).
 pub fn mutually_revealed_resources(
     view: &PlayerView,
     team: TeamId,
     terms: &[ResourceTerm],
-) -> Vec<Resource> {
+) -> Vec<SupplyKind> {
     let candidates = eligible_team_recipients(view, team, terms);
     if candidates.is_empty() {
         return Vec::new();
     }
-    Resource::STRATEGIC
+    SupplyKind::ALL
         .into_iter()
         .filter(|r| {
             candidates
@@ -377,7 +371,7 @@ pub fn offer_resources_forecast(
     let mut out = Vec::new();
     for term in &active {
         let amount = term.amount;
-        let name = resource_name(term.resource);
+        let name = term.resource.name();
         if amount > 0 {
             let cap = free_exportable_resource(view, orders, term.resource);
             let pending = pending_outgoing_resources(view, term.resource);
@@ -679,7 +673,7 @@ pub fn deal_verdict(
     };
     if kind == TreatyKind::Trade && gold == 0 && gpt == 0 && !has_resources {
         return Some(muted(
-            "Add Gold, Food or a strategic resource to see their price.".into(),
+            "Add Gold, Food or a material to see their price.".into(),
         ));
     }
     let q = match quote {

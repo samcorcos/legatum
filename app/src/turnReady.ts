@@ -2,6 +2,7 @@
 import { awayPlayers } from './awayPlayers';
 import { readySelected } from './commands';
 import { feel } from './feel';
+import { shortPurchases } from './marketAlerts';
 import { freshPress } from './negotiation/guard';
 import { canResolveToEnd, isSeatEliminated, pendingAlarms, seatSpectator, useGame, type Seat } from './store';
 import { pendingDecisions } from './turnFlow';
@@ -35,11 +36,11 @@ export function requestReady(seat: Seat) {
     return;
   }
   if (alarmFirst(seat)) return;
-  // Ready asks first when the turn still needs decisions, or when another player is away (their seat no
+  // Ready asks first when the turn still needs decisions, when a market order will be cut short, or when another player is away (their seat no
   // longer holds the turn, so it can end without them).
   const seatOrders = s.orders[seat] ?? [];
   const seatErrors = s.errors[seat] ?? [];
-  if (!s.ready[seat] && (pendingDecisions(view, seatOrders, seatErrors, s).length || awayPlayers(s).length)) {
+  if (!s.ready[seat] && (pendingDecisions(view, seatOrders, seatErrors, s).length || shortPurchases(view, seatOrders, seatErrors).length || awayPlayers(s).length)) {
     s.set({ endTurnConfirmation: { seat, view, orders: seatOrders } });
     feel.select();
     return;

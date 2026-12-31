@@ -53,9 +53,16 @@ function productionCard(value?: string): HTMLElement | null {
   return null;
 }
 
+/** In a row of the Materials list that isn't open: on the page, but not on screen. */
+const folded = (e: Element) => !e.matches('summary') && !!e.closest('details:not([open])');
+
+/** The material whose tip is open, with its way to the world market on screen. */
+export const openMarketChip = (): string | null => [...document.querySelectorAll<HTMLElement>('[data-testid^="stockpile-market-"]')]
+  .find((e) => !folded(e))?.dataset.testid?.slice('stockpile-market-'.length) ?? null;
+
 /** Look up mounted controls afresh: a panel can open or move without changing the suggestion. */
 export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>): HTMLElement | null {
-  const first = (...selectors: string[]) => selectors.map((s) => document.querySelector<HTMLElement>(s)).find((e) => e && e.getClientRects().length && !e.closest('[hidden]')) ?? null;
+  const first = (...selectors: string[]) => selectors.map((s) => document.querySelector<HTMLElement>(s)).find((e) => e && e.getClientRects().length && !e.closest('[hidden]') && !folded(e)) ?? null;
   const action = (label: RegExp) => [...document.querySelectorAll<HTMLElement>('.unit-panel button')]
     .find((e) => label.test(e.getAttribute('aria-label') ?? e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
   const stockpileChip = (kind: string) => first(`.topbar .supply-${kind.toLowerCase()}`, `.d-strip .supply-${kind.toLowerCase()}`,
@@ -100,6 +107,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'stockpile': return stockpileChip(target.value!);
     // The + stands in the chip's tip: the chip until that opens.
     case 'stockpileKeep': return first(`[data-testid="stockpile-keep-${target.value}"] .gold-step:last-child`) ?? stockpileChip(target.value!);
+    // The way to the world market, in the chip's tip too.
+    case 'marketOpen': return first(`[data-testid="stockpile-market-${target.value}"]`) ?? stockpileChip(target.value!);
     case 'cities': return first('[data-testid="cities-button"]');
     case 'mapYields': return first('.map-lenses [data-overlay="yields"]', '.map-lenses .lens-toggle');
     // Reset view shows only once the player has leaned or turned the 3D map.
@@ -233,7 +242,8 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   if (!hit || !(el === hit || el?.contains(hit))) return null;
   // Improve's rows (Upgrade, Siege) sit right under their heading in a small window: the ring lies on the button's edge.
-  if (el?.closest('.improve-row')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, tile: false, inset: true };
+  // A build row's Buy stands close beside its turns.
+  if (el?.closest('.improve-row') || el?.matches('.btn-buy')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, tile: false, inset: true };
   // The ring stays on screen: a control at the window's edge gets a thinner gap on that side.
   const pad = 6, edge = 3;
   const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
@@ -564,11 +574,15 @@ export function Advisor() {
   const paused = useGame((s) => s.pinMode || !!s.busy || !!s.endTurnConfirmation || (s.reportOpen && !(s.techOpen && hasHeldReportRequest(s))) || s.diplomacyOpen || !!s.ready[s.seat] ||
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
+  const [openChip, setOpenChip] = useState<string | null>(null);
   useEffect(() => {
-    const check = () => setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible])'));
+    const check = () => {
+      setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible])'));
+      setOpenChip(openMarketChip());
+    };
     check();
     const observer = new MutationObserver(check);
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-game-overlay', 'data-dismissible'] });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-game-overlay', 'data-dismissible', 'open'] });
     const unsubscribe = useGame.subscribe(check);
     return () => { observer.disconnect(); unsubscribe(); };
   }, []);
@@ -612,7 +626,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
   const advice = view && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
@@ -866,7 +880,15 @@ export function Advisor() {
         const panning = performance.now() - moved.current.at < (arrived.current!.done ? 400 : 200) || !!document.querySelector('canvas[data-game-map]:active');
         // A moment for the map to start moving, then until it rests, but not for as long as the player keeps dragging it.
         const age = performance.now() - arrived.current!.at;
-        if (age > (panning ? 1600 : 100)) { arrived.current!.done = true; setSettled(stepKey); } else if (age > 200) setLate(stepKey);
+        // It is drawn once its place has stopped changing: a bubble that finds no clear place becomes a card for a frame before it takes a looser one.
+        const settle = (at: AdvisorPlacement) => {
+          if (age > 1600 || !panning && age > 100 && placementEqual(committedPlacement.current, at)) {
+            // At rest until the map moves again, though the wait after a move is longer from here.
+            if (!panning && !arrived.current!.done) moved.current.at = -Infinity;
+            arrived.current!.done = true;
+            setSettled(stepKey);
+          } else if (age > 200) setLate(stepKey);
+        };
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
         const was: Partial<Extract<AdvisorPlacement, { kind: 'desktop' }>> = activeBaseline.kind === 'desktop' ? activeBaseline : {};
         const bubble = (loose?: 'city' | 'map') => {
@@ -879,6 +901,7 @@ export function Advisor() {
         const spot = bubble(was.beside && was.loose);
         if (spot) {
           nextPlacement = spot;
+          settle(nextPlacement);
           activeBaseline = nextPlacement;
           commit(nextPlacement);
           frame = requestAnimationFrame(measure);
@@ -965,6 +988,7 @@ export function Advisor() {
         nextPlacement = (!was.beside && cardCovers(ownCities, full) ? bubble('city') : null)
           ?? (!was.beside && (cardCovers(panels, full) || over && innerWidth > 960) ? bubble('map') : null)
           ?? { kind: 'desktop', top: next, left: nextLeft, ...(over && { over }) };
+        settle(nextPlacement);
         // The map can start to move just after the choice and push the full card over the open panel. Choose again once it
         // rests, unless the strip was already tried here and its text did not fit.
         const pushed = tried.current !== layout && !panning && cardCovers(panels, full);
@@ -1000,7 +1024,7 @@ export function Advisor() {
   if (!settling) stood.current = { beside: carded ? beside : undefined, over };
   const now = stood.current;
   const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
-  const figure = !takenOver && !modal && !(now.over && !talking && !(settling && late === stepKey)) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  const figure = !takenOver && !modal && !(now.over && !talking && !(settling && late === stepKey)) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
   if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';

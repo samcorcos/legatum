@@ -65,6 +65,9 @@ fn order_tag(order: &Order) -> &'static str {
         Order::SetResearchGoal { .. } => "SetResearchGoal",
         Order::SetScienceConversion { .. } => "SetScienceConversion",
         Order::SetReserve { .. } => "SetReserve",
+        Order::MarketBuy { .. } => "MarketBuy",
+        Order::MarketSell { .. } => "MarketSell",
+        Order::SetSellAbove { .. } => "SetSellAbove",
         Order::RangedAttack { .. } => "RangedAttack",
         Order::UpgradeUnit { .. } => "UpgradeUnit",
         Order::UpgradeSiege { .. } => "UpgradeSiege",
@@ -122,6 +125,9 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "SetResearchGoal",
     "SetScienceConversion",
     "SetReserve",
+    "MarketBuy",
+    "MarketSell",
+    "SetSellAbove",
     "RangedAttack",
     "UpgradeUnit",
     "UpgradeSiege",
@@ -172,19 +178,6 @@ const ALL_PERKS: &[VeteranPerk] = &[
     VeteranPerk::GroundCrew,
     VeteranPerk::Ace,
     VeteranPerk::Pathfinder,
-];
-
-const ALL_RESOURCES: &[Resource] = &[
-    Resource::Wheat,
-    Resource::Cattle,
-    Resource::Stone,
-    Resource::Copper,
-    Resource::Fish,
-    Resource::Iron,
-    Resource::Niter,
-    Resource::Coal,
-    Resource::Oil,
-    Resource::Silicon,
 ];
 
 const ALL_IMPROVEMENTS: &[ImprovementKind] = &[
@@ -1206,7 +1199,7 @@ fn generate_exhaustive_fuzz_orders(
         let res_count = rng.range(0, 3) as usize;
         let resources: Vec<ResourceTerm> = (0..res_count)
             .map(|_| ResourceTerm {
-                resource: pick(&mut rng, ALL_RESOURCES),
+                resource: pick(&mut rng, &SupplyKind::ALL),
                 amount: pick(&mut rng, &extreme_ints),
             })
             .collect();
@@ -1424,6 +1417,19 @@ fn generate_exhaustive_fuzz_orders(
         list.push(Order::SetReserve {
             kind: legatum_core::SupplyKind::Steel,
             keep: rng.range(0, 70) as i32 - 10,
+        });
+        list.push(Order::MarketBuy {
+            kind: pick(&mut rng, &legatum_core::SupplyKind::ALL),
+            amount: rng.range(-5, 200) as i32,
+            max_gold: rng.range(-5, 2_000) as i32,
+        });
+        list.push(Order::MarketSell {
+            kind: pick(&mut rng, &legatum_core::SupplyKind::ALL),
+            amount: rng.range(-5, 200) as i32,
+        });
+        list.push(Order::SetSellAbove {
+            kind: pick(&mut rng, &legatum_core::SupplyKind::ALL),
+            above: rng.chance(75).then(|| rng.range(-5, 60) as i32),
         });
 
         // 4. Air variants
@@ -1665,15 +1671,15 @@ fn extreme_numeric_and_payload_boundaries_never_panic_or_overflow() {
             food_per_turn: 0,
             resources: vec![
                 ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: i32::MAX,
                 },
                 ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: i32::MIN,
                 },
                 ResourceTerm {
-                    resource: Resource::Wheat,
+                    resource: SupplyKind::Steel,
                     amount: 0,
                 },
             ],
@@ -2951,7 +2957,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
                     gold_per_turn: 5,
                     food_per_turn: 0,
                     resources: vec![ResourceTerm {
-                        resource: Resource::Iron,
+                        resource: SupplyKind::Iron,
                         amount: 60,
                     }],
                 },
