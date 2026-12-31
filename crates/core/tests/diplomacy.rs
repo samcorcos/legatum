@@ -1122,8 +1122,8 @@ fn alliance_upkeep_is_waived_while_at_war_with_a_team_close_to_winning() {
             .upkeep_waivers
             .clone()
     };
-    assert!(waivers(0).contains(&(TeamId(1), TeamId(2))));
-    assert!(waivers(1).contains(&(TeamId(0), TeamId(2))));
+    assert!(waivers(0).contains(&(TeamId(1), Some(TeamId(2)))));
+    assert!(waivers(1).contains(&(TeamId(0), Some(TeamId(2)))));
     let gold = economy::player_income(&s, PlayerId(0)).gold;
     assert!(gold.parts.iter().any(|(label, n)| *n == 1
         && label.starts_with("Treaty upkeep: Alliance with")

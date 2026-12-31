@@ -705,7 +705,7 @@ pub struct TreatyCost {
 
 /// Turn an Alliance's upkeep into a score penalty for `v.me`. An Alliance with `partner` costs
 /// nothing while the waiver applies (either side at War with a team close to winning,
-/// `PlayerView::alliance_upkeep_waived_by`), so it is priced at what it really costs now.
+/// `PlayerView::alliance_upkeep_waived`), so it is priced at what it really costs now.
 pub fn treaty_cost(v: &PlayerView, kind: TreatyKind, partner: TeamId) -> TreatyCost {
     let upkeep = treaty_upkeep(v, kind, partner);
     let treasury = v.economy.gold;
@@ -739,7 +739,7 @@ pub fn treaty_upkeep(v: &PlayerView, kind: TreatyKind, partner: TeamId) -> i32 {
     }) {
         return 0;
     }
-    if kind == TreatyKind::Alliance && v.alliance_upkeep_waived_by(v.team, partner).is_some() {
+    if kind == TreatyKind::Alliance && v.alliance_upkeep_waived(partner) {
         return 0;
     }
     v.treaty_upkeep(kind, partner)

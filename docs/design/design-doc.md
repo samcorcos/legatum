@@ -185,7 +185,7 @@ Enduring philosophy for computer-controlled empires lives in [Principles of AI E
 
 ## Legibility
 
-Enduring visual, readability, forecast, and UI philosophy lives in [Principles of Design](principles-of-design.md). A new player should never make an obviously bad decision because the game hid the consequences. The fix for Civ VI's plugin problem is built in.
+Enduring visual, readability, forecast, and UI philosophy lives in [Principles of Design](principles-of-design.md). How the game is presented outside itself is in the [brand guide](brand-guide.md). A new player should never make an obviously bad decision because the game hid the consequences. The fix for Civ VI's plugin problem is built in.
 
 - **Every number breaks down on hover.** "+11 Science = 2 Capital + 2 Citizens + 3 Library + 4 University."
 - **Every choice shows its forecast,** computed by running the real simulation, not by a hand-written estimate.
