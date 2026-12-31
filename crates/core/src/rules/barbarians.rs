@@ -103,8 +103,10 @@ const BAND_RADIUS: i32 = 2;
 /// Raiders prowl this far from the raided city.
 pub const RAID_PROWL: i32 = 2;
 /// Turns a raid lasts, once its raiders are raised, before they go home. Turns spent healing at
-/// camp don't count.
+/// camp don't count, up to `RAID_PAUSE_MAX`.
 pub const RAID_TURNS: u32 = 12;
+/// The most turns healing can add to one raid.
+pub const RAID_PAUSE_MAX: u32 = 2 * RAID_TURNS;
 /// Turns after a raid ends before the camp can raid again (Civ 6 throttles raids).
 pub const RAID_COOLDOWN: u32 = 30;
 /// Roamers (not raiding) keep at least this far from every city, so a camp's everyday
@@ -198,6 +200,13 @@ pub struct Raid {
     pub next_spawn_turn: u32,
     /// The raiders go home at this turn and the camp can raid again.
     pub until_turn: u32,
+    /// Turns the raid's clock has stood still for healing (at most [`RAID_PAUSE_MAX`]).
+    #[serde(default, skip_serializing_if = "is_zero_turns")]
+    pub paused: u32,
+}
+
+fn is_zero_turns(n: &u32) -> bool {
+    *n == 0
 }
 
 impl BarbarianState {
@@ -249,7 +258,7 @@ fn is_rome_frontier(state: &GameState, owner: PlayerId) -> bool {
             .rule_off(crate::experiments::FactionRule::RomeBarbarianBonus)
 }
 
-/// Barbarians heal only beside their own camp (or by pillaging a Farm or Pasture).
+/// Barbarians heal only beside a camp (or by pillaging a Farm or Pasture).
 pub fn resting_heal(state: &GameState, u: &crate::state::Unit) -> Breakdown {
     let home = state
         .barbarians
@@ -523,18 +532,20 @@ pub fn plan_turn(state: &mut GameState, events: &mut Vec<Event>) -> BarbarianPla
             .as_ref()
             .map(|r| r.city)
             .filter(|c| !looted.contains_key(c));
-        let healing = |id: &UnitId| needs_rest(&state.units[id], Some(camp.pos));
-        let gathering = camp.raiders.iter().any(healing)
+        let hurt_near =
+            |u: &crate::state::Unit| u.hp < RESTED_HP && u.pos.distance(camp.pos) <= ROAM_RADIUS;
+        let gathering = camp.raiders.iter().any(|id| hurt_near(&state.units[id]))
             || camp
                 .raid
                 .as_ref()
                 .is_some_and(|r| r.to_spawn > 0 && camp.raiders.len() < MAX_RAIDERS);
         let crowded = beside(state, camp.pos, camp.pos, 1).is_none()
-            && camp
-                .raiders
-                .iter()
-                .chain(&camp.scout)
-                .any(|id| healing(id) && state.units[id].pos.distance(camp.pos) > 1);
+            && state.units.values().any(|u| {
+                u.owner.is_barbarian()
+                    && is_military(u.kind)
+                    && hurt_near(u)
+                    && u.pos.distance(camp.pos) > 1
+            });
         for r in camp.raiders.clone() {
             let ctx = Raider {
                 scene: &scene,
@@ -563,7 +574,7 @@ pub fn plan_turn(state: &mut GameState, events: &mut Vec<Event>) -> BarbarianPla
     for id in loose {
         let u = &state.units[&id];
         if is_military(u.kind) {
-            // With no camp of its own it heals at the nearest one.
+            // With no camp of its own it keeps to the nearest one.
             let nearest = barb
                 .camps
                 .iter()
@@ -572,7 +583,7 @@ pub fn plan_turn(state: &mut GameState, events: &mut Vec<Event>) -> BarbarianPla
             let ctx = Raider {
                 scene: &scene,
                 id,
-                home: nearest.filter(|_| u.hp < RESTED_HP),
+                home: nearest,
                 raid: barb.uprisings.get(&id).copied().or_else(|| {
                     let near = state.cities.values().filter(|c| {
                         scene.sees(state, c.pos)
@@ -685,6 +696,7 @@ fn scout_goto(
                         to_spawn: RAID_SIZE,
                         next_spawn_turn: state.turn,
                         until_turn: state.turn + RAID_TURNS,
+                        paused: 0,
                     });
                     events.push(Event::BarbarianRaidLaunched {
                         camp: camp.id,
@@ -1051,7 +1063,7 @@ impl Raider<'_> {
         };
         let slain = victim.filter(|_| band >= hp);
         // Even a scratch is worth something when it is free.
-        Some(progress(prize, band, hp).max(1) - self.risk(state, taken, ends, slain))
+        Some(progress(prize, band, hp).max(prize.min(1)) - self.risk(state, taken, ends, slain))
     }
 }
 
@@ -1235,7 +1247,12 @@ fn last_stand(
             .find_map(|d| beside(state, h, u.pos, d))
             .map_or(Act::Hold, Act::Goto);
     }
-    if let Some(g) = u.goto.filter(|g| *g != u.pos && passable(state, *g)) {
+    if let Some(g) = u.goto.filter(|g| {
+        *g != u.pos
+            && passable(state, *g)
+            && state.city_at(*g).is_none()
+            && state.units_at(*g).next().is_none()
+    }) {
         return Act::Goto(g);
     }
     let mut rnd = rng(state, &[2, r.id.0 as u64]);
@@ -1385,7 +1402,6 @@ fn city_prize(state: &GameState, r: &Raider, city: &City) -> Option<(i32, Act)> 
     if !r.scene.sees(state, city.pos)
         || (!r.desperate && (fires(city) || u.hp < RETREAT_HP))
         || !in_reach(state, u, city.pos)
-        || (ranged && city.hp <= 0)
     {
         return None;
     }
@@ -1403,6 +1419,7 @@ fn city_prize(state: &GameState, r: &Raider, city: &City) -> Option<(i32, Act)> 
     } else if let Some(g) = state
         .units_at(city.pos)
         .find(|v| is_military(v.kind) && !v.owner.is_barbarian())
+        .filter(|_| !ranged || r.desperate)
     {
         let band = r
             .scene
@@ -1417,6 +1434,8 @@ fn city_prize(state: &GameState, r: &Raider, city: &City) -> Option<(i32, Act)> 
             city.pos,
             Some(g.id),
         )?
+    } else if ranged {
+        return None;
     } else {
         prize - r.risk(state, 0, city.pos, None)
     };
@@ -2234,11 +2253,13 @@ fn muster(state: &mut GameState, barb: &mut BarbarianState) {
     for camp in &mut barb.camps {
         let healing = camp.raiders.iter().any(|id| {
             let u = state.units.get(id);
-            u.is_some_and(|u| needs_rest(u, Some(camp.pos)))
+            u.is_some_and(|u| u.hp < RESTED_HP && u.pos.distance(camp.pos) <= 1)
         });
         if let Some(raid) = &mut camp.raid {
-            // The raid's clock stands still while raiders heal, so they regroup and go again.
-            if healing {
+            // The raid's clock stands still while raiders heal, so they regroup and go again. The
+            // limit ends a raid that keeps limping home.
+            if healing && raid.paused < RAID_PAUSE_MAX {
+                raid.paused += 1;
                 raid.until_turn += 1;
             }
             if !state.cities.contains_key(&raid.city) || state.turn >= raid.until_turn {

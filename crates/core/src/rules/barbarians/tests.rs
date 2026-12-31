@@ -606,6 +606,7 @@ fn raid_on(
         to_spawn: 0,
         next_spawn_turn: 0,
         until_turn: 100,
+        paused: 0,
     });
     s.barbarians = Some(barb);
     (camp_id, raider)
@@ -686,6 +687,7 @@ fn raiders_loot_a_fallen_capital_and_leave_it_standing() {
         to_spawn: 0,
         next_spawn_turn: 0,
         until_turn: 100,
+        paused: 0,
     });
     let (after, _) = run(&t, &no_orders());
     assert_eq!(after.cities[&c].population, 2);
@@ -923,6 +925,7 @@ fn a_raider_does_not_choose_its_own_guard_as_a_prowl_destination() {
         to_spawn: 0,
         next_spawn_turn: 0,
         until_turn: 100,
+        paused: 0,
     });
     let sight = BitSet::new(s.map.tiles.len());
     let (destination, shot) = raider_plan(
@@ -1186,6 +1189,7 @@ fn modern_camps_and_raids_spawn_the_selected_kinds() {
         to_spawn: 2,
         next_spawn_turn: s.turn,
         until_turn: s.turn + RAID_TURNS,
+        paused: 0,
     });
     muster(&mut s, &mut barb);
     let ranged = barb.camps[0].raiders[0];
@@ -2357,6 +2361,7 @@ fn a_killed_garrison_pays_and_so_does_an_attacker_who_dies_to_the_reply() {
         to_spawn: 0,
         next_spawn_turn: 0,
         until_turn: s.turn + 9,
+        paused: 0,
     });
     let (next, _) = run(&s, &no_orders());
     assert!(!next.units.contains_key(&garrison));
@@ -2375,4 +2380,98 @@ fn a_killed_garrison_pays_and_so_does_an_attacker_who_dies_to_the_reply() {
     let (next, _) = run(&s, &orders(0, vec![order]));
     assert!(!next.units.contains_key(&celt));
     assert_eq!(camp(&next, camp_id).unwrap().plunder, half);
+}
+
+#[test]
+fn a_raider_that_never_recovers_cannot_keep_a_raid_alive() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(1, 5), 2);
+    wall(&mut s, c);
+    let (camp_id, raider) = raid_on(&mut s, c, hex(9, 4), UnitKind::Spearman, hex(9, 5));
+    let raid = s.barbarians.as_mut().unwrap().camps[0]
+        .raid
+        .as_mut()
+        .unwrap();
+    raid.until_turn = s.turn + RAID_TURNS;
+    let limit = RAID_TURNS + RAID_PAUSE_MAX + 1;
+    let mut turns = 0;
+    while camp(&s, camp_id).unwrap().raid.is_some() {
+        s.units.get_mut(&raider).unwrap().hp = 20;
+        s = run(&s, &no_orders()).0;
+        turns += 1;
+        assert!(turns <= limit, "the raid outlived its limit");
+    }
+    assert!(turns > RAID_TURNS, "healing did pause it");
+}
+
+#[test]
+fn a_full_camp_makes_room_for_any_hurt_barbarian() {
+    // One of the camp's own at 50 health, and one whose camp is gone (every camp's army is full).
+    for own in [true, false] {
+        let mut s = peaceful();
+        add_camp(&mut s, hex(6, 4));
+        let scout = s.barbarians.as_mut().unwrap().camps[0]
+            .scout
+            .take()
+            .unwrap();
+        s.units.remove(&scout);
+        let mut raiders = Vec::new();
+        for h in hex(6, 4).ring(1) {
+            raiders.push(spawn(&mut s, UnitKind::Spearman, h));
+        }
+        let hurt = spawn(&mut s, UnitKind::Spearman, hex(8, 4));
+        s.units.get_mut(&hurt).unwrap().hp = 50;
+        if own {
+            raiders.push(hurt);
+        }
+        s.barbarians.as_mut().unwrap().camps[0].raiders = raiders;
+        for _ in 0..5 {
+            s = run(&s, &no_orders()).0;
+        }
+        assert!(
+            s.units[&hurt].hp > 50,
+            "own {own}: it found a place to heal"
+        );
+    }
+}
+
+#[test]
+fn a_healthy_barbarian_without_a_camp_of_its_own_runs_from_certain_death() {
+    let mut s = peaceful();
+    add_camp(&mut s, hex(10, 2));
+    let mut full = Vec::new();
+    for h in [hex(9, 7), hex(10, 7), hex(9, 8), hex(10, 8)] {
+        full.push(spawn(&mut s, UnitKind::Spearman, h));
+    }
+    s.barbarians.as_mut().unwrap().camps[0].raiders = full;
+    let lone = spawn(&mut s, UnitKind::Spearman, hex(5, 4));
+    for h in [hex(4, 4), hex(4, 5), hex(3, 5), hex(4, 3), hex(3, 4)] {
+        unit(&mut s, 0, UnitKind::Pikeman, h);
+    }
+    let from = s.units[&lone].pos.distance(hex(10, 2));
+    let mut t = s.clone();
+    plan_turn(&mut t, &mut Vec::new());
+    let goto = t.units[&lone].goto.expect("it runs");
+    assert!(goto.distance(hex(10, 2)) < from);
+}
+
+#[test]
+fn a_shot_at_a_city_with_nothing_to_loot_is_not_worth_taking() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    let town = s.cities.get_mut(&c).unwrap();
+    town.is_capital = true;
+    town.hp = 20;
+    s.players[0].gold = 0;
+    let archer = spawn(&mut s, UnitKind::Archer, hex(7, 5));
+    let sight = all_seen(&s);
+    assert_ne!(
+        choice_on(&s, archer, Some(c), &sight),
+        Act::Shoot(hex(5, 5))
+    );
+    s.players[0].gold = 500;
+    assert_eq!(
+        choice_on(&s, archer, Some(c), &sight),
+        Act::Shoot(hex(5, 5))
+    );
 }

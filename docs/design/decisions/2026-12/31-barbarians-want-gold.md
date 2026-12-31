@@ -18,7 +18,7 @@ Sam added the same day, after hearing the first version:
 - A raider compares everything it could do this turn in Gold: the prize, less the risk to its own life. Dying costs the raider's full price. Wounds cost far less, because healing is free. This replaces a fixed order of rules. It uses only what barbarians can see.
 - A badly hurt raider or scout goes home and rests until it has 80 health.
 - Raiders in reach of one target count on each other's blows, so several take on what one would leave alone. They attack a city only when those in reach would break it within three turns.
-- A raid's 12 turns stand still while raiders heal, so a beaten raid comes back.
+- A raid's 12 turns stand still while raiders heal, for at most 24 turns, so a beaten raid comes back but can't go on forever.
 
 **Rejected for now.** A learned model: a few rules with readable numbers do the job, and every choice can be explained. Automatic parameter search: the cost of wounds was picked from a few paired runs (`docs/learnings/2026-12/31-barbarians-weigh-gold.md`).
 
