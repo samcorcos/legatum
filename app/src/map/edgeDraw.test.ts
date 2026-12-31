@@ -5,16 +5,16 @@ import type { Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan, fxUnits } from './combatFx';
 import { edgeNow, edgeOfPlan } from './edgeOfSight';
 import { draw, type RenderInput } from './render';
-import { drawToken, drawTokenHealth, drawVeteranName } from './sprites';
-import { unitAnimFrame } from '../unitAnim';
+import { drawCounter } from './plainMap';
+import { drawTokenHealth, drawVeteranName } from './sprites';
 import { tableStandIn } from './tableStandIn';
 import { drawUnitStandard } from './unitStandard';
 import { Board } from './view';
 
 // A wounded unit that walks out of sight keeps all its marks while it fades, on both maps.
 vi.mock('./unitStandard', async (original) => ({ ...await original<object>(), drawUnitStandard: vi.fn() }));
-vi.mock('./sprites', async (original) => ({ ...await original<object>(), drawToken: vi.fn(), drawTokenHealth: vi.fn(), drawVeteranName: vi.fn() }));
-vi.mock('../unitAnim', async (original) => ({ ...await original<object>(), unitAnimFrame: vi.fn(() => null) }));
+vi.mock('./sprites', async (original) => ({ ...await original<object>(), drawTokenHealth: vi.fn(), drawVeteranName: vi.fn() }));
+vi.mock('./plainMap', async (original) => ({ ...await original<object>(), drawCounter: vi.fn() }));
 const getContext = HTMLCanvasElement.prototype.getContext;
 const paper = () => {
   const own: Record<PropertyKey, unknown> = {
@@ -60,7 +60,7 @@ function turn(dark: number[], to = B) {
 
 it('keeps its health bar and its name on the 2D map, as faded as its token', () => {
   const at = turn([]), token: number[] = [];
-  vi.mocked(drawToken).mockImplementation((ctx, _look, _kind, _color, _military, _x, _y, _w, _dpr, owner) => { if (owner === 1) token.push(ctx.globalAlpha); });
+  vi.mocked(drawCounter).mockImplementation((ctx, _kind, _military, owner) => { if (owner === 1) token.push(ctx.globalAlpha); });
   const name: number[] = [];
   vi.mocked(drawVeteranName).mockImplementation((ctx) => { name.push(ctx.globalAlpha); });
   const { alphas } = at(false, 0.5);
@@ -81,11 +81,4 @@ it('has the health of now on its badge on the 3D map, takes no click, and has no
   vi.mocked(drawUnitStandard).mockClear();
   turn([14, 15])(true, 0.5);
   expect(rival()).toHaveLength(0);
-});
-
-it('keeps the way it walked on the 2D map while it fades', () => {
-  const facing = (to: typeof A) => { vi.mocked(unitAnimFrame).mockClear(); turn([], to)(false, 0.5); return vi.mocked(unitAnimFrame).mock.calls.map(([, , s]) => [s.cycle, s.facing]); };
-  expect(facing(hexAt(13, 6))).toEqual([['idle', 'sw']]);
-  // Its painting faces this way already.
-  expect(facing(B)).toEqual([]);
 });

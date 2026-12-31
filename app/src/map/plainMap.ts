@@ -272,13 +272,14 @@ export class PlainGround {
       if (o.harm) { const s = r * 0.7; g.strokeStyle = M.harm; g.lineWidth = 2 * px; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - s, y - s); g.lineTo(x + s, y + s); g.moveTo(x + s, y - s); g.lineTo(x - s, y + s); g.stroke(); }
       g.restore();
     };
-    const sites = new Map(sitesOf(view).filter((s) => !s.walls).map((s) => [s.tile, s])), tombs = new Map(tombPieces(view).map((t) => [t.tile, t]));
+    const building = sitesOf(view), rising = new Set(building.filter((s) => s.walls).map((s) => s.tile));
+    const sites = new Map(building.filter((s) => !s.walls).map((s) => [s.tile, s])), tombs = new Map(tombPieces(view).map((t) => [t.tile, t]));
     const landmarks = new Map(landmarksOf(view).map((l) => [l.tile, l]));
     const camps = new Set((view.barbarian_camps ?? []).map((c) => tileIndex(c.pos, W, view.height)));
     for (const i of tiles) {
       const t = view.tiles[i]!, c = cities.get(i);
       // Zoomed out, a city is the seal that goes with its name (render.ts).
-      if (c) { if (!far) this.city(g, view, c, hold?.cityOwner.get(c.id) ?? c.owner, centerX(i, W), centerY(i, W), px, dpr); continue; }
+      if (c) { if (!far) this.city(g, view, c, hold?.cityOwner.get(c.id) ?? c.owner, centerX(i, W), centerY(i, W), px, dpr, rising.has(i)); continue; }
       const l = landmarks.get(i), s = sites.get(i), tomb = tombs.get(i);
       if (l) badge(i, buildingIconName(l.building), { rim: M.gilt, big: true });
       else if (s) badge(i, buildingIconName(s.building), { rim: M.gilt, big: true, dashed: true });
@@ -303,7 +304,7 @@ export class PlainGround {
     g.restore();
   }
 
-  private city(g: G, view: PlayerView, c: PlayerView['cities'][number], owner: number, x: number, y: number, px: number, dpr: number) {
+  private city(g: G, view: PlayerView, c: PlayerView['cities'][number], owner: number, x: number, y: number, px: number, dpr: number, rising: boolean) {
     const R = HEX_SIZE, r = (C.small + (C.radius - C.small) * Math.min(1, c.population / 12)) * R, color = mapPlayerColor(owner);
     g.save();
     g.globalAlpha = c.visible || c.owner === view.me ? 1 : 0.8;
@@ -314,6 +315,11 @@ export class PlainGround {
       g.beginPath(); hexPath(g, x, y, out * 1.08); g.stroke();
       g.fillStyle = C.walls;
       for (const [a, b] of CORNERS) { g.beginPath(); g.arc(x + a * out * 1.08, y + b * out * 1.08, g.lineWidth * 0.95, 0, Math.PI * 2); g.fill(); }
+    }
+    if (rising && !c.walls_level) {
+      // Walls being built: the ring they will stand on, dashed.
+      g.strokeStyle = C.walls; g.lineWidth = Math.max(0.06 * R, 1.5 * px); g.setLineDash([0.16 * R, 0.12 * R]);
+      g.beginPath(); hexPath(g, x, y, (r + 2 * g.lineWidth) * 1.08); g.stroke(); g.setLineDash([]);
     }
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
     g.fillStyle = color; g.fill();
