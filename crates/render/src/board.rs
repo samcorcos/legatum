@@ -61,6 +61,8 @@ use wgpu::{
 
 /// The sides a hex's road leaves by, a bit for each, and how far it strays from the middle ([`scatter::strays`]).
 type Way = (u8, [f32; 2]);
+/// A work's model, the roads it was turned for, the towns next door with their size then, and its turn.
+type Turned = (&'static str, Way, Vec<(u32, f32)>, f32);
 
 /// How far from its middle a hex may colour the ground, to each side: the hexes that `grounds_at` in ground.wgsl weighs lie
 /// up to 62.4 units off, the edges wander by 13, and a stroke takes its colour from up to 8.5 units aside.
@@ -166,7 +168,7 @@ pub struct Board {
     /// Cached center and slope factor of every known hill and mountain tile for `wanted_pages`.
     steep: Vec<([f32; 2], f32)>,
     /// Which way a model faces on a hex with these roads. The rivers by it count too, so new ones empty its place.
-    turns: BTreeMap<u32, (&'static str, Way, Vec<(u32, f32)>, f32)>,
+    turns: BTreeMap<u32, Turned>,
     /// The lots of each town pack that is here.
     lots: BTreeMap<String, Vec<plan::Lot>>,
     /// How each town is laid out. New water by it empties its place, as with `turns`.
