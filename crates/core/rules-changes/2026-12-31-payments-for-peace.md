@@ -12,3 +12,8 @@ Conquest points are kept in hundredths: a city brings 400, an original capital o
 its Power, army and city count beside the average team it knows, from 25% to 150%, and stored as one
 `Conquest` with its weight. A save from before counts its old points on the old scale, so it is
 refused like any other rules change.
+
+What a Peace pays an empire at a turn's end funds none of its own payments or deals of that turn, and
+what a deal pays it funds no payment for a Peace. A signed payment the recipient has no room to store lapses, and an imposed one is cut to the
+room there is. While treaties resolve, an ally's army on a deposit no longer counts as an enemy's, so the
+stock kept for payments is right on the turn a treaty changes.

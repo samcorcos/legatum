@@ -533,12 +533,20 @@ fn a_payment_comes_before_new_builds_and_after_those_under_way() {
     let capital = w.b[0];
     let free = |s: &GameState| crate::stockpile::free(s, B, IRON, None);
     let blocked = |s: &GameState| crate::stockpile::start_blocker(s, &s.cities[&capital], item);
+    // Its own view says the same.
+    let seen = |s: &GameState| {
+        let rows = crate::stockpile::views(s, B);
+        let row = rows.iter().find(|r| r.kind == IRON).unwrap();
+        (row.free(), row.peace_reserve)
+    };
     // The deposits pay it: the stock is B's to use.
     stock(&mut s, B, &[(IRON, cost)]);
     assert_eq!((free(&s), blocked(&s)), (cost, None));
+    assert_eq!(seen(&s), (cost, 0));
     // Without them the stock pays, and the last of it can't go into something new first.
     exhaust(&mut s);
     assert_eq!(free(&s), cost - 4);
+    assert_eq!(seen(&s), (cost - 4, 4));
     assert!(blocked(&s).unwrap().contains(&format!("{} free", cost - 4)));
     assert_eq!(
         crate::stockpile::for_sale(&s, B, Resource::Iron),
@@ -551,6 +559,7 @@ fn a_payment_comes_before_new_builds_and_after_those_under_way() {
     s.cities.get_mut(&capital).unwrap().producing = Some(item);
     stock(&mut s, B, &[(IRON, cost + 3)]);
     assert_eq!(free(&s), 0);
+    assert_eq!(seen(&s).0, 0, "never below nothing");
     let (next, events) = turn(&s, &[]);
     assert_eq!(told(&events), [(4, 3)]);
     assert!(iron_of(&next, B) == cost || next.cities[&capital].producing != Some(item));
@@ -711,7 +720,10 @@ fn the_payer_may_break_it_once_the_truce_is_over() {
         waited += 1;
         assert!(waited < 20);
     }
-    assert!(waited >= 9, "{waited}");
+    // The first legal turn is the one after the truce: no payment under it can be cut short.
+    let truce = crate::diplomacy::PEACE_TRUCE_TURNS;
+    assert_eq!(s.turn, records(&s)[0].signed_turn + 1 + truce);
+    assert_eq!(records(&s)[0].paid.len() as u32, truce + 1);
     let had = records(&s)[0].received();
     let (s, events) = turn(&s, &[(B, declare(&s))]);
     assert!(at_war(&s, A, B));
@@ -1040,6 +1052,14 @@ fn two_peaces_on_one_turn_are_weighed_together_and_only_the_winner_is_told() {
     let got = earned(&next, A);
     assert_eq!(got.len(), 1, "one weight for the turn");
     assert_eq!((got[0].cities, got[0].payments), (800, 100));
+    // Of the turn just played, with the cities as both Peaces leave them.
+    let mut rows = crate::position::known(&s, s.team_of(A));
+    for r in &mut rows {
+        r.cities = crate::position::legal_cities(&next, r.player);
+    }
+    let weight = crate::position::position(&rows, s.team_of(A)).weight;
+    assert_eq!(got[0].weight, weight);
+    assert_eq!(got[0].points, 900 * weight / 100);
     // A: two of its own and two more, of eight.
     let rows = crate::position::known(&next, next.team_of(A));
     let cities: Vec<i32> = rows.iter().map(|r| r.cities).collect();
@@ -1067,4 +1087,272 @@ fn a_leader_is_feared_more_and_a_small_empire_less_for_the_same_city() {
     };
     assert!(weight(A) > 100, "{}", weight(A));
     assert!(weight(C) < 100, "{}", weight(C));
+}
+
+/// Cities razed on one turn are one act: the weight counts them all gone, whoever owned them.
+#[test]
+fn cities_razed_on_one_turn_are_weighed_together() {
+    let mut w = beaten();
+    war(&mut w.s, A, C);
+    let far = add_city(&mut w.s, C, Hex::from_offset(26, 10), 1);
+    take(&mut w.s, far, A);
+    armies(&mut w.s, &[(A, 4), (B, 4), (C, 4)]);
+    let mut burn = vec![w.b[1], w.b[2], far];
+    let razed = |cities: &[CityId]| {
+        let mut s = w.s.clone();
+        for c in cities {
+            let c = s.cities.get_mut(c).unwrap();
+            (c.population, c.razing) = (1, true);
+        }
+        let (next, _) = turn(&s, &[]);
+        assert!(cities.iter().all(|c| !next.cities.contains_key(c)));
+        let mut rows = crate::position::known(&s, s.team_of(A));
+        for r in &mut rows {
+            r.cities = crate::position::legal_cities(&next, r.player);
+        }
+        let got = earned(&next, A);
+        assert_eq!(got.len(), 1, "one entry for the turn");
+        let weight = crate::position::position(&rows, s.team_of(A)).weight;
+        assert_eq!(
+            (got[0].cities, got[0].weight),
+            (400 * cities.len() as i32, weight)
+        );
+        assert_eq!(got[0].points, got[0].cities * weight / 100);
+        weight
+    };
+    let all = razed(&burn);
+    burn.truncate(1);
+    assert!(all > razed(&burn), "fewer cities are left to the others");
+}
+
+/// A holds two of B's towns and C one of A's, all three at War two by two. B pays A, and A pays C.
+fn two_debts(b_pays: Concession, a_pays: Concession) -> World {
+    let mut w = beaten();
+    war(&mut w.s, A, C);
+    let lost = w.a[1];
+    w.s.units.clear();
+    take(&mut w.s, lost, C);
+    let gold = w.s.player(A).gold;
+    w.s.player_mut(A).gold = 200;
+    stock(&mut w.s, A, &[(IRON, 100)]);
+    let orders = [
+        (A, offer(&w.s, B, &[], Some(b_pays))),
+        (A, offer(&w.s, C, &[], Some(a_pays))),
+    ];
+    w.s = turn(&w.s, &orders).0;
+    w.s.player_mut(A).gold = gold;
+    stock(&mut w.s, A, &[]);
+    w
+}
+
+/// B and C sign what A offered them, on the same turn.
+fn both_sign(s: &GameState) -> GameState {
+    let open = &s.diplomacy.as_ref().unwrap().proposals;
+    assert!(
+        open[0].id < open[1].id && open[0].to == s.team_of(B),
+        "B's first"
+    );
+    let sign = |p: PlayerId| {
+        let of = open.iter().find(|o| o.to == s.team_of(p)).unwrap();
+        let proposal = of.id;
+        (
+            p,
+            Order::RespondToProposal {
+                proposal,
+                accept: true,
+                explanation: None,
+            },
+        )
+    };
+    reload(&turn(s, &[sign(B), sign(C)]).0)
+}
+
+#[test]
+fn what_one_peace_pays_never_funds_another_on_the_same_turn() {
+    let owes = |c: Option<Concession>| Concession {
+        payer: A,
+        recipient: C,
+        ..c.unwrap()
+    };
+    // Iron at once for Iron at once, and Gold for Gold: A has nothing of its own.
+    for (first, second) in [
+        (lump(0, 40), owes(lump(0, 30))),
+        (pays(100, None), owes(pays(90, None))),
+    ] {
+        let w = two_debts(first.unwrap(), second);
+        let s = both_sign(&w.s);
+        assert!(!at_war(&s, A, B));
+        assert!(at_war(&s, A, C), "{second:?} was not A's to pay");
+        assert_eq!(records(&s).len(), 1);
+        // With its own means it pays, whatever arrives.
+        let mut own = w.s.clone();
+        own.player_mut(A).gold = 90;
+        stock(&mut own, A, &[(IRON, 30)]);
+        let s = both_sign(&own);
+        assert!(!at_war(&s, A, C));
+        assert_eq!(records(&s).len(), 2);
+    }
+    // Iron at once does not pay what A owes C that turn. The next turn it is A's own.
+    let mut s = chain(4);
+    s.diplomacy.as_mut().unwrap().concessions.remove(0);
+    let town = s.cities.values().find(|c| c.owner == B && !c.is_capital);
+    let town = town.unwrap().id;
+    war(&mut s, A, B);
+    take(&mut s, town, A);
+    stock(&mut s, B, &[(IRON, 40)]);
+    let (mut s, _) = turn(&s, &[(A, offer(&s, B, &[], lump(0, 40)))]);
+    stock(&mut s, A, &[]);
+    let got = |s: &GameState| iron_of(s, C);
+    let before = got(&s);
+    let (s, _) = turn(&s, &[(B, answer(&s, true))]);
+    assert_eq!((iron_of(&s, A), got(&s)), (40, before));
+    let (s, _) = turn(&s, &[]);
+    assert_eq!((iron_of(&s, A), got(&s)), (37, before + 3));
+}
+
+#[test]
+fn a_payment_that_does_not_fit_is_refused_or_cut_to_the_room_there_is() {
+    let full = crate::validation::MAX_STORED;
+    let rich = crate::validation::MAX_GOLD;
+    // Signed: all of it or nothing.
+    let w = beaten();
+    let (open, _) = turn(&w.s, &[(A, offer(&w.s, B, &[], lump(0, 40)))]);
+    let sign = answer(&open, true);
+    for (room, fits) in [(39, false), (40, true)] {
+        let mut s = open.clone();
+        stock(&mut s, A, &[(IRON, full - room)]);
+        assert_eq!(
+            validate_orders(&s, B, std::slice::from_ref(&sign)).is_empty(),
+            fits
+        );
+        let (s, _) = resolve_turn(&s, &[(B, vec![sign.clone()])].into());
+        assert_eq!(!at_war(&s, A, B), fits);
+        assert_eq!(iron_of(&s, B), if fits { 160 } else { 200 });
+        reload(&s);
+    }
+    let mut s = w.s.clone();
+    s.player_mut(A).gold = rich - 10;
+    assert!(refused(&s, A, offer(&s, B, &[], pays(50, None))).contains("room for only 10"));
+    // Imposed: what fits, and the record and the points say so.
+    let mut w = overrun();
+    stock(&mut w.s, A, &[(IRON, full - 1)]);
+    let (s, _) = turn(&w.s, &[(A, impose(&w.s, &[], lump(0, 40)))]);
+    assert_eq!((iron_of(&s, A), iron_of(&s, B)), (full, 199));
+    assert_eq!(records(&s)[0].paid, [1]);
+    assert_eq!(points_of(&s, A), concessions::POINTS);
+    reload(&s);
+    w.s.player_mut(A).gold = rich;
+    let (s, _) = turn(&w.s, &[(A, impose(&w.s, &[], pays(100, None)))]);
+    let paid = records(&s)[0].gold_paid;
+    assert!((0..100).contains(&paid) && !at_war(&s, A, B));
+    assert!(s.player(A).gold <= rich);
+    reload(&s);
+}
+
+/// While a turn settles its treaties they are out of the state. A friend's army on a deposit is
+/// still no enemy's, so what the deposit pays keeps the stock free.
+#[test]
+fn a_friends_army_on_a_deposit_keeps_nothing_back() {
+    let mut w = beaten();
+    deposits(&mut w.s, w.b[0], 1);
+    let at = w.s.map.tiles.iter().position(|t| t.resource.is_some());
+    let at = w.s.map.hex_at(at.unwrap());
+    let owed = Record {
+        proposal: crate::diplomacy::ProposalId(900),
+        war: None,
+        signed_turn: 0,
+        terms: Concession {
+            recipient: C,
+            ..pays(0, iron(2)).unwrap()
+        },
+        returned: vec![w.b[1]],
+        imposed: false,
+        gold_paid: 0,
+        paid: vec![2],
+        ended: None,
+    };
+    w.s.diplomacy.as_mut().unwrap().concessions.push(owed);
+    let signed = |s: &GameState| {
+        let mut s = s.clone();
+        stock(&mut s, B, &[(IRON, 100)]);
+        let (mut s, _) = turn(&s, &[(A, offer(&s, B, &[], lump(0, 40)))]);
+        stock(&mut s, B, &[(IRON, 40)]);
+        let sign = vec![answer(&s, true)];
+        !at_war(&resolve_turn(&s, &[(B, sign)].into()).0, A, B)
+    };
+    assert!(signed(&w.s));
+    let unit = spawn_unit(&mut w.s, C, UnitKind::Spearman, at);
+    assert!(signed(&w.s), "C is at Peace with B");
+    w.s.units.remove(&unit);
+    spawn_unit(&mut w.s, A, UnitKind::Spearman, at);
+    assert!(
+        !signed(&w.s),
+        "A's army stops the deposit, so the stock must pay C"
+    );
+}
+
+/// The same Iron can't be bought with, sold and paid on one turn.
+#[test]
+fn spending_on_the_same_turn_never_pays_twice() {
+    let cost = crate::stockpile::COST;
+    let mut w = beaten();
+    deposits(&mut w.s, w.b[1], 2);
+    let old = |t: &TechId| crate::eras::era_of_tech(*t) <= 2;
+    for t in crate::eras::standard_techs().filter(old) {
+        w.s.player_mut(B).techs.insert(t);
+    }
+    let (mut s, _) = agree(&w.s, &[], pays(0, iron(4)));
+    exhaust(&mut s);
+    s.units.clear();
+    s.player_mut(B).gold = 5_000;
+    let item = iron_build(&s);
+    let buys = |cities: &[usize]| -> Vec<Order> {
+        let buy = |i: &usize| Order::BuyItem {
+            city: w.b[*i],
+            item,
+        };
+        cities.iter().map(buy).collect()
+    };
+    let at = s.cities[&w.b[0]].pos;
+    let siege = spawn_unit(&mut s, B, UnitKind::Spearman, at);
+    let siege = Order::UpgradeSiege { unit: siege };
+    let sale = Order::ProposeTreaty {
+        to: s.team_of(C),
+        kind: TreatyKind::Trade,
+        gold: 0,
+        gold_per_turn: 0,
+        food_per_turn: 0,
+        resources: vec![ResourceTerm {
+            resource: Resource::Iron,
+            amount: cost,
+        }],
+    };
+    // Two uses and the payment: two uses pass, a third doesn't, and A still gets its four.
+    stock(&mut s, B, &[(IRON, 2 * cost + 4)]);
+    let mut list = buys(&[0]);
+    list.push(siege);
+    let had = iron_of(&s, A);
+    let (next, _) = turn(&s, &[(B, list[0].clone()), (B, list[1].clone())]);
+    assert_eq!((iron_of(&next, B), iron_of(&next, A)), (0, had + 4));
+    // One short: one use fails or is refused, and the payment is whole.
+    stock(&mut s, B, &[(IRON, 2 * cost + 3)]);
+    let (next, _) = resolve_turn(&s, &[(B, list)].into());
+    assert_eq!((iron_of(&next, B), iron_of(&next, A)), (cost - 1, had + 4));
+    // Nor can what is due be sold.
+    stock(&mut s, B, &[(IRON, cost + 3)]);
+    let sold = refused(&s, B, sale);
+    assert!(!sold.is_empty());
+    // A signed payment at once, and a purchase that uses up what it needs: the Peace is off whole.
+    w.s.player_mut(B).gold = 5_000;
+    stock(&mut w.s, B, &[(IRON, 40)]);
+    let (s, _) = turn(&w.s, &[(A, offer(&w.s, B, &[], lump(0, 40)))]);
+    let item = iron_build(&s);
+    let buy = Order::BuyItem { city: w.b[0], item };
+    let (s, _) = resolve_turn(&s, &[(B, vec![answer(&s, true), buy])].into());
+    let left = iron_of(&s, B);
+    assert!((at_war(&s, A, B) && left >= 30) || (!at_war(&s, A, B) && left < cost));
+    assert_eq!(
+        left + iron_of(&s, A) + if at_war(&s, A, B) { cost } else { 0 },
+        40
+    );
 }

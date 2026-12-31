@@ -807,20 +807,34 @@ pub fn upkeep_waived_by(state: &GameState, a: TeamId, b: TeamId) -> Option<TeamI
     })
 }
 
+fn teams_at_war_under(d: Option<&DiplomacyState>, a: TeamId, b: TeamId) -> bool {
+    if a == TeamId::BARBARIAN || b == TeamId::BARBARIAN {
+        return a != b;
+    }
+    a != b
+        && d.is_none_or(|d| {
+            d.relation(a, b)
+                .is_some_and(|r| r.state == RelationState::War)
+        })
+}
+
 impl GameState {
     pub fn at_war(&self, a: PlayerId, b: PlayerId) -> bool {
-        self.teams_at_war(self.team_of(a), self.team_of(b))
+        self.at_war_under(self.diplomacy.as_ref(), a, b)
+    }
+
+    /// [`GameState::at_war`] under the treaties `d`, for while they are out of the state.
+    pub(crate) fn at_war_under(
+        &self,
+        d: Option<&DiplomacyState>,
+        a: PlayerId,
+        b: PlayerId,
+    ) -> bool {
+        teams_at_war_under(d, self.team_of(a), self.team_of(b))
     }
 
     pub fn teams_at_war(&self, a: TeamId, b: TeamId) -> bool {
-        if a == TeamId::BARBARIAN || b == TeamId::BARBARIAN {
-            return a != b;
-        }
-        a != b
-            && self.diplomacy.as_ref().is_none_or(|d| {
-                d.relation(a, b)
-                    .is_some_and(|r| r.state == RelationState::War)
-            })
+        teams_at_war_under(self.diplomacy.as_ref(), a, b)
     }
 
     /// Whether the two empires' teams have Open Borders (deals, rules 61).
@@ -1115,6 +1129,9 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
             check_kind_in(d, r, TreatyKind::Peace)?;
             crate::limited_wars::check_settlement(state, player, other, cities, *concession)?;
             if let Some(c) = concession.filter(|_| !impose) {
+                if let Some(reason) = crate::concessions::no_room(state, &c) {
+                    return Err(reason);
+                }
                 // Treasuries and stocks are public. What the payer has promised elsewhere is not.
                 if c.payer == player {
                     afford_concession(state, player, &c)?;
@@ -1219,6 +1236,9 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                         "Only {} can accept: it is the one that pays",
                         crate::data::faction_name(state.player(c.payer).faction)
                     ));
+                }
+                if let Some(reason) = crate::concessions::no_room(state, &c) {
+                    return Err(reason);
                 }
                 afford_concession(state, player, &c)?;
             }
@@ -2738,6 +2758,14 @@ fn bundled_trade(p: &PeaceProposal) -> bool {
         )
 }
 
+/// What was received at this boundary (`concessions::Receipts`): from payments for cities, and from
+/// every deal together.
+#[derive(Default)]
+struct DealReceipts {
+    peace: crate::concessions::Receipts,
+    all: crate::concessions::Receipts,
+}
+
 struct Bundle {
     id: ProposalId,
     proposer: PlayerId,
@@ -2755,6 +2783,9 @@ fn resolve_boundary_pass(
     blocked: &BTreeMap<ProposalId, &'static str>,
 ) -> Option<(ProposalId, &'static str)> {
     let mut funding = pre_sale.cloned();
+    // What the deals carried out so far paid each empire: a payment for cities is made from nothing
+    // else than what its payer had, and what it brings funds no later deal of the turn.
+    let mut got = DealReceipts::default();
     let mut d = after.diplomacy.take()?;
     let mut bundles: Vec<Bundle> = Vec::new();
     for deal in &mut d.food_deals {
@@ -3115,7 +3146,16 @@ fn resolve_boundary_pass(
                     proposal: p.clone(),
                     effective_turn,
                 });
-                begin_concession(&mut d, after, &mut funding, before.turn, war, &p, events);
+                begin_concession(
+                    &mut d,
+                    after,
+                    &mut funding,
+                    &mut got,
+                    before.turn,
+                    war,
+                    &p,
+                    events,
+                );
                 for relation in ended {
                     clear_breaches(after, relation.a, relation.b);
                     events.push(Event::PeaceEstablished { relation });
@@ -3315,8 +3355,9 @@ fn resolve_boundary_pass(
                     if p.kind == TreatyKind::Peace {
                         return None;
                     }
-                    deal_short_at_boundary(funding.as_mut().unwrap_or(after), &mut d, &p, player)
-                        .or_else(|| deal_resources_short(after, Some(&d), &p, player))
+                    let fund = funding.as_mut().unwrap_or(after);
+                    deal_short_at_boundary(fund, &mut d, &p, player, &got.peace)
+                        .or_else(|| deal_resources_short(after, Some(&d), &p, player, &got.peace))
                 });
                 if let Some(reason) = reason {
                     d.proposals.remove(i);
@@ -3343,11 +3384,13 @@ fn resolve_boundary_pass(
                         &mut d,
                         &p,
                         player,
+                        &got.peace,
                     )
-                    .or_else(|| deal_resources_short(after, Some(&d), &p, player))
+                    .or_else(|| deal_resources_short(after, Some(&d), &p, player, &got.peace))
                     .or_else(|| {
                         let c = p.settlement.as_ref()?.concession?;
-                        let short = |s: &GameState| crate::concessions::short(s, Some(&d), &c);
+                        let short =
+                            |s: &GameState| crate::concessions::short(s, Some(&d), &c, &got.all);
                         funding.as_ref().and_then(short).or_else(|| short(after))
                     });
                     if let Some(reason) = short {
@@ -3389,11 +3432,27 @@ fn resolve_boundary_pass(
                         proposal: p.clone(),
                         effective_turn,
                     });
-                    begin_concession(&mut d, after, &mut funding, before.turn, war, &p, events);
-                    move_deal_gold_with_funding(after, &mut funding, deal, events);
+                    begin_concession(
+                        &mut d,
+                        after,
+                        &mut funding,
+                        &mut got,
+                        before.turn,
+                        war,
+                        &p,
+                        events,
+                    );
+                    move_deal_gold_with_funding(after, &mut funding, &mut got, deal, events);
                     add_deal_gpt(&mut d, gpt_deal);
                     d.food_deals.extend(food_deal);
-                    move_deal_resources(after, &mut funding, proposer, player, &res_terms);
+                    move_deal_resources(
+                        after,
+                        &mut funding,
+                        &mut got,
+                        proposer,
+                        player,
+                        &res_terms,
+                    );
                     for relation in ended {
                         clear_breaches(after, relation.a, relation.b);
                         events.push(Event::PeaceEstablished { relation });
@@ -3408,10 +3467,17 @@ fn resolve_boundary_pass(
                         proposal: p,
                         effective_turn,
                     });
-                    move_deal_gold_with_funding(after, &mut funding, deal, events);
+                    move_deal_gold_with_funding(after, &mut funding, &mut got, deal, events);
                     add_deal_gpt(&mut d, gpt_deal);
                     d.food_deals.extend(food_deal);
-                    move_deal_resources(after, &mut funding, proposer, player, &res_terms);
+                    move_deal_resources(
+                        after,
+                        &mut funding,
+                        &mut got,
+                        proposer,
+                        player,
+                        &res_terms,
+                    );
                     continue;
                 }
                 if p.kind == TreatyKind::OpenBorders {
@@ -3424,10 +3490,17 @@ fn resolve_boundary_pass(
                         proposal: p,
                         effective_turn,
                     });
-                    move_deal_gold_with_funding(after, &mut funding, deal, events);
+                    move_deal_gold_with_funding(after, &mut funding, &mut got, deal, events);
                     add_deal_gpt(&mut d, gpt_deal);
                     d.food_deals.extend(food_deal);
-                    move_deal_resources(after, &mut funding, proposer, player, &res_terms);
+                    move_deal_resources(
+                        after,
+                        &mut funding,
+                        &mut got,
+                        proposer,
+                        player,
+                        &res_terms,
+                    );
                     events.push(Event::BordersOpened {
                         a,
                         b,
@@ -3474,10 +3547,10 @@ fn resolve_boundary_pass(
                     proposal: p,
                     effective_turn,
                 });
-                move_deal_gold_with_funding(after, &mut funding, deal, events);
+                move_deal_gold_with_funding(after, &mut funding, &mut got, deal, events);
                 add_deal_gpt(&mut d, gpt_deal);
                 d.food_deals.extend(food_deal);
-                move_deal_resources(after, &mut funding, proposer, player, &res_terms);
+                move_deal_resources(after, &mut funding, &mut got, proposer, player, &res_terms);
                 events.push(Event::TreatyActivated { relation });
                 // The next Alliance must see the wars this one brings its partners into.
                 alliance_effects(&mut d, before, after, effective_turn, p_from, p_to, events);
@@ -3718,12 +3791,15 @@ fn resolve_boundary_pass(
 }
 
 /// Pay what a Peace just made asks at once and start its deliveries. An imposed Peace takes what it
-/// asked, or what `imposed_gold_cap` and the free stock leave of it, whichever is less.
+/// asked, or what `imposed_gold_cap`, the free stock and the recipient's room leave of it, whichever
+/// is least. What the payer was itself paid this turn is not taken.
 /// `limited_wars::settle` counts the conquest points.
+#[allow(clippy::too_many_arguments)]
 fn begin_concession(
     d: &mut DiplomacyState,
     after: &mut GameState,
     funding: &mut Option<GameState>,
+    got: &mut DealReceipts,
     turn: u32,
     war: Option<u32>,
     p: &PeaceProposal,
@@ -3735,26 +3811,32 @@ fn begin_concession(
     let returned = crate::concessions::returned(s, &terms);
     let gold_paid = if s.imposed {
         let has = |s: &GameState| s.player(terms.payer).gold;
-        let treasury = funding.as_ref().map_or(i32::MAX, has).min(has(after));
+        let treasury =
+            funding.as_ref().map_or(i32::MAX, has).min(has(after)) - got.all.gold(terms.payer);
         let cities = i32::try_from(returned.len()).unwrap_or(i32::MAX);
         let cap = crate::concessions::imposed_gold_cap(treasury, cities);
-        terms.gold.min(cap)
+        let room = crate::concessions::room_for_gold(after, terms.recipient);
+        terms.gold.min(cap).min(room)
     } else {
         terms.gold
     };
     if gold_paid > 0 {
         crate::missions::tribute(after, terms.recipient, gold_paid);
         let deal = Some((terms.payer, terms.recipient, gold_paid));
-        move_deal_gold_with_funding(after, funding, deal, events);
+        move_deal_gold_with_funding(after, funding, got, deal, events);
+        got.peace.add_gold(terms.recipient, gold_paid);
     }
     let mut paid = Vec::new();
     if let Some(term) = terms.resource.filter(|_| terms.at_once) {
         let has =
             |s: &GameState| crate::concessions::stock_for(s, Some(d), terms.payer, term.resource);
-        let stock = funding.as_ref().map_or(i32::MAX, has).min(has(after));
-        let amount = term.amount.min(stock);
+        let stock = funding.as_ref().map_or(i32::MAX, has).min(has(after))
+            - got.all.goods(terms.payer, term.resource);
+        let room = crate::concessions::room_for(after, terms.recipient, term.resource);
+        let amount = term.amount.min(stock).min(room).max(0);
         let moved = [ResourceTerm { amount, ..term }];
-        move_deal_resources(after, funding, terms.payer, terms.recipient, &moved);
+        move_deal_resources(after, funding, got, terms.payer, terms.recipient, &moved);
+        got.peace.add_goods(terms.recipient, term.resource, amount);
         paid.push(amount);
         events.push(Event::ConcessionDelivered {
             proposal: p.id,
@@ -3847,19 +3929,27 @@ fn afford_gpt(state: &GameState, player: PlayerId, gpt: i32, what: &str) -> Resu
 fn move_deal_gold_with_funding(
     after: &mut GameState,
     funding: &mut Option<GameState>,
+    got: &mut DealReceipts,
     deal: Option<(PlayerId, PlayerId, i32)>,
     events: &mut Vec<Event>,
 ) {
+    if let Some((_, to, amount)) = deal {
+        got.all.add_gold(to, amount);
+    }
     move_deal_gold(after, deal, events);
     if let Some(f) = funding.as_mut() {
         move_deal_gold(f, deal, &mut Vec::new());
     }
 }
 
-fn deal_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Option<String> {
+fn deal_short(
+    state: &GameState,
+    deal: Option<(PlayerId, PlayerId, i32)>,
+    got: &crate::concessions::Receipts,
+) -> Option<String> {
     let (payer, _, n) = deal?;
     let p = state.player(payer);
-    (!p.alive || p.gold < n).then(|| {
+    (!p.alive || p.gold - got.gold(payer) < n).then(|| {
         format!(
             "{} could not pay {n} Gold",
             crate::data::faction_name(p.faction)
@@ -3912,10 +4002,15 @@ fn add_deal_gpt(d: &mut DiplomacyState, deal: Option<(PlayerId, PlayerId, i32)>)
 fn move_deal_resources(
     after: &mut GameState,
     funding: &mut Option<GameState>,
+    got: &mut DealReceipts,
     proposer: PlayerId,
     accepter: PlayerId,
     terms: &[ResourceTerm],
 ) {
+    for term in terms {
+        let to = if term.amount > 0 { accepter } else { proposer };
+        got.all.add_goods(to, term.resource, term.amount.abs());
+    }
     for state in std::iter::once(after).chain(funding.as_mut()) {
         for term in terms {
             let kind = crate::industry::SupplyKind::from_resource(term.resource)
@@ -4002,9 +4097,10 @@ fn deal_short_at_boundary(
     d: &mut DiplomacyState,
     p: &PeaceProposal,
     player: PlayerId,
+    got: &crate::concessions::Receipts,
 ) -> Option<String> {
     let deal = deal_payment(p, player);
-    if let Some(error) = deal_short(fund, deal) {
+    if let Some(error) = deal_short(fund, deal, got) {
         return Some(error);
     }
     if !requires_route(
@@ -4029,7 +4125,7 @@ fn deal_short_at_boundary(
         Some(FOOD_SHORTFALL.to_owned())
     } else {
         deal_gpt_short(&market, deal_gpt_payment(p, player))
-            .or_else(|| deal_resources_short(&market, market.diplomacy.as_ref(), p, player))
+            .or_else(|| deal_resources_short(&market, market.diplomacy.as_ref(), p, player, got))
     };
     drop(market);
     *d = fund.diplomacy.take().expect("diplomacy");
@@ -4306,6 +4402,7 @@ fn deal_resources_short(
     d: Option<&DiplomacyState>,
     p: &PeaceProposal,
     accepter: PlayerId,
+    got: &crate::concessions::Receipts,
 ) -> Option<String> {
     for term in &p.resources {
         if term.amount == 0 {
@@ -4323,7 +4420,9 @@ fn deal_resources_short(
             || !rp.alive
             || !crate::resources::known_to(state.setup.rule_experiments, term.resource, &sp.techs)
             || !crate::resources::known_to(state.setup.rule_experiments, term.resource, &rp.techs)
-            || crate::concessions::stock_for(state, d, supplier, term.resource) < amount
+            || crate::concessions::stock_for(state, d, supplier, term.resource)
+                - got.goods(supplier, term.resource)
+                < amount
         {
             return Some(format!(
                 "{} did not have {amount} {rname}",

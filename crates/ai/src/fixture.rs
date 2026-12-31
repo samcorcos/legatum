@@ -28,6 +28,7 @@ pub fn stockpile(
         held,
         set_aside: 0,
         set_aside_by: Vec::new(),
+        peace_reserve: 0,
         keep: legatum_core::stockpile::KEPT,
         works_take: 0,
         comes_in: income.max(0),

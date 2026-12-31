@@ -133,10 +133,16 @@ fn pact_target_with(
     if let Some(t) = crate::limited_wars::conquest_target_in(state, limited) {
         return Some(t);
     }
+    vp_leader(&teams)
+}
+
+/// The team that leads the next by [`PACT_LEAD`] VP on a 10-VP race, from each living team's VP and
+/// target: the coalition's target when nobody is near victory and no conqueror has done enough.
+pub fn vp_leader(teams: &[(TeamId, u32, u32)]) -> Option<TeamId> {
     // Scores in hundredths of a VP on a 10-VP race: targets are 10 per seat, so exact.
     let mut scored: Vec<(u32, TeamId)> = teams
         .iter()
-        .map(|(t, vp, goal)| (1000 * vp / goal, *t))
+        .map(|(t, vp, goal)| (1000 * vp / (*goal).max(1), *t))
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     match scored.as_slice() {

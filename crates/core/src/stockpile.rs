@@ -76,8 +76,13 @@ pub(crate) fn loose(
 fn promised_away(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<CityId>) -> i32 {
     match crate::concessions::reserve(state, p, kind) {
         0 => 0,
-        due => due.min(loose(state, p, kind, except).max(0)),
+        due => taken_from(due, loose(state, p, kind, except)),
     }
+}
+
+/// What a Peace that needs `due` from stock takes of `loose`: it can't take what isn't there.
+pub fn taken_from(due: i32, loose: i32) -> i32 {
+    due.min(loose.max(0))
 }
 
 /// What `p` can spend of `kind` now: not what builds in progress set aside, nor what a Peace takes
@@ -784,8 +789,15 @@ fn concession_rows(state: &GameState, p: PlayerId) -> Vec<(SupplyKind, String, i
 }
 
 /// What `p`'s deposits and plants bring in of `resource` this turn, before anything is taken.
-pub(crate) fn raw_income(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
-    let deposits = resources::deposits(state, p);
+/// `d` are the treaties, which a turn takes out of the state while it resolves them: they say whose
+/// units on a deposit are an enemy's.
+pub(crate) fn raw_income(
+    state: &GameState,
+    d: Option<&crate::diplomacy::DiplomacyState>,
+    p: PlayerId,
+    resource: Resource,
+) -> i32 {
+    let deposits = resources::deposits_under(state, d, p);
     let from = deposits.iter().filter(|d| d.resource == resource);
     from.map(|d| resources::deposit_row(state, p, d).1)
         .sum::<i32>()
@@ -834,6 +846,10 @@ pub struct StockpileView {
     /// The builds that hold it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub set_aside_by: Vec<SetAside>,
+    /// What a Peace needs from stock this turn (`concessions::reserve`): not free to spend. It can be
+    /// more than there is ([`taken_from`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub peace_reserve: i32,
     /// What the works leave alone ([`reserve`]).
     pub keep: i32,
     /// What the works that stand take in a turn when nothing runs short.
@@ -852,8 +868,10 @@ pub struct StockpileView {
 }
 
 impl StockpileView {
+    /// What can be spent now, as [`free`] has it.
     pub fn free(&self) -> i32 {
-        self.held - self.set_aside
+        let loose = self.held - self.set_aside;
+        loose - taken_from(self.peace_reserve, loose)
     }
 
     /// How many more things that need it can start now.
@@ -889,6 +907,7 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
                     .into_iter()
                     .map(|(city, item)| SetAside { city, item })
                     .collect(),
+                peace_reserve: crate::concessions::reserve(state, p, kind),
                 keep: reserve(player, kind),
                 works_take: standing_take(state, p, kind),
                 comes_in: comes_in.get(&kind).copied().unwrap_or(0),
