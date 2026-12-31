@@ -69,7 +69,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
     await expect(page.getByTestId('objective-sheet')).toBeVisible();
     // Looking something up: what it is, whole inside the window, and Enter opens it.
     const told = page.locator('.command-text');
-    for (const [query, name, says] of [['steel', 'Steel', 'Howitzer'], ['uluru', 'Uluru', 'Gold'], ['what is occupation lock', 'Occupation lock', 'conquered']]) {
+    for (const [query, name, says] of [['steel', 'Steel', 'Howitzer'], ['uluru', 'Uluru', 'Gold'], ['what is occupation lock', 'Occupation lock', 'garrison']]) {
       await page.keyboard.press('Control+k');
       await search.fill(query!);
       await expect(page.getByRole('option', { selected: true })).toContainText(name!);
