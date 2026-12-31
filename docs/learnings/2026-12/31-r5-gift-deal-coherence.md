@@ -7,7 +7,7 @@
 | Group | Rule | Result |
 | --- | --- | --- |
 | P+Q | Pay for Peace only when the rival is really beating us, in our offers, our replies and our quotes | Shipped |
-| G | Mission Gold never goes to an ally's enemy or where it can't count, and goes to the least army plus Gold first | Shipped |
+| G | Avoid recipients fighting an ally when we decide, and exclude Subsidies that our forecast declarations would invalidate. Pay the least army plus Gold first | Shipped |
 | T+A | Hold back purchase and Alliance offers that will be refused | Shipped |
 | F | Open borders with neighbours on the way to an empire that is counting down to victory | **Dropped** in discovery |
 | B | Close Open Borders only on a partner within 7 hexes | **Dropped** in confirmation |
