@@ -217,7 +217,7 @@ pub struct Board {
 struct Work {
     model: &'static str,
     turn: f32,
-    over: f32,
+    over: [f32; 2],
     pillaged: bool,
 }
 
@@ -5793,7 +5793,7 @@ mod tests {
     }
 
     /// The shore runs on over the hexes, in shallows and boulders, and leaves open water only round the middle of a sea hex. The boats
-    /// and nets of a fishing place and the pens of a fish farm turn to where none of them lies in it.
+    /// and nets of a fishing place and the pens of a fish farm turn, or move a little, to where none of them lies in it.
     #[test]
     fn no_net_lies_in_the_shallows() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
@@ -5803,8 +5803,8 @@ mod tests {
         let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         let size = shoreline::tests::HEXES;
         let [w, h] = size;
-        let mut sides = BTreeSet::new();
-        for (round, dry) in [0.3, 0.5, 0.7, 0.85].into_iter().enumerate() {
+        let (mut sides, mut moved) = (BTreeSet::new(), 0);
+        for (round, dry) in [0.3, 0.5, 0.9, 0.7, 0.85].into_iter().enumerate() {
             let land = |c: i32, r: i32| crate::noise::rnd(c as i64, r as i64, round as i64) < dry;
             let is_land = |i: i32| land(i % w, i / w);
             let (page, texels) = shoreline::tests::told(land);
@@ -5839,6 +5839,10 @@ mod tests {
                         .fold(f32::MAX, f32::min);
                     println!("{} at {t} of {round}: {off:.1}", work.model);
                     assert!(off > 2.5, "{} at {t} of {round}: {off}", work.model);
+                    // Nor where a ship on the hex stands.
+                    let ship = feet.distance(work.placed(), [0.; 2]);
+                    assert!(ship > 10., "{} at {t} of {round}: {ship}", work.model);
+                    moved += usize::from(work.over != [0.; 2]);
                     sides.insert((0..6).fold(0u8, |sum, e| {
                         let next = crate::noise::neighbor_index(t as usize, e, w, h);
                         sum | u8::from(next.is_some_and(|n| is_land(n as i32))) << e
@@ -5848,6 +5852,7 @@ mod tests {
         }
         // Land on nearly every choice of its six sides.
         assert!(sides.len() > 50, "{}", sides.len());
+        assert!(moved > 0, "no strait here is too narrow to turn in");
     }
 
     /// No tree hides a ruin in the normal view, and its hex still shows that it is a wood, also with open land all round.

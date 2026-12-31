@@ -167,14 +167,18 @@ pub struct Feet {
     covers: BTreeMap<String, Vec<[f32; 2]>>,
 }
 
-/// The model a work stands as, its turn, and how far it is moved across its hex, away from the side it is built on.
-pub type Placed = (&'static str, f32, f32);
+/// The model a work stands as, its turn, and how far it is moved across its hex, in the model's own directions before it is
+/// turned.
+pub type Placed = (&'static str, f32, [f32; 2]);
 
 /// How far that is from the hex's middle on the map.
-pub fn moved_by((_, turn, over): Placed) -> [f32; 2] {
+pub fn moved_by((_, turn, [x, y]): Placed) -> [f32; 2] {
     let (sin, cos) = turn.sin_cos();
-    [-sin * over, cos * over]
+    [cos * x - sin * y, sin * x + cos * y]
 }
+
+/// Nothing of a work lies this near the middle of its hex, where a unit stands.
+const MIDDLE: f32 = 10.;
 
 /// How far a river's banks reach from its water.
 const BANKS: f32 = 2.2;
@@ -241,22 +245,26 @@ impl Feet {
             })
         };
         // The first of the best, so that equal ones differ from tile to tile.
-        let best = |model, over| {
-            let turns = (0..6).map(|k| (model, order(k) as f32 * FRAC_PI_3, over));
-            turns.map(|t| (covered(t), t)).min_by_key(|t| t.0).unwrap()
+        let turns = |model, over| (0..6).map(move |k| (model, order(k) as f32 * FRAC_PI_3, over));
+        let best = |model| {
+            let all = turns(model, [0.; 2]).map(|t| (covered(t), t));
+            all.min_by_key(|t| t.0).unwrap()
         };
-        if matches!(model, "fishing-boats" | "aquaculture") {
-            // As little as will do.
-            let all = [0., 4., 8., 12.].map(|over| best(model, over));
-            let clear = all.iter().find(|t| t.0[0] == 0);
-            return clear.or(all.iter().min_by_key(|t| t.0)).unwrap().1;
-        }
         // Its compact layout only where no turn of the whole one is clear.
-        let whole = best(model, 0.);
+        let whole = best(model);
+        if matches!(model, "fishing-boats" | "aquaculture") && whole.0[0] > 0 {
+            // As little as will do, and never into the place of a ship on the hex.
+            let ways = [0f32, -1., 1., -2., 2., -4., 4., -6., 6.].into_iter();
+            let mut moves: Vec<_> = ways
+                .flat_map(|x| [0f32, 2., 4., 6., 8.].map(|y| [x, y]))
+                .collect();
+            moves.sort_by(|a, b| a[0].hypot(a[1]).total_cmp(&b[0].hypot(b[1])));
+            let all = moves.into_iter().flat_map(|over| turns(model, over));
+            let mut free = all.filter(|p| self.distance(*p, [0.; 2]) > MIDDLE);
+            return free.find(|p| covered(*p)[0] == 0).unwrap_or(whole.1);
+        }
         let small = close(model).filter(|_| whole.0[..2] != [0; 2]);
-        let either = [Some(whole), small.map(|m| best(m, 0.))]
-            .into_iter()
-            .flatten();
+        let either = [Some(whole), small.map(best)].into_iter().flatten();
         either.min_by_key(|t| t.0).unwrap().1
     }
 
@@ -268,14 +276,14 @@ impl Feet {
                     // Trodden all over inside its palisade.
                     "camp" => x.hypot(y) - 21.,
                     // Trodden in the pen and round its byre, but hardly past the rails.
-                    "pasture" | "ranch" => self.distance((model, 0., 0.), [x, y]) + 1.,
+                    "pasture" | "ranch" => self.distance((model, 0., [0.; 2]), [x, y]) + 1.,
                     // Before the cut, not over the hill behind it: that keeps the grass of the land.
                     "quarry" | "deep-quarry" | "mine" | "deep-mine" => {
-                        let own = self.distance((model, 0., 0.), [x, y]) + 1.;
+                        let own = self.distance((model, 0., [0.; 2]), [x, y]) + 1.;
                         let hill = if model.ends_with("-close") { 25. } else { 22. };
                         own.max(1.4 * (x.hypot(y) - hill))
                     }
-                    _ => self.distance((model, 0., 0.), [x, y]),
+                    _ => self.distance((model, 0., [0.; 2]), [x, y]),
                 }
             };
             yard(ROUND, dark, far, |_| f32::MAX)
@@ -365,7 +373,7 @@ mod tests {
                 let way = (road, [0.; 2]);
                 let turn = feet.turn("mine", tile, way, |_| FREE);
                 let on = feet
-                    .turned(("mine", turn, 0.))
+                    .turned(("mine", turn, [0.; 2]))
                     .filter(|&p| from_road(p, road, [0.; 2]) < 4.5);
                 // Two neighbouring free edges are enough room.
                 let free = (0..6).any(|e| road >> e & 1 == 0 && road >> ((e + 1) % 6) & 1 == 0);
@@ -375,7 +383,7 @@ mod tests {
             let turn = feet.turn("mine", tile, NONE, |[_, y]| [20. - y, f32::MAX]);
             let far = 0.866 * 27.;
             assert!(
-                feet.turned(("mine", turn, 0.)).all(|[_, y]| y < far),
+                feet.turned(("mine", turn, [0.; 2])).all(|[_, y]| y < far),
                 "{tile}"
             );
         }
@@ -451,11 +459,11 @@ mod tests {
     #[test]
     fn a_place_knows_how_far_off_the_work_is() {
         let feet = yard();
-        assert!(feet.distance(("mine", 0., 0.), [0., -27.]) <= 0.);
-        assert!(feet.distance(("mine", 0., 0.), [0., 0.]) > 24.);
+        assert!(feet.distance(("mine", 0., [0.; 2]), [0., -27.]) <= 0.);
+        assert!(feet.distance(("mine", 0., [0.; 2]), [0., 0.]) > 24.);
         // Half a turn takes the yard to the south.
-        assert!(feet.distance(("mine", 3. * FRAC_PI_3, 0.), [0., 27.]) <= 0.);
-        assert_eq!(feet.distance(("camp", 0., 0.), [0., 0.]), f32::MAX);
+        assert!(feet.distance(("mine", 3. * FRAC_PI_3, [0.; 2]), [0., 27.]) <= 0.);
+        assert_eq!(feet.distance(("camp", 0., [0.; 2]), [0., 0.]), f32::MAX);
     }
     #[test]
     fn the_pack_has_every_work_inside_its_hex_with_room_for_a_unit() {
@@ -486,7 +494,7 @@ mod tests {
             .chain(sites)
         {
             assert!(pack.models[name].radius < HEX_SIZE, "{name}");
-            assert!(feet.distance((name, 0., 0.), [0., 0.]) > 10., "{name}");
+            assert!(feet.distance((name, 0., [0.; 2]), [0., 0.]) > 10., "{name}");
         }
     }
 
