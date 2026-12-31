@@ -3,6 +3,7 @@ import { neighbors, tileIndex } from '../hex';
 import { leaks } from '../test/surfaceAudit';
 import type { Event, PlayerView } from '../types';
 import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
+import { shutTiles } from './shutRoads';
 
 const kinds = ['Farm', 'Pasture', 'Mine', 'Quarry', 'LumberMill', 'SaltpetreWorks', 'OilWell', 'QuartzMine'];
 const land = () => ({
@@ -124,6 +125,10 @@ it('sends a caravan only along roads the view has, and the audit catches any oth
   const shut = (tile: number, events?: Event[]) => leaks(view, 'update_caravans', [JSON.stringify([0, [], [tile]])], undefined, { events });
   expect(shut(1), 'no fight there').toHaveLength(1);
   expect(shut(1, [{ type: 'Battle', at: { q: 1, r: 0 } } as Event])).toEqual([]);
+  // Beside a fight only its town is closed, and an aircraft comes from a town that nobody attacks.
+  const raid = { type: 'Battle', at: { q: 5, r: 0 }, attacker_at: { q: 1, r: 0 } };
+  expect(shut(1, [raid as Event])).toEqual([]);
+  expect(shut(1, [{ ...raid, air_strike: true } as Event]), 'the home of an aircraft').toHaveLength(1);
   view.tiles[2].explored = false;
   expect(told([road])).not.toEqual([]);
   expect(shut(2, [{ type: 'Battle', at: { q: 2, r: 0 } } as Event]), 'a fight in the dark').toHaveLength(1);
@@ -132,4 +137,34 @@ it('sends a caravan only along roads the view has, and the audit catches any oth
   view.tiles[1].road = 1 << 3;
   expect(told([road])).not.toEqual([]);
   expect(caravanPacket(view), 'not laid yet').toEqual([]);
+});
+
+it('lets an army close a town to caravans only if it is at War with the owner, and the audit catches any other', () => {
+  const war = (a: number, b: number, more: object = {}) => ({ a, b, state: 'War', guarantee_until: 0, ...more });
+  const shut = (soldier: object, relations: object[] = [war(0, 1)], more: object = {}) => {
+    const view = Object.assign(land(), {
+      team: 0, turn: 4, cities: [{ id: 1, owner: 0, pos: { q: 3, r: 0 } }],
+      units: [{ id: 9, kind: 'Spearman', owner: 1, pos: { q: 4, r: 0 }, hp: 100, military: true, ...soldier }],
+      players: [0, 1, 2].map((id) => ({ id, team: id, faction: ['Rome', 'Mongols', 'Celts'][id], era: 2 })),
+      diplomacy: { met: [0, 1, 2], relations }, ...more,
+    }) as unknown as PlayerView;
+    // The rule itself agrees with the audit each time.
+    const found = leaks(view, 'update_caravans', [JSON.stringify([0, [], [3]])]);
+    expect(shutTiles(view, []), JSON.stringify([soldier, relations, more])).toEqual(found.length ? [] : [3]);
+    return found.length;
+  };
+  expect(shut({}), 'at War').toBe(0);
+  expect(shut({ owner: 255 }), 'barbarians').toBe(0);
+  expect(shut({}, [], { diplomacy: undefined }), 'an old save, where all are at War').toBe(0);
+  expect(shut({}, []), 'at Peace').toBe(1);
+  expect(shut({}, [{ ...war(0, 1), state: 'Alliance' }]), 'an ally').toBe(1);
+  expect(shut({}, [war(0, 1, { queued: true })]), 'a War only queued').toBe(1);
+  expect(shut({ hp: 0 }), 'fallen').toBe(1);
+  expect(shut({ military: false }), 'a Settler').toBe(1);
+  expect(shut({ pos: { q: 5, r: 0 } }), 'two hexes away').toBe(1);
+  expect(shut({ owner: 0 }), 'its own garrison').toBe(1);
+  const theirs = { cities: [{ id: 1, owner: 2, pos: { q: 3, r: 0 } }] };
+  expect(shut({}, [war(1, 2)], theirs), 'two others at War').toBe(0);
+  expect(shut({}, [war(1, 2)], { ...theirs, diplomacy: { met: [0, 1], relations: [war(1, 2)] } }), 'one of them not met').toBe(1);
+  expect(shut({ owner: 255 }, [], theirs), 'barbarians beside the Celts').toBe(1);
 });

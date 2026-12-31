@@ -19,7 +19,7 @@ import type { Event, PlayerView } from '../types';
  *   - Fish swim on a tile in sight now where the view lists Fish.
  *   - A caravan is one the view lists for this seat, and its road runs over explored tiles by the links the view has there.
  *   - A hex that caravans keep away from is explored. The seat's own events have a fight or a fallen town there or beside its town,
- *     or the view lists that town as attacked last turn or a rival's soldiers in sight beside it.
+ *     or the view lists that town as attacked last turn or soldiers in sight beside it that are at War with its owner.
  *   - Border lines lie on explored tiles the view gives an owner, on the sides toward another's or unexplored land.
  *   - Roads lie on explored tiles only, and leave by the sides the view has there. So do rivers.
  *   - While a turn plays back (`before`, the seat's own view of the turn before), a town, a work, a camp, a ruin, a road
@@ -64,7 +64,7 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
   };
   const unmet = (owner: number) => {
     const team = view.players.find((p) => p.id === owner)?.team, { met, relations } = view.diplomacy ?? {};
-    return !view.finished && team !== view.team && !!met && !met.includes(team!) && !relations!.some((r) =>
+    return !view.finished && team !== view.team && !!met && !met.includes(team!) && !relations!.some((r) => !r.queued &&
       (r.state === 'War' || r.state === 'Alliance' || r.guarantee_until > 0) && [r.a, r.b].includes(team!) && [r.a, r.b].includes(view.team));
   };
   const city = ([tile, id, tier, era, faction, walls, , burnt, color]: [number, number, number, number, string | null, number, number, number, number[]]) => {
@@ -178,9 +178,18 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
       const q = p.q - town.pos.q, r = p.r - town.pos.r;
       return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= 1;
     };
-    const fought = told?.events?.some((e) => e.type === 'Battle' ? near(e.at) || near(e.attacker_at)
+    const fought = told?.events?.some((e) => e.type === 'Battle' ? near(e.at) || !e.air_strike && near(e.attacker_at)
       : e.type === 'CityRazed' || e.type === 'CityLiberated' ? near(e.at) : e.type === 'CityCaptured' && e.city === town?.id);
-    const camped = !!town && view.units.some((u) => u.military && u.owner !== town.owner && near(u.pos));
+    // A War counts once it is on, between empires the seat has met. Seat 255 is the barbarians, who fight everyone but the Celts.
+    const foes = (a: number, b: number) => {
+      if (a === b) return false;
+      const other = a === 255 ? b : b === 255 ? a : undefined, { legacy, relations } = view.diplomacy ?? { legacy: true };
+      if (!legacy && [a, b].some((id) => id !== 255 && unmet(id))) return false;
+      if (other !== undefined) return people(other) !== 'Celts' || !!view.rule_experiments?.faction_rules_off?.includes('celts_barbarian_peace');
+      const [x, y] = [a, b].map((id) => view.players.find((p) => p.id === id)?.team);
+      return x !== y && (!!legacy || !!relations?.some((r) => r.state === 'War' && !r.queued && (r.a === x && r.b === y || r.a === y && r.b === x)));
+    };
+    const camped = !!town && view.units.some((u) => u.military && u.hp > 0 && near(u.pos) && foes(u.owner, town.owner));
     if (!tiles[tile]?.explored || !fought && !camped && !town?.detail?.attacked_last_turn) found.push(`caravans kept away from tile ${tile} for nothing the view shows`);
   }
   for (const row of rows) {

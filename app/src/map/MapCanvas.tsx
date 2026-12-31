@@ -1678,6 +1678,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         hostBusy: !!surface.current && useGame.getState().busy !== null,
         view: played ? f.withOrders(played.at(turnT)) : f.view,
         events: f.report?.events[f.seat],
+        settled: f.view,
         cam: cam.current,
         viewMoves,
         width: size.current.w,

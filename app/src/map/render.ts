@@ -269,6 +269,8 @@ export interface RenderInput {
   view: PlayerView;
   /** What this seat saw happen in the turn that just ended, one list a turn. */
   events?: readonly Event[];
+  /** The view the turn ends in, while `view` is still playing back to it. */
+  settled?: PlayerView;
   cityFocuses?: ReadonlyMap<number, import('../types').CityBuildFocus | null>;
   /** What each own city was told to build this turn (an order not yet resolved), so its banner shows the choice at once. */
   cityBuilds?: ReadonlyMap<number, ProductionItem>;

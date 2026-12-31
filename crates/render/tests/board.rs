@@ -4809,6 +4809,28 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
             differ(&bare, &empty) < differ(&closed, &empty),
             "all gone, {era}"
         );
+        // Once all of them stand, the board asks for no more frames until the road is opened.
+        board.look_away();
+        board.update_caravans(&row.to_string()).unwrap();
+        shot(&mut board, 0.);
+        let mut now = 0.;
+        gpu.picture_at(&mut board, [72, 45], 0.1);
+        board.update_caravans(&shut.to_string()).unwrap();
+        gpu.picture_at(&mut board, [72, 45], 0.2);
+        while board.ambient() > 0 {
+            assert!(now < 90., "they never stand, {era}");
+            now += 1. / f32::from(board.ambient());
+            gpu.picture_at(&mut board, [72, 45], now + 0.2);
+        }
+        let waiting = shot(&mut board, now + 0.2);
+        assert!(differ(&waiting, &bare) > 50, "they stand in sight, {era}");
+        board.update_caravans(&row.to_string()).unwrap();
+        shot(&mut board, now + 0.3);
+        assert_eq!(board.ambient(), 12, "they go on, {era}");
+        // An earlier turn has nobody of this one.
+        board.look_away();
+        board.update_caravans("[0, []]").unwrap();
+        assert!(shot(&mut board, 0.) == bare, "gone at once, {era}");
     }
     // A town's pennants beside the road ask for fewer frames, and take none from the caravans.
     let mut board = open(true);

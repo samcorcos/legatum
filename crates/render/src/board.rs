@@ -2091,6 +2091,7 @@ impl Board {
         self.settling.look_away();
         self.lunged.clear();
         self.close_units.look_away();
+        self.caravans.look_away();
     }
 
     /// Whether the last frame left ground to paint, or land that still comes out of the fog, so that another should follow though nothing moves.
@@ -2259,7 +2260,7 @@ impl Board {
             return;
         }
         let mut caravans = std::mem::take(&mut self.caravans);
-        caravans.bridges = self.bridges.iter().map(|b| b.at).collect();
+        caravans.bridges = self.bridges.iter().map(|b| (b.at, b.long())).collect();
         let [w, h] = self.size();
         let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
         caravans.lay(
@@ -3233,6 +3234,7 @@ impl Board {
                 };
                 if stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.)
                     && self.drawn > 0.
+                    && !c.rests
                 {
                     self.ambient = self.ambient.max(caravans::RATE);
                 }

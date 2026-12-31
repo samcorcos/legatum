@@ -928,3 +928,20 @@ it('tells the board where caravans may not go when only the events of a turn cha
   surface.draw(frame(surface, view, { events: fight }));
   expect(map.update_caravans.mock.calls.length, 'nothing new').toBe(calls);
 });
+
+it('keeps the same hexes closed to caravans while a turn plays back', async () => {
+  const { start, map } = activation(), surface = await start(), settled = land();
+  const town = (attacked_last_turn: boolean) => ({ ...settled, cities: [{ id: 1, owner: 0, name: 'Rome', population: 3, hp: 100, max_hp: 100, pos: { q: 2, r: 0 }, detail: { attacked_last_turn } }] }) as typeof settled;
+  // Attacked the turn before and quiet in this one: the town still looks as it did until its own moment comes.
+  const quiet = town(false), shut = () => sent(map.update_caravans)[2];
+  surface.draw(frame(surface, town(true), { settled: quiet }));
+  expect(shut()).toEqual([]);
+  surface.draw(frame(surface, quiet, { settled: quiet }));
+  expect(shut()).toEqual([]);
+  // And the other way round it is closed from the start.
+  const hit = town(true);
+  surface.draw(frame(surface, quiet, { settled: hit }));
+  expect(shut()).toHaveLength(1);
+  surface.draw(frame(surface, hit, { settled: hit }));
+  expect(shut()).toHaveLength(1);
+});

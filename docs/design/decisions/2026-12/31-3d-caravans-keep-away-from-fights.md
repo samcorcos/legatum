@@ -14,8 +14,10 @@
 
 - Nobody sets off on a road that leads to, from or through a closed place. Whoever is inside a town stays in.
 - Whoever is on the way there pulls over to the side of the road and waits. It does not stop on a bridge or in a gateway.
-  Others on the same road go by in their own lane.
-- One already at the gate, with no room left to pull over, goes in.
+  Others on the same road go by in their own lane. Each has a place of its own, and the first on the road chooses first.
+- When a road is so full that no place is left before the closed hex, one stops about where it is, even close to another. It
+  does not go in.
+- Only one already at the gate, with no room left to stop before it, goes in.
 - One that has just left the closed place walks on, away from it.
 - When the place is quiet again, those who waited go on as soon as there is a gap, and the next ones come out of the gate.
 
@@ -27,10 +29,13 @@ town.
 **With Map animations off, or reduced motion,** nobody walks. Those on a closed road stand still, as on every other road, and
 a road that goods no longer take is empty at once.
 
+**Drawing time.** One that stands asks for no frames, so a long siege costs nothing. **An earlier turn** starts with its own
+traffic: nobody from the later turn stays on the road.
+
 **Why not only while the fight plays?** A turn's fights last a few seconds and Skip ends them at once. Caravans would stop
 and start several times a turn, and would still stroll up to a besieged town between turns. With a rule for the whole turn,
 Skip and the length of the fights change nothing, and caravans never hold up a turn.
 
 **Rejected: turning round and going home.** It was built and it worked: a loop on the road, then the same way back. But a
 caravan needs a gap in the traffic, a road clear of bridges and gateways, and a hold on everyone else until it has turned.
-That took about 400 lines, for wagons a few pixels wide. Waiting says the same thing to the player in about 80.
+That took about 400 lines, for wagons a few pixels wide. Waiting says the same thing to the player in about 160.
