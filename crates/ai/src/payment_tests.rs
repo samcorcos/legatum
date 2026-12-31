@@ -422,7 +422,36 @@ fn filled(w: &World, locks: &Locks, impose: bool) -> Option<Option<Concession>> 
     let view = player_view(&w.s, A);
     let own = brain(&w.s, A, AiDifficulty::Hard);
     let none = BTreeSet::new();
-    own.suggest_payment(&view, &none, [B, A], terms, limits, locks)
+    let best = own.suggest_payment(&view, &none, [B, A], terms, limits, locks);
+    best.map(|(pay, _)| pay)
+}
+
+/// Asked for more, the table stops below the coalition's line and says so.
+#[test]
+fn what_is_filled_in_never_crosses_the_line() {
+    let ask = |points: i32, locks: &Locks| {
+        let mut w = stage(&War { points, ..WON });
+        iron_at_home(&mut w);
+        let terms = offered(&w, locks, true);
+        let view = player_view(&w.s, A);
+        let own = brain(&w.s, A, AiDifficulty::Hard);
+        let none = BTreeSet::new();
+        let (pay, held) = own
+            .suggest_payment(&view, &none, [B, A], terms, None, locks)
+            .unwrap();
+        (pay.map_or(0, |c| c.points()), held)
+    };
+    let free = Locks::default();
+    assert_eq!(ask(0, &free), (200, false), "far from the line");
+    let (points, held) = ask(1050, &free);
+    assert!(points < 200 && held, "{points}");
+    assert_eq!(ask(1190, &free), (0, true));
+    // What the player locked crosses it already, by their own choice.
+    let gold = Locks {
+        gold: Some(300),
+        resource: None,
+    };
+    assert_eq!(ask(1190, &gold), (200, false));
 }
 
 #[test]

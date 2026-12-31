@@ -18,6 +18,7 @@ use legatum_core::concessions::{
 use legatum_core::diplomacy::{
     MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, PEACE_TRUCE_TURNS, PeaceProposal, ResourceTerm,
 };
+use legatum_core::limited_wars::CONQUEST_TARGET;
 use legatum_core::resources::Resource;
 use legatum_core::stockpile::COST;
 use legatum_core::{CityId, Order, PlayerId, TeamId};
@@ -389,6 +390,7 @@ impl Planner<'_> {
         pair: [PlayerId; 2],
         limits: &[GoldLimit],
         locks: &Locks,
+        allowed: impl Fn(i32) -> bool,
     ) -> Option<Option<Concession>> {
         let mut best = None;
         for (order, (resource, most)) in limits.iter().enumerate() {
@@ -400,6 +402,9 @@ impl Planner<'_> {
             for gold in amounts.into_iter().filter(|g| g <= most) {
                 let c = Goods::with(*resource, gold, pair);
                 let points = c.map_or(0, |c| c.points());
+                if !allowed(points) {
+                    continue;
+                }
                 let worth = self.package_value(o, cities, c.as_ref());
                 let key = (worth, Reverse(points), gold, Reverse(order));
                 if best.as_ref().is_none_or(|(old, _)| key > *old) {
@@ -408,6 +413,38 @@ impl Planner<'_> {
             }
         }
         best.map(|(_, c)| c)
+    }
+
+    /// The same for a player who asks what else they can get: never a payment that takes their own
+    /// team over the coalition's line, unless the cities and what is locked already do. The flag says
+    /// that this ruled out a better one.
+    pub(crate) fn best_below_line(
+        &self,
+        o: &Outlook,
+        cities: &BTreeSet<CityId>,
+        pair: [PlayerId; 2],
+        limits: &[GoldLimit],
+        locks: &Locks,
+        answered: bool,
+    ) -> Option<(Option<Concession>, bool)> {
+        let v = self.view();
+        let limited = v.diplomacy.limited.as_ref()?;
+        let crosses = |points: i32| {
+            limited
+                .forecast(v.team_of(pair[0]), v.team, v.me, cities, points, answered)
+                .is_some_and(|f| f.after >= CONQUEST_TARGET)
+        };
+        let least = limits.iter().filter_map(|(t, most)| {
+            let gold = locks.gold.unwrap_or(0);
+            (gold <= *most).then(|| Goods::with(*t, gold, pair).map_or(0, |c| c.points()))
+        });
+        // What is locked costs at least this much, whatever is added.
+        let free = crosses(least.min()?);
+        let best = self.best_payment(o, cities, pair, limits, locks, |_| true)?;
+        let kept = self.best_payment(o, cities, pair, limits, locks, |points| {
+            free || !crosses(points)
+        })?;
+        Some((kept, kept != best))
     }
 
     /// The payments to try with these cities, from the side of `us`, which makes the offer: none, the
@@ -445,7 +482,9 @@ impl Planner<'_> {
                 } else {
                     continue;
                 };
-                out.extend(self.best_payment(us, cities, pair, &limits, &Locks::default()));
+                out.extend(
+                    self.best_payment(us, cities, pair, &limits, &Locks::default(), |_| true),
+                );
             } else if row.payer == v.me && !self.accepts(them, cities, None) {
                 out.push(self.least_payment(us, them, cities, pair, terms));
             }

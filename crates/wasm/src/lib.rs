@@ -1203,7 +1203,12 @@ struct FillRequest {
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Fill {
     /// The payment to put on the table; none is the best there is.
-    Filled { concession: Option<Concession> },
+    Filled {
+        concession: Option<Concession>,
+        /// More would have taken the player over the coalition's line.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        below_line: bool,
+    },
     /// The payer refuses these cities whatever it pays.
     CitiesRefused,
     /// What is locked is too much on its own.
@@ -1254,7 +1259,10 @@ fn settlement_fill(session: &Session, from: PlayerId, r: &FillRequest) -> Option
     let own = session::advising_brain(state, from);
     let best = own.suggest_payment(&view, &cities, pair, terms, limits, &r.locks);
     Some(match best {
-        Some(concession) => Fill::Filled { concession },
+        Some((concession, below_line)) => Fill::Filled {
+            concession,
+            below_line,
+        },
         None => Fill::TooMuch,
     })
 }

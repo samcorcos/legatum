@@ -1261,8 +1261,9 @@ impl ScriptedBrain {
     }
 
     /// The payment from `payer` worth most to `recipient`, on this brain's team, as it would choose
-    /// it for its own offer. `pair` is the payer and the recipient. `limits` are what the payer agrees to, `None` for a Peace that
-    /// is imposed. The outer `None`: nothing fits `locks`.
+    /// it for its own offer, but never one that crosses the coalition's line by itself: the flag
+    /// says a better one would. `pair` is the payer and the recipient. `limits` are what the payer
+    /// agrees to, `None` for a Peace that is imposed. The outer `None`: nothing fits `locks`.
     pub fn suggest_payment(
         &self,
         view: &PlayerView,
@@ -1271,7 +1272,8 @@ impl ScriptedBrain {
         terms: Vec<Option<crate::payment::Goods>>,
         limits: Option<Vec<crate::payment::GoldLimit>>,
         locks: &crate::payment::Locks,
-    ) -> Option<Option<legatum_core::concessions::Concession>> {
+    ) -> Option<(Option<legatum_core::concessions::Concession>, bool)> {
+        let answered = limits.is_some();
         self.settling(view, None, |p| {
             let front = p.war_front(view.team_of(pair[0]))?;
             let at = view.turn + u32::from(limits.is_some());
@@ -1284,7 +1286,7 @@ impl ScriptedBrain {
                 let returned = row.map_or(0, |r| r.returned(&front.cities, cities));
                 p.imposed_limits(pair, returned, terms)
             });
-            p.best_payment(&o, cities, pair, &limits, locks)
+            p.best_below_line(&o, cities, pair, &limits, locks, answered)
         })?
     }
 
