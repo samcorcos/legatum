@@ -213,5 +213,28 @@ class Readings(unittest.TestCase):
         self.assertIsNone(c.earlier(rows, at(34)))
 
 
+class OwnMachines(unittest.TestCase):
+    CAUSE = {"why": "uses the setting X", "jobs": 2, "offers": 87, "waited_h": 1.5, "ran_h": 3.0, "example": "npx playwright\ntest"}
+
+    def read(self, **run):
+        with unittest.mock.patch.object(c.shutil, "which", return_value="legatum-run"), \
+                unittest.mock.patch.object(c.subprocess, "run", **run):
+            return c.own_machines(24)
+
+    def test_the_reasons_jobs_stayed_are_listed(self):
+        body = c.json.dumps({"went": 9, "host_missing": True, "causes": [self.CAUSE]})
+        text = "\n".join(c.own_report(self.read(return_value=unittest.mock.Mock(stdout=body))))
+        for part in ("9 jobs moved", "did not answer", "1.5 h waiting", "3.0 h running", "kept back 87 times: uses the setting X", "npx playwright test"):
+            self.assertIn(part, text)
+
+    def test_a_queue_that_cannot_be_read_is_reported(self):
+        for run in ({"return_value": unittest.mock.Mock(stdout="usage: ...")}, {"side_effect": OSError}):
+            self.assertIn("could not be read", c.own_report(self.read(**run))[1])
+
+    def test_without_a_queue_nothing_is_said(self):
+        with unittest.mock.patch.object(c.shutil, "which", return_value=None):
+            self.assertEqual(c.own_report(c.own_machines(24)), [])
+
+
 if __name__ == "__main__":
     unittest.main()
