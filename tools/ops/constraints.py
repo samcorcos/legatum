@@ -297,6 +297,25 @@ def job_times(jobs):
     return out
 
 
+def finished_last(run_jobs):
+    """Which kind of job each run waited for at the end: [[kind, runs, hours after the next kind, minutes waiting, minutes running]]."""
+    kinds = {}
+    for jobs in run_jobs:
+        ends = {}  # kind: its last job to finish. "map-3d (1 of 2)" is of the kind "map-3d".
+        for j in jobs:
+            if j["conclusion"] == "success" and j["name"] != "ci-ok":  # ci-ok only collects the others
+                kind = j["name"].split(" (")[0]
+                ends[kind] = max(ends.get(kind, j), j, key=lambda x: when(x["completed_at"]))
+        order = sorted(ends, key=lambda k: when(ends[k]["completed_at"]))
+        if len(order) > 1:
+            last, before = ends[order[-1]], ends[order[-2]]
+            kinds.setdefault(order[-1], []).append((hours(when(before["completed_at"]), when(last["completed_at"])),
+                                                    60 * hours(when(last["created_at"]), when(last["started_at"])),
+                                                    60 * hours(when(last["started_at"]), when(last["completed_at"]))))
+    return sorted(([k, len(v), round(sum(x[0] for x in v), 1), pct([x[1] for x in v], .5), pct([x[2] for x in v], .5)]
+                   for k, v in kinds.items()), key=lambda k: -k[2])
+
+
 def runs(pool, workflow, since):
     base = f"workflows/{workflow}/runs?per_page=100&created=%3E%3D{since:%Y-%m-%dT%H:%M:%SZ}"
     first = actions(base)
@@ -315,6 +334,8 @@ def ci_facts(pool, all_runs, total):
     whole = [js for r, js in zip(sample, jobs) if js and r["conclusion"] == "success"]
     wall = [60 * hours(when(r["run_started_at"]), when(r["updated_at"]))
             for r in ended if r["conclusion"] == "success" and r["run_attempt"] == 1]
+    green = spaced([r for r in ended if r["conclusion"] == "success" and r["event"] == "pull_request"], SAMPLE)
+    last = finished_last(pool.map(lambda r: actions(f"runs/{r['id']}/jobs?per_page=100")["jobs"], green))
     branches = {}
     for r in ended:
         if r["conclusion"] == "cancelled" and r["event"] == "pull_request":
@@ -328,6 +349,7 @@ def ci_facts(pool, all_runs, total):
             "longest_wait_min_p50": pct([max(x[0] for x in js) for js in whole], .5),
             "mac_wait_min": [pct(waits[True], .5), pct(waits[True], .9)],
             "linux_wait_min": [pct(waits[False], .5), pct(waits[False], .9)],
+            "finished_last": last, "green_runs_sampled": len(green),
             "cancelled_share_of_runner_time": round(spent["cancelled"] / used, 2) if used else None,
             "failed_share_of_runner_time": round(spent["failure"] / used, 2) if used else None,
             "most_cancelled": sorted(branches.items(), key=lambda b: -b[1])[:3], "sampled_runs": len(sample)}
@@ -443,6 +465,9 @@ def report(row, old):
     out += ["", f"CI: {ci['runs']} runs, {ci['cancelled_runs']} of the latest {ci['runs_read']} cancelled",
             f"  successful run: typical {ci['wall_min_p50']} min, slowest tenth {ci['wall_min_p90']} min{was}",
             f"  inside one run: longest job {ci['longest_job_min_p50']} min, longest wait for a runner {ci['longest_wait_min_p50']} min",
+            f"  finished last in {ci['green_runs_sampled']} green pull request runs: " + ("; ".join(
+                f"{k} {n} times, {h} h after the next kind (typically waited {w} min, ran {m})"
+                for k, n, h, w, m in ci["finished_last"][:3]) or "unknown"),
             f"  one job's wait for a runner, typical / slowest tenth: Mac {ci['mac_wait_min'][0]} / {ci['mac_wait_min'][1]} min, "
             f"other {ci['linux_wait_min'][0]} / {ci['linux_wait_min'][1]} min",
             f"  runner time on cancelled runs {share(ci['cancelled_share_of_runner_time'])}, on failed runs "
