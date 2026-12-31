@@ -6,15 +6,11 @@
 // The gear also belongs to the unit's own period (user, 2026-10-28: a Rifleman beside a siege tower, a Field Cannon beside a
 // bombard): the gear is capped by the unit's own era (see `siegePropFor`); Renaissance units get the bombard or ladders. Industrial and later units have Siege built in (core
 // `data::built_in_siege`, designer 2026-10-28) and wear no gear: nothing is drawn for it.
-import { iconLoaded } from './icons';
 import { siegeTier } from './combat';
 import { BUILT_IN_SIEGE_ERA, unitClass, unitEraTier } from './data';
 import type { PlayerView, UnitKind, UnitView } from './types';
 
 export type SiegeProp = 'catapult' | 'trebuchet' | 'bombard' | 'ladders' | 'siege-tower';
-
-const propUrls = import.meta.glob<string>('./assets/siege-props/*-128.png', { eager: true, query: '?url', import: 'default' });
-const urlOf = (prop: SiegeProp): string | undefined => Object.entries(propUrls).find(([path]) => path.endsWith(`/${prop}-128.png`))?.[1];
 
 /** The siege tier of `unit` in this view: 0 when it has no Siege. */
 function coverTier(view: PlayerView, unit: UnitView): number {
@@ -44,40 +40,4 @@ export function siegePropFor(view: PlayerView, unit: UnitView): SiegeProp | null
     return 'bombard';
   }
   return era <= 2 && tier >= 2 ? 'siege-tower' : 'ladders';
-}
-
-const images = new Map<SiegeProp, HTMLImageElement | null>();
-/** The prop's 128 px painting once loaded; null while loading or when the art is missing. */
-export function siegePropImage(prop: SiegeProp): HTMLImageElement | null {
-  if (images.has(prop)) {
-    const img = images.get(prop)!;
-    return img && img.complete && img.naturalWidth > 0 ? img : null;
-  }
-  const url = urlOf(prop);
-  if (!url || typeof Image === 'undefined') {
-    images.set(prop, null);
-    return null;
-  }
-  const img = new Image();
-  img.onload = () => iconLoaded();
-  img.src = url;
-  images.set(prop, img);
-  return null;
-}
-
-/** Where each prop's painted part lies in its 128 px frame (left, top, right, bottom): the alpha bounds, so a figure can be fitted to a hex exactly. */
-const FRAME_BOX: Record<SiegeProp, [number, number, number, number]> = {
-  catapult: [8, 8, 120, 120], bombard: [8, 47, 120, 120], ladders: [31, 8, 98, 120], 'siege-tower': [20, 8, 109, 120], trebuchet: [28, 8, 100, 120],
-};
-
-/**
- * The 128 px frame's square on the map for a covered unit at token half-width `w`, standing at `y` in a hex centred on `cx` with half-width
- * `half`. The painted gear stands in front of the stack's feet on the hex's right side and never leaves the hex (user, 2026-10-19: it spilled
- * half a hex onto the next unit): at most 2.2 token half-widths across, 2.0 high, 95% of the hex half-width, and its right edge 92% of the way to the hex edge.
- */
-export function siegePropRect(prop: SiegeProp, w: number, cx: number, half: number, y: number): { x: number; y: number; size: number; left: number; right: number } {
-  const [l, t, r, b] = FRAME_BOX[prop];
-  const k = Math.min(Math.min(w * 2.2, half * 0.95) / (r - l), (w * 2.0) / (b - t));
-  const edge = cx + half * 0.92;
-  return { x: edge - r * k, y: y + w * 1.0 - b * k, size: 128 * k, left: edge - (r - l) * k, right: edge };
 }

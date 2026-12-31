@@ -138,9 +138,8 @@ describe.skipIf(!available)('Food advice where corruption takes a share', () => 
       const { fixture } = structuredClone(eight ??= eightCities());
       const mine = fixture.cities.find((x) => x.name === name)! as MCity;
       mine.population = 8; mine.founder = 1; mine.producing = null;
-      // As text: a save's largest numbers don't survive JSON.parse.
-      const save = coreFixture(fixture);
-      core.load(razing ? save.replace(`"name":"${name}"`, `"razing":true,$&`) : save);
+      Object.assign(mine, { razing });
+      core.load(coreFixture(fixture));
       const view = core.view(0), city = view.cities.find((x) => x.id === mine.id)!;
       expect(!!city.detail!.corruption).toBe(name === 'Fatehpur Sikri');
       expect(!!city.razing).toBe(razing);

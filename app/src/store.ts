@@ -33,6 +33,7 @@ import type {
 import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
 import { airOrderPlane, extendsQueue, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
+import type { AskedForges } from './governorAsk';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { aircraftNeedingOrders, effectiveRange, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
@@ -180,7 +181,8 @@ const SHEET_PREP_TIMEOUT_MS = 1500;
 /** Attack sheets the plan's attackers will draw that are not decoded yet, so the first volley never plays without them (#1312). */
 function combatSheetsToPrepare(plan: CombatPlan, before: PlayerView | null, after: PlayerView): string[] {
   const mode = unitSpriteMode();
-  if (mode === 'off' || isMapMotionDisabled()) return [];
+  // The flat map plays a fight with its counters.
+  if (mode === 'off' || isMapMotionDisabled() || !useMapDisplay.getState().enabled) return [];
   const factionOf = new Map(after.players.map((p) => [p.id, p.faction]));
   return pendingAttackSheets(planAttackers(plan).flatMap(({ unit, attackKind }) => {
     const u = after.units.find((x) => x.id === unit) ?? before?.units.find((x) => x.id === unit);
@@ -342,6 +344,8 @@ export interface State {
   alarmStep: Record<number, number>;
   /** Per player: the cities under attack the player has opened this turn. An opened alert stays in This Turn but stops being a pending decision. */
   siegeSeen: Record<number, { turn: number; cities: number[] }>;
+  /** Per player: the cities whose question about a Forge the player has been shown (`governorAsk.ts`). */
+  forgeAsked: AskedForges;
   /** A victory-hold card reopened from its turn-report line (shown over the game until closed). */
   holdReopen: HoldCard | null;
   techOpen: boolean;
@@ -740,6 +744,7 @@ export function resetSessionUi(): Partial<State> {
     alarmSeen: [],
     alarmStep: {},
     siegeSeen: {},
+    forgeAsked: {},
     airHeld: {},
     freeTechsPrompted: {},
     promotionModalDismissed: {},
@@ -2433,6 +2438,7 @@ export const useGame = create<State>((set, get) => {
     alarmSeen: [],
     alarmStep: {},
     siegeSeen: {},
+    forgeAsked: {},
     holdReopen: null,
     techOpen: false,
     techFocus: null,

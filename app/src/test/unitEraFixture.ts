@@ -6,7 +6,7 @@
 // imported by the app.
 import { distance, fromOffset, hexEq, neighbors, tileIndex } from '../hex';
 import type { Hex, UnitKind } from '../types';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 
@@ -16,7 +16,7 @@ export function unitEraFixture() {
   setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: true, faction: (['Sparta', 'Athens'] as const)[i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   s.resource?.fill(null);
   for (let row = 1; row <= 12; row++) for (let col = 1; col <= 24; col++) {
     const k = (col * 7 + row * 13) % 11;

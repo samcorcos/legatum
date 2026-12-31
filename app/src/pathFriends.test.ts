@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Hex, Order } from './types';
 import { fromOffset, neighbors, tileIndex } from './hex';
 import { crossingFaults, findPath, hop, pathTurns, planTurns, previewRoute, routeAroundFriends, routeRiskText, routeTurnsText, suresToClear, type CostFn } from './path';
-import { createState, makeStandardSetup, spawnUnit } from './test/fixtureEngine';
+import { createState, makeStandardSetup, spawnUnit, blankMap } from './test/fixtureEngine';
 import { idxOf, refreshVision } from './test/fixtureEngine';
 import { viewFromFixture } from './test/fixtureEngine';
 import type { MCity, MState } from './test/fixtureState';
@@ -134,7 +134,7 @@ function fixture(): MState {
   const s = createState(setup);
   for (const relation of s.diplomacy!.relations) relation.state = 'War';
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
   for (const p of s.players) { p.gold = 1000; p.explored.fill(1); }
   return s;
@@ -232,7 +232,7 @@ describe('previewRoute: the screenshot case and its warnings', () => {
 
   it('follows an earlier Spearman through a reserved mountain pass', () => {
     const s = fixture();
-    s.terrain.fill('Mountains');
+    blankMap(s, 'Mountains');
     for (let col = 1; col <= 10; col++) for (const row of [4, 8]) s.terrain[idxOf(s, fromOffset(col, row))] = 'Grassland';
     for (let row = 5; row <= 7; row++) for (const col of [1, 10]) s.terrain[idxOf(s, fromOffset(col, row))] = 'Grassland';
     s.terrain[idxOf(s, fromOffset(4, 3))] = 'Grassland';

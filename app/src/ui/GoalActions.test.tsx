@@ -175,12 +175,17 @@ it('the Celts see Raise the Warbands: the confirm names each camp, the order is 
 });
 
 it('after the call the row reports full coverage and offers no redundant camp order', () => {
-  seat(wildCalledState());
-  render(<GoalActionRow />);
-  const row = host.querySelector('[data-goal-action="CallTheWild"]')!;
-  expect(row.querySelector('[data-testid="wild-progress"]')!.textContent).toBe('3 of 3 cities have a wild camp in their territory.');
-  expect((row.querySelector('button.goal-action-btn') as HTMLButtonElement).disabled).toBe(true);
-  expect(row.textContent).toContain('Every city already has a wild camp');
+  // Right after the call the wait stops another; once it is over, there is no city left to raise a camp in.
+  for (const [later, why] of [[0, 'You can raise the warbands again in 9 turns'], [9, 'Every city already has a wild camp']] as const) {
+    const state = wildCalledState();
+    state.turn += later;
+    seat(state);
+    render(<GoalActionRow key={later} />);
+    const row = host.querySelector('[data-goal-action="CallTheWild"]')!;
+    expect(row.querySelector('[data-testid="wild-progress"]')!.textContent).toBe('3 of 3 cities have a wild camp in their territory.');
+    expect((row.querySelector('button.goal-action-btn') as HTMLButtonElement).disabled).toBe(true);
+    expect(row.textContent).toContain(why);
+  }
 });
 
 /** Select an Sparta unit by id and render its panel. */

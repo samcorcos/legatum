@@ -1,7 +1,7 @@
 // A Indian capital with nearby and distant cities, for reviewing ordinary historical map art.
 // Injected visual fixture only; not imported by the app.
 import { hex } from '../hex';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 
@@ -11,7 +11,7 @@ export function indiaCityClusterFixture() {
   setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: (['India', 'Byzantium'] as const)[i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Plains'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Plains'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (const p of s.players) { p.explored.fill(1); p.gold = 500; }
 
   // Positions as axial hexes (not offset): capital, close neighbors, one middling and one far.

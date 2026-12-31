@@ -1,0 +1,8 @@
+## 2026-12-31: Test saves keep every field, and a scene that repaints the map must clear the old one
+
+- **Cause:** `stateFromCore` and `coreFixture` (`app/src/test/`) copied a fixed list of fields. Each new field in the core was dropped as soon as a test edited a save: rivers, improvements, the market, history, Walls level and about 30 more (#4836).
+- **Now:** a field the fixture doesn't name goes along unchanged, so a new core field needs no work here. `browserFixtures.test.ts` compares a whole 60-turn game value by value, and adds made-up fields at every level. Only the replay archive is left behind: the core refuses one that no longer matches the edited game.
+- **Use `blankMap(state, terrain)` instead of `state.terrain.fill(...)`** for an invented scene. A plain `fill` keeps the generated map's rivers and its history. An empire's first city ever is its original capital, so a city founded again on a wiped map is not one while the old founding is still on record.
+- Named fields come first in the save and the carried ones last. Some tests patch the save's text, and a patch whose text has moved does nothing without an error.
+- CI runs only four browser spec files (`e2e-smoke`), plus the 3D map specs. The full set runs in `e2e-nightly.yml`. "CI runs it" is not true for most specs: run the ones a change can affect.
+- A longer or truer simulated game can reach report lines no test had read before. Keeping every field changed one 60-turn game, and its turn report then held a 31-word sentence (`app/src/format.ts`, a head-on clash). The text was too long, so the text was shortened, not the test.
