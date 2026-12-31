@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // Payments for cities handed back (#4506): every report line for both sides and for others, the This Turn card on the first
 // short payment only, and the Diplomacy row. The headlines are also in crates/client/tests/report_format_parity.rs.
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { formatEvents, type ReportContext } from './format';
 import { runningPayments, shortPayments } from './peacePayments';
 import { useGame } from './store';
@@ -11,7 +11,7 @@ import { PaymentAlerts, PaymentRows } from './ui/PeacePayments';
 
 const NAMES = ['Rome', 'India', 'Mongols', 'Germany'];
 const reader = (me: number, team: number[]): ReportContext => ({
-  me, team, teamId: 0, turn: 119, teamPlayers: () => [], playerName: (id) => NAMES[id ?? 0]!, empireOf: (id) => NAMES[id]!, playerFaction: (id) => NAMES[id] as Faction,
+  me, team, teamId: 0, turn: 119, teamPlayers: () => [], playerName: (id: number | null) => NAMES[id ?? 0]!, empireOf: (id: number) => NAMES[id]!, playerFaction: (id: number) => NAMES[id] as Faction,
   unitKind: () => null, cityName: () => 'A city', cityPos: () => null, place: () => null,
 } as unknown as ReportContext);
 const you = reader(0, [0, 1]), watcher = reader(-1, []);
@@ -76,6 +76,7 @@ const view = (payer: number, recipient: number, amounts: number[], over: Partial
 } as unknown as PlayerView);
 const full = Array<number>(11).fill(4);
 
+afterEach(cleanup);
 beforeEach(() => useGame.setState({ diplomacyOpen: false, diplomacyTeam: null }));
 
 describe('This Turn', () => {
