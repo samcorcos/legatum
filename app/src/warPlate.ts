@@ -131,5 +131,5 @@ export function warPromptTerms(prompt: WarPrompt): { attackText?: string; confir
   const plain = prompt.target && (unit || plane) && (!prompt.ranged || now)
     ? plane ? 'Declare War and strike' : 'Declare War and attack' : 'Declare War';
   const allies = prompt.allies ?? [];
-  return { attackText, confirmLabel: allies.length ? allyWarLabel(view, prompt.team, allies.length) : plain, allies };
+  return { attackText, confirmLabel: allies.length ? allyWarLabel(allies.length) : plain, allies };
 }
