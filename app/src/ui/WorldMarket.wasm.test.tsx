@@ -21,6 +21,7 @@ import { CityPanel } from './CityPanel';
 import { DecisionNotice } from './DecisionNotice';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
+import { pendingSpend } from './productionPurchases';
 import { MarketAlerts } from './TradeAlerts';
 import { WorldMarket } from './WorldMarket';
 
@@ -402,6 +403,41 @@ describe('selling', () => {
     expect(orders()).toEqual([{ type: 'SetSellAbove', kind: 'Iron', above: null }]);
     click(box());
     expect(orders()).toEqual([]);
+  });
+
+  const factory = (s: MState) => { s.cities[0]!.buildings = ['Workshop', 'Forge', 'Factory']; };
+  const iron = (amount: number) => ({ change: (s: MState) => { s.players[0]!.stock = { Iron: amount }; } });
+  const steel = (amount: number) => ({ change: (s: MState) => { factory(s); s.players[0]!.stock = { Iron: 40, Steel: amount, Oil: 40 }; } });
+  // The stock at the start, the orders, and the Iron and Steel the forecast gives a turn.
+  it.each<[string, Parameters<typeof marketState>[0], Order[], [number, number]]>([
+    ['nothing ordered', iron(10), [], [3, 1]],
+    ['a sale that empties the stock', iron(10), [{ type: 'MarketSell', kind: 'Iron', amount: 10 }], [4, 0]],
+    ['a sale that leaves enough', iron(40), [{ type: 'MarketSell', kind: 'Iron', amount: 10 }], [3, 1]],
+    ['a rule that empties the stock', iron(10), [{ type: 'SetSellAbove', kind: 'Iron', above: 0 }], [4, 0]],
+    ['a sale by hand beside a rule', iron(20), [{ type: 'MarketSell', kind: 'Iron', amount: 5 }, { type: 'SetSellAbove', kind: 'Iron', above: 2 }], [4, 0]],
+    ['a purchase, which arrives after the works run', iron(0), [{ type: 'MarketBuy', kind: 'Iron', amount: 20, max_gold: 2_000 }], [4, 0]],
+    ['a purchase that pauses the rule', iron(10), [{ type: 'SetSellAbove', kind: 'Iron', above: 0 }, { type: 'MarketBuy', kind: 'Iron', amount: 5, max_gold: 2_000 }], [3, 1]],
+    ['an offer that promises the stock', iron(10), [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 10 }] }], [4, 0]],
+    ['a sale of Steel a Factory needs', steel(14), [{ type: 'MarketSell', kind: 'Steel', amount: 14 }], [3, 1]],
+    ['a build that sets the Steel aside', steel(14), [{ type: 'SetProduction', city: 0, item: { kind: 'Unit', unit: 'Knight' } }], [3, 1]],
+  ])('the forecast of each material is what the turn then does: %s', (_, options, queued, expected) => {
+    const before = open(options);
+    expect(client.validate(0, queued)).toEqual([]);
+    const forecast = pendingSpend(before, queued).stock;
+    const income = (kind: string) => forecast.find((s) => s.kind === kind)!.income;
+    expect([income('Iron').total, income('Steel').total]).toEqual(expected);
+    const { after, events } = report(before, { 0: queued });
+    for (const s of forecast) {
+      const traded = events.reduce((n, e) => ((e.type !== 'MarketSold' && e.type !== 'MarketBought') || e.player !== 0 || e.kind !== s.kind ? n
+        : e.type === 'MarketSold' ? n - e.filled : n + e.filled), 0);
+      expect(after.stockpiles!.find((x) => x.kind === s.kind)!.held - s.held - traded, s.kind).toBe(s.income.total);
+      expect(s.income.parts.reduce((n, [, v]) => n + v, 0), s.kind).toBe(s.income.total);
+    }
+  });
+
+  it('a refused sale changes no forecast', () => {
+    const before = open(iron(10)), sale: Order = { type: 'MarketSell', kind: 'Iron', amount: 10 };
+    expect(pendingSpend(before, [sale], [{ index: 0, message: 'No.' }]).stock).toEqual(before.stockpiles);
   });
 
   it('queued orders leave less to sell', () => {

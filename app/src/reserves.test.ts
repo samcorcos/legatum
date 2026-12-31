@@ -1,8 +1,11 @@
 // What the works leave (`Order` `SetReserve`): the order, and the income a queued change gives this turn.
-import { expect, it } from 'vitest';
-import { setReserve, withReserves } from './reserves';
+import { beforeAll, expect, it } from 'vitest';
+import { setReserve, withWorksIncome } from './reserves';
 import { stockRow } from './test/stockFixture';
 import type { Order, PlayerView } from './types';
+import { loadWasmModule } from './wasmClient';
+
+beforeAll(async () => { await loadWasmModule(); });
 
 const reserve = (kind: 'Steel' | 'Iron' | 'Coal', keep: number): Order => ({ type: 'SetReserve', kind, keep });
 /** Two Forges and a Factory: 2 Iron make 2 Steel, and 1 Steel and 1 Oil make 1 Machines. */
@@ -17,8 +20,11 @@ const view = (over: Partial<PlayerView> = {}) => ({
   ],
   ...over,
 }) as unknown as PlayerView;
-const rows = (orders: Order[], v = view(), rejected = new Set<number>()) =>
-  Object.fromEntries(withReserves(v, orders, rejected).map((s) => [s.kind, [s.keep, s.income.total]]));
+const planned = (orders: Order[], v = view()) => withWorksIncome(v, orders, v.stockpiles!.map((s) => {
+  const order = orders.find((o) => o.type === 'SetReserve' && o.kind === s.kind);
+  return order?.type === 'SetReserve' ? { ...s, keep: order.keep } : s;
+}));
+const rows = (orders: Order[], v = view()) => Object.fromEntries(planned(orders, v).map((s) => [s.kind, [s.keep, s.income.total]]));
 
 it('replaces the queued setting for a material, and drops one that changes nothing', () => {
   const row = stockRow('Steel', 12);
@@ -29,12 +35,11 @@ it('replaces the queued setting for a material, and drops one that changes nothi
   expect(setReserve(queued, row, 10, 10)).toEqual([reserve('Iron', 0)]);
 });
 
-it('keeps the core\'s own rows until a setting changes', () => {
-  const v = view();
-  expect(withReserves(v, [], new Set())).toBe(v.stockpiles);
-  expect(withReserves(v, [reserve('Steel', 10)], new Set())).toBe(v.stockpiles);
-  // A refused order changes nothing.
-  expect(withReserves(v, [reserve('Steel', 50)], new Set([0]))).toBe(v.stockpiles);
+it('keeps the core\'s own rows until an order changes what the works can use', () => {
+  const v = view(), stock = v.stockpiles!;
+  expect(withWorksIncome(v, [], stock)).toBe(stock);
+  const same = stock.map((s) => ({ ...s }));
+  expect(withWorksIncome(v, [reserve('Steel', 10)], same)).toBe(same);
 });
 
 it('counts a Peace payment once: its income row is all that lowers what the works can use', () => {
@@ -42,6 +47,13 @@ it('counts a Peace payment once: its income row is all that lowers what the work
   const iron = { ...stockRow('Iron', 12, { income: [['Peace terms with the Romans', -1], ['Made into Steel', -1]] }), peace_reserve: 1 };
   const v = view({ stockpiles: [iron, ...view().stockpiles!.slice(1)] });
   expect(rows([reserve('Steel', 0)], v).Iron).toEqual([10, -2]);
+});
+
+it('works do not run on a Peace payment that comes in', () => {
+  // 7 Iron held, 3 mined and 5 paid to you: 10 is all the Forges find, so they rest, as in the core.
+  const iron = stockRow('Iron', 7, { income: [['Iron near Agra', 3], ['Peace terms with the Romans', 5]] });
+  const v = view({ stockpiles: [iron, ...view().stockpiles!.slice(1)] });
+  expect(rows([reserve('Steel', 0)], v).Iron).toEqual([10, 8]);
 });
 
 it('shows at once what a higher setting saves', () => {
