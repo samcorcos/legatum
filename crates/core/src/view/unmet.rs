@@ -10,6 +10,7 @@
 
 use super::{CityView, PlayerPublic, PlayerView, TileView, UnitView};
 use crate::diplomacy::{NewWar, RelationState};
+use crate::handicap::strength_change;
 use crate::{AiDifficulty, Faction, Order, PlayerId, TeamId, combat};
 
 /// Stands for the people of an unmet empire (`PlayerPublic::unmet`). It says nothing about who plays: it is the
@@ -339,6 +340,11 @@ pub fn hide_unmet(view: &mut PlayerView) {
             if of_unmet(u.owner) {
                 // A unit's card shows the moves it will have next turn, not what it had left.
                 u.moves_left = u.max_moves;
+                // Its handicap is on screen only where it takes a point off; elsewhere it would tell the AI level.
+                let cut = |base| strength_change(u.handicap, base);
+                if cut(u.strength) == 0 && cut(u.ranged) == 0 {
+                    u.handicap = 0;
+                }
             }
             u.owner = seats.of(u.owner);
             u.occupation_lock = u.occupation_lock.map(|p| unnamed(p, Some(u.owner)));

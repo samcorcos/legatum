@@ -69,6 +69,36 @@ fn an_unmet_empires_level_is_guessed_from_the_ai_empires_we_know() {
 }
 
 #[test]
+fn a_unit_tells_the_level_of_an_unmet_empire_only_where_its_strength_does() {
+    use crate::AiDifficulty::{Easy, Hard, Normal};
+    use crate::{Hex, UnitKind};
+    let views = |level, kind| {
+        let mut s = two_grey_cities(2, 3);
+        s.setup.players[2].difficulty = level;
+        // The Spearmen in its city would show the level by their strength.
+        s.units.retain(|_, u| u.owner != UNMET);
+        crate::game::spawn_unit(&mut s, UNMET, kind, Hex::from_offset(28, 5));
+        brain_views(&s)
+    };
+    for v in views(Easy, UnitKind::Settler) {
+        assert!(v.units.iter().any(|u| u.kind == UnitKind::Settler));
+    }
+    assert_eq!(
+        views(Easy, UnitKind::Settler),
+        views(Hard, UnitKind::Settler)
+    );
+    // 5% off 5 strength rounds to nothing.
+    assert_eq!(views(Normal, UnitKind::Scout), views(Hard, UnitKind::Scout));
+    let handicaps = |level| {
+        let [v, _] = views(level, UnitKind::Spearman);
+        let spear =
+            |u: &&super::UnitView| u.kind == UnitKind::Spearman && u.pos == Hex::from_offset(28, 5);
+        v.units.iter().find(spear).unwrap().handicap
+    };
+    assert_eq!((handicaps(Easy), handicaps(Hard)), (20, 0), "on its card");
+}
+
+#[test]
 fn an_unmet_empire_is_not_the_only_one_with_a_capital_in_an_old_save() {
     let mut s = game(Faction::Sparta);
     assert!(public(&ai_view(&s, ME), UNMET).capital_stands);
