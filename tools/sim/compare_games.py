@@ -27,17 +27,6 @@ GAMES = {
 }
 
 
-def _threads():
-    raw = os.environ.get("LEGATUM_COMPARE_THREADS", "4")
-    try:
-        n = int(raw)
-    except ValueError:
-        sys.exit(f"LEGATUM_COMPARE_THREADS must be a positive integer, got {raw!r}")
-    if n < 1:
-        sys.exit(f"LEGATUM_COMPARE_THREADS must be >= 1, got {n}")
-    return n
-
-
 def _play_one(binary, out, seed, index, flags):
     """Play a single game (seed + index) with one worker thread and return its parsed tape."""
     game_seed = seed + index
@@ -54,53 +43,12 @@ def _play_one(binary, out, seed, index, flags):
     ]
     run = subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
     if run.returncode:
-        raise RuntimeError(f"{binary} failed:\n{run.stdout}{run.stderr}")
+        sys.exit(f"{binary} failed:\n{run.stdout}{run.stderr}")
     expected = [f"game-00000-seed-{game_seed}"]
     found = sorted(path.stem for path in folder.glob("*.json"))
     if found != expected:
-        raise RuntimeError(f"{binary} recorded {found}, expected {expected}")
+        sys.exit(f"{binary} recorded {found}, expected {expected}")
     return json.loads((folder / f"{expected[0]}.json").read_text())
-
-
-def _ordered_tasks(binaries_and_dirs):
-    """Schedule longest games (160-turn Hard) first so all worker threads stay busy across both binaries."""
-    # Reverse GAMES order puts the two 160-turn All Hard sets ahead of the three 80-turn Mixed games.
-    tasks = []
-    for set_idx, (name, (seed, games, flags)) in reversed(list(enumerate(GAMES.items()))):
-        for n in range(games):
-            for side, binary, base_out in binaries_and_dirs:
-                key = (name, f"game-{n:05}-seed-{seed + n}")
-                tasks.append((side, key, binary, base_out / f"{set_idx}-{n}", seed, n, flags))
-    return tasks
-
-
-def _run_tasks(binaries_and_dirs):
-    """Run all games across one or more binaries concurrently, scheduling 160-turn Hard games first."""
-    tasks = _ordered_tasks(binaries_and_dirs)
-    results = {side: {} for side, _, _ in binaries_and_dirs}
-    try:
-        with ThreadPoolExecutor(max_workers=min(_threads(), len(tasks))) as pool:
-            futures = {
-                (side, key): pool.submit(_play_one, binary, task_out, seed, n, flags)
-                for side, key, binary, task_out, seed, n, flags in tasks
-            }
-            for (side, key), future in futures.items():
-                results[side][key] = future.result()
-    except RuntimeError as exc:
-        sys.exit(str(exc))
-    ordered = {}
-    for side in results:
-        ordered[side] = {
-            (name, f"game-{n:05}-seed-{seed + n}"): results[side][(name, f"game-{n:05}-seed-{seed + n}")]
-            for name, (seed, games, _) in GAMES.items()
-            for n in range(games)
-        }
-    return ordered
-
-
-def play(binary, out):
-    """Tapes by (game set, file name)."""
-    return _run_tasks([("single", binary, out)])["single"]
 
 
 def difference(a, b):
@@ -121,9 +69,16 @@ def difference(a, b):
 
 def compare(a, b):
     """[(game set, game, difference or None)]"""
-    with tempfile.TemporaryDirectory(prefix="legatum-compare-") as tmp:
-        results = _run_tasks([("a", a, Path(tmp, "a")), ("b", b, Path(tmp, "b"))])
-    return [(*key, difference(results["a"][key], results["b"][key])) for key in results["a"]]
+    games = [(name, seed, n, flags) for name, (seed, count, flags) in GAMES.items() for n in range(count)]
+    threads = int(os.environ.get("LEGATUM_COMPARE_THREADS", "4"))
+    with tempfile.TemporaryDirectory(prefix="legatum-compare-") as tmp, ThreadPoolExecutor(threads) as pool:
+        jobs = {}
+        # The long Hard games are last in GAMES: start them first so no worker sits idle at the end.
+        for i, (_, seed, n, flags) in reversed(list(enumerate(games))):
+            jobs[i] = [pool.submit(_play_one, binary, Path(tmp, f"{side}{i}"), seed, n, flags)
+                       for side, binary in (("a", a), ("b", b))]
+        return [(name, f"game-{n:05}-seed-{seed + n}", difference(*(job.result() for job in jobs[i])))
+                for i, (name, seed, n, _) in enumerate(games)]
 
 
 def git(*args):
