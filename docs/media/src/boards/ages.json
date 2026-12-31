@@ -1,0 +1,19 @@
+{
+  "note": "One place, from first huts to glass towers, dissolving on the drums of Mahler's Adagietto. The music opens out at 15.2 s, where the towers rise. growth-b starts at 3 s because before that a wagon grows in size as it leaves the town (issue 4440).",
+  "outputs": [{ "name": "ages-1440p", "w": 2560, "h": 1440, "crf": 21, "maxMB": 80 }],
+  "music": { "parts": [{ "file": "music/mahler-adagietto.m4a", "from": 174.5, "to": 204.5 }], "fadeIn": 0.4, "fadeOut": 3 },
+  "shots": [
+    { "at": 0, "clip": "land", "from": 0.6 },
+    { "at": 3.56, "clip": "growth-a", "from": 0.5, "fade": 0.7 },
+    { "at": 6.94, "clip": "era", "from": 1.6, "fade": 0.4 },
+    { "at": 9.32, "clip": "growth-b", "from": 3.05, "fade": 0.5 },
+    { "at": 10.99, "clip": "growth-c", "from": 0.5, "fade": 0.6 },
+    { "at": 15.2, "clip": "growth-d", "from": 0.4, "fade": 0.6 },
+    { "at": 19.4, "clip": "world", "from": 2.6, "fade": 0.6 }
+  ],
+  "captions": [
+    { "text": "It starts with one town", "at": 4.3, "for": 2.4 },
+    { "text": "Give it six thousand years", "at": 11.8, "for": 3.2 }
+  ],
+  "end": { "at": 23.8, "for": 6.2 }
+}

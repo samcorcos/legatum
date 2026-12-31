@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
-import { centerOnWorld } from './camera';
+import { centerOnWorld, slideMap } from './camera';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMapSurface, type MapSurface } from './mapSurface';
@@ -1838,12 +1838,9 @@ describe('MapCanvas camera driver & gesture hardening (#3254)', () => {
     act(() => { window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true })); });
   });
 
-  it('allows selection reveal during a fight with the combat animation still mounted', () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }); capture();
-    const { client, city } = selectSpearmanByCity();
-    const view = client.view(0);
-    // Construct a combat queue with an off-screen battle so followQueue actively glides the camera.
-    const fightHex = { q: Math.min(view.width - 1, city.pos.q + 15), r: city.pos.r };
+  /** A fight 15 tiles east of `home`, so followQueue glides the camera there. */
+  function farFight(view: import('../types').PlayerView, home: import('../types').Hex) {
+    const fightHex = { q: Math.min(view.width - 1, home.q + 15), r: home.r };
     const attackerHex = { q: Math.max(0, fightHex.q - 1), r: fightHex.r };
     const unitA = { ...view.units[0], id: 901, owner: 0, pos: fightHex, hp: 100 };
     const unitB = { ...view.units[0], id: 902, owner: 2, pos: attackerHex, hp: 100 };
@@ -1855,6 +1852,37 @@ describe('MapCanvas camera driver & gesture hardening (#3254)', () => {
       { type: 'UnitDestroyed', unit: 901, owner: 0, unit_kind: 'Spearman', at: fightHex },
     ] as unknown as import('../types').Event[];
     const plan = buildCombatPlan(fightEvents, beforeView, afterView, { queue: true })!;
+    return { plan, afterView };
+  }
+
+  it.each([['the advisor makes room', true], ['the player clicks the minimap', false]])('after the last fight, when %s, goes back to the selected unit: %s (#4452)', (_, back) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }); capture();
+    const { client, city } = selectSpearmanByCity();
+    const view = client.view(0), home = hexToPixel(city.pos, HEX_SIZE), { plan, afterView } = farFight(view, city.pos);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.matches('.map-canvas, .map-wrap, .game') ? new DOMRect(0, 0, 1000, 600) : new DOMRect();
+    });
+    const mine = { ...view.units[0], id: 903, owner: 0, pos: city.pos, hp: 100 };
+    const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
+    act(() => useGame.setState({ views: [{ ...afterView, units: [...afterView.units, mine] }], selection: { kind: 'unit', id: 903 }, focus: { hex: city.pos, seq: 1 }, anim }));
+    act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: `back-${back}` }))));
+    map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
+    capture();
+    const run = (ms: number) => { for (let t = 0; t < ms; t += 50) { act(() => vi.advanceTimersByTime(50)); frame(performance.now()); } };
+    run(plan.queue!.end + 20);
+    const there = camera().x;
+    expect(there).toBeGreaterThan(home.x + 300);
+    act(() => back ? slideMap({ x: 500, y: 300 }, { x: 520, y: 300 }) : centerOnWorld(there + 20, camera().y, true));
+    run(1500);
+    if (back) expect(Math.abs(camera().x - home.x)).toBeLessThan(HEX_SIZE * 3);
+    else expect(Math.abs(camera().x - there)).toBeLessThan(HEX_SIZE * 2);
+  });
+
+  it('allows selection reveal during a fight with the combat animation still mounted', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }); capture();
+    const { client, city } = selectSpearmanByCity();
+    const view = client.view(0);
+    const { plan, afterView } = farFight(view, city.pos);
     const beatStart = plan.queue!.beats[0].start;
     const t0 = performance.now();
     const anim = { start: t0, duration: 0, rate: 1, paths: new Map(), plan, moments: null };

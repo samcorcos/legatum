@@ -11,7 +11,7 @@ export function nextWords(view: PlayerView, d: PendingDecision, alarmLine: strin
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   switch (d.kind) {
     case 'diplomacy': return { kicker: 'Next', what: view.diplomacy?.calls?.some((c) => c.id === d.id) ? 'Answer call to arms' : 'Answer offer', icon: 'treaty-offer' };
-    case 'siege': return { kicker: alarmLine ?? 'City under attack', what: view.cities.find((c) => c.id === d.id)?.name ?? 'Your city', icon: 'ui-alert' };
+    case 'siege': return { kicker: d.occupied ? 'All cities occupied' : alarmLine ?? 'City under attack', what: view.cities.find((c) => c.id === d.id)?.name ?? 'Your city', icon: 'ui-alert' };
     case 'treasury': return { kicker: 'Out of Gold', what: 'Gold', icon: 'ui-alert' };
     case 'unit': case 'air': case 'promotion': {
       const unit = view.units.find((u) => u.id === d.id) ?? view.aircraft?.find((a) => a.id === d.id);
