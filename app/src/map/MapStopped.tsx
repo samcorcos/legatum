@@ -57,12 +57,20 @@ export function MapStopped({ room }: { room: () => NoteRoom }) {
   }, [untold, waits]);
   useEffect(() => {
     if (!note) return;
-    const timer = setInterval(() => {
-      if (!covered()) left.current -= LOOK_MS;
+    let last = performance.now(), hid = covered();
+    const look = () => {
+      // A busy page looks later than it asked to, so the time that passed is what counts.
+      const now = performance.now(), hides = covered();
+      if (!hid && !hides) left.current -= now - last;
+      last = now;
+      hid = hides;
       if (left.current <= 0) setNote(null);
       setSpot((s) => underPanel(s, asks.current()) ? noteSpot(asks.current(), W, H) : s);
-    }, LOOK_MS);
-    return () => clearInterval(timer);
+    };
+    const timer = setInterval(look, LOOK_MS);
+    // A browser may stop a hidden tab's timers, so no look would find it hidden.
+    document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', look); };
   }, [note]);
   // A new choice of view answers it.
   useEffect(() => { if (!failed) setNote(null); }, [failed]);
