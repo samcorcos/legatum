@@ -565,3 +565,5 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 2026-12-31 (ChatGPT, #4564) The Settler visibility experiment stopped two loops. The standard human gate passed, but both counters fell and independent review rejected changing the stricter rule after the run. Neither change shipped. See docs/status/ai-landings/2026-12/31-settler-site-visibility.md.
 
 2026-12-31 (ChatGPT, #4609) Hard uses the same faction goal decisions with and without a trace. Active Lazy rollout seats use the full turn, and searched scenarios no longer need a second brain for tracing. Added tests for Egypt’s Tomb timing and a saved position with Iron to sell.
+
+2026-12-31 (Claude, #4600) India scores a Revenue Office by the corruption it halves too, from the engine's yields with it built. A city without corruption keeps its score, and there is no new gene. No win rates were measured. See docs/status/ai-landings/2026-12/31-india-revenue-office-corruption.md.

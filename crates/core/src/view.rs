@@ -3206,8 +3206,8 @@ pub enum ViewDetail {
     /// - `ProductionOption::yields.worked` and `CityDetail::idle_yields.worked` (only
     ///   `CityDetail::yields.worked` is read by AI);
     /// - `TechUnlock::name`, `cost_breakdown`, `upgrade_from`, `upgrade_cost`, and `cities`
-    ///   (except `Forge`/`Factory` `yields_after` and `food_surplus_after` totals, which the AI
-    ///   prices);
+    ///   (except `yields_after` and `food_surplus_after` totals of `Forge`, `Factory` and India's
+    ///   Revenue Office, which the AI prices);
     /// - `TechOption::cost.parts`, `TechOption::prerequisites`, `TechOption::income_change`,
     ///   `TechOption::effects` (in `research.catalog` and `research.available`), and
     ///   `TechEffects::growth`;
