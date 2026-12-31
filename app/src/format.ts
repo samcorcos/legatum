@@ -33,7 +33,7 @@ import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
 import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
 import { renameSeats } from './buyCity';
 import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from './plural';
-import { offerAct, type PeaceAct } from './limitedWars';
+import { demanded, offerAct, type Demanded, type PeaceAct } from './limitedWars';
 import { missionText, prizeGiven } from './missions/catalog';
 import { COST } from './stockpile';
 import { endedNote, endedText, isShort, paidGoods, paymentNote, paymentText, type PaidGood } from './peacePayments';
@@ -164,6 +164,8 @@ export interface ReportContext {
   imposing?(team: number): 'ours' | 'theirs' | null;
   /** What a Peace does (`limitedWars.peaceAct`): read on the board it is answered on, or `signed`, on the one it was signed on. */
   peaceAct?(p: PeaceProposal, signed: boolean): PeaceAct;
+  /** What demands ask for: cities, a payment or both. */
+  demanded?(p: PeaceProposal): Demanded;
   /** Whether the viewer's team has an Alliance with this team (before or after the turn). */
   allied?(team: number): boolean;
   /** Wars still open after a pair signs Peace. */
@@ -237,6 +239,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     empireName: (team) => (unmetTeam(after, team) ? UNKNOWN_EMPIRE : empireTitle(after, team)),
     treatyKind: (id) => treaties.get(id) ?? null,
     peaceAct: (p, signed) => { const v = signed ? before : after; return v ? offerAct(v, p) : 'offer'; },
+    demanded: (p) => (p.settlement ? demanded(after, p.to, p.settlement) : ''),
     imposing: (t) => {
       const front = after.diplomacy?.limited?.wars?.find((w) => w.enemy === t);
       return front?.impose ? 'ours' : front?.imposed_on ? 'theirs' : null;
@@ -972,7 +975,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   // An offer still waiting for its answer: "Peace offer from the Mongols".
   const offerFrom = (p: Parameters<typeof offer>[0]) =>
     `${offerLabel(p)} offer ${ctx.teamId === p.to ? `from ${empire(p.from)}` : ctx.teamId === p.from ? `to ${empire(p.to)}` : `from ${empire(p.from)} to ${empire(p.to)}`}`;
-  // Limited wars: terms that ask for cities are demands, not an offer.
+  // Limited wars: terms that ask for cities or a payment are demands, not an offer.
   const demands = (p: PeaceProposal) => {
     const act = ctx.peaceAct?.(p, true), whose = (t: number) => (t === ctx.teamId ? 'your' : possessiveName(empire(t)));
     return act === 'demand' ? `${whose(p.from)} demands` : act === 'surrender' ? `${whose(p.from)} demand for ${whose(p.to)} surrender` : null;
@@ -980,7 +983,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   const demanded = (p: PeaceProposal) => {
     const act = ctx.peaceAct?.(p, false), us = p.from === ctx.teamId;
     if (act !== 'surrender' && act !== 'demand') return null;
-    const what = act === 'demand' ? `cities${us ? ` from ${empire(p.to)}` : ''}` : `${us ? possessiveName(empire(p.to)) : 'your'} surrender`;
+    const what = act === 'demand' ? `${ctx.demanded?.(p) || 'cities'}${us ? ` from ${empire(p.to)}` : ''}` : `${us ? possessiveName(empire(p.to)) : 'your'} surrender`;
     return `${us ? 'you demanded' : `${empire(p.from)} ${verbFor(label(p.from), 'demand')}`} ${what}`;
   };
   // Deals: an offer's Gold, from the viewer's side ("they offer 40 Gold", "you ask 40 Gold"). Between two other

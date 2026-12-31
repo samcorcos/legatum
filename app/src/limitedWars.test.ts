@@ -266,10 +266,12 @@ it('names their terms the same way, and warns when you would be out', () => {
 });
 
 it('reports demands, a surrender and an annexation as such', () => {
-  const said = (type: string, act: string, us: 0 | 1, imposed = false) => formatEvent({ type, effective_turn: 41, proposal: { id: 1, kind: 'Peace', from: 1, to: 0, proposer: 1, respond_by: 44, settlement: { cities: [], claims: [], imposed } } } as never,
-    { me: us, team: [us], teamId: us, playerName: String, empireName: (t: number) => (t === 1 ? 'Mongols' : 'Rome'), teamPlayers: (t: number) => [t], peaceAct: () => act } as never).text;
+  const said = (type: string, act: string, us: 0 | 1, imposed = false, what = 'cities') => formatEvent({ type, effective_turn: 41, proposal: { id: 1, kind: 'Peace', from: 1, to: 0, proposer: 1, respond_by: 44, settlement: { cities: [], claims: [], imposed } } } as never,
+    { me: us, team: [us], teamId: us, playerName: String, empireName: (t: number) => (t === 1 ? 'Mongols' : 'Rome'), teamPlayers: (t: number) => [t], peaceAct: () => act, demanded: () => what } as never).text;
   expect(said('ProposalCreated', 'surrender', 0)).toBe('The Mongols demand your surrender · answer by turn 44');
   expect(said('ProposalCreated', 'demand', 0)).toBe('The Mongols demand cities · answer by turn 44');
+  expect(said('ProposalCreated', 'demand', 0, false, 'payment')).toBe('The Mongols demand payment · answer by turn 44');
+  expect(said('ProposalCreated', 'demand', 1, false, 'cities and payment')).toBe('You demanded cities and payment from Rome · they answer by turn 44');
   expect(said('ProposalCreated', 'demand', 1)).toBe('You demanded cities from Rome · they answer by turn 44');
   expect(said('ProposalCreated', 'surrender', 1)).toBe('You demanded Rome’s surrender · they answer by turn 44');
   expect(said('ProposalCreated', 'offer', 0)).toBe('Peace offer from the Mongols · answer by turn 44');
