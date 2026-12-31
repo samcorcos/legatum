@@ -900,6 +900,7 @@ def well():
 
 
 one = lambda make: (make, [])
+OLIVES, DATE = [one(lambda m, r=r: tree(m, 0, 0, r, 'olive', 0.3 + 0.2 * r)) for r in (0.72, 0.58)], one(lambda m: palm(m, 0, 0))
 LOTS = {
     'temple': temple(), 'palace': palace(), 'hall': hall(), 'shrine': shrine(),
     'yard-a': yard(4.2, 4.0, 0, lambda m, c: room(m, -0.45, -0.7, 2.9, 2.3, 2.1, c), 'olive'),
@@ -913,8 +914,7 @@ LOTS = {
     'shrine~b': manor('mud', 1, 1), 'shrine~c': manor('warm', 0, -1), 'shrine~d': manor('mud', 3, 0), 'shrine~e': manor('warm', 2, -1),
     'flat-a~b': flat(3.0, 2.5, 2.1, 1, front='blue'), 'flat-a~c': flat(3.0, 2.5, 2.1, 2, SIDE, 'gold'), 'flat-a~d': flat(3.0, 2.5, 2.1, 3, front='red'),
     'pen': pen(), 'plot-a': plot(), 'plot-b': plot(('green', 'crop', 'bloom')),
-    **{f'olive-{k}': one(lambda m, r=r: tree(m, 0, 0, r, 'olive', 0.3 + 0.2 * r)) for k, r in enumerate((0.72, 0.58, 0.72, 0.58, 0.72))},
-    **{f'date-{k}': one(lambda m: palm(m, 0, 0)) for k in range(4)}, 'well': well(),
+    **{f'olive-{k}': OLIVES[k % 2] for k in range(5)}, **{f'date-{k}': DATE for k in range(4)}, 'well': well(),
 }
 
 

@@ -53,13 +53,14 @@ def ring(age, sheet, crop):
 
 
 def close_model(job):
-    """One model of a town from close by, by its name and the dice it is made with."""
-    age, name, dice = job
+    """One model of a town from close by, by its name."""
+    age, name = job
     art = importlib.import_module(age)
     from close_kit import Mesh as Fine
     make, kind = art.MODELS[name], art.Ring if name in ('wall', 'gate') else Fine
-    # The same dressing of two houses comes out the same, and `pack` keeps it once.
-    mesh = kind(art.PAINT, np.random.default_rng([ord(name[-1]) if '+' in name else dice, 11]))
+    # What is made alike comes out alike, and `pack` keeps it once: one tree of many names, or the same dressing of two houses.
+    dice = ord(name[-1]) if '+' in name else list(art.MODELS.values()).index(make)
+    mesh = kind(art.PAINT, np.random.default_rng([dice, 11]))
     make(mesh)
     return name, mesh.level()
 
@@ -68,7 +69,7 @@ def build_close(age, out):
     """The finer models, each with the outline of the lighter one of its name, so that a town can change one for the other."""
     art = importlib.import_module(age)
     with Pool(int(os.environ.get('WORKERS', 4))) as pool:
-        models = {name: [level] for name, level in pool.map(close_model, [(age, name, k) for k, name in enumerate(art.MODELS)], 1)}
+        models = {name: [level] for name, level in pool.map(close_model, [(age, name) for name in art.MODELS], 1)}
     light = json.loads((out.parent / out.name.removesuffix('-close') / 'manifest.json').read_text())
     halves = {lot['model']: lot['half'] for lot in light['lots']}
     assert set(halves) <= set(models), set(halves) - set(models)
