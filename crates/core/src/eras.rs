@@ -164,14 +164,13 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(Electronics, "Electronics", 6, 760, &[Electricity]),
         industry(Penicillin, "Penicillin", 6, 700, &[ScientificMethod, Electricity]),
         t(Refrigeration, "Refrigeration", 6, 720, &[Electricity, Railways]),
-        // Modern (5 Standard techs, 6 in Industry; ~1.40x per-tech step from World War, rules 116, #1061).
+        // Modern (5 techs; ~1.40x per-tech step from World War, rules 116, #1061).
         t(MechanisedWarfare, "Mechanised Warfare", 7, 960, &[ArmouredWarfare, MassMobilisation]),
         t(CompositeArmour, "Composite Armour", 7, 985, &[Steel, ArmouredWarfare]),
         t(GuidedMissiles, "Guided Missiles", 7, 1010, &[Rocketry, Electronics]),
         t(JetEngines, "Jet Engines", 7, 1035, &[Flight, AirPower]),
         t(GreenRevolution, "Green Revolution", 7, 1060, &[CropRotation, Combustion, Education]),
         industry(Semiconductors, "Semiconductors", 7, 860, &[Electronics]),
-        industry(NuclearFission, "Nuclear Fission", 7, 900, &[Electronics]),
         // Future: the living era. Update here (see the module note). (~1.42x per-tech step from
         // Modern, rules 116, #1061).
         // Main Battle Tank -> Autonomous Armour: the crewless tank follows the composite-armoured one.
@@ -297,13 +296,12 @@ pub fn tech_def(rules: RuleExperiments, tech: TechId) -> &'static TechDef {
 
 /// Technologies only Industry (Beta) plays, and technologies only Standard plays (#3784). They give
 /// nothing in the other mode, so every empire there starts knowing them (`data::skipped_techs`).
-const INDUSTRY_ONLY: [TechId; 6] = [
+const INDUSTRY_ONLY: [TechId; 5] = [
     TechId::PikeAndShot,
     TechId::ScientificMethod,
     TechId::Automobile,
     TechId::Penicillin,
     TechId::Semiconductors,
-    TechId::NuclearFission,
 ];
 const STANDARD_ONLY: [TechId; 3] = [
     TechId::MilitaryEngineering,

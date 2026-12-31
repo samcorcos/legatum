@@ -825,7 +825,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const terrainTile = terrainAuto && imp ? view.tiles[tileIndex(imp.tile, view.width, view.height)] : undefined;
     const terrainChange = terrainAuto && preview ? terrainYieldChange(owner?.faction, terrainTile?.terrain, preview.gain) : null;
     const supplyGain = imp && preview?.resource && isStrategic(preview.resource)
-      ? `+${depositSupply(preview.resource, owner?.faction, view.research.known, industryMode)} ${RESOURCE_INFO[preview.resource].name} a turn`
+      ? `+${depositSupply(preview.resource, owner?.faction, view.research.known, industryMode, view.tiles[tileIndex(imp.tile, view.width, view.height)]?.ground?.left)} ${RESOURCE_INFO[preview.resource].name} a turn`
       : '';
     const gainYields = impGain && YIELD_KEYS.some((k) => impGain[k]) ? yieldsText(impGain) : '';
     const gains = [gainYields, supplyGain].filter(Boolean).join(' and ');

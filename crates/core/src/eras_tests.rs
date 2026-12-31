@@ -194,7 +194,7 @@ fn each_tree_leaves_out_exactly_the_techs_that_help_no_one_there() {
             .collect::<Vec<_>>()
     };
     assert_eq!(count(standard), [6, 6, 6, 5, 6, 6, 6, 5, 5]);
-    assert_eq!(count(industry), [6, 6, 6, 6, 6, 7, 6, 6, 5]);
+    assert_eq!(count(industry), [6, 6, 6, 6, 6, 7, 6, 5, 5]);
 }
 
 #[test]
@@ -236,26 +236,6 @@ fn chip_fab_is_a_standalone_industry_unlock_at_population_eight() {
     assert!(economy::can_produce(&s, &s.cities[&id], item));
     economy::install_building(s.cities.get_mut(&id).unwrap(), BuildingKind::ChipFab);
     assert!(!economy::can_produce(&s, &s.cities[&id], item));
-}
-
-#[test]
-fn nuclear_fission_is_an_industry_branch_after_electronics() {
-    let [standard, industry] = both_trees();
-    let tech = TechId::NuclearFission;
-    let def = eras::tech_def(industry, tech);
-    assert_eq!((def.era, def.cost), (7, 900));
-    assert_eq!(def.prerequisites, &[TechId::Electronics]);
-    for target in [
-        TechId::Semiconductors,
-        TechId::GuidedMissiles,
-        TechId::JetEngines,
-    ] {
-        assert!(!all_needed(industry, target).contains(&tech));
-    }
-    for faction in Faction::ALL {
-        assert!(data::tech_skipped(standard, faction, tech));
-        assert!(!data::tech_skipped(industry, faction, tech));
-    }
 }
 
 /// Industry (Beta) (user, 2026-12-28, #3784): a strategic resource, or the building that makes a

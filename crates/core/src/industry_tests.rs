@@ -168,7 +168,16 @@ fn late_resources_form_reachable_fields_across_map_sizes() {
                         .iter()
                         .all(|&h| regions[map.index(h).unwrap()] == home)
                 );
-                let mut pockets = 0;
+                // Small pockets stand alone; the rest group in fields.
+                let small = positions.len();
+                positions
+                    .retain(|&h| map.get(h).unwrap().deposit_size != resources::DepositSize::Small);
+                let small = small - positions.len();
+                assert!(
+                    (1..=target / resources::placement::DEPOSITS_PER_POCKET).contains(&small),
+                    "{name} seed {seed}: {small} pockets of {resource:?}"
+                );
+                let mut fields = 0;
                 while let Some(h) = positions.pop() {
                     let mut stack = vec![h];
                     let mut size = 0;
@@ -183,11 +192,14 @@ fn late_resources_form_reachable_fields_across_map_sizes() {
                         });
                     }
                     assert!(size >= 2, "{name} seed {seed}: isolated {resource:?}");
-                    pockets += 1;
+                    fields += 1;
                 }
                 assert_eq!(
-                    pockets,
-                    if w == 40 { 2 } else { 3 },
+                    fields,
+                    resources::placement::field_count(
+                        map.len(),
+                        target - target / resources::placement::DEPOSITS_PER_POCKET
+                    ),
                     "{name} seed {seed}: {resource:?}"
                 );
             }
@@ -1433,7 +1445,6 @@ fn fab_empire() -> (GameState, PlayerId, CityId) {
     let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
     let p = PlayerId(0);
     s.player_mut(p).techs.extend(TechId::ALL);
-    s.player_mut(p).techs.remove(&TechId::NuclearFission);
     s.player_mut(p).techs.remove(&TechId::FusionPower);
     let c = CityId(1);
     s.cities
@@ -1450,19 +1461,6 @@ fn fab_empire() -> (GameState, PlayerId, CityId) {
         put_deposit(&mut s, p, c, Hex::from_offset(x, 6), r);
     }
     (s, p, c)
-}
-
-#[test]
-fn nuclear_fission_adds_a_microchip_at_every_fab() {
-    use SupplyKind::{Machines, Microchips, Oil, Silicon};
-    let (mut s, p, _) = fab_empire();
-    s.player_mut(p).stock.clear();
-    let gains = |s: &GameState| [Machines, Silicon, Oil, Microchips].map(|k| income(s, p, k));
-    let made = industry::MICROCHIPS_PER_FAB;
-    assert_eq!(gains(&s), [1, 1, 1, made]);
-    s.player_mut(p).techs.insert(TechId::NuclearFission);
-    let more = made + industry::NUCLEAR_FISSION_MICROCHIPS;
-    assert_eq!(gains(&s), [1, 1, 1, more]);
 }
 
 #[test]

@@ -105,7 +105,6 @@ const TECH_REAL_YEARS: &[(TechId, i32)] = &[
     (TechId::JetEngines, 1939),
     (TechId::Penicillin, 1928),
     (TechId::Semiconductors, 1947),
-    (TechId::NuclearFission, 1938),
 ];
 
 /// The year a technology really arrived, if it is listed above.

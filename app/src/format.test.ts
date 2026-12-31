@@ -1002,6 +1002,12 @@ it('says what a revealed resource brings in each turn, or that you have no depos
   });
 });
 
+it('warns before a deposit runs out, and says when it has', () => {
+  const at = { q: 0, r: 0 };
+  expect(formatEvent({ type: 'DepositLow', player: 0, resource: 'Iron', city: 1, at, left: 20, turns: 10 }, ctx).text).toMatch(/^The Iron near .+ runs out in 10 turns \(20 left\)$/);
+  expect(formatEvent({ type: 'DepositEmpty', player: 0, resource: 'Coal', city: null, at }, ctx).text).toBe('The Coal in your land has run out');
+});
+
 it('explains a Settler whose destination can no longer hold a city, from what the player knows', async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));

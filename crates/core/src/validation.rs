@@ -269,6 +269,14 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
     }) {
         return Err(damaged("a map tile names an unknown owner or city"));
     }
+    if map.tiles.iter().any(|t| !crate::resources::ground_holds(t))
+        || map
+            .tiles
+            .iter()
+            .any(|t| t.low_warned.is_some_and(|id| !player(id)))
+    {
+        return Err(damaged("a deposit holds more or less than it can"));
+    }
     if state.aircraft.iter().any(|a| {
         a.id.0 > state.next_unit_id
             || !aircraft_ids.insert(a.id)
@@ -776,6 +784,12 @@ mod tests {
             ),
             (
                 true,
+                "tile low_warned",
+                json!(200),
+                "map/tiles/0/low_warned".to_string(),
+            ),
+            (
+                true,
                 "chronicle",
                 json!([{"kind": "Eliminated", "turn": 1, "player": 200}]),
                 "history/chronicle".to_string(),
@@ -807,6 +821,30 @@ mod tests {
                 other => panic!("{name}: expected refused={refused}, got {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn a_deposit_that_disagrees_with_itself_is_refused() {
+        use crate::resources::{DepositSize, Resource::*};
+        let base: GameState = serde_json::from_value(saved()).unwrap();
+        let with = |resource, size, dug, emptied| {
+            let mut state = base.clone();
+            let t = &mut state.map.tiles[0];
+            (t.resource, t.deposit_size, t.dug, t.emptied) = (resource, size, dug, emptied);
+            check_state(&state).is_ok()
+        };
+        let (medium, small) = (DepositSize::Medium, DepositSize::Small);
+        assert!(with(Some(Iron), medium, 59, None));
+        assert!(!with(Some(Iron), medium, 60, None), "nothing left");
+        assert!(!with(Some(Iron), medium, -1, None), "more than it holds");
+        assert!(
+            !with(Some(Iron), medium, 0, Some(Iron)),
+            "both there and gone"
+        );
+        assert!(with(None, medium, 0, Some(Iron)));
+        assert!(!with(None, medium, 0, Some(Wheat)), "Wheat never runs out");
+        assert!(!with(None, medium, 1, None));
+        assert!(!with(Some(Wheat), small, 0, None));
     }
 
     /// The app's fixtures build these states (`hall.wasm.test.ts`, `actions.wasm.test.ts`): a
