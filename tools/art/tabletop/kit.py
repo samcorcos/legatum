@@ -544,6 +544,7 @@ def bake(works, width, height):
             levels.append(dict(pos=pos, normal=normal, open=np.concatenate(opens), uv=np.concatenate(uvs).clip(0, 1), tris=np.array(tris)))
             if np.any(extra):
                 levels[-1]['extra'] = np.array(extra)
-        # A light level is worth its room only where it leaves out a tenth of the triangles.
-        out[name] = levels if len(levels[1]['tris']) < .9 * len(levels[0]['tris']) else levels[:1]
+        # A light level is worth its room only where it leaves out a quarter of the triangles. A close layout is light as it is.
+        light = len(levels[1]['tris']) < .75 * len(levels[0]['tris']) and not works[name].close
+        out[name] = levels if light else levels[:1]
     return out, Image.fromarray((sheet.clip(0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8))

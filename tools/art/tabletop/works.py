@@ -222,6 +222,9 @@ def saltpetre(w, more):
     sweep(w, np.array([7.2, -16.4, 0] if w.close else [14, -23.4, 0]), np.array([7.6, -22.4, 0]))
     if w.close:
         pan(w, (0, -14.8), .05, 8.6, 5.6)
+        if more:
+            for x, y in ((-6.8, -16.4), (-6.6, -13.2)):
+                barrel(w, (x, y, 0), 1.45, 3.2, tint=.85)
         return
     pan(w, (12.4, -15.6), .62, 8.6, 5.6)
     pan(w, (20.4, -9.6), .95, 8.6, 5.6)
