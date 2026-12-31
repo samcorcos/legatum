@@ -14,6 +14,8 @@ SIDE = 2.           # What it costs, in square map units, to start on a surface 
 LIMB = 4.           # And on one that hangs on other bones.
 STRETCH = 0.12      # Map units a starting triangle may leave the coarser surface.
 UNDER = 0.04        # Map units that a hidden surface lies under the one that shows.
+START = 0.08        # And the finer mesh as it starts: a limb that bends lifts its new corners a little.
+DEEP = 0.8          # The most that a corner of the underlay goes in, so that none of it shows where the finer mesh has a dip.
 BORDER = 0.3        # And that a border between two paints may start away from where the coarser copy has it.
 CELL = 1.5          # And the size of what grows out of one point.
 BLOCK = 64
@@ -236,7 +238,33 @@ def lay(pool, one, held, other, other_held):
         look = mixed(other, other_held, others, only[k], share)
         for key in ('normal', 'open', 'uv', 'extra'):
             there[key][here] = look[key]
-    return out, there, int(apart.sum())
+    return out, there, int(apart.sum()), (place, t, s, corner, alone)
+
+
+def hide(fine, coarse, on, goal):
+    """How far each corner of the coarser mesh has to go in at the end, beyond its goal, to lie under all of the finer one. Every finer
+    corner knows its place on the coarser mesh. Also how many of them the coarser one covered before and covers after."""
+    place, (_, t, s, _, _) = goal[0], on
+    at = coarse['tris'][t]
+    where, inward = place['pos'] - UNDER * place['normal'], place['normal']
+    depth = np.zeros(len(where))
+
+    def covers():
+        lies = np.einsum('nk,nkd->nd', s, (where - depth[:, None] * inward)[at])
+        by = ((lies - fine['pos']) * fine['normal']).sum(1)
+        level = np.einsum('nk,nkd,nd->n', s, inward[at], fine['normal']) > 0.3
+        return np.where(level & (np.linalg.norm(lies - fine['pos'], axis=1) < 1.5), by, -1.)
+
+    first = covers()
+    for _ in range(8):
+        need = covers() + UNDER
+        bad = need > 0.005
+        more = np.zeros(len(where))
+        for k in range(3):
+            held = bad & (s[:, k] > 0.05)
+            np.maximum.at(more, at[held, k], need[held])
+        depth = np.minimum(depth + more, DEEP)
+    return depth, [int((first > 0).sum()), int((covers() > 0).sum())]
 
 
 def grow(fine, coarse, bones):
@@ -245,13 +273,16 @@ def grow(fine, coarse, bones):
     fine, coarse = ({k: np.asarray(l[k] if k in l else np.zeros((len(l['pos']), 4))) for k in KEYS} | {'tris': np.asarray(l['tris'], int)} for l in (fine, coarse))
     fh, ch = dense(fine, bones), dense(coarse, bones)
     with Pool(4) as pool:
-        own, start, points = lay(pool, fine, fh, coarse, ch)
-        under, goal, points2 = lay(pool, coarse, ch, fine, fh)
-    for hidden in (start, goal):
-        hidden['pos'] = hidden['pos'] - UNDER * hidden['normal']
+        (own, start, points, on), (under, goal, points2, there) = lay(pool, fine, fh, coarse, ch), lay(pool, coarse, ch, fine, fh)
+    depth, covered = hide(fine, coarse, on, there)
+    place, _, _, corner, alone = there
+    # Paint may come from beside the place, but all that was one corner goes in as one.
+    deep = np.where(alone, 0., depth[corner])[:, None]
+    goal['pos'] = goal['pos'] - (UNDER + deep) * np.where(alone[:, None], goal['normal'], place['normal'][corner])
+    start['pos'] = start['pos'] - START * np.where(on[4][:, None], start['normal'], on[0]['normal'][on[3]])
     n = len(own['pos'])
     level = {k: np.concatenate([own[k], goal[k]]) for k in KEYS} | {'tris': np.concatenate([own['tris'], n + under['tris']]), 'under': len(under['tris'])}
     start = {k: np.concatenate([start[k], under[k]]) for k in KEYS}
     start['late'] = late(start['pos'])
-    done = {'triangles': [len(fine['tris']), len(under['tris'])], 'corners': [len(fine['pos']), n, len(under['pos'])], 'points': [points, points2]}
+    done = {'triangles': [len(fine['tris']), len(under['tris'])], 'corners': [len(fine['pos']), n, len(under['pos'])], 'points': [points, points2], 'covered': covered}
     return level, start, done

@@ -109,7 +109,7 @@ fn out((mut corner, hold): (Corner, Hold), by: f32) -> (Corner, Hold) {
 }
 
 /// A level that grows out of this one: finer, with bumps so high. As tools/art/tabletop/grow.py lays them, each copy lies just under the
-/// other where that one shows.
+/// other where that one shows, the coarser one below the deepest dip.
 fn grow(coarse: &(Vec<(Corner, Hold)>, Vec<[u16; 3]>), triangles: usize, high: f32) -> Grows {
     let bump = |c: &Corner| {
         let wave = c.position.map(|v| (2.5 * v).sin());
@@ -118,10 +118,10 @@ fn grow(coarse: &(Vec<(Corner, Hold)>, Vec<[u16; 3]>), triangles: usize, high: f
     let (mut fine, mut sides) = coarse.clone();
     refine(&mut fine, &mut sides, triangles);
     let mut corners: Vec<_> = (fine.iter())
-        .map(|&c| [out(c, bump(&c.0)), out(c, -0.04)])
+        .map(|&c| [out(c, bump(&c.0)), out(c, -0.08)])
         .collect();
     let first = corners.len();
-    corners.extend((coarse.0.iter()).map(|&c| [out(c, bump(&c.0) - 0.04), c]));
+    corners.extend((coarse.0.iter()).map(|&c| [out(c, -high - 0.04), c]));
     let under = |side: &[u16; 3]| side.map(|k| u16::try_from(first + usize::from(k)).unwrap());
     sides.extend(coarse.1.iter().map(under));
     Grows {
@@ -192,9 +192,9 @@ fn finer(triangles: [usize; 2], paint: [u32; 2]) -> Files {
 }
 
 /// The finer copy that `LEGATUM_CLOSE_PACK` names, packed by tools/art/tabletop/pack.py, or the test's own.
-fn given() -> (Option<PathBuf>, Files) {
+fn given(triangles: [usize; 2]) -> (Option<PathBuf>, Files) {
     let Some(folder) = std::env::var_os("LEGATUM_CLOSE_PACK").map(PathBuf::from) else {
-        return (None, finer([40_000, 15_000], [2048, 1024]));
+        return (None, finer(triangles, [2048, 1024]));
     };
     let files = std::fs::read_dir(&folder).unwrap().map(|e| {
         let e = e.unwrap();
@@ -410,8 +410,9 @@ fn a_finer_copy_starts_as_the_lighter_one_however_it_moves() {
         };
         moments.iter().map(picture).collect()
     };
-    let fine = finer([20_000, 10_000], [1536, 1024]);
-    come(&gpu, &mut board, &fine, true).unwrap();
+    // By the test's own copy, or a packed one that `LEGATUM_CLOSE_PACK` names.
+    let (folder, fine) = given([20_000, 10_000]);
+    come_from(&gpu, &mut board, folder.as_deref(), &fine, true).unwrap();
     settle(&gpu, &mut board);
     let mut boards = [board, country(&gpu, &[HOME], |_| true)];
     let first = turning_point(&gpu, &mut boards, [1.7, 2.2], 0);
@@ -586,7 +587,7 @@ fn a_finer_copy_that_fails_or_goes_leaves_the_map_as_it_was() {
 #[ignore = "takes a quiet machine"]
 fn close_unit_timings() {
     let gpu = gpu().unwrap();
-    let (folder, fine) = given();
+    let (folder, fine) = given([40_000, 15_000]);
     let [x, y] = middle(HOME);
     let away = |t: &i32| (middle(*t)[0] - x).hypot(middle(*t)[1] - y);
     let mut near: Vec<i32> = (0..SIZE[0] * SIZE[1]).collect();
@@ -640,7 +641,7 @@ fn close_unit_timings() {
 fn close_unit_films() {
     let gpu = gpu().unwrap();
     let to = PathBuf::from(std::env::var_os("LEGATUM_FILM").unwrap());
-    let (folder, fine) = given();
+    let (folder, fine) = given([40_000, 15_000]);
     let bring = |board: &mut Board| come_from(&gpu, board, folder.as_deref(), &fine, true).unwrap();
     let frames = 120;
     let densities =
