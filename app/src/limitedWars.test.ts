@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { treatyMoment } from './celebrate/moments';
 import { formatEvent } from './format';
-import { actButton, actHeadline, actTitle, askFront, backlash, backlashText, fallenLines, imposeButtons, imposeText, lastCitiesOccupied, lastCityWarning, limitedWarLines, occupiedLine, ourAct, razeBacklash, settleButton, settlementFront, settlementSpeaker, settlementTerms, wearinessCost, wearinessParts, wearyWarning } from './limitedWars';
+import { actButton, actHeadline, actTitle, askFront, backlash, backlashText, fallBacklash, fallenLines, imposeButtons, imposeText, lastCitiesOccupied, lastCityWarning, limitedWarLines, occupiedLine, ourAct, razeBacklash, settleButton, settlementFront, settlementSpeaker, settlementTerms, wearinessCost, wearinessParts, wearyWarning } from './limitedWars';
 import type { ClaimView, PlayerView, WarFront } from './types';
 
 const claim = (city: number, legal: number, holder: number, points = 1): ClaimView => ({ city, name: `City ${city}`, legal, holder, points });
@@ -89,6 +89,23 @@ it('asks a living AI for its team’s answer, never one that has fallen', () => 
   expect(settlementSpeaker(team(false), 1)?.id).toBe(2);
 });
 
+it('says what taking Constantinople adds to your conquests, as the peace table would', () => {
+  const v = world({}, [{ team: 0, points: 1, at_signing: 1 }]);
+  const fall = { player: 1, capital: 7, towns: 2, camps: true };
+  v.byzantine_capitals = [{ ...fall, conquests: 3, joiners: [2] }];
+  expect(fallBacklash(v, 7)).toEqual({ team: 0, before: 1, after: 4, target: 3, joiners: [2] });
+  expect(backlashText(v, fallBacklash(v, 7)!)).toMatch(/^Your conquests: 1 → 4\. Neighbours in reach may unite against you: .+\.$/);
+  // Reach that depends on cities you haven't seen is never ruled out.
+  v.byzantine_capitals = [{ ...fall, conquests: 3, joiners: [2], others: true }];
+  expect(backlashText(v, fallBacklash(v, 7)!)).toMatch(/ Others may be in reach too\.$/);
+  v.byzantine_capitals = [{ ...fall, conquests: 3, others: true }];
+  expect(backlashText(v, fallBacklash(v, 7)!)).toBe('Your conquests: 1 → 4. Neighbours in reach may unite against you, but you can’t see who is.');
+  // Another city, or a capital that costs nothing (your own team's): no line.
+  expect(fallBacklash(v, 8)).toBeNull();
+  v.byzantine_capitals = [fall];
+  expect(fallBacklash(v, 7)).toBeNull();
+});
+
 it('counts razing an occupied city as a conquest, with the others already burning', () => {
   const v = world({}, [{ team: 0, points: 1 }]);
   expect(razeBacklash(v, { occupied_from: 1 }, 2)).toEqual({ team: 0, before: 1, after: 2, target: 3, joiners: [2] });
@@ -117,6 +134,12 @@ it('says why a neighbour may not join yet, and whom they turn on first', () => {
   expect(text(near)).toMatch(/\. The Celts are near victory and take priority as a coalition target\.$/);
   const us = { ...near, diplomacy: { ...near.diplomacy, limited: { ...near.diplomacy.limited!, first_target: 0 } } } as PlayerView;
   expect(backlashText(us, { team: 1, before: 0, after: 3, target: 3, joiners: [2] })).toMatch(/\. You are near victory and take priority as a coalition target\.$/);
+  // On a card with little room the names stand alone, and truces are said once.
+  const brief = (w: PlayerView, others = false) => backlashText(w, { ...backlash(w, front(w), [10, 11])[0]!, others }, true);
+  expect(brief(relations('War'))).toMatch(/^Conquests: 0 → 3\. Possible coalition: [^(,]+\.$/);
+  expect(brief(relations('Peace', 57), true)).toMatch(/ and maybe others\. Truces may delay it\.$/);
+  expect(brief(near)).not.toContain('near victory');
+  expect(backlashText(near, { team: 0, before: 0, after: 3, target: 3, joiners: [], others: true }, true)).toBe('Your conquests: 0 → 3. Neighbours in reach may unite against you, but you can’t see who is.');
 });
 
 it('tells both sides of a War that can be imposed, and where to break out', () => {

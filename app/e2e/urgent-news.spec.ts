@@ -147,7 +147,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await page.keyboard.press('l');
     await expect(report(page)).toHaveCount(0);
     await chip.click();
-    await expect(report(page).locator('.rline.asked')).toContainText('Barbarian raiders are gathering');
+    await expect(report(page).locator('.rline.asked')).toContainText('Barbarians from a camp to the north are set to raid');
     await expect(report(page).locator('.rline.asked .rline-text')).toBeInViewport({ ratio: 1 });
   });
 

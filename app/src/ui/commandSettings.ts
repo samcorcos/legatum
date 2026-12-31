@@ -40,7 +40,7 @@ export function useSettingRows(openSettings: () => void): Destination[] {
   // Off is one press; on goes through Settings, which says what is sent.
   if (ASK_URL) {
     const aliases = 'ask question ai anthropic privacy';
-    rows.push(claude.allowed ? toggle('Claude’s answers', aliases, true, claude.allow) : blocked('Claude’s answers', aliases + ' turn on'));
+    rows.push(claude.allowed ? toggle('Claude’s answers', aliases, true, claude.allow) : { ...blocked('Claude’s answers', aliases + ' turn on'), ...(claude.unsaved === 'no' && { detail: 'Settings · Off until you close this page' }) });
   }
   if (hapticsAvailable()) rows.push(toggle('haptics', 'vibration', haptics.enabled, haptics.setEnabled));
   if (fullscreenSupported()) rows.push(toggle('full screen', 'fullscreen window', display.fullscreen, (on) => { feel.select(); void setFullscreen(on); }));

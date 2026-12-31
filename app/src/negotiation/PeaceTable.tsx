@@ -18,7 +18,7 @@ import { Terms } from '../ui/DiplomacyPanel';
 import { keepNameTogether } from '../ui/nameWrap';
 import { Tip } from '../ui/Tip';
 import { warFacts } from '../warPlate';
-import { plannedView, replyAction, ReplyActs, sentence } from './offer';
+import { plannedView, replyAction, ReplyActs, sentence, useChangeTerms } from './offer';
 import { Act, Answer, ArmyStat, CityRow, ConquestStat, focusStep, useNextStep, WearinessStat } from './parts';
 import { quickTreaties, settlementFixes } from './settlementFixes';
 import { Face, Half, Table } from './Table';
@@ -61,7 +61,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   /** Every change to the cities. When the table was opened to ask for some and none is left, there is nothing to settle here. */
   const change = (cities: readonly CityId[]) => (asking && !cities.length ? toDeal() : d.set(cities));
   /** Their offer can be signed, but no Peace of yours can be offered now. */
-  const fixed = reading && !!d.blocked;
+  const readOnly = reading && !!d.blocked, { changing, change: changeTerms, stop } = useChangeTerms(reading), fixed = readOnly || (reading && !changing);
   const terms = `${reading}:${d.cities.join()}`;
   const refused = d.answer === 'no' && !d.impose && !d.blocked;
   const fixes = useMemo(() => (refused ? settlementFixes(d, d.ask) : []), [refused, terms, d.ask]);
@@ -90,7 +90,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const mine = effect.find((b) => b.team === view.team), theirs = effect.find((b) => b.team !== view.team);
   const accept = offer && replyAction(view, offer.id, true), decline = offer && replyAction(view, offer.id, false);
   const reply = (a: DiplomaticAction) => { close(); respondToOffer(offer!, a, plannedView(view), chain); };
-  const back = () => (asking ? toDeal() : d.set(offer?.settlement?.cities ?? []));
+  const back = () => { if (asking) return toDeal(); d.set(offer?.settlement?.cities ?? []); stop(); };
   const verdict = settlementVerdict(d, They), imposing = imposeText(view, front), garrisons = garrisonsText(view, front);
   // The empires these terms put out of the game: theirs as they wrote them, or yours.
   const fallen = reading ? (offer.settlement ? fallenLines(view, team, { ...offer.settlement, proposer: offer.proposer }).map((l) => l.text) : []) : d.fallen;
@@ -129,7 +129,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
         {fallen.map((line) => <p key={line} className="nt-fallen" data-testid="settle-fallen">{line}</p>)}
         {reading && accept?.blocked_reason && <p className="nt-blocked" data-testid="answer-blocked">Can’t accept now: {sentence(accept.blocked_reason)}</p>}
         {!reading && d.blocked && <p className="nt-blocked">{d.blocked}</p>}
-        {reading ? <ReplyActs accept={accept} decline={decline} onAnswer={reply} onLater={close} /> : <div className="nt-acts">
+        {reading ? <ReplyActs key={offer.id} accept={accept} decline={decline} onAnswer={reply} onLater={close} onChange={!readOnly && !changing && all.length > 0 ? changeTerms : undefined} /> : <div className="nt-acts">
           {fixes.map((f, i) => <Act key={f.label} ref={i ? undefined : primary} primary={!i} data-testid="settle-fix" onClick={() => { next(); change(f.cities); }}>{f.label}</Act>)}
           <Act ref={fixes.length ? undefined : primary} primary={!refused} className={`btn nt-act ${!refused ? 'primary' : fixes.length ? 'nt-link' : ''}`} data-testid="settlement-propose" disabled={!!d.blocked} onClick={send}>
             {d.button}</Act>

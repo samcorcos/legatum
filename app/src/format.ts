@@ -29,7 +29,7 @@ import { claimedTile, growthUnlocks } from './milestones';
 import { eventIcon } from './reportIcons';
 import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
 import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
-import { renameSeats } from './buyCity';
+import { othersLost, renameSeats } from './buyCity';
 import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from './plural';
 import { isOccupied, offerAct, type PeaceAct } from './limitedWars';
 import { missionText, prizeGiven } from './missions/catalog';
@@ -892,12 +892,12 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
     }
     case 'CapitalFell': {
       const n = e.cities.length;
-      const names = e.cities.map(city);
-      return line('combat', `${who(ctx, e.captor)} took ${city(e.capital)} and with it every city of ${whom(ctx, e.player)}${n ? `: ${n} more ${n === 1 ? 'city' : 'cities'}` : ''}`, {
+      const fallen = e.player === ctx.me ? 'your empire' : whom(ctx, e.player);
+      return line('combat', `${who(ctx, e.captor)} took ${city(e.capital)} and ${fallen} fell${n ? `: ${othersLost(n, e.camps)}` : ''}`, {
         at: ctx.cityPos(e.capital), players: [e.player, e.captor], weight: 2, icon: 'emblem-captured',
         tone: mine(e.captor) ? 'good' : mine(e.player) ? 'bad' : 'neutral',
         // The rule names Byzantium, so it waits until this seat has met it (`capitalFallLine`).
-        details: [...(n ? [`Also taken: ${names.join(', ')}.`] : []), ...(ctx.unmetFaction?.('Byzantium') ? [] : ['Taking a Byzantine capital takes every Byzantine city.'])],
+        details: [...(n ? [`${e.camps ? 'Now barbarian camps' : 'Destroyed'}: ${e.cities.map(city).join(', ')}.`] : []), ...(ctx.unmetFaction?.('Byzantium') ? [] : [`When Byzantium’s capital falls, armies keep the Byzantine cities they hold. The rest ${e.camps ? 'become barbarian camps' : 'are destroyed'}.`])],
       });
     }
   }
@@ -1268,7 +1268,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const all = [...e.ceded, ...e.returned];
       const won = all.some((r) => mine(r.to));
       const lost = e.ceded.some((r) => mine(r.legal)) || e.returned.some((r) => mine(r.holder));
-      return line('diplomacy', cap(`War settled: ${parts.join(' · ')}`), {
+      return line('diplomacy', `${e.fallen == null ? 'War settled' : e.fallen === ctx.me ? 'After your empire fell' : `After ${whom(ctx, e.fallen)} fell`}: ${parts.join(' · ')}`, {
         at: all[0] ? ctx.cityPos(all[0].city) : null, players: [...new Set(all.flatMap((r) => [r.legal, r.holder, r.to]))],
         weight: 2, tone: won === lost ? 'neutral' : won ? 'good' : 'bad',
       });
@@ -1549,7 +1549,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CityLiberated':
       return line(mine(e.from) ? 'losses' : 'combat', e.by !== undefined
         ? `${who(ctx, e.by)} freed ${ctx.cityName(e.city)} and returned it to ${whom(ctx, e.to)}`
-        : `${ctx.cityName(e.city)} returned to ${whom(ctx, e.to)} after the occupying garrison fell`, {
+        : `${ctx.cityName(e.city)} returned to ${whom(ctx, e.to)}`, {
         at: e.at, players: [e.from, e.to, ...(e.by !== undefined ? [e.by] : [])], weight: 2,
         tone: mine(e.to) || (e.by !== undefined && mine(e.by)) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
       });
@@ -2073,13 +2073,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         ...urgent(e.owner, 'scout', `Barbarian scout spotted ${ctx.cityName(e.city)}`),
       });
     case 'BarbarianRaidLaunched':
-      return line('combat', `Barbarian raiders are gathering to raid ${ctx.cityName(e.city)} from a camp to the ${e.direction}`, {
+      return line('combat', `Barbarians from a camp to the ${e.direction} are set to raid ${ctx.cityName(e.city)}`, {
         at: ctx.cityPos(e.city),
         players: [e.owner],
         weight: 2,
         tone: toneFor(e.owner, false),
         ...urgent(e.owner, 'raid', `Barbarians will raid ${ctx.cityName(e.city)}`),
-        details: ['Three raiders muster at the camp, one per turn, then head for the city. They capture Settlers, attack units in the open and pillage improvements. A city without Walls can be burned, or looted if it is a capital. Clear the camp to stop future raids.'],
+        details: ['Raiders capture Settlers, attack units in the open and pillage improvements. A city without Walls can be burned, or looted if it is a capital. Clear the camp to stop future raids.'],
       });
     case 'BarbarianCampCleared':
       if (e.unit === null) {
@@ -2230,6 +2230,8 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
   for (const e of events) {
     // The Age line tells who entered the era first, so the first empire's own entry line folds into it.
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;
+    // The towns lost with Constantinople are on its line.
+    if (e.type === 'CityRazed' && events.some((x) => x.type === 'CapitalFell' && x.cities.includes(e.city))) continue;
     // A support order that stood by a second quiet turn has one line, its stop.
     if (e.type === 'MoveBlocked' && !e.reason.startsWith(MOVE_STOPPED_PREFIX) // So has any other move that stops.
       && events.some((x) => x.type === 'MoveBlocked' && x.unit === e.unit && x.reason.startsWith(MOVE_STOPPED_PREFIX))) continue;

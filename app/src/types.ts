@@ -1486,8 +1486,20 @@ export interface CityBuyView {
 /** A Byzantium's capital (core `buy_city::CapitalFallView`). */
 export interface CapitalFallView {
   player: PlayerId;
-  /** Take it and you take every Byzantine city. */
+  /** Whoever takes it ends the empire. */
   capital: CityId | null;
+  /** How many of its other cities, of those you know, the fall would destroy now. Absent for none. */
+  towns?: number;
+  /** How many more cities it holds that you have not seen: no telling what becomes of them. Absent for none. */
+  unseen?: number;
+  /** Barbarian camps rise where the cities stood. Absent with barbarians off. */
+  camps?: boolean;
+  /** The conquest points your team gets if it takes the capital now, the cities it occupies included. Absent for none. */
+  conquests?: number;
+  /** The teams you can tell could then unite against you. Absent for none. */
+  joiners?: TeamId[];
+  /** Others may be in reach too: it depends on cities you have not seen. Absent when not. */
+  others?: boolean;
 }
 
 // ---- history.rs ----
@@ -1672,8 +1684,8 @@ export type RuinReward =
 export type Event =
   | { type: 'WonderDiscovered'; owner: PlayerId; at: Hex; wonder: Wonder; gold: number; science: number }
   | { type: 'WarDeclared' | 'PeaceEstablished'; relation: Relation }
-  /** Cities annexed and sent home by a Peace. */
-  | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[] }
+  /** Cities annexed and sent home by a Peace. `fallen`: no Peace, that empire fell. */
+  | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[]; fallen?: PlayerId }
   /** Your team's weariness of its War with `enemy` passed 50, 100 or 150; told to your team alone. */
   | { type: 'WarWearied'; team: TeamId; enemy: TeamId; total: number }
   /** An Alliance carried `team` into `ally`'s war: `relation` is `team`'s war with the enemy. */
@@ -1683,8 +1695,8 @@ export type Event =
   | { type: 'CallLapsed'; call: WarCall; effective_turn: number; reason: string }
   /** Byzantium bought a rival's city: `paid` Gold went to `seller` and `city` transferred to `buyer`. */
   | { type: 'CityBought'; city: CityId; buyer: PlayerId; seller: PlayerId; paid: number }
-  /** The fall of Constantinople: `captor` took Byzantium's capital and with it every city in `cities`. */
-  | { type: 'CapitalFell'; player: PlayerId; captor: PlayerId; capital: CityId; cities: CityId[] }
+  /** The fall of Constantinople: `captor` took Byzantium's capital and ended the empire; every city in `cities` is destroyed (each also has its `CityRazed`), and `camps` says barbarian camps stand there. */
+  | { type: 'CapitalFell'; player: PlayerId; captor: PlayerId; capital: CityId; cities: CityId[]; camps?: boolean }
   | { type: 'TreatyActivated'; relation: Relation }
   | { type: 'TreatyEnded'; treaty_id: number; a: TeamId; b: TeamId; effective_turn: number; reason: string }
   | { type: 'BordersOpened'; a: TeamId; b: TeamId; effective_turn: number }
@@ -1743,8 +1755,8 @@ export type Event =
   | { type: 'CityLiberated'; city: CityId; from: PlayerId; to: PlayerId; at: Hex; by?: PlayerId }
   /** Limited wars: a guard left its ally's freed city without an order. `at`: the city. `lost`: no tile was free, so it was disbanded. */
   | { type: 'GuardLeft'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; city_owner: PlayerId; at: Hex; lost: boolean; why: 'Relieved' | 'Attacked' | 'AllianceEnded' }
-  /** `decisive` (also on `CityRazed`): your team's blow took the last city of an empire eliminated this turn. Core decides it from the full log. */
-  | { type: 'CityCaptured'; food?: number; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: true }
+  /** `decisive` (also on `CityRazed`): the empires your team's blow ended this turn. Core decides it from the full log. */
+  | { type: 'CityCaptured'; food?: number; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: PlayerId[] }
   | { type: 'AthensCityCaptured'; city: CityId; from: PlayerId; to: PlayerId }
   | { type: 'WallsBreached'; city: CityId; owner: PlayerId; by?: PlayerId | null }
   | { type: 'CapitalTaken'; captor: PlayerId; capital: CityId; name: string }
@@ -1753,7 +1765,7 @@ export type Event =
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
   /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
   | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 147). */ overkill?: number }
-  | { type: 'CityRazed'; food?: number; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; decisive?: true }
+  | { type: 'CityRazed'; food?: number; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; decisive?: PlayerId[] }
   | { type: 'CityRazeTick'; food?: number; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   /** Your team's purchase at the world market. `short`: why it was not filled. `rivals`: who bought too, when that is why. */

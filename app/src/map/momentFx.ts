@@ -9,9 +9,10 @@
 // in momentFxDraw.ts.
 //
 // The moments follow the rules' resolution order (legatum-rules, "Resolution phases"): the moves and fights play
-// first, then cities are founded, then production, growth and borders. Until its moment the map shows the state from
-// before it: `holdAt` says what the terrain cache and the banners hold back (a town not yet founded, a tile not yet
-// claimed, a banner not yet flipped), so the old state never flashes and the new one arrives with its animation.
+// first, your own queued fights too, then cities are founded, then production, growth and borders. Until its moment, and
+// never past the end of that queue, the map shows the state from before it: `holdAt` says what the terrain cache and the
+// banners hold back (a town not yet founded, a tile not yet claimed, a banner not yet flipped), so the old state never
+// flashes and the new one arrives with its animation.
 import type { BuildingKind, Event, Hex, PlayerView, ProductionItem, Resource } from '../types';
 import { isIndustryMode } from '../industry';
 import { revealedByTech } from '../resources';
@@ -25,7 +26,7 @@ import { wallTierOf } from './cityArt';
 export interface FxFound { city: number; at: Hex; owner: number; tile: number; t: number; seed: number }
 export interface FxBuild { city: number; at: Hex; tile: number; owner: number; item: ProductionItem; wonder: boolean; walls: boolean; from: number; to: number; t: number; seed: number }
 /** A tile changing hands: claimed, founded around, captured or released. */
-export interface FxTile { tile: number; hex: Hex; from: number | null; to: number | null; t: number; origin: Hex; seed: number; /** Land that goes with a town: how long after the town falls. */ after?: number }
+export interface FxTile { tile: number; hex: Hex; from: number | null; to: number | null; t: number; origin: Hex; seed: number }
 export interface FxFlip { city: number; at: Hex; from: number; to: number; t: number }
 /** A town reaching its next size tier, or rebuilt in its owner's new era: the art changes. */
 export interface FxGrow { city: number; at: Hex; tile: number; fromPop: number; fromEra?: number; t: number; seed: number }
@@ -59,13 +60,15 @@ export interface MomentPlan {
   glints: FxGlint[];
   walls: FxWalls[];
   capitals: FxCapital[];
+  /** From here on nothing is held back, whatever still plays: your own fights are over and the turn is yours. */
+  shown: number;
 }
 
 /** Painted construction sites and their turn steps are active. MapCanvas still gates every moment
  * behind Map animations On and reduced motion; Off shows the resulting map state immediately. */
 export const CONSTRUCTION_ANIMATION = false;
 
-/** How long after the moves the turn's production, growth and borders begin. */
+/** How long after the moves and fights the turn's production, growth and borders begin. */
 export const ECON_MS = 500;
 /** Timings (ms from the moment's own start). */
 export const FOUND = { ink: 120, inkEnd: 1050, wash: 560, washEnd: 1500, done: 1560, ring0: 260, ringStep: 420, banner: 1150, bannerEnd: 1520 };
@@ -115,10 +118,9 @@ export function fallOf(falls: readonly Fall[], cities: ReadonlyMap<string, numbe
     .reduce<Fall | undefined>((best, f) => best && distance(best.at, hex) <= distance(f.at, hex) ? best : f, undefined);
 }
 
-/** When the moves and fights of the turn are over: the combat plan's last step, else the plain glide. */
+/** When the moves of the turn are over: the combat plan's last step, else the plain glide. Your own fights queue after it (#2097). */
 export function movesEnd(plan: CombatPlan | null | undefined, glideMs: number): number {
   if (!plan) return glideMs;
-  // Your fights queued after the moves (#2097): the turn's payoffs do not wait for them.
   if (plan.queue) return plan.queue.start;
   let end = plan.volley;
   for (const steps of plan.moves.values()) for (const s of steps) end = Math.max(end, s.t1);
@@ -127,15 +129,18 @@ export function movesEnd(plan: CombatPlan | null | undefined, glideMs: number): 
 
 /**
  * The turn's payoff moments, from the viewer's events and views; null when there are none. `start` is when the moves
- * end (`movesEnd`); a capture lands when the combat plan takes the city (`captureAt`), else at `start`.
+ * end (`movesEnd`); a capture lands when the combat plan takes the city (`captureAt`), else at `start`. Everything the
+ * turn founded, built or scored waits for the end of your own fights (`queueEnd`), and is all on the map from then on:
+ * what plays later only adorns it (#4467).
  */
-export function buildMomentPlan(events: readonly Event[], before: PlayerView | null, after: PlayerView, start: number, captureAt?: (hex: Hex) => number | null): MomentPlan | null {
+export function buildMomentPlan(events: readonly Event[], before: PlayerView | null, after: PlayerView, start: number, captureAt?: (hex: Hex) => number | null, queueEnd?: number): MomentPlan | null {
   if (!before) return null;
   const W = after.width, H = after.height;
   const cityOf = (id: number) => after.cities.find((c) => c.id === id) ?? before.cities.find((c) => c.id === id) ?? null;
   const visible = (h: Hex) => { const i = tileIndex(h, W, H); return i >= 0 && !!after.tiles[i]?.visible; };
-  const foundAt = start + 150;
-  const econ = start + ECON_MS;
+  const quiet = queueEnd ?? start;
+  const foundAt = quiet + 150;
+  const econ = quiet + ECON_MS;
 
   const founds: FxFound[] = [];
   const flips: FxFlip[] = [];
@@ -208,22 +213,21 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
     const hex = hexOf(i, W);
     const found = founds.find((f) => a.owner === f.owner && distance(f.at, hex) <= 3);
     const fall = fallOf(falls, claims, hex, b.owner, a.owner);
-    let t: number, origin: Hex, late: number | undefined;
+    let t: number, origin: Hex;
     if (found) {
       origin = found.at;
       const d = distance(found.at, hex);
       t = found.t + FOUND.ring0 + d * FOUND.ringStep + angleOf(found.at, hex) * 0.18 * FOUND.ringStep;
     } else if (fall) {
       origin = fall.at;
-      late = FLIP_MS * 0.5 + distance(fall.at, hex) * 240 + angleOf(fall.at, hex) * 60;
-      t = fall.t + late;
+      t = fall.t + FLIP_MS * 0.5 + distance(fall.at, hex) * 240 + angleOf(fall.at, hex) * 60;
     } else {
       const city = claims.get(`${hex.q},${hex.r}`);
       const c = city != null ? cityOf(city) : nearestCity(after, hex, a.owner ?? b.owner);
       origin = c?.pos ?? hex;
       t = econ + 300 + Math.min(claimN++ * 220, STAGGER_CAP);
     }
-    tiles.push({ tile: i, hex, from: b.owner, to: a.owner, t, origin, seed: 41 + i, ...(late === undefined ? {} : { after: late }) });
+    tiles.push({ tile: i, hex, from: b.owner, to: a.owner, t, origin, seed: 41 + i });
   }
 
   // Roads: new road tiles, drawn outward from the city that laid them (else the nearest own city).
@@ -297,12 +301,12 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
     x.slot = k;
   }
 
-  // Promotions and upgrades (empire actions and the healing phase): a glint on each counter, after the moves.
+  // Promotions and upgrades (empire actions and the healing phase): a glint on each counter, after the fights.
   const glints: FxGlint[] = [];
   events.forEach((e, i) => {
     if (e.type !== 'UnitPromoted' && e.type !== 'UnitUpgraded') return;
     const u = after.units.find((x) => x.id === e.unit);
-    if (u && visible(u.pos)) glints.push({ unit: e.unit, t: start + 250 + Math.min(glints.length * 140, STAGGER_CAP), seed: 91 + i });
+    if (u && visible(u.pos)) glints.push({ unit: e.unit, t: quiet + 250 + Math.min(glints.length * 140, STAGGER_CAP), seed: 91 + i });
   });
 
   // Walls finished or raised a level, in a city in sight both before and after (a capture or a city coming out of the
@@ -333,13 +337,14 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
     ...walls.map((x) => x.t + WALLS_MS),
     ...reveals.map((x) => x.t + RESOURCE_REVEAL_MS),
   ];
-  return { total: Math.max(0, ...ends) + TAIL, founds, builds, tiles, flips, grows, roads, improves, reveals, seals, glints, walls, capitals };
+  return { total: Math.max(0, ...ends) + TAIL, shown: queueEnd ?? Infinity, founds, builds, tiles, flips, grows, roads, improves, reveals, seals, glints, walls, capitals };
 }
 
 /** A repaired Walls bar waits for its payoff, then fills with the existing light sweep. */
 export function repairedWallsHp(plan: MomentPlan, city: number, t: number): number | undefined {
   const wall = plan.walls.find((x) => x.city === city && x.toHp > x.fromHp);
   if (!wall) return undefined;
+  if (t >= plan.shown) return wall.toHp;
   const k = Math.max(0, Math.min(1, (t - wall.t) / WALLS_MS));
   return Math.round(wall.fromHp + (wall.toHp - wall.fromHp) * (1 - (1 - k) ** 2));
 }
@@ -377,6 +382,7 @@ const clamp01 = (k: number) => Math.max(0, Math.min(1, k));
 const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
 
 export function holdAt(plan: MomentPlan, t: number): MomentHold {
+  if (t >= plan.shown) plan = { ...plan, founds: [], builds: [], grows: [], tiles: [], flips: [], reveals: [], capitals: [] };
   const resources = new Set(plan.reveals.filter((x) => t < x.t + RESOURCE_REVEAL_MS).map((x) => x.tile));
   const towns = new Set<number>(), walls = new Set<number>(), sites = new Map<number, number>(), pop = new Map<number, number>(), era = new Map<number, number>();
   const owner = new Map<number, number | null>(), cityOwner = new Map<number, number>();

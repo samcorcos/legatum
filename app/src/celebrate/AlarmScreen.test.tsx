@@ -297,7 +297,7 @@ it('terms imposed on you wait for "Accept the terms", and one Escape cannot clos
   const view = victoryView({ vp: [4, 5, 3] });
   const line = { icon: 'treaty-offer', tone: 'bad', text: 'Peace imposed', details: [], players: [1], weight: 2, category: 'diplomacy' };
   const imposed = (team: number, city: string) => ({ kind: 'peaceImposed', team, events: [team], line, effectiveTurn: 6, terms: [{ tone: 'bad', text: `${city} is lost.` }] }) as unknown as Alarm;
-  const race = { kind: 'victoryNear', team: 2, events: [8], near: { vp: 8, target: 10, stance: 'rival' }, line } as unknown as Alarm;
+  const race = { kind: 'victoryNear', team: 2, events: [8], near: { vp: 8, target: 10, stance: 'rival', scored: [] }, line } as unknown as Alarm;
   const lost = { kind: 'cityLost', team: 1, events: [9], city: { name: 'Beta', pos: { q: 7, r: 4 }, owner: 0 }, line } as unknown as Alarm;
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);

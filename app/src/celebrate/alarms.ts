@@ -158,7 +158,7 @@ function cityFates(rows: readonly SettledCity[], after: PlayerView): AlarmFact[]
 /** The cities a signed or imposed Peace with `team` settled: as they went home or changed owner, else as the offer named them. */
 function settledBy(p: PeaceProposal, team: TeamId, events: readonly Event[], after: PlayerView): SettledCity[] {
   const teamOf = (id: PlayerId) => after.players.find((x) => x.id === id)?.team;
-  const rows = events.flatMap((x) => (x.type === 'WarSettled' ? [...x.ceded, ...x.returned] : []))
+  const rows = events.flatMap((x) => (x.type === 'WarSettled' && x.fallen == null ? [...x.ceded, ...x.returned] : []))
     .filter((r) => [r.legal, r.holder, r.to].every((id) => [after.team, team].includes(teamOf(id) ?? -1)));
   if (rows.length) return rows;
   return (p.settlement?.claims ?? []).map((c) => ({ ...c, name: after.cities.find((x) => x.id === c.city)?.name ?? 'A city',
@@ -190,12 +190,12 @@ export function fellAtPeace(view: PlayerView, events: readonly Event[]): string 
   let dictated = false;
   for (const e of events) {
     if (e.type !== 'ProposalAccepted' || !e.proposal.settlement) continue;
-    const p = e.proposal, team = p.from === view.team ? p.to : p.to === view.team ? p.from : null;
+    const p = e.proposal, dictate = !!e.proposal.settlement.imposed, team = p.from === view.team ? p.to : p.to === view.team ? p.from : null;
     if (team === null) continue;
     const lost = settledBy(p, team, events, view).filter((r) => r.legal === view.me && r.to !== view.me);
     if (!lost.length) continue;
     const who = upperFirst(withThe(empireTitle(view, team))), names = andList(lost.map((r) => r.name));
-    const imposed = !!p.settlement.imposed && p.to === view.team;
+    const imposed = dictate && p.to === view.team;
     dictated ||= imposed;
     out.push(imposed ? `${who} imposed Peace and kept ${names}.`
       : `Your last ${lost.length === 1 ? 'city' : 'cities'}, ${names}, went to ${withThe(empireTitle(view, team))} in the Peace you signed.`);
