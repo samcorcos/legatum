@@ -339,10 +339,15 @@ export function DiplomacyPanel() {
                 {/* Where it is (nearest city, Show on map) sits on its own page, not on every row of the list. */}
                 {/* Our recent offers it turned down or let lapse, for a few turns after. */}
                 {recentOfferOutcomes(view, reportHistory, seat, s.team).map((o) => <p className={`offer-outcome ${o.kind}`} data-testid="offer-outcome" key={`${o.turn}-${o.text}`}>{o.text}{o.why && <><br />{o.why}</>}</p>)}
-                {/* Show who committed a betrayal and how long the other team refuses an Alliance. */}
-                {betrayalsBy(view, s.team).filter((b) => isTeamAlive(view, b.against)).map((b) => <p className="betrayal-line" key={`${b.against}-${b.turn}`}>
-                  Betrayal on turn {b.turn}: {b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against))} won't ally until turn {b.until}
-                </p>)}
+                {/* Show who committed a betrayal and how long the other team (or third-party AI empires) remember. */}
+                {betrayalsBy(view, s.team).map((b) => {
+                  const victim = b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against));
+                  return <p className="betrayal-line" key={`${b.against}-${b.turn}`}>
+                    {isTeamAlive(view, b.against)
+                      ? `Betrayal on turn ${b.turn}: ${victim} won't ally until turn ${b.until}`
+                      : `Betrayed ${victim} on turn ${b.turn}. Other AI empires remember until turn ${b.until}.`}
+                  </p>;
+                })}
               </li>;
             })}
             {unmetCount > 0 && <li className="empire-row unmet-summary" data-testid="unmet-empires">

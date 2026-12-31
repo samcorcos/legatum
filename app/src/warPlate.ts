@@ -4,7 +4,7 @@
 import { cityTileDefender, outriderBlocks } from './combat';
 import { itemName } from './data';
 import { relationWith, warDeclaration } from './diplomacy';
-import { warLines } from './diplomacyTerms';
+import { thirdPartyBetrayalLine, warLines } from './diplomacyTerms';
 import { empireMembers, empireTitle, headNameIfMet, titleIfMet, unmetTeam } from './empires';
 import { distance, hexEq } from './hex';
 import { pluralPeople } from './plural';
@@ -86,12 +86,14 @@ export interface WarPlateTerms {
 export function warPlateTerms(view: PlayerView, team: TeamId, { attackText, allies = [], orders = [] }: { attackText?: string; allies?: TeamId[]; orders?: readonly Order[] } = {}): WarPlateTerms {
   const action = warAction(view, team);
   const ok = !!action && !action.blocked_reason;
+  const thirdPartyBetrayal = ok ? thirdPartyBetrayalLine(action, view) : null;
   const lines = ok ? [
     attackText ?? (action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn.' : `War starts turn ${action.effective_turn}.`),
     ...warLines(action, view).map((line) => line.text),
     ...(action.cost > 0 ? [`Breaking the Alliance costs ${action.cost} Gold.`] : []),
     ...(action.cost === 0 ? [allies.length ? 'The war costs no Gold.' : 'Costs no Gold.'] : []),
     ...(action.betrayal ? [`Betrayal: ${withThe(empireTitle(view, team))} will refuse an Alliance for ${allianceTerms(ownedCityCount(view)).betrayalTurns} turns.`] : []),
+    ...(thirdPartyBetrayal ? [thirdPartyBetrayal] : []),
     ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
   ] : [];
   const { offers, waiver } = ok ? allianceOfferLines(view, allies) : { offers: [], waiver: null };

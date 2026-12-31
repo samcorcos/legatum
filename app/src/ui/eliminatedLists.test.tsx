@@ -73,12 +73,13 @@ it('the score ledger writes a people with "the" in its tooltips', () => {
   expect(labels.filter((l) => /^Mongols(’| (hold|have|has|are|scored)\b)/.test(l))).toEqual([]);
 });
 
-it('diplomacy lists only living empires and no betrayal record against the eliminated one', () => {
+it('diplomacy lists only living empires and still shows active betrayal records against an eliminated victim', () => {
   act(() => root.render(<DiplomacyPanel />));
   const list = container.querySelector('.empire-list')!;
   expect(list.querySelectorAll('.empire-row')).toHaveLength(4);
-  expect(list.textContent).not.toContain(dead);
-  expect(container.querySelector('.betrayal-line')).toBeNull();
+  expect([...list.querySelectorAll('.empire-pick-name')].map((el) => el.textContent)).not.toContain(dead);
+  const betrayal = container.querySelector('.betrayal-line');
+  expect(betrayal?.textContent?.trim()).toMatch(/^Betrayed .+ on turn 30\. Other AI empires remember until turn 50\.$/);
 });
 
 it('an alarm from an eliminated empire is not raised, but a living one is', () => {

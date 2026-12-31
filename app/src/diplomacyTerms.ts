@@ -6,7 +6,7 @@ import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
 import { bringsWar, callEnding, incomingCalls, joinedCall, joinPlannedBy, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel, willJoin } from './diplomacy';
 import { bordersOpen, goldForViewer, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, resourcesForViewer } from './deals';
-import { empireTitle, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
+import { empireTitle, isTeamAlive, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { possessiveName, upperFirst, verbFor } from './plural';
 import { withThe } from './resources';
 import { allianceTerms, TREATY_TERMS } from './treaties';
@@ -49,6 +49,39 @@ export function allianceCosts(action: DiplomaticAction | undefined, view: Player
   return [{ tone: 'cost', text: `Upkeep ${upkeepPrice(upkeep, upkeepWaiver(view, partner))}`, icon: 'yield-gold' }];
 }
 
+const NEAR_VICTORY_VP = 2;
+
+function teamNearVictory(view: PlayerView, team: TeamId): boolean {
+  if (!isTeamAlive(view, team)) return false;
+  const standing = view.standings.find((s) => s.team === team);
+  return !!standing && (standing.victory_hold != null || standing.vp + NEAR_VICTORY_VP >= standing.target);
+}
+
+/**
+ * Whether betraying `victim` exposes your team to third-party AI Alliance and loan penalties.
+ * Public facts only, matching `crates/ai/src/diplomacy.rs::betrayal_reputation_exposed`.
+ */
+export function thirdPartyBetrayalExposed(view: PlayerView, victim: TeamId): boolean {
+  if (teamNearVictory(view, victim) || view.diplomacy.pact?.target === victim) return false;
+  const met = view.diplomacy.met;
+  return view.standings.some((s) => {
+    if (s.team === view.team || s.team === victim) return false;
+    if (!isTeamAlive(view, s.team) || (met !== undefined && !met.includes(s.team))) return false;
+    const rel = view.diplomacy.relations.find((r) => (r.a === s.team && r.b === victim) || (r.a === victim && r.b === s.team));
+    return rel?.state !== 'War';
+  });
+}
+
+/** Shared third-party betrayal warning for diplomacy forecasts and the Declare War plate. */
+export function thirdPartyBetrayalLine(action: DiplomaticAction, view: PlayerView): string | null {
+  if (!action.betrayal) return null;
+  const team = otherTeam(view, action.order);
+  const victims = action.betrayed_teams?.length ? action.betrayed_teams : team === null ? [] : [team];
+  if (!victims.some((victim) => thirdPartyBetrayalExposed(view, victim))) return null;
+  const { betrayalTurns } = allianceTerms(ownedCityCount(view));
+  return `Other AI empires will ask more for an Alliance and won't lend you Gold for ${betrayalTurns} turns.`;
+}
+
 /** Betraying an ally: what it costs and who stops allying with you, in red. */
 function betrayalLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
   const team = otherTeam(view, action.order);
@@ -57,7 +90,11 @@ function betrayalLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
   const { protectedTurns, betrayalTurns } = allianceTerms(ownedCityCount(view));
   const lines: ForYou[] = [];
   if (action.cost > 0 && (action.order.type === 'DeclareWar' || action.order.type === 'BreakTreaty')) lines.push({ tone: 'cost', text: `Costs ${action.cost} Gold: inside the ${protectedTurns}-turn protected window`, icon: 'yield-gold' });
-  if (action.betrayal) lines.push({ tone: 'cost', text: `Betrayal: ${them} won't ally with you for ${betrayalTurns} turns`, icon: 'ui-alert' });
+  if (action.betrayal) {
+    lines.push({ tone: 'cost', text: `Betrayal: ${them} won't ally with you for ${betrayalTurns} turns`, icon: 'ui-alert' });
+    const thirdParty = thirdPartyBetrayalLine(action, view);
+    if (thirdParty) lines.push({ tone: 'cost', text: thirdParty, icon: 'ui-alert' });
+  }
   return lines;
 }
 
