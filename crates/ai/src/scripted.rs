@@ -1566,23 +1566,34 @@ impl ScriptedBrain {
             before,
             &orders,
         );
-        let before = trace.before(&orders);
-        crate::missions::drop_closed_mission_builds(view, &mut orders);
+        self.finish_staged(view, &affordable, &mut orders, trace);
+        orders
+    }
+
+    /// `Brain::finish_orders`, optionally traced.
+    fn finish_staged(
+        &mut self,
+        view: &PlayerView,
+        affordable: &PlayerView,
+        orders: &mut Vec<Order>,
+        trace: &mut OrderTrace,
+    ) {
+        let before = trace.before(orders);
+        crate::missions::drop_closed_mission_builds(view, orders);
         trace.stage(
             "mission-builds",
             "an earlier mission order closed this building",
             before,
-            &orders,
+            orders,
         );
         if let Some((purse, arms)) = self.market_plan.take() {
             let trades = &mut self.campaigns.trades;
-            let before = trace.before(&orders);
-            let market = crate::market::plan(&affordable, &orders, trades, purse, arms);
+            let before = trace.before(orders);
+            let market = crate::market::plan(affordable, orders, trades, purse, arms);
             orders.extend(market);
-            trades.record(view, &orders);
-            trace.stage("market", "", before, &orders);
+            trades.record(view, orders);
+            trace.stage("market", "", before, orders);
         }
-        orders
     }
 
     /// `Brain::plan`, optionally traced: the planner's orders, the final transform
@@ -1927,6 +1938,15 @@ impl Brain for ScriptedBrain {
             max_payer_gold,
             max_receiver_gold,
         )
+    }
+
+    fn finish_orders(
+        &mut self,
+        view: &PlayerView,
+        affordable: &PlayerView,
+        orders: &mut Vec<Order>,
+    ) {
+        self.finish_staged(view, affordable, orders, &mut OrderTrace::default());
     }
 
     /// Plan and return orders using the scripted policy.

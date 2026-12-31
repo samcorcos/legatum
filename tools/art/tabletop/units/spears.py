@@ -15,13 +15,15 @@ Ptolemaic mould in the Allard Pierson Museum. Ours is 50 cm, not the 64 to 66 of
 Legionary: banded armour after the Corbridge hoard; helmet with brow and neck guard after British Museum 1950,0706.1; the shield's
 height and its deep curve after the one from Dura-Europos (Yale 1933.715: 105.5 cm high, 30 deep), a little flatter and wider.
 Barbarian Spearman: Tacitus, Germania 17 for the pelts and the cloak held by a clasp, and 6 for shield and short spear."""
-import argparse, sys, tempfile
+import argparse, hashlib, json, sys, tempfile
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / 'rests')]
 import footman as F  # noqa: E402
+import steps  # noqa: E402
+import throwers  # noqa: E402
 from walk import walked  # noqa: E402
 from footman import (B, CHEST_AT, CLOAK, HEAD_AT, HEM, HIPS, MOST, ROOT, SHIELD, WEAPON, across, around, bent, bump, closed, facing, grid, hanging,  # noqa: E402
                     mix, noise, ring, share, skull, smooth, tone, trunk, tube, unit)
@@ -1565,10 +1567,16 @@ def build(name, folder):
         man.wear(levels[0])
     levels = [[s, *m] for s, m in zip(stones, levels)]
     files = F.write(name, folder, man, sheet, levels, base, clips(man), turn, bones, gait=STEPS if name == 'foot' else None)
-
-    if name == 'phalangite':
+    listed, poses, *mesh = steps.read(folder)
+    steps.solve(name, listed, poses, *mesh)
+    listed['sha256']['poses.f32'] = hashlib.sha256(poses.tobytes()).hexdigest()
+    (folder / 'poses.f32').write_bytes(poses.tobytes())
+    (folder / 'manifest.json').write_text(json.dumps(listed, sort_keys=True) + '\n')
+    if name in throwers.MEN:  # He stands at ease.
+        throwers.written(folder, name)
+    if name == 'phalangite':  # He grounds his pike.
         from rests import guns
-        guns.from_builder(folder, name)
+        guns.write(folder, name)
     return {k: (folder / k).read_bytes() for k in files}
 
 

@@ -389,6 +389,15 @@ pub fn matchup_strength(view: &PlayerView, u: &UnitView, other: &UnitView, attac
     } else {
         combat::unit_attack_strength_for(f, u.kind, u.hp, u.level)
     };
+    let base = if attacking && shot {
+        u.ranged
+    } else {
+        u.strength
+    };
+    b.add(
+        legatum_core::handicap::label(u.handicap),
+        legatum_core::handicap::strength_change(u.handicap, base),
+    );
     let (label, bonus) = combat::fight_class_bonus_for(f, u.kind, other.kind, attacking, shot);
     b.add(label, bonus);
     b.total

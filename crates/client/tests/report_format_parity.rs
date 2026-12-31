@@ -1168,7 +1168,7 @@ fn combined_assault_split_counterattack_and_city_garrison_capture() {
     assert_eq!(lines.len(), 1);
     assert_eq!(
         lines[0].text,
-        "India's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites; the attackers shared its counterattack: −7 each"
+        "India's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites. The attackers shared its counterattack: −7 each"
     );
     assert_eq!(lines[0].tone, Tone::Good);
 
@@ -1181,7 +1181,7 @@ fn combined_assault_split_counterattack_and_city_garrison_capture() {
     assert_eq!(held.len(), 1);
     assert_eq!(
         held[0].text,
-        "India's Spearman held at Tessitura (12 health left) against a combined assault by your Spartan Hoplite and Pikeman; the attackers shared its counterattack: −11, −10"
+        "India's Spearman held at Tessitura (12 health left) against a combined assault by your Spartan Hoplite and Pikeman. The attackers shared its counterattack: −11, −10"
     );
 
     // City + garrison captured in one combined line.

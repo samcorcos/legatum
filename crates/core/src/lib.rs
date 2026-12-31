@@ -28,6 +28,7 @@ pub mod forecast;
 pub mod game;
 pub mod goals;
 pub mod governor;
+pub mod handicap;
 pub mod hex;
 pub mod history;
 pub mod improvements;

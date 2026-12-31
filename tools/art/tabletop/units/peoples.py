@@ -1505,4 +1505,4 @@ BUILD = {'eagle-warrior': eagle_warrior, 'gaesatae': gaesatae, 'peltast': peltas
 if __name__ == '__main__':
     for name in sys.argv[1:] or BUILD:
         BUILD[name]()
-        subprocess.run([sys.executable, str(ROOT / 'tools/art/tabletop/idle.py'), name], check=True)
+        subprocess.run([sys.executable, str(ROOT / 'tools/art/tabletop/rests/throwers.py'), name], check=True)

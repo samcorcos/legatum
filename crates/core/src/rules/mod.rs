@@ -913,7 +913,7 @@ pub(crate) mod test_support {
                     faction,
                     team: TeamId(team),
                     is_human: false,
-                    difficulty: Default::default(),
+                    difficulty: crate::AiDifficulty::Hard,
                     search: false,
                     experimental: false,
                 })

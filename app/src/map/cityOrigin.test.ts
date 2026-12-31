@@ -23,10 +23,10 @@ it('says which Walls stand and which are being built', () => {
   expect(walls({ constantinople_walls: true, walls: false, walls_level: 0, walls_hp: 0 })).toBe(0);
 });
 
-it('burns as far as the 2D map shows it, and a remembered town as it was last seen', () => {
+it('burns further all the way to its fall, and a remembered town as it was last seen', () => {
   const v = scene(), burnt = (hp: number, visible = true) => cityRow(v, { ...v.cities[0], hp, visible }, 44)?.[7];
-  expect([100, 98, 97, 65, 64, 50, 49, 1, 0].map((hp) => burnt(hp))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4]);
-  expect(burnt(40, false)).toBe(3);
+  expect([100, 98, 97, 65, 64, 50, 35, 34, 10, 9, 1, 0].map((hp) => burnt(hp))).toEqual([0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4]);
+  expect(burnt(30, false)).toBe(3);
 });
 
 it('knows a remembered town by what the view holds, and nothing of one on unexplored land', () => {

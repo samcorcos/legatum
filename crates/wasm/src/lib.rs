@@ -2531,6 +2531,32 @@ mod tests {
     }
 
     #[test]
+    fn the_advisor_never_handicaps_the_person_it_advises() {
+        use legatum_core::{AiDifficulty, handicap};
+        let view_at = |level| {
+            let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
+            setup.players[0].is_human = true;
+            setup.players[0].difficulty = level;
+            for rival in &mut setup.players[1..] {
+                (rival.is_human, rival.difficulty) = (false, AiDifficulty::Easy);
+            }
+            let game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+            advisor_view(&game.view_json(0).unwrap()).unwrap().0
+        };
+        for level in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+            let view = view_at(level);
+            assert_eq!(
+                handicap::in_view(&view, PlayerId(0)),
+                handicap::Handicap::NONE
+            );
+            assert_eq!(
+                handicap::in_view(&view, PlayerId(1)),
+                handicap::Handicap::of(AiDifficulty::Easy)
+            );
+        }
+    }
+
+    #[test]
     fn suggest_deal_gold_json_queries_ai_fogged_view_and_rejects_humans() {
         let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
         setup.deals = true;
@@ -4546,7 +4572,8 @@ pub fn advisor_brain(view: &PlayerView, faction: Faction) -> Box<dyn legatum_ai:
     ))
 }
 
-pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {
+/// The view the advisor's brain plans from: the person's seat as the full AI would play it.
+fn advisor_view(view_json: &str) -> Result<(PlayerView, Faction), String> {
     let mut view = parse_planning_view(view_json)?;
     let me = view.me;
     let seat = view
@@ -4555,9 +4582,16 @@ pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {
         .find(|p| p.id == me)
         .ok_or("the view has no player for its seat")?;
     // The brain plays this seat, so it plans as an AI: a team's treaty offers come only from its
-    // first AI seat (`plan_diplomacy`), and a human seat's plan would never hold one.
+    // first AI seat (`plan_diplomacy`), and a human seat's plan would never hold one. The full
+    // AI's level keeps the person's units at full strength (`handicap`).
     seat.is_human = false;
+    seat.difficulty = legatum_core::AiDifficulty::Hard;
     let faction = seat.faction;
+    Ok((view, faction))
+}
+
+pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {
+    let (view, faction) = advisor_view(view_json)?;
     ADVISOR.with(|cell| {
         let mut slot = cell.borrow_mut();
         let same_seat = slot
