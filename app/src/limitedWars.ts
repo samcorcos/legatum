@@ -247,11 +247,11 @@ export function riskOf(view: PlayerView, front: WarFront, team: TeamId, b: Backl
   const now = tenths(then), total = tenths(all.after), cities = all.payment ? tenths(weighed(all.cities, all.position.weight)) : total - now;
   return { team, now, cities, payment: total - now - cities, total, line: tenths(target), over: all.after >= target, fades: then < all.before, backlash: all };
 }
-/** Who may unite, three names at most: "The Mongols, the Celts and 2 others may unite against you." */
+/** Who may unite, three names or two and a count: "The Mongols, the Celts and 2 others may unite against you." */
 export function uniteText(view: PlayerView, b: Backlash): string {
   const them = b.team === view.team ? 'you' : their(view, b.team), names = headNamesIfMet(view, b.joiners, 'you');
   if (!names.length) return `No known neighbour can join against ${them} now.`;
-  return `${upperFirst(list(names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} ${names.length === 4 ? 'other' : 'others'}`] : names))} may unite against ${them}.`;
+  return `${upperFirst(list(names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} others`] : names))} may unite against ${them}.`;
 }
 /** Everything behind the figure, for its hover: each cost before the weight, the comparisons, when points expire and what stands in a joiner's way.
  *  How a team compares with those it knows is for its own eyes. */

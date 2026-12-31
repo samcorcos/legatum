@@ -50,8 +50,8 @@ function useHalfRow(key: number) {
     if (!el || !box || typeof ResizeObserver === 'undefined') return;
     const fit = () => {
       el.style.maxHeight = '';
-      const row = el.firstElementChild?.getBoundingClientRect().height ?? 0;
-      if (row > 0 && el.scrollHeight > el.clientHeight + 1) el.style.maxHeight = `${Math.max(1.5, Math.floor(el.clientHeight / row - 0.5) + 0.5) * row}px`;
+      const row = el.firstElementChild?.getBoundingClientRect().height ?? 0, rows = el.clientHeight / row, part = rows % 1;
+      if (row > 0 && el.scrollHeight > el.clientHeight + 1 && (part < 0.3 || part > 0.7)) el.style.maxHeight = `${Math.max(1.5, Math.floor(rows - 0.5) + 0.5) * row}px`;
     };
     const seen = new ResizeObserver(fit);
     seen.observe(box);
@@ -67,7 +67,7 @@ export function CityList({ view, d, cities, name, fixed, quick, onSwitch, onQuic
   const rows = cities.map((c) => ({ c, kind: kindOf(view, c), on: d.cities.includes(c.city) && !(d.impose && !ours(view, c.holder)) }));
   const own = rows.every((r) => r.kind === 'lost' || r.kind === 'asked'), mixed = !own && rows.some((r) => r.kind !== 'held');
   return <>
-    <h2>{mixed ? 'Cities' : own ? 'Your cities' : 'Cities you hold'}<small data-testid="settle-count">{countText(rows, mixed)}</small>
+    <h2>{mixed ? 'Cities' : own ? 'Your cities' : 'Cities you hold'}<small data-testid="settle-count" title={countText(rows, mixed)}>{countText(rows, mixed)}</small>
       {!fixed && quick.length > 0 && <span className="pt-all">{quick.map((t) => <button key={t.label} type="button" disabled={t.on} onClick={() => onQuick(t)}>{t.label}</button>)}</span>}</h2>
     <div ref={list} className={`pt-cities${cities.length > 8 ? ' more' : ''}`}>{rows.map(({ c, kind, on }) => {
       const [yes, no] = choices(kind, mixed, possessiveName(name)), home = d.impose && kind === 'lost';
@@ -97,7 +97,8 @@ function termsText(p: Payment, imposed: boolean): ReactNode {
   const rest = <> The truce lasts {TRUCE_TURNS} turns.</>;
   const goods = p.resource && p.amount > 0, stream = goods && !p.atOnce;
   const once = imposed ? [p.gold > 0 && `${thousands(p.gold)} Gold`, goods && p.atOnce && `${thousands(p.amount)} ${p.resource}`].filter(Boolean).join(' and ') : '';
-  const bold = [once && `Up to ${once} at once.`, stream && `${thousands(p.amount)} ${p.resource} a turn for ${PAYMENT_TURNS} turns, up to ${thousands(p.amount * PAYMENT_TURNS)} ${p.resource}.`].filter(Boolean).join(' ');
+  // Beside a payment a turn the Gold row says "up to" by itself.
+  const bold = [once && !stream && `Up to ${once} at once.`, stream && `${thousands(p.amount)} ${p.resource} a turn for ${PAYMENT_TURNS} turns, up to ${thousands(p.amount * PAYMENT_TURNS)} ${p.resource}.`].filter(Boolean).join(' ');
   return <>{bold && <b>{bold}</b>} {stream ? 'It stops if War returns.' : `Payments per turn last ${PAYMENT_TURNS} turns and stop if War returns.`}{rest}</>;
 }
 

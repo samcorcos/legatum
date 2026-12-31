@@ -75,7 +75,8 @@ export function quickTreaties(d: Pick<SettlementDraft, 'held' | 'lost' | 'others
   const treaty = (label: string, cities: CityId[]) => ({ label, cities, on: cities.length === d.cities.length && cities.every((id) => d.cities.includes(id)) });
   return [
     ...(lost.length ? [treaty('Get yours back', held)] : []),
-    treaty(mixed ? `Keep all ${n} you hold` : 'Keep all', [...held, ...rest]),
+    // Three buttons share the line with the count.
+    treaty(lost.length ? `Keep all ${n}` : mixed ? `Keep all ${n} you hold` : 'Keep all', [...held, ...rest]),
     treaty(mixed ? `Give all ${n} back` : 'Give all back', rest),
   ];
 }

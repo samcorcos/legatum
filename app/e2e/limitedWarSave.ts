@@ -79,13 +79,15 @@ const GERMAN = ['Dresden', 'Munich', 'Hamburg', 'Cologne', 'Leipzig', 'Essen', '
 export const PAY_WAR = { winner: 2, loser: 4, kept: 12, turn: 119 } as const;
 /** India's war with Germany near its announced end, for the peace table with payments: Germany has lost all its cities but one,
  *  and has coal, iron, niter and some Gold. `seat` plays the winner or the loser. City ids are 4 and 12, then the others' in order. */
-export function paymentWar(game: string, { seat = 'winner', held = 8, free = 1, lost = [], known = false, gold = 340, conquests = 0, human = false, ends = PAY_WAR.turn + 12, edit }: {
+export function paymentWar(game: string, { seat = 'winner', held = 8, free = 1, lost = [], known = false, gold = 340, conquests = 0, ends = PAY_WAR.turn + 12, edit }: {
   seat?: 'winner' | 'loser'; held?: number; /** Cities Germany still has, and whether India has seen them. */ free?: number; known?: boolean; /** Indian cities Germany holds. */ lost?: number[];
-  gold?: number; conquests?: number; human?: boolean; ends?: number; edit?(s: Save, held: number[]): void;
+  gold?: number; conquests?: number; ends?: number; edit?(s: Save, held: number[]): void;
 } = {}): { game: string; held: number[]; free: number[] } {
   const { winner, loser } = PAY_WAR, s = open(game);
   // Its towns come from its neighbours, who keep their capitals.
-  const pool = [12, 4, 14, 24, 28, 15, 27, 3, 19, 26, 16, 17, 20, 10, 18, 23].slice(0, held + free), taken = pool.slice(0, held), left = pool.slice(held);
+  const towns = [12, 4, 14, 24, 28, 15, 27, 3, 19, 26, 16, 17, 20, 10, 18, 23], taken = towns.slice(0, held);
+  // The last ones lie out of India's sight.
+  const left = known ? towns.slice(held, held + free) : towns.slice(11, 11 + free), pool = [...taken, ...left];
   pool.forEach((id, i) => {
     const c = s.cities[id]!;
     for (const [key, u] of Object.entries(s.units)) if (u.owner !== loser && u.pos.q === c.pos.q && u.pos.r === c.pos.r) delete s.units[key];
@@ -109,7 +111,7 @@ export function paymentWar(game: string, { seat = 'winner', held = 8, free = 1, 
   // Deposits near towns that go back, or stay free.
   for (const t of s.map.tiles as { city?: number; resource?: string }[]) if (pool.includes(t.city!)) delete t.resource;
   (['Coal', 'Iron', 'Coal', 'Niter'] as const).forEach((resource, i) => { const tile = s.map.tiles.find((t) => t.city === taken[Math.min(i + 1, taken.length - 1)] && !(t as { resource?: string }).resource) as { resource?: string } | undefined; if (tile) tile.resource = resource; });
-  s.setup.players.forEach((p, i) => { p.is_human = i === (seat === 'winner' ? winner : loser) || (human && (i === winner || i === loser)); });
+  s.setup.players.forEach((p, i) => { p.is_human = i === (seat === 'winner' ? winner : loser); });
   s.players.forEach((p, i) => { (p as unknown as { is_human: boolean }).is_human = s.setup.players[i]!.is_human; });
   const front: Front = { me: winner, enemy: loser, held: taken, lost, since: PAY_WAR.turn - 15, unitsLost: { mine: 5, theirs: 22 }, conquests, ends, edit: (x) => edit?.(x, taken) };
   return { game: withFront(pack(s), front), held: taken, free: left };

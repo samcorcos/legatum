@@ -35,7 +35,9 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const name = empireTitle(view, team), them = withThe(name), They = upperFirst(them);
   // Their offer is read from the offer itself: it can ask for a free city of yours, which no draft of yours can hold.
   const claims = useMemo(() => (offer ? offerClaims(view, offer) : []), [view, offer]);
-  const known = [...d.held, ...d.lost, ...(d.impose ? [] : d.others)], asked = d.impose ? [] : claims.filter((c) => !known.some((k) => k.city === c.city));
+  // The losing side answers what is asked of it: their free cities are no part of that.
+  const beaten = !!offer?.settlement && !d.held.length && !d.others.some((c) => d.cities.includes(c.city));
+  const known = [...d.held, ...d.lost, ...(d.impose || beaten ? [] : d.others)], asked = d.impose ? [] : claims.filter((c) => !known.some((k) => k.city === c.city));
   /** Their own offer, untouched, is there to accept. The heading, the rows and the buttons all follow this. */
   const invalid = typed.errors.length > 0, reading = !!offer && d.unchanged && !invalid;
   /** The deal's own table: their offer, or an ordinary Peace, where Gold can be part of it. */

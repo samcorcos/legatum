@@ -8,6 +8,8 @@ import { PAY_WAR, paymentWar } from '../limitedWarSave';
 import { SIZES, shot } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
+// Playwright hides every scroll bar unless it is told not to.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 const { winner, loser, turn } = PAY_WAR;
 const mid = () => (JSON.parse(readSaveFile('sidebar-mid-t119.current.legatum.gz')) as { game: string }).game;
 type War = NonNullable<Parameters<typeof paymentWar>[1]>;
@@ -27,6 +29,7 @@ async function table(page: Page, war: War, takeover: Record<string, unknown> = {
 async function coal(t: Awaited<ReturnType<typeof table>>, amount = 4) {
   await t.id('pay-coal').click();
   await t.id('pay-resource').locator('input').fill(String(amount));
+  await t.id('pay-resource').locator('input').blur();
   await expect(t.id('lock-resource')).toHaveAttribute('aria-pressed', 'true');
 }
 /** The rows and both bottom parts stay whole on the screen; only the cities may scroll. */
@@ -49,6 +52,8 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
   test('from nothing asked to a payment filled in', async ({ page }) => {
     const t = await table(page, { conquests: 0.5 });
     await expect(t.id('settle-count')).toHaveText('0 kept, 8 go back');
+    // Eight cities need no scrolling, even in the small window.
+    expect(await t.at.locator('.pt-cities').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await whole(page);
     await shot(page, size, '01-nothing-chosen');
     await t.city(0);
@@ -70,10 +75,10 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
   });
 
   test('locked terms they refuse', async ({ page }) => {
-    const t = await table(page, {});
+    const t = await table(page, { gold: 900 });
     await t.city(0);
     await coal(t, 8);
-    await t.id('pay-gold').locator('input').fill('330');
+    await t.id('pay-gold').locator('input').fill('900');
     await t.ready();
     await expect(t.id('deal-verdict')).toContainText('too much');
     await whole(page);
@@ -91,7 +96,11 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     await t.ready();
     await shot(page, size, '05b-stopped-below-the-line');
     expect(parseFloat(await t.id('risk-total').innerText())).toBeLessThan(12);
+    // By hand the player can still go over it.
     await t.city(2);
+    await coal(t);
+    await t.id('pay-gold').locator('input').fill('140');
+    await t.id('pay-gold').locator('input').blur();
     await t.ready();
     await expect(t.id('settle-backlash')).toContainText('Over the line of 12.');
     await expect(t.id('deal-window').locator('xpath=ancestor::*[contains(@class,"nt-window")]')).toContainText('This deal takes you over the coalition line.');
@@ -155,7 +164,9 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
   });
 
   test('a human opponent', async ({ page }) => {
-    const t = await table(page, { human: true });
+    const t = await table(page, {});
+    // A solo game has no second player: say that one leads them, as an online game does.
+    await page.evaluate((id) => { const g = (window as unknown as { legatum: typeof useGame }).legatum; g.setState({ views: g.getState().views!.map((v) => ({ ...v, players: v.players.map((p) => (p.id === id ? { ...p, is_human: true } : p)) })) }); }, loser);
     await t.city(0);
     await t.id('pay-coal').click();
     await t.id('pay-gold').locator('input').fill('100');
