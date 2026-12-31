@@ -1632,7 +1632,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return e.short === 'Stock'
         ? line('economy', `${text}${part}. ${who(ctx, e.player)} had ${e.filled ? `only ${e.filled}` : 'none'} free to sell.`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false) })
         : line('economy', !e.short ? `${text}${part}${part && '.'}` : e.filled === 0 ? `${text}, ${price}.`
-          : `${text}${part}. The other ${left} stayed with ${e.player === ctx.me ? 'you' : who(ctx, e.player)}, ${price}.`, { players: [e.player] });
+          : `${text}. ${who(ctx, e.player)} kept ${left}, which would have sold for less than 1 Gold${left === 1 ? '' : ' each'}.`, { players: [e.player] });
     }
     case 'ItemBought':
       return line('economy', `${ctx.cityName(e.city)} bought ${builtName(e.item, ctx, e.city, ctx.playerFaction?.(e.owner))} for ${e.gold} Gold`, {

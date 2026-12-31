@@ -3690,11 +3690,11 @@ fn a_short_market_order_says_why() {
         ),
         (
             sold(0, 30, 10, Some(Price)),
-            "You sold 30 of 40 Iron for 90 Gold. Your every-turn sale made up 10 of them. The other 10 stayed with you, because they would have sold for less than 1 Gold each.",
+            "You sold 30 of 40 Iron for 90 Gold. You kept 10, which would have sold for less than 1 Gold each.",
         ),
         (
             sold(0, 39, 39, Some(Price)),
-            "Your every-turn sale sold 39 of 40 Iron for 117 Gold. The other 1 stayed with you, because it would have sold for less than 1 Gold.",
+            "Your every-turn sale sold 39 of 40 Iron for 117 Gold. You kept 1, which would have sold for less than 1 Gold.",
         ),
         (
             sold(0, 0, 0, Some(Price)),
@@ -3702,7 +3702,7 @@ fn a_short_market_order_says_why() {
         ),
         (
             sold(1, 30, 0, Some(Price)),
-            "India sold 30 of 40 Iron for 90 Gold. The other 10 stayed with India, because they would have sold for less than 1 Gold each.",
+            "India sold 30 of 40 Iron for 90 Gold. India kept 10, which would have sold for less than 1 Gold each.",
         ),
     ] {
         assert_eq!(format_one(&v, event).text, text);

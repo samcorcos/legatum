@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { isNoGoldPlayer } from '../data';
 import { freeGold } from '../deals';
-import { buyForecasts, goldFor, handOrder, marketLimits, MAX_TRADE, priceText, sellAbove, sellable, setHandOrder, setSellAbove, shortAmount, shortReason, standingQuote, suggestedLimit, tradeQuote, withoutHandOrder, type BuyForecast, type HandOrder } from '../market';
+import { buyForecasts, goldFor, handOrder, marketLimits, MAX_LIMIT, MAX_TRADE, priceText, sellAbove, sellable, setHandOrder, setSellAbove, shortAmount, shortReason, standingQuote, suggestedLimit, tradeQuote, withoutHandOrder, type BuyForecast, type HandOrder } from '../market';
 import { worksUse } from '../reserves';
 import { thousands } from '../score';
 import { freeStock } from '../stockpile';
@@ -117,6 +117,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
     : side === 'sell' ? (amount > free ? `You have ${thousands(free)} ${kind} free to sell.` : null)
       : gold < 1 ? noGold(view, orders, kind)
         : !limit ? 'Enter the most Gold you’ll pay.'
+          : limit > MAX_LIMIT ? `Enter at most ${thousands(MAX_LIMIT)} Gold.`
           : plan?.filled === 0 ? `${thousands(Math.min(limit, plan.budget))} Gold${plan.cause === 'upkeep' ? ', all you will have after this turn’s upkeep,' : ''} isn’t enough to buy any ${kind}.` : null;
   // After what the order would really buy, not after all it asks for.
   const after = side === 'buy' ? plan?.priceAfter : quote?.price_after_selling;
@@ -178,7 +179,7 @@ function Forecast({ row, order, buy, placed = false }: { row: MarketView; order:
   if (!buy) return null;
   const short = shortAmount(buy) !== null;
   const text = short ? shortReason(buy)
-    : `You should get ${order.amount === 1 ? 'it' : `all ${n} ${kind}`} for about ${thousands(buy.cost!)} Gold, and never pay more than ${thousands(order.max_gold)} Gold. You may ${order.amount === 1 ? 'not get it' : 'get fewer'} if other empires buy too, or if you run short of Gold.`;
+    : `Buys ${n} ${kind} for about ${thousands(buy.cost!)} Gold, at most ${thousands(order.max_gold)} Gold. You may ${order.amount === 1 ? 'not get it' : 'get fewer'} if other empires buy too or your Gold runs short.`;
   return <p className={`market-forecast${short ? ' short' : ''}`} data-testid="market-forecast">{short && !placed && <Icon name="ui-alert" size={14} className="ui-mark" />} <Amounts text={text} /></p>;
 }
 

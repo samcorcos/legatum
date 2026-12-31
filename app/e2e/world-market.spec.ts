@@ -28,7 +28,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await panel.getByTestId('market-row-Machines').click();
     const amount = panel.getByRole('spinbutton', { name: 'Machines to buy' });
     await amount.fill('100');
-    await expect(panel.getByTestId('market-forecast')).toContainText('You should get all 100 Machines for about');
+    await expect(panel.getByTestId('market-forecast')).toContainText('Buys 100 Machines for about');
     await expect(panel.getByRole('button', { name: 'Buy 100 Machines' })).toBeInViewport({ ratio: 1 });
     await shot(page, 'buy');
     await panel.getByRole('button', { name: 'Get all 100' }).click();

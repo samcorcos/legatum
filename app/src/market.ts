@@ -12,6 +12,8 @@ import { clientCall } from './wasmClient';
 
 /** The most one order can name (core `validation::MAX_STORED`). */
 export const MAX_TRADE = 1_000_000;
+/** The highest limit an order can carry (core `MarketBuy::max_gold` is an i32): one figure more and the engine can't read any of the orders. */
+export const MAX_LIMIT = 2_147_483_647;
 
 export interface TradeQuote {
   /** The Gold for all of it; null when nobody could pay it. */

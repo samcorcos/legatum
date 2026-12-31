@@ -508,13 +508,15 @@ fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                     } else {
                         "because they would have sold for less than 1 Gold each"
                     };
-                    let keeper = if ctx.is_me(*player) { "you" } else { &who };
+                    let each = if left == 1 { "" } else { " each" };
                     quiet(
                         player,
                         if *filled == 0 {
                             format!("{text}, {price}.")
                         } else {
-                            format!("{text}{part}. The other {left} stayed with {keeper}, {price}.")
+                            format!(
+                                "{text}. {who} kept {left}, which would have sold for less than 1 Gold{each}."
+                            )
                         },
                     )
                 }

@@ -69,7 +69,7 @@ describe('buying', () => {
     type('Machines to buy', '40');
     const cost = Number(/about ([\d,]+) Gold/.exec(forecast())![1]!.replace(/,/g, ''));
     const limit = suggestedLimit(cost, 6_200);
-    expect(forecast()).toBe(`You should get all 40 Machines for about ${cost.toLocaleString('en-US')} Gold, and never pay more than ${limit.toLocaleString('en-US')} Gold. You may get fewer if other empires buy too, or if you run short of Gold.`);
+    expect(forecast()).toBe(`Buys 40 Machines for about ${cost.toLocaleString('en-US')} Gold, at most ${limit.toLocaleString('en-US')} Gold. You may get fewer if other empires buy too or your Gold runs short.`);
     expect(text()).toContain('Arrives next turn.');
     expect(host.querySelectorAll('.btn.primary')).toHaveLength(1);
     submit();
@@ -142,6 +142,21 @@ describe('buying', () => {
     expect(cut.cause).not.toBe('limit');
     expect(shortReason({ ...cut, cause: 'gold' })).toContain(`you will have about ${cut.budget} Gold to spend.`);
     expect(shortReason({ ...cut, filled: 0, cost: 90, cause: 'limit', order: { ...buy, amount: 1, max_gold: 50 } })).toBe('You will get no Machines. It costs about 90 Gold, and your limit is 50 Gold.');
+  });
+
+  it('takes a limit far above your Gold, but none the engine can’t read', () => {
+    open();
+    pick('Iron');
+    type('Iron to buy', '10');
+    type('Most Gold you’ll pay', '2147483648');
+    expect(text()).toContain('Enter at most 2,147,483,647 Gold.');
+    expect(host.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
+    submit();
+    expect(orders()).toEqual([]);
+    type('Most Gold you’ll pay', '2147483647');
+    submit();
+    expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Iron', amount: 10, max_gold: 2_147_483_647 }]);
+    expect(client.validate(0, orders())).toEqual([]);
   });
 
   it('says which order holds the Gold when none is free', () => {
