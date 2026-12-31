@@ -36,15 +36,7 @@ impl Planner<'_> {
     /// safe route. Against a guarded camp, a ranged unit shoots the guard; otherwise two units
     /// close in when their strength beats the guard's, so the usual attack pass can take it.
     pub(crate) fn clear_barbarian_camps(&mut self, army: &[&UnitView]) {
-        // A Celts that wants its Wild keeps one camp in every city (`wild_wanted`) and clears only
-        // the doubles; rivals go farther, and first, for the camps of a Celts that scores them.
-        // Gene `celts_playbook` part 2: Normal Celts keep camps in their land all game; Hard Celts
-        // pay `Feed the warbands` (6 Gold/turn per camp within 3 tiles, rules 101) so they only
-        // keep own camps once the Wild window is open or the goal is actively held.
-        let goal_held = self.view().faction_goal.as_ref().is_some_and(|g| g.done);
-        let keep_own = self.wild_wanted()
-            || (self.celts_playbook(crate::celts_playbook::WILD)
-                && (!self.hard_defense() || goal_held));
+        let keep_own = self.keeps_own_camps();
         let mut own_left: std::collections::BTreeMap<legatum_core::CityId, usize> =
             std::collections::BTreeMap::new();
         if keep_own {
@@ -75,38 +67,11 @@ impl Planner<'_> {
                 (home <= range).then_some((!denial, !legal_city, home * 10, c.pos, c.visible))
             })
             .collect();
-        // A visible captive away from a camp (on the road, or left standing once no camp
-        // remains) is worth the same walk.
-        let captives: Vec<Hex> = self
-            .ctx
-            .enemy_units
-            .iter()
-            .filter(|e| e.owner.is_barbarian() && !e.military)
-            .map(|e| e.pos)
-            .collect();
-        for &pos in &captives {
-            let camp = self.view().barbarian_camps.iter().any(|c| c.pos == pos);
-            let escorted = self
-                .ctx
-                .enemy_units
-                .iter()
-                .any(|e| e.pos == pos && e.military);
-            if let Some(city) = self.ctx.nearest_own_city(pos)
-                && !camp
-                && !escorted
-                && city.pos.distance(pos) <= CAMP_RANGE
-            {
-                camps.push((true, true, city.pos.distance(pos) * 10, pos, true));
-            }
-        }
         camps.sort();
         for (not_denial, not_legal_city, _, pos, visible) in camps {
             let denial = !not_denial;
             let legal_city = !not_legal_city;
-            if keep_own
-                && self.view().barbarian_camps.iter().any(|c| c.pos == pos)
-                && let Some(city) = self.territory_city(pos)
-            {
+            if keep_own && let Some(city) = self.territory_city(pos) {
                 match own_left.get_mut(&city) {
                     Some(n) if *n > 1 => *n -= 1,
                     _ => continue,
@@ -231,27 +196,6 @@ impl Planner<'_> {
                     }
                 }
                 _ => {
-                    // A visible captive holds the camp's tile, so no route may end there
-                    // (`free_tile_for`). Walking in still clears the camp and takes the
-                    // Settler: step in when in reach, else close up beside it.
-                    if captives.contains(&pos) {
-                        if self.safe_campaign_tile(pos)
-                            && let Some((u, to)) = ready.iter().copied().find_map(|u| {
-                                // The late campaign pass has yet to order its committed troops.
-                                if self.in_strike(u) || self.last_garrison_under_attack(u) {
-                                    None
-                                } else if self.reaches_this_turn(u, pos) {
-                                    Some((u, pos))
-                                } else {
-                                    self.campaign_staging_spot(u, pos, 1).map(|to| (u, to))
-                                }
-                            })
-                        {
-                            self.go_to(u, to);
-                            self.mil_dest.insert(pos);
-                        }
-                        continue;
-                    }
                     // Empty when seen, or remembered: walk in (clearing it) or go and look.
                     if let Some(u) = ready.first().copied()
                         && let Some(step) = if denial {
@@ -264,6 +208,72 @@ impl Planner<'_> {
                         self.mil_dest.insert(pos);
                     }
                 }
+            }
+        }
+    }
+
+    /// A Celts that wants its Wild keeps one camp in every city (`wild_wanted`) and clears only
+    /// the doubles; rivals go farther, and first, for the camps of a Celts that scores them.
+    /// Gene `celts_playbook` part 2: Normal Celts keep camps in their land all game; Hard Celts
+    /// pay `Feed the warbands` (6 Gold/turn per camp within 3 tiles, rules 101) so they only
+    /// keep own camps once the Wild window is open or the goal is actively held.
+    fn keeps_own_camps(&self) -> bool {
+        let goal_held = self.view().faction_goal.as_ref().is_some_and(|g| g.done);
+        self.wild_wanted()
+            || (self.celts_playbook(crate::celts_playbook::WILD)
+                && (!self.hard_defense() || goal_held))
+    }
+
+    /// Send one spare unit for each visible captive Settler near our cities that stands
+    /// unguarded and out of enemy reach, on a camp or not. Runs before the campaign gathers
+    /// loose soldiers, or the rescuer is called away halfway. Committed troops and units
+    /// standing in a city stay where they are.
+    pub(crate) fn fetch_captives(&mut self, army: &[&UnitView]) {
+        let mut captives: Vec<(i32, Hex)> = self
+            .ctx
+            .enemy_units
+            .iter()
+            .filter(|e| e.owner.is_barbarian() && !e.military)
+            .filter_map(|e| Some((self.ctx.nearest_own_city(e.pos)?.pos.distance(e.pos), e.pos)))
+            .filter(|&(home, _)| home <= CAMP_RANGE)
+            .collect();
+        captives.sort();
+        captives.dedup();
+        for (_, pos) in captives {
+            let kept_camp = self.keeps_own_camps()
+                && self.view().barbarian_camps.iter().any(|c| c.pos == pos)
+                && self.territory_city(pos).is_some();
+            let guarded = self
+                .ctx
+                .enemy_units
+                .iter()
+                .any(|e| e.pos == pos && e.military);
+            if kept_camp || guarded || !self.safe_campaign_tile(pos) {
+                continue;
+            }
+            let mut spare: Vec<&UnitView> = self
+                .free(army)
+                .into_iter()
+                .filter(|u| {
+                    u.hp >= CLEAR_MIN_HP
+                        && u.pos.distance(pos) <= CLEAR_SEARCH
+                        && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
+                        && self.ctx.reachable(u.pos, pos)
+                        && !self.in_strike(u)
+                })
+                .collect();
+            spare.sort_by_key(|u| (u.pos.distance(pos), u.id));
+            // The captive holds its tile, so no route may end there (`free_tile_for`):
+            // step in when in reach, else close up beside it.
+            if let Some((u, to)) = spare.into_iter().find_map(|u| {
+                if self.reaches_this_turn(u, pos) {
+                    Some((u, pos))
+                } else {
+                    self.campaign_staging_spot(u, pos, 1).map(|to| (u, to))
+                }
+            }) {
+                self.go_to(u, to);
+                self.mil_dest.insert(pos);
             }
         }
     }
@@ -357,7 +367,7 @@ mod tests {
                 let mut p = Planner::new(&v, knobs, Faction::Germany, 1);
                 p.difficulty = AiDifficulty::Hard;
                 let army: Vec<_> = p.ctx.own_units.clone();
-                p.clear_barbarian_camps(&army);
+                p.fetch_captives(&army);
                 p.orders.iter().find_map(|o| match o {
                     Order::MoveUnit { unit, to } if *unit == UnitId(1) => Some(*to),
                     _ => None,
@@ -367,7 +377,7 @@ mod tests {
             let closer = sent(off(5, 7), &[]).expect("four tiles away: sets out");
             assert_eq!(closer.distance(at), 1, "closes up beside it");
             let guard = [(UnitKind::Spearman, at)];
-            assert_ne!(sent(off(8, 6), &guard), Some(at), "guarded");
+            assert_eq!(sent(off(8, 6), &guard), None, "guarded");
             let raider = [(UnitKind::Spearman, off(11, 6))];
             assert_eq!(
                 sent(off(8, 6), &raider),
@@ -377,10 +387,10 @@ mod tests {
         }
     }
 
-    /// The late campaign pass has not ordered its troops yet when captives are fetched, and a
-    /// city's last defender stays while an enemy is at its door.
+    /// The campaign has not ordered its troops yet when captives are fetched, so its committed
+    /// soldiers are left to it. A unit standing in a city stays there.
     #[test]
-    fn a_captive_never_takes_a_committed_soldier_or_a_last_garrison() {
+    fn a_captive_never_takes_a_committed_soldier_or_a_garrison() {
         use legatum_core::{CityId, PlayerId, UnitId, UnitKind};
 
         let at = off(9, 6);
@@ -398,7 +408,7 @@ mod tests {
                 target_owner: None,
             });
             let army: Vec<_> = p.ctx.own_units.clone();
-            p.clear_barbarian_camps(&army);
+            p.fetch_captives(&army);
             [UnitId(1), UnitId(2)].map(|u| p.has_acted(u))
         };
         let field = |one, two| {
@@ -417,16 +427,12 @@ mod tests {
             "the committed soldier stays with his campaign; the spare one goes"
         );
 
-        // Unit 1 holds the city. The enemy beside it cannot reach the road to the captive.
-        let mut v = field(off(5, 6), off(5, 8))
-            .unit(4, PlayerId::BARBARIAN, UnitKind::Spearman, off(4, 6))
-            .build();
-        v.units
-            .iter_mut()
-            .find(|u| u.id == UnitId(4))
-            .unwrap()
-            .max_moves = 1;
-        assert_eq!(fetchers(&v, vec![UnitId(2)]), [false, false]);
+        let v = field(off(5, 6), off(5, 8)).build();
+        assert_eq!(
+            fetchers(&v, vec![UnitId(2)]),
+            [false, false],
+            "unit 1 holds the city"
+        );
     }
 
     #[test]
