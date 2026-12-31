@@ -167,6 +167,10 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     for (let i = 1; i < rows.length; i += poseWidth) seen(rows[i], 'a unit placed');
     return found;
   }
+  if (method === 'call_units') {
+    for (const id of args[0] as Uint32Array) if (!views.some((v) => v.units.some((u) => u.id === id))) found.push(`unit ${id} called, which the view does not have`);
+    return found;
+  }
   const [owner, rows] = JSON.parse(args[0] as string) as [number, unknown[]];
   seat(owner);
   for (const row of rows) {

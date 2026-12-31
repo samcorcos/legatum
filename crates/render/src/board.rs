@@ -16,9 +16,9 @@ mod fish;
 mod flags;
 mod flight;
 mod gpu;
+mod graze;
 mod ground;
 mod growth;
-mod graze;
 mod idle;
 mod land;
 mod landmarks;
@@ -113,6 +113,7 @@ pub struct Board {
     fish: fish::Fish,
     flags: flags::Flags,
     afloat: afloat::Afloat,
+    grazing: graze::Grazing,
     spray: spray::Spray,
     /// The waterfalls in view, for their spray.
     falls: Vec<spray::Falls>,
@@ -534,6 +535,7 @@ impl Board {
             fish: fish::Fish::new(d, &lit, &ground.layouts),
             flags: flags::Flags::new(d, &lit),
             afloat: afloat::Afloat::new(&lit, &ground.layouts),
+            grazing: Default::default(),
             ground,
             finish: finish::Finish::new(d, &lit, format),
             spray: spray::Spray::new(d, &lit),
@@ -1389,6 +1391,11 @@ impl Board {
             .filter(solid)
             .map(|p| self.units[p.unit].id)
             .collect()
+    }
+
+    /// The units whose horses keep their heads up until the next call: picked, with orders, or as a turn is played.
+    pub fn call_units(&mut self, ids: &[u32]) {
+        self.grazing.call(ids, self.drawn);
     }
 
     /// The pack and the model of a posed unit. A land unit crossing water is a boat.
@@ -2655,6 +2662,9 @@ impl Board {
                     }),
                 (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
             };
+            let who = (unit.id, clip.is_some());
+            let (rows, part) =
+                (self.grazing).give(loaded, who, self.drawn, (rows, part), &mut blend);
             let [r, g, b, _] = unit.color;
             if let Some(air) = p.air {
                 let Some(model) = loaded.aloft.as_ref().filter(|_| p.fade < 1.) else {

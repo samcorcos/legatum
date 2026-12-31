@@ -40,12 +40,13 @@ async function recorder() {
       const units = placed(uploads, 'update_units') as { id: number }[];
       return Uint32Array.from({ length: rows.length / POSE_WIDTH }, (_, i) => units[rows[i * POSE_WIDTH]!]!.id);
     },
+    call_units: () => undefined,
     install_ground: () => undefined, packs_wanted: () => [], packs_ahead: () => [], wonders: () => new Uint32Array(), landmarks: () => Uint32Array.from(placed(uploads, 'update_landmarks') as number[][], (r) => r[0]!), get_ready: () => true, works: () => Uint32Array.from([...placed(uploads, 'update_improvements'), ...placed(uploads, 'update_sites')] as { tile: number }[], (r) => r.tile), towns: () => Uint32Array.from(placed(uploads, 'update_cities') as number[][], (r) => r[0]!), install_pack: () => undefined, install_page: () => undefined,
     draw_view: () => true, painting: () => false, ambient: () => 0, rising: () => false, look_away: () => undefined, busy: () => false, free: () => undefined,
   };
   const map = Object.assign(tableStandIn(48, 32), Object.fromEntries(Object.entries(accept).map(([method, run]) => [method, (...args: never[]) => {
     // A packet stands until the next of its kind. The shores come in patches.
-    if (/^update|^pose/.test(method)) {
+    if (/^update|^pose|^call/.test(method)) {
       const old = method === 'update_shores' ? -1 : uploads.findIndex((u) => u.method === method);
       uploads.splice(old < 0 ? uploads.length : old, old < 0 ? 0 : 1, { method, args });
     }

@@ -8,6 +8,7 @@ import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacke
 import { airPacks } from './airFlights';
 import { unitPoser } from './unitPoses';
 import type { RenderInput } from './render';
+import { headsUp } from './headsUp';
 import { TablePage, type PageHost } from './tablePage';
 import { Board, type TableRenderer } from './view';
 
@@ -44,6 +45,8 @@ interface WebMap extends TableRenderer, PageHost {
   update_borders(sides: Uint8Array): void;
   update_units(units: string): void;
   pose_units(rows: Float32Array): Uint32Array;
+  /** The units whose horses keep their heads up until the next call. */
+  call_units(ids: Uint32Array): void;
   install_ground(name: string, painting: HTMLCanvasElement): void;
   packs_wanted(): string[];
   /** The packs this seat will probably need next, by what it knows. */
@@ -658,6 +661,8 @@ export async function createMapSurface(
   let sent = { seat: '', packets: new Map<string, string>() };
   /** The claims held back when the borders were last sent. */
   let claims = '';
+  /** Whose horses were last told to keep their heads up. */
+  let called = '';
 
   function send(view: RenderInput['view']) {
     const seat = [view.me, view.width, view.height].join();
@@ -743,6 +748,8 @@ export async function createMapSurface(
       board.waiting = false;
       const poses = poser.pose(input, performance.now()), { rows, places, dust, settling } = poses;
       const standing = new Set(map.pose_units(rows));
+      const up = headsUp(input);
+      if (called !== up.join()) { called = up.join(); map.call_units(Uint32Array.from(up)); }
       input.flyers = poser.looks(poses, standing);
       let painted: Map<number, { x: number; y: number }> | undefined;
       for (const [id, at] of places) if (!standing.has(id)) { places.delete(id); (painted ??= new Map()).set(id, at); }

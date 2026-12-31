@@ -6,6 +6,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use wgpu::{Device, Extent3d, Queue, TexelCopyTextureInfo, Texture, TextureFormat, TextureUsages};
 
+#[path = "board/grazing.rs"]
+mod grazing;
+#[path = "board/grazing_look.rs"]
+mod grazing_look;
 #[path = "board/settling.rs"]
 mod settling;
 #[path = "board/skyline.rs"]

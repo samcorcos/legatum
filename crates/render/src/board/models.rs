@@ -1,7 +1,7 @@
 //! The packs of solid models, and everything that stands on the board in one frame (models.wgsl).
 use super::flight::{self, Flight};
-use super::graze;
 use super::gpu::{self, Draw, Halver, Into, Picture, Rows};
+use super::graze;
 use super::idle::{self, Idle};
 use super::march::{self, Gait};
 use super::pack::{Corner, Hold, Level, Model, Pack, Pictures};
@@ -222,7 +222,7 @@ impl Moves {
             (None, Some(bend)) => idle::prepare(name, bend).map(Idle::Breath),
             (None, None) => None,
         };
-        moves.graze = graze::prepare(name, pack.bend.as_mut(), &mut moves.clips, &mut idle);
+        moves.graze = graze::prepare(name, pack, &mut moves.clips, &mut idle);
         (moves.idle, moves.flight, moves.aloft) = (idle, flight, aloft);
         Ok(moves)
     }

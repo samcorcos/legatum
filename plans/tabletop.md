@@ -95,6 +95,13 @@ standing as it glides along. A clip named `idle` must loop, hold 3 to 255 rows a
 for it. The renderer refuses a pack in which two clips share a row. With either kind, a march (`march::step`) and a
 strike (`idle::kept`) blend with the standing pose at both ends, and a fall (`idle::kept`) only at its start.
 
+Now and then a ridden horse with nothing to do lowers its head and grazes (`graze.rs`, #3404). No pack holds the movement: as one
+arrives, the renderer finds the neck's two joints from its march and strike rows, then makes twelve poses from row 0 and puts them
+just before the standing clip. Legs, saddle and rider never change. Each horse grazes for 11 of every 34 seconds, in its own time. The page names
+the units that keep their heads up (`headsUp.ts`, `Board::call_units`): the one selected, those with orders to move or fight, and
+everyone while a turn is worked out or played. A new ridden pack needs its name in `graze::grazes`; leave it out if its rider holds a weapon where
+the neck comes down.
+
 A builder that rolls a forearm or a hand for each row alone can turn it over between two rows. `tools/art/tabletop/roll.py`
 spreads such turns out in a finished pack (#3551); run it before `idle.py`. `app/src/map/tableStrike.test.ts` refuses a pack in which
 the body still snaps.

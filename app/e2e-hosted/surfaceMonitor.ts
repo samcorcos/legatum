@@ -89,7 +89,7 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
   };
   const note = (list: string[], where: string, found: string[]) => { if (found.length && list.length < 40) list.push(`${where}: ${found.slice(0, 3).join('; ')}`); };
   for (const method of Object.getOwnPropertyNames(WebMap.prototype)) {
-    if (!/^update|^pose_units$/.test(method)) continue;
+    if (!/^update|^pose_units$|^call_units$/.test(method)) continue;
     const upload = WebMap.prototype[method]!;
     WebMap.prototype[method] = function (this: object, ...args) {
       const v = view();

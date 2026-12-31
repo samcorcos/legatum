@@ -11,7 +11,7 @@ mod wasm {
     use wgpu::{CurrentSurfaceTexture, Device, Queue, Surface, SurfaceConfiguration};
 
     use crate::guard::{
-        DrawDecision, PendingFrames, check_pack_budget, clamp_initial_surface,
+        DrawDecision, MAX_POSE_UNITS, PendingFrames, check_pack_budget, clamp_initial_surface,
         sanitize_aim_for_input, sanitize_aim_output, sanitize_ground_output, sanitize_pick_output,
         sanitize_pose_rows, sanitize_screen_point, sanitize_stand_output, sanitize_world_point,
         validate_draw_frame, validate_ground_size, validate_pack_manifest, validate_pack_name,
@@ -337,6 +337,12 @@ mod wasm {
         pub fn pose_units(&mut self, rows: &[f32]) -> Vec<u32> {
             let safe = sanitize_pose_rows(rows);
             self.board.pose_units(&safe)
+        }
+
+        /// The units whose horses keep their heads up until the next call, by id: the one picked, those with orders, and all of
+        /// them while a turn is worked out.
+        pub fn call_units(&mut self, ids: &[u32]) {
+            self.board.call_units(&ids[..ids.len().min(MAX_POSE_UNITS)]);
         }
 
         /// One of the 2D map's four painted open grounds, 1024 px square.
