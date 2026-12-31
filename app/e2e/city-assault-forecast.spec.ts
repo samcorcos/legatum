@@ -300,6 +300,17 @@ for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spe
         await expectNothingCut(card, ` with four neighbours, ${truces} in a truce${others ? ', and maybe others' : ''}`);
         await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}-fall-${truces}${others ? '-others' : ''}.png`) });
       }
+      // No neighbour it can name, and a rival near victory, whom a coalition would turn on first: that is left to the Diplomacy panel.
+      await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        s.set({ views: s.views!.map((v, i) => (i !== s.seat ? v : { ...v,
+          diplomacy: { ...v.diplomacy, limited: { ...v.diplomacy.limited!, first_target: 21 } },
+          byzantine_capitals: v.byzantine_capitals!.map((f) => ({ ...f, towns: 0, joiners: [], others: true })) })) });
+      });
+      await expect(page.getByTestId('forecast-last-city')).toHaveText('Hold Constantinople this turn and Byzantium falls. Each army keeps its cities. 2 cities you have not seen may become barbarian camps and raid you.');
+      await expect(page.getByTestId('forecast-conquests')).toHaveText('Your conquests: 0 → 3. Neighbours in reach may unite against you, but you can’t see who is.');
+      await expectNothingCut(card, ' with no neighbour to name');
+      await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}-fall-unnamed.png`) });
     });
   }
 }

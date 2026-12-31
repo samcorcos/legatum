@@ -184,6 +184,7 @@ it('says why a neighbour may not join yet, and whom they turn on first', () => {
   expect(brief(relations('War'))).toMatch(/^Conquests: 0 → 3\. Possible coalition: [^(,]+\.$/);
   expect(brief(relations('Peace', 57), true)).toMatch(/ and maybe others\. Truces may delay it\.$/);
   expect(brief(near)).not.toContain('near victory');
+  expect(backlashText(near, { team: 0, before: 0, after: 3, target: 3, joiners: [], others: true }, true)).toBe('Your conquests: 0 → 3. Neighbours in reach may unite against you, but you can’t see who is.');
 });
 
 it('tells both sides of a War that can be imposed, and where to break out', () => {
