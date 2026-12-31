@@ -143,7 +143,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         </Tip>
         {unit.military && (
           <>
-            <Tip content={<BreakdownTable b={melee} title="Melee strength" />} className="up-stat">
+            <Tip content={<BreakdownTable b={melee} title="Defensive strength" />} className="up-stat">
               <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
               <b>{melee.total}</b>
             </Tip>

@@ -5,12 +5,22 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { unitEraFixture } from '../test/unitEraFixture';
 import { attackableEnemies, drawStrengthChip, eraDeltaWords, forecastEraHeadline, matchupStrength, outclasses, shoots, unitStrength } from './unitEra';
 import { classBonusStrength, unitDefenseStrength } from '../combat';
-import { unitStatsFor } from '../data';
+import { UNIT_KINDS, UNIT_STATS, unitStatsFor } from '../data';
+import type { UnitKind, UnitView } from '../types';
 import { addUnit, arenaView } from '../test/arenaView';
 import { distance } from '../hex';
 import { ATLAS } from './style';
 
 describe('era cues', () => {
+  it('counts the ordinary unit when the owner is not known, and India\'s for barbarians as the core does', () => {
+    const unit = (kind: UnitKind, owner: number) => ({ id: 1, owner, kind, hp: 100, level: 0, strength: 99, ranged: 99, handicap: 20 }) as unknown as UnitView;
+    const cut = (n: number) => n - Math.floor((n * 20 + 50) / 100);
+    for (const kind of UNIT_KINDS.filter((k) => UNIT_STATS[k].military)) {
+      expect([kind, unitStrength(unit(kind, 1), undefined, 'defend').total]).toEqual([kind, cut(UNIT_STATS[kind].strength)]);
+      if (UNIT_STATS[kind].ranged > 0) expect([kind, unitStrength(unit(kind, 1), undefined, 'shoot').total]).toEqual([kind, cut(UNIT_STATS[kind].ranged)]);
+    }
+    expect(unitStrength(unit('Knight', 255), undefined, 'defend').total).toBe(cut(unitStatsFor('India', 'Knight').strength));
+  });
   it('uses neutral ink for a Celtic view of a barbarian strength chip', () => {
     const fills: string[] = [];
     const fake = {

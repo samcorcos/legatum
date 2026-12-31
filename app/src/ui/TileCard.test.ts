@@ -2,7 +2,8 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { CityDetail, CityView, PlayerView, ProductionItem, ProductionOption } from '../types';
+import type { CityDetail, CityView, Faction, PlayerView, ProductionItem, ProductionOption, UnitKind } from '../types';
+import { UNIT_STATS, unitStatsFor } from '../data';
 import { useGame } from '../store';
 import { TileCard } from './TileCard';
 import { unitDefenseStrength } from '../combat';
@@ -540,12 +541,21 @@ it("shows an easier AI's unit at the strength it fights with", async () => {
   expect(unitDefenseStrength('Spearman', 70, 'Grassland', 0, 'India', 2).total).toBe(21);
 });
 
-it("counts a Russian unit's 10% cut only once you have met Russia (#4553)", async () => {
-  const v = view('India');
-  const seat = (met: number[]) => ({ ...v, team: 0, diplomacy: { met, relations: [], proposals: [], actions: [], deals: false },
-    players: [v.players[0], { id: 1, team: 1, faction: 'Russia', name: 'AI 1' }],
-    units: [{ id: 1, owner: 1, kind: 'Spearman', pos: { q: 1, r: 1 }, hp: 100, strength: 20, ranged: 0, military: true, fortify: 0, level: 0 }],
-  }) as unknown as PlayerView;
-  expect(await card(seat([1]))).toContain('strength 18');
-  expect(await card(seat([]))).toContain('strength 20');
+it("counts a rival's own numbers only once you have met it (#4553)", async () => {
+  const v = view('Rome');
+  const strength = async (faction: Faction, kind: UnitKind, handicap: number, met: boolean) => {
+    const { strength: own, ranged } = unitStatsFor(faction, kind);
+    const text = await card({ ...v, team: 0, diplomacy: { met: met ? [1] : [], relations: [], proposals: [], actions: [], deals: false },
+      players: [v.players[0], { id: 1, team: 1, faction, name: 'AI 1' }],
+      units: [{ id: 1, owner: 1, kind, pos: { q: 1, r: 1 }, hp: 100, strength: own, ranged, military: true, fortify: 0, level: 0, handicap }],
+    } as unknown as PlayerView);
+    return Number(/strength (\d+)/.exec(text)![1]);
+  };
+  expect(await strength('Russia', 'Spearman', 0, true)).toBe(18);
+  expect(await strength('Russia', 'Spearman', 0, false)).toBe(20);
+  // An ordinary Knight, never India's War Elephant, whoever fields it.
+  for (const f of ['India', 'Rome'] as const) expect(await strength(f, 'Knight', 0, false)).toBe(UNIT_STATS.Knight.strength);
+  expect(await strength('India', 'Knight', 0, true)).toBe(45);
+  // The level's cut comes off the ordinary unit too.
+  for (const f of ['Aztecs', 'Rome'] as const) expect(await strength(f, 'Spearman', 20, false)).toBe(16);
 });
