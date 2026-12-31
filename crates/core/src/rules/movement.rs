@@ -3706,6 +3706,10 @@ fn movement_round_cached(
             {
                 continue;
             }
+            // A garrison that stands its ground keeps the city: nobody takes it this round.
+            let held_by_garrison = at(tile).military.is_some_and(|g| {
+                alive(state, g) && intents.get(&g).is_none_or(|j| j.step != Step::Move)
+            });
             if rivals
                 .iter()
                 .any(|r| !state.same_team(state.units[&rivals[0]].owner, state.units[r].owner))
@@ -3717,7 +3721,9 @@ fn movement_round_cached(
                     continue;
                 };
                 let (winners, reasons) = settle_by_force(state, tile, force, &rivals, &pinned);
-                decided.extend(reasons);
+                if !held_by_garrison {
+                    decided.extend(reasons);
+                }
                 if winners.is_empty() {
                     continue;
                 }
@@ -3764,7 +3770,11 @@ fn movement_round_cached(
     }
     // A cut-off supporter never keeps the captor out.
     for u in cut.iter().filter(|u| alive(state, **u)) {
-        if team_captors.contains_key(&intents[u].to) {
+        let to = intents[u].to;
+        let garrison_stays = at(to).military.is_some_and(|g| {
+            alive(state, g) && intents.get(&g).is_none_or(|j| j.step != Step::Move)
+        });
+        if team_captors.contains_key(&to) && !garrison_stays {
             decided.insert(*u, SUPPORT_CUT.into());
         }
     }
@@ -3900,6 +3910,14 @@ fn movement_round_cached(
                     reasons.insert(i.unit, CITY_REINFORCED.into());
                     continue;
                 }
+                // Anyone else on the owner's side stays out too: the holder has the tile.
+                let why = if cut.contains(&i.unit) {
+                    SUPPORT_CUT
+                } else {
+                    "tile occupied"
+                };
+                reasons.insert(i.unit, why.into());
+                continue;
             } else if !relief_units.is_empty() && relief_units.contains(&i.unit) {
                 reasons.insert(i.unit, CITY_HELD.into());
                 continue;
@@ -4021,6 +4039,17 @@ fn movement_round_cached(
                     .filter(|u| intents[u].to == *tile)
                     .collect();
                 if eligible.is_empty() {
+                    // The garrison could not step out after all, so the city never fell.
+                    if let Some(g) = at(*tile)
+                        .military
+                        .filter(|g| alive(state, *g) && !ok.contains_key(g))
+                    {
+                        for u in cut.iter().filter(|u| {
+                            alive(state, **u) && intents.get(u).is_some_and(|i| i.to == *tile)
+                        }) {
+                            reasons.insert(*u, stayed_reason(state, g, is_attacker(g)));
+                        }
+                    }
                     continue;
                 }
                 eligible.sort_by_key(|u| (std::cmp::Reverse(state.units[u].hp), intents[u].from));
