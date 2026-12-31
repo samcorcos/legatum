@@ -2451,7 +2451,8 @@ pub fn quickest_way(
     None
 }
 
-/// The relief of each city tile this round (user, 2026-10-04 and 2026-11-11): every /// military unit of the city's owner stepping in (a plain move) while an enemy attacks that
+/// The relief of each city tile this round (user, 2026-10-04 and 2026-11-11): every
+/// military unit of the city's owner stepping in (a plain move) while an enemy attacks that
 /// tile this round, in the order they take over as its garrison: the one that can soak the most
 /// of the attackers' hits first (`battle::soak`: HP weighed by its defence against them, not HP
 /// alone; designer, 2026-11-15), then the lowest unit id. Owner only: allies get no priority. A unit under attack where it

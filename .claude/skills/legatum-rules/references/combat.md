@@ -296,7 +296,7 @@ function decides what an attack on a hostile city's tile damages:
     reply). The attacker cannot see the defender's orders, so the app's card still calls
     `forecast_city_assault` (no supporters) for now.
   - **UI and advisor (2026-12-02, no rule change).** There is no Support button: support is a plain move
-    (right-click, or Move or attack then tap on touch) into your own held city. With a military unit
+    (right-click; on touch, Move or attack, or Move for a ranged unit, then tap) into your own held city. With a military unit
     selected beside your own garrisoned city and an enemy within 3 tiles, the tile card says what
     support does (`forecastWarnings.ts::reinforcementNote`). The report says "supported <city> from
     beside it" (`CITY_HELD`) and, on a quiet turn, "stayed beside <city>: nobody attacked it"; the
