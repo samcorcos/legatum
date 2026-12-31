@@ -68,7 +68,7 @@ Run this once per campaign, and again after any report that something on the map
 1. **Watch film, not stills.** Record several turns of saved games in the running game: a war, a siege, a landing from the sea, a peaceful stretch and a turn with many units on the move. Include the moments between turns.
 2. **Ask what a person would notice at once.** If this were a real place with real people in it, what would look wrong? Check which way things face, what appears or vanishes without a cause, what changes too early or too late, what moves in step, what ignores danger beside it, and what is the wrong size next to its neighbour. The first sweep began with armies at war that all faced the player ([#4456](https://github.com/samcorcos/legatum/pull/4456)) and found 23 more faults of this kind.
 3. **Confirm each one in the code or on a second save**, then rank them by how often a player sees them. Say how long the list is before starting on it.
-4. **File and fix them without asking.** Group faults that touch the same code. Give every fix a size limit in its brief, and choose a simpler behaviour when a small visual fix grows past it. Faults that need new models go to the track that owns the piece.
+4. **File and fix them without asking.** Group faults that touch the same code. Give every fix a size limit in its brief, and choose a simpler behaviour when a small visual fix grows past it. Faults that need new models go to the track that owns the piece. Ship and retime as in 5A steps 4 and 5.
 
 ### Speed limits
 
