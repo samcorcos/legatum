@@ -3,7 +3,7 @@
 import type { Stance } from './view';
 
 /** The zoom at which the 3D map begins to change. */
-export const NEAR = 0.66;
+export const NEAR = 0.7;
 /** The part of the way from `from` to `to`, starting and ending softly. */
 export function stage(e: number, from: number, to: number): number {
   const k = Math.max(0, Math.min(1, (e - from) / (to - from)));
@@ -19,9 +19,9 @@ export function shareAt(zoom: number, far: number): number {
 export const STAGES = {
   rise: [0, 0.72],
   /** The page's own marks of the 3D map: signs, yields, names of wonders. */
-  marks: [0.03, 0.24],
+  marks: [0.02, 0.16],
   units: [0.08, 0.5],
-  cities: [0.04, 0.46],
+  cities: [0.1, 0.5],
   sunk: [0.16, 0.6],
   flat: [0.12, 0.68],
   paper: [0.32, 0.86],

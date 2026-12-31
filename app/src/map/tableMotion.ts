@@ -1,6 +1,7 @@
 // How the view of the 3D table moves: every pace and curve of it is here. The flat map keeps its own, in MapCanvas.
 // What the player asks for is a goal, and the view follows it: it sets off softly, never passes the goal, and all of it
 // goes by the clock, so that it is as fast on any screen and after a slow frame.
+import type { Began } from './empire';
 import type { Point, Stance } from './view';
 
 /** A number on its way, and how fast it goes, per second. */
@@ -80,6 +81,8 @@ export class Zooming {
   own = false;
   /** Which place of the ground is under `at` at a zoom, for a move that also crosses the land. */
   path?: (zoom: number) => Point & { z: number };
+  /** Where it began, as the way to the Empire map counts it. */
+  from?: Began;
   constructor(from: number, readonly ground: Point & { z: number }, readonly at: Point, now: number, before?: Zooming) {
     this.zoom = { at: Math.log(from), speed: before?.zoom.speed ?? 0 };
     this.goal = from;

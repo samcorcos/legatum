@@ -83,7 +83,7 @@ import { createCameraDriver, notifyMapCamera, onMapCamera, registerMapCamera, ty
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { Drifting, glideShare, type Pull, pulled, CROSS_RATE, SETTLE_RATE, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
-import { empireZoomOn, farZoom, knownLand, NEAR, onGo, openMiddle, risen, shareAt, shareShown, stage, STAGES, useEmpire } from './empire';
+import { empireZoomOn, farZoom, knownLand, NEAR, onGo, openMiddle, risen, shareAt, shareShown, stage, STAGES, useEmpire, kept } from './empire';
 import { drawEmpire } from './empireMap';
 import { setOneTier } from './grid';
 import { followQueue } from './queueCamera';
@@ -262,6 +262,22 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     c.table = next;
     Object.assign(c, aimedAt(c, size.current, ground, at));
     dirty.current = true;
+  };
+  /** Where the Empire map stands with all the known land in the open: the same at every zoom, so it is asked for once. */
+  const homes = useRef<{ view: PlayerView; w: number; h: number; turn: number; at: Point } | null>(null);
+  const empireHome = (v: PlayerView, board: Table['board']): Point => {
+    const { w, h } = size.current, far = farZoom(v, size.current), table = tableAt(far, board), known = homes.current;
+    if (known && known.view === v && known.w === w && known.h === h && known.turn === table.turn) return known.at;
+    const land = knownLand(v), at = aimedAt({ x: land.x, y: land.y, zoom: far, table }, size.current, { ...land, z: 0 }, openMiddle(size.current));
+    homes.current = { view: v, w, h, turn: table.turn, at };
+    return at;
+  };
+  /** Where a zoom that begins at `c` stands to that. */
+  const roamsFrom = (c: Camera): Zooming['from'] => {
+    const s = useGame.getState(), v = s.views?.[s.seat];
+    if (!empireZoomOn() || !v || !c.table) return undefined;
+    const home = empireHome(v, c.table.board);
+    return { e: c.table.empire ?? 0, x: Math.abs(c.x - home.x), y: Math.abs(c.y - home.y) };
   };
   /** When and where the player last zoomed, and the view they left for the Empire map. */
   const zoomedAt = useRef<{ at: number; point: Point | null }>({ at: -Infinity, point: null });
@@ -2151,6 +2167,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     c.zoom = tableStill() ? on.way.goal : on.way.step(t);
     if (empireZoomOn()) c.table = tableAt(c.zoom, c.table.board);
     Object.assign(c, aimedAt(c, size.current, on.way.path?.(c.zoom) ?? on.way.ground, on.way.at));
+    // On the way out the land comes to the middle of the open map. From the zoom alone, so the way back is the same.
+    const s = useGame.getState(), v = s.views?.[s.seat];
+    if (v && on.way.from && !on.way.path && c.table!.empire) Object.assign(c, kept(c, empireHome(v, c.table!.board), v, size.current, c.table!.empire, c.table!.turn, on.way.from));
     dirty.current = true;
   };
 
@@ -2160,6 +2179,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (!on) toStart();
     const way = new Zooming(c.zoom, groundUnder(c, size.current, at), at, frameAt.current, on).ease(goal, rate);
     way.path = path;
+    way.from = roamsFrom(c);
     const target = { ...c, zoom: goal, table: tableAt(goal, board) };
     zooming.current = { way, token: cameraDriver.enterZoom({ ...c }, { ...target, ...aimedAt(target, size.current, path?.(goal) ?? way.ground, at) }, performance.now(), () => {}) };
     dirty.current = true;
@@ -2182,8 +2202,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const board = c.table.board, { w, h } = size.current, mid = { x: w / 2, y: h / 2 }, far = empireFar();
     zoomedAt.current = { at: -Infinity, point: null };
     const from = { ...groundUnder(c, size.current, mid), zoom: c.zoom };
-    const land = knownLand(v), over: Camera = { x: land.x, y: land.y, zoom: far, table: tableAt(far, board) };
-    const home = aimedAt(over, size.current, { ...land, z: 0 }, openMiddle(size.current));
+    const home = empireHome(v, board);
     let to: Point & { z: number }, goal: number;
     if (empire) {
       if (!c.table.empire) tactical.current = from;
@@ -2206,6 +2225,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const done = (zoom: number) => Math.abs(goal / from.zoom - 1) < 0.01 ? 1 : (1 / zoom - 1 / from.zoom) / (1 / goal - 1 / from.zoom);
     easeZoom(goal, CROSS_RATE, mid, (zoom) => { const k = done(zoom); return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k }; });
   };
+  const underEmpire = useEmpire((s) => s.under);
   const crossNow = useRef(cross);
   crossNow.current = cross;
   useEffect(() => { onGo((empire) => crossNow.current(empire)); return () => onGo(null); }, []);
@@ -2219,6 +2239,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (!on) toStart();
       const goal = Math.max(effectiveMinZoom(), Math.min(effectiveMaxZoom(), (on?.own ? seen.zoom : on?.goal ?? c.zoom) * factor));
       const way = on && !on.own && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(seen, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
+      if (way !== on) way.from = roamsFrom(seen);
       way.toward(goal, pinch, seen.zoom);
       const target = { ...c, zoom: goal, table: empireZoomOn() ? tableAt(goal, c.table!.board) : c.table };
       zooming.current = { way, token: cameraDriver.enterZoom({ ...c }, { ...target, ...aimedAt(target, size.current, way.ground, way.at) }, performance.now(), () => {}) };
@@ -2658,7 +2679,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       {previewEnabled && <MapStopped room={() => ({ w: wrapRef.current!.clientWidth, panels: panelFaces.current, plates: bannerHits.current.map((b) => b.cover) })} />}
       <MapLensBar view={view} ownSel={ownSel} lens={mapLens} desk={desk} onInspect={() => setHover(null)} />
       <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
-        mouse={lastPointerType.current === 'mouse'} gesturing={!!gesture.current.contacts.length} tileHoverReady={tileHoverReady}
+        mouse={lastPointerType.current === 'mouse'} gesturing={!!gesture.current.contacts.length} tileHoverReady={tileHoverReady && !underEmpire}
         inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} pinClick={pinning && hover ? (pinAt(hover.hex) ? 'remove' : 'add') : undefined} canPing={canPing}
         placeNote={placeNote} placeRefusal={placeRefusal} placeLost={placeLost} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}
         clickHex={clickHex} confirmOrder={confirmOrder} />

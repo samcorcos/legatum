@@ -39,7 +39,7 @@ export function EmpireView() {
         <h2>Your cities</h2>
         <ul>{mine.map((c) => {
           const next = c.detail?.production_queue?.[0];
-          return <li key={c.id}><b className="empire-pop">{c.population}</b><span>{c.name}</span><small>{next ? itemName(next, view.players.find((p) => p.id === c.owner)?.faction) : 'Nothing to build'}</small></li>;
+          return <li key={c.id}><b className="empire-pop">{c.population}</b><span>{c.name}</span><small>{next ? itemName(next, view.players.find((p) => p.id === c.owner)?.faction) : 'Choose production'}</small></li>;
         })}</ul>
         <h2>Other empires</h2>
         <ul>{others.map((team) => {
