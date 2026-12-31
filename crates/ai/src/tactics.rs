@@ -198,7 +198,8 @@ impl Planner<'_> {
                 ));
             }
         }
-        // Barbarians never assault cities (a public rule).
+        // Barbarians do attack cities, but counting that here lost more towns than it saved
+        // (#4548).
         if e.owner.is_barbarian() {
             return harm;
         }

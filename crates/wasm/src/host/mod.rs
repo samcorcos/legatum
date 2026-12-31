@@ -672,7 +672,7 @@ impl Game {
         let team = state.team_of(reader.player);
         for s in &mut seats {
             let other = state.team_of(s.player);
-            if (state.diplomacy.as_ref()).is_some_and(|d| d.unmet(team, other)) {
+            if (state.diplomacy.as_ref()).is_some_and(|d| !d.knows(team, other)) {
                 s.faction = None;
             }
         }

@@ -188,8 +188,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
         return { ...v,
           players: v.players.map((p) => (p.id === owner ? { ...p, faction: 'Byzantium' as const } : p)),
           cities: v.cities.map((x) => (x.id === city ? { ...x, name: 'Constantinople', is_capital: true, original_capital: true } : x)),
-          diplomacy: { ...v.diplomacy, limited: { ...v.diplomacy.limited, target: 3, conquests: [] } as never },
-          byzantine_capitals: [{ player: owner, capital: city, towns: 4, unseen: 2, camps: true, conquests: 4, joiners, others: true }],
+          diplomacy: { ...v.diplomacy, limited: { ...v.diplomacy.limited, target: 1200, conquests: [] } as never },
+          byzantine_capitals: [{ player: owner, capital: city, towns: 4, unseen: 2, camps: true, conquests: 1600, charge: { cities: 1600, payments: 0, points: 1600, position: { power: 100, army: 100, cities: 100, average: 100, weight: 100 } }, joiners, others: true }],
         };
       }) });
       s.select({ kind: 'unit', id }, true);
@@ -197,7 +197,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await revealDone(page);
     await hoverAssault(page, c, 'forecast-conquests');
     await expect(page.getByTestId('forecast-last-city')).toContainText('Bigger cities become richer camps that hire more raiders.');
-    await expect(page.getByTestId('forecast-conquests')).toContainText('Your conquests: 0 → 4.');
+    await expect(page.getByTestId('forecast-conquests')).toContainText('Your conquest points: 0 → 16.');
     await expect(page.getByTestId('forecast-conquests')).toContainText('Others may be in reach too.');
     await expectNothingCut(page.locator('.forecast'));
     await page.screenshot({ path: path.join(shots, `constantinople-${width}.png`) });
@@ -289,13 +289,13 @@ for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spe
               cities: [...v.cities.filter((x) => x.id < 900).map((x) => (x === city ? { ...x, name: 'Constantinople' } : x)), held(900, v.me), held(901, 20)],
               diplomacy: { ...v.diplomacy, met: [...(v.diplomacy.met ?? []).filter((t) => t < 20), ...joiners.map((p) => p.team)],
                 relations: [...v.diplomacy.relations.filter((r) => r.b < 20), ...joiners.map((p, n) => ({ ...v.diplomacy.relations[0]!, a: v.team, b: p.team, state: 'Peace' as const, guarantee_until: n < truces ? 15 : 0 }))] },
-              byzantine_capitals: [{ player: city.owner, capital: city.id, towns: 4, unseen: 2, camps: true, conquests: 3, joiners: joiners.map((p) => p.team), others }],
+              byzantine_capitals: [{ player: city.owner, capital: city.id, towns: 4, unseen: 2, camps: true, conquests: 1200, charge: { cities: 1200, payments: 0, points: 1200, position: { power: 100, army: 100, cities: 100, average: 100, weight: 100 } }, joiners: joiners.map((p) => p.team), others }],
             };
           }) });
         }, { pos: c.pos, truces, others });
         const fall = page.getByTestId('forecast-last-city'), anger = page.getByTestId('forecast-conquests');
         await expect(fall).toHaveText('Hold Constantinople this turn and Byzantium falls. Each army keeps its cities. 4 others raid you as camps, maybe 2 more.');
-        await expect(anger).toHaveText(`Conquests: 0 → 3. Possible coalition: the Mongols, the Swiss, ${others ? 'the Athenians, the Romans and maybe others' : 'the Athenians and the Romans'}.${truces ? ' Truces may delay it.' : ''}`);
+        await expect(anger).toHaveText(`Conquest points: 0 → 12. Possible coalition: the Mongols, the Swiss, ${others ? 'the Athenians, the Romans and maybe others' : 'the Athenians and the Romans'}.${truces ? ' Truces may delay it.' : ''}`);
         await expectNothingCut(card, ` with four neighbours, ${truces} in a truce${others ? ', and maybe others' : ''}`);
         await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}-fall-${truces}${others ? '-others' : ''}.png`) });
       }
@@ -307,7 +307,7 @@ for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spe
           byzantine_capitals: v.byzantine_capitals!.map((f) => ({ ...f, towns: 0, joiners: [], others: true })) })) });
       });
       await expect(page.getByTestId('forecast-last-city')).toHaveText('Hold Constantinople this turn and Byzantium falls. Each army keeps its cities. 2 cities you have not seen may become barbarian camps and raid you.');
-      await expect(page.getByTestId('forecast-conquests')).toHaveText('Your conquests: 0 → 3. Neighbours in reach may unite against you, but you can’t see who is.');
+      await expect(page.getByTestId('forecast-conquests')).toHaveText('Your conquest points: 0 → 12. Neighbours in reach may unite against you, but you can’t see who is.');
       await expectNothingCut(card, ' with no neighbour to name');
       await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}-fall-unnamed.png`) });
     });

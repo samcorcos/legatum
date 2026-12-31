@@ -306,6 +306,8 @@
 @media (max-height: 700px) {
   .game .right-sidebar { top: calc(var(--hud-height) + 10px); bottom: 10px; }
   .right-sidebar .turn-details { max-height: 26vh; }
+  /* Last turn's news and a short Peace payment, both whole. */
+  .right-sidebar .turn-details:has(.payment-alerts) { max-height: 32vh; }
   /* One market order cut short: its whole sentence and button fit. */
   .right-sidebar .turn-details:has(.trade-alert.stacked) { max-height: 34vh; }
   /* A siege alert card is taller than the routine turn-details list: leave room so "Go to city" is never clipped (#2184). */

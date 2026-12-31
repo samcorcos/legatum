@@ -7,6 +7,7 @@ use super::unmet_tests::{
 use super::{PlayerPublic, PlayerView, player_view};
 use crate::diplomacy::RelationState;
 use crate::event_visibility::{VisibleEvent, visible_events};
+use crate::limited_wars::Conquest;
 use crate::missions::{HELD_FROM, fixture};
 use crate::state::GameState;
 use crate::{Event, Faction, Order, OrderError, PlayerId, TeamId, VpSource};
@@ -972,4 +973,85 @@ fn a_barbarian_tells_a_guest_the_ai_level_only_where_its_strength_does() {
     assert_eq!(handicap(Easy, UnitKind::Settler), 0);
     assert_eq!(handicap(Normal, UnitKind::Scout), 0, "5% off 5 rounds to 0");
     assert_eq!(handicap(Easy, UnitKind::Spearman), 20, "on its card");
+}
+
+/// An unmet empire that leads by enough can have War declared on it, and the plate then gives its conquest points.
+#[test]
+fn a_guest_is_not_told_when_an_unmet_empires_conquests_are_forgotten() {
+    let with = |turn| {
+        let mut s = two_grey_cities(2, 3);
+        s.turn = 40;
+        let conquests = &mut s.diplomacy.as_mut().unwrap().limited.conquests;
+        conquests.push(Conquest::plain(TeamId(2), turn, 400));
+        s
+    };
+    let (old, new) = (with(21), with(39));
+    assert_ne!(player_view(&old, ME), player_view(&new, ME));
+    let v = sent(&old, &[]);
+    assert_eq!(v, sent(&new, &[]));
+    let shown = &v.diplomacy.limited.as_ref().unwrap().conquests;
+    assert_eq!((shown[0].team, shown[0].points), (TeamId(2), 400));
+}
+
+/// Our conquests are weighed against the empires we know, so only those are compared (#4506).
+#[test]
+fn a_guest_is_sent_the_strength_only_of_empires_it_knows() {
+    for s in positions() {
+        let v = sent(&s, &[]);
+        let rows = &v.diplomacy.limited.as_ref().unwrap().standings;
+        assert!(rows.iter().any(|r| r.player == ME));
+        assert!(rows.iter().all(|r| !v.unmet_team(r.team)));
+        for b in &v.byzantine_capitals {
+            assert!(b.standings.iter().all(|r| !v.unmet_team(r.team)));
+        }
+    }
+}
+
+/// Payments for peace and conquest points are told to the teams they concern.
+#[test]
+fn a_guest_gets_no_news_of_payments_between_others() {
+    let s = game(Faction::Sparta);
+    let paid = |from, to| Event::ConcessionDelivered {
+        proposal: crate::diplomacy::ProposalId(1),
+        from,
+        to,
+        gold: 0,
+        gold_due: 0,
+        resource: Some(crate::Resource::Iron),
+        due: 4,
+        paid: 2,
+        at_once: false,
+        first: false,
+        through: Some(60),
+        total: None,
+    };
+    let ended = |from, to| Event::ConcessionCancelled {
+        proposal: crate::diplomacy::ProposalId(1),
+        from,
+        to,
+        resource: crate::Resource::Iron,
+        left: 9,
+        fallen: Some(from),
+    };
+    let counted = |team| {
+        let conquest = Conquest::plain(team, 40, 400);
+        let position = crate::position::position(&[], team);
+        Event::ConquestsCounted {
+            team,
+            conquest,
+            position,
+            total: 400,
+        }
+    };
+    let others = [
+        paid(MET, UNMET),
+        paid(UNMET, OTHER),
+        ended(UNMET, MET),
+        ended(OTHER, UNMET),
+        counted(TeamId(1)),
+        counted(TeamId(2)),
+    ];
+    assert_eq!(report(&s, &others), []);
+    let ours = [paid(MET, ME), ended(ME, MET), counted(TeamId(0))];
+    assert_eq!(report(&s, &ours).len(), 3);
 }

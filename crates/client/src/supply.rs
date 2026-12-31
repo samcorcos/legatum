@@ -185,8 +185,15 @@ pub fn stockpile_tips(
             let income = s.income.total;
             let free = stock.free(s.kind, None).max(0);
             let mut held = vec![("You have", stock.held(s.kind))];
+            let owed = stock.peace_reserve(s.kind, None);
             if aside > 0 {
-                held.extend([("Set aside for builds", -aside), ("Free to spend", free)]);
+                held.push(("Set aside for builds", -aside));
+            }
+            if owed > 0 {
+                held.push(("Kept for Peace terms", -owed));
+            }
+            if held.len() > 1 {
+                held.push(("Free to spend", free));
             }
             StockpileTip {
                 chip: StockpileChip {
@@ -287,6 +294,24 @@ mod tests {
             message: String::new(),
         };
         assert_eq!(iron(&view, &build, &[refused]).chip.free, 24);
+
+        // What a Peace takes from stock this turn can't be spent either.
+        let mut owing = view.clone();
+        let row = owing.stockpiles.iter_mut();
+        let row = row.into_iter().find(|r| r.kind == SupplyKind::Iron);
+        row.unwrap().peace_reserve = 5;
+        assert_eq!(
+            iron(&owing, &[], &[]).held,
+            [
+                ("You have", 24),
+                ("Kept for Peace terms", -5),
+                ("Free to spend", 19)
+            ]
+        );
+        let tip = iron(&owing, &build, &[]);
+        assert_eq!((tip.chip.free, tip.held.len()), (9, 4));
+        let (stock, _) = PlannedStock::after(&owing, &build, &[]);
+        assert_eq!(stock.affordable(SupplyKind::Iron), 0, "one build is all");
     }
 
     /// Only revealed materials get a chip, and goods only once you hold, make or can make them.

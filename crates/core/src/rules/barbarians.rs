@@ -99,7 +99,7 @@ pub const KILL_GOLD_PERCENT: i32 = 50;
 /// (docs/learnings/2026-12/31-barbarians-weigh-gold.md).
 const WOUND_PERCENT: i32 = 40;
 /// Raiders attack a raided city only when those in reach would bring it to 0 HP in this many turns.
-const SIEGE_TURNS: i32 = 3;
+pub const SIEGE_TURNS: i32 = 3;
 /// Raiders this close together share the enemy's attention (`Raider::danger`).
 const BAND_RADIUS: i32 = 2;
 /// Raiders prowl this far from the raided city.
