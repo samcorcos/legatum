@@ -442,8 +442,11 @@ describe('feature discovery', () => {
     const d = city.detail!;
     d.producing = null; d.options = [{ ...d.options[0], item: { kind: 'Project', project: 'Gold' }, turns: 0 }];
     expect(discoverySuggestion(ctx, learned, [], {})?.id).toBe('projects');
+    // Its button is off the screen while a city is open.
+    expect(discoverySuggestion(ctx, [...learned, 'projects'], [], {})?.id).not.toBe('mapYields');
+    ctx.selection = null;
     expect(discoverySuggestion(ctx, [...learned, 'projects'], [], {})?.id).toBe('mapYields');
-    ctx.selection = null; view.cities.push({ ...city, id: 200 }, { ...city, id: 201 });
+    view.cities.push({ ...city, id: 200 }, { ...city, id: 201 });
     expect(discoverySuggestion(ctx, learned, [], {})?.id).toBe('cities');
     ctx.selection = { kind: 'unit', id: scout.id }; scout.kind = 'Spearman'; scout.siege_offer = { price: { total: 0, parts: [] }, blocker: null };
     view.economy.gold = 0; view.stockpiles = [stockRow('Iron', 10)];
@@ -508,16 +511,15 @@ describe('feature discovery', () => {
   });
 
   it('paces optional lessons after learning one and recognizes an enabled Yields overlay', async () => {
-    const { ctx, view, city } = await fixture();
+    const { ctx, view } = await fixture();
     const old = useAdvisor.getState();
     try {
-      useAdvisor.setState({ seen: [...seen], discoveryTurn: -1 });
+      useAdvisor.setState({ seen: [...seen, 'autoExplore'], discoveryTurn: -1 });
       useAdvisor.getState().markSeen('cityAutomation', view.turn);
       expect(useAdvisor.getState().discoveryTurn).toBe(view.turn);
       expect(discoverySuggestion({ ...ctx, discoveryTurn: view.turn }, useAdvisor.getState().seen, [], {})).toBeNull();
       view.turn += 1;
-      ctx.selection = { kind: 'city', id: city.id };
-      city.detail!.producing = null; city.detail!.options = [];
+      ctx.selection = null;
       expect(discoverySuggestion({ ...ctx, discoveryTurn: view.turn - 1 }, useAdvisor.getState().seen, [], {})?.id).toBe('mapYields');
       expect(discoverySuggestion({ ...ctx, yieldsVisible: true }, useAdvisor.getState().seen, [], {})).toBeNull();
     } finally { useAdvisor.setState(old, true); }

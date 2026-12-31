@@ -1297,11 +1297,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           </Tip>
         ))}
       </div>
-      {/* The full status stays with its meter. The short inspection dock
-          can put that entire meter below the fold. */}
-      {wallsBlocked && !tombStopped && producing && <div className="cp-inspection-pause" aria-hidden="true">
-        Under attack · {meterName(producing)} paused
-      </div>}
       </>)}
       {status}
       {!observerActive && city.owner === view.me && !held && !runsItself(view, city) && !effectiveRazing && !view.finished && <AskCity key={city.id}

@@ -314,9 +314,6 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       'Queue a build to start it automatically after the current one finishes.',
       [{ instruction: ctx.touch ? `Tap + Queue beside ${itemName(next.item, faction)}.` : ctx.touchQueue ? `Click + Queue beside ${itemName(next.item, faction)}.` : `Hold Shift and click Build on ${itemName(next.item, faction)} to add it to the queue.`, target: control('queueBuild', itemKey(next.item)) }], 0);
   }
-  if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && v.turn >= 12 && available('mapYields') && safe(city.pos)) return lesson('mapYields', 'See what each tile yields',
-    'The Yields overlay shows Food, Production, Gold and Science directly on explored tiles.',
-    [{ instruction: `${click} Lens, then turn on Yields.`, target: control('mapYields') }], 0);
   if (!ctx.selection && !ctx.touch && available('campaigns') && v.rule_experiments?.campaigns && !v.campaigns?.length
     && v.cities.some(c => atWar(v, c.owner) || (c.owner === v.me && v.units.some(u =>
       u.military && v.players.some(p => p.id === u.owner) && atWar(v, u.owner) && distance(c.pos, u.pos) <= 3)))
@@ -417,6 +414,10 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       );
     }
   }
+  // Its button is off the screen while a city is open, so it comes with nothing selected, after the lessons about rivals.
+  if (!ctx.selection && v.turn >= 12 && available('mapYields') && cities.length && cities.every((c) => safe(c.pos))) return lesson('mapYields', 'See what each tile yields',
+    'The Yields overlay shows Food, Production, Gold and Science directly on explored tiles.',
+    [{ instruction: ctx.touch ? 'Tap Yields above the minimap.' : 'Click Yields above the minimap, or press Y.', target: control('mapYields') }], 0);
   // A damaged aircraft with nothing to strike: teach Heal before Recon, since any order (Recon too) stops that turn's healing.
   if (ctx.selection?.kind === 'air' && available('airHeal')) {
     const plane = v.aircraft?.find((p) => p.id === ctx.selection!.id && p.owner === v.me);

@@ -185,7 +185,7 @@ test('touch tablet: the city numbers, turn buttons, research and unit orders kee
 });
 
 test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
-  test('selected city keeps minimap clear of the observer bar, and Clean hides minimap/report until Escape', async ({ browser, baseURL, watchErrors }) => {
+  test('a selected city hides the minimap and stays clear of the observer bar, and Clean hides minimap/report until Escape', async ({ browser, baseURL, watchErrors }) => {
     const context = await browser.newContext({ baseURL, viewport: { width: 1000, height: 600 } });
     watchErrors(context);
     await context.addInitScript(skipPeopleIntro);
@@ -228,7 +228,7 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
     await expect(page.locator('.unit-panel .up-owner')).toBeVisible();
     await expect(page.locator('.unit-panel')).not.toContainText(/\bYou\b|teammate|Commanded by/);
 
-    // 1. Select a visible city in ordinary Observer mode: minimap shifts right and lifts above the toolbar.
+    // 1. Select a visible city in ordinary Observer mode: the minimap hides, and the panel ends above the toolbar where it reaches that corner.
     const selectedCityId = await page.evaluate(() => {
       const store = (window as unknown as GameWindow).legatum;
       const s = store.getState();
@@ -239,21 +239,9 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
     });
     expect(selectedCityId).not.toBeNull();
     await expect(page.locator('.city-panel')).toBeVisible();
-    await expect(page.locator('.minimap')).toBeVisible();
+    await expect(page.locator('.minimap')).toBeHidden();
 
-    const [cityBox, minimapBox, barBox] = await Promise.all([
-      page.locator('.city-panel').boundingBox(),
-      page.locator('.minimap').boundingBox(),
-      page.getByTestId('observer-bar').boundingBox(),
-    ]);
-    expect(cityBox).not.toBeNull();
-    expect(minimapBox).not.toBeNull();
-    expect(barBox).not.toBeNull();
-    expect(rectsOverlap(minimapBox!, barBox!)).toBe(false);
-    expect(rectsOverlap(cityBox!, minimapBox!)).toBe(false);
-    expect(minimapBox!.y + minimapBox!.height).toBeLessThanOrEqual(barBox!.y);
-
-    // The same at 1000 px and in narrower windows; up to 980 px the bar sits under the minimap, on one row and clear of the window's edge (#2535).
+    // At 1000 px and in narrower windows; up to 980 px the bar sits under the panel, on one row and clear of the window's edge (#2535).
     for (const width of [1000, 970, 860, 720]) {
       await page.setViewportSize({ width, height: 600 });
       await expect.poll(async () => {
@@ -265,9 +253,9 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
       expect(spare, `${width}: the bar ends just after its last control`).toBeGreaterThan(0);
       expect(spare, `${width}: the bar ends just after its last control`).toBeLessThan(14);
       await expect.poll(async () => {
-        const [city, map, bar] = await Promise.all(['.city-panel', '.minimap', '.observer-bar'].map((q) => page.locator(q).boundingBox()));
-        return rectsOverlap(map!, bar!) || rectsOverlap(city!, map!);
-      }, { message: `${width}: the minimap is clear of the bar and the city panel` }).toBe(false);
+        const [city, bar] = await Promise.all(['.city-panel', '.observer-bar'].map((q) => page.locator(q).boundingBox()));
+        return rectsOverlap(city!, bar!);
+      }, { message: `${width}: the city panel is clear of the bar` }).toBe(false);
       // A report long enough to fill its height stops above the bar's controls.
       await page.evaluate(() => {
         const store = (window as unknown as GameWindow).legatum, s = store.getState();
@@ -293,8 +281,9 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
     await expect(page.locator('.minimap')).toBeHidden();
     await expect(page.locator('.report')).toBeHidden();
 
-    // 3. Escape exits Clean mode and restores both minimap and L turn-report toggling.
+    // 3. Escape exits Clean mode and, with no city open, restores both minimap and L turn-report toggling.
     await page.keyboard.press('Escape');
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     await expect(page.locator('.minimap')).toBeVisible();
     await page.keyboard.press('l');
     await expect(page.locator('.report')).toBeVisible();
