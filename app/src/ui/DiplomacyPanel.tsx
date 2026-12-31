@@ -287,7 +287,7 @@ export function DiplomacyPanel() {
   const teamActions = relation ? d.actions.filter((a) => otherTeam(view, a.order) === team && !('proposal' in a.order) && fitsRelation(a, relation, view)).map((a) => imposable(view, a)) : [];
   const unmet = teamActions.find(blockedByContact);
   const showTrade = !d.legacy && dealsOn(view);
-  const showMarket = !!view.market?.length;
+  const showMarket = !!view.market?.length && !isNoGoldPlayer(view);
   const activeTab = (tab === 'trade' && !showTrade) || (tab === 'market' && !showMarket) ? 'inbox' : tab;
   const openDeal = (targetTeam: TeamId, kind: TreatyKind, gold: number | null, gpt?: number, resources?: ResourceTerm[], food?: number) =>
     useGame.getState().set({
@@ -309,7 +309,7 @@ export function DiplomacyPanel() {
       <div className="diplomacy-tabs" role="tablist" aria-label={`Team diplomacy, turn ${endTurn(view)}`}>
         <button role="tab" aria-selected={activeTab === 'inbox'} onClick={() => setTab('inbox')}>Empires</button>
         {showTrade && <button role="tab" aria-selected={activeTab === 'trade'} onClick={() => setTab('trade')}>Quick deals</button>}
-        {showMarket && !isNoGoldPlayer(view) && <button role="tab" aria-selected={activeTab === 'market'} onClick={() => setTab('market')}>World market</button>}
+        {showMarket && <button role="tab" aria-selected={activeTab === 'market'} onClick={() => setTab('market')}>World market</button>}
         <button role="tab" aria-selected={activeTab === 'relations'} onClick={() => setTab('relations')}>Relations</button>
       </div>
       <button ref={closeButton} className="btn quiet diplo-close" aria-label="Close diplomacy" onClick={close}>Close <Kbd>Esc</Kbd></button>

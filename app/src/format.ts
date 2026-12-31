@@ -84,7 +84,7 @@ export interface ReportLine {
   /** Opens Quick deals → Buy pre-filtered to this strategic resource (e.g. Find Oil). */
   findResource?: Resource;
   /** Your market order was not filled: opens the world market with the rest filled in. */
-  buyMore?: { kind: SupplyKind; amount: number };
+  buyMore?: { kind: SupplyKind; amount: number; /** Nothing arrived, so it is no "more". */ none?: boolean };
   /** Your own finished technology: clicking the line shows its unlock card again. */
   reopenTech?: TechId;
   /** Your own era-up: clicking the line shows the takeover again (`era` is the 1-based `EraEntered.era`). */
@@ -1619,7 +1619,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const why = limit ? `${e.asked === 1 ? '1' : `all ${e.asked}`} cost more than ${you ? 'your' : 'the'} limit of ${e.max_gold} Gold`
         : shared ? 'the last ones went to them' : `${whom(ctx, e.player)} ran out of Gold`;
       return line('economy', `${who(ctx, e.player)} got ${got}: ${rivals.length ? `${andList(rivals)} bought too, ${limit ? 'so' : 'and'} ${why}` : why}.`, {
-        ...opts, weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...(you ? { buyMore: { kind: e.kind, amount: e.asked - e.filled } } : {}),
+        ...opts, weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...(you ? { buyMore: { kind: e.kind, amount: e.asked - e.filled, ...(e.filled === 0 ? { none: true } : {}) } } : {}),
       });
     }
     case 'MarketSold': {

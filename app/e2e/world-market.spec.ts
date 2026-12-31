@@ -91,7 +91,7 @@ test('the Inca have no world market', async ({ page }) => {
   await expect(page.getByTestId('stockpile-tip-Iron')).toBeVisible();
   await expect(page.getByTestId('stockpile-market-Iron')).toHaveCount(0);
   await page.evaluate(() => (window as unknown as { legatum: { getState(): { set(s: object): void } } }).legatum.getState().set({ diplomacyOpen: true, diplomacyTab: 'market' }));
-  await expect(page.getByText('You use no Gold, so you can’t use the world market.')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Empires' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tab', { name: 'World market' })).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/inca-1000x600.png`, animations: 'disabled' });
 });

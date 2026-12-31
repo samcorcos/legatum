@@ -169,7 +169,7 @@ describe('buying', () => {
     open({ change: (s) => { s.players[0]!.gold = 500; } });
     act(() => useGame.setState({ orders: [[{ type: 'MarketBuy', kind: 'Machines', amount: 10, max_gold: 500 }]] }));
     pick('Iron');
-    expect(text()).toContain('You have no Gold free. Your order for 10 Machines may spend up to 500 Gold: lower its limit to free some.');
+    expect(text()).toContain('You have no Gold free. Your order for 10 Machines may spend up to 500 Gold. Lower that order’s limit to free some Gold.');
     // Gold already given away is not freed by a lower limit.
     act(() => useGame.setState({ orders: [[{ type: 'GiveGold', to: 1, amount: 500 }, ...orders()]] }));
     expect(text()).toContain('You have no Gold free to spend.');
@@ -384,13 +384,20 @@ it('a material you lack the technology for says which one, and can’t be chosen
   expect(row.querySelector('button')).toBeNull();
 });
 
-it('the Inca read one line and get no orders', () => {
+it('the Inca use no Gold: Diplomacy opens on Empires, never on the market', () => {
   open({ faction: 'Inca' });
-  expect(text()).toBe('You use no Gold, so you can’t use the world market. Trade materials with other empires in deals.');
-  // Diplomacy has no tab for it, and still says why if something opens it.
   act(() => { useGame.setState({ diplomacyOpen: true, diplomacyTab: 'market' }); root.render(<DiplomacyPanel />); });
-  expect([...document.querySelectorAll('[role=tab]')].map((t) => t.textContent)).not.toContain('World market');
-  expect(document.body.textContent).toContain('You use no Gold, so you can’t use the world market.');
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  expect(tabs.map((t) => t.textContent)).not.toContain('World market');
+  expect(tabs.find((t) => t.getAttribute('aria-selected') === 'true')!.textContent).toBe('Empires');
+  expect(document.querySelector('[data-testid=world-market]')).toBeNull();
+});
+
+it('a report of an order that got nothing offers to try again, not to buy "more"', () => {
+  const view = open();
+  const bought = (filled: number) => formatEvents([{ type: 'MarketBought', player: 0, kind: 'Iron', asked: 10, filled, gold: filled * 5, max_gold: 60, short: 'Limit' }], contextFromViews(view, view))[0]!.buyMore;
+  expect(bought(0)).toEqual({ kind: 'Iron', amount: 10, none: true });
+  expect(bought(4)).toEqual({ kind: 'Iron', amount: 6 });
 });
 
 it('says how to get more of a material: the market, a deal, or a trade for the Inca', () => {

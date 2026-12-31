@@ -81,7 +81,7 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
         </button>}
         {less && <button type="button" className="d-chip alarm" data-testid="desk-market-alert" title={market.map(shortReason).join(' ')} onClick={() => openMarket(less.order.kind)}>
           <span className="d-chip-art"><Glyph name="ui-alert" size={20} /></span>
-          <span><small>Cut short</small><b>{shortAmount(less)} {less.order.kind}{market.length > 1 && ` +${market.length - 1}`}</b></span>
+          <span><small>Cut short</small><b>{market.length > 1 ? `${market.length} market orders` : `${shortAmount(less)} ${less.order.kind}`}</b></span>
         </button>}
         {more > 0 && <button type="button" className="d-more" aria-label={`${more} more: open the list`} onClick={onOpenList}>{more} more</button>}
         {decisions.length === 0 && !view.finished && <p className="d-quiet">{ready && connected ? 'You are ready.' : 'Nothing is waiting for you.'}</p>}

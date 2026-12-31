@@ -1,7 +1,6 @@
 // The world market tab of Diplomacy (#4202): every material's price on the left, and one ticket on the right to buy or
 // sell the chosen one. A purchase may be filled in part, so the ticket says before ordering what the limit does.
 import { useEffect, useState } from 'react';
-import { isNoGoldPlayer } from '../data';
 import { freeGold } from '../deals';
 import { buyForecasts, goldFor, handOrder, marketLimits, MAX_LIMIT, MAX_TRADE, priceText, sellAbove, sellable, setHandOrder, setSellAbove, shortAmount, shortReason, standingQuote, suggestedLimit, tradeQuote, withoutHandOrder, type BuyForecast, type HandOrder } from '../market';
 import { worksUse } from '../reserves';
@@ -31,7 +30,6 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
     void loadWasmModule().then(() => { if (live) loaded((n) => n + 1); }, () => undefined);
     return () => { live = false; };
   }, []);
-  if (isNoGoldPlayer(view)) return <p className="market-none">You use no Gold, so you can’t use the world market. Trade materials with other empires in deals.</p>;
   const rows = view.market ?? [];
   const open = rows.filter((r) => !r.blocked);
   const chosen = open.find((r) => r.kind === draft?.kind) ?? open[0];
@@ -147,7 +145,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
       {valid && canAll && <button type="button" className="btn market-all" aria-pressed={limitText === 'all'} onClick={() => setLimit('all')}>{getAll}{amount > 1 && ` ${thousands(amount)}`}</button>}
       {valid && canAll && limitText === 'all' && <small className="market-all-note">Your limit is all the Gold you have free. You only pay what {amount === 1 ? 'it costs' : 'they cost'}.</small>}
     </div>}
-    {why ? <p className="market-refused" role="alert"><Amounts text={why} /></p> : next && <Forecast row={row} order={next} buy={plan} />}
+    {why ? <p className="market-refused" role="alert"><Icon name="ui-alert" size={14} className="ui-mark" /> <Amounts text={why} /></p> : next && <Forecast row={row} order={next} buy={plan} />}
     <div className="market-actions">
       <button type="submit" className="btn primary" disabled={!next || !!why}>
         {side === 'sell' ? 'Sell' : 'Buy'} {!valid ? '' : filled && filled < amount ? `about ${thousands(filled)} ` : `${thousands(amount)} `}{kind}
@@ -162,7 +160,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
 function noGold(view: PlayerView, orders: readonly Order[], kind: SupplyKind): string {
   const rest = withoutHandOrder(orders, kind);
   const other = rest.filter((o) => o.type === 'MarketBuy').sort((a, b) => b.max_gold - a.max_gold)[0];
-  return other && freeGold(view, rest) > marketLimits(rest) - other.max_gold + 1 ? `You have no Gold free. Your order for ${thousands(other.amount)} ${other.kind} may spend up to ${thousands(other.max_gold)} Gold: lower its limit to free some.` : 'You have no Gold free to spend.';
+  return other && freeGold(view, rest) > marketLimits(rest) - other.max_gold + 1 ? `You have no Gold free. Your order for ${thousands(other.amount)} ${other.kind} may spend up to ${thousands(other.max_gold)} Gold. Lower that order’s limit to free some Gold.` : 'You have no Gold free to spend.';
 }
 
 const Arrives = ({ side }: { side: Side }) => <p className="market-arrives">{side === 'buy' ? 'Arrives next turn.' : 'The Gold arrives next turn.'}</p>;
