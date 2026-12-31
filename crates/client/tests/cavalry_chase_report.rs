@@ -241,3 +241,62 @@ fn a_target_that_its_own_shot_reveals_is_not_called_out_of_sight() {
         "{told:?}"
     );
 }
+
+#[test]
+fn a_target_seen_again_does_not_tell_where_it_was_hidden() {
+    // The Swiss Scout crosses the mountains, which stops the Horseman, and comes out beside a
+    // Scout of the player's. The tile where the way was lost stays unnamed.
+    let mut s = game_with(
+        &[0, 1],
+        &[Faction::Mongols, Faction::Switzerland],
+        RelationState::War,
+    );
+    for row in 0..s.map.height {
+        s.map.get_mut(hex(4, row)).unwrap().terrain = Terrain::Mountains;
+    }
+    for col in 3..7 {
+        s.map.get_mut(hex(col, 5)).unwrap().road = 1;
+    }
+    spawn_city(&mut s, 0, "Home", hex(1, 9));
+    spawn_city(&mut s, 1, "Home", hex(10, 9));
+    let horse = spawn_unit(&mut s, 0, UnitKind::Horseman, hex(1, 5));
+    spawn_unit(&mut s, 0, UnitKind::Scout, hex(8, 5));
+    let scout = spawn_unit(&mut s, 1, UnitKind::Scout, hex(3, 5));
+    for player in 0..2 {
+        visibility::reveal_all_to_team(&mut s, PlayerId(player));
+    }
+    let before = event_visibility_view(&s, ME);
+    let go = |unit, to| vec![Order::MoveUnit { unit, to }];
+    let orders = BTreeMap::from([
+        (ME, go(horse, hex(3, 5))),
+        (PlayerId(1), go(scout, hex(6, 5))),
+    ]);
+    let (after, events) = resolve_turn(&s, &orders);
+    assert_eq!(after.units[&scout].pos, hex(6, 5), "{events:?}");
+    let view = player_view(&after, ME);
+    let seen = |h: Hex| {
+        [&before, &view]
+            .iter()
+            .any(|v| v.tile(h).is_some_and(|t| t.visible))
+    };
+    assert!(!seen(hex(5, 5)) && seen(hex(6, 5)));
+    let told = visible_events(&events, &before, &view);
+    let mut outcome = None;
+    for e in told.iter().filter_map(|e| e.as_event()) {
+        match e {
+            Event::MoveBlocked { at, toward, .. } => {
+                assert!(seen(*at) && seen(*toward), "names a hidden tile: {e:?}")
+            }
+            Event::AttackPursuit {
+                outcome: o,
+                target_at,
+                ..
+            } => outcome = Some((*o, *target_at)),
+            _ => {}
+        }
+    }
+    assert_eq!(
+        outcome,
+        Some((events::PursuitOutcome::Followed, Some(hex(6, 5))))
+    );
+}

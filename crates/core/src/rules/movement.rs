@@ -583,7 +583,7 @@ struct Pursuit {
     /// Horse-mounted pursuers: they keep chasing a target that leaves sight (#4642).
     chases: BTreeMap<UnitId, Chase>,
     /// Why a pursuer in `chases` found no way on. It names the target's tile, so it is reported
-    /// only if the team sees the target when movement is over.
+    /// only if the team sees the target there when movement is over.
     blocked: BTreeMap<UnitId, Event>,
 }
 
@@ -1061,15 +1061,23 @@ fn finish_pursuits(
             }
             continue;
         }
-        if let Some(why) = p.blocked.get(&id) {
-            events.push(why.clone());
-        }
         let Some((_, _, target_pos)) = target_now.filter(|t| !state.same_team(owner, t.0)) else {
             // Destroyed or captured: the order is complete.
             void_pursuit(state, id);
             continue;
         };
-        if state.units[&id].attack_target != Some(target) {
+        // The way was lost toward a tile that may be hidden: a target that has moved on since is
+        // only reported as not reached. The horse sees the tiles beside it.
+        let (told, withheld) = match p.blocked.get(&id) {
+            Some(Event::MoveBlocked { toward, .. })
+                if *toward != target_pos && at.distance(*toward) > 1 =>
+            {
+                (None, true)
+            }
+            why => (why, false),
+        };
+        events.extend(told.cloned());
+        if state.units[&id].attack_target != Some(target) && !withheld {
             // Ended by movement itself (no route left): its MoveBlocked explains.
             continue;
         }
