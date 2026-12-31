@@ -182,10 +182,10 @@ describe('purchase previews', () => {
     const buy = (city: number): Order => ({ type: 'BuyItem', city, item: works });
     const builds = (city: number, ...orders: Order[]) => pendingSpend(view, orders).effectiveProducing.get(city);
     const buys = (...orders: Order[]) => pendingSpend(view, orders).entries.length;
-    view.stockpiles = [stockRow('Niter', 50), stockRow('Coal', 49, { income: 1 })];
+    view.stockpiles = [stockRow('Niter', 49, { income: 1 })];
     expect(builds(1, start(1))).not.toEqual(works);
     expect(buys(buy(1))).toBe(0);
-    view.stockpiles = [stockRow('Niter', 50), stockRow('Coal', 50)];
+    view.stockpiles = [stockRow('Niter', 50)];
     expect(builds(1, start(1))).toEqual(works);
     expect(buys(buy(1))).toBe(1);
     // Enough for one, not two.
@@ -550,7 +550,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
   });
 
   it('an upgrade held back by a material stops at the last step it can pay for, at that step’s price', () => {
-    const { s, ids } = world({ Microchips: 30, Machines: 50, Oil: 20 }, { industry: true, units: [{ kind: 'Cavalry', pos: fromOffset(4, 5) }, { kind: 'Cavalry', pos: fromOffset(4, 3) }] });
+    const { s, ids } = world({ Microchips: 30, Machines: 30, Oil: 20 }, { industry: true, units: [{ kind: 'Cavalry', pos: fromOffset(4, 5) }, { kind: 'Cavalry', pos: fromOffset(4, 3) }] });
     const core = makeCore();
     core.load(coreFixture(s));
     const view = core.view(0), orders = ids.map((unit): Order => ({ type: 'UpgradeUnit', unit }));

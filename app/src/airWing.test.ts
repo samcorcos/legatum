@@ -693,7 +693,7 @@ describe('an aircraft upgrade (issue 2142)', () => {
     v.aircraft = [plane, { ...plane, id: plane.id + 1 }];
     v.industry = { factory_cities: [], active_corridors: [] };
     v.economy.gold = 500;
-    v.stockpiles = [stockRow('Munitions', 30, { income: 2 }), stockRow('Machines', 10)];
+    v.stockpiles = [stockRow('Munitions', 30, { income: 2 }), stockRow('Machines', 20)];
     const quote = (orders: Order[]) => airUpgrades(v, v.aircraft![1]!, ready, orders, []).options.map((o) => o.blocker);
     expect(quote([])).toEqual([null, null]);
     expect(quote([{ type: 'UpgradeAircraft', plane: plane.id, to: 'Bomber' }]))

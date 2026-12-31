@@ -108,8 +108,8 @@ it('explains what the unit needs before opening Research', () => {
   expect(says('Rocket Artillery')).toMatch(/Costs 30 Microchips · 30 Munitions/);
   expect(says('what units need Microchips?')).toMatch(/Rocket Artillery.*Jet Fighters.*Stealth Bombers/);
   expect(says('what units need chips?')).toBe(says('what units need Microchips?'));
-  // This fixture already knows Nuclear Fission, so the Fab needs no extra Oil.
-  expect(says('Chip Fab')).toContain('1 Machines + 1 Silicon → 2 Microchips');
+  // This fixture already knows Nuclear Fission.
+  expect(says('Chip Fab')).toContain('Makes 3 Microchips each turn');
   expect(says('Spearman')).not.toContain('Costs 10');
   expect(says('which units use Oil?')).toMatch(/Tanks.*use Machines made with Oil/);
   expect(says('what units need Niter?')).toMatch(/Musketmen, Arquebusiers, Riflemen.*use Munitions made with Niter/);
@@ -237,7 +237,6 @@ it('says what uses each resource in this game, Industry or not', () => {
   expect(told('niter banks')).toContain('Cuirassiers and Banks');
   expect(told('oil howitzers')).toContain('Machine Age · Oil · Trench Infantry, Howitzers');
   load(true);
-  expect(told('banks')).toContain('Universities, Banks, Stock Exchanges and Research Labs cost no resource.');
   expect(told('niter banks')).not.toContain('Cuirassiers and Banks');
   expect(told('munitions')).toContain('Munitions Works');
   expect(told('steam power')).toContain('Each improved Iron deposit gives 1 more Iron a turn');

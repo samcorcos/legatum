@@ -312,6 +312,7 @@ describe('feature discovery', () => {
     const option = city.detail!.options[0]!;
     city.detail!.producing = null; city.detail!.production_queue = [option.item];
     delete view.market;
+    view.rule_experiments = { ...view.rule_experiments, industry: true };
     const why = (kind: SupplyKind, reason: string, deals: boolean, item = option.item) => {
       view.stockpiles = [stockRow(kind, 4)];
       view.diplomacy.deals = deals;
@@ -368,16 +369,16 @@ describe('feature discovery', () => {
     city.detail!.options = [{ ...options[0]!, resource_blocker: 'Needs 60 Iron: you have 50 free. How to earn Iron.' }];
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
     city.detail!.options = options;
-    view.market[0]!.can_sell = 39;
+    view.market[0]!.can_sell = 29;
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
     view.market[0]!.can_sell = 50;
-    // Recursive AI again takes 10 Microchips, so they are not spare.
+    // Recursive AI again takes 30 Microchips, so they are not spare.
     const iron = { stockpiles: view.stockpiles, market: view.market };
-    view.stockpiles = [stockRow('Microchips', 50)];
-    view.market = [{ kind: 'Microchips', q: 0, buy_price: 4_800, sell_price: 3_200, can_sell: 50 }];
-    view.research.again = { percent: 10, cost: 1510, microchips: 10, under_way: true, gain: 12, turns: 5 };
+    view.stockpiles = [stockRow('Microchips', 60)];
+    view.market = [{ kind: 'Microchips', q: 0, buy_price: 4_800, sell_price: 3_200, can_sell: 60 }];
+    view.research.again = { percent: 10, cost: 1510, microchips: 30, under_way: true, gain: 12, turns: 5 };
     expect(discoverySuggestion(ctx, others, [], {})?.why).toContain('You have 30 Microchips you may not need.');
-    view.market[0]!.can_sell = 49;
+    view.market[0]!.can_sell = 59;
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
     delete view.research.again;
     Object.assign(view, iron);

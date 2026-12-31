@@ -158,7 +158,7 @@ describe('Industry (Beta) Web UI', () => {
     expect(STEEL_UNITS).toEqual(['Crossbowman', 'Knight', 'Cuirassier', 'Cavalry']);
     expect(MUNITIONS_UNITS).toEqual(['Musketman', 'Arquebusier', 'Rifleman', 'FieldCannon', 'TrenchInfantry', 'Howitzer', 'Infantry', 'Artillery', 'Bomber', 'RocketArtillery', 'JetBomber', 'StealthBomber']);
     for (const unit of MUNITIONS_UNITS) expect(kinds(unitIndustryCosts(unit))).toContain('Munitions');
-    expect(upgradeKinds('Biplane', 'Bomber')).toBe('30 Munitions · 10 Machines');
+    expect(upgradeKinds('Biplane', 'Bomber')).toBe('10 Machines · 30 Munitions');
     expect(upgradeKinds('Bomber', 'JetBomber')).toBe('30 Microchips');
     expect(costText(unitIndustryCosts('StealthBomber'))).toBe('30 Microchips · 30 Munitions · 10 Oil');
     expect(upgradeKinds('Crossbowman', 'Arquebusier')).toBe('10 Munitions');
@@ -236,7 +236,9 @@ describe('Industry (Beta) Web UI', () => {
     expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('It makes no Steel while the plant is being built');
     city.detail!.producing = null;
     city.detail!.buildings.push('HaberBoschPlant');
-    expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('Factory: Makes 1 Machines and 2 Niter each turn');
+    const panel = document.createElement('div');
+    panel.innerHTML = renderToStaticMarkup(<CityPanel city={city} view={view} />);
+    expect(panel.textContent).toContain('Factory: Makes 1 Machines and 2 Niter each turn');
   });
 
   it('shows working Factory, blocked Tank refusal, and road-corridor transfer lines in CityPanel', () => {

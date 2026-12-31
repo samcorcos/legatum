@@ -163,7 +163,7 @@ it('explains map resources, reveals and stockpiles (G11)', () => {
   expect(rows[1][3]).toBe('Iron Working');
   expect(rows[5][2]).toContain('Biplanes');
   expect(rows[6][2]).toContain('Tanks and Fighters cost Machines and Oil. Infantry and Artillery cost Munitions. Bombers cost all three');
-  expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Jets and stealth aircraft cost 10 Microchips each. Every bomber also costs 10 Munitions.');
+  expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('A Bomber costs 30 Machines, 30 Munitions, 10 Oil. A Jet Fighter costs 30 Microchips, 10 Oil.');
   expect(cities).toContain('Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks');
   expect(cities).toContain('It also costs the resources the new unit costs beyond the old one.');
   expect(cities).toContain('each improved deposit inside your borders gives 1 of its resource every turn, whether or not you work it. An unimproved deposit gives nothing.');

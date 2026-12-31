@@ -24,7 +24,7 @@ Changes [stockpiles](30-stockpiles.md) and [the world market](30-world-market.md
 | What | Choice | Why |
 | --- | --- | --- |
 | Units | 10 up to the Renaissance, 20 in the Industrial and Machine Ages, 30 later | His ranges, by era |
-| Buildings | Forge 50 Iron; Munitions Works 50 Niter; Factory 50 Steel and 50 Coal; Chip Fab 50 Silicon and 30 Machines; Fertilizer Works 30 Niter | A Chip Fab's Machines cost as much as one late unit |
+| Buildings | Forge 50 Iron; Munitions Works 50 Niter; Factory 50 Steel and 50 Coal; Chip Fab 50 Silicon and 30 Machines; Fertilizer Works 30 Niter | A Chip Fab's Machines cost as much as one late unit. Factories burn the Coal because an empire builds one in most cities. As part of a Munitions Works, which an empire builds once or twice, Coal piled up while Niter ran short |
 | What they make each turn | Forge 1 Steel, Munitions Works 2 Munitions, Factory 1 Machines, Chip Fab 2 Microchips | As before |
 | Tanks and aircraft also cost 10 Oil | Oil had been used up by Factories. Without this nothing would need it | |
 | Nuclear Fission | 1 more Microchips a turn from each Chip Fab | It used to save Oil that Chip Fabs no longer use |

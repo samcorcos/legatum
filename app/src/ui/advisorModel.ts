@@ -1,5 +1,5 @@
 /** The advisor explains one decision from a Hard plan made from this seat's own view. */
-import { isIndustryMode, MICROCHIPS_PER_FAB, MUNITIONS_PER_WORKS } from '../industry';
+import { isIndustryMode, MICROCHIPS_PER_FAB, MICROCHIPS_WITH_FISSION, MUNITIONS_PER_WORKS } from '../industry';
 import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
@@ -215,7 +215,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
         if (item.building === 'Forge') return `Forge adds no Production for Egypt, but makes 1 Steel a turn in ${city.name}.`;
         if (item.building === 'Factory') return `Factory adds no Production for Egypt, but makes Machines for armour and aircraft.`;
       }
-      if (item.building === 'ChipFab') return `It makes ${MICROCHIPS_PER_FAB} Microchips every turn and uses nothing up.`;
+      if (item.building === 'ChipFab') return `It makes ${view.research.known.includes('NuclearFission') ? MICROCHIPS_WITH_FISSION : MICROCHIPS_PER_FAB} Microchips every turn and uses nothing up.`;
       if (item.building === 'MunitionsWorks') return `It makes ${MUNITIONS_PER_WORKS} Munitions every turn and uses nothing up.`;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);

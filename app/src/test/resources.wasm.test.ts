@@ -138,7 +138,7 @@ describe.skipIf(!available)('WASM resource behavior', () => {
 
     put(s, fromOffset(5, 4), null);
     client = start(s);
-    expect(option(client.view(0), a.id).resource_blocker).toBe('Needs 10 Iron: you have 4. Bring an Iron deposit inside your borders.');
+    expect(option(client.view(0), a.id).resource_blocker).toBe('Needs 10 Iron: you have 4. Bring an Iron deposit inside your borders and build a Mine on it.');
   });
 
   it('a build in progress sets its Iron aside, gives it back when replaced, and spends it when done', () => {
@@ -149,7 +149,7 @@ describe.skipIf(!available)('WASM resource behavior', () => {
     turn(client, { 0: [{ type: 'SetProduction', city: a.id, item: PIKEMAN }] });
     const v = client.view(0);
     expect(stockOf(v, 'Iron')).toMatchObject({ held: 12, set_aside: 10 });
-    expect(option(v, b.id).resource_blocker).toBe('Needs 10 Iron: you have 2 free. Bring an Iron deposit inside your borders.');
+    expect(option(v, b.id).resource_blocker).toBe('Needs 10 Iron: you have 2 free. Bring an Iron deposit inside your borders and build a Mine on it.');
     // The city's own build doesn't count against it; replacing it gives the Iron back.
     expect(option(v, a.id).resource_blocker).toBeUndefined();
     turn(client, { 0: [{ type: 'SetProduction', city: a.id, item: WALLS }, { type: 'SetProduction', city: b.id, item: PIKEMAN }] });
@@ -271,7 +271,7 @@ describe.skipIf(!available)('WASM resource behavior', () => {
     let client = start(s);
     const events = turn(client, {});
     expect(events.filter((e) => e.type === 'ResourcesRevealed')).toEqual([
-      { type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 2 },
+      { type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 1 },
     ]);
     put(s, fromOffset(5, 4), null);
     client = start(s);

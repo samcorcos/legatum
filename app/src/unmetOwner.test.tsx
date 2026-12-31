@@ -96,9 +96,9 @@ it('watching through one empire\'s eyes, a resource names its owner only once th
   act(() => useGame.setState((st) => ({ observer: { ...st.observer, active: true, perspective: 0 } })));
   const iron = (met: number[]) => { const v = view(met); return { ...v, tiles: v.tiles.map((t) => ({ ...t, resource: 'Iron' })) } as unknown as PlayerView; };
   const unmet = await shown(<TileCard view={iron([])} hex={hex} />);
-  expect(unmet).toContain("an unknown empire’s borders");
+  expect(unmet).toContain("An unknown empire holds this deposit.");
   expect(unmet).not.toMatch(NAMES);
-  expect(await shown(<TileCard view={iron([1])} hex={hex} />)).toContain('Switzerland’s borders');
+  expect(await shown(<TileCard view={iron([1])} hex={hex} />)).toContain('Switzerland holds this deposit.');
 });
 
 it('the city card names the owner only once you have met it', async () => {
