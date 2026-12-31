@@ -1,6 +1,6 @@
 // One way to enter an amount of Gold (or a strategic resource) in a panel (UI review of PR 184):
 // − and + steppers around a number box, then the Gold coin (or resource icon).
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { resourceArtUrl } from '../icons';
 import { thousands } from '../score';
 import { YIELD_COLORS } from '../theme';
@@ -19,13 +19,16 @@ export function GoldStepper({ value, onChange, onBlur, min = 1, max, step = 10, 
   grouped?: boolean;
 }) {
   const [typing, setTyping] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
+  // Dropping the comma on focus loses the selection a Tab made, and the next digit would join the old figure.
+  useLayoutEffect(() => { if (grouped && typing) box.current?.select(); }, [grouped, typing]);
   const n = Number(value);
   const at = Number.isFinite(n) && value.trim() !== '' ? Math.trunc(n) : min;
   const move = (by: number) => onChange(String(Math.max(min, Math.min(max, at + by))));
   const resUrl = resource ? resourceArtUrl(resource, 32) : null;
   return <span className="gold-stepper">
     <button type="button" className="gold-step" aria-label={resource ? `${step} ${resource} less` : food ? `${step} Food less` : `${step} Gold less`} disabled={at <= min} onClick={() => move(-step)}>−</button>
-    <input inputMode="numeric" aria-label={label} {...(grouped
+    <input ref={box} inputMode="numeric" aria-label={label} {...(grouped
       ? { type: 'text', autoComplete: 'off', role: 'spinbutton', 'aria-valuenow': at, 'aria-valuemin': min, 'aria-valuemax': Math.max(min, max), value: !typing && /^\d+$/.test(value) ? thousands(at) : value }
       : { type: 'number', min, max: Math.max(min, max), step: 1, value })}
       onFocus={() => setTyping(true)}

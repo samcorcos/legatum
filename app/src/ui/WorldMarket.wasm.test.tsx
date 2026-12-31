@@ -99,6 +99,12 @@ describe('buying', () => {
     // The browser must not refuse the form by itself: it did, silently, for a figure above the box's `max`.
     expect(host.querySelector('form')!.checkValidity()).toBe(true);
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Most Gold you’ll pay"]')!.value).toBe('9,000');
+    // Focus selects the whole figure, so typing replaces it.
+    const box = host.querySelector<HTMLInputElement>('input[aria-label="Most Gold you’ll pay"]')!;
+    act(() => box.focus());
+    expect([box.value, box.selectionStart, box.selectionEnd]).toEqual(['9000', 0, 4]);
+    act(() => box.blur());
+    expect(box.value).toBe('9,000');
     click(button('Buy 10 Machines'));
     expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Machines', amount: 10, max_gold: 9_000 }]);
     expect(useGame.getState().errors[0]).toEqual([]);
