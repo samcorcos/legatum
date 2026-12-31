@@ -137,7 +137,7 @@ class Facts(unittest.TestCase):
         self.assertIn("Rome (human)", text)
         self.assertIn("T12–T20: Rome (human) vs Celts", text)
         self.assertIn("T18 CityCaptured from=Celts to=Rome (human)", text)
-        self.assertIn("A: Their capital was empty.", text)
+        self.assertNotIn("Their capital was empty", text)
         self.assertIn("Celts: lost 1 units", text)
         self.assertIn("leading without a break since turn 1", text)
 

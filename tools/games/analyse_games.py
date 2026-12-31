@@ -1080,7 +1080,7 @@ ADVICE_KINDS = frozenset((
     "heal", "autoFire", "modernize", "airOperations", "airHeal", "teamPing", "siege", "projects", "mapYields",
     "tableView", "cities", "diplomacy", "deals", "quickTrade", "foodTrade", "foodSharing", "egyptGrow",
     "pillage", "renameVeteran", "rivers", "alpinePasses", "breachWalls", "harrying", "coalition",
-    "waypoints", "stockpiles", "worksReserve", "recursiveAiAgain", "market",
+    "waypoints", "stockpiles", "peacePayment", "recursiveAiAgain", "market",
     *(f"tip:{k}" for k in ("aid", "airDefense", "ally", "army", "buy", "defender", "food", "garrison", "gold",
                            "heal", "mission", "missionRest", "missionWonder", "peace", "resource",
                            "siege", "support", "upgrade", "war")),
