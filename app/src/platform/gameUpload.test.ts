@@ -244,7 +244,8 @@ it('sends the questions asked in this game with its record, and keeps none of th
   browserStorage();
   const fetch = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockImplementation(async () => new Response('{}', { status: 200 }));
   vi.stubGlobal('fetch', fetch);
-  const { noteAsked, forgetTyped } = await import('./askedQuestions');
+  const { noteAsked, forgetTyped, saveChoice } = await import('./askedQuestions');
+  saveChoice(true);
   noteAsked(ID, { turn: 3, id: 'advice', about: 'tip:war' });
   noteAsked(ID, { turn: 4, text: 'what beats walls?', answer: 'unknown' });
   noteAsked('web-another', { turn: 9, id: 'gold' });
@@ -257,6 +258,64 @@ it('sends the questions asked in this game with its record, and keeps none of th
   forgetTyped();
   await archive.retryGameHistory();
   expect((await sent(1)).questions).toEqual([{ turn: 3, id: 'advice', about: 'tip:war', ts: expect.any(String) }]);
+});
+
+it('sends no words the player took back while the record was being compressed, or that the browser would not let go', async () => {
+  browserStorage();
+  const fetch = vi.fn(async () => new Response('{}', { status: 200 }));
+  vi.stubGlobal('fetch', fetch);
+  const { noteAsked, forgetTyped, saveChoice } = await import('./askedQuestions');
+  saveChoice(true);
+  noteAsked(ID, { turn: 3, id: 'gold' });
+  noteAsked(ID, { turn: 4, text: 'SENTINEL', answer: 'claude', reply: 'SENTINEL' });
+  const real = CompressionStream;
+  let withdraw = () => { saveChoice(false); forgetTyped(); };
+  const compressions = vi.fn();
+  vi.stubGlobal('CompressionStream', function (format: CompressionFormat) { compressions(); withdraw(); withdraw = () => {}; return new real(format); });
+  const { uploadGameHistory } = await import('./gameUpload');
+  const sent = async (call: number) => gunzip((fetch.mock.calls[call] as unknown as [string, RequestInit])[1].body as Blob);
+  expect(await uploadGameHistory(recording())).toBe(true);
+  expect(compressions).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(JSON.parse(await sent(0)).questions).toMatchObject([{ id: 'gold' }]);
+
+  // The words are still stored, as another tab or an older visit may leave them, but the yes is gone.
+  localStorage.setItem('legatum.asked.v1', JSON.stringify([[ID, [{ turn: 4, ts: '2026-12-30', text: 'SENTINEL', answer: 'claude' }]]]));
+  await uploadGameHistory(recording());
+  expect(await sent(1)).not.toContain('SENTINEL');
+});
+
+it('holds a no the browser would not store, and never brings the words back once it can', async () => {
+  const kept = new Map<string, string>();
+  let blocked = false;
+  const guard = <T,>(run: () => T): T => { if (blocked) throw new DOMException('', 'SecurityError'); return run(); };
+  vi.stubGlobal('localStorage', { getItem: (k: string) => guard(() => kept.get(k) ?? null), setItem: (k: string, v: string) => guard(() => { kept.set(k, v); }), removeItem: (k: string) => guard(() => { kept.delete(k); }) });
+  const { askedIn, noteAsked, forgetTyped, saveChoice, savedChoice, noWaits } = await import('./askedQuestions');
+  expect(saveChoice(true)).toBe(true);
+  noteAsked(ID, { turn: 4, text: 'SENTINEL', answer: 'claude' });
+  noteAsked(ID, { turn: 4, id: 'gold' });
+  blocked = true;
+  expect(saveChoice(false)).toBe(false);
+  forgetTyped();
+  expect([savedChoice(), noWaits(), askedIn(ID)]).toEqual([false, true, []]);
+  blocked = false;
+  expect(kept.get('legatum.askClaude')).toBe('kept');
+  // A new yes does not bring back what the no took.
+  expect(savedChoice()).toBe(false);
+  expect(kept.get('legatum.askClaude')).toBe('off');
+  expect(noWaits()).toBe(false);
+  saveChoice(true);
+  expect(askedIn(ID)).toMatchObject([{ id: 'gold' }]);
+  expect([...kept.values()].join()).not.toContain('SENTINEL');
+});
+
+it('reads only a real yes or no, and only entries that are questions', async () => {
+  browserStorage();
+  const { askedIn, forgetTyped, savedChoice } = await import('./askedQuestions');
+  for (const junk of ['constructor', 'on', 'chat', 'true', '']) { localStorage.setItem('legatum.askClaude', junk); expect(savedChoice()).toBeNull(); }
+  localStorage.setItem('legatum.asked.v1', JSON.stringify([[ID, [null, 7, 'x', { turn: 1 }, { turn: 2, ts: 'x', id: 'gold' }]], null, [1, []]]));
+  expect(() => forgetTyped()).not.toThrow();
+  expect(askedIn(ID)).toEqual([{ turn: 2, ts: 'x', id: 'gold' }]);
 });
 
 it('keeps at most 200 questions a game, for the 10 games asked in last', async () => {

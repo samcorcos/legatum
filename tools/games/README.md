@@ -88,13 +88,14 @@ python3 tools/games/analyse_games.py questions-report --hours 168 [--people Rome
 
 Counts the games in which each question was asked, by stretch of turns, beside how many games got that far. A question
 many games ask at the same point is something the game should teach better there. `advice (tip:war)` means the player
-asked why the advisor gave that kind of advice. `typed, unknown` means Claude had no answer in the Guide or the game.
+asked why the advisor gave that kind of advice. A game counts for every stretch it played any of, turns the player went
+back from included, and a question from any other turn is left out. `typed, unknown` means Claude had no answer in the Guide or the game.
 
 A record's `questions` list (`app/src/platform/askedQuestions.ts`) holds `{turn, ts, id, about?}` for a question picked
-from the list, and `{turn, ts, text, answer, reply?}` for a typed one with the reply the player read, kept only from
-players who agreed. The table prints known words only. `--typed` writes the typed words and the replies to a private
-file, to check that the answers make sense. Strangers wrote them, so an agent with tools never reads that file, and
-nothing from it is quoted in public. They are in `facts.md` too. Guests in online games are missing.
+from the list, and `{turn, ts, text, answer, reply?}` for a typed one with the reply that came back, kept only from
+players who agreed. The table prints known words only. `--typed` writes the typed words and the replies to a file
+only you can read, to check that the answers make sense. Strangers wrote them, so an agent with tools never reads that file, and
+nothing from it is quoted in public. `facts.md` holds only the turn and what became of each. Guests in online games are missing.
 
 ## Safety
 

@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_ASK_URL', 'https://ask.example/'); vi.stubEnv('VITE_LEGATUM_GAMES_URL', 'https://games.example'); });
 import { RULES as rules } from '../../data';
+import * as hosting from '../../net/hosting';
 import { askedIn } from '../../platform/askedQuestions';
 import { resetSessionUi, useGame } from '../../store';
 import { citiesFixture } from '../../test/citiesFixture';
 import { viewFromFixture } from '../../test/fixtureEngine';
 import type { Suggestion } from '../advisorModel';
 import { CommandBar, useCommandBar } from '../CommandBar';
-import { MAX_BYTES, requestFor, useAskClaude } from './askClaude';
+import { choiceNow, MAX_BYTES, requestFor, useAskClaude } from './askClaude';
 import { chatOf, NO_CHAT, useChat } from './askState';
 import { AskSettings } from './AskSettings';
 
@@ -488,9 +489,39 @@ it('a no that full storage refuses still ends the saved yes', () => {
   let kept: string | null = 'kept';
   vi.stubGlobal('localStorage', { getItem: () => kept, setItem: () => { throw new DOMException('', 'QuotaExceededError'); }, removeItem: () => { kept = null; } });
   useAskClaude.getState().allow(false);
-  vi.unstubAllGlobals();
   expect(kept).toBeNull();
-  expect(useAskClaude.getState().allowed).toBeNull();
+  expect(useAskClaude.getState()).toMatchObject({ allowed: false, unsaved: 'no' });
+  vi.unstubAllGlobals();
+  // Stored as soon as the browser lets it be.
+  expect(choiceNow()).toMatchObject({ allowed: false, unsaved: null });
+  expect(localStorage.getItem('legatum.askClaude')).toBe('off');
+});
+
+it('a no holds while storage is blocked, and the old yes does not come back with it', () => {
+  const { container } = render(<AskSettings />);
+  const blocked = () => { throw new DOMException('', 'SecurityError'); };
+  vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
+  act(() => useAskClaude.getState().allow(false));
+  expect(container.textContent).toContain('Claude is off until you close this page.');
+  vi.unstubAllGlobals();
+  expect(localStorage.getItem('legatum.askClaude')).toBe('kept');
+  act(() => { choiceNow(); });
+  expect(useAskClaude.getState().allowed).toBe(false);
+  expect(container.textContent).not.toContain('until you close');
+});
+
+it('says so when the browser cannot save a yes, and sends nothing', async () => {
+  choose(null);
+  start();
+  await type('how do my units heal?{Enter}');
+  const blocked = () => { throw new DOMException('', 'SecurityError'); };
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: blocked, removeItem: blocked });
+  await userEvent.click(screen.getByRole('option', { name: /^Yes/ }));
+  vi.unstubAllGlobals();
+  vi.stubGlobal('fetch', fetched);
+  expect(status()).toContain('so Claude is still off');
+  expect(status()).toContain('Leave the unit alone');
+  expect(fetched).not.toHaveBeenCalled();
 });
 
 it('says what is sent beside the switch', () => {
@@ -648,7 +679,7 @@ it('keeps the chat private after a no that full storage refused', async () => {
     setItem: (_: string, value: string) => { if (full) throw new DOMException('', 'QuotaExceededError'); kept = value; } });
   act(() => useAskClaude.getState().allow(false));
   full = false;
-  expect(useAskClaude.getState().allowed).toBeNull();
+  expect(useAskClaude.getState().allowed).toBe(false);
   on();
   await type('and why?{Enter}');
   await waitFor(() => expect(status()).toContain('Units with Siege.'));
@@ -822,9 +853,11 @@ describe('the questions kept for the game’s record', () => {
   it('keeps a typed one with what became of it, without a player’s name, and a picked one by its id', async () => {
     const view = start(recorded), rival = view.players.find((p) => p.id !== view.me)!;
     rival.name = 'Joan Smith';
-    await type('will joan ask Joan Smith for peace?{Enter}');
-    await waitFor(() => expect(status()).toContain('Units with Siege.'));
-    await userEvent.click(screen.getByRole('option', { name: /How do I get more Gold/ }));
+    reply({ answer: 'JOAN SMITH will not.', show: null, next: [] });
+    await type('will joan ask joan SMITH for peace?{Enter}');
+    await waitFor(() => expect(status()).toContain('JOAN SMITH will not.'));
+    await type('how do I get gold?');
+    await userEvent.click(screen.getByRole('option', { name: /^How do I get more Gold/ }));
     reply({ answer: null, show: null, next: [] });
     await type('who are you?{Enter}');
     await waitFor(() => expect(kept()).toHaveLength(3));
@@ -832,7 +865,7 @@ describe('the questions kept for the game’s record', () => {
     await type('and now?{Enter}');
     await waitFor(() => expect(kept()).toHaveLength(4));
     expect(kept()).toEqual([
-      { turn: view.turn, text: `will joan ask Player ${rival.id + 1} for peace?`, answer: 'claude', reply: 'Units with Siege.' }, { turn: view.turn, id: 'gold' },
+      { turn: view.turn, text: `will joan ask Player ${rival.id + 1} for peace?`, answer: 'claude', reply: `Player ${rival.id + 1} will not.` }, { turn: view.turn, id: 'gold' },
       { turn: view.turn, text: 'who are you?', answer: 'unknown' }, { turn: view.turn, text: 'and now?', answer: 'failed', reply: expect.stringContaining('Claude is busy') }]);
   });
 
@@ -852,6 +885,34 @@ describe('the questions kept for the game’s record', () => {
     expect(kept().some((q) => 'text' in q)).toBe(false);
   });
 
+  it.each([['is heard', true], ['is not heard yet', false]])('keeps no words begun while Claude was off when a yes elsewhere %s', async (_, known) => {
+    choose(false);
+    start(recorded);
+    await type('what is a granary?');
+    elsewhere('kept');
+    if (known) heard('kept');
+    await userEvent.click(screen.getAllByRole('option', { name: /^Granary/ })[0]!);
+    expect(status()).toContain('granary');
+    expect(kept()).toEqual([]);
+    // Words begun after it are.
+    await type('what is a library?');
+    await userEvent.click(screen.getAllByRole('option', { name: /^Library/ })[0]!);
+    expect(kept()).toMatchObject([{ text: 'what is a library?', answer: 'card' }]);
+  });
+
+  it('keeps an online host’s under the id of the record this tab uploads, and none of a guest’s', async () => {
+    const id = vi.spyOn(hosting, 'hostedGameId').mockReturnValue(null);
+    const online = { client: { kind: 'remote' } as never, net: {} as never };
+    start(online);
+    await type('why am I poor?{Enter}');
+    await waitFor(() => expect(status()).toContain('Units with Siege.'));
+    expect(localStorage.getItem('legatum.asked.v1')).toBeNull();
+    id.mockReturnValue('web-1');
+    await type('and now?{Enter}');
+    await waitFor(() => expect(kept()).toMatchObject([{ text: 'and now?', answer: 'claude' }]));
+    id.mockRestore();
+  });
+
   it('keeps nothing if the yes was taken back while Claude was thinking', async () => {
     let answer = (_: Response) => {};
     fetched.mockImplementation(() => new Promise<Response>((r) => { answer = r; }));
@@ -867,7 +928,7 @@ describe('the questions kept for the game’s record', () => {
     act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude' })); });
     start(recorded);
     await type('why am I poor?{Enter}');
-    expect(status()).toContain('We keep your typed questions and the answers to improve the game.');
+    expect(status()).toContain('In solo games and games you host, we may save your typed questions and answers to improve the game.');
     expect(fetched).not.toHaveBeenCalled();
     expect(kept()).toEqual([]);
   });

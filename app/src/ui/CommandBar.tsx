@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys';
 import { noteAsked } from '../platform/askedQuestions';
 import { uploadsGames } from '../platform/gameUpload';
+import { hostedGameId } from '../net/hosting';
 import { gameId } from '../sendFeedback';
 import { isReadOnlyObserver, useGame } from '../store';
 import { useAdvisor, type Suggestion } from './advisorModel';
@@ -16,7 +17,7 @@ import { Kbd } from './bits';
 import { framing } from './ask/advice';
 import { useSettingRows } from './commandSettings';
 import { useModalDialog } from './useModalDialog';
-import { askClaude, canAskClaude, choiceNow, keep, MAX_QUESTION, unnamed, useAskClaude, withoutNames, type Said } from './ask/askClaude';
+import { askClaude, canAskClaude, choiceNow, keep, MAX_QUESTION, unnamed, UNSAVED, useAskClaude, withoutNames, type Said } from './ask/askClaude';
 import { ASK_EVENT, chatOf, NO_CHAT, show, turnOf, useAsk, useChat, type AskRequest, type Chat } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type Answer, type AskContext } from './ask/questions';
 import './commandBar.css';
@@ -190,13 +191,18 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
   const things = useMemo(() => all.filter((r) => r.topic), [all]);
   const cardOf = (words: string) => searchDestinations(things, words).find((r) => asksWhatIs(words, r));
   /** The game whose uploaded record the player's questions join, if it has one. */
-  const recorded = () => uploadsGames() ? gameId(state.client) : null;
+  const recorded = () => !uploadsGames() ? null : state.client?.kind === 'remote' ? hostedGameId() : gameId(state.client);
   const notePicked = (id: string) => noteAsked(recorded(), { turn: context!.view.turn, id,
     // What kind of advice, without the unit or city it was about.
     ...(id === 'advice' && context!.advice && { about: /^((tip|moment):)?[a-z]+/i.exec(context!.advice.id)?.[0] }) });
   /** Typed words are kept only under the yes that says so. */
   const noteTyped = (game: string | null, text: string, answer: 'claude' | 'unknown' | 'failed' | 'card', reply: string | null) =>
-    noteAsked(game, { turn: context!.view.turn, text: withoutNames(text.trim(), context!.view), answer, ...(reply && { reply: withoutNames(reply, context!.view).slice(0, 1000) }) });
+    noteAsked(game, { turn: context!.view.turn, text: withoutNames(text.trim(), context!.view, true), answer, ...(reply && { reply: withoutNames(reply, context!.view, true).slice(0, 1000) }) });
+  /** A card needs no request, so the words may have been begun before the yes, or under one since taken back. */
+  const noteCard = (words: string, lines: string[]) => {
+    const now = choiceNow();
+    if (now.allowed && draft.allowed && draft.can && draft.changes === now.changes && current(turnOf(state))) noteTyped(recorded(), words, 'card', lines.join(' '));
+  };
   const questions = (ids: string[]): Destination[] => ids.flatMap((id) => QUESTIONS.filter((q) => q.id === id)).map((q) => ({
     label: q.ask(context!), detail: beside ? '' : 'Ask', aliases: '', stays: true, go: () => {
       // The city's own panel holds the forecast this answer reads.
@@ -251,7 +257,7 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
   // A Guide paragraph that only mentions the words comes after everything named by them.
   // Asked in a question, a thing is explained here, and the chat can go on from it. By its name alone it is a place to go.
   const named = found.filter((r) => !r.mention).map((r) => r.topic && r.text && isQuestion(query) && asksWhatIs(query, r)
-    ? { ...r, stays: true, go: () => { if (choiceNow().allowed) noteTyped(recorded(), query, 'card', r.text!.join(' ')); next({ typed: { text: query, reply: null } }); } } : r), mentions = found.filter((r) => r.mention);
+    ? { ...r, stays: true, go: () => { noteCard(query, r.text!); next({ typed: { text: query, reply: null } }); } } : r), mentions = found.filter((r) => r.mention);
   const typed = context && query.trim() ? questions(matchQuestions(query)) : [];
   /** Claude can follow on from what is on show, so typing leaves it there. */
   const canFollow = claude.allowed !== false && canAskClaude(state);
@@ -270,11 +276,13 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
   const matches: Destination[] = consent ? [
     row('Yes, turn on and ask', '', () => {
       if (choiceNow().changes !== consent.changes || !current(consent.at)) return leave();
-      claude.allow(true); void send(consent.text);
+      claude.allow(true);
+      if (useAskClaude.getState().allowed) void send(consent.text);
+      else next({ typed: { text: consent.text, reply: null, trouble: UNSAVED.yes } });
     }),
     row('No, keep questions here', '', () => {
       claude.allow(false);
-      next({ typed: { text: consent.text, reply: null } });
+      next({ typed: { text: consent.text, reply: null, ...(useAskClaude.getState().unsaved && { trouble: UNSAVED.no }) } });
     })]
     : waits ? []
     : answer && !query.trim() ? [
@@ -349,7 +357,7 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
         {!(i === 0 && isTitle(p.question)) && <h3 className="command-typed">{p.question}</h3>}<p><Amounts text={p.answer} /></p>{p.claude && BY_CLAUDE}</div>)}</div>}
       {consent ? <><h3 className="command-typed">{consent.text.trim()}</h3>
         <p>Send this and future typed questions to Claude, an AI made by Anthropic, in solo and online games? They include the chat so far and facts from your game, such as city names, units and Gold.</p>
-        <p>We keep your typed questions and the answers to improve the game. Leave out private details. You can change this in Settings.</p></>
+        <p>In solo games and games you host, we may save your typed questions and answers to improve the game. Leave out private details. You can change this in Settings.</p></>
         : (chatting || unanswered) && <div ref={newest} key={`${past.length} ${asked} ${waits}`} className="command-new">
           {typedAsk && <h3 className="command-typed">{typedAsk.text.trim()}</h3>}
           {waits && <p className="command-waits">Thinking…</p>}

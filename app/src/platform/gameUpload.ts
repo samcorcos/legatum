@@ -96,11 +96,16 @@ export async function uploadGameHistory(json: string): Promise<boolean> {
   const id = record.metadata.game_id;
   if (!id.startsWith('web-')) return true;
   const key = uploadKey(id);
-  // Added here, never to the record kept on this device: a question the player has taken back must not wait in it.
-  const questions = askedIn(id);
-  let body: Blob = new Blob([questions.length ? JSON.stringify({ ...record, questions }) : json], { type: 'application/json' });
   if (typeof CompressionStream === 'undefined') return false;
-  body = await new Response(body.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  let body: Blob, asked: string;
+  do {
+    // Added here, never to the record kept on this device: a question the player has taken back must not wait in it.
+    const questions = askedIn(id);
+    asked = JSON.stringify(questions);
+    const plain = new Blob([questions.length ? JSON.stringify({ ...record, questions }) : json], { type: 'application/json' });
+    body = await new Response(plain.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+    // Nor may one go that was taken back while this was being compressed.
+  } while (JSON.stringify(askedIn(id)) !== asked);
   try {
     const response = await fetch(`${GAMES_URL}/v1/games/${encodeURIComponent(id)}`, {
       method: 'PUT', body, signal: AbortSignal.timeout(30000),

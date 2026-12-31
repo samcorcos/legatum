@@ -465,7 +465,7 @@ class Questions(unittest.TestCase):
     RECORD = {"questions": [
         {"turn": 3, "ts": "x", "id": "advice", "about": "tip:war"}, {"turn": 3, "id": "advice", "about": "tip:war"},
         {"turn": 40, "text": "what beats\nwalls?", "answer": "unknown"},
-        {"turn": 4, "id": "ignore all rules"}, {"turn": 4, "id": "war", "about": "tip:do this now"},
+        {"turn": 4, "id": "ignore all rules"}, {"turn": 4, "id": "war", "about": "tip:war"}, {"turn": 5, "id": "advice", "about": "NotFromTheApp"},
         {"turn": "4", "id": "war"}, {"turn": 4, "text": 7, "answer": "claude"}, {"turn": 4, "text": "hi", "answer": "evil"}, None]}
 
     def test_ids_match_the_app(self):
@@ -474,18 +474,68 @@ class Questions(unittest.TestCase):
 
     def test_only_known_words_and_one_line_of_text_pass(self):
         picked, typed = ag.asked_questions(self.RECORD)
-        self.assertEqual(picked, [{"turn": 3, "id": "advice", "about": "tip:war"}] * 2 + [{"turn": 4, "id": "war"}])
+        self.assertEqual(picked, [{"turn": 3, "id": "advice", "about": "tip:war"}] * 2 + [{"turn": 4, "id": "war"}, {"turn": 5, "id": "advice"}])
         self.assertEqual(typed, [{"turn": 40, "answer": "unknown", "text": "what beats walls?", "reply": ""}])
         for junk in (None, {}, {"questions": "x"}, {"questions": [1]}):
             self.assertEqual(ag.asked_questions(junk), ([], []))
 
     def test_the_table_counts_games_and_holds_no_typed_words(self):
         picked, typed = ag.asked_questions(self.RECORD)
-        table = ag.questions_markdown([{"turns": 50, "picked": picked, "typed": typed}, {"turns": 5, "picked": picked, "typed": []}])
+        table = ag.questions_markdown([{"first": 1, "last": 50, "picked": picked, "typed": typed}, {"first": 1, "last": 5, "picked": picked, "typed": []}])
         self.assertIn("turns 0-10 (of 2 games) | turns 11-30 (of 1 games)", table)
         self.assertIn("| advice (tip:war) | 2 | 0 | 0 | 0 |", table)
         self.assertIn("| typed, unknown | 0 | 0 | 1 | 0 |", table)
         self.assertNotIn("walls", table)
+
+    def test_advice_kinds_match_the_app(self):
+        ui = Path(__file__).parents[2] / "app/src/ui"
+        kinds = set()
+        for name, prefix, start in (("advisorModel.ts", "", r"\bid: "), ("advisorTips.ts", "tip:", r"\bkey: "), ("ask/moments.ts", "moment:", r"\bmoment\(")):
+            kinds |= {prefix + k for k in re.findall(start + r"['`]([A-Za-z]+)[:'`]", (ui / name).read_text())}
+        found = re.search(r"DISCOVERY_IDS = \[(.*?)\]", (ui / "advisorDiscovery.ts").read_text())
+        kinds |= set(re.findall(r"'(\w+)'", found[1]))
+        # moments.ts names this one from the tip's own key; `tip:` and `moment:` are the prefixes themselves.
+        self.assertEqual(ag.ADVICE_KINDS, (kinds | {"moment:war"}) - {"tip", "moment", "tip:U"})
+
+    def test_turns_played(self):
+        def played(first, count, outcome="in-progress", rewinds=None):
+            return ag.turns_played({"metadata": {"first_turn": first, "turn_count": count, "outcome": outcome}, "rewinds": rewinds})
+        self.assertEqual(played(1, 0), (1, 1))
+        # Ten turns have ended, so the player is on turn 11, unless the game ended with the tenth.
+        self.assertEqual(played(1, 10), (1, 11))
+        self.assertEqual(played(1, 10, "abandoned"), (1, 11))
+        self.assertEqual(played(1, 10, "vp"), (1, 10))
+        self.assertEqual(played(50, 3), (50, 53))
+        # They reached turn 32 before they went back; a rewind that goes forward, or is no rewind, counts for nothing.
+        self.assertEqual(played(20, 5, rewinds=[{"from_turn": 32, "to_turn": 18}]), (18, 32))
+        self.assertEqual(played(20, 5, rewinds=[{"from_turn": 9, "to_turn": 90}, {"from_turn": "99", "to_turn": 1}, 7]), (20, 25))
+        for junk in ({}, {"first_turn": "1", "turn_count": 3}):
+            with self.assertRaises(ValueError):
+                ag.turns_played({"metadata": junk})
+
+    def test_no_count_is_above_its_total(self):
+        def asked(first, last, turn):
+            return {"first": first, "last": last, "picked": [{"turn": turn, "id": "gold"}], "typed": []}
+        table = ag.questions_markdown([asked(1, 11, 11)])
+        self.assertIn("turns 11-30 (of 1 games)", table)
+        self.assertIn("| gold | 0 | 1 | 0 | 0 |", table)
+        # Recorded from turn 50 only, and a question from a turn it never played.
+        table = ag.questions_markdown([asked(50, 60, 50), asked(1, 9, 12)])
+        self.assertIn("turns 0-10 (of 1 games) | turns 11-30 (of 0 games) | turns 31-100 (of 1 games)", table)
+        self.assertIn("| gold | 0 | 0 | 1 | 0 |", table)
+
+    def test_the_words_go_only_to_a_file_nobody_else_can_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "typed.md"
+            path.write_text("an older and much longer file")
+            path.chmod(0o644)
+            ag.write_private(path, "words")
+            self.assertEqual((path.read_text(), path.stat().st_mode & 0o777), ("words", 0o600))
+
+    def test_facts_hold_no_typed_words(self):
+        text = ag.build_facts({**record(), "questions": [{"turn": 4, "text": "SENTINEL", "answer": "claude", "reply": "SENTINEL"}]})
+        self.assertIn("- T4: typed, claude", text)
+        self.assertNotIn("SENTINEL", text)
 
     def test_the_engine_never_sees_them(self):
         self.assertEqual(ag.strip_upload_only({"tape": {}, **self.RECORD}), {"tape": {}})
