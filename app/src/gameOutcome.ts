@@ -32,7 +32,7 @@ export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: num
     return `${name} ${plural ? 'are' : 'is'} the last empire standing.`;
   }
   if (byLastCapital(gameWon)) {
-    return `${name} won. Every rival's original capital has been taken or destroyed.`;
+    return `${name} won. Every rival's original capital has been taken.`;
   }
   // The GameWon event's own reason says whether a hold completed ("X held 10 of 10 VP for 10 turns");
   // a loaded save has no event, so a team at its target is taken to have held it.

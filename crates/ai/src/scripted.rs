@@ -164,6 +164,8 @@ pub struct ScriptedBrain {
     /// `Brain::protected_units(&self, ...)` honor the same merged gold floor and protected
     /// units as `orders_staged`.
     last_turn_allocation: Option<(u32, crate::OperationAllocation)>,
+    /// What the planned turn leaves for the market, which trades once every other order is known.
+    market_plan: Option<(crate::market::Purse, crate::supply_value::ArmsDemand)>,
     /// Ephemeral per-turn set of own aircraft that `joint_tactics` (`jta`) explicitly held on
     /// guard / suppressed from striking so `extend_air` does not overwrite those holds.
     jta_held_planes: Option<(u32, BTreeSet<UnitId>)>,
@@ -519,6 +521,7 @@ impl ScriptedBrain {
             air_memory: Default::default(),
             allocation: Default::default(),
             last_turn_allocation: None,
+            market_plan: None,
             jta_held_planes: None,
             op_ranker: None,
         }
@@ -611,6 +614,7 @@ impl ScriptedBrain {
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
             allocation: self.allocation.clone(),
             last_turn_allocation: self.last_turn_allocation.clone(),
+            market_plan: None,
             jta_held_planes: None,
             // Rollouts never start new ranked operations; keep lookahead copies non-recursive.
             op_ranker: None,
@@ -800,6 +804,12 @@ impl ScriptedBrain {
             None
         };
         p.plan_routing = self.plan_layer && crate::plan::routes_plans(self.difficulty);
+        p.campaigns.trades.observe(view);
+        p.supply_demand =
+            crate::supply_value::SupplyDemandCache::new(crate::supply_value::ArmsDemand {
+                war_percent: p.decisions.supply_war_percent,
+                guards: p.guard_fighters_missing(),
+            });
         if production_trace {
             p.production_trace = Some(Default::default());
             p.pass_trace = Some(PassTrace::default());
@@ -1072,6 +1082,7 @@ impl ScriptedBrain {
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
             allocation: self.allocation.clone(),
             last_turn_allocation: self.last_turn_allocation.clone(),
+            market_plan: None,
             jta_held_planes: self.jta_held_planes.clone(),
             op_ranker: self.op_ranker,
         }
@@ -1261,8 +1272,9 @@ impl ScriptedBrain {
     }
 
     /// The payment from `payer` worth most to `recipient`, on this brain's team, as it would choose
-    /// it for its own offer. `pair` is the payer and the recipient. `limits` are what the payer agrees to, `None` for a Peace that
-    /// is imposed. The outer `None`: nothing fits `locks`.
+    /// it for its own offer, but never one that crosses the coalition's line by itself: the flag
+    /// says a better one would. `pair` is the payer and the recipient. `limits` are what the payer
+    /// agrees to, `None` for a Peace that is imposed. The outer `None`: nothing fits `locks`.
     pub fn suggest_payment(
         &self,
         view: &PlayerView,
@@ -1271,7 +1283,8 @@ impl ScriptedBrain {
         terms: Vec<Option<crate::payment::Goods>>,
         limits: Option<Vec<crate::payment::GoldLimit>>,
         locks: &crate::payment::Locks,
-    ) -> Option<Option<legatum_core::concessions::Concession>> {
+    ) -> Option<(Option<legatum_core::concessions::Concession>, bool)> {
+        let answered = limits.is_some();
         self.settling(view, None, |p| {
             let front = p.war_front(view.team_of(pair[0]))?;
             let at = view.turn + u32::from(limits.is_some());
@@ -1284,7 +1297,7 @@ impl ScriptedBrain {
                 let returned = row.map_or(0, |r| r.returned(&front.cities, cities));
                 p.imposed_limits(pair, returned, terms)
             });
-            p.best_payment(&o, cities, pair, &limits, locks)
+            p.best_below_line(&o, cities, pair, &limits, locks, answered)
         })?
     }
 
@@ -1553,6 +1566,22 @@ impl ScriptedBrain {
             before,
             &orders,
         );
+        let before = trace.before(&orders);
+        crate::missions::drop_closed_mission_builds(view, &mut orders);
+        trace.stage(
+            "mission-builds",
+            "an earlier mission order closed this building",
+            before,
+            &orders,
+        );
+        if let Some((purse, arms)) = self.market_plan.take() {
+            let trades = &mut self.campaigns.trades;
+            let before = trace.before(&orders);
+            let market = crate::market::plan(&affordable, &orders, trades, purse, arms);
+            orders.extend(market);
+            trades.record(view, &orders);
+            trace.stage("market", "", before, &orders);
+        }
         orders
     }
 
@@ -1562,7 +1591,28 @@ impl ScriptedBrain {
         self.plan_staged_with_allocation(view, trace).0
     }
 
+    /// Every brain's plan passes here, Hard's search wrapper included, so this is where a War
+    /// waits for our own units to leave the enemy's land (`leave_first`).
     fn plan_staged_with_allocation(
+        &mut self,
+        view: &PlayerView,
+        trace: &mut OrderTrace,
+    ) -> (Vec<Order>, crate::OperationAllocation) {
+        let open = crate::leave_first::as_if_outside(std::borrow::Cow::Borrowed(view));
+        let (mut orders, allocation) = self.plan_wars_open(&open, trace);
+        let before = trace.before(&orders);
+        let plan = self.campaigns.plan.active.as_ref().map(|p| &p.kind);
+        crate::leave_first::leave_first(view, plan, &mut orders);
+        trace.stage(
+            "leave-first",
+            "War waits until our units have left the enemy's land",
+            before,
+            &orders,
+        );
+        (orders, allocation)
+    }
+
+    fn plan_wars_open(
         &mut self,
         view: &PlayerView,
         trace: &mut OrderTrace,
@@ -1638,8 +1688,10 @@ impl ScriptedBrain {
         if trace.active {
             trace.plan_resolution = p.plan_resolution();
         }
+        let market_plan = Some((p.purse(), p.supply_demand.arms));
         let campaigns = p.campaigns.clone();
         let rome_founders_now = p.rome_founders_now.clone();
+        self.market_plan = market_plan;
         self.campaigns = campaigns;
         self.rome_founders_now = rome_founders_now;
         self.search_log.extend(searched);
@@ -2125,9 +2177,11 @@ pub(crate) struct Planner<'a> {
     pub(crate) food_sold: i32,
     pub(crate) food_bought: i32,
     /// Outgoing strategic resources committed this turn by accepted demands or outgoing offers.
-    pub(crate) resource_committed: BTreeMap<legatum_core::Resource, i32>,
+    pub(crate) resource_committed: BTreeMap<legatum_core::SupplyKind, i32>,
+    /// What we agreed this turn to pay of each resource every turn for cities coming back.
+    pub(crate) rates_committed: BTreeMap<legatum_core::Resource, i32>,
     /// Incoming strategic resources already accepted or requested this turn (for marginal bid pricing).
-    pub(crate) resource_bought_committed: BTreeMap<legatum_core::Resource, i32>,
+    pub(crate) resource_bought_committed: BTreeMap<legatum_core::SupplyKind, i32>,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
     pub siege_savings: i32,
     /// Gold kept for Biplane-to-Fighter upgrades against known enemy aircraft
@@ -2467,6 +2521,7 @@ impl<'a> Planner<'a> {
             signed: BTreeSet::new(),
             payments: BTreeMap::new(),
             resource_committed: BTreeMap::new(),
+            rates_committed: BTreeMap::new(),
             food_sold: 0,
             food_bought: 0,
             resource_bought_committed: BTreeMap::new(),

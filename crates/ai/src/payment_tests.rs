@@ -2,7 +2,7 @@
 use crate::fixture::planner;
 use crate::payment::{Goods, LockedResource, Locks, choices};
 use crate::{Brain, ScriptedBrain};
-use legatum_core::concessions::Concession;
+use legatum_core::concessions::{Concession, Term};
 use legatum_core::diplomacy::{PeaceProposal, RelationState, ResourceTerm, pair};
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::industry::SupplyKind;
@@ -139,7 +139,7 @@ fn pays(gold: i32, goods: Option<Goods>) -> Option<Concession> {
         payer: B,
         recipient: A,
         gold,
-        resource: goods.map(|g| ResourceTerm {
+        resource: goods.map(|g| legatum_core::concessions::Term {
             resource: g.resource,
             amount: g.amount,
         }),
@@ -422,7 +422,36 @@ fn filled(w: &World, locks: &Locks, impose: bool) -> Option<Option<Concession>> 
     let view = player_view(&w.s, A);
     let own = brain(&w.s, A, AiDifficulty::Hard);
     let none = BTreeSet::new();
-    own.suggest_payment(&view, &none, [B, A], terms, limits, locks)
+    let best = own.suggest_payment(&view, &none, [B, A], terms, limits, locks);
+    best.map(|(pay, _)| pay)
+}
+
+/// Asked for more, the table stops below the coalition's line and says so.
+#[test]
+fn what_is_filled_in_never_crosses_the_line() {
+    let ask = |points: i32, locks: &Locks| {
+        let mut w = stage(&War { points, ..WON });
+        iron_at_home(&mut w);
+        let terms = offered(&w, locks, true);
+        let view = player_view(&w.s, A);
+        let own = brain(&w.s, A, AiDifficulty::Hard);
+        let none = BTreeSet::new();
+        let (pay, held) = own
+            .suggest_payment(&view, &none, [B, A], terms, None, locks)
+            .unwrap();
+        (pay.map_or(0, |c| c.points()), held)
+    };
+    let free = Locks::default();
+    assert_eq!(ask(0, &free), (200, false), "far from the line");
+    let (points, held) = ask(1050, &free);
+    assert!(points < 200 && held, "{points}");
+    assert_eq!(ask(1190, &free), (0, true));
+    // What the player locked crosses it already, by their own choice.
+    let gold = Locks {
+        gold: Some(300),
+        resource: None,
+    };
+    assert_eq!(ask(1190, &gold), (200, false));
 }
 
 #[test]
@@ -489,14 +518,14 @@ fn a_brain_neither_spends_nor_promises_what_it_pays() {
     let before = p.gold_left;
     p.commit_payment(pays(200, iron(30, true)));
     assert_eq!(p.gold_left, before - 200);
-    assert_eq!(p.resource_committed[&Resource::Iron], 30);
+    assert_eq!(p.resource_committed[&SupplyKind::Iron], 30);
     p.commit_payment(pays(200, None).map(|c| Concession { payer: A, ..c }));
     assert_eq!(p.gold_left, before - 200, "what another pays is not ours");
 }
 
 /// Give A a mission for a payment, with its army's part done: it fought B and took every town A
 /// holds of B's.
-fn mission(w: &mut World, resource: Option<ResourceTerm>) {
+fn mission(w: &mut World, resource: Option<Term>) {
     use legatum_core::missions::{Deed, Demand, MissionRecord, Slot};
     let faction = if resource.is_some() {
         Faction::Byzantium
@@ -551,7 +580,7 @@ fn mission(w: &mut World, resource: Option<ResourceTerm>) {
 /// What a mission asks for is what the AI asks for, and what the other AI signs.
 #[test]
 fn a_mission_for_a_payment_is_asked_for_exactly_and_signed() {
-    let iron = ResourceTerm {
+    let iron = Term {
         resource: Resource::Iron,
         amount: 4,
     };
@@ -723,4 +752,286 @@ fn a_strangers_station_changes_no_mission() {
     }
     // Of an empire it has met, the station is no secret.
     assert_ne!(shown(&met), shown(&with(&met)));
+}
+
+/// The world market comes last in a turn: it sells no Iron and spends no Gold that a Peace takes.
+#[test]
+fn the_market_gets_what_a_payment_leaves() {
+    let mut w = stage(&War { lost: 1, ..WON });
+    iron_at_home(&mut w);
+    stock(&mut w.s, B, 200);
+    let traded = |pay: Option<Concession>, gold: i32| {
+        let mut s = w.s.clone();
+        s.player_mut(B).gold = gold;
+        let (s, offer) = draft(&s, &[], pay);
+        let v = player_view(&s, B);
+        let p = planner(&v, 7);
+        let orders = [Order::RespondToProposal {
+            proposal: offer.id,
+            accept: true,
+            explanation: None,
+        }];
+        let trades = &p.campaigns.trades;
+        let purse = crate::market::Purse {
+            reserve: 0,
+            percent: 100,
+        };
+        let market = crate::market::plan(&v, &orders, trades, purse, p.supply_demand.arms);
+        let all: Vec<_> = orders.iter().chain(&market).cloned().collect();
+        assert!(validate_orders(&s, B, &all).is_empty(), "{all:?}");
+        market.iter().fold((0, 0), |(sold, spent), o| match o {
+            Order::MarketSell { amount, .. } => (sold + amount, spent),
+            Order::MarketBuy { max_gold, .. } => (sold, spent + max_gold),
+            _ => (sold, spent),
+        })
+    };
+    assert!(traded(None, 0).0 > 0, "it has Iron to spare");
+    assert_eq!(traded(pays(0, iron(195, true)), 0).0, 0);
+    let (_, spent) = traded(pays(300, None), 340);
+    assert!(spent <= 40, "{spent}");
+}
+
+/// `best_payment` weighs the Gold at a few amounts only, and must miss nothing by it.
+#[test]
+fn nothing_better_than_what_is_filled_in_can_be_found() {
+    let iron = Term {
+        resource: Resource::Iron,
+        amount: 4,
+    };
+    let wars = [(0, 0), (0, 16), (1050, 16), (1150, 16)];
+    let asks = [None, Some(None), Some(Some(iron))];
+    for ((points, c), asks) in wars.into_iter().flat_map(|w| asks.map(|a| (w, a))) {
+        let mut w = stage(&War { points, c, ..WON });
+        iron_at_home(&mut w);
+        stock(&mut w.s, B, 45);
+        stock(&mut w.s, A, 0);
+        if let Some(resource) = asks {
+            mission(&mut w, resource);
+        }
+        let terms = offered(&w, &Locks::default(), false);
+        assert_eq!(terms.len(), 1 + 4 + 45);
+        let limits = {
+            let (s, offer) = draft(&w.s, &[], None);
+            let view = player_view(&s, B);
+            let payer = brain(&s, B, AiDifficulty::Hard);
+            payer.payment_limits(&view, &offer, A, &terms).unwrap()
+        };
+        let v = player_view(&w.s, A);
+        let p = planner(&v, 7);
+        let front = p.war_front(TeamId(1)).unwrap();
+        let o = p.outlook(front, v.team, v.turn + 1, A);
+        let none = BTreeSet::new();
+        let free = Locks::default();
+        let best = p.best_payment(&o, &none, [B, A], &limits, &free, |_| true);
+        let best = p.package_value(&o, &none, best.unwrap().as_ref());
+        let mut most = p.package_value(&o, &none, None);
+        for (goods, gold) in &limits {
+            for gold in 0..=*gold {
+                let c = pays(gold, *goods).filter(|_| gold > 0 || goods.is_some());
+                most = most.max(p.package_value(&o, &none, c.as_ref()));
+            }
+        }
+        assert_eq!(best, most, "{points} points, {c} neighbours, {asks:?}");
+    }
+}
+
+/// What a payer says to one payment, to a list of them and to the live offer is one judgement, whatever
+/// it has promised already.
+#[test]
+fn goods_already_promised_are_not_offered_again() {
+    let mut w = stage(&War { lost: 1, ..WON });
+    iron_at_home(&mut w);
+    stock(&mut w.s, B, 25);
+    let iron_left = |s: &GameState, n: i32| {
+        let (d, offer) = draft(s, &[], None);
+        let view = player_view(&d, B);
+        let limits = brain(&d, B, AiDifficulty::Hard)
+            .payment_limits(&view, &offer, A, &[iron(n, true)])
+            .unwrap();
+        let quoted = signs(s, B, &[], pays(0, iron(n, true)));
+        assert_eq!(quoted, !limits.is_empty(), "{n}");
+        quoted
+    };
+    assert!(iron_left(&w.s, 10));
+    // Twenty of them are in an open offer to C.
+    let mut sale = draft(&w.s, &[], None).1;
+    sale.kind = diplomacy::TreatyKind::Trade;
+    (sale.id, sale.proposer) = (diplomacy::ProposalId(77), B);
+    (sale.from, sale.to) = (TeamId(1), TeamId(2));
+    (sale.consents, sale.needs) = (vec![TeamId(1)], vec![TeamId(2)]);
+    sale.settlement = None;
+    sale.resources = vec![ResourceTerm {
+        resource: SupplyKind::Iron,
+        amount: 20,
+    }];
+    let mut s = w.s.clone();
+    s.diplomacy.as_mut().unwrap().proposals.push(sale);
+    assert!(iron_left(&s, 5) && !iron_left(&s, 6));
+}
+
+/// Goods at once and goods each turn are promised from different things.
+#[test]
+fn a_lump_and_a_stream_are_counted_apart() {
+    let mut w = stage(&War { lost: 1, ..WON });
+    iron_at_home(&mut w);
+    stock(&mut w.s, B, 100);
+    let v = player_view(&w.s, B);
+    let mut p = planner(&v, 7);
+    let front = p.war_front(TeamId(0)).unwrap().clone();
+    let none = BTreeSet::new();
+    let can = |p: &crate::scripted::Planner, goods| {
+        let o = p.outlook(&front, v.team, v.turn, A);
+        let purse = p.peace_purse(&o, &none, [B, A]).unwrap();
+        p.gold_on_top(&purse, goods).is_some()
+    };
+    assert!(can(&p, iron(1, false)) && can(&p, iron(5, true)));
+    p.commit_payment(pays(0, iron(4, false)));
+    assert!(!can(&p, iron(1, false)) && can(&p, iron(5, true)));
+    p.commit_payment(pays(0, iron(98, true)));
+    assert!(!can(&p, iron(5, true)));
+}
+
+/// Both sides price a payment each turn alike, so the winner asks what the loser signs: here for
+/// Coal, with one town kept and one handed back.
+#[test]
+fn a_winner_asks_for_coal_every_turn_and_the_loser_signs() {
+    let mut w = stage(&War {
+        lost: 2,
+        c: 16,
+        points: 200,
+        ..WON
+    });
+    for p in &mut w.s.players {
+        for t in TechId::ALL {
+            if eras::era_of_tech(t) <= eras::era_of_tech(TechId::Industrialization) {
+                p.techs.insert(t);
+            }
+        }
+    }
+    iron_at_home(&mut w);
+    for t in &mut w.s.map.tiles {
+        if t.resource == Some(Resource::Iron) {
+            t.resource = Some(Resource::Coal);
+        }
+    }
+    w.s.player_mut(B).gold = 0;
+    w.s.player_mut(B).stock = [(SupplyKind::Coal, 60)].into_iter().collect();
+    for id in &w.b[..2] {
+        w.s.cities.get_mut(id).unwrap().population = 14;
+    }
+    // B sees how large they are.
+    for y in [6, 11] {
+        spawn_unit(&mut w.s, B, UnitKind::Scout, Hex::from_offset(15, y));
+    }
+    for level in [AiDifficulty::Normal, AiDifficulty::Hard] {
+        let (cities, impose, pay) = sent(&w.s, A, level).expect("an offer");
+        let pay = pay.unwrap_or_else(|| panic!("{level:?} asks nothing for {cities:?}"));
+        let coal = legatum_core::concessions::Term {
+            resource: Resource::Coal,
+            amount: 4,
+        };
+        assert_eq!((cities.len(), impose), (1, false), "{level:?}");
+        assert_eq!(
+            (pay.resource, pay.at_once),
+            (Some(coal), false),
+            "{level:?}"
+        );
+        assert!(signs(&w.s, B, &cities, Some(pay)), "{level:?}: {pay:?}");
+    }
+}
+
+/// The largest payment there can be is still counted right.
+#[test]
+fn a_huge_payment_does_not_overflow() {
+    let w = stage(&WON);
+    for (who, other) in [(A, B), (B, A)] {
+        let v = player_view(&w.s, who);
+        let p = planner(&v, 7);
+        let all = pays(999, iron(999, false)).unwrap();
+        let small = pays(999, iron(9, false)).unwrap();
+        for team in [v.team, v.team_of(other)] {
+            let (all, small) = (p.payment_worth(team, &all), p.payment_worth(team, &small));
+            assert_eq!(all.signum() * small.signum(), 1);
+            assert!(all.abs() >= small.abs(), "{all} {small}");
+        }
+    }
+}
+
+/// A city that burns down is counted for the empire it belongs to by law, on the turn it is gone.
+#[test]
+fn a_burning_city_counts_on_the_turn_it_is_gone() {
+    use crate::settlement::Burnt;
+    let w = stage(&War { lost: 2, ..WON });
+    let v = player_view(&w.s, A);
+    let mut city = v.cities.iter().find(|c| c.id == w.b[0]).unwrap().clone();
+    city.population = 3;
+    let burnt = Burnt {
+        turn: v.turn + 3,
+        legal: B,
+        points: 400,
+    };
+    assert_eq!(Burnt::of(&city, v.turn), Some(burnt));
+    city.occupied_from = None;
+    assert_eq!(Burnt::of(&city, v.turn), None, "our own");
+}
+
+/// With the War's end announced the towns are lost unless a payment is agreed, though A's open offer
+/// gives them back for nothing.
+#[test]
+fn a_payer_still_pays_once_the_end_is_announced() {
+    let mut w = stage(&WON);
+    let toll = &mut w.s.diplomacy.as_mut().unwrap().limited.tolls[0];
+    toll.since = 10;
+    let free = Order::ProposeSettlement {
+        to: TeamId(1),
+        cities: vec![],
+        impose: false,
+        concession: None,
+    };
+    let (s, _) = resolve_turn(&w.s, &[(A, vec![free])].into());
+    let toll = &s.diplomacy.as_ref().unwrap().limited.tolls[0];
+    assert!(toll.countdown.is_some());
+    w.s = s;
+    assert!(gold_with(&w, None).unwrap() > 0);
+    assert!(signs(&w.s, B, &[], pays(50, None)));
+}
+
+/// Hard looks over its orders once more: it signs no payment the plan refused, and spends neither the
+/// Gold nor the goods of one it signed.
+#[test]
+fn the_hard_search_keeps_to_the_payment_agreed() {
+    let mut w = stage(&War { lost: 1, ..WON });
+    stock(&mut w.s, B, 40);
+    let ask = |pay| Order::ProposeSettlement {
+        to: TeamId(1),
+        cities: Vec::new(),
+        impose: false,
+        concession: pay,
+    };
+    for (pay, agreed) in [(pays(90, iron(10, true)), true), (pays(600, None), false)] {
+        let (mut s, _) = resolve_turn(&w.s, &[(A, vec![ask(pay)])].into());
+        // Holding its victory target, it would sign almost any ordinary Peace.
+        s.vp_holds.insert(TeamId(1), 2);
+        s.fought.insert(TeamId(1));
+        s.player_mut(B).gold = 600;
+        let id = s.diplomacy.as_ref().unwrap().proposals[0].id;
+        let view = player_view(&s, B);
+        let plan = brain(&s, B, AiDifficulty::Hard).orders(&view);
+        let mut memory = crate::search::win_plan::WinPlanMemory::default();
+        let all = crate::OperationAllocation::default();
+        let orders = crate::search::win_plan::refine_turn(&mut memory, &view, plan, &all);
+        let yes = Order::RespondToProposal {
+            proposal: id,
+            accept: true,
+            explanation: None,
+        };
+        let signed = orders.iter().any(|o| diplomacy::same_action(o, &yes));
+        assert!(agreed || !signed, "{pay:?}");
+        // With the payment signed, both views of what is left count it.
+        let one = [yes];
+        let spent = crate::air::planned_gold_spent(&view, &one);
+        assert_eq!(spent, pay.unwrap().gold);
+        let left = crate::supply::Stock::after(&view, &one).free(SupplyKind::Iron);
+        assert_eq!(left, 40 - pay.unwrap().lump());
+    }
 }

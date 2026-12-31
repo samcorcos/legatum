@@ -373,6 +373,16 @@ export function demandNotes(view: PlayerView, d: MissionDemand): string[] {
   return [...both, `Their treasury holds ${gold} Gold, but some may be promised to others. A Peace they sign can take all that is free. One you impose takes at most half of it, so ${2 * (d.gold ?? 0)} must be free.`];
 }
 
+/** For the peace table: the terms that finish a mission of yours that asks this team for a payment, once your army did its part. */
+export function peaceTerms(view: PlayerView, team: number): string | null {
+  const m = view.missions?.find((x) => x.player === view.me && x.status === 'active' && x.demand?.fought && !x.demand.done && x.demand.taken?.length
+    && view.players.find((p) => p.id === x.demand!.payer)?.team === team);
+  if (!m) return null;
+  const d = m.demand!, names = (ids: readonly CityId[]) => ids.map((id) => view.cities.find((c) => c.id === id)?.name ?? 'a city');
+  const me = view.players.find((p) => p.id === view.me)!, title = missionText(me.faction, m.chapter, m.route)?.name;
+  return `Mission “${title}”: give back ${orList(names(d.taken!))} for ${sumWords(d)}${d.claimed?.length ? `, but not ${orList(names(d.claimed))}: that would count for an older mission` : ''}.`;
+}
+
 /** How your army gets to a named city, and what War with its owner waits for. */
 export function wayWords(view: PlayerView, t: MissionTarget): string {
   if (t.done || t.taken !== undefined) return '';

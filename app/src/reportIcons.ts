@@ -43,7 +43,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'MissionTarget': return 'emblem-captured';
     case 'CapitalTaken': return 'vp';
     case 'GoldGiven': return 'yield-gold';
-    case 'ConcessionDelivered': case 'ConcessionCancelled': return `resource-${e.resource.toLowerCase()}`;
+    case 'ConcessionDelivered': case 'ConcessionCancelled': return e.resource ? `resource-${e.resource.toLowerCase()}` : 'yield-gold';
     case 'CapitalLost': return 'vp';
     case 'TombStarted': case 'TombPaused': case 'TombRaised': return 'goal-royal-tomb';
     case 'SignalBroadcast': return 'building-lyceum';
@@ -54,6 +54,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'RuinExplored': return 'emblem-ruin';
     case 'WonderDiscovered': return `wonder:${e.wonder}`;
     case 'BarbarianCampCleared': return 'emblem-camp';
+    case 'MarketBought': case 'MarketSold': return `resource-${e.kind.toLowerCase()}`;
     case 'ResourcesRevealed': return `resource-${e.resource.toLowerCase()}`;
     case 'CityBought': return 'emblem-captured';
     case 'CapitalFell': return 'emblem-captured';

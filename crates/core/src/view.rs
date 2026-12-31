@@ -1796,6 +1796,9 @@ pub struct PlayerView {
     /// The viewer's stockpiles: every raw resource, revealed or not, then every good.
     #[serde(default)]
     pub stockpiles: Shared<Vec<crate::stockpile::StockpileView>>,
+    /// The world market: the price of every material, and what the viewer can do there.
+    #[serde(default)]
+    pub market: Shared<Vec<crate::market::MarketView>>,
     /// Industry (Beta) supply & road-corridor state (`industry`, #3333). Present only when
     /// `rule_experiments.industry` is enabled; omitted in standard games.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2038,7 +2041,7 @@ impl PlayerView {
     /// builds slim combat `UnitView`s (dropping `path`, `name`, `record`, upgrade/pillage UI
     /// previews so callers can mutate `units` in place without cloning non-combat fields),
     /// clones only `aircraft` and `courier_halls`, and drops all unshared UI/planning collections
-    /// (`city_gap_blocked`, `failed_city_sites`, `stockpiles`, `observed_threats`,
+    /// (`city_gap_blocked`, `failed_city_sites`, `stockpiles`, `market`, `observed_threats`,
     /// `barbarian_camps` — ranged shots at empty camps are not simulated here, etc.).
     pub fn clone_for_combat_sim(&self) -> Self {
         self.clone_for_combat_sim_filtered(|_| true)
@@ -2078,6 +2081,7 @@ impl PlayerView {
             players: self.players.clone(),
             economy: self.economy.clone(),
             stockpiles: Shared::default(),
+            market: Shared::default(),
             industry: None,
             research: self.research.clone(),
             army_breakdown: Vec::new(),
@@ -2550,6 +2554,33 @@ impl PlayerView {
         }
         let bridged = ta.is_some_and(|t| t.road != 0) && tb.is_some_and(|t| t.road != 0);
         !bridged
+    }
+
+    /// Movement points `u` (owned by `self.me`) will have at the start of a turn on `at`, once
+    /// `rules::units::reset_turn` refreshes movement and applies any road/Coast start-of-turn
+    /// bonus. (`UnitView::moves_left` reflects what remained after *last* turn's resolution — 0 for
+    /// any unit that attacked, fired, or exhausted its moves.)
+    pub(crate) fn next_turn_moves(&self, u: &UnitView, at: Hex) -> i32 {
+        if u.max_moves <= 0 {
+            return 0;
+        }
+        let bonus = match self.tile(at) {
+            Some(t) if t.road != 0 => {
+                if self.research.known.contains(&TechId::Railways) {
+                    crate::data::RAILWAY_MOVES
+                } else {
+                    crate::data::ROAD_MOVES
+                }
+            }
+            Some(t)
+                if t.terrain
+                    .is_some_and(|t| self.rule_experiments.embarked_on(t)) =>
+            {
+                crate::data::COAST_MOVES
+            }
+            _ => 0,
+        };
+        u.max_moves + bonus
     }
 
     /// What `u` pays to step from `from` into explored tile `to`: `tile_move_cost_for` under
@@ -3739,6 +3770,7 @@ fn build_player_view(
             }
             .into(),
             stockpiles: Shared::default(),
+            market: Shared::default(),
             industry: None,
             research: ResearchView {
                 known: player.techs.iter().copied().collect(),
@@ -4004,6 +4036,11 @@ fn build_player_view(
             .collect(),
         players,
         economy: economy.into(),
+        market: if lightweight {
+            Shared::default()
+        } else {
+            crate::market::views(state, me).into()
+        },
         stockpiles: stockpiles.into(),
         industry: industry_view,
         research: research.into(),

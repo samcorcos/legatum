@@ -1,4 +1,6 @@
-use legatum_core::diplomacy::{DiplomacyState, ProposalId, RelationState, TreatyKind};
+use legatum_core::diplomacy::{
+    DiplomacyState, DiplomacyView, ProposalId, RelationState, TreatyKind,
+};
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::state::{City, Map};
 use legatum_core::*;
@@ -927,7 +929,7 @@ fn alliance_activates_with_empty_treasuries_and_no_payment() {
 }
 
 #[test]
-fn former_ally_stays_in_closed_land_then_can_attack_after_declaration() {
+fn former_ally_stays_in_closed_land_then_can_attack_once_war_is_declared_on_it() {
     let mut s = alliance(&rich(game(&[0, 1, 2])), 0, 1);
     let turn = s.turn;
     s.diplomacy
@@ -955,7 +957,9 @@ fn former_ally_stays_in_closed_land_then_can_attack_after_declaration() {
         target: h(7, 5),
     };
     assert!(!validate_orders(&s, PlayerId(0), std::slice::from_ref(&shot)).is_empty());
-    let (s, _) = step(&s, &[(0, vec![war(1)])]);
+    // It can't start the War from in there (#4136); the other side can.
+    assert!(!validate_orders(&s, PlayerId(0), &[war(1)]).is_empty());
+    let (s, _) = step(&s, &[(1, vec![war(0)])]);
     assert_eq!(s.units[&archer].pos, h(6, 5));
     assert!(s.unit_in_open_land(&s.units[&archer]));
     assert!(s.units.contains_key(&target));
@@ -2934,6 +2938,8 @@ fn surprise_war_validation_matches_resolution_across_defensive_entrant_cases() {
                 s = open_borders(&s, 0, 2);
                 s.map.get_mut(h(4, 3)).unwrap().improved = true;
                 let u = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(4, 3));
+                // Only a unit the borders grew over can be inside as the War starts (#4136).
+                s.diplomacy.as_mut().unwrap().grown_over.insert(u, h(4, 3));
                 (war(1), Order::Pillage { unit: u }, false, true)
             }
             ActionKind::AirStrike => {
@@ -3447,6 +3453,7 @@ fn surprise_war_explicit_path_through_known_entrant_unit_or_city_is_refused() {
     s_city = open_borders(&s_city, 0, 2);
     // Make (4,2) and (6,2) grassland so a path (4,2)->(5,2 city)->(6,2) is possible.
     s_city.map.get_mut(h(4, 2)).unwrap().terrain = Terrain::Grassland;
+    s_city.map.get_mut(h(4, 2)).unwrap().owner = None;
     s_city.map.get_mut(h(6, 2)).unwrap().terrain = Terrain::Grassland;
     let u_city = spawn_unit(&mut s_city, PlayerId(0), UnitKind::Horseman, h(4, 2));
     reveal_all(&mut s_city, 0);
@@ -3770,6 +3777,447 @@ fn surprise_war_hidden_border_and_unmet_entrant_leak_no_information() {
     assert!(validate_orders(&s, PlayerId(0), &[war(1), explore_unmet]).is_empty());
 }
 
+// No War by choice while your units are inside the enemy's land (issue 4136).
+
+/// Gives `owner` the tiles within one of `at`.
+fn hold_land(s: &mut GameState, owner: u8, at: Hex) {
+    for tile in at.within(1) {
+        s.map.get_mut(tile).unwrap().owner = Some(PlayerId(owner));
+    }
+}
+fn walk(unit: UnitId, to: Hex) -> Order {
+    Order::MoveUnit { unit, to }
+}
+fn open_both_ways(s: &mut GameState, a: u8, b: u8) {
+    let d = s.diplomacy.as_mut().unwrap();
+    d.open_borders.insert((TeamId(a), TeamId(b)));
+    d.open_borders.insert((TeamId(b), TeamId(a)));
+}
+fn units_listed(s: &GameState, player: u8, order: &Order) -> Vec<UnitId> {
+    player_view(s, PlayerId(player))
+        .diplomacy
+        .units_inside
+        .iter()
+        .filter(|u| u.order == *order)
+        .flat_map(|u| u.units.clone())
+        .collect()
+}
+fn failed(events: &[Event], player: u8) -> Vec<String> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::OrderFailed { player: p, reason } if *p == PlayerId(player) => {
+                Some(reason.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+fn betrayers(s: &GameState) -> Vec<(TeamId, TeamId)> {
+    let records = &s.diplomacy.as_ref().unwrap().betrayals;
+    records.iter().map(|b| (b.by, b.against)).collect()
+}
+const INSIDE: &str = "You can't declare War while you have units in their territory";
+
+#[test]
+fn war_waits_until_every_unit_of_the_team_has_left() {
+    // Players 0 and 1 share a team; 2 owns the land.
+    for (owner, kind, reason) in [
+        (0, UnitKind::Spearman, INSIDE),
+        (0, UnitKind::Settler, INSIDE),
+        (
+            1,
+            UnitKind::Spearman,
+            "You can't declare War while your teammate has units in their territory",
+        ),
+    ] {
+        let mut s = game(&[0, 0, 1]);
+        hold_land(&mut s, 2, h(6, 5));
+        open_both_ways(&mut s, 0, 1);
+        let unit = spawn_unit(&mut s, PlayerId(owner), kind, h(6, 5));
+        assert_eq!(blocked(&s, 0, &war(1)).as_deref(), Some(reason));
+        assert_eq!(units_listed(&s, 0, &war(1)), [unit]);
+        assert!(!validate_orders(&s, PlayerId(0), &[war(1)]).is_empty());
+        let (next, _) = step(&s, &[(0, vec![war(1)])]);
+        assert!(!at_war(&next, 0, 1));
+        // Outside, the same declaration is free, and nothing is listed.
+        s.units.get_mut(&unit).unwrap().pos = h(6, 8);
+        assert_eq!(blocked(&s, 0, &war(1)), None);
+        assert!(units_listed(&s, 0, &war(1)).is_empty());
+        let (next, _) = step(&s, &[(0, vec![war(1)])]);
+        assert!(at_war(&next, 0, 1));
+    }
+}
+
+#[test]
+fn marching_in_with_the_declaration_still_works() {
+    let mut s = game(&[0, 1]);
+    hold_land(&mut s, 1, h(6, 5));
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 7));
+    let to = h(6, 5)
+        .within(1)
+        .into_iter()
+        .find(|t| t.distance(h(6, 7)) == 1)
+        .unwrap();
+    let orders = vec![war(1), walk(unit, to)];
+    assert!(validate_orders(&s, PlayerId(0), &orders).is_empty());
+    let (s, _) = step(&s, &[(0, orders)]);
+    assert!(at_war(&s, 0, 1));
+    assert_eq!(s.units[&unit].pos, to);
+}
+
+#[test]
+fn only_the_side_that_is_outside_can_declare() {
+    let mut s = game(&[0, 1]);
+    hold_land(&mut s, 1, h(6, 5));
+    spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    let (s, _) = step(&s, &[(0, vec![war(1)]), (1, vec![war(0)])]);
+    assert!(at_war(&s, 0, 1));
+    assert_eq!(rel(&s, 0, 1).declarers, [TeamId(1)]);
+}
+
+#[test]
+fn a_unit_the_borders_grew_over_does_not_hold_up_war_until_it_moves() {
+    let mut s = game(&[0, 1]);
+    open_both_ways(&mut s, 0, 1);
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(8, 5));
+    // A new city's first ring is claimed at the end of the turn it is founded in.
+    let settler = spawn_unit(&mut s, PlayerId(1), UnitKind::Settler, h(8, 4));
+    let (s, _) = step(&s, &[(1, vec![Order::FoundCity { unit: settler }])]);
+    assert_eq!(s.map.get(h(8, 5)).unwrap().owner, Some(PlayerId(1)));
+    assert_eq!(blocked(&s, 0, &war(1)), None);
+    // It stays exempt while it stands still, across a save.
+    let (s, _) = step(&s, &[]);
+    let s: GameState = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+    assert_eq!(blocked(&s, 0, &war(1)), None);
+    // Another tile of the same land is a tile it walked onto.
+    let to = h(8, 5)
+        .within(1)
+        .into_iter()
+        .find(|t| {
+            *t != h(8, 5)
+                && *t != h(8, 4)
+                && s.map.get(*t).is_some_and(|t| t.owner == Some(PlayerId(1)))
+        })
+        .unwrap();
+    let (s, _) = step(&s, &[(0, vec![walk(unit, to)])]);
+    assert_eq!(s.units[&unit].pos, to);
+    assert_eq!(blocked(&s, 0, &war(1)).as_deref(), Some(INSIDE));
+}
+
+#[test]
+fn a_unit_with_no_way_out_can_be_disbanded_even_in_an_allied_city() {
+    let mut s = game(&[0, 1]);
+    hold_land(&mut s, 1, h(6, 5));
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    for tile in h(6, 5).within(1).into_iter().filter(|t| *t != h(6, 5)) {
+        s.map.get_mut(tile).unwrap().terrain = Terrain::Mountains;
+    }
+    assert_eq!(blocked(&s, 0, &war(1)).as_deref(), Some(INSIDE));
+    let (s, _) = step(&s, &[(0, vec![Order::DisbandUnit { unit }])]);
+    assert_eq!(blocked(&s, 0, &war(1)), None);
+
+    for kind in [UnitKind::Spearman, UnitKind::Settler] {
+        let mut s = alliance(&rich(game(&[0, 1])), 0, 1);
+        let at = h(5, 11);
+        assert_eq!(s.city_at(at).unwrap().owner, PlayerId(1));
+        let unit = spawn_unit(&mut s, PlayerId(0), kind, at);
+        assert_eq!(units_listed(&s, 0, &betray(1)), [unit], "{kind:?}");
+        let disband = Order::DisbandUnit { unit };
+        assert!(validate_orders(&s, PlayerId(0), std::slice::from_ref(&disband)).is_empty());
+        let (s, events) = step(&s, &[(0, vec![disband])]);
+        assert!(!s.units.contains_key(&unit));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::UnitDisbanded { unit: u, reason, .. }
+            if *u == unit && reason == "Disbanded by order"))
+        );
+        assert_eq!(blocked(&s, 0, &betray(1)), None, "{kind:?}");
+    }
+}
+
+/// The unit still stands inside when the turn starts, so the War or betrayal has to wait a turn,
+/// even with the Disband ordered beside it.
+#[test]
+fn disbanding_the_unit_inside_lets_the_war_start_next_turn() {
+    for breach in [false, true] {
+        let mut s = rich(game(&[0, 1]));
+        if breach {
+            s = alliance(&s, 0, 1);
+        }
+        let declare = if breach { betray(1) } else { war(1) };
+        hold_land(&mut s, 1, h(6, 5));
+        let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+        let both = vec![Order::DisbandUnit { unit }, declare.clone()];
+        let errors = validate_orders(&s, PlayerId(0), &both);
+        assert!(
+            errors.len() == 1 && errors[0].message == INSIDE,
+            "{errors:?}"
+        );
+        let (s, _) = step(&s, &[(0, both)]);
+        assert!(!s.units.contains_key(&unit) && !s.at_war(PlayerId(0), PlayerId(1)));
+        assert_eq!(blocked(&s, 0, &declare), None);
+        let (s, _) = step(&s, &[(0, vec![declare])]);
+        assert!(s.at_war(PlayerId(0), PlayerId(1)));
+    }
+}
+
+#[test]
+fn land_of_a_defender_who_would_join_counts_and_an_existing_enemys_does_not() {
+    let mut s = alliance(&rich(game(&[0, 1, 2])), 1, 2);
+    hold_land(&mut s, 1, h(6, 5));
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    let reason = blocked(&s, 0, &war(2)).expect("1 would defend 2");
+    assert!(
+        reason.starts_with("You can't declare War while you have units in ")
+            && reason.ends_with("would defend them"),
+        "{reason}"
+    );
+    assert_eq!(units_listed(&s, 0, &war(2)), [unit]);
+
+    // At War with 1 already, its land is a battlefield, not a reason to wait.
+    let s = establish_war(&game(&[0, 1, 2]));
+    let mut s = s;
+    hold_land(&mut s, 1, h(6, 5));
+    spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    assert_eq!(blocked(&s, 0, &war(2)), None);
+}
+
+#[test]
+fn a_betrayal_is_refused_from_inside_and_again_if_a_unit_walks_in_that_turn() {
+    let mut s = alliance(&rich(game(&[0, 1])), 0, 1);
+    hold_land(&mut s, 1, h(6, 5));
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    assert_eq!(blocked(&s, 0, &betray(1)).as_deref(), Some(INSIDE));
+
+    s.units.get_mut(&unit).unwrap().pos = h(6, 7);
+    assert_eq!(blocked(&s, 0, &betray(1)), None);
+    let to = h(6, 5)
+        .within(1)
+        .into_iter()
+        .find(|t| t.distance(h(6, 7)) == 1)
+        .unwrap();
+    // Walking in turns the betrayal down before any Gold, record or change to the Alliance.
+    let (quiet, _) = step(&s, &[(0, vec![walk(unit, to)])]);
+    let (tried, events) = step(&s, &[(0, vec![betray(1), walk(unit, to)])]);
+    assert_eq!(failed(&events, 0), [INSIDE]);
+    assert_eq!(rel(&tried, 0, 1).state, RelationState::Alliance);
+    assert_eq!(tried.players[0].gold, quiet.players[0].gold);
+    assert_eq!(rel(&tried, 0, 1), rel(&quiet, 0, 1));
+    assert_eq!(betrayers(&tried), []);
+    // Staying outside, the same betrayal goes through.
+    let (s, _) = step(&s, &[(0, vec![betray(1)])]);
+    assert!(at_war(&s, 0, 1));
+    assert_eq!(betrayers(&s), [(TeamId(0), TeamId(1))]);
+}
+
+#[test]
+fn a_call_to_arms_waits_for_units_inside_and_stays_open() {
+    let s = alliance(&rich(game(&[0, 1, 2])), 0, 1);
+    let (mut s, _) = step(&s, &[(0, vec![war(2)])]);
+    hold_land(&mut s, 2, h(6, 5));
+    open_both_ways(&mut s, 1, 2);
+    let call = calls_for(&s, 1).remove(0);
+    let unit = spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(6, 5));
+    assert_eq!(
+        blocked(&s, 1, &join(&call)).as_deref(),
+        Some("You can't join this War while you have units in their territory")
+    );
+    assert_eq!(units_listed(&s, 1, &join(&call)), [unit]);
+    assert_eq!(blocked(&s, 1, &decline(&call)), None);
+
+    // Joining from outside while the unit walks in: the answer fails and the call is still there.
+    s.units.get_mut(&unit).unwrap().pos = h(6, 7);
+    let to = h(6, 5)
+        .within(1)
+        .into_iter()
+        .find(|t| t.distance(h(6, 7)) == 1)
+        .unwrap();
+    let (s, events) = step(&s, &[(1, vec![join(&call), walk(unit, to)])]);
+    assert_eq!(failed(&events, 1).len(), 1);
+    assert!(!at_war(&s, 1, 2));
+    assert_eq!(calls_for(&s, 1), std::slice::from_ref(&call));
+    // Out again, it can join on the call's last turn.
+    let mut s = s;
+    s.units.get_mut(&unit).unwrap().pos = h(6, 7);
+    let (s, _) = step(&s, &[(1, vec![join(&call)])]);
+    assert!(at_war(&s, 1, 2));
+}
+
+/// `p`'s diplomacy, but for the comparison that weighs conquests. It repeats every known empire's
+/// army strength, which is public (`PlayerPublic::army`), so a unit out of sight does move it.
+fn without_public_armies(s: &GameState, p: u8) -> DiplomacyView {
+    let mut d = DiplomacyView::clone(&player_view(s, PlayerId(p)).diplomacy);
+    if let Some(limited) = &mut d.limited {
+        limited.standings.clear();
+    }
+    d
+}
+
+#[test]
+fn an_alliance_that_starts_a_war_waits_and_tells_the_other_side_nothing() {
+    // 2 attacks 1, so an ally of 1 defends it at once.
+    let mut s = rich(game(&[0, 1, 2]));
+    s = step(&s, &[(2, vec![war(1)])]).0;
+    hold_land(&mut s, 2, h(6, 5));
+    let mut inside = s.clone();
+    spawn_unit(&mut inside, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    let reason = blocked(&inside, 0, &ally_offer(1)).expect("it would be at War with 2");
+    assert!(reason.starts_with("You can't sign this Alliance while you have units in "));
+
+    // Offered from outside; then a unit of 0 stands inside when 1 answers.
+    let (offered, _) = step(&s, &[(0, vec![ally_offer(1)])]);
+    let id = offered.diplomacy.as_ref().unwrap().proposals[0].id.0;
+    let mut inside = offered.clone();
+    spawn_unit(&mut inside, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    // 1 can't see the unit, and neither its choices nor their reasons give it away.
+    assert_eq!(
+        without_public_armies(&inside, 1),
+        without_public_armies(&offered, 1)
+    );
+    let (after, events) = step(&inside, &[(1, vec![response(id, true)])]);
+    assert_eq!(rel(&after, 0, 1).state, RelationState::Peace);
+    assert!(!at_war(&after, 0, 2));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::ProposalInvalidated { reason, .. }
+            if reason == "This Alliance would start a War that can't begin yet"
+    )));
+    let (after, _) = step(&offered, &[(1, vec![response(id, true)])]);
+    assert_eq!(rel(&after, 0, 1).state, RelationState::Alliance);
+    assert!(at_war(&after, 0, 2));
+}
+
+#[test]
+fn an_ally_defends_at_once_with_units_inside_the_attacker() {
+    let mut s = alliance(&rich(game(&[0, 1, 2])), 1, 2);
+    hold_land(&mut s, 0, h(6, 5));
+    spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(6, 5));
+    let (s, _) = step(&s, &[(0, vec![war(2)])]);
+    assert!(at_war(&s, 0, 1), "defending an ally is not a choice");
+}
+
+#[test]
+fn the_refusal_never_moves_with_what_the_player_cannot_see() {
+    let mut s = game(&[0, 1, 2]);
+    hold_land(&mut s, 1, h(6, 5));
+    spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    let view = |s: &GameState| without_public_armies(s, 0);
+    let mut hidden = s.clone();
+    spawn_unit(&mut hidden, PlayerId(1), UnitKind::Spearman, h(12, 1));
+    spawn_unit(&mut hidden, PlayerId(2), UnitKind::Spearman, h(6, 1));
+    assert_eq!(view(&s), view(&hidden));
+}
+
+/// A unit that walks onto land bought earlier the same turn walked in: only whoever stood there
+/// when the land changed hands is let off.
+#[test]
+fn walking_onto_land_bought_the_same_turn_refuses_a_betrayal_and_keeps_the_gold_and_alliance() {
+    let mut s = alliance(&rich(game(&[0, 1])), 0, 1);
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(5, 8));
+    let city = *s.cities.iter().find(|(_, c)| c.pos == h(5, 11)).unwrap().0;
+    let to = h(5, 9);
+    let buy = Order::BuyTile { city, tile: to };
+    let march = walk(unit, to);
+    assert!(validate_orders(&s, PlayerId(1), std::slice::from_ref(&buy)).is_empty());
+    assert!(validate_orders(&s, PlayerId(0), &[betray(1), march.clone()]).is_empty());
+    let (quiet, _) = step(&s, &[(0, vec![march.clone()]), (1, vec![buy.clone()])]);
+    let (tried, events) = step(&s, &[(0, vec![betray(1), march]), (1, vec![buy.clone()])]);
+    assert_eq!(tried.map.get(to).unwrap().owner, Some(PlayerId(1)));
+    assert_eq!(tried.units[&unit].pos, to);
+    assert_eq!(failed(&events, 0), [INSIDE]);
+    assert_eq!(tried.players[0].gold, quiet.players[0].gold);
+    assert_eq!(rel(&tried, 0, 1).state, RelationState::Alliance);
+    assert_eq!(rel(&tried, 0, 1), rel(&quiet, 0, 1));
+    assert_eq!(blocked(&tried, 0, &betray(1)).as_deref(), Some(INSIDE));
+
+    // Already standing there when it is bought, the same unit holds nothing up.
+    s.units.get_mut(&unit).unwrap().pos = to;
+    let (next, events) = step(&s, &[(0, vec![betray(1)]), (1, vec![buy])]);
+    assert_eq!(next.map.get(to).unwrap().owner, Some(PlayerId(1)));
+    assert_eq!(failed(&events, 0), [""; 0]);
+    assert!(at_war(&next, 0, 1));
+}
+
+#[test]
+fn walking_onto_land_bought_the_same_turn_fails_an_accepted_call_too() {
+    let s = alliance(&rich(game(&[0, 1, 2])), 0, 1);
+    let (mut s, _) = step(&s, &[(0, vec![war(2)])]);
+    open_both_ways(&mut s, 1, 2);
+    let call = calls_for(&s, 1).remove(0);
+    let unit = spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(10, 8));
+    let city = *s.cities.iter().find(|(_, c)| c.pos == h(10, 11)).unwrap().0;
+    let to = h(10, 9);
+    let buy = Order::BuyTile { city, tile: to };
+    let (s, events) = step(
+        &s,
+        &[(1, vec![join(&call), walk(unit, to)]), (2, vec![buy])],
+    );
+    assert_eq!(s.units[&unit].pos, to);
+    assert_eq!(s.map.get(to).unwrap().owner, Some(PlayerId(2)));
+    assert_eq!(failed(&events, 1).len(), 1);
+    assert!(!at_war(&s, 1, 2));
+    assert_eq!(calls_for(&s, 1), std::slice::from_ref(&call));
+}
+
+/// Land claimed after the turn's moves catches a unit that arrived on it this turn, and walking
+/// off and back again ends the exemption.
+#[test]
+fn land_claimed_after_a_unit_arrived_grew_over_it_until_it_leaves() {
+    let mut s = game(&[0, 1]);
+    open_both_ways(&mut s, 0, 1);
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(8, 6));
+    let settler = spawn_unit(&mut s, PlayerId(1), UnitKind::Settler, h(8, 4));
+    let found = Order::FoundCity { unit: settler };
+    let (s, _) = step(&s, &[(0, vec![walk(unit, h(8, 5))]), (1, vec![found])]);
+    assert_eq!(s.units[&unit].pos, h(8, 5));
+    assert_eq!(s.map.get(h(8, 5)).unwrap().owner, Some(PlayerId(1)));
+    assert_eq!(blocked(&s, 0, &war(1)), None);
+    let (s, _) = step(&s, &[(0, vec![walk(unit, h(8, 6))])]);
+    let (s, _) = step(&s, &[(0, vec![walk(unit, h(8, 5))])]);
+    assert_eq!(s.units[&unit].pos, h(8, 5));
+    assert_eq!(blocked(&s, 0, &war(1)).as_deref(), Some(INSIDE));
+}
+
+/// The refusal names the owner and the land of the same units, those in the target's land first.
+#[test]
+fn the_refusal_names_whose_units_stand_in_the_land_it_names() {
+    // Players 0 and 1 share a team; 3 is allied with 2 and would defend it.
+    let mut s = game(&[0, 0, 1, 2]);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        if r.between(TeamId(1), TeamId(2)) {
+            r.state = RelationState::Alliance;
+        }
+    }
+    hold_land(&mut s, 2, h(6, 5));
+    hold_land(&mut s, 3, h(12, 5));
+    let own = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(12, 5));
+    let mates = spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(6, 5));
+    assert_eq!(
+        blocked(&s, 0, &war(1)).as_deref(),
+        Some("You can't declare War while your teammate has units in their territory")
+    );
+    assert_eq!(blocked(&s, 1, &war(1)).as_deref(), Some(INSIDE));
+    assert_eq!(units_listed(&s, 0, &war(1)), [own, mates]);
+    s.units.get_mut(&own).unwrap().pos = h(6, 4);
+    for player in [0, 1] {
+        assert_eq!(
+            blocked(&s, player, &war(1)).as_deref(),
+            Some("You can't declare War while you and your teammate have units in their territory")
+        );
+    }
+    // Both in the defender's land: the same rule for the land that is named.
+    s.units.get_mut(&own).unwrap().pos = h(12, 5);
+    s.units.get_mut(&mates).unwrap().pos = h(12, 4);
+    let reason = blocked(&s, 0, &war(1)).unwrap();
+    assert!(
+        reason.starts_with("You can't declare War while you and your teammate have units in ")
+            && reason.ends_with("would defend them"),
+        "{reason}"
+    );
+}
+
 fn after_free_exit(teams: &[u8]) -> GameState {
     let mut s = alliance(&rich(game(teams)), 0, 1);
     let until = alliance_relation(&s, 0, 1)
@@ -3952,4 +4400,74 @@ fn sent_alliance_offers_keep_the_warning_until_signing_is_safe() {
             expected.len()
         );
     }
+}
+
+// A War that units inside hold up (#4136) never started, so it betrays no former ally (#4172).
+
+#[test]
+fn a_war_on_a_former_ally_held_up_by_units_inside_is_no_betrayal() {
+    let mut s = after_free_exit(&[0, 1]);
+    hold_land(&mut s, 1, h(6, 5));
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    // The warning stays on the held-up choice, and the refusal says what to do first.
+    assert_eq!(forecast_targets(&s, 0, war(1)), [TeamId(1)]);
+    assert_eq!(blocked(&s, 0, &war(1)).as_deref(), Some(INSIDE));
+    let tried = step(&s, &[(0, vec![war(1)])]).0;
+    assert!(!at_war(&tried, 0, 1));
+    assert_eq!(betrayers(&tried), []);
+    // Trying neither restarts the ten turns nor uses them up.
+    let quiet = step(&s, &[]).0;
+    assert_eq!(tried.diplomacy, quiet.diplomacy);
+    let mut out = tried.clone();
+    out.units.get_mut(&unit).unwrap().pos = h(6, 8);
+    let fought = step(&out, &[(0, vec![war(1)])]).0;
+    assert!(at_war(&fought, 0, 1));
+    assert_eq!(betrayers(&fought), [(TeamId(0), TeamId(1))]);
+    // A unit that takes the ten turns to leave leaves a War that betrays nobody.
+    let mut late = tried;
+    while late.turn < s.turn + 10 {
+        late = step(&late, &[]).0;
+    }
+    assert_eq!(blocked(&late, 0, &war(1)).as_deref(), Some(INSIDE));
+    late.units.get_mut(&unit).unwrap().pos = h(6, 8);
+    let fought = step(&late, &[(0, vec![war(1)])]).0;
+    assert!(at_war(&fought, 0, 1));
+    assert_eq!(betrayers(&fought), []);
+}
+
+#[test]
+fn a_call_or_alliance_against_a_former_ally_held_up_by_units_inside_is_no_betrayal() {
+    // 0 left 1. Its unit walks into 1's land as it answers.
+    let start = |s: &GameState| {
+        let mut s = s.clone();
+        hold_land(&mut s, 1, h(6, 5));
+        open_both_ways(&mut s, 0, 1);
+        let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 7));
+        let ring = h(6, 5).within(1);
+        let to = ring.into_iter().find(|t| t.distance(h(6, 7)) == 1);
+        (s, walk(unit, to.unwrap()))
+    };
+    let exited = after_free_exit(&[0, 1, 2]);
+    let called = step(&alliance(&exited, 0, 2), &[(2, vec![war(1)])]).0;
+    let (called, walk_in) = start(&called);
+    let join = response(calls_for(&called, 0)[0].id.0, true);
+    let (held, events) = step(&called, &[(0, vec![join.clone(), walk_in])]);
+    assert_eq!(failed(&events, 0).len(), 1);
+    assert!(!at_war(&held, 0, 1));
+    assert_eq!(betrayers(&held), []);
+    let joined = step(&called, &[(0, vec![join])]).0;
+    assert_eq!(betrayers(&joined), [(TeamId(0), TeamId(1))]);
+
+    // 1 attacks 2, and 2 signs an Alliance with 0 that would bring 0 into that War.
+    let attacked = step(&exited, &[(1, vec![war(2)])]).0;
+    let offered = step(&attacked, &[(0, vec![ally_offer(2)])]).0;
+    let id = offered.diplomacy.as_ref().unwrap().proposals[0].id.0;
+    let (offered, walk_in) = start(&offered);
+    let sign = vec![response(id, true)];
+    let held = step(&offered, &[(2, sign.clone()), (0, vec![walk_in])]).0;
+    assert_eq!(rel(&held, 0, 2).state, RelationState::Peace);
+    assert!(!at_war(&held, 0, 1));
+    assert_eq!(betrayers(&held), []);
+    let signed = step(&offered, &[(2, sign)]).0;
+    assert_eq!(betrayers(&signed), [(TeamId(0), TeamId(1))]);
 }

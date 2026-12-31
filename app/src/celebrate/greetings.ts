@@ -71,3 +71,14 @@ export const WAR_REPLY: Record<Faction, string> = {
   India: 'The court has heard your challenge. Our armies will answer.',
   Russia: 'March into our lands, then. You will find our armies endless and our fields bare.',
 };
+
+/** First contact with an empire already at War with you, whoever declared it: never a welcome (#4450). */
+export const MEETING_AT_WAR: Record<Faction, string> = {
+  ...WAR_REPLY,
+  Rome: 'We meet as enemies. The legions will speak for Rome.',
+  Athens: 'We meet as enemies. Our ships and spears are ready.',
+  Byzantium: 'You meet the City as an enemy. Its walls have outlasted many.',
+  Mongols: 'You meet our riders as an enemy. Those who resist are remembered.',
+  Germany: 'We meet as enemies. Our forges are already at work.',
+  India: 'We meet as enemies. Our armies are ready.',
+};

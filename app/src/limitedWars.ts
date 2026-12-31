@@ -7,7 +7,7 @@ import { empireMembers, empireOfPlayer, empireTitle, headNameIfMet, headNamesIfM
 import { pluralName, possessiveName, upperFirst, verbFor } from './plural';
 import { withThe } from './resources';
 import { RESOURCE_INFO } from './resources';
-import { pointsText, positionOf, standingsAfter, weighed, weightReason } from './position';
+import { pointsText, positionOf, positionParts, standingsAfter, weighed, weightReason } from './position';
 import type { CityId, CityView, ClaimView, Concession, DiplomaticAction, LimitedWarsView, Order, PeaceProposal, PlayerId, PlayerView, Position, TeamId, WarFront, Weariness } from './types';
 
 export const limitedWars = (view: PlayerView): LimitedWarsView | undefined => view.diplomacy?.limited;
@@ -50,7 +50,7 @@ const pointsThen = (view: PlayerView, team: TeamId, when: 'at_signing' | 'at_ans
 export const CITY_POINTS = 400;
 export interface Backlash { team: TeamId; before: number; after: number; target: number; joiners: TeamId[]; cities: number; payment: number; position: Position }
 /** The terms on a table or in an offer: which cities change owner, and the player who proposes them (they get a city nobody occupies). */
-export interface Terms { cities: readonly CityId[]; claims: readonly Pick<ClaimView, 'city' | 'legal' | 'holder'>[]; proposer: PlayerId; imposed?: boolean }
+export interface Terms { cities: readonly CityId[]; claims: readonly Pick<ClaimView, 'city' | 'legal' | 'holder'>[]; proposer: PlayerId; imposed?: boolean; concession?: Concession | null }
 /** The empires these terms leave without a city: they are out of the game (core `check_elimination`). */
 export function fallen(view: PlayerView, enemy: TeamId, t: Terms): PlayerId[] {
   const front = warFront(view, enemy);
@@ -64,19 +64,29 @@ export function fallen(view: PlayerView, enemy: TeamId, t: Terms): PlayerId[] {
   ];
 }
 /** What a Peace does to the team that gets the terms, so every screen names it alike: it takes their last city (and they
- *  can't refuse, or can), it can't be refused, it asks for some of their cities, or it is a plain offer. */
+ *  can't refuse, or can), it can't be refused, it asks for some of their cities or a payment, or it is a plain offer. */
 export type PeaceAct = 'annex' | 'surrender' | 'impose' | 'demand' | 'offer';
 export function peaceAct(view: PlayerView, from: TeamId, to: TeamId, t: Terms): PeaceAct {
   const out = fallen(view, from === view.team ? to : from, t);
   const members = view.players.filter((p) => p.team === to && p.alive);
   if (members.length > 0 && members.every((p) => out.includes(p.id))) return t.imposed ? 'annex' : 'surrender';
   if (t.imposed) return 'impose';
-  return t.claims.some((c) => teamOf(view, c.legal) === to && t.cities.includes(c.city)) ? 'demand' : 'offer';
+  return demanded(view, to, t) ? 'demand' : 'offer';
+}
+/** What terms ask of team `to`: some of its own cities, a payment, or both. Empty when they ask for nothing. */
+export type Demanded = '' | 'cities' | 'payment' | 'cities and payment';
+export function demanded(view: PlayerView, to: TeamId, t: Pick<Terms, 'cities' | 'claims' | 'concession'>): Demanded {
+  const cities = t.claims.some((c) => teamOf(view, c.legal) === to && t.cities.includes(c.city));
+  const payment = !!t.concession && teamOf(view, t.concession.payer) === to;
+  return cities && payment ? 'cities and payment' : cities ? 'cities' : payment ? 'payment' : '';
 }
 const their = (view: PlayerView, team: TeamId) => withThe(empireTitle(view, team));
+interface OurTerms { to: TeamId; cities: readonly CityId[]; impose?: boolean; concession?: Concession | null }
 /** Our order's or draft's act. */
-export const ourAct = (view: PlayerView, o: { to: TeamId; cities: readonly CityId[]; impose?: boolean }): PeaceAct =>
-  peaceAct(view, view.team, o.to, { cities: o.cities, claims: warFront(view, o.to)?.cities ?? [], proposer: view.me, imposed: o.impose });
+export const ourAct = (view: PlayerView, o: OurTerms): PeaceAct =>
+  peaceAct(view, view.team, o.to, { cities: o.cities, claims: warFront(view, o.to)?.cities ?? [], proposer: view.me, imposed: o.impose, concession: o.concession });
+/** What our order or draft asks of them. */
+export const weDemand = (view: PlayerView, o: OurTerms): Demanded => demanded(view, o.to, { cities: o.cities, claims: warFront(view, o.to)?.cities ?? [], concession: o.concession });
 /** An offer's act; a plain Peace moves no city. */
 export const offerAct = (view: PlayerView, p: Pick<PeaceProposal, 'from' | 'to' | 'proposer' | 'settlement'>): PeaceAct =>
   (p.settlement ? peaceAct(view, p.from, p.to, { ...p.settlement, proposer: p.proposer }) : 'offer');
@@ -90,16 +100,16 @@ export function actButton(view: PlayerView, team: TeamId, act: PeaceAct): string
     case 'offer': return 'Offer Peace';
   }
 }
-/** The same with the empire named, for a title or a list of orders. */
-export function actTitle(view: PlayerView, team: TeamId, act: PeaceAct): string {
+/** The same with the empire named, for a title or a list of orders; `what` a demand asks for. */
+export function actTitle(view: PlayerView, team: TeamId, act: PeaceAct, what: Demanded = 'cities'): string {
   switch (act) {
     case 'impose': return `Impose Peace on ${their(view, team)}`;
-    case 'demand': return `Demand cities from ${their(view, team)}`;
+    case 'demand': return `Demand ${what || 'cities'} from ${their(view, team)}`;
     case 'offer': return `Offer Peace to ${their(view, team)}`;
     default: return actButton(view, team, act);
   }
 }
-/** Cities your team occupies in this War: what the peace table opens on when you can impose. */
+/** Cities your team occupies in this War. */
 export const heldFrom = (view: PlayerView, enemy: TeamId): CityId[] =>
   (warFront(view, enemy)?.cities ?? []).filter((c) => c.holder !== c.legal && ours(view, c.holder)).map((c) => c.city);
 /** The buttons you may see on a table that imposes: "Impose Peace", or that and "Annex Germany" when you hold all they have. */
@@ -107,17 +117,17 @@ export function imposeButtons(view: PlayerView, enemy: TeamId): string {
   const act = ourAct(view, { to: enemy, cities: heldFrom(view, enemy), impose: true });
   return act === 'annex' ? `Impose Peace or ${actButton(view, enemy, act)}` : 'Impose Peace';
 }
-/** What opens that table from an occupied city. */
-export const settleButton = (view: PlayerView, enemy: TeamId): string =>
-  (canImpose(view, enemy) ? actButton(view, enemy, ourAct(view, { to: enemy, cities: heldFrom(view, enemy), impose: true })) : 'Settle it at Peace');
-/** An offer's act as its sender puts it, for a headline: "Germany demands your surrender". Null for a plain offer. */
+/** What opens that table, from an occupied `city` when there is one: it opens with that city kept and the others given back. */
+export const settleButton = (view: PlayerView, enemy: TeamId, city?: CityId): string =>
+  (canImpose(view, enemy) ? actButton(view, enemy, ourAct(view, { to: enemy, cities: city === undefined ? [] : [city], impose: true })) : 'Settle it at Peace');
+/** An offer's act as its sender puts it, for a headline: "Germany demands your surrender", "Rome demands cities and payment". Null for a plain offer. */
 export function actHeadline(view: PlayerView, p: Pick<PeaceProposal, 'from' | 'to' | 'proposer' | 'settlement'>): string | null {
   const act = offerAct(view, p), us = p.from === view.team;
   if (act !== 'surrender' && act !== 'demand') return null;
   const who = us ? 'You' : upperFirst(their(view, p.from)), verb = us ? 'demanded' : verbFor(empireTitle(view, p.from), 'demand');
-  return act === 'demand' ? `${who} ${verb} cities${us ? ` from ${their(view, p.to)}` : ''}` : `${who} ${verb} ${us ? possessiveName(their(view, p.to)) : 'your'} surrender`;
+  return act === 'demand' ? `${who} ${verb} ${demanded(view, p.to, p.settlement!)}${us ? ` from ${their(view, p.to)}` : ''}` : `${who} ${verb} ${us ? possessiveName(their(view, p.to)) : 'your'} surrender`;
 }
-/** An offer that asks for cities, whose it is and what it is: "Germany’s demands", "your demand for Germany’s surrender". Null for a plain offer. */
+/** An offer that asks for cities or a payment, whose it is and what it is: "Germany’s demands", "your demand for Germany’s surrender". Null for a plain offer. */
 export function demandName(view: PlayerView, p: Pick<PeaceProposal, 'from' | 'to' | 'proposer' | 'settlement'>): string | null {
   const act = offerAct(view, p);
   if (act !== 'surrender' && act !== 'demand') return null;
@@ -128,7 +138,7 @@ export function demandName(view: PlayerView, p: Pick<PeaceProposal, 'from' | 'to
 export function queuedOffer(view: PlayerView, o: Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }>, counter = false): { name: string; when: string } {
   const act = o.type === 'ProposeSettlement' ? ourAct(view, o) : 'offer';
   return {
-    name: act === 'offer' ? `${treatyLabel(o.type === 'ProposeTreaty' ? o.kind : 'Peace')} ${counter ? 'counter-offer' : 'offer'} to ${their(view, o.to)}` : actTitle(view, o.to, act),
+    name: act === 'offer' ? `${treatyLabel(o.type === 'ProposeTreaty' ? o.kind : 'Peace')} ${counter ? 'counter-offer' : 'offer'} to ${their(view, o.to)}` : actTitle(view, o.to, act, o.type === 'ProposeSettlement' ? weDemand(view, o) : ''),
     when: o.type === 'ProposeSettlement' && o.impose ? IMPOSE_WHEN : 'sent when you end the turn',
   };
 }
@@ -182,21 +192,25 @@ export function razeCutShort(view: PlayerView, city: Pick<CityView, 'occupied_fr
   return { burns: Math.max(0, last - view.turn + 1), peace: front.ends_turn != null ? `Peace comes at the end of turn ${last}` : `If nothing changes, Peace comes by the end of turn ${last}` };
 }
 
-/** The viewer's most conquest points from the turn the occupied `city` is gone, `turns` from now, while the occupied cities it
- *  razes besides, gone in `others` turns, follow. Points forgotten by then don't count. */
-export function razeBacklash(view: PlayerView, city: Pick<CityView, 'occupied_from'>, turns: number, others: readonly number[] = []): Backlash | null {
+/** An occupied city on fire: gone in `turns` turns, and whose it is. */
+export interface Burning { turns: number; from: PlayerId }
+/** The viewer's most conquest points from the turn the occupied `city` is gone, `turns` from now, while the `others` it razes
+ *  burn down too. Points forgotten by then don't count. */
+export function razeBacklash(view: PlayerView, city: Pick<CityView, 'occupied_from'>, turns: number, others: readonly Burning[] = []): Backlash | null {
   const enemy = city.occupied_from == null ? undefined : teamOf(view, city.occupied_from);
   const limited = limitedWars(view);
   if (enemy === undefined || !limited) return null;
   const before = conquestPoints(view, view.team);
   const earned = limited.conquests?.find((c) => c.team === view.team)?.earned ?? [];
-  // Each city burnt leaves the enemy smaller, and so weighs a little more than the last.
-  const from = city.occupied_from!;
-  const position = (burnt: number) => positionOf(standingsAfter(limited.standings ?? [], Array.from({ length: burnt }, () => ({ from, to: null }))), view.team);
+  const all = [{ turns, from: city.occupied_from! }, ...others];
+  // A turn's conquests are weighed once, together, when every city that burns down that turn or before it is gone.
+  const position = (n: number) => positionOf(standingsAfter(limited.standings ?? [], all.filter((c) => c.turns <= n).map((c) => ({ from: c.from, to: null }))), view.team);
+  const gained = (n: number) => weighed(CITY_POINTS * all.filter((c) => c.turns === n).length, position(n).weight);
+  const ends = [...new Set(all.map((c) => c.turns))];
   const pointsIn = (n: number) => before - earned.filter((c) => c.turn + limited.memory <= view.turn + n).reduce((sum, c) => sum + c.points, 0)
-    + Array.from({ length: 1 + others.filter((o) => o <= n).length }, (_, k) => weighed(CITY_POINTS, position(k + 1).weight)).reduce((a, b) => a + b, 0);
-  const after = Math.max(...[turns, ...others.filter((o) => o > turns)].map(pointsIn));
-  return { team: view.team, before, after, target: limited.target, joiners: warFront(view, enemy)?.joiners ?? [], cities: CITY_POINTS, payment: 0, position: position(1) };
+    + ends.filter((end) => end <= n).reduce((sum, end) => sum + gained(end), 0);
+  const after = Math.max(...ends.filter((end) => end >= turns).map(pointsIn));
+  return { team: view.team, before, after, target: limited.target, joiners: warFront(view, enemy)?.joiners ?? [], cities: CITY_POINTS, payment: 0, position: position(turns) };
 }
 
 /** A neighbour who could join, and what stands in its way: "Rome (truce until turn 57)". */
@@ -207,7 +221,7 @@ function joinerText(view: PlayerView, joiner: TeamId, target: TeamId): string {
   return r?.state === 'Peace' && r.guarantee_until > view.turn + 1 ? `${name} (truce until turn ${r.guarantee_until})` : name;
 }
 
-/** "Your conquest points: 4 → 9.6. You are ahead of the average, so this counts 40% more. Neighbours in reach may unite against you: the Celts and Rome (already at War)." */
+/** "Your conquest points: 4 → 9.6. You are well ahead of the empires you know, so this counts 1.40 times. Neighbours in reach may unite against you: the Celts and Rome (already at War)." */
 export function backlashText(view: PlayerView, b: Backlash): string {
   const mine = b.team === view.team;
   const whose = mine ? 'Your conquest points' : `${possessiveName(upperFirst(headNameIfMet(view, b.team)))} conquest points`;
@@ -218,9 +232,39 @@ export function backlashText(view: PlayerView, b: Backlash): string {
   const names = [...met.map((t) => joinerText(view, t, b.team)), ...headNamesIfMet(view, b.joiners.filter((t) => !met.includes(t)))];
   const first = limitedWars(view)?.first_target;
   const sooner = first != null && first !== b.team ? ` ${first === view.team ? 'You are near victory and take' : `${upperFirst(headNameIfMet(view, first))} ${pluralName(headNameIfMet(view, first)) ? 'are near victory and take' : 'is near victory and takes'}`} priority as a coalition target.` : '';
-  const risk = b.after < b.target ? `Neighbours may unite against ${them} at ${pointsText(b.target)}.`
+  const risk = b.after < b.target ? `At ${pointsText(b.target)}, neighbours may unite against ${them}.`
     : names.length ? `Neighbours in reach may unite against ${them}: ${list(names)}.${sooner}` : `No known neighbour can join against ${them} now.`;
   return `${whose}: ${pointsText(b.before)} → ${pointsText(b.after)}. ${why && `${why} `}${risk}`;
+}
+
+/** The coalition risk on the peace table: a team's points when these terms take effect, in tenths rounded down, so that 12 always
+ *  means the line is crossed. The payment takes the last tenth, or the cities without one: the parts add up to the total. */
+export interface Risk { team: TeamId; now: number; cities: number; payment: number; total: number; line: number; over: boolean; /** Some points are forgotten before these terms take effect. */ fades: boolean; backlash: Backlash }
+export function riskOf(view: PlayerView, front: WarFront, team: TeamId, b: Backlash | undefined, when: 'at_signing' | 'at_answer'): Risk {
+  const target = limitedWars(view)?.target ?? 0, then = pointsThen(view, team, when), tenths = (n: number) => Math.floor(n / 10);
+  const all: Backlash = b ?? { team, before: conquestPoints(view, team), after: then, target, joiners: (team === view.team ? front.joiners : front.enemy_joiners) ?? [],
+    cities: 0, payment: 0, position: positionOf(limitedWars(view)?.standings ?? [], team) };
+  const now = tenths(then), total = tenths(all.after), cities = all.payment ? tenths(weighed(all.cities, all.position.weight)) : total - now;
+  return { team, now, cities, payment: total - now - cities, total, line: tenths(target), over: all.after >= target, fades: then < all.before, backlash: all };
+}
+/** Who may unite, three names or two and a count: "The Mongols, the Celts and 2 others may unite against you." */
+export function uniteText(view: PlayerView, b: Backlash): string {
+  const them = b.team === view.team ? 'you' : their(view, b.team), names = headNamesIfMet(view, b.joiners, 'you');
+  if (!names.length) return `No known neighbour can join against ${them} now.`;
+  return `${upperFirst(list(names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} others`] : names))} may unite against ${them}.`;
+}
+/** Everything behind the figure, for its hover: each cost before the weight, the comparisons, when points expire and what stands in a joiner's way.
+ *  How a team compares with those it knows is for its own eyes. */
+export function riskDetails(view: PlayerView, r: Risk): string[] {
+  const b = r.backlash, limited = limitedWars(view);
+  if (b.team !== view.team) return [backlashText(view, b)];
+  const earned = limited?.conquests?.find((c) => c.team === view.team)?.earned ?? [];
+  const costs = [b.cities && `${pointsText(b.cities)} for cities`, b.payment && `${pointsText(b.payment)} for the payment`].filter(Boolean).join(' and ');
+  return [
+    ...(costs ? [`Before your position counts, this deal is ${costs}.`] : []), positionParts(b.position),
+    ...earned.map((c) => `${pointsText(c.points)} of your points ${c.points === 100 ? 'is' : 'are'} forgotten on turn ${c.turn + (limited?.memory ?? 0)}.`),
+    backlashText(view, b),
+  ];
 }
 
 /** Every city an offer names, as the table lists it. Core lists in `front` only the cities the viewer may ask for, so a free
@@ -283,13 +327,30 @@ export function wearinessParts(w: Weariness): string {
   return parts.join(' · ') || 'none yet';
 }
 
+/** Whether a city's holder keeps it if the War's own end comes unsigned: now, or with a `draft` of yours open. */
+const staysWith = (view: PlayerView, draft: readonly CityId[] | undefined, pays: boolean) => (c: ClaimView) =>
+  (draft ? !!(c.kept || c.waived) && (pays || !ours(view, c.holder) || draft.includes(c.city)) : !!c.kept);
+/** An offer sent now can still be open when a War with no longer than this to go ends. */
+const ANSWER_TURNS = 3;
+/** The same in one short sentence, for the line under the peace table's title. */
+export function noDealLine(view: PlayerView, front: WarFront, draft?: readonly CityId[], pays = false): string {
+  if (front.waits) return 'Without a deal, the War goes on.';
+  const last = front.ends_turn ?? front.due_turn;
+  if (last == null) return 'Without a deal, Peace comes once either side reaches 100 weariness.';
+  const taken = (front.cities ?? []).filter((c) => c.holder !== c.legal);
+  const stays = taken.filter(staysWith(view, last <= view.turn + ANSWER_TURNS ? draft : undefined, pays)).length;
+  const what = !taken.length ? 'no city changes hands' : stays === taken.length ? 'each side keeps what it holds'
+    : stays ? 'some occupied cities go home' : `${taken.length === 1 ? 'the occupied city goes' : 'every occupied city goes'} home`;
+  return `Without a deal, Peace comes ${front.ends_turn == null ? 'by' : 'on'} turn ${last} and ${what}.`;
+}
+
 /** What happens if nobody signs, for the war with this enemy. With `draft`, if these cities are offered and nobody signs:
- *  your offer gives back the rest of what you hold, and ends an open offer of theirs. */
-export function noDealText(view: PlayerView, front: WarFront, draft?: readonly CityId[]): string {
+ *  your offer gives back the rest of what you hold, unless they must pay for it (`pays`), and ends an open offer of theirs. */
+export function noDealText(view: PlayerView, front: WarFront, draft?: readonly CityId[], pays = false): string {
   if (front.waits) return 'Peace can’t come by itself while either side holds its victory target.';
   const last = front.ends_turn ?? front.due_turn;
   if (last != null) {
-    const stays = (c: ClaimView) => (draft ? !!(c.kept || c.waived) && (!ours(view, c.holder) || draft.includes(c.city)) : !!c.kept);
+    const stays = staysWith(view, draft, pays);
     const taken = (front.cities ?? []).filter((c) => c.holder !== c.legal);
     const names = (cs: ClaimView[]) => list(cs.map((c) => c.name));
     const mine = taken.filter((c) => stays(c) && ours(view, c.holder)), theirs = taken.filter((c) => stays(c) && !ours(view, c.holder)), home = taken.filter((c) => !stays(c));
@@ -299,7 +360,7 @@ export function noDealText(view: PlayerView, front: WarFront, draft?: readonly C
     return `Peace comes ${front.ends_turn == null ? 'by' : 'at'} the end of turn ${last}: ${first}.${then ? ` ${then}.` : ''}`;
   }
   const most = Math.max(front.mine.total, front.theirs.total);
-  const returns = !!draft && (front.cities ?? []).some((c) => c.holder !== c.legal && ours(view, c.holder) && !draft.includes(c.city));
+  const returns = !!draft && !pays && (front.cities ?? []).some((c) => c.holder !== c.legal && ours(view, c.holder) && !draft.includes(c.city));
   // The Diplomacy panel lists both sides' weariness just above this line.
   return `At 100 weariness${draft ? ` on either side (now ${most})` : ''}, Peace comes two turns later. Each side keeps what it occupies${returns ? ', except what its open offer returns' : ''}.`;
 }

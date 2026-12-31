@@ -133,10 +133,16 @@ fn pact_target_with(
     if let Some(t) = crate::limited_wars::conquest_target_in(state, limited) {
         return Some(t);
     }
+    vp_leader(&teams)
+}
+
+/// The team that leads the next by [`PACT_LEAD`] VP on a 10-VP race, from each living team's VP and
+/// target: the coalition's target when nobody is near victory and no conqueror has done enough.
+pub fn vp_leader(teams: &[(TeamId, u32, u32)]) -> Option<TeamId> {
     // Scores in hundredths of a VP on a 10-VP race: targets are 10 per seat, so exact.
     let mut scored: Vec<(u32, TeamId)> = teams
         .iter()
-        .map(|(t, vp, goal)| (1000 * vp / goal, *t))
+        .map(|(t, vp, goal)| (1000 * vp / (*goal).max(1), *t))
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     match scored.as_slice() {
@@ -260,12 +266,15 @@ fn team_orders(
 
 /// The members who really stand in the pact this turn: not leaving it with a valid order, and
 /// either already at War with the target or able to declare War on it now (a truce, a Peace
-/// guarantee or an Alliance with the target keeps a member out of the count and the launch).
+/// guarantee or an Alliance with the target keeps a member out of the count and the launch, and
+/// so do its units inside the target's land). `sees` says whose units the reader may know of:
+/// a view must not tell the others that a member's units are inside.
 fn standing_members(
     state: &GameState,
     d: &DiplomacyState,
     pact: &CoalitionPact,
     orders: &BTreeMap<PlayerId, &[Order]>,
+    sees: impl Fn(TeamId) -> bool,
 ) -> Vec<TeamId> {
     let declare = Order::DeclareWar {
         against: pact.target,
@@ -282,7 +291,13 @@ fn standing_members(
         })
         .filter(|m| {
             d.at_war(*m, pact.target)
-                || lead_player(state, *m).is_some_and(|p| check_order(state, p, &declare).is_ok())
+                || lead_player(state, *m).is_some_and(|p| {
+                    if sees(*m) {
+                        check_order(state, p, &declare).is_ok()
+                    } else {
+                        check_terms(state, p, &declare).is_ok()
+                    }
+                })
         })
         .collect()
 }
@@ -344,7 +359,7 @@ pub fn launch_due(
     pact: &CoalitionPact,
 ) -> Option<LaunchReason> {
     let none = BTreeMap::new();
-    let standing = standing_members(state, d, pact, &none);
+    let standing = standing_members(state, d, pact, &none, |_| true);
     launch_reason(state, d, pact, &standing, &[])
 }
 
@@ -366,7 +381,7 @@ pub fn launch(
     }
     let d = state.diplomacy.as_ref()?;
     let pact = d.pact.clone()?;
-    let standing = standing_members(state, d, &pact, orders);
+    let standing = standing_members(state, d, &pact, orders, |_| true);
     let attacked = attacked_now(state, &pact, orders);
     let reason = launch_reason(state, d, &pact, &standing, &attacked);
     if pact.launched.is_none() && reason.is_none() {
@@ -662,7 +677,7 @@ pub(crate) fn view_with_target(
         check_pledge(state, me, pact.target, true).err()
     };
     // Only members who could join a launch count (`standing_members`).
-    let standing = standing_members(state, d, &pact, &BTreeMap::new());
+    let standing = standing_members(state, d, &pact, &BTreeMap::new(), |m| m == team);
     let parts = if pact.launched.is_some() {
         Vec::new()
     } else {
@@ -1313,5 +1328,147 @@ mod tests {
         assert_eq!(pact_target(&state), Some(team(B)), "closest to winning");
         state.vp_holds.insert(team(LEADER), 1);
         assert_eq!(pact_target(&state), Some(team(LEADER)), "a live hold first");
+    }
+
+    /// A member with units inside the target's land can't declare, so the launch goes on without
+    /// it: it adds no strength and no War, other members' views don't change, and it can pledge
+    /// again once it is clear.
+    #[test]
+    fn a_member_with_units_inside_is_left_out_of_the_launch() {
+        let state = race();
+        let (mut next, _) = turn(&state, &[join(A), join(B)]);
+        army(&mut next, LEADER, 25, 1);
+        army(&mut next, A, 4, 3);
+        army(&mut next, B, 20, 3);
+        let seen_by_a = |s: &GameState| {
+            crate::view::player_view(s, A)
+                .diplomacy
+                .pact
+                .clone()
+                .unwrap()
+        };
+        let clear = next.clone();
+        // One of B's units stands in the leader's first ring.
+        let id = *next.units.iter().find(|(_, u)| u.owner == B).unwrap().0;
+        next.units.get_mut(&id).unwrap().pos = Hex::from_offset(13, 5);
+        assert_eq!(
+            next.map.get(Hex::from_offset(13, 5)).unwrap().owner,
+            Some(LEADER)
+        );
+        assert_eq!(
+            seen_by_a(&next).parts,
+            seen_by_a(&clear).parts,
+            "the others aren't told"
+        );
+        let mine = crate::view::player_view(&next, B)
+            .diplomacy
+            .pact
+            .clone()
+            .unwrap();
+        assert!(
+            mine.parts.iter().any(|p| p.team == team(B) && !p.counted),
+            "B sees why it doesn't count"
+        );
+        let d = next.diplomacy.as_ref().unwrap();
+        assert!(
+            launch_due(&next, d, d.pact.as_ref().unwrap()).is_none(),
+            "A alone can't launch on strength"
+        );
+        // A victory hold launches it without B, which so betrays nobody, though it left an Alliance
+        // with the leader this turn (#4172).
+        next.vp_holds.insert(team(LEADER), 1);
+        let until = next.turn + super::super::FORMER_ALLY_TURNS;
+        let exits = &mut next.diplomacy.as_mut().unwrap().recent_exits;
+        exits.push(super::super::AllianceExit {
+            leaver: team(B),
+            former: team(LEADER),
+            until,
+        });
+        let (after, _) = turn(&next, &[]);
+        let d = after.diplomacy.as_ref().unwrap();
+        assert!(d.at_war(team(A), team(LEADER)) && !d.at_war(team(B), team(LEADER)));
+        assert!(d.betrayals.is_empty());
+        // Joining after the launch, B declares nothing while units are inside, and drops out.
+        let member = |s: &GameState| {
+            let pact = s.diplomacy.as_ref().unwrap().pact.as_ref();
+            pact.is_some_and(|p| p.members.contains_key(&team(B)))
+        };
+        let (joined, _) = turn(&after, &[join(B)]);
+        assert!(!member(&after) && member(&joined));
+        let (late, _) = turn(&joined, &[]);
+        let d = late.diplomacy.as_ref().unwrap();
+        assert!(!d.at_war(team(B), team(LEADER)) && !member(&late));
+        // Clear of the land, B goes to War like anyone, and that betrays the leader it left.
+        let mut out = after.clone();
+        out.units.get_mut(&id).unwrap().pos = Hex::from_offset(20, 9);
+        let (out, _) = turn(&out, &[join(B)]);
+        let (out, _) = turn(&out, &[]);
+        let d = out.diplomacy.as_ref().unwrap();
+        assert!(d.at_war(team(B), team(LEADER)));
+        let by: Vec<_> = d.betrayals.iter().map(|b| (b.by, b.against)).collect();
+        assert_eq!(by, [(team(B), team(LEADER))]);
+    }
+
+    /// Joining after the launch on turn 34, with a betrayal window through turn 35, starts War as
+    /// turn 35 resolves, with no orders: "this turn", never the next.
+    #[test]
+    fn a_late_joiner_declares_on_the_turn_after_it_joins_and_can_betray_on_the_windows_last() {
+        let mut state = race();
+        state.turn = 33;
+        let (mut state, _) = turn(&state, &[join(B)]);
+        state.vp_holds.insert(team(LEADER), 1);
+        // B launches the pact on the hold; A joins that same turn.
+        let exits = &mut state.diplomacy.as_mut().unwrap().recent_exits;
+        exits.push(super::super::AllianceExit {
+            leaver: team(A),
+            former: team(LEADER),
+            until: 36,
+        });
+        assert_eq!(state.turn, 34);
+        let (joined, _) = turn(&state, &[join(A)]);
+        let d = joined.diplomacy.as_ref().unwrap();
+        assert!(joined.turn == 35 && d.at_war(team(B), team(LEADER)));
+        assert!(!d.at_war(team(A), team(LEADER)) && d.betrayals.is_empty());
+        let pact = crate::view::player_view(&joined, A)
+            .diplomacy
+            .pact
+            .clone()
+            .unwrap();
+        assert!(pact.launched.is_some() && pact.members.contains(&team(A)));
+        assert_eq!(pact.betrayal_through, Some(35));
+        let (after, _) = turn(&joined, &[]);
+        let d = after.diplomacy.as_ref().unwrap();
+        assert!(d.at_war(team(A), team(LEADER)));
+        let by: Vec<_> = d.betrayals.iter().map(|b| (b.by, b.against)).collect();
+        assert_eq!(by, [(team(A), team(LEADER))]);
+        assert_eq!(d.betrayals[0].until, 55);
+    }
+
+    /// The forecast can't say which pledged members will be held back by their own units, as
+    /// that would give them away: the same public coalition can launch with or without B.
+    #[test]
+    fn the_same_public_coalition_launches_with_or_without_a_hidden_blocker() {
+        let state = race();
+        let (mut clear, _) = turn(&state, &[join(A), join(B)]);
+        army(&mut clear, A, 4, 3);
+        army(&mut clear, B, 20, 3);
+        let mut held = clear.clone();
+        let id = *held.units.iter().find(|(_, u)| u.owner == B).unwrap().0;
+        held.units.get_mut(&id).unwrap().pos = Hex::from_offset(13, 5);
+        for seat in [LEADER, A] {
+            let pact = |s: &GameState| crate::view::player_view(s, seat).diplomacy.pact.clone();
+            assert!(pact(&clear).is_some());
+            assert_eq!(pact(&clear), pact(&held), "{seat:?} isn't told");
+        }
+        let attack = Order::DeclareWar {
+            against: team(A),
+            breach: false,
+        };
+        for (state, joins) in [(clear, true), (held, false)] {
+            let (after, _) = turn(&state, &[(LEADER, attack.clone())]);
+            let d = after.diplomacy.as_ref().unwrap();
+            assert!(d.at_war(team(A), team(LEADER)));
+            assert_eq!(d.at_war(team(B), team(LEADER)), joins);
+        }
     }
 }

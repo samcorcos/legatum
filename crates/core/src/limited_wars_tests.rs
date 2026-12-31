@@ -1383,7 +1383,7 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
     }
     let unit = spawn_unit(&mut sacked, C, UnitKind::Tank, at.neighbors()[0]);
     let (sacked, _) = turn(&sacked, &[(C, Order::MoveUnit { unit, to: at })]);
-    // Anyone may shell it once it stands empty, B included.
+    // Anyone may shell it once it stands empty, B included, but nobody destroys it that way.
     let shelled = |by: PlayerId| {
         let mut s = w.s.clone();
         for id in &garrison {
@@ -1392,23 +1392,20 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
         let unit = spawn_unit(&mut s, by, UnitKind::Archer, at.neighbors()[0]);
         turn(&s, &[(by, Order::RangedAttack { unit, target: at })]).0
     };
-    let own = shelled(B);
-    for (s, by) in [(sacked, C), (shelled(C), C), (own.clone(), B)] {
-        for p in [A, B, by] {
-            let stopped = s.player(p).campaigns[0].stopped.as_deref();
-            assert_eq!(stopped, Some(crate::campaigns::DESTROYED), "{p:?}");
-        }
-        if by == B {
-            continue;
-        }
-        assert!(!s.cities.contains_key(&city));
-        assert_eq!((destroyed(&s, A, C), destroyed(&s, B, C)), (0, 1));
-        assert_eq!(usual(&s, s.team_of(C)), 400);
-        assert!(s.diplomacy.unwrap().limited.destroyed.is_empty());
+    for by in [B, C] {
+        let s = shelled(by);
+        assert_eq!(s.cities[&city].population, 1, "{by:?}");
+        assert_eq!(usual(&s, s.team_of(by)), 0);
+        assert_eq!((destroyed(&s, A, by), destroyed(&s, B, C)), (0, 0));
     }
-    assert!(!own.cities.contains_key(&city));
-    assert_eq!(usual(&own, own.team_of(B)), 0);
-    assert_eq!((destroyed(&own, A, B), destroyed(&own, B, A)), (0, 0));
+    for p in [A, B, C] {
+        let stopped = sacked.player(p).campaigns[0].stopped.as_deref();
+        assert_eq!(stopped, Some(crate::campaigns::DESTROYED), "{p:?}");
+    }
+    assert!(!sacked.cities.contains_key(&city));
+    assert_eq!((destroyed(&sacked, A, C), destroyed(&sacked, B, C)), (0, 1));
+    assert_eq!(usual(&sacked, sacked.team_of(C)), 400);
+    assert!(sacked.diplomacy.unwrap().limited.destroyed.is_empty());
 }
 
 #[test]
@@ -1430,26 +1427,27 @@ fn a_plane_shot_down_before_its_base_falls_counts_for_the_fighter_only() {
     let mut w = world();
     war(&mut w.s, B, C);
     let home = w.b[1];
-    w.s.cities.get_mut(&home).unwrap().population = 1;
     w.s.cities.get_mut(&home).unwrap().hp = 0;
     let near = add_city(&mut w.s, A, Hex::from_offset(10, 9), 4);
-    let far = add_city(&mut w.s, C, Hex::from_offset(18, 9), 4);
     let base = |s: &mut GameState, city: CityId, kind: UnitKind| {
         crate::rules::air::base_new(s, city, kind);
         s.aircraft.last().unwrap().id
     };
     base(&mut w.s, near, UnitKind::Fighter);
     let ours = base(&mut w.s, home, UnitKind::Bomber);
-    let theirs = base(&mut w.s, far, UnitKind::Bomber);
     let (from, to) = (w.s.cities[&near].pos, w.s.cities[&home].pos);
     spawn_unit(&mut w.s, B, UnitKind::Scout, from.neighbors()[0]);
-    spawn_unit(&mut w.s, C, UnitKind::Scout, to.neighbors()[0]);
+    let taker = spawn_unit(&mut w.s, C, UnitKind::Spearman, to.neighbors()[0]);
     let lost = |hp: i32| {
         let mut s = w.s.clone();
         s.aircraft.iter_mut().find(|a| a.id == ours).unwrap().hp = hp;
-        let strike = |plane, target| Order::AirStrike { plane, target };
-        let (s, _) = turn(&s, &[(B, strike(ours, from)), (C, strike(theirs, to))]);
-        assert!(!s.cities.contains_key(&home) && s.aircraft.iter().all(|a| a.id != ours));
+        let strike = Order::AirStrike {
+            plane: ours,
+            target: from,
+        };
+        let walk = Order::MoveUnit { unit: taker, to };
+        let (s, _) = turn(&s, &[(B, strike), (C, walk)]);
+        assert!(s.cities[&home].owner == C && s.aircraft.iter().all(|a| a.id != ours));
         let units = |by: PlayerId| {
             let (b, by) = (s.team_of(B), s.team_of(by));
             limited_wars::weariness(&s, b, by).unwrap().units / 4
@@ -2165,7 +2163,7 @@ fn a_peace_carries_materials_only_while_no_city_is_occupied() {
         gold_per_turn: 0,
         food_per_turn: 0,
         resources: vec![crate::diplomacy::ResourceTerm {
-            resource: crate::resources::Resource::Iron,
+            resource: crate::SupplyKind::Iron,
             amount: 10,
         }],
     };
@@ -2231,4 +2229,35 @@ fn an_imposed_peace_moves_no_materials() {
     for p in [A, B] {
         assert_eq!(s.player(p).stock, w.s.player(p).stock, "{p:?}");
     }
+}
+
+/// Why `me` can't declare War on `enemy` now.
+fn war_refused(s: &GameState, me: PlayerId, enemy: PlayerId) -> Option<String> {
+    let order = Order::DeclareWar {
+        against: s.team_of(enemy),
+        breach: false,
+    };
+    let said = validate_orders(s, me, &[order]);
+    said.first().map(|e| e.message.clone())
+}
+
+const INSIDE: &str = "You can't declare War while you have units in their territory";
+
+/// Occupied land is the territory of the empire whose army holds it, until a Peace returns it (#4136).
+#[test]
+fn units_in_occupied_land_hold_up_a_war_on_its_occupier_only() {
+    let World { mut s, b, .. } = world();
+    let d = s.diplomacy.as_mut().unwrap();
+    for r in &mut d.relations {
+        r.guarantee_until = 0;
+    }
+    take(&mut s, b[1], A);
+    let at = s.cities[&b[1]].pos.neighbor(0);
+    spawn_unit(&mut s, C, UnitKind::Spearman, at);
+    assert_eq!(war_refused(&s, C, A).as_deref(), Some(INSIDE));
+    assert_eq!(war_refused(&s, C, B), None);
+    let (s, _) = settle(&s, A, B, &[]);
+    assert_eq!(s.cities[&b[1]].owner, B);
+    assert_eq!(war_refused(&s, C, A), None);
+    assert_eq!(war_refused(&s, C, B).as_deref(), Some(INSIDE));
 }

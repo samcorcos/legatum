@@ -491,9 +491,9 @@ fn a_city_freed_on_the_last_turn_is_not_kept() {
     assert!(s.units_at(at).any(|u| u.owner == C), "the guard stays");
 }
 
-/// Guns destroy an occupied city instead of freeing it, so an ally's guns do too: a conquest.
+/// An ally's guns neither free an occupied city nor destroy it: they stop at its last population.
 #[test]
-fn an_allys_guns_can_still_destroy_it() {
+fn an_allys_guns_leave_its_last_population() {
     let mut w = beaten();
     let city = w.b[1];
     let _ = relief(&mut w.s, city);
@@ -509,8 +509,50 @@ fn an_allys_guns_can_still_destroy_it() {
         target: at,
     };
     let (s, _) = turn(&w.s, &[(C, shot)]);
-    assert!(!s.cities.contains_key(&city));
-    assert_eq!(usual(&s, s.team_of(C)), 400);
+    assert_eq!(s.cities[&city].population, 1);
+    assert_eq!(usual(&s, s.team_of(C)), 0);
+}
+
+/// An imposed Peace moves no units. Its truce comes first, and after it neither side can start the
+/// War again from the other's land, the ceded city's included (#4136).
+#[test]
+fn after_an_imposed_peace_units_left_inside_hold_up_the_next_war() {
+    let mut w = beaten();
+    let near = |s: &GameState, c: CityId| s.cities[&c].pos.neighbor(0);
+    let (returned, ceded) = (near(&w.s, w.b[0]), near(&w.s, w.b[1]));
+    let ours = spawn_unit(&mut w.s, A, UnitKind::Spearman, returned);
+    let theirs = spawn_unit(&mut w.s, B, UnitKind::Spearman, ceded);
+    // Every soldier is paid, and this one lives through the War's last turn.
+    w.s.player_mut(A).gold = 500;
+    w.s.player_mut(B).gold = 500;
+    w.s.units.get_mut(&theirs).unwrap().hp = 10_000;
+    let (mut s, events) = turn(&w.s, &[(A, impose(&w.s, B, &w.b[1..2]))]);
+    assert_eq!(imposed(&events), 1);
+    let at = |id| s.units.get(&id).map(|u: &crate::state::Unit| u.pos);
+    let now = (at(ours), at(theirs));
+    assert_eq!(now, (Some(returned), Some(ceded)), "{events:#?}");
+    let sides = [(A, B, ours), (B, A, theirs)];
+    let until = w.s.turn + 1 + crate::diplomacy::PEACE_TRUCE_TURNS;
+    for (me, enemy, name) in [(A, B, "Germany"), (B, A, "Switzerland")] {
+        let truce = format!(
+            "Peace with {name} holds through turn {}; earliest War: turn {until}",
+            until - 1
+        );
+        assert_eq!(war_refused(&s, me, enemy), Some(truce));
+    }
+    let teams = pair(s.team_of(A), s.team_of(B));
+    let relations = &mut s.diplomacy.as_mut().unwrap().relations;
+    let relation = relations.iter_mut().find(|r| (r.a, r.b) == teams).unwrap();
+    assert_eq!(relation.guarantee_until, until);
+    s.turn = until;
+    // The soldiers who held the other cities walked out of them, but not out of B's land.
+    s.units.retain(|id, _| *id == ours || *id == theirs);
+    for (me, enemy, unit) in sides {
+        assert_eq!(war_refused(&s, me, enemy).as_deref(), Some(INSIDE));
+        let mut out = s.clone();
+        out.units.remove(&unit);
+        assert_eq!(war_refused(&out, me, enemy), None);
+    }
 }
 
 /// Two empires left, A in every city of B, each with an original capital.

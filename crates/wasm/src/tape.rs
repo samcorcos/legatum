@@ -137,6 +137,9 @@ impl Tape {
                                     | "UpgradeAircraft"
                                     | "SetScienceConversion"
                                     | "SetReserve"
+                                    | "MarketBuy"
+                                    | "MarketSell"
+                                    | "SetSellAbove"
                                     | "SetCityAutomation"
                                     | "GiveGold"
                                     | "BuyCity"
@@ -227,10 +230,13 @@ impl Replay {
 
 /// Replay every turn of the tape through `resolve_turn` and record the hashes.
 pub fn replay(tape: &Tape) -> Replay {
-    let mut state = tape.initial_state();
+    replay_from(tape.initial_state(), &tape.turns)
+}
+
+fn replay_from(mut state: GameState, turns: &[TapeTurn]) -> Replay {
     let initial_hash = state.hash();
-    let mut hashes = Vec::with_capacity(tape.turns.len());
-    for t in &tape.turns {
+    let mut hashes = Vec::with_capacity(turns.len());
+    for t in turns {
         state = resolve_turn(&state, &t.orders).0;
         hashes.push(state.hash());
     }
@@ -244,17 +250,12 @@ pub fn replay(tape: &Tape) -> Replay {
 /// and with a save/load before the first turn and after every turn (including the last).
 /// The restored state is used for the next turn, so this also checks continuation after load.
 pub fn replay_checked(tape: &Tape) -> Result<Replay, String> {
-    let mut initial = tape.try_initial_state()?;
-    let initial_hash = initial.hash();
-    let mut hashes = Vec::with_capacity(tape.turns.len());
-    for turn in &tape.turns {
-        initial = resolve_turn(&initial, &turn.orders).0;
-        hashes.push(initial.hash());
-    }
-    let replay = Replay {
-        initial_hash,
-        hashes,
-    };
+    checked_from(&tape.try_initial_state()?, tape)
+}
+
+/// `replay_checked` from the state the tape starts in.
+fn checked_from(start: &GameState, tape: &Tape) -> Result<Replay, String> {
+    let replay = replay_from(start.clone(), &tape.turns);
     match replay.first_mismatch(tape) {
         Some(0) => {
             return Err(format!(
@@ -278,7 +279,7 @@ pub fn replay_checked(tape: &Tape) -> Result<Replay, String> {
         None => {}
     }
 
-    let mut state = save_load(&tape.try_initial_state()?, 0)?;
+    let mut state = save_load(start, 0)?;
     let initial_hash = state.hash();
     if initial_hash != replay.initial_hash {
         return Err(format!(
@@ -321,7 +322,6 @@ fn save_load(state: &GameState, after_turn: u32) -> Result<GameState, String> {
 mod tests {
     use super::*;
     use legatum_core::concessions::Concession;
-    use legatum_core::diplomacy::ResourceTerm;
     use legatum_core::{CityId, Hex, Order, PlayerId, ProductionItem, UnitId, UnitKind};
 
     /// Replays use the recorded rules even when the new-game defaults change.
@@ -394,6 +394,66 @@ mod tests {
                 hash: (u64::MAX - 2).to_string(),
             }],
         }
+    }
+
+    /// A Peace that pays Gold and Iron, played, written down, read back and played again, with a
+    /// save and load after every turn.
+    #[test]
+    fn a_payment_replays_to_the_same_hashes() {
+        let (game, _) = crate::tests::won_war(legatum_core::AiDifficulty::Hard);
+        let start = game.session.state.clone();
+        let (me, foe) = (PlayerId(0), PlayerId(1));
+        let ask = Order::ProposeSettlement {
+            to: start.team_of(foe),
+            cities: vec![],
+            impose: false,
+            concession: Some(Concession {
+                payer: foe,
+                recipient: me,
+                gold: 30,
+                resource: Some(legatum_core::concessions::Term {
+                    resource: legatum_core::Resource::Iron,
+                    amount: 2,
+                }),
+                at_once: false,
+            }),
+        };
+        let mut state = start.clone();
+        let mut turns = Vec::new();
+        for n in 0..5 {
+            let mut orders = OrderMap::new();
+            if n == 0 {
+                orders.insert(me, vec![ask.clone()]);
+            }
+            let open = &state.diplomacy.as_ref().unwrap().proposals;
+            if let Some(id) = open.first().map(|p| p.id) {
+                let yes = Order::RespondToProposal {
+                    proposal: id,
+                    accept: true,
+                    explanation: None,
+                };
+                orders.insert(foe, vec![yes]);
+            }
+            let turn = state.turn;
+            state = resolve_turn(&state, &orders).0;
+            let hash = state.hash().to_string();
+            turns.push(TapeTurn { turn, orders, hash });
+        }
+        let record = &state.diplomacy.as_ref().unwrap().concessions[0];
+        assert_eq!(
+            (record.gold_paid, &record.paid[..]),
+            (30, &[2, 2, 2, 2][..])
+        );
+        let tape = Tape {
+            version: TAPE_VERSION,
+            setup: start.setup.clone(),
+            initial_hash: start.hash(),
+            turns,
+        };
+        let read = Tape::from_json(&tape.to_json()).unwrap();
+        assert_eq!(read.turns, tape.turns);
+        let replay = checked_from(&start, &read).unwrap();
+        assert_eq!(replay.hashes.last(), Some(&state.hash()));
     }
 
     #[test]
@@ -547,7 +607,10 @@ mod tests {
                 gold: 0,
                 gold_per_turn: 0,
                 food_per_turn: 0,
-                resources: Vec::new(),
+                resources: vec![legatum_core::diplomacy::ResourceTerm {
+                    resource: legatum_core::SupplyKind::Machines,
+                    amount: 10,
+                }],
             },
             Order::RespondToProposal {
                 proposal: ProposalId(4),
@@ -626,6 +689,19 @@ mod tests {
                 kind: legatum_core::industry::SupplyKind::Steel,
                 keep: 40,
             },
+            Order::MarketBuy {
+                kind: legatum_core::SupplyKind::Machines,
+                amount: 100,
+                max_gold: 4_500,
+            },
+            Order::MarketSell {
+                kind: legatum_core::SupplyKind::Niter,
+                amount: 30,
+            },
+            Order::SetSellAbove {
+                kind: legatum_core::SupplyKind::Iron,
+                above: Some(50),
+            },
             Order::RangedAttack {
                 unit: UnitId(20),
                 target: Hex::new(0, 2),
@@ -697,7 +773,7 @@ mod tests {
                     payer: PlayerId(1),
                     recipient: PlayerId(0),
                     gold: 200,
-                    resource: Some(ResourceTerm {
+                    resource: Some(legatum_core::concessions::Term {
                         resource: legatum_core::resources::Resource::Iron,
                         amount: 40,
                     }),
@@ -707,7 +783,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 47;
+    const ORDER_VARIANTS: usize = 50;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -756,6 +832,9 @@ mod tests {
             Order::RemoveSiege { .. } => 43,
             Order::ProposeSettlement { .. } => 40,
             Order::SetReserve { .. } => 46,
+            Order::MarketBuy { .. } => 47,
+            Order::MarketSell { .. } => 48,
+            Order::SetSellAbove { .. } => 49,
             Order::SetCampaign { .. } => 44,
             Order::CampaignReport { .. } => 45,
         }

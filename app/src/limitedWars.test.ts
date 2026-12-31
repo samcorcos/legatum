@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { treatyMoment } from './celebrate/moments';
 import { formatEvent } from './format';
-import { actButton, actHeadline, actTitle, answerWindow, askFront, backlash, backlashText, fallenLines, imposeButtons, imposeText, lastCitiesOccupied, lastCityWarning, limitedWarLines, noDealText, occupiedLine, ourAct, razeBacklash, razeCutShort, settleButton, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
+import { actButton, actHeadline, actTitle, answerWindow, askFront, backlash, backlashText, fallenLines, imposeButtons, imposeText, lastCitiesOccupied, lastCityWarning, limitedWarLines, noDealLine, noDealText, occupiedLine, ourAct, razeBacklash, razeCutShort, riskDetails, riskOf, settleButton, settlementFront, settlementSpeaker, settlementTerms, uniteText, weDemand } from './limitedWars';
 import cases from '../../crates/core/tests/fixtures/position-cases.json';
 import { pointsText, positionOf, standingsAfter, weighed } from './position';
 import type { ClaimView, Concession, PlayerView, WarFront } from './types';
@@ -31,7 +31,7 @@ it('counts only the cities each side would gain as its conquests', () => {
 
 it('says when greed would unite the neighbours', () => {
   const v = world();
-  expect(backlashText(v, backlash(v, front(v), [10])[0]!)).toBe('Your conquest points: 0 → 4. Neighbours may unite against you at 12.');
+  expect(backlashText(v, backlash(v, front(v), [10])[0]!)).toBe('Your conquest points: 0 → 4. At 12, neighbours may unite against you.');
   expect(backlashText(v, backlash(v, front(v), [10, 11])[0]!)).toMatch(/^Your conquest points: 0 → 12\. Neighbours in reach may unite against you: .+\.$/);
   const alone = world({ joiners: [] });
   expect(backlashText(alone, backlash(alone, front(alone), [10, 11])[0]!)).toBe('Your conquest points: 0 → 12. No known neighbour can join against you now.');
@@ -132,9 +132,21 @@ it('counts razing an occupied city as a conquest, with the others already burnin
   expect(razeBacklash(v, { occupied_from: 1 }, 2)).toMatchObject({ team: 0, before: 400, after: 800, target: 1200, joiners: [2] });
   // One gone before it, or after it: both count.
   for (const other of [1, 4]) {
-    expect(backlashText(v, razeBacklash(v, { occupied_from: 1 }, 2, [other])!)).toMatch(/^Your conquest points: 4 → 12\. Neighbours in reach may unite against you: .+\.$/);
+    expect(backlashText(v, razeBacklash(v, { occupied_from: 1 }, 2, [{ turns: other, from: 1 }])!)).toMatch(/^Your conquest points: 4 → 12\. Neighbours in reach may unite against you: .+\.$/);
   }
   expect(razeBacklash(v, { occupied_from: null }, 2)).toBeNull();
+});
+
+it('weighs the cities razed in one turn together, each taken from its own owner', () => {
+  const v = world();
+  const row = (player: number, team: number, cities: number) => ({ player, team, power: 100, army: 100, cities });
+  v.diplomacy.limited!.standings = [row(0, 0, 4), row(1, 1, 4), row(2, 2, 4)];
+  const others = [{ turns: 3, from: 2 }, { turns: 3, from: 1 }];
+  const all = positionOf([row(0, 0, 4), row(1, 1, 2), row(2, 2, 3)], 0), first = positionOf([row(0, 0, 4), row(1, 1, 3), row(2, 2, 4)], 0);
+  // All three on turn 3: one sum, weighed once with all of them gone.
+  expect(razeBacklash(v, { occupied_from: 1 }, 3, others)).toMatchObject({ after: weighed(1200, all.weight), position: all });
+  // This one on turn 1 and the others later: two sums.
+  expect(razeBacklash(v, { occupied_from: 1 }, 1, others)).toMatchObject({ after: weighed(400, first.weight) + weighed(800, all.weight), position: first });
 });
 
 it('leaves out the conquests forgotten before a razed city is gone', () => {
@@ -217,7 +229,8 @@ it('names your terms by what they do', () => {
   expect(named(v, [])).toEqual(['offer', 'Offer Peace', 'Offer Peace to Germany']);
   // Another army holds a city of theirs: they stay in the game.
   expect(named(rivals(false, []), [10, 11], true)[0]).toBe('impose');
-  expect([imposeButtons(v, 1), settleButton(v, 1)]).toEqual(['Impose Peace or Annex Germany', 'Annex Germany']);
+  // The table opens with only that city kept, so the button promises no more than that.
+  expect([imposeButtons(v, 1), settleButton(v, 1), settleButton(v, 1, 10)]).toEqual(['Impose Peace or Annex Germany', 'Impose Peace', 'Impose Peace']);
   expect([imposeButtons(rivals(false, []), 1), settleButton(rivals(false, []), 1)]).toEqual(['Impose Peace', 'Impose Peace']);
   expect(settleButton(rivals(false, [1], false), 1)).toBe('Settle it at Peace');
 });
@@ -253,10 +266,12 @@ it('names their terms the same way, and warns when you would be out', () => {
 });
 
 it('reports demands, a surrender and an annexation as such', () => {
-  const said = (type: string, act: string, us: 0 | 1, imposed = false) => formatEvent({ type, effective_turn: 41, proposal: { id: 1, kind: 'Peace', from: 1, to: 0, proposer: 1, respond_by: 44, settlement: { cities: [], claims: [], imposed } } } as never,
-    { me: us, team: [us], teamId: us, playerName: String, empireName: (t: number) => (t === 1 ? 'Mongols' : 'Rome'), teamPlayers: (t: number) => [t], peaceAct: () => act } as never).text;
+  const said = (type: string, act: string, us: 0 | 1, imposed = false, what = 'cities') => formatEvent({ type, effective_turn: 41, proposal: { id: 1, kind: 'Peace', from: 1, to: 0, proposer: 1, respond_by: 44, settlement: { cities: [], claims: [], imposed } } } as never,
+    { me: us, team: [us], teamId: us, playerName: String, empireName: (t: number) => (t === 1 ? 'Mongols' : 'Rome'), teamPlayers: (t: number) => [t], peaceAct: () => act, demanded: () => what } as never).text;
   expect(said('ProposalCreated', 'surrender', 0)).toBe('The Mongols demand your surrender · answer by turn 44');
   expect(said('ProposalCreated', 'demand', 0)).toBe('The Mongols demand cities · answer by turn 44');
+  expect(said('ProposalCreated', 'demand', 0, false, 'payment')).toBe('The Mongols demand payment · answer by turn 44');
+  expect(said('ProposalCreated', 'demand', 1, false, 'cities and payment')).toBe('You demanded cities and payment from Rome · they answer by turn 44');
   expect(said('ProposalCreated', 'demand', 1)).toBe('You demanded cities from Rome · they answer by turn 44');
   expect(said('ProposalCreated', 'surrender', 1)).toBe('You demanded Rome’s surrender · they answer by turn 44');
   expect(said('ProposalCreated', 'offer', 0)).toBe('Peace offer from the Mongols · answer by turn 44');
@@ -336,8 +351,8 @@ it('says why your own conquests count more, and never how another team compares'
   const v = world();
   const row = (player: number, cities: number) => ({ player, team: player, power: 50, army: 80, cities });
   v.diplomacy.limited!.standings = [row(0, 10), row(1, 4), row(2, 4), row(3, 2)];
-  expect(backlashText(v, backlash(v, front(v), [10])[0]!)).toBe('Your conquest points: 0 → 5.6. You are ahead of the average, so this counts 40% more. Neighbours may unite against you at 12.');
-  expect(backlashText(v, backlash(v, front(v), [12])[0]!)).not.toContain('average');
+  expect(backlashText(v, backlash(v, front(v), [10])[0]!)).toBe('Your conquest points: 0 → 5.6. You are well ahead of the empires you know, so this counts 1.40 times. At 12, neighbours may unite against you.');
+  expect(backlashText(v, backlash(v, front(v), [12])[0]!)).not.toContain('empires you know');
 });
 
 it('lists what is paid with the cities, as a gain or a cost', () => {
@@ -346,4 +361,53 @@ it('lists what is paid with the cities, as a gain or a cost', () => {
   const goods = { gold: 200, resource: { resource: 'Iron' as const, amount: 3 } };
   expect(offer({ payer: 1, recipient: 0, ...goods })).toContainEqual(['gain', 'They pay you 200 Gold and 3 Iron a turn for 30 turns. War between the two sides ends it.']);
   expect(offer({ payer: 0, recipient: 1, resource: { resource: 'Iron', amount: 40 }, at_once: true })).toContainEqual(['cost', 'You pay 40 Iron at once.']);
+});
+
+it('names a demand by what it asks for: cities, a payment or both', () => {
+  const v = rivals(false, [], false), pay: Concession = { payer: 1, recipient: 0, gold: 100 };
+  const title = (cities: number[], concession?: Concession) => { const o = { to: 1, cities, concession }; return actTitle(v, 1, ourAct(v, o), weDemand(v, o)); };
+  expect(title([10])).toBe('Demand cities from Germany');
+  expect(title([], pay)).toBe('Demand payment from Germany');
+  expect(title([10], pay)).toBe('Demand cities and payment from Germany');
+  // A payment of yours asks nothing of them.
+  expect(title([], { ...pay, payer: 0, recipient: 1 })).toBe('Offer Peace to Germany');
+  const claims = [{ city: 12, legal: 0, holder: 1 }], sent = (cities: number[], concession?: Concession) => actHeadline(v, { from: 1, to: 0, proposer: 1, settlement: { cities, claims, concession } } as never);
+  v.cities = [{ id: 1, name: 'Thebes', owner: 0 }] as never;
+  expect(sent([], { payer: 0, recipient: 1, gold: 100 })).toBe('Germany demands payment');
+  expect(sent([12], { payer: 0, recipient: 1, gold: 100 })).toBe('Germany demands cities and payment');
+});
+
+it('says in one line what happens without a deal, only as far as it is true', () => {
+  const v = world(), f = front(v), held = [claim(10, 1, 0), claim(11, 1, 0)], line = (over: Partial<WarFront>, draft?: number[], pays?: boolean) => noDealLine(v, { ...f, cities: held, ...over }, draft, pays);
+  expect(line({ ends_turn: 131 })).toBe('Without a deal, Peace comes on turn 131 and each side keeps what it holds.');
+  expect(line({ due_turn: 131 })).toBe('Without a deal, Peace comes by turn 131 and each side keeps what it holds.');
+  expect(line({})).toBe('Without a deal, Peace comes once either side reaches 100 weariness.');
+  expect(line({ ends_turn: 131, waits: true })).toBe('Without a deal, the War goes on.');
+  expect(line({ ends_turn: 131, cities: [] })).toBe('Without a deal, Peace comes on turn 131 and no city changes hands.');
+  expect(line({ ends_turn: 131, cities: [{ ...held[0]!, kept: false }] })).toBe('Without a deal, Peace comes on turn 131 and the occupied city goes home.');
+  // An offer still open when the War ends gives its cities back, unless they were to pay for them.
+  expect(line({ ends_turn: 42 }, [10])).toBe('Without a deal, Peace comes on turn 42 and some occupied cities go home.');
+  expect(line({ ends_turn: 42 }, [10], true)).toBe('Without a deal, Peace comes on turn 42 and each side keeps what it holds.');
+  expect(line({ ends_turn: 131 }, [10])).toContain('each side keeps what it holds');
+  expect(noDealText(v, { ...f, cities: held, ends_turn: 42 }, [10], true)).toBe('Peace comes at the end of turn 42: you keep City 10 and City 11.');
+});
+
+it('adds the coalition risk up in tenths, rounded down, so that 12 means the line is crossed', () => {
+  const v = world({}, [{ team: 0, points: 205 }]), f = front(v), pay: Concession = { payer: 1, recipient: 0, gold: 300 };
+  const row = (player: number, cities: number) => ({ player, team: player, power: 50, army: 80, cities });
+  v.diplomacy.limited!.standings = [row(0, 10), row(1, 4), row(2, 4), row(3, 2)];
+  const of = (cities: number[], c?: Concession) => riskOf(v, f, 0, backlash(v, f, cities, 'at_answer', c)[0], 'at_answer');
+  const both = of([10], pay);
+  expect(both).toMatchObject({ now: 20, line: 120, over: false });
+  expect(both.now + both.cities + both.payment).toBe(both.total);
+  expect(both.payment).toBeGreaterThan(0);
+  expect(of([])).toMatchObject({ now: 20, cities: 0, payment: 0, total: 20 });
+  // One hundredth short of the line shows 11.9.
+  expect(riskOf(v, f, 0, { ...both.backlash, after: 1199 }, 'at_answer')).toMatchObject({ total: 119, over: false });
+  expect(riskOf(v, f, 0, { ...both.backlash, after: 1200 }, 'at_answer')).toMatchObject({ total: 120, over: true });
+  expect(riskDetails(v, both)[0]).toBe('Before your position counts, this deal is 4 for cities and 2 for the payment.');
+  // Their risk shows the points alone.
+  const theirs = riskOf(v, f, 1, backlash(v, f, [12])[0], 'at_answer');
+  expect(riskDetails(v, theirs).join(' ')).not.toMatch(/Compared|empires you know/);
+  expect(uniteText(v, { ...both.backlash, joiners: [] })).toBe('No known neighbour can join against you now.');
 });

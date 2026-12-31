@@ -62,7 +62,7 @@ pub struct LimitedWars {
     /// a team that helped kill it, and the unit.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub fallen: BTreeSet<(TeamId, TeamId, UnitId)>,
-    /// This turn's cities sacked, bombarded or razed away, until its end counts them.
+    /// This turn's cities sacked or razed away, until its end counts them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub destroyed: Vec<Destroyed>,
 }
@@ -622,14 +622,16 @@ pub(crate) fn conquest_target_in(
     limited: Option<&LimitedWars>,
 ) -> Option<TeamId> {
     let limited = limited?;
-    state
-        .teams()
-        .into_iter()
-        .filter(|t| state.team_alive(*t))
-        .map(|t| (points_in(limited, t, state.turn), t))
-        .filter(|(points, _)| *points >= CONQUEST_TARGET)
-        .max_by_key(|(points, t)| (*points, std::cmp::Reverse(*t)))
-        .map(|(_, t)| t)
+    let teams = state.teams().into_iter().filter(|t| state.team_alive(*t));
+    most_feared(teams.map(|t| (t, points_in(limited, t, state.turn))))
+}
+
+/// The conqueror among `teams` with their conquest points: at [`CONQUEST_TARGET`] or more, the most
+/// points, ties to the lowest id.
+pub fn most_feared(teams: impl IntoIterator<Item = (TeamId, i32)>) -> Option<TeamId> {
+    let over = teams.into_iter().filter(|(_, n)| *n >= CONQUEST_TARGET);
+    over.max_by_key(|(t, points)| (*points, std::cmp::Reverse(*t)))
+        .map(|(t, _)| t)
 }
 
 /// Whether `team` has met `target` and is near enough to act against it (or to be next).
@@ -775,8 +777,8 @@ pub(crate) fn note_hangar(state: &mut GameState, city: CityId, by: PlayerId) {
     }
 }
 
-/// `by` sacks, bombards or razes `city` away; call before it goes. Destroying your own team's city, held
-/// by an enemy, is no conquest.
+/// `by` sacks or razes `city` away; call before it goes. Razing a city your own team already owns is
+/// no conquest.
 pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) {
     let c = &state.cities[&city];
     let points = CITY_POINTS * (1 + i32::from(c.original_capital));

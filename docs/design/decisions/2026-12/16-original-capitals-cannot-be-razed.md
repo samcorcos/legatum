@@ -14,3 +14,4 @@ Every other empire had to hold a captured rival original capital to keep its `+1
    - Permanent `VpSource::CapitalSacked`, `Event::CapitalSacked`, `Player::capitals_sacked`, and `PlayerPublic::capitals_sacked` are removed.
 2. **Player-facing copy:** Celts drawback reads `"Celts burn the cities they capture, except original capitals."`
 3. **Out of scope:** Bombardment-to-zero-population destruction (`rules/bombard.rs`, rules 141) is unchanged (separate mechanic, awards 0 VP).
+   Changed on 2026-12-30: ranged fire now stops at 1 population, so it no longer destroys capitals or any other city ([decision](30-ranged-fire-stops-at-one-population.md)).

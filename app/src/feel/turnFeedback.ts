@@ -27,16 +27,28 @@ function warnings(view: PlayerView): Set<string> {
   return result;
 }
 
+/** The most important of some calls. */
+export const loudest = (calls: readonly TurnFeedback[]): TurnFeedback | undefined => [...calls].sort((a, b) => priority[b] - priority[a])[0];
+
 /**
  * Pure mapping of the viewer's ALREADY FILTERED turn report, never TurnResult.events from a
  * local engine. The optional previous view makes forecast warnings edge-triggered across turns.
  * Deduplicate, retain the four most important calls, then restore their original narrative order.
+ * `elsewhere`: calls that wait for a card or an alarm, so they take no place among the four.
  */
-export function feedbackForTurn(events: readonly Event[], viewer: PlayerView, previous?: PlayerView): TurnFeedback[] {
-  const calls = new Set<TurnFeedback>();
-  if (!viewer.finished) calls.add('turnResolved');
+export function feedbackForTurn(events: readonly Event[], viewer: PlayerView, previous?: PlayerView, elsewhere?: ReadonlySet<string>): TurnFeedback[] {
   const priorWarnings = previous ? warnings(previous) : new Set<string>();
-  for (const e of events) {
+  const calls = new Set<TurnFeedback>([...(viewer.finished ? [] : ['turnResolved' as const]), ...eventFeedback(events, events, viewer, priorWarnings)]);
+  if ([...warnings(viewer)].some((key) => !priorWarnings.has(key))) calls.add('warning');
+  return [...calls].filter((name) => !elsewhere?.has(name)).map((name, index) => ({ name, index }))
+    .sort((a, b) => priority[b.name] - priority[a.name] || a.index - b.index).slice(0, 4)
+    .sort((a, b) => a.index - b.index).map(({ name }) => name);
+}
+
+/** The calls `some` of the turn's `events` make, in order. */
+export function eventFeedback(some: readonly Event[], events: readonly Event[], viewer: PlayerView, priorWarnings: ReadonlySet<string> = new Set()): TurnFeedback[] {
+  const calls = new Set<TurnFeedback>();
+  for (const e of some) {
     switch (e.type) {
       case 'Battle':
         // A city's routine shot (cities fire back) only counts when it destroys the unit.
@@ -84,9 +96,15 @@ export function feedbackForTurn(events: readonly Event[], viewer: PlayerView, pr
         if (e.owner === viewer.me && !priorWarnings.has(`starving:${e.city}`)) calls.add('warning');
         break;
       case 'WarDeclared': {
-        // Another empire declared war on the viewer's team (it also gets the full-screen alarm).
+        // Another empire declared war on the viewer's team, or both did at once (it also gets the full-screen alarm).
         const r = e.relation;
-        if ([r.a, r.b].includes(viewer.team) && !r.declarers.includes(viewer.team)) calls.add('warDeclared');
+        if ([r.a, r.b].includes(viewer.team) && r.declarers.some((t) => t !== viewer.team)) calls.add('warDeclared');
+        break;
+      }
+      case 'WarJoined': {
+        // An ally of your enemy joined the War against you: the same alarm.
+        const r = e.relation;
+        if ((r.a === e.team ? r.b : r.a) === viewer.team) calls.add('warDeclared');
         break;
       }
       case 'VictoryHoldStarted':
@@ -107,8 +125,5 @@ export function feedbackForTurn(events: readonly Event[], viewer: PlayerView, pr
       case 'GameWon': calls.add(e.team === viewer.team ? 'victory' : 'defeat'); break;
     }
   }
-  if ([...warnings(viewer)].some((key) => !priorWarnings.has(key))) calls.add('warning');
-  return [...calls].map((name, index) => ({ name, index }))
-    .sort((a, b) => priority[b.name] - priority[a.name] || a.index - b.index).slice(0, 4)
-    .sort((a, b) => a.index - b.index).map(({ name }) => name);
+  return [...calls];
 }

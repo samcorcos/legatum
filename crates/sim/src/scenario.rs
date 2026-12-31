@@ -769,6 +769,24 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
         Order::SetReserve { kind, keep } => {
             ("Works".into(), format!("leave {keep} {}", kind.name()))
         }
+        Order::MarketBuy {
+            kind,
+            amount,
+            max_gold,
+        } => (
+            "Market".into(),
+            format!("buy {amount} {} for at most {max_gold} Gold", kind.name()),
+        ),
+        Order::MarketSell { kind, amount } => {
+            ("Market".into(), format!("sell {amount} {}", kind.name()))
+        }
+        Order::SetSellAbove { kind, above } => (
+            "Market".into(),
+            above.map_or_else(
+                || format!("stop selling {} every turn", kind.name()),
+                |above| format!("sell {} above {above} every turn", kind.name()),
+            ),
+        ),
         Order::SetResearchGoal { tech } => (
             "Research".into(),
             tech.map_or_else(|| "no goal".into(), |t| format!("goal {t:?}")),

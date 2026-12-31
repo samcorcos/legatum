@@ -108,7 +108,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         <p>{unitStatsFor(faction, check.to).moves} moves · {unitStatsFor(faction, check.to).strength} strength before promotions{unitStatsFor(faction, check.to).ranged > 0 && ` · ${unitStatsFor(faction, check.to).ranged} ranged · range ${unitStatsFor(faction, check.to).range}`}.</p>
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
         {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on.</p>}
-        {!isNoGoldPlayer(view, unit.owner) && check.cost !== null && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - check.cost)} Gold`} />.</p>}
+        {!isNoGoldPlayer(view, unit.owner) && check.cost !== null && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - check.cost)} Gold.`} /></p>}
         <MaterialsAfter kinds={upgradeNeeds} stock={stock} />
         {(check.breakdown ?? unit.upgrade_breakdown) && <BreakdownTable b={upgradeStepBreakdown((check.breakdown ?? unit.upgrade_breakdown)!, unit.kind as UnitKind, check.steps ?? (unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to]), faction)} title="Upgrade cost" unit="Gold" plain />}
       </>} />}
@@ -123,7 +123,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
       primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeReasonId} onClick={siegeSelected}
       tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and you can remove it later.</p>
         <MaterialsAfter kinds={siegeNeeds} stock={siegeStock} />
-        {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold`} />.</p>
+        {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold.`} /></p>
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
     {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={0} givesBack={siegeNeeds}
       primary={false} active={pending === 'RemoveSiege'} blocked={false} onClick={removeSiegeSelected}

@@ -56,7 +56,7 @@ export function RazeConfirm({ view, city, orders, reward, onCancel, onConfirm, d
   const occupied = isOccupied(city);
   const burning = view.cities.filter((c) => c.id !== city.id && c.owner === view.me && isOccupied(c) && effectiveRazing(c, orders)
     && !razeCutShort(view, c, c.population));
-  const conquest = cut ? null : razeBacklash(view, city, turns, burning.map((c) => c.population));
+  const conquest = cut ? null : razeBacklash(view, city, turns, burning.map((c) => ({ turns: c.population, from: c.occupied_from! })));
 
   return (
     <div className="raze-confirm" role="alertdialog" aria-label={`Raze ${city.name}?`} aria-modal="true" data-testid="raze-confirm">

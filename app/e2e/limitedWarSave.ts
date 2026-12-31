@@ -74,3 +74,45 @@ export function withTrade(game: string, { me, from, to, gold }: { me: number; fr
   }
   return pack(s);
 }
+
+const GERMAN = ['Dresden', 'Munich', 'Hamburg', 'Cologne', 'Leipzig', 'Essen', 'Frankfurt', 'Stuttgart', 'Bremen', 'Dortmund', 'Nuremberg', 'Berlin'];
+export const PAY_WAR = { winner: 2, loser: 4, kept: 12, turn: 119 } as const;
+/** India's war with Germany near its announced end, for the peace table with payments: Germany has lost all its cities but one,
+ *  and has coal, iron, niter and some Gold. `seat` plays the winner or the loser. City ids are 4 and 12, then the others' in order. */
+export function paymentWar(game: string, { seat = 'winner', held = 8, free = 1, lost = [], known = false, gold = 340, conquests = 0, ends = PAY_WAR.turn + 12, edit }: {
+  seat?: 'winner' | 'loser'; held?: number; /** Cities Germany still has, and whether India has seen them. */ free?: number; known?: boolean; /** Indian cities Germany holds. */ lost?: number[];
+  gold?: number; conquests?: number; ends?: number; edit?(s: Save, held: number[]): void;
+} = {}): { game: string; held: number[]; free: number[] } {
+  const { winner, loser } = PAY_WAR, s = open(game);
+  // Its towns come from its neighbours, who keep their capitals.
+  const towns = [12, 4, 14, 24, 28, 15, 27, 3, 19, 26, 16, 17, 20, 10, 18, 23], taken = towns.slice(0, held);
+  // The last ones lie out of India's sight.
+  const left = known ? towns.slice(held, held + free) : towns.slice(11, 11 + free), pool = [...taken, ...left];
+  pool.forEach((id, i) => {
+    const c = s.cities[id]!;
+    for (const [key, u] of Object.entries(s.units)) if (u.owner !== loser && u.pos.q === c.pos.q && u.pos.r === c.pos.r) delete s.units[key];
+    Object.assign(c, { owner: loser, founder: loser, name: i < held ? GERMAN[i] ?? c.name : GERMAN[GERMAN.length - 1 - (i - held)] });
+    for (const t of s.map.tiles) if (t.city === id) t.owner = loser;
+  });
+  s.setup.deals = true;
+  const width = s.setup.width!, at = (p: { q: number; r: number }) => p.r * width + p.q + Math.floor(p.r / 2);
+  const both = [winner, loser].map((p) => s.players[p] as unknown as { is_human: boolean; techs: string[]; stock: Record<string, number>; gold: number; explored: { words: unknown[] } });
+  // Both have seen the whole map, except that the winner may not know the cities Germany still has.
+  for (const p of both) {
+    p.techs = [...new Set([...p.techs, 'Industrialization'])];
+    p.explored.words = p.explored.words.map(() => '#18446744073709551615');
+  }
+  if (!known) for (const id of left) {
+    const i = at(s.cities[id]!.pos), word = Math.floor(i / 64);
+    both[0]!.explored.words[word] = `#${BigInt(String(both[0]!.explored.words[word]).slice(1)) & ~(1n << BigInt(i % 64))}`;
+  }
+  both[1]!.gold = gold;
+  both[1]!.stock = { Iron: 30, Niter: 12, Coal: 55 };
+  // Deposits near towns that go back, or stay free.
+  for (const t of s.map.tiles as { city?: number; resource?: string }[]) if (pool.includes(t.city!)) delete t.resource;
+  (['Coal', 'Iron', 'Coal', 'Niter'] as const).forEach((resource, i) => { const tile = s.map.tiles.find((t) => t.city === taken[Math.min(i + 1, taken.length - 1)] && !(t as { resource?: string }).resource) as { resource?: string } | undefined; if (tile) tile.resource = resource; });
+  s.setup.players.forEach((p, i) => { p.is_human = i === (seat === 'winner' ? winner : loser); });
+  s.players.forEach((p, i) => { (p as unknown as { is_human: boolean }).is_human = s.setup.players[i]!.is_human; });
+  const front: Front = { me: winner, enemy: loser, held: taken, lost, since: PAY_WAR.turn - 15, unitsLost: { mine: 5, theirs: 22 }, conquests, ends, edit: (x) => edit?.(x, taken) };
+  return { game: withFront(pack(s), front), held: taken, free: left };
+}

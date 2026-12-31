@@ -3,8 +3,7 @@
 use super::super::demand::{self, Demand, GOLD, IMPOSED_NEEDS, Quote};
 use super::named::{Field, field, set_war};
 use super::*;
-use crate::concessions::{Concession, RATE_PER_CITY, Record};
-use crate::diplomacy::ResourceTerm;
+use crate::concessions::{Concession, RATE_PER_CITY, Record, Term};
 use crate::game::spawn_unit;
 use crate::industry::SupplyKind;
 use crate::limited_wars::WarToll;
@@ -282,7 +281,7 @@ fn record_of(s: &GameState, rate: Option<i32>, gold: i32, returned: Vec<CityId>)
             payer: P1,
             recipient: P0,
             gold,
-            resource: rate.map(|amount| ResourceTerm {
+            resource: rate.map(|amount| Term {
                 resource: Resource::Iron,
                 amount,
             }),
@@ -576,7 +575,7 @@ fn a_resource_counts_when_the_first_payment_arrives_in_full() {
         let mut a = attempt(Faction::Russia);
         short_of_iron(&mut a.s);
         let key = a.slot.key();
-        let term = ResourceTerm {
+        let term = Term {
             resource: Resource::Iron,
             amount: 4,
         };

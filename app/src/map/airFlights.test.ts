@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs';
+import sizes from '../../../crates/render/unitScale.json';
 import { describe, expect, it } from 'vitest';
 import { hexAt, tileIndex } from '../hex';
 import type { Event, Hex, PlayerView } from '../types';
 import { airPacks, flyersOf, middleOf, seenIn, type AirSpot } from './airFlights';
-import { buildCombatPlan, INTERCEPT_FALL_MS, interceptImpacts, world, type CombatPlan } from './combatFx';
+import { AIR_CRAFT, buildCombatPlan, INTERCEPT_FALL_MS, interceptImpacts, world, type CombatPlan } from './combatFx';
 import { aircraftPassProgress } from './combatFxDraw';
 import { HEX_SIZE } from './grid';
 import type { RenderInput } from './render';
@@ -131,6 +133,50 @@ describe('solid aircraft of a fight', () => {
       expect(Math.hypot(a[X] - b[X], a[Y] - b[Y], a[HEIGHT] - b[HEIGHT]), `${t}`).toBeGreaterThan(25);
     }
     expect(both).toBeGreaterThan(50);
+  });
+
+  it('keeps both passes high over a city sign, even when only one targets the city', () => {
+    const city = { q: 9, r: 3 }, field = { q: 8, r: 3 };
+    for (const [a, b] of [[city, city], [field, city], [city, field]]) {
+      const plan = buildCombatPlan([strike({ at: a }), strike({ attacker: 41, at: b })], view(), view())!;
+      expect(flyersOf(plan).map((f, i) => f.at(plan.shots[i]!.launch)!.height)).toEqual([108, 154]);
+    }
+  });
+
+  it('keeps banked wings above roofs and clear of another flight, including the pull-up', () => {
+    // At every roll the same rotation as Air::put carries these corners about the missing rod.
+    const corners: [number, number][] = [];
+    for (const kind of AIR_CRAFT) {
+      const pack = 'unit-' + kind.replace(/(?<=.)[A-Z]/g, '-$&').toLowerCase();
+      const mesh = readFileSync(`../assets/tabletop/${pack}/mesh.v`), scale = (sizes as Record<string, number>)[pack]!;
+      for (let k = 0; k < mesh.length; k += 24) {
+        const z = mesh.readFloatLE(k + 8);
+        if (z > 15) corners.push([mesh.readFloatLE(k) * scale, (z - 22) * scale]);
+      }
+    }
+    const limits = (f: ReturnType<typeof flyersOf>[number], end: number) => {
+      let low = Infinity, high = -Infinity;
+      for (let t = 0; t <= end; t += 20) {
+        const p = f.at(t);
+        if (!p || p.alpha === 0) continue;
+        const c = Math.cos(p.roll), s = Math.sin(p.roll);
+        for (const [x, z] of corners) {
+          const height = p.height + 22 + x * s + z * c;
+          low = Math.min(low, height);
+          high = Math.max(high, height);
+        }
+      }
+      expect(low).toBeGreaterThan(88); // Mountain limit 72, tallest tower 70 plus its hill.
+      return { low, high };
+    };
+    const plan = buildCombatPlan([strike(), strike({ attacker: 41 })], view(), view())!;
+    const [first, second] = flyersOf(plan).map(f => limits(f, plan.total));
+    expect(second.low).toBeGreaterThan(first.high);
+    // Keep the higher pass below the ledger when the two reach the target together.
+    expect(second.high).toBeLessThan(190);
+    const fight = buildCombatPlan([intercept({ attacker_hp_after: 40 })], view(), view())!;
+    const [striker, fighter] = flyersOf(fight).map(f => limits(f, fight.total));
+    expect(striker.low).toBeGreaterThan(fighter.high);
   });
 
   it('never stands at its city while it is out', () => {

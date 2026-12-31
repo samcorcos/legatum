@@ -1435,6 +1435,11 @@ impl Planner<'_> {
         if let Some((label, penalty)) = self.imminent_victory_side_war_penalty(team) {
             terms.push((label.into(), penalty));
         }
+        if crate::diplomacy::declare_war_is_betrayal(v, team)
+            && crate::diplomacy::betrayal_reputation_exposed(v, team)
+        {
+            terms.push(("betrayal reputation".into(), -chance * 6 / 100));
+        }
     }
 
     /// Gene `peace_credibility`: a new war on a team we made Peace with after a war costs value,
@@ -6302,5 +6307,125 @@ mod march_past_reach_tests {
             !p_threat.can_press_capture_followup(next_city_threat),
             "must NOT press follow-up while an enemy unit directly threatens the freshly captured city"
         );
+    }
+
+    #[test]
+    fn new_war_terms_prices_betrayal_reputation_for_former_ally_window() {
+        use legatum_core::PlayerId;
+        use legatum_core::diplomacy::pact::PactView;
+        use legatum_core::diplomacy::{DiplomaticAction, RelationState};
+        use legatum_core::view::{TeamStanding, VictoryHold};
+
+        let mut setup = legatum_core::GameSetup::all_ai(44);
+        setup.width = 24;
+        setup.height = 16;
+        setup.players.truncate(3);
+        let mut s = legatum_core::game::blank_game(
+            &setup,
+            legatum_core::state::Map::new(24, 16, legatum_core::Terrain::Grassland),
+        );
+        s.turn = 80;
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        let mut v = legatum_core::player_view(&s, PlayerId(0));
+        v.standings = [0, 1, 2]
+            .map(|t| TeamStanding {
+                team: TeamId(t),
+                members: vec![PlayerId(t)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            })
+            .to_vec()
+            .into();
+        // Set a legal plain DeclareWar with betrayal: true (former ally within 10 turns).
+        v.diplomacy.actions.retain(|a| {
+            !matches!(
+                a.order,
+                Order::DeclareWar {
+                    against: TeamId(1),
+                    breach: false
+                }
+            )
+        });
+        v.diplomacy.actions.push(DiplomaticAction {
+            order: Order::DeclareWar {
+                against: TeamId(1),
+                breach: false,
+            },
+            effective_turn: 80,
+            cost: 0,
+            upkeep: 0,
+            betrayal: true,
+            betrayed_teams: vec![TeamId(1)],
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            blocked_reason: None,
+        });
+
+        let term_of = |view: &PlayerView| -> Option<i32> {
+            let mut p = Planner::new(
+                view,
+                crate::Knobs::for_faction(Faction::Rome),
+                Faction::Rome,
+                1,
+            );
+            p.difficulty = AiDifficulty::Hard;
+            let mut terms = Vec::new();
+            p.new_war_terms(TeamId(1), 2000, &mut terms);
+            terms
+                .into_iter()
+                .find(|(label, _)| label == "betrayal reputation")
+                .map(|(_, v)| v)
+        };
+
+        // 1. Former ally with living met witness -> -120 (-6% of 2000).
+        assert_eq!(term_of(&v), Some(-120));
+
+        // 2. Plain non-betrayal declaration -> no penalty.
+        let mut v_plain = v.clone();
+        v_plain.diplomacy.actions.last_mut().unwrap().betrayal = false;
+        assert_eq!(term_of(&v_plain), None);
+
+        // 3. Target holding victory, within 2 VP, or pact.target -> exempt (no penalty).
+        let mut v_hold = v.clone();
+        v_hold.standings[1].victory_hold = Some(VictoryHold {
+            turns_held: 1,
+            turns_needed: 10,
+        });
+        assert_eq!(term_of(&v_hold), None);
+
+        let mut v_near = v.clone();
+        v_near.standings[1].vp = 8;
+        assert_eq!(term_of(&v_near), None);
+
+        let mut v_pact = v.clone();
+        v_pact.diplomacy.pact = Some(PactView {
+            target: TeamId(1),
+            members: Vec::new(),
+            launched: None,
+            strength: 0,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            betrayal_through: None,
+            parts: Vec::new(),
+        });
+        assert_eq!(term_of(&v_pact), None);
+
+        // 4. Witness already at War with target -> exempt.
+        let mut v_war = v.clone();
+        v_war
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(1), TeamId(2)))
+            .unwrap()
+            .state = RelationState::War;
+        assert_eq!(term_of(&v_war), None);
     }
 }

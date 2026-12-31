@@ -10,6 +10,7 @@
 //!   turn, after deals are signed. They leave [`KEPT`] of each material alone, or what the player set ([`reserve`]), and what the empire's
 //!   open offers promise, so there is always something to build with or sell.
 //! - **Trade.** A deal moves a lump once, when it is signed (`diplomacy::add_deal_resources`).
+//!   Anything can also be bought or sold for Gold at the world `market`.
 
 use crate::economy::Reason;
 use crate::experiments::RuleExperiments;
@@ -76,8 +77,13 @@ pub(crate) fn loose(
 fn promised_away(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<CityId>) -> i32 {
     match crate::concessions::reserve(state, p, kind) {
         0 => 0,
-        due => due.min(loose(state, p, kind, except).max(0)),
+        due => taken_from(due, loose(state, p, kind, except)),
     }
+}
+
+/// What a Peace that needs `due` from stock takes of `loose`: it can't take what isn't there.
+pub fn taken_from(due: i32, loose: i32) -> i32 {
+    due.min(loose.max(0))
 }
 
 /// What `p` can spend of `kind` now: not what builds in progress set aside, nor what a Peace takes
@@ -91,18 +97,37 @@ pub fn affordable(state: &GameState, p: PlayerId, kind: SupplyKind, except: Opti
     (free(state, p, kind, except) / COST).max(0)
 }
 
-/// What `p` could sell now: raw resources only, never what a build in progress has set aside.
-pub fn for_sale(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
-    SupplyKind::from_resource(resource).map_or(0, |kind| free(state, p, kind, None).max(0))
+/// What `p` could sell now: never what a build in progress has set aside.
+pub fn for_sale(state: &GameState, p: PlayerId, kind: SupplyKind) -> i32 {
+    free(state, p, kind, None).max(0)
+}
+
+/// The technology that reveals a raw resource, or that opens the building that makes a good.
+pub fn needs(state: &GameState, p: PlayerId, kind: SupplyKind) -> Option<TechId> {
+    let rules = state.setup.rule_experiments;
+    match kind.as_resource() {
+        Some(r) => resources::revealed_by(rules, r),
+        None => {
+            rules
+                .building_stats_for(state.player(p).faction, works_that_make(kind))
+                .requires
+        }
+    }
+}
+
+/// Whether `p` can trade `kind`: the game has it, and `p` has the technology it [`needs`].
+pub fn knows(state: &GameState, p: PlayerId, kind: SupplyKind) -> bool {
+    (kind.as_resource().is_some() || state.setup.rule_experiments.industry)
+        && needs(state, p, kind).is_none_or(|tech| state.player(p).techs.contains(&tech))
 }
 
 /// What `target` could sell, as `viewer` sees it: only between living empires that have met, and
-/// only for a resource both have revealed.
+/// only what both know.
 pub fn public_for_sale(
     state: &GameState,
     viewer: PlayerId,
     target: PlayerId,
-) -> BTreeMap<Resource, i32> {
+) -> BTreeMap<SupplyKind, i32> {
     if !state.setup.deals || !state.player(target).alive {
         return BTreeMap::new();
     }
@@ -110,11 +135,10 @@ pub fn public_for_sale(
     if a != b && !state.diplomacy.as_ref().is_some_and(|d| d.met(a, b)) {
         return BTreeMap::new();
     }
-    let known = |p, r| resources::known_to(state.setup.rule_experiments, r, &state.player(p).techs);
-    Resource::STRATEGIC
+    SupplyKind::ALL
         .into_iter()
-        .filter(|&r| known(viewer, r) && known(target, r))
-        .map(|r| (r, for_sale(state, target, r)))
+        .filter(|&kind| knows(state, viewer, kind) && knows(state, target, kind))
+        .map(|kind| (kind, for_sale(state, target, kind)))
         .collect()
 }
 
@@ -614,6 +638,11 @@ fn recipe(player: &Player, good: SupplyKind) -> Recipe {
     }
 }
 
+/// The building that makes `good`.
+pub(crate) fn works_that_make(good: SupplyKind) -> BuildingKind {
+    recipe_parts(&KindSet::default(), good).0
+}
+
 fn recipe_parts(
     techs: &KindSet<TechId>,
     good: SupplyKind,
@@ -726,9 +755,7 @@ fn income_from(
         .map(|kind| {
             // Works run on what is left after a payment, and not yet on one that comes in.
             let gain = out.get(&kind).map_or(0, |b| b.total) - received(kind);
-            let promised = kind
-                .as_resource()
-                .map_or(0, |r| crate::diplomacy::promised(state, p, r));
+            let promised = crate::diplomacy::promised(state, p, kind);
             (kind, loose(state, p, kind, None) - promised + gain)
         })
         .collect();
@@ -793,8 +820,15 @@ fn concession_rows(state: &GameState, p: PlayerId) -> Vec<(SupplyKind, String, i
 }
 
 /// What `p`'s deposits and plants bring in of `resource` this turn, before anything is taken.
-pub(crate) fn raw_income(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
-    let deposits = resources::deposits(state, p);
+/// `d` are the treaties, which a turn takes out of the state while it resolves them: they say whose
+/// units on a deposit are an enemy's.
+pub(crate) fn raw_income(
+    state: &GameState,
+    d: Option<&crate::diplomacy::DiplomacyState>,
+    p: PlayerId,
+    resource: Resource,
+) -> i32 {
+    let deposits = resources::deposits_under(state, d, p);
     let from = deposits.iter().filter(|d| d.resource == resource);
     from.map(|d| resources::deposit_row(state, p, d).1)
         .sum::<i32>()
@@ -843,6 +877,10 @@ pub struct StockpileView {
     /// The builds that hold it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub set_aside_by: Vec<SetAside>,
+    /// What a Peace needs from stock this turn (`concessions::reserve`): not free to spend. It can be
+    /// more than there is ([`taken_from`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub peace_reserve: i32,
     /// What the works leave alone ([`reserve`]).
     pub keep: i32,
     /// What the works that stand take in a turn when nothing runs short.
@@ -861,8 +899,10 @@ pub struct StockpileView {
 }
 
 impl StockpileView {
+    /// What can be spent now, as [`free`] has it.
     pub fn free(&self) -> i32 {
-        self.held - self.set_aside
+        let loose = self.held - self.set_aside;
+        loose - taken_from(self.peace_reserve, loose)
     }
 
     /// How many more things that need it can start now.
@@ -898,6 +938,7 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
                     .into_iter()
                     .map(|(city, item)| SetAside { city, item })
                     .collect(),
+                peace_reserve: crate::concessions::reserve(state, p, kind),
                 keep: reserve(player, kind),
                 works_take: standing_take(state, p, kind),
                 comes_in: comes_in.get(&kind).copied().unwrap_or(0),

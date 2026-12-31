@@ -17,7 +17,7 @@
 //! `DiplomacyState::concessions` keeps what was promised and what arrived ([`Record`]).
 
 use crate::diplomacy::{
-    DiplomacyState, MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, ProposalId, ResourceTerm,
+    DiplomacyState, MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, ProposalId, ResourceTerm as DealTerm,
 };
 use crate::events::Event;
 use crate::industry::SupplyKind;
@@ -55,6 +55,23 @@ pub const HARSH_LUMP: i32 = 20;
 pub const NEEDS_A_RETURN: &str =
     "The empire that is paid must hand back a city it occupies to the one that pays";
 
+/// An amount of one strategic resource. Goods made from them can be traded, but no Peace asks for them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Term {
+    pub resource: Resource,
+    pub amount: i32,
+}
+
+impl Term {
+    /// The same amount as a deal moves it.
+    pub fn lump(self) -> Option<DealTerm> {
+        Some(DealTerm {
+            resource: SupplyKind::from_resource(self.resource)?,
+            amount: self.amount,
+        })
+    }
+}
+
 /// The payment in a Peace that returns cities (`Settlement::concession`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Concession {
@@ -65,7 +82,7 @@ pub struct Concession {
     pub gold: i32,
     /// Paid each turn for [`TURNS`] turns, or once (`at_once`); the amount is positive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resource: Option<ResourceTerm>,
+    pub resource: Option<Term>,
     /// The resource is paid once, from stock. In an imposed Peace the amount is then the most that
     /// can be taken, as for Gold.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -100,7 +117,7 @@ pub struct Record {
 
 impl Record {
     /// The resource still being paid, a turn.
-    fn stream(&self) -> Option<ResourceTerm> {
+    fn stream(&self) -> Option<Term> {
         self.terms
             .resource
             .filter(|_| !self.terms.at_once && self.ended.is_none())
@@ -119,6 +136,15 @@ impl Record {
 
     pub fn received(&self) -> i32 {
         self.paid.iter().sum()
+    }
+
+    /// The Gold that was asked for, if an imposed Peace found less.
+    pub(crate) fn gold_due_if_short(&self) -> i32 {
+        if self.gold_paid < self.terms.gold {
+            self.terms.gold
+        } else {
+            0
+        }
     }
 
     /// Collections still to come.
@@ -433,7 +459,7 @@ pub(crate) fn imposed(
             limits.rate_cap()
         };
         let amount = t.amount.min(cap);
-        (amount > 0).then_some(ResourceTerm { amount, ..t })
+        (amount > 0).then_some(Term { amount, ..t })
     });
     let c = Concession {
         resource,
@@ -488,6 +514,38 @@ pub(crate) fn promised_by(
     check(state, proposer, to, &s, &c, books).map(|()| Some(c))
 }
 
+/// What `o` hands over at once for its player's own cities: in a new offer, or by accepting one.
+pub(crate) fn lump_given(state: &GameState, o: &Order) -> Option<(SupplyKind, i32)> {
+    let open = |id| {
+        let mut open = state.diplomacy.iter().flat_map(|d| &d.proposals);
+        open.find(|p| p.id == id)
+    };
+    let c = match o {
+        // One that pays its proposer is the other side's promise.
+        Order::ProposeSettlement { to, concession, .. } => {
+            let ours = |c: &Concession| {
+                state
+                    .players
+                    .iter()
+                    .any(|p| p.id == c.payer && p.team != *to)
+            };
+            (*concession).filter(ours)
+        }
+        Order::RespondToProposal {
+            proposal,
+            accept: true,
+            ..
+        } => {
+            let p = open(*proposal)?;
+            let peace = p.settlement.as_ref()?.concession;
+            peace.filter(|c| c.payer != p.proposer)
+        }
+        _ => None,
+    }?;
+    let t = c.resource.filter(|_| c.at_once)?;
+    Some((SupplyKind::from_resource(t.resource)?, t.amount))
+}
+
 /// The Gold `player` has not promised in its open offers.
 pub fn uncommitted_gold(state: &GameState, player: PlayerId) -> i32 {
     let promised: i32 = state.diplomacy.as_ref().map_or(0, |d| {
@@ -507,32 +565,87 @@ pub(crate) fn offered_gold(s: Option<&Settlement>, player: PlayerId) -> i32 {
         .map_or(0, |c| c.gold)
 }
 
-/// What `payer` could hand over at once of `resource`, while the treaties are out of the state (`d`).
+/// What the empires were paid so far at one turn's end. It pays nobody else that turn: whose order is
+/// carried out first must not decide what an empire can pay.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Receipts {
+    gold: BTreeMap<PlayerId, i32>,
+    goods: BTreeMap<(PlayerId, SupplyKind), i32>,
+}
+
+impl Receipts {
+    pub(crate) fn add_gold(&mut self, to: PlayerId, n: i32) {
+        *self.gold.entry(to).or_default() += n;
+    }
+
+    pub(crate) fn add_goods(&mut self, to: PlayerId, resource: SupplyKind, n: i32) {
+        *self.goods.entry((to, resource)).or_default() += n;
+    }
+
+    pub(crate) fn gold(&self, p: PlayerId) -> i32 {
+        self.gold.get(&p).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn goods(&self, p: PlayerId, resource: SupplyKind) -> i32 {
+        self.goods.get(&(p, resource)).copied().unwrap_or(0)
+    }
+}
+
+/// The Gold and the stock of `kind` that `p` can still take in.
+pub(crate) fn room_for_gold(state: &GameState, p: PlayerId) -> i32 {
+    (crate::validation::MAX_GOLD - state.player(p).gold).max(0)
+}
+
+pub(crate) fn room_for(state: &GameState, p: PlayerId, kind: SupplyKind) -> i32 {
+    (crate::validation::MAX_STORED - crate::stockpile::held(state.player(p), kind)).max(0)
+}
+
+/// Why the recipient can't take in what `c` pays it at once.
+pub(crate) fn no_room(state: &GameState, c: &Concession) -> Option<String> {
+    let people = || crate::data::faction_name(state.player(c.recipient).faction);
+    let room = room_for_gold(state, c.recipient);
+    if c.gold > room {
+        return Some(format!("{} has room for only {room} more Gold", people()));
+    }
+    let t = c.resource.filter(|_| c.at_once)?;
+    let room = room_for(state, c.recipient, SupplyKind::from_resource(t.resource)?);
+    (t.amount > room).then(|| {
+        let name = resources::name(t.resource);
+        format!("{} has room for only {room} more {name}", people())
+    })
+}
+
+/// What `payer` could hand over at once of `kind`, while the treaties are out of the state (`d`).
 pub(crate) fn stock_for(
     state: &GameState,
     d: Option<&DiplomacyState>,
     payer: PlayerId,
-    resource: Resource,
+    kind: SupplyKind,
 ) -> i32 {
-    SupplyKind::from_resource(resource).map_or(0, |kind| {
-        let loose = crate::stockpile::loose(state, payer, kind, None);
-        (loose - reserve_in(state, d, payer, kind)).max(0)
-    })
+    let loose = crate::stockpile::loose(state, payer, kind, None);
+    (loose - reserve_in(state, d, payer, kind)).max(0)
 }
 
-/// Why a signed payment can't be made in full from `state`'s treasuries and stocks.
+/// Why a signed payment can't be made in full from `state`'s treasuries and stocks, less what the
+/// payer was itself paid this turn (`got`), or can't all be taken in.
 pub(crate) fn short(
     state: &GameState,
     d: Option<&DiplomacyState>,
     c: &Concession,
+    got: &Receipts,
 ) -> Option<String> {
     let payer = state.player(c.payer);
     let people = || crate::data::faction_name(payer.faction);
-    if !payer.alive || payer.gold < c.gold {
+    if !payer.alive || payer.gold - got.gold(c.payer) < c.gold {
         return Some(format!("{} could not pay {} Gold", people(), c.gold));
     }
+    if let Some(reason) = no_room(state, c) {
+        return Some(reason);
+    }
     let t = c.resource.filter(|_| c.at_once)?;
-    (stock_for(state, d, c.payer, t.resource) < t.amount).then(|| {
+    let kind = SupplyKind::from_resource(t.resource)?;
+    let own = stock_for(state, d, c.payer, kind) - got.goods(c.payer, kind);
+    (own < t.amount).then(|| {
         let name = resources::name(t.resource);
         format!("{} did not have {} {name}", people(), t.amount)
     })
@@ -557,7 +670,7 @@ pub(crate) fn reserve_in(
     if due == 0 {
         return 0;
     }
-    (due - crate::stockpile::raw_income(state, p, resource)).max(0)
+    (due - crate::stockpile::raw_income(state, d, p, resource)).max(0)
 }
 
 /// What each agreement delivers at the end of this turn as things stand, in the order of
@@ -581,11 +694,13 @@ pub(crate) fn transfers(state: &GameState) -> Vec<i32> {
         let Some(kind) = SupplyKind::from_resource(term.resource) else {
             continue;
         };
-        let fresh = |p| crate::stockpile::raw_income(state, p, term.resource);
+        let fresh = |p| crate::stockpile::raw_income(state, Some(d), p, term.resource);
         let (from, to) = (r.terms.payer, r.terms.recipient);
-        let spare = spare
-            .entry((from, kind))
-            .or_insert_with(|| crate::stockpile::loose(state, from, kind, None) + fresh(from));
+        let spare = spare.entry((from, kind)).or_insert_with(|| {
+            let own = crate::stockpile::loose(state, from, kind, None)
+                - paid_at_once(state, d, from, term.resource);
+            own.max(0) + fresh(from)
+        });
         let room = room.entry((to, kind)).or_insert_with(|| {
             crate::validation::MAX_STORED
                 - crate::stockpile::held(state.player(to), kind)
@@ -597,6 +712,16 @@ pub(crate) fn transfers(state: &GameState) -> Vec<i32> {
         out[i] = paid;
     }
     out
+}
+
+/// What `p` was paid at once of `resource` by the Peaces of the turn being resolved.
+fn paid_at_once(state: &GameState, d: &DiplomacyState, p: PlayerId, resource: Resource) -> i32 {
+    d.concessions
+        .iter()
+        .filter(|r| r.terms.at_once && r.signed_turn == state.turn && r.terms.recipient == p)
+        .filter(|r| r.terms.resource.is_some_and(|t| t.resource == resource))
+        .map(Record::received)
+        .sum()
 }
 
 fn live(state: &GameState, d: &DiplomacyState, r: &Record) -> bool {
@@ -725,7 +850,8 @@ pub(crate) fn payment_views(
 }
 
 /// End of turn: write down what [`transfers`] measured, after `stockpile::collect` moved it. Both
-/// sides are told on the first short turn, and on the first full one after it.
+/// sides are told of the first payment and the last, and between them when one falls short and when
+/// it is full again.
 pub(crate) fn record(state: &mut GameState, paid: &[i32], events: &mut Vec<Event>) {
     let turn = state.turn;
     let Some(mut d) = state.diplomacy.take() else {
@@ -736,20 +862,27 @@ pub(crate) fn record(state: &mut GameState, paid: &[i32], events: &mut Vec<Event
             continue;
         }
         let term = r.stream().expect("collections are left");
+        let first = r.paid.is_empty();
         let was_short = r.paid.last().is_some_and(|last| *last < term.amount);
         r.paid.push(paid);
-        if was_short != (paid < term.amount) {
+        let last = r.left() == 0;
+        if first || last || was_short != (paid < term.amount) {
             events.push(Event::ConcessionDelivered {
                 proposal: r.proposal,
                 from: r.terms.payer,
                 to: r.terms.recipient,
-                resource: term.resource,
+                gold: if first { r.gold_paid } else { 0 },
+                gold_due: if first { r.gold_due_if_short() } else { 0 },
+                resource: Some(term.resource),
                 due: term.amount,
                 paid,
                 at_once: false,
+                first,
+                through: Some(turn + r.left()),
+                total: last.then(|| r.received()),
             });
         }
-        if r.left() == 0 {
+        if last {
             r.ended = Some(turn);
         }
     }
@@ -772,12 +905,16 @@ pub(crate) fn cancel_lapsed(state: &mut GameState, events: &mut Vec<Event>) {
         let left = r.left();
         let resource = r.stream().expect("collections are left").resource;
         r.ended = Some(state.turn);
+        let fallen = [r.terms.payer, r.terms.recipient]
+            .into_iter()
+            .find(|p| !state.player(*p).alive);
         events.push(Event::ConcessionCancelled {
             proposal: r.proposal,
             from: r.terms.payer,
             to: r.terms.recipient,
             resource,
             left,
+            fallen,
         });
     }
     state.diplomacy = Some(d);

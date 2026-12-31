@@ -58,6 +58,15 @@ it('opens a pending Peace offer once, lets the seat defer, and queues either ans
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RespondToProposal', proposal: 7, accept: false });
 });
 
+it('waits behind a Turn report the player has open, then opens when it closes (#4132)', () => {
+  const report = { turn: 1, hash: '1', events: [[]], lines: [[]] };
+  useGame.setState({ report, reportOpen: true });
+  render();
+  expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
+  act(() => useGame.setState({ reportOpen: false }));
+  expect(host.querySelector('[data-testid="peace-talks"]')).not.toBeNull();
+});
+
 it('focuses Decide later so Return defers an incoming offer without answering it', async () => {
   const user = userEvent.setup();
   render();
@@ -134,10 +143,9 @@ it('Peace with no city occupied still offers a way to ask for one (Limited wars)
   expect(ask()).toBeNull();
   open(warring([{ city: 41, name: 'Nicaea', legal: 2, holder: 2, points: 2, kept: false } as ClaimView]));
   // One click on their city asks for it; one more takes that back, to the Peace where Gold can be part of it.
-  const got = () => host.querySelector('[aria-label="You get"]')!.textContent;
   act(() => ask()!.click());
-  expect(got()).toContain('Nicaea');
-  act(() => ask()!.click());
+  expect(ask()!.querySelector('[aria-pressed=true]')!.textContent).toBe('Ask for it');
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid=settle-41-no]')!.click());
   expect(host.querySelector('[data-testid=deal-you-give-add-gold]')).toBeTruthy();
   act(() => ask()!.click());
   act(() => host.querySelector<HTMLButtonElement>('[data-testid=settlement-propose]')!.click());
@@ -158,11 +166,11 @@ it('a plain Peace offer can be answered with a demand for a city, and never wipe
   render();
   act(() => useGame.setState({ views: [warring(theirs)], orders: [[]], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));
   act(() => demand().click());
-  expect(send().textContent).toBe('Send demands');
+  expect(send().textContent).toBe('Send counter-offer');
   // Their offer goes and comes back while the demand is drafted: it stays.
   for (const now of [[], theirs]) {
     act(() => useGame.setState({ views: [warring(now)] }));
-    expect(host.querySelector('[aria-label="You get"]')!.textContent).toContain('Nicaea');
+    expect(demand().dataset.on).toBe('true');
   }
   act(() => send().click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'ProposeSettlement', to: 1, cities: [41] });

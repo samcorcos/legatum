@@ -174,6 +174,8 @@ const MOVE_REASONS = (p: Chooser): string[] => {
     'another of your units holds the city', 'enemies block the way to its target', `at Peace: ${seat}'s Pikeman`, 'at Peace: foreign city occupied',
     `outmatched: ${seat}'s Knight took the tile (27 against your -3, -2 wounded)`, `${seat}'s Horseman rode away before your Spearman reached it.`,
     `${seat}'s Scout took shelter in a city before your Archer reached it.`, 'hidden movement', '',
+    'confirmed route is blocked', 'no route to the destination', 'enemy in the way', 'tile occupied', `Allied units can pass through ${p.cityName()} but can't stop there.`,
+    'The Settler took shelter in the Mountains. Only Swiss units can enter.', `blocked by ${seat}'s Spearman, which stayed to attack`,
   ];
 };
 const ORDER_REASONS = (p: Chooser): string[] => {
@@ -205,8 +207,16 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
     const row = (home: boolean) => { const legal = p.player(), holder = p.player(); return { city: p.city(), name: p.of(['Bern', 'Lyon', 'Nantes']), legal, holder, to: home ? legal : holder }; };
     return { ceded: [row(false), ...(p.chance() ? [row(false)] : [])], returned: p.chance() ? [row(true)] : [], forced: p.chance() };
   },
-  ConcessionDelivered: (p) => { const due = p.int(6) + 1; return { proposal: p.int(4), from: p.player(), to: p.player(), resource: p.of(['Iron', 'Niter', 'Coal'] as const), due, paid: p.chance() ? due : p.int(due), at_once: p.chance() }; },
-  ConcessionCancelled: (p) => ({ proposal: p.int(4), from: p.player(), to: p.player(), resource: p.of(['Iron', 'Coal'] as const), left: p.of([1, 2, 19]) }),
+  ConcessionDelivered: (p) => {
+    const due = p.int(6) + 1, paid = p.chance() ? due : p.int(due), gold = p.of([0, 40, 180]);
+    const who = { proposal: p.int(4), from: p.player(), to: p.player() }, coins = { ...(gold ? { gold } : {}), ...(p.chance(0.3) ? { gold_due: gold + 60 } : {}) };
+    const goods = { resource: p.of(['Iron', 'Niter', 'Coal'] as const), due, paid };
+    return p.of([
+      { ...who, ...coins, ...goods, at_once: true }, { ...who, gold: 180, at_once: true }, { ...who, ...coins, ...goods, first: true, through: 148 },
+      { ...who, ...goods, through: 148 }, { ...who, ...goods, through: 148, total: p.int(118) },
+    ]);
+  },
+  ConcessionCancelled: (p) => { const from = p.player(false), to = p.player(false); return { proposal: p.int(4), from, to, resource: p.of(['Iron', 'Coal'] as const), left: p.of([1, 2, 19, 30]), ...p.of([{}, { fallen: from }, { fallen: to }]) }; },
   ConquestsCounted: (p) => { const weight = p.of([25, 81, 100, 140]); return { team: p.view.team, conquest: { team: p.view.team, turn: p.turn(), points: 5 * weight, cities: 400, payments: 100, weight }, position: { power: 90, army: 120, cities: 100, average: 103, weight }, total: p.of([500, 1205, 560]) }; },
   WarWearied: (p) => { const [a, b] = p.pair(); return { a, b, tired: p.of([a, b]), ends_turn: 42 }; },
   TreatyActivated: (p) => ({ relation: p.relation('Alliance') }),
@@ -285,11 +295,15 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   CapitalLost: (p) => ({ player: p.player(false), capital: p.city(), name: 'Bern' }),
   GoldGiven: (p) => { const from = p.player(false); return { from, to: p.of(p.players.filter((x) => x !== from)), amount: 40 }; },
   SpartaConquest: (p) => ({ city: p.city(), player: p.player(false), units_healed: 2 }),
-  CityBombarded: (p) => ({ city: p.city(), owner: p.player(), by: p.player(), at: p.tile(), population_lost: 1 + p.int(1), population_left: p.int(3), ...(p.chance() ? { overkill: 1 + p.int(1) } : {}) }),
-  CityRazed: (p) => ({ city: p.city(), from: p.player(), by: p.player(), at: p.tile(), ...(p.chance() ? { sack_gold: 60 } : {}), ...(p.chance() ? { camp: p.tile() } : {}), ...p.of([{}, { ordered: true }, { bombed: true }]) }),
+  CityBombarded: (p) => ({ city: p.city(), owner: p.player(), by: p.player(), at: p.tile(), population_lost: p.int(2), population_left: 1 + p.int(3), ...(p.chance() ? { overkill: 1 + p.int(1) } : {}) }),
+  CityRazed: (p) => ({ city: p.city(), from: p.player(), by: p.player(), at: p.tile(), ...(p.chance() ? { sack_gold: 60 } : {}), ...(p.chance() ? { camp: p.tile() } : {}), ...p.of([{}, { ordered: true }]) }),
   CityRazeTick: (p) => ({ city: p.city(), owner: p.player(false), from: p.player(), at: p.tile(), population_left: 1 + p.int(2), ...(p.chance() ? { gold: 10 } : {}) }),
   BuildingDismantled: (p) => ({ city: p.city(), owner: p.player(false), building: p.building(), reason: 'the city was captured' }),
   ItemBought: (p) => ({ city: p.city(), owner: p.player(false), item: p.item(), gold: 120 }),
+  MarketBought: (p) => { const asked = 100, short = p.chance(0.7), filled = short ? p.of([0, 80]) : asked; return { player: p.player(false), kind: p.of(['Iron', 'Machines'] as const), asked, filled, gold: filled * 12, max_gold: 1200,
+    ...(short ? { short: p.of(['Limit', 'Treasury', 'Shared'] as const), ...(p.chance() ? { rivals: Array.from({ length: 1 + p.int(1) }, () => p.player(false)) } : {}), ...(p.chance() ? { unmet_rivals: true } : {}) } : {}) }; },
+  MarketSold: (p) => { const short = p.chance(), filled = short ? p.of([0, 20, 29]) : 30, standing = filled ? p.of([0, 10, filled]) : 0; return { player: p.player(false), kind: 'Iron' as const, asked: 30, filled, gold: filled * 3,
+    ...(standing ? { standing } : {}), ...(short ? { short: p.of(['Stock', 'Price'] as const) } : {}) }; },
   CityBought: (p) => ({ city: p.city(), buyer: p.player(false), seller: p.player(false), paid: 800 }),
   CapitalFell: (p) => ({ player: p.player(false), captor: p.player(), capital: p.city(), cities: Array.from({ length: p.int(2) }, () => p.city()) }),
   ProductionCompleted: (p) => ({ city: p.city(), owner: p.player(false), item: p.item() }),
@@ -360,7 +374,7 @@ const build = (type: Type, p: Chooser): Event => ({ type, ...BUILD[type](p) }) a
 const LINKED: Type[] = ['Battle', 'Battle', 'Battle', 'Battle', 'Battle', 'UnitDestroyed', 'UnitDestroyed', 'CityCaptured', 'UnitMoved', 'UnitMoved', 'MoveBlocked', 'MoveBlocked',
   'CityRazed', 'CityBombarded', 'CityReinforced', 'UnitUpgraded', 'BarbarianScoutSpotted', 'SettlerCaptured', 'WarDeclared', 'WarJoined', 'TreatyActivated'];
 const GOALS: Type[] = ['MissionCompleted', 'MissionTarget', 'MissionCancelled', 'MissionCutOff', 'MissionLost', 'CityCaptured', 'CityRazed', 'CityFounded', 'TombRaised', 'ProductionCompleted',
-  'EraEntered', 'AgeBegan', 'ProposalAccepted', 'GoldGiven'];
+  'EraEntered', 'AgeBegan', 'ProposalAccepted', 'GoldGiven', 'GoldGiven', 'ConcessionDelivered'];
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 

@@ -10,8 +10,7 @@
 //!   deposits it was to pay from ([`impossible`]).
 
 use super::*;
-use crate::concessions::{self, Concession, RATE_PER_CITY, Record};
-use crate::diplomacy::ResourceTerm;
+use crate::concessions::{self, Concession, RATE_PER_CITY, Record, Term};
 use crate::industry::{self, SupplyKind};
 use crate::resources::{self, Resource};
 use crate::stockpile;
@@ -28,7 +27,7 @@ pub struct Demand {
     pub payer: PlayerId,
     /// This much each turn, or `GOLD` at once if None.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resource: Option<ResourceTerm>,
+    pub resource: Option<Term>,
     /// The War the next two belong to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub war: Option<u32>,
@@ -143,12 +142,7 @@ fn choose(reach: &Reach, want: Want) -> Result<Quote, String> {
                 let nearest = (payers.values().filter_map(supply))
                     .min_by_key(|(payer, amount, _)| (payer.far, Reverse(*amount), payer.id));
                 nearest.map(|(payer, amount, output)| {
-                    quote(
-                        payer,
-                        Some(ResourceTerm { resource, amount }),
-                        lacks,
-                        output,
-                    )
+                    quote(payer, Some(Term { resource, amount }), lacks, output)
                 })
             });
         if let Some(supplier) = supplier {
@@ -373,7 +367,7 @@ pub fn counts_for(waits: &[Waits], returned: &[CityId]) -> Option<Slot> {
 }
 
 /// Whether `gold` at once and the terms of a Peace are at least what a mission wants.
-pub fn enough(want: Option<ResourceTerm>, gold: i32, terms: &Concession) -> bool {
+pub fn enough(want: Option<Term>, gold: i32, terms: &Concession) -> bool {
     match want {
         None => gold >= GOLD,
         Some(t) => {
@@ -586,7 +580,7 @@ pub struct DemandView {
     pub payer: PlayerId,
     /// The resource it has to pay each turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resource: Option<ResourceTerm>,
+    pub resource: Option<Term>,
     /// The Gold it has to pay at once.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub gold: i32,

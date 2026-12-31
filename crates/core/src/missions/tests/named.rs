@@ -401,7 +401,6 @@ fn a_city_sacked_as_it_is_named_does_not_count() {
             camp: None,
             ordered: false,
             occupied: false,
-            bombed: false,
         };
         tend(&f.s, &mut r, &m, &[sacked]);
         assert_eq!(r.targets.iter().any(|t| t.done), done);

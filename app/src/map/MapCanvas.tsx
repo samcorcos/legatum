@@ -1,6 +1,7 @@
 import { campaignPlans } from '../campaigns';
 import { glideSegment } from './glideSegment';
 import type { Walk } from './unitPoses';
+import { edgeNow, edgeOfPlan } from './edgeOfSight';
 import { chooseMap, mapFailed, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
@@ -64,7 +65,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { motionStill } from '../ui/motion';
 import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
-import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, plainGlide, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
+import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, plainGlide, stepNow, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
@@ -923,9 +924,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // The docked Settle legend floats above the minimap, outside the dock's bounds.
     // The seat bar is measured by its two groups: its own box is a tall column down the right, open map and all.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
-    return [...game.querySelectorAll(`.moment-lane, .report, ${coverRails(!!cam.current.table)}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses`), ...document.querySelectorAll('.tip-bubble.tip-pinned')]
+    return [...game.querySelectorAll(`.moment-lane, .report, ${coverRails(!!cam.current.table)}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses`), ...document.querySelectorAll('.tip-bubble.tip-pinned, .command-bar.beside')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
-      .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
+      .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }))
+      // The advisor only must not stand on the tile: he takes none of the open ground a panel keeps round it. In a conversation, what he shows keeps clear of all of him.
+      .concat([...game.querySelectorAll<HTMLElement>('.advisor-figure')].map((el) => ({ b: el.getBoundingClientRect(), in: el.dataset.stage === 'talk' ? 0 : 50 })).filter(({ b }) => b.width > 100)
+        .map(({ b, in: by }) => ({ left: b.left - r.left + by, right: b.right - r.left - by, top: b.top - r.top + by, bottom: b.bottom - r.top })));
   };
 
   // How far a city's whole banner reaches from its tile, never less than `room`: a city the camera brings into view
@@ -1450,7 +1454,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const mplan = !still ? f.anim?.board?.moments || f.anim?.moments || null : null;
       const mT = mplan && f.anim ? animT : -1;
       const momentsRunning = !!mplan && momentsLive(mplan, mT);
-      const glideRunning = !plan && !still && !!f.anim && f.anim.paths.size > 0 && animT < f.anim.duration + 50;
+      const glideRunning = !plan && !still && !!f.anim && (f.anim.paths.size > 0 || !!f.anim.edge) && animT < f.anim.duration + 50;
       const animating = fxRunning || momentsRunning || glideRunning || !!played;
       // On the 3D table only a selected piece's badge breathes: the mark on the page lies still.
       const pulse = !still && !!f.selection && (!onTable || !!lastRing) && t - lastPulse > 33;
@@ -1583,6 +1587,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // Marching (momentFx.ts): a stride in the step and dust off the heels, with map animations on.
       let march: Map<number, March> | undefined;
       const marching = !still;
+      // Units at the edge of sight. What one seat saw is never drawn in another's view.
+      const crossed = still || !animating ? undefined : plan ? fxRunning ? edgeOfPlan(plan) : undefined : f.anim?.edge;
+      const edge = crossed?.seat === f.view.me && crossed.turn === f.view.turn ? crossed : undefined;
       if (plan && fxRunning) {
         const u = fxUnits(plan, fxT, spriteEnabled);
         unitPos = u.pos; unitShift = u.shift; ghosts = u.ghosts; unitMotion = u.motion;
@@ -1594,28 +1601,33 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           }
         }
       } else if (!plan && f.anim && animating) {
-        const { duration, stepMs } = f.anim;
+        const { stepMs } = f.anim, duration = f.anim.pathsMs ?? f.anim.duration;
+        // Each unit's way, when it began it, and how long it has for it.
+        const ways = [...[...f.anim.paths].map(([id, path]) => ({ id, path, t0: 0, ms: duration, leaves: false })), ...[...edge?.units ?? []].map(([id, { steps }]) => { const s = stepNow(steps, animT); return { id, path: s.hexes!, t0: s.t0, ms: s.t1 - s.t0, leaves: !!s.leaves }; })];
         if (surface.current) walks = new Map();
         if (spriteEnabled) unitMotion = new Map();
-        for (const [id, path] of f.anim.paths) {
-          if (path.length < 2) continue;
-          const { k, e } = plainGlide(path.length - 1, animT, duration, stepMs);
+        for (const { id, path, t0, ms, leaves } of ways) {
+          if (path.length < 2) {
+            // Where the turn leaves it, it has its own place beside others.
+            if (path !== edge?.units.get(id)?.steps.at(-1)?.hexes) unitPos.set(id, hexToPixel(path[0], HEX_SIZE));
+            continue;
+          }
+          const { k, e } = plainGlide(path.length - 1, animT - t0, ms, stepMs);
           const {index: i, fraction: fr} = glideSegment(path.length, e);
           const a = hexToPixel(path[i], HEX_SIZE);
           const b = hexToPixel(path[i + 1], HEX_SIZE);
           unitPos.set(id, { x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr });
           walks?.set(id, { path, share: e, elapsed: k });
-          if (unitMotion && k > 0 && k < 1) {
-            unitMotion.set(id, glideMoveMotion(a, b, animT));
+          if (unitMotion && k > 0 && (k < 1 || leaves)) {
+            unitMotion.set(id, { ...glideMoveMotion(a, b, animT), ...(k >= 1 && { kind: 'stand' }) });
           }
         }
-        if (marching && animT > 0 && animT < duration) {
-          const anim = f.anim;
+        if (marching && animT > 0 && animT < f.anim.duration) {
           march = new Map();
-          for (const [id, path] of anim.paths) {
-            if (path.length < 2) continue;
+          for (const { id, path, t0, ms } of ways) {
+            if (path.length < 2 || animT <= t0 || animT >= t0 + ms) continue;
             const at = (tt: number) => {
-              const {index: i, fraction: fr} = glideSegment(path.length, plainGlide(path.length - 1, tt, duration, stepMs).e);
+              const {index: i, fraction: fr} = glideSegment(path.length, plainGlide(path.length - 1, tt - t0, ms, stepMs).e);
               const a = hexToPixel(path[i], HEX_SIZE), b = hexToPixel(path[i + 1], HEX_SIZE);
               return { x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr };
             };
@@ -1624,6 +1636,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           }
         }
       }
+      const edgeUnits = edge && edgeNow(edge, f.view, animT);
       const gift = f.celebration.active;
       if (!still && gift?.at && gift.scout) {
         const k = Math.min(1, Math.max(0, (t - celebStarted) / FLIGHT_MS));
@@ -1705,6 +1718,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         spriteMode: spriteCfg.mode,
         spriteIdle: spriteCfg.idle,
         ghosts,
+        edge, edgeUnits,
         march,
         idle: idleLife,
         fx: plan && fxRunning ? { plan, t: fxT } : null,

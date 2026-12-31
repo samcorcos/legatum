@@ -4,6 +4,7 @@
  * tile to get iron"). The failure mode is repetitive advice, so every tip is rationed: one key per situation, a
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
+import { canTrade, howToGet, marketLimits } from '../market';
 import { distance, hexAt, hexEq, neighbors } from '../hex';
 import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
@@ -24,7 +25,7 @@ import { captureForecast, citiesUnderAttack, forceText } from '../siege';
 import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { goldForCity, queuedBuy } from '../buyCity';
-import { dealsOn } from '../deals';
+import { freeGold } from '../deals';
 import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
 import { isIndustryMode } from '../industry';
@@ -156,8 +157,15 @@ export const EARLY_WAR_ENEMY_RANGE = 6, EARLY_WAR_OWN_RANGE = 3;
  * points at one defence: the Hard plan's defender or Walls there, else the first unit or Walls the city can start.
  * It shows only on the turn the declaration arrives, so once per declaration, and skips the tips' rationing.
  */
-function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, events: readonly Event[], plan: readonly Order[] | null): Tip | null {
-  if (v.turn > EARLY_WAR_TURNS) return null;
+const earlyWarTip = (v: PlayerView, ...rest: DropFirst<Parameters<typeof warDeclaredTip>>): Tip | null => v.turn > EARLY_WAR_TURNS ? null : warDeclaredTip(v, ...rest);
+type DropFirst<T extends unknown[]> = T extends [unknown, ...infer R] ? R : never;
+/** The same card at any turn, unless a city already under This Turn's alarm has its forecast on screen: a tip never repeats it. */
+function warDeclaredTip(...args: Parameters<typeof warDeclared>): Tip | null {
+  const tip = warDeclared(...args);
+  return tip && !citiesUnderAttack(args[0], null).some((a) => a.cityId === tip.city) ? tip : null;
+}
+/** War declared on the player's team last turn. `city`: the one of theirs it is about. */
+export function warDeclared(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, events: readonly Event[], plan: readonly Order[] | null): (Tip & { city: number }) | null {
   const declaration = events.find((e) => e.type === 'WarDeclared' && [e.relation.a, e.relation.b].includes(v.team)
     && !e.relation.declarers.includes(v.team) && e.relation.declarers.length > 0);
   if (declaration?.type !== 'WarDeclared') return null;
@@ -168,8 +176,7 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   const marks = army.length ? army : v.cities.filter((c) => teamOf(c.owner) === enemy);
   const reach = (city: CityView) => Math.min(Infinity, ...marks.map((m) => distance(m.pos, city.pos)));
   const city = buildCities(v).filter((c) => c.occupation_lock == null).sort((a, b) => reach(a) - reach(b) || a.id - b.id)[0];
-  // A city already under This Turn's alarm has its forecast on screen: a tip never repeats it.
-  if (!city || citiesUnderAttack(v, null).some((a) => a.cityId === city.id)) return null;
+  if (!city) return null;
   const owner = v.players.find((p) => p.team === enemy)?.id;
   if (owner == null) return null;
   const people = upperFirst(withThe(empireOfPlayer(v, owner)));
@@ -190,7 +197,7 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   const options = (city.detail?.options ?? []).filter((o) => canStart(o) && defends(o.item)).map((o) => o.item);
   const build = planned ?? options.find((i) => i.kind === 'Unit') ?? options[0];
   const faction = v.players.find((p) => p.id === v.me)?.faction;
-  return { key: `war:declared:${enemy}`, kind: 'war', title: `${people} declared War`,
+  return { key: `war:declared:${enemy}`, kind: 'war', city: city.id, title: `${people} declared War`,
     why: near.length && forecast.level !== 'quiet' ? `${forceText(near.map((u) => ({ kind: u.kind, faction: v.players.find((p) => p.id === u.owner)?.faction })))} ${near.length === 1 ? 'stands' : 'stand'} near ${city.name}. If they all attack, ${city.name} ${forecast.text.startsWith('At ') ? 'is ' : ''}${forecast.text.charAt(0).toLowerCase()}${forecast.text.slice(1)}.`
       : `You see no enemy army within ${EARLY_WAR_ENEMY_RANGE} tiles of ${city.name}. It is your closest city to them.`,
     // The forecast already carries the per-turn loss; the full breakdown is on the city alarm once they arrive.
@@ -395,10 +402,10 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const lack = (outside && materialShortage(spend.available({ type: 'UpgradeSiege', unit: outside.id }).stock, siegeSupplyKinds(v)))
     ?? blockers.find((b) => b.includes(`${COST} ${material}:`))?.replace(/^Siege: n/, 'N');
   if (lack) {
-    // With none coming in, the shortage itself says how to get some. Only a raw resource is sold in deals.
-    const wait = !/\bready in\b/.test(lack) ? ''
-      : dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === material) ? ` Wait, or buy ${material} in a deal.` : ` Wait for more ${material}.`;
-    return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + wait, target: null }] };
+    // With none coming in, the shortage itself says how to get some. The market sells it, or a deal does.
+    const get = material && howToGet(v, material);
+    const wait = !/\bready in\b/.test(lack) ? (get ? ` Or ${get}.` : '') : get ? ` Wait, or ${get}.` : ` Wait for more ${material}.`;
+    return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + wait, target: material ? { kind: 'control', name: 'stockpile', value: material } : null }] };
   }
   const home = outside && nearest(cities.filter((c) => !isOccupied(c)), outside.pos);
   if (outside && home) {
@@ -554,20 +561,22 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   for (const r of STRATEGIC_RESOURCES) {
     const s = v.stockpiles?.find((row) => row.kind === r);
     if (!s?.revealed || s.deposits?.length || s.income.total > 0 || freeStock(s) >= COST) continue;
-    const reason = `Some units and buildings cost ${COST} ${r}, and you don’t have enough.`;
+    const reason = `Some units and buildings cost ${COST} ${r}, and you don’t have enough${canTrade(v, r) ? '; the world market sells it' : ''}.`;
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.
     const tileBought = orders.some((o) => o.type === 'BuyTile' && free.some((f) => hexEq(f.pos, o.tile)));
     if (tileBought) continue;
+    // Gold a market order or an offer already promises is not for spending twice.
+    const gold = Math.min(v.economy.gold, freeGold(v, [...orders]) - marketLimits(orders));
     const canBuy = (city: CityView) => !isNoGoldPlayer(v) && !city.detail?.buy_tile_blocker && !orders.some((o) => (o.type === 'BuyTile' || o.type === 'BuyItem') && o.city === city.id);
-    const offers = cities.filter(canBuy).flatMap((city) => (city.detail?.buyable_tiles ?? []).filter((b) => b.price <= v.economy.gold).filter((b) => free.some((f) => hexEq(f.pos, b.tile))).map((b) => ({ city, ...b })))
+    const offers = cities.filter(canBuy).flatMap((city) => (city.detail?.buyable_tiles ?? []).filter((b) => b.price <= gold).filter((b) => free.some((f) => hexEq(f.pos, b.tile))).map((b) => ({ city, ...b })))
       .sort((a, b) => a.price - b.price);
     if (offers[0]) {
       const { city, price, tile: at } = offers[0];
       const inCity = selection?.kind === 'city' && selection.id === city.id;
       return { key: `resource:${r}`, kind: 'resource', title: `Buy the ${r} tile near ${city.name}`,
-        why: `${reason} ${city.name} can buy it for ${price} Gold; then improve it.`, current: placingTile === city.id ? 2 : inCity ? 1 : 0,
+        why: `${reason} ${city.name} can buy the tile for ${price} Gold; then improve it.`, current: placingTile === city.id ? 2 : inCity ? 1 : 0,
         steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
           { instruction: `${click(touch)} Buy a tile.`, target: { kind: 'control', name: 'buyTile' } },
           { instruction: `${click(touch)} the ${r} tile.`, target: tile(at) }] };
@@ -590,7 +599,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   const gold = v.economy.gold;
   // Swiss Gold earns interest in the treasury, so saving it is a real plan there; Inca has no Gold.
   if (v.turn < 10 || gold < 250 || isNoGoldPlayer(v) || v.players.find((p) => p.id === v.me)?.faction === 'Switzerland') return null;
-  if (orders.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile')) return null;
+  if (orders.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile' || o.type === 'MarketBuy')) return null;
   // A mission under way asks for this Gold to be saved.
   if (savingFor(v, orders)) return null;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
@@ -743,8 +752,8 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
       ? `${leads(v, leader)} Peace with ${name} ${costs}frees your army to stop ${withThe(empireTitle(v, leader.team))}.`
       : `Peace with ${name} ${costs}frees your army for other work.`;
   const imposing = offer.type === 'ProposeSettlement' && !!offer.impose;
-  const act = imposing ? `${click(touch)} Make a deal, choose which cities to keep, then select ${imposeButtons(v, offer.to)}.`
-    : limited ? `${click(touch)} Make a deal, choose who keeps each city, then send it.` : dealAct(touch, 'Peace', gold);
+  const act = imposing ? `${click(touch)} Make a deal, choose which cities to keep${offer.concession ? ' and what they pay' : ''}, then select ${imposeButtons(v, offer.to)}.`
+    : limited ? `${click(touch)} Make a deal, choose who keeps each city${offer.type === 'ProposeSettlement' && offer.concession ? ' and what is paid' : ''}, then send it.` : dealAct(touch, 'Peace', gold);
   return { key: `peace:${offer.to}`, kind: 'peace', title: imposing ? `Impose Peace on ${name}` : `Make Peace with ${name}`, why: imposing ? 'All their cities are occupied, so they can’t refuse your terms.' : why,
     steps: diplomacySteps(touch, offer.to, name, thenAct(act)) };
 }

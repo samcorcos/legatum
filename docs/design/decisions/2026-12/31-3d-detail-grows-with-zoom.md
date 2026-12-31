@@ -9,7 +9,7 @@ He also asked for models to load as they become relevant: "You don't need to loa
 
 **What it means (lead).**
 - A unit keeps its light copies for play zoom. A separate, much finer close-up pack is fetched when the player zooms in, never at game
-  start. The change of copies must not be visible.
+  start. The change of copies must not be visible: see [no visible change of model](31-3d-detail-grows-without-a-jump.md).
 - Close-up work is judged at 2.4x and 4.8x zoom. It must not look worse at 1.25x.
 - The renderer already requests models for units on the map and can fetch each known town's next size and next age in advance. Natural
   wonders and land works each come in one pack. We plan to split them.

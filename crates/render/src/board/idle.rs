@@ -168,11 +168,13 @@ mod tests {
         assert_ne!(breath(1, 1.), breath(1, 2.));
     }
 
+    const BOW: &[[usize; 2]] = &[[9, 19], [9, 20], [9, 21], [9, 22], [9, 23], [15, 24]];
+
     /// The pieces with a clip of their own, with each hand that holds something and a bone of what it holds.
     const OWN: &[(&str, &[[usize; 2]])] = &[
         ("foot", &[[15, 19], [9, 20]]),
-        ("archer", &[[9, 19], [15, 19], [15, 24]]),
-        ("rifleman", &[[9, 19], [15, 19]]),
+        ("archer", BOW),
+        ("rifleman", &[[15, 19]]),
         ("legionary", &[[15, 19], [9, 20]]),
         ("spartan-hoplite", &[[15, 19], [9, 20]]),
         ("phalangite", &[[9, 19], [15, 19], [9, 20]]),
@@ -183,15 +185,15 @@ mod tests {
         ("gaesatae", &[[15, 19], [9, 20]]),
         ("eagle-warrior", &[[15, 19], [9, 20]]),
         ("warakaq", &[[15, 19], [15, 21], [9, 20]]),
-        ("composite-archer", &[[9, 19], [15, 19], [15, 24]]),
-        ("barbarian-archer", &[[9, 19], [15, 19], [15, 24]]),
+        ("composite-archer", BOW),
+        ("barbarian-archer", BOW),
         ("barbarian-spearman", &[[15, 19], [9, 20]]),
         ("crossbowman", &[[15, 19], [9, 22]]),
         ("arquebusier", &[[15, 19]]),
-        ("musketman", &[[9, 19], [15, 19]]),
+        ("musketman", &[[9, 21], [15, 19]]),
         ("infantry", &[[9, 19], [15, 20]]),
         ("trench-infantry", &[[15, 19]]),
-        ("scout", &[[15, 20], [9, 6]]),
+        ("scout", &[[15, 20]]),
         ("settler", &[[15, 20]]),
         ("gun", &[[17, 21]]),
     ];

@@ -67,7 +67,12 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::TileBought { .. }
         | E::TreatyPayment { .. }
         | E::GoldGiven { .. } => "yield-gold",
-        E::ConcessionDelivered { resource, .. } | E::ConcessionCancelled { resource, .. } => {
+        E::ConcessionDelivered { resource: None, .. } => "yield-gold",
+        E::ConcessionDelivered {
+            resource: Some(resource),
+            ..
+        }
+        | E::ConcessionCancelled { resource, .. } => {
             return Some(format!("resource-{resource:?}").to_lowercase());
         }
         E::TileBuyLost { .. } | E::CityLooted { .. } | E::CityBombarded { .. } => "ui-alert",
@@ -106,6 +111,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::RuinExplored { .. } => "emblem-ruin",
         E::WonderDiscovered { wonder, .. } => return Some(format!("wonder:{wonder:?}")),
         E::BarbarianCampCleared { .. } => "emblem-camp",
+        E::MarketBought { kind, .. } | E::MarketSold { kind, .. } => {
+            return Some(format!("resource-{}", kind.name()).to_lowercase());
+        }
         E::ResourcesRevealed { resource, .. } => {
             return Some(format!("resource-{resource:?}").to_lowercase());
         }

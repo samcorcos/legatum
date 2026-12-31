@@ -12,19 +12,21 @@ import './Amounts.css';
  * queries still read "+3 Science") and in the hover title. Every screen renders amounts through
  * this, so none hand-writes "+3 Science" (legatum-ui: yield amounts carry their icon everywhere).
  * Four digits or more are grouped here ("1,234"), so prose from any source reads the same.
- * `tight`: a punctuation mark follows the icon ("+3 [icon]; upgrades"), so the icon's own side space does not read as a stray space before it.
+ * `after`: the punctuation that follows ("+3 [icon]; upgrades"). It stays on the amount's line, and the icon's own side space does not read as a stray space before it.
  */
-export function Amount({ sign = '', n: raw, unit, tight = false }: { sign?: '' | '+' | '−'; n: number | string; unit: AmountUnit; tight?: boolean }) {
+export function Amount({ sign = '', n: raw, unit, after = '' }: { sign?: '' | '+' | '−'; n: number | string; unit: AmountUnit; after?: string }) {
   const n = String(raw).replace(/\d{4,}/g, (digits) => thousands(Number(digits)));
   const named = RESOURCE_UNITS.includes(unit);
   const url = named ? resourceArtUrl(unit, 32) : iconUrl(AMOUNT_ICON[unit]);
-  if (!url) return <>{sign}{n} {unit}</>;
+  if (!url) return <>{sign}{n} {unit}{after}</>;
   const yieldKey = AMOUNT_YIELD[unit];
   // A strategic resource is named beside its icon ("1 [icon] Iron"): their paintings are small and read alike.
   const style = { WebkitMaskImage: `url("${url}")`, maskImage: `url("${url}")`, backgroundColor: yieldKey ? YIELD_COLORS[yieldKey] : 'currentColor' } as CSSProperties;
-  return <span className={`amt amt-${unit.toLowerCase()}${tight && !named ? ' amt-tight' : ''}`} title={unit} data-amount={unit}>
+  const amount = <span className={`amt amt-${unit.toLowerCase()}${after && !named ? ' amt-tight' : ''}`} title={unit} data-amount={unit}>
     <span className="amt-n">{sign}{n}</span>{named ? <img className="amt-icon" src={url} alt="" aria-hidden="true" /> : <span className="amt-icon" aria-hidden="true" style={style} />}{named ? <span className="amt-word"> {unit}</span> : <span className="sr-only"> {unit}</span>}
   </span>;
+  // A line may break between an inline box and the text beside it.
+  return after ? <span className="amt-line">{amount}{after}</span> : amount;
 }
 
 /** A number's own sign: "−3" for a loss, "3" for a plain quantity, "+3" for a gain when `plus` is set. */
@@ -39,12 +41,15 @@ export function Amounts({ text }: { text: string | null | undefined }) {
     const s = segments[i], before = segments[i - 1], after = segments[i + 1];
     return !!s && 'amount' in s && !!before && 'text' in before && before.text.endsWith('(') && !!after && 'text' in after && after.text.startsWith(')');
   };
+  /** The punctuation right after amount `i`. */
+  const tail = (i: number) => {
+    const s = segments[i], next = segments[i + 1];
+    return s && 'amount' in s && next && 'text' in next ? /^[;,.:)]+/.exec(next.text)?.[0] ?? '' : '';
+  };
   return <>{segments.map((s, i) => {
-    const next = segments[i + 1];
-    // "(−2 VP)": the brackets stay on the amount's line, as an inline box may break from the text beside it.
-    if (!('amount' in s)) return <Fragment key={i}>{s.text.slice(bracketed(i - 1) ? 1 : 0, bracketed(i + 1) ? -1 : undefined)}</Fragment>;
-    const amount = <Amount key={i} {...s.amount} tight={!!next && 'text' in next && /^[;,.:)]/.test(next.text)} />;
-    return bracketed(i) ? <span key={i} className="amt-bracket">({amount})</span> : amount;
+    if (!('amount' in s)) return <Fragment key={i}>{s.text.slice(tail(i - 1).length, bracketed(i + 1) ? -1 : undefined)}</Fragment>;
+    const amount = <Amount key={i} {...s.amount} after={tail(i)} />;
+    return bracketed(i) ? <span key={i} className="amt-line">({amount}</span> : amount;
   })}</>;
 }
 
@@ -52,5 +57,5 @@ export function Amounts({ text }: { text: string | null | undefined }) {
 export function YieldAmounts({ yields, none = null, signed = true }: { yields: Partial<Yields>; none?: ReactNode; signed?: boolean }) {
   const parts = yieldParts(yields, { signed });
   if (!parts.length) return <>{none}</>;
-  return <>{parts.map((p, i) => <Fragment key={p.unit}>{i > 0 && ', '}<Amount {...p} tight={i < parts.length - 1} /></Fragment>)}</>;
+  return <>{parts.map((p, i) => <Fragment key={p.unit}>{i > 0 && ' '}<Amount {...p} after={i < parts.length - 1 ? ',' : ''} /></Fragment>)}</>;
 }

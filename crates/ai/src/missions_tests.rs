@@ -1466,3 +1466,135 @@ fn two_missions_never_begin_with_one_city_in_the_same_turn() {
     assert_eq!(begun(offer(1, 1, names), offer(3, 7, names)), 1);
     assert_eq!(begun(offer(1, 1, names), offer(3, 7, &[])), 2);
 }
+
+#[test]
+fn sarai_cannot_start_or_buy_the_station_after_stopping_its_mission() {
+    let mut v = ViewBuilder::new(12, 10)
+        .faction(Faction::Mongols)
+        .city_with_detail(1, ME, off(3, 3), 5)
+        .city_with_detail(2, ME, off(9, 3), 5)
+        .build();
+    crate::fixture::begin_great_deed(&mut v);
+    let city = CityId(1);
+    let item = Item::Wonder {
+        building: B::YamRelayStation,
+        tile: off(3, 4),
+    };
+    let build = Order::SetProduction { city, item };
+    let buy = Order::BuyItem { city, item };
+    let stop = Order::PursueMission {
+        chapter: v.missions[0].chapter,
+        route: v.missions[0].route,
+        city: None,
+    };
+    let other = Order::SetProduction {
+        city: CityId(2),
+        item: Item::Unit {
+            unit: UnitKind::Archer,
+        },
+    };
+    for refused in [build.clone(), buy] {
+        let mut orders = vec![stop.clone(), refused, other.clone()];
+        drop_closed_mission_builds(&v, &mut orders);
+        assert_eq!(orders, [stop.clone(), other.clone()]);
+    }
+    let mut before = vec![build.clone(), stop.clone()];
+    drop_closed_mission_builds(&v, &mut before);
+    assert_eq!(before, [build.clone(), stop]);
+
+    // Each faction has only one great deed mission. Stopping a different
+    // mission leaves that one open.
+    let mut second = v.missions[0].clone();
+    let s = Slot::all()
+        .find(|s| !s.has_great_deed(Faction::Mongols))
+        .unwrap();
+    second.chapter = s.chapter;
+    second.route = s.route;
+    second.city = Some(CityId(2));
+    v.missions.push(second);
+    let unrelated = Order::PursueMission {
+        chapter: s.chapter,
+        route: s.route,
+        city: None,
+    };
+    let mut orders = vec![unrelated.clone(), build.clone()];
+    drop_closed_mission_builds(&v, &mut orders);
+    assert_eq!(orders, [unrelated, build]);
+}
+
+#[test]
+fn a_wonder_follows_its_mission_to_the_new_host() {
+    let mut v = fixture(|d| d == Deed::Wonder(None));
+    let city = CityId(2);
+    v.cities[1].owner = ME;
+    let m = &v.missions[0];
+    let wonder = |city, tile| Order::SetProduction {
+        city,
+        item: Item::Wonder {
+            building: B::SuezCanal,
+            tile,
+        },
+    };
+    for host in [None, Some(city)] {
+        let change = Order::PursueMission {
+            chapter: m.chapter,
+            route: m.route,
+            city: host,
+        };
+        let mut orders = vec![change.clone(), wonder(CityId(1), off(3, 4))];
+        let mut expected = vec![change];
+        if let Some(new) = host {
+            let build = wonder(new, off(15, 4));
+            orders.push(build.clone());
+            expected.push(build);
+        }
+        drop_closed_mission_builds(&v, &mut orders);
+        assert_eq!(orders, expected);
+    }
+}
+
+#[test]
+fn dropping_a_refused_diwan_changes_only_the_failure_event() {
+    use legatum_core::{
+        Event, GameSetup, game, player_view, resolve_turn, rules::cities::found_city, state::Map,
+        validate_orders,
+    };
+    let mut setup = GameSetup::all_ai(31);
+    setup.players.truncate(2);
+    setup.players[0].faction = Faction::India;
+    let mut state = game::blank_game(&setup, Map::new(12, 12, Terrain::Grassland));
+    let settler = game::spawn_unit(&mut state, ME, UnitKind::Settler, off(4, 4));
+    let city = found_city(&mut state, settler, &mut vec![]).unwrap();
+    state.player_mut(ME).techs.insert(TechId::Currency);
+    state
+        .cities
+        .get_mut(&city)
+        .unwrap()
+        .buildings
+        .insert(B::Market);
+    missions::fixture::begin_great_deed(&mut state, ME);
+    let s = Slot::all()
+        .find(|s| s.has_great_deed(Faction::India))
+        .unwrap();
+    let stop = Order::PursueMission {
+        chapter: s.chapter,
+        route: s.route,
+        city: None,
+    };
+    let build = Order::SetProduction {
+        city,
+        item: Item::Building {
+            building: B::ImperialDiwan,
+        },
+    };
+    assert!(validate_orders(&state, ME, std::slice::from_ref(&build)).is_empty());
+    let mut orders = vec![stop.clone(), build];
+    let (original, mut events) = resolve_turn(&state, &BTreeMap::from([(ME, orders.clone())]));
+    drop_closed_mission_builds(&player_view(&state, ME), &mut orders);
+    assert_eq!(orders, [stop]);
+    let (filtered, kept) = resolve_turn(&state, &BTreeMap::from([(ME, orders)]));
+    assert_eq!(original, filtered);
+    assert_eq!(events.len(), kept.len() + 1);
+    events.retain(|e| !matches!(e, Event::OrderFailed { player: ME, .. }));
+    assert_eq!(events, kept);
+}
