@@ -28,8 +28,9 @@ for (const { name, width, height } of SIZES) test(`an offer that asks for your c
   const table = page.locator('dialog.nt');
   const kashi = table.getByTestId(`settle-${KASHI}`);
   await expect(kashi).toBeInViewport({ ratio: 1 });
-  const lost = table.getByTestId(`settle-${KASHI}-yes`);
-  await expect(lost).toHaveAttribute('aria-pressed', 'true');
+  // An offer you are reading says what becomes of the city; the switch comes with Change terms (#4611).
+  const lost = kashi.getByText(/^They (get|keep) it$/);
+  await expect(lost).toBeVisible();
   const accept = table.getByTestId('answer-accept');
   await expect(accept).toBeInViewport({ ratio: 1 });
   await page.waitForTimeout(500);
@@ -42,7 +43,7 @@ for (const { name, width, height } of SIZES) test(`an offer that asks for your c
   const [x, y] = await middle(table.getByTestId('answer-back'));
   await page.mouse.dblclick(x, y);
   await expect(accept).toBeVisible();
-  await expect(lost).toHaveAttribute('aria-pressed', 'true');
+  await expect(lost).toBeVisible();
   const orders = () => page.evaluate(() => { const s = (window as unknown as { legatum: typeof useGame }).legatum.getState(); return (s.orders[s.seat] ?? []).filter((o) => o.type === 'RespondToProposal' || o.type === 'ProposeSettlement'); });
   expect(await orders()).toEqual([]);
 
@@ -71,7 +72,7 @@ const STATES: Record<string, State> = {
   'your counter to their demands': { game: save, takeover: { mode: 'offer', id: 901 }, prep: ['answer-change', `settle-${KASHI}-no`], has: 'answer-back' },
   'a city too many': { game: munich, takeover: { mode: 'deal', team: GERMANY, kind: 'Peace' }, prep: [`settle-${MUNICH}-yes`, `settle-${LEIPZIG}-yes`], has: 'settle-fix' },
   'an offer with Gold': { game: plain, takeover: { mode: 'offer', id: 901 }, has: 'answer-accept' },
-  'a city asked for instead': { game: plain, takeover: { mode: 'offer', id: 901 }, prep: ['answer-change', `settle-${TEGEA}-yes`], has: 'settle-fix' },
+  'a city asked for instead': { game: plain, takeover: { mode: 'offer', id: 901 }, prep: ['answer-change', `settle-${TEGEA}`], has: 'settle-fix' },
   'a treaty they refuse': { game: trade, takeover: { mode: 'deal', team: GERMANY, kind: 'OpenBorders', gold: 5, food: 2 }, has: 'deal-drop' },
   'an Alliance they refuse': { game: trade, takeover: { mode: 'deal', team: GERMANY, kind: 'Alliance', gold: 5 }, has: 'deal-drop' },
   'a trade at the wrong price': { game: trade, takeover: { mode: 'deal', team: GERMANY, kind: 'Trade', food: 1, gold: -7 }, has: 'deal-suggest' },
