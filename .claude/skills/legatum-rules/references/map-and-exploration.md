@@ -83,7 +83,7 @@ Owners on the map are stand-in seats too, handed out by what is in sight (`Seats
 Its fogged cities have the strength and Walls bar of an ordinary empire of the guessed era.
 Byzantium gets no `city_buys` quote for an unmet empire's city. An AI may declare War on an unmet empire only when it is the coalition's
 target. The map draws the land and cities of an empire you haven't met in grey, with a
-dashed border and a "?" for its emblem (`app/src/empires.ts::unmetSeats`, `crates/client/src/diplomacy.rs::people_hidden`).
+dashed border and a "?" for its emblem (`app/src/empires.ts::unmetSeats`).
 An online guest's browser is not sent what those screens hide (`view/guest.rs::hide_unmet_for_guest`, #4185): `PlayerPublic::unmet` is set, the name
 is empty, the people is a placeholder and hidden numbers are 0. It is sent only what a screen shows: the seat, whether a
 person plays it, whether it is alive, its VP by source, and its era while a city, unit or tile of it is on the guest's map.

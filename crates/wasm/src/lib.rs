@@ -2134,9 +2134,7 @@ impl Game {
         js(guard(|| self.player_game_report_json(player, neutral)))
     }
 
-    /// Ask the shared client logic (`legatum-client`: reach, route previews, tap intents, units
-    /// needing orders, pending decisions, founding, pickers) about a view: one request per call,
-    /// as `{"m": "reach_all"}` and the like (`client.rs`).
+    /// Market quotes, finished games and turn reports. Each request selects one answer.
     pub fn client_call(view_json: &str, request_json: &str) -> Result<String, BindErr> {
         js(guard(|| client::client_call(view_json, request_json)))
     }
@@ -2144,11 +2142,6 @@ impl Game {
     /// The game setup's rules (`legatum_client::lobby`, a port of `app/src/lobby.ts`): `{"m":"new"|"apply"|"setup"}`.
     pub fn lobby_call(request_json: &str) -> Result<String, BindErr> {
         js(guard(|| legatum_client::lobby::lobby_call(request_json)))
-    }
-
-    /// The music's next track (`legatum_client::music`, a port of the choice in `app/src/feel/sound.ts`).
-    pub fn music_call(request_json: &str) -> Result<String, BindErr> {
-        js(guard(|| legatum_client::music::music_call(request_json)))
     }
 }
 
