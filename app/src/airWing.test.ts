@@ -655,7 +655,7 @@ describe('an aircraft upgrade (issue 2142)', () => {
     const quote = (orders: Order[]) => airUpgrades(v, v.aircraft![1]!, ready, orders, []).options.map((o) => o.blocker);
     expect(quote([])).toEqual([null, null]);
     expect(quote([{ type: 'UpgradeAircraft', plane: plane.id, to: 'Bomber' }]))
-      .toEqual([null, 'Needs 10 Munitions: you have 0. +2 a turn, ready in 5 turns.']);
+      .toEqual([null, 'Needs 10 Munitions: you have 0. +2\u00a0a\u00a0turn, ready in 5 turns.']);
     v.stockpiles = [stockRow('Munitions', 14, { aside: 10 })];
     expect(quote([])).toEqual([null, 'Needs 10 Munitions: you have 4 free. How to earn Munitions.']);
   });

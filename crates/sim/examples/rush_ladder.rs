@@ -437,7 +437,7 @@ fn play(
             .iter()
             .filter(|p| p.alive)
             .map(|p| {
-                let view = legatum_core::player_view(&state, p.id);
+                let view = legatum_core::ai_view(&state, p.id);
                 if p.id == seat {
                     visibility.observe(&view);
                 }
