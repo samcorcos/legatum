@@ -494,6 +494,7 @@ fn ui_rules_match_core() {
         "calendarLabels": (0..=CALENDAR_LABEL_TURNS).map(legatum_core::calendar::calendar_label).collect::<Vec<_>>(),
         "techDiffusionPerEmpire": data::TECH_DIFFUSION_PER_EMPIRE,
         "techDiffusionMax": data::TECH_DIFFUSION_MAX,
+        "recursiveAiPercent": legatum_core::recursive_ai::PERCENT,
         "hoplitePhalanxStrength": data::HOPLITE_PHALANX_STRENGTH,
         "railwayMoves": data::RAILWAY_MOVES,
         "techOrder": TechId::ALL.iter().map(|t| format!("{t:?}")).collect::<Vec<_>>(),

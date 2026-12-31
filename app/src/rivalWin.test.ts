@@ -5,7 +5,7 @@ import { empireTitle, headNameIfMet } from './empires';
 import { upperFirst } from './plural';
 import { withThe } from './resources';
 import type { DiplomaticAction, PlayerView } from './types';
-import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBetrayal, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
+import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBetrayal, pactBreakdown, pactLaunchLine, pactLine, pactRule, PACT_AGAINST_YOU_RULE, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -185,7 +185,7 @@ describe('rivalWin', () => {
     const mine = pactBreakdown(view, { ...pact, target: view.team, members: [2], parts: [{ team: 2, army: 400, reach: 0, counted: false, points: 0 }] })!;
     expect(mine.rows[0][0]).toMatch(/can't declare War on you yet$/);
     // Two members, but only one can declare War: the figure waits for a second.
-    expect(pactTwoNote({ ...pact, parts: [{ team: 2, army: 600, reach: 100, counted: true, points: 600 }, { team: 3, army: 1, reach: 0, counted: false, points: 0 }] })).toMatch(/two members who can declare War/);
+    expect(pactTwoNote({ ...pact, parts: [{ team: 2, army: 600, reach: 100, counted: true, points: 600 }, { team: 3, army: 1, reach: 0, counted: false, points: 0 }] })).toMatch(/two members who are fighting or can declare War/);
     expect(pactTwoNote({ ...pact, parts: [{ team: 2, army: 600, reach: 100, counted: true, points: 600 }, { team: 3, army: 1, reach: 100, counted: true, points: 1 }] })).toBe('');
   });
 
@@ -195,39 +195,47 @@ describe('rivalWin', () => {
     const with_ = (p: typeof pact & { launched?: number }): PlayerView => ({ ...v, diplomacy: { ...v.diplomacy, pact: p } });
     expect(pactAgainst(with_(pact), 2)).toBeNull();
     expect(pactLine(v, pact)).toBeNull();
-    expect(pactLine(v, { ...pact, members: [2], strength: 410 })).toMatch(/^Coalition: .+\. Army points near them: 410\u00a0of\u00a01,160\. Army points only count with two members\.$/);
+    expect(pactLine(v, { ...pact, members: [2], strength: 410 })).toMatch(/^Coalition: .+\. Pledged army points near them: 410\u00a0of\u00a01,160\. Army points only count with two members\.$/);
     const joined = { ...pact, members: [v.team, 2], strength: 820 };
-    expect(pactLine(v, joined)).toMatch(/^Coalition: you, .+\. Army points near them: 820\u00a0of\u00a01,160\.$/);
+    expect(pactLine(v, joined)).toMatch(/^Coalition: you, .+\. Pledged army points near them: 820\u00a0of\u00a01,160\.$/);
     // Launched: who is at War with the target, and a member admitted since, still to declare.
     const war = (a: number, b: number) => ({ ...v.diplomacy.relations[0], a: Math.min(a, b), b: Math.max(a, b), state: 'War' as const });
     const fighting = (...pairs: [number, number][]): PlayerView => ({ ...v, diplomacy: { ...v.diplomacy, relations: [...v.diplomacy.relations.filter((r) => !pairs.some(([a, b]) => (r.a === a && r.b === b) || (r.a === b && r.b === a))), ...pairs.map(([a, b]) => war(a, b))] } });
     const launched = { ...joined, launched: 30 };
     expect(pactLine(fighting([v.team, 1], [2, 1]), launched)).toMatch(/^The coalition is at War with them: you, .+\.$/);
-    expect(pactLine(fighting([2, 1]), launched)).toMatch(/^The coalition is at War with them: .+\. You declare War next turn\.$/);
+    expect(pactLine(fighting([2, 1]), launched)).toMatch(/^The coalition is at War with them: .+\. You declare War this turn\.$/);
+    expect(pactLine({ ...fighting([2, 1]), finished: true }, launched)).toMatch(/^The coalition is at War with them: [^.]+\.$/);
+    // Held back by your own units (or a truce), you aren't told that you declare; the others may be held back too.
+    const held = fighting([2, 1]);
+    const declareWar = { order: { type: 'DeclareWar' as const, against: 1 }, effective_turn: v.turn, cost: 0, blocked_reason: 'You have units in their territory' };
+    const heldBack = { ...held, diplomacy: { ...held.diplomacy, actions: [declareWar] } };
+    expect(pactLine(heldBack, launched)).toMatch(/^The coalition is at War with them: .+\. You can't declare War on them yet\.$/);
+    expect(pactLine(fighting([v.team, 1]), launched)).toMatch(/^The coalition is at War with them: you\. Still to declare War: .+\.$/);
     // Two members not met are counted once, after those the viewer knows.
     const strangers = { ...v, diplomacy: { ...v.diplomacy, met: [], relations: [] } };
     expect(pactLine(strangers, { ...joined, members: [2, 3, v.team] })).toMatch(/^Coalition: you, 2 unknown empires\. /);
     expect(pactLine(strangers, joined)).toMatch(/^Coalition: you, an unknown empire\. /);
-    expect(pactAgainstYouLine(strangers, { ...pact, target: v.team, members: [2, 3], launched: 30 })!.head).toBe('The coalition declares War on you next turn: 2 unknown empires.');
+    expect(pactAgainstYouLine(strangers, { ...pact, target: v.team, members: [2, 3], launched: 30 })!.head).toBe('Coalition against you: 2 unknown empires.');
     // The leader sees the coalition against it; nobody else gets that line.
     expect(pactAgainstYouLine(v, joined)).toBeNull();
     const mine = { ...pact, target: v.team, members: [1, 2], strength: 820 };
-    expect(pactAgainstYouLine(v, mine)).toEqual({ head: expect.stringMatching(/^Coalition against you: the? ?.+\.$/), detail: 'Their army points near you: 820\u00a0of\u00a01,160.' });
-    expect(pactAgainstYouLine(v, { ...mine, members: [1] })!.detail).toBe('Their army points near you: 820\u00a0of\u00a01,160. Army points only count with two members.');
+    expect(pactAgainstYouLine(v, mine)).toEqual({ head: expect.stringMatching(/^Coalition against you: the? ?.+\.$/), detail: 'Their pledged army points near you: 820\u00a0of\u00a01,160.' });
+    expect(pactAgainstYouLine(v, { ...mine, members: [1] })!.detail).toBe('Their pledged army points near you: 820\u00a0of\u00a01,160. Army points only count with two members.');
     expect(pactAgainstYouLine(fighting([1, v.team], [2, v.team]), { ...mine, launched: 30 })).toEqual({ head: expect.stringMatching(/^The coalition is at War with you: .+\.$/), detail: null });
-    expect(pactAgainstYouLine(fighting([1, v.team]), { ...mine, launched: 30 })!.detail).toMatch(/^Declaring War next turn: .+\.$/);
+    expect(pactAgainstYouLine(fighting([1, v.team]), { ...mine, launched: 30 })!.detail).toMatch(/^Still to declare War: .+\.$/);
     // Launched with nobody at War yet: one line, the names once.
-    expect(pactAgainstYouLine(v, { ...mine, launched: 30 })).toEqual({ head: expect.stringMatching(/^The coalition declares War on you next turn: [^:]+\.$/), detail: null });
+    expect(pactAgainstYouLine(v, { ...mine, launched: 30 })).toEqual({ head: expect.stringMatching(/^Coalition against you: [^:]+\.$/), detail: 'Members who can declare War will do so this turn.' });
+    expect(pactAgainstYouLine({ ...v, finished: true }, { ...mine, launched: 30 })!.detail).toBeNull();
     // The leader's Declare War plate warns that War on a member brings in the rest; not once it has launched, nor on a non-member.
     const leader = { ...v, diplomacy: { ...v.diplomacy, pact: mine } };
-    expect(pactLaunchLine(leader, 1)).toMatch(/^The rest of the coalition declares War on you too: [^,]+\.$/);
+    expect(pactLaunchLine(leader, 1)).toMatch(/^The coalition against you also includes [^,]+\. Members who can declare War will join the fight\.$/);
     expect(pactLaunchLine({ ...leader, diplomacy: { ...leader.diplomacy, pact: { ...mine, launched: 30 } } }, 1)).toBeNull();
     expect(pactLaunchLine({ ...leader, diplomacy: { ...leader.diplomacy, pact: { ...mine, members: [2] } } }, 1)).toBeNull();
     expect(pactLaunchLine({ ...leader, diplomacy: { ...leader.diplomacy, pact: { ...mine, members: [1] } } }, 1)).toBeNull();
-    // A launched member still to declare is told the button brings its War forward.
+    // A launched member still to declare gets the plain label: its War starts this turn either way.
     const joining = fighting([2, 1]);
     const asMember = { ...joining, diplomacy: { ...joining.diplomacy, pact: launched } };
-    expect(joinButtonLabel(asMember, 1, [2], [])).toBe('Declare War now and offer an Alliance');
+    expect(joinButtonLabel(asMember, 1, [2], [])).toBe('Declare War and offer an Alliance');
     expect(joinButtonLabel({ ...asMember, diplomacy: { ...asMember.diplomacy, pact: joined } }, 1, [2], [])).toBe('Declare War and offer an Alliance');
     // A holder outranks a team with more raw VP that is only close (as the core's pact target).
     const two = view.standings.filter((x) => x.team !== view.team).map((x) => x.team);
@@ -237,8 +245,12 @@ describe('rivalWin', () => {
     const warning = { ...pact, members: [], betrayal_through: 35 };
     expect(pactBetrayal(v, warning)).toMatch(/^If you join, War on .+ by turn 35 is a betrayal\.$/);
     expect(pactBetrayal(v, { ...warning, members: [v.team] })).toMatch(/^War on .+ by turn 35 is a betrayal\.$/);
-    expect(pactRule(v, warning)).toMatch(/^Members declare War/);
-    // The Join tooltip never builds a possessive from a people's name.
-    expect(pactRule(v, { ...pact, target: 2 })).not.toMatch(/s's\b/);
+    expect(pactRule(pact)).toMatch(/^Joining is free\. Members/);
+    expect(pactRule(warning)).toMatch(/^Members who can/);
+    // A tooltip line is at most 25 words, whatever the target's name.
+    for (const tip of [pactRule(pact), PACT_AGAINST_YOU_RULE]) {
+      expect(tip).toMatch(/Members who can declare War do so together /);
+      expect(tip.split(/\s+/).length).toBeLessThanOrEqual(25);
+    }
   });
 });

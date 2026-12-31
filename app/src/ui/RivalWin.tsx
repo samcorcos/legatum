@@ -21,7 +21,7 @@ export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView
   if (!b) return null;
   const againstYou = pact.target === view.team;
   return <>
-    <BreakdownTable b={{ total: b.total, parts: b.rows }} title={againstYou ? 'Their army points near you' : 'Army points near them'} plain />
+    <BreakdownTable b={{ total: b.total, parts: b.rows }} title={againstYou ? 'Their pledged army points near you' : 'Pledged army points near them'} plain />
     {!againstYou && <div className="bd-note">Needed to declare War together: {b.need.toLocaleString('en-US')} army points, as many as they have.</div>}
     <div className="bd-note">{pactReachRule(againstYou)}</div>
   </>;
@@ -91,8 +91,8 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
   const warTurn = rival.declare && 'action' in rival.declare ? rival.declare.action.effective_turn : null;
   const warStarts = warTurn === null || warTurn === view.turn ? 'starts this turn' : `starts turn ${warTurn}`;
   const drop = (team: number, type: 'DeclareWar' | 'ProposeTreaty') => editOrders((list) => list.filter((o) => !(o.type === type && (o.type === 'DeclareWar' ? o.against === team : o.to === team && o.kind === 'Alliance'))));
-  // The coalition pact (rules 97): with nobody to ally with yet, Join the coalition is a pledge, and every member declares
-  // War together once their army points near the leader match its own. Declaring War alone stays as a quieter link.
+  // The coalition pact (rules 97): with nobody to ally with yet, Join the coalition is a pledge, and every member who
+  // can declares War together once their army points near the leader match its own. Declaring War alone stays as a quieter link.
   // With allies, Declare War and join declares War, offers the Alliances and pledges too, so the label says War first.
   const pact = pactAgainst(view, rival.team);
   const member = !!pact?.members.includes(view.team);
@@ -142,7 +142,7 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
       starts next turn
     </QueuedDiplomacyLine>}
     {!view.finished && (!declared || onDetails) && <div className="rv-coalition-actions">
-      {!declared && pledgeOffered && <Tip placement="left" content={pactRule(view, pact!)}>
+      {!declared && pledgeOffered && <Tip placement="left" content={pactRule(pact!)}>
         <button className="btn" data-testid="pledge-coalition" onClick={() => setPledge(true)}>Join the coalition</button>
       </Tip>}
       {!declared && canDeclare && <button className={quietDeclare ? 'link' : 'btn'} data-testid="join-coalition" title={allies.length ? declareWithAlliesHint(people, allies.map((t) => headNameIfMet(view, t)), joins) : undefined} onClick={() => (allies.length ? openJoinCoalition(view, rival.team, allies) : openDeclareWar(view, rival.team))}>

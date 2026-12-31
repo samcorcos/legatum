@@ -62,7 +62,7 @@ export interface Alarm {
   hold?: HoldInfo;
   /** victoryNear: a team two VP short of its target (`vp` now, `target` to reach), from the viewer's side. */
   near?: { stance: HoldStance; vp: number; target: number; scored: ReportLine[] };
-  /** war: the coalition against you launched this turn, and these are its other members' wars, shown on this one card. */
+  /** war: the coalition against you launched this turn, or allies joined against the War you declared: the other empires' wars, shown on this one card. */
   coalition?: Alarm[];
   /** peaceDeclined / peaceExpired: the rejected or unanswered Peace offer's terms. */
   peaceOffer?: { proposalId: number; gold: number; proposer: PlayerId; /** "your demands": what it was, when it asked for cities. */ demands?: string };
@@ -136,7 +136,8 @@ function ownCityAttacked(events: readonly Event[], before: PlayerView | null, af
   });
 }
 
-export function alarmsForTurn(events: readonly Event[], before: PlayerView | null, after: PlayerView): Alarm[] {
+/** `ordered`: the teams this player declared War on with this turn's own orders. They confirmed it then, so it raises no alarm (#4450). */
+export function alarmsForTurn(events: readonly Event[], before: PlayerView | null, after: PlayerView, ordered: readonly TeamId[] = []): Alarm[] {
   const me = after.team;
   if (after.finished || after.players.find((p) => p.id === after.me)?.alive === false) return [];
   const ctx = { ...contextFromViews(before, after), events: [...events] };
@@ -144,13 +145,16 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
   const teamOf = (id: PlayerId) => after.players.find((p) => p.id === id)?.team;
   const out: Alarm[] = [];
   const war = (team: TeamId) => out.find((a) => a.kind === 'war' && a.team === team);
+  const joinedOurs: Alarm[] = [];
   events.forEach((e, i) => {
     if (e.type === 'WarDeclared') {
       const r = e.relation;
       const sides = [r.a, r.b];
       if (sides.includes(me) && r.declarers.includes(me)) {
         const other = r.a === me ? r.b : r.a;
-        out.push({ kind: 'warByYou', team: other, events: [i], line: line(e), surprise: r.effective_turn === ctx.turn, effectiveTurn: r.effective_turn });
+        // Both declared at once: theirs is still news. A teammate's declaration, or your coalition's, is news to you too.
+        if (r.declarers.includes(other)) out.push({ kind: 'war', team: other, events: [i], line: line(e), surprise: r.effective_turn === ctx.turn, effectiveTurn: r.effective_turn });
+        else if (!ordered.includes(other)) out.push({ kind: 'warByYou', team: other, events: [i], line: line(e), surprise: r.effective_turn === ctx.turn, effectiveTurn: r.effective_turn });
       } else if (sides.includes(me)) {
         for (const team of r.declarers) {
           if (war(team)) continue;
@@ -162,7 +166,11 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       const r = e.relation, enemy = r.a === e.team ? r.b : r.a;
       if (enemy === me) {
         // An ally of the declarer entered the war on you.
-        if (!war(e.team)) out.push({ kind: 'war', team: e.team, events: [i], line: line(e), surprise: r.effective_turn === ctx.turn, effectiveTurn: r.effective_turn, joined: true });
+        if (!war(e.team)) {
+          const alarm: Alarm = { kind: 'war', team: e.team, events: [i], line: line(e), surprise: r.effective_turn === ctx.turn, effectiveTurn: r.effective_turn, joined: true };
+          out.push(alarm);
+          if (ordered.includes(e.ally)) joinedOurs.push(alarm);
+        }
       } else if (e.team === me && r.declarers.includes(enemy)) {
         // Your ally was attacked, and you defend it at once.
         out.push({ kind: 'allyWar', team: e.ally, enemy, events: [i], line: line(e), citiesSafe: !ownCityAttacked(events, before, after) });
@@ -226,6 +234,8 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       out.push(nearAlarm(after, card, victoryNearLine(card, ctx), scoredLines(events, after, s.team, line), before));
     }
   }
+  // An empire eliminated this turn raises no alarm: nothing is left to act on. Its lines stay in the report.
+  out.splice(0, out.length, ...out.filter((a) => isTeamAlive(after, a.team) && (a.enemy === undefined || isTeamAlive(after, a.enemy))));
   // The coalition against you launched: its members' wars are one moment, on one card.
   if (events.some((e) => e.type === 'Coalition' && e.target === me && e.change.kind === 'Launched')) {
     const pact = after.diplomacy?.pact;
@@ -237,13 +247,19 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       for (const a of others) out.splice(out.indexOf(a), 1);
     }
   }
+  // Everyone who joined against the War you declared is one moment too.
+  const [joiner, ...joiners] = joinedOurs.filter((a) => out.includes(a) && !a.coalition);
+  if (joiner && joiners.length) {
+    joiner.coalition = joiners;
+    joiner.events.push(...joiners.flatMap((a) => a.events));
+    for (const a of joiners) out.splice(out.indexOf(a), 1);
+  }
   // A breach fee and betrayal are one broken-Alliance change. Keep a new War as its own moment.
   for (const breach of out.filter((a) => a.kind === 'breach')) {
     const ended = out.find((a) => a.kind === 'allianceEnded' && a.team === breach.team);
     if (ended) { ended.broke = breach.broke; ended.events.push(...breach.events); out.splice(out.indexOf(breach), 1); }
   }
-  // An empire eliminated this turn raises no alarm: nothing is left to act on. Its lines stay in the report.
-  return out.filter((a) => isTeamAlive(after, a.team) && (a.enemy === undefined || isTeamAlive(after, a.enemy))).sort((a, b) => RANK[a.kind] - RANK[b.kind]);
+  return out.sort((a, b) => RANK[a.kind] - RANK[b.kind]);
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -293,6 +309,7 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[]): strin
   const wars = alarms[0]?.kind === 'war' ? alarms.filter((a) => a.kind === 'war') : [];
   const firstWar = wars[0];
   const coalition = firstWar?.coalition;
+  if (firstWar && coalition && [firstWar, ...coalition].every((a) => a.joined)) return `${cap(andList([firstWar, ...coalition].map((a) => head(a.team))))} join the war against you`;
   if (firstWar && coalition) return `The coalition declares War on you: ${andList([firstWar, ...coalition].map((a) => head(a.team)))}`;
   // Peoples take a plural verb ("The Spartans declare war").
   const declared = wars.filter((a) => !a.joined), joined = wars.filter((a) => a.joined);

@@ -344,9 +344,15 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     if (item.kind === 'Unit' && kinds.includes('Machines') && !runningFactories.has(c.id)) return false;
     return !itemShortage(view, stockAfter((m) => m.phase === 0 || (m.phase === 1 && m.at <= at)), item, otherWorks(c.id));
   };
+  let repeating = !!view.research?.again?.under_way;
   orders.forEach((o, i) => {
     if (rejected.has(i)) return;
     if (o.type === 'SetReserve') rows = rows.map((s) => s.kind === o.kind ? { ...s, keep: o.keep } : s);
+    // Recursive AI again pays its Microchips once, with the city orders (core `recursive_ai::start`).
+    if (o.type === 'SetResearch' && o.tech === 'RecursiveAi' && view.research?.again && !repeating && !materialShortage(stockAfter(), ['Microchips'])) {
+      repeating = true;
+      moves.push({ phase: 1, at: i, kind: 'Microchips', held: -COST, aside: 0 });
+    }
     if (o.type === 'BuyItem' || o.type === 'BuyTile') {
       const finishes = o.type === 'BuyItem' && isConstructedItem(o.item) && sameItem(effectiveProducing.get(o.city) ?? null, o.item);
       payLate(o, i, finishes);

@@ -2222,3 +2222,34 @@ fn an_imposed_peace_moves_no_materials() {
         assert_eq!(s.player(p).stock, w.s.player(p).stock, "{p:?}");
     }
 }
+
+/// Why `me` can't declare War on `enemy` now.
+fn war_refused(s: &GameState, me: PlayerId, enemy: PlayerId) -> Option<String> {
+    let order = Order::DeclareWar {
+        against: s.team_of(enemy),
+        breach: false,
+    };
+    let said = validate_orders(s, me, &[order]);
+    said.first().map(|e| e.message.clone())
+}
+
+const INSIDE: &str = "You can't declare War while you have units in their territory";
+
+/// Occupied land is the territory of the empire whose army holds it, until a Peace returns it (#4136).
+#[test]
+fn units_in_occupied_land_hold_up_a_war_on_its_occupier_only() {
+    let World { mut s, b, .. } = world();
+    let d = s.diplomacy.as_mut().unwrap();
+    for r in &mut d.relations {
+        r.guarantee_until = 0;
+    }
+    take(&mut s, b[1], A);
+    let at = s.cities[&b[1]].pos.neighbor(0);
+    spawn_unit(&mut s, C, UnitKind::Spearman, at);
+    assert_eq!(war_refused(&s, C, A).as_deref(), Some(INSIDE));
+    assert_eq!(war_refused(&s, C, B), None);
+    let (s, _) = settle(&s, A, B, &[]);
+    assert_eq!(s.cities[&b[1]].owner, B);
+    assert_eq!(war_refused(&s, C, A), None);
+    assert_eq!(war_refused(&s, C, B).as_deref(), Some(INSIDE));
+}

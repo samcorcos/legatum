@@ -37,6 +37,12 @@ export function selectedOwnUnit(): UnitView | null {
   return u && u.owner === v.me ? u : null;
 }
 
+/** The selected unit an order to `at` is for. None when `at` is off the map, as where a click misses the board: that never gives an order. */
+function unitOrderedTo(at: Hex): UnitView | null {
+  const v = seatView();
+  return v && tileIndex(at, v.width, v.height) >= 0 ? selectedOwnUnit() : null;
+}
+
 function selectedOwnAircraft() {
   const s = st();
   const v = seatView();
@@ -204,7 +210,7 @@ export function routeClears(view: PlayerView, pendingWars: readonly TeamId[] = [
 }
 
 export function moveSelected(to: Hex, waypoint = false) {
-  const u = selectedOwnUnit();
+  const u = unitOrderedTo(to);
   if (!u) return;
   if (hexEq(u.pos, to)) {
     st().editOrders((o) => clearUnitOrder(o, u.id));
@@ -252,7 +258,7 @@ export function moveSelected(to: Hex, waypoint = false) {
  * would refuse, says why and queues nothing.
  */
 export function issueMapMove(order: Extract<Order, { type: 'MoveUnit' | 'MoveUnitPath' }>) {
-  const u = selectedOwnUnit();
+  const u = unitOrderedTo(order.to);
   if (!u || u.id !== order.unit || lockedRefusal(u)) return;
   const problem = orderProblem(order);
   if (problem) {
@@ -293,7 +299,7 @@ export function queuedAttack(view: PlayerView, orders: readonly Order[], unit: n
  * (`stop_on_block`), so the unit never takes another way round.
  */
 export function addWaypointSelected(to: Hex) {
-  const u = selectedOwnUnit();
+  const u = unitOrderedTo(to);
   if (!u) return;
   if (st().mode === 'ranged') {
     rangedSelected(to);
@@ -358,7 +364,7 @@ export function finishWaypoints() {
 }
 
 export function rangedSelected(target: Hex) {
-  const u = selectedOwnUnit();
+  const u = unitOrderedTo(target);
   if (!u || u.ranged <= 0) return;
   if (lockedRangedRefusal(u)) return;
   if (distance(u.pos, target) > u.range) {
