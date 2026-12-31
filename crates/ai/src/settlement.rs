@@ -254,7 +254,7 @@ impl Planner<'_> {
         };
         let without = earned(&mut burning.iter());
         let with = earned(&mut burning.iter().chain([&burnt]));
-        let feared = self.feared(front, v.team, destroyed);
+        let feared = self.feared(&front.joiners, v.team, destroyed);
         Some(PeacePlan {
             kept: gained.iter().any(|c| c.city == city),
             last_turn: end.map(|t| t as i32),
@@ -286,9 +286,9 @@ impl Planner<'_> {
         [now].into_iter().chain(later).collect()
     }
 
-    /// Who else the neighbours could unite against when `team`, a side of `front`, gets what it is
-    /// due on `turn`.
-    fn feared(&self, front: &WarFront, team: TeamId, turn: u32) -> Feared {
+    /// Whom the neighbours, `joiners` among them, could unite against when `team` gets what it is due
+    /// on `turn`.
+    fn feared(&self, joiners: &[TeamId], team: TeamId, turn: u32) -> Feared {
         let v = self.view();
         let limited = v.diplomacy.limited.as_ref();
         let others = limited.iter().flat_map(|l| &l.conquests);
@@ -298,7 +298,7 @@ impl Planner<'_> {
             .collect();
         Feared {
             team,
-            danger: self.danger(front, team),
+            danger: self.danger(joiners, team),
             near_victory: limited.is_some_and(|l| l.first_target.is_some()),
             others: others
                 .filter(|c| c.team != team)
@@ -403,13 +403,18 @@ impl Planner<'_> {
             later[0] = if mine { ours } else { theirs };
             later
         });
+        let joiners = if mine {
+            &front.joiners
+        } else {
+            &front.enemy_joiners
+        };
         Outlook {
             front,
             team,
             points,
             waited_points,
             pending,
-            feared: self.feared(front, team, at + 1),
+            feared: self.feared(joiners, team, at + 1),
             weariness,
             default_cities,
             at,
@@ -418,16 +423,33 @@ impl Planner<'_> {
         }
     }
 
-    /// How strong the neighbours are who could unite against `team`, a side of `front`, once it
-    /// conquers too much: their armies, as far as they reach it, as a percent of its own.
-    fn danger(&self, front: &WarFront, team: TeamId) -> i32 {
+    /// What the conquest points of taking `city`, a Byzantium's capital, cost us, in keep value:
+    /// the same points and weights as a Peace that kept the same cities, for no more than the city
+    /// is worth, so its VP and a beaten enemy still count. 0 for any other city.
+    pub(crate) fn byz_conquest_cost(&self, city: &CityView) -> i32 {
+        let v = self.view();
+        let falls = v.byzantine_capitals.iter();
+        let Some((fall, position)) = falls
+            .filter(|f| f.player == city.owner && f.capital == Some(city.id))
+            .find_map(|f| Some((f, f.position?)))
+        else {
+            return 0;
+        };
+        let pending = self.pending(v.team_of(city.owner));
+        let without = weighed(pending.points, pending.weight(v.team, []));
+        let with = without + weighed(fall.conquests, position.weight);
+        let next = v.turn + 1;
+        let feared = self.feared(&fall.joiners, v.team, next);
+        let cost = feared.cost(&self.remembered(v.team, next), without, with);
+        let keep = crate::production::city_keep_value(city);
+        (keep * cost / self.settled_value(city.id).max(1)).min(keep)
+    }
+
+    /// How strong the neighbours are who could unite against `team` once it conquers too much: the
+    /// armies of the `joiners`, as far as they reach it, as a percent of its own.
+    fn danger(&self, joiners: &[TeamId], team: TeamId) -> i32 {
         let v = self.view();
         let held = |t: TeamId| v.cities.iter().filter(move |c| v.team_of(c.owner) == t);
-        let joiners = if team == v.team {
-            &front.joiners
-        } else {
-            &front.enemy_joiners
-        };
         let army: i32 = joiners
             .iter()
             .filter(|t| !v.teams_at_war(**t, team))
@@ -947,7 +969,7 @@ impl Planner<'_> {
     pub(crate) fn team_collapsing(&self) -> bool {
         let v = self.view();
         let ours = |p: PlayerId| v.team_of(p) == v.team;
-        // An occupied city is not its holder's to lose, and stays put when a capital falls.
+        // An occupied city is not its holder's to lose, and outlives its capital.
         let owned = || v.cities.iter().filter(|c| c.occupied_from.is_none());
         owned().filter(|c| ours(c.owner)).any(|c| {
             // The fall of Constantinople, for whichever empire is Byzantium.

@@ -71,7 +71,7 @@ export function atWar(view: PlayerView, owner: number, attacker = view.me): bool
  * Barbarians never attack the Celts (core `rules::barbarians::spares`, `PlayerView::barbarians_spare_me`):
  * a public rule, true when the viewer is the Celts.
  */
-export function barbariansSpareMe(view: PlayerView): boolean {
+export function barbariansSpareMe(view: Pick<PlayerView, 'me' | 'players'>): boolean {
   return view.players.find((p) => p.id === view.me)?.faction === 'Celts';
 }
 

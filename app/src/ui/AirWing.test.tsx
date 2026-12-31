@@ -11,6 +11,7 @@ import { AirWing } from './AirWing';
 import { useAdvisor } from './advisorModel';
 import { settleHealing, withoutAsk } from '../airWing';
 import { handleAircraftKey, handleGameKey } from '../screens/gameKeyHandler';
+import { hexEq } from '../hex';
 import { describeOrder } from '../orders';
 import { coreFixture } from '../test/coreFixture';
 import { siegeFixture } from '../test/siegeFixture';
@@ -39,6 +40,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     act(() => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   function render(shape?: (view: ReturnType<WasmClient['view']>) => void, planeId = 900) {
@@ -133,6 +135,22 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     act(() => button(/Cancel order/).click());
     expect(useGame.getState().orders[0]).toEqual([]);
     expect(view.aircraft).toHaveLength(2);
+  });
+
+  it('an occupied city about to go home says what the strike does first, then who gets it back (#4531)', () => {
+    const { view } = render();
+    const { name, pos } = view.cities.find((c) => c.owner !== 0)!;
+    const real = client.forecast.bind(client);
+    const stub = vi.spyOn(client, 'forecast');
+    const row = (bombard: { population: number; population_lost: number }) => {
+      stub.mockImplementation((...args) => { const f = real(...args); return f && hexEq(args[2], pos) ? { ...f, win_chance: 0, garrison: undefined, spill: undefined, bombard, liberated_to: 0 } : f; });
+      act(() => button(/^Strike/, card(900)).click());
+      const text = [...container.querySelectorAll('.air-target')].find((r) => r.textContent!.startsWith(name))!.querySelector('.air-forecast')!.textContent;
+      act(() => button(/^Strike/, card(900)).click());
+      return text;
+    };
+    expect(row({ population: 3, population_lost: 1 })).toBe(`War·−1 population · ${name} returns to you unless a replacement arrives.`);
+    expect(row({ population: 1, population_lost: 0 })).toBe(`War·No effect: a strike can't kill the last population · ${name} returns to you unless a replacement arrives.`);
   });
 
   it('recon: the button opens a map picker, a click on a highlighted tile queues one order that names its target, and the order can be cancelled', () => {

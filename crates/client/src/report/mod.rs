@@ -511,6 +511,10 @@ fn folded(
             matches!(x, Event::ConcessionDelivered { from: f, to: t, gold, .. }
                 if f == from && t == to && gold == amount)
         }),
+        // The towns lost with Constantinople are on its line.
+        Event::CityRazed { city, .. } => ctx
+            .complete()
+            .any(|x| matches!(x, Event::CapitalFell { cities, .. } if cities.contains(city))),
         Event::UnitDestroyed {
             unit,
             owner,

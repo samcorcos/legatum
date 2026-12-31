@@ -582,6 +582,10 @@ describe('strike targets: one per tile', () => {
     expect(hostile.map((s) => [s.owner, s.city])).toEqual(state === 'War' ? [[3, false]] : []);
     expect(peaceful.map((s) => [s.owner, s.city])).toEqual(state === 'War' ? [] : [[3, false]]);
     expect(airState(v, city, bomber, [], undefined)).toMatchObject(state === 'War' ? { kind: 'ready', targets: 1 } : { kind: 'idle', targets: 0 });
+    // At Peace the guard can still be struck, after a War: the list says so, not that only a melee unit can take the city (#4531).
+    if (state === 'Peace') expect(noTargetReason(v, city, 'Bomber')).toMatch(/within reach.*War/);
+    // A rival at Peace elsewhere in reach doesn't hide why the city itself is no target.
+    if (state === 'Peace') { v.units.find((u) => u.owner === 3)!.pos = fromOffset(10, 8); expect(noTargetReason(v, city, 'Bomber')).toBe('Surat is at 1 population. Only a melee unit can take it.'); }
   });
   it('a strike an Air Defence stops comes after every strike that can land', () => {
     const { v, city } = wing(null, (view) => {
@@ -631,6 +635,15 @@ describe('a strike on the turn war is declared', () => {
     expect(spotsIn(v, city, 5, orders).hostile[0]).toMatchObject({ surprise: true });
     expect(pickerCandidates(v, city, bomber, 'strike', orders)[0].peaceTeam).toBeUndefined();
     expect(airOverlayFor(v, city.id, { plane: 51, what: 'strike', hover: null }, orders)!.candidates).toEqual([fromOffset(10, 8)]);
+  });
+
+  it('a War on their ally that draws them in this turn opens the strike too (#4531)', () => {
+    const { v, city, bomber } = peace();
+    const team = v.players.find((p) => p.id === 2)!.team, against = 99;
+    v.diplomacy!.relations.push({ ...v.diplomacy!.relations[0], b: against });
+    v.diplomacy!.actions = [{ ...v.diplomacy!.actions[0], order: { type: 'DeclareWar', against, breach: false }, new_wars: [{ team, enemy: v.team }] }];
+    expect(airState(v, city, bomber, [], undefined)).toMatchObject({ kind: 'idle', targets: 0 });
+    expect(airState(v, city, bomber, [{ type: 'DeclareWar', against, breach: false }], undefined)).toMatchObject({ kind: 'ready', targets: 1 });
   });
 
   it('a War that only starts next turn does not open the strike', () => {

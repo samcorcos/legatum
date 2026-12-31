@@ -619,6 +619,7 @@ fn ui_rules_match_core() {
         "barbarians": {
             "restedHp": legatum_core::rules::barbarians::RESTED_HP,
             "armyCap": legatum_core::rules::barbarians::MAX_ARMY,
+            "scatterRaidTurns": legatum_core::rules::barbarians::SCATTER_RAID_TURNS,
             "killGoldPercent": legatum_core::rules::barbarians::KILL_GOLD_PERCENT,
             "burnGoldPerPop": legatum_core::rules::barbarians::BURN_GOLD_PER_POP,
             "lootGoldPerPop": legatum_core::rules::barbarians::LOOT_GOLD_PER_POP,

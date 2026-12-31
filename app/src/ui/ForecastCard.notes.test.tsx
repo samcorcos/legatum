@@ -13,7 +13,7 @@ import type { BattleForecast, CityAssaultForecast, Faction, Hex, PlayerView, Uni
 /** Where the card puts each line (the shot alternative and the risk line have their own layout or no testid). */
 const TESTID: Record<string, string> = {
   'capital-vp': 'forecast-capital-vp', hold: 'forecast-hold', homecoming: 'forecast-homecoming', upkeep: 'capture-city-upkeep', sack: 'forecast-sack',
-  outrider: 'forecast-outrider', era: 'forecast-era', aftermath: 'forecast-aftermath', lock: 'forecast-occupation-lock', 'last-city': 'forecast-last-city',
+  outrider: 'forecast-outrider', era: 'forecast-era', aftermath: 'forecast-aftermath', lock: 'forecast-occupation-lock', 'last-city': 'forecast-last-city', conquests: 'forecast-conquests',
   garrison: 'forecast-garrison', spill: 'forecast-spill', walls: 'forecast-walls', 'city-heal': 'forecast-city-heal', counter: 'forecast-counter-split',
   'city-fire': 'forecast-city-fire', 'city-fire-elsewhere': 'forecast-city-fire-elsewhere', 'no-city-fire': 'forecast-no-city-fire', route: 'route-warning',
   bow: 'forecast-shot-why', fortify: 'forecast-fortify',
@@ -82,6 +82,12 @@ const scenes: Record<string, (mine?: Faction) => Promise<Scene>> = {
     v.players.find((p) => p.id === 2)!.cities = 1;
     return { f: fight({ ranged: false, win_chance: 100, defender_hp: 0, expected_damage_to_defender: 0 }), v, unit, target: city.pos, ranged: false,
       assault: { attacks: 1, city_hp: 0, city_hp_after: 0, can_capture: true, capture_chance: 100 } as CityAssaultForecast };
+  },
+  async constantinople() {
+    const s = await scenes.lastCityCapture!(), id = s.v.cities.find((c) => c.name === 'Geneva')!.id;
+    s.v.diplomacy.limited = { target: 1200, first_target: null, conquests: [], wars: [] } as never;
+    s.v.byzantine_capitals = [{ player: 2, capital: id, towns: 4, unseen: 1, camps: true, conquests: 1600, position: { power: 100, army: 100, cities: 100, average: 100, weight: 100 }, joiners: [1] }];
+    return s;
   },
   async spearOnRider() {
     const v = await arenaView('Mongols');

@@ -1606,3 +1606,90 @@ fn spending_on_the_same_turn_never_pays_twice() {
         40
     );
 }
+
+/// Nobody pays Byzantium once Constantinople falls, or is paid by it, and the other side is told.
+#[test]
+fn the_fall_of_constantinople_ends_its_payments() {
+    for (payer, recipient) in [(B, C), (C, B)] {
+        let mut w = falling_byzantium();
+        w.s.setup.deals = true;
+        let peace = pair(w.s.team_of(B), w.s.team_of(C));
+        let d = w.s.diplomacy.as_mut().unwrap();
+        let r = d.relations.iter_mut().find(|r| (r.a, r.b) == peace);
+        r.unwrap().state = RelationState::Peace;
+        d.limited.tolls.retain(|t| (t.a, t.b) != peace);
+        for p in [A, B, C] {
+            w.s.player_mut(p).techs.insert(TechId::IronWorking);
+            stock(&mut w.s, p, &[(IRON, 40)]);
+        }
+        let mut running = chain(3).diplomacy.unwrap().concessions.remove(0);
+        (running.terms.payer, running.terms.recipient) = (payer, recipient);
+        running.paid = vec![3; 5];
+        w.s.diplomacy.as_mut().unwrap().concessions = vec![running];
+        assert_eq!(concessions::reserve(&w.s, payer, IRON), 3);
+        let (s, events) = turn(&w.s, &[]);
+        assert!(!s.player(B).alive);
+        let told = |e: &Event| {
+            matches!(e, Event::ConcessionCancelled { from, to, left, fallen: Some(B), .. }
+                if (*from, *to, *left) == (payer, recipient, TURNS - 5))
+        };
+        assert_eq!(events.iter().filter(|e| told(e)).count(), 1);
+        let see = |s: &GameState| crate::event_visibility::event_visibility_view(s, C);
+        let news = crate::event_visibility::visible_events(&events, &see(&w.s), &see(&s));
+        let c_told = news.iter().filter_map(|e| e.as_event()).any(told);
+        assert!(c_told, "C is told");
+        assert_eq!(delivered(&events).count(), 0);
+        assert_eq!((records(&s)[0].left(), records(&s)[0].received()), (0, 15));
+        // Nothing moved, and nothing stays set aside.
+        assert_eq!(iron_of(&s, C), 40);
+        assert_eq!(concessions::reserve(&s, C, IRON), 0);
+        reload(&s);
+    }
+}
+
+/// A Peace nobody has signed when Constantinople falls takes nothing, and frees what it promised.
+#[test]
+fn an_offer_to_pay_byzantium_dies_with_it() {
+    for signs in [false, true] {
+        let mut w = beaten_in(falling_byzantium());
+        for c in w.b[1..].iter() {
+            let c = w.s.cities.get_mut(c).unwrap();
+            (c.owner, c.occupied_from) = (B, None);
+        }
+        // Byzantium holds a town of C's, who offers Gold and Iron for it.
+        let town = add_city(&mut w.s, C, Hex::from_offset(26, 12), 3);
+        take(&mut w.s, town, B);
+        w.s.player_mut(C).gold = 300;
+        stock(&mut w.s, C, &[(IRON, 40)]);
+        // The army waits a turn before it takes Constantinople.
+        let goto = |s: &mut GameState, to: Option<Hex>| {
+            let at = s.cities[&w.b[0]].pos;
+            let army = |u: &&mut crate::state::Unit| u.owner == A && u.pos.distance(at) == 1;
+            s.units.values_mut().find(army).unwrap().goto = to;
+        };
+        goto(&mut w.s, None);
+        let terms = Concession {
+            payer: C,
+            recipient: B,
+            ..lump(100, 20).unwrap()
+        };
+        let (mut s, _) = turn(&w.s, &[(C, offer(&w.s, B, &[], Some(terms)))]);
+        let gold = s.player(C).gold;
+        assert_eq!(concessions::uncommitted_gold(&s, C), gold - 100);
+        let at = s.cities[&w.b[0]].pos;
+        goto(&mut s, Some(at));
+        s.cities.get_mut(&w.b[0]).unwrap().hp = 0;
+        let orders: Vec<_> = signs.then(|| (B, answer(&s, true))).into_iter().collect();
+        let (s, events) = turn(&s, &orders);
+        assert!(!s.player(B).alive);
+        assert!(s.diplomacy.as_ref().unwrap().proposals.is_empty());
+        assert!(records(&s).is_empty() && delivered(&events).count() == 0);
+        assert!(s.player(C).gold >= gold, "no Gold left C");
+        assert_eq!(concessions::uncommitted_gold(&s, C), s.player(C).gold);
+        assert_eq!(iron_of(&s, C), 40);
+        let town = &s.cities[&town];
+        assert_eq!((town.owner, town.occupied_from), (C, None), "it goes home");
+        assert_eq!(usual(&s, s.team_of(B)), 0);
+        reload(&s);
+    }
+}

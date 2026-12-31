@@ -1,0 +1,5 @@
+## 2026-12-29: Put a cost on the cost side, and check which commits a benchmark built (#4123)
+
+- **A penalty taken off a prize can crash the AI.** Hard divides cost by value to rank targets (`crates/ai/src/conquest.rs`). Subtracting the raids that follow Constantinople from the capital's value brought it to 0, and the division panicked. Every local test passed; the first hosted benchmark found it. `byz_scatter_cost` is now added to the cost, so the value stays positive.
+- **Read the two commit ids at the top of a benchmark's `summary.md` before its numbers.** A second bench-only commit had landed on the first bench branch, so two 2,000-game runs compared old rules with Limited wars against new rules without. Nothing failed, and the table looked plausible (Byzantium +4.2 points, p = 0.001). Dispatch `ai-bench.yml` with full commit ids, not branch names. `tools/sim/human_bench.py` caught the same mix-up by itself: it refuses to compare arms with different setups.
+- A game depends only on its commit and seed, so arms from separate runs on the same seeds can still be paired.
