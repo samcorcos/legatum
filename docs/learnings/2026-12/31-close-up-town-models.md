@@ -58,3 +58,11 @@
   step for one town (`close_up` in `close.rs`), and none in the frame that takes in a pack or in the next, which uses its shaders for the first time (`warm.rs`). Only a town that changes while it is in
   view is laid out in one frame, or it would fall back to its lighter look; one that changed while it was away comes in steps too. `Board::close_work` counts it for the test
   `towns_that_come_near_are_laid_out_bit_by_bit`. The page turns this on with `Board::spread`; drawing tests of single pictures leave it off.
+- **A browser without a window can show a freeze and compare two builds. It can't show that a speed limit holds.** On a Mac, the full
+  Chromium started headless (`channel: 'chromium'` in Playwright) draws on Apple's own chip, with graphics timestamps. The small headless
+  browser may draw without it, so `tools/perf/close-up-frames.mjs` stops unless the chip is Apple's. But it makes 60 pictures a second
+  where the window made 120, and unevenly: an empty page has a p95 of 18.6 ms, so a limit of 17 ms between pictures means nothing there.
+  One skipped picture is already 33 ms: master had 6 of them in 10 s of zooming. And master's graphics time in that scene had a p95 of
+  18.4 ms where a window gave about 6. Trust a freeze that stands far out, the page's own time, and the difference between two builds in the same
+  run. Lifting the frame cap (`--disable-frame-rate-limit --disable-gpu-vsync`) gave pictures 4 or 23 ms apart that neither the page nor the
+  chip explains.
