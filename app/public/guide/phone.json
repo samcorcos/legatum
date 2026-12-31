@@ -48,7 +48,7 @@
     },
     {
      "k": "p",
-     "t": "**AI level.** Every level uses the same AI. Very Easy and Easy only weaken AI cities, AI units and barbarians. On Very Easy, AI cities make 25% less Production, Gold and Science. AI and barbarian units lose 20% of their strength before bonuses. On Easy, AI cities make 10% less Production, Gold and Science. AI and barbarian units lose 5% of their strength before bonuses. If AI empires have different levels, barbarians follow the hardest one. Normal AI empires play by the same rules as you. No level gets a bonus."
+     "t": "**AI level.** Every level uses the same AI, and no level gets a bonus. On Normal, AI empires play by the same rules as you. On Easy, AI cities make 10% less Production, Gold and Science, and AI and barbarian units lose 5% of their strength before bonuses. On Very Easy, the cuts are 25% and 20%. If AI empires have different levels, barbarians follow the hardest one."
     },
     {
      "k": "p",
@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. The AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. The AI looks a few turns ahead when it fights over contested ground and plans how to win."
     },
     {
      "k": "p",
@@ -1054,7 +1054,7 @@
     },
     {
      "k": "p",
-     "t": "**Harrying:** a horse (Horseman to Cavalry, including a charging Keshig) pursues a fleeing target past its normal moves. The target must be visible and reachable at turn start. The horse keeps chasing until it overtakes and strikes the target. Pursuit stops if the target enters a healthy friendly city, the path is blocked, sight is lost, or the target dies. Ordinary travel and Keshig ranged shots never trigger Harrying. Armour from the Early Tank on does not have it."
+     "t": "**Harrying:** a horse (Horseman to Cavalry, including a charging Keshig) pursues a fleeing target past its normal moves. The target must be visible and reachable at turn start. The horse keeps chasing, even out of your sight, until it overtakes and strikes the target. It stops if the path is blocked. If the target disappears, your horse may continue toward its last position. If the target enters a city, the horse stops beside the city and does not attack. A target that started out of reach is chased with normal moves only. Ordinary travel and Keshig ranged shots never trigger Harrying. Armour from the Early Tank on does not have it."
     },
     {
      "k": "p",
