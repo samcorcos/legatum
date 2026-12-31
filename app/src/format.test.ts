@@ -89,17 +89,32 @@ it('gives a people named in the plural a plural verb when it is eliminated', () 
 
 it('reports the capture resistance', () => {
   const report = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, ctx);
-  expect(report.details.join(' ')).toContain('resist for 6 turns');
+  expect(report.details.join(' ')).toContain('resists for 6 turns');
 });
 
 it('says a city retaken by its founder came home with its full population (#2105)', () => {
   const home = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, { ...ctx, cityFounder: () => 0 });
   expect(home.text).toBe('You retook Tithe Station from Hollow Crown with its full population');
   expect(home.details.join(' ')).toBe('It resists for 6 turns (no output).');
-  expect(home.details.join(' ')).not.toContain('lose half');
+  expect(home.details.join(' ')).not.toContain('loses half');
   const taken = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, { ...ctx, cityFounder: () => 2 });
   expect(taken.text).not.toContain('full population');
-  expect(taken.details.join(' ')).toContain('lose half their population');
+  expect(taken.details.join(' ')).toContain('loses half its population');
+});
+
+it('says a city an army occupies makes nothing until Peace, not for a number of turns (#4547)', () => {
+  const taken = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, { ...ctx, cityFounder: () => 2, cityOccupied: () => true });
+  expect(taken.details.join(' ')).toContain('It makes nothing until Peace.');
+  expect(taken.details.join(' ')).not.toMatch(/6 turns/);
+});
+
+it('promises no resistance for a captured city that goes home the same turn (#4547)', () => {
+  const capture = { type: 'CityCaptured', city: 1, from: 2, to: 0 } as Event;
+  const settled = { type: 'WarSettled', ceded: [], returned: [{ city: 1 }], forced: false } as unknown as Event;
+  const freed = { type: 'CityLiberated', city: 1, from: 0, to: 2, at: { q: 2, r: 2 } } as Event;
+  for (const back of [settled, freed]) {
+    expect(formatEvent(capture, { ...ctx, events: [capture, back] }).details.join(' ')).not.toMatch(/resists|makes nothing/);
+  }
 });
 
 it('reports the Athenian capture reward as a public technology gain', () => {
