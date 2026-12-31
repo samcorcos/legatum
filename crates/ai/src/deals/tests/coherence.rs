@@ -1,7 +1,7 @@
 //! Gifts, paying for Peace, Open Borders and offers that will be refused (#3937, round 5 lane 3).
 
 use super::*;
-use legatum_core::diplomacy::DiplomaticReply;
+use legatum_core::diplomacy::{DiplomaticAction, DiplomaticReply, NewWar};
 use legatum_core::missions::{Deed, DeedProgress, MissionView, Slot, Status};
 use legatum_core::view::VictoryHold;
 
@@ -320,6 +320,11 @@ fn a_subsidy_needs_an_enemy_our_coalition_leaves_alone_this_turn() {
     assert_eq!(to(&launched), None);
     legal(&mut launched, false);
     assert_eq!(to(&launched), Some(B), "a truce keeps us out");
+    launched
+        .diplomacy
+        .actions
+        .retain(|a| !matches!(a.order, Order::DeclareWar { against: C, .. }));
+    assert_eq!(to(&launched), Some(B), "nor can we declare on it at all");
     // It also starts for a member that `C` attacked, and never for one that attacked `C`.
     relate(&mut weak, A, C, RelationState::War, 40);
     let war = |v: &mut PlayerView, by: TeamId| {
@@ -330,6 +335,36 @@ fn a_subsidy_needs_an_enemy_our_coalition_leaves_alone_this_turn() {
     assert_eq!(to(&weak), Some(B));
     war(&mut weak, C);
     assert_eq!(to(&weak), None);
+    // The declaration also brings in `C`'s ally `D`, the only empire `B` fights here.
+    let mut ally = v.clone();
+    relate(&mut ally, B, C, RelationState::Peace, 1);
+    relate(&mut ally, B, D, RelationState::War, 20);
+    assert_eq!(to(&ally), Some(B), "control: `D` is no ally of `C`");
+    let declare = Order::DeclareWar {
+        against: C,
+        breach: false,
+    };
+    let action = |v: &mut PlayerView, change: &dyn Fn(&mut DiplomaticAction)| {
+        let a = v.diplomacy.actions.iter_mut().find(|a| a.order == declare);
+        change(a.unwrap());
+    };
+    action(&mut ally, &|a| {
+        a.new_wars = vec![NewWar { team: D, enemy: US }];
+    });
+    assert_eq!(to(&ally), None, "as when we declare it ourselves");
+    let ours = normal(&ally).war_before_gifts(std::slice::from_ref(&declare));
+    ally.diplomacy.pact = None;
+    assert_eq!(paid(&ally, &ours, &[]), None);
+    assert_eq!(to(&ally), Some(B), "control: no coalition");
+    ally.diplomacy.met = [D].into();
+    relate(&mut ally, A, D, RelationState::War, 20);
+    assert_eq!(to(&ally), Some(D), "control");
+    ally.diplomacy.pact = v.diplomacy.pact.clone();
+    assert_eq!(to(&ally), None, "nor is `D` itself paid");
+    // A War that starts only after the Gold has moved takes nothing away.
+    let mut later = v.clone();
+    action(&mut later, &|a| a.effective_turn += 1);
+    assert_eq!(to(&later), Some(B));
     // Nor is the coalition's target paid: we are at War before the Gold moves.
     let mut target = v.clone();
     target.diplomacy.met = [C].into();
@@ -895,5 +930,78 @@ fn replies_match_the_quote_and_do_not_move_with_what_the_asker_cannot_see() {
                 "{name}, {kind:?}: {what}"
             );
         }
+    }
+}
+
+/// One Spearman of ours guards the city from `hexes` away, out of sight of everyone else.
+fn guarded(v: &PlayerView, hexes: i32) -> PlayerView {
+    let mut v = v.clone();
+    let home = Hex::from_offset(4, 6);
+    let theirs: Vec<Hex> = v
+        .units
+        .iter()
+        .filter(|u| u.owner != PlayerId(0))
+        .map(|u| u.pos)
+        .collect();
+    let pos = home
+        .within_iter(hexes)
+        .find(|h| {
+            h.distance(home) == hexes
+                && v.tile(*h).is_some()
+                && theirs.iter().all(|t| t.distance(*h) > 3)
+        })
+        .unwrap();
+    let mut unit = v.units.first().cloned().unwrap();
+    (unit.id, unit.owner, unit.kind) = (UnitId(991), PlayerId(0), UnitKind::Spearman);
+    (unit.pos, unit.military) = (pos, true);
+    v.units.push(unit);
+    v
+}
+
+#[test]
+fn a_price_for_peace_does_not_tell_where_our_defenders_stand() {
+    let mut on_target = two_fronts(101);
+    on_target.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+        betrayal_through: None,
+        target: A,
+        members: Vec::new(),
+        launched: None,
+        strength: 0,
+        target_strength: 100,
+        launch_percent: 100,
+        conquest: None,
+        neighbour: false,
+        join_blocked: None,
+        parts: Vec::new(),
+    });
+    for (name, mut v) in [
+        ("two fronts, stronger", two_fronts(101)),
+        ("two fronts, equal", two_fronts(100)),
+        ("one front, stronger", pressed(101, A, 20)),
+        ("the coalition's target", on_target),
+    ] {
+        v.economy.gold = 999;
+        v.economy.gold_per_turn.total = 60;
+        damage(&mut v, 50);
+        let (near, far) = (guarded(&v, 2), guarded(&v, 3));
+        // Our own judgement does turn on the defender: it saves the city only from close by.
+        assert!(!normal(&near).city_falling_to(A), "{name}");
+        assert!(normal(&far).city_falling_to(A), "{name}");
+        for age in [0, 2] {
+            let (reply, quote) = prices(&near, TreatyKind::Peace, age);
+            assert_eq!(
+                (reply, quote),
+                prices(&far, TreatyKind::Peace, age),
+                "{name}, {age}"
+            );
+            assert!(reply.is_some_and(|gold| gold < 0), "{name}: {reply:?}");
+        }
+        // With no soldier of theirs in sight of the city, the larger army pays nothing.
+        enemy_at(&mut v, 3);
+        assert_eq!(
+            prices(&v, TreatyKind::Peace, 2).0.is_some_and(|g| g < 0),
+            name == "two fronts, equal",
+            "{name}"
+        );
     }
 }

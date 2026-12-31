@@ -1,6 +1,6 @@
 # Round 5 Lane 3: gifts, paying for Peace and offers that will be refused
 
-**2026-12-31, [#3937](https://github.com/samcorcos/legatum/issues/3937).** AI only: no `crates/core` change and no `RULES_VERSION` bump. The rules are in `.claude/skills/legatum-rules/references/diplomacy.md`.
+**2026-12-31, [#3937](https://github.com/samcorcos/legatum/issues/3937).** AI only (`crates/ai/src/deals.rs`, `diplomacy.rs`, `plan.rs`, tests and docs): no `crates/core` change and no `RULES_VERSION` bump. No existing test was edited. The rules are in `.claude/skills/legatum-rules/references/diplomacy.md`.
 
 ## What shipped and what didn't
 
@@ -40,12 +40,12 @@ Tribute to exploit #3 (an ally that sends one unit to a War) fell on every seed 
 
 | Seeds | Tribute to #3 | Paid by the larger army, no city falling |
 | --- | --- | --- |
-| 2300001–2300024, frozen AI `6276e4be3b` | 4,232g → 1,338g | 37 → 0 |
+| 2300001–2300024, frozen AI `6276e4be3b` | 4,232g → 1,363g | 37 → 0 |
 | 2393201–2393248, current AI | 5,390g → 2,710g | 62 → 2 |
 
 The 2 left were weaker when they quoted the price and honoured it a turn later.
 
-**One stop rule failed.** Unpaid Gold (aid plus mission Gold) per Alliance, against an honest player on the frozen seeds, had to stay at or below 1.25 times:
+**One stop rule failed, and the campaign lead accepted it** because the ratio is this noisy at 24 games and the 48 new seeds pass. Unpaid Gold (aid plus mission Gold) per Alliance, against an honest player on the frozen seeds, had to stay at or below 1.25 times:
 
 | | #1 (ally who never fights) | #3 |
 | --- | --- | --- |
@@ -60,6 +60,8 @@ No single group causes it. The honest player's own figure fell from 49.0g to 32.
 
 ## Strength and speed
 
+The confirmation, head-to-head and turn times were measured before two review fixes (the seen city and the coalition target's allies). The exploit tables and `human_bench.py` were rerun after them.
+
 - [Run 53040794677](https://github.com/samcorcos/legatum/actions/runs/53040794677), 1,200 paired seeds (2,400 games), rules on for half the peoples and then the other half: 1,222 wins on, 1,178 off, +0.61 points per seat (95% range −0.39 to +1.61). It passes the limit of −1.50. It doesn't show a gain.
 - `human_bench.py --mode all`: `Gate: PASS`.
 - AI turn time in 17,985 identical positions: median 3.4% lower.
@@ -68,6 +70,7 @@ No single group causes it. The honest player's own figure fell from 49.0g to 32.
 
 - **Measure an AI rule in the view the simulator builds.** `ai_view` gave different decisions from `player_view_cached` with `ViewDetail::Decisions`, and recorded games didn't replay until the harness used the second.
 - **Time two versions on the same position.** Between whole games, the same comparison gave anything from −5% to +5%.
-- **A coalition declares War before gifts arrive.** A Subsidy counted only against that enemy is lost, so `coalition_war_due` predicts the declaration from the public coalition figures. Once launched, the coalition's `parts` are empty: read `members` instead.
+- **A coalition declares War before gifts arrive.** A Subsidy counted only against that enemy is lost, so `coalition_wars_due` predicts the declaration from the public coalition figures, and core's `new_wars` preview adds the allies that join the target. Once launched, the coalition's `parts` are empty: read `members` instead.
+- **A price must not depend on what the other side can't see.** The first version excused a falling city with `city_falling_to`, which counts our own defenders. In review, moving a hidden Spearman from 3 to 2 hexes from the city changed the price from 165g to 0g. Replies and quotes now use `city_in_seen_danger`: a failing city with an enemy soldier that both sides can see. Our own offers still use `city_falling_to`, because sending one is our choice.
 - **A fresh reply can honour last turn's price.** Compare replies with quotes only when the offer is 2 or more turns old, or allow for that turn.
 - **Check a rule set again without the group you drop.** The groups interact: each half of the final set passes the frozen Gold ratio, and together they fail it.

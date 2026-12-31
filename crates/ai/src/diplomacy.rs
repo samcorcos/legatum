@@ -1006,6 +1006,31 @@ impl Planner<'_> {
             .collect()
     }
 
+    /// The teams that `declare`, one `DeclareWar` of ours, puts at War with us before this turn's
+    /// gifts: the target and the allies core's preview says it draws in. See `war_before_gifts`.
+    pub(crate) fn wars_started_now(&self, declare: &Order) -> Vec<TeamId> {
+        let v = self.view();
+        let Order::DeclareWar { against, .. } = *declare else {
+            return Vec::new();
+        };
+        match v.diplomacy.actions.iter().find(|a| a.order == *declare) {
+            None => vec![against],
+            Some(a) if a.blocked_reason.is_none() && a.effective_turn == v.turn => a
+                .new_wars
+                .iter()
+                .filter_map(|w| {
+                    if w.enemy == v.team {
+                        Some(w.team)
+                    } else {
+                        (w.team == v.team).then_some(w.enemy)
+                    }
+                })
+                .chain([against])
+                .collect(),
+            Some(_) => Vec::new(),
+        }
+    }
+
     /// Teams our own `DeclareWar` orders (queued, or in `decisions`) put at War with us before
     /// core resolves this turn's gifts. Core's legal preview (`diplomacy.actions`) says when
     /// each declaration takes effect: a surprise war starts this turn, before `GiveGold`, and
@@ -1025,25 +1050,7 @@ impl Planner<'_> {
             {
                 continue;
             }
-            let Order::DeclareWar { against, .. } = *o else {
-                continue;
-            };
-            match v.diplomacy.actions.iter().find(|a| a.order == *o) {
-                None => {
-                    teams.insert(against);
-                }
-                Some(a) if a.blocked_reason.is_none() && a.effective_turn == v.turn => {
-                    teams.insert(against);
-                    for w in &a.new_wars {
-                        if w.enemy == v.team {
-                            teams.insert(w.team);
-                        } else if w.team == v.team {
-                            teams.insert(w.enemy);
-                        }
-                    }
-                }
-                Some(_) => {}
-            }
+            teams.extend(self.wars_started_now(o));
         }
         teams.into_iter().collect()
     }
@@ -1374,6 +1381,53 @@ impl Planner<'_> {
         })
     }
 
+    /// Whether a city of ours is failing (at <= 50% HP, or a Byzantine capital's walls at <= 60%)
+    /// with a combat unit of `enemy` in mutual native sight of it (distance <= 1, or within
+    /// `UNIT_SIGHT` with two-way terrain LOS). Both sides see the damage and the attacker, so an
+    /// answer may turn on this without telling `enemy` about our hidden units or defenders.
+    pub(crate) fn city_in_seen_danger(&self, enemy: TeamId) -> bool {
+        let v = self.view();
+        v.cities.iter().any(|c| {
+            !c.owner.is_barbarian()
+                && v.team_of(c.owner) == v.team
+                && c.occupied_from.is_none()
+                && {
+                    let low_hp = c.hp * 2 <= c.max_hp;
+                    let byz_walls = v.faction_of(c.owner) == legatum_core::Faction::Byzantium
+                        && !v
+                            .rule_experiments
+                            .rule_off(legatum_core::experiments::FactionRule::ByzantiumCollapse)
+                        && c.is_capital
+                        && c.walls_max_hp > 0
+                        && c.walls_hp * 5 <= c.walls_max_hp * 3
+                        && v.players
+                            .iter()
+                            .any(|p| p.id == c.owner && p.alive && p.cities >= 2);
+                    low_hp || byz_walls
+                }
+                && v.units.iter().any(|u| {
+                    if u.owner.is_barbarian()
+                        || !u.military
+                        || u.kind == UnitKind::Scout
+                        || legatum_core::data::is_aircraft(u.kind)
+                        || v.team_of(u.owner) != enemy
+                        || !v.tile(u.pos).is_some_and(|t| t.visible)
+                    {
+                        return false;
+                    }
+                    let dist = u.pos.distance(c.pos);
+                    dist <= 1
+                        || (dist <= legatum_core::data::UNIT_SIGHT
+                            && legatum_core::los::sees(u.pos, c.pos, |h| {
+                                v.tile(h).and_then(|t| t.terrain)
+                            })
+                            && legatum_core::los::sees(c.pos, u.pos, |h| {
+                                v.tile(h).and_then(|t| t.terrain)
+                            }))
+                })
+        })
+    }
+
     /// Strictly mutually-observable emergency waivers for `cap_recruiter_peace` (Pillar 5 safe:
     /// depends ONLY on public standings, shared front facts, public army totals, and cities at
     /// `<=50%` HP or Byzantine capital walls `<=60%` mutually visible with a visible `enemy`
@@ -1417,49 +1471,8 @@ impl Planner<'_> {
         if enemy_army > 0 && (strength(v, v.team) + strength(v, recruit)) * 100 <= enemy_army * 55 {
             return true;
         }
-        // 5. Own city at <= 50% HP or Byzantine capital walls <= 60% ONLY when a visible proposer
-        //    combat unit is within mutual native sight (distance <= 1, or distance <= UNIT_SIGHT
-        //    with two-way terrain LOS), so both sides observe the damaged city and the attacker
-        //    without relying on any hidden scouting or defenders.
-        v.cities.iter().any(|c| {
-            !c.owner.is_barbarian()
-                && v.team_of(c.owner) == v.team
-                && c.occupied_from.is_none()
-                && {
-                    let low_hp = c.hp * 2 <= c.max_hp;
-                    let byz_walls = v.faction_of(c.owner) == legatum_core::Faction::Byzantium
-                        && !v
-                            .rule_experiments
-                            .rule_off(legatum_core::experiments::FactionRule::ByzantiumCollapse)
-                        && c.is_capital
-                        && c.walls_max_hp > 0
-                        && c.walls_hp * 5 <= c.walls_max_hp * 3
-                        && v.players
-                            .iter()
-                            .any(|p| p.id == c.owner && p.alive && p.cities >= 2);
-                    low_hp || byz_walls
-                }
-                && v.units.iter().any(|u| {
-                    if u.owner.is_barbarian()
-                        || !u.military
-                        || u.kind == UnitKind::Scout
-                        || legatum_core::data::is_aircraft(u.kind)
-                        || v.team_of(u.owner) != enemy
-                        || !v.tile(u.pos).is_some_and(|t| t.visible)
-                    {
-                        return false;
-                    }
-                    let dist = u.pos.distance(c.pos);
-                    dist <= 1
-                        || (dist <= legatum_core::data::UNIT_SIGHT
-                            && legatum_core::los::sees(u.pos, c.pos, |h| {
-                                v.tile(h).and_then(|t| t.terrain)
-                            })
-                            && legatum_core::los::sees(c.pos, u.pos, |h| {
-                                v.tile(h).and_then(|t| t.terrain)
-                            }))
-                })
-        })
+        // 5. A failing city of ours that both sides can see `enemy` standing beside.
+        self.city_in_seen_danger(enemy)
     }
 
     /// Genuine emergency waivers for autonomous outgoing Peace suppression while an outgoing Call

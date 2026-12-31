@@ -593,13 +593,14 @@ impl Planner<'_> {
     /// coalition pact target (`v.diplomacy.pact`) and none of our cities is about to fall to it.
     /// Intentionally applies even when `pact.members` is empty: the view shows an empty pact
     /// against any clear public leader, and we never want to feed Peace tribute to that leader.
+    /// Replies and quotes use `city_in_seen_danger` instead (`deal_response_with_veto`).
     pub(crate) fn refuses_pact_target_tribute(&self, other: TeamId) -> bool {
-        self.view()
-            .diplomacy
-            .pact
-            .as_ref()
-            .is_some_and(|p| p.target == other)
-            && !self.city_falling_to(other)
+        self.is_pact_target(other) && !self.city_falling_to(other)
+    }
+
+    fn is_pact_target(&self, other: TeamId) -> bool {
+        let pact = self.view().diplomacy.pact.as_ref();
+        pact.is_some_and(|p| p.target == other)
     }
 
     /// Whether `other` has visible, reachable non-Scout military units exerting real local
@@ -670,6 +671,11 @@ impl Planner<'_> {
     /// per-city pressure, attributable damaged own city, recent recorded combat, or a city
     /// falling to `other`), independent of `ours_seen_by_them` or broad `endangered_by`.
     pub(crate) fn credible_incoming_pressure(&self, other: TeamId) -> bool {
+        self.war_pressure(other) || self.city_falling_to(other)
+    }
+
+    /// `credible_incoming_pressure` without `city_falling_to`, which counts our own defenders.
+    fn war_pressure(&self, other: TeamId) -> bool {
         let v = self.view();
         let Some(war) = v
             .diplomacy
@@ -681,21 +687,20 @@ impl Planner<'_> {
         };
         let (damaged_own_city, recent_fight) =
             self.war_front_damage_or_fight(other, war.effective_turn);
-        damaged_own_city
-            || recent_fight
-            || self.enemy_near_home_pressure(other)
-            || self.city_falling_to(other)
+        damaged_own_city || recent_fight || self.enemy_near_home_pressure(other)
     }
 
     /// Whether we would pay `other` for Peace, in a reply and in the price we quote: it presses us
     /// and it is really beating us. An empire with the larger army doesn't pay, nor does one that
-    /// has just started this War, unless one of its cities is falling. Equal armies may pay to
-    /// leave a second front (`pragmatic_two_front_tribute_ok`).
+    /// has just started this War, unless both sides can see one of its cities failing
+    /// (`city_in_seen_danger`: `other` must not learn of our defenders from the price). Equal
+    /// armies may pay to leave a second front (`pragmatic_two_front_tribute_ok`).
     pub(crate) fn pays_for_peace(&self, other: TeamId) -> bool {
         let v = self.view();
-        self.credible_incoming_pressure(other)
-            && (self.city_falling_to(other)
-                || (strength(v, v.team) <= strength(v, other) && !self.chose_fresh_war(other)))
+        self.city_in_seen_danger(other)
+            || (self.war_pressure(other)
+                && strength(v, v.team) <= strength(v, other)
+                && !self.chose_fresh_war(other))
     }
 
     /// Whether our own Peace offer to `other` should carry Gold, beyond the army check: `other`
@@ -1556,8 +1561,9 @@ impl Planner<'_> {
                 }
                 let asks_us = pays_us < 0 || lump_pays_us < 0 || gpt_pays_us < 0;
                 if asks_us {
+                    let seen_danger = self.city_in_seen_danger(other);
                     if (!self.pays_for_peace(other) && !was_credible_at_quote)
-                        || self.refuses_pact_target_tribute(other)
+                        || (self.is_pact_target(other) && !seen_danger)
                     {
                         return Ok(-100);
                     }
@@ -1572,7 +1578,7 @@ impl Planner<'_> {
                     } else {
                         base_cap
                     };
-                    let losing_ok = self.losing_war(other)
+                    let losing_ok = (seen_danger || self.losing_war(other))
                         && lump_cost <= effective_cap
                         && gpt_cost <= self.truce_gpt_cap();
                     let two_front_ok =
@@ -2438,11 +2444,14 @@ impl Planner<'_> {
         })
     }
 
-    /// The empire our coalition is about to declare War on for us, by what everyone can see: it has
-    /// launched, or will as this turn resolves (core's `pact::launch_reason`).
-    fn coalition_war_due(&self) -> Option<TeamId> {
+    /// The empires our coalition is about to put at War with us before this turn's gifts, by what
+    /// everyone can see: its target and the target's allies, once it has launched or will as this
+    /// turn resolves (core's `pact::launch_reason`).
+    fn coalition_wars_due(&self) -> Vec<TeamId> {
         let v = self.view();
-        let pact = v.diplomacy.pact.as_ref()?;
+        let Some(pact) = v.diplomacy.pact.as_ref() else {
+            return Vec::new();
+        };
         let attacked = v.diplomacy.relations.iter().any(|r| {
             let member = if r.a == pact.target { r.b } else { r.a };
             r.state == RelationState::War
@@ -2461,8 +2470,11 @@ impl Planner<'_> {
             against: pact.target,
             breach: false,
         };
-        (due && pact.members.contains(&v.team) && self.diplomatic_action_legal(&declare))
-            .then_some(pact.target)
+        if due && pact.members.contains(&v.team) && self.diplomatic_action_legal(&declare) {
+            self.wars_started_now(&declare)
+        } else {
+            Vec::new()
+        }
     }
 
     /// Coalition and mission Gold gifts:
@@ -2570,8 +2582,9 @@ impl Planner<'_> {
                     .iter()
                     .any(|r| r.between(v.team, t) && r.state == RelationState::Alliance)
             };
-            // The empire our coalition may take us to War with as this turn resolves.
-            let coalition_war = self.coalition_war_due();
+            // Everyone at War with us before the Gold moves, by our orders or our coalition's.
+            let mut declaring = declaring.to_vec();
+            declaring.extend(self.coalition_wars_due());
             // The living empires `t` is fighting.
             let foes = |t: TeamId| {
                 v.standings.iter().map(|s| s.team).filter(move |&e| {
@@ -2589,7 +2602,6 @@ impl Planner<'_> {
                     if t == v.team
                         || v.teams_at_war(v.team, t)
                         || declaring.contains(&t)
-                        || coalition_war == Some(t)
                         || foes(t).any(|e| allied(e) || allying.contains(&e))
                         // As core's `fights_for_us` will see it once our declarations stand.
                         || (subsidy > 0
@@ -2597,7 +2609,6 @@ impl Planner<'_> {
                                 e != v.team
                                     && !v.teams_at_war(v.team, e)
                                     && !declaring.contains(&e)
-                                    && coalition_war != Some(e)
                             }))
                     {
                         return None;
