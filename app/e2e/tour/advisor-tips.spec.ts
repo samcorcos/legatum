@@ -151,8 +151,19 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
       return city.name;
     });
     const card = page.locator('[data-testid="advisor"][data-advisor-id^="tip:war:declared:"]');
+    // He steps forward to say it, and leaves the keys to the game. His everyday card follows.
+    const audience = page.getByTestId('advisor-talk');
+    await expect(audience).toContainText(`If they all attack, ${name}`);
+    await expect(page.locator('.advisor-figure.audience')).toBeVisible();
+    await expect(audience.getByRole('combobox')).not.toBeFocused();
+    await park(page, size.height);
+    await page.waitForTimeout(900);
+    await shot(page, size, '10-war-audience');
+    await page.keyboard.press('Escape');
+    await expect(audience).toBeHidden();
     await expect(card).toBeVisible();
-    await expect(card).toContainText(`If they all attack, ${name}`);
+    // He has just said why: the card only has the step.
+    await expect(card).not.toContainText(`${name} holds`);
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
     await park(page, size.height);
     await shot(page, size, '11-early-war');
@@ -246,6 +257,11 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     expect(camp).toBeTruthy();
     await park(page, size.height);
     await shot(page, size, '10-barbarian-guns');
+    // Got it is the filled button here: under the mouse, Show me stays the outlined one.
+    const showMe = card.getByTestId('advisor-show'), fill = () => showMe.evaluate((el) => getComputedStyle(el).backgroundColor), outlined = await fill();
+    await showMe.hover();
+    await page.waitForTimeout(400);
+    expect(await fill()).toBe(outlined);
     await card.getByRole('button', { name: 'Got it' }).click();
     await expect(card).toHaveCount(0);
   });

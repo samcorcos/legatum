@@ -61,6 +61,12 @@ async function siege(page: Page, alone: boolean, rich = false) {
   }, [alone, rich] as const);
 }
 
+/** His speech tail stays off This Turn, whose alert is about the same city. */
+const expectTailClear = (page: Page) => expect.poll(() => page.evaluate(() => {
+  const tail = document.querySelector('.advisor-tail path')?.getBoundingClientRect(), panel = document.querySelector('.turn-details')?.getBoundingClientRect();
+  return !!tail?.width && !!panel?.width && tail.right > panel.left && tail.left < panel.right && tail.bottom > panel.top && tail.top < panel.bottom;
+})).toBe(false);
+
 const park = (page: Page, h: number) => page.mouse.move(5, h / 2);
 
 test.describe.configure({ mode: 'parallel' });
@@ -75,10 +81,12 @@ for (const size of SIZES) test.describe(`advisor support ${size.name}`, () => {
     await expect(card).toBeVisible({ timeout: 20_000 });
     await park(page, size.height);
     await shot(page, size, '01-support-tip');
+    await expectTailClear(page);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id: 9002 }));
     await expect(card).toContainText('Step 2 of 2');
     await park(page, size.height);
     await shot(page, size, '02-support-step-2');
+    await expectTailClear(page);
     // Hovering the city with the Spearman selected: the tile card says what support does.
     const p = await page.evaluate((id) => { const g = window as unknown as GameWindow; const s = g.legatum.getState(); const c = s.views![s.seat].cities.find((x) => x.id === id)!; return g.legatumMap.toScreen(c.pos); }, city);
     await page.mouse.move(p.x, p.y);
@@ -94,6 +102,7 @@ for (const size of SIZES) test.describe(`advisor support ${size.name}`, () => {
     await expect(card).toBeVisible({ timeout: 20_000 });
     await park(page, size.height);
     await shot(page, size, '04-defender-tip');
+    await expectTailClear(page);
   });
 
   test('buy a defender for a city only its garrison holds', async ({ page }) => {
@@ -106,11 +115,13 @@ for (const size of SIZES) test.describe(`advisor support ${size.name}`, () => {
     await expect(card).toBeVisible({ timeout: 20_000 });
     await park(page, size.height);
     await shot(page, size, '05-buy-defender-tip');
+    await expectTailClear(page);
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }), city);
     await expect(card).toContainText('Step 2 of 2');
     await park(page, size.height);
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
     await shot(page, size, '06-buy-defender-step-2');
+    await expectTailClear(page);
   });
 
   test('established city automation is explained and its real toggle is highlighted', async ({ page }) => {
