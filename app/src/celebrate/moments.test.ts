@@ -710,6 +710,24 @@ describe('the Losses card (#2097)', () => {
     expect(fightLabel([strike(31, rival.id, a)], 0, view, after)).toBe('Hit by an air strike');
   });
 
+  it('names your city and what it fired at, never an empire you have not met (#4452)', () => {
+    const rival = rivalOf(), city = view.cities.find((c) => c.owner === 0)!, a = { q: 4, r: 4 };
+    const shot = (owner = 0): Event => ({ type: 'Battle', attacker: { city: city.id }, attacker_owner: owner, defender: { kind: 'Unit', unit: 90, owner: rival.id, unit_kind: 'Scout' }, at: a, attacker_at: city.pos,
+      damage_to_attacker: 0, damage_to_defender: 100, attacker_hp_after: city.hp, defender_hp_after: 0, ranged: true, meeting: false } as unknown as Event);
+    expect(fightLabel([shot(), { ...destroyed(90, 'Scout', a), owner: rival.id } as Event], 0, view, view)).toMatch(new RegExp(`^${city.name} fires at an? ${FACTION_ADJECTIVE[rival.faction]} .+`));
+    const after = structuredClone(view);
+    after.diplomacy.met = after.diplomacy.met!.filter((t) => t !== rival.team);
+    expect(fightLabel([shot()], 0, view, after)).toBe(`${city.name} fires at an unknown empire`);
+    // A teammate's city says whose it is.
+    const team = structuredClone(view);
+    team.players.find((p) => p.id !== 0 && p.id !== rival.id)!.team = team.team;
+    const mate = team.players.find((p) => p.id !== 0 && p.team === team.team)!.id;
+    expect(fightLabel([shot(mate)], 0, team, team)).toMatch(new RegExp(`^Your ally’s city ${city.name} fires at an? `));
+    // What you lost in the same fight, you lost in your attack, not to your city's shot.
+    const mine = { ...shot(), attacker: 31 } as unknown as Event;
+    expect(fightLabel([shot(), mine, destroyed(31, 'Tank', a)], 0, view, view)).toMatch(/^Lost .+ in your attack on an? /);
+  });
+
   it('says which empire when another team plays the same people (#2454)', () => {
     const rival = rivalOf();
     const twins = structuredClone(view);

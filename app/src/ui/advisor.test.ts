@@ -504,6 +504,15 @@ describe('one decision at a time', () => {
       .toMatchObject({ instruction: 'Tap Close to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
+  it('stays quiet while your last city is occupied, lessons included (#4448)', async () => {
+    const { view, city, ctx } = await opening();
+    view.turn = 69;
+    expect(advisorSuggestion(ctx(), ['welcome'], [])).not.toBeNull();
+    city.owner = view.players.find((p) => p.team !== view.team)!.id;
+    city.occupied_from = view.me;
+    for (const seen of [['welcome'], ['welcome', 'report'], ['welcome', 'report', 'howToWin']]) expect(advisorSuggestion({ ...ctx(), researchQueueDrained: true }, seen, [])).toBeNull();
+  });
+
   it('guides to Next: Treasury before selection, hides the navigation prompt once the target opens, and restores it after cancellation', async () => {
     const { view, city, ctx } = await opening();
     const targetUnit = view.units.find((u) => u.owner === view.me && u.military)!;

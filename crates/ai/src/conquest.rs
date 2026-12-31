@@ -160,7 +160,8 @@ impl Planner<'_> {
                 .units
                 .iter()
                 .filter(|u| {
-                    u.military && v.same_team(u.owner, c.owner) && u.pos.distance(c.pos) <= 3
+                    (u.military && v.same_team(u.owner, c.owner) && u.pos.distance(c.pos) <= 3)
+                        || crate::analysis::defends_city(v, u, c)
                 })
                 .map(|u| threat_power(v, u))
                 .sum();
@@ -307,7 +308,7 @@ impl Planner<'_> {
         let garrisoned = v
             .units
             .iter()
-            .any(|u| u.military && u.pos == c.pos && v.same_team(u.owner, c.owner));
+            .any(|u| crate::analysis::defends_city(v, u, c));
         let empty = c.visible && !garrisoned;
         let owner_team = v.team_of(c.owner);
         let other_wars = v

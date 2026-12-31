@@ -103,6 +103,15 @@ pub struct BarbarianTelemetry {
     pub capitals_looted: u32,
     #[serde(default)]
     pub loot_gold: i64,
+    /// Gold carried off from burned cities.
+    #[serde(default)]
+    pub burn_gold: i64,
+    /// Barbarians that died of the reply to their own melee attack.
+    #[serde(default)]
+    pub barbarian_suicides: u32,
+    /// Attacks barbarians made on units and cities.
+    #[serde(default)]
+    pub barbarian_attacks: u32,
     /// Cities barbarians burned before `EARLY_TURN`.
     #[serde(default)]
     pub early_cities_burned: u32,
@@ -157,9 +166,13 @@ impl BarbarianTelemetry {
                 *self.cities_lost_by_era.entry(world_era).or_default() += 1;
             }
             Event::CapitalFell { cities, .. } => self.scattered.extend(cities),
-            Event::CityRazed { by, city, .. }
-                if by.is_barbarian() && !self.scattered.contains(city) =>
-            {
+            Event::CityRazed {
+                by,
+                city,
+                sack_gold,
+                ..
+            } if by.is_barbarian() && !self.scattered.contains(city) => {
+                self.burn_gold += i64::from(sack_gold.unwrap_or(0));
                 *self.cities_lost_by_era.entry(world_era).or_default() += 1;
                 if early {
                     self.early_cities_burned += 1;
@@ -192,6 +205,10 @@ impl BarbarianTelemetry {
                 };
                 if !attacker_owner.is_barbarian() && !def_owner.is_barbarian() {
                     return;
+                }
+                if attacker_owner.is_barbarian() {
+                    self.barbarian_attacks += 1;
+                    self.barbarian_suicides += u32::from(*attacker_hp_after == 0);
                 }
                 if attacker_owner.is_barbarian() && def_kind.is_none() && *defender_hp_after == 0 {
                     self.cities_zeroed += 1;

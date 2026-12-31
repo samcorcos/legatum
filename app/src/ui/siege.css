@@ -93,6 +93,10 @@
   .siege-go { min-height: 24px; padding: 2px 7px; font-size: 12px; }
   .siege-go-full { display: none; }
   .siege-go-short { display: inline; }
+  /* Your last city is occupied (#4422): the way out is the point of the card, so it stays in words. */
+  .siege-card.last-city .siege-forecast { font-size: 12px; }
+  .siege-card.last-city .siege-who { display: block; }
+  .siege-card.last-city .siege-foot { position: static; align-items: flex-end; }
 }
 
 /* The map-side pulse and the banner ring are drawn on the canvas; the panel card only breathes

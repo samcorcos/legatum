@@ -119,7 +119,7 @@ def library():
 
 
 def joints(poses):
-    """Where each bone hangs on its parent in the standing pose: the one place that both carry alike in every other pose."""
+    """Where each bone hangs on its parent in the mesh: the one place that both carry alike in every other pose."""
     out = {}
     for b, a in PARENT.items():
         d = poses[:, BONES.index(b)] - poses[:, BONES.index(a)]
@@ -153,9 +153,10 @@ def yaw(J, a, b):
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
 
 
-def standing(poses, feet, sway, held, worn, belted=(), swung=()):
+def standing(poses, feet, sway, held, worn, belted=(), swung=(), *, rest):
     """The clip's rows for a pack's bones. `feet` is where each thing held stands, and `sway` how far the hips shift."""
     J, (turns, shifts) = joints(poses), library()
+    J = {b: at(rest[BONES.index(b)], point) for b, point in J.items()}
     hips, chest = yaw(J, 'thigh_l', 'thigh_r'), yaw(J, 'upperarm_l', 'upperarm_r')
     legs = {s: [np.linalg.norm(J[f'{b}_{s}'] - J[f'{a}_{s}']) for a, b in (('thigh', 'calf'), ('calf', 'foot'))] for s in 'lr'}
     out = np.tile(np.eye(3, 4), (ROWS, poses.shape[1], 1, 1))
@@ -226,14 +227,14 @@ def hung(m, turn, joint):
     return about(m[:, :3] @ turned(np.radians(turn)), joint, at(m, joint))
 
 
-def elephant():
+def elephant(rest):
     """The War Elephant and its two men at rest: all of it is in `war-elephant/moves.py`, with their other movements."""
     sys.path.insert(0, str(HERE / '../war-elephant'))
     from moves import idle
-    return idle(BEAST)
+    return idle(BEAST, rest)
 
 
-def mounted(poses, grip, chin, tail, hips, chest, head, upper, held, throws=None):
+def mounted(poses, grip, chin, tail, hips, chest, head, upper, held, throws=None, *, rest):
     """A horse and its rider at rest. The horse lets its head sink and looks aside, then lifts it, and flicks its tail twice. The rider's
     upper body takes the library's idle about his waist in one piece, so his far hand keeps the reins and his shield. A long weapon
     leans half as far, about his grip on it. Legs, barrel and stone stay as they are. One that `throws` tosses its
@@ -242,10 +243,14 @@ def mounted(poses, grip, chin, tail, hips, chest, head, upper, held, throws=None
     turns, _ = library()
     out = np.tile(np.eye(3, 4), (ROWS, poses.shape[1], 1, 1))
 
-    def joint(bone, on, near=np.zeros(3)):
+    def joint(bone, on, near=None):
         """`near` settles what the poses leave open: the Keshig's head only ever turns about his neck, at no height."""
+        # Fit in mesh coordinates, then carry that pivot into the resting pose.
+        m = rest[bone]
+        near = np.zeros(3) if near is None else np.linalg.solve(m[:, :3], near - m[:, 3])
         d = poses[:, bone] - poses[:, on]
-        return near + np.linalg.lstsq(d[..., :3].reshape(-1, 3), -(d[..., 3] + d[..., :3] @ near).ravel(), rcond=1e-3)[0]
+        point = near + np.linalg.lstsq(d[..., :3].reshape(-1, 3), -(d[..., 3] + d[..., :3] @ near).ravel(), rcond=1e-3)[0]
+        return at(rest[bone], point)
 
     neck, poll, waist, nape = joint(2, 1), joint(3, 2), joint(chest, hips), joint(head, chest, chin)
     if throws and held:  # These have a wrist that both bones know.
@@ -271,7 +276,8 @@ def unspun(folder, listed, poses, bone):
     width, and the renderer goes through there whenever one gives way to the other. Both its sides look the same, so turn it
     back. A pack that has been here before stays as it is."""
     clips = listed['clips']
-    if np.trace(poses[clips['strike']['first'], bone, :, :3]) > 0:
+    first = poses[clips['strike']['first'], bone, :, :3]
+    if np.trace(first @ poses[0, bone, :, :3].T) > 0:
         return poses
     points = corners(folder, bone)
     # Across the shaft its middle is halfway between its sides, however its corners lie.
@@ -299,9 +305,9 @@ def palm(folder, hand):
     return (points.min(0) + points.max(0)) / 2
 
 
-def lowest(folder, bones):
+def lowest(folder, bones, rest):
     """The middle of the low end of a thing that stands on the ground."""
-    points = np.concatenate([corners(folder, b) for b in bones])
+    points = np.concatenate([corners(folder, b) @ rest[b, :, :3].T + rest[b, :, 3] for b in bones])
     return points[points[:, 2] < points[:, 2].min() + .6].mean(0)
 
 
@@ -318,14 +324,21 @@ def made(folder, unit):
         if on == 'hand':
             poses = unspun(folder, listed, poses, bones[0])
     moving = np.concatenate([poses[c['first']:][:c['count']] for n, c in clips.items() if n not in ('fall', 'fall-left')]).astype(float)
+    rest = poses[0].astype(float)
     if unit == 'elephant':
-        rows = elephant()
+        rows = elephant(rest)
     elif unit in MOUNTED:
-        rows = mounted(moving, MOUNTED[unit][-1] and unit not in TOSS and palm(folder, MOUNTED[unit][-1][0]),
-                       lowest(folder, [MOUNTED[unit][3]]), *MOUNTED[unit], throws=TOSS.get(unit))
+        hand = MOUNTED[unit][-1]
+        grip = at(rest[hand[0]], palm(folder, hand[0])) if hand and unit not in TOSS else None
+        rows = mounted(moving, grip,
+                       lowest(folder, [MOUNTED[unit][3]], rest), *MOUNTED[unit], throws=TOSS.get(unit), rest=rest)
     else:
-        feet = [lowest(folder, bones) if on == 'end' else None for _, bones, _, on in UNITS[unit][0]]
-        rows = standing(moving, feet, 0 * SHIFT if unit in KNEELS else SHIFT, *UNITS[unit])
+        feet = [lowest(folder, bones, rest) if on == 'end' else None for _, bones, _, on in UNITS[unit][0]]
+        rows = standing(moving, feet, 0 * SHIFT if unit in KNEELS else SHIFT, *UNITS[unit], rest=rest)
+    # The clip moves the resting figure. The renderer takes every row directly from the mesh.
+    if np.any(rest != np.eye(3, 4)):
+        rows[..., 3] += (rows[..., :3] @ rest[..., 3:])[..., 0]
+        rows[..., :3] = rows[..., :3] @ rest[..., :3]
     clips['idle'] = {'first': len(poses), 'count': len(rows), 'loop': True, 'seconds': SECONDS}
     data = np.concatenate([poses, rows.astype('<f4')])
     listed['poses'] = len(data)

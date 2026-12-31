@@ -53,8 +53,9 @@ function namer(viewer: PlayerId, before: PlayerView | null, after: PlayerView) {
   const cities = new Map([...(before?.cities ?? []), ...after.cities].map((c) => [c.id, c]));
   const unitName = (kind: UnitKind, owner: PlayerId) => itemName({ kind: 'Unit', unit: kind }, faction(owner));
 
-  const killerOf = (b: Battle, lost: number): Killer | null => {
-    const theirs = attackerUnit(b.attacker) === lost
+  /** Who the other side of a battle was, for whoever `lost` in it; `struck`: that side made the attack (a city's shot has no unit to name). */
+  const killerOf = (b: Battle, lost: number, struck = attackerUnit(b.attacker) === lost): Killer | null => {
+    const theirs = struck
       ? { owner: b.defender.owner, kind: b.defender.kind === 'Unit' ? b.defender.unit_kind : null, city: b.defender.kind === 'City', air: false }
       : { owner: b.attacker_owner, kind: unitKind(attackerUnit(b.attacker)), city: typeof b.attacker === 'object', air: !!b.air_strike };
     const adj = adjective(theirs.owner);
@@ -85,7 +86,7 @@ function unitsPhrase(kinds: UnitKind[], name: (k: UnitKind) => string): string[]
 /**
  * The playback strip's words for one engagement of the viewer's team (#2097 Part 2): what you lost first and to whom
  * ("Lost 2 Tanks to Celtic air strikes", "Lost a Spearman in your attack on Kazan"), else "Hit by Celtic air strikes"
- * or "Your attack on a Celtic Rifleman".
+ * or "Your attack on a Celtic Rifleman", or "Bern fires at a Celtic Rifleman" for a city's own shot.
  */
 export function fightLabel(events: readonly Event[], viewer: PlayerId, before: PlayerView | null, after: PlayerView): string {
   const { team, empire, cities, killerOf, own } = namer(viewer, before, after);
@@ -103,11 +104,18 @@ export function fightLabel(events: readonly Event[], viewer: PlayerId, before: P
     const by = !k0 ? 'several empires' : keys.size === 1 ? (killers.length > 1 ? k0.many : k0.one) : owners.size === 1 ? empire(k0.owner) : 'several empires';
     return lostText ? `${lostText} to ${by}` : `Hit by ${by}`;
   }
-  const out = battles.find((b) => team.has(b.attacker_owner) && !team.has(b.defender.owner));
-  if (out) {
-    const who = out.attacker_owner === viewer ? 'your attack' : 'your ally’s attack';
-    const target = out.defender.kind === 'City' ? cities.get(out.defender.city)?.name ?? 'a city' : killerOf(out, attackerUnit(out.attacker) ?? -1)?.one;
-    const what = `${who}${target ? ` on ${target}` : ''}`;
+  const out = battles.filter((b) => team.has(b.attacker_owner) && !team.has(b.defender.owner));
+  // Your city takes no harm from its own shot: what you lost, you lost in an attack.
+  const b = lostText ? out.find((x) => attackerUnit(x.attacker) != null) : out[0];
+  if (b) {
+    const ally = b.attacker_owner !== viewer;
+    const target = b.defender.kind === 'City' ? cities.get(b.defender.city)?.name ?? 'a city' : killerOf(b, -1, true)?.one;
+    if (typeof b.attacker === 'object') {
+      const city = cities.get(b.attacker.city)?.name;
+      const who = ally ? `Your ally’s city${city ? ` ${city}` : ''}` : city ?? 'Your city';
+      return `${who} fires at ${target ?? 'an enemy'}`;
+    }
+    const what = `${ally ? 'your ally’s attack' : 'your attack'}${target ? ` on ${target}` : ''}`;
     return lostText ? `${lostText} in ${what}` : what.charAt(0).toUpperCase() + what.slice(1);
   }
   return lostText || 'Your fight';

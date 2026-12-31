@@ -51,6 +51,10 @@ export const withBuy = (orders: readonly Order[], city: number): Order[] =>
   [...orders.filter((o) => o.type !== 'BuyCity'), { type: 'BuyCity', city }];
 
 /** Drop the queued purchase. */
+/** The Gold free to buy a city with: the purchase is paid before the ranged phase, so before any aircraft upgrade. */
+export const goldForCity = (view: PlayerView, orders: readonly Order[]): number =>
+  freeGold(view, withoutBuy(orders).filter((o) => o.type !== 'UpgradeAircraft'));
+
 export const withoutBuy = (orders: readonly Order[]): Order[] => orders.filter((o) => o.type !== 'BuyCity');
 
 /** The price's lines worth reading: the base always, the others only when they add something. */
@@ -133,7 +137,7 @@ export function buyChoice(view: PlayerView, city: CityView, orders: readonly Ord
   const queued = mine?.city === city.id;
   // A capital is never for sale: the panel says so in one quiet line, with no price or button.
   const never = city.is_capital || !!city.original_capital;
-  const free = freeGold(view, withoutBuy(orders));
+  const free = goldForCity(view, orders);
   let reason = buy.blocker ? buyBlocker(view, city, buy) : null;
   if (!reason && !queued) {
     if (mine) reason = `Already buying ${view.cities.find((c) => c.id === mine.city)?.name ?? 'another city'}: one purchase per turn`;

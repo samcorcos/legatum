@@ -4,7 +4,7 @@
 //! (the goal order). Prices and legality are the core's: these read the view's quotes.
 
 use legatum_core::view::PlayerView;
-use legatum_core::{CityId, Order, ProductionItem, TechId};
+use legatum_core::{CityId, Order, ProductionItem, TechId, UnitId};
 
 /// TS `quotedBuyCost`: the Gold price of `item` in `city` with the Settlers bought before it in `orders` (each
 /// raises a Settler's price), or None when it cannot be bought (a project, a world wonder).
@@ -72,6 +72,43 @@ pub fn spent_elsewhere(view: &PlayerView, orders: &[Order], city: Option<CityId>
             _ => 0,
         })
         .sum()
+}
+
+/// The Gold `orders`' aircraft upgrades cost out of `gold`, what the turn's other purchases leave. Core pays them in
+/// aircraft-id order after setting a city purchase aside, and refuses one it can't pay for (TS `pendingSpend`).
+pub fn aircraft_upgrades_cost(view: &PlayerView, orders: &[Order], gold: i32) -> i32 {
+    let city = orders
+        .iter()
+        .find_map(|o| match o {
+            Order::BuyCity { city } => my_city_buy(view, *city).map(|b| b.price),
+            _ => None,
+        })
+        .filter(|price| *price <= gold)
+        .unwrap_or(0);
+    let mut upgrades: Vec<(UnitId, i32)> = orders
+        .iter()
+        .filter_map(|o| {
+            let Order::UpgradeAircraft { plane, to } = o else {
+                return None;
+            };
+            let a = view.aircraft.iter().find(|a| a.id == *plane)?;
+            let option = a
+                .upgrade_options
+                .iter()
+                .find(|o| to.is_none_or(|t| o.via == t));
+            Some((*plane, option.map(|o| o.cost).or(a.upgrade_cost)?))
+        })
+        .collect();
+    upgrades.sort_by_key(|&(plane, _)| plane);
+    let mut left = gold - city;
+    let mut spent = 0;
+    for (_, cost) in upgrades {
+        if cost <= left {
+            left -= cost;
+            spent += cost;
+        }
+    }
+    spent
 }
 
 /// TS `cityAutomationFocus`: whether the city picks its own builds after this turn's edit.

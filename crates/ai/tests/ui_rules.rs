@@ -611,9 +611,10 @@ fn ui_rules_match_core() {
         "campClearGold": legatum_core::rules::barbarians::CAMP_CLEAR_GOLD,
         "firstCampTurn": legatum_core::rules::barbarians::FIRST_CAMP_TURN,
         "barbarians": {
-            "retreatHp": legatum_core::rules::barbarians::RETREAT_HP,
+            "restedHp": legatum_core::rules::barbarians::RESTED_HP,
             "armyCap": legatum_core::rules::barbarians::MAX_ARMY,
             "scatterRaidTurns": legatum_core::rules::barbarians::SCATTER_RAID_TURNS,
+            "killGoldPercent": legatum_core::rules::barbarians::KILL_GOLD_PERCENT,
             "burnGoldPerPop": legatum_core::rules::barbarians::BURN_GOLD_PER_POP,
             "lootGoldPerPop": legatum_core::rules::barbarians::LOOT_GOLD_PER_POP,
             "lootRespite": legatum_core::rules::barbarians::LOOT_RESPITE,

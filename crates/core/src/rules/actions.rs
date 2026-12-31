@@ -239,6 +239,14 @@ fn action_key(action: &Action) -> (std::mem::Discriminant<Action>, Option<UnitId
     (std::mem::discriminant(action), unit)
 }
 
+const DISBANDING: &str = "This unit is ordered to disband";
+
+/// Whether `action` retires a unit that `orders` also disband. It cannot do both: retiring takes it
+/// off the map before combat, and a disbanded unit stays for the fighting.
+fn retires_a_disbanding_unit(action: &Action, orders: &[Order]) -> bool {
+    matches!(action, Action::RetireVeteran { unit } if orders.contains(&Order::DisbandUnit { unit: *unit }))
+}
+
 const ORDERED_TWICE: &str = "That action is already ordered this turn";
 
 /// Validate every `Order::Action` in a player's list; each sees the effects of none of the others
@@ -257,6 +265,13 @@ pub fn validate_actions(state: &GameState, player: PlayerId, orders: &[Order]) -
             errors.push(OrderError {
                 index,
                 message: ORDERED_TWICE.into(),
+            });
+            continue;
+        }
+        if retires_a_disbanding_unit(action, orders) {
+            errors.push(OrderError {
+                index,
+                message: DISBANDING.into(),
             });
             continue;
         }
@@ -320,6 +335,13 @@ pub fn apply_actions(
         });
     });
     for action in actions {
+        if retires_a_disbanding_unit(action, orders) {
+            events.push(Event::OrderFailed {
+                player,
+                reason: DISBANDING.into(),
+            });
+            continue;
+        }
         if let Err(reason) = validate_action(state, player, action) {
             events.push(Event::OrderFailed { player, reason });
             continue;

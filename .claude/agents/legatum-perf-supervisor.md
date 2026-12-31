@@ -52,7 +52,9 @@ picture appearing, a panel filling in) is performance, the same as frame time. S
      its opener the same night. Fix a flagged screen in a PR without being asked (a smaller file, or
      add its small files to `app/src/artWarm.ts`).
 5. Budgets only tighten (a ratchet): when a metric improves and stays improved for three nights, the
-   new value becomes its budget. Record budgets in the "Budgets" section below.
+   new value becomes its budget. Record budgets in the "Budgets" section below. Exception (user,
+   2026-12-31): 3D map frame time and 3D art download may rise for a visible improvement, up to the
+   fixed "Speed limits" in `docs/ops/loops/3d-units.md`. Set the new value as the budget then.
 6. Report only what changed or broke. A quiet night is a one-line note in the ledger, not a message.
 
 ## Real players' games: telemetry (user, 2026-11-22)

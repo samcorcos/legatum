@@ -394,9 +394,15 @@ struct Pose {
     share: f32,
     /// Units it has walked since it set off.
     rolled: f32,
+    /// After a win the page counts individual steps, even for a pack taking two per hex.
+    advancing: bool,
+    /// Milliseconds left until a blow interrupts this road.
+    closing: Option<f32>,
     /// Number of steps on this road.
     steps: f32,
     fade: f32,
+    /// How much further it has gone on its road than its steps show, in hexes: a crew bends and gets up in its own time.
+    ahead: f32,
     /// Where its siege gear stands, if it has any.
     gear: [f32; 2],
     /// Its place without the lunge it makes or the blow it takes, but with any step aside for another.
@@ -412,7 +418,7 @@ impl Pose {
     /// place of its siege gear, its own without a lunge or a blow, and how it leans.
     ///
     /// An aircraft in the air has [`ALOFT`] more for its clip. It covers no ground, so of how much says how high its stand would
-    /// be, and the distance rolled how far it banks. It doesn't lean.
+    /// be, and the distance rolled how far it banks. It doesn't lean. Nobody fades on a march, which has [`Pose::ahead`] there.
     fn read(row: &[f32; POSE]) -> Option<Self> {
         let &[
             unit,
@@ -443,14 +449,17 @@ impl Pose {
             shown: 1. - fade.clamp(0., 1.),
         });
         let clip = if air.is_some() { clip - ALOFT } else { clip };
+        let advancing = clip == 6.; // 5 is also a strike. Air clips start at 8.
+        let closing = (clip == 7.).then_some(rolled);
         let (clip, share) = match clip {
             0. => (None, 0.),
-            1. if total > 0. && air.is_none() => (Some("march"), done / total),
+            1. | 6. | 7. if total > 0. && air.is_none() => (Some("march"), done / total),
             2. | 5. => (Some("strike"), done),
             3. => (Some("hit"), done),
             4. => (Some("fall"), done),
             _ => return None,
         };
+        let marches = clip == Some("march");
         Some(Self {
             unit: unit as usize,
             home: home as u32,
@@ -459,14 +468,27 @@ impl Pose {
             turned: turned.clamp(0., 1.),
             clip,
             share: share.clamp(0., 1.),
-            rolled,
+            rolled: if closing.is_some() { 0. } else { rolled },
+            advancing,
+            closing,
             steps: total,
-            fade: fade.clamp(0., 1.),
+            fade: if marches { 0. } else { fade.clamp(0., 1.) },
+            ahead: if marches { fade } else { 0. },
             gear: [gear_x, gear_y],
             rest: [rest_x, rest_y],
             air,
             lean: [lean_x, lean_y].map(|v| v.clamp(-0.5, 0.5)),
         })
+    }
+
+    /// Match the road clock before computing either the bridge lift or the pose shared by the figure and its shadow.
+    fn for_gait(mut self, gait: Option<&march::Gait>) -> Self {
+        if !gait.is_some_and(|g| g.feet.first().is_some_and(|f| f.twice)) {
+            self.closing = None;
+        } else if self.advancing {
+            self.steps *= 0.5;
+        }
+        self
     }
 
     /// How far a lost boat or siege gear so high, on a base so wide, has gone down into the sea or the ground: slowly at first, so
@@ -480,7 +502,11 @@ impl Pose {
     /// ground, and is lifted only as it sets off, or as it lunges or is struck well away from every place to rest.
     fn lifted(&self, width: i32) -> f32 {
         if self.clip == Some("march") {
-            return relief::smooth(0., 0.15, self.share.min(1. - self.share) * self.steps);
+            let gone = self.share * self.steps + self.ahead;
+            // One that has arrived may still be getting up.
+            if self.ahead == 0. || gone < self.steps - 1e-3 {
+                return relief::smooth(0., 0.15, gone.min(self.steps - gone));
+            }
         }
         let [a, b] = geom::center(self.home as i32 % width, self.home as i32 / width);
         relief::smooth(20., 26., (self.at[0] - a).hypot(self.at[1] - b))
@@ -2590,6 +2616,7 @@ impl Board {
             let Some((pack, loaded)) = models.find(&name) else {
                 continue;
             };
+            let p = p.for_gait(loaded.gait.as_ref());
             let base = loaded.base.map_or(0., |b| b.radius);
             let over = match bridges::lift(&self.bridges, [x, y], base) * p.lifted(land.width()) {
                 0. => f32::MIN,
@@ -2636,6 +2663,7 @@ impl Board {
                     // A pack that says how it walks has said how many steps that is.
                     let bones = if gait.is_some() { 0 } else { loaded.bones };
                     let (phase, rest) = march::step(p.share, steps, bones);
+                    let rest = p.closing.map_or(rest, |ms| march::close(rest, ms));
                     blend[0] = rest;
                     if let Some(idle) = loaded.idle {
                         blend = idle.under(unit.id, self.drawn, rest);
@@ -3497,7 +3525,7 @@ mod tests {
             turn: 0.,
             model: "bridge2",
         };
-        let up = |clip: f32, done: f32, along: f32| {
+        let goes = |clip: f32, done: f32, ahead: f32, along: f32| {
             let row = [
                 0.,
                 34.,
@@ -3509,7 +3537,7 @@ mod tests {
                 done,
                 1.,
                 0.,
-                0.,
+                ahead,
                 x,
                 y,
                 x,
@@ -3520,6 +3548,7 @@ mod tests {
             let pose = Pose::read(&row).unwrap();
             pose.lifted(8) * bridges::lift(std::slice::from_ref(&bridge), pose.at, 20.)
         };
+        let up = |clip: f32, done: f32, along: f32| goes(clip, done, 0., along);
         assert!(bridges::lift(std::slice::from_ref(&bridge), [x, y], 20.) > 1.);
         for (clip, done) in [
             (0., 0.),
@@ -3545,6 +3574,25 @@ mod tests {
             up(1., k, share * geom::HEX_W)
         };
         assert!((0..200).all(|n| (walk(n + 1) - walk(n)).abs() < 0.8));
+        // It stands on the ground while its rack comes up.
+        for n in 0..=20 {
+            let left = 0.125 * n as f32 / 20.;
+            assert_eq!(goes(1., 1. - left, left, 0.), 0., "{left}");
+        }
+        // Cut off on the bridge, it keeps its lift until it has slid off.
+        assert_eq!(goes(1., 0.875, 0.125, 28.), up(0., 0., 28.));
+        assert!(up(0., 0., 28.) > 2.8);
+        // A gun that folds for the road has its steps in another time (`FOLDS` in `unitPoses.ts`), and is lifted as any other.
+        for n in 1..200 {
+            let k = n as f32 / 200.;
+            let done = if k < 0.3 {
+                k / 2.4
+            } else {
+                0.125 + (k - 0.3) / 0.7 * 0.75
+            };
+            let gun = goes(1., done, k - done, 24.);
+            assert!((gun - up(1., k, 24.)).abs() < 1e-3, "{k}");
+        }
     }
 
     #[test]
@@ -3561,12 +3609,74 @@ mod tests {
         assert!((half.turn(-1.) + 2.0916).abs() < 1e-3);
         assert_eq!((p.clip, p.share, p.rolled), (Some("march"), 0.2, 99.));
         assert_eq!(p.steps, 60.);
+        assert!(!p.advancing);
+        let mut advance = walk;
+        advance[6] = 6.;
+        let winner = Pose::read(&advance).unwrap();
+        assert_eq!((winner.fade, winner.ahead), (0., 0.));
+        assert_eq!(
+            winner,
+            Pose {
+                advancing: true,
+                ..p
+            }
+        );
+        for piece in [
+            "foot",
+            "musketman",
+            "scout",
+            "settler",
+            "rider",
+            "walker",
+            "gun",
+            "tank",
+        ] {
+            let pack = pack::Pack::read(&pack::files(&format!("unit-{piece}"))).unwrap();
+            let gait = pack
+                .manifest
+                .get("gait")
+                .map(|g| serde_json::from_value(g.clone()).unwrap());
+            assert_eq!(p.for_gait(gait.as_ref()), p);
+            let steps = if matches!(piece, "foot" | "musketman" | "scout") {
+                30.
+            } else {
+                60.
+            };
+            assert_eq!(
+                winner.for_gait(gait.as_ref()),
+                Pose { steps, ..winner },
+                "{piece}"
+            );
+            if steps == 30. {
+                // Check the ramp before the lift reaches full height. Only the step clock changes.
+                let mut near = advance;
+                near[7] = 0.1;
+                near[8] = 3.;
+                let planned = Pose::read(&near).unwrap().for_gait(gait.as_ref());
+                near[6] = 1.;
+                near[7] *= 0.5;
+                near[8] *= 0.5;
+                let road = Pose::read(&near).unwrap();
+                assert!(road.lifted(8) > 0. && road.lifted(8) < 1.);
+                assert_eq!(planned.lifted(8), road.lifted(8));
+            }
+        }
+        let mut close = walk;
+        close[6] = 7.;
+        let ending = Pose::read(&close).unwrap();
+        assert_eq!(
+            (ending.clip, ending.closing, ending.rolled),
+            (Some("march"), Some(99.), 0.)
+        );
+        assert_eq!(ending.for_gait(None).closing, None);
+        advance[6] += ALOFT;
+        assert!(Pose::read(&advance).is_none());
         for (i, bad) in [
             (0, 0.5),
             (0, -1.),
             (1, 0.5),
             (2, f32::NAN),
-            (6, 7.),
+            (6, 7.5),
             (8, 0.),
         ] {
             let mut row = walk;
