@@ -122,30 +122,41 @@ pub struct Closeup {
     seen: bool,
 }
 
-/// A town on its way: laid out, and so many sides of its Walls put together. It shows once it is whole, and grows from then on.
+/// This far inside its own hex a place asks no more for the roads of the next one.
+const SHORT: f32 = 12.;
+/// How many places a step tries for what fills a town's gaps. The largest town has thirty thousand.
+const TRIES: usize = 2000;
+
+/// A town on its way: its gaps filled, then all of it laid out, and so many sides of its Walls put together. It shows once it is
+/// whole, and grows from then on.
 pub struct Coming {
     pub tile: u32,
-    made: Closeup,
+    look: String,
+    pack: &'static str,
+    filling: fill::Filling,
+    filled: bool,
+    made: Option<Closeup>,
     sides: usize,
     walls: Joined,
 }
 
 impl Coming {
     /// It grows from now on. Without a clock it is there at once.
-    fn whole(self, now: f32) -> Closeup {
-        let mut made = self.made;
+    fn whole(self, now: f32) -> Option<(u32, Closeup)> {
+        let mut made = self.made?;
         made.clock = now;
         if now <= 0. {
             made.finish();
         }
-        made
+        Some((self.tile, made))
     }
 }
 
-/// What the last frame did for towns that came near: how many it laid out, and how many corners of their Walls it put together and
-/// sent to the graphics chip.
+/// What the last frame did for towns that came near: how many places it tried for what fills their gaps, how many towns it laid out,
+/// and how many corners of their Walls it put together and sent to the graphics chip.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Work {
+    pub tries: usize,
     pub towns: usize,
     pub corners: usize,
     pub sent: usize,
@@ -173,7 +184,7 @@ impl Board {
 
     /// Forget the towns that are laid out from a finer pack that goes.
     pub(super) fn leave_towns(&mut self, d: &Device, fine: &str) {
-        self.coming.take_if(|own| own.made.pack == fine);
+        self.coming.take_if(|own| own.pack == fine);
         let own = self.closeups.extract_if(.., |_, own| own.pack == fine);
         let gone: Vec<_> = own.map(|(tile, _)| tile).collect();
         for tile in gone {
@@ -241,7 +252,7 @@ impl Board {
         for (tile, look, fine) in stale {
             if let Some(mut coming) = self.begin(tile, &look, fine) {
                 while !self.go_on(d, &mut coming) {}
-                self.closeups.insert(tile, coming.whole(self.drawn));
+                self.closeups.extend(coming.whole(self.drawn));
             }
         }
         // One that is out of sight again waits for the next time.
@@ -278,7 +289,7 @@ impl Board {
             };
             if self.go_on(d, &mut coming) {
                 new.retain(|(tile, ..)| *tile != coming.tile);
-                self.closeups.insert(coming.tile, coming.whole(self.drawn));
+                self.closeups.extend(coming.whole(self.drawn));
             } else {
                 self.coming = Some(coming);
             }
@@ -291,33 +302,82 @@ impl Board {
         self.coming.take_if(|own| own.tile == tile);
     }
 
-    /// The first step of a town: where everything in it stands.
-    fn begin(&mut self, tile: u32, look: &str, fine: &'static str) -> Option<Coming> {
-        let made = self.set_out(tile, look, fine)?;
-        self.close_work.towns += 1;
+    /// The first step of a town, which does no more than look what is there.
+    fn begin(&self, tile: u32, look: &str, fine: &'static str) -> Option<Coming> {
+        let small = fill::small(&self.models.find(fine)?.1.pack)?;
+        self.models.find(&built_town(tile))?;
+        let filling = self.on_site(tile, look, |plan, site| {
+            fill::Filling::new(plan, small, site.scale)
+        });
         Some(Coming {
             tile,
-            made,
+            look: look.to_string(),
+            pack: fine,
+            filling: filling?,
+            filled: false,
+            made: None,
             sides: 0,
             walls: Joined::default(),
         })
     }
 
+    /// The town that stands somewhere, and its land.
+    fn on_site<T>(
+        &self,
+        tile: u32,
+        look: &str,
+        go: impl FnOnce(&plan::Plan, &plan::Site) -> T,
+    ) -> Option<T> {
+        let (town, lots) = (self.towns.get(&tile)?, self.lots.get(look)?);
+        let city = self.cities.iter().find(|c| c.tile == tile)?;
+        let w = self.size()[0];
+        let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
+        let site = plan::Site {
+            tile: tile as usize,
+            scale: plan::scale(lots),
+            roads: self.roads[tile as usize],
+            walled: city.walls > 0,
+            room: plan::Room {
+                reach: reach(city),
+                shut: self.shut(city),
+                dry: &|[a, b]| self.land.dry(x + a, y + b),
+            },
+        };
+        Some(go(&town.plan, &site))
+    }
+
     /// The next step of a town, and whether it was the last. The Walls bend to the town, so they are put together for it, a side a
     /// step, and then go to the graphics chip.
     fn go_on(&mut self, d: &Device, coming: &mut Coming) -> bool {
+        if !coming.filled {
+            let Coming {
+                filling,
+                tile,
+                look,
+                ..
+            } = &mut *coming;
+            let on = self.on_site(*tile, look, |plan, site| filling.go_on(plan, site, TRIES));
+            self.close_work.tries += TRIES;
+            coming.filled = on.unwrap_or(true);
+            return on.is_none();
+        }
+        let Some(made) = &coming.made else {
+            coming.made = self.set_out(coming.tile, &coming.look, coming.pack, &coming.filling);
+            self.close_work.towns += 1;
+            return coming.made.is_none();
+        };
         let (tile, name) = (coming.tile, built_ring(coming.tile));
         let w = self.size()[0];
         let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
         let middle = self.land.at(x, y);
         let ground = |[a, b]: [f32; 2]| self.land.at(x + a, y + b) - middle;
-        let (walls, roads) = coming.made.walls;
+        let (walls, roads) = made.walls;
         let ring = self.towns.get(&tile).and_then(|t| t.plan.walls.as_ref());
         let Some(ring) = ring.filter(|_| towns::ring(walls, roads).next().is_some()) else {
             self.models.raze(d, &name);
             return true;
         };
-        let fine = coming.made.pack;
+        let fine = made.pack;
         if let Some(piece) = towns::ring(walls, roads).nth(coming.sides) {
             let before = coming.walls.corners.len();
             (self.models).join(&mut coming.walls, fine, ring, piece, &ground);
@@ -330,27 +390,22 @@ impl Board {
         true
     }
 
-    fn set_out(&self, tile: u32, look: &str, fine: &'static str) -> Option<Closeup> {
+    /// Where everything in a town stands.
+    fn set_out(
+        &self,
+        tile: u32,
+        look: &str,
+        fine: &'static str,
+        filling: &fill::Filling,
+    ) -> Option<Closeup> {
         let own = &self.models.find(fine)?.1.pack;
         self.models.find(&built_town(tile))?;
         let (town, lots) = (self.towns.get(&tile)?, self.lots.get(look)?);
         let city = self.cities.iter().find(|c| c.tile == tile)?;
-        let small = fill::small(own)?;
         let w = self.size()[0];
         let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
         let middle = self.land.at(x, y);
         let ground = |[a, b]: [f32; 2]| self.land.at(x + a, y + b) - middle;
-        let site = plan::Site {
-            tile: tile as usize,
-            scale: plan::scale(lots),
-            roads: self.roads[tile as usize],
-            walled: city.walls > 0,
-            room: plan::Room {
-                reach: reach(city),
-                shut: self.shut(city),
-                dry: &|[a, b]| self.land.dry(x + a, y + b),
-            },
-        };
         let dice = |k: usize, salt: i64| rnd(tile as i64, k as i64, 1300 + salt) as f32;
         // No two walls were plastered from one pit.
         let tint = |k: usize| {
@@ -426,16 +481,18 @@ impl Board {
             })
             .collect();
         let beyond = |[a, b]: [f32; 2]| {
-            let far = next
-                .iter()
+            // Well short of the line between two hexes, no road beyond it is near.
+            let near = |[i, j]: [f32; 2]| (a * i + b * j) / geom::HEX_W > 0.5 * geom::HEX_W - SHORT;
+            let far = (next.iter())
+                .filter(|(middle, ..)| near(*middle))
                 .map(|([i, j], road, strays)| from_road([a - i, b - j], *road, *strays));
             far.fold(f32::MAX, f32::min)
         };
-        for (k, p) in fill::fill(&town.plan, &small, &site, beyond) {
-            let model = small[p.lot].model.clone();
+        for (k, p) in filling.standing(&town.plan, beyond) {
+            let model = filling.model(&p).to_string();
             pieces.push(stand(k + 1000, model, &p, Some(GAPS), true));
         }
-        let scale = site.scale;
+        let scale = plan::scale(lots);
         let walls = (city.walls, self.roads[tile as usize]);
         let same = old.filter(|old| old.walls == walls);
         Some(Closeup {
@@ -735,7 +792,7 @@ mod tests {
                 frame(board, d, q);
                 let there: Vec<u32> = board.closeups.keys().copied().collect();
                 frames.push((board.close_work, there));
-                assert!(frames.len() < 99, "it never ends: {frames:?}");
+                assert!(frames.len() < 199, "it never ends: {frames:?}");
             }
             frames
         };
@@ -765,12 +822,15 @@ mod tests {
         // Then a shader a frame, for the picture and for the shadows.
         assert_eq!(frames[1].0, Work::default(), "with its first shader");
         assert_eq!(frames[2].0, Work::default(), "with its second one");
-        assert!(frames[3].0.towns == 1 && board.warmed_close());
+        assert!(frames[3].0 == Work::default() && frames[4].0.tries > 0 && board.warmed_close());
         let small_steps = |frames: &[(Work, Vec<u32>)]| {
             for (did, _) in frames {
-                let one = [did.towns > 0, did.corners > 0, did.sent > 0];
+                let one = [did.tries, did.towns, did.corners, did.sent].map(|v| v > 0);
                 assert!(one.iter().filter(|v| **v).count() < 2, "{did:?}");
-                assert!(did.towns < 2 && did.corners <= side, "{did:?}");
+                assert!(
+                    did.tries <= TRIES && did.towns < 2 && did.corners <= side,
+                    "{did:?}"
+                );
                 assert!(did.sent <= 6 * side, "{did:?}");
             }
             assert_eq!(frames.iter().map(|f| f.0.towns).sum::<usize>(), towns.len());

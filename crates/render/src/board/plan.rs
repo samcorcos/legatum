@@ -1350,6 +1350,19 @@ mod tests {
         }
     }
 
+    /// What fills the gaps, in so many tries at a time.
+    fn gaps(
+        plan: &Plan,
+        small: &[fill::Small],
+        site: &Site,
+        tries: usize,
+        beyond: impl Fn([f32; 2]) -> f32,
+    ) -> Vec<(usize, Place)> {
+        let mut own = fill::Filling::new(plan, small.to_vec(), site.scale);
+        while !own.go_on(plan, site, tries) {}
+        own.standing(plan, beyond)
+    }
+
     /// What a near view adds stays off everything a player reads: houses, lanes, roads, the wall and the water.
     #[test]
     fn what_fills_the_gaps_keeps_clear_of_all_that_stands() {
@@ -1392,10 +1405,11 @@ mod tests {
                     let shut = walled(look, site(&lots, tile, look, roads, &river));
                     for site in [open, shut] {
                         let plan = of(&lots, look, &site);
-                        let new = fill::fill(&plan, &small, &site, beyond);
-                        assert_eq!(new, fill::fill(&plan, &small, &site, beyond));
+                        let new = gaps(&plan, &small, &site, usize::MAX, beyond);
+                        // However many tries there are in a part.
+                        assert_eq!(new, gaps(&plan, &small, &site, 700, beyond));
                         // All keep the number they have where no road is near.
-                        let all = fill::fill(&plan, &small, &site, |_| f32::MAX);
+                        let all = gaps(&plan, &small, &site, usize::MAX, |_| f32::MAX);
                         assert!(new.iter().all(|own| all.contains(own)));
                         on_roads += all.len() - new.len();
                         let new: Vec<Place> = new.into_iter().map(|(_, p)| p).collect();
