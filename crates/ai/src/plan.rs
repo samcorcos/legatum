@@ -1559,21 +1559,15 @@ impl Planner<'_> {
 
     /// Record each active war enemy's quiet/active front status on this turn (before this turn's
     /// orders resolve) so a freshly-arrived next-turn Peace proposal honors both winning quiet
-    /// quotes (if our own units advance) and losing active quotes (if enemy units step back or
-    /// leave sight).
+    /// quotes (if our own units advance) and the Gold we would pay (`pays_for_peace`, if enemy
+    /// units step back or our army grows).
     pub(crate) fn note_front_states(&mut self) {
         let turn = self.view().turn;
         let at_war = self.active_war_teams();
         let states_now: Vec<(TeamId, bool, bool)> = at_war
             .iter()
             .copied()
-            .map(|t| {
-                (
-                    t,
-                    self.quiet_war_front(t),
-                    self.credible_incoming_pressure(t),
-                )
-            })
+            .map(|t| (t, self.quiet_war_front(t), self.pays_for_peace(t)))
             .collect();
         self.campaigns.plan.home_threats = at_war
             .iter()
