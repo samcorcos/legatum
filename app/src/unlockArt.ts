@@ -129,7 +129,6 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
   // The second lines of rules 120 borrow a painting that shows the rule, never the card's own unit or building.
   // Replaceable Parts's, Flight's and Mass Mobilisation's lines have none that fits within one era: they fall through to their own slug and draw the row's icon until painted (owed).
   if (/^Pastures \+1/.test(label)) return { slug: improvementArtSlug('Pasture') };
-  if (/free of upkeep$/.test(label)) return { slug: 'project-gold' };
   if (tech === 'Education') return { slug: 'project-science' };
   if (/^Upgrade Gold/.test(label)) return { slug: 'effect-militaryengineering' };
   if (tech === 'Banking') return { slug: 'project-gold' };
