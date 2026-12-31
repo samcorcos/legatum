@@ -687,6 +687,9 @@
   .fs-tile .fs-thumb {
     --rs: 28px !important; /* the size is an inline style */
   }
+  .fs-gallery:has(> .fs-group-head) {
+    gap: 0;
+  }
 }
 
 /* Full desktop (e.g. 1440x900): generous proportions, large framed portrait & art showcases. */
@@ -710,6 +713,10 @@
   .fs-tile {
     padding: 7px 11px;
     gap: 11px;
+  }
+  /* The sign-up line takes a row's worth of height, so the rows give it up. */
+  .fs-gallery:has(> .fs-group-head) .fs-tile {
+    padding-block: 5px;
   }
   .fs-sheet {
     --fs-col-gap: 20px;
@@ -853,6 +860,7 @@
   border-top: 1px solid var(--rule-2);
   text-align: left;
   color: var(--ink);
+  white-space: nowrap;
   cursor: pointer;
 }
 .fs-group-head b {

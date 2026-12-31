@@ -25,7 +25,7 @@ it('groups the factions that need an account, and reads them without choosing th
   const tile = (f: Faction) => host.querySelector<HTMLButtonElement>(`[data-faction="${f}"]`)!;
   const group = host.querySelector('[aria-label="Factions that need a free account"]')!;
   expect([...group.querySelectorAll('[role=option]')].map((o) => o.getAttribute('data-faction')).sort()).toEqual(['Egypt', 'Rome']);
-  expect(host.querySelector('[data-testid="fs-sign-up"]')?.textContent).toBe('2 more factionsCreate a free account');
+  expect(host.querySelector('[data-testid="fs-sign-up"]')?.textContent).toBe('2 moreCreate a free account');
   expect(tile('Rome').getAttribute('aria-disabled')).toBe('true');
   expect(tile('Sparta').hasAttribute('aria-disabled')).toBe(false);
   act(() => tile('Rome').click());

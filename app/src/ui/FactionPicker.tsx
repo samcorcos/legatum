@@ -188,7 +188,7 @@ export function FactionPicker({
             <div className="fs-group" role="listbox" aria-label={label}>{openTo.map(tile)}</div>
             {withAccount.length > 0 && <>
               <button className="fs-group-head" data-sign-up data-testid="fs-sign-up" onClick={() => setSigningUp(true)}>
-                <b>{withAccount.length} more factions</b>
+                <b>{withAccount.length} more</b>
                 <span>Create a free account</span>
               </button>
               <div className="fs-group" role="listbox" aria-label="Factions that need a free account">{withAccount.map(tile)}</div>
