@@ -136,6 +136,9 @@ export function siegeRingBox(rect: SiegeRect): SiegeRect {
   return { x: rect.x - pad, y: rect.y - pad, w: rect.w + 2 * pad, h: rect.h + 2 * pad };
 }
 
+/** What the siege badge at a banner's corner covers, its rim included (CSS px). */
+export const siegeBadgeBox = (cover: SiegeRect): SiegeRect => ({ x: cover.x + cover.w - 13, y: cover.y - 13, w: 26, h: 26 });
+
 /** The most a breathing seal ring covers (CSS px). */
 export function siegeSealRingBox(cx: number, cy: number, r: number): SiegeRect {
   const rr = r + 8 + 3.5;

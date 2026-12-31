@@ -2515,6 +2515,42 @@ mod tests {
     }
 
     #[test]
+    fn an_unmet_empire_guards_the_capital_by_chance_not_by_its_people() {
+        use crate::fixture::off;
+        let lobby = |faction: legatum_core::Faction, unmet: bool| {
+            let mut v = ViewBuilder::new(30, 8).city(0, ME, off(2, 3), 3).build();
+            for p in v.players.iter_mut().filter(|p| p.id != ME) {
+                p.faction = faction;
+                p.unmet = unmet;
+            }
+            v.turn = 20;
+            v
+        };
+        let threat = |v: &legatum_core::PlayerView, percent: i32| {
+            let mut p = planner(v);
+            p.decisions.rush_prior_percent = percent;
+            p.rush_walls_threat(off(2, 3))
+        };
+        use legatum_core::Faction::{Germany, Sparta};
+        for percent in [0, 50, 101] {
+            assert_eq!(
+                threat(&lobby(Sparta, true), percent),
+                threat(&lobby(Germany, true), percent),
+                "the hidden people changed the answer at {percent}"
+            );
+        }
+        assert!(threat(&lobby(Germany, true), 50));
+        assert!(!threat(&lobby(Sparta, true), 101));
+        // Once everyone is met there is nothing left to guess.
+        assert_eq!(
+            crate::opponents::unmet_rusher_percent(&lobby(Germany, false)),
+            0
+        );
+        assert!(!threat(&lobby(Germany, false), 50));
+        assert!(threat(&lobby(Sparta, false), 101));
+    }
+
+    #[test]
     fn threatened_garrison_stays_while_field_army_remains_available() {
         let home = Hex::new(6, 6);
         let v = ViewBuilder::new(24, 16)

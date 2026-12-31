@@ -1,6 +1,6 @@
 // Where a map card (tile info, battle forecast) goes: beside the hovered hex, never over it, and inside
 // the map. Among the places that fit, it takes the one that covers least, by weight: the selected unit,
-// then its card (the orders in use), then other panels, then city name banners, then soft edges (the Victory race sidebar), then a tile picker's lit tiles, then tiles of the route being previewed. With
+// then its card (the orders in use), then missions and turn controls during a battle forecast, then other panels, then city name banners, then soft edges (the Victory race sidebar), then a tile picker's lit tiles, then tiles of the route being previewed. With
 // a route shown the sides facing away from the unit are tried first, so the card never hides the line it
 // is forecasting; otherwise right, left, below, above, in that order. Only when every side covers the unit
 // or a panel (or, with a tile picker open, too many of its lit tiles) does it leave the hex: to the top or bottom strip of the map above or below it, a lane clear
@@ -14,6 +14,8 @@ export interface CardObstacles {
   route?: { from: { x: number; y: number }; tiles: Box[] };
   /** Places the card may cover only when nothing else fits (the Victory race sidebar). */
   soft?: Box[];
+  /** A battle forecast clears these before ordinary panels, but keeps the unit's own controls first. */
+  missionsAndDock?: Box[];
   /** City name banners on the map: covered before a panel (the unit panel holds the controls in use). */
   banners?: Box[];
   /** The selected unit's or aircraft's card, also in `avoid`, and an online game's connection banner: the unit's card holds the order being aimed, so several edge panels
@@ -25,7 +27,7 @@ export interface CardObstacles {
   picks?: Box[];
 }
 
-const UNIT = 2000, CONTROLS = 400, PANEL = 100, BANNER = 50, SOFT = 30, PICK = 20, ROUTE = 10, NEAR = 0.4;
+const UNIT = 2000, CONTROLS = 400, MISSION_OR_DOCK = 150, PANEL = 100, BANNER = 50, SOFT = 30, PICK = 20, ROUTE = 10, NEAR = 0.4;
 
 const hits = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const covered = (a: Box, b: Box) => hits(a, b) ? (Math.min(a.right, b.right) - Math.max(a.left, b.left)) * (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) / ((b.right - b.left) * (b.bottom - b.top)) : 0;
@@ -83,7 +85,7 @@ export function placeCard(
   const cost = (c: { left: number; top: number }) => {
     const b = box(c);
     const n = (list: Box[] | undefined) => (list ?? []).filter((x) => hits(b, x)).length;
-    return (more.unit && hits(b, more.unit) ? UNIT : 0) + CONTROLS * (more.controls ?? []).reduce((sum, x) => sum + (hits(b, x) ? 1 + covered(b, x) : 0), 0) + PANEL * n(avoid) + BANNER * n(more.banners) + SOFT * n(more.soft) + PICK * n(more.picks) + ROUTE * n(route?.tiles) + (more.picks?.length ? NEAR * apart(b, hexBox) : 0);
+    return (more.unit && hits(b, more.unit) ? UNIT : 0) + CONTROLS * (more.controls ?? []).reduce((sum, x) => sum + (hits(b, x) ? 1 + covered(b, x) : 0), 0) + MISSION_OR_DOCK * n(more.missionsAndDock) + PANEL * n(avoid) + BANNER * n(more.banners) + SOFT * n(more.soft) + PICK * n(more.picks) + ROUTE * n(route?.tiles) + (more.picks?.length ? NEAR * apart(b, hexBox) : 0);
   };
   const pick = (list: { left: number; top: number }[]) => {
     let best: { left: number; top: number } | undefined;
@@ -125,7 +127,7 @@ export function closerForecast(
   // A clipped edge can still leave the name readable (Bern at x=600). Protect
   // the centre of each banner separately, using only the supplied rectangles.
   const names = more.banners.map((b) => ({ ...b, left: (b.left + b.right) / 2, right: (b.left + b.right) / 2 }));
-  const clear = [...avoid, ...more.banners, ...names, ...(more.soft ?? []), ...(more.route?.tiles ?? []), ...(more.picks ?? [])]
+  const clear = [...avoid, ...(more.missionsAndDock ?? []), ...more.banners, ...names, ...(more.soft ?? []), ...(more.route?.tiles ?? []), ...(more.picks ?? [])]
     .filter((b) => !hits(original, b));
   if (more.unit && !hits(original, more.unit)) clear.push(more.unit);
   const lowest = area.bottom - height - 8;
