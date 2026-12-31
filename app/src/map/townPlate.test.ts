@@ -18,7 +18,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const some = { addColorStop() {}, setTransform() {} }, pixels = () => ({ data: new Uint8ClampedArray(16) });
 /** Rome alone on a small map, seen on the leaned table. */
 function rome(city: object = {}, era = 1, lean = 45) {
-  const ctx = new Proxy({ canvas: { width: 1000, height: 600 }, measureText: () => ({ width: 20 }), createLinearGradient: () => some, createRadialGradient: () => some, createPattern: () => some, getImageData: pixels, createImageData: pixels } as Record<PropertyKey, unknown>, { get: (o, k) => o[k] ?? (() => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
+  const ctx = new Proxy({ canvas: { width: 1000, height: 600 }, getTransform: () => ({ a: 1 }), measureText: () => ({ width: 20 }), createLinearGradient: () => some, createRadialGradient: () => some, createPattern: () => some, getImageData: pixels, createImageData: pixels } as Record<PropertyKey, unknown>, { get: (o, k) => o[k] ?? (() => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
   vi.stubGlobal('OffscreenCanvas', undefined);
   vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} arc() {} });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);

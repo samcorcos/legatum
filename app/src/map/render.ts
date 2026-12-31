@@ -952,7 +952,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   if (table && !far && (fxNow || inp.walks?.size)) for (const u of [...view.units, ...(fxNow?.plan.deaths ?? []).map((d) => d.unit)]) {
     const from = leaving(inp, u.id);
     if (!from) continue;
-    const faction = factionOf.get(u.owner), spot = pieceSpot(cam, w, h, from, pieceHeight(view, u, faction, tileIndex(pixelToHex(from.x, from.y, HEX_SIZE), view.width, view.height)));
+    const faction = factionOf.get(u.owner), spot = pieceSpot(cam, w, h, from, pieceShape(view, u, faction, tileIndex(pixelToHex(from.x, from.y, HEX_SIZE), view.width, view.height)));
     resourceCovers.push(pieceRect(spot, badgeRect(spot.badge, badgeRadius(hexPx), u, faction, u.owner === view.me, !!leftMark(view, u)), z));
   }
   const losses = new Map<number, { front: Point; rect: Rect; badge: Rect; alpha: number }>();
