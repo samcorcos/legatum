@@ -21,6 +21,7 @@ use legatum_core::events::{
 };
 use legatum_core::goals::TOMB_TURNS;
 use legatum_core::industry;
+use legatum_core::position::points_text;
 use legatum_core::resources;
 use legatum_core::rules::movement::{
     CITY_HELD, ENEMIES_IN_THE_WAY, FRIEND_BLOCK_PREFIX, MOVE_STOPPED_PREFIX, OUTMATCHED_PREFIX,
@@ -1768,6 +1769,80 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     Tone::Neutral
                 })
         }
+        Event::ConcessionDelivered { from, to, .. } => {
+            let short = payment_missed(e);
+            line(Economy, payment_text(ctx, e))
+                .players([*from, *to])
+                .weight(2)
+                .tone(match (is_me(*to), short) {
+                    (true, false) => Tone::Good,
+                    (true, true) => Tone::Bad,
+                    (false, true) if is_me(*from) => Tone::Bad,
+                    _ => Tone::Neutral,
+                })
+        }
+        Event::ConcessionCancelled {
+            from,
+            to,
+            resource,
+            fallen,
+            ..
+        } => {
+            let name = resources::name(*resource);
+            let text = match fallen {
+                None if is_me(*from) || is_me(*to) => {
+                    let other = if is_me(*from) { *to } else { *from };
+                    format!("War with {} ended the {name} payments", who(other))
+                }
+                None => format!(
+                    "War between {} ended the {name} payments",
+                    both(&who(*to), &who(*from))
+                ),
+                Some(p) => {
+                    let (link, other) = if p == from {
+                        ("to", *to)
+                    } else {
+                        ("from", *from)
+                    };
+                    let were = if is_me(*p) || plural_people(&ctx.empire_of(*p)) {
+                        "were"
+                    } else {
+                        "was"
+                    };
+                    let whose = if is_me(other) {
+                        String::new()
+                    } else {
+                        format!(" {link} {}", who(other))
+                    };
+                    let fell = cap(&who(*p));
+                    format!("{fell} {were} eliminated, so the {name} payments{whose} ended")
+                }
+            };
+            line(Economy, text)
+                .players([*from, *to])
+                .weight(2)
+                .tone(if is_me(*to) { Tone::Bad } else { Tone::Neutral })
+        }
+        Event::ConquestsCounted {
+            team,
+            conquest,
+            total,
+            ..
+        } => line(
+            Category::Diplomacy,
+            format!(
+                "{}: +{} points, now {} of {}",
+                if ctx.is_own_team(*team) {
+                    "Your conquests".into()
+                } else {
+                    format!("Conquests of {}", ctx.empire(*team))
+                },
+                points_text(conquest.points),
+                points_text(*total),
+                points_text(legatum_core::limited_wars::CONQUEST_TARGET),
+            ),
+        )
+        .weight(1),
         Event::EraEntered { player, era, first } => {
             let first_word = if *first { " first" } else { "" };
             line(
@@ -3236,6 +3311,65 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         }
         _ => return None,
     })
+}
+
+/// Whether less arrived than a Peace asked for. The last payment says what came in all instead.
+fn payment_missed(e: &Event) -> bool {
+    matches!(e, Event::ConcessionDelivered { gold, gold_due, due, paid, total: None, .. }
+        if gold < gold_due || paid < due)
+}
+
+/// What a Peace promised and what came of it: the first payment, a short one, the first full one after
+/// it, the last, or all of it at once.
+fn payment_text(ctx: &Ctx, e: &Event) -> String {
+    let Event::ConcessionDelivered {
+        from,
+        to,
+        gold,
+        gold_due,
+        resource,
+        due,
+        paid,
+        at_once,
+        first,
+        total,
+        ..
+    } = e
+    else {
+        return String::new();
+    };
+    let giver = cap(&ctx.who(*from));
+    let taker = if ctx.is_me(*to) {
+        String::new()
+    } else {
+        format!(" {}", ctx.who(*to))
+    };
+    let name = resource.map_or("", resources::name);
+    if total.is_some() {
+        let to = if taker.is_empty() { "" } else { " to" };
+        return format!("{giver} made the last {name} payment{to}{taker}");
+    }
+    let amount = |paid: i32, due: i32, unit: &str| {
+        if paid < due {
+            format!("{paid} of {due} {unit}")
+        } else {
+            format!("{paid} {unit}")
+        }
+    };
+    let goods = match (*at_once, *first, paid < due) {
+        (true, ..) => amount(*paid, *due, name),
+        (_, true, true) => format!("{paid} of the first {due} {name}"),
+        (_, true, false) => format!("the first {due} {name}"),
+        (_, _, true) => amount(*paid, *due, name),
+        (_, _, false) => format!("the full {due} {name} again"),
+    };
+    let coins = (*gold > 0 || *gold_due > 0).then(|| amount(*gold, *gold_due, "Gold"));
+    let parts: Vec<String> = coins
+        .into_iter()
+        .chain(resource.is_some().then_some(goods))
+        .collect();
+    let why = if *at_once { " for Peace" } else { "" };
+    format!("{giver} paid{taker} {}{why}", parts.join(" and "))
 }
 
 #[cfg(test)]

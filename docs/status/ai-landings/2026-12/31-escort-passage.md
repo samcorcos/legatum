@@ -4,6 +4,6 @@ A Settler and its Spearman both waited when a friendly troop stood halfway along
 
 The regression test resolves the orders with the engine and checks where all three units finish, both with and without a hold order. Separate tests check an occupied destination, a reserved route and a crossing that costs too much. The movement rules are unchanged.
 
-The guard recognizes the two orders a holding troop can receive, skip and upgrade. It can still wait unnecessarily behind a troop reserving its tile to fire or refit a siege weapon.
+This change covered skip and upgrade orders. [#4661](31-escort-orders.md) later covered troops reserving their tiles to fire or equip Siege.
 
 The full human benchmark passed on 45933ba980 against c261342dd7. Both builds stopped the proxy in all 16 games and held or won the same 128 of 224 checkpoints. The proxy survived in four games before and six after. Hybrid and storm counters stayed at 22.7% and 31.2%. This checks movement in a specific position and makes no claim about overall strength.

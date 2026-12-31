@@ -620,7 +620,7 @@ pub struct UnitView {
     pub ranged: i32,
     pub range: i32,
     pub military: bool,
-    /// Percent off its base strength because its owner is an easier AI (`handicap`).
+    /// Percent off its base strength on an easier level (`handicap`).
     #[serde(default, skip_serializing_if = "crate::state::is_zero_i32")]
     pub handicap: i32,
     /// Promotion level (0..=5, or 6 for Sparta), public like Civ 6's promotion pips: every forecast against
