@@ -293,7 +293,10 @@ mod tests {
                 assert!((a.high - b.high).abs() < 0.35, "{}", lot.model);
             }
             for name in fine.models.keys() {
-                let [own, letter] = [name.split(['+', '~']).next(), name.split(['+', '~']).last()];
+                let [own, letter] = [
+                    name.split(['+', '~']).next(),
+                    name.split(['+', '~']).next_back(),
+                ];
                 if name.contains(['+', '~']) {
                     assert!(lots.iter().any(|l| Some(&*l.model) == own), "{name}");
                     assert!(letter.is_some_and(|l| "abcdef".contains(l)), "{name}");
