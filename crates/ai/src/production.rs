@@ -1949,7 +1949,8 @@ impl Planner<'_> {
     /// `air_guard_fighters`: how many guard aircraft are still missing while enemy aircraft are
     /// known. Fighters, Biplanes (they upgrade) and those being built or bought this turn count.
     /// A Biplane doesn't once we can build a better guard but lack the materials to upgrade it: with
-    /// Jet Engines and no Microchips it stays a Biplane, which can't stop a Bomber.
+    /// Jet Engines and no Microchips it stays a Biplane, which guards a smaller area than a Fighter.
+    /// Each Biplane is checked alone, so materials for one upgrade keep them all counted.
     pub(crate) fn guard_fighters_missing(&self) -> i32 {
         let want = self.decisions.air_guard_fighters;
         if want <= 0 || self.difficulty == AiDifficulty::Easy || !self.air_front() {

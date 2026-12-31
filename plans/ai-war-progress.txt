@@ -542,7 +542,7 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-31 (Claude, #4548): The AI buys a defender, at every level, when the barbarians in sight can break into a city. 9,072 raids on 14 new maps: 102 towns saved (all Swiss), 5 lost (all Mongol). Dropped: pricing the threatened city into shots at raiders (46 saved, 60 lost on 42 maps) and counting raids in what a city builds (almost no effect). No new parameters.
 
-2026-12-31 (Claude, #4418): A Biplane without the materials to upgrade no longer counts as a guard Fighter once a city can build a better one. 1,600 paired Hard games: real Fighters 2.59 to 2.80 on average, wins 1,592 to 1,608 of 9,600 (p = 0.62). The recorded Bomber games have no Microchips and can't show it. Limit stays 5. No new parameters.
+2026-12-31 (Claude, #4418): A Biplane without the materials to upgrade no longer counts as a guard Fighter once a city can build a better one. 1,600 paired Hard games: real Fighters 2.59 to 2.80 on average, wins 1,592 to 1,608 of 9,600 (p = 0.62). Three recorded Bomber games missed the earlier rule (strikes landed 15.4 to 15.6); they run without Industry, so they can't show a Microchip shortage. Target stays 5. No new parameters.
 
 2026-12-30 (Claude, #4273): Sparta prices its great deed by missing experience and retires veterans one at a time. 64 Hard games of an earlier variant that also sorted archers differently: mission begun 33 to 16, veterans retired 7 to 15, deed finished 2 to 3. Training soldiers for it made things worse and was dropped. Balance unmeasured.
 

@@ -10,9 +10,10 @@
 | --- | --- | --- |
 | Wins | 1,608 of 9,600 | 1,592 of 9,600 (p = 0.62) |
 | VP share per seat | 16.67% | 16.66% (p = 0.83) |
-| Turns with a Biplane that can't upgrade and fewer than 5 real Fighters, of the turns when a Fighter could be built | 9.3% | 13.2% |
+| Turns with a Biplane that can't upgrade and fewer than 5 real Fighters, of the turns when a city met every requirement for a Fighter except perhaps the materials | 9.3% | 13.2% |
 | Average real Fighters on those turns | 2.80 | 2.59 |
 
-- **The recorded human Bomber games can't show this fault.** They run without Industry, so nothing needs Microchips. There the change missed the rule set for it beforehand: strikes landed went from 15.4 to 15.6 a game over 96 paired runs (standard error 0.16), when the rule was no increase. Check that a recording can reach a fault before using it as the test.
-- **The limit stays at 5.** In December's paired tests, 5 Fighters let the bomber seat win 5 and 3 of 192, and 6 Fighters let it win 2 and 6 of 192.
+- **The change failed its first test.** On three recorded human Bomber games, the rule set beforehand was no increase in strikes landed. They went from 15.4 to 15.6 a game over 96 paired runs (standard error 0.16). These games run without Industry, so they can't show the shortage of Microchips. The Byzantium and Inca runs were identical, but 9 of 32 Germany runs differed, and we didn't trace why. The hosted run is a separate test of strength on the live rules. It doesn't overturn this result. Check that a recording can reach a fault before using it as the test.
+- **Known limit: each Biplane is checked alone.** Ten Microchips pay for one upgrade, but keep every Biplane counted. The hosted run measured this version, and its rule allowed no tuning afterwards, so it stays.
+- **The target stays at 5.** It is a target for production, not a cap: later upgrades can take an empire above it. In December's paired tests, 5 Fighters let the bomber seat win 5 and 3 of 192, and 6 Fighters let it win 2 and 6 of 192.
 - **To test an AI change that has no parameter,** switch it on for half the peoples in one commit and for the other half in the next, and compare the two (`legatum-ai-bench`, section 5). Wins with and without the change then come from the same games.
