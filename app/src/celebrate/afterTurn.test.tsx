@@ -285,6 +285,23 @@ describe('a big sound plays as its own card or alarm opens, once', () => {
     expect(heard('cityCaptured')).toBe(1);
   });
 
+  it('a capital two armies took in one turn is heard with the winner’s card, after the fight', () => {
+    before.diplomacy.met = [1, 2];
+    meet(1, 2);
+    const first = after.players.find((p) => p.team === 2)!.id, capital = theirs();
+    turn([fight(),
+      { type: 'CityCaptured', city: capital, from: rival(), to: first },
+      { type: 'CityCaptured', city: capital, from: first, to: 0, decisive: [rival()] },
+      { type: 'CapitalFell', player: rival(), captor: 0, capital, cities: [] },
+      { type: 'PlayerEliminated', player: rival() }], { fights: true });
+    expect(useGame.getState().report!.moments![0]!.map((m) => m.eventIndex)).toEqual([4]);
+    wait(600);
+    expect(heard('cityCaptured')).toBe(0);
+    act(() => useGame.getState().skipFights());
+    wait(300);
+    expect(heard('cityCaptured')).toBe(1);
+  });
+
   it('a card behind an alarm plays its sound when the alarm closes', () => {
     turn([lost(), ruin()]);
     wait(700);
