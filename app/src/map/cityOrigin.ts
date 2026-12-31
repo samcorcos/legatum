@@ -46,8 +46,8 @@ export interface TownLook { age: number; size: CityTier; walled: boolean }
 export const townLook = (view: Pick<PlayerView, 'players'>, c: CityView): TownLook =>
   ({ age: (view.players.find((p) => p.id === c.owner)?.era ?? 1) - 1, size: cityTier(c.population), walled: ringed(c) });
 
-/** How far a town with this health left has burnt, as `CityRow` counts it. */
+/** How far a town with this health left has burnt, as `CityRow` counts it. The worst look comes before the town falls, not with it. */
 export function burntBy(hp: number, max: number): number {
   const hurt = (max - hp) / max;
-  return [.02, .35, .5].filter((from) => hurt > from).length + (hurt >= 1 ? 1 : 0);
+  return [.02, .35, .65, .9].filter((from) => hurt > from).length;
 }
