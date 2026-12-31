@@ -716,8 +716,6 @@ export interface CityView {
   capture_bounty?: number | null;
   greece_captive_tech?: boolean;
   greece_captive_at_risk?: boolean;
-  /** Own city only: Gold per turn saved by building its Revenue Office. */
-  revenue_office_upkeep_savings?: number;
   walls: boolean;
   /** Viewer's team breached this city's Walls during the ongoing war (last observed). */
   walls_breached?: boolean;
@@ -1396,8 +1394,6 @@ export interface PlayerView {
   missions?: MissionView[];
   /** Provinces (Beta): your hand-run cities and provinces. Absent when off. */
   provinces?: ProvincesView;
-  /** Extra Gold per turn if this empire gains one city. */
-  added_city_upkeep?: number;
   army_breakdown?: ArmyContribution[];
   rule_experiments?: RuleSwitches;
   /** The game started with the AI-only teams allied in pairs. Omitted when off. */
