@@ -124,13 +124,14 @@ pub fn spots_in(
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let mut spots: Vec<Spot> = Vec::new();
-    for c in view
+    let cities: Vec<_> = view
         .cities
         .iter()
         .filter(|c| c.owner != view.me && c.visible && near(c.pos))
         .filter(|c| !crate::look::city_at_floor(view, c))
-    {
+        .collect();
+    let mut spots: Vec<Spot> = Vec::new();
+    for c in &cities {
         let garrison = kinds_at(c.pos);
         let empire = row_owner(view, c.owner);
         let mut name = if garrison.is_empty() {
@@ -152,12 +153,8 @@ pub fn spots_in(
     }
     for (i, u) in units.iter().enumerate() {
         let first = units.iter().position(|o| o.pos == u.pos) == Some(i);
-        if !first
-            || view
-                .cities
-                .iter()
-                .any(|c| c.pos == u.pos && c.owner != view.me && c.visible && near(c.pos))
-        {
+        // Another empire's guard in a city left out above is a target of its own.
+        if !first || cities.iter().any(|c| c.pos == u.pos) {
             continue;
         }
         spots.push(Spot {

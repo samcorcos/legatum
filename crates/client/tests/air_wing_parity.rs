@@ -1256,3 +1256,55 @@ fn air_upgrades_gold_and_stockpile_blockers_and_strike_outcomes() {
         "Destroys the garrison · −1 population"
     );
 }
+
+/// A freed city at 1 population can hold a guard of a third empire. The city is no target, but its guard is one while it
+/// is at War with you (core `bombard::garrisoned`).
+#[test]
+fn a_third_empires_guard_in_a_city_at_one_population_is_its_own_target() {
+    for state in [RelationState::War, RelationState::Peace] {
+        let mut s = game_sized(
+            22,
+            20,
+            &[0, 1, 2],
+            &[Faction::Switzerland, Faction::India, Faction::Athens],
+            RelationState::War,
+        );
+        let home = hex(10, 10);
+        let bern = spawn_city(&mut s, 0, "Bern", home);
+        let bomber = spawn_aircraft(&mut s, bern, UnitKind::Bomber);
+        let at = hex(13, 10);
+        let surat = spawn_city(&mut s, 1, "Surat", at);
+        let c = s.cities.get_mut(&surat).unwrap();
+        (c.hp, c.population) = (0, 1);
+        spawn_unit(&mut s, 2, UnitKind::Rifleman, at);
+        spawn_unit(&mut s, 0, UnitKind::Scout, hex(13, 9));
+        let mut v = view_of(s, 0);
+        v.diplomacy.relations = vec![rel(0, 1, RelationState::War, 1), rel(0, 2, state, 1)];
+        let (hostile, peaceful) = spots_in(&v, home, Some(8), &[]);
+        let at_war = state == RelationState::War;
+        let (listed, empty) = if at_war {
+            (&hostile, &peaceful)
+        } else {
+            (&peaceful, &hostile)
+        };
+        assert!(empty.is_empty(), "{state:?}");
+        assert_eq!(listed.len(), 1, "{state:?}");
+        assert_eq!(listed[0].name, "Rifleman · Athens");
+        assert_eq!(
+            (listed[0].at, listed[0].owner, listed[0].city),
+            (at, PlayerId(2), false)
+        );
+        let plane = air_state(
+            &v,
+            city_view(&v, bern),
+            aircraft_view(&v, bomber),
+            &[],
+            false,
+        );
+        if at_war {
+            assert_eq!(plane, AirState::Ready { targets: 1 });
+        } else {
+            assert!(matches!(plane, AirState::Idle { targets: 0, .. }));
+        }
+    }
+}
