@@ -48,12 +48,14 @@ case "$part" in
   growing) filter=("${growing[@]}") ;;
   nightly) filter=(--exact "${nightly[@]}") ;;
   rest-1|rest-2|all)
+    filter=(--exact)  # Skip these names only, not a longer name that holds one.
     for name in "${nightly[@]}"; do filter+=(--skip "$name"); done
     if [ "$part" != all ]; then
       for name in "${hidden_land[@]}"; do filter+=(--skip "$name"); done
-      for module in "${growing[@]}"; do filter+=(--skip "$module"); done
-      names="$("${cargo_test[@]}" -- --list "${filter[@]}" | sed -n 's/: test$//p' | LC_ALL=C sort)"
-      mapfile -t dealt < <(awk -v half="${part#rest-}" 'NR % 2 == half % 2' <<<"$names")
+      names="$("${cargo_test[@]}" -- --list "${filter[@]}" | sed -n 's/: test$//p' | grep -vF "${growing[@]/#/-e}" | LC_ALL=C sort)"
+      # A name that both programs have goes to one half, and counts twice there.
+      mapfile -t dealt < <(uniq <<<"$names" | awk -v half="${part#rest-}" 'NR % 2 == half % 2')
+      expected=$(grep -cxFf <(printf '%s\n' "${dealt[@]}") <<<"$names")
       filter=(--exact "${dealt[@]}")
     fi
     ;;
@@ -74,8 +76,8 @@ fi
 if [[ "$part" = rest-* ]]; then
   # Every test dealt to this half ran, or is one the code itself marks as ignored.
   seen=$(awk '/^test result: ok\./ { n += $4 + $8 } END { print n+0 }' "$log")
-  if [ "$seen" -ne "${#dealt[@]}" ]; then
-    echo "FAILED: saw $seen of the ${#dealt[@]} tests dealt to $part" >&2
+  if [ "$seen" -ne "$expected" ]; then
+    echo "FAILED: saw $seen of the $expected tests dealt to $part" >&2
     exit 1
   fi
 fi
