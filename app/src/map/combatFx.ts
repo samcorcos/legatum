@@ -992,8 +992,8 @@ function along(path: Pt[], k: number): Pt {
   return path[path.length - 1];
 }
 
-/** The step a planned unit is on at `t`, or has made last. One that was out of sight between two is on the second as soon as it begins to show there. */
-export const stepNow = (steps: readonly FxStep[], t: number): FxStep => steps.findLast((s, i) => !i || t >= (s.enters?.from ?? s.t0))!;
+/** The step a planned unit is on at `t`, or waits for, or has made last. One that was out of sight between two is on the second as soon as it begins to show there. */
+export const stepNow = (steps: readonly FxStep[], t: number): FxStep => steps.findLast((s, i) => !i || (s.enters ? t >= s.enters.from : t > steps[i - 1]!.t1))!;
 /** Where it stands then. How much of it is there: `veilAt` in edgeOfSight.ts. */
 export function stepPos(steps: readonly FxStep[], t: number): Pt {
   const s = stepNow(steps, t);
