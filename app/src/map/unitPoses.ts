@@ -8,6 +8,7 @@ import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } 
 import { isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
 import type { RenderInput } from './render';
 import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './unitModel';
+import { watches } from './watch';
 
 // Solid pieces for the painted tokens' own clock and places. Every unit in sight gets one row on every frame, whatever
 // else is going on and however far away the view is.
@@ -51,6 +52,8 @@ const CHARGE = 0.45;
 const TURN_MS = 220;
 const RETURN_MS = 420;
 const CORNER_MS = 80;
+/** How gently one at rest turns to another enemy: most of the way in twice this. */
+const WATCH_MS = 160;
 const SLIP_MS = 90;
 
 interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number; shove: number }
@@ -72,7 +75,7 @@ interface Rolling {
   since: number;
   puffs: Puff[];
 }
-interface Memory { kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; /** How soon a winner begins to turn back (ms on the clock of the replay). */ turnsIn?: number; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
+interface Memory { /** Which way it faces at rest, if not as its pack has it (`watches`). */ watch?: number; kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; /** How soon a winner begins to turn back (ms on the clock of the replay). */ turnsIn?: number; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -793,7 +796,7 @@ export function unitPoser() {
     pose(input: RenderInput, now: number): Poses {
       const { view, fx, cam } = input;
       const rows: number[] = [], places: Poses['places'] = new Map(), air: Poses['air'] = new Map(), dust: Poses['dust'] = [];
-      const next = new Map<number, Memory>();
+      const next = new Map<number, Memory>(), watched = watches(view);
       const dt = Math.max(0, now - last);
       last = now;
       let settling = false;
@@ -851,13 +854,20 @@ export function unitPoser() {
         // A second attack may begin exactly as the winner arrives.
         const fighting = beat && (!wait || t < wait.until || (wait.strike && t === wait.end && beat !== wait.strike));
         const water = isWaterTerrain(view.tiles[home]?.terrain), spent = Math.max(dt, went, leg ? 0 : unseen);
-        const rolls = !water && !input.reducedMotion && DIPS[u.kind as UnitKind] !== undefined, rests = restsAt(u.kind as UnitKind);
+        const rolls = !water && !input.reducedMotion && DIPS[u.kind as UnitKind] !== undefined, packs = restsAt(u.kind as UnitKind);
+        // In a replay it keeps its eye where it was until its own part is over, or it would turn from an enemy who is about to strike.
+        const acted = own.some(b => b.to <= t) || !!steps?.some(s => (waits?.get(s)?.end ?? s.t1) <= t);
+        const pending = death !== undefined || own.some(b => b.to > t) || !!steps?.some(s => (waits?.get(s)?.end ?? s.t1) > t);
+        const eyes = watched.get(u.id);
+        // Between two of them it stays as the last one left it.
+        const eyed = was?.watch !== undefined || eyes !== undefined;
+        m.watch = !fx || !was || acted && !pending ? eyes : acted && eyed && m.turn > 0 ? m.rolling?.way ?? m.facing : was.watch;
         // Going aboard or ashore, it goes on the way it was drawn.
         if (!rolls) {
-          if (m.rolling && m.turn > 0) { m.facing = m.rolling.way; m.turn = 1; }
+          if (m.rolling && (m.turn > 0 || was?.watch !== undefined)) { m.facing = m.rolling.way; m.turn = 1; }
           m.rolling = undefined;
         } else if (!m.rolling) {
-          const out = m.turn > 0, way = out ? rests + short(m.facing - rests) * smooth(m.turn) : rests;
+          const out = m.turn > 0, way = out ? packs + short(m.facing - packs) * smooth(m.turn) : m.watch ?? packs;
           m.rolling = { way, from: way, out, since: DUST_APART, puffs: [] };
           if (out) { m.facing = way; m.turn = 1; }
         }
@@ -878,7 +888,7 @@ export function unitPoser() {
             heavy.back = { ms: TURNS_BACK_MS };
             begun = (TURNS_FROM - (1 - walk!.elapsed) * (road!.length - 1)) * SOLID_PACE.step;
             ending = begun > 0;
-          } else if (after < ends + TURNS_BACK_MS) heavy.back = undefined;
+          } else if (after < (eyed ? Infinity : ends + TURNS_BACK_MS)) heavy.back = undefined;
           else {
             // It is done turning when the replay ends, also when it stops late, such as a winner who moves in.
             const at = Math.max(busy, ends - TURNS_FROM * Math.min(SOLID_PACE.step, hexMs) * (wait ? 0.7 : 1));
@@ -889,8 +899,14 @@ export function unitPoser() {
         // A winner on foot or mounted who has nothing else to do turns back as he arrives.
         const latest = steps?.findLast(s => s.t0 <= t), last = latest && waits?.get(latest);
         const turning = last?.turns !== undefined && t >= last.strike!.at && !input.reducedMotion && !fallen && !own.some(b => b.at > last.strike!.at && t >= starts(b, steps)) ? last : undefined;
+        // Coming to a stop, it turns to whatever it will look at from there.
+        if (turning || ending) m.watch = eyes;
+        const rests = m.watch ?? packs;
         // He has turned back by the time he does anything else, also if no frame showed it.
-        if (!turning && went > 0 && was?.turnsIn !== undefined && !input.reducedMotion) m.turn = 0;
+        if (!turning && went > 0 && was?.turnsIn !== undefined && !input.reducedMotion) {
+          m.turn = Number(m.watch !== undefined);
+          m.facing = m.watch ?? m.facing;
+        }
         // `ahead`: how many hexes further it has gone than its steps show. The board lifts it over a bridge by the way it has gone.
         let clip = Clip.Rest, progress = 0, total = 0, fade = 0, ahead = 0;
         if (leg && !fighting) {
@@ -993,6 +1009,11 @@ export function unitPoser() {
         }
 
         const facing = fighting ? beat.heading : leg ? heading(leg.a, leg.b) : undefined;
+        // His turn runs by the clock of the fight, also over what a fast replay left out at its end.
+        m.turnsIn = turning && turning.turns! - t;
+        const turnsIn = m.turnsIn ?? (unseen && !input.reducedMotion ? was?.turnsIn : undefined), back = turnsIn !== undefined && turnsIn <= unseen;
+        // At rest, or as he arrives, he turns to the enemy he watches, if there is one.
+        const calm = back || facing === undefined, aim = calm && !fallen && m.watch !== undefined ? m.watch : facing;
         // Whoever strikes faces his mark by then, however little time he has: his shot leaves along that line.
         const due = !fighting || beat.clip !== Clip.Strike ? 0 : t >= beat.at ? 1 : went / (beat.at - t + went);
         if (heavy) {
@@ -1004,25 +1025,25 @@ export function unitPoser() {
             m.turn = clamp(m.turn + Math.max(spent / TURN_MS, (1 - m.turn) * due));
           } else if (!fallen) {
             if (heavy.out) { heavy.out = false; heavy.from = heavy.way + short(rests - heavy.way); m.facing = heavy.way; m.turn = 1; }
+            // It watches another enemy now.
+            if (Math.abs(short(rests - heavy.from)) > 0.01) { heavy.from = heavy.way + short(rests - heavy.way); m.facing = heavy.way; m.turn = 1; heavy.back = undefined; }
             const { ms, at } = heavy.back ?? { ms: RETURN_MS };
             // However many frames were skipped, it is as far as the clock says, and no further: it still moves.
             m.turn = clamp(at === undefined ? m.turn - Math.min(spent, begun) / ms : Math.min(m.turn, 1 - (t - at) / ms));
           }
           heavy.way = heavy.from + (m.facing - heavy.from) * smooth(m.turn);
         } else {
-          if (facing !== undefined) {
-            const off = short(facing - m.facing);
+          if (aim !== undefined) {
+            const off = short(aim - m.facing);
             const near = m.turn === 0 || input.reducedMotion || due === 1 || Math.abs(off) < 0.01;
-            m.facing = near ? facing : m.facing + off * Math.max(due, 1 - Math.exp(-dt / CORNER_MS));
+            m.facing = near ? aim : m.facing + off * Math.max(due, 1 - Math.exp(-(calm ? spent / WATCH_MS : dt / CORNER_MS)));
           }
-          if (input.reducedMotion) m.turn = facing === undefined ? 0 : 1;
-          else if (facing !== undefined) m.turn = clamp(m.turn + Math.max(dt / TURN_MS, (1 - m.turn) * due));
+          // One that comes into sight has stood that way all along.
+          if (input.reducedMotion || !was && calm) m.turn = aim === undefined ? 0 : 1;
+          else if (aim !== undefined) m.turn = clamp(m.turn + Math.max(dt / (calm ? RETURN_MS : TURN_MS), (1 - m.turn) * due));
           else if (!fallen) m.turn = clamp(m.turn - dt / RETURN_MS);
         }
-        // His turn runs by the clock of the fight, also over what a fast replay left out at its end.
-        m.turnsIn = turning && turning.turns! - t;
-        const turnsIn = m.turnsIn ?? (unseen && !input.reducedMotion ? was?.turnsIn : undefined);
-        if (turnsIn !== undefined && turnsIn <= unseen) m.turn = Math.min(m.turn, clamp(1 - (unseen - turnsIn) / RETURN_MS));
+        if (back && m.watch === undefined) m.turn = Math.min(m.turn, clamp(1 - (unseen - turnsIn!) / RETURN_MS));
         next.set(u.id, m);
 
         const placed = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
@@ -1046,7 +1067,7 @@ export function unitPoser() {
           }
           for (const p of puffs) if (dry(p.tile)) dust.push({ x: p.x, y: p.y, big: p.big, seed: p.seed, k: p.ms / DUST_MS, land: view.tiles[p.tile]!.terrain });
         }
-        settling ||= !!m.eases || !fallen && facing === undefined && m.turn > 0 || !!heavy && (!!heavy.rises || heavy.puffs.length > 0) || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
+        settling ||= !!m.eases || !fallen && calm && (heavy || aim === undefined ? m.turn > 0 : m.turn < 1 || m.facing !== aim) || !!heavy && (!!heavy.rises || heavy.puffs.length > 0) || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
         const lean = leaning(own, t, member, base.piece.kind, give);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         let sent: Clip = clip, rolled = m.rolled;
@@ -1064,7 +1085,7 @@ export function unitPoser() {
             if (stop < ends && stop - t <= 210) { sent = Clip.Close; rolled = stop - t; }
           }
         }
-        rows.push(index, home, x, y, heavy ? short(heavy.way) : m.facing, heavy ? Number(m.turn > 0) : smooth(m.turn),
+        rows.push(index, home, x, y, heavy ? short(heavy.way) : m.facing, heavy ? Number(m.turn > 0 || m.watch !== undefined) : smooth(m.turn),
           sent, clip === Clip.Walk ? progress : clamp(progress), total, rolled, clip === Clip.Walk ? ahead : fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
         places.set(u.id, { x, y, home });
       });
