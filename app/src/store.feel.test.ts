@@ -200,7 +200,8 @@ it('applies online feedback only with the new view, using the server-filtered ev
     hash: '2', finished: false, winner: null });
   expect(playTurnFeedback).not.toHaveBeenCalled();
   socket.push({ type: 'view', view: { ...view, turn: 2 } });
-  expect(playTurnFeedback).toHaveBeenCalledWith(['turnResolved', 'techComplete'], expect.any(Function), { techComplete: 'sting.major' });
+  // The technology's own sound waits for its card (#4451).
+  expect(playTurnFeedback).toHaveBeenCalledWith(['turnResolved'], expect.any(Function), { techComplete: 'sting.major' });
 });
 
 it('waits for the exact online Buy validation and ignores stale and cancelled requests', async () => {

@@ -928,7 +928,7 @@ describe('research queue advice', () => {
     expect(advisorSuggestion({ ...open(), touch: true }, seen, [])?.steps[2].instruction)
       .toBe(`Tap + on ${names[1]} to queue it next.`);
     const one = [{ type: 'SetResearchQueue' as const, techs: techs.slice(0, 1) }];
-    expect(advisorSuggestion(open(one), seen, [])).toMatchObject({ id: 'research', title: expectedTitle, current: 2 });
+    expect(advisorSuggestion(open(one), seen, [])).toMatchObject({ id: 'research', title: expectedTitle, current: 2, about: { tech: techs[1] }, why: advisorWhy({ type: 'SetResearch', tech: techs[1] }, view) });
     const two = [{ type: 'SetResearchQueue' as const, techs: techs.slice(0, 2) }];
     expect(advisorSuggestion(open(two), seen, [])).toMatchObject({ id: 'research', current: 3 });
     expect(advisorSuggestion(open([{ type: 'SetResearchQueue', techs }]), seen, [])?.id).toBe('closeResearch');

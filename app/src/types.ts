@@ -1123,6 +1123,8 @@ export interface DiplomacyView {
   /** Every Alliance side of two or more teams (public). */
   alliances?: TeamId[][];
   proposals: PeaceProposal[];
+  /** Orders your team can't give until these units, yours and your teammates', leave the land they are in (core `UnitsInside`). Omitted when none. */
+  units_inside?: { order: Order; units: UnitId[] }[];
   superseded: SupersededOrder[];
   peace_cooldowns: { from: TeamId; to: TeamId; retry_turn: number; kind?: TreatyKind }[];
   /** Other teams this team has met (core `DiplomacyView::met`): an Alliance needs contact. */

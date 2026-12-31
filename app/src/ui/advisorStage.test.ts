@@ -1,0 +1,51 @@
+// @vitest-environment happy-dom
+import { expect, it } from 'vitest';
+import { bubbleSpots, stageLayout } from './advisorStage';
+
+const laptop = { width: 1000, height: 600, dock: new DOMRect(704, 434, 280, 166), foot: 600, above: [new DOMRect(672, 132, 312, 74)], open: 0, map: 299 };
+const desktop = { width: 1440, height: 900, dock: new DOMRect(1144, 720, 280, 180), foot: 900, above: [new DOMRect(1112, 146, 312, 74)], open: 0, map: 299 };
+
+it('stands on This Turn, under the panels above it: small at rest, large to speak', () => {
+  for (const screen of [laptop, desktop]) {
+    const rest = stageLayout('rest', screen).figure!, speak = stageLayout('speak', screen).figure!;
+    for (const at of [rest, speak]) {
+      expect(at.top + at.height).toBe(screen.dock.top);
+      expect(at.top).toBeGreaterThan(screen.above[0].bottom);
+      expect(at.left + at.width).toBeLessThanOrEqual(screen.width - 10);
+    }
+    expect(speak.width).toBeGreaterThan(rest.width * 1.5);
+  }
+});
+it('gives way when a panel reaches down to This Turn', () => {
+  expect(stageLayout('rest', { ...laptop, above: [new DOMRect(672, 60, 312, 372)] }).figure).toBeNull();
+});
+it('keeps a conversation beside an open unit or city panel where there is room', () => {
+  expect(stageLayout('talk', { ...laptop, open: 336 }).panel.left).toBeGreaterThanOrEqual(336);
+  const wide = stageLayout('talk', laptop);
+  expect(wide.panel.left + wide.panel.width).toBeLessThanOrEqual(wide.figure!.left);
+});
+it('keeps the conversation off the panels down the right side, and leaves room for its tail', () => {
+  const missions = new DOMRect(640, 132, 344, 74), open = stageLayout('talk', { ...laptop, above: [missions], open: 336 }).panel;
+  expect(open.left + open.width).toBeLessThanOrEqual(missions.left - 8);
+  // With no room beside them it stays below.
+  const tight = stageLayout('talk', { ...laptop, above: [missions], open: 380 }).panel;
+  expect(tight.bottom - tight.maxHeight).toBeGreaterThanOrEqual(missions.bottom + 8);
+  // A tall window has the height below a strip along the top: he keeps his listener close.
+  const strip = new DOMRect(910, 72, 514, 68), near = stageLayout('talk', { ...desktop, above: [strip], open: 368 });
+  expect(near.panel.left + near.panel.width).toBe(near.figure!.left - 18);
+  for (const screen of [laptop, desktop]) { const { figure, panel } = stageLayout('talk', screen); expect(figure!.left - panel.left - panel.width).toBeGreaterThanOrEqual(18); }
+});
+it('steps forward beside the minimap where there is room, else over it', () => {
+  expect(stageLayout('audience', desktop).panel.left).toBeGreaterThan(299);
+  const { figure, panel } = stageLayout('audience', laptop);
+  expect(panel.left).toBe(16);
+  expect(figure!.top + figure!.height).toBe(panel.bottom);
+});
+it('offers a bubble only to his left and never over This Turn', () => {
+  const man = stageLayout('speak', laptop).figure!, spots = [...bubbleSpots(man, laptop.dock, 600, 386, 160)];
+  expect(spots.length).toBeGreaterThan(0);
+  for (const at of spots) {
+    expect(at.right).toBeLessThan(man.left);
+    expect(at.bottom > laptop.dock.top - 8 && at.right > laptop.dock.left).toBe(false);
+  }
+});

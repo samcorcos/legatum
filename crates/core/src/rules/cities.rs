@@ -1405,6 +1405,7 @@ pub(crate) fn found_city_at(
         other.tiles_claimed = (other.tiles_claimed - 1).max(0);
     }
     for h in pos.within(1) {
+        crate::diplomacy::grow_over(state, h, owner);
         if let Some(t) = state.map.get_mut(h)
             && (h == pos || t.owner.is_none())
         {
@@ -2655,6 +2656,7 @@ pub(crate) fn claim_code_of_laws_tile(state: &mut GameState, id: CityId, events:
         return;
     };
     let owner = city.owner;
+    crate::diplomacy::grow_over(state, tile, owner);
     let t = state.map.get_mut(tile).expect("on map");
     t.owner = Some(owner);
     t.city = Some(id);
@@ -2790,6 +2792,7 @@ pub fn buy_tile_check_among<R: crate::economy::Reason>(
 /// a growth claim in `grown_tiles`; a bought tile is never one.
 fn claim_tile(state: &mut GameState, id: CityId, tile: Hex) {
     let owner = state.cities[&id].owner;
+    crate::diplomacy::grow_over(state, tile, owner);
     crate::landmarks::attach_city(state, tile, id);
     let c = state.cities.get_mut(&id).expect("city exists");
     c.tiles_claimed += 1;
