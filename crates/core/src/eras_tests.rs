@@ -1352,7 +1352,7 @@ fn printing_press_and_the_future_techs_add_their_city_effects() {
     let lab = science(&s);
     s.player_mut(P0).techs.insert(TechId::StealthTechnology);
     assert_eq!(science(&s), lab);
-    // Fusion Power helps every city; Recursive AI adds 20% after its flat bonus.
+    // Fusion Power helps every city; Recursive AI adds its percentage after that flat bonus.
     s.cities.get_mut(&id).unwrap().buildings.clear();
     let bare = (science(&s), production(&s));
     s.player_mut(P0).techs.extend([
@@ -1362,7 +1362,13 @@ fn printing_press_and_the_future_techs_add_their_city_effects() {
     ]);
     assert_eq!(
         (science(&s), production(&s)),
-        (bare.0, bare.1 + 5 + (bare.1 + 5) * 20 / 100)
+        (
+            bare.0,
+            bare.1
+                + 5
+                + (bare.1 + 5) * crate::recursive_ai::percent(s.setup.rule_experiments, true, 0)
+                    / 100
+        )
     );
 }
 

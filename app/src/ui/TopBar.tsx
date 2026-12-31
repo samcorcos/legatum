@@ -4,7 +4,7 @@ import { CounterDelta } from '../celebrate/MomentLane';
 import { isReadOnlyObserver, useGame } from '../store';
 import { CALENDAR_NOTE, effectiveTurnLimit, showsTurnLimit, calendarLabel, decadenceRules, techName } from '../data';
 import { isIndustryMode } from '../industry';
-import { effectiveResearchQueue, pendingResearchQueue, researchGoal } from '../orders';
+import { acceptedOrders, effectiveResearchQueue, pendingResearchQueue, researchGoal } from '../orders';
 import { firstScienceForecast } from '../research';
 import { allResearched, eraName, eraNumeral, queueSchedule } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
@@ -110,11 +110,13 @@ export function TopBar() {
   const bankruptcy = readOnly ? null : bankruptcyWarning(view);
   const noScience = firstScienceForecast(view);
   const r = view.research;
-  const pending = pendingResearchQueue(orders ?? []);
-  const queue = effectiveResearchQueue(orders ?? [], r);
+  // A refused choice researches nothing.
+  const accepted = acceptedOrders(orders ?? [], errors);
+  const pending = pendingResearchQueue(accepted);
+  const queue = effectiveResearchQueue(accepted, r);
   const researching = queue[0];
   // With nothing queued, a goal fills the queue when the turn ends: nothing to choose.
-  const goal = researchGoal(orders ?? [], r);
+  const goal = researchGoal(accepted, r);
   const complete = allResearched(r);
   const forecasts = queueSchedule(r, queue, e.science_per_turn.total, view.turn);
   const mePublic = view.players.find((p) => p.id === view.me);

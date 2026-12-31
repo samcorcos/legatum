@@ -2880,6 +2880,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             researching,
             research_queue,
             research_goal,
+            recursive_ai,
             techs,
             explored,
             tile_memory,
@@ -2920,6 +2921,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.science_conversion = *science_conversion;
         dp.researching = *researching;
         dp.research_goal = *research_goal;
+        dp.recursive_ai = *recursive_ai;
         dp.techs = techs.clone();
         dp.ruins_explored = *ruins_explored;
         dp.settlers_trained = *settlers_trained;

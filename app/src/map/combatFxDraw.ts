@@ -831,7 +831,7 @@ export function playFx(plan: CombatPlan, t: number, v: FxView, deathAt: (d: FxDe
     if (!on(s.from) && !on(s.to)) continue;
     hand.shot(s);
   }
-  for (const c of plan.clashes) {
+  for (const c of plan.answers?.length ? [...plan.clashes, ...plan.answers] : plan.clashes) {
     const stepMs = c.stepMs ?? plan.stepMs;
     if (t < c.t - stepMs || t > c.t + 1300 || (!on(c.from) && !on(c.to))) continue;
     hand.clash(c, stepMs);
