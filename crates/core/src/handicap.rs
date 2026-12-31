@@ -1,6 +1,7 @@
 //! What an easier AI level costs an AI empire. Every level plays the Hard AI (`crates/ai`); Easy
 //! and Normal only make less in their cities and field weaker units. Hard plays by exactly the
 //! rules a human does, and no level ever gets a bonus (Principles of AI Empires, principle 2).
+//! Barbarians fight with the strength cut of the game's hardest AI empire.
 
 use crate::state::{AiDifficulty, GameState};
 use crate::types::{Breakdown, PlayerId};
@@ -42,11 +43,31 @@ impl Handicap {
             Self::of(level)
         }
     }
+
+    /// Barbarians in a game with these seats (whether a human plays it, and its level): the
+    /// strength cut of the hardest AI empire, eliminated ones included so it never changes during a
+    /// game. None without an AI empire. They have no cities, so no yields to cut.
+    fn for_barbarians(seats: impl Iterator<Item = (bool, AiDifficulty)>) -> Self {
+        let hardest = seats.filter(|(human, _)| !human).map(|(_, level)| level);
+        Handicap {
+            yields: 0,
+            strength: hardest.max().map_or(0, |level| Self::of(level).strength),
+        }
+    }
 }
 
 /// The breakdown label of a cut of `percent`.
 pub fn label(percent: i32) -> String {
     format!("Easier AI (\u{2212}{percent}%)")
+}
+
+/// `label` for a unit of `owner`.
+pub fn unit_label(percent: i32, owner_is_barbarian: bool) -> String {
+    if owner_is_barbarian {
+        format!("Easier game (\u{2212}{percent}%)")
+    } else {
+        label(percent)
+    }
 }
 
 /// What a cut of `percent` changes a unit's strength by, to the nearest point (zero or negative).
@@ -60,20 +81,29 @@ pub fn cut_strength(percent: i32, base: i32) -> i32 {
 }
 
 /// Add a unit's line to its strength; without `PARTS` only the total changes.
-pub(crate) fn add_strength<const PARTS: bool>(b: &mut Breakdown, percent: i32, base: i32) {
+pub(crate) fn add_strength<const PARTS: bool>(
+    b: &mut Breakdown,
+    percent: i32,
+    base: i32,
+    barbarian: bool,
+) {
     let change = strength_change(percent, base);
     if change == 0 {
         return;
     }
     if PARTS {
-        b.add(label(percent), change);
+        b.add(unit_label(percent, barbarian), change);
     } else {
         b.total += change;
     }
 }
 
-/// Barbarians and human empires have no handicap.
+/// What `p` pays: human empires nothing, barbarians by the game's AI levels.
 pub fn of(state: &GameState, p: PlayerId) -> Handicap {
+    if p.is_barbarian() {
+        let seats = state.players.iter().zip(&state.setup.players);
+        return Handicap::for_barbarians(seats.map(|(x, seat)| (x.is_human, seat.difficulty)));
+    }
     let i = p.0 as usize;
     match (state.players.get(i), state.setup.players.get(i)) {
         (Some(player), Some(seat)) => Handicap::for_seat(player.is_human, seat.difficulty),
@@ -83,6 +113,9 @@ pub fn of(state: &GameState, p: PlayerId) -> Handicap {
 
 /// `of`, from the levels the public view shows.
 pub fn in_view(view: &PlayerView, p: PlayerId) -> Handicap {
+    if p.is_barbarian() {
+        return Handicap::for_barbarians(view.players.iter().map(|x| (x.is_human, x.difficulty)));
+    }
     view.players
         .iter()
         .find(|x| x.id == p)
@@ -126,8 +159,42 @@ mod tests {
                 assert_eq!(in_view(&player_view(&s, PlayerId(1)), me), expected);
             }
         }
-        let s = with_seat(|_| {});
-        assert_eq!(of(&s, PlayerId::BARBARIAN), Handicap::NONE);
+    }
+
+    #[test]
+    fn barbarians_take_the_strength_cut_of_the_hardest_ai_empire() {
+        use AiDifficulty::{Easy, Hard, Normal};
+        // The second level is the human seat's, which never counts.
+        for (levels, expected) in [
+            ([Easy, Hard, Easy], Easy),
+            ([Easy, Hard, Normal], Normal),
+            ([Hard, Easy, Easy], Hard),
+        ] {
+            let mut setup = GameSetup::all_ai(930001);
+            setup.players.truncate(3);
+            for (p, level) in setup.players.iter_mut().zip(levels) {
+                p.difficulty = level;
+            }
+            setup.players[1].is_human = true;
+            let mut s = new_game(&setup);
+            let cut = Handicap {
+                yields: 0,
+                strength: Handicap::of(expected).strength,
+            };
+            assert_eq!(of(&s, PlayerId::BARBARIAN), cut, "{levels:?}");
+            let view = player_view(&s, PlayerId(1));
+            assert_eq!(in_view(&view, PlayerId::BARBARIAN), cut, "{levels:?}");
+            // Beating the empires doesn't change the barbarians.
+            for p in &mut s.players {
+                p.alive = p.is_human;
+            }
+            assert_eq!(of(&s, PlayerId::BARBARIAN), cut);
+            // Humans alone face full strength.
+            for p in &mut s.players {
+                p.is_human = true;
+            }
+            assert_eq!(of(&s, PlayerId::BARBARIAN), Handicap::NONE);
+        }
     }
 
     #[test]

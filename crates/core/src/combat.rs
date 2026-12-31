@@ -1452,7 +1452,7 @@ pub struct Fighter<'a> {
     /// A Cossack in or next to its own territory (`add_cossack_homeland_bonus_rules`).
     pub homeland: bool,
     pub barbarian: bool,
-    /// Percent off its base strength for an easier AI (`handicap::Handicap::strength`).
+    /// Percent off its base strength on an easier level (`handicap::Handicap::strength`).
     pub handicap: i32,
 }
 
@@ -1565,7 +1565,7 @@ impl Fighter<'_> {
         }
         let stats = data::unit_stats_made_by_rules(self.off, self.faction, self.made_by, self.kind);
         let base = if ranged { stats.ranged } else { stats.strength };
-        crate::handicap::add_strength::<PARTS>(b, self.handicap, base);
+        crate::handicap::add_strength::<PARTS>(b, self.handicap, base, self.barbarian);
     }
 
     fn add_attack_perks(&self, b: &mut Breakdown, ranged: bool, city: bool, foe: Option<&Fighter>) {

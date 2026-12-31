@@ -157,8 +157,8 @@ impl Planner<'_> {
                         }
                         continue;
                     }
-                    // Guards never leave and barbarians never heal: a ranged unit can wear
-                    // the guard down without retaliation.
+                    // Guards never leave, and a unit damaged this turn doesn't heal: a ranged
+                    // unit can wear the guard down without retaliation.
                     if let Some(r) = ready
                         .iter()
                         .copied()
