@@ -6,7 +6,7 @@
 //! battles, captures and diplomacy events. Pass `--search fast` for headless/legacy Fast tapes
 //! or `--search live` (default) for Live Hard games. Set LEGATUM_PLAN_TRACE=1 for every candidate.
 use legatum_ai::search::SearchConfig;
-use legatum_core::{Event, Order, PlayerId, ProductionItem, player_view, resolve_turn};
+use legatum_core::{Event, Order, PlayerId, ProductionItem, resolve_turn};
 use legatum_wasm::session::{BrainKind, make_brain_with_hard_search};
 use legatum_wasm::tape::Tape;
 
@@ -63,7 +63,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             }
             let i = p.id.0 as usize;
-            let v = player_view(&state, p.id);
+            let v = legatum_core::ai_view(&state, p.id);
             let orders = brains[i].orders(&v);
             let mine: Vec<String> = orders.iter().filter_map(strategic).collect();
             let taped: Vec<String> = turn

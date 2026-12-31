@@ -384,12 +384,20 @@ impl Place {
     }
 
     /// How far a place lies from its walls, 0 inside them.
-    fn distance(&self, [x, y]: [f32; 2]) -> f32 {
+    fn distance(&self, at: [f32; 2]) -> f32 {
+        let [x, y] = self.outside(at);
+        x.hypot(y)
+    }
+
+    /// The same along its two sides.
+    fn outside(&self, [x, y]: [f32; 2]) -> [f32; 2] {
         let ([x, y], [cos, sin]) = ([x - self.at[0], y - self.at[1]], self.way);
         // Turned back.
         let [a, b] = [cos * x + sin * y, cos * y - sin * x];
-        let out = [a.abs() - self.half[0], b.abs() - self.half[1]];
-        out[0].max(0.).hypot(out[1].max(0.))
+        [
+            (a.abs() - self.half[0]).max(0.),
+            (b.abs() - self.half[1]).max(0.),
+        ]
     }
 }
 
@@ -1035,8 +1043,12 @@ impl Plan {
 
     /// How far a place, counted from the hex's middle, lies from the town's trodden ground, 0 or less on it.
     pub fn distance(&self, at: [f32; 2]) -> f32 {
-        let house = self.places.iter().map(|p| p.distance(at));
-        let house = house.fold(f32::MAX, f32::min);
+        // Most houses lie too far off to one side already, and need no more working out.
+        let nearer = |near: f32, p: &Place| match p.outside(at) {
+            [x, y] if x.max(y) >= near => near,
+            [x, y] => near.min(x.hypot(y)),
+        };
+        let house = self.places.iter().fold(f32::MAX, nearer);
         // A lane is lost in the grass a little past the last house.
         let lanes = self.lanes.iter().filter(|_| house < 5.);
         let lanes = lanes.map(|way| from_way(at, way) - LANE);

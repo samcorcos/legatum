@@ -3,7 +3,7 @@
     python3 tools/art/tabletop/units/riders-early.py [UNIT ...] [--out DIR]
 
 It needs NumPy and Pillow and reads the old packs from Git, so a second run gives the same files (byte for byte with NumPy
-1.26 and Pillow 10.2). Run `idle.py` for the three afterwards. Horses, legs, saddles, bases and the bays' riders' bodies and faces
+1.26 and Pillow 10.2). Run `rests/riders.py` for the three afterwards. Horses, legs, saddles, bases and the bays' riders' bodies and faces
 come from the old packs, except as said below. New shapes on the old bones: weapons, all arms and hands, the Knight's body, helm,
 cloak and rein, and the Cataphract's helmet. The Horseman is a plain levy, after the game's painting of him: of his old pack only
 the horse's body and legs, the blanket, the skirt and his legs stay. His head is the plain Spearman's (`unit-foot`); his tunic,
