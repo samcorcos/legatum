@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { choose, concessionOf, fitPayment, lockedPart, locksOf, NO_PAYMENT, payLimits, paymentOf, payPair, sameConcession, type Payment } from './settlementPayment';
+import { choose, concessionOf, fitPayment, lockedPart, locksOf, NO_PAYMENT, payLimits, paymentOf, payPairs, sameConcession, type Payment } from './settlementPayment';
 import type { ClaimView, PaymentView, PlayerView, WarFront } from './types';
 
 // You (player 0) hold three cities of player 1's: Coal comes from 10 and from land elsewhere.
@@ -23,6 +23,18 @@ it('limits a signed payment to what the cities handed back can carry', () => {
   expect(limits([], front({ payments: [row({ owed: { Coal: 5 } } as never)] })).goods.Coal!.rate).toBe(2);
 });
 
+it('counts what your other orders promise each turn once', () => {
+  const mine = { payer: 0, recipient: 1 }, f = front({ cities: [claim(10, 0, 1)], payments: [row({ ...mine, elsewhere: { Coal: 8 }, cities: [] })] as never });
+  const v = { ...view(), economy: { gold: 500 }, diplomacy: { ...view().diplomacy, spare_supply: { 0: spare, 1: spare } } } as unknown as PlayerView;
+  const stream = (amount: number, at_once = false) => ({ type: 'ProposeSettlement', to: 2, cities: [], concession: { payer: 0, recipient: 3, resource: { resource: 'Coal', amount }, at_once } }) as never;
+  const rate = (...orders: never[]) => payLimits(v, f, mine, [], orders).goods.Coal!;
+  expect(rate()).toMatchObject({ makes: 8, rate: 4 });
+  // Eight a turn and four promised: this city still allows four.
+  expect(rate(stream(4))).toMatchObject({ makes: 4, rate: 4 });
+  expect(rate(stream(6))).toMatchObject({ makes: 2, rate: 2 });
+  expect(rate(stream(6, true)).makes).toBe(8);
+});
+
 it('takes no payment for no city', () => {
   expect(limits([10, 11, 12])).toMatchObject({ returned: 0, gold: 0, goods: { Coal: { rate: 0, once: 0 } } });
 });
@@ -39,10 +51,12 @@ it('names a resource one side has not revealed as unknown, not as none', () => {
 it('pairs the owner of a city that goes back with its holder', () => {
   const team = { ...view(), players: [...view().players, { id: 2, team: 1, faction: 'Mongols', alive: true, gold: 10 }] } as unknown as PlayerView;
   const f = front({ cities: [claim(10, 1, 0), claim(20, 2, 0)], payments: [row(), row({ payer: 2 })] as never });
-  expect(payPair(team, f, 'get', [10])).toEqual({ payer: 2, recipient: 0 });
-  expect(payPair(team, f, 'get', [20])).toEqual(pair);
-  expect(payPair(team, f, 'pay', [])).toBeNull();
-  expect(payPair(team, f, null, [])).toBeNull();
+  expect(payPairs(team, f, 'get', [10])).toEqual([{ payer: 2, recipient: 0 }]);
+  expect(payPairs(team, f, 'get', [20])).toEqual([pair]);
+  expect(payPairs(team, f, 'get', [])).toHaveLength(2);
+  expect(payPairs(team, f, 'get', [10, 20]), 'nobody can pay yet').toHaveLength(2);
+  expect(payPairs(team, f, 'pay', [])).toEqual([]);
+  expect(payPairs(team, f, null, [])).toEqual([]);
 });
 
 const coal: Payment = { ...NO_PAYMENT, gold: 200, goldLock: true, resource: 'Coal', amount: 6, resourceLock: true };

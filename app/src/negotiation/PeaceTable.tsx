@@ -2,10 +2,10 @@
 // paid for the ones handed back, the coalition risk, and their answer (settlementDraft.ts, peaceParts.tsx).
 // With an offer of theirs open it is your counter-offer; with no free city left to them, it imposes Peace.
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { answerWindow, concessionText, fallenLines, garrisonsText, IMPOSE_WHEN, imposeText, noDealLine, noDealText, offerBacklash, offerClaims, riskOf } from '../limitedWars';
+import { answerWindow, concessionText, fallenLines, garrisonsText, IMPOSE_WHEN, imposeText, noDealLine, noDealText, offerBacklash, offerClaims, ours, riskOf } from '../limitedWars';
 import { useSettlementDraft } from '../settlementDraft';
 import { goldTerm, offerForecast, offerHeadline, respondToOffer } from '../diplomacyTerms';
-import { empireMembers, empireTitle } from '../empires';
+import { empireMembers, empireOfPlayer, empireTitle } from '../empires';
 import { peaceTerms } from '../missions/model';
 import { possessiveName, upperFirst } from '../plural';
 import { withThe } from '../resources';
@@ -47,6 +47,8 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const change = (cities: readonly CityId[], payment?: Payment) => (asking && !cities.length ? toDeal() : d.set(cities, payment));
   /** Their offer can be signed, but no Peace of yours can be offered now. */
   const fixed = reading && !!d.blocked;
+  /** The empire that answers these terms: whoever pays. */
+  const payer = d.concession && !ours(view, d.concession.payer) ? withThe(empireOfPlayer(view, d.concession.payer)) : them;
   const primary = useRef<HTMLButtonElement>(null), next = useNextStep(primary);
   const refused = d.answer === 'no' && !d.impose && !d.blocked, blocked = d.blocked ?? typed.errors[0] ?? null;
   const pays = d.side === 'pay', theirPay = offer?.settlement?.concession ?? null;
@@ -58,7 +60,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const effect = reading && offer.settlement ? offerBacklash(view, offer) : d.backlash;
   // Your own risk, or theirs when only they gain.
   const riskTeam = pays || (!d.side && !d.held.length && !effect.some((b) => b.team === view.team) && (d.lost.length > 0 || asked.length > 0)) ? team : view.team;
-  const risk = riskOf(view, front, riskTeam, effect.find((b) => b.team === riskTeam), d.impose || reading ? 'at_signing' : 'at_answer'), over = risk.over && riskTeam === view.team;
+  const risk = riskOf(view, front, riskTeam, effect.find((b) => b.team === riskTeam), d.impose || reading ? 'at_signing' : 'at_answer'), crosses = risk.over && risk.now < risk.line && riskTeam === view.team;
 
   const accept = offer && replyAction(view, offer.id, true), decline = offer && replyAction(view, offer.id, false);
   const reply = (a: DiplomaticAction) => { close(); respondToOffer(offer!, a, plannedView(view), chain); };
@@ -70,7 +72,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const at = d.title.indexOf(them);
   useEffect(() => { if (!reading) focusStep(primary.current); }, []);
   const send = () => { if (!invalid && d.propose()) close(); };
-  const lead = empireMembers(view, team)[0], gold = offer ? goldTerm(offer, view) : [], mine = { draft: d.blocked || reading || d.impose ? undefined : d.cities, pays: !!d.concession && !pays };
+  const lead = empireMembers(view, team)[0], gold = offer ? goldTerm(offer, view) : [], mine = { draft: d.blocked || reading || d.impose ? undefined : d.cities, pays: !!d.concession };
   const everyCity = noDealText(view, front, mine.draft, mine.pays);
 
   const added = d.filled?.added.length ? `${d.filled.added.join(' and ')} added.` : '';
@@ -86,11 +88,11 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
     if (reading) return { head: `This is ${possessiveName(them)} offer`, text: <>{gold.map((t) => `${t.text} `)}Answer by turn {offer.respond_by}.{!fixed && known.length + asked.length > 0 && ' Change any term to make a counter-offer.'}</> };
     if (d.impose) return { tone: 'yes', head: 'They can’t refuse', text: ['All their cities are occupied.', added || (d.filled && !stopped ? 'Nothing more to add.' : ''), stopped].filter(Boolean).join(' ') };
     if (d.blocked || invalid) return null;
-    if (d.answer === 'human') return { head: `Another player leads ${them}`, text: 'They decide whether to accept.' };
+    if (d.answer === 'human') return { head: `Another player leads ${payer}`, text: 'They decide whether to accept.' };
     if (d.lockedTooMuch) return { tone: 'no', head: 'Your locked terms are already too much', text: `${They} won’t sign them, so nothing was added.` };
     if (refused) return { tone: 'no', head: `${They} won’t sign this now`, text: refit ? 'Asking can change what you did not lock.' : changedPay && fix?.reason === 'They want more.' ? `${offered()} They want more.` : fix?.reason ?? 'They won’t sign any Peace this turn.' };
     if (d.answer !== 'yes') return null;
-    return { tone: over ? undefined : 'yes', head: `${They} would sign this now`, text: d.filled ? [added || (stopped ? '' : 'Nothing more to add.'), stopped].filter(Boolean).join(' ')
+    return { tone: crosses ? undefined : 'yes', head: `${They} would sign this now`, text: d.filled ? [added || (stopped ? '' : 'Nothing more to add.'), stopped].filter(Boolean).join(' ')
       : changedPay ? offered() : nothing && !pays ? 'You ask for nothing yet.' : d.canFill ? 'They may agree to more.' : undefined };
   };
   const answer = says();
@@ -117,7 +119,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
         <CityList view={view} d={d} cities={[...known.slice(0, d.held.length + d.lost.length), ...asked, ...known.slice(d.held.length + d.lost.length)]} name={name} fixed={fixed} quick={pays ? [] : quickTreaties(d)}
           onSwitch={(c: ClaimView, on) => change(on ? [...d.cities, c.city] : d.cities.filter((id) => id !== c.city))} onQuick={(t) => change(t.cities)} />
         {mission && <p className="pt-mission" data-testid="settle-mission">{mission}</p>}
-        {d.side && <PaymentRows d={d} theirs={offer && !reading && pays ? theirPay : null} They={They} fixed={fixed} sync={typed.sync.all} onInvalidChange={typed.onInvalidChange} />}
+        {d.side && <PaymentRows view={view} d={d} theirs={offer && !reading && pays ? theirPay : null} They={They} fixed={fixed} sync={typed.sync.all} onInvalidChange={typed.onInvalidChange} />}
       </div>
       <RiskBand view={view} r={risk} name={name} them={them} />
       <section className="nt-foot pt-foot" aria-label="Their answer">
@@ -130,7 +132,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
           <Act ref={step === 'send' ? primary : undefined} primary={step === 'send' && !refused} data-testid="settlement-propose" disabled={!!blocked} onClick={send}>{d.button}</Act>
           {countering && !left && <Act data-testid="answer-back" onClick={back}>Back to their offer</Act>}
         </div>}
-        {!reading && (!blocked || (countering && !!left)) && <div className="nt-window">{over && !d.blocked && <b className="pt-over">This deal takes you over the coalition line. </b>}
+        {!reading && (!blocked || (countering && !!left)) && <div className="nt-window">{crosses && !d.blocked && <b className="pt-over">This deal takes you over the coalition line. </b>}
           {!blocked && <Tip content={d.impose ? IMPOSE_WHEN : answerWindow(front, them)}><span data-testid="deal-window">{d.impose ? IMPOSE_WHEN : <>Sent when you end the turn.{countering && ` It replaces ${possessiveName(them)} offer.`}<span className="sr-only"> {answerWindow(front, them)}</span></>}</span></Tip>}
           {countering && left && <button type="button" className="nt-link" data-testid="answer-back" onClick={back}>Back to their offer</button>}</div>}
       </section>

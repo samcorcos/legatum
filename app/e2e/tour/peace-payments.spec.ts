@@ -54,7 +54,7 @@ for (const { name, width, height } of SIZES) for (const side of ['winner', 'lose
   await state(page, { reportOpen: false, selection: null });
   const card = page.getByTestId('payment-alerts');
   await expect(card.getByRole('heading')).toHaveText(title);
-  await expect(card).toContainText(wins ? `They don’t owe you the missing ${6 - paid} Iron.` : `You ran short of Iron. You don’t owe the missing ${6 - paid}.`);
+  await expect(card).toContainText(wins ? `They don’t owe you the missing ${6 - paid} Iron.` : `You don’t owe the missing ${6 - paid} Iron.`);
   await expect(card).toBeInViewport({ ratio: 1 });
   if (!wins) await expect(page.locator('body')).not.toContainText('They don’t owe you');
   await shot(page, `${side}-card-${width}`);

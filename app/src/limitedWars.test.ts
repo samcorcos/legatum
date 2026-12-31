@@ -381,7 +381,7 @@ it('says in one line what happens without a deal, only as far as it is true', ()
   const v = world(), f = front(v), held = [claim(10, 1, 0), claim(11, 1, 0)], line = (over: Partial<WarFront>, draft?: number[], pays?: boolean) => noDealLine(v, { ...f, cities: held, ...over }, draft, pays);
   expect(line({ ends_turn: 131 })).toBe('Without a deal, Peace comes on turn 131 and each side keeps what it holds.');
   expect(line({ due_turn: 131 })).toBe('Without a deal, Peace comes by turn 131 and each side keeps what it holds.');
-  expect(line({})).toBe('Without a deal, Peace comes once either side reaches 100 weariness.');
+  expect(line({})).toBe('Without a deal, Peace comes two turns after either side reaches 100 weariness.');
   expect(line({ ends_turn: 131, waits: true })).toBe('Without a deal, the War goes on.');
   expect(line({ ends_turn: 131, cities: [] })).toBe('Without a deal, Peace comes on turn 131 and no city changes hands.');
   expect(line({ ends_turn: 131, cities: [{ ...held[0]!, kept: false }] })).toBe('Without a deal, Peace comes on turn 131 and the occupied city goes home.');

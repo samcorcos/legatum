@@ -171,7 +171,7 @@ pub(crate) struct Purse {
     /// The Gold at hand for it.
     gold: i32,
     /// The most of each resource a turn, and at once, less what is promised already.
-    rates: BTreeMap<Resource, i32>,
+    pub(crate) rates: BTreeMap<Resource, i32>,
     lumps: BTreeMap<SupplyKind, i32>,
 }
 
@@ -434,13 +434,15 @@ impl Planner<'_> {
         let gives_free =
             (claims.iter()).any(|c| c.legal == payer && !occupied(c) && cities.contains(&c.city));
         let rate = |resource: Resource| {
-            let cap = row.allowance(claims, cities, o.asker, resource).rate_cap();
-            let promised = self.rates_committed.get(&resource).copied().unwrap_or(0);
-            match promised {
-                n if !ours || n == 0 => cap,
-                _ if gives_free => 0,
-                n => cap - n,
+            let mut limits = row.allowance(claims, cities, o.asker, resource);
+            if ours {
+                let promised = self.rates_committed.get(&resource).copied().unwrap_or(0);
+                if promised > 0 && gives_free {
+                    return 0;
+                }
+                limits.owed += promised;
             }
+            limits.rate_cap()
         };
         let rates = Resource::STRATEGIC.into_iter().map(|r| (r, rate(r)));
         Some(Purse {

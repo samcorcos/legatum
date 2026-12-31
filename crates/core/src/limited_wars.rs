@@ -1390,7 +1390,7 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
             WarFront {
                 enemy,
                 last_cities,
-                payments: concessions::payment_views(state, &occupied, &on_table),
+                payments: concessions::payment_views(state, me, &occupied, &on_table),
                 mine: weariness_of(state, t, team, enemy, state.turn),
                 theirs: weariness_of(state, t, enemy, team, state.turn),
                 // Overdue once a victory hold that stopped the clock breaks: then it is this turn.

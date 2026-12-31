@@ -336,7 +336,7 @@ const ANSWER_TURNS = 3;
 export function noDealLine(view: PlayerView, front: WarFront, draft?: readonly CityId[], pays = false): string {
   if (front.waits) return 'Without a deal, the War goes on.';
   const last = front.ends_turn ?? front.due_turn;
-  if (last == null) return 'Without a deal, Peace comes once either side reaches 100 weariness.';
+  if (last == null) return 'Without a deal, Peace comes two turns after either side reaches 100 weariness.';
   const taken = (front.cities ?? []).filter((c) => c.holder !== c.legal);
   const stays = taken.filter(staysWith(view, last <= view.turn + ANSWER_TURNS ? draft : undefined, pays)).length;
   const what = !taken.length ? 'no city changes hands' : stays === taken.length ? 'each side keeps what it holds'
@@ -345,7 +345,7 @@ export function noDealLine(view: PlayerView, front: WarFront, draft?: readonly C
 }
 
 /** What happens if nobody signs, for the war with this enemy. With `draft`, if these cities are offered and nobody signs:
- *  your offer gives back the rest of what you hold, unless they must pay for it (`pays`), and ends an open offer of theirs. */
+ *  your offer gives back the rest of what you hold, unless a payment comes with it (`pays`), and ends an open offer of theirs. */
 export function noDealText(view: PlayerView, front: WarFront, draft?: readonly CityId[], pays = false): string {
   if (front.waits) return 'Peace can’t come by itself while either side holds its victory target.';
   const last = front.ends_turn ?? front.due_turn;

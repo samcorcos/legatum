@@ -47,6 +47,15 @@ const demands: War['edit'] = (s, held) => {
   s.diplomacy.next_proposal_id = 902;
 };
 
+/** Byzantium fights beside Germany, and two of the occupied cities are its own. */
+const ally = 3;
+const allied: War['edit'] = (s, held) => {
+  for (const p of [s.players[ally], s.setup.players[ally]]) (p as unknown as { team: number }).team = loser;
+  for (const id of held.slice(1, 3)) s.cities[id]!.occupied_from = ally;
+  const { tolls } = s.diplomacy.limited as { tolls: { countdown: { held: { city: number; legal: number }[] } }[] };
+  for (const claim of tolls[0]!.countdown.held) if (held.slice(1, 3).includes(claim.city)) claim.legal = ally;
+};
+
 for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
@@ -181,6 +190,23 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     await t.ready();
     await whole(page);
     await shot(page, size, '10-both-sides-hold-cities');
+  });
+
+  test('two empires on the other side', async ({ page }) => {
+    const t = await table(page, { held: 6, edit: allied });
+    const gold = t.id('pay-gold').locator('input');
+    // Germany gets the most cities back, so it is asked first.
+    await expect(t.id(`pay-between-${loser}-${winner}`)).toHaveAttribute('aria-pressed', 'true');
+    await t.id(`pay-between-${ally}-${winner}`).click();
+    await gold.fill('40');
+    await gold.blur();
+    await t.ready();
+    // Byzantium pays, so the answer is its own.
+    await expect(t.id('deal-verdict')).toBeVisible();
+    await whole(page);
+    await shot(page, size, '13-two-empires');
+    await t.id('settlement-propose').click();
+    expect(await t.orders()).toMatchObject([{ type: 'ProposeSettlement', to: loser, concession: { payer: ally, recipient: winner, gold: 40 } }]);
   });
 
   test('a human opponent', async ({ page }) => {

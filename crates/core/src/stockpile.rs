@@ -548,7 +548,7 @@ fn shortage<R: Reason>(
             return text(row.income.total, &row.hint);
         }
         let deposits = resources::deposits(state, p);
-        let income = income_from(state, p, &deposits);
+        let income = income_from(state, p, &deposits, None);
         text(
             income.get(&kind).map_or(0, |b| b.total),
             &source_hint(state, p, kind, &deposits),
@@ -704,17 +704,18 @@ const GOODS: [SupplyKind; 4] = [
 
 /// What each stockpile gains or loses at the end of this turn as things stand, with the reasons.
 pub fn income(state: &GameState, p: PlayerId) -> BTreeMap<SupplyKind, Breakdown> {
-    income_from(state, p, &resources::deposits(state, p))
+    income_from(state, p, &resources::deposits(state, p), None)
 }
 
 fn income_from(
     state: &GameState,
     p: PlayerId,
     deposits: &[Deposit],
+    collected: Option<&[i32]>,
 ) -> BTreeMap<SupplyKind, Breakdown> {
     let mut out: BTreeMap<SupplyKind, Breakdown> = BTreeMap::new();
     let player = state.player(p);
-    let paid = concession_rows(state, p);
+    let paid = concession_rows(state, p, collected);
     for r in Resource::STRATEGIC {
         let Some(kind) = SupplyKind::from_resource(r) else {
             continue;
@@ -785,8 +786,13 @@ fn income_from(
     out
 }
 
-/// What `p` pays and gets this turn under its Peace agreements (`concessions::transfers`).
-fn concession_rows(state: &GameState, p: PlayerId) -> Vec<(SupplyKind, String, i32)> {
+/// What `p` pays and gets this turn under its Peace agreements: what was `collected`, or else what
+/// `concessions::transfers` expects as things stand.
+fn concession_rows(
+    state: &GameState,
+    p: PlayerId,
+    collected: Option<&[i32]>,
+) -> Vec<(SupplyKind, String, i32)> {
     let Some(d) = &state.diplomacy else {
         return Vec::new();
     };
@@ -796,7 +802,10 @@ fn concession_rows(state: &GameState, p: PlayerId) -> Vec<(SupplyKind, String, i
     if !d.concessions.iter().any(ours) {
         return Vec::new();
     }
-    let paid = crate::concessions::transfers(state);
+    let paid = collected.map_or_else(
+        || crate::concessions::transfers(state, None),
+        <[i32]>::to_vec,
+    );
     let rows = d.concessions.iter().zip(paid).filter(|(r, _)| ours(r));
     rows.filter_map(|(r, paid)| {
         let term = r.terms.resource?;
@@ -836,20 +845,31 @@ pub(crate) fn raw_income(
 }
 
 /// End of turn: every living empire's deposits pay in, what a Peace promised is paid from that and
-/// from free stock, and the works run on the rest.
-pub(crate) fn collect(state: &mut GameState, events: &mut Vec<crate::events::Event>) {
+/// from free stock, and the works run on the rest. Goods bought at the market are stored last: they
+/// are there next turn, untouched by the works.
+pub(crate) fn collect(
+    state: &mut GameState,
+    dealt: &crate::concessions::Dealt,
+    events: &mut Vec<crate::events::Event>,
+) {
     crate::concessions::cancel_lapsed(state, events);
-    let paid = crate::concessions::transfers(state);
+    let paid = crate::concessions::transfers(state, Some(dealt));
     let gains: Vec<_> = state
         .players
         .iter()
         .filter(|p| p.alive)
-        .map(|p| (p.id, income(state, p.id)))
+        .map(|p| {
+            let deposits = resources::deposits(state, p.id);
+            (p.id, income_from(state, p.id, &deposits, Some(&paid)))
+        })
         .collect();
     for (p, rows) in gains {
         for (kind, row) in rows {
             add(state, p, kind, row.total);
         }
+    }
+    for &(p, kind, amount) in &dealt.arriving {
+        add(state, p, kind, amount);
     }
     crate::concessions::record(state, &paid, events);
 }
@@ -920,7 +940,7 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
     let rules = state.setup.rule_experiments;
     let player = state.player(p);
     let deposits = resources::deposits(state, p);
-    let mut income = income_from(state, p, &deposits);
+    let mut income = income_from(state, p, &deposits, None);
     let comes_in = comes_in(state, p, &deposits);
     Resource::STRATEGIC
         .into_iter()
