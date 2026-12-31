@@ -132,7 +132,9 @@ export function cityTileDefender(cityHp: number, garrisoned: boolean): 'City' | 
  * first, then any unit.
  */
 export function defenderAt(view: PlayerView, target: Hex) {
-  const city = view.cities.find((c) => hexEq(c.pos, target));
+  const here = view.cities.find((c) => hexEq(c.pos, target));
+  // A city at Peace is no target: a shot there hits only the enemy's guard inside, at any city health (core `battle::target_at`).
+  const city = here && !atWar(view, here.owner) && view.units.some((u) => hexEq(u.pos, target) && u.military && atWar(view, u.owner)) ? undefined : here;
   // Another empire's guard at Peace steps aside from an attack on the city (core `occupation::make_way`).
   const stepsAside = (u: UnitView) => !!city && atWar(view, city.owner) && !atWar(view, u.owner);
   const garrison = view.units.find((u) => hexEq(u.pos, target) && u.military && !stepsAside(u));
