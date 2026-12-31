@@ -347,19 +347,33 @@ PISTOL = (-8.8, 3.8, 29.4), (16, 52, 10), (-4, -4, -1)  # Where the grip is, whi
 
 
 def keshig(pack):
-    """The bow hand down on the near thigh, the bow along the horse and the arrow on its string pointing down past the shoulder. To shoot he
-    raises it, draws and looses, as before. He rides with the bow there too, and the reins in his other hand."""
+    """The bow hand low by the front of the saddle, the elbow bent, so that the bow stands upright beside the horse's neck and is seen from every
+    side. The arrow, its nock at the string, lies down along the lower limb. To shoot he raises the bow, draws and looses, as before. He rides
+    with the bow there too, and the reins in his other hand."""
     B, rest = bows(), square(pack)
     seat = np.eye(4)
 
-    def ride(m, seat, pose, droop):
-        """`droop`: how far the elbow of his string hand hangs down, which he lifts to draw."""
-        for k, bone in B.rider(**pose).items():
+    def ride(m, seat, pose, low, droop=None):
+        """`low`: how far his left elbow is folded and the arrow dropped along the bow. `droop`: how far the elbow of his string hand
+        hangs down, which he lifts to draw; as `low` if not given."""
+        bones, droop = B.rider(**pose), low if droop is None else droop
+        hand = B.at(bones[26], B.N)
+        if low > 0:
+            chest, arm, bow = bones[19], bones[21], bones[22]
+            folded = arm @ B.about(B.SIDE, FOLD * low, ELBOW_L) @ np.linalg.inv(arm) @ bow
+            turn = folded @ np.linalg.inv(bow)
+            nock = B.at(bones[27], B.N)
+            bones[22], bones[27] = folded, turn @ bones[27]
+            hand = hand + pose['hold'] * (B.at(bones[27], B.N) - nock)
+            # The arrow stays with its nock in his hand.
+            bones[30] = turn @ bones[30] @ B.about(B.ALONG, ASIDE * low, B.N) @ B.about(B.SIDE, -DROP * low, B.N)
+            bones[30] = B.shift(hand - B.at(bones[30], B.N)) @ bones[30]
+        for k, bone in bones.items():
             m[k] = (seat @ bone)[:3]
         if droop > 0:
             upper, fore = pack.b['r.upper'], pack.b['r.fore']
             way = m[19][:, :3] @ (K.unit(B.E_R - B.S_R) * (1 - droop) + K.unit(ELBOW) * droop)
-            bend(m, upper, fore, B.S_R, B.E_R, B.N, R.at(m[19], B.S_R), R.at(m[fore], B.N), way)
+            bend(m, upper, fore, B.S_R, B.E_R, B.N, R.at(m[19], B.S_R), R.at(seat[:3], hand), way)
 
     ride(rest, seat, LOWERED, 1)
     riding_out(pack, rest)
@@ -371,7 +385,7 @@ def keshig(pack):
         ride(m, np.vstack([m[18], [0, 0, 0, 1]]), B.strike(s), 1 - R.smooth(s, 0, .19) + R.smooth(s, .74, .95))
     for i, m in enumerate(pack.clip('march')):
         bob = np.sin(4 * np.pi * i / 60)
-        ride(m, np.vstack([m[18], [0, 0, 0, 1]]), dict(LOWERED, lift=LOWERED['lift'] + 1.6 * bob, lean=4 + 1.5 * bob, hold=0., arrow=0., hand=B.REIN_HAND), 0)
+        ride(m, np.vstack([m[18], [0, 0, 0, 1]]), dict(LOWERED, lift=LOWERED['lift'] + 1.6 * bob, lean=4 + 1.5 * bob, hold=0., arrow=0., hand=B.REIN_HAND), 1, 0)
         m[31] = B.drawn_up(np.vstack([m[3], [0, 0, 0, 1]]), R.at(m[pack.b['r.fore']], B.FIST))[:3]
     for m, w, t in going_down(pack, rest):
         gone = R.smooth(t, 0, .2)
@@ -393,7 +407,9 @@ def bows():
     return module
 
 
-LOWERED = dict(yaw=8, lean=0, lift=-68, spread=-15, cant=40, look=-30, arrow=1., hold=1., let=0.)
+LOWERED = dict(yaw=32, lean=0, lift=-62, spread=-15, cant=24, look=-52, arrow=1., hold=1., let=0.)
+FOLD, ELBOW_L = 44, np.array([7.28, 4.56, 37.13])  # The bend of his left elbow, and where it is.
+DROP, ASIDE = 62, 30  # How far the arrow hangs down from the aim, and how far out from the bow, past his hand and his thigh.
 ELBOW = -5, -3, -7
 MIDWAY = dict(yaw=0, lift=-34, spread=-6, cant=28)
 
