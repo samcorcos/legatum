@@ -1,10 +1,9 @@
 // The world market (#4202, #4641, core `market.rs`): what the screen asks before an order. Prices come from the engine
-// (`crates/client/src/market.rs`), in hundredths of Gold. They hold for the whole turn, whatever other empires trade.
+// (`crates/client/src/market.rs`). They hold for the whole turn, whatever other empires trade.
 import { isNoGoldPlayer } from './data';
 import { dealsOn, freeGold, promisedResources } from './deals';
 import { acceptedOrders } from './orders';
 import rules from './rules.generated.json' with { type: 'json' };
-import { thousands } from './score';
 import { freeStock } from './stockpile';
 import type { Breakdown, MarketView, Order, OrderError, PlayerView, Resource, SupplyKind } from './types';
 import { pendingSpend } from './ui/productionPurchases';
@@ -18,9 +17,7 @@ export const MAX_KEPT = 1_000_000;
 export interface TradeQuote {
   /** The Gold for all of it; null when nobody could pay it. */
   cost: number | null;
-  price_after_buying: number;
   receipt: number;
-  price_after_selling: number;
 }
 /** Null until the engine has loaded. */
 export const tradeQuote = (row: Pick<MarketView, 'kind' | 'q'>, amount: number): TradeQuote | null =>
@@ -89,22 +86,15 @@ export function goldLedger(view: PlayerView, orders: readonly Order[], errors: r
   return { total: total + sales, parts: [...parts, ...rows], sales };
 }
 
-/** A price in hundredths of Gold, as short as it stays useful: "0.64", "19.2", "1,240". */
-export function priceText(hundredths: number): string {
-  if (hundredths < 100) return (hundredths / 100).toFixed(2);
-  if (hundredths < 9_995) return (hundredths / 100).toFixed(1);
-  return thousands(Math.round(hundredths / 100));
-}
-
 /** Whether this player has a world market at all. */
 export const hasMarket = (view: PlayerView): boolean => !!view.market?.length && !isNoGoldPlayer(view);
 
 /** Whether the player can trade `kind` at the world market now. */
 export const canTrade = (view: PlayerView, kind: SupplyKind): boolean => hasMarket(view) && view.market!.some((m) => m.kind === kind && !m.blocked);
 
-/** The market's Gold for the same amount as an offer, to compare: what buying it costs and selling it pays. Null when you can't trade it there. */
+/** The market's Gold for the same amount as an offer, to compare: what buying it costs and selling it pays. Null when you can't trade that much there in one turn. */
 export function marketPrice(view: PlayerView, kind: SupplyKind, amount: number): { buy: number | null; sell: number } | null {
-  const row = canTrade(view, kind) && amount >= 1 ? view.market!.find((m) => m.kind === kind) : undefined;
+  const row = canTrade(view, kind) && amount >= 1 && amount <= MOST_A_TURN ? view.market!.find((m) => m.kind === kind) : undefined;
   const quote = row && tradeQuote(row, Math.trunc(amount));
   return quote ? { buy: quote.cost, sell: quote.receipt } : null;
 }

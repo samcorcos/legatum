@@ -1,9 +1,9 @@
 // The world market tab of Diplomacy (#4202, #4641): every material's price on the left, and one ticket on the right to buy
 // or sell the chosen one. The price shown is the price paid, and every order is filled.
 import { useEffect, useState } from 'react';
-import { goldFor, handOrder, MAX_KEPT, MOST_A_TURN, priceText, sellAbove, sellable, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
+import { goldFor, handOrder, MAX_KEPT, MOST_A_TURN, sellAbove, sellable, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
 import { thousands } from '../score';
-import { freeStock } from '../stockpile';
+import { freeStock, SMALL_COST } from '../stockpile';
 import { isReadOnlyObserver, useGame } from '../store';
 import { YIELD_COLORS } from '../theme';
 import type { MarketView, Order, OrderError, PlayerView, SupplyKind } from '../types';
@@ -16,6 +16,12 @@ import { SupplyIcon } from './SupplyChips';
 import './WorldMarket.css';
 
 type Side = 'buy' | 'sell';
+/** The table prices this many, the least anything costs: one alone would round to a price no larger order pays. */
+const LOT = SMALL_COST;
+const lotPrice = (row: Pick<MarketView, 'kind' | 'q'>, side: Side): string => {
+  const quote = tradeQuote(row, LOT), gold = quote && (side === 'buy' ? quote.cost : quote.receipt);
+  return gold === null ? '—' : thousands(gold);
+};
 const wholeNumber = (text: string): number | null => (/^\d+$/.test(text.trim()) ? Number(text) : null);
 
 export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders: Order[]; errors: OrderError[] }) {
@@ -36,7 +42,7 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
   return <div className="market" data-testid="world-market">
     <table className="market-list">
       <caption className="sr-only">World market prices in Gold</caption>
-      <thead><tr><th scope="col">Material</th><th scope="col">Free</th><th scope="col">Buy at <Icon name="yield-gold" size={12} color={YIELD_COLORS.gold} /></th><th scope="col">Sell at <Icon name="yield-gold" size={12} color={YIELD_COLORS.gold} /></th></tr></thead>
+      <thead><tr><th scope="col">Material</th><th scope="col">Free</th><th scope="col">Buy {LOT} <Icon name="yield-gold" size={12} color={YIELD_COLORS.gold} /></th><th scope="col">Sell {LOT} <Icon name="yield-gold" size={12} color={YIELD_COLORS.gold} /></th></tr></thead>
       <tbody>{rows.map((row) => {
         if (row.blocked) return <tr key={row.kind} className="market-closed" data-testid={`market-row-${row.kind}`}>
           <th scope="row"><span className="market-name"><SupplyIcon resource={row.kind} size={24} />{row.kind}</span></th>
@@ -51,8 +57,8 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
             <SupplyIcon resource={row.kind} size={24} /><span>{row.kind}{mark && <small>{mark}</small>}</span>
           </button></th>
           <td>{thousands(held ? Math.max(0, freeStock(held)) : 0)}</td>
-          <td>{priceText(row.buy_price)}</td>
-          <td>{priceText(row.sell_price)}</td>
+          <td>{lotPrice(row, 'buy')}</td>
+          <td>{lotPrice(row, 'sell')}</td>
         </tr>;
       })}</tbody>
     </table>
@@ -106,7 +112,6 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
   const why = amount === null || amount < 1 || amount > MOST_A_TURN ? `You can ${side} 1 to ${MOST_A_TURN} ${kind} a turn.`
     : side === 'sell' ? (amount > free ? `You have ${thousands(free)} ${kind} free to sell.` : null)
       : quote && (quote.cost === null || quote.cost > gold) ? `${amount} ${kind} costs ${quote.cost === null ? 'more Gold than anyone has' : `${thousands(quote.cost)} Gold`}. You have ${thousands(gold)} free.` : null;
-  const after = quote && (side === 'buy' ? quote.price_after_buying : quote.price_after_selling);
   return <form className="market-form" data-testid="market-form" onSubmit={(e) => {
     e.preventDefault();
     if (!next || why) return;
@@ -125,7 +130,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
       {most > 0 && amount !== most && <button type="button" className="link" onClick={() => setAmount(String(most))}>{side === 'sell' && free <= MOST_A_TURN ? `All ${free} free` : `${MOST_A_TURN}, the most a turn`}</button>}
     </div>
     {why ? <p className="market-refused" role="alert"><Icon name="ui-alert" size={14} className="ui-mark" /> <Amounts text={why} /></p>
-      : after !== null && <p className="market-move">Next turn one {side === 'buy' ? 'costs' : 'sells for'} {priceText(after)} Gold, if nobody else trades {kind}.</p>}
+      : quote && <p className="market-move">Next turn {LOT} {side === 'buy' ? 'cost' : 'sell for'} {lotPrice({ kind, q: row.q + (side === 'buy' ? amount! : -amount!) }, side)} Gold, if nobody else trades {kind}.</p>}
     <div className="market-actions">
       <button type="submit" className="btn primary" disabled={!next || !!why}>
         <Amounts text={`${side === 'sell' ? 'Sell' : 'Buy'} ${next ? `${amount} ` : ''}${kind}${next && price !== null ? ` for ${thousands(price)} Gold` : ''}`} />

@@ -314,7 +314,6 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   MarketSold: [
     ['sold', ev({ type: 'MarketSold', player: 0, kind: 'Iron', amount: 10, gold: 30 }), 'neutral'],
     ['your standing sale', ev({ type: 'MarketSold', player: 0, kind: 'Iron', amount: 4, standing: 4, gold: 5 }), 'neutral'],
-    ['not enough in stock', ev({ type: 'MarketSold', player: 0, kind: 'Iron', amount: 4, gold: 12, missing: 6 }), 'bad'],
   ],
   UnitPromoted: [['yours', ev({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Archer', level: 2, healed: 0, at }), 'good']],
   UnitSpecialized: [['yours', ev({ type: 'UnitSpecialized', unit: 7, owner: 0, unit_kind: 'Spearman', perk: 'Shock', at }), 'good']],

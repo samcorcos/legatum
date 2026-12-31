@@ -54,7 +54,7 @@ import { industryForecast, isPermanentlyUnavailable, missingForQueue, heldProgre
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { upperFirst } from '../plural';
-import { RESOURCE_INFO, isStrategic, itemCosts, unitSupplyLine, nileYields, supplyPerMine, supplyRuleText, withThe } from '../resources';
+import { RESOURCE_INFO, isStrategic, itemCosts, unitSupplyLine, nileYields, depositSupply, supplyPerMine, supplyRuleText, withThe } from '../resources';
 import { CostChip } from './CostChip';
 import { Amount, Amounts, Quantity } from './Amounts';
 import { ResourceReason, openResourceChip } from './ResourceReason';
@@ -815,11 +815,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const impGain = imp && preview ? nileYields(owner?.faction, preview.gain) : null;
     const terrainTile = terrainAuto && imp ? view.tiles[tileIndex(imp.tile, view.width, view.height)] : undefined;
     const terrainChange = terrainAuto && preview ? terrainYieldChange(owner?.faction, terrainTile?.terrain, preview.gain) : null;
-    const ironSteamBonus = industryMode && preview?.resource === 'Iron' && view.research.known.includes('SteamPower')
-      ? (owner?.faction === 'Germany' ? 2 : 1)
-      : 0;
     const supplyGain = imp && preview?.resource && isStrategic(preview.resource)
-      ? `+${supplyPerMine(owner?.faction) + ironSteamBonus} ${RESOURCE_INFO[preview.resource].name} a turn`
+      ? `+${depositSupply(preview.resource, owner?.faction, view.research.known, industryMode)} ${RESOURCE_INFO[preview.resource].name} a turn`
       : '';
     const gainYields = impGain && YIELD_KEYS.some((k) => impGain[k]) ? yieldsText(impGain) : '';
     const gains = [gainYields, supplyGain].filter(Boolean).join(' and ');
@@ -868,7 +865,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const materials = costText(costs);
     const materialsTip = industryUnit
       ? unitSupplyLine(industryUnit, true, { canBuy: !noGold }) ?? undefined
-      : materials ? `Costs ${materials.replace(' · ', ' and ')}.${costs.map((c) => isStrategic(c.kind as Resource) ? ` ${supplyRuleText(c.kind as Resource, faction)}` : '').join('')}` : undefined;
+      : materials ? `Costs ${materials.replace(' · ', ' and ')}.${costs.map((c) => isStrategic(c.kind as Resource) ? ` ${supplyRuleText(c.kind as Resource, faction, view.research.known, industryMode)}` : '').join('')}` : undefined;
     const costLine = <span className="prod-cost">{progress ? <><span className="prod-progress">{progress}</span>{progressAt && <span className="prod-progress-at">{progressAt}</span>}</> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}</span>;
     const materialCost = materials && <span className="prod-supply-need" title={materialsTip}>{costs.map((c, i) => <Fragment key={c.kind}>{i > 0 && ' '}<span className="prod-material"><Amounts text={`${c.amount} ${c.kind}`} /></span></Fragment>)}</span>;
     // A build that can't start has no turns to give: the reason on the card, or the tomb line above the list, says why.

@@ -1,7 +1,8 @@
 import { BUILDING_NAME, UNIT_NAME, industryBuildingLine, industryProduct, isGreatWork, itemKey, itemName, pluralUnit, buildingIconName, techCardEffectsFor, unitIconName } from '../data';
 import type { BuildingKind, Faction, ResearchView, TechId, TechUnlock, UnitKind } from '../types';
 import { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './yieldKeys';
-import { revealedByTech, unitCosts, unitSupplyLine } from '../resources';
+import { buildingIndustryCosts } from '../industry';
+import { needText, revealedByTech, unitCosts, unitSupplyLine } from '../resources';
 import { parseUpgradeDetail, parseUpgradeEffect } from './unlockCardModel';
 
 const NAMED_ICONS: [string, string][] = [
@@ -79,7 +80,7 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     unlock,
     supply: unlock.locked_note ? null
       : unlock.item.kind === 'Unit' ? unitSupplyLine(unlock.item.unit, industry)
-      : industry && unlock.item.kind === 'Building' && industryProduct(unlock.item.building) ? industryBuildingLine(unlock.item.building, faction, research.known)
+      : industry && unlock.item.kind === 'Building' && industryProduct(unlock.item.building) ? `${needText(buildingIndustryCosts(unlock.item.building))}. ${industryBuildingLine(unlock.item.building, faction, research.known)}`
       : null,
     strength: unlock.unit_ranged ? `${unlock.unit_ranged} ranged` : unlock.unit_strength ? `${unlock.unit_strength} strength` : unlock.city_strength ? `+${unlock.city_strength} city strength` : null,
     upgradeFrom: null,

@@ -976,11 +976,13 @@ it('says what a revealed resource brings in each turn, or that you have no depos
   const found = formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 2 }, ctx);
   expect(found.text).toMatch(/^Iron found near .+: \+2 Iron a turn$/);
   expect(found.icon).toBe('resource-iron');
+  expect(formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 0 }, ctx).text)
+    .toMatch(/^Iron found near .+\. Build a Mine on it to get Iron\.$/);
   // With no deposit there is nothing to build a Mine on, and the fix doesn't repeat the sentence before it.
   expect(formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: null, sources: 0, supply: 0 }, ctx).text)
     .toBe('Iron Working reveals Iron: you have no Iron deposit inside your borders yet. Bring one inside to get Iron.');
   expect(formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Oil', city: null, sources: 0, supply: 0 }, { ...ctx, industry: true })).toMatchObject({
-    text: 'Combustion reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit.',
+    text: 'Combustion reveals Oil: you have no Oil deposit inside your borders yet. Tanks and aircraft cost Oil. Buy some at the World Market or claim a deposit.',
     findResource: 'Oil',
   });
 });

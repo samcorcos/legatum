@@ -494,6 +494,7 @@ pub fn resolve_turn(
         &evacuated,
         &mut events,
     );
+    let sales = crate::market::take_sales(state, &mut s, &orders, &mut events);
     // 3-4. Movement rounds with combat (held shots at fallen cities fire at whoever enters).
     let initial_public_dirty = s.turn == 1
         || orders.values().any(|os| {
@@ -621,9 +622,7 @@ pub fn resolve_turn(
     let sight_before = sight_shares(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
-    // After the deals, so an empire can sell all it saw in stock, and after the settlements, so a
-    // city that changes hands pays its new owner.
-    crate::market::settle(state, &mut s, &orders, &mut events);
+    crate::market::settle(&mut s, &sales, &mut events);
     crate::stockpile::collect(&mut s);
     scoring::update(&mut s, &mut events, &capitals);
     crate::diplomacy::pact::finalize(&mut s, &mut events);

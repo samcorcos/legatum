@@ -129,12 +129,15 @@ export const aWorks = (r: Resource): string => {
 
 /** What an improved deposit inside the borders gives a turn. Twice as much for Germany. */
 export const supplyPerMine = (faction?: string): number => SUPPLY_PER_MINE * (faction === 'Germany' ? 2 : 1);
+/** The same for one resource now: in Industry, Steam Power doubles Iron (core `resources::deposit_supply_for`). */
+export const depositSupply = (r: Resource, faction: string | undefined, known: readonly TechId[], industry: boolean): number =>
+  supplyPerMine(faction) * (industry && r === 'Iron' && known.includes('SteamPower') ? 2 : 1);
 
 /** The yield a resource's improvement adds, named: "Production" for Iron. */
 export const bonusYieldName = (r: Resource): string => YIELD_WORD.filter(([k]) => RESOURCE_INFO[r].bonus[k]).map(([, w]) => w).join(' and ');
 
 /** "Each Iron deposit inside your borders gives 1 Iron a turn once it has a Mine." (An Oil Well for Oil.) */
-export const supplyRuleText = (r: Resource, faction?: string): string => `Each ${RESOURCE_INFO[r].name} deposit inside your borders gives ${supplyPerMine(faction)} ${RESOURCE_INFO[r].name} a turn once it has ${aWorks(r)}.`;
+export const supplyRuleText = (r: Resource, faction: string | undefined, known: readonly TechId[], industry: boolean): string => `Each ${RESOURCE_INFO[r].name} deposit inside your borders gives ${depositSupply(r, faction, known, industry)} ${RESOURCE_INFO[r].name} a turn once it has ${aWorks(r)}.`;
 
 /**
  * The tile card's benefits for a resource, one short line each: what it gives the tile's improvement
@@ -147,7 +150,7 @@ export function resourceBenefitLines(r: Resource, known: readonly TechId[], fact
   const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
   const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction, watching)];
   if (info.class === 'Strategic') {
-    lines.push(`+${supplyPerMine(faction)} ${info.name} a turn with ${aWorks(r)}`);
+    lines.push(`+${depositSupply(r, faction, known, industry)} ${info.name} a turn with ${aWorks(r)}`);
     // What the resource is for, so a first-time player can tell Niter from Coal by the card alone.
     const users = resourceUsers(r, faction, industry);
     if (users) lines.push(`Used by ${watching ? users.replace(/^your /, '') : users}`);

@@ -6,12 +6,12 @@
  */
 import { canTrade, howToGet } from '../market';
 import { distance, hexAt, hexEq, neighbors } from '../hex';
-import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
+import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
-import { STRATEGIC_RESOURCES, withArticle, withThe } from '../resources';
-import { SMALL_COST, freeStock, materialShortage } from '../stockpile';
+import { STRATEGIC_RESOURCES, itemCosts, withArticle, withThe } from '../resources';
+import { SMALL_COST, amountOf, freeStock, materialShortage } from '../stockpile';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { pendingSpend, siegeCosts } from './productionPurchases';
 import { effectiveProduction, productionQueue } from '../orders';
@@ -22,7 +22,7 @@ import { pluralName, upperFirst, verbFor } from '../plural';
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { captureForecast, citiesUnderAttack, forceText } from '../siege';
-import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
+import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, Resource, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { goldForCity, queuedBuy } from '../buyCity';
 import { freeGold } from '../deals';
@@ -555,13 +555,24 @@ function garrisonTip(v: PlayerView, locks: LockLog): Tip | null {
     steps: [{ instruction: `Consider Peace with ${people} in Diplomacy.`, target: { kind: 'control', name: 'diplomacy' } }] };
 }
 
+/** The cheapest thing that takes `r`: one a city can start, else any this people builds. Null when nothing does. */
+function firstUser(v: PlayerView, cities: readonly CityView[], r: Resource): { name: string; amount: number } | null {
+  const faction = v.players.find((p) => p.id === v.me)?.faction ?? 'India';
+  const every: ProductionItem[] = [...BUILDING_KINDS.map((building) => ({ kind: 'Building', building }) as const), ...UNIT_KINDS.map((unit) => ({ kind: 'Unit', unit }) as const)]
+    .filter((it) => availableToPlayer(faction, it, isIndustryMode(v)));
+  const users = (items: readonly ProductionItem[]) => items.map((item) => ({ name: itemName(item, faction), amount: amountOf(itemCosts(v, item), r) }))
+    .filter((u) => u.amount > 0).sort((a, b) => a.amount - b.amount);
+  return users(cities.flatMap((c) => c.detail?.options ?? []).map((o) => o.item))[0] ?? users(every)[0] ?? null;
+}
+
 function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], placingTile: number | null): Tip | null {
   const cities = buildCities(v);
   if (!cities.length) return null;
   for (const r of STRATEGIC_RESOURCES) {
     const s = v.stockpiles?.find((row) => row.kind === r);
-    if (!s?.revealed || s.deposits?.length || s.income.total > 0 || freeStock(s) >= SMALL_COST) continue;
-    const reason = `Some units and buildings cost ${SMALL_COST} ${r}, and you don’t have enough${canTrade(v, r) ? '; the world market sells it' : ''}.`;
+    const user = s?.revealed ? firstUser(v, cities, r) : null;
+    if (!s || !user || s.deposits?.length || s.income.total > 0 || freeStock(s) >= user.amount) continue;
+    const reason = `${upperFirst(withArticle(user.name))} costs ${user.amount} ${r}, and you don’t have enough${canTrade(v, r) ? '; the world market sells it' : ''}.`;
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.

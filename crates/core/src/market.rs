@@ -294,24 +294,39 @@ pub(crate) fn check_rule(state: &GameState, p: PlayerId, order: &Order) -> Resul
     Ok(())
 }
 
-/// Check a sale by hand. `ordered` holds the materials this list already sells by hand. A
-/// technology gained this turn opens its material from next turn, so `start` must know it too.
+/// Check a sale by hand. `ordered` holds the materials this list already sells by hand, and `given`
+/// is what its other orders promise in deals.
 fn check_sale(
-    start: &GameState,
     state: &GameState,
     p: PlayerId,
     kind: SupplyKind,
     amount: i32,
+    given: i32,
     ordered: &mut BTreeSet<SupplyKind>,
 ) -> Result<(), String> {
     check_amount(state, p, kind, amount)?;
-    if let Some(reason) = blocker(start, p, kind) {
-        return Err(reason);
-    }
     if !ordered.insert(kind) {
         return Err(already_ordered(kind));
     }
+    let left = (can_sell(state, p, kind) - given).max(0);
+    if amount > left {
+        return Err(format!("You have {left} {} free to sell.", kind.name()));
+    }
     Ok(())
+}
+
+/// How much `kind` the orders give away in deals. `start` is the turn's first state.
+fn given<'a>(
+    start: &GameState,
+    orders: impl IntoIterator<Item = &'a Order>,
+    kind: SupplyKind,
+) -> i32 {
+    orders
+        .into_iter()
+        .flat_map(|o| diplomacy::resources_given(start, o))
+        .filter(|&(r, _)| r == kind)
+        .map(|(_, n)| n)
+        .sum()
 }
 
 /// Check a list's sales by hand (`MarketBuy` and `SetSellAbove` are city-phase orders,
@@ -330,22 +345,11 @@ pub(crate) fn validate_orders(
         let Order::MarketSell { kind, amount } = *order else {
             continue;
         };
-        let result = check_sale(start, state, p, kind, amount, &mut ordered).and_then(|()| {
-            // What the list's other orders give away before the market sells.
-            let given: i32 = orders
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| !refused.contains(i))
-                .flat_map(|(_, o)| diplomacy::resources_given(start, o))
-                .filter(|&(r, _)| r == kind)
-                .map(|(_, n)| n)
-                .sum();
-            let left = (can_sell(state, p, kind) - given).max(0);
-            if amount > left {
-                return Err(format!("You have {left} {} free to sell.", kind.name()));
-            }
-            Ok(())
-        });
+        let kept = (orders.iter().enumerate())
+            .filter(|(i, _)| !refused.contains(i))
+            .map(|(_, o)| o);
+        let given = given(start, kept, kind);
+        let result = check_sale(state, p, kind, amount, given, &mut ordered);
         if let Err(message) = result {
             errors.push(OrderError { index, message });
         }
@@ -364,105 +368,121 @@ pub fn standing_sale(kind: SupplyKind, q: i64, by_hand: i32, offered: i32) -> i3
     (1..=most).take_while(|&n| pays(n)).last().unwrap_or(0)
 }
 
-/// End of turn: sell every empire's hand orders and standing sales, then move each price by all
-/// the turn's trades.
+/// What an empire sells of one material this turn, already out of its stockpile.
+pub(crate) struct Sale {
+    amount: i32,
+    standing: i32,
+    gold: i32,
+}
+
+/// The turn's sales, from [`take_sales`] until [`settle`] pays for them.
+pub(crate) type Sales = BTreeMap<(SupplyKind, PlayerId), Sale>;
+
+/// Take every hand order and standing sale out of the stockpiles, at the price the turn began with.
 ///
-/// `rules::resolve_turn` calls this after `diplomacy::resolve_boundary` (and limited wars'
-/// settlements) and before `stockpile::collect`:
-/// - After the city phase, so what a build has set aside is no longer free.
-/// - After deals, so an agreed deal takes its materials first, and nothing is sold twice.
-/// - Before `collect`, so what was bought this turn and what comes in are not for sale yet.
+/// `rules::resolve_turn` calls this once the turn's purchases and upgrades are paid, on the same
+/// state [`validate_orders`] checks. So a sale brings what its ticket said, and a build that starts
+/// later in the turn waits instead of taking what was sold.
 ///
 /// Nothing is sold in a game that is already over.
-pub(crate) fn settle(
+pub(crate) fn take_sales(
     start: &GameState,
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
     events: &mut Vec<Event>,
-) {
+) -> Sales {
+    let mut sales = Sales::new();
     if state.finished {
-        return;
+        return sales;
     }
-    let mut asked = BTreeMap::new();
-    for (&p, list) in orders {
+    let players: Vec<PlayerId> = (state.players.iter().filter(|p| p.alive))
+        .map(|p| p.id)
+        .collect();
+    for p in players {
+        let list = orders.get(&p).copied().unwrap_or(&[]);
+        let mut by_hand = BTreeMap::new();
         let mut ordered = BTreeSet::new();
-        for order in list.iter().filter(|_| state.player(p).alive) {
+        for order in list {
             let Order::MarketSell { kind, amount } = *order else {
                 continue;
             };
-            match check_sale(start, state, p, kind, amount, &mut ordered) {
+            let given = given(start, list, kind);
+            match check_sale(state, p, kind, amount, given, &mut ordered) {
                 Ok(()) => {
-                    asked.insert((kind, p), amount);
+                    by_hand.insert(kind, amount);
                 }
                 Err(reason) => events.push(Event::OrderFailed { player: p, reason }),
             }
         }
-    }
-    let players: Vec<PlayerId> = state.players.iter().map(|p| p.id).collect();
-    for kind in SupplyKind::ALL {
-        let q = traded(state, kind);
-        let mut net = 0;
-        for &p in &players {
-            net += i64::from(state.player(p).arriving.get(&kind).copied().unwrap_or(0));
-            net -= i64::from(sell(
-                state,
-                p,
-                kind,
-                q,
-                asked.get(&(kind, p)).copied(),
-                events,
-            ));
+        for kind in SupplyKind::ALL {
+            let player = state.player(p);
+            // Buying a material pauses its rule.
+            let rule = (player.sell_above.get(&kind).copied())
+                .filter(|_| !player.arriving.contains_key(&kind));
+            let hand = by_hand.get(&kind).copied().unwrap_or(0);
+            if hand == 0 && rule.is_none() {
+                continue;
+            }
+            let q = traded(state, kind);
+            let offered = rule.map_or(0, |above| {
+                can_sell(state, p, kind) - given(start, list, kind) - hand - above
+            });
+            let standing = standing_sale(kind, q, hand, offered);
+            let amount = hand + standing;
+            // A rule that finds no buyer at 1 Gold a unit is no news: the market view says so.
+            if amount == 0 {
+                continue;
+            }
+            stockpile::add(state, p, kind, -amount);
+            let gold = sell_total(kind, q, amount);
+            let sale = Sale {
+                amount,
+                standing,
+                gold,
+            };
+            sales.insert((kind, p), sale);
         }
-        if q + net == 0 {
+    }
+    sales
+}
+
+/// End of turn: pay for the turn's sales, then move each price by all its trades.
+///
+/// `rules::resolve_turn` calls this before `stockpile::collect`, which stores what was bought.
+pub(crate) fn settle(state: &mut GameState, sales: &Sales, events: &mut Vec<Event>) {
+    let mut net: BTreeMap<SupplyKind, i64> = BTreeMap::new();
+    for player in &state.players {
+        for (&kind, &amount) in &player.arriving {
+            *net.entry(kind).or_default() += i64::from(amount);
+        }
+    }
+    for (&(kind, p), sale) in sales {
+        let player = state.player_mut(p);
+        // An empire that fell this turn sells nothing.
+        if !player.alive {
+            continue;
+        }
+        *net.entry(kind).or_default() -= i64::from(sale.amount);
+        player.gold = credit_gold(player.gold, sale.gold);
+        events.push(Event::MarketSold {
+            player: p,
+            kind,
+            amount: sale.amount,
+            standing: sale.standing,
+            gold: sale.gold,
+        });
+    }
+    for (kind, net) in net {
+        let q = traded(state, kind) + net;
+        if q == 0 {
             state.market.remove(&kind);
         } else {
-            state.market.insert(kind, q + net);
+            state.market.insert(kind, q);
         }
     }
 }
 
-/// Sell what `p` ordered by hand, and by its standing rule unless it bought the same material.
-/// Returns how many were sold.
-fn sell(
-    state: &mut GameState,
-    p: PlayerId,
-    kind: SupplyKind,
-    q: i64,
-    asked: Option<i32>,
-    events: &mut Vec<Event>,
-) -> i32 {
-    let player = state.player(p);
-    let rule = player.sell_above.get(&kind).copied();
-    let rule = rule.filter(|_| !player.arriving.contains_key(&kind));
-    if !player.alive || (asked.is_none() && rule.is_none()) {
-        return 0;
-    }
-    let asked = asked.unwrap_or(0);
-    let stock = can_sell(state, p, kind);
-    let by_hand = asked.min(stock);
-    let offered = rule.map_or(0, |above| stock - by_hand - above);
-    let standing = standing_sale(kind, q, by_hand, offered);
-    let amount = by_hand + standing;
-    // A rule that finds no buyer at 1 Gold a unit is no news: the market view says so.
-    if amount == 0 && asked == 0 {
-        return 0;
-    }
-    let gold = sell_total(kind, q, amount);
-    stockpile::add(state, p, kind, -amount);
-    let player = state.player_mut(p);
-    player.gold = credit_gold(player.gold, gold);
-    events.push(Event::MarketSold {
-        player: p,
-        kind,
-        amount,
-        standing,
-        gold,
-        missing: asked - by_hand,
-    });
-    amount
-}
-
-/// What a standing sale does at the end of this turn.
+/// What a standing sale does this turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StandingSale {
     /// "Sell everything above this."

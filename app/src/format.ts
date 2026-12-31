@@ -1,7 +1,7 @@
 import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
-import { RESOURCE_INFO, withThe } from './resources';
+import { RESOURCE_INFO, aWorks, withThe } from './resources';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
 import { COUNTERED } from './offerStatus';
@@ -91,7 +91,6 @@ export interface ReportLine {
   openInboxTeam?: number;
   /** Opens Quick deals → Buy pre-filtered to this strategic resource (e.g. Find Oil). */
   findResource?: Resource;
-  /** Your market order was not filled: opens the world market with the rest filled in. */
   /** News that needs you and has no card of its own: This Turn names it in one line (`urgentNews.ts`). */
   urgent?: Urgent;
   /** Your own finished technology: clicking the line shows its unlock card again. */
@@ -1641,14 +1640,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'MarketBought':
       return line('economy', `${who(ctx, e.player)} bought ${e.amount} ${e.kind} for ${e.gold} Gold`, { players: [e.player] });
     case 'MarketSold': {
-      const standing = e.standing ?? 0, missing = e.missing ?? 0;
-      const seller = e.amount > 0 && standing === e.amount ? `${possessive(ctx, e.player)} every-turn sale` : who(ctx, e.player);
+      const standing = e.standing ?? 0;
+      const seller = standing === e.amount ? `${possessive(ctx, e.player)} every-turn sale` : who(ctx, e.player);
       const mixed = standing > 0 && standing < e.amount;
-      const text = `${seller} sold ${e.amount > 0 ? `${e.amount} ${e.kind} for ${e.gold} Gold` : `no ${e.kind}`}`
-        + (mixed ? `. ${possessive(ctx, e.player)} every-turn sale made up ${standing} of them` : '');
-      return missing > 0
-        ? line('economy', `${text}. ${who(ctx, e.player)} no longer had the other ${missing}.`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...urgent(e.player, 'failed', e.amount ? `Sold only ${e.amount} ${e.kind}` : `No ${e.kind} sold`) })
-        : line('economy', mixed ? `${text}.` : text, { players: [e.player] });
+      return line('economy', `${seller} sold ${e.amount} ${e.kind} for ${e.gold} Gold${mixed ? `. ${possessive(ctx, e.player)} every-turn sale made up ${standing} of them.` : ''}`, { players: [e.player] });
     }
     case 'ItemBought':
       return line('economy', `${ctx.cityName(e.city)} bought ${builtName(e.item, ctx, e.city, ctx.playerFaction?.(e.owner))} for ${e.gold} Gold`, {
@@ -1936,14 +1931,16 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const oilCrisis = Boolean(ctx.industry && e.resource === 'Oil');
       return e.city === null
         ? line('discoveries', oilCrisis
-          ? `${tech ? techName(tech, ctx.industry) : 'Research'} reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit.`
+          ? `${tech ? techName(tech, ctx.industry) : 'Research'} reveals Oil: you have no Oil deposit inside your borders yet. Tanks and aircraft cost Oil. Buy some at the World Market or claim a deposit.`
           : `${tech ? techName(tech, ctx.industry) : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. Bring one inside to get ${name}.`, {
           players: [e.player],
           weight: mine(e.player) ? 1 : 0,
           tone: toneFor(e.player),
           ...(oilCrisis && mine(e.player) ? { findResource: 'Oil' as const } : {}),
         })
-        : line('economy', `${name} found near ${ctx.cityName(e.city)}: +${e.supply} ${name} a turn`, {
+        : line('economy', e.supply === 0
+          ? `${name} found near ${ctx.cityName(e.city)}. Build ${aWorks(e.resource)} on it to get ${name}.`
+          : `${name} found near ${ctx.cityName(e.city)}: +${e.supply} ${name} a turn`, {
           players: [e.player],
           weight: mine(e.player) ? 2 : 0,
           tone: toneFor(e.player),

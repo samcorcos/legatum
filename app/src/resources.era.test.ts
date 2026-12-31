@@ -29,10 +29,17 @@ it('turn-1 units and civilians are free, a Classical unit costs Iron, and a Rena
 });
 
 it('German deposit, tile, and improvement copy says twice as much', () => {
-  expect(supplyRuleText('Iron', 'Germany')).toContain('gives 2 Iron a turn once it has a Mine');
+  expect(supplyRuleText('Iron', 'Germany', [], true)).toContain('gives 2 Iron a turn once it has a Mine');
   expect(resourceBenefitLines('Iron', ['IronWorking'], 'Germany')).toContain('+2 Iron a turn with a Mine');
   expect(resourceBenefitLines('Niter', ['Gunpowder'], 'Germany')).toContain('Used by your gunpowder units and Banks');
   for (const r of STRATEGIC_RESOURCES) expect(resourceBenefitLines(r, [], 'Rome').some((l) => l.startsWith('Used by your ')), r).toBe(true);
   expect(supplyPerMine('Germany')).toBe(2);
-  expect(supplyRuleText('Iron', 'India')).toContain('gives 1 Iron a turn once it has a Mine');
+  // Steam Power doubles Iron in Industry, and nothing else.
+  for (const [faction, n] of [['Germany', 4], ['Rome', 2]] as const) {
+    expect(resourceBenefitLines('Iron', ['SteamPower'], faction, false, true)).toContain(`+${n} Iron a turn with a Mine`);
+    expect(supplyRuleText('Iron', faction, ['SteamPower'], true)).toContain(`gives ${n} Iron a turn`);
+    expect(resourceBenefitLines('Iron', ['SteamPower'], faction)).toContain(`+${n / 2} Iron a turn with a Mine`);
+    expect(resourceBenefitLines('Niter', ['SteamPower'], faction, false, true)).toContain(`+${n / 2} Niter a turn with a Saltpetre Works`.replace('a Saltpetre', 'Saltpetre'));
+  }
+  expect(supplyRuleText('Iron', 'India', [], true)).toContain('gives 1 Iron a turn once it has a Mine');
 });

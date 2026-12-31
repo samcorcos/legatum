@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatEvents, contextFromViews } from '../format';
 import { freeExportableResource, freeGold, mutuallyRevealedResources } from '../deals';
-import { goldFor, goldLedger, howToGet, marketPrice, MOST_A_TURN, priceText, purchaseCost, sellable } from '../market';
+import { goldFor, goldLedger, howToGet, marketPrice, MOST_A_TURN, purchaseCost, sellable } from '../market';
 import { useGame } from '../store';
 import { fromOffset } from '../hex';
 import { coreFixture } from '../test/coreFixture';
@@ -58,6 +58,22 @@ const report = (before: PlayerView, turn: Record<number, Order[]>) => {
 };
 
 describe('buying', () => {
+  it('the table shows what ten cost and bring, as the ticket charges them, and the next price is the next table', () => {
+    const before = open();
+    const cells = () => [...host.querySelectorAll('[data-testid=market-row-Machines] td')].map((td) => td.textContent!);
+    pick('Machines');
+    type('Machines to buy', '10');
+    const [, buy, sell] = cells();
+    expect(button(`Buy 10 Machines for ${buy} Gold`)).toBeTruthy();
+    expect(marketPrice(before, 'Machines', 10)).toEqual({ buy: Number(buy), sell: Number(sell) });
+    const next = /Next turn 10 cost (\d+) Gold/.exec(text())![1];
+    submit();
+    const { after } = report(before, { 0: orders() });
+    act(() => useGame.setState({ views: [after], orders: [[]], errors: [[]] }));
+    act(() => root.render(<WorldMarket view={after} orders={[]} errors={[]} />));
+    expect(cells()[1]).toBe(next);
+  });
+
   it('says the cost on the button, and the turn charges exactly that', () => {
     const before = open();
     pick('Machines');
@@ -223,6 +239,9 @@ it('an offer shows the market’s price for the same amount', () => {
   expect(price.buy).toBeGreaterThan(price.sell);
   expect(mutuallyRevealedResources(view, 1)).toContain('Machines');
   expect(marketPrice({ ...view, market: undefined }, 'Machines', 30)).toBeNull();
+  // No comparison past what the market trades in a turn, rather than the price of less.
+  expect(marketPrice(view, 'Iron', MOST_A_TURN)).not.toBeNull();
+  for (const amount of [MOST_A_TURN + 1, 100]) expect(marketPrice(view, 'Iron', amount)).toBeNull();
 });
 
 it('a material you lack the technology for says which one, and can’t be chosen', () => {
@@ -245,8 +264,4 @@ it('says how to get more of a material: the market, a deal, or a trade for the I
   expect(howToGet(open(), 'Iron')).toBe('buy Iron at the world market');
   expect(howToGet(open({ techs: ['BronzeWorking', 'IronWorking'] }), 'Machines', 'it')).toBe('buy it in a deal');
   expect(howToGet(open({ faction: 'Inca' }), 'Iron')).toBe('trade for Iron in a deal');
-});
-
-it('prices keep the digits that matter', () => {
-  expect([64, 1_920, 9_999, 124_000].map(priceText)).toEqual(['0.64', '19.2', '100', '1,240']);
 });

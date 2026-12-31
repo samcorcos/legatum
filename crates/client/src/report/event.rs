@@ -443,35 +443,17 @@ fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             amount,
             standing,
             gold,
-            missing,
         } => {
             let (name, who) = (kind.name(), ctx.who(*player));
-            let seller = if standing == amount && *amount > 0 {
+            let seller = if standing == amount {
                 format!("{} every-turn sale", ctx.possessive(*player))
             } else {
-                who.clone()
+                who
             };
-            let mut text = if *amount > 0 {
-                format!("{seller} sold {amount} {name} for {gold} Gold")
-            } else {
-                format!("{seller} sold no {name}")
-            };
-            let mixed = *standing > 0 && standing < amount;
-            if mixed {
+            let mut text = format!("{seller} sold {amount} {name} for {gold} Gold");
+            if *standing > 0 && standing < amount {
                 let whose = ctx.possessive(*player);
-                text += &format!(". {whose} every-turn sale made up {standing} of them");
-            }
-            if *missing > 0 {
-                text += &format!(". {who} no longer had the other {missing}.");
-                return Some(
-                    line(Category::Economy, text)
-                        .players([*player])
-                        .weight(if ctx.mine(*player) { 2 } else { 0 })
-                        .tone(ctx.tone_for(*player, false)),
-                );
-            }
-            if mixed {
-                text.push('.');
+                text += &format!(". {whose} every-turn sale made up {standing} of them.");
             }
             line(Category::Economy, text).players([*player])
         }

@@ -4,9 +4,7 @@
 
 use legatum_core::PlayerView;
 use legatum_core::industry::SupplyKind;
-use legatum_core::market::{
-    DOUBLING, MAX_Q, MOST_A_TURN, buy_price, buy_total, sell_price, sell_total, standing_sale,
-};
+use legatum_core::market::{MOST_A_TURN, buy_total, sell_total, standing_sale};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -33,21 +31,13 @@ pub enum MarketAnswer {
     Trade {
         /// The Gold for buying all of it; none when it is more than anyone can hold.
         cost: Option<i32>,
-        /// The price of one afterwards, in hundredths of Gold.
-        price_after_buying: i64,
         receipt: i32,
-        price_after_selling: i64,
     },
     Standing {
         sold: i32,
         /// For what the rule sells, beside the hand sale.
         gold: i32,
     },
-}
-
-/// A price past the highest there is has no meaning, and one so far down is 0.
-fn price_at(price: fn(SupplyKind, i64) -> i64, kind: SupplyKind, q: i64) -> i64 {
-    price(kind, q.clamp(-1_000 * DOUBLING, MAX_Q))
 }
 
 /// The Gold for buying `amount` this turn. None when the view has no price for it.
@@ -62,9 +52,7 @@ pub fn answer(ask: MarketAsk) -> MarketAnswer {
             let amount = amount.clamp(0, MOST_A_TURN);
             MarketAnswer::Trade {
                 cost: buy_total(kind, q, amount),
-                price_after_buying: price_at(buy_price, kind, q + i64::from(amount)),
                 receipt: sell_total(kind, q, amount),
-                price_after_selling: price_at(sell_price, kind, q - i64::from(amount)),
             }
         }
         MarketAsk::Standing {
@@ -86,6 +74,7 @@ pub fn answer(ask: MarketAsk) -> MarketAnswer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use legatum_core::market::MAX_Q;
 
     fn trade(q: i64, amount: i32) -> MarketAnswer {
         answer(MarketAsk::Trade {
@@ -102,9 +91,7 @@ mod tests {
             trade(30, 40),
             MarketAnswer::Trade {
                 cost: buy_total(kind, 30, 40),
-                price_after_buying: buy_price(kind, 70),
                 receipt: sell_total(kind, 30, 40),
-                price_after_selling: sell_price(kind, -10),
             }
         );
     }

@@ -965,7 +965,7 @@ pub enum Event {
         gold: i32,
     },
     /// An empire's sale at the world market, by hand and by its standing rule together. Private to
-    /// its team. Sent when it was ordered by hand or anything sold.
+    /// its team.
     MarketSold {
         player: PlayerId,
         kind: crate::industry::SupplyKind,
@@ -974,9 +974,6 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "is_zero_i32")]
         standing: i32,
         gold: i32,
-        /// Ordered by hand, but no longer in stock when the turn ended.
-        #[serde(default, skip_serializing_if = "is_zero_i32")]
-        missing: i32,
     },
     /// An order that could not be carried out at resolution time.
     OrderFailed {

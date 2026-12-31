@@ -128,7 +128,7 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   const label = techName(tech, industry);
   if (military && (nearArmy || ahead)) return `${nearArmy ? 'A foreign military unit is near one of your cities' : 'A rival is ahead in research'}: ${label} unlocks ${military.label}.`;
   if (industry && tech === 'Semiconductors') return 'Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.';
-  if (industry && tech === 'NuclearFission') return 'Nuclear Fission saves 1 Oil per Chip Fab batch. Machines still need Oil.';
+  if (industry && tech === 'NuclearFission') return `Each Chip Fab makes ${MICROCHIPS_WITH_FISSION} Microchips a turn instead of ${MICROCHIPS_PER_FAB}.`;
   const resource = revealedByTech(tech, industry)[0];
   if (resource) return `${label} shows ${resource} on the map.`;
   if (tech === view.research.ocean_tech) return `With Sailing and ${label}, cross the Ocean to the east. Found a city there and it manages its own Production.`;

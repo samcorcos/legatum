@@ -695,9 +695,14 @@ pub(crate) fn bomber_reserve(view: &PlayerView, orders: &[legatum_core::Order]) 
     }
     let stock = Stock::after(view, orders);
     let target = 1 + i32::from(stock.uses_soon(SupplyKind::Machines) >= 5);
-    (target - bombers as i32)
-        .max(0)
-        .min(stock.uses(SupplyKind::Munitions))
+    // Machines are what is being kept: the rest of a Bomber's cost must be there.
+    let armed = legatum_core::industry::unit_costs(view.rule_experiments, UnitKind::Bomber)
+        .into_iter()
+        .filter(|c| c.kind != SupplyKind::Machines)
+        .map(|c| stock.times(c))
+        .min()
+        .unwrap_or(0);
+    (target - bombers as i32).max(0).min(armed)
 }
 
 /// Production per turn, in thousandths, the extra strength of `to` over `from` is worth: the

@@ -658,7 +658,7 @@ pub fn unit_need(unit: UnitKind) -> Option<Resource> {
     era_resource(era)
 }
 
-/// Industry units use manufactured goods. The Fab draws raw inputs per batch.
+/// No Industry unit has an era resource: `industry::unit_costs` lists what each costs.
 pub fn unit_need_in(
     rules: crate::experiments::RuleExperiments,
     unit: UnitKind,

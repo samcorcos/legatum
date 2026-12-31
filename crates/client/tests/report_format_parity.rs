@@ -3684,35 +3684,24 @@ fn a_market_trade_says_what_it_cost_or_brought() {
         format_one(&v, bought).text,
         "India bought 50 Iron for 315 Gold"
     );
-    let sold = |player, amount, standing, missing| Event::MarketSold {
+    let sold = |player, amount, standing| Event::MarketSold {
         player: PlayerId(player),
         kind,
         amount,
         standing,
         gold: amount * 3,
-        missing,
     };
     for (event, text) in [
-        (sold(0, 40, 0, 0), "You sold 40 Iron for 120 Gold"),
+        (sold(0, 40, 0), "You sold 40 Iron for 120 Gold"),
         (
-            sold(0, 30, 0, 10),
-            "You sold 30 Iron for 90 Gold. You no longer had the other 10.",
-        ),
-        (
-            sold(1, 0, 0, 40),
-            "India sold no Iron. India no longer had the other 40.",
-        ),
-        (
-            sold(0, 40, 40, 0),
+            sold(0, 40, 40),
             "Your every-turn sale sold 40 Iron for 120 Gold",
         ),
         (
-            sold(0, 40, 30, 0),
+            sold(0, 40, 30),
             "You sold 40 Iron for 120 Gold. Your every-turn sale made up 30 of them.",
         ),
     ] {
         assert_eq!(format_one(&v, event).text, text);
     }
-    let short = format_one(&v, sold(0, 30, 0, 10));
-    assert_eq!((short.weight, short.tone), (2, Tone::Bad));
 }

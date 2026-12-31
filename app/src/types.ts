@@ -1777,8 +1777,8 @@ export type Event =
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   /** Your team's purchase at the world market. */
   | { type: 'MarketBought'; player: PlayerId; kind: SupplyKind; amount: number; gold: number }
-  /** Your team's sale at the world market; `standing`: the part its standing sale sold; `missing`: ordered by hand, but no longer in stock. */
-  | { type: 'MarketSold'; player: PlayerId; kind: SupplyKind; amount: number; standing?: number; gold: number; missing?: number }
+  /** Your team's sale at the world market; `standing`: the part its standing sale sold. */
+  | { type: 'MarketSold'; player: PlayerId; kind: SupplyKind; amount: number; standing?: number; gold: number }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
   | { type: 'ProductionCompleted'; city: CityId; owner: PlayerId; item: ProductionItem }
   | { type: 'MegaprojectStarted'; city: CityId; owner: PlayerId; building: BuildingKind }

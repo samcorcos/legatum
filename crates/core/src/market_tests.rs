@@ -108,17 +108,16 @@ fn bought(events: &[Event], p: PlayerId) -> Option<(i32, i32)> {
     })
 }
 
-/// (amount, sold by the rule, Gold, ordered but no longer there) of `p`'s sale.
-fn sold(events: &[Event], p: PlayerId) -> Option<(i32, i32, i32, i32)> {
+/// (amount, sold by the rule, Gold) of `p`'s sale.
+fn sold(events: &[Event], p: PlayerId) -> Option<(i32, i32, i32)> {
     events.iter().find_map(|e| match *e {
         Event::MarketSold {
             player,
             amount,
             standing,
             gold,
-            missing,
             ..
-        } if player == p => Some((amount, standing, gold, missing)),
+        } if player == p => Some((amount, standing, gold)),
         _ => None,
     })
 }
@@ -253,7 +252,7 @@ fn a_sale_brings_exactly_what_was_shown_whatever_others_trade() {
         let mut orders = others.clone();
         orders.push((P1, vec![sell(Iron, 50)]));
         let (next, events) = play(&s, &orders);
-        assert_eq!(sold(&events, P1), Some((50, 0, paid, 0)));
+        assert_eq!(sold(&events, P1), Some((50, 0, paid)));
         assert_eq!(gold(&next, P1), gold(&idle, P1) + paid);
         assert_eq!(held(next.player(P1), Iron), 0);
         let net: i64 = (orders.iter())
@@ -277,7 +276,7 @@ fn a_standing_sale_keeps_its_amount_and_shares_the_turns_limit() {
     stock(&mut s, P0, &[(Iron, 60)]);
     let (next, events) = play(&s, &[(P0, vec![above(Iron, 45)])]);
     let paid = sell_total(Iron, 0, 15);
-    assert_eq!(sold(&events, P0), Some((15, 15, paid, 0)));
+    assert_eq!(sold(&events, P0), Some((15, 15, paid)));
     assert_eq!(next.player(P0).sell_above, [(Iron, 45)].into());
     let view = player_view(&s, P0);
     assert!(view.market.iter().all(|m| m.standing.is_none()));
@@ -291,7 +290,7 @@ fn a_standing_sale_keeps_its_amount_and_shares_the_turns_limit() {
         (vec![above(Iron, 0), sell(Iron, 50)], 0),
     ] {
         let (_, events) = play(&s, &[(P0, orders)]);
-        assert_eq!(sold(&events, P0), Some((50, standing, whole, 0)));
+        assert_eq!(sold(&events, P0), Some((50, standing, whole)));
     }
 }
 
@@ -307,7 +306,7 @@ fn a_standing_sale_never_sells_under_a_gold() {
         assert!(turn < 40, "it never stops");
         let shown = row(&s);
         let (next, events) = play(&s, &[]);
-        let Some((amount, standing, paid, _)) = sold(&events, P0) else {
+        let Some((amount, standing, paid)) = sold(&events, P0) else {
             assert_eq!((shown.sold, next.market == s.market), (0, true));
             assert!(shown.offered > 0);
             break;
@@ -354,10 +353,14 @@ fn a_sale_leaves_what_builds_and_open_offers_need() {
         refusals(&s, &[sell(Iron, 19)]),
         [(0, "You have 18 Iron free to sell.".into())]
     );
-    // Stock lost since the order was given: what is free sells, and the event says the rest is gone.
-    let (_, events) = play(&s, &[(P0, vec![sell(Iron, 25), above(Iron, 0)])]);
-    let paid = sell_total(Iron, 0, 18);
-    assert_eq!(sold(&events, P0), Some((18, 0, paid, 7)));
+    // Too much is refused whole, never sold in part.
+    let (_, events) = play(&s, &[(P0, vec![sell(Iron, 25)])]);
+    assert_eq!(sold(&events, P0), None);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { player: P0, .. }))
+    );
     // A Forge in progress sets 50 Iron aside.
     stock(&mut s, P0, &[(Iron, 70)]);
     let p = s.cities_of(P0).next().unwrap().id;
@@ -366,6 +369,51 @@ fn a_sale_leaves_what_builds_and_open_offers_need() {
         building: BuildingKind::Forge,
     });
     assert_eq!(market::can_sell(&s, P0, Iron), 20);
+}
+
+/// A Forge that is next in the queue would set 50 Iron aside the moment the Granary is done. What
+/// was sold is gone by then, by hand or by the rule: the sale brings what was shown, and the Forge
+/// waits when too little is left.
+#[test]
+fn a_sale_comes_before_a_build_that_starts_later_in_the_turn() {
+    let forge = ProductionItem::Building {
+        building: BuildingKind::Forge,
+    };
+    for (iron, order, starts) in [
+        (50, sell(Iron, 50), false),
+        (70, sell(Iron, 50), false),
+        (100, sell(Iron, 50), true),
+        (50, above(Iron, 0), false),
+        (100, above(Iron, 50), true),
+    ] {
+        let mut s = two();
+        stock(&mut s, P0, &[(Iron, iron)]);
+        let id = s.cities_of(P0).next().unwrap().id;
+        let c = s.cities.get_mut(&id).unwrap();
+        crate::economy::install_building(c, BuildingKind::Workshop);
+        c.producing = Some(ProductionItem::Building {
+            building: BuildingKind::Granary,
+        });
+        c.production_stored = 1_000;
+        c.production_queue = vec![forge];
+        assert_eq!(refusals(&s, std::slice::from_ref(&order)), []);
+        let mut shown = s.clone();
+        if let Order::SetSellAbove { above, .. } = order {
+            shown.player_mut(P0).sell_above = [(Iron, above.unwrap())].into();
+            let forecast = player_view(&shown, P0).market[0].standing.unwrap();
+            assert_eq!((forecast.sold, forecast.gold), (50, 143));
+        }
+        let (next, events) = play(&s, &[(P0, vec![order.clone()])]);
+        let (amount, _, gold) = sold(&events, P0).unwrap();
+        assert_eq!((amount, gold), (50, 143), "{iron} {order:?}");
+        assert_eq!(held(next.player(P0), Iron), iron - 50);
+        let c = &next.cities[&id];
+        assert!(c.buildings.contains(&BuildingKind::Granary));
+        assert_eq!(c.producing == Some(forge), starts, "{iron} {order:?}");
+        if !starts {
+            assert_eq!(c.production_queue, vec![forge], "it waits in the queue");
+        }
+    }
 }
 
 /// Purchases take the Gold the orders before them leave, and no order is filled in part.
@@ -511,14 +559,13 @@ fn a_signed_deal_is_honoured_first_and_does_not_move_the_price() {
         let (next, _) = play(&s, &[(P1, vec![accept.clone()])]);
         assert_eq!(held(next.player(taker), Iron), 12);
         assert!(next.market.is_empty(), "a deal does not move the price");
-        // The giver also orders all 30 sold: the deal still gets its 12.
+        // The giver sells the other 18 as well: the deal still gets its 12.
         let mut orders = BTreeMap::from([(P0, vec![]), (P1, vec![accept.clone()])]);
-        orders.get_mut(&giver).unwrap().push(sell(Iron, 30));
+        orders.get_mut(&giver).unwrap().push(sell(Iron, 18));
         let (next, events) = resolve_turn(&s, &orders);
         assert_eq!(held(next.player(taker), Iron), 12);
         assert_eq!(held(next.player(giver), Iron), 0);
-        let (amount, _, _, missing) = sold(&events, giver).unwrap();
-        assert_eq!((amount, missing), (18, 12));
+        assert_eq!(sold(&events, giver).unwrap().0, 18);
     }
 }
 

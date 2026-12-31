@@ -70,10 +70,10 @@ const INDUSTRY_ERA_USERS: Record<string, [Resource, string]> = {
   Medieval: ['Iron', 'Crossbowmen and Knights cost Steel. Pikemen cost no resource. Machinery reveals Coal for the next era'],
   Renaissance: ['Niter', 'Musketmen and Arquebusiers cost Munitions, from a Munitions Works, which costs Niter. Cuirassiers cost Steel'],
   Industrial: ['Coal', 'Factories cost Coal and Steel. Riflemen and Field Cannons cost Munitions. Cavalry cost Steel. Fertilizer Works cost Niter'],
-  'Machine Age': ['Oil', 'Early Tanks and Biplanes cost Machines and Oil. Factories, which make Machines, cost Steel. Trench Infantry and Howitzers cost Munitions'],
+  'Machine Age': ['Oil', 'Early Tanks and Biplanes cost Machines and Oil. Factories, which make Machines, cost Steel and Coal. Trench Infantry and Howitzers cost Munitions'],
   'World War': ['Oil', 'Tanks and Fighters cost Machines and Oil. Infantry and Artillery cost Munitions. Bombers cost all three'],
   Modern: ['Silicon', 'Chip Fabs cost Silicon and Machines. Mechanised Infantry and Main Battle Tanks cost Machines and Oil. Jets cost Microchips and Oil, and Rocket Artillery costs Microchips. Jet Bombers and Rocket Artillery also cost Munitions'],
-  Future: ['Silicon', 'Combat Drones, Autonomous Armour and stealth aircraft cost Microchips. Stealth Bombers also cost Munitions. Hunter-Killers cost Machines and Oil'],
+  Future: ['Silicon', 'Combat Drones, Autonomous Armour and stealth aircraft cost Microchips. Stealth aircraft also cost Oil, and Stealth Bombers cost Munitions too. Hunter-Killers cost Machines and Oil'],
 };
 
 /** How missions play, in the victory rules. */
@@ -251,7 +251,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <div className="guide-resource-art" aria-label="The ten resource deposits">{RESOURCES.map((resource) => <span key={resource}><Icon name={`resource-${resource.toLowerCase()}`} size={28} label={resource} />{resource}{isStrategic(resource) && <small>Strategic</small>}</span>)}</div>
       <p>Medallions at the top of a tile mark resources, as in Civ. A resource gives its bonus only after its tile is improved (see Improvements below): Wheat and Cattle +{RESOURCE_INFO.Wheat.bonus.food} Food, Stone +{RESOURCE_INFO.Stone.bonus.production} Production, Copper +{RESOURCE_INFO.Copper.bonus.gold} Gold, Fish +{RESOURCE_INFO.Fish.bonus.food} Food. All five are bonus resources and always visible.</p>
       <p>The Ancient era has no resource requirements. {industry ? 'Classical units need none, but Siege equipment costs Steel. From the Medieval era on, most new units cost Steel, Munitions, Machines or Microchips. Your Forges, Munitions Works, Factories and Chip Fabs make them. Strategic resources pay for those buildings.' : `From the Classical era on, an era’s new land units and its key building each cost ${SMALL_COST} of that era’s strategic resource.`}</p>
-      <table className="guide-era-table">
+      <table className="guide-era-table" aria-label="What uses each era’s resource">
         <thead><tr><th>Era</th><th>Resource</th><th>What uses it</th><th>Revealed by</th></tr></thead>
         <tbody>{ERA_USERS.map(([era, ...usual]): typeof ERA_USERS[number] => [era, ...(industry && INDUSTRY_ERA_USERS[era] || usual)]).map(([era, resource, users], i) => <tr key={era}>
           <td>{era}</td>
@@ -273,7 +273,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       {industry && <>
         <h3>Industry</h3>
         <p><b>Steel, Munitions, Machines and Microchips.</b> Four buildings make goods. You pay for the building once. After that it makes its goods every turn and uses nothing up. Each one also needs Production, like any building.</p>
-        <table className="guide-era-table"><thead><tr><th>Building</th><th>Costs</th><th>Makes each turn</th></tr></thead><tbody>
+        <table className="guide-era-table" aria-label="What makes each good"><thead><tr><th>Building</th><th>Costs</th><th>Makes each turn</th></tr></thead><tbody>
           <tr><td>Forge (Germany’s Ruhr Foundry)</td><td><Amounts text={costText(buildingIndustryCosts('Forge'))!} /></td><td><Amounts text={`${STEEL_PER_FORGE} Steel`} /></td></tr>
           <tr><td>Munitions Works</td><td><Amounts text={costText(buildingIndustryCosts('MunitionsWorks'))!} /></td><td><Amounts text={`${MUNITIONS_PER_WORKS} Munitions`} /></td></tr>
           <tr><td>Factory (upgrades a Forge)</td><td><Amounts text={costText(buildingIndustryCosts('Factory'))!} /></td><td><Amounts text={`${MACHINES_PER_FACTORY} Machines, and ${STEEL_PER_FORGE} Steel as before`} /></td></tr>
