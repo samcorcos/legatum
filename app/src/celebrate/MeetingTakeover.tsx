@@ -10,7 +10,7 @@ import { MedallionRow, PortraitFrame } from '../ui/premium';
 import { TreatyEmblem } from '../ui/ringMedallion';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { eraArt, worldEra } from './eraArt';
-import { GREETING } from './greetings';
+import { GREETING, MEETING_AT_WAR } from './greetings';
 import { useMeetingMusic } from './meetingMusic';
 import type { Moment } from './moments';
 import { asTheirs, showMeetingPlace, whereLine } from './momentActions';
@@ -43,7 +43,8 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   if (!view || !card || !lead) return null;
   const info = FACTION_INFO[lead.faction];
   const sheet = FACTION_SHEETS[lead.faction];
-  const greeting = GREETING[lead.faction];
+  const relation = relationWith(view, card.team)?.state ?? 'Peace';
+  const greeting = relation === 'War' ? { line: MEETING_AT_WAR[lead.faction] } : GREETING[lead.faction];
   const name = empireNameOf(card.members.map((m) => view.players.find((p) => p.id === m.id)).filter((p): p is NonNullable<typeof p> => !!p), view.players);
   const art = eraArt(worldEra(view));
   // A team of two describes both peoples (UI review of PR 184): each column gives each people its own labelled rows,
@@ -57,7 +58,6 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
     const prices = sh.pairs.filter((p) => p.price && p.priceIcon).slice(0, two ? 1 : 2);
     return { faction: f, name: FACTION_INFO[f].name, strengths, prices };
   });
-  const relation = relationWith(view, card.team)?.state ?? 'Peace';
   const them = view.players.filter((p) => p.team === card.team);
   const cities = them.reduce((n, p) => n + p.cities, 0);
   const vp = them.reduce((n, p) => n + p.vp, 0);
