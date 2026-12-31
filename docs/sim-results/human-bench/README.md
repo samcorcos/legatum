@@ -88,6 +88,14 @@ Rules 124 (master `7fc74e5`), shipped Hard in every AI seat, one arm with defaul
 
 Today's Hard survives the human's recorded orders in every run, but the scripted rusher still takes India's city in every run of rome-2, and Hard in the human's seat founds a quarter to a half of the human's cities. The inca-1 row was measured later, on master `d12f137` (rules 137): there the recorded orders take the Celtic capital in every run (the Celts leave one Spearman at home and switch builds while it is bombarded), so `hybrid` conquest on inca-1 can only show gains.
 
+**Storm counter after conquest points changed (2026-12-31)**
+
+The rusher lost a city by turn 60 in **48/256 runs (18.8%)** at `316ac089d1` ([#4660](https://github.com/samcorcos/legatum/pull/4660)), down from 79/256 at `30d34e46b0`. The counter counts each run once. It misses cities a rival takes first and says nothing about who holds them at the end.
+
+On the same 64 salts of `inca-1`, the count fell from 36 to 5 between `e0d58a0216` and `316ac089d1`. In [two matched runs](https://github.com/samcorcos/legatum/issues/4674#issuecomment-8251885539), taking the Celtic capital and one other city used to trigger a coalition against the Inca. Their strength was 96% of average, so the new rules gave those conquests 92% weight. The capital counts twice, so the two cities earned 11.04 points instead of the 12 needed for a coalition. Sparta attacked the Mongols instead. The Inca took Karakorum on turn 59 in one run and turn 42 in the other (previously turn 39 in both) and held it at turn 60.
+
+Timing explains part of the drop. In 9 of the 31 runs that stopped counting, the Inca never took Karakorum. In another 9 they first took it on turns 57–59, leaving little time to lose it. Across the 64 runs the Inca ended with 303 cities in total, up from 254, and founded 75, up from 34. This measures one opening through turn 60.
+
 **Checkpoints** (Hard's win or hold rate)
 
 | category | checkpoint | split | won or held |
