@@ -40,9 +40,14 @@ const drawPointer = () => {
     if (!document.documentElement || document.getElementById('media-pointer')) return;
     const el = document.createElement('div');
     el.id = 'media-pointer';
-    el.style.cssText = 'position:fixed;left:0;top:0;width:26px;height:30px;pointer-events:none;z-index:2147483647;display:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));transform-origin:2px 2px';
+    el.popover = 'manual';
+    el.style.cssText = 'position:fixed;inset:auto;left:0;top:0;width:26px;height:30px;margin:0;border:0;padding:0;background:none;overflow:visible;pointer-events:none;display:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));transform-origin:2px 2px';
     el.innerHTML = '<svg viewBox="0 0 26 30" width="26" height="30"><path d="M2 2v21l5.6-5 3.7 8.6 4.2-1.8-3.7-8.4H19z" fill="#fbf4e2" stroke="#1c150c" stroke-width="1.7" stroke-linejoin="round"/></svg>';
     document.documentElement.append(el);
+    // An open dialog lies over everything, whatever its z-index, except a popover that was shown after it.
+    const rise = () => { el.hidePopover(); el.showPopover(); };
+    rise();
+    new MutationObserver((all) => { if (all.some((m) => m.target instanceof HTMLDialogElement)) rise(); }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['open'] });
     const to = (e: MouseEvent) => { el.style.left = `${e.clientX - 2}px`; el.style.top = `${e.clientY - 2}px`; el.style.display = document.documentElement.dataset.parked ? 'none' : 'block'; };
     addEventListener('mousemove', to, true);
     addEventListener('mousedown', () => { el.style.transform = 'scale(.86)'; }, true);
@@ -82,21 +87,15 @@ test.use({
 // ---- saves ----
 
 export type Game = any;
-const list = (x: any): any[] => (Array.isArray(x) ? x : Object.values(x));
 /** The game as an object and back. Its bitsets do not fit a JavaScript number, so those are carried over as they were written. */
 const parse = (text: string): Game => (JSON.parse as any)(text, (_: string, v: unknown, at: { source: string }) =>
   typeof v === 'number' && !Number.isSafeInteger(v) && /^-?\d+$/.test(at.source) ? (JSON as any).rawJSON(at.source) : v);
 
-/** The saves predate India replacing Japan (2026-11-01): give its cities the names a game started today would use. */
-const RENAMED: Record<string, string> = { Kyoto: 'Agra', Edo: 'Delhi', Osaka: 'Lahore', Nara: 'Fatehpur Sikri', Nagasaki: 'Ajmer', Sendai: 'Allahabad', Fukuoka: 'Jaunpur', Matsue: 'Varanasi', Sakai: 'Patna', Sapporo: 'Ahmedabad', Okayama: 'Surat', Kamakura: 'Burhanpur', Nagoya: 'Gwalior', Hiroshima: 'Bijapur' };
-
 export interface Save { raw: string; turn: number }
-/** A committed save, by its path from the repository's root. `seat` hands the human another empire; `patch` stages the shot. Both change a copy in memory. */
-export function save(path: string, opts: { seat?: number; factions?: Record<number, string>; patch?: (g: Game) => void } = {}): Save {
-  const file = readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)));
-  const w = JSON.parse(currentSave((path.endsWith('.gz') ? gunzipSync(file) : file).toString('utf8'))), g = parse(w.game);
-  if (opts.seat !== undefined) {
-    const seat = opts.seat;
+/** A committed save, by its path from the repository's root. `seat` hands the human another empire, in a copy in memory. */
+export function save(path: string, { seat }: { seat?: number } = {}): Save {
+  const w = JSON.parse(currentSave(gunzipSync(readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)))).toString('utf8'))), g = parse(w.game);
+  if (seat !== undefined) {
     for (const players of [g.players, g.setup.players]) players.forEach((p: any, i: number) => {
       p.is_human = i === seat;
       p.name = i === seat ? 'Player 1' : `AI ${i + 1}`;
@@ -104,58 +103,12 @@ export function save(path: string, opts: { seat?: number; factions?: Record<numb
     });
     w.names = ['Player 1'];
     delete w.unseen;
+    // A save's record of its own past has to match the game, so a game changed here goes on without one, as older saves do.
+    delete g.archive;
   }
-  for (const [seat, faction] of Object.entries(opts.factions ?? {})) { g.players[+seat].faction = faction; g.setup.players[+seat].faction = faction; }
-  for (const c of list(g.cities)) if (RENAMED[c.name]) c.name = RENAMED[c.name];
-  opts.patch?.(g);
   w.game = JSON.stringify(g);
   w.savedAt = new Date().toISOString();
   return { raw: JSON.stringify(w), turn: g.turn };
-}
-
-export const cityOf = (g: Game, pos: Hex) => list(g.cities).find((c) => c.pos.q === pos.q && c.pos.r === pos.r);
-export const apart = (a: Hex, b: Hex) => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
-const tileOf = (g: Game, { q, r }: Hex) => {
-  const { width, height, tiles } = g.map;
-  return r < 0 || r >= height ? undefined : tiles[r * width + (((q + (r - (r & 1)) / 2) % width) + width) % width];
-};
-const OPEN = new Set(['Grassland', 'Plains', 'Desert', 'Hills', 'Tundra']);
-/**
- * Stages an army: a new unit of each kind for `owner`, on the free open hexes nearest `at`, no nearer than `from`. `side` keeps
- * to one side of it (degrees, 0 east, 90 south), so that two armies face each other. Each is copied from a unit in the save.
- */
-export function muster(g: Game, owner: number, at: Hex, kinds: readonly string[], { from = 1, side, wide = 80 }: { from?: number; side?: number; wide?: number } = {}): void {
-  const taken = new Set([...list(g.units), ...list(g.cities)].map((x) => `${x.pos.q},${x.pos.r}`));
-  const free: { pos: Hex; far: number }[] = [];
-  for (let dq = -5; dq <= 5; dq++) for (let dr = -5; dr <= 5; dr++) {
-    const pos = { q: at.q + dq, r: at.r + dr }, far = apart(pos, at), t = tileOf(g, pos);
-    if (far < from || far > 5 || !t || !OPEN.has(t.terrain) || taken.has(`${pos.q},${pos.r}`)) continue;
-    const way = Math.atan2(dr * 1.5, Math.sqrt(3) * (dq + dr / 2)) * 180 / Math.PI;
-    if (side !== undefined && Math.abs(((way - side + 540) % 360) - 180) > wide) continue;
-    free.push({ pos, far });
-  }
-  free.sort((a, b) => a.far - b.far);
-  const model = list(g.units)[0];
-  kinds.forEach((kind, i) => {
-    if (!free[i]) return console.log('muster: no room for', kind);
-    const id = g.next_unit_id++;
-    const unit = { id, kind, owner, pos: free[i].pos, hp: 100, xp: 0, fortify: 0, goto: null, acted: false, moves_left: 3, created_turn: g.turn - 5, last_fought_turn: model.last_fought_turn };
-    if (Array.isArray(g.units)) g.units.push(unit); else g.units[id] = unit;
-  });
-}
-/** Takes every unit within `reach` of a hex off the map, to stage others there. */
-export function clearField(g: Game, at: Hex, reach: number): void {
-  const stays = (u: any) => apart(u.pos, at) > reach;
-  if (Array.isArray(g.units)) g.units = g.units.filter(stays);
-  else g.units = Object.fromEntries(Object.entries(g.units).filter(([, u]) => stays(u)));
-}
-/** Puts two empires (each a team of its own) at war. */
-export function atWar(g: Game, a: number, b: number): void {
-  const pair = (x: any) => (x.a === a && x.b === b) || (x.a === b && x.b === a), all = g.diplomacy.relations;
-  const now = all.find(pair);
-  if (now?.state === 'War') return;
-  const war = { a: Math.min(a, b), b: Math.max(a, b), declarers: [a], effective_turn: g.turn - 3, guarantee_until: 0, security: null, state: 'War', version: (now?.version ?? 0) + 1, war_id: null };
-  if (now) all[all.indexOf(now)] = war; else all.push(war);
 }
 
 // ---- the running game ----
@@ -202,11 +155,6 @@ const HEX = 36;
 /** The camera over a hex, moved by `dx` and `dy` hexes. */
 export const over = ({ q, r }: Hex, cam: Omit<Cam, 'x' | 'y'>, dx = 0, dy = 0): Cam =>
   ({ x: HEX * Math.sqrt(3) * (q + r / 2 + dx), y: HEX * 1.5 * (r + dy), ...cam });
-/** The camera over the middle of several hexes. */
-export const overAll = (at: readonly Hex[], cam: Omit<Cam, 'x' | 'y'>): Cam => {
-  const all = at.map((h) => over(h, cam));
-  return { ...cam, x: all.reduce((n, c) => n + c.x, 0) / all.length, y: all.reduce((n, c) => n + c.y, 0) / all.length };
-};
 const gentle = (k: number) => k * k * k * (k * (k * 6 - 15) + 10);
 /**
  * A move from `a` to `b` in `n` frames. A clip has about a second at each end for the cut, so by default the camera is already
@@ -245,19 +193,34 @@ export async function park(page: Page): Promise<void> {
 }
 
 /**
- * Resolves the next turn of a watched game while the clock stands still, so that a film runs on from one turn into the next
- * without a jump. Returns how long its fights play (ms).
+ * Resolves the next turn while the clock stands still, so that a film runs on from one turn into the next without a jump.
+ * A watched game plays itself; a player's turn ends with `end`, such as a click on End turn. Returns how long the turn plays
+ * on the map (ms).
  */
-export async function nextTurn(page: Page): Promise<number> {
-  const turn = await page.evaluate(() => { const g = (window as unknown as W).legatum.getState(), now = g.views[0].turn; g.observerStepForward(); return now as number; });
-  await until(page, `the end of turn ${turn}`, () => page.evaluate(async (turn) => {
+export async function nextTurn(page: Page, end?: () => Promise<void>): Promise<number> {
+  const turn = await state(page, (_s, v) => v.turn) as number;
+  if (end) await end();
+  else await page.evaluate(() => { const g = (window as unknown as W).legatum.getState(); if (g.observer.active) g.observerStepForward(); else void g.toggleReady(g.seat); });
+  let asked = 0;
+  await until(page, `the end of turn ${turn}`, () => page.evaluate(async ({ turn, ms }) => {
     const { film, legatum } = window as unknown as W;
-    await film.step(0);
+    // The app sometimes waits a few milliseconds before it starts: give it those once it has had its chance without.
+    await film.step(ms);
     const g = legatum.getState();
-    return g.views[0].turn === turn + 1 && !g.anim?.hold;
-  }, turn));
+    return g.views[g.seat].turn === turn + 1 && !g.anim?.hold;
+  }, { turn, ms: ++asked > 5 && asked < 25 ? 2 : 0 }));
+  const refused = await state(page, (s) => (s.errors?.[s.seat] ?? []).filter(Boolean));
+  if (refused.length) console.log('orders refused:', JSON.stringify(refused).slice(0, 600));
   await settle(page);
-  return state(page, (s) => Math.round(s.anim?.plan?.total ?? 0));
+  return state(page, (s) => Math.round(Math.max(s.anim?.plan?.total ?? 0, s.anim?.duration ?? 0)));
+}
+
+/** Adds orders to those the player's seat has. */
+export const command = (page: Page, orders: any[]) => page.evaluate((orders) => { if (orders.length) (window as unknown as W).legatum.getState().editOrders((o: any[]) => [...o, ...orders]); }, orders);
+
+/** Keeps the cards, reports and films that a new turn opens out of the picture, for a clip about the map with the interface round it. */
+export async function noPopUps(page: Page): Promise<void> {
+  await page.addStyleTag({ content: '.report, .moment-card, .promo-modal, .et-cine, .moment-film, dialog[open], .alarm-screen, .meeting-takeover, .era-takeover, [data-testid="unit-intro"], [data-testid="meeting-takeover"] { display: none !important } dialog::backdrop { display: none !important }' });
 }
 
 /** Ends the turn and returns with the clock stopped where the turn's fights begin to play. The clock must be running. */
@@ -282,35 +245,6 @@ export async function resolveTurn(page: Page, turn: number, orders: any[] = [], 
   return state(page, (s) => Math.round(s.anim?.plan?.total ?? 0));
 }
 
-/**
- * A front at war: every unit of the human's empire attacks the nearest enemy it can reach this turn. Shooters in range fire, the
- * others charge, and they storm an enemy city that is nearly beaten. `near` keeps to one place.
- */
-export async function war(page: Page, near?: Hex, reach = 5): Promise<{ orders: any[]; at: Hex[]; targets: Hex[] }> {
-  return page.evaluate(({ near, reach }) => {
-    const s = (window as unknown as W).legatum.getState(), v = s.views[s.seat];
-    const d = (a: Hex, b: Hex) => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
-    const between = (team: number) => (v.diplomacy?.relations ?? []).find((r: any) => (r.a === v.team && r.b === team) || (r.b === v.team && r.a === team))?.state;
-    const foe = new Set<number>(v.players.filter((p: any) => p.team !== v.team && between(p.team) === 'War').map((p: any) => p.id).concat([255]));
-    const here = (h: Hex) => !near || d(h, near) <= reach;
-    const units = v.units.filter((u: any) => u.military && foe.has(u.owner) && here(u.pos)), towns = v.cities.filter((c: any) => foe.has(c.owner) && c.visible && here(c.pos));
-    const out = { orders: [] as any[], at: [] as Hex[], targets: [] as Hex[] }, struck = new Map<string, number>();
-    const own = v.units.filter((u: any) => u.owner === v.me && u.military && here(u.pos)).sort((a: any, b: any) => (b.ranged ?? 0) - (a.ranged ?? 0));
-    for (const u of own) {
-      const shoots = (u.ranged ?? 0) > 0, far = shoots ? Math.max(1, u.range ?? 2) : u.max_moves ?? 2;
-      const best = [...units, ...towns].filter((t: any) => shoots || t.population === undefined || t.hp <= t.max_hp * 0.4)
-        .map((t: any) => ({ t, k: d(t.pos, u.pos) + 0.6 * (struck.get(`${t.pos.q},${t.pos.r}`) ?? 0) - (t.population === undefined ? 0 : 0.5), far: d(t.pos, u.pos) }))
-        .filter((x) => x.far <= far).sort((a, b) => a.k - b.k)[0]?.t;
-      if (!best) continue;
-      struck.set(`${best.pos.q},${best.pos.r}`, (struck.get(`${best.pos.q},${best.pos.r}`) ?? 0) + 1);
-      out.orders.push(shoots ? { type: 'RangedAttack', unit: u.id, target: best.pos } : { type: 'MoveUnit', unit: u.id, to: best.pos });
-      out.at.push(u.pos);
-      out.targets.push(best.pos);
-    }
-    return out;
-  }, { near, reach });
-}
-
 // ---- filming ----
 
 export class Film {
@@ -318,6 +252,8 @@ export class Film {
   private at = { x: VIEW.width * 0.62, y: VIEW.height * 0.6 };
   private scale = 1;
   private failed = '';
+  /** Runs before every frame of a clip with the interface is taken, such as a wait for its pictures. */
+  ready?: () => Promise<void>;
   private constructor(private page: Page, private name: string, private bare: boolean, private cdp: CDPSession, private out: ChildProcess, private server: Server, private url: string) {}
 
   /** `bare` films the map alone, straight from its canvas. Otherwise the whole page is filmed, with the interface. */
@@ -367,7 +303,7 @@ export class Film {
       await this.page.evaluate(({ ms, cam }) => (window as unknown as W).film.step(ms, cam), { ms: FRAME_MS * DRAFT, cam: cam ? cam(i) : cam });
       drawing += Date.now() - from;
       if (this.bare) { const [read, sent] = await this.page.evaluate((url) => (window as unknown as W).film.send(url), this.url); reading += read; sending += sent; }
-      else await this.write(await this.shot());
+      else { await this.ready?.(); await this.write(await this.shot()); }
       if (this.failed) throw new Error(`ffmpeg failed for ${this.name}: ${this.failed}`);
       this.n++;
     }
@@ -391,7 +327,22 @@ export class Film {
     await this.frames(n, cam, async (i) => { const e = gentle((i + 1) / n), arc = Math.sin(Math.PI * e) * Math.hypot(to.x - from.x, to.y - from.y) * 0.05; await this.page.mouse.move(from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e - arc); });
     this.at = to;
   }
-  async press(): Promise<void> { await this.page.mouse.down(); await this.frames(5); await this.page.mouse.up(); }
+  async press(cam?: ((i: number) => Cam) | null, button: 'left' | 'right' = 'left'): Promise<void> { await this.hold(cam, button); await this.release(button); }
+  async hold(cam?: ((i: number) => Cam) | null, button: 'left' | 'right' = 'left'): Promise<void> { await this.page.mouse.down({ button }); await this.frames(5, cam); }
+  async release(button: 'left' | 'right' = 'left'): Promise<void> { await this.page.mouse.up({ button }); }
+  /** Scrolls the panel an element is in, over `n` frames, until the element's middle is `share` of the way down it. */
+  async scroll(to: ReturnType<Page['locator']>, share: number, n = 36): Promise<void> {
+    const way = await to.evaluate((el, share) => {
+      let box = el.parentElement;
+      while (box && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      if (!box) return null;
+      box.style.scrollBehavior = 'auto';
+      (window as unknown as { scrolled: Element }).scrolled = box;
+      const a = box.getBoundingClientRect(), b = el.getBoundingClientRect(), y = box.scrollTop;
+      return { y, by: Math.max(0, Math.min(box.scrollHeight - box.clientHeight, y + b.top + b.height / 2 - a.top - share * a.height)) - y };
+    }, share);
+    if (way) await this.frames(n, null, async (i) => { await this.page.evaluate((y) => { (window as unknown as { scrolled: Element }).scrolled.scrollTop = y; }, way.y + way.by * gentle((i + 1) / n)); });
+  }
   async still(name = this.name): Promise<void> {
     mkdirSync(join(OUT, 'stills'), { recursive: true });
     writeFileSync(join(OUT, 'stills', `${name}.png`), await this.shot());
@@ -413,6 +364,8 @@ export interface Watched {
   ends?: number;
   /** How many turns of fighting to play one after the other, and after how many quiet frames. */
   turns?: number; calm?: number;
+  /** Seconds that the map lives on before the film starts, to begin at a moment when no caravan sets out or arrives (#4440). */
+  wait?: number;
   /** Hides the border lines. Never hide a unit, a town or an effect: these clips show the running game. */
   plain?: boolean;
 }
@@ -425,11 +378,19 @@ export async function watched(page: Page, name: string, w: Watched): Promise<voi
   if (w.plain) await page.evaluate(() => (window as unknown as W).film.noBorders());
   const cam = ({ dx = 0, dy = 0, ...look }: Look) => over(w.at, look, dx, dy), path = move(cam(w.from), cam(w.to), w.frames, w.ends);
   await rehearse(page, path, w.frames, true);
+  if (w.wait) await page.evaluate(async ({ steps, cam }) => { for (let i = 0; i < steps; i++) await (window as unknown as W).film.step(50, cam); }, { steps: Math.round(w.wait * 20), cam: path(0) });
   const film = await Film.start(page, name, true);
   await film.turns(w.turns ?? 0, w.frames, path, w.calm);
   await film.stop();
 }
 
+/** Waits until every picture in sight is ready to draw, so that none is blank for a frame. One out of sight may never load. */
+export const pictures = (page: Page) => page.evaluate(() => Promise.all([...document.images].map((img) => {
+  const b = img.getBoundingClientRect();
+  if (!b.width || b.bottom < 0 || b.top > innerHeight || !img.checkVisibility()) return undefined;
+  img.decoding = 'sync';
+  return img.decode().catch(() => undefined);
+})).then(() => undefined));
 /** The middle of an element, for the pointer. */
 export async function centre(loc: ReturnType<Page['locator']>): Promise<{ x: number; y: number }> {
   await expect(loc).toBeVisible();
