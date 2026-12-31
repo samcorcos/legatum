@@ -85,7 +85,7 @@ function decides what an attack on a hostile city's tile damages:
   ranged fire at an empty fallen city is held for whoever comes in (next bullet).
 - **Bombardment kills population (rules 141, 2026-12-11; `rules/bombard.rs`).** A ranged hit
   (ground shot, held shot released after movement, or air strike) on a hostile city whose
-  health is already 0 in the running stage, with no military unit of the city's side on the
+  health is already 0 in the running stage, with no military unit the attacker is at War with on the
   tile (`bombard::garrisoned`), kills `POPULATION_PER_HIT` = 1 population per hit
   (`battle.rs::apply_stage` collects the hits, `bombard::apply` runs after `grant_xp`), but never
   its last (`POPULATION_FLOOR`, #4380, 2026-12-30). The floor holds for every weapon, for all the hits of
@@ -104,7 +104,8 @@ function decides what an attack on a hostile city's tile damages:
   (`Automation`) never bombards. Forecast: `BattleForecast::bombard` (`BombardForecast {
   population, population_lost, camp }`). UI: the city banner shows the population
   left as separate ochre pips on the empty health track (`map/siegeMark.ts::drawPopulationNotches`),
-  the city card says the city is undefended (`app/src/bombard.ts`), the forecast card says
+  the city card says the city is undefended (`app/src/bombard.ts`; not with another empire's military
+  unit inside, which may defend it), the forecast card says
   "Kills 1 population" / "Adds nothing at X" / "Can't hurt X" / "Destroys the camp" (core
   forecasts one hit alone; the app first takes off what your other shots and strikes ordered on that
   city will kill, `bombard.ts::afterOrderedHits`, and the Rust client does this for an already empty city in
@@ -397,7 +398,7 @@ apart from its health ("−40 Walls · −20 city health"; a certain result read
 city assault block shows the pooled hits and the part that carries to the garrison (`forecastWarnings.ts::assaultSummary`, "−N, M of it carried over"). The turn report
 (`app/src/format.ts::formatEvents`) gives one line per combined assault, named by place, and only
 that line says destroyed: "… was destroyed at Tessitura in a combined assault by your 3
-Spartan Hoplites; the attackers shared its counterattack: −7 each"; a city taken with its garrison in that round
+Spartan Hoplites. The attackers shared its counterattack: −7 each"; a city taken with its garrison in that round
 reads "Tessitura fell to a combined assault by …; its garrison was destroyed and the city
 captured."
 
@@ -441,7 +442,7 @@ rotation); v2–v5 are retired.
 rival with a city within 8 hexes is at war with us, has declared any war, or masses 2+ military
 within 6 hexes (`development.rs::aggressive_neighbour`, used in `production.rs` Walls score,
 `infrastructure_bonus`, and Masonry research), and for Hard when a watched or top
-threat (§10, `threat.rs`) can reach the city. Easy/Normal wartime campaign targets prefer
+threat (§10, `threat.rs`) can reach the city. Scripted brains without plan routing (no game seat since 2026-12-30) prefer
 unwalled cities: a walled city counts 6 hexes farther (`campaign.rs::wartime_campaign_city`,
 `WALLED_DETOUR`), and scripted campaigns weight walled targets 1.5x
 (`military.rs::campaign_target_for`). AI exposure estimates also use the shared LOS function for

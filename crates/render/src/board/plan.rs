@@ -7,6 +7,7 @@
 //! A plan follows only from the hex, its size, its Walls, the roads into it and what lies round it, all of which the seat sees. A
 //! road can come in from six sides only, so every building has its place, or a few in order, before any road does. A new road
 //! moves or removes what stands in its way and nothing else.
+use super::caravans;
 use super::pack::{Corner, Pack};
 use super::relief::smooth;
 use super::towns;
@@ -345,6 +346,27 @@ impl Taken {
         Self { at, wide, wings }
     }
 }
+
+/// How high on the ramp of a bridge the gateway of a walled town may stand.
+const FOOT_OF_BRIDGE: f32 = 2.;
+
+/// The ground under a gateway of the caravans, from the middle of its front and the way out of the town there.
+pub fn under_gateway([x, y]: [f32; 2], turn: f32) -> [Taken; 4] {
+    let (sin, cos) = turn.sin_cos();
+    [
+        [-0.57f32, -1.13],
+        [-0.57, 1.13],
+        [-1.7, -1.13],
+        [-1.7, 1.13],
+    ]
+    .map(|[a, b]| Taken::ground([x + a * cos - b * sin, y + a * sin + b * cos], 1.3))
+}
+
+/// The middle of that ground, and how far it goes.
+pub fn gateway([x, y]: [f32; 2], turn: f32) -> [f32; 3] {
+    [x - 1.1 * turn.cos(), y - 1.1 * turn.sin(), 0.]
+}
+pub const GATEWAY: f32 = 2.5;
 
 /// Whether a town of this reach goes so far past the sides of its hex that a garrison outside it would stand in the next. The
 /// corners of a small town's Walls go past them too, but their sides don't.
@@ -1133,24 +1155,42 @@ impl Plan {
             Some(walls) => -walls.outside(at),
             None => OPEN - at[0].hypot(at[1]),
         };
-        let house = self
-            .places
-            .iter()
-            .fold(f32::MAX, |far, p| far.min(p.distance(at)));
+        let house = self.houses(at);
         let square = self.parade.then(|| at[0].hypot(at[1]) - PARADE);
         let ways = self.lanes.iter().map(|way| from_way(at, way) - LANE);
         let way = ways.chain(square).fold(f32::MAX, f32::min);
         smooth(0.8, 3., depth) * smooth(0.2, 1.4, house) * (1. - smooth(0.2, 2.4, way))
     }
 
-    /// How far a place, counted from the hex's middle, lies from the town's trodden ground, 0 or less on it.
-    pub fn distance(&self, at: [f32; 2]) -> f32 {
+    /// How much farther out the gateway of the caravans has to stand than this place on a road out of the town: past the last
+    /// house beside the road and out among the outer houses, or in the wall. It is less than 0 where a bridge begins, which
+    /// lifts the road this much here. Only a wall close to the water has its gateway on the foot of the bridge.
+    pub fn edge(&self, at: [f32; 2], lift: f32) -> f32 {
+        match &self.walls {
+            None if lift > 0. => -1.,
+            Some(_) if lift > FOOT_OF_BRIDGE => -1.,
+            Some(walls) => (caravans::WALL - walls.outside(at)).max(0.),
+            None if self.houses(at) < caravans::WIDE => caravans::DEEP,
+            None => {
+                let far = self.places.iter().map(|p| p.at[0].hypot(p.at[1]));
+                (0.85 * far.fold(0., f32::max) - at[0].hypot(at[1])).max(0.)
+            }
+        }
+    }
+
+    /// How far a place, counted from the hex's middle, lies from the nearest house.
+    fn houses(&self, at: [f32; 2]) -> f32 {
         // Most houses lie too far off to one side already, and need no more working out.
         let nearer = |near: f32, p: &Place| match p.outside(at) {
             [x, y] if x.max(y) >= near => near,
             [x, y] => near.min(x.hypot(y)),
         };
-        let house = self.places.iter().fold(f32::MAX, nearer);
+        self.places.iter().fold(f32::MAX, nearer)
+    }
+
+    /// How far a place, counted from the hex's middle, lies from the town's trodden ground, 0 or less on it.
+    pub fn distance(&self, at: [f32; 2]) -> f32 {
+        let house = self.houses(at);
         // A lane is lost in the grass a little past the last house.
         let lanes = self.lanes.iter().filter(|_| house < 5.);
         let lanes = lanes.map(|way| from_way(at, way) - LANE);
@@ -1165,6 +1205,7 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::bridges::{self, Bridge};
     use crate::board::land::{Land, Yard};
     use crate::board::models::reach_down;
     use crate::board::{flags, pack, towns};
@@ -1922,5 +1963,89 @@ mod tests {
                 .all(|p| lots[p.lot].kind != Some(Kind::Peak))
         );
         assert_eq!(plan.places.len(), 32);
+    }
+
+    /// The gateways of the caravans: no house is left under one, few have to make way, and Walls stay behind it.
+    #[test]
+    fn a_gateway_touches_no_house() {
+        use crate::board::caravans::{Caravans, Route};
+        std::thread::scope(|s| {
+            for look in LOOKS {
+                s.spawn(move || {
+                    let pack = Pack::read(&pack::files(&towns::pack(look.0))).unwrap();
+                    let lots = lots(&pack).unwrap();
+                    let each = (0..12).flat_map(|t| (0..6).map(move |e| (t, e)));
+                    // On open ground, and with a river under a bridge on the next side, so wide from its middle.
+                    for ((tile, e), (ring, river)) in each.flat_map(|at| {
+                        [false, true]
+                            .into_iter()
+                            .flat_map(|ring| [0f32, 2.2, 6.2].map(|river| (ring, river)))
+                            .map(move |how| (at, how))
+                    }) {
+                        let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+                        let out = move |[x, y]: [f32; 2]| x * cos + y * sin;
+                        let dry = move |at| match river {
+                            0. => f32::MAX,
+                            _ => HEX_W / 2. - river - out(at),
+                        };
+                        let mut site = site(&lots, tile, look, 63, &dry);
+                        site.room.shut = if river > 0. { 1 << e } else { 0 };
+                        if ring {
+                            site = walled(look, site);
+                        }
+                        let plan = of(&lots, look, &site);
+                        let mut c = Caravans::default();
+                        c.set(vec![Route {
+                            path: vec![0, 1, 2],
+                            load: 1,
+                            era: 0,
+                        }]);
+                        let far = |t: u32| [HEX_W * t as f32 * cos, HEX_W * t as f32 * sin];
+                        let ramp = |at: [f32; 2]| {
+                            let bridge = Bridge {
+                                tile: 0,
+                                at: [HEX_W / 2. * cos, HEX_W / 2. * sin],
+                                turn: e as f32 * FRAC_PI_3,
+                                model: if river > 3. { "bridge4" } else { "bridge0" },
+                            };
+                            match river {
+                                0. => 0.,
+                                _ => bridges::lift(&[bridge], at, 1.),
+                            }
+                        };
+                        let own = |t, at| (t == 0).then(|| plan.edge(at, ramp(at)));
+                        c.lay(|t, _, _| vec![far(t)], own, |_| true);
+                        let (_, front, turn) = c.gates().next().unwrap();
+                        let named = format!("{look:?} {tile} {ring} {river} {e}: {front:?}");
+                        let place = |x: f32, y: f32| {
+                            let [x, y] = turned([x, y], turn);
+                            [front[0] + x, front[1] + y]
+                        };
+                        let takes = under_gateway(front, turn);
+                        let (gone, left): (Vec<&Place>, Vec<&Place>) =
+                            (plan.places.iter()).partition(|p| takes.iter().any(|t| p.under(t)));
+                        for (x, y) in (0..=9).flat_map(|x| (-9..=9).map(move |y| (x, y))) {
+                            let at = place(-0.25 * x as f32, 0.25 * y as f32);
+                            assert!(left.iter().all(|p| p.distance(at) > 0.), "{named}");
+                        }
+                        // The open side of a town loses nothing. By a river a few small houses go.
+                        let most = if river > 0. || ring { 6 } else { 0 };
+                        assert!(gone.len() <= most, "{named}: {}", gone.len());
+                        let peak = |p: &&Place| lots[p.lot].kind == Some(Kind::Peak);
+                        assert!(!gone.iter().any(peak), "{named}: the landmark");
+                        assert!(dry(front) > 0., "{named}");
+                        if let Some(walls) = &plan.walls {
+                            assert!(
+                                (0.5..6.).contains(&walls.outside(front)),
+                                "{named} {}",
+                                walls.outside(front)
+                            );
+                        } else if river == 0. {
+                            assert!(plan.houses(place(1., 0.)) < 18., "{named}");
+                        }
+                    }
+                });
+            }
+        });
     }
 }

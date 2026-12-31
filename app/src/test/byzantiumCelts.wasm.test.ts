@@ -134,7 +134,7 @@ describe.skipIf(!available)('Byzantium and Celts core behavior', () => {
       const razed = b.events.find((e) => e.type === 'CityRazed') as Extract<typeof b.events[number], { type: 'CityRazed' }>;
       // Both sides read the sack, camp included; only the Celts, who see the land, have the camp on their map.
       // It was P1's last city, so the Celts' own report alone marks it as the blow that knocked them out.
-      expect(b.events_by_player![0]).toContainEqual({ ...razed, decisive: true });
+      expect(b.events_by_player![0]).toContainEqual({ ...razed, decisive: [1] });
       expect(b.events_by_player![1]).toContainEqual(razed);
       expect(core.view(0).barbarian_camps!.map((c) => c.pos)).toEqual([razed.camp]);
       expect(core.view(1).barbarian_camps ?? []).toEqual([]);

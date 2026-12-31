@@ -1970,11 +1970,9 @@ impl Planner<'_> {
         // Below five cities, a capture offers another Foundry slot. Enemy
         // buildings are normally private, so known Foundries need no estimate.
         let own_goal_delay = self.factory_goal_capture_delay(city);
-        // The fall of Constantinople (gene `byz_capital_target`): a Byzantine capital brings
-        // every other Byzantine city with it, each at this city's share.
-        let falls = 1 + self.byz_collapse_cities(city).len() as i32
-            * self.decisions.byz_capital_target
-            / 100;
+        // The fall of Constantinople: a Byzantine capital costs its owner every town it still
+        // holds, each at this city's share. The captor gains the capital alone.
+        let lost = 1 + self.byz_doomed_towns(city);
         let mut win = common.clone();
         adjust(&mut win, v.team, |t| {
             t.army -= unit * lost_milli / 1000;
@@ -2002,12 +2000,12 @@ impl Planner<'_> {
             } else if !given_away {
                 let (goal_taken, _) = self.capture_goal_swing(city);
                 adjust(&mut win, v.team, |t| {
-                    t.cities += 10 * falls;
+                    t.cities += 10;
                     if extent {
                         t.population += (city.population / 2).max(1) * 10;
                         t.territory += land * 10;
                     }
-                    t.economy += captured_economy * falls + supply_gain;
+                    t.economy += captured_economy + supply_gain;
                     t.vp += 100
                         * (self.conquest_victory_value(city)
                             + goal_taken
@@ -2021,12 +2019,12 @@ impl Planner<'_> {
                 adjust(&mut win, owner, |t| t.vp -= 100 * goal_denied);
             }
             adjust(&mut win, owner, |t| {
-                t.cities -= 10 * falls;
+                t.cities -= 10 * lost;
                 if extent {
                     t.population -= city.population * 10;
                     t.territory -= land * 10;
                 }
-                t.economy = (t.economy - captured_economy * falls - supply_loss).max(0);
+                t.economy = (t.economy - captured_economy * lost - supply_loss).max(0);
             });
         }
         let mut lose = common.clone();
@@ -2250,7 +2248,8 @@ impl Planner<'_> {
             .filter(|u| u.ranged > 0 && u.range > 0)
             .map(|u| {
                 legatum_core::combat::damage(
-                    u.ranged * u.hp.clamp(1, 100) / 100,
+                    legatum_core::handicap::cut_strength(u.handicap, u.ranged) * u.hp.clamp(1, 100)
+                        / 100,
                     city.strength,
                     100,
                 )
@@ -2306,7 +2305,10 @@ impl Planner<'_> {
         let fire: i32 = near
             .iter()
             .filter(|u| u.ranged > 0 && u.range > 0)
-            .map(|u| legatum_core::combat::damage(u.ranged * u.hp / 100, city.strength, 100))
+            .map(|u| {
+                let ranged = legatum_core::handicap::cut_strength(u.handicap, u.ranged);
+                legatum_core::combat::damage(ranged * u.hp / 100, city.strength, 100)
+            })
             .sum();
         let front = legatum_core::combat::city_front(
             city.hp,
@@ -2815,6 +2817,7 @@ impl Planner<'_> {
                 u.owner = city.owner;
                 u.kind = UnitKind::Spearman;
                 u.strength = stats.strength;
+                u.handicap = legatum_core::handicap::in_view(v, city.owner).strength;
                 u.ranged = 0;
                 u.range = 0;
                 u.level = 0;

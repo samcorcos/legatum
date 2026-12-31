@@ -6,9 +6,10 @@
 //! Mirrors `app/src/forecastModel.ts` (`forecastModel`, `forecastHeadline`, `healthSplit`, `assaultText`),
 //! `app/src/forecastWhy.ts` and `app/src/ui/forecastWarnings.ts` for a land unit; `app/src/fight.wasm.test.ts`
 //! compares them on real saves. Not here yet: a fight your other units share with this one against a unit in the field
-//! (`CombinedUnitForecast`), what waits on the tile after a win (`aftermath.ts`), and what a capture does to a victory
-//! hold (`holdSources.ts`).
+//! (`CombinedUnitForecast`), what waits on the tile after a win (`aftermath.ts`), what a capture does to a victory
+//! hold (`holdSources.ts`), and what taking Constantinople does to your conquest points (`limitedWars.ts::fallBacklash`).
 
+use crate::diplomacy::verb_for;
 use crate::founding::empire_if_met;
 use crate::look::{kind_name, met_faction};
 use crate::marks::own_unit;
@@ -25,7 +26,9 @@ use legatum_core::forecast::{
     city_fire_outcome, primitive_odds, returns_home,
 };
 use legatum_core::view::{CityView, PlayerView, UnitView};
-use legatum_core::{Breakdown, BuildingKind, Faction, Hex, Order, PlayerId, UnitId, UnitKind};
+use legatum_core::{
+    Breakdown, BuildingKind, CityId, Faction, Hex, Order, PlayerId, UnitId, UnitKind,
+};
 use serde::Serialize;
 
 /// What a line or a headline claims, which colours it.
@@ -343,8 +346,81 @@ fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
         && team_of(view, founder) != Some(view.team)
 }
 
-/// TS `lastCityWarning`: a sack of an empire's last city eliminates it, and its army turns barbarian.
+/// TS `capitalFallOf`: the fall that taking this city brings, if it is a Byzantine capital.
+fn capital_fall_of(
+    view: &PlayerView,
+    city: CityId,
+) -> Option<&legatum_core::buy_city::CapitalFallView> {
+    (view.byzantine_capitals.iter()).find(|f| f.capital == Some(city))
+}
+
+/// TS `townsTurn`: what the fall does besides the capital. Empty when it does nothing more.
+fn towns_turn(view: &PlayerView, fall: &legatum_core::buy_city::CapitalFallView) -> String {
+    let (n, unseen) = (fall.towns, fall.unseen);
+    let raid = |raids: &str| match view.barbarians_spare_me() {
+        true => String::new(),
+        false => format!(" and {raids} you"),
+    };
+    let known = match (n, fall.camps) {
+        (1, true) => format!("1 other city becomes a barbarian camp{}", raid("raids")),
+        (1, false) => "1 other city is destroyed".into(),
+        (_, true) => format!("{n} other cities become barbarian camps{}", raid("raid")),
+        (_, false) => format!("{n} other cities are destroyed"),
+    };
+    let cities = if unseen == 1 { "city" } else { "cities" };
+    match (n, unseen, fall.camps) {
+        (0, 0, _) => String::new(),
+        (_, 0, _) => known,
+        (0, _, false) => format!("{unseen} {cities} you have not seen may be destroyed"),
+        (0, _, true) => format!(
+            "{unseen} {cities} you have not seen may become {}{}",
+            if unseen == 1 {
+                "a barbarian camp"
+            } else {
+                "barbarian camps"
+            },
+            raid("raid")
+        ),
+        (_, _, true) => format!("{known}, and {unseen} you have not seen may too"),
+        (_, _, false) => format!("{known}, and {unseen} you have not seen may be too"),
+    }
+}
+
+/// TS `lastCityWarning`: taking an empire's last city eliminates it, and its army turns barbarian.
 fn last_city_line(view: &PlayerView, city: &CityView, sacked: bool) -> Option<String> {
+    // Byzantium's capital ends the empire whatever else it holds.
+    if let Some(fall) = capital_fall_of(view, city.id).filter(|_| city.owner != view.me) {
+        let held = |c: &&CityView| c.occupied_from == Some(city.owner) && c.owner != city.owner;
+        let mine = |c: &&CityView| held(c) && c.owner == view.me;
+        let occupied = view.cities.iter().filter(mine).count();
+        let empire = with_the(&empire_if_met(view, city.owner));
+        // The city goes back if its new garrison falls this turn, and then nothing else happens.
+        let mut text = format!(
+            "Hold {} to the end of this turn and {empire} {}.",
+            city.name,
+            verb_for(&empire, "fall")
+        );
+        let keep = match occupied {
+            _ if sacked => String::new(),
+            0 => "You keep it".into(),
+            1 => "You keep it and the city you occupy".into(),
+            n => format!("You keep it and the {n} cities you occupy"),
+        };
+        let rest = towns_turn(view, fall);
+        match (keep.is_empty(), rest.is_empty()) {
+            (true, true) => {}
+            (true, false) => text += &format!(" {rest}."),
+            (false, true) => text += &format!(" {keep}."),
+            (false, false) => text += &format!(" {keep}, but {rest}."),
+        }
+        if fall.camps && fall.towns + fall.unseen > 0 && !view.barbarians_spare_me() {
+            text += " Bigger cities become richer camps that hire more raiders.";
+        }
+        if view.cities.iter().filter(held).count() > occupied {
+            text += " Other armies keep the cities they hold.";
+        }
+        return Some(text);
+    }
     // A captured city is still its owner's, so only a sack takes a last one.
     if !sacked || !city.last_city || city.owner == view.me {
         return None;
@@ -1155,6 +1231,8 @@ pub fn fight_card(
         if !ranged && !freed && capture_scores(view, c) {
             let text = if back {
                 format!("+1 VP if you retake {}", c.name)
+            } else if capital_fall_of(view, c.id).is_some() {
+                format!("+1 VP while you hold {}", c.name)
             } else {
                 format!("+1 VP if you keep {} at Peace", c.name)
             };

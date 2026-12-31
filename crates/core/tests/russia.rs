@@ -18,7 +18,7 @@ fn test_game(factions: &[(Faction, u8)]) -> GameState {
                 faction,
                 team: TeamId(team),
                 is_human: true,
-                difficulty: AiDifficulty::Normal,
+                difficulty: AiDifficulty::Hard,
                 search: false,
                 experimental: false,
             })

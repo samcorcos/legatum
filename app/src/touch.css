@@ -30,6 +30,8 @@
 .map-touch-card .settle-preview .btn { width: 100%; }
 /* The summary above Confirm already gives the head: the full card below starts at the sides. */
 .map-touch-card .forecast .forecast-head { display: none; }
+/* A shot at an empty city has no sides: the summary has already said all of its card. */
+.map-touch-card .forecast-bombard { display: none; }
 .map-touch-card .forecast, .map-touch-card .tilecard {
   position: static;
   width: 100%;
@@ -44,7 +46,7 @@
 .map-touch-card .touch-tile-details { margin-top: 8px; border-top: 1px solid var(--rule); }
 .map-touch-card .touch-tile-details > .tilecard { margin-top: 4px; }
 /* Right after the forecast card's own rule, a second rule would double it. */
-.map-touch-card .forecast + .touch-tile-details { border-top: 0; }
+.map-touch-card .forecast:not(.forecast-bombard) + .touch-tile-details { border-top: 0; }
 /* The good-style reinforcement promise, as the tile card shows it on hover. */
 .map-touch-card .reinforce-good { color: var(--good); font-weight: 600; }
 .map-touch-card .bd { min-width: 0; }

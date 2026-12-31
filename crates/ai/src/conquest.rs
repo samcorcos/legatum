@@ -218,7 +218,6 @@ impl Planner<'_> {
                 + self.mission_denial_value(c)
                 + self.greece_captive_tech_value(c)
                 + 100 * (self.capital_capture_vp(c) + self.capital_race_vp(c))
-                + self.byz_collapse_value(c)
                 + self.weakness_value(c)
                 + self.flower_wars_campaign_value(c)
                 + hubs * 25
@@ -239,6 +238,8 @@ impl Planner<'_> {
                 + defenders * if celtic { 6 } else { 3 }
                 + reinforcement
                 + c.hp / 4
+                + self.byz_scatter_cost(c)
+                + self.byz_conquest_cost(c)
                 + path.len() as i32 * if celtic { 18 } else { 12 }
                 + if celtic && c.walls { 250 } else { 0 }
                 + wall_cost;
@@ -536,6 +537,50 @@ mod tests {
         disabled.decisions = crate::DecisionParams::builtin_for(Faction::Germany);
         disabled.decisions.conquest_enabled = 0;
         assert!(disabled.conquest_city().is_none());
+    }
+
+    /// The raids that follow Constantinople's fall are a cost, so no number of towns can bring the
+    /// prize to 0 or below (it once divided by zero).
+    #[test]
+    fn a_byzantine_capital_stays_a_target_however_many_towns_it_would_scatter() {
+        let mut v = cities()
+            .faction(Faction::Germany)
+            .city(5, ME, off(3, 16), 3)
+            .build();
+        v.diplomacy.legacy = false;
+        let rival = v.team_of(ENEMY);
+        v.diplomacy
+            .relations
+            .push(legatum_core::diplomacy::Relation {
+                a: v.team,
+                b: rival,
+                state: legatum_core::diplomacy::RelationState::War,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: Some(1),
+                declarers: vec![v.team],
+            });
+        let target = |v: &PlayerView| {
+            let mut p = hard(v);
+            p.decisions = crate::DecisionParams::builtin_for(Faction::Germany);
+            p.conquest_city().map(|c| (c.id, c.owner))
+        };
+        let (first, player) = target(&v).expect("a reachable rival city");
+        for towns in 0..20 {
+            v.byzantine_capitals = vec![legatum_core::buy_city::CapitalFallView {
+                player,
+                capital: Some(first),
+                towns,
+                unseen: 0,
+                camps: true,
+                conquests: 0,
+                joiners: Vec::new(),
+                others: false,
+            }];
+            assert!(target(&v).is_some(), "{towns} towns");
+        }
     }
 
     #[test]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Where do Legatum's changes wait? Read-only: asks GitHub (through `gh`) and prints a ranked list.
+"""Where do Legatum's changes wait? Read-only: asks GitHub (through `gh`) and our own job queue, and prints ranked lists.
 
   python3 tools/ops/constraints.py            measure the last 24 hours, print, and add a row to the ledger
   python3 tools/ops/constraints.py --dry-run  the same, without the ledger row
@@ -12,9 +12,11 @@ push), so time before a push that GitHub no longer shows (force-pushed away, or 
 20 commits) counts towards the next one. Going live is when the deploy workflow finished.
 Runner figures come from an evenly spaced sample of CI runs, because reading every
 run would use up the shared API allowance.
+Jobs on our own machines come from `legatum-run waits`, where that command exists: why each one stayed there
+instead of moving to a free machine, and the hours it waited and ran.
 The ledger is a local file ($LEGATUM_CONSTRAINTS_DIR, default ~/.local/state/legatum-constraints).
 """
-import argparse, concurrent.futures as cf, json, os, pathlib, subprocess, sys, time
+import argparse, concurrent.futures as cf, json, math, os, pathlib, shutil, subprocess, sys, time
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "gates"))
@@ -331,6 +333,47 @@ def ci_facts(pool, all_runs, total):
             "most_cancelled": sorted(branches.items(), key=lambda b: -b[1])[:3], "sampled_runs": len(sample)}
 
 
+# ---- our own machines --------------------------------------------------------
+
+def queue_ok(own):
+    """Whether the job queue's answer has every field the report uses, with the right type."""
+    def has(x, fields):
+        return isinstance(x, dict) and all(type(x.get(k)) in kinds for k, kinds in fields.items())
+    cause = {"why": (str,), "example": (str,), "jobs": (int,), "offers": (int,), "waited_h": (int, float), "ran_h": (int, float)}
+    return has(own, {"went": (int,), "host_missing": (bool,), "causes": (list,)}) and all(
+        has(x, cause) and math.isfinite(x["waited_h"] + x["ran_h"]) for x in own["causes"])
+
+
+def own_machines(window):
+    """Why jobs stayed on our own machines. None where there is no job queue, {} when it could not be read."""
+    tool = shutil.which("legatum-run") or shutil.which("legatum-run", path=os.path.expanduser("~/.local/bin"))
+    if not tool:
+        return None
+    try:
+        r = subprocess.run([tool, "waits", "--hours", str(window), "--json"], capture_output=True, text=True, timeout=45)
+        own = json.loads(r.stdout)
+        if r.returncode or not queue_ok(own):
+            return {}
+        own["causes"].sort(key=lambda x: (-x["waited_h"] - x["ran_h"], -x["offers"]))
+        return own
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {}
+
+
+def own_report(own):
+    if own is None:
+        return []
+    if not own:
+        return ["", "Our own machines: the job queue could not be read, so what waits there is unknown."]
+    out = ["", f"Our own machines: {own['went']} jobs moved to rented ones. Why the others stayed, most hours first:"]
+    if own["host_missing"]:
+        out.append("  one machine did not answer, so these are too low")
+    for x in own["causes"]:
+        out.append(f"  {x['waited_h']:6.1f} h waiting, {x['ran_h']:6.1f} h running, {x['jobs']} jobs, kept back {x['offers']} times: {x['why']}\n"
+                   f"             such as: {' '.join(x['example'].split())[:90]}")
+    return out
+
+
 # ---- report -----------------------------------------------------------------
 
 def measure(now, window):
@@ -338,6 +381,7 @@ def measure(now, window):
     with cf.ThreadPoolExecutor(8) as pool:
         # Not submitted to the pool: runs() itself waits on pool workers.
         prs_later, open_later = pool.submit(merged_prs, since), pool.submit(open_prs, now)
+        own_later = pool.submit(own_machines, window)
         total, ci_runs = runs(pool, "ci.yml", since)
         _, deploys = runs(pool, "deploy-web.yml", since)
         ci = ci_facts(pool, ci_runs, total)
@@ -361,7 +405,8 @@ def measure(now, window):
         table[s] = {"total_h": round(sum(x for x, _ in v), 1), "p50_h": pct([x for x, _ in v], .5),
                     "p90_h": pct([x for x, _ in v], .9), "worst": [n for _, n in sorted(v, reverse=True)[:3]]}
     return {"at": now.isoformat(timespec="seconds"), "window_h": window, "merged": len(prs),
-            "unreadable": skipped, "long": sum(pr["history"]["totalCount"] > len(pr["history"]["nodes"]) for pr in prs), "undeployed": undeployed, "stages": table, "rework": rework(prs), "ci": ci, "open": open_later.result()}
+            "unreadable": skipped, "long": sum(pr["history"]["totalCount"] > len(pr["history"]["nodes"]) for pr in prs), "undeployed": undeployed, "stages": table, "rework": rework(prs), "ci": ci, "open": open_later.result(),
+            "own_machines": own_later.result()}
 
 
 def earlier(rows, now, back=24):
@@ -403,6 +448,7 @@ def report(row, old):
             f"  runner time on cancelled runs {share(ci['cancelled_share_of_runner_time'])}, on failed runs "
             f"{share(ci['failed_share_of_runner_time'])} (sample of {ci['sampled_runs']} runs)",
             f"  most cancelled branches: {', '.join(f'{b} {n}' for b, n in ci['most_cancelled']) or 'none'}"]
+    out += own_report(row["own_machines"])
     return "\n".join(out)
 
 

@@ -61,13 +61,13 @@ const founderName = (view: NameView & { me?: PlayerId }, id: PlayerId): string =
 /** The one plain line every surface prints for a mark. */
 export function capitalLine(view: NameView & { me?: PlayerId }, mark: CapitalMark): string {
   if (mark.occupied) return `${mark.own ? 'Your' : possessive(founderName(view, mark.founder).replace(/^an /, 'An '))} original capital. A captor that keeps it at Peace scores 1 VP.`;
-  if (mark.own) return 'Your original capital. A rival scores 1 VP while it holds it.';
+  if (mark.own) return 'Your original capital. A rival that keeps it at Peace scores 1 VP.';
   const empire = founderName(view, mark.founder).replace(/^an /, 'An ');
-  if (mark.teammate) return `Your teammate's original capital (${empire}). A rival scores 1 VP while it holds it.`;
-  if (isUnseated(view)) return `${possessive(empire)} original capital. A rival scores 1 VP while it holds it.`;
+  if (mark.teammate) return `Your teammate's original capital (${empire}). A rival that keeps it at Peace scores 1 VP.`;
+  if (isUnseated(view)) return `${possessive(empire)} original capital. A rival that keeps it at Peace scores 1 VP.`;
   if (mark.scored === 'you') return `${possessive(empire)} original capital. You score 1 VP while you hold it.`;
   if (mark.scored === 'teammate') return `${possessive(empire)} original capital. Your teammate scores 1 VP while holding it.`;
-  return `${possessive(empire)} original capital. Hold it to score 1 VP.`;
+  return `${possessive(empire)} original capital. Keep it at Peace to score 1 VP.`;
 }
 
 /** What the map draws: a filled star in the founder's ink, outlined while you hold its point. */

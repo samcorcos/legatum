@@ -24,7 +24,7 @@ pub fn game_sized(
             faction: factions.get(i).copied().unwrap_or(Faction::Switzerland),
             team: TeamId(*t),
             is_human: i == 0,
-            difficulty: Default::default(),
+            difficulty: legatum_core::AiDifficulty::Hard,
             search: false,
             experimental: false,
         })

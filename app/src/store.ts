@@ -166,7 +166,7 @@ interface MoveAnim {
   pathsMs?: number;
   /** The turn's fighting, played back on the map when combat animations are on (`map/combatFx.ts`). */
   plan?: CombatPlan | null;
-  /** The turn's payoff moments (founding, building, borders, captures), after the moves (`map/momentFx.ts`). */
+  /** The turn's payoff moments (founding, building, borders, captures), after the moves and fights (`map/momentFx.ts`). */
   moments?: MomentPlan | null;
   /** The map's board as far as the turn has played (`map/playedBoard.ts`). */
   board?: PlayedBoard | null;
@@ -1690,7 +1690,7 @@ export const useGame = create<State>((set, get) => {
     const { duration, stepMs } = steps ? plainMoves(steps, pace) : { duration: 0 };
     const edge = !plan && crossings.size ? edgeWalks(crossings, (n) => stepMs ? n * stepMs : plainMoves(n, pace).duration, seatView) : undefined;
     const glide = Math.max(paths.size ? duration : 0, edge?.end ?? 0);
-    const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
+    const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined, plan?.queue?.end);
     const board = playedBoard(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan, moments);
     const eliminationTurns = { ...turnsOut };
     const eliminationRanks = { ...ranksOut };
@@ -3418,7 +3418,7 @@ export const useGame = create<State>((set, get) => {
       const t = observerAnimElapsedMs(a, performance.now());
       if (t >= q.end) return;
       const plan = skipQueue(a.plan, t);
-      set({ anim: { ...a, plan, board: a.board?.again(plan), hold: undefined, ...(a.hold ? { start: performance.now() } : {}) } });
+      set({ anim: { ...a, plan, hold: undefined, ...(a.hold ? { start: performance.now() } : {}) } });
     },
 
     replayFight: (at) => {

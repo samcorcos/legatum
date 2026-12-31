@@ -1228,6 +1228,12 @@ impl Board {
                 vec![plan::Taken::ground(at, base.map_or(0., |b| b.radius))],
             );
         }
+        for (tile, [x, y], turn) in self.caravans.gates() {
+            let width = self.land.width();
+            let [a, b] = geom::center(tile as i32 % width, tile as i32 / width);
+            let under = plan::under_gateway([x - a, y - b], turn);
+            all.entry(tile).or_default().extend(under);
+        }
         all
     }
 
@@ -1569,7 +1575,7 @@ impl Board {
             names.insert("wonders".into());
         }
         if !self.caravans.is_empty() {
-            names.insert(caravans::PACK.into());
+            names.extend([caravans::PACK, caravans::GATES].map(String::from));
         }
         names.extend(self.landmarks.iter().map(Landmark::pack));
         names.retain(|n| self.models.find(n).is_none());
@@ -2015,6 +2021,17 @@ impl Board {
             };
             self.unbuilt.extend(self.towns.keys().filter(on));
         }
+        if let Some(sight) = (self.land.sight.as_ref()).filter(|_| self.bridges_changed) {
+            let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
+            let square = |i| town(i).then(|| plan::square(i));
+            self.bridges =
+                bridges::bridges(sight, &self.land, &self.roads, square, |i| self.strays(i));
+        }
+        // The gateways of the caravans go by the bridges, and take ground in the towns.
+        if std::mem::take(&mut self.bridges_changed) || self.hexes_changed {
+            self.caravans.stir();
+        }
+        self.send_out();
         self.make_way();
         // A whole new map takes many steps, and a town needs only the last.
         if self.land.raised() {
@@ -2047,7 +2064,6 @@ impl Board {
             return;
         };
         if std::mem::take(&mut self.hexes_changed) {
-            self.caravans.stir();
             // `TOWN` and `WALLED` in ground.wgsl with the place of its yard among the towns', from 1.
             let bits = |c: &City| if c.walls > 0 { 192 } else { 64 };
             let yard = |c: &City| {
@@ -2100,13 +2116,6 @@ impl Board {
             self.hexes = (0..sight.tiles.len()).map(hex).collect();
             self.ground.write_hexes(q, &self.hexes);
         }
-        if std::mem::take(&mut self.bridges_changed) {
-            self.bridges = {
-                let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
-                let square = |i| town(i).then(|| plan::square(i));
-                bridges::bridges(sight, &self.land, &self.roads, square, |i| self.strays(i))
-            };
-        }
         let next = self.bare.iter().nth(most).copied();
         let rest = next.map(|t| self.bare.split_off(&t)).unwrap_or_default();
         let bare = std::mem::replace(&mut self.bare, rest);
@@ -2115,30 +2124,58 @@ impl Board {
         }
     }
 
-    /// Set the caravans on their roads, and let them go on to this moment.
-    fn drive(&mut self, seconds: f32) {
+    /// Set the caravans on their roads.
+    fn send_out(&mut self) {
         if self.caravans.is_empty() {
             return;
         }
         let mut caravans = std::mem::take(&mut self.caravans);
         let [w, h] = self.size();
         let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
-        caravans.lay(|tile, before, after| {
-            let i = tile as usize;
-            let square = town(i).then(|| plan::square(i));
-            let bits = self.roads[i] & 63;
-            let side =
-                |to: u32| (0..6).find(|&e| noise::neighbor_index(i, e, w, h) == Some(to as usize));
-            let way = |e| bridges::course(i, w, bits, e, square, self.strays(i));
-            let mut whole = before.and_then(side).map(way).unwrap_or_default();
-            // A road with only two sides is one bend, which that already followed to its end.
-            let bend = square.is_none() && bits.count_ones() == 2 && before.is_some();
-            if let Some(out) = after.and_then(side).filter(|_| !bend) {
-                whole.extend(way(out).into_iter().rev());
-            }
-            whole
-        });
-        caravans.go(seconds);
+        caravans.lay(
+            |tile, before, after| {
+                let i = tile as usize;
+                let bits = self.roads[i] & 63;
+                let side = |to: u32| {
+                    (0..6).find(|&e| noise::neighbor_index(i, e, w, h) == Some(to as usize))
+                };
+                let way = |e: usize| {
+                    if town(i) {
+                        // Straight, so that one is in line with its gateway before it shows.
+                        let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
+                        let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+                        let far = geom::HEX_W / 2.;
+                        return vec![[x + far * cos, y + far * sin], [x, y]];
+                    }
+                    bridges::course(i, w, bits, e, None, self.strays(i))
+                };
+                let mut whole = before.and_then(side).map(way).unwrap_or_default();
+                // A road with only two sides is one bend, which that already followed to its end.
+                let bend = !town(i) && bits.count_ones() == 2 && before.is_some();
+                if let Some(out) = after.and_then(side).filter(|_| !bend) {
+                    whole.extend(way(out).into_iter().rev());
+                }
+                whole
+            },
+            |tile, at| {
+                let city = self.cities.iter().find(|c| c.tile == tile)?;
+                let lift = bridges::lift(&self.bridges, at, 1.);
+                let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
+                let at = [at[0] - x, at[1] - y];
+                let Some(town) = self.towns.get(&tile) else {
+                    if lift > 0. {
+                        return Some(-1.);
+                    }
+                    return Some((reach(city) - at[0].hypot(at[1])).max(0.));
+                };
+                Some(town.plan.edge(at, lift))
+            },
+            // Nobody is seen in the fog, nor on a natural wonder, where the road has a way of its own.
+            |tile| {
+                let there = self.land.sight.as_ref().and_then(|s| s.tile(tile));
+                there.is_some_and(|t| t.1) && self.land.wonder(tile).is_none()
+            },
+        );
         self.caravans = caravans;
     }
 
@@ -2409,7 +2446,7 @@ impl Board {
         if let Some(hexes) = unveiled {
             self.ground.write_hexes(q, &hexes);
         }
-        self.drive(seconds);
+        self.caravans.go(seconds);
         self.close_up(d);
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
@@ -2899,7 +2936,28 @@ impl Board {
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
             }
         }
-        if let Some((pack, loaded)) = models.find(caravans::PACK) {
+        // On a bridge the road is higher.
+        let over = |at: [f32; 2]| match bridges::lift(&self.bridges, at, 4.) {
+            0. => f32::MIN,
+            up => land::BANK + up,
+        };
+        if let Some((pack, loaded)) = models.find(caravans::GATES) {
+            for (tile, [x, y], turn) in self.caravans.gates() {
+                let Some(city) = self.cities.iter().find(|c| c.tile == tile) else {
+                    continue;
+                };
+                let model = &loaded.pack.models[caravans::gateway(age(city))];
+                let body = Stand::new(
+                    [x, y, land.under(x, y, 2.).max(over([x, y]))],
+                    turn,
+                    live(tile),
+                );
+                stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
+            }
+        }
+        // Without the gateways one would end in a flat cut in the open, so nobody shows before they are here.
+        let hidden = models.find(caravans::GATES).is_some();
+        if let Some((pack, loaded)) = models.find(caravans::PACK).filter(|_| hidden) {
             let on_view = |tile: u32| {
                 let w = land.width();
                 let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
@@ -2911,7 +2969,6 @@ impl Board {
             // A wide town's own garrison stands well inside its gate, out of everyone's way.
             let gate = |c: &&City| plan::wide(reach(c));
             let towns: Vec<_> = self.cities.iter().filter(gate).collect();
-            let gates = towns.iter().map(|c| (c.tile, 0.9 * reach(c))).collect();
             let inside = |p: &scatter::Stand| {
                 towns.iter().any(|c| {
                     let [x, y] =
@@ -2920,28 +2977,25 @@ impl Board {
                 })
             };
             let on_road: Vec<_> = room.iter().filter(|p| !inside(p)).copied().collect();
-            for c in self.caravans.shown(&on_road, &gates) {
+            for c in self.caravans.shown(&on_road) {
                 let [x, y] = c.at;
                 let (col, row) = geom::tile_at(x, y);
                 let tile = (row * land.width() + col) as u32;
-                // Nobody is seen in the fog, nor on a natural wonder, where the road has a way of its own.
-                let Some(model) = (loaded.pack.models.get(c.model))
-                    .filter(|_| c.scale > 0. && live(tile) && land.wonder(tile).is_none())
-                else {
+                if c.share == 0. || !live(tile) {
                     continue;
-                };
-                let over = match bridges::lift(&self.bridges, c.at, 4.) {
-                    0. => f32::MIN,
-                    up => land::BANK + up,
-                };
+                }
+                let model = &loaded.pack.models[c.model];
+                let size = caravans::size(c.model);
                 let (rows, part) = (loaded.clips.get(c.model))
-                    .map_or(([0; 2], 0), |clip| clip.at(c.rolled / clip.stride));
+                    .map_or(([0; 2], 0), |clip| clip.at(c.rolled / (clip.stride * size)));
                 let [r, g, b, _] = Stand::new([0.; 3], 0., true).owner;
                 let body = Stand {
                     rows,
-                    scale: c.scale,
+                    scale: size,
+                    tip: c.ends.map(|v| (v.clamp(-32., 32.) / 32. * 32767.) as i16),
+                    tint: [128, 128, caravans::CUT, models::shows(c.share)],
                     owner: [r, g, b, part],
-                    ..Stand::new([x, y, land.under(x, y, 3.).max(over)], c.turn, true)
+                    ..Stand::new([x, y, land.under(x, y, 1.5).max(over(c.at))], c.turn, true)
                 };
                 if stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.)
                     && self.drawn > 0.
@@ -3015,13 +3069,21 @@ impl Board {
                 .filter(|own| self.close_ups && !own.stale)
                 .zip(close);
             if let Some((own, near)) = close {
+                // Its small pieces also make way for a gateway of the caravans.
+                let gates = self.caravans.gates().filter(|g| g.0 == city.tile);
+                let gates = gates.map(|(_, at, turn)| windows::Piece {
+                    at: plan::gateway(at, turn),
+                    base: plan::GATEWAY,
+                    high: 0.,
+                });
+                let others: Vec<_> = shown.iter().copied().chain(gates).collect();
                 let here = close::Here {
                     at,
                     live: live(city.tile),
                     near,
                     roofs,
                     burnt: city.burnt,
-                    others: &shown,
+                    others: &others,
                 };
                 own.each(models, &here, |pack, model, body| {
                     stand(pack, model, body, ONE_COPY, 1.);

@@ -446,8 +446,9 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bounty: Option<i32>,
     },
-    /// An occupied city went back to the empire it was taken from: `by`'s army took it back for
-    /// that friend, or (none) the garrison fell and no replacement held it after movement.
+    /// The city went back to its owner. `by`: that friend's army took it back for them. None: its new
+    /// garrison fell and nothing replaced it after movement (both Limited wars), or it is a capital
+    /// that came home (`buy_city::collapse`).
     CityLiberated {
         city: CityId,
         from: PlayerId,
@@ -547,6 +548,10 @@ pub enum Event {
         /// Razed by the army that occupied it (`limited_wars`): `from` still owned it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         occupied: bool,
+        /// Limited wars: whose city it was by law, when `from` only occupied it. Full log only, for
+        /// `event_visibility::final_blow`; no player's report carries it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        legal: Option<PlayerId>,
     },
     /// A city with voluntary razing enabled lost 1 population this turn and still stands
     /// (`rules::cities::process_razing`). Visible to the owner's team, to an occupied
@@ -584,7 +589,7 @@ pub enum Event {
         paid: i32,
     },
     /// A War's cities found their owners, by treaty, by exhaustion (`forced`)
-    /// or because their occupier had no War with their owner.
+    /// or because their occupier had no War with their owner. `fallen`: no Peace, that empire fell.
     WarSettled {
         /// Cities that changed legal owner.
         #[serde(default)]
@@ -594,6 +599,8 @@ pub enum Event {
         returned: Vec<crate::limited_wars::SettledCity>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         forced: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fallen: Option<PlayerId>,
     },
     /// `tired` can fight no longer, so Peace comes at the end of `ends_turn`.
     WarWearied {
@@ -602,13 +609,16 @@ pub enum Event {
         tired: TeamId,
         ends_turn: u32,
     },
-    /// Public: the fall of Constantinople. `captor` took Byzantium `player`'s capital and with it
-    /// every city in `cities` (each also reported as its own capture or sack).
+    /// Public: the fall of Constantinople (`buy_city::collapse`). `captor` took Byzantium
+    /// `player`'s capital, so the empire fell and its `cities` are gone (each also reported as its
+    /// own `CityRazed`, by barbarians). `camps`: a barbarian camp stands where each stood.
     CapitalFell {
         player: PlayerId,
         captor: PlayerId,
         capital: CityId,
         cities: Vec<CityId>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        camps: bool,
     },
     ProductionCompleted {
         city: CityId,

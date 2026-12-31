@@ -208,7 +208,7 @@ function fallScene(mate = false) {
     ...view, winner: null, finished: false,
     players: [...view.players.map((p) => (p.id === rival.id ? { ...p, faction: 'Aztecs' as const } : p)), ...(mate ? [ally] : [])],
   };
-  const take = (to: number, decisive = true) => ({ type: 'CityCaptured' as const, city, from: rival.id, to, ...(decisive && { decisive: true as const }) });
+  const take = (to: number, decisive = true) => ({ type: 'CityCaptured' as const, city, from: rival.id, to, ...(decisive && { decisive: [rival.id] }) });
   return { view, after, rival, city, take, out: { type: 'PlayerEliminated' as const, player: rival.id, rebels: 2 } };
 }
 
@@ -238,15 +238,15 @@ it('credits only the marked blow, and names the teammate who struck it', () => {
 
 it('folds Constantinople\u2019s summary into the scene and keeps its cities and the capital point', () => {
   const { view, after, rival, city, take, out } = fallScene();
-  const fell = { type: 'CapitalFell' as const, player: rival.id, captor: view.me, capital: city, cities: [777] };
-  const razed = { type: 'CityRazed' as const, city: 777, from: rival.id, by: view.me, at: { q: 1, r: 1 }, decisive: true as const };
-  const told = momentsForTurn([take(view.me, false), fell, razed, out], view.me, view, after);
+  const fell = { type: 'CapitalFell' as const, player: rival.id, captor: view.me, capital: city, cities: [777], camps: true };
+  const razed = { type: 'CityRazed' as const, city: 777, from: rival.id, by: 255, at: { q: 1, r: 1 } };
+  const told = momentsForTurn([take(view.me), fell, razed, out], view.me, view, after);
   expect(told).toHaveLength(1);
-  expect(told[0]!.effect).toContain('fell with 1 more city');
+  expect(told[0]!.effect).toContain('fell · 1 other city became a barbarian camp');
   // City 777 was never seen: it is counted, not named or called yours.
-  expect(told[0]!.details[0]).toBe(`Cities taken: ${view.cities[0]!.name}, 1 you had not seen.`);
+  expect(told[0]!.details[0]).toBe('Now barbarian camps: 1 you had not seen.');
   expect(told[0]!.keepDetails).toBe(true);
-  const unseen = momentsForTurn([{ ...razed, ordered: true as const }, out], view.me, view, after)[0]!;
+  const unseen = momentsForTurn([{ ...razed, by: view.me, ordered: true, occupied: true, decisive: [rival.id] }, out], view.me, view, after)[0]!;
   expect(unseen.effect).toMatch(/^Razed the last city · /);
   const alone = momentsForTurn([take(view.me), { ...fell, cities: [] }, out], view.me, view, after);
   expect(alone).toHaveLength(1);
@@ -255,11 +255,61 @@ it('folds Constantinople\u2019s summary into the scene and keeps its cities and 
   expect(point.some((m) => m.vp)).toBe(true);
 });
 
+it('only the army that keeps Constantinople gets the scene, not the one that lost it again', () => {
+  const { view, after, rival, city, take, out } = fallScene();
+  const other = { ...rival, id: 91, name: 'Rome', faction: 'Rome' as const, team: 91 };
+  const both = { ...after, players: [...after.players, other] };
+  const fell = (captor: number) => ({ type: 'CapitalFell' as const, player: rival.id, captor, capital: city, cities: [], camps: true });
+  const second = (from: number, to: number) => ({ type: 'CityCaptured' as const, city, from, to });
+  // You took it from the first captor.
+  const won = momentsForTurn([take(91, false), { ...second(91, view.me), decisive: [rival.id] }, fell(view.me), out], view.me, view, both);
+  expect(won.map((m) => m.title)).toEqual(['You defeated the Aztecs']);
+  expect(won[0]!.effect).toContain(' fell');
+  expect(won[0]!.effect).not.toContain('last city');
+  // You took it first and lost it to them.
+  const lost = momentsForTurn([take(view.me, false), second(view.me, 91), fell(91), out], view.me, view, both);
+  expect(lost.some((m) => m.eliminated)).toBe(false);
+  expect(lost.map((m) => m.effect).join(' ')).not.toContain('last city');
+});
+
+it('the conqueror of an empire that had just taken Constantinople gets one scene for each', () => {
+  const { view, after, rival, city, take, out } = fallScene();
+  const between = { ...rival, id: 91, name: 'Second', faction: 'Byzantium' as const, team: 91 };
+  const three = { ...after, players: [...after.players, between] };
+  const fell = (player: number, capital: number) => ({ type: 'CapitalFell' as const, player, captor: view.me, capital, cities: [], camps: true });
+  const told = momentsForTurn([
+    take(91, false), { type: 'CityCaptured', city: 900, from: 91, to: view.me, decisive: [91] },
+    fell(rival.id, city), fell(91, 900),
+    { type: 'CityCaptured', city, from: 91, to: view.me, decisive: [rival.id] },
+    out, { type: 'PlayerEliminated', player: 91 },
+  ], view.me, { ...view, diplomacy: view.diplomacy && { ...view.diplomacy, met: [...(view.diplomacy.met ?? []), 91] } }, { ...three, diplomacy: three.diplomacy && { ...three.diplomacy, met: [...(three.diplomacy.met ?? []), 91] } });
+  expect(told.map((m) => m.eliminated)).toEqual(['Aztecs', 'Byzantium']);
+  expect(told.map((m) => m.effect).join(' ')).not.toContain('last city');
+});
+
+it('a scene is only for the empires your blow ended, even when the city came from another that fell', () => {
+  const { view, after, rival, city, out } = fallScene();
+  const holder = { ...rival, id: 91, name: 'Swiss', faction: 'Switzerland' as const, team: 91 };
+  const met = <T extends typeof after>(v: T) => ({ ...v, diplomacy: v.diplomacy && { ...v.diplomacy, met: [...(v.diplomacy.met ?? []), 91] } });
+  const both = met({ ...after, players: [...after.players, holder] });
+  const told = (decisive: number[]) => momentsForTurn([
+    { type: 'CityCaptured', city, from: rival.id, to: 91 }, { type: 'CityCaptured', city, from: 91, to: view.me, decisive },
+    { type: 'CapitalFell', player: rival.id, captor: view.me, capital: city, cities: [], camps: true },
+    out, { type: 'PlayerEliminated', player: 91 },
+  ], view.me, view, both).filter((m) => m.eliminated);
+  // Someone else took the Swiss home city later, out of your sight.
+  expect(told([rival.id]).map((m) => m.eliminated)).toEqual(['Aztecs']);
+  // It had already gone, so this capture ended both.
+  const two = told([rival.id, 91]);
+  expect(two.map((m) => m.eliminated)).toEqual(['Aztecs', 'Switzerland']);
+  expect(two[1]!.effect).toContain('the last city');
+});
+
 it('two empires that fall in one turn play in the order they fell, neither folded away', () => {
   const { view, after, take, out, city } = fallScene();
   const other = { ...after.players.find((p) => p.team !== view.team)!, id: 91, faction: 'Rome' as const };
   const both = { ...after, players: [...after.players, other] };
-  const told = momentsForTurn([{ type: 'CityCaptured', city, from: 91, to: view.me, decisive: true }, take(view.me), out, { type: 'PlayerEliminated', player: 91 }], view.me, view, both);
+  const told = momentsForTurn([{ type: 'CityCaptured', city, from: 91, to: view.me, decisive: [91] }, take(view.me), out, { type: 'PlayerEliminated', player: 91 }], view.me, view, both);
   expect(planMoments(told).shown.map((m) => m.eliminated)).toEqual(['Aztecs', 'Rome']);
 });
 

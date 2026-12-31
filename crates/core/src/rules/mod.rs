@@ -504,6 +504,7 @@ pub fn resolve_turn(
                 )
             })
         });
+    let byzantine_capitals = crate::buy_city::capitals(&s);
     movement::resolve_movement_with_standby_dirty(
         &mut s,
         &plan.automation_paths,
@@ -520,6 +521,9 @@ pub fn resolve_turn(
     barbarians::clear_camps(&mut s, &mut events);
     // 4.5. Pillaging: surviving raiders pillage their tile before cities/supply resolve.
     units::resolve_pillage(&mut s, &plan.pillage, &mut events);
+    // 4.6. The fall of Constantinople, once every army stands where it ends the turn: a town
+    // entered this turn is its captor's, and no Settler can found a city for a fallen Byzantium.
+    crate::buy_city::collapse(&mut s, &byzantine_capitals, &mut events);
     // 5. Found cities.
     for settler in units::found_city_candidates(&s, &plan.found, &mut events) {
         let owner = s.units[&settler].owner;
@@ -684,8 +688,12 @@ pub fn resolve_turn(
     remember_air_contacts(state, &mut s, &events);
     if s.setup.rule_experiments.campaigns {
         for event in &events {
+            // When Byzantium falls there is no Peace: the planner says the city was taken.
             if let Event::WarSettled {
-                ceded, returned, ..
+                ceded,
+                returned,
+                fallen: None,
+                ..
             } = event
             {
                 crate::campaigns::settled(
@@ -766,6 +774,7 @@ fn tactical_phases(
     let mut plan = unit_phases_before_cities(s, &orders, events);
     let mut sleeping_threats = units::sleeping_threats(s);
     let held = air::resolve_ranged_phase(s, &orders, std::mem::take(&mut plan.ranged), events);
+    let byzantine_capitals = crate::buy_city::capitals(s);
     movement::resolve_movement_with_standby_dirty(
         s,
         &plan.automation_paths,
@@ -782,6 +791,7 @@ fn tactical_phases(
     if !plan.pillage.is_empty() {
         units::resolve_pillage(s, &plan.pillage, events);
     }
+    crate::buy_city::collapse(s, &byzantine_capitals, events);
     if !plan.found.is_empty() {
         let _ = units::found_city_candidates(s, &plan.found, events);
     }
@@ -914,7 +924,7 @@ pub(crate) mod test_support {
                     faction,
                     team: TeamId(team),
                     is_human: false,
-                    difficulty: Default::default(),
+                    difficulty: crate::AiDifficulty::Hard,
                     search: false,
                     experimental: false,
                 })

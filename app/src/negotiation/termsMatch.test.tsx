@@ -7,7 +7,8 @@ import { offerTerms } from '../dealDraft';
 import { connectForTrade, FixtureClient, meetAll } from '../test/fixtureEngine';
 import { paintAtOnce } from '../test/deliberateClicks';
 import { useGame } from '../store';
-import { commitReady } from '../turnReady';
+import { EndTurnConfirmation } from '../ui/EndTurnConfirmation';
+import { commitReady, confirmEndTurn, readyAndPass } from '../turnReady';
 import type { ClaimView, DealSuggestion, Order, PeaceProposal, PlayerView, TreatyKind, WarFront } from '../types';
 import { PeaceTalks } from './PeaceTalks';
 
@@ -284,6 +285,33 @@ it('a click too early leaves the wait as it was', async () => {
   now += 200;
   press1(send());
   expect(orders()).toHaveLength(1);
+});
+
+it('End turn anyway waits after a deal and explains a press begun too soon', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await start({ offer: { kind: 'Alliance', gold: 25 } });
+    press('You get', '10 Gold more');
+    click('deal-propose');
+    expect(orders()).toEqual([expect.objectContaining({ type: 'ProposeTreaty', kind: 'Alliance' })]);
+    const toggleReady = vi.fn(async () => {});
+    useGame.setState({ toggleReady });
+    now += 95;
+    act(readyAndPass);
+    act(() => root.render(<EndTurnConfirmation onConfirm={confirmEndTurn} />));
+    const confirm = host.querySelector<HTMLButtonElement>('.end-turn-actions button:last-child')!;
+    expect.soft(confirm.disabled).toBe(true);
+    mouse(confirm, 'pointerdown', 0); mouse(confirm, 'mousedown', 1);
+    now += 250;
+    act(() => vi.advanceTimersByTime(250));
+    expect(confirm.disabled).toBe(false);
+    mouse(confirm, 'click', 1);
+    expect(toggleReady).not.toHaveBeenCalled();
+    expect(useGame.getState().error).toMatch(/turn.*try again/i);
+    act(readyAndPass);
+    press1(host.querySelector('.end-turn-actions button:last-child')!);
+    expect(toggleReady).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
 });
 
 it('behind a table that has just closed, a new press works at once, the one that closed it does not, and ending the turn waits', async () => {

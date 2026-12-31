@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { attackerUnit, type Event, type Hex, type PlayerView } from '../types';
 import recorded from '../test/fixtures/recorded-fights.json';
-import { buildCombatPlan, FLAT_PACE, fxUnits, replayPlan, skipQueue, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash } from './combatFx';
+import { buildCombatPlan, FLAT_PACE, fxUnits, hpAt, cueShownAt, replayPlan, skipQueue, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash } from './combatFx';
+import { battleCues } from './cues';
 import type { RenderInput } from './render';
 import { unitPoser } from './unitPoses';
 
@@ -73,6 +74,32 @@ describe.each([['3D', SOLID_PACE, 'solid'], ['2D', FLAT_PACE, 'flat']] as const)
     for (const [sort, n] of Object.entries(seen)) expect(n, sort).toBeGreaterThan(4);
   });
 
+  if (pace.solid) it('shows what a striker lost, number and bar, in the moment he is struck back', () => {
+    let blows = 0, after = 0, earlier = 0;
+    for (const { events, view, plan } of plans) {
+      const cues = battleCues(events, view, '3d');
+      for (const a of plan.answers ?? []) {
+        const e = a.blow, id = a.defender!, cue = cues.find((c) => c.unit === id);
+        if (e.type !== 'Battle' || e.attacker_hp_after <= 0 || !cue || cue.fallen) continue;
+        const shown = cueShownAt(plan, cue.hex, cue.blow);
+        blows++;
+        if (cue.blow !== e) {
+          // The number on the map is what an earlier event cost him.
+          const cost = events.slice(0, events.indexOf(e)).flatMap((x) => x.type !== 'Battle' ? [] : x.defender.kind === 'Unit' && x.defender.unit === id ? [x.damage_to_defender] : attackerUnit(x.attacker) === id ? [x.damage_to_attacker] : []).find((n) => n > 0);
+          expect(cue.text).toBe(`−${cost}`);
+          expect(shown).toBeLessThan(a.t);
+          earlier++; continue;
+        }
+        expect(cue.text).toBe(`−${e.damage_to_attacker}`);
+        expect(shown).toBe(a.t);
+        if (shown > plan.cueDelay.get(`${cue.hex.q},${cue.hex.r}`)!) after++;
+        const [before, now] = [-0.1, 0.1].map((ms) => hpAt(plan, `u${id}`, shown + ms)!);
+        expect(now).toBeLessThan(before!);
+      }
+    }
+    // One who is struck by a unit that falls to his own blow is struck in that same moment.
+    expect([blows, after, earlier]).toEqual([148, 39, 24]);
+  });
   if (pace.solid) it('detects a late advance and checks when a vehicle actually drives in', () => {
     let advances = 0, drives = 0;
     for (const { events, view, plan } of plans) for (const c of plan.clashes) {
