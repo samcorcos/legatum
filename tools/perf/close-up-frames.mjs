@@ -3,12 +3,13 @@
 // download is refused, so the lighter models stay). `docs/ops/loops/3d-units.md` asks for this on the Mac before such a pack merges.
 //
 //   node tools/perf/close-up-frames.mjs [--seconds 60] [--trials 3] [--pack town-ancient-close] [--hex 9,23] [--out FILE.json]
-//        [--base DIR]
+//        [--base DIR] [--open Munich]
 //
 // It needs a built game with the 3D map in app/dist (or --site DIR) and a graphics chip. On a Mac it opens a visible browser: leave
 // that window in front and the machine alone. The size is 2880 x 1800. The city is Thun, the largest of its save; `--hex` takes
-// others too, as 9,23/23,11. With `--base` the other side is that built game, say the main branch's, and not this one without the
-// pack. For 1.25x, 2.4x, 4.8x and a sway from the first to the last, in milliseconds at p50, p95 and p99:
+// others too, as 9,23/23,11. Every large town of that save has Walls: `--open` takes them from the towns it names. With `--base` the
+// other side is that built game, say the main branch's, and not this one without the pack. For 1.25x, 2.4x, 4.8x and a sway from the
+// first to the last, in milliseconds at p50, p95 and p99:
 //   mapBetween   from one picture of the map to the next, and `over17` how many of them took more than 17.5
 //   gpu          the graphics chip's own time for all passes of a picture (`timestamp-query`), but for the passes in `missed`
 //   gpuSpan      from the start of the first of them to the end of the last. Apple's chips run passes side by side, so there it is less
@@ -31,7 +32,12 @@ const args=mac?['--enable-gpu','--use-angle=metal','--enable-unsafe-webgpu']:['-
 // Without this the chip's times are rounded to 0.1 ms.
 args.push('--enable-dawn-features=allow_unsafe_apis','--disable-dawn-features=timestamp_quantization');
 const browser=await chromium.launch({headless:!mac,args});
-const rows=[], game=currentSave(gunzipSync(read(`${app}/e2e/saves/${save}.current.legatum.gz`)).toString()), turn=JSON.parse(game).turn;
+const open_=arg('open','').split('/'), unwalled=text=>{
+  const own=JSON.parse(text), game=JSON.parse(own.game);
+  for(const c of Object.values(game.cities)) if(open_.includes(c.name)) c.buildings=c.buildings.filter(b=>!/^(Walls|Castle|StarFort)$/.test(b));
+  return JSON.stringify({...own,game:JSON.stringify(game)});
+};
+const rows=[], game=unwalled(currentSave(gunzipSync(read(`${app}/e2e/saves/${save}.current.legatum.gz`)).toString())), turn=JSON.parse(game).turn;
 const probe=()=>{
   // Every pass writes its start and end, read back after the frame is sent.
   const P=GPUAdapter.prototype, ask=P.requestDevice;
