@@ -71,10 +71,11 @@ describe.each(UNITS)('the %s at rest (tools/art/tabletop/rests/riders.py)', (uni
     for (const [hand, thing, grip] of held) expect(less(at(0, hand, grip), at(0, thing, grip)), `bone ${thing}`).toBeLessThan(0.05);
   });
 
-  it('turns no arm or weapon over between two rows', () => {
+  it('turns no arm over between two rows, nor a weapon that is in his hand', () => {
     // The Keshig's arrow shrinks away when it is shot, which is no turn.
     const arm = unit === 'rider' ? [20, 21, 23, 24, 26] : unit === 'keshig' ? [21, 22, 25, 26] : [21, 22, 25, 26, 27, 30];
     for (const [name, { first, count }] of Object.entries(clips) as [string, { first: number; count: number }][]) for (const bone of arm) for (let i = first + 1; i < first + count; i++) {
+      if (held.some(([hand, thing, grip]) => thing === bone && [i - 1, i].some((r) => less(at(r, hand, grip), at(r, thing, grip)) > 0.05))) continue;
       const a = (i * bones + bone) * 48, b = a - bones * 48;
       const trace = [0, 1, 2, 4, 5, 6, 8, 9, 10].reduce((n, k) => n + poses.readFloatLE(a + k * 4) * poses.readFloatLE(b + k * 4), 0);
       expect(Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2))) * 180 / Math.PI, `${name} ${i - first}, bone ${bone}`).toBeLessThan(30);
@@ -82,6 +83,8 @@ describe.each(UNITS)('the %s at rest (tools/art/tabletop/rests/riders.py)', (uni
   });
 
   it('carries his weapon through nothing that it was clear of', () => {
+    // The march is looked at as the pack has it. The renderer then holds each leg that bears weight at its resting place (`plant` and
+    // `prepare` in crates/render/src/board/march.rs), which nothing on this side does: his arms, his weapon and the horse's body stay as here.
     const { corners: [first, corners], indices: [from, count] } = models[unit].levels[0];
     const main = Array.from({ length: corners }, (_, c) => { const h = (first + c) * 8; let best = 0; for (let j = 1; j < 4; j++) if (skin[h + 4 + j]! > skin[h + 4 + best]!) best = j; return skin[h + best]!; });
     const [held, near] = unit === 'rider' ? [[26], [24]] : unit === 'keshig' ? [[22, 27, 30], [21, 26]] : [[30], [27]];

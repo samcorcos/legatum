@@ -492,8 +492,9 @@ def verify():
             told = json.loads((now / 'manifest.json').read_text())
             a, b = (np.frombuffer((d / 'poses.f32').read_bytes(), '<f4') for d in (folder, now))
             assert a.shape == b.shape and np.abs(a - b).max() < 1e-4, f'{unit}: poses.f32 is not what this makes'
-            for d in (told, p.list):
-                d['sha256'].pop('poses.f32')
+            for d, home in ((told, now), (p.list, folder)):
+                mine = hashlib.sha256((home / 'poses.f32').read_bytes()).hexdigest()
+                assert d['sha256'].pop('poses.f32') == mine, f'{home}: manifest.json has another hash for poses.f32'
             assert told == p.list, f'{unit}: manifest.json is not what this makes'
     print('Every rest is what this makes')
 
