@@ -698,11 +698,11 @@ describe('reinforcement note', () => {
     expect(reinforcementNote(view, unit, city.pos, 3, true)).toBe(`Your Spearman doesn't reach ${city.name} this turn. Until it does, the city has no garrison.`);
   });
 
-  it('is silent for ranged units, other tiles, a quiet front, and support from more than a step away', () => {
+  it('covers ranged units, and is silent for other tiles, a quiet front, and support from more than a step away', () => {
     const from = { ...own(), pos: neighbors(city.pos)[3] };
     const unit = from;
     view.units = [unit, enemyNear(neighbors(city.pos)[0])];
-    expect(reinforcementNote(view, { ...from, kind: 'Archer', ranged: 18 }, city.pos)).toBeNull();
+    expect(reinforcementNote(view, { ...from, kind: 'Archer', ranged: 18 }, city.pos)).toContain('becomes its garrison');
     expect(reinforcementNote(view, from, neighbors(city.pos)[1])).toBeNull();
     // Your garrisoned city: a step in from beside it supports it (supported defence).
     view.units = [unit, { ...own(), id: 901, pos: city.pos }, enemyNear(neighbors(city.pos)[0])];

@@ -67,6 +67,20 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, { [`support:${city.id}`]: v.turn, '#support': SUPPORT_EXPLAINED }, false, null, [], null, {}, [], plan)!.detail).toBeDefined();
   });
 
+  it('teaches support for an Archer too, which then counts as a defender (#4787)', async () => {
+    const { v, city, supporter, plan } = await siege();
+    Object.assign(supporter, { kind: 'Archer', ranged: 18, range: 2 });
+    const tip = strategyTip(v, {}, true, null, [], null, {}, [], plan)!;
+    expect(tip.id).toBe(`tip:support:${city.id}`);
+    expect(tip.steps[1].instruction).toBe(`Tap Move, then tap ${city.name}.`);
+    const option = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+    option.resource_blocker = null;
+    const build: Order[] = [{ type: 'SetProduction', city: city.id, item: option.item }];
+    expect(strategyTip(v, {}, false, null, plan, null, {}, [], build)?.id).not.toBe(`tip:defender:${city.id}`);
+    v.units = v.units.filter((u) => u.id !== supporter.id);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], build)?.id).toBe(`tip:defender:${city.id}`);
+  });
+
   it('skips a unit the city fire destroys before it moves (#1647)', async () => {
     const { v, city, plan } = await siege();
     fire.lethal = true;

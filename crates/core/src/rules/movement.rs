@@ -2451,7 +2451,7 @@ pub fn quickest_way(
     None
 }
 
-/// The relief of each city tile this round (user, 2026-10-04 and 2026-11-11): every non-ranged
+/// The relief of each city tile this round (user, 2026-10-04 and 2026-11-11): every
 /// military unit of the city's owner stepping in (a plain move) while an enemy attacks that
 /// tile this round, in the order they take over as its garrison: the one that can soak the most
 /// of the attackers' hits first (`battle::soak`: HP weighed by its defence against them, not HP
@@ -2468,7 +2468,6 @@ fn reserves(
         let o = occ.at(i.to);
         if i.step != Step::Move
             || !i.military
-            || !data::attacks_in_melee(state.units[&i.unit].kind)
             || o.military.is_some_and(|g| state.units[&g].owner != i.owner)
             || o.civilian
                 .is_some_and(|c| hostile(state, i.owner, state.units[&c].owner))
@@ -2512,9 +2511,9 @@ fn reserves(
     out
 }
 
-/// Supporters cut off this round: units `reserves` would take for a garrisoned city, but that an
-/// enemy attacks where they stand. They give no support, so they don't stop an enemy from taking
-/// the city either (#4604). Into an empty city such a unit is still an ordinary claimant.
+/// Supporters cut off this round: units `reserves` would take, but that an enemy attacks where they
+/// stand. They give no support, so they don't stop an enemy from taking the city either (#4604).
+/// Into an empty city such a unit still meets the enemy there, and enters if no enemy can (#4787).
 fn cut_supporters(
     state: &GameState,
     intents: &FlatMap<UnitId, Intent>,
@@ -2530,8 +2529,7 @@ fn cut_supporters(
             let o = occ.at(i.to);
             i.step == Step::Move
                 && i.military
-                && data::attacks_in_melee(state.units[&i.unit].kind)
-                && o.military.is_some_and(|g| state.units[&g].owner == i.owner)
+                && o.military.is_none_or(|g| state.units[&g].owner == i.owner)
                 && o.city.is_some_and(|c| state.cities[&c].owner == i.owner)
         })
         .map(|i| i.unit)

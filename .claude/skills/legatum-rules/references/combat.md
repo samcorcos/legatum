@@ -200,7 +200,7 @@ function decides what an attack on a hostile city's tile damages:
 - **Reinforcing your own city goes first** (user decision 2026-10-04, from a turn-107 bounce;
   `rules/movement.rs::reserves`): inside a movement
   round, after steps are declared and classified and before any fight is planned, a plain move
-  by a non-ranged military unit into its **owner's** city resolves first when the tile holds no
+  by a military unit (a ranged one too, since 2026-12-31) into its **owner's** city resolves first when the tile holds no
   military unit and an enemy attack targets that tile this round (a shot held for the fallen
   city counts, "Held shots at a fallen city" above). Per city tile the one that can
   soak the most goes first (`battle::soak`, next bullet; ties to the lowest unit id); the others
@@ -210,7 +210,7 @@ function decides what an attack on a hostile city's tile damages:
   overflow reaches the new garrison (it can die, and then the assault captures); at 0 HP the
   attack fights the new garrison as a unit (a melee, not a meeting engagement). Too late if the
   city was captured in an earlier round (the move then fails as before). Owner only: an ally's
-  unit gets no priority (the old contest rules apply). No priority for ranged units, for a unit
+  unit gets no priority (the old contest rules apply). No priority for a unit
   an enemy attacks where it stands this round, or when nobody attacks the city (an ordinary
   move). Order-independent: intents are keyed by unit id. UI: the report line "Your Legionary
   reached Keystone Wreck first and held it" (or "...fought as its garrison, but the city fell"),
@@ -228,10 +228,10 @@ function decides what an attack on a hostile city's tile damages:
   `rules/battle.rs::carried_damage`, `split_counterattacks`, `soak`). His words: the walls absorb
   first, then the damage is spread among the units supporting the city; "it's basically the same
   result as if you put all the attacking units on one hex and all the defending units on one hex".
-  - **Who supports.** All of the owner's non-ranged military units stepping into their own city
-    (a plain move) in a round in which an enemy attacks that tile. Owner only. A unit an enemy
+  - **Who supports.** All of the owner's military units stepping into their own city, ranged ones
+    included since 2026-12-31 (a plain move) in a round in which an enemy attacks that tile. Owner only. A unit an enemy
     attacks where it stands that round gives no support (cut support: pin it), and doesn't keep out
-    the enemy that takes the city that round (#4604, `movement.rs::cut_supporters`; `MoveBlocked`
+    the enemy that takes the city that round, garrisoned or not (#4604, #4787, `movement.rs::cut_supporters`; `MoveBlocked`
     "an enemy attack kept it out of the city"). If nobody attacks
     the city, it is an ordinary move. Supporters are never claimants of the tile: an enemy's claim
     never bounces them, and they never bounce the enemy's.
@@ -295,12 +295,12 @@ function decides what an attack on a hostile city's tile damages:
     reply). The attacker cannot see the defender's orders, so the app's card still calls
     `forecast_city_assault` (no supporters) for now.
   - **UI and advisor (2026-12-02, no rule change).** There is no Support button: support is a plain move
-    (right-click, or Move or attack then tap on touch) into your own held city. With a melee unit
+    (right-click; on touch, Move or attack, or Move for a ranged unit, then tap) into your own held city. With a military unit
     selected beside your own garrisoned city and an enemy within 3 tiles, the tile card says what
     support does (`forecastWarnings.ts::reinforcementNote`). The report says "supported <city> from
     beside it" (`CITY_HELD`) and, on a quiet turn, "stayed beside <city>: nobody attacked it"; the
     second quiet turn's stop (`MOVE_BLOCKED_STOP_TURNS`) is one line ending "Needs orders"
-    (`format.ts`). The advisor's support tip fires when the AI's plan for the seat moves a melee unit
+    (`format.ts`). The advisor's support tip fires when the AI's plan for the seat moves a military unit
     into its own garrisoned city with an enemy within 2 tiles, every turn it holds, unrationed (skipping a unit the walled-city fire destroys before it moves, #1647); its
     defender tip fires when only the garrison holds a city with 2+ enemies within 3 tiles and the
     AI plan builds a melee unit there (`app/src/ui/advisorTips.ts::supportTip,defenderTip`). The
