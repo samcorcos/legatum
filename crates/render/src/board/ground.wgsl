@@ -569,7 +569,7 @@ fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
     // Twice as far as the next plot lies.
     let bank = (two*two-one*one)/length((other-off)/OBLONG);
     let own = toss(plot,78u);
-    let crop = CROPS[u32(own.x*11.)];
+    let crop = crop_at(u32(own.x*11.));
     let mid = (q-off)*OBLONG;
     let watered = plot_watered(vec2(dot(mid,vec2(ASKEW.x,-ASKEW.y)),dot(mid,ASKEW.yx)),own_water);
     let a = own.y*3.1415927;
