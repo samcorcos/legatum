@@ -1843,7 +1843,7 @@ fn a_plot_takes_the_gust_whole_across_a_shared_edge() {
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
     let plain = 6 * SIZE[0] + 4;
     let [x, y] = middle(plain);
-    // From the middle of the shared edge, in map units: where `CROPS` in ground.wgsl and `toss` put these plots.
+    // From the middle of the shared edge, in map units: where `CROPS` in crops.wgsl and `toss` put these plots.
     let (ripe, ploughed) = ([[-4., -12.], [4., -12.]], [[-4., 2.], [4., 2.]]);
     // Where the painter bends the lines between plots, too.
     let ditch = [15.375, -3.875];
@@ -1936,21 +1936,25 @@ fn a_gust_leaves_a_road_alone_through_a_farm_just_found() {
         a[1].abs_diff(b[1])
     };
     for (known, (still, moves)) in [true, false].into_iter().zip(&films) {
-        let (mut road, mut crops, mut on) = (0, 0, 0);
+        let (mut road, mut edge, mut crops, mut on) = (0, 0, 0, 0);
         for (x, y, _) in still.enumerate_pixels() {
             let most = moves.iter().map(|m| apart(m, still, x, y)).max().unwrap();
-            // The road is where the same farm without one looks quite another.
-            if apart(still, &plain, x, y) > 24 {
+            // The bed brightens the field. The banks and dust darken it. In roaded()
+            // dust reaches 4.7 units past the bed, beyond clear_of()'s 2.5 still units.
+            // A little crop light there can round to one green step on Mesa.
+            let change = i16::from(still.get_pixel(x, y)[1]) - i16::from(plain.get_pixel(x, y)[1]);
+            if change > 24 {
                 (road, on) = (road.max(most), on + 1);
+            } else if change < -24 {
+                edge = edge.max(most);
             } else {
                 crops = crops.max(most);
             }
         }
-        println!("always known {known}: road {road} on {on} pixels, crops {crops}");
-        assert!(
-            on > 2000 && road == 0 && crops >= 8,
-            "{known}: {road} {on} {crops}"
-        );
+        let what =
+            format!("always known {known}: road {road} on {on} pixels, edge {edge}, crops {crops}");
+        println!("{what}");
+        assert!(on > 2000 && road == 0 && edge <= 1 && crops >= 8, "{what}");
     }
 }
 
@@ -3216,6 +3220,7 @@ fn farms_join_over_a_shared_edge() {
         differ.count()
     };
     let mut grown = start();
+    let mut unburnt = None;
     for list in [
         vec![(here, false, false)],
         vec![(here, false, false), (next, false, false)],
@@ -3234,6 +3239,22 @@ fn farms_join_over_a_shared_edge() {
         };
         let differ = a.pixels().zip(b.pixels()).filter(|p| far(*p)).count();
         assert_eq!(differ, 0, "{list:?} looks otherwise when it grew");
+        // A shared plot must not carry the fire across the edge. Sample the fields
+        // halfway from that edge to each farmyard, clear of the buildings.
+        if list.last() == Some(&(next, true, false)) {
+            unburnt = Some(a.clone());
+        } else if list.last() == Some(&(next, true, true)) {
+            let before = unburnt.as_ref().unwrap();
+            let scorched = |x| {
+                (390..510)
+                    .filter(|&y| {
+                        before.get_pixel(x, y)[1] > a.get_pixel(x, y)[1].saturating_add(35)
+                    })
+                    .count()
+            };
+            assert_eq!(scorched(720 - 128), 0, "fire spread to the other farm");
+            assert!(scorched(720 + 128) > 60, "the raided field stayed green");
+        }
         for across in [-2., 0., 2.] {
             let fields = changed(&a, across);
             if list.len() == 2 {
