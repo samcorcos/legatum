@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run and compare the Legatum Hard hill-climb suite."""
+"""Run and compare the Legatum Normal hill-climb suite."""
 import argparse
 import json
 import math
@@ -252,7 +252,7 @@ def main():
                 if s and "first_capture_turn_median" in s and mode != "quiet":
                     details.append(f"{name}: median capture T{s['first_capture_turn_median']}, within 3 of real {s['within_3_of_real']}/{s['n']}, by deadline+10 {s['success_by_deadline_plus_10']}/{s['n']}")
                 if s and mode == "hybrid":
-                    details.append(f"{name}: kept {s['hybrid_kept']}, replaced {s['hybrid_dropped_invalid']} + missing {s['hybrid_dropped_missing']}, Hard orders {s['hybrid_hard_orders']}, steered {s['hybrid_steered']}, handed units {s['hybrid_handed_units']} cities {s['hybrid_handed_cities']}")
+                    details.append(f"{name}: kept {s['hybrid_kept']}, replaced {s['hybrid_dropped_invalid']} + missing {s['hybrid_dropped_missing']}, Normal orders {s['hybrid_hard_orders']}, steered {s['hybrid_steered']}, handed units {s['hybrid_handed_units']} cities {s['hybrid_handed_cities']}")
                 if s:
                     details.append(f"{name}: seat cities {s['seat_cities_end']}, VP {s['seat_vp_end']}")
             for name, _ in engines[1:]:

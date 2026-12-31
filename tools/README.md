@@ -12,7 +12,7 @@ Helper programs around the engine. Everything here is optional for building and 
 | `tools/ci/` | `local-ci.sh` (the CI steps run outside GitHub Actions) and test-group splitting. | `ci.yml`, `CLAUDE.md`, workflow skill, `tools/perf/lean_check.py` | active |
 | `tools/design/` | Brand tokens and app icon. | App styles and art README, `tools/gates/hygiene.py` | active |
 | `tools/gates/` | The merge gates: static checks, art, engine invariants, hygiene, markers. | `ci.yml`, `CLAUDE.md`, `CONTRIBUTING.md`, `tools/ci/local-ci.sh`, scenario lint tests | active |
-| `tools/hill-climb/` | Hard AI hill-climb measurement suite: two engine builds compared on recorded decision points (private tapes). Its `hybrid` mode now runs publicly through `tools/sim/human_bench.py`. | Run by hand | historical |
+| `tools/hill-climb/` | Normal AI hill-climb measurement suite: two engine builds compared on recorded decision points (private tapes). Its `hybrid` mode now runs publicly through `tools/sim/human_bench.py`. | Run by hand | historical |
 | `tools/ops/` | `constraints.py` measures where pull requests wait between opening and the live site; `ask-check.sh` checks the typed-questions service. | `docs/ops/loops/constraints.md`, `ask-check.yml` | active |
 | `tools/perf/` | Performance budgets and profiles for AI turns and app load. | `app/e2e/perf-app.spec.ts`, `scripts/perf-wasm-*.mjs`, perf agent and workflow skill | active |
 | `tools/release/` | Public export, release checks, link checker and license texts. | `ci.yml`, `THIRD_PARTY_NOTICES.md`, `app/` | active |

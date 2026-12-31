@@ -757,6 +757,20 @@ fn half(v: f32) -> u16 {
 mod tests {
     use super::*;
 
+    /// Apple's compiler refuses the whole shader for a table of a struct that holds a vector (issue 4745). A browser gets by.
+    #[test]
+    fn tables_hold_plain_numbers_and_vectors_only() {
+        let wgsl = wgsl();
+        let tables: Vec<_> = wgsl
+            .lines()
+            .filter(|l| l.starts_with("const "))
+            .filter_map(|l| Some(l.split_once("array<")?.1.split([',', '>']).next()?.trim()))
+            .collect();
+        assert!(tables.len() >= 4, "{tables:?}");
+        let plain = ["f32", "i32", "u32", "vec2f", "vec3f", "vec4f"];
+        assert!(tables.iter().all(|t| plain.contains(t)), "{tables:?}");
+    }
+
     #[test]
     fn heights_keep_their_value_as_half_floats() {
         let known = [

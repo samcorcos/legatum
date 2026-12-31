@@ -192,7 +192,7 @@ const STAGGER_CAP_MS = 1100;
 const VOLLEY_TAIL_MS = 220;
 /** How fast units cross the map: `step` ms a hex, sooner when a turn's longest march would pass `budget`, but never under `least`. */
 export interface Pace { step: number; budget: number; least: number; solid?: boolean }
-/** The painted tokens of the 2D map (and the native map, crates/client/src/combat_fx). */
+/** The painted tokens of the 2D map. */
 export const FLAT_PACE: Readonly<Pace> = { step: 280, budget: 1400, least: 0 };
 /** The solid pieces of the 3D map, whose legs, wheels and swings must match the ground they cover: one footfall a hex. */
 export const SOLID_PACE: Readonly<Pace> = { step: 500, budget: 2000, least: 400, solid: true };

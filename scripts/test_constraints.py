@@ -176,6 +176,16 @@ class Readings(unittest.TestCase):
         with unittest.mock.patch.object(c, "gh", gh), unittest.mock.patch.object(c.time, "sleep") as self.slept:
             return c.open_prs(at(8))
 
+    def test_the_kind_of_job_a_run_waited_for_is_named(self):
+        def job(name, start, end, conclusion="success"):
+            return {"name": name, "conclusion": conclusion, "created_at": iso(0), "started_at": iso(start), "completed_at": iso(end)}
+        mac = [job("ci-ok", 9, 9.5), job("map-3d (1 of 2)", 1, 3), job("map-3d (2 of 2)", 2, 4), job("lint", 0, 1),
+               job("art-distinct", 8, 8, "skipped")]  # neither ci-ok, a skipped job nor the other half of map-3d is "the next kind"
+        drawing = [job("render-3d (rest)", 0.5, 2), job("lint", 0, 1.5)]
+        self.assertEqual(c.finished_last([drawing, mac, mac, [job("lint", 0, 1)], []]),
+                         [["map-3d", 2, 6.0, 120, 120], ["render-3d", 1, 0.5, 30, 90]])
+        self.assertEqual(c.finished_last([]), [])
+
     def test_open_pull_requests_are_sorted_by_what_holds_them(self):
         pr = self.open_pr
         no_context = pr(8)

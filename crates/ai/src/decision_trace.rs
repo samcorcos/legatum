@@ -1,4 +1,4 @@
-//! Observer-only record of options as they pass through Hard's decision pipeline.
+//! Observer-only record of options as they pass through Normal's decision pipeline.
 use crate::campaign::CampaignRefusal;
 use crate::operation::OperationKind;
 use crate::plan::PlanKind;
@@ -980,7 +980,7 @@ mod tests {
 
         // 1. PausedUnchanged when paused snapshot has equal/better force & same HP/walls.
         let mut p = Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.campaigns.paused = Some(PausedCampaign {
             target: enemy_city.id,
             force_power: 10_000,
@@ -996,7 +996,7 @@ mod tests {
 
         // 2. CannotTake when a lone Spearman faces a full-HP walled city.
         let mut p2 = Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 1);
-        p2.difficulty = AiDifficulty::Hard;
+        p2.difficulty = AiDifficulty::Normal;
         assert_eq!(
             p2.begin_campaign(&enemy_city),
             Err(CampaignRefusal::CannotTake)
@@ -1023,7 +1023,7 @@ mod tests {
             Faction::India,
             1,
         );
-        p3.difficulty = AiDifficulty::Hard;
+        p3.difficulty = AiDifficulty::Normal;
         assert_eq!(p3.begin_campaign(&target), Err(CampaignRefusal::Unfunded));
         assert_eq!(p3.plan_refusal, Some(CampaignRefusal::Unfunded));
     }
@@ -1072,7 +1072,7 @@ mod tests {
         ];
         let enemy_city = view.cities[1].clone();
 
-        let mut brain = ScriptedBrain::with_difficulty(Faction::India, 7, ME, AiDifficulty::Hard);
+        let mut brain = ScriptedBrain::with_difficulty(Faction::India, 7, ME, AiDifficulty::Normal);
         brain.campaigns.plan.active = Some(Plan {
             kind: PlanKind::Campaign {
                 against: enemy_team,

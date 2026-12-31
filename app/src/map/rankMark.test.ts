@@ -37,7 +37,6 @@ it('stands clear of the people\'s emblem when zoomed out', () => {
   const at = farRankRect(PIP_HALF);
   // `drawPip` draws the emblem 0.68 of the half-width to each side of the centre.
   expect(at.x).toBeGreaterThanOrEqual(PIP_HALF * 0.68);
-  // The native map's figures (`far_rank` in crates/render/src/pieces/units.rs, held to the same numbers by its own test).
   expect(at.x).toBeCloseTo(5.6);
   expect(at.y).toBeCloseTo(-16.42);
   expect(at.w).toBe(13);

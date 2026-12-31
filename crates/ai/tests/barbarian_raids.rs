@@ -97,13 +97,17 @@ fn town_stands(raid: &Raided, mut play: impl FnMut(&GameState) -> Vec<Order>) ->
 fn a_raid_burns_a_town_without_walls_and_the_ai_answers_the_turn_it_sees_it() {
     let mut raid = raided(Faction::Rome, &band(3), 0, 3);
     assert!(!town_stands(&raid, |_| Vec::new()), "nobody defends it");
-    for level in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
-        // Every level plays the Hard AI; the seat's level sets its handicap.
+    for level in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
+        // Every level plays the same AI; the seat's level sets its handicap.
         let seat = &mut raid.state.setup.players[0];
         (seat.is_human, seat.difficulty) = (false, level);
         raid.state.player_mut(ME).is_human = false;
-        let mut hard = brain(&raid.state, ME, AiDifficulty::Hard);
-        let orders = hard.orders(&player_view(&raid.state, ME));
+        let mut normal = brain(&raid.state, ME, AiDifficulty::Normal);
+        let orders = normal.orders(&player_view(&raid.state, ME));
         assert!(
             orders.iter().any(|o| matches!(o,
                 Order::SetProduction { city, item: ProductionItem::Unit { unit } }
@@ -119,10 +123,10 @@ fn a_raid_burns_a_town_without_walls_and_the_ai_answers_the_turn_it_sees_it() {
 fn the_ai_buys_a_second_defender_before_a_raid_breaks_in() {
     let mut raid = raided(Faction::Switzerland, &band(2), 160, 2);
     spawn_unit(&mut raid.state, ME, UnitKind::Spearman, at(12, 8));
-    let mut hard = brain(&raid.state, ME, AiDifficulty::Hard);
+    let mut normal = brain(&raid.state, ME, AiDifficulty::Normal);
     let mut bought = false;
     let stands = town_stands(&raid, |s| {
-        let orders = hard.orders(&player_view(s, ME));
+        let orders = normal.orders(&player_view(s, ME));
         bought |= orders.iter().any(|o| {
             matches!(o,
                 Order::BuyItem { city, item: ProductionItem::Unit { unit } }

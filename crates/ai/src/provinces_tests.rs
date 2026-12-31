@@ -23,7 +23,7 @@ fn colonies_race_under_fog() {
                     p.faction,
                     seed + i as u64,
                     PlayerId(i as u8),
-                    AiDifficulty::Hard,
+                    AiDifficulty::Normal,
                 )
             })
             .collect();
@@ -158,11 +158,12 @@ fn hand_back() -> Vec<Order> {
 }
 
 #[test]
-fn hard_ai_leaves_province_cities_to_their_governor() {
+fn normal_ai_leaves_province_cities_to_their_governor() {
     let mut s = eight_cities();
     assert_eq!(s.player(ME).provinces.hand_run.len(), 5);
     assert_eq!(s.player(ME).provinces.provinces.len(), 1);
-    let mut brain = ScriptedBrain::with_difficulty(Faction::Switzerland, 3, ME, AiDifficulty::Hard);
+    let mut brain =
+        ScriptedBrain::with_difficulty(Faction::Switzerland, 3, ME, AiDifficulty::Normal);
     let mut developed = 0;
     for _ in 0..40 {
         let v = player_view(&s, ME);
@@ -202,7 +203,7 @@ fn hard_ai_leaves_province_cities_to_their_governor() {
 }
 
 #[test]
-fn hard_ai_trains_a_defender_in_a_threatened_province_city() {
+fn normal_ai_trains_a_defender_in_a_threatened_province_city() {
     let mut v = province_view();
     v.economy.gold = 0;
     let at = off(12, 8).neighbors()[0];
@@ -212,7 +213,7 @@ fn hard_ai_trains_a_defender_in_a_threatened_province_city() {
         .build();
     v.units = raiders.units.clone();
     let orders =
-        ScriptedBrain::with_difficulty(v.faction_of(ME), 7, ME, AiDifficulty::Hard).orders(&v);
+        ScriptedBrain::with_difficulty(v.faction_of(ME), 7, ME, AiDifficulty::Normal).orders(&v);
     assert!(
         orders.iter().any(|o| matches!(o,
             Order::SetProduction { city: CityId(2), item: ProductionItem::Unit { unit } }

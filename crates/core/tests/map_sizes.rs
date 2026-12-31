@@ -23,7 +23,7 @@ fn setup(seed: u64, w: i32, h: i32, players: usize) -> GameSetup {
                 faction: Faction::ALL[i % Faction::ALL.len()],
                 team: TeamId(i as u8),
                 is_human: i == 0,
-                difficulty: AiDifficulty::Hard,
+                difficulty: AiDifficulty::Normal,
                 search: false,
                 experimental: false,
             })
@@ -197,7 +197,7 @@ fn options_are_deterministic_and_team_ids_are_only_labels() {
             for player in &mut setup.players {
                 player.team = TeamId(100 - player.team.0);
                 player.is_human = false;
-                player.difficulty = AiDifficulty::Hard;
+                player.difficulty = AiDifficulty::Normal;
             }
             assert_eq!(default, generate(&setup));
             setup.players[0].is_human = true;

@@ -39,7 +39,7 @@ impl Planner<'_> {
     pub(super) fn siege_keeps_front(&self) -> bool {
         self.decisions.war_siege > 0
             && self.siege_part(SIEGE_HOLD_FRONT)
-            && self.hard_defense()
+            && self.normal_defense()
             && self.siege_enemy().is_some()
     }
 
@@ -87,7 +87,7 @@ impl Planner<'_> {
     /// the units those retreats left in place. Sparta runs it after its campaign pass so
     /// the melee assault wing is not consumed by siege screening first.
     pub(super) fn siege_war(&mut self, army: &[&UnitView], early: bool) {
-        if self.decisions.war_siege == 0 || !self.hard_defense() {
+        if self.decisions.war_siege == 0 || !self.normal_defense() {
             return;
         }
         let Some(against) = self.siege_enemy() else {
@@ -473,7 +473,7 @@ mod tests {
             Faction::Switzerland,
             7,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.decisions.war_siege = siege;
         p.campaigns.plan.active = Some(Plan {
@@ -518,12 +518,12 @@ mod tests {
                 Faction::India,
                 seed,
                 view.me,
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
             );
             // Pin historical pre-#1151 India knobs/decisions so this regression keeps testing
             // the recorded raid_arrival_weight A/B decision.
             brain.base = crate::Knobs::for_faction(Faction::India);
-            brain.knobs = crate::difficulty::scale_knobs(brain.base, AiDifficulty::Hard);
+            brain.knobs = crate::difficulty::scale_knobs(brain.base, AiDifficulty::Normal);
             brain.decisions = crate::DecisionParams::builtin_for(Faction::India);
             brain.restore_opponent_memory(memory.clone());
             // Keep this a test of the historical arrival decision, before queue revaluation.

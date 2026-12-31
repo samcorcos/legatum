@@ -1,16 +1,4 @@
-//! What an empire calls a unit or a build, from the core's data tables. Mirrors `app/src/data.ts::itemName`.
-
-use legatum_core::view::PlayerView;
-use legatum_core::{BuildingKind, Faction, IndustryProject, PlayerId, ProductionItem, UnitKind};
-
-/// A unit's name as its owner fields it ("Spartan Hoplite").
-pub fn unit_name(view: &PlayerView, owner: PlayerId, kind: UnitKind) -> &'static str {
-    if owner.is_barbarian() || !view.players.iter().any(|p| p.id == owner) {
-        return legatum_core::data::unit_name(kind);
-    }
-    legatum_core::data::unit_name_for(view.faction_of(owner), kind)
-}
-
+use legatum_core::{BuildingKind, Faction, IndustryProject, ProductionItem};
 /// TS `itemName`: a production item as `faction` calls it.
 pub fn item_name(item: &ProductionItem, faction: Option<Faction>) -> String {
     use legatum_core::data::{building_name, building_name_for, unit_name, unit_name_for};

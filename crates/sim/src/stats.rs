@@ -834,7 +834,7 @@ pub struct RunMeta {
     /// Effective diplomatic deals setting (`GameSetup::deals`, from `--deals` or missions). Omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
-    /// `--rival-search`: non-focal Hard AI search profile label. Omitted when unset.
+    /// `--rival-search`: non-focal Normal AI search profile label. Omitted when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rival_search: Option<String>,
     pub safety_cap: u32,
@@ -1054,7 +1054,7 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
         o += "Diplomatic deals (`GameSetup::deals`): on.\n\n";
     }
     if let Some(rival) = &meta.rival_search {
-        o += &format!("Rival Hard AI search profile (`--rival-search`): `{rival}`.\n\n");
+        o += &format!("Rival Normal AI search profile (`--rival-search`): `{rival}`.\n\n");
     }
     if let Some(offset) = meta.difficulty_rotation {
         let mirrored =
@@ -1063,14 +1063,14 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
             let last_seat = meta.first_setup.players.len().saturating_sub(1);
             o += &format!(
                 "Difficulty rotation offset {offset} (mirrored): in unmirrored games seat `s` uses \
-                 `[Easy, Normal, Hard][(s + {offset}) % 3]`; in mirrored games (`mirrored: true`), \
-                 seat `s` uses `[Easy, Normal, Hard][({last_seat} - s + {offset}) % 3]` (reversing \
+                 `[Very Easy, Easy, Normal][(s + {offset}) % 3]`; in mirrored games (`mirrored: true`), \
+                 seat `s` uses `[Very Easy, Easy, Normal][({last_seat} - s + {offset}) % 3]` (reversing \
                  seat difficulties alongside policies while keeping map and factions fixed). \
                  Repeat the same seeds at offsets 0, 1 and 2 for equal exposure per faction and start.\n\n"
             );
         } else {
             o += &format!(
-                "Difficulty rotation offset {offset}: seat `s` uses `[Easy, Normal, Hard][(s + {offset}) % 3]`. \
+                "Difficulty rotation offset {offset}: seat `s` uses `[Very Easy, Easy, Normal][(s + {offset}) % 3]`. \
                  Repeat the same seeds at offsets 0, 1 and 2 for equal exposure per faction and start.\n\n"
             );
         }
@@ -1456,7 +1456,7 @@ mod tests {
             opening: Default::default(),
             id,
             faction,
-            difficulty: AiDifficulty::Normal,
+            difficulty: AiDifficulty::Easy,
             strategy: None,
             archetype: None,
             team: id,
@@ -1609,11 +1609,11 @@ mod tests {
     }
 
     #[test]
-    fn legacy_player_records_default_to_normal_difficulty() {
+    fn legacy_player_records_default_to_easy_difficulty() {
         let mut value = serde_json::to_value(player(0, Faction::India, 10, 4, 6)).unwrap();
         value.as_object_mut().unwrap().remove("difficulty");
         let legacy: PlayerRecord = serde_json::from_value(value).unwrap();
-        assert_eq!(legacy.difficulty, AiDifficulty::Normal);
+        assert_eq!(legacy.difficulty, AiDifficulty::Easy);
     }
 
     #[test]
@@ -1778,7 +1778,7 @@ mod tests {
         let unmirrored_md = render_markdown(&meta, &summarize(&unmirrored_recs), &unmirrored_recs);
         assert!(
             unmirrored_md.contains(
-                "Difficulty rotation offset 1: seat `s` uses `[Easy, Normal, Hard][(s + 1) % 3]`"
+                "Difficulty rotation offset 1: seat `s` uses `[Very Easy, Easy, Normal][(s + 1) % 3]`"
             ),
             "{unmirrored_md}"
         );
@@ -1793,7 +1793,7 @@ mod tests {
             "{mirrored_md}"
         );
         assert!(
-            mirrored_md.contains("[Easy, Normal, Hard][(1 - s + 1) % 3]"),
+            mirrored_md.contains("[Very Easy, Easy, Normal][(1 - s + 1) % 3]"),
             "{mirrored_md}"
         );
     }

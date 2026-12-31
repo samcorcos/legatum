@@ -102,7 +102,7 @@ fn archived_positions_have_no_legal_garrison_shot_under_terrain_sight() {
             "T{}",
             state.turn
         );
-        for difficulty in [AiDifficulty::Normal, AiDifficulty::Hard] {
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
             let orders = decide(&state, difficulty);
             assert_eq!(
                 garrison_order(&orders),
@@ -124,7 +124,7 @@ fn ranged_garrison_fires_when_the_archived_corridor_is_opened() {
         assert!(legatum_core::los::visible(RESONATOR, archer.pos, |h| {
             state.map.get(h).map(|t| t.terrain)
         }));
-        for difficulty in [AiDifficulty::Normal, AiDifficulty::Hard] {
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
             let orders = decide(&state, difficulty);
             let Some(&Order::RangedAttack { target, .. }) = garrison_order(&orders) else {
                 panic!(
@@ -191,7 +191,7 @@ fn a_spearman_that_can_take_the_city_next_turn_is_the_more_valuable_target() {
     for target in [state.units[&HUMAN_ARCHER].pos, adjacent] {
         assert!(forecast_attack_mode(&view, GARRISON, target, AttackMode::Ranged).is_some());
     }
-    for difficulty in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
         let orders = decide(&state, difficulty);
         assert_eq!(
             garrison_order(&orders),
@@ -224,7 +224,7 @@ fn a_spearman_against_a_city_that_cannot_break_is_no_capture_threat() {
     // threatens more than the Archer's volley. Drop it: this counterfactual is about the garrison
     // choosing between the Archer and a Spearman that cannot capture.
     state.units.remove(&UnitId(53));
-    for difficulty in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
         let orders = decide(&state, difficulty);
         assert_eq!(
             garrison_order(&orders),

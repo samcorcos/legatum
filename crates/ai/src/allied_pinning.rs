@@ -46,10 +46,10 @@ struct FlankCandidate {
 }
 
 impl Planner<'_> {
-    /// Hard-only post-raid pass (`allied_pinning`): lightweight 2–3 unit allied second-front
+    /// Normal-only post-raid pass (`allied_pinning`): lightweight 2–3 unit allied second-front
     /// pinning and safe flank retreat hysteresis.
     pub(crate) fn allied_second_front_pin(&mut self, army: &[&UnitView]) {
-        if !self.hard_defense() {
+        if !self.normal_defense() {
             return;
         }
         let mode = self.decisions.allied_pinning;
@@ -894,7 +894,7 @@ mod tests {
             .unit(11, B_ME, UnitKind::Horseman, off(11, 11))
             .build();
         let mut p = crate::fixture::planner(&view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.allied_pinning = 3;
         let army = p.ctx.own_units.clone();
         p.allied_second_front_pin(&army);
@@ -917,15 +917,15 @@ mod tests {
     }
 
     #[test]
-    fn easy_normal_and_gene_off_do_nothing() {
+    fn very_easy_easy_and_gene_off_do_nothing() {
         let view = allied_flank_view()
             .unit(10, B_ME, UnitKind::Archer, off(10, 11))
             .unit(11, B_ME, UnitKind::Horseman, off(11, 11))
             .build();
         for (diff, gene) in [
+            (AiDifficulty::VeryEasy, 3),
             (AiDifficulty::Easy, 3),
-            (AiDifficulty::Normal, 3),
-            (AiDifficulty::Hard, 0),
+            (AiDifficulty::Normal, 0),
         ] {
             let mut p = crate::fixture::planner(&view, 7);
             p.difficulty = diff;
@@ -947,7 +947,7 @@ mod tests {
             .unit(10, B_ME, UnitKind::Horseman, off(10, 11))
             .build();
         let mut p = crate::fixture::planner(&view_city, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.allied_pinning = 3;
         let army = p.ctx.own_units.clone();
         p.allied_second_front_pin(&army);
@@ -973,7 +973,7 @@ mod tests {
             pillaged: false,
         });
         let mut p2 = crate::fixture::planner(&view_tile, 7);
-        p2.difficulty = AiDifficulty::Hard;
+        p2.difficulty = AiDifficulty::Normal;
         p2.decisions.allied_pinning = 3;
         let army2 = p2.ctx.own_units.clone();
         p2.allied_second_front_pin(&army2);
@@ -991,7 +991,7 @@ mod tests {
 
         // Guard 1: routed PlanKind::Campaign against E (TeamId(2)).
         let mut p1 = crate::fixture::planner(&view, 7);
-        p1.difficulty = AiDifficulty::Hard;
+        p1.difficulty = AiDifficulty::Normal;
         p1.decisions.allied_pinning = 3;
         p1.campaigns.plan.active = Some(Plan {
             kind: PlanKind::Campaign {
@@ -1016,7 +1016,7 @@ mod tests {
 
         // Guard 2: active Campaign siege struct targeting E's city.
         let mut p2 = crate::fixture::planner(&view, 7);
-        p2.difficulty = AiDifficulty::Hard;
+        p2.difficulty = AiDifficulty::Normal;
         p2.decisions.allied_pinning = 3;
         p2.campaigns.active = Some(Campaign {
             target: CityId(3),
@@ -1056,7 +1056,7 @@ mod tests {
             .occupation_lock = Some(E_ENEMY);
 
         let mut p = crate::fixture::planner(&view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.allied_pinning = 3;
         p.allocation.protected_units.insert(UnitId(12));
         p.campaigns.settler_escorts.insert(UnitId(200), UnitId(13));
@@ -1092,7 +1092,7 @@ mod tests {
             }
         }
         let mut p = crate::fixture::planner(&view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.allied_pinning = 3;
         let army = p.ctx.own_units.clone();
         p.allied_second_front_pin(&army);
@@ -1122,7 +1122,7 @@ mod tests {
         let idx = retreat_view.index(off(12, 10)).unwrap();
         retreat_view.tiles[idx].owner = Some(E_ENEMY);
         let mut p_ret = crate::fixture::planner(&retreat_view, 7);
-        p_ret.difficulty = AiDifficulty::Hard;
+        p_ret.difficulty = AiDifficulty::Normal;
         p_ret.decisions.allied_pinning = 2; // Part B safety/retreat guard only
         let army_ret = p_ret.ctx.own_units.clone();
         p_ret.allied_second_front_pin(&army_ret);
@@ -1145,7 +1145,7 @@ mod tests {
             Faction::Switzerland,
             42,
             B_ME,
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
         );
         b1.decisions.allied_pinning = 3;
         let orders1 = b1.orders(&view);
@@ -1155,7 +1155,7 @@ mod tests {
             Faction::Switzerland,
             42,
             B_ME,
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
         );
         b2.decisions.allied_pinning = 3;
         b2.restore_opponent_memory(serde_json::from_value(saved).unwrap());
@@ -1216,7 +1216,7 @@ mod tests {
             .unit(11, B_ME, UnitKind::Horseman, off(5, 6))
             .build();
         let mut p_close = crate::fixture::planner(&close_view, 7);
-        p_close.difficulty = AiDifficulty::Hard;
+        p_close.difficulty = AiDifficulty::Normal;
         p_close.decisions.allied_pinning = 3;
         let army_close = p_close.ctx.own_units.clone();
         p_close.allied_second_front_pin(&army_close);
@@ -1246,13 +1246,13 @@ mod tests {
             }
         }
         let mut p_gen_only = crate::fixture::planner(&risk_view, 7);
-        p_gen_only.difficulty = AiDifficulty::Hard;
+        p_gen_only.difficulty = AiDifficulty::Normal;
         p_gen_only.decisions.allied_pinning = 1;
         let army_g = p_gen_only.ctx.own_units.clone();
         p_gen_only.allied_second_front_pin(&army_g);
 
         let mut p_coupled = crate::fixture::planner(&risk_view, 7);
-        p_coupled.difficulty = AiDifficulty::Hard;
+        p_coupled.difficulty = AiDifficulty::Normal;
         p_coupled.decisions.allied_pinning = 3;
         let army_c = p_coupled.ctx.own_units.clone();
         p_coupled.allied_second_front_pin(&army_c);
@@ -1284,7 +1284,7 @@ mod tests {
             .unit(11, B_ME, UnitKind::Spearman, off(11, 12))
             .build();
         let mut p = crate::fixture::planner(&view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.allied_pinning = 3;
         p.plan_military();
         assert!(
@@ -1306,7 +1306,7 @@ mod tests {
             .unit(11, B_ME, UnitKind::Spearman, off(11, 11))
             .build();
         let mut p_ctrl = crate::fixture::planner(&ctrl_view, 7);
-        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.difficulty = AiDifficulty::Normal;
         p_ctrl.decisions.allied_pinning = 3;
         let army_ctrl = p_ctrl.ctx.own_units.clone();
         p_ctrl.allied_second_front_pin(&army_ctrl);
@@ -1330,7 +1330,7 @@ mod tests {
 
         // Positive control: campaign against TeamId(3) with empty `committed` -> both move.
         let mut p_ctrl = crate::fixture::planner(&view, 7);
-        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.difficulty = AiDifficulty::Normal;
         p_ctrl.decisions.allied_pinning = 3;
         p_ctrl.campaigns.active = Some(Campaign {
             target: CityId(99),
@@ -1352,7 +1352,7 @@ mod tests {
 
         // Guarded case: unit 10 is in `camp.committed` -> leaves only 1 unit, blocking city pin.
         let mut p = crate::fixture::planner(&view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.allied_pinning = 3;
         p.campaigns.active = Some(Campaign {
             target: CityId(99),
@@ -1380,7 +1380,7 @@ mod tests {
             .unit(11, B_ME, UnitKind::Horseman, off(11, 11))
             .build();
         let mut p_ctrl = crate::fixture::planner(&ctrl_view, 7);
-        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.difficulty = AiDifficulty::Normal;
         p_ctrl.decisions.allied_pinning = 3;
         let army_ctrl = p_ctrl.ctx.own_units.clone();
         p_ctrl.allied_second_front_pin(&army_ctrl);
@@ -1400,7 +1400,7 @@ mod tests {
             .unit(11, B_ME, UnitKind::Horseman, off(11, 12))
             .build();
         let mut p_ctrl2 = crate::fixture::planner(&ctrl_view2, 7);
-        p_ctrl2.difficulty = AiDifficulty::Hard;
+        p_ctrl2.difficulty = AiDifficulty::Normal;
         p_ctrl2.decisions.allied_pinning = 3;
         let army_ctrl2 = p_ctrl2.ctx.own_units.clone();
         p_ctrl2.allied_second_front_pin(&army_ctrl2);
@@ -1418,7 +1418,7 @@ mod tests {
             .unit(103, E_ENEMY, UnitKind::Pikeman, off(8, 11))
             .build();
         let mut p = crate::fixture::planner(&danger_view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.allied_pinning = 3;
         assert!(
             p.ctx.threat[0] > p.local_defense(p.ctx.own_cities[0]),
@@ -1456,7 +1456,7 @@ mod tests {
 
         // Positive control: hp = 100 -> `exp * 2 < 100` -> both Spearmen step to distance 2.
         let mut p_ctrl = crate::fixture::planner(&base_view, 7);
-        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.difficulty = AiDifficulty::Normal;
         p_ctrl.decisions.allied_pinning = 3;
         let army_ctrl = p_ctrl.ctx.own_units.clone();
         p_ctrl.allied_second_front_pin(&army_ctrl);
@@ -1478,7 +1478,7 @@ mod tests {
             }
         }
         let mut p = crate::fixture::planner(&guarded_view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.allied_pinning = 3;
         let army = p.ctx.own_units.clone();
         p.allied_second_front_pin(&army);
@@ -1537,7 +1537,7 @@ mod tests {
             }
         }
         let mut p_ctrl = crate::fixture::planner(&unwalled_view, 7);
-        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.difficulty = AiDifficulty::Normal;
         p_ctrl.decisions.allied_pinning = 3;
         let army_ctrl = p_ctrl.ctx.own_units.clone();
         p_ctrl.allied_second_front_pin(&army_ctrl);
@@ -1562,7 +1562,7 @@ mod tests {
             }
         }
         let mut p = crate::fixture::planner(&walled_view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.allied_pinning = 3;
         let army = p.ctx.own_units.clone();
         p.allied_second_front_pin(&army);
@@ -1636,7 +1636,7 @@ mod tests {
 
         // Guarded case: neither Spearman steps into the trapped dist-2 tiles.
         let mut p = crate::fixture::planner(&trapped_view, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.allied_pinning = 3;
         let army = p.ctx.own_units.clone();
         p.allied_second_front_pin(&army);
@@ -1657,7 +1657,7 @@ mod tests {
             .unwrap()
             .pos = city_pos;
         let mut p_ctrl = crate::fixture::planner(&open_view, 7);
-        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.difficulty = AiDifficulty::Normal;
         p_ctrl.decisions.allied_pinning = 3;
         assert_eq!(p_ctrl.exposure_at(step_b), exp);
         assert_eq!(p_ctrl.exposure_at(start_b), 0);
@@ -1704,7 +1704,7 @@ mod tests {
         // Guarded case: 2 melee Spearmen vs 3 enemy guards within 3 hexes -> blocked!
         let guarded = make_view(UnitKind::Spearman, true);
         let mut p = crate::fixture::planner(&guarded, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.allied_pinning = 3;
         assert_eq!(p.exposure_at(off(12, 10)), 0);
         assert_eq!(p.enemy_guards_near(off(12, 10)), 3);
@@ -1719,7 +1719,7 @@ mod tests {
         // Positive control 1 (parity restored): 2 melee Spearmen vs 2 enemy guards -> both advance!
         let parity_ok = make_view(UnitKind::Spearman, false);
         let mut p_par = crate::fixture::planner(&parity_ok, 7);
-        p_par.difficulty = AiDifficulty::Hard;
+        p_par.difficulty = AiDifficulty::Normal;
         p_par.decisions.allied_pinning = 3;
         assert_eq!(p_par.enemy_guards_near(off(12, 10)), 2);
         let army_par = p_par.ctx.own_units.clone();
@@ -1735,7 +1735,7 @@ mod tests {
         // -> safe ranged standoff lets both advance!
         let ranged_ok = make_view(UnitKind::Archer, true);
         let mut p_rng = crate::fixture::planner(&ranged_ok, 7);
-        p_rng.difficulty = AiDifficulty::Hard;
+        p_rng.difficulty = AiDifficulty::Normal;
         p_rng.decisions.allied_pinning = 3;
         assert!(!p_rng.enemy_melee_threatens(off(12, 10)));
         let army_rng = p_rng.ctx.own_units.clone();

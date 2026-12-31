@@ -208,7 +208,7 @@ enum SeatState {
         observer_perspective: Option<PlayerId>,
     },
     /// Previously connected player who dropped out, and nobody has taken, released, or removed
-    /// the seat since: a Hard AI plays for the player (`Game::stand_in`) while living with no
+    /// the seat since: a Normal AI plays for the player (`Game::stand_in`) while living with no
     /// staged orders.
     Away { token: String },
 }
@@ -679,7 +679,7 @@ impl Game {
         seats
     }
 
-    /// A living seat whose player dropped out, with nothing staged for this turn: a Hard AI
+    /// A living seat whose player dropped out, with nothing staged for this turn: a Normal AI
     /// plays its turn. Orders staged before leaving are played as they are.
     fn stand_in(&self, seat: &Seat) -> bool {
         let state = &self.session.state;
@@ -3677,7 +3677,7 @@ mod tests {
             host.message(a, m).unwrap();
             assert!(
                 !resolved(&host).is_empty(),
-                "Hard gave the away seat orders"
+                "Normal gave the away seat orders"
             );
         }
         assert!(host.game.as_ref().unwrap().seats[1].orders.is_empty());
@@ -3697,7 +3697,7 @@ mod tests {
             resolved(&host).is_empty(),
             "back in the seat, the player's empty turn is the player's own"
         );
-        // The recording marks the three turns Hard played, and only those.
+        // The recording marks the three turns Normal played, and only those.
         let marked: Vec<(u32, Vec<u8>)> = session(&host)
             .history
             .as_ref()
@@ -3907,7 +3907,7 @@ mod tests {
         join(&mut restored, a, 0);
         join(&mut restored, b, 1);
         restored.message(a, ready(&restored, true)).unwrap();
-        // Both stay connected: a seat left empty would be played by the Hard stand-in.
+        // Both stay connected: a seat left empty would be played by the Normal stand-in.
         restored.message(b, ready(&restored, true)).unwrap();
         assert_eq!(restored.status(true).turn, 3);
         let orders = native.ai_orders();
@@ -4942,17 +4942,17 @@ mod tests {
     }
 
     #[test]
-    fn host_live_hard_incremental_preplanning_is_fog_safe_and_matches_sync() {
-        // Path 5 determinism check: online `Host::plan_ahead()` with Hard AI seats defaulting to
-        // `SearchConfig::live_hard()` (`jtd=3 + jta`) on a warmed-up mid-war position with active
+    fn host_live_normal_incremental_preplanning_is_fog_safe_and_matches_sync() {
+        // Path 5 determinism check: online `Host::plan_ahead()` with Normal AI seats defaulting to
+        // `SearchConfig::live_normal()` (`jtd=3 + jta`) on a warmed-up mid-war position with active
         // tactical theaters must match synchronous resolution bit-for-bit.
         assert_eq!(
-            legatum_ai::search::SearchConfig::live_hard().joint_tactics_depth,
+            legatum_ai::search::SearchConfig::live_normal().joint_tactics_depth,
             3
         );
-        assert!(legatum_ai::search::SearchConfig::live_hard().joint_tactics_air);
-        let mut warmup = crate::session::live_hard_battle();
-        // Convert seat 0 to human so Host runs 1 live human seat + 3 active mid-war Hard AI seats.
+        assert!(legatum_ai::search::SearchConfig::live_normal().joint_tactics_air);
+        let mut warmup = crate::session::live_normal_battle();
+        // Convert seat 0 to human so Host runs 1 live human seat + 3 active mid-war Normal AI seats.
         warmup.state.setup.players[0].is_human = true;
         warmup.state.players[0].is_human = true;
         warmup.invalidate_state_hash();
@@ -4987,7 +4987,7 @@ mod tests {
                     .plan_profile()
                     .unwrap()
                     .search,
-                Some(legatum_ai::search::SearchConfig::live_hard())
+                Some(legatum_ai::search::SearchConfig::live_normal())
             );
             assert_eq!(
                 preplan_host
@@ -5000,7 +5000,7 @@ mod tests {
                     .plan_profile()
                     .unwrap()
                     .search,
-                Some(legatum_ai::search::SearchConfig::live_hard())
+                Some(legatum_ai::search::SearchConfig::live_normal())
             );
         }
 
@@ -5030,18 +5030,18 @@ mod tests {
             assert_eq!(
                 preplan_host.game.as_ref().unwrap().session.state_hash(),
                 sync_host.game.as_ref().unwrap().session.state_hash(),
-                "live Hard host state hash mismatch on turn {turn}"
+                "live Normal host state hash mismatch on turn {turn}"
             );
             assert_eq!(
                 preplan_host.game.as_ref().unwrap().session.last_orders(),
                 sync_host.game.as_ref().unwrap().session.last_orders(),
-                "live Hard host resolved orders mismatch on turn {turn}"
+                "live Normal host resolved orders mismatch on turn {turn}"
             );
             drain(&rsa);
             drain(&rpa);
         }
 
-        // Non-vacuity lock: verify Live Hard (`jtd=3 + jta`, 4-turn horizon) actually ran
+        // Non-vacuity lock: verify Live Normal (`jtd=3 + jta`, 4-turn horizon) actually ran
         // `joint_tactics` across active mid-war theaters on both hosts.
         let sync_jt: usize = ai_ids
             .iter()
@@ -5077,10 +5077,10 @@ mod tests {
             .sum();
         assert!(
             sync_jt > 0 && sync_jt == preplan_jt,
-            "Live Hard host test must exercise active jtd=3+jta joint_tactics theaters identically (sync={sync_jt}, preplan={preplan_jt})"
+            "Live Normal host test must exercise active jtd=3+jta joint_tactics theaters identically (sync={sync_jt}, preplan={preplan_jt})"
         );
         eprintln!(
-            "live_hard host active jtd=3+jta joint_tactics events: sync={sync_jt}, preplan={preplan_jt}"
+            "live_normal host active jtd=3+jta joint_tactics events: sync={sync_jt}, preplan={preplan_jt}"
         );
     }
 
@@ -5093,7 +5093,7 @@ mod tests {
         join_as(&mut host, b, 1, "Bo");
         let away_player = PlayerId(1);
 
-        // Disconnect seat 1 and resolve one turn so Hard stand-in is active.
+        // Disconnect seat 1 and resolve one turn so Normal stand-in is active.
         host.disconnect(b);
         assert!(matches!(
             host.game.as_ref().unwrap().seats[1].state,

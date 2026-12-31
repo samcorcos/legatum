@@ -1254,13 +1254,13 @@ mod embarkation_tests {
     }
 
     #[test]
-    fn hard_planner_moves_and_lands_embarked_unit_across_coast() {
+    fn normal_planner_moves_and_lands_embarked_unit_across_coast() {
         let setup = GameSetup::standard(1, [Faction::Germany, Faction::India]);
         let mut s = new_game(&setup);
         let me = PlayerId(0);
         let foe = PlayerId(2);
         s.player_mut(me).techs.insert(TechId::Sailing);
-        // Put Germany at war with PlayerId(2) so the Hard planner actively deploys our embarked unit.
+        // Put Germany at war with PlayerId(2) so the Normal planner actively deploys our embarked unit.
         let my_team = s.team_of(me);
         let foe_team = s.team_of(foe);
         if let Some(dip) = s.diplomacy.as_mut() {
@@ -1297,10 +1297,10 @@ mod embarkation_tests {
             "land regions connected by Coast must be reachable after Currency"
         );
 
-        // Run the actual Hard AI planner on this view and verify it issues a valid move/landing order for the embarked unit.
+        // Run the actual Normal AI planner on this view and verify it issues a valid move/landing order for the embarked unit.
         use crate::Brain;
         let orders =
-            crate::ScriptedBrain::with_difficulty(Faction::Germany, 1, me, AiDifficulty::Hard)
+            crate::ScriptedBrain::with_difficulty(Faction::Germany, 1, me, AiDifficulty::Normal)
                 .orders(&view);
         let moved = orders.iter().any(|o| match *o {
             Order::MoveUnit { unit, to } => unit == embarked && to != coast,
@@ -1309,11 +1309,11 @@ mod embarkation_tests {
         });
         assert!(
             moved,
-            "Hard AI planner must move/land an embarked unit instead of trapping it on Coast; orders={orders:?}"
+            "Normal AI planner must move/land an embarked unit instead of trapping it on Coast; orders={orders:?}"
         );
         assert!(
             validate_orders(&s, me, &orders).is_empty(),
-            "Hard AI orders for embarked unit must validate cleanly"
+            "Normal AI orders for embarked unit must validate cleanly"
         );
     }
 

@@ -64,7 +64,7 @@ impl Planner<'_> {
                     .free(army)
                     .into_iter()
                     .filter(|u| {
-                        (!self.hard_defense() || crate::composition::charges(u.kind))
+                        (!self.normal_defense() || crate::composition::charges(u.kind))
                             && self.reaches_this_turn(u, target.pos)
                     })
                     .filter(|u| {
@@ -152,7 +152,7 @@ impl Planner<'_> {
                     } else {
                         1
                     };
-                    let outer = if self.hard_defense() && crate::composition::charges(u.kind) {
+                    let outer = if self.normal_defense() && crate::composition::charges(u.kind) {
                         2
                     } else {
                         radius
@@ -237,7 +237,7 @@ impl Planner<'_> {
                         || Some(u.id) == capturer
                 });
             }
-            if self.hard_defense() {
+            if self.normal_defense() {
                 while let Some(blocked) = self.assault_traffic_conflict(&arrivals, target.pos) {
                     let before = arrivals.len();
                     arrivals.retain(|(unit, _)| unit.id != blocked);
@@ -315,7 +315,7 @@ impl Planner<'_> {
             .retain(|u| u.owner != projected.me || ids.contains(&u.id));
         // Walls halve every attack from a unit without Siege: the units that have it fight as if the
         // city had none.
-        if self.hard_defense()
+        if self.normal_defense()
             && let Some(city) = self
                 .ctx
                 .enemy_cities
@@ -326,7 +326,7 @@ impl Planner<'_> {
             self.add_siege_cover(&mut projected, city, &ids, false);
         }
         // Gene `siege_window` (combat lab 2026-10-17): the same window as the siege forecast.
-        let window = if self.hard_defense() && self.decisions.siege_window > 0 {
+        let window = if self.normal_defense() && self.decisions.siege_window > 0 {
             self.decisions.siege_window
         } else {
             4
@@ -682,7 +682,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_reforecasts_without_a_blocked_follower_instead_of_canceling_the_siege() {
+    fn normal_reforecasts_without_a_blocked_follower_instead_of_canceling_the_siege() {
         let view = ViewBuilder::new(26, 18)
             .city(9, ENEMY, CITY, 3)
             .unit(1, ME, UnitKind::Pikeman, Hex::new(8, 8))
@@ -692,7 +692,7 @@ mod tests {
             .unit(5, ME, UnitKind::Archer, Hex::new(12, 6))
             .build();
         let mut p = planner(&view);
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         let army = p.ctx.own_units.clone();
         p.coordinate_city_assaults(&army);
         p.dedupe_first_steps();
@@ -717,14 +717,14 @@ mod tests {
     }
 
     #[test]
-    fn hard_does_not_assign_a_ranged_unit_to_capture_an_empty_city() {
+    fn normal_does_not_assign_a_ranged_unit_to_capture_an_empty_city() {
         let mut view = ViewBuilder::new(26, 18)
             .city(9, ENEMY, CITY, 3)
             .unit(1, ME, UnitKind::Archer, Hex::new(9, 8))
             .build();
         view.cities[0].hp = 0;
         let mut p = planner(&view);
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         let army = p.ctx.own_units.clone();
         p.coordinate_city_assaults(&army);
         assert!(
@@ -745,7 +745,7 @@ mod tests {
             .build();
         view.cities[0].hp = 35;
         let mut p = planner(&view);
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         p.decisions.mongol_horde = 3;
         let army = p.ctx.own_units.clone();
         p.coordinate_city_assaults(&army);
@@ -764,7 +764,7 @@ mod tests {
         let mut fallen = view;
         fallen.cities[0].hp = 0;
         let mut p = planner(&fallen);
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         p.decisions.mongol_horde = 3;
         let army = p.ctx.own_units.clone();
         p.coordinate_city_assaults(&army);
@@ -913,7 +913,7 @@ mod tests {
             .build();
         view.cities[1].hp = 0;
         let mut p = planner(&view);
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         p.campaigns.active = Some(crate::campaign::Campaign {
             target: legatum_core::CityId(10),
             start_turn: view.turn,
@@ -927,7 +927,7 @@ mod tests {
         p.coordinate_city_assaults(&army);
         assert!(p.orders.is_empty(), "the campaign filter: {:?}", p.orders);
         let mut p = planner(&view);
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         p.decisions.finish_fallen = 50;
         p.campaigns.active = Some(crate::campaign::Campaign {
             target: legatum_core::CityId(10),

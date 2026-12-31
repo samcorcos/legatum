@@ -3,7 +3,7 @@
 //!
 //! The designer banks Gold and spends the hoard on one unit when it decides a war: at the 8.9.24
 //! Swiss T140, one turn after Flight, he bought a Bomber for 805 Gold (+2.38 VP in the paired
-//! decision diff). Hard kept the Gold: its plan was Peace, so `hoard_spent_at_war` did not fire,
+//! decision diff). Normal kept the Gold: its plan was Peace, so `hoard_spent_at_war` did not fire,
 //! and the 5,000 Gold hoard savings stayed the purchase reserve.
 //!
 //! This pass prices a purchase by its forecast effect on a live war, not by the plan's label.
@@ -245,14 +245,14 @@ impl Planner<'_> {
     pub(crate) fn decisive_candidates(&self) -> Vec<Decisive> {
         let v = self.view();
         let gene = self.decisions.decisive_buy;
-        if gene == 0 || !self.hard_defense() {
+        if gene == 0 || !self.normal_defense() {
             if self.decision_trace.is_some() {
                 let mut row = crate::DecisionOption::new("decisive_buy", "all", "gated_out");
                 row.gate = Some(
                     if gene == 0 {
                         "decisive_buy disabled"
                     } else {
-                        "Hard defense unavailable"
+                        "Normal defense unavailable"
                     }
                     .into(),
                 );

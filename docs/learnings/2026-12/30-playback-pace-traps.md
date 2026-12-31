@@ -6,5 +6,4 @@
   other, and a neighbour twitched into it. `unitPoses.ts` counts it as inside a hex only within 0.85 of the hex's radius.
 - **Tests that hold clock times hide the rule.** Checks written as "at 1,420 ms" passed or failed with the pace. They now give shares of a step
   and run at the 2D pace, the 3D pace and the fastest 3D pace a long move reaches.
-- **The Rust copy of the timeline (`crates/client/src/combat_fx`) mirrors 2D only.** The defaults must stay at `FLAT_PACE`, or the parity test
-  in `app/src/combatFx.wasm.test.ts` fails.
+- The web controls the playback pace. The Rust timeline remains for the turn report tests (#4510).
