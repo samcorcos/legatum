@@ -3,10 +3,11 @@
 import { isNoGoldPlayer, sameItem } from './data';
 import { diplomaticCost } from './diplomacy';
 import { dealsOn, freeGold, promisedGold, promisedResources } from './deals';
-import { effectiveProduction } from './orders';
+import { effectiveProduction, pendingRecursiveAi } from './orders';
 import { thousands } from './score';
 import { freeStock } from './stockpile';
 import type { MarketView, Order, OrderError, PlayerView, ProductionItem, Resource, SupplyKind } from './types';
+import { allResearched } from './ui/eraResearch';
 import { pendingSpend } from './ui/productionPurchases';
 import { clientCall } from './wasmClient';
 
@@ -80,6 +81,31 @@ function newUpkeep(view: PlayerView, orders: readonly Order[]): number {
 }
 
 /**
+ * What this turn's orders do to its Gold income: a city changed to or from a project, and what Science becomes once every
+ * technology is known. Researching Recursive AI again takes all of the Science from the turn it starts (core `recursive_ai`).
+ */
+function newIncome(view: PlayerView, orders: readonly Order[]): number {
+  let gold = 0, science = view.economy.science_per_turn.total;
+  const before = science;
+  for (const c of view.cities.filter((x) => x.owner === view.me && x.detail)) {
+    const { producing, options, yields, idle_yields } = c.detail!;
+    const next = effectiveProduction(orders, c.id, producing);
+    if (next === producing || (next && producing && sameItem(next, producing))) continue;
+    const then = (next ? options.find((o) => sameItem(o.item, next))?.yields : idle_yields)?.total;
+    if (!then) continue;
+    gold += then.gold - yields.total.gold;
+    science += then.science - yields.total.science;
+  }
+  const r = view.research;
+  if (!allResearched(r) || r.again?.under_way) return gold;
+  const now = r.science_conversion ?? 'Gold';
+  const order = orders.findLast((o) => o.type === 'SetScienceConversion');
+  const chosen = order?.type === 'SetScienceConversion' ? order.to : now;
+  const becomes = (to: string, amount: number) => (to === 'Gold' ? Math.floor(amount / 2) : 0);
+  return gold + (r.again && pendingRecursiveAi(orders) ? 0 : becomes(chosen, science)) - becomes(now, before);
+}
+
+/**
  * What each queued purchase buys, as core `market.rs::settle` pays for them: at the end of the turn, from the Gold left
  * after everything else the turn spends and after upkeep, one material after another in `view.market`'s order. An order
  * with too little Gold is cut short, never refused. Empty until the engine has loaded.
@@ -92,7 +118,7 @@ export function buyForecasts(view: PlayerView, orders: readonly Order[], errors:
   // Leaving an Alliance in its protected window costs Gold too.
   const breach = valid.reduce((n, o) => n + (o.type === 'DeclareWar' || o.type === 'BreakTreaty' ? diplomaticCost(view, o) ?? 0 : 0), 0);
   let left = view.economy.gold - pendingSpend(view, valid, []).entries.reduce((n, entry) => n + entry.gold, 0) - promised - breach;
-  const net = view.economy.gold_per_turn.total - newUpkeep(view, valid);
+  const net = view.economy.gold_per_turn.total + newIncome(view, valid) - newUpkeep(view, valid);
   const out: BuyForecast[] = [];
   for (const row of view.market ?? []) {
     const order = valid.find((o): o is BuyOrder => o.type === 'MarketBuy' && o.kind === row.kind);

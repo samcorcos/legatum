@@ -160,7 +160,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
 function noGold(view: PlayerView, orders: readonly Order[], kind: SupplyKind): string {
   const rest = withoutHandOrder(orders, kind);
   const other = rest.filter((o) => o.type === 'MarketBuy').sort((a, b) => b.max_gold - a.max_gold)[0];
-  return other && freeGold(view, rest) > marketLimits(rest) - other.max_gold + 1 ? `You have no Gold free. Your order for ${thousands(other.amount)} ${other.kind} may spend up to ${thousands(other.max_gold)} Gold. Lower that order’s limit to free some Gold.` : 'You have no Gold free to spend.';
+  return other && freeGold(view, rest) > marketLimits(rest) - other.max_gold + 1 ? `You have no Gold free. Lower the ${thousands(other.max_gold)} Gold limit on your order for ${thousands(other.amount)} ${other.kind}.` : 'You have no Gold free to spend.';
 }
 
 const Arrives = ({ side }: { side: Side }) => <p className="market-arrives">{side === 'buy' ? 'Arrives next turn.' : 'The Gold arrives next turn.'}</p>;

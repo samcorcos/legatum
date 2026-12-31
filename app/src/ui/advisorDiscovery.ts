@@ -233,10 +233,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (!ctx.placingBuild && !ctx.selection && available('market')) {
     // Nor what any city's build is short of: the stockpiles lesson may have just said to keep less of it, or get more.
     const waits = [...waitingBuilds(v), ...cities.flatMap((c) => c.detail?.options ?? [])].flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
+    // Nor what Recursive AI again takes.
+    const chips = v.research.again?.gain ? v.research.again.microchips : 0;
     const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && m.sell_price >= 100 && !waits.includes(m.kind))
-      .map((m) => ({ kind: m.kind, n: sellable(v, ctx.orders, ctx.errors ?? [], m) - (v.stockpiles?.find((s) => s.kind === m.kind)?.keep ?? 0) }))
+      .map((m) => ({ kind: m.kind, n: sellable(v, ctx.orders, ctx.errors ?? [], m) - (v.stockpiles?.find((s) => s.kind === m.kind)?.keep ?? 0) - (m.kind === 'Microchips' ? chips : 0) }))
       .filter((s) => s.n >= SPARE).sort((a, b) => b.n - a.n)[0];
-    if (spare) return lesson('market', `Sell ${spare.kind} you don’t need`,
+    if (spare) return lesson('market', `Sell spare ${spare.kind}`,
       `You have ${spare.n} ${spare.kind} you may not need. You can sell it for Gold at the world market.`,
       [{ instruction: `${click} ${spare.kind}.`, target: control('stockpile', spare.kind) },
         { instruction: `${click} Buy or sell ${spare.kind}.`, target: control('marketOpen', spare.kind) }],

@@ -402,6 +402,16 @@ describe('feature discovery', () => {
     view.market[0]!.can_sell = 39;
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
     view.market[0]!.can_sell = 50;
+    // Recursive AI again takes 10 Microchips, so they are not spare.
+    const iron = { stockpiles: view.stockpiles, market: view.market };
+    view.stockpiles = [stockRow('Microchips', 50)];
+    view.market = [{ kind: 'Microchips', q: 0, buy_price: 4_800, sell_price: 3_200, can_sell: 50 }];
+    view.research.again = { percent: 10, cost: 1510, microchips: 10, under_way: true, gain: 12, turns: 5 };
+    expect(discoverySuggestion(ctx, others, [], {})?.why).toContain('You have 30 Microchips you may not need.');
+    view.market[0]!.can_sell = 49;
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
+    delete view.research.again;
+    Object.assign(view, iron);
     view.players.find((p) => p.id === view.me)!.faction = 'Inca';
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
   });

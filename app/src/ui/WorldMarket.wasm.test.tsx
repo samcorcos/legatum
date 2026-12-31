@@ -4,14 +4,16 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { treeTechs } from '../data';
 import { formatEvents, contextFromViews, groupLines } from '../format';
 import { freeExportableResource, freeGold, mutuallyRevealedResources } from '../deals';
-import { buyForecasts, goldFor, handOrder, howToGet, marketPrice, priceText, sellable, shortReason, suggestedLimit } from '../market';
+import { buyForecasts, goldFor, handOrder, howToGet, marketPrice, priceText, sellable, shortReason, shrunkPurchase, suggestedLimit } from '../market';
 import { answerDecision } from '../notice';
 import { requestReady } from '../turnReady';
 import { useGame } from '../store';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
+import type { MState } from '../test/fixtureState';
 import { marketState } from '../test/marketState';
 import type { Order, PlayerView } from '../types';
 import { DecisionNotice } from './DecisionNotice';
@@ -169,7 +171,7 @@ describe('buying', () => {
     open({ change: (s) => { s.players[0]!.gold = 500; } });
     act(() => useGame.setState({ orders: [[{ type: 'MarketBuy', kind: 'Machines', amount: 10, max_gold: 500 }]] }));
     pick('Iron');
-    expect(text()).toContain('You have no Gold free. Your order for 10 Machines may spend up to 500 Gold. Lower that order’s limit to free some Gold.');
+    expect(text()).toContain('You have no Gold free. Lower the 500 Gold limit on your order for 10 Machines.');
     // Gold already given away is not freed by a lower limit.
     act(() => useGame.setState({ orders: [[{ type: 'GiveGold', to: 1, amount: 500 }, ...orders()]] }));
     expect(text()).toContain('You have no Gold free to spend.');
@@ -225,6 +227,33 @@ describe('buying', () => {
     expect(client.validate(0, orders())).toEqual([]);
     const { events } = report(before, { 0: orders() });
     expect(events.find((e) => e.type === 'MarketBought')).toMatchObject({ asked: 10, filled: expected });
+  });
+
+  // Science becomes Gold once every technology is known, until an order takes it, and a Gold project ends with its city's next build.
+  it.each<[string, (s: MState) => void, (city: number) => Order, number]>([
+    ['Recursive AI again takes the Science', () => {}, () => ({ type: 'SetResearch', tech: 'RecursiveAi' }), -1],
+    ['Science becomes Food instead', () => {}, () => ({ type: 'SetScienceConversion', to: 'Food' }), -1],
+    ['a city leaves its Gold project', (s) => { s.cities[0]!.producing = { kind: 'Project', project: 'Gold' }; }, (city) => ({ type: 'SetProduction', city, item: { kind: 'Building', building: 'Walls' } }), -1],
+    ['a city starts a Gold project', () => {}, (city) => ({ type: 'SetProduction', city, item: { kind: 'Project', project: 'Gold' } }), 1],
+  ])('counts what this turn’s orders do to its income: %s', (_, change, order, sign) => {
+    const start = (gold: number) => {
+      const view = open({ techs: treeTechs(true), change: (s) => { s.players[0]!.gold = gold; s.players[0]!.stock!.Microchips = 20; s.cities[0]!.buildings.push('Library', 'University'); change(s); } });
+      const buy: Order = { type: 'MarketBuy', kind: 'Iron', amount: 10, max_gold: 51 };
+      const list = [buy, order(view.cities.find((c) => c.owner === 0)!.id)];
+      expect(client.validate(0, list)).toEqual([]);
+      return { view, list, forecast: buyForecasts(view, list)[0]!, alone: buyForecasts(view, [buy])[0]! };
+    };
+    const rich = start(3_000), needed = 3_000 - rich.forecast.budget + 51;
+    expect(Math.sign(rich.forecast.budget - rich.alone.budget)).toBe(sign);
+    for (const [gold, filled] of [[needed, 10], [needed - 1, 9]] as const) {
+      const { view, list, forecast: f } = start(gold);
+      expect(f).toMatchObject({ budget: gold === needed ? 51 : 50, filled });
+      if (sign < 0) {
+        const none = { orders: [list[0]!], errors: [] };
+        expect(shrunkPurchase(view, none, { orders: list, errors: [] })).toBe(filled === 10 ? null : 'Your order for 10 Iron will now get only about 9, because less Gold is left.');
+      }
+      expect(report(view, { 0: list }).events.find((e) => e.type === 'MarketBought')).toMatchObject({ filled });
+    }
   });
 
   it('pays for purchases one material after another, Iron first', () => {
