@@ -933,7 +933,7 @@ export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine 
 }
 
 /** What losing a rival's city does to its VP, on a rival's near-victory card and alarm. */
-const NEAR_RULE = 'Rival capitals and later missions score only while held. Capture a city to take or deny the VP it holds.';
+const NEAR_RULE = 'Rival capitals and later missions score only while held. Capture a city to deny its VP. Keep a rival capital at Peace to score it yourself.';
 
 /** `NEAR_RULE` for a rival; for your own team or an ally, what they stand to lose, since neither is yours to attack. */
 export function nearRule(stance: 'self' | 'ally' | 'rival'): string {
@@ -1550,6 +1550,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const bounty = e.food ? ` and gained ${e.food} Food` : e.bounty ? ` and seized ${e.bounty} Gold` : '';
       // A city coming home to its founder keeps all its population (core `battle.rs::capture_city`).
       const home = ctx.cityFounder?.(e.city) === e.to;
+      // Peace or its army's end can send it home the same turn, with no resistance left (core `limited_wars`).
+      const wentBack = (ctx.events ?? []).some((x) => (x.type === 'WarSettled' && x.returned.some((c) => c.city === e.city)) || (x.type === 'CityLiberated' && x.city === e.city));
       const homeText = home ? '. The city came home with its full population' : '';
       const text = assault
         ? `${ctx.cityName(e.city)} fell to a combined assault by ${assaultForce(ctx, assault)}; ${garrisonLost ? 'its garrison was destroyed and the city captured' : 'the city was captured'}${bounty}${homeText}. The attackers shared its counterattack: ${counterSplit(assault)}`
@@ -1564,7 +1566,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         details: [
           ...(assault ?? []).map((b) => `${cap(unitLabel(ctx, b.attacker as number, b.attacker_owner))} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
           ...(home ? [] : ['The first time a city falls in a War it loses half its population, but never drops below 1.']),
-          ctx.cityOccupied?.(e.city) ? 'It makes nothing until Peace.' : `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
+          ...(wentBack ? [] : [ctx.cityOccupied?.(e.city) ? 'It makes nothing until Peace.' : `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`]),
         ],
       });
     }

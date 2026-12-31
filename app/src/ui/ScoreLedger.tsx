@@ -61,7 +61,7 @@ function RowDetail({ model, row }: { model: VpModel; row: Row }) {
       <span className={`sl-goal-state${mine.length ? ' done' : ''}`}>{mine.reduce((n, m) => n + m.vp, 0)} VP</span></li>;
   })}</ul><UnmetNote model={model} /></div>;
   return <div className="sl-detail">
-      <p className="sl-detail-rule">Keep a rival's first capital at Peace: 1 VP while it is yours. Original capitals cannot be razed; you lose the point if anyone takes the city.</p>
+      <p className="sl-detail-rule">Keep a rival's first capital at Peace to score 1 VP. You lose the point if anyone takes it.</p>
       <ul className="sl-goals">
         {model.empires.filter((e) => !e.unmet).map((e) => {
           const names = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
