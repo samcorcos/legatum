@@ -973,12 +973,12 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         },
     };
 
-    if city.resistance > 0 {
-        y.note(|| format!("Resistance after capture ({} turns left)", city.resistance));
-        return y.y;
-    }
     if crate::limited_wars::is_occupied(state, city) {
         y.note("Occupied: it pays nobody until Peace settles who owns it");
+        return y.y;
+    }
+    if city.resistance > 0 {
+        y.note(|| format!("Resistance after capture ({} turns left)", city.resistance));
         return y.y;
     }
 

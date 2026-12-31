@@ -1341,7 +1341,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         <b>Hangar in sight</b>
         {(view.air_sightings ?? []).filter((a) => a.city === city.id).map((a, i) => <span key={i}>{baseItemName({ kind: 'Unit', unit: a.kind }, shownFaction)}</span>)}
       </div>}
-      {d.resistance > 0 && (
+      {d.resistance > 0 && !isOccupied(city) && (
         <Tip as="div" className="cp-block cp-resist" content="A captured city resists: no Food, Production, growth or border growth until resistance ends.">
           <ProgressBar testId="city-resistance" subject={city.id} label="Resistance after capture" tone="paused" color={YIELD_COLORS.production}
             value={Math.max(0, CAPTURE_RESISTANCE_TURNS - d.resistance)} max={CAPTURE_RESISTANCE_TURNS}
