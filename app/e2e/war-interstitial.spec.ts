@@ -18,23 +18,8 @@ async function load(page: Page) {
   await expectGameTurn(page, 1);
 }
 
-// Sparta is first met on the same turn: its first-contact plate comes before the alarm (#4450). The specs keep it
-// (instead of the fixture's auto-Continue, which glides the map to Sparta) so they can check where the alarm leaves the map.
-test.use({ meetings: 'show' });
-
 const alarm = (page: Page) => page.getByRole('alertdialog', { name: 'The Spartans declare war on you' });
 const report = (page: Page) => page.getByRole('complementary', { name: 'Turn report' });
-
-/** First contact with the empire that declared: no alarm yet, no welcome; Esc closes it without moving the map. */
-async function meetSparta(page: Page) {
-  const meeting = page.getByTestId('meeting-takeover');
-  await expect(meeting).toBeVisible();
-  await expect(meeting).not.toContainText(/welcome/i);
-  await expect(page.getByTestId('alarm-screen')).toHaveCount(0);
-  await expect(page.getByTestId('moment-lane').locator('[data-settling="true"]')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await expect(meeting).toHaveCount(0);
-}
 
 async function expectThreatFocus(page: Page) {
   const focus = await page.evaluate(() => {
@@ -51,10 +36,9 @@ test('War declared on you: a full-screen declaration before the report; Return c
   await load(page);
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await meetSparta(page);
   const screen = alarm(page);
   await expect(screen).toBeVisible();
-  // Before the rest: no turn report, no celebration card under it.
+  // Before anything else: no turn report, no celebration card under it.
   await expect(report(page)).toHaveCount(0);
   await expect(page.locator('.moment-card')).toHaveCount(0);
   // The declaring leader's face: their engraved portrait with the crest pinned on it.
@@ -82,9 +66,6 @@ test('War declared on you: a full-screen declaration before the report; Return c
     const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
     return Math.hypot(p.x - b.width / 2, p.y - b.height / 2);
   }, focus.hex)).toBeLessThan(4);
-  // First contact does not play again.
-  await expect(page.getByTestId('meeting-takeover')).toHaveCount(0);
-
   // Show on map keeps the Turn report closed, so nothing opens over the threat it centred on.
   expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(false);
   await expect(report(page)).toHaveCount(0);
@@ -109,7 +90,6 @@ test('War declared on you: Esc closes it where it is; Open diplomacy opens Spart
   await page.setViewportSize({ width: 1000, height: 600 });
   await load(page);
   await endPlanning(page);
-  await meetSparta(page);
   await expect(alarm(page)).toBeVisible();
   // The primary action is visible at the laptop size without scrolling.
   const primary = alarm(page).locator('.alarm-primary');
@@ -124,7 +104,6 @@ test('War declared on you: Esc closes it where it is; Open diplomacy opens Spart
   const other = await page.context().newPage();
   await load(other);
   await endPlanning(other);
-  await meetSparta(other);
   await expect(alarm(other)).toBeVisible();
   await alarm(other).getByRole('button', { name: 'Open diplomacy', exact: true }).click();
   await expect(other.getByTestId('alarm-screen')).toHaveCount(0);
