@@ -1,9 +1,9 @@
-//! Army commitment from the decision audit (2026-10-31): in the designer's seat Hard held back
+//! Army commitment from the decision audit (2026-10-31): in the designer's seat Normal held back
 //! units he kept attacking with. Two genes, both from the fogged view only.
 //!
-//! **`capture_hold`.** Hard pulled the nearest unit back into every city in resistance (or
+//! **`capture_hold`.** Normal pulled the nearest unit back into every city in resistance (or
 //! damaged with enemies about) before any attack pass ran, while he kept his three to six units
-//! attacking; `hold_captures` was the pass behind about a third of the kills Hard skipped in his
+//! attacking; `hold_captures` was the pass behind about a third of the kills Normal skipped in his
 //! seat. With the gene a front city takes a holder first only when holding it now is worth more
 //! than what the holder would do instead. Holding is worth the city when the visible attack would
 //! take it empty this turn and a holder would stop that (`purchase_defense::city_risk_with`, the

@@ -2,7 +2,7 @@
 mod common;
 
 use common::{
-    assert_valid, fogged_empty_hex, found_cities, load_gz, normal_brain, roundtrip, skip_all_units,
+    assert_valid, easy_brain, fogged_empty_hex, found_cities, load_gz, roundtrip, skip_all_units,
     war_all,
 };
 use legatum_ai::Brain;
@@ -44,7 +44,7 @@ fn open_approach() -> GameState {
 }
 
 fn decide(state: &GameState) -> Vec<Order> {
-    normal_brain(state, ME)
+    easy_brain(state, ME)
         .orders(&player_view(state, ME))
         .into_iter()
         .filter(|o| legatum_core::rules::units::order_unit(o).is_some())

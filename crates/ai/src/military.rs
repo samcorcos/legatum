@@ -340,7 +340,7 @@ impl Planner<'_> {
         self.garrison_cities(&army);
         self.pass("attack_targets#3");
         self.attack_targets(&army, false);
-        if !self.hard_defense() {
+        if !self.normal_defense() {
             self.pass("escort_settlers");
             self.escort_settlers(&army);
         }
@@ -448,7 +448,7 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard: a fallen (0 HP) enemy city at war whose every land
+    /// Normal: a fallen (0 HP) enemy city at war whose every land
     /// neighbour is held gets a capturer. With a free tile beside it the ordinary strike and
     /// assault passes stage there; with none they hold forever when our own shooters hold the
     /// approach. Then a free charger beside the city storms it when its forecast is not too
@@ -459,7 +459,7 @@ impl Planner<'_> {
     /// Rules-50 seed 21999: Karakorum has two land neighbours, one held by Egypt's own CombatDrone
     /// with two more Drones behind it, and stayed at 0 HP for 888 turns.
     pub(crate) fn storm_fallen(&mut self, army: &[&UnitView]) {
-        if !self.hard_defense() {
+        if !self.normal_defense() {
             return;
         }
         let v = self.view();
@@ -643,11 +643,11 @@ impl Planner<'_> {
 
     /// An enemy city with nobody guarding it is an opening any war should take, whatever
     /// the plan (playtest 8.2: four AIs at war with the human for 12-25 turns never moved on
-    /// its five empty, damaged cities). Hard only, after home defence has its units: the
+    /// its five empty, damaged cities). Normal only, after home defence has its units: the
     /// free field units within reach of the most open city at war, the runaway's first, go
     /// at it together.
     pub(crate) fn seize_open_city(&mut self, army: &[&UnitView]) {
-        if !self.hard_defense() {
+        if !self.normal_defense() {
             return;
         }
         let v = self.view();
@@ -1136,7 +1136,7 @@ impl Planner<'_> {
         } else {
             self.decisions.veteran_drill
         };
-        if count <= 0 || !(roman || (self.faction == Faction::Sparta && self.hard_defense())) {
+        if count <= 0 || !(roman || (self.faction == Faction::Sparta && self.normal_defense())) {
             return;
         }
         let v = self.view();
@@ -1317,14 +1317,14 @@ impl Planner<'_> {
         }
     }
 
-    /// Bounded peacetime opening exception for Hard Rome: while staging against an unwalled
+    /// Bounded peacetime opening exception for Normal Rome: while staging against an unwalled
     /// opening target (`own_cities <= 2`, `>= 4` melee, not at war with any rival), send at most
     /// 2 spare level-0 recruits toward a known barbarian camp or visible barbarian military unit
     /// within 6 hexes of the recruit and 10 hexes of an owned city. Never attacks rivals or falls
     /// through to the full `drill_veterans` pass.
     fn drill_rome_opening_close_barbarians(&mut self, army: &[&UnitView]) {
         if self.faction != Faction::Rome
-            || !self.hard_defense()
+            || !self.normal_defense()
             || self.ctx.own_cities.len() > 2
             || !self.rome_opening_city().is_some_and(|c| !c.walls)
         {
@@ -2589,9 +2589,9 @@ impl Planner<'_> {
                 .then(a.2.id.cmp(&b.2.id))
         });
         for (threat, _, city) in order {
-            // An attacker needs local superiority; Hard answers with a margin over the
+            // An attacker needs local superiority; Normal answers with a margin over the
             // visible attack instead of merely matching it.
-            let threat = if self.hard_defense() {
+            let threat = if self.normal_defense() {
                 threat * self.decisions.defend_margin_percent / 100
             } else {
                 threat
@@ -3316,7 +3316,7 @@ impl Planner<'_> {
         let mut candidates: Vec<(i32, Target)> = Vec::new();
         for t in self.targets(false) {
             // Couriers raid exposed civilians but do not take field battles far from home.
-            // Hard Mongols (`mongol_horde`) fights field battles with its mobile mounted army.
+            // Normal Mongols (`mongol_horde`) fights field battles with its mobile mounted army.
             if self.decisions.courier_raid_only > 0
                 && !self.mongol_horde()
                 && !t.civilian
@@ -4267,7 +4267,7 @@ impl Planner<'_> {
         self.campaign_target_for(army, None, false)
     }
 
-    /// Hard (gene `contain_campaign`): the city a containment war marches on. Playtest 8.4:
+    /// Normal (gene `contain_campaign`): the city a containment war marches on. Playtest 8.4:
     /// two AIs at war with the human leader under Contain made 0 campaigns and 4 attacks in 94
     /// turns, all on a Scout, while their stacks sat at home. The pick is the target's city
     /// with the most VP at stake (titles its capture takes, a held goal, a hoard) for the
@@ -4335,17 +4335,17 @@ impl Planner<'_> {
         contain: bool,
     ) -> Option<Hex> {
         if self.faction == Faction::Germany
-            && self.difficulty != legatum_core::AiDifficulty::Hard
+            && self.difficulty != legatum_core::AiDifficulty::Normal
             && !contain
         {
             return None;
         }
         let pressure = self.conquest_pressure();
-        let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
+        let normal = self.difficulty == legatum_core::AiDifficulty::Normal;
         if (self.view().diplomacy.legacy
             && !contain
             && self.knobs.aggression < CAMPAIGN_MIN_AGGRESSION
-            && pressure < if hard { 20 } else { 30 })
+            && pressure < if normal { 20 } else { 30 })
             || self.ctx.own_cities.is_empty()
         {
             return None;
@@ -4419,7 +4419,7 @@ impl Planner<'_> {
                     && d <= 6;
                 let winnable =
                     force * 100 >= (threshold - if slow_core { 10 } else { 0 }) * t.their.max(1);
-                // Hard accepts a slightly riskier siege of the public VP leader's city:
+                // Normal accepts a slightly riskier siege of the public VP leader's city:
                 // stopping a runaway empire is worth more than an even trade elsewhere.
                 // A team counting down to victory: its titled cities first (`hold.rs`).
                 let denial = self.hold_denial_city(city);
@@ -4432,7 +4432,7 @@ impl Planner<'_> {
                 let winnable = winnable
                     || (self.sparta_walled_prize(city) && self.campaign_outlook(city).is_some())
                     || (contained && force * 100 >= (threshold - 20) * t.their.max(1))
-                    || (hard
+                    || (normal
                         && leader >= self.decisions.leader_siege_percent as u32
                         && self.view().standings.iter().any(|s| {
                             s.target > 0
@@ -4468,7 +4468,7 @@ impl Planner<'_> {
                     + self.assessed_target_value(city)
                     + if slow_core { 35 } else { 0 }
                     + pressure
-                        * (i32::from(leading) * if hard { 4 } else { 2 }
+                        * (i32::from(leading) * if normal { 4 } else { 2 }
                             + i32::from(threatens_home))
                     + 400 * self.conquest_victory_value(city)
                     + 4 * denial
@@ -4715,7 +4715,7 @@ impl Planner<'_> {
     /// A campaign that failed an explicit gate exits the front as a group. It does not
     /// leave its old siege units idle to be reassigned by a later routine pass.
     fn withdraw_failed_campaign(&mut self, army: &[&UnitView]) {
-        if self.decisions.finish_fallen > 0 && self.hard_defense() {
+        if self.decisions.finish_fallen > 0 && self.normal_defense() {
             self.pass("finish_fallen_cities");
             self.finish_fallen_cities(army);
             self.pass("withdraw_failed_campaign");
@@ -4789,11 +4789,11 @@ impl Planner<'_> {
                 continue;
             };
             // Keep room to build and buy: a city whose tile and ring are all occupied can't
-            // place a new unit (core `cities::spawn_tile`). Hard moves a resting unit off the
+            // place a new unit (core `cities::spawn_tile`). Normal moves a resting unit off the
             // ring when fewer than two spawn tiles are left (goals-3 stalls: a rich 9-VP
             // empire couldn't buy the Army title for 600 turns because its idle army filled
             // every city's ring).
-            if self.hard_defense() && u.pos.distance(city.pos) == 1 {
+            if self.normal_defense() && u.pos.distance(city.pos) == 1 {
                 let free = self.free_spawn_tiles(city.pos).count();
                 if free < 2
                     && let Some(to) = city
@@ -4863,7 +4863,7 @@ mod mongol_horde_tests {
         view.units[0].upgrade_cost = Some(108);
         view.units[0].upgrade_need = Some(legatum_core::resources::Resource::Iron);
         let mut p = crate::fixture::planner(&view, 7);
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         p.decisions.mongol_horde = 2;
         p.hold_or_upgrade(&view.units[0]);
         assert!(
@@ -5211,7 +5211,7 @@ mod mongol_defend_tests {
             Faction::Mongols,
             7,
         );
-        m.difficulty = legatum_core::AiDifficulty::Hard;
+        m.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(m.defend(u, &view.cities[0]));
         assert!(
             m.orders.iter().any(|o| matches!(o, Order::MoveUnit { unit, to } if *unit == u.id && to.distance(foe) < u.pos.distance(foe))),
@@ -5224,7 +5224,7 @@ mod mongol_defend_tests {
             Faction::Switzerland,
             7,
         );
-        ctrl.difficulty = legatum_core::AiDifficulty::Hard;
+        ctrl.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(ctrl.defend(u, &view.cities[0]));
         assert!(
             !ctrl
@@ -5274,7 +5274,7 @@ mod mongol_defend_tests {
                 Faction::Rome,
                 7,
             );
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             p.decisions =
                 crate::params::AiParams::builtin().decisions_for(Faction::Rome, p.difficulty);
             p.campaigns.rome_opening_target = Some(CityId(2));
@@ -5325,7 +5325,7 @@ mod mongol_defend_tests {
             Faction::Rome,
             7,
         );
-        p_decl.difficulty = legatum_core::AiDifficulty::Hard;
+        p_decl.difficulty = legatum_core::AiDifficulty::Normal;
         p_decl.decisions =
             crate::params::AiParams::builtin().decisions_for(Faction::Rome, p_decl.difficulty);
         p_decl.campaigns.rome_opening_target = Some(CityId(2));

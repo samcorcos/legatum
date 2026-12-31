@@ -5,18 +5,18 @@
 //!   cargo run --release -p legatum-sim --example sim_bench -- [duel|small|eight|all|search|views|rollout] [games] [threads]
 //!
 //! Scenarios:
-//! - duel: 1v1 Standard, Hard vs Hard, barbarians on, default map (48x32: map size does not scale
+//! - duel: 1v1 Standard, Normal vs Normal, barbarians on, default map (48x32: map size does not scale
 //!   with player count; the lobby default is Medium for every player count).
-//! - small: 1v1 Standard, Hard vs Hard, Small map (40x26): the AI-quality ledger's duel.
-//! - eight: 8 players, Standard, all Hard, barbarians on, default map.
+//! - small: 1v1 Standard, Normal vs Normal, Small map (40x26): the AI-quality ledger's duel.
+//! - eight: 8 players, Standard, all Normal, barbarians on, default map.
 //!
 //! `rollout` measures the search AI's workload instead: from mid-game states (duel turn 30,
 //! small-map duel turn 60, eight-player turn 100) it times `GameState::clone` and 20-turn forward runs with fresh
 //! scripted brains (turns per second from a mid-game state).
 //!
-//! `search` is the search AI's game: 1v1 Standard on the Small map (40x26), seat 0 Hard+Search
+//! `search` is the search AI's game: 1v1 Standard on the Small map (40x26), seat 0 Normal+Search
 //! at the default search config plus fitted plan weights (`SearchConfig::default()` with `w`:
-//! k3 h20 d4 w), seat 1 plain Hard, seeds 7_000_001.. (default 4 games). It reports CPU and wall
+//! k3 h20 d4 w), seat 1 plain Normal, seeds 7_000_001.. (default 4 games). It reports CPU and wall
 //! seconds per game and a digest of every final state hash, turn count and search decision
 //! (each search's options, sample results and choice). Rollouts run on the rollout pool:
 //! `LEGATUM_ROLLOUT_THREADS=1` for instruction counts, all cores for wall time.
@@ -79,7 +79,7 @@ fn setup(s: Scenario, seed: u64) -> GameSetup {
     }
     for (player, faction) in setup.players.iter_mut().zip(factions) {
         player.faction = faction;
-        player.difficulty = AiDifficulty::Hard;
+        player.difficulty = AiDifficulty::Normal;
     }
     if let Some((w, h)) = s.map {
         (setup.width, setup.height) = (w, h);
@@ -91,10 +91,10 @@ fn setup(s: Scenario, seed: u64) -> GameSetup {
 fn play(s: Scenario, seed: u64) -> (u32, u64) {
     let setup = setup(s, seed);
     let cap = legatum_core::data::EXPECTED_GAME_TURNS * 4;
-    let mut session = Session::new_with_hard_search(
+    let mut session = Session::new_with_normal_search(
         &setup,
         |_| BrainKind::Scripted,
-        legatum_ai::search::SearchConfig::fast_hard(),
+        legatum_ai::search::SearchConfig::fast_normal(),
     );
     session.history = None;
     let mut turns = 0;
@@ -119,10 +119,10 @@ fn rollouts(
 ) -> Option<(f64, u64, f64, u64)> {
     use legatum_core::{ViewCache, ViewDetail, player_view_cached, public_view, resolve_turn};
     let setup = setup(s, seed);
-    let mut session = Session::new_with_hard_search(
+    let mut session = Session::new_with_normal_search(
         &setup,
         |_| BrainKind::Scripted,
-        legatum_ai::search::SearchConfig::fast_hard(),
+        legatum_ai::search::SearchConfig::fast_normal(),
     );
     session.history = None;
     while session.state.turn < mid {
@@ -149,11 +149,11 @@ fn rollouts(
             .players
             .iter()
             .map(|p| {
-                legatum_wasm::session::make_brain_with_hard_search(
+                legatum_wasm::session::make_brain_with_normal_search(
                     BrainKind::Scripted,
                     &state,
                     p.id,
-                    legatum_ai::search::SearchConfig::fast_hard(),
+                    legatum_ai::search::SearchConfig::fast_normal(),
                 )
             })
             .collect();
@@ -213,10 +213,10 @@ fn view_digest(s: Scenario, games: u64, turns: u32) -> u64 {
     let mut digest = 0xcbf2_9ce4_8422_2325u64;
     for seed in FIRST_SEED..FIRST_SEED + games {
         let setup = setup(s, seed);
-        let mut session = Session::new_with_hard_search(
+        let mut session = Session::new_with_normal_search(
             &setup,
             |_| BrainKind::Scripted,
-            legatum_ai::search::SearchConfig::fast_hard(),
+            legatum_ai::search::SearchConfig::fast_normal(),
         );
         session.history = None;
         // Full views through a cache kept across the game: the digest proves cached views
@@ -251,10 +251,10 @@ fn view_digest(s: Scenario, games: u64, turns: u32) -> u64 {
 fn timed_game(s: Scenario, seed: u64) -> (f64, f64, u64) {
     let setup = setup(s, seed);
     let cap = legatum_core::data::EXPECTED_GAME_TURNS * 4;
-    let mut session = Session::new_with_hard_search(
+    let mut session = Session::new_with_normal_search(
         &setup,
         |_| BrainKind::Scripted,
-        legatum_ai::search::SearchConfig::fast_hard(),
+        legatum_ai::search::SearchConfig::fast_normal(),
     );
     session.history = None;
     let (start, mut slowest) = (Instant::now(), 0f64);
@@ -288,17 +288,17 @@ fn latency(s: Scenario, seed: u64) {
     );
 }
 
-/// The search AI's game: seat 0 Hard+Search (k3 h20 d4 w), seat 1 plain Hard, through the
+/// The search AI's game: seat 0 Normal+Search (k3 h20 d4 w), seat 1 plain Normal, through the
 /// same loop as `Session::ai_orders` (a view cache per seat, decision-only views). Returns
 /// (turns, final state hash, digest of every search event).
 fn search_game(seed: u64) -> (u32, u64, u64) {
     use legatum_core::{PlayerId, ViewCache, ViewDetail, player_view_cached, public_view};
     let setup = setup(SMALL, seed);
     let cap = legatum_core::data::EXPECTED_GAME_TURNS * 4;
-    let mut session = Session::new_with_hard_search(
+    let mut session = Session::new_with_normal_search(
         &setup,
         |_| BrainKind::Scripted,
-        legatum_ai::search::SearchConfig::fast_hard(),
+        legatum_ai::search::SearchConfig::fast_normal(),
     );
     session.history = None;
     let mut state = session.state;
@@ -311,16 +311,16 @@ fn search_game(seed: u64) -> (u32, u64, u64) {
         .iter()
         .map(|p| -> Box<dyn legatum_ai::Brain> {
             let seed = legatum_wasm::session::brain_seed(state.setup.seed, p.id);
-            let hard = legatum_ai::ScriptedBrain::with_difficulty(
+            let normal = legatum_ai::ScriptedBrain::with_difficulty(
                 p.faction,
                 seed,
                 p.id,
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
             );
             if p.id == PlayerId(0) {
-                Box::new(legatum_ai::search::SearchBrain::new(hard, config))
+                Box::new(legatum_ai::search::SearchBrain::new(normal, config))
             } else {
-                Box::new(hard)
+                Box::new(normal)
             }
         })
         .collect();

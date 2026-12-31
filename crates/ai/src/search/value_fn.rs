@@ -1,7 +1,7 @@
 //! Layer 3: Calibrated Position Value Function (`SearchConfig::value_fn`, opt-in).
 //!
 //! Compact, strictly `PlayerView`-only win-probability model trained via L2-regularized
-//! logistic regression on disjoint self-play 6-player Hard games (seeds `2001..2400`).
+//! logistic regression on disjoint self-play 6-player Normal games (seeds `2001..2400`).
 //!
 //! Design invariants:
 //! - **Zero fog cheating:** reads only `PlayerView` (own private city/unit/economy/supply state
@@ -9,7 +9,7 @@
 //! - **100% deterministic integer math:** all features, weights, dot products, and sigmoid
 //!   evaluations use fixed-point `i32`/`i64` arithmetic so native and WASM agree bit-for-bit.
 //! - **O(1) evaluation:** 18 features, zero heap allocations in the inner scoring path.
-//! - **Opt-in only:** shipped `AiDifficulty::Hard` never calls this module.
+//! - **Opt-in only:** shipped `AiDifficulty::Normal` never calls this module.
 
 use legatum_core::data;
 use legatum_core::rules::is_military;
@@ -44,9 +44,9 @@ pub const FEATURE_NAMES: [&str; NUM_FEATURES] = [
 /// Fixed-point scale for features (1000 = 1.0 unit).
 pub const FEAT_SCALE: i64 = 1000;
 
-/// Calibrated L2-regularized logistic regression intercept (milli-logits) for 6-player Hard.
+/// Calibrated L2-regularized logistic regression intercept (milli-logits) for 6-player Normal.
 /// Fitted offline via `crates/sim/examples/value_fn_data.rs` + `tools/sim/fit_value_fn.py --l2 100`
-/// on 399/400 finished 6-player Hard games (seeds `2001..2400`, 16,528 rows;
+/// on 399/400 finished 6-player Normal games (seeds `2001..2400`, 16,528 rows;
 /// 5-fold seed-grouped CV: log_loss=0.3783, brier=0.1191, brier_skill=+22.29%).
 pub const BIAS: i32 = -1635;
 
@@ -419,16 +419,16 @@ pub fn tactical_calibration_bonus(
     (after - before) * 12 / 10
 }
 
-/// Fast O(cities * B) calibrated macro yield-building scorer for `Hard (experimental)`.
+/// Fast O(cities * B) calibrated macro yield-building scorer for `Normal (experimental)`.
 ///
 /// Strictly surgical and apples-to-apples:
 /// - Only evaluates **idle** own cities (`detail.producing.is_none()`) starting a fresh build, so
 ///   in-progress builds are never interrupted or thrashed.
-/// - Only applies when Hard's chosen `SetProduction` is a non-defensive, non-wonder yield building
+/// - Only applies when Normal's chosen `SetProduction` is a non-defensive, non-wonder yield building
 ///   (never overrides Settlers, military units, Wonders/Great Works, Improvements, or Walls).
-/// - Compares Hard's chosen yield building against other legal core yield buildings via 1-step
+/// - Compares Normal's chosen yield building against other legal core yield buildings via 1-step
 ///   calibrated `PositionFeatures` win-probability gain per turn (`delta_bps * 100 / (turns + 3)`),
-///   overriding Hard only when another yield building wins by a clear margin.
+///   overriding Normal only when another yield building wins by a clear margin.
 /// - Never overrides cities reserved by `allocation.reserved_production_cities`.
 pub fn refine_macro_orders(
     view: &PlayerView,
@@ -458,7 +458,7 @@ pub fn refine_macro_orders(
         if detail.producing.is_some() {
             continue;
         }
-        // Skip threatened cities — Hard's defense logic handles emergency builds.
+        // Skip threatened cities — Normal's defense logic handles emergency builds.
         let threatened = view.units.iter().any(|u| {
             u.owner != me
                 && !u.owner.is_barbarian()
@@ -476,19 +476,19 @@ pub fn refine_macro_orders(
         let Some(idx) = order_idx else {
             continue;
         };
-        let hard_item = match orders[idx] {
+        let normal_item = match orders[idx] {
             Order::SetProduction { item, .. } => item,
             _ => continue,
         };
         // Only refine apples-to-apples yield building choices (never touch units/settlers/wonders/walls).
-        if !is_core_yield_building(faction, hard_item) {
+        if !is_core_yield_building(faction, normal_item) {
             continue;
         }
         // Keep foundational Granary/Workshop/Bank builds from being displaced by
         // 1-step science-heavy Library/University swaps (value_fn weights science
         // far above pop_own and gold_net_rate).
         if matches!(
-            hard_item,
+            normal_item,
             ProductionItem::Building {
                 building: BuildingKind::Granary | BuildingKind::Workshop | BuildingKind::Bank
             }
@@ -496,25 +496,25 @@ pub fn refine_macro_orders(
             continue;
         }
 
-        let Some(hard_opt) = detail.options.iter().find(|o| o.item == hard_item) else {
+        let Some(normal_opt) = detail.options.iter().find(|o| o.item == normal_item) else {
             continue;
         };
-        if hard_opt.turns <= 0 || hard_opt.resource_blocker.is_some() {
+        if normal_opt.turns <= 0 || normal_opt.resource_blocker.is_some() {
             continue;
         }
-        // Respect any banked progress Hard is finishing.
-        if hard_opt.production_banked > 0 {
+        // Respect any banked progress Normal is finishing.
+        if normal_opt.production_banked > 0 {
             continue;
         }
 
-        let hard_score =
-            score_yield_building(&base, base_prob, faction, hard_opt.item, hard_opt.turns);
+        let normal_score =
+            score_yield_building(&base, base_prob, faction, normal_opt.item, normal_opt.turns);
 
-        let mut best_item = hard_item;
-        let mut best_score = hard_score;
+        let mut best_item = normal_item;
+        let mut best_score = normal_score;
 
         for opt in &detail.options {
-            if opt.item == hard_item || opt.turns <= 0 || opt.turns > 20 {
+            if opt.item == normal_item || opt.turns <= 0 || opt.turns > 20 {
                 continue;
             }
             if opt.resource_blocker.is_some() || !is_core_yield_building(faction, opt.item) {
@@ -527,11 +527,11 @@ pub fn refine_macro_orders(
             }
         }
 
-        // Require a clear calibrated margin (+25% over Hard's score and at least +12 bps/turn*100)
-        // to swap Hard's yield building pick.
-        if best_item != hard_item
-            && best_score > hard_score + 12
-            && best_score * 4 > hard_score.max(1) * 5
+        // Require a clear calibrated margin (+25% over Normal's score and at least +12 bps/turn*100)
+        // to swap Normal's yield building pick.
+        if best_item != normal_item
+            && best_score > normal_score + 12
+            && best_score * 4 > normal_score.max(1) * 5
         {
             orders[idx] = Order::SetProduction {
                 city: c.id,

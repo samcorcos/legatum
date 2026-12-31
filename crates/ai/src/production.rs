@@ -87,7 +87,7 @@ mod purchase_scorer_tests {
 
     fn planner(v: &PlayerView) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(v.faction_of(ME)), v.faction_of(ME), 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.buy_hold = 0;
         p
     }
@@ -354,8 +354,8 @@ mod purchase_scorer_tests {
                 spearman_quote,
             )
         };
-        assert!(!viable(AiDifficulty::Hard));
-        assert!(viable(AiDifficulty::Easy));
+        assert!(!viable(AiDifficulty::Normal));
+        assert!(viable(AiDifficulty::VeryEasy));
     }
 
     #[test]
@@ -463,7 +463,7 @@ pub(crate) const AZTEC_LEAN_ARMY: i32 = 4;
 /// `army_war_extra` is 1 since 2026-11-06, 5 before).
 const AZTEC_WAR_EXTRA: i32 = 1;
 
-/// Production value of a troop the garrison floor still misses (one per city, Hard plus one),
+/// Production value of a troop the garrison floor still misses (one per city, Normal plus one),
 /// and under gene `swiss_playbook` of the Redoubt that replaces it.
 const GARRISON_FLOOR_VALUE: i32 = 2200;
 /// A capital a known rival unit can reach (`capital_pressed`): its garrison and Walls outrank
@@ -538,7 +538,7 @@ const MATCHUP_VALUE: i32 = 300;
 /// Most a class gains for being under its share of our own army.
 const BALANCE_VALUE: i32 = 100;
 const RUSH_MOUNTED_VALUE: i32 = 100;
-/// Easy and Normal's war army above the garrison: the shared `army_war_extra` before Hard went lean.
+/// Very Easy and Easy's war army above the garrison: the shared `army_war_extra` before Normal went lean.
 const EASIER_WAR_EXTRA: i32 = 5;
 
 pub(crate) fn is_military_unit(item: ProductionItem) -> bool {
@@ -615,7 +615,7 @@ impl Planner<'_> {
     /// All military Gold-buy passes run before this check. It also catches a pass
     /// whose own shortlist omitted the newest recruit because it was dearer.
     pub(crate) fn enforce_purchase_generation(&mut self) {
-        if self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Normal {
             return;
         }
         let mut gold = self.gold_left;
@@ -708,10 +708,10 @@ impl Planner<'_> {
         self.gold_left = gold;
     }
 
-    /// Value of a fresh military purchase per Gold: on Hard by combat against the visible foes
+    /// Value of a fresh military purchase per Gold: on Normal by combat against the visible foes
     /// (aircraft, and every other level, by plain strength).
     pub(crate) fn military_purchase_score(&self, kind: UnitKind, cost: i32, pos: Hex) -> i32 {
-        if self.difficulty == AiDifficulty::Hard
+        if self.difficulty == AiDifficulty::Normal
             && composition::is_combat(kind)
             && let Some(city) = self.ctx.own_cities.iter().copied().find(|c| c.pos == pos)
         {
@@ -726,7 +726,7 @@ impl Planner<'_> {
                 return -1_000_000;
             }
         }
-        if self.difficulty != AiDifficulty::Hard || data::is_aircraft(kind) {
+        if self.difficulty != AiDifficulty::Normal || data::is_aircraft(kind) {
             return self.purchase_combat_strength(kind, pos).max(0) * 1000 / cost.max(1);
         }
         let v = self.view();
@@ -857,7 +857,7 @@ impl Planner<'_> {
         kind: UnitKind,
         cost: i32,
     ) -> bool {
-        if self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Normal {
             return true;
         }
         let before = self.defense_risk(city, None);
@@ -912,7 +912,7 @@ impl Planner<'_> {
     /// The researched upgrade of a unit already in the army is due shortly. Spend now only
     /// when the city is forecast to fall before that upgrade can arrive.
     pub(crate) fn military_upgrade_hold(&self, city: &CityView) -> bool {
-        if self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Normal {
             return false;
         }
         let v = self.view();
@@ -954,7 +954,7 @@ impl Planner<'_> {
     }
 
     fn swiss_market_priority(&self) -> i32 {
-        if self.difficulty == legatum_core::AiDifficulty::Hard
+        if self.difficulty == legatum_core::AiDifficulty::Normal
             && self.faction == Faction::Switzerland
             && self.goal_pending()
             && self.rule_on(legatum_core::experiments::FactionRule::SwissTolls)
@@ -1240,7 +1240,7 @@ impl Planner<'_> {
         let original_upkeep = self.military_upkeep_at(original);
         let current = self.upkeep_unit_count();
         let projected_upkeep = self.military_upkeep_at(current + self.planned_military_purchases());
-        let projected = if self.difficulty == AiDifficulty::Hard {
+        let projected = if self.difficulty == AiDifficulty::Normal {
             self.gold_left + self.planned_net_gold(0)
         } else {
             self.gold_left + self.view().economy.gold_per_turn.total + original_upkeep
@@ -1296,13 +1296,13 @@ impl Planner<'_> {
         self.tag_buys("siege_or_hold");
         self.fund_campaign_clock();
         self.disband_insolvent_unit();
-        if self.faction == Faction::Byzantium && self.difficulty == AiDifficulty::Hard {
+        if self.faction == Faction::Byzantium && self.difficulty == AiDifficulty::Normal {
             self.buy_byz_capital_defense();
             self.tag_buys("byz_capital_defense");
         }
         self.buy_emergency_defender();
         self.tag_buys("emergency");
-        if self.hard_defense() {
+        if self.normal_defense() {
             // Rescue every threatened front before optional faction/title spending.
             // Each iteration consumes one city purchase slot, bounding the loop.
             while self.buy_emergency_defender() {}
@@ -1321,7 +1321,7 @@ impl Planner<'_> {
         self.plan_modernization();
         self.retire_obsolete();
         self.tag_buys("modernization");
-        if !(self.faction == Faction::Byzantium && self.difficulty == AiDifficulty::Hard) {
+        if !(self.faction == Faction::Byzantium && self.difficulty == AiDifficulty::Normal) {
             self.buy_byz_capital_defense();
             self.tag_buys("byz_capital_defense");
         }
@@ -1462,7 +1462,7 @@ impl Planner<'_> {
             }
             let egypt_stalled = !defend_city
                 && self.faction == Faction::Egypt
-                && self.difficulty == AiDifficulty::Hard
+                && self.difficulty == AiDifficulty::Normal
                 && self.decisions.egypt_food_buildings > 0
                 && self.view().rule_experiments.egypt_construction()
                 && matches!(d.producing, Some(ProductionItem::Building { .. }))
@@ -1504,7 +1504,7 @@ impl Planner<'_> {
             }
         }
         self.keep_guard_builds();
-        if self.difficulty == AiDifficulty::Hard {
+        if self.difficulty == AiDifficulty::Normal {
             self.air_orders_claim_oil_first();
         }
         self.drop_set_production_blocked_by_buys();
@@ -1864,7 +1864,7 @@ impl Planner<'_> {
             SupplyKind::Oil
         };
         if legatum_core::stockpile::amount_of(needs, kind) == 0
-            || self.difficulty != AiDifficulty::Hard
+            || self.difficulty != AiDifficulty::Normal
             || (self.decisions.air_offense & 2) == 0
         {
             return false;
@@ -1918,7 +1918,7 @@ impl Planner<'_> {
     /// Each Biplane is checked alone, so materials for one upgrade keep them all counted.
     pub(crate) fn guard_fighters_missing(&self) -> i32 {
         let want = self.decisions.air_guard_fighters;
-        if want <= 0 || self.difficulty == AiDifficulty::Easy || !self.air_front() {
+        if want <= 0 || self.difficulty == AiDifficulty::VeryEasy || !self.air_front() {
             return 0;
         }
         let v = self.view();
@@ -2054,7 +2054,7 @@ impl Planner<'_> {
     /// unless an enemy army threatens that city.
     fn keep_guard_builds(&mut self) {
         if self.decisions.air_guard_fighters <= 0
-            || self.difficulty == AiDifficulty::Easy
+            || self.difficulty == AiDifficulty::VeryEasy
             || !self.air_front()
         {
             return;
@@ -2085,7 +2085,7 @@ impl Planner<'_> {
     /// front city with hangar room while below 4 Bombers, preserving the deficit reserve and any
     /// held Swiss hoard.
     pub(crate) fn plan_air_offense_buys(&mut self) {
-        if self.difficulty != AiDifficulty::Hard || (self.decisions.air_offense & 4) == 0 {
+        if self.difficulty != AiDifficulty::Normal || (self.decisions.air_offense & 4) == 0 {
             return;
         }
         // Let `decisive_buy` handle Swiss hoard-saving purchases while still saving; once the
@@ -2229,7 +2229,7 @@ impl Planner<'_> {
     /// `air_offense_v2` bit 2 (#2237): proactively put missing Bombers into production
     /// once Air Power is known (mirroring `plan_air_guard`), without starving the Fighter guard.
     pub(crate) fn plan_air_offense_production(&mut self) {
-        if self.difficulty != AiDifficulty::Hard || (self.decisions.air_offense_v2 & 2) == 0 {
+        if self.difficulty != AiDifficulty::Normal || (self.decisions.air_offense_v2 & 2) == 0 {
             return;
         }
         let v = self.view();
@@ -2484,7 +2484,7 @@ impl Planner<'_> {
         wanted + self.wary_guard()
     }
 
-    /// Gene `swiss_playbook` 1+: a Hard Swiss city's Alpine Redoubt is its garrison (the
+    /// Gene `swiss_playbook` 1+: a Normal Swiss city's Alpine Redoubt is its garrison (the
     /// designer walled every new city first and kept 2 to 5 troops across 4 to 22 cities).
     /// Gene `walls_garrison`: the same rule for every faction's Walls.
     pub(crate) fn redoubt_garrison(&self) -> bool {
@@ -2492,7 +2492,7 @@ impl Planner<'_> {
             || self.decisions.swiss_playbook >= 1
                 && self.faction == Faction::Switzerland
                 && self.rule_on(legatum_core::experiments::FactionRule::SwissRedoubt))
-            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.difficulty == legatum_core::AiDifficulty::Normal
     }
 
     /// The cities a troop must garrison: every city, or under `redoubt_garrison` only those
@@ -2522,7 +2522,7 @@ impl Planner<'_> {
         let cities = self.ctx.own_cities.len() as i32;
         if self.conquest_city().is_some() || self.contain_war().is_some() {
             // Home guards plus a field siege/containment force (playtest 8.4).
-            let mut extra = if self.difficulty == legatum_core::AiDifficulty::Hard {
+            let mut extra = if self.difficulty == legatum_core::AiDifficulty::Normal {
                 self.decisions.army_war_extra
             } else {
                 EASIER_WAR_EXTRA
@@ -2551,7 +2551,7 @@ impl Planner<'_> {
         } else {
             0
         };
-        if self.difficulty == legatum_core::AiDifficulty::Hard
+        if self.difficulty == legatum_core::AiDifficulty::Normal
             && !self.ctx.threat.iter().any(|t| *t > 0)
         {
             if self.decisions.army_banker > 0 {
@@ -2634,20 +2634,20 @@ impl Planner<'_> {
                 }
                 continue;
             }
-            // Hard Rome cannot train Settlers, so burning conquered cities destroys
-            // irreplaceable empire capacity (audit showed Hard Rome razing >50% of captures).
+            // Normal Rome cannot train Settlers, so burning conquered cities destroys
+            // irreplaceable empire capacity (audit showed Normal Rome razing >50% of captures).
             // Only allow razing if the city is forecast to fall this exact turn.
             let want_raze = if occupied {
                 !self.rome_finish_keeps(detail.former_owner)
                     && self.raze_occupied(i, city, &burning)
             } else if (self.faction == Faction::Rome
-                && self.hard_defense()
+                && self.normal_defense()
                 && !self.defense_risk(city, None).falls)
                 || self.rome_finish_keeps(detail.former_owner)
             {
                 false
             } else if self.faction == Faction::Germany
-                && self.difficulty == legatum_core::AiDifficulty::Hard
+                && self.difficulty == legatum_core::AiDifficulty::Normal
                 && city.population <= 1
                 && !self.defense_risk(city, None).falls
                 && self.forge_open()
@@ -2664,7 +2664,7 @@ impl Planner<'_> {
                         && short <= crate::goal_actions::GREAT_DEED_WEIGHT
                 })
             {
-                // Hard Germany (#1351): raze a captured non-capital 0-VP Forge-less city on its
+                // Normal Germany (#1351): raze a captured non-capital 0-VP Forge-less city on its
                 // final tick if it is the sole blocker to immediately winning/holding via +2 live
                 // VP Ruhr Foundries.
                 true
@@ -2734,7 +2734,7 @@ impl Planner<'_> {
                     .filter(|u| u.military && u.kind != UnitKind::Scout)
                     .count() as i32)
                     < self.ctx.own_cities.len() as i32 + 2));
-        self.hard_defense()
+        self.normal_defense()
             && self.decisions.keep_settler > 0
             && !mongol_unwalled_war
             && d.producing
@@ -2761,7 +2761,7 @@ impl Planner<'_> {
     }
 
     /// A nearby rival or a broad unscouted land perimeter warrants an opening defender.
-    /// Hard can use its starting garrison while settling a known safe site; fog alone need
+    /// Normal can use its starting garrison while settling a known safe site; fog alone need
     /// not postpone that investment. Ruins alone are not a threat.
     fn opening_exposed(&self, c: &CityView) -> bool {
         if let Some(&(_, exposed)) = self
@@ -2789,7 +2789,7 @@ impl Planner<'_> {
                 .take(11)
                 .count()
                 == 11
-                && (self.difficulty != legatum_core::AiDifficulty::Hard
+                && (self.difficulty != legatum_core::AiDifficulty::Normal
                     || self.count_good_sites(1) == 0));
         self.opening_exposed_cache
             .borrow_mut()
@@ -2830,7 +2830,7 @@ impl Planner<'_> {
     ) -> i32 {
         let gene = self.decisions.colony_compound;
         if gene == 0
-            || self.difficulty != legatum_core::AiDifficulty::Hard
+            || self.difficulty != legatum_core::AiDifficulty::Normal
             || self.conquest_city().is_some()
         {
             return 0;
@@ -3047,11 +3047,11 @@ impl Planner<'_> {
     /// as the city's doubled Food per worked tile less the 2 Food the citizen eats. Settlers and
     /// military units are never displaced (threat defense and expansion decide those), and an
     /// idle city grows.
-    /// Hard Egypt grows instead of training a combat unit while the city is out of danger and
+    /// Normal Egypt grows instead of training a combat unit while the city is out of danger and
     /// the army already meets `egypt_peace_army`: a building Nile city does not grow, so every
     /// unit it trains in peace costs it population.
     fn egypt_grow_instead(&self, c: &CityView, unit: UnitKind) -> bool {
-        if self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Normal {
             return false;
         }
         let peace_army = self.decisions.egypt_peace_army;
@@ -3268,7 +3268,7 @@ impl Planner<'_> {
         // Opening and emergency overrides can bypass the scored-option loop. Apply the
         // same Food requirement to their final choice, using only this city's view.
         let chosen = if self.faction == Faction::Egypt
-            && self.difficulty == AiDifficulty::Hard
+            && self.difficulty == AiDifficulty::Normal
             && self.decisions.egypt_food_buildings > 0
             && self.view().rule_experiments.egypt_construction()
             && chosen.is_some_and(|item| matches!(item, ProductionItem::Building { .. }))
@@ -3385,7 +3385,7 @@ impl Planner<'_> {
     /// Gold runway once its upkeep is paid. A city defending itself is
     /// never held back.
     pub(crate) fn troop_unfunded(&self, ci: usize, c: &CityView, unit: UnitKind) -> bool {
-        if self.difficulty == AiDifficulty::Hard
+        if self.difficulty == AiDifficulty::Normal
             && legatum_core::data::pays_upkeep(unit)
             && self.planned_runway(1) == Some(0)
         {
@@ -3393,7 +3393,7 @@ impl Planner<'_> {
         }
         if self.faction == Faction::India
             && legatum_core::data::pays_upkeep(unit)
-            && (self.difficulty != legatum_core::AiDifficulty::Hard || !self.funding_front(ci, c))
+            && (self.difficulty != legatum_core::AiDifficulty::Normal || !self.funding_front(ci, c))
         {
             let net = self.planned_net_gold(1);
             if crate::funding::runway_of(self.gold_left, net).is_some_and(|r| r < 10) {
@@ -3402,7 +3402,7 @@ impl Planner<'_> {
         }
         let turns = self.decisions.troop_runway;
         if turns <= 0
-            || self.difficulty != legatum_core::AiDifficulty::Hard
+            || self.difficulty != legatum_core::AiDifficulty::Normal
             || !legatum_core::data::pays_upkeep(unit)
             || self.funding_front(ci, c)
         {
@@ -3450,11 +3450,11 @@ impl Planner<'_> {
             .then_some(walls)
     }
 
-    /// Gene `aztecs_playbook` bit `AZTEC_WALLS` is on for this seat (Hard Aztecs).
+    /// Gene `aztecs_playbook` bit `AZTEC_WALLS` is on for this seat (Normal Aztecs).
     pub(crate) fn aztec_walls_playbook(&self) -> bool {
         self.faction == Faction::Aztecs
             && self.decisions.aztecs_playbook & AZTEC_WALLS != 0
-            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.difficulty == legatum_core::AiDifficulty::Normal
     }
 
     fn flower_wars_build_value(&self, city: &CityView, item: ProductionItem) -> i32 {
@@ -3533,7 +3533,7 @@ impl Planner<'_> {
     /// forecast siege deadline, so emergency/threat passes finish it rather than thrashing
     /// across half-built banked units.
     pub(crate) fn keeps_committed_unit(&self, c: &CityView, fall_turn: Option<i32>) -> bool {
-        if self.decisions.keep_unit_build == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.decisions.keep_unit_build == 0 || self.difficulty != AiDifficulty::Normal {
             return false;
         }
         let Some(d) = c.detail.as_ref() else {
@@ -3566,7 +3566,7 @@ impl Planner<'_> {
     /// and once it holds Production only for a unit of a later era — and not at all if it is
     /// nearly finished or half-built and still current.
     fn keeps_unit_build(&self, d: &legatum_core::view::CityDetail, item: ProductionItem) -> bool {
-        if self.decisions.keep_unit_build == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.decisions.keep_unit_build == 0 || self.difficulty != AiDifficulty::Normal {
             return false;
         }
         let Some(now_item @ ProductionItem::Unit { unit: now }) = d.producing else {
@@ -3618,13 +3618,13 @@ impl Planner<'_> {
         Some(item)
     }
 
-    /// Hard Rome's unwalled 1-city capital has a visible non-ally Spartan military unit within
+    /// Normal Rome's unwalled 1-city capital has a visible non-ally Spartan military unit within
     /// 6 hexes: yield the opening melee stream so anticipatory defense can build a Castrum
     /// (`Walls`) or shooter before Sparta's early Hoplite rush lands.
     fn rome_sparta_capital_rush(&self, c: &CityView) -> bool {
         let v = self.view();
         self.faction == Faction::Rome
-            && self.hard_defense()
+            && self.normal_defense()
             && c.is_capital
             && !c.walls
             && self.ctx.own_cities.len() == 1
@@ -3645,9 +3645,9 @@ impl Planner<'_> {
     }
 
     fn choose_item_inner(&self, ci: usize, c: &CityView, tally: &Tally) -> Option<ProductionItem> {
-        // Anticipatory defense precedes Settler quotas; Hard Rome keeps its capital melee stream.
+        // Anticipatory defense precedes Settler quotas; Normal Rome keeps its capital melee stream.
         let rome_capital_melee_stream = self.faction == Faction::Rome
-            && self.hard_defense()
+            && self.normal_defense()
             && c.is_capital
             && self.ctx.own_cities.len() == 1
             && self.view().turn <= 30
@@ -3659,7 +3659,7 @@ impl Planner<'_> {
                     && self.view().at_war(self.view().me, e.owner)
                     && e.pos.distance(c.pos) <= 4
             });
-        // Hard Mongols T1-35 opening: build 3 Horsemen first to survive unwalled early rushes.
+        // Normal Mongols T1-35 opening: build 3 Horsemen first to survive unwalled early rushes.
         if self.mongol_horde()
             && c.is_capital
             && self.ctx.own_cities.len() == 1
@@ -3732,14 +3732,14 @@ impl Planner<'_> {
                 if let Some(item) = chosen {
                     return self.early_choice(item, "anticipatory defense: walled city at risk");
                 }
-                if self.difficulty != AiDifficulty::Hard {
+                if self.difficulty != AiDifficulty::Normal {
                     return None;
                 }
             }
             // A garrisoned shooter first (it fires every turn without retaliation and the
-            // city shields it), then Walls, which end the rush era. On Hard, Walls already
+            // city shields it), then Walls, which end the rush era. On Normal, Walls already
             // under way are finished and a shooter two hexes out counts.
-            let walls_kept = self.hard_defense();
+            let walls_kept = self.normal_defense();
             // Walls work waits while the city is under attack (`rules::cities::walls_work_blocked`):
             // build something that can finish instead.
             let walls_blocked = c.detail.as_ref().is_some_and(|d| d.walls_blocked);
@@ -3888,7 +3888,7 @@ impl Planner<'_> {
         // toward the Imperial Diwan) while the opening still has time to use it. The ordinary
         // opening queue would otherwise postpone the first Office for many turns after Currency.
         if self.faction == Faction::India
-            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.difficulty == legatum_core::AiDifficulty::Normal
             && self.view().turn <= 100
             && !c.is_capital
             && !self.funding_front(ci, c)
@@ -4001,7 +4001,7 @@ impl Planner<'_> {
             return self.early_choice(item, "early prize: train assault wing");
         }
         if self.faction == Faction::Rome
-            && self.hard_defense()
+            && self.normal_defense()
             && (c.is_capital || c.population >= 3)
             && self.ctx.own_cities.len() < 5
             && self.view().turn <= 65
@@ -4171,14 +4171,14 @@ impl Planner<'_> {
     /// Germany's projects (twice everyone's rate) are worth it; every other empire runs a
     /// project only when nothing is worth building (`idle_project`). Egypt's Grow is not a Gold
     /// or Science project and stays a choice, as before projects opened to everyone (excluding it
-    /// cut AI Egypt's win rate from 27% to 6% in the all-Hard sims).
+    /// cut AI Egypt's win rate from 27% to 6% in the all-Normal sims).
     pub(crate) fn gold_swap_allows(&self, item: ProductionItem) -> bool {
         !matches!(item, ProductionItem::Project { project } if project != legatum_core::IndustryProject::Grow)
             || self.faction == Faction::Germany
     }
 
     /// What a city with nothing worth building runs instead (Sam, 2026-11-22: never junk such as
-    /// a late Scout): a Gold project when losing Gold, research is done, or Hard Germany is under
+    /// a late Scout): a Gold project when losing Gold, research is done, or Normal Germany is under
     /// 1,200 Gold, else Science. `want` (human Gold/Science focus) overrides the choice.
     pub(crate) fn idle_project(
         &self,
@@ -4193,7 +4193,7 @@ impl Planner<'_> {
             } else if self.view().economy.gold_per_turn.total <= 0
                 || research_done
                 || (self.faction == Faction::Germany
-                    && self.difficulty == AiDifficulty::Hard
+                    && self.difficulty == AiDifficulty::Normal
                     && self.view().economy.gold < 1200)
             {
                 Gold
@@ -4210,7 +4210,7 @@ impl Planner<'_> {
             return false;
         };
         let window = self.decisions.unit_concentration_turns;
-        if self.difficulty != AiDifficulty::Hard
+        if self.difficulty != AiDifficulty::Normal
             || window == 0
             || !composition::is_combat(unit)
             || opt.turns <= window
@@ -4362,7 +4362,7 @@ impl Planner<'_> {
 
     fn item_value(&self, ci: usize, c: &CityView, opt: &ProductionOption, t: &Tally) -> i32 {
         if self.faction == Faction::Egypt
-            && self.difficulty == AiDifficulty::Hard
+            && self.difficulty == AiDifficulty::Normal
             && self.decisions.egypt_food_buildings > 0
             && self.view().rule_experiments.egypt_construction()
             && matches!(opt.item, ProductionItem::Building { .. })
@@ -4428,7 +4428,7 @@ impl Planner<'_> {
         // Apply shared shooter need after modernization so routine and emergency agree.
         let value = match opt.item {
             ProductionItem::Unit { unit }
-                if self.difficulty == AiDifficulty::Hard
+                if self.difficulty == AiDifficulty::Normal
                     && self.decisions.production_threat_agreement > 0
                     && composition::is_ranged_line(unit)
                     && data::unit_era_tier(unit) >= self.city_combat_floor(c)
@@ -4474,7 +4474,7 @@ impl Planner<'_> {
         {
             return 0;
         }
-        if self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Normal {
             return 0;
         }
         if !data::is_production_building(building) {
@@ -4502,9 +4502,9 @@ impl Planner<'_> {
                 .rule_experiments
                 .faction_rules_off
                 .contains(legatum_core::experiments::FactionRule::GermanyIndustryFood)
-            && self.difficulty != AiDifficulty::Hard
+            && self.difficulty != AiDifficulty::Normal
         {
-            // Easy/Normal keep the old Foundry price at its old point in item_base_value,
+            // Very Easy/Easy keep the old Foundry price at its old point in item_base_value,
             // before the item_value multipliers. The new rule itself still applies in play.
             2 * (100 + self.knobs.expansion * 2)
         } else {
@@ -4613,7 +4613,7 @@ impl Planner<'_> {
                 })
         };
         let early = self.view().turn < self.decisions.opening_chain_turn as u32;
-        let peaceful_opening_chain = self.difficulty == legatum_core::AiDifficulty::Hard
+        let peaceful_opening_chain = self.difficulty == legatum_core::AiDifficulty::Normal
             && c.is_capital
             && cities < 4
             && has(BuildingKind::Granary)
@@ -4645,13 +4645,13 @@ impl Planner<'_> {
                         && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0))
                         || (self.faction == Faction::Russia
                             && c.population
-                                < if self.difficulty == AiDifficulty::Hard {
+                                < if self.difficulty == AiDifficulty::Normal {
                                     2
                                 } else {
                                     3
                                 }
                             && opt.improvement.as_ref().is_some_and(|i| i.gain.food > 0));
-                    let oil_well_push = if self.difficulty == AiDifficulty::Hard
+                    let oil_well_push = if self.difficulty == AiDifficulty::Normal
                         && (self.decisions.air_offense & 2) != 0
                         && opt.improvement.as_ref().and_then(|i| i.resource)
                             == Some(legatum_core::Resource::Oil)
@@ -4660,7 +4660,7 @@ impl Planner<'_> {
                     } else {
                         0
                     };
-                    let inca_mita_imp = if self.difficulty == AiDifficulty::Hard
+                    let inca_mita_imp = if self.difficulty == AiDifficulty::Normal
                         && self.faction == Faction::Inca
                         && self.view().rule_experiments.inca_mita()
                         && opt.turns > 0
@@ -4720,10 +4720,10 @@ impl Planner<'_> {
                         c.population >= 2 || d.turns_to_grow.is_some_and(|g| g <= opt.turns);
                     // How many cities to want is a value question, not a quota: land (room,
                     // sites), time left and the rising price decide when expansion stops.
-                    // Opt-in strategy personalities and timid Easy keep their city targets.
+                    // Opt-in strategy personalities and timid Very Easy keep their city targets.
                     let want = match self.strategy {
                         Some(s) => cities + t.settler_pipeline < s.target_cities(),
-                        None if self.difficulty == legatum_core::AiDifficulty::Easy => {
+                        None if self.difficulty == legatum_core::AiDifficulty::VeryEasy => {
                             cities + t.settler_pipeline < k.target_cities()
                         }
                         None => {
@@ -4740,7 +4740,7 @@ impl Planner<'_> {
                     // new settlement to population one. Count the full pipeline.
                     let has_prod_building = has(BuildingKind::Workshop)
                         || (self.faction == Faction::Egypt
-                            && self.difficulty == AiDifficulty::Hard
+                            && self.difficulty == AiDifficulty::Normal
                             && self.view().rule_experiments.egypt_nile()
                             && has(BuildingKind::Granary));
                     let developed = if self.mongol_horde() && cities >= 4 {
@@ -4776,10 +4776,10 @@ impl Planner<'_> {
                                     )
                                 }))
                     };
-                    // Hard claims its first four sites before developing each colony;
+                    // Normal claims its first four sites before developing each colony;
                     // defended garrisons keep those young cities from feeding a rusher.
-                    let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
-                    let pipeline_limit = if hard {
+                    let normal = self.difficulty == legatum_core::AiDifficulty::Normal;
+                    let pipeline_limit = if normal {
                         self.decisions.settler_pipeline
                     } else if cities < 4 {
                         1
@@ -4787,7 +4787,7 @@ impl Planner<'_> {
                         2
                     };
                     let developed = developed
-                        || (hard
+                        || (normal
                             && cities + t.settler_pipeline < self.decisions.settler_open_cities);
                     // With the colony priced (gene `colony_compound`), one defender is the
                     // floor and a second troop has to outbid the Settler on value.
@@ -4801,7 +4801,7 @@ impl Planner<'_> {
                         && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls);
                     let army_floor = if mongol_unwalled {
                         (cities + t.settler_pipeline).clamp(1, 3)
-                    } else if hard && self.decisions.colony_compound > 0 {
+                    } else if normal && self.decisions.colony_compound > 0 {
                         1
                     } else {
                         2
@@ -4899,7 +4899,7 @@ impl Planner<'_> {
                         // The rising settler cost is already in opt.turns; also discount it.
                         let base = 650 + k.expansion * 6 - (opt.cost / 2 - 80) + 10 * mission_site;
                         if self.first_settler_pending(c) {
-                            base + if self.difficulty == legatum_core::AiDifficulty::Hard
+                            base + if self.difficulty == legatum_core::AiDifficulty::Normal
                                 && !self.opening_exposed(c)
                             {
                                 1100
@@ -4914,7 +4914,7 @@ impl Planner<'_> {
                     } else {
                         0
                     };
-                    // Hard lifts a routine Settler over the army and building quotas it would
+                    // Normal lifts a routine Settler over the army and building quotas it would
                     // otherwise tie with (gene `settler_priority`); the first Settler already
                     // outranks them.
                     let at_peace = !self.view().players.iter().any(|p| {
@@ -4922,7 +4922,8 @@ impl Planner<'_> {
                             && !self.view().same_team(self.view().me, p.id)
                             && self.view().at_war(self.view().me, p.id)
                     });
-                    let value = if value > 0 && hard && at_peace && !self.first_settler_pending(c) {
+                    let value = if value > 0 && normal && at_peace && !self.first_settler_pending(c)
+                    {
                         value + self.decisions.settler_priority
                     } else {
                         value
@@ -4949,7 +4950,7 @@ impl Planner<'_> {
                     } else {
                         value
                     };
-                    // Protect an active Hard Germany Victory Hold from a newly trained Settler
+                    // Protect an active Normal Germany Victory Hold from a newly trained Settler
                     // dropping Ruhr Foundries (+2 live VP), without throttling mid-game expansion.
                     let ruhr_held = self.view().players.iter().any(|p| {
                         p.id == self.ctx.me
@@ -4959,7 +4960,7 @@ impl Planner<'_> {
                     });
                     let value = if value > 0
                         && self.faction == Faction::Germany
-                        && self.difficulty == legatum_core::AiDifficulty::Hard
+                        && self.difficulty == legatum_core::AiDifficulty::Normal
                         && ruhr_held
                         && self.view().standings.iter().any(|s| {
                             s.team == self.view().team
@@ -4969,10 +4970,10 @@ impl Planner<'_> {
                     } else {
                         value
                     };
-                    // Hard India: price Revenue Office / Diwan delay smoothly on 6+ city cores.
+                    // Normal India: price Revenue Office / Diwan delay smoothly on 6+ city cores.
                     let value = if value > 0
                         && self.faction == Faction::India
-                        && self.difficulty == legatum_core::AiDifficulty::Hard
+                        && self.difficulty == legatum_core::AiDifficulty::Normal
                     {
                         let diwan_delay =
                             if self.goal_pending() && cities >= 4 && self.view().turn >= 60 {
@@ -5031,7 +5032,7 @@ impl Planner<'_> {
                     }
                 }
                 unit if data::is_aircraft(unit)
-                    && self.difficulty != legatum_core::AiDifficulty::Easy =>
+                    && self.difficulty != legatum_core::AiDifficulty::VeryEasy =>
                 {
                     if threatened && undefended {
                         0
@@ -5042,12 +5043,12 @@ impl Planner<'_> {
                             unit,
                             self.decisions.air_defense,
                             &self.orders,
-                            self.difficulty == legatum_core::AiDifficulty::Hard,
+                            self.difficulty == legatum_core::AiDifficulty::Normal,
                             (self.decisions.air_offense & 2) != 0
-                                && self.difficulty == legatum_core::AiDifficulty::Hard,
+                                && self.difficulty == legatum_core::AiDifficulty::Normal,
                         );
                         let oil_alternative = if (self.decisions.air_offense & 2) != 0
-                            && self.difficulty == legatum_core::AiDifficulty::Hard
+                            && self.difficulty == legatum_core::AiDifficulty::Normal
                             && data::is_bomber(unit)
                         {
                             0
@@ -5058,7 +5059,7 @@ impl Planner<'_> {
                             )
                         };
                         let byz_fighter_guard = if self.faction == Faction::Byzantium
-                            && self.difficulty == legatum_core::AiDifficulty::Hard
+                            && self.difficulty == legatum_core::AiDifficulty::Normal
                             && c.is_capital
                             && crate::air::city_has_hangar_space(self.view(), c)
                             && matches!(
@@ -5093,7 +5094,7 @@ impl Planner<'_> {
                             0
                         };
                         let byz_bomber_push = if self.faction == Faction::Byzantium
-                            && self.difficulty == legatum_core::AiDifficulty::Hard
+                            && self.difficulty == legatum_core::AiDifficulty::Normal
                             && air_value > 0
                             && matches!(
                                 unit,
@@ -5126,7 +5127,7 @@ impl Planner<'_> {
                         && ((c.population <= 2
                             && !data::has_building(&d.buildings, BuildingKind::Granary)
                             && t.army >= cities)
-                            || (self.difficulty == AiDifficulty::Hard
+                            || (self.difficulty == AiDifficulty::Normal
                                 && t.army >= cities + 2
                                 && c.population <= 5
                                 && d.options.iter().any(|o| {
@@ -5263,22 +5264,22 @@ impl Planner<'_> {
                             UnitKind::MechanisedInfantry => 700,
                             UnitKind::HunterKiller => 770,
                             UnitKind::EarlyTank
-                                if self.difficulty == legatum_core::AiDifficulty::Hard =>
+                                if self.difficulty == legatum_core::AiDifficulty::Normal =>
                             {
                                 575
                             }
                             UnitKind::Tank
-                                if self.difficulty == legatum_core::AiDifficulty::Hard =>
+                                if self.difficulty == legatum_core::AiDifficulty::Normal =>
                             {
                                 680
                             }
                             UnitKind::MainBattleTank
-                                if self.difficulty == legatum_core::AiDifficulty::Hard =>
+                                if self.difficulty == legatum_core::AiDifficulty::Normal =>
                             {
                                 740
                             }
                             UnitKind::AutonomousArmour
-                                if self.difficulty == legatum_core::AiDifficulty::Hard =>
+                                if self.difficulty == legatum_core::AiDifficulty::Normal =>
                             {
                                 810
                             }
@@ -5306,7 +5307,7 @@ impl Planner<'_> {
                             UnitKind::Archer => -40,
                             _ => 0,
                         };
-                    // Keep ranged garrisons (incl. Hard Mongols post-Keshig) against bombardment.
+                    // Keep ranged garrisons (incl. Normal Mongols post-Keshig) against bombardment.
                     let mongol_keshig_window = self.mongol_horde()
                         && d.options.iter().any(|o| {
                             o.item
@@ -5321,7 +5322,7 @@ impl Planner<'_> {
                         ((guarded + 1) / 2).min(2)
                     };
                     if !mongol_keshig_window
-                        && self.difficulty == legatum_core::AiDifficulty::Hard
+                        && self.difficulty == legatum_core::AiDifficulty::Normal
                         && t.army > t.rangers
                         && t.rangers < ranged_target
                         && (cities >= 2
@@ -5338,7 +5339,8 @@ impl Planner<'_> {
                     } else {
                         guarded
                             + i32::from(
-                                self.difficulty == legatum_core::AiDifficulty::Hard && cities >= 3,
+                                self.difficulty == legatum_core::AiDifficulty::Normal
+                                    && cities >= 3,
                             )
                     };
                     if k.military > 0
@@ -5372,7 +5374,7 @@ impl Planner<'_> {
                     let byz_cap_guard = self.byz_capital_garrison_value(c);
                     let guard = if byz_cap_guard > 0
                         && self.faction == Faction::Byzantium
-                        && self.difficulty == legatum_core::AiDifficulty::Hard
+                        && self.difficulty == legatum_core::AiDifficulty::Normal
                     {
                         // Never let peaceful neighbors walking within 6 hexes hijack Constantinople
                         // out of Libraries/Markets/WallsOfConstantinople once it already has a guard.
@@ -5410,7 +5412,7 @@ impl Planner<'_> {
                         return guard + kind_bonus;
                     }
                     if !mongol_keshig_window
-                        && self.difficulty == legatum_core::AiDifficulty::Hard
+                        && self.difficulty == legatum_core::AiDifficulty::Normal
                         && cities >= 2
                         && t.rangers == 0
                         && solvent
@@ -5424,7 +5426,7 @@ impl Planner<'_> {
                         return 1900 + kind_bonus;
                     }
                     if self.faction == Faction::Rome
-                        && self.hard_defense()
+                        && self.normal_defense()
                         && cities <= 2
                         && self.view().turn <= 120
                         && composition::is_mounted(unit)
@@ -5479,17 +5481,17 @@ impl Planner<'_> {
                 }
                 if matches!(opt.item, ProductionItem::Wonder { .. })
                     && self.faction == Faction::Rome
-                    && self.hard_defense()
+                    && self.normal_defense()
                     && cities <= 2
                     && self.view().turn < 100
                 {
                     return 0;
                 }
                 use BuildingKind as B;
-                let hard = self.difficulty == AiDifficulty::Hard;
-                let rome_hard = self.faction == Faction::Rome && self.hard_defense();
+                let normal = self.difficulty == AiDifficulty::Normal;
+                let rome_normal = self.faction == Faction::Rome && self.normal_defense();
                 let rome_castrum_guard = i32::from(
-                    rome_hard
+                    rome_normal
                         && cities >= 2
                         && !c.is_capital
                         && !c.walls
@@ -5498,7 +5500,7 @@ impl Planner<'_> {
                         && building == B::Walls,
                 ) * 260;
                 let core_factions = self.mongol_horde()
-                    || (hard
+                    || (normal
                         && matches!(
                             self.faction,
                             Faction::Aztecs
@@ -5508,33 +5510,34 @@ impl Planner<'_> {
                                 | Faction::Russia
                                 | Faction::Germany
                         ))
-                    || (rome_hard && cities >= 2);
+                    || (rome_normal && cities >= 2);
                 let want_core = match building {
                     B::Workshop
                     | B::Forge
                     | B::Factory
                     | B::Library
                     | B::University
-                    | B::ResearchLab => core_factions || (hard && self.faction == Faction::Inca),
+                    | B::ResearchLab => core_factions || (normal && self.faction == Faction::Inca),
                     B::Market | B::Bank => core_factions,
                     B::Granary | B::Mill | B::Supermarket => {
-                        hard && matches!(
-                            self.faction,
-                            Faction::Inca
-                                | Faction::Sparta
-                                | Faction::Aztecs
-                                | Faction::Switzerland
-                                | Faction::Russia
-                                | Faction::Germany
-                        )
+                        normal
+                            && matches!(
+                                self.faction,
+                                Faction::Inca
+                                    | Faction::Sparta
+                                    | Faction::Aztecs
+                                    | Faction::Switzerland
+                                    | Faction::Russia
+                                    | Faction::Germany
+                            )
                     }
-                    B::Roadworks => hard && self.faction == Faction::Inca,
+                    B::Roadworks => normal && self.faction == Faction::Inca,
                     _ => false,
                 };
                 let hard_core_infra = i32::from(!threatened && t.army >= cities && want_core) * 250;
                 let rome_market_pivot = i32::from(
-                    (rome_hard
-                        || (hard && matches!(self.faction, Faction::Sparta | Faction::Russia)))
+                    (rome_normal
+                        || (normal && matches!(self.faction, Faction::Sparta | Faction::Russia)))
                         && cities >= 3
                         && !threatened
                         && matches!(building, B::Market | B::Bank)
@@ -5578,7 +5581,7 @@ impl Planner<'_> {
                                     .rule_on(legatum_core::experiments::FactionRule::RussiaZemstvo)
                             {
                                 // Zemstvo gives +4 Food and +1 Production, fueling Mass Conscription.
-                                if self.difficulty == legatum_core::AiDifficulty::Hard {
+                                if self.difficulty == legatum_core::AiDifficulty::Normal {
                                     320 + k.economy * 3 + k.expansion
                                 } else if d.yields.total.food - 2 * c.population < 5 {
                                     240 + k.economy * 3 + k.expansion
@@ -5721,7 +5724,7 @@ impl Planner<'_> {
                         }
                         BuildingKind::UpgradeWalls
                             if self.byz_capital_walls_value(c) > 0
-                                && (self.difficulty != legatum_core::AiDifficulty::Hard
+                                && (self.difficulty != legatum_core::AiDifficulty::Normal
                                     || c.walls_hp * 4 < c.walls_max_hp * 3) =>
                         {
                             self.byz_capital_walls_value(c) + k.military * 2
@@ -5751,11 +5754,11 @@ impl Planner<'_> {
                         BuildingKind::AirDefence => self.air_defence_value(c),
                         BuildingKind::Granary => {
                             let base = if self.faction == Faction::Egypt
-                                && self.difficulty == AiDifficulty::Hard
+                                && self.difficulty == AiDifficulty::Normal
                                 && self.view().rule_experiments.egypt_nile()
                             {
                                 // Royal Granary gives +3 base Food (+4.5 with Nile), acting as
-                                // both Granary and Workshop for Hard Egypt.
+                                // both Granary and Workshop for Normal Egypt.
                                 160 + k.economy * 2 + k.expansion
                             } else if self.faction == Faction::Russia
                                 && self.rule_on(
@@ -5773,7 +5776,7 @@ impl Planner<'_> {
                                 100 + k.economy * 2 + k.expansion
                             };
                             let early_cap = i32::from(
-                                self.difficulty == AiDifficulty::Hard
+                                self.difficulty == AiDifficulty::Normal
                                     && !threatened
                                     && !self.capital_pressed(c)
                                     && !self.opening_exposed(c)
@@ -5855,7 +5858,7 @@ impl Planner<'_> {
                                         0
                                     };
                                 let early_cap = i32::from(
-                                    self.difficulty == AiDifficulty::Hard
+                                    self.difficulty == AiDifficulty::Normal
                                         && !threatened
                                         && !self.capital_pressed(c)
                                         && !self.opening_exposed(c)
@@ -5877,7 +5880,7 @@ impl Planner<'_> {
                                 self.decisions.toll_market_bonus
                             };
                             let goal = if self.faction == Faction::India
-                                && self.difficulty == AiDifficulty::Hard
+                                && self.difficulty == AiDifficulty::Normal
                                 && self.goal_pending()
                                 && self.view().turn
                                     >= self.decisions.india_diwan_defer_turn.max(60) as u32
@@ -5903,7 +5906,7 @@ impl Planner<'_> {
                             };
                             let mut base = 80 + k.economy * 3;
                             if self.faction == Faction::Athens
-                                && self.difficulty == AiDifficulty::Hard
+                                && self.difficulty == AiDifficulty::Normal
                                 && self.rule_on(
                                     legatum_core::experiments::FactionRule::AthensWeakMarkets,
                                 )
@@ -5918,7 +5921,7 @@ impl Planner<'_> {
                         BuildingKind::Library => 80 + k.science * 4,
                         BuildingKind::YamRelayStation => self.hall_value(c, opt.turns),
                         BuildingKind::ImperialDiwan => {
-                            let defer = self.difficulty == AiDifficulty::Hard
+                            let defer = self.difficulty == AiDifficulty::Normal
                                 && self.decisions.india_diwan_defer_turn > 0
                                 && opt.turns > 14
                                 && self.view().turn
@@ -5933,7 +5936,7 @@ impl Planner<'_> {
                         BuildingKind::WallsOfConstantinople => {
                             let v = self.constantinople_walls_value(c, opt.turns);
                             if self.faction == Faction::Byzantium
-                                && self.difficulty == legatum_core::AiDifficulty::Hard
+                                && self.difficulty == legatum_core::AiDifficulty::Normal
                                 && v == 0
                             {
                                 0
@@ -5988,7 +5991,7 @@ impl Planner<'_> {
                             if !t.relay_started
                                 && !threatened
                                 && !(self.mongol_horde() && !c.walls && cities < 2 && t.army < 3)
-                                && !(self.difficulty == AiDifficulty::Hard
+                                && !(self.difficulty == AiDifficulty::Normal
                                     && cities < 5
                                     && self.view().turn < 80)
                                 && crate::missions::commission(self.view()).is_some()
@@ -6067,7 +6070,7 @@ impl Planner<'_> {
             0
         };
         let byz_cap_air_bonus = if self.faction == Faction::Byzantium
-            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.difficulty == legatum_core::AiDifficulty::Normal
             && c.is_capital
         {
             if war_in_range {
@@ -6192,7 +6195,7 @@ impl Planner<'_> {
             return 0;
         };
         let nile = self.faction == Faction::Egypt
-            && self.difficulty == AiDifficulty::Hard
+            && self.difficulty == AiDifficulty::Normal
             && self.view().rule_experiments.egypt_nile();
         let nile_pct = self.view().rule_experiments.egypt_nile_food_percent();
         let mita = self.no_gold();
@@ -6274,7 +6277,7 @@ impl Planner<'_> {
             && uses_soon < 4
         {
             1200
-        } else if self.difficulty == legatum_core::AiDifficulty::Hard
+        } else if self.difficulty == legatum_core::AiDifficulty::Normal
             && let Some(res) = strategic
             && matches!(
                 res,
@@ -6352,7 +6355,7 @@ impl Planner<'_> {
                 .unit_stats_for(self.faction, unit)
                 .ranged,
         );
-        let post_triangle = self.difficulty == legatum_core::AiDifficulty::Hard
+        let post_triangle = self.difficulty == legatum_core::AiDifficulty::Normal
             && legatum_core::data::unit_era_tier(unit)
                 >= legatum_core::combat::TRIANGLE_END_ERA_TIER;
         let counter = |s: &[i32; 3]| match class {
@@ -6449,7 +6452,7 @@ impl Planner<'_> {
     fn walled_quota_value(&self, class: legatum_core::UnitClass, own: &[i32; 3]) -> i32 {
         use legatum_core::UnitClass::{Melee, Ranged};
         let quota = self.decisions.walled_quota;
-        if quota <= 0 || !self.hard_defense() {
+        if quota <= 0 || !self.normal_defense() {
             return 0;
         }
         let v = self.view();
@@ -6504,14 +6507,14 @@ impl Planner<'_> {
             + class(self.chariot_archer(unit), d.chariot_archer_bonus)
             + class(
                 self.faction == Faction::Russia
-                    && self.difficulty == AiDifficulty::Hard
+                    && self.difficulty == AiDifficulty::Normal
                     && unit == UnitKind::Cavalry
                     && self.rule_on(legatum_core::experiments::FactionRule::RussiaCossack),
                 220,
             )
             + class(
                 self.faction == Faction::Russia
-                    && self.difficulty == AiDifficulty::Hard
+                    && self.difficulty == AiDifficulty::Normal
                     && data::is_aircraft(unit),
                 160,
             )
@@ -6528,7 +6531,7 @@ impl Planner<'_> {
 
     pub(crate) fn mongol_horde(&self) -> bool {
         self.faction == Faction::Mongols
-            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.difficulty == legatum_core::AiDifficulty::Normal
             && self.decisions.mongol_horde > 0
     }
 
@@ -6623,7 +6626,7 @@ impl Planner<'_> {
     /// The threat pass's exposure becomes a production concern when a rival
     /// army is also visible close enough to arrive before a long build finishes.
     fn visible_threat_approach(&self, c: &CityView) -> bool {
-        self.difficulty == AiDifficulty::Hard
+        self.difficulty == AiDifficulty::Normal
             && self.decisions.production_threat_agreement > 0
             && self.threat_exposure(c) > 0
             && self.view().units.iter().any(|u| {
@@ -6732,7 +6735,7 @@ impl Planner<'_> {
             }
             // The routine pass now prices this same shooter need. Leave a
             // shooter-only choice to its scored comparison with work in progress.
-            if self.difficulty == AiDifficulty::Hard
+            if self.difficulty == AiDifficulty::Normal
                 && self.decisions.production_threat_agreement > 0
                 && threat <= self.local_defense(c)
                 && !exposed_capture
@@ -6740,7 +6743,7 @@ impl Planner<'_> {
                 continue;
             }
             // Finish Walls under way instead of swapping for a unit (gene `keep_walls`).
-            if self.hard_defense()
+            if self.normal_defense()
                 && let Some(ProductionItem::Building { building }) = d.producing
                 && data::building_family(building) == BuildingKind::Walls
             {
@@ -6961,8 +6964,8 @@ impl Planner<'_> {
             if !occupied && !relief {
                 let upkeep = self.marginal_military_upkeep();
                 let keep = (upkeep - self.view().economy.gold_per_turn.total).max(0);
-                let hard_byz_era = (self.faction == Faction::Byzantium
-                    && self.difficulty == AiDifficulty::Hard
+                let normal_byz_era = (self.faction == Faction::Byzantium
+                    && self.difficulty == AiDifficulty::Normal
                     && c.hp * 3 > data::CITY_HP)
                     .then(|| self.view().era_of(self.ctx.me));
                 let mut choices: Vec<_> = d
@@ -6976,7 +6979,7 @@ impl Planner<'_> {
                             || composition::is_ranged_line(unit)
                             || composition::is_mounted(unit))
                             || o.buy_block.is_some()
-                            || hard_byz_era.is_some_and(|era| data::unit_era_tier(unit) + 1 < era)
+                            || normal_byz_era.is_some_and(|era| data::unit_era_tier(unit) + 1 < era)
                         {
                             return None;
                         }
@@ -7011,7 +7014,7 @@ impl Planner<'_> {
                         cost,
                     );
                     let score = self.military_purchase_score(unit, cost, c.pos);
-                    let key = if self.difficulty == AiDifficulty::Hard {
+                    let key = if self.difficulty == AiDifficulty::Normal {
                         (0, after.garrison_lost, false, -score)
                     } else {
                         legacy_key
@@ -7063,8 +7066,8 @@ impl Planner<'_> {
                     .max(0)
                     * 10;
                 let keep = keep.max(self.live_goal_floor());
-                let hard_byz_era = (self.faction == Faction::Byzantium
-                    && self.difficulty == AiDifficulty::Hard)
+                let normal_byz_era = (self.faction == Faction::Byzantium
+                    && self.difficulty == AiDifficulty::Normal)
                     .then(|| self.view().era_of(self.ctx.me));
                 let shooter = d
                     .options
@@ -7074,7 +7077,7 @@ impl Planner<'_> {
                             return None;
                         };
                         if !composition::is_ranged_line(unit)
-                            || hard_byz_era.is_some_and(|era| data::unit_era_tier(unit) + 1 < era)
+                            || normal_byz_era.is_some_and(|era| data::unit_era_tier(unit) + 1 < era)
                         {
                             return None;
                         }
@@ -7208,7 +7211,7 @@ impl Planner<'_> {
                     };
                     let score = self.military_purchase_score(unit, cost, c.pos);
                     let counter = counter_value(unit);
-                    let (first, second, third) = if self.difficulty == AiDifficulty::Hard {
+                    let (first, second, third) = if self.difficulty == AiDifficulty::Normal {
                         (score, role, counter)
                     } else {
                         (counter, role, score)
@@ -7223,7 +7226,7 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard AI: buy adjacent explored unowned strategic-resource tiles (Iron, Niter, Coal, Oil)
+    /// Normal AI: buy adjacent explored unowned strategic-resource tiles (Iron, Niter, Coal, Oil)
     /// within work radius so cities can improve them immediately instead of waiting for natural
     /// border growth. Runs inside `plan_buy` using the shared economic purchase reserve and
     /// decision-view tile quote.
@@ -7233,12 +7236,12 @@ impl Planner<'_> {
             return;
         }
         let v = self.view();
-        let all_hard = self.difficulty == legatum_core::AiDifficulty::Hard;
-        let is_hard_byz = self.faction == Faction::Byzantium
-            && self.difficulty == legatum_core::AiDifficulty::Hard;
+        let all_normal = self.difficulty == legatum_core::AiDifficulty::Normal;
+        let is_normal_byz = self.faction == Faction::Byzantium
+            && self.difficulty == legatum_core::AiDifficulty::Normal;
         let is_legacy_iron_buyer = self.mongol_horde()
-            || is_hard_byz
-            || (self.faction == Faction::Rome && self.hard_defense());
+            || is_normal_byz
+            || (self.faction == Faction::Rome && self.normal_defense());
         let wanted_uses = |res: Resource| -> i32 {
             match res {
                 Resource::Iron => {
@@ -7248,8 +7251,8 @@ impl Planner<'_> {
                         3
                     }
                 }
-                Resource::Niter if is_hard_byz => 4,
-                Resource::Niter if all_hard => 3,
+                Resource::Niter if is_normal_byz => 4,
+                Resource::Niter if all_normal => 3,
                 Resource::Coal | Resource::Oil => 3,
                 _ => 0,
             }
@@ -7262,7 +7265,7 @@ impl Planner<'_> {
             })
         };
         let want_iron = wants(Resource::Iron);
-        let want_niter = (is_hard_byz || all_hard) && wants(Resource::Niter);
+        let want_niter = (is_normal_byz || all_normal) && wants(Resource::Niter);
         let want_coal = wants(Resource::Coal);
         let want_oil = wants(Resource::Oil);
         if !want_iron && !want_niter && !want_coal && !want_oil {
@@ -7477,9 +7480,9 @@ impl Planner<'_> {
             .max(self.frontline_upgrade_reserve())
             .max(hold)
             .max(self.gold_reserve() + held);
-        // Hard AI: buy an adjacent revealed strategic-resource tile (Iron, Niter, Coal, Oil)
+        // Normal AI: buy an adjacent revealed strategic-resource tile (Iron, Niter, Coal, Oil)
         // within work radius using the shared economic purchase reserve and decision-view quote.
-        if self.difficulty == legatum_core::AiDifficulty::Hard {
+        if self.difficulty == legatum_core::AiDifficulty::Normal {
             self.buy_strategic_tiles(reserve);
         }
         let mut bought_any = false;
@@ -7573,12 +7576,12 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard Rome cannot buy Settlers: spend early/mid Gold buying melee soldiers (future
+    /// Normal Rome cannot buy Settlers: spend early/mid Gold buying melee soldiers (future
     /// founders and conquerors) while below 6 cities through turn 90.
     fn buy_rome_melee(&mut self, tally: &mut Tally, hold: i32) -> bool {
         let eligible = matches!(self.faction, Faction::Rome | Faction::Sparta);
         if !eligible
-            || !self.hard_defense()
+            || !self.normal_defense()
             || self.view().turn > 90
             || self.ctx.own_cities.len() >= 7
         {
@@ -7711,11 +7714,11 @@ impl Planner<'_> {
                     };
                     if !is_military_unit(o.item)
                         || o.buy_block.is_some()
-                        || (self.difficulty == AiDifficulty::Hard
+                        || (self.difficulty == AiDifficulty::Normal
                             && self.faction != Faction::Byzantium
                             && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || (self.faction == Faction::Russia
-                            && self.difficulty == AiDifficulty::Hard
+                            && self.difficulty == AiDifficulty::Normal
                             && o.consumes_population
                             && !exposed
                             && c.population <= 4)
@@ -7723,7 +7726,7 @@ impl Planner<'_> {
                         continue;
                     }
                     if self.materials_refuse(unit, &self.orders)
-                        || (self.difficulty == AiDifficulty::Hard
+                        || (self.difficulty == AiDifficulty::Normal
                             && composition::is_combat(unit)
                             && self
                                 .purchase_generation(c, unit)
@@ -7850,7 +7853,7 @@ impl Planner<'_> {
                         return None;
                     };
                     if !is_military_unit(o.item)
-                        || (self.difficulty == AiDifficulty::Hard
+                        || (self.difficulty == AiDifficulty::Normal
                             && self.faction != Faction::Byzantium
                             && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || o.buy_block.is_some_and(|b| {
@@ -8180,8 +8183,8 @@ mod bombardment_purchase_tests {
             );
             // Readiness funding itself; gene buy_hold 2+ (default 3) holds Gold from it and has its own tests.
             p.decisions.buy_hold = 0;
-            p.difficulty = legatum_core::AiDifficulty::Hard;
-            p.prepare_hard_defense();
+            p.difficulty = legatum_core::AiDifficulty::Normal;
+            p.prepare_normal_defense();
             p.buy_ready_defenders();
             p.buy_ready_defenders();
             assert_eq!(p.orders.len(), expected);
@@ -8196,8 +8199,8 @@ mod bombardment_purchase_tests {
             Faction::Switzerland,
             7,
         );
-        p.difficulty = legatum_core::AiDifficulty::Hard;
-        p.prepare_hard_defense();
+        p.difficulty = legatum_core::AiDifficulty::Normal;
+        p.prepare_normal_defense();
         p.buy_ready_defenders();
         assert!(
             p.orders.is_empty(),
@@ -8206,7 +8209,7 @@ mod bombardment_purchase_tests {
     }
 
     #[test]
-    fn hard_germany_prices_production_building_food_and_protects_small_cities() {
+    fn normal_germany_prices_production_building_food_and_protects_small_cities() {
         let mut view = ViewBuilder::new(24, 16)
             .faction(Faction::Germany)
             .city(1, ME, Hex::new(5, 5), 1)
@@ -8222,7 +8225,7 @@ mod bombardment_purchase_tests {
             Faction::Germany,
             7,
         );
-        planner.difficulty = legatum_core::AiDifficulty::Hard;
+        planner.difficulty = legatum_core::AiDifficulty::Normal;
         let scarce = planner.german_industry_food_cost(&view.cities[0], &option);
         option.yields.total.food = 12;
         assert_eq!(
@@ -8234,7 +8237,7 @@ mod bombardment_purchase_tests {
             planner.german_industry_food_cost(&view.cities[0], &option),
             10_000
         );
-        planner.difficulty = legatum_core::AiDifficulty::Normal;
+        planner.difficulty = legatum_core::AiDifficulty::Easy;
         assert_eq!(
             planner.german_industry_food_cost(&view.cities[0], &option),
             0
@@ -8282,7 +8285,7 @@ mod bombardment_purchase_tests {
             Faction::Germany,
             7,
         );
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         p.plan_emergency_production();
         assert!(p.orders.iter().any(|o| {
             matches!(o, Order::SetProduction { city, item }
@@ -8310,7 +8313,7 @@ mod bombardment_purchase_tests {
             d.producing = Some(item);
             d.turns_to_complete = Some(1);
             let mut p = Planner::new(&view, Knobs::for_faction(Faction::Celts), Faction::Celts, 7);
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             assert!(
                 p.defense_risk(&view.cities[0], None).falls,
                 "forecast to fall"
@@ -8369,7 +8372,7 @@ mod bombardment_purchase_tests {
             d.production_stored = stored;
             d.turns_to_complete = Some(2);
             let mut p = Planner::new(&view, Knobs::for_faction(Faction::Celts), Faction::Celts, 7);
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.plan_emergency_production();
             p.orders
                 .iter()
@@ -8459,7 +8462,7 @@ mod bombardment_purchase_tests {
         };
         let pick = |view: &legatum_core::PlayerView, gene| {
             let mut p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 7);
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.decisions.production_threat_agreement = gene;
             p.decisions.army_door_production = 0;
             p.choose_item(0, &view.cities[0], &tally)
@@ -8476,7 +8479,7 @@ mod bombardment_purchase_tests {
             Faction::India,
             7,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.production_threat_agreement = 0;
         p.decisions.army_door_production = 0;
         p.plan_emergency_production();
@@ -8545,7 +8548,7 @@ mod bombardment_purchase_tests {
                 Faction::Mongols,
                 7,
             );
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.opponents = Some(&model);
             p.decisions.production_threat_agreement = gene;
             p.decisions.army_door_production = 0;
@@ -8581,7 +8584,7 @@ mod bombardment_purchase_tests {
         };
         let pick = |view: &legatum_core::PlayerView| {
             let mut p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 7);
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             // Every tech is known, so the era floor would refuse both Era I options;
             // this test is about stored Production, not that floor.
             p.decisions.modern_army = 0;
@@ -8738,7 +8741,7 @@ mod bombardment_purchase_tests {
         (d.producing, d.turns_to_complete) = (Some(spear), Some(20));
         let run = |v: &PlayerView, staged: bool| {
             let mut p = Planner::new(v, Knobs::for_faction(Faction::Mongols), Faction::Mongols, 7);
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.plan_emergency_production();
             if staged {
                 p.plan_threat_defense();
@@ -8852,7 +8855,7 @@ mod rush_tests {
                 Faction::Switzerland,
                 1,
             );
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             p.campaigns.plan.posture = posture;
             let opt = c
                 .detail
@@ -8880,7 +8883,7 @@ mod rush_tests {
     fn victory_overlay_runs_the_title_planner_from_the_first_turn() {
         let view = ViewBuilder::new(20, 20).city(1, ME, off(5, 5), 3).build();
         let mut p = Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 1);
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(!p.pursuing_victory());
         p.campaigns.plan.posture = Some(crate::plan::Posture::Victory);
         assert!(p.pursuing_victory());
@@ -9004,7 +9007,7 @@ mod india_office_tests {
         };
         let mut planner =
             Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
-        planner.difficulty = legatum_core::AiDifficulty::Hard;
+        planner.difficulty = legatum_core::AiDifficulty::Normal;
         planner.decisions.india_early_office_min_gold = 2;
         assert_eq!(
             planner.choose_item_inner(1, &view.cities[1], &tally),
@@ -9128,7 +9131,7 @@ mod india_office_tests {
         };
         let mut planner =
             Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
-        planner.difficulty = legatum_core::AiDifficulty::Hard;
+        planner.difficulty = legatum_core::AiDifficulty::Normal;
         planner.decisions.india_office_goal_value = 0;
         planner.decisions.india_last_office_value = 0;
         let ordinary = planner.item_base_value(1, city, &office, &tally);
@@ -9158,7 +9161,7 @@ mod india_office_tests {
         let city = &view.cities[0];
         let mut planner =
             Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
-        planner.difficulty = legatum_core::AiDifficulty::Hard;
+        planner.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(planner.assessed_border_threat(city.pos));
         assert!(planner.funding_front(0, city));
         assert!(!planner.troop_unfunded(0, city, UnitKind::Spearman));
@@ -9169,7 +9172,7 @@ mod india_office_tests {
         view.players[crate::fixture::ENEMY.0 as usize].faction = Faction::Germany;
         let city = &view.cities[0];
         let mut calm = Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
-        calm.difficulty = legatum_core::AiDifficulty::Hard;
+        calm.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(!calm.funding_front(0, city));
         assert!(calm.troop_unfunded(0, city, UnitKind::Spearman));
     }
@@ -9186,14 +9189,14 @@ mod india_office_tests {
         let city = &view.cities[0];
         let mut planner =
             Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
-        planner.difficulty = legatum_core::AiDifficulty::Hard;
+        planner.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(planner.funding_front(0, city));
         assert!(!planner.troop_unfunded(0, city, UnitKind::Spearman));
-        // Normal India keeps the 10-turn runway even at a threatened front.
-        planner.difficulty = legatum_core::AiDifficulty::Normal;
+        // Easy India keeps the 10-turn runway even at a threatened front.
+        planner.difficulty = legatum_core::AiDifficulty::Easy;
         assert!(planner.troop_unfunded(0, city, UnitKind::Spearman));
-        // Insolvent Hard India still refuses upkeep even at a threatened front.
-        planner.difficulty = legatum_core::AiDifficulty::Hard;
+        // Insolvent Normal India still refuses upkeep even at a threatened front.
+        planner.difficulty = legatum_core::AiDifficulty::Normal;
         planner.gold_left = 0;
         assert!(planner.troop_unfunded(0, city, UnitKind::Spearman));
     }
@@ -9417,7 +9420,7 @@ mod swiss_market_priority_tests {
         );
         planner.decisions = params;
         assert_eq!(planner.swiss_market_priority(), 0);
-        planner.difficulty = legatum_core::AiDifficulty::Hard;
+        planner.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(planner.swiss_market_priority(), 300);
 
         view.players[0].faction_goal_done = true;
@@ -9797,7 +9800,8 @@ mod aztecs_tests {
             .city(2, ENEMY, off(16, 5), 3)
             .unit(10, ENEMY, UnitKind::Horseman, off(7, 5))
             .build();
-        let mut brain = ScriptedBrain::with_difficulty(Faction::Aztecs, 42, ME, AiDifficulty::Hard);
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::Aztecs, 42, ME, AiDifficulty::Normal);
         let orders = brain.orders(&v);
         assert!(
             orders.iter().any(|o| matches!(o,
@@ -9827,7 +9831,7 @@ mod aztecs_tests {
         };
         let mut params = crate::AiParams::builtin();
         params.decisions.aztecs_playbook = AZTEC_WALLS;
-        // The plain Hard path (Hard Aztecs play the playbook by default).
+        // The plain Normal path (Normal Aztecs play the playbook by default).
         // A built-in faction entry wins over a shared value equal to the default, so the
         // gene goes off through the faction override.
         let mut stock = crate::AiParams::builtin();
@@ -9841,9 +9845,11 @@ mod aztecs_tests {
         let walls_ordered = |v: &legatum_core::PlayerView, params: Option<&crate::AiParams>| {
             let mut brain = match params {
                 Some(p) => {
-                    ScriptedBrain::with_params(Faction::Aztecs, 42, ME, AiDifficulty::Hard, p)
+                    ScriptedBrain::with_params(Faction::Aztecs, 42, ME, AiDifficulty::Normal, p)
                 }
-                None => ScriptedBrain::with_difficulty(Faction::Aztecs, 42, ME, AiDifficulty::Hard),
+                None => {
+                    ScriptedBrain::with_difficulty(Faction::Aztecs, 42, ME, AiDifficulty::Normal)
+                }
             };
             brain
                 .orders(v)
@@ -9864,7 +9870,7 @@ mod aztecs_tests {
         assert!(d.options.iter().any(|o| o.item != walls));
         assert!(!walls_ordered(&blocked, Some(&params)));
         let mut brain =
-            ScriptedBrain::with_params(Faction::Aztecs, 42, ME, AiDifficulty::Hard, &params);
+            ScriptedBrain::with_params(Faction::Aztecs, 42, ME, AiDifficulty::Normal, &params);
         assert!(brain.orders(&blocked).iter().any(|o| matches!(
             o,
             Order::SetProduction {
@@ -9884,7 +9890,7 @@ mod aztecs_tests {
             .build();
         let city = v.cities.iter().find(|c| c.owner == ME).unwrap();
         let mut p = planner(&v, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         // Stock: the rival city five hexes off is a deadline the Walls can't meet.
         assert!(!p.walls_beat_arrival(city));
         p.decisions.aztecs_playbook = AZTEC_WALLS;
@@ -9895,7 +9901,7 @@ mod aztecs_tests {
             .build();
         let city = seen.cities.iter().find(|c| c.owner == ME).unwrap();
         let mut p = planner(&seen, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.aztecs_playbook = AZTEC_WALLS;
         assert!(!p.walls_beat_arrival(city));
     }
@@ -9913,7 +9919,7 @@ mod aztecs_tests {
         assert!(v.teams_at_war(v.team, enemy));
         let quota = |bits: i32| {
             let mut p = planner(&v, 7);
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.plan_routing = true;
             p.decisions.aztecs_playbook = bits;
             // The former shared war quota, so the Aztec cap is visible.
@@ -10001,7 +10007,7 @@ mod aztecs_tests {
             .unwrap()
             .faction = Faction::Aztecs;
         let mut p_mirror = planner(&mirror, 42);
-        p_mirror.difficulty = AiDifficulty::Hard;
+        p_mirror.difficulty = AiDifficulty::Normal;
         assert!(
             p_mirror.flower_wars_build_value(
                 &mirror.cities[0],
@@ -10108,7 +10114,7 @@ mod aztecs_tests {
         });
         stalled.cities[0].detail.as_mut().unwrap().options = vec![opt];
         let mut p_imp = planner(&stalled, 7);
-        p_imp.difficulty = AiDifficulty::Hard;
+        p_imp.difficulty = AiDifficulty::Normal;
         assert_eq!(
             p_imp.item_value(
                 0,
@@ -10159,7 +10165,7 @@ mod swiss_playbook_tests {
             Faction::Germany,
             7,
         );
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             p.factory_goal_expansion_cost() < 0,
             "the goal bonus applies here"
@@ -10202,7 +10208,7 @@ mod swiss_playbook_tests {
                 Faction::Switzerland,
                 7,
             );
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             p.decisions.swiss_playbook = gene;
             // The Swiss gene alone, not the shared rule (`walls_garrison`).
             p.decisions.walls_garrison = 0;
@@ -10233,7 +10239,7 @@ mod swiss_playbook_tests {
         assert_eq!(army_on, legatum_core::data::FREE_MILITARY_UNITS);
     }
 
-    /// Gene `walls_garrison`: the same rule for any faction's Walls, and only on Hard.
+    /// Gene `walls_garrison`: the same rule for any faction's Walls, and only on Normal.
     #[test]
     fn walls_garrison_applies_the_redoubt_rule_to_any_faction() {
         let view = ViewBuilder::new(30, 20)
@@ -10264,13 +10270,13 @@ mod swiss_playbook_tests {
                 p.troop_garrison_cities(),
             )
         };
-        let hard = legatum_core::AiDifficulty::Hard;
-        let (colony_off, troops_off) = value(0, hard);
-        let (colony_on, troops_on) = value(1, hard);
+        let normal = legatum_core::AiDifficulty::Normal;
+        let (colony_off, troops_off) = value(0, normal);
+        let (colony_on, troops_on) = value(1, normal);
         assert!(colony_off < GARRISON_FLOOR_VALUE, "{colony_off}");
         assert!(colony_on >= GARRISON_FLOOR_VALUE, "{colony_on}");
         assert_eq!((troops_off, troops_on), (3, 0));
-        assert_eq!(value(1, legatum_core::AiDifficulty::Normal).1, 3);
+        assert_eq!(value(1, legatum_core::AiDifficulty::Easy).1, 3);
     }
 }
 
@@ -10307,7 +10313,7 @@ mod unit_concentration_tests {
             .find(|o| o.item == spearman)
             .unwrap();
         let mut p = planner(&view, 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         assert!(p.defer_slow_duplicate_unit(&view.cities[1], slow_option));
         p.decisions.unit_concentration_turns = 0;
         assert!(!p.defer_slow_duplicate_unit(&view.cities[1], slow_option));
@@ -10377,12 +10383,12 @@ mod ai_caps_tests {
             Faction::Athens,
             7,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.buy_hold = 1;
         assert_eq!(
             p.held_gold(),
             260,
-            "Hard should hold the current-era defender quote even at negative net GPT"
+            "Normal should hold the current-era defender quote even at negative net GPT"
         );
     }
 
@@ -10644,9 +10650,9 @@ mod obsolete_and_thrashing_tests {
         v
     }
 
-    fn hard_planner(v: &PlayerView) -> Planner<'_> {
+    fn normal_planner(v: &PlayerView) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p
     }
 
@@ -10676,7 +10682,7 @@ mod obsolete_and_thrashing_tests {
                 (UnitKind::Rifleman, 320, 11),
             ],
         );
-        let p = hard_planner(&v);
+        let p = normal_planner(&v);
         assert!(
             p.ranged_relief_needed(&v.cities[0]).1,
             "test setup must exercise ranged_relief_needed"
@@ -10715,7 +10721,7 @@ mod obsolete_and_thrashing_tests {
                 opt.resource_blocker = Some("Needs strategic supply".into());
             }
         }
-        let p = hard_planner(&v);
+        let p = normal_planner(&v);
         assert_eq!(p.city_combat_floor(&v.cities[0]), 0);
         let chosen = p.choose_item(0, &v.cities[0], &empty_tally());
         assert!(
@@ -10809,7 +10815,7 @@ mod obsolete_and_thrashing_tests {
         ];
 
         let affordable = crate::supply::affordable(&v);
-        let p = hard_planner(&affordable);
+        let p = normal_planner(&affordable);
         assert_eq!(p.city_combat_floor(&affordable.cities[0]), 2);
         let chosen = p.choose_item(0, &affordable.cities[0], &empty_tally());
         assert!(
@@ -10862,7 +10868,7 @@ mod obsolete_and_thrashing_tests {
             .unwrap()
             .era = 4;
         v_imminent.cities[0].hp = 15;
-        let p_imminent = hard_planner(&v_imminent);
+        let p_imminent = normal_planner(&v_imminent);
         assert_eq!(
             p_imminent
                 .defense_risk(&v_imminent.cities[0], None)
@@ -10882,9 +10888,9 @@ mod obsolete_and_thrashing_tests {
         let mut setup = GameSetup::all_ai(1136);
         setup.players.truncate(2);
         setup.players[0].faction = Faction::Rome;
-        setup.players[0].difficulty = AiDifficulty::Hard;
+        setup.players[0].difficulty = AiDifficulty::Normal;
         setup.players[1].faction = Faction::Celts;
-        setup.players[1].difficulty = AiDifficulty::Hard;
+        setup.players[1].difficulty = AiDifficulty::Normal;
         let mut state = new_game(&setup);
         let me = state.players[0].id;
         let foe = state.players[1].id;
@@ -11003,7 +11009,7 @@ mod obsolete_and_thrashing_tests {
 
         let v = player_view(&state, me);
         let aff = crate::supply::affordable(&v);
-        let mut p = hard_planner(&aff);
+        let mut p = normal_planner(&aff);
         let cv = aff.cities.iter().find(|c| c.id == city_id).unwrap();
         assert!(
             !p.defense_risk(cv, None).falls,
@@ -11125,7 +11131,7 @@ mod obsolete_and_thrashing_tests {
             .unwrap()
             .era = 4;
         two_front_v.cities[0].hp = 15;
-        let p_two = hard_planner(&two_front_v);
+        let p_two = normal_planner(&two_front_v);
         assert!(
             p_two.obsolete_defender_saves_city(&two_front_v.cities[0], UnitKind::Spearman, 1),
             "1-turn build finishes before offset-1 front and saves the city"
@@ -11160,7 +11166,7 @@ mod obsolete_and_thrashing_tests {
         // Core view zeroes `production_banked` for the item currently under way.
         opt.production_banked = 0;
 
-        let p = hard_planner(&v);
+        let p = normal_planner(&v);
         assert!(
             p.keep_committed_settler(&v.cities[0]),
             "171/240 stored Settler must be preserved even when production_banked is 0"
@@ -11197,7 +11203,7 @@ mod obsolete_and_thrashing_tests {
             .unwrap()
             .production_stored = 126;
 
-        let mut p = hard_planner(&v);
+        let mut p = normal_planner(&v);
         p.plan_cities();
         let switched = p.orders.iter().find_map(|o| match o {
             Order::SetProduction { city, item } if *city == CityId(1) && *item != knight => {
@@ -11247,7 +11253,7 @@ mod obsolete_and_thrashing_tests {
                 .unwrap()
                 .production_stored = 84;
         }
-        let p = hard_planner(&v);
+        let p = normal_planner(&v);
         assert!(
             p.keeps_unit_build(v.cities[0].detail.as_ref().unwrap(), pikeman),
             "2-turns-left Phalangite (84/120) must be finished instead of banked for Pikeman"
@@ -11265,7 +11271,7 @@ mod obsolete_and_thrashing_tests {
                 .unwrap()
                 .production_stored = 10;
         }
-        let p = hard_planner(&v);
+        let p = normal_planner(&v);
         assert!(
             !p.keeps_unit_build(v.cities[0].detail.as_ref().unwrap(), rifleman),
             "slow obsolete Archer (5 turns left, era lag >= 2) must still be replaceable by Rifleman"
@@ -11306,11 +11312,11 @@ mod obsolete_and_thrashing_tests {
             detail.turns_to_complete = Some(6);
         }
         let city = legatum_core::CityId(1);
-        let mut off_gene = hard_planner(&v);
+        let mut off_gene = normal_planner(&v);
         off_gene.decisions.air_guard_fighters = 0;
         off_gene.plan_air_guard();
         assert!(off_gene.orders.is_empty());
-        let mut p = hard_planner(&v);
+        let mut p = normal_planner(&v);
         p.decisions.air_guard_fighters = 2;
         p.plan_air_guard();
         assert_eq!(
@@ -11322,7 +11328,7 @@ mod obsolete_and_thrashing_tests {
         );
 
         v.cities[0].detail.as_mut().unwrap().producing = Some(fighter);
-        let mut p = hard_planner(&v);
+        let mut p = normal_planner(&v);
         p.decisions.air_guard_fighters = 2;
         p.orders = vec![Order::SetProduction {
             city,
@@ -11363,7 +11369,7 @@ mod obsolete_and_thrashing_tests {
                 city: legatum_core::CityId(9),
             });
             v.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, chips, 0)].into();
-            let mut p = hard_planner(&v);
+            let mut p = normal_planner(&v);
             p.decisions.air_guard_fighters = 5;
             p.guard_fighters_missing()
         };
@@ -11374,7 +11380,7 @@ mod obsolete_and_thrashing_tests {
         assert_eq!(guards(Fighter, 0, Fighter), 3, "Fighters always count");
     }
 
-    /// On Hard, a top-scored aircraft may take the Oil a ground unit under way holds (unless
+    /// On Normal, a top-scored aircraft may take the Oil a ground unit under way holds (unless
     /// nearly done), and this turn's aircraft orders claim spare Oil first.
     #[test]
     fn air_oil_lets_an_aircraft_replace_a_ground_oil_build_and_claim_oil_first() {
@@ -11395,7 +11401,7 @@ mod obsolete_and_thrashing_tests {
             detail.production_stored = 60;
             detail.turns_to_complete = Some(6);
         }
-        let mut p = hard_planner(&v);
+        let mut p = normal_planner(&v);
         let d = v.cities[0].detail.as_ref().unwrap();
         assert!(
             !p.keeps_unit_build(d, biplane),
@@ -11474,7 +11480,7 @@ mod obsolete_and_thrashing_tests {
             Faction::Egypt,
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
 
         let template = v.cities[0].detail.as_ref().unwrap().options[0].clone();
         let make_opt = |kind: ImprovementKind, gain: Yields| {
@@ -11507,11 +11513,11 @@ mod obsolete_and_thrashing_tests {
             "Food-producing Farm must have positive Nile improvement value"
         );
 
-        // Easy and Normal preserve the original shared improvement valuation.
-        p.difficulty = AiDifficulty::Normal;
+        // Very Easy and Easy preserve the original shared improvement valuation.
+        p.difficulty = AiDifficulty::Easy;
         assert!(
             p.improvement_value(&bare_mine) > 0,
-            "Normal Egypt preserves pre-Hard improvement valuation"
+            "Easy Egypt preserves pre-Normal improvement valuation"
         );
     }
 
@@ -11535,7 +11541,7 @@ mod obsolete_and_thrashing_tests {
             Faction::Egypt,
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions = crate::DecisionParams::builtin_for(Faction::Egypt);
         assert!(
             p.egypt_grow_instead(&v.cities[0], UnitKind::Spearman),
@@ -11549,7 +11555,7 @@ mod obsolete_and_thrashing_tests {
             Faction::Egypt,
             1,
         );
-        p2.difficulty = AiDifficulty::Hard;
+        p2.difficulty = AiDifficulty::Normal;
         p2.decisions = crate::DecisionParams::builtin_for(Faction::Egypt);
         assert!(
             !p2.egypt_grow_instead(&v.cities[0], UnitKind::Spearman),
@@ -11558,7 +11564,7 @@ mod obsolete_and_thrashing_tests {
     }
 
     #[test]
-    fn easy_and_normal_egypt_idle_city_keeps_grow_instead_of_economic_project() {
+    fn very_easy_and_easy_egypt_idle_city_keeps_grow_instead_of_economic_project() {
         let grow = ProductionItem::Project {
             project: legatum_core::IndustryProject::Grow,
         };
@@ -11587,7 +11593,7 @@ mod obsolete_and_thrashing_tests {
         d.growth_threshold = 500;
         d.food_stored = 0;
 
-        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
+        for difficulty in [AiDifficulty::VeryEasy, AiDifficulty::Easy] {
             let mut p = Planner::new(
                 &v,
                 crate::Knobs::for_faction(Faction::Egypt),
@@ -11628,11 +11634,11 @@ mod coastal_fish_tests {
     }
 
     #[test]
-    fn hard_ai_values_and_picks_fishing_boats_on_worked_fish() {
+    fn normal_ai_values_and_picks_fishing_boats_on_worked_fish() {
         let mut setup = GameSetup::all_ai(3);
         setup.seed = 932;
         setup.players[0].faction = Faction::Athens;
-        setup.players[0].difficulty = AiDifficulty::Hard;
+        setup.players[0].difficulty = AiDifficulty::Normal;
         let mut state = new_game(&setup);
         let owner = PlayerId(0);
         state.turn = 10;
@@ -11672,7 +11678,7 @@ mod coastal_fish_tests {
             city.buildings.insert(BuildingKind::Library);
             city.buildings.insert(BuildingKind::Market);
         }
-        // Give Athens a balanced peacetime garrison so Hard is past its early military floor and
+        // Give Athens a balanced peacetime garrison so Normal is past its early military floor and
         // picks an economic build directly.
         let template = state
             .units
@@ -11710,7 +11716,7 @@ mod coastal_fish_tests {
             added += 1;
             state.units.insert(id, u);
         }
-        // Keep treasury modest so Hard chooses to produce (not only buy) and has no debt crisis.
+        // Keep treasury modest so Normal chooses to produce (not only buy) and has no debt crisis.
         state.player_mut(owner).gold = 20;
 
         let view = player_view(&state, owner);
@@ -11736,15 +11742,19 @@ mod coastal_fish_tests {
             Faction::Athens,
             932,
         );
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         let value = planner.improvement_value(fish_opt);
         assert!(
             value > 0,
-            "Hard planner must give positive improvement_value to FishingBoats on Fish, got {value}"
+            "Normal planner must give positive improvement_value to FishingBoats on Fish, got {value}"
         );
 
-        let mut brain =
-            crate::ScriptedBrain::with_difficulty(Faction::Athens, 932, owner, AiDifficulty::Hard);
+        let mut brain = crate::ScriptedBrain::with_difficulty(
+            Faction::Athens,
+            932,
+            owner,
+            AiDifficulty::Normal,
+        );
         let orders = brain.plan(&view);
         let picked_boats = orders.iter().any(|o| match *o {
             Order::SetProduction { city, item } | Order::BuyItem { city, item } => {
@@ -11754,7 +11764,7 @@ mod coastal_fish_tests {
         });
         assert!(
             picked_boats,
-            "Hard AI should pick FishingBoats on worked Fish; orders were: {orders:?}"
+            "Normal AI should pick FishingBoats on worked Fish; orders were: {orders:?}"
         );
     }
 
@@ -11766,9 +11776,9 @@ mod coastal_fish_tests {
         let mut setup = GameSetup::all_ai(957);
         setup.players.truncate(2);
         setup.players[0].faction = Faction::Mongols;
-        setup.players[0].difficulty = AiDifficulty::Hard;
+        setup.players[0].difficulty = AiDifficulty::Normal;
         setup.players[1].faction = Faction::Sparta;
-        setup.players[1].difficulty = AiDifficulty::Hard;
+        setup.players[1].difficulty = AiDifficulty::Normal;
         let mut state = new_game(&setup);
         let me = state.players[0].id;
         state.player_mut(me).techs.insert(TechId::BronzeWorking);
@@ -11812,13 +11822,13 @@ mod coastal_fish_tests {
         assert!(expected_quote > 0);
 
         let mut brain =
-            crate::ScriptedBrain::with_difficulty(Faction::Mongols, 957, me, AiDifficulty::Hard);
+            crate::ScriptedBrain::with_difficulty(Faction::Mongols, 957, me, AiDifficulty::Normal);
         let peace_orders = brain.plan(&peace_view);
         assert!(
             peace_orders
                 .iter()
                 .any(|o| matches!(o, Order::BuyTile { city, tile } if *city == city_id && *tile == iron_tile)),
-            "peaceful Hard Mongols should buy adjacent unowned Iron tile; orders={peace_orders:?}"
+            "peaceful Normal Mongols should buy adjacent unowned Iron tile; orders={peace_orders:?}"
         );
         let spent = crate::air::planned_gold_spent(&peace_view, &peace_orders);
         assert!(
@@ -11828,16 +11838,16 @@ mod coastal_fish_tests {
     }
 
     #[test]
-    fn hard_sparta_buys_adjacent_niter_tile_while_normal_and_control_do_not() {
+    fn normal_sparta_buys_adjacent_niter_tile_while_easy_and_control_do_not() {
         use legatum_core::resources::Resource;
         use legatum_core::{GameSetup, TechId, Terrain, new_game, player_view};
 
         let mut setup = GameSetup::all_ai(957);
         setup.players.truncate(2);
         setup.players[0].faction = Faction::Sparta;
-        setup.players[0].difficulty = AiDifficulty::Hard;
+        setup.players[0].difficulty = AiDifficulty::Normal;
         setup.players[1].faction = Faction::Germany;
-        setup.players[1].difficulty = AiDifficulty::Hard;
+        setup.players[1].difficulty = AiDifficulty::Normal;
         let mut state = new_game(&setup);
         state.turn = 95;
         let me = state.players[0].id;
@@ -11868,38 +11878,38 @@ mod coastal_fish_tests {
 
         let view = player_view(&state, me);
 
-        let mut hard =
-            crate::ScriptedBrain::with_difficulty(Faction::Sparta, 957, me, AiDifficulty::Hard);
-        let hard_orders = hard.plan(&view);
-        assert!(
-            hard_orders.iter().any(
-                |o| matches!(o, Order::BuyTile { city, tile } if *city == city_id && *tile == niter_tile)
-            ),
-            "Hard Sparta should buy adjacent unowned Niter tile; orders={hard_orders:?}"
-        );
-
         let mut normal =
             crate::ScriptedBrain::with_difficulty(Faction::Sparta, 957, me, AiDifficulty::Normal);
         let normal_orders = normal.plan(&view);
         assert!(
-            !normal_orders.iter().any(
+            normal_orders.iter().any(
                 |o| matches!(o, Order::BuyTile { city, tile } if *city == city_id && *tile == niter_tile)
             ),
-            "Normal Sparta should not buy strategic tiles; orders={normal_orders:?}"
+            "Normal Sparta should buy adjacent unowned Niter tile; orders={normal_orders:?}"
+        );
+
+        let mut easy =
+            crate::ScriptedBrain::with_difficulty(Faction::Sparta, 957, me, AiDifficulty::Easy);
+        let easy_orders = easy.plan(&view);
+        assert!(
+            !easy_orders.iter().any(
+                |o| matches!(o, Order::BuyTile { city, tile } if *city == city_id && *tile == niter_tile)
+            ),
+            "Easy Sparta should not buy strategic tiles; orders={easy_orders:?}"
         );
     }
 
     #[test]
-    fn hard_sparta_strategic_iron_mine_receives_priority_bonus() {
+    fn normal_sparta_strategic_iron_mine_receives_priority_bonus() {
         use legatum_core::resources::Resource;
         use legatum_core::{GameSetup, ImprovementKind, TechId, Terrain, new_game, player_view};
 
         let mut setup = GameSetup::all_ai(957);
         setup.players.truncate(2);
         setup.players[0].faction = Faction::Sparta;
-        setup.players[0].difficulty = AiDifficulty::Hard;
+        setup.players[0].difficulty = AiDifficulty::Normal;
         setup.players[1].faction = Faction::Germany;
-        setup.players[1].difficulty = AiDifficulty::Hard;
+        setup.players[1].difficulty = AiDifficulty::Normal;
         let mut state = new_game(&setup);
         let me = state.players[0].id;
         state.player_mut(me).techs.insert(TechId::BronzeWorking);
@@ -11954,19 +11964,19 @@ mod coastal_fish_tests {
             p.improvement_value(mine_opt)
         };
 
-        let hard_on = score(AiDifficulty::Hard);
         let normal_on = score(AiDifficulty::Normal);
+        let easy_on = score(AiDifficulty::Easy);
         assert_eq!(
-            hard_on - normal_on,
+            normal_on - easy_on,
             1200,
-            "Hard Sparta should get +1200 strategic Mine bonus over Normal (hard={hard_on}, normal={normal_on}, imp={:?}, stockpiles={:?})",
+            "Normal Sparta should get +1200 strategic Mine bonus over Easy (hard={normal_on}, normal={easy_on}, imp={:?}, stockpiles={:?})",
             mine_opt.improvement,
             view.stockpiles
         );
     }
 
     #[test]
-    fn hard_mongols_unwalled_war_drops_committed_settler_and_peace_control() {
+    fn normal_mongols_unwalled_war_drops_committed_settler_and_peace_control() {
         use crate::fixture::{ENEMY, ME, ViewBuilder, off};
         let settler = ProductionItem::Unit {
             unit: legatum_core::UnitKind::Settler,
@@ -11989,26 +11999,26 @@ mod coastal_fish_tests {
                 Faction::Mongols,
                 1,
             );
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.decisions =
-                crate::AiParams::default().decisions_for(Faction::Mongols, AiDifficulty::Hard);
+                crate::AiParams::default().decisions_for(Faction::Mongols, AiDifficulty::Normal);
             p.keep_committed_settler(&v.cities[0])
         };
         v.diplomacy.legacy = true;
         assert!(
             !keeps(&v),
-            "unwalled Hard Mongols at war with < cities+2 army drops Settler"
+            "unwalled Normal Mongols at war with < cities+2 army drops Settler"
         );
         v.diplomacy.legacy = false;
         v.diplomacy.relations.clear();
         assert!(
             keeps(&v),
-            "peaceful Hard Mongols control preserves half-built Settler"
+            "peaceful Normal Mongols control preserves half-built Settler"
         );
     }
 
     #[test]
-    fn hard_germany_settler_guard_requires_enabled_and_held_ruhr_foundries() {
+    fn normal_germany_settler_guard_requires_enabled_and_held_ruhr_foundries() {
         use crate::Knobs;
         use crate::fixture::{ME, ViewBuilder, off};
         use crate::scripted::Planner;
@@ -12058,7 +12068,7 @@ mod coastal_fish_tests {
                 Faction::Germany,
                 7,
             );
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.item_base_value(0, &view.cities[0], &opt, &tally)
         };
         assert_eq!(
@@ -12076,7 +12086,7 @@ mod coastal_fish_tests {
     }
 
     #[test]
-    fn hard_germany_surgical_raze_requires_positive_vp_shortfall() {
+    fn normal_germany_surgical_raze_requires_positive_vp_shortfall() {
         use crate::Knobs;
         use crate::fixture::{ME, ViewBuilder, off};
         use crate::scripted::Planner;
@@ -12117,7 +12127,7 @@ mod coastal_fish_tests {
                 Faction::Germany,
                 7,
             );
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.plan_raze();
             p.orders
                 .iter()
@@ -12193,7 +12203,7 @@ mod coastal_fish_tests {
             sites: 0,
         };
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         assert_eq!(
             p.choose_item(0, &v.cities[0], &tally),
             Some(gold_proj),
@@ -12203,7 +12213,7 @@ mod coastal_fish_tests {
         // When the idle bank still has room, keep idling to bank Production.
         v.cities[0].detail.as_mut().unwrap().production_stored = 0;
         let mut p_bank = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 7);
-        p_bank.difficulty = AiDifficulty::Hard;
+        p_bank.difficulty = AiDifficulty::Normal;
         assert_eq!(
             p_bank.choose_item(0, &v.cities[0], &tally),
             None,
@@ -12225,7 +12235,7 @@ mod coastal_fish_tests {
             d.options.push(diwan_opt);
         }
         let mut p_diwan = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 7);
-        p_diwan.difficulty = AiDifficulty::Hard;
+        p_diwan.difficulty = AiDifficulty::Normal;
         p_diwan.orders.push(Order::SetProduction {
             city: legatum_core::CityId(99),
             item: diwan,
@@ -12238,7 +12248,7 @@ mod coastal_fish_tests {
     }
 
     #[test]
-    fn hard_inca_mita_granary_fast_improvement_and_great_work_gate_keep_normal_unchanged() {
+    fn normal_inca_mita_granary_fast_improvement_and_great_work_gate_keep_easy_unchanged() {
         use crate::Knobs;
         use crate::fixture::{ME, ViewBuilder, off};
         use crate::investment::WorkPlan;
@@ -12278,11 +12288,11 @@ mod coastal_fish_tests {
             p
         };
 
-        let hard = make_planner(AiDifficulty::Hard);
         let normal = make_planner(AiDifficulty::Normal);
+        let easy = make_planner(AiDifficulty::Easy);
         let detail = v.cities[0].detail.as_ref().unwrap();
 
-        // 1. Granary-first (+2200) on unthreatened early Hard Inca capital; Normal unchanged.
+        // 1. Granary-first (+2200) on unthreatened early Normal Inca capital; Easy unchanged.
         let granary_opt = detail
             .options
             .iter()
@@ -12293,15 +12303,15 @@ mod coastal_fish_tests {
                     }
             })
             .expect("Granary option present");
-        let hard_granary = hard.item_base_value(0, &v.cities[0], granary_opt, &tally);
         let normal_granary = normal.item_base_value(0, &v.cities[0], granary_opt, &tally);
+        let easy_granary = easy.item_base_value(0, &v.cities[0], granary_opt, &tally);
         assert_eq!(
-            hard_granary - normal_granary,
+            normal_granary - easy_granary,
             2200,
-            "Hard Inca must add +2200 early Granary boost over Normal"
+            "Normal Inca must add +2200 early Granary boost over Easy"
         );
 
-        // 2. Fast Mit'a tile improvement (<= 3 turns, turn <= 60) adds +450 on Hard; Normal unchanged.
+        // 2. Fast Mit'a tile improvement (<= 3 turns, turn <= 60) adds +450 on Normal; Easy unchanged.
         let mut imp_opt = granary_opt.clone();
         imp_opt.item = ProductionItem::Improvement {
             improvement: legatum_core::ImprovementKind::Farm,
@@ -12316,24 +12326,24 @@ mod coastal_fish_tests {
             upgrade: None,
             repair: false,
         });
-        let hard_imp = hard.item_base_value(0, &v.cities[0], &imp_opt, &tally);
         let normal_imp = normal.item_base_value(0, &v.cities[0], &imp_opt, &tally);
+        let easy_imp = easy.item_base_value(0, &v.cities[0], &imp_opt, &tally);
         assert_eq!(
-            hard_imp - normal_imp,
+            normal_imp - easy_imp,
             450,
-            "Hard Inca must add +450 for <=3-turn Mit'a improvements before T60"
+            "Normal Inca must add +450 for <=3-turn Mit'a improvements before T60"
         );
 
         // Slow improvements (> 3 turns) do not receive the Mit'a opening boost.
         let mut slow_imp_opt = imp_opt.clone();
         slow_imp_opt.turns = 4;
         assert_eq!(
-            hard.item_base_value(0, &v.cities[0], &slow_imp_opt, &tally),
             normal.item_base_value(0, &v.cities[0], &slow_imp_opt, &tally),
+            easy.item_base_value(0, &v.cities[0], &slow_imp_opt, &tally),
             "improvements taking > 3 turns must not receive the fast Mit'a opening boost"
         );
 
-        // 3. Great Work gated while cities < 5 && turn < 80 on Hard Inca; Normal still scores it.
+        // 3. Great Work gated while cities < 5 && turn < 80 on Normal Inca; Easy still scores it.
         let mut work_opt = granary_opt.clone();
         work_opt.item = ProductionItem::Building {
             building: BuildingKind::MaribDam,
@@ -12341,18 +12351,18 @@ mod coastal_fish_tests {
         work_opt.cost = 200;
         work_opt.turns = 20;
         assert_eq!(
-            hard.item_base_value(0, &v.cities[0], &work_opt, &tally),
+            normal.item_base_value(0, &v.cities[0], &work_opt, &tally),
             0,
-            "Hard Inca with < 5 cities before T80 must defer Great Works"
+            "Normal Inca with < 5 cities before T80 must defer Great Works"
         );
         assert!(
-            normal.item_base_value(0, &v.cities[0], &work_opt, &tally) > 0,
-            "Normal Inca Great Work scoring must stay unchanged"
+            easy.item_base_value(0, &v.cities[0], &work_opt, &tally) > 0,
+            "Easy Inca Great Work scoring must stay unchanged"
         );
     }
 
     #[test]
-    fn hard_athens_opening_granary_workshop_weak_market_and_great_work_gate_keep_normal_unchanged()
+    fn normal_athens_opening_granary_workshop_weak_market_and_great_work_gate_keep_easy_unchanged()
     {
         use crate::Knobs;
         use crate::fixture::{ME, ViewBuilder, off};
@@ -12395,8 +12405,8 @@ mod coastal_fish_tests {
             .into();
             p
         };
-        let hard = make_planner(AiDifficulty::Hard);
         let normal = make_planner(AiDifficulty::Normal);
+        let easy = make_planner(AiDifficulty::Easy);
         let detail = v.cities[0].detail.as_ref().expect("city detail");
         let opt_for = |building: BuildingKind| {
             detail
@@ -12409,23 +12419,23 @@ mod coastal_fish_tests {
 
         let granary = opt_for(BuildingKind::Granary);
         assert_eq!(
-            hard.item_base_value(0, &v.cities[0], &granary, &tally)
-                - normal.item_base_value(0, &v.cities[0], &granary, &tally),
+            normal.item_base_value(0, &v.cities[0], &granary, &tally)
+                - easy.item_base_value(0, &v.cities[0], &granary, &tally),
             2200
         );
 
         let workshop = opt_for(BuildingKind::Workshop);
         assert_eq!(
-            hard.item_base_value(0, &v.cities[0], &workshop, &tally)
-                - normal.item_base_value(0, &v.cities[0], &workshop, &tally),
+            normal.item_base_value(0, &v.cities[0], &workshop, &tally)
+                - easy.item_base_value(0, &v.cities[0], &workshop, &tally),
             1800
         );
 
         let market = opt_for(BuildingKind::Market);
         assert!(
-            hard.item_base_value(0, &v.cities[0], &market, &tally)
-                < normal.item_base_value(0, &v.cities[0], &market, &tally),
-            "Hard Athens must discount nerfed +1 Gold Market relative to Normal"
+            normal.item_base_value(0, &v.cities[0], &market, &tally)
+                < easy.item_base_value(0, &v.cities[0], &market, &tally),
+            "Normal Athens must discount nerfed +1 Gold Market relative to Easy"
         );
 
         let mut work_opt = granary;
@@ -12434,12 +12444,15 @@ mod coastal_fish_tests {
         };
         work_opt.cost = 200;
         work_opt.turns = 20;
-        assert_eq!(hard.item_base_value(0, &v.cities[0], &work_opt, &tally), 0);
-        assert!(normal.item_base_value(0, &v.cities[0], &work_opt, &tally) > 0);
+        assert_eq!(
+            normal.item_base_value(0, &v.cities[0], &work_opt, &tally),
+            0
+        );
+        assert!(easy.item_base_value(0, &v.cities[0], &work_opt, &tally) > 0);
     }
 
     #[test]
-    fn hard_armour_matches_infantry_kind_bonus_and_skips_post_triangle_melee_penalty() {
+    fn normal_armour_matches_infantry_kind_bonus_and_skips_post_triangle_melee_penalty() {
         use crate::fixture::{ENEMY, ME, ViewBuilder, off};
         use crate::knobs::Knobs;
         use crate::production::Tally;
@@ -12465,17 +12478,17 @@ mod coastal_fish_tests {
             p.difficulty = difficulty;
             p
         };
-        let hard = make_planner(AiDifficulty::Hard);
         let normal = make_planner(AiDifficulty::Normal);
+        let easy = make_planner(AiDifficulty::Easy);
         assert!(
-            hard.composition_bonus(UnitKind::Tank) > hard.composition_bonus(UnitKind::Infantry),
-            "Hard Tank ({}) must outscore Infantry ({}) against enemy Infantry once triangle ends",
-            hard.composition_bonus(UnitKind::Tank),
-            hard.composition_bonus(UnitKind::Infantry),
+            normal.composition_bonus(UnitKind::Tank) > normal.composition_bonus(UnitKind::Infantry),
+            "Normal Tank ({}) must outscore Infantry ({}) against enemy Infantry once triangle ends",
+            normal.composition_bonus(UnitKind::Tank),
+            normal.composition_bonus(UnitKind::Infantry),
         );
         assert!(
-            hard.composition_bonus(UnitKind::Tank) > normal.composition_bonus(UnitKind::Tank),
-            "Hard post-triangle Tank composition_bonus must exceed Normal's penalized value",
+            normal.composition_bonus(UnitKind::Tank) > easy.composition_bonus(UnitKind::Tank),
+            "Normal post-triangle Tank composition_bonus must exceed Easy's penalized value",
         );
 
         let tally = Tally {
@@ -12495,23 +12508,25 @@ mod coastal_fish_tests {
             o.resource_blocker = None;
             o
         };
-        let tank_val = hard.item_base_value(0, &v.cities[0], &make_opt(UnitKind::Tank), &tally);
-        let inf_val = hard.item_base_value(0, &v.cities[0], &make_opt(UnitKind::Infantry), &tally);
+        let tank_val = normal.item_base_value(0, &v.cities[0], &make_opt(UnitKind::Tank), &tally);
+        let inf_val =
+            normal.item_base_value(0, &v.cities[0], &make_opt(UnitKind::Infantry), &tally);
         assert!(
             tank_val > inf_val,
-            "Hard Tank item_base_value ({tank_val}) must outscore Infantry ({inf_val})",
+            "Normal Tank item_base_value ({tank_val}) must outscore Infantry ({inf_val})",
         );
-        let et_val = hard.item_base_value(0, &v.cities[0], &make_opt(UnitKind::EarlyTank), &tally);
+        let et_val =
+            normal.item_base_value(0, &v.cities[0], &make_opt(UnitKind::EarlyTank), &tally);
         let ti_val =
-            hard.item_base_value(0, &v.cities[0], &make_opt(UnitKind::TrenchInfantry), &tally);
+            normal.item_base_value(0, &v.cities[0], &make_opt(UnitKind::TrenchInfantry), &tally);
         assert!(
             et_val >= ti_val,
-            "Hard EarlyTank item_base_value ({et_val}) should not trail TrenchInfantry ({ti_val}) by -575",
+            "Normal EarlyTank item_base_value ({et_val}) should not trail TrenchInfantry ({ti_val}) by -575",
         );
     }
 
     #[test]
-    fn hard_no_obsolete_unit_buys_skips_ancient_spearman_in_medieval_era() {
+    fn normal_no_obsolete_unit_buys_skips_ancient_spearman_in_medieval_era() {
         use super::Tally;
         use legatum_core::UnitKind;
         let mut v = crate::fixture::ViewBuilder::new(16, 16)
@@ -12566,13 +12581,10 @@ mod coastal_fish_tests {
             })
         };
         assert!(
-            !run(AiDifficulty::Hard),
-            "Hard Germany must not buy Ancient Spearman in Medieval era"
+            !run(AiDifficulty::Normal),
+            "Normal Germany must not buy Ancient Spearman in Medieval era"
         );
-        assert!(
-            run(AiDifficulty::Normal),
-            "Normal difficulty remains unchanged"
-        );
+        assert!(run(AiDifficulty::Easy), "Easy difficulty remains unchanged");
     }
 
     #[test]
@@ -12654,9 +12666,9 @@ mod coastal_fish_tests {
             Faction::Egypt,
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::Egypt, AiDifficulty::Hard);
+            crate::DecisionParams::builtin_for_difficulty(Faction::Egypt, AiDifficulty::Normal);
         let mut tally = Tally {
             army: 4,
             rangers: 1,
@@ -12742,9 +12754,9 @@ mod coastal_fish_tests {
             Faction::Germany,
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Hard);
+            crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Normal);
         assert_eq!(p.own_bombers_in_flight_or_queue(), 1);
         assert_eq!(p.stock_left().uses(SupplyKind::Machines), 1);
         assert!(
@@ -12829,9 +12841,9 @@ mod coastal_fish_tests {
             Faction::Germany,
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Hard);
+            crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Normal);
         p.plan_cities();
         p.enforce_purchase_generation();
         let budgeted = crate::supply::within_budget(&v, p.orders);
@@ -12860,9 +12872,9 @@ mod coastal_fish_tests {
             Faction::Germany,
             1,
         );
-        p2.difficulty = AiDifficulty::Hard;
+        p2.difficulty = AiDifficulty::Normal;
         p2.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Hard);
+            crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Normal);
         p2.orders.push(Order::BuyItem {
             city: CityId(1),
             item: ProductionItem::Unit {
@@ -12973,9 +12985,9 @@ mod coastal_fish_tests {
             Faction::Germany,
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Hard);
+            crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Normal);
         p.orders.push(Order::BuyItem {
             city: CityId(1),
             item: ProductionItem::Unit {
@@ -13003,7 +13015,7 @@ mod coastal_fish_tests {
             "sole queued Factory must survive generation enforcement: {budgeted:?}"
         );
 
-        // Case B: Hard Rome on turn 85 (`buy_rome_melee` window, no injected orders).
+        // Case B: Normal Rome on turn 85 (`buy_rome_melee` window, no injected orders).
         let v_rome = build_view(Faction::Rome, 85);
         let mut pr = crate::scripted::Planner::new(
             &v_rome,
@@ -13011,9 +13023,9 @@ mod coastal_fish_tests {
             Faction::Rome,
             1,
         );
-        pr.difficulty = AiDifficulty::Hard;
+        pr.difficulty = AiDifficulty::Normal;
         pr.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::Rome, AiDifficulty::Hard);
+            crate::DecisionParams::builtin_for_difficulty(Faction::Rome, AiDifficulty::Normal);
         pr.plan_cities();
         pr.enforce_purchase_generation();
         let budgeted_rome = crate::supply::within_budget(&v_rome, pr.orders);
@@ -13032,7 +13044,7 @@ mod coastal_fish_tests {
                     }
                 }
             )),
-            "Hard Rome turn-85 melee buy must not displace the sole Factory: {budgeted_rome:?}"
+            "Normal Rome turn-85 melee buy must not displace the sole Factory: {budgeted_rome:?}"
         );
     }
 }

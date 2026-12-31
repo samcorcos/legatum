@@ -144,7 +144,7 @@ fn the_swiss_hoard_savings_are_spendable_while_the_plan_fights_a_war() {
             Faction::Switzerland,
             7,
         );
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         p.plan_routing = true;
         p.decisions.swiss_hoard_any_war = 0;
         p.campaigns.plan.active = plan.map(|kind| Plan {
@@ -173,7 +173,7 @@ fn the_swiss_hoard_savings_are_spendable_while_the_plan_fights_a_war() {
         Faction::Switzerland,
         7,
     );
-    p.difficulty = legatum_core::AiDifficulty::Hard;
+    p.difficulty = legatum_core::AiDifficulty::Normal;
     p.plan_routing = true;
     p.decisions.swiss_hoard_any_war = 1;
     assert_eq!(
@@ -258,7 +258,7 @@ fn the_buy_hold_reserve_stays_held_for_a_two_turn_threat() {
         Faction::Germany,
         7,
     );
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.buy_ready_defenders();
     p.buy_frontline_defender(&mut tally());
     assert!(

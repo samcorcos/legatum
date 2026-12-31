@@ -510,8 +510,8 @@ impl Planner<'_> {
                 let round_flags = ctx.round_flags[m].as_slice();
 
                 // Extract 6-neighbor reservations once per unit so A* never touches BTreeMap.
-                let mut hard_buf = [usize::MAX; 6];
-                let mut hard_len = 0usize;
+                let mut normal_buf = [usize::MAX; 6];
+                let mut normal_len = 0usize;
                 let mut soft_buf = [usize::MAX; 6];
                 let mut soft_len = 0usize;
                 if let Some(steps) = reservations.get(&(u.owner, u.military)) {
@@ -523,13 +523,13 @@ impl Planner<'_> {
                                 soft_buf[soft_len] = ni;
                                 soft_len += 1;
                             } else {
-                                hard_buf[hard_len] = ni;
-                                hard_len += 1;
+                                normal_buf[normal_len] = ni;
+                                normal_len += 1;
                             }
                         }
                     }
                 }
-                let reserved_hard = &hard_buf[..hard_len];
+                let reserved_normal = &normal_buf[..normal_len];
                 let reserved_soft = &soft_buf[..soft_len];
 
                 let avoid_mask = if u.military {
@@ -540,7 +540,7 @@ impl Planner<'_> {
                 // Answers for the goal too: a crossing cannot land on a hostile goal. The
                 // route searches exempt the goal themselves.
                 let avoid =
-                    |i: usize| (hostile_flags[i] & avoid_mask) != 0 || reserved_hard.contains(&i);
+                    |i: usize| (hostile_flags[i] & avoid_mask) != 0 || reserved_normal.contains(&i);
                 // Friends that stay this round are crossed, never ended on (`path::hop`).
                 let passable = |i: usize| (round_flags[i] & R_PASSABLE) != 0;
                 let waiting = |i: usize| (round_flags[i] & R_WAITING) != 0;

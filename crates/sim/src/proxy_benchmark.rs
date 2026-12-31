@@ -755,7 +755,7 @@ mod tests {
             let c = Config {
                 seat: 0,
                 rotate: true,
-                difficulty: AiDifficulty::Hard,
+                difficulty: AiDifficulty::Normal,
                 start,
                 version: legatum_ai::PROXY_V7_VERSION,
             };
@@ -785,7 +785,7 @@ mod tests {
         let c = Config {
             seat: 3,
             rotate: true,
-            difficulty: AiDifficulty::Hard,
+            difficulty: AiDifficulty::Normal,
             start: ProxyStart::War,
             version: legatum_ai::PROXY_V7_VERSION,
         };
@@ -806,7 +806,7 @@ mod tests {
                 setup
                     .players
                     .iter()
-                    .all(|p| p.difficulty == AiDifficulty::Hard)
+                    .all(|p| p.difficulty == AiDifficulty::Normal)
             );
             assert_eq!(
                 setup
@@ -831,7 +831,7 @@ mod tests {
             let c = Config {
                 seat: start_seat,
                 rotate: true,
-                difficulty: AiDifficulty::Hard,
+                difficulty: AiDifficulty::Normal,
                 start: ProxyStart::Peace,
                 version: legatum_ai::PROXY_V7_VERSION,
             };
@@ -850,7 +850,7 @@ mod tests {
                     setup
                         .players
                         .iter()
-                        .all(|p| p.difficulty == AiDifficulty::Hard)
+                        .all(|p| p.difficulty == AiDifficulty::Normal)
                 );
                 let seat = c.seat_for(i, 6);
                 assert!(seat < 6);
@@ -864,12 +864,12 @@ mod tests {
         let cfg = Config {
             seat: 0,
             rotate: true,
-            difficulty: AiDifficulty::Hard,
+            difficulty: AiDifficulty::Normal,
             start: ProxyStart::Peace,
             version: legatum_ai::PROXY_V7_VERSION,
         };
         let rendered = render(&Summary::default(), Some(cfg), 6, true);
-        assert!(rendered.contains("One Proxy vs 5 Hard scripted AIs, 6 independent teams."));
+        assert!(rendered.contains("One Proxy vs 5 Normal scripted AIs, 6 independent teams."));
         assert!(rendered.contains("--random-all-factions"));
         assert!(rendered.contains("% 6"));
         assert!(!rendered.contains("seven"));

@@ -402,7 +402,7 @@ pub const POWER_WINDOW_TURNS: u8 = 50;
 /// The Nile adds 50% Food (maintainer, 2026-11-28); no Production and surplus-Food construction remain.
 pub const EGYPT_NILE_FOOD_PERCENT: u16 = 150;
 /// Build progress per 100 surplus Food: one per Food (designer, 2026-11-21, after the view fix:
-/// 17.5% of eight-seat Hard games against an even 12.5%; 85 gave 10.5%;
+/// 17.5% of eight-seat Normal games against an even 12.5%; 85 gave 10.5%;
 /// `docs/sim-results/egypt-nile-2026-11-21.md`).
 pub const EGYPT_NILE_BUILD_PERCENT: u16 = 100;
 

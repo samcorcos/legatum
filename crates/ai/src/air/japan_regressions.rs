@@ -13,8 +13,12 @@ fn germany() -> (PlayerView, ScriptedBrain) {
     let seed =
         legatum_core::rng::Rng::derive(3_811_224_394_289_556, &[legatum_core::rng::purpose::AI, 2])
             .next_u64();
-    let mut brain =
-        ScriptedBrain::with_difficulty(view.faction_of(view.me), seed, view.me, AiDifficulty::Hard);
+    let mut brain = ScriptedBrain::with_difficulty(
+        view.faction_of(view.me),
+        seed,
+        view.me,
+        AiDifficulty::Normal,
+    );
     // This archived air decision predates combat-valued production. Isolate the air gene.
     brain.decisions.modernization_value = 0;
     // Likewise the recorded decision predates `air_defense` defaulting on.

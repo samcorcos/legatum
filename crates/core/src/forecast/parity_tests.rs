@@ -194,7 +194,7 @@ fn an_easier_ai_has_the_turns_lines() {
         let seat = &mut d.s.setup.players[p.0 as usize];
         (seat.is_human, seat.difficulty) = (false, level);
     };
-    for easy in [crate::AiDifficulty::Easy, crate::AiDifficulty::Normal] {
+    for easy in [crate::AiDifficulty::VeryEasy, crate::AiDifficulty::Easy] {
         for (kind, mode) in [
             (Phalangite, AttackMode::Melee),
             (Archer, AttackMode::Ranged),
@@ -202,8 +202,8 @@ fn an_easier_ai_has_the_turns_lines() {
             for side in [P0, P2] {
                 let (mut d, _) =
                     Duel::new(Faction::India, kind, mode).against(Faction::Athens, Phalangite);
-                level(&mut d, P0, crate::AiDifficulty::Hard);
-                level(&mut d, P2, crate::AiDifficulty::Hard);
+                level(&mut d, P0, crate::AiDifficulty::Normal);
+                level(&mut d, P2, crate::AiDifficulty::Normal);
                 level(&mut d, side, easy);
                 d.single(&format!("{easy:?} {side:?} {kind:?}"), &["Easy level"]);
             }
@@ -363,8 +363,8 @@ fn barbarians_have_the_turns_lines_on_an_easier_level() {
             assert_eq!(f.defender_strength, fight.defender_strength);
             f.defender_strength
         };
-        let full = against(crate::AiDifficulty::Hard);
-        for level in [crate::AiDifficulty::Easy, crate::AiDifficulty::Normal] {
+        let full = against(crate::AiDifficulty::Normal);
+        for level in [crate::AiDifficulty::VeryEasy, crate::AiDifficulty::Easy] {
             let weaker = against(level);
             assert!(weaker.total < full.total, "{level:?}");
             let named = |(l, _): &(String, i32)| l.contains("Easy level");
@@ -562,7 +562,7 @@ fn an_air_strike_has_the_turns_lines_and_damage() {
             let mut s = test_state(24, 16);
             // The city's own interceptor is weaker too when an easier AI holds it.
             s.player_mut(P2).is_human = false;
-            s.setup.players[P2.0 as usize].difficulty = crate::AiDifficulty::Easy;
+            s.setup.players[P2.0 as usize].difficulty = crate::AiDifficulty::VeryEasy;
             let home = add_city(&mut s, P0, at(4, 5), 3);
             spawn_unit(&mut s, P0, Scout, FROM);
             if let Some(hp) = city_hp {

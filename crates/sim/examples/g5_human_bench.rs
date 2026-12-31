@@ -1,6 +1,6 @@
 //! G5 Human-Offense & Human-Defense Benchmark Harness (Consensus RFC Gate G5 — Automated Suite).
 //!
-//! Automated Rules-166+ benchmark evaluating candidate Hard AI on real human early/mid-war
+//! Automated Rules-166+ benchmark evaluating candidate Normal AI on real human early/mid-war
 //! positions loaded from local private tapes (`--tapes-dir` / `--tape`, NEVER committed to Git).
 //!
 //! **Scope & Exit-Code Contract:**
@@ -19,7 +19,7 @@
 //!    (requiring an actual human attacker seat with no archive AI stand-in on `branch_turn`, and
 //!    unique `(game, turn, attacker, defender, city)` tuples) with `Session`-style `OpponentMemory`
 //!    warmup (auditing seat difficulties and AI order-replay mismatch rates), `initial_hash` +
-//!    every `turn.hash` verified = 0 mismatches, and shipped Hard
+//!    every `turn.hash` verified = 0 mismatches, and shipped Normal
 //!    (`SearchBrain(experimental_full())`), measures target capture rate by T+20 (`cap20`), T+20
 //!    retention (`ret20 = cap20 && held_by_atk`), and natural-end (`T500`) attacker win rate
 //!    (`atk_win`). Gate: standard G5 window (`war_window == 20`, `max_turn == 500`), `>= 8`
@@ -28,7 +28,7 @@
 //!    (`delta >= 0`, 95% CI lower bound `>= 0`).
 //! 2. **AI Defense (Anti-Rush Suite):** Starting from those same human rush positions, puts a
 //!    committed aggressive rusher (`OperationKind::Pin` and `OperationKind::Strike`) in the
-//!    aggressor seat and candidate Hard in the defender seat. A rush succeeds whenever
+//!    aggressor seat and candidate Normal in the defender seat. A rush succeeds whenever
 //!    `def_lost_target_20 = cap20 && !held_by_def` (including captured-and-razed or sacked cities).
 //!    Gate: standard G5 window (`war_window == 20`, `max_turn == 500`, `op_turns == 20`,
 //!    `op_radius == 18`), `>= 8` distinct positions across `>= 6` distinct games, `>= 8` baseline
@@ -70,7 +70,7 @@ use legatum_core::{
 };
 use legatum_wasm::history::StandInTurn;
 use legatum_wasm::session::{
-    BrainKind, OrderMap, Session, brain_seed, make_brain_with_hard_search,
+    BrainKind, OrderMap, Session, brain_seed, make_brain_with_normal_search,
 };
 use legatum_wasm::tape::{Tape, parse_hash};
 use rayon::prelude::*;
@@ -300,7 +300,7 @@ struct BrainSpec {
 }
 
 impl BrainSpec {
-    fn shipped_hard() -> Self {
+    fn shipped_normal() -> Self {
         Self {
             label: "shipped-hard".into(),
             params: None,
@@ -368,7 +368,7 @@ struct PositionMeta {
     defender_gold: i32,
     player_count: usize,
     hash_mismatches: usize,
-    non_hard_ai_seats: usize,
+    non_normal_ai_seats: usize,
     warmup_ai_seat_turns: u32,
     warmup_ai_order_mismatches: u32,
 }
@@ -385,8 +385,8 @@ struct ExtractedPosition {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct WarmupAudit {
-    tapes_with_non_hard_ai: usize,
-    total_non_hard_ai_seats: usize,
+    tapes_with_non_normal_ai: usize,
+    total_non_normal_ai_seats: usize,
     total_ai_seat_turns: u64,
     total_ai_order_mismatches: u64,
     order_mismatch_rate: f64,
@@ -1086,7 +1086,7 @@ fn seat_seed(game_seed: u64, player: PlayerId, salt: u64) -> u64 {
 
 fn build_stock_search_brain(state: &GameState, player: PlayerId, seed: u64) -> SearchBrain {
     let faction = state.player(player).faction;
-    let base = ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Hard);
+    let base = ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Normal);
     SearchBrain::new(base, SearchConfig::experimental_full())
 }
 
@@ -1104,7 +1104,7 @@ fn build_seat_brain(
         let ok = params.set_decision_override("operations", 1);
         assert!(ok, "operations gene must exist for Defense rusher");
         let mut base =
-            ScriptedBrain::with_params(faction, seed, player, AiDifficulty::Hard, &params);
+            ScriptedBrain::with_params(faction, seed, player, AiDifficulty::Normal, &params);
         if let Some(mem) = memory {
             base.restore_opponent_memory(mem);
         }
@@ -1113,9 +1113,9 @@ fn build_seat_brain(
     } else {
         let mut base = match &spec.params {
             Some(params) => {
-                ScriptedBrain::with_params(faction, seed, player, AiDifficulty::Hard, params)
+                ScriptedBrain::with_params(faction, seed, player, AiDifficulty::Normal, params)
             }
-            None => ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Hard),
+            None => ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Normal),
         };
         if let Some(mem) = memory {
             base.restore_opponent_memory(mem);
@@ -1129,7 +1129,7 @@ fn build_seat_brain(
 
 struct TapeExtractionResult {
     positions: Vec<ExtractedPosition>,
-    non_hard_ai_seats: usize,
+    non_normal_ai_seats: usize,
     warmup_ai_seat_turns: u64,
     warmup_ai_order_mismatches: u64,
 }
@@ -1224,11 +1224,11 @@ fn extract_positions_from_verified_tape(
 ) -> Result<TapeExtractionResult, String> {
     let tape = &loaded.tape;
     let raw_game_key = (tape.setup.seed, tape.initial_hash);
-    let non_hard_ai_seats = tape
+    let non_normal_ai_seats = tape
         .setup
         .players
         .iter()
-        .filter(|p| !p.is_human && p.difficulty != AiDifficulty::Hard)
+        .filter(|p| !p.is_human && p.difficulty != AiDifficulty::Normal)
         .count();
 
     // 1. Determine which turns to inspect & record human city captures within the tape (for
@@ -1308,7 +1308,7 @@ fn extract_positions_from_verified_tape(
     if needed_max_turn == 0 {
         return Ok(TapeExtractionResult {
             positions: Vec::new(),
-            non_hard_ai_seats,
+            non_normal_ai_seats,
             warmup_ai_seat_turns: 0,
             warmup_ai_order_mismatches: 0,
         });
@@ -1328,11 +1328,11 @@ fn extract_positions_from_verified_tape(
                     brain_seed(state.setup.seed, p.id),
                 ))
             } else {
-                make_brain_with_hard_search(
+                make_brain_with_normal_search(
                     BrainKind::Scripted,
                     &state,
                     p.id,
-                    SearchConfig::fast_hard(),
+                    SearchConfig::fast_normal(),
                 )
             };
             (p.id, brain)
@@ -1476,7 +1476,7 @@ fn extract_positions_from_verified_tape(
                     defender_gold: state.player(def).gold,
                     player_count: state.players.len(),
                     hash_mismatches: 0,
-                    non_hard_ai_seats,
+                    non_normal_ai_seats,
                     warmup_ai_seat_turns,
                     warmup_ai_order_mismatches,
                 };
@@ -1577,7 +1577,7 @@ fn extract_positions_from_verified_tape(
                     defender_gold: state.player(def).gold,
                     player_count: state.players.len(),
                     hash_mismatches: 0,
-                    non_hard_ai_seats,
+                    non_normal_ai_seats,
                     warmup_ai_seat_turns,
                     warmup_ai_order_mismatches,
                 };
@@ -1617,7 +1617,7 @@ fn extract_positions_from_verified_tape(
 
     Ok(TapeExtractionResult {
         positions: extracted,
-        non_hard_ai_seats,
+        non_normal_ai_seats,
         warmup_ai_seat_turns: u64::from(warmup_ai_seat_turns),
         warmup_ai_order_mismatches: u64::from(warmup_ai_order_mismatches),
     })
@@ -3431,9 +3431,9 @@ fn render_report_markdown(report: &BenchReport) -> String {
     ));
     let wa = &report.warmup_audit;
     md.push_str(&format!(
-        "- **Warmup parity audit:** non-Hard AI tapes = `{}` (seats = `{}`), AI planned-vs-recorded order mismatches = `{}/{}` ({:.1}%). *(Exact Session-memory parity holds only when all AI seats are Hard and order mismatch rate is 0.0%.)*\n\n",
-        wa.tapes_with_non_hard_ai,
-        wa.total_non_hard_ai_seats,
+        "- **Warmup parity audit:** non-Normal AI tapes = `{}` (seats = `{}`), AI planned-vs-recorded order mismatches = `{}/{}` ({:.1}%). *(Exact Session-memory parity holds only when all AI seats are Normal and order mismatch rate is 0.0%.)*\n\n",
+        wa.tapes_with_non_normal_ai,
+        wa.total_non_normal_ai_seats,
         wa.total_ai_order_mismatches,
         wa.total_ai_seat_turns,
         wa.order_mismatch_rate * 100.0
@@ -3472,7 +3472,7 @@ fn render_report_markdown(report: &BenchReport) -> String {
     };
 
     if let Some(ref s) = report.offense_summary {
-        push_suite("AI Offense (Hard vs Hard)", s);
+        push_suite("AI Offense (Normal vs Normal)", s);
     }
     if let Some(ref s) = report.defense_summary {
         push_suite("AI Defense (Combined Rushers)", s);
@@ -3962,9 +3962,9 @@ fn load_and_extract_from_raw(
         match res {
             Ok(ext) => {
                 verified_count += 1;
-                if ext.non_hard_ai_seats > 0 {
-                    warmup_audit.tapes_with_non_hard_ai += 1;
-                    warmup_audit.total_non_hard_ai_seats += ext.non_hard_ai_seats;
+                if ext.non_normal_ai_seats > 0 {
+                    warmup_audit.tapes_with_non_normal_ai += 1;
+                    warmup_audit.total_non_normal_ai_seats += ext.non_normal_ai_seats;
                 }
                 warmup_audit.total_ai_seat_turns += ext.warmup_ai_seat_turns;
                 warmup_audit.total_ai_order_mismatches += ext.warmup_ai_order_mismatches;
@@ -4090,7 +4090,7 @@ fn make_6p_setup(seed: u64, factions: [Faction; 6], human_seat0: bool) -> GameSe
     setup.players.truncate(6);
     for (i, (ps, faction)) in setup.players.iter_mut().zip(factions).enumerate() {
         ps.faction = faction;
-        ps.difficulty = AiDifficulty::Hard;
+        ps.difficulty = AiDifficulty::Normal;
         ps.is_human = human_seat0 && i == 0;
         ps.team = TeamId(i as u8);
     }
@@ -4105,8 +4105,11 @@ fn verify_6p_session_parity(
     split_turn: u32,
 ) -> Result<Tape, String> {
     let setup = make_6p_setup(seed, factions, false);
-    let mut session =
-        Session::new_with_hard_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_hard());
+    let mut session = Session::new_with_normal_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        SearchConfig::fast_normal(),
+    );
 
     let mut direct_state = try_new_game(&setup)?;
     let mut direct_brains: BTreeMap<PlayerId, SearchBrain> = direct_state
@@ -4238,8 +4241,11 @@ fn verify_6p_session_parity(
 
 fn make_synthetic_war_tape(seed: u64, factions: [Faction; 6]) -> Result<Tape, String> {
     let setup = make_6p_setup(seed, factions, true);
-    let mut session =
-        Session::new_with_hard_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_hard());
+    let mut session = Session::new_with_normal_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        SearchConfig::fast_normal(),
+    );
     let mut human_driver = build_stock_search_brain(
         &session.state,
         PlayerId(0),
@@ -4366,7 +4372,7 @@ fn make_synthetic_gate_reports() -> (BenchReport, BenchReport) {
             defender_gold: 100,
             player_count: 6,
             hash_mismatches: 0,
-            non_hard_ai_seats: 0,
+            non_normal_ai_seats: 0,
             warmup_ai_seat_turns: 95,
             warmup_ai_order_mismatches: 0,
         });
@@ -4662,16 +4668,16 @@ fn run_self_test() -> Result<(), String> {
             ext2.positions.len()
         ));
     }
-    if ext1.non_hard_ai_seats != 0
+    if ext1.non_normal_ai_seats != 0
         || ext1.warmup_ai_order_mismatches != 0
-        || ext2.non_hard_ai_seats != 0
+        || ext2.non_normal_ai_seats != 0
         || ext2.warmup_ai_order_mismatches != 0
     {
         return Err(format!(
-            "all-Hard synthetic war tape had warmup mismatches: ext1=({},{}) ext2=({},{})",
-            ext1.non_hard_ai_seats,
+            "all-Normal synthetic war tape had warmup mismatches: ext1=({},{}) ext2=({},{})",
+            ext1.non_normal_ai_seats,
             ext1.warmup_ai_order_mismatches,
-            ext2.non_hard_ai_seats,
+            ext2.non_normal_ai_seats,
             ext2.warmup_ai_order_mismatches
         ));
     }
@@ -5118,7 +5124,7 @@ fn run_self_test() -> Result<(), String> {
         };
         let redaction_report = build_report(
             "redaction-check".into(),
-            &BrainSpec::shipped_hard(),
+            &BrainSpec::shipped_normal(),
             &dummy_cfg,
             v_cnt,
             rej_default,
@@ -5180,14 +5186,14 @@ fn run_self_test() -> Result<(), String> {
     positions.extend(ext2.positions);
     assign_position_ids(&mut positions, false);
     let warmup_audit = WarmupAudit {
-        tapes_with_non_hard_ai: 0,
-        total_non_hard_ai_seats: 0,
+        tapes_with_non_normal_ai: 0,
+        total_non_normal_ai_seats: 0,
         total_ai_seat_turns: ext1.warmup_ai_seat_turns + ext2.warmup_ai_seat_turns,
         total_ai_order_mismatches: ext1.warmup_ai_order_mismatches
             + ext2.warmup_ai_order_mismatches,
         order_mismatch_rate: 0.0,
     };
-    let stock = BrainSpec::shipped_hard();
+    let stock = BrainSpec::shipped_normal();
     let cfg = EvalConfig {
         suite: SuiteMode::Both,
         rusher: RusherMode::Both,
@@ -6017,11 +6023,11 @@ fn run(cli: Cli) -> Result<(), String> {
         cli.include_source_ids,
     )?;
     eprintln!(
-        "Verified {} unique tape(s) ({} rejected); extracted {} human war position(s) (non-Hard AI tapes: {}, warmup AI order mismatches: {}/{}).",
+        "Verified {} unique tape(s) ({} rejected); extracted {} human war position(s) (non-Normal AI tapes: {}, warmup AI order mismatches: {}/{}).",
         verified_count,
         rejected.len(),
         positions.len(),
-        warmup_audit.tapes_with_non_hard_ai,
+        warmup_audit.tapes_with_non_normal_ai,
         warmup_audit.total_ai_order_mismatches,
         warmup_audit.total_ai_seat_turns
     );
@@ -6059,7 +6065,7 @@ fn run(cli: Cli) -> Result<(), String> {
         }
         None => None,
     };
-    let stock_spec = BrainSpec::shipped_hard();
+    let stock_spec = BrainSpec::shipped_normal();
     let eval_cfg = EvalConfig {
         suite: cli.suite,
         rusher: cli.rusher,

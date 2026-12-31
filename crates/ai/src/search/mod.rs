@@ -1,10 +1,10 @@
-//! Search over the engine, step 1: rollouts for the big decisions (Hard+Search, opt-in).
+//! Search over the engine, step 1: rollouts for the big decisions (Normal+Search, opt-in).
 //!
 //! At each plan review point (`plan.rs::choose_plan`) the plan layer still enumerates and prices
 //! its candidates analytically. Search takes the top K of them (plus the plan already running),
 //! builds D game states from this seat's own `PlayerView` (`determinize`, never the hidden
 //! state), and plays each candidate H turns forward on the real engine: every seat runs the
-//! scripted Hard brain, this seat with the candidate's plan forced. Each rollout is scored by
+//! scripted Normal brain, this seat with the candidate's plan forced. Each rollout is scored by
 //! the calibrated win-chance estimate at the horizon (`winchance.rs`), averaged over the D
 //! samples, and the best candidate becomes the plan. The D samples are shared by every
 //! candidate (common random numbers), and everything is seeded, so a game replays exactly.
@@ -40,8 +40,8 @@ const END_CAP: u32 = 400;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RolloutContinuation {
-    /// Legacy default: plain scripted Hard inside rollouts, preserving only `fitted_plan` weights
-    /// when set on the outer config (`jt`/`vf`/`wp` off) and plain Hard rivals.
+    /// Legacy default: plain scripted Normal inside rollouts, preserving only `fitted_plan` weights
+    /// when set on the outer config (`jt`/`vf`/`wp` off) and plain Normal rivals.
     #[default]
     LegacyPlain,
     /// Non-recursive macro continuation: preserves outer `fitted_plan`, `value_fn`, and `win_plan`
@@ -108,7 +108,7 @@ impl RolloutContinuation {
     }
 }
 
-/// How hard a Hard+Search seat looks ahead.
+/// How hard a Normal+Search seat looks ahead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchConfig {
     /// Candidates rolled out (K): the top analytic ones, plus the running plan.
@@ -120,7 +120,7 @@ pub struct SearchConfig {
     pub samples: u8,
     /// Diagnostic upper bound only: roll out from the true state (reads hidden state).
     pub omniscient: bool,
-    /// Rival policies sampled in rollouts, cycled by sample: 1 = scripted Hard only; 2 adds a
+    /// Rival policies sampled in rollouts, cycled by sample: 1 = scripted Normal only; 2 adds a
     /// Turtle-biased opponent.
     #[serde(default = "one")]
     pub opponents: u8,
@@ -136,7 +136,7 @@ pub struct SearchConfig {
     #[serde(default)]
     pub postures: bool,
     /// `w`: the plan layer prices its candidates with the win-chance weights fitted for this
-    /// player count (`WEIGHTS_DUEL` in 1v1). With `k=0` this is plain Hard plus the weights.
+    /// player count (`WEIGHTS_DUEL` in 1v1). With `k=0` this is plain Normal plus the weights.
     #[serde(default)]
     pub fitted_plan: bool,
     /// `g`: Hold plans (garrison the most threatened city) join the searched candidates.
@@ -156,14 +156,14 @@ pub struct SearchConfig {
     #[serde(default)]
     pub stagger: bool,
     /// `r=`: the policy every seat plays inside rollouts (never in the real game).
-    /// 0 = scripted Hard; 1 = Hard without prospective war planners or strike forecasts;
+    /// 0 = scripted Normal; 1 = Normal without prospective war planners or strike forecasts;
     /// 2 = level 1, and rivals re-plan only every other turn (orders persist between);
     /// 3 = rivals every third turn; 4 = rivals every third turn and this seat every other
     /// turn after the decision turn.
     #[serde(default)]
     pub rollout_policy: u8,
     /// `a=`: this many of the D samples (the last ones) model every rival as the human-playbook
-    /// proxy (Proxy v6) instead of scripted Hard: an opponent that masses and attacks.
+    /// proxy (Proxy v6) instead of scripted Normal: an opponent that masses and attacks.
     #[serde(default)]
     pub proxy_rivals: u8,
     /// `c=`: search this many (plan, posture) candidates together instead of plans alone:
@@ -180,7 +180,7 @@ pub struct SearchConfig {
     pub joint_tactics: bool,
     /// `jtb=`: Stage 1+2 search rollout budget per turn for `joint_tactics` (0 = default 140,
     /// split across up to 2 theaters with a floor of 24/theater; Stage 3 confirmation runs up to
-    /// 12 paired out-of-sample rollouts = 24 evals per theater on top when a candidate beats Hard).
+    /// 12 paired out-of-sample rollouts = 24 evals per theater on top when a candidate beats Normal).
     #[serde(default)]
     pub joint_tactics_budget: u16,
     /// `jtd=`: opt-in deeper tactical search profile for `joint_tactics` (0 = shipped default:
@@ -197,8 +197,8 @@ pub struct SearchConfig {
     /// `jta`: Tactical v3 lightweight air-aware `joint_tactics::Arena` (own aircraft in
     /// strike/guard range, visible enemy `air_sightings`, `has_air_defence`, bounded 5-policy
     /// theater air knob + enemy air response in 4-mode rollouts). Defaults to `false` in
-    /// `SearchConfig::default()` / `fast_hard()` (`jtd=0`, bit-identical headless sims/pins)
-    /// and `true` in human-facing `SearchConfig::live_hard()` (`jtd=3,jta`).
+    /// `SearchConfig::default()` / `fast_normal()` (`jtd=0`, bit-identical headless sims/pins)
+    /// and `true` in human-facing `SearchConfig::live_normal()` (`jtd=3,jta`).
     #[serde(default, skip_serializing_if = "is_false")]
     pub joint_tactics_air: bool,
     /// `jtu=N` runs deep tactics through turn N, then uses ordinary joint tactics.
@@ -279,7 +279,7 @@ impl SearchConfig {
         self
     }
 
-    /// Opt-in Hard (experimental) Layer 2 config: pure Joint-Army Tactical Search on contested
+    /// Opt-in Normal (experimental) Layer 2 config: pure Joint-Army Tactical Search on contested
     /// fronts (no macro plan rollouts), strictly PlayerView-only and budgeted for WASM.
     pub fn experimental_tactics() -> Self {
         Self {
@@ -289,7 +289,7 @@ impl SearchConfig {
         }
     }
 
-    /// Opt-in Hard (experimental) full stack (Layer 1 + Layer 2 + Layer 3): Strategic Win-Plan,
+    /// Opt-in Normal (experimental) full stack (Layer 1 + Layer 2 + Layer 3): Strategic Win-Plan,
     /// Joint-Army Tactical Search, and Calibrated Position Value Function.
     pub fn experimental_full() -> Self {
         Self {
@@ -301,31 +301,31 @@ impl SearchConfig {
         }
     }
 
-    /// Default Layer 2 tactical search depth (`jtd`) for `SearchConfig::live_hard()`.
-    pub const LIVE_HARD_JOINT_TACTICS_DEPTH: u8 = 3;
+    /// Default Layer 2 tactical search depth (`jtd`) for `SearchConfig::live_normal()`.
+    pub const LIVE_NORMAL_JOINT_TACTICS_DEPTH: u8 = 3;
 
-    /// Whether `SearchConfig::live_hard()` enables Tactical v3 air-aware search (`jta`).
-    pub const LIVE_HARD_JOINT_TACTICS_AIR: bool = true;
+    /// Whether `SearchConfig::live_normal()` enables Tactical v3 air-aware search (`jta`).
+    pub const LIVE_NORMAL_JOINT_TACTICS_AIR: bool = true;
 
-    /// Fast Hard profile (`jtd=0`, `jta=false`, bit-identical to `experimental_full()`) for
+    /// Fast Normal profile (`jtd=0`, `jta=false`, bit-identical to `experimental_full()`) for
     /// headless simulations (`legatum-sim`), CI tape pins, and training sweeps under the
     /// Asymmetric Compute Budget (RFC #3236 / PR #3264).
-    pub fn fast_hard() -> Self {
+    pub fn fast_normal() -> Self {
         Self::experimental_full()
     }
 
-    /// Live Hard default for human-facing games (browser WASM `Session`, online `Host`, native
+    /// Live Normal default for human-facing games (browser WASM `Session`, online `Host`, native
     /// desktop/iOS client): deeper air-aware fixed-rollout tactical search (`jtd=3,jta`:
-    /// LiveTactical v2 + Tactical v3 air-aware `joint_tactics::Arena`) on top of `fast_hard()`.
-    pub fn live_hard() -> Self {
+    /// LiveTactical v2 + Tactical v3 air-aware `joint_tactics::Arena`) on top of `fast_normal()`.
+    pub fn live_normal() -> Self {
         Self {
-            joint_tactics_depth: Self::LIVE_HARD_JOINT_TACTICS_DEPTH,
-            joint_tactics_air: Self::LIVE_HARD_JOINT_TACTICS_AIR,
+            joint_tactics_depth: Self::LIVE_NORMAL_JOINT_TACTICS_DEPTH,
+            joint_tactics_air: Self::LIVE_NORMAL_JOINT_TACTICS_AIR,
             ..Self::experimental_full()
         }
     }
 
-    /// The Hard+Search difficulty in the app, whose engine runs on one thread (WASM): the plan
+    /// The Normal+Search difficulty in the app, whose engine runs on one thread (WASM): the plan
     /// layer priced by the win-chance weights fitted for this player count, and a budget that
     /// keeps a search turn near a second (pillar 7). The budget depends on the player count
     /// only, never on the platform, so native and WASM play the same game.
@@ -349,8 +349,8 @@ impl SearchConfig {
     }
 
     /// Parse `k=3,h=20,d=2,v=2,t,e,p,w,g,omniscient` (`k=0`: no plan rollouts) (any subset;
-    /// unknown keys are errors). Supports leading preset shorthands `fast` (`SearchConfig::fast_hard()`)
-    /// and `live` (`SearchConfig::live_hard()`), optionally followed by overrides (e.g. `live,opr`).
+    /// unknown keys are errors). Supports leading preset shorthands `fast` (`SearchConfig::fast_normal()`)
+    /// and `live` (`SearchConfig::live_normal()`), optionally followed by overrides (e.g. `live,opr`).
     /// `h=end` rolls to the end of the game.
     pub fn parse(spec: &str) -> Result<Self, String> {
         let mut c = Self::default();
@@ -377,9 +377,9 @@ impl SearchConfig {
                         return Err(format!("preset '{key}' must be the first token"));
                     }
                     c = if key == "live" {
-                        Self::live_hard()
+                        Self::live_normal()
                     } else {
-                        Self::fast_hard()
+                        Self::fast_normal()
                     };
                 }
                 "k" => c.candidates = num()?.min(16) as u8,
@@ -542,7 +542,7 @@ pub struct SearchEvent {
     pub options: Vec<SearchOption>,
     /// Index into `options` of the plan chosen.
     pub chosen: usize,
-    /// Index of the analytic favourite (what plain Hard would have picked).
+    /// Index of the analytic favourite (what plain Normal would have picked).
     pub analytic: usize,
     pub omniscient: bool,
     /// Why the search ran: start, ended:<reason>, review, challenger, signal:<what>.
@@ -761,7 +761,7 @@ impl SearchHook<'_> {
     }
 }
 
-/// A rival seat's policy in a rollout: variant 0 is scripted Hard; 1 is Hard with the Turtle bias.
+/// A rival seat's policy in a rollout: variant 0 is scripted Normal; 1 is Normal with the Turtle bias.
 /// Rival variant: the human-playbook proxy (Proxy v6), starting fresh from the rollout's view.
 const PROXY_RIVAL: u8 = 4;
 
@@ -774,8 +774,8 @@ fn rival_brain(
     rival_search: Option<SearchConfig>,
 ) -> Box<dyn Brain> {
     let fast = variant >> 4;
-    let hard = || {
-        let mut b = ScriptedBrain::with_difficulty(faction, seed, id, AiDifficulty::Hard);
+    let normal = || {
+        let mut b = ScriptedBrain::with_difficulty(faction, seed, id, AiDifficulty::Normal);
         b.fast = fast;
         b.search = rival_search;
         b
@@ -784,12 +784,12 @@ fn rival_brain(
         PROXY_RIVAL => Box::new(crate::HumanPlaybookV6Brain::default()),
         1 => {
             let mut b = ScriptedBrain::with_strategy(faction, seed, id, crate::Strategy::Turtle);
-            b.difficulty = AiDifficulty::Hard;
+            b.difficulty = AiDifficulty::Normal;
             b.fast = fast;
             b.search = rival_search;
             Box::new(b)
         }
-        _ => Box::new(hard()),
+        _ => Box::new(normal()),
     };
     match fast {
         0 | 1 => brain,
@@ -1015,7 +1015,7 @@ fn material_weighted(state: &GameState, me: PlayerId, city: i32, hp_x2: i32) -> 
     ours - theirs
 }
 
-/// How aggressively the seat fights this turn (Hard+Search tactics, `SearchConfig::stances`).
+/// How aggressively the seat fights this turn (Normal+Search tactics, `SearchConfig::stances`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stance {
@@ -1091,7 +1091,7 @@ impl SearchHook<'_> {
     }
 }
 
-/// Hard+Search: wraps a scripted Hard brain with the configured search options (win plan,
+/// Normal+Search: wraps a scripted Normal brain with the configured search options (win plan,
 /// joint tactics, value function, and plan-layer lookahead at review points).
 pub struct SearchBrain {
     inner: Box<ScriptedBrain>,
@@ -1099,9 +1099,9 @@ pub struct SearchBrain {
 }
 
 impl SearchBrain {
-    pub fn new(hard: ScriptedBrain, config: SearchConfig) -> Self {
+    pub fn new(normal: ScriptedBrain, config: SearchConfig) -> Self {
         Self {
-            inner: Box::new(hard.with_search(config)),
+            inner: Box::new(normal.with_search(config)),
             config,
         }
     }

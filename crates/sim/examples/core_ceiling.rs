@@ -1,7 +1,7 @@
 //! Spike 1: Raw `crates/core` simulation ceiling benchmark.
 //!
 //! Measures the exact apples-to-apples throughput gap between:
-//!   1. Full 6-player Standard Hard AI (`Session`: AI + PlayerView + resolve_turn)
+//!   1. Full 6-player Standard Normal AI (`Session`: AI + PlayerView + resolve_turn)
 //!   2. `PlayerView` (`ViewDetail::Decisions`) materialization for all 6 seats
 //!   3. Pure `legatum_core::resolve_turn` replaying the exact same real-game order tapes
 //!      (100% realistic late-game board density, zero AI, zero PlayerView), single-thread
@@ -37,7 +37,7 @@ fn setup_6p(seed: u64) -> GameSetup {
     }
     for (player, faction) in setup.players.iter_mut().zip(factions) {
         player.faction = faction;
-        player.difficulty = AiDifficulty::Hard;
+        player.difficulty = AiDifficulty::Normal;
     }
     setup
 }
@@ -48,14 +48,14 @@ struct RecordedGame {
     final_hash: u64,
 }
 
-fn record_hard_game(seed: u64) -> (RecordedGame, f64) {
+fn record_normal_game(seed: u64) -> (RecordedGame, f64) {
     let setup = setup_6p(seed);
     let cap = legatum_core::data::EXPECTED_GAME_TURNS * 4;
     let t0 = Instant::now();
-    let mut session = Session::new_with_hard_search(
+    let mut session = Session::new_with_normal_search(
         &setup,
         |_| BrainKind::Scripted,
-        legatum_ai::search::SearchConfig::fast_hard(),
+        legatum_ai::search::SearchConfig::fast_normal(),
     );
     session.history = None;
     let mut turns = Vec::with_capacity(300);
@@ -193,13 +193,13 @@ fn main() {
         PLAYERS, n_games, n_cpus
     );
 
-    // 1. Record real Hard AI games (single-threaded for clean per-core baseline)
+    // 1. Record real Normal AI games (single-threaded for clean per-core baseline)
     let mut recorded = Vec::with_capacity(n_games);
-    let mut hard_total_s = 0.0;
-    let mut hard_total_turns = 0u64;
+    let mut normal_total_s = 0.0;
+    let mut normal_total_turns = 0u64;
     for i in 0..n_games {
         let seed = seed_start + i as u64;
-        let (g, dt) = record_hard_game(seed);
+        let (g, dt) = record_normal_game(seed);
         println!(
             "  recorded seed {}: {} turns in {:.2}s ({:.2} ms/turn)",
             seed,
@@ -207,23 +207,23 @@ fn main() {
             dt,
             dt * 1000.0 / (g.turns.len().max(1) as f64)
         );
-        hard_total_s += dt;
-        hard_total_turns += g.turns.len() as u64;
+        normal_total_s += dt;
+        normal_total_turns += g.turns.len() as u64;
         recorded.push(g);
     }
-    let avg_turns = hard_total_turns as f64 / n_games as f64;
-    let hard_ms_per_turn = hard_total_s * 1000.0 / hard_total_turns as f64;
-    let hard_games_per_s_1t = n_games as f64 / hard_total_s;
+    let avg_turns = normal_total_turns as f64 / n_games as f64;
+    let normal_ms_per_turn = normal_total_s * 1000.0 / normal_total_turns as f64;
+    let normal_games_per_s_1t = n_games as f64 / normal_total_s;
 
     println!(
         "\n=== Summary (1 thread, avg {:.1} turns/game) ===",
         avg_turns
     );
     println!(
-        "  Baseline Hard AI (AI + View + Core): {:7.3} games/s | {:7.1} turns/s | {:6.2} ms/turn | 1.0x",
-        hard_games_per_s_1t,
-        hard_total_turns as f64 / hard_total_s,
-        hard_ms_per_turn
+        "  Baseline Normal AI (AI + View + Core): {:7.3} games/s | {:7.1} turns/s | {:6.2} ms/turn | 1.0x",
+        normal_games_per_s_1t,
+        normal_total_turns as f64 / normal_total_s,
+        normal_ms_per_turn
     );
 
     // 2. View + Core replay (no AI)
@@ -234,7 +234,7 @@ fn main() {
         n_games as f64 / view_core.elapsed_s,
         view_core.turns as f64 / view_core.elapsed_s,
         vc_ms,
-        hard_total_s / view_core.elapsed_s,
+        normal_total_s / view_core.elapsed_s,
         view_core.hash_ok
     );
 
@@ -246,7 +246,7 @@ fn main() {
         n_games as f64 / core_only.elapsed_s,
         core_only.turns as f64 / core_only.elapsed_s,
         core_ms,
-        hard_total_s / core_only.elapsed_s,
+        normal_total_s / core_only.elapsed_s,
         core_only.hash_ok
     );
 
@@ -258,7 +258,7 @@ fn main() {
         n_games as f64 / core_no_hist.elapsed_s,
         core_no_hist.turns as f64 / core_no_hist.elapsed_s,
         cnh_ms,
-        hard_total_s / core_no_hist.elapsed_s
+        normal_total_s / core_no_hist.elapsed_s
     );
 
     // Turn-bucket breakdown for pure core
@@ -300,11 +300,11 @@ fn main() {
         n_cpus, par_games
     );
     println!(
-        "  {:7.2} games/s | {:8.1} turns/s | {:.2}x scaling over 1t | {:.1}x vs 1t Hard AI",
+        "  {:7.2} games/s | {:8.1} turns/s | {:.2}x scaling over 1t | {:.1}x vs 1t Normal AI",
         par_games as f64 / par_s,
         par_turns as f64 / par_s,
         (par_games as f64 / par_s) / (n_games as f64 / core_no_hist.elapsed_s),
-        (par_games as f64 / par_s) / hard_games_per_s_1t
+        (par_games as f64 / par_s) / normal_games_per_s_1t
     );
 
     // 6. GameState::clone() micro-benchmark

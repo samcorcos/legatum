@@ -138,14 +138,14 @@ pub struct ScriptedBrain {
     /// Replanning the same observation starts from the same campaign state. An
     /// actual turn advance commits the preceding decision to persistent memory.
     planning_campaigns: Option<(u32, crate::campaign::CampaignMemory)>,
-    /// Hard routes strategy through its goal-driven plan (`plan.rs`). On by default; off only
+    /// Normal routes strategy through its goal-driven plan (`plan.rs`). On by default; off only
     /// to measure the plan layer against the scripted rules it replaces.
     pub plan_layer: bool,
-    /// Hard+Search: plan review points are decided by rollouts (`search`). None, the default,
-    /// is plain Hard.
+    /// Normal+Search: plan review points are decided by rollouts (`search`). None, the default,
+    /// is plain Normal.
     pub search: Option<crate::search::SearchConfig>,
     pub(crate) search_log: Vec<crate::search::SearchEvent>,
-    /// Rollout-only policy level (0 = full scripted Hard; see `SearchConfig::rollout_policy`).
+    /// Rollout-only policy level (0 = full scripted Normal; see `SearchConfig::rollout_policy`).
     /// Never set on a brain that plays the real game.
     pub(crate) fast: u8,
     /// Diagnostic only (`SearchConfig::omniscient`): the true state, set by the simulator.
@@ -153,7 +153,7 @@ pub struct ScriptedBrain {
     /// Map-generation samples for unexplored terrain, one per determinization sample.
     prior_maps:
         std::sync::Mutex<std::collections::BTreeMap<u64, std::sync::Arc<crate::search::Prior>>>,
-    /// Hard+Search Layer 1 strategic win-plan commitment memory (opt-in via `SearchConfig::win_plan`).
+    /// Normal+Search Layer 1 strategic win-plan commitment memory (opt-in via `SearchConfig::win_plan`).
     pub(crate) win_plan: crate::search::win_plan::WinPlanMemory,
     /// What our own air strikes taught us about enemy Fighters (`air::AirMemory`).
     air_memory: std::sync::Mutex<crate::air::AirMemory>,
@@ -170,7 +170,7 @@ pub struct ScriptedBrain {
     /// guard / suppressed from striking so `extend_air` does not overwrite those holds.
     jta_held_planes: Option<(u32, BTreeSet<UnitId>)>,
     /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
-    /// `None` by default so shipped Hard remains 100% bit-identical.
+    /// `None` by default so shipped Normal remains 100% bit-identical.
     pub(crate) op_ranker: Option<crate::op_ranker::OpRankerConfig>,
 }
 
@@ -181,8 +181,8 @@ mod saved_memory_tests {
     use crate::search::win_plan::WinPosture;
     use legatum_core::UnitKind;
 
-    fn hard() -> ScriptedBrain {
-        ScriptedBrain::with_difficulty(Faction::India, 1, ME, AiDifficulty::Hard)
+    fn normal() -> ScriptedBrain {
+        ScriptedBrain::with_difficulty(Faction::India, 1, ME, AiDifficulty::Normal)
     }
 
     /// Issue 2410: a Bomber that came back damaged keeps its warning, and the win plan its
@@ -195,7 +195,7 @@ mod saved_memory_tests {
             .city(1, ME, off(4, 4), 3)
             .aircraft(30, UnitKind::Bomber, 1)
             .build();
-        let mut brain = hard();
+        let mut brain = normal();
         brain.win_plan.posture = WinPosture::VpHoldDefense;
         brain.win_plan.committed_turn = view.turn;
         brain.remember_strikes(
@@ -209,7 +209,7 @@ mod saved_memory_tests {
         view.turn += 1;
         view.aircraft[0].hp = 40;
 
-        let mut loaded = hard();
+        let mut loaded = normal();
         loaded.restore_opponent_memory(serde_json::from_value(saved.clone()).unwrap());
         assert_eq!(loaded.win_plan, brain.win_plan);
         assert_eq!(loaded.front_policy(&view).avoid, vec![target]);
@@ -218,7 +218,7 @@ mod saved_memory_tests {
         for field in ["win_plan", "air"] {
             assert!(older.as_object_mut().unwrap().remove(field).is_some());
         }
-        let mut loaded = hard();
+        let mut loaded = normal();
         loaded.restore_opponent_memory(serde_json::from_value(older).unwrap());
         assert_eq!(loaded.win_plan, Default::default());
         assert!(loaded.front_policy(&view).avoid.is_empty());
@@ -230,32 +230,31 @@ mod sparta_war_policy_tests {
     use super::*;
 
     #[test]
-    fn plain_hard_plays_the_sparta_war_policy_by_default() {
-        // Hard Sparta retune (Refs #1050): keeps the conquest opening and capture-heal valuation
+    fn plain_normal_plays_the_sparta_war_policy_by_default() {
+        // Normal Sparta retune (Refs #1050): keeps the conquest opening and capture-heal valuation
         // while clearing legacy pre-upkeep war-bloat overrides and raising the recovery floor to 50.
         let brain =
-            ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard);
-        let hard = brain.planner_decisions();
-        assert_eq!(hard.sparta_force_campaign, 0);
-        assert_eq!(hard.sparta_conquest_bundle, 0);
-        assert_eq!(hard.sparta_march_min_hp, 50);
-        assert_eq!(hard.recover_hp, 50);
-        assert_eq!(hard.sparta_capture_heal_forecast, 1);
-        assert_eq!(hard.army_hard_extra, 2);
+            ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Normal);
+        let normal = brain.planner_decisions();
+        assert_eq!(normal.sparta_force_campaign, 0);
+        assert_eq!(normal.sparta_conquest_bundle, 0);
+        assert_eq!(normal.sparta_march_min_hp, 50);
+        assert_eq!(normal.recover_hp, 50);
+        assert_eq!(normal.sparta_capture_heal_forecast, 1);
+        assert_eq!(normal.army_hard_extra, 2);
     }
 
     #[test]
-    fn hard_sparta_retune_leaves_easy_and_normal_unchanged() {
+    fn normal_sparta_retune_leaves_very_easy_and_easy_unchanged() {
         let blank = crate::AiParams {
             schema: 1,
             name: "empty".into(),
             ..Default::default()
         };
         let builtin = crate::AiParams::builtin();
-        for (label, hard, normal, easy) in [
+        for (label, normal, easy, very_easy) in [
             (
                 "with_difficulty",
-                ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard),
                 ScriptedBrain::with_difficulty(
                     Faction::Sparta,
                     1,
@@ -263,16 +262,15 @@ mod sparta_war_policy_tests {
                     AiDifficulty::Normal,
                 ),
                 ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Easy),
-            ),
-            (
-                "with_params(blank)",
-                ScriptedBrain::with_params(
+                ScriptedBrain::with_difficulty(
                     Faction::Sparta,
                     1,
                     PlayerId(0),
-                    AiDifficulty::Hard,
-                    &blank,
+                    AiDifficulty::VeryEasy,
                 ),
+            ),
+            (
+                "with_params(blank)",
                 ScriptedBrain::with_params(
                     Faction::Sparta,
                     1,
@@ -285,6 +283,13 @@ mod sparta_war_policy_tests {
                     1,
                     PlayerId(0),
                     AiDifficulty::Easy,
+                    &blank,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::VeryEasy,
                     &blank,
                 ),
             ),
@@ -294,13 +299,6 @@ mod sparta_war_policy_tests {
                     Faction::Sparta,
                     1,
                     PlayerId(0),
-                    AiDifficulty::Hard,
-                    &builtin,
-                ),
-                ScriptedBrain::with_params(
-                    Faction::Sparta,
-                    1,
-                    PlayerId(0),
                     AiDifficulty::Normal,
                     &builtin,
                 ),
@@ -311,12 +309,27 @@ mod sparta_war_policy_tests {
                     AiDifficulty::Easy,
                     &builtin,
                 ),
+                ScriptedBrain::with_params(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::VeryEasy,
+                    &builtin,
+                ),
             ),
         ] {
-            assert_eq!(hard.base, crate::params::HARD_SPARTA_BASE_KNOBS, "{label}");
-            assert_eq!(normal.base, Knobs::for_faction(Faction::Sparta), "{label}");
+            assert_eq!(
+                normal.base,
+                crate::params::NORMAL_SPARTA_BASE_KNOBS,
+                "{label}"
+            );
             assert_eq!(easy.base, Knobs::for_faction(Faction::Sparta), "{label}");
-            for other in [normal, easy] {
+            assert_eq!(
+                very_easy.base,
+                Knobs::for_faction(Faction::Sparta),
+                "{label}"
+            );
+            for other in [easy, very_easy] {
                 let d = other.planner_decisions();
                 assert_eq!(d.army_hard_extra, 4, "{label}");
                 assert_eq!(d.sparta_force_campaign, 1, "{label}");
@@ -333,14 +346,7 @@ mod swiss_playbook_difficulty_tests {
     use super::*;
 
     #[test]
-    fn expansion_level_three_changes_hard_swiss_only() {
-        let hard = ScriptedBrain::with_difficulty(
-            Faction::Switzerland,
-            1,
-            PlayerId(0),
-            AiDifficulty::Hard,
-        )
-        .planner_decisions();
+    fn expansion_level_three_changes_normal_swiss_only() {
         let normal = ScriptedBrain::with_difficulty(
             Faction::Switzerland,
             1,
@@ -348,38 +354,43 @@ mod swiss_playbook_difficulty_tests {
             AiDifficulty::Normal,
         )
         .planner_decisions();
-        assert_eq!(hard.swiss_playbook, 3);
-        assert_eq!(hard.settler_chain_priority, 1500);
-        assert_eq!(hard.settler_min_site_score, 40);
-        assert_eq!(normal.swiss_playbook, 2);
-        assert_eq!(normal.settler_chain_priority, 500);
-        assert_eq!(normal.settler_min_site_score, 60);
+        let easy = ScriptedBrain::with_difficulty(
+            Faction::Switzerland,
+            1,
+            PlayerId(0),
+            AiDifficulty::Easy,
+        )
+        .planner_decisions();
+        assert_eq!(normal.swiss_playbook, 3);
+        assert_eq!(normal.settler_chain_priority, 1500);
+        assert_eq!(normal.settler_min_site_score, 40);
+        assert_eq!(easy.swiss_playbook, 2);
+        assert_eq!(easy.settler_chain_priority, 500);
+        assert_eq!(easy.settler_min_site_score, 60);
     }
 
     #[test]
-    fn hard_rome_retune_leaves_easy_and_normal_unchanged() {
+    fn normal_rome_retune_leaves_very_easy_and_easy_unchanged() {
         let blank: crate::AiParams =
             serde_json::from_str(r#"{"schema":1,"name":"blank"}"#).unwrap();
         let builtin = crate::AiParams::builtin();
         let stock = Knobs::for_faction(Faction::Rome);
         let stock_dec = crate::DecisionParams::builtin_for(Faction::Rome);
 
-        for (label, hard, normal, easy) in [
+        for (label, normal, easy, very_easy) in [
             (
                 "with_difficulty",
-                ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard),
                 ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Normal),
                 ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Easy),
-            ),
-            (
-                "with_params(blank)",
-                ScriptedBrain::with_params(
+                ScriptedBrain::with_difficulty(
                     Faction::Rome,
                     1,
                     PlayerId(0),
-                    AiDifficulty::Hard,
-                    &blank,
+                    AiDifficulty::VeryEasy,
                 ),
+            ),
+            (
+                "with_params(blank)",
                 ScriptedBrain::with_params(
                     Faction::Rome,
                     1,
@@ -392,6 +403,13 @@ mod swiss_playbook_difficulty_tests {
                     1,
                     PlayerId(0),
                     AiDifficulty::Easy,
+                    &blank,
+                ),
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::VeryEasy,
                     &blank,
                 ),
             ),
@@ -401,13 +419,6 @@ mod swiss_playbook_difficulty_tests {
                     Faction::Rome,
                     1,
                     PlayerId(0),
-                    AiDifficulty::Hard,
-                    &builtin,
-                ),
-                ScriptedBrain::with_params(
-                    Faction::Rome,
-                    1,
-                    PlayerId(0),
                     AiDifficulty::Normal,
                     &builtin,
                 ),
@@ -418,21 +429,32 @@ mod swiss_playbook_difficulty_tests {
                     AiDifficulty::Easy,
                     &builtin,
                 ),
+                ScriptedBrain::with_params(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::VeryEasy,
+                    &builtin,
+                ),
             ),
         ] {
-            assert_eq!(hard.base, crate::params::HARD_ROME_BASE_KNOBS, "{label}");
-            assert_eq!(hard.decisions.walls_near_enemy_bonus, 200, "{label}");
+            assert_eq!(
+                normal.base,
+                crate::params::NORMAL_ROME_BASE_KNOBS,
+                "{label}"
+            );
+            assert_eq!(normal.decisions.walls_near_enemy_bonus, 200, "{label}");
 
-            assert_eq!(normal.base, stock, "{label}");
-            assert_eq!(normal.decisions, stock_dec, "{label}");
             assert_eq!(easy.base, stock, "{label}");
             assert_eq!(easy.decisions, stock_dec, "{label}");
+            assert_eq!(very_easy.base, stock, "{label}");
+            assert_eq!(very_easy.decisions, stock_dec, "{label}");
         }
     }
 }
 
 impl ScriptedBrain {
-    /// Run Hard's existing tactical planner on a small arena view, without asking its
+    /// Run Normal's existing tactical planner on a small arena view, without asking its
     /// strategic layer to fund a campaign or choose production. Offline studies only.
     /// The view remains the sole source of information.
     pub fn tactical_orders(
@@ -502,7 +524,7 @@ impl ScriptedBrain {
             knobs: knobs.clamped(),
             decisions: crate::DecisionParams::builtin_for(faction),
             base: Knobs::for_faction(faction),
-            difficulty: AiDifficulty::Normal,
+            difficulty: AiDifficulty::Easy,
             strategy: None,
             opponents: Default::default(),
             adaptation: Default::default(),
@@ -551,14 +573,14 @@ impl ScriptedBrain {
         &self.allocation
     }
 
-    /// Hard+Search: this brain decides its plan review points by rollouts.
+    /// Normal+Search: this brain decides its plan review points by rollouts.
     pub fn with_search(mut self, config: crate::search::SearchConfig) -> Self {
         self.search = Some(config);
         self
     }
 
     /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
-    /// `min_margin` is in `weights.score_unit` units; `OpRankerWeights::ZERO` leaves shipped Hard
+    /// `min_margin` is in `weights.score_unit` units; `OpRankerWeights::ZERO` leaves shipped Normal
     /// 100% unchanged.
     pub fn with_op_ranker(
         mut self,
@@ -660,15 +682,15 @@ impl ScriptedBrain {
 impl ScriptedBrain {
     pub(crate) fn planner_decisions(&self) -> crate::DecisionParams {
         let mut decisions = self.decisions;
-        // Easy and Normal preserve legacy tape pins (symmetric 1:1 tactical trades, promotion-blind).
-        if self.difficulty != AiDifficulty::Hard {
+        // Very Easy and Easy preserve legacy tape pins (symmetric 1:1 tactical trades, promotion-blind).
+        if self.difficulty != AiDifficulty::Normal {
             decisions.unit_preservation = 100;
             decisions.veteran_value_percent = 0;
         }
-        // The third Swiss playbook level was measured for Hard alone. Easy and Normal keep
-        // the level-two Settler valuation even when Hard Switzerland uses level three.
+        // The third Swiss playbook level was measured for Normal alone. Very Easy and Easy keep
+        // the level-two Settler valuation even when Normal Switzerland uses level three.
         if self.faction == Faction::Switzerland
-            && self.difficulty != AiDifficulty::Hard
+            && self.difficulty != AiDifficulty::Normal
             && decisions.swiss_playbook >= 3
         {
             decisions.swiss_playbook = 2;
@@ -788,13 +810,13 @@ impl ScriptedBrain {
         p.fast = self.fast;
         p.search = self
             .search
-            .filter(|_| p.difficulty == AiDifficulty::Hard)
+            .filter(|_| p.difficulty == AiDifficulty::Normal)
             .map(|config| crate::search::SearchHook {
                 config,
                 brain: self,
                 oracle: self.oracle.as_deref().filter(|_| config.omniscient),
             });
-        p.op_ranker = if p.difficulty == AiDifficulty::Hard {
+        p.op_ranker = if p.difficulty == AiDifficulty::Normal {
             self.op_ranker.or_else(|| {
                 self.search
                     .filter(|c| c.op_ranker)
@@ -816,7 +838,7 @@ impl ScriptedBrain {
             p.decision_trace = Some(Default::default());
         }
         p.spare_own_camp_guards();
-        p.prepare_hard_defense();
+        p.prepare_normal_defense();
         p.note_city_sightings();
         p.reconcile_alliance_memory();
         p.review_operation();
@@ -882,7 +904,7 @@ pub struct OrderTrace {
     #[serde(skip)]
     pub(crate) city_choices: Vec<(Order, &'static str)>,
     pub production_defense: Vec<crate::production::ProductionDefenseTrace>,
-    /// Options seen by the live Hard planner, including gates before valuation.
+    /// Options seen by the live Normal planner, including gates before valuation.
     pub decisions: Vec<crate::DecisionOption>,
     /// Resolution snapshot of the turn's selected strategic plan (for truthful trace labels).
     #[serde(skip)]
@@ -1334,7 +1356,7 @@ impl ScriptedBrain {
 
     /// Keep this turn's strike orders, to learn next turn which were intercepted.
     fn remember_strikes(&self, view: &PlayerView, orders: &[Order]) {
-        if self.difficulty == AiDifficulty::Hard && self.decisions.bomber_avoid_cover > 0 {
+        if self.difficulty == AiDifficulty::Normal && self.decisions.bomber_avoid_cover > 0 {
             self.air_memory
                 .lock()
                 .expect("air memory")
@@ -1342,12 +1364,12 @@ impl ScriptedBrain {
         }
     }
 
-    /// The air genes of issue 2205, Hard only.
+    /// The air genes of issue 2205, Normal only.
     fn front_policy(&self, view: &PlayerView) -> crate::air::FrontPolicy {
-        let hard = self.difficulty == AiDifficulty::Hard;
-        // The Fighter guard (basing, holding, upgrading) runs on Normal too; Easy stays without.
-        let guards = self.difficulty != AiDifficulty::Easy;
-        let avoid = if hard && self.decisions.bomber_avoid_cover > 0 {
+        let normal = self.difficulty == AiDifficulty::Normal;
+        // The Fighter guard (basing, holding, upgrading) runs on Easy too; Very Easy stays without.
+        let guards = self.difficulty != AiDifficulty::VeryEasy;
+        let avoid = if normal && self.decisions.bomber_avoid_cover > 0 {
             let mut memory = self.air_memory.lock().expect("air memory");
             memory.observe(view);
             memory.covered(view.turn, self.decisions.bomber_avoid_cover as u32)
@@ -1364,7 +1386,7 @@ impl ScriptedBrain {
                 0
             },
             upgrade: guards,
-            bomber_split: hard && (self.decisions.air_offense_v2 & 1) != 0,
+            bomber_split: normal && (self.decisions.air_offense_v2 & 1) != 0,
         }
     }
 }
@@ -1463,7 +1485,7 @@ impl ScriptedBrain {
             &affordable,
             &mut orders,
             &self.decisions,
-            self.difficulty == AiDifficulty::Hard,
+            self.difficulty == AiDifficulty::Normal,
             &turn_allocation.protected_units,
         );
         trace.stage(
@@ -1472,7 +1494,7 @@ impl ScriptedBrain {
             before,
             &orders,
         );
-        if self.difficulty != AiDifficulty::Easy {
+        if self.difficulty != AiDifficulty::VeryEasy {
             let attack_view = projected_attack_view(&affordable, &orders);
             let held = self
                 .jta_held_planes
@@ -1486,8 +1508,8 @@ impl ScriptedBrain {
                 &orders,
                 self.decisions.air_defense,
                 true,
-                self.difficulty == AiDifficulty::Hard,
-                (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
+                self.difficulty == AiDifficulty::Normal,
+                (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Normal,
                 self.front_policy(view),
                 turn_allocation.gold_floor,
                 held,
@@ -1602,7 +1624,7 @@ impl ScriptedBrain {
         self.plan_staged_with_allocation(view, trace).0
     }
 
-    /// Every brain's plan passes here, Hard's search wrapper included, so this is where a War
+    /// Every brain's plan passes here, Normal's search wrapper included, so this is where a War
     /// waits for our own units to leave the enemy's land (`leave_first`).
     fn plan_staged_with_allocation(
         &mut self,
@@ -1709,10 +1731,10 @@ impl ScriptedBrain {
         self.threat_log = log;
         self.last_turn_allocation = Some((view.turn, allocation.clone()));
         self.jta_held_planes = None;
-        // Hard+Search Layer 3 macro refinement (strictly opt-in via SearchConfig::value_fn).
+        // Normal+Search Layer 3 macro refinement (strictly opt-in via SearchConfig::value_fn).
         let orders = match self
             .search
-            .filter(|c| c.value_fn && self.difficulty == AiDifficulty::Hard)
+            .filter(|c| c.value_fn && self.difficulty == AiDifficulty::Normal)
         {
             Some(_) => {
                 let before = trace.before(&orders);
@@ -1728,10 +1750,10 @@ impl ScriptedBrain {
             }
             None => orders,
         };
-        // Hard+Search Layer 1 strategic win-plan refinement (strictly opt-in via SearchConfig::win_plan).
+        // Normal+Search Layer 1 strategic win-plan refinement (strictly opt-in via SearchConfig::win_plan).
         let orders = match self
             .search
-            .filter(|c| c.win_plan && self.difficulty == AiDifficulty::Hard)
+            .filter(|c| c.win_plan && self.difficulty == AiDifficulty::Normal)
         {
             Some(_) => {
                 let before = trace.before(&orders);
@@ -1751,10 +1773,10 @@ impl ScriptedBrain {
             }
             None => orders,
         };
-        // Hard+Search tactics: the engaged units' orders this turn are searched.
+        // Normal+Search tactics: the engaged units' orders this turn are searched.
         let orders = match self
             .search
-            .filter(|c| c.joint_tactics && self.difficulty == AiDifficulty::Hard)
+            .filter(|c| c.joint_tactics && self.difficulty == AiDifficulty::Normal)
             .map(|config| config.tactics_at(view.turn))
         {
             Some(config) => {
@@ -1815,7 +1837,7 @@ impl Brain for ScriptedBrain {
         &mut self,
         view: &PlayerView,
     ) -> (Vec<Order>, Option<OrderTrace>) {
-        if self.difficulty == AiDifficulty::Hard {
+        if self.difficulty == AiDifficulty::Normal {
             let (orders, trace) = self.order_diagnosis(view);
             (orders, Some(trace))
         } else {
@@ -1827,7 +1849,7 @@ impl Brain for ScriptedBrain {
     }
 
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<Order>) {
-        if self.difficulty == AiDifficulty::Easy {
+        if self.difficulty == AiDifficulty::VeryEasy {
             return;
         }
         let turn_allocation = self.effective_turn_allocation(view);
@@ -1844,8 +1866,8 @@ impl Brain for ScriptedBrain {
             orders,
             self.decisions.air_defense,
             true,
-            self.difficulty == AiDifficulty::Hard,
-            (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
+            self.difficulty == AiDifficulty::Normal,
+            (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Normal,
             self.front_policy(view),
             turn_allocation.gold_floor,
             held,
@@ -2123,7 +2145,7 @@ pub(crate) struct Planner<'a> {
     pub(crate) approach_reach: std::cell::RefCell<
         std::collections::BTreeMap<UnitId, std::rc::Rc<crate::military::ApproachReach>>,
     >,
-    /// Hard-defence declaration reach per rival unit this pass (`hard_defense.rs`).
+    /// Normal-defence declaration reach per rival unit this pass (`normal_defense.rs`).
     pub(crate) declaration_routes: RouteMemo,
     /// A prospective planner's link to its parent's `declaration_routes`.
     pub(crate) shared_routes: Option<&'a RouteMemo>,
@@ -2270,7 +2292,7 @@ pub(crate) struct Planner<'a> {
         RefCell<BTreeMap<legatum_core::CityId, Option<crate::plan::CampaignOutlook>>>,
     /// Read through `work_plan()`: many planners never ask for it.
     pub(crate) work_plan: std::cell::OnceCell<Option<crate::investment::WorkPlan>>,
-    /// `ctx.threat` as the planner was built, once `prepare_hard_defense` has replaced it: the
+    /// `ctx.threat` as the planner was built, once `prepare_normal_defense` has replaced it: the
     /// Great Work plan is made from these scores.
     pub(crate) first_threat: Option<Vec<i32>>,
     /// Decision policy only; the planner still receives exactly the same fogged view.
@@ -2302,25 +2324,25 @@ pub(crate) struct Planner<'a> {
     pub campaign_withdraw: Vec<UnitId>,
     /// This turn's campaign muster includes troops already holding at their post.
     pub(crate) mustering: BTreeSet<UnitId>,
-    /// Hard's goal-driven plan routes war, peace and purchases (`plan.rs`).
+    /// Normal's goal-driven plan routes war, peace and purchases (`plan.rs`).
     pub plan_routing: bool,
     /// Rollout-only policy level (`ScriptedBrain::fast`).
     pub(crate) fast: u8,
-    /// Own cities a rival army is attacking (Hard). Defenders near them may stand in the
+    /// Own cities a rival army is attacking (Normal). Defenders near them may stand in the
     /// attackers' reach instead of keeping clear of it.
     pub(crate) relief: Vec<legatum_core::Hex>,
     /// Cities short of their door-defence gap this turn (`door.rs`): a combat unit they are
     /// building is kept, not reconsidered.
     pub(crate) door_cities: Vec<legatum_core::CityId>,
-    /// Hard+Search: rollouts decide plan review points (`search`).
+    /// Normal+Search: rollouts decide plan review points (`search`).
     pub(crate) search: Option<crate::search::SearchHook<'a>>,
     /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
     pub(crate) op_ranker: Option<crate::op_ranker::OpRankerConfig>,
     /// This pass's search, for the brain's log.
     pub(crate) search_event: Option<crate::search::SearchEvent>,
-    /// This pass's posture search (Hard+Search with postures).
+    /// This pass's posture search (Normal+Search with postures).
     pub(crate) posture_event: Option<crate::search::SearchEvent>,
-    /// This pass's stance search (Hard+Search tactics).
+    /// This pass's stance search (Normal+Search tactics).
     pub(crate) stance_event: Option<crate::search::SearchEvent>,
 }
 
@@ -2497,7 +2519,7 @@ impl<'a> Planner<'a> {
             opponents: None,
             work_plan: Default::default(),
             first_threat: None,
-            difficulty: AiDifficulty::Normal,
+            difficulty: AiDifficulty::Easy,
             strategy: None,
             production_trace: None,
             decision_trace: None,
@@ -2861,7 +2883,7 @@ impl<'a> Planner<'a> {
     /// `air_guard_upgrade`: the Gold our Biplanes need to become Fighters, held back from other
     /// spending while enemy aircraft are known.
     pub(crate) fn air_guard_upgrade_gold(&self) -> i32 {
-        if self.difficulty == AiDifficulty::Easy {
+        if self.difficulty == AiDifficulty::VeryEasy {
             return 0;
         }
         *self.air_guard_savings.get_or_init(|| {
@@ -2881,7 +2903,7 @@ impl<'a> Planner<'a> {
     /// what wins the game, so the Gold saved toward it is spendable.
     /// `swiss_hoard_any_war` also releases it when an actual war lacks that plan.
     pub(crate) fn hoard_spent_at_war(&self) -> bool {
-        if !self.hard_defense() || self.hoard_held() || self.saving_wins() {
+        if !self.normal_defense() || self.hoard_held() || self.saving_wins() {
             return false;
         }
         let v = self.view();
@@ -2905,7 +2927,7 @@ impl<'a> Planner<'a> {
         if self.no_gold() {
             return 0;
         }
-        let defender = if self.hard_defense() && self.decisions.neighbour_fall > 0 {
+        let defender = if self.normal_defense() && self.decisions.neighbour_fall > 0 {
             self.ctx.own_cities.iter().filter(|c| self.neighbour_fall_power(c) > 0)
                 .filter_map(|c| c.detail.as_ref())
                 .flat_map(|d| d.options.iter())
@@ -2962,9 +2984,9 @@ impl<'a> Planner<'a> {
             .iter()
             .filter(|s| s.team != v.team && s.target > 0)
             .map(|s| {
-                // Hard reads the public VP track earlier and reacts to a runaway leader
+                // Normal reads the public VP track earlier and reacts to a runaway leader
                 // from 40% of its target instead of 60%.
-                if self.difficulty == AiDifficulty::Hard {
+                if self.difficulty == AiDifficulty::Normal {
                     (s.vp * 100 / s.target)
                         .saturating_sub(self.decisions.leader_pressure_hard_percent as u32)
                         .min(50) as i32

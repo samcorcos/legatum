@@ -424,7 +424,9 @@ fn thread_count_determinism_paired_mirrored_h2h_and_search_rotation() {
         assert_eq!(ms1["games"].as_array().unwrap().len(), 4);
         assert!(
             md1.contains(&format!("Difficulty rotation offset {offset} (mirrored):"))
-                && md1.contains(&format!("[Easy, Normal, Hard][(1 - s + {offset}) % 3]")),
+                && md1.contains(&format!(
+                    "[Very Easy, Easy, Normal][(1 - s + {offset}) % 3]"
+                )),
             "mirrored difficulty rotation formula missing for offset {offset}:\n{md1}"
         );
         for pair in 0..2 {
@@ -1277,7 +1279,7 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
     .unwrap();
     assert_eq!(safe_pop_json["scores"]["median"], json!(300 + 11_000 * 10));
 
-    // Passing CLI controls for uniform-Hard --duel-matrix --search-rotation (both with and without
+    // Passing CLI controls for uniform-Normal --duel-matrix --search-rotation (both with and without
     // --duel-opponent proxy7): search moves with side A (seat 0 in game 0, seat 1 in game 1).
     for (tag, extra, expected_b) in [
         ("duel-hard-scripted", &[][..], "scripted"),
