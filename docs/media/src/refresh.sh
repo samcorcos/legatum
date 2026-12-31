@@ -79,6 +79,29 @@ loop() {
   size="$(wc -c < "$root/docs/media/$name.avif")"
   awk -v n="$name" -v s="$size" 'BEGIN { printf "%6.2f MB  %s.avif%s\n", s / 1048576, n, (s > 4.2e6 ? "  OVER 4 MB" : "") }'
 }
+# ages <name> <start> <seconds each> <dissolve> <width> <crf> <clip>...
+# Clips filmed by one camera, dissolving one into the next and from the last back to the first, as one README loop.
+ages() {
+  local name="$1" ss="$2" each="$3" fade="$4" w="$5" crf="$6" in=() chain="" last="[0:v]" n=0 at f clip wanted="" final; shift 6
+  final="${*: -1}"
+  for clip in "$@"; do case ",${MEDIA_ONLY:-$clip}," in *",$clip,"*) wanted=1 ;; esac; done
+  [ -n "$wanted" ] || return 0
+  # The first clip comes again at the end, for the length of the dissolve. The loop starts just after that stretch of it.
+  for clip in "$@" "$1"; do
+    f="$MEDIA_OUT/$clip.mp4"; [ -f "$f" ] || { echo "no master for $name: $f" >&2; return 0; }
+    if [ "$n" = $# ]; then in+=(-ss "$ss" -t "$fade" -i "$f")
+    else in+=(-ss "$ss" -t "$(sum "$each" "$fade")" -i "$f"); fi
+    if [ "$n" -gt 0 ]; then
+      at="$(awk -v e="$each" -v n="$n" 'BEGIN { printf "%.3f", e * n }')"
+      chain="$chain$last[$n:v]xfade=transition=fade:duration=$fade:offset=$at[x$n];"; last="[x$n]"
+    fi
+    n=$((n + 1))
+  done
+  "$FFMPEG" -y -loglevel error "${in[@]}" -filter_complex "${chain}${last}trim=start=$fade,setpts=PTS-STARTPTS,fps=60,scale=$w:-2:flags=lanczos,format=yuv420p10le[v]" \
+    -map '[v]' -an -c:v libsvtav1 -preset 4 -crf "$crf" -g 1200 -loop 0 "$root/docs/media/$name.avif"
+  "$FFMPEG" -y -loglevel error -ss "$(sum "$ss" 1)" -i "$MEDIA_OUT/$final.mp4" -frames:v 1 -vf "scale=$w:-2:flags=lanczos" -q:v 3 "$root/docs/media/$name.jpg"
+  awk -v n="$name" -v s="$(wc -c < "$root/docs/media/$name.avif")" 'BEGIN { printf "%6.2f MB  %s.avif%s\n", s / 1048576, n, (s > 4.2e6 ? "  OVER 4 MB" : "") }'
+}
 # shellcheck source=/dev/null
 . "$here/loops.sh"
 

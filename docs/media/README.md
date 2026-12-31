@@ -52,22 +52,23 @@ Filmed from the running game by `app/e2e/media/launch.media.ts`, one test per cl
 
 | File in `docs/media/` | Recorded clip | Shows | Starts from | Staged for the camera |
 | --- | --- | --- | --- | --- |
-| `loop-land` | `land` | the living map from low down | T203 | no |
-| `loop-opening` | `opening` | a new game's first turns, fog lifting | a new game | no |
-| `loop-battle` | `battle` | armies fighting on a front | T203 | more units on both sides |
-| `loop-siege` | `siege` | walls breached, a city taken | T203 | a weakened city, more units |
-| `loop-era` | `era` | a new era's full-screen card | T117 | research about to finish |
-| `loop-world` | `world` | from one city out to the whole map | T203 | no |
-| `loop-race` | `race` | the public score | T203 | finished missions, which the save predates |
-| `loop-forecast` | `forecast` | the forecast, then the attack | T203 | no |
-| `loop-factions` | `factions` | the people picker | the main menu | no |
-| `loop-diplomacy` | `diplomacy` | a rival's answer and its reasons | T117 | no |
-| `loop-city` | `city` | choosing what a city builds | T203 | no |
-| `loop-research` | `research` | comparing technologies | T203 | no |
+| `loop-land` | `land` | the living map from low down | `media-alesia-t142` | no |
+| `loop-ages` | `growth-a` to `growth-d` | one city in four ages, one camera | `media-rome-t16`, `-t124`, `-t208`, `-t292` | no |
+| `loop-opening` | `opening` | a new game's first turns, fog lifting | a new game | the recorder plays the turns |
+| `loop-battle` | `battle` | armies fighting, seen close up | `media-coast-t81` | no |
+| `loop-siege` | `siege` | a modern city bombed, then taken | `media-tenochtitlan-t282` | no |
+| `loop-era` | `era` | a new era's full-screen card | `media-rome-t115` | no |
+| `loop-world` | `world` | from one city out to the whole continent | `media-memphis-t210` | no |
+| `loop-race` | `race` | the public score | `media-race-t220` | no |
+| `loop-forecast` | `forecast` | the forecast, then the attack | `media-coast-t81` | the recorder gives the order |
+| `loop-factions` | `factions` | the people picker | the set-up screen | no |
+| `loop-diplomacy` | `diplomacy` | a rival's answer and its reasons | `media-rome-t115` | the recorder makes the offer |
+| `loop-city` | `city` | choosing what a city builds | `media-rome-t208` | no |
+| `loop-research` | `research` | comparing technologies | `media-rome-t124` | no |
 
-T117 and T203 are two points of one real game with eight empires (`app/e2e/saves/sidebar-mid-t117` and `p892-race-panel-t203`). The game engine works out every fight and every number, in staged clips too.
+The saves are in `app/e2e/saves/`, from games between AI empires. The engine works out every fight and every number, in staged clips too. The close-up clips hide labels, badges and border lines. Nothing else is ever hidden: no unit, city or effect.
 
-Recorded for the videos only: `growth-a` to `growth-d` (one city through the ages), `air`, `battle-ancient`, `battle-gunpowder` and `victory`.
+Recorded for the videos only: `air` (`media-tanks-t234`), `battle-ancient` (`media-raid-t44`), `battle-cavalry` (`media-front-t178`), `battle-gunpowder` (`media-guns-t148`) and `victory` (`media-rome-t292`).
 
 ### Videos
 

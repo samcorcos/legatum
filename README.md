@@ -45,6 +45,14 @@ Everything here is recorded from the running game. The close-up shots hide the l
 
 <p align="center">
   <picture>
+    <source type="image/avif" srcset="docs/media/loop-ages.avif">
+    <img src="docs/media/loop-ages.jpg" alt="One city seen from the same spot in four ages: huts by a river, a walled town, a city of stone towers, and a modern city of glass." width="100%">
+  </picture>
+  <br><sub><b>One city, four ages.</b> The same Rome on turns 16, 124, 208 and 292 of one game.</sub>
+</p>
+
+<p align="center">
+  <picture>
     <source type="image/avif" srcset="docs/media/loop-opening.avif">
     <img src="docs/media/loop-opening.jpg" alt="A new game: the first units explore and the fog lifts over the first turns." width="100%">
   </picture>
