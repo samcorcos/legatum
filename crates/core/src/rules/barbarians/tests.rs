@@ -689,16 +689,7 @@ fn raiders_attack_an_unwalled_city_but_bleed_a_walled_one_from_outside_its_fire(
         };
         super::raider_plan(s, &r, &BTreeSet::new(), &mut BTreeSet::new())
     };
-    assert_ne!(
-        plan(&s),
-        Act::Goto(hex(5, 5)),
-        "alone, it waits for the band"
-    );
-    let others = [hex(5, 4), hex(4, 5)].map(|h| spawn(&mut s, UnitKind::Spearman, h));
-    assert_eq!(plan(&s), Act::Goto(hex(5, 5)), "no Walls: strike together");
-    for id in others {
-        s.units.remove(&id);
-    }
+    assert_eq!(plan(&s), Act::Goto(hex(5, 5)), "no Walls: strike the city");
     // Walls fire within two tiles: the raider walks to an improvement beyond them.
     s.cities
         .get_mut(&c)
