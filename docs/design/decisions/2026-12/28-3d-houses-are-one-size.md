@@ -33,3 +33,5 @@ that they're in". The largest may reach about 40% into the hexes round it, small
 leave room before the next hex, and the counts of houses).
 
 **Changed the same day.** That one house is 25% smaller in every city, so that a city holds more (`28-3d-late-cities-have-a-skyline.md`).
+
+**Changed on 2026-12-31.** Houses grow larger and fewer, starting with Ancient towns (`31-3d-fewer-larger-houses.md`).
