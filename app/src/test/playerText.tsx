@@ -161,7 +161,7 @@ export function diplomacyText(): TextGroup[] {
 /** The turn report of a real WASM game: every line player 0 would read over its first `turns` turns, all seats played by the AI. */
 export async function reportText(turns = 60): Promise<TextGroup[]> {
   const client = new FixtureClient();
-  await client.newGame(await client.standardSetup('908104', 'Sparta', 'Switzerland', 'Ada', 'Bo'));
+  await client.newGame(await client.standardSetup('908105', 'Sparta', 'Switzerland', 'Ada', 'Bo'));
   for (const p of client.debugState().players) {
     p.isHuman = false;
     client.debugState().setup.players[p.id].is_human = false;

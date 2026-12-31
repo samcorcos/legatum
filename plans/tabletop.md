@@ -172,12 +172,22 @@ rest.
 
 ## Walking on the 3D map
 
-A march row carries elapsed steps and total steps, plus the distance the wheels have rolled. A foot
-soldier takes one step per hex. The Settler takes two shorter ones (`gait.cycles` 1 in her
-pack). `tools/art/tabletop/walk.py` makes her legs. A horse goes through a full cycle. A winner waiting at the edge takes
-a separate step for each half of the last hex.
+A foot soldier normally takes two passing steps per hex. Each foot swings twice per round of the arms
+(`twice` on both feet, `gait.cycles` 0.5). Run `tools/art/tabletop/steps.py` after building the pack and its
+idle poses. The Settler takes two shorter steps in a full round per hex (`gait.cycles` 1, `walk.py`).
+A horse also goes through a full round.
+
+An ordinary march row (clip 1) carries progress and total distance in hexes, plus the distance the wheels
+have rolled. A wait splits the last hex into two parts so a foot lands at the edge. A soldier waiting for
+someone else's kill takes two steps on each half. Two other row numbers use the same march animation.
+
+- Clip 6 counts single steps after a win. The renderer halves the count for a pack with `twice`. With
+  time for a full advance, the winner takes two steps onto the empty hex and one more as he turns back.
+- Clip 7 closes a soldier's stride when a blow interrupts the march. The wheel travel slot carries the
+  milliseconds left before the blow. Over the last 210 ms the legs ease back to the standing pose.
+
 The page keeps its usual move and combat times. Legs follow the steps across bends, while the stone eases
-along the path. At either end the figure blends with its current standing pose over a quarter of a footfall.
+along the path. At either end the figure blends with its current standing pose.
 The gun crew steps independently of the wheels. See #3390 and the 27 December note on the tabletop march.
 
 ## Caravans

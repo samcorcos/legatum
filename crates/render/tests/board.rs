@@ -1476,8 +1476,8 @@ fn a_declared_track_runs_by_the_ground_under_it() {
     }
 }
 
-/// Without his clip for standing, which this takes out, the Barbarian Spearman breathes. Once his list says how he walks, nothing
-/// may move the feet it names, whichever bones they are: he stands still, and sets off and stops from there.
+/// Without an idle clip or a gait, the Barbarian Spearman gets a generated breath. Declaring a gait must
+/// suppress that breath even when a bone it would move is named as a foot.
 #[test]
 fn a_declared_foot_never_breathes() {
     let Some(gpu) = gpu() else {
@@ -1488,8 +1488,9 @@ fn a_declared_foot_never_breathes() {
         .map(|name| (name.to_owned(), std::fs::read(folder.join(name)).unwrap()))
         .into();
     let mut list: serde_json::Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
-    // A clip of his own would hide what this is about.
+    // Start with neither of the shipped declarations, then add only the test gait below.
     list["clips"].as_object_mut().unwrap().remove("idle");
+    list.as_object_mut().unwrap().remove("gait");
     let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
     let tile = 5 * SIZE[0] + 5;
     let [x, y] = middle(tile);
