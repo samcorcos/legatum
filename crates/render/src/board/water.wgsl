@@ -21,8 +21,8 @@ fn along_shore(p: vec2f) -> vec2f {
 fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, scale: f32) -> vec3f {
     if here.inland > 13. || clear <= 0. { return ground; }
     let land = grounds_at(p,scale);
-    // Low land has rocky stretches too.
-    let rocky = smoothstep(.17,.25,grain(p.yx+vec2(3.,151.),.011,scale)+.3*grain(p,.06,scale))*(1.-land.biome.z);
+    // Low land has rocky stretches too. The sand narrows into them slowly, or it would end as if cut off.
+    let rocky = smoothstep(.08,.34,grain(p.yx+vec2(3.,151.),.011,scale)+.08*grain(p,.06,scale))*(1.-land.biome.z);
     let crag = max(smoothstep(.3,.6,land.hills+land.peaks),rocky);
     let mid = grain(p,.21,scale);
     let fine = grain(p,.8,scale);
