@@ -36,3 +36,17 @@ export function nearestWithRoom(origin: { x: number; y: number }, room: number, 
     if (r <= least) return best;
   }
 }
+
+type Place = (room: number) => { x: number; y: number } | null;
+/** The same by the first of `places` that finds any: a city with its banner clear, however little the room round it, before its tile alone. */
+export function firstWithRoom(origin: { x: number; y: number }, room: number, least: number, places: readonly Place[]) {
+  for (const place of places) {
+    const at = nearestWithRoom(origin, room, least, place);
+    if (at) return at;
+  }
+  return null;
+}
+
+/** The right-hand panels that cover the map. The race and turn wrappers are transparent and span more than their controls,
+ * so the 3D map counts the controls: the map between the Age cards and the edge of Missions is open. */
+export const coverRails = (table: boolean) => table ? '.leader-ribbon, .sidebar-scroll, .hud-bottom-right' : '.vp, .seatbar > *';

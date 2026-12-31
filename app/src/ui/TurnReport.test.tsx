@@ -257,7 +257,7 @@ it('while your fights play, Esc only skips them; the next Esc closes the report 
     run(() => active, (id) => { raf = id; }, () => { active = false; raf = 0; });
     return () => { active = false; cancelAnimationFrame(raf); raf = 0; };
   };
-  const stop = followQueue(anim, { canvas: document.createElement('canvas'), cam: { x: 0, y: 0, zoom: 1 }, glide, redraw: () => {}, covers: () => [], clearHover: () => {} });
+  const stop = followQueue(anim, { canvas: document.createElement('canvas'), cam: { x: 0, y: 0, zoom: 1 }, glide, redraw: () => {}, covers: () => [], clearHover: () => {}, moves: () => 0, story: () => false });
   const skipFights = vi.fn(() => useGame.setState({ anim: null }));
   useGame.setState({ skipFights });
   try {

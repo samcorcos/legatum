@@ -839,18 +839,29 @@ impl Land {
         self.z[j.min(self.grid[1] - 1) * self.grid[0] + i.min(self.grid[0] - 1)]
     }
 
-    /// The way the ground faces, then its rock, each from 0 to 255.
-    pub fn lay(&self, i: usize, j: usize) -> [u8; 4] {
-        let dx = (self.sample(i + 1, j) - self.sample(i.saturating_sub(1), j)) / 2.;
-        let dy = (self.sample(i, j + 1) - self.sample(i, j.saturating_sub(1))) / 2.;
-        let long = (1. + dx * dx + dy * dy).sqrt();
-        let byte = |v: f32| (127.5 + 127.5 * v / long).round() as u8;
-        [
-            byte(-dx),
-            byte(-dy),
-            byte(1.),
-            self.rock[j * self.grid[0] + i],
-        ]
+    /// The way the ground faces, then its rock, each from 0 to 255: every sample of a part of the grid, row by row.
+    pub fn lay(&self, [x, y, w, h]: [usize; 4]) -> Vec<[u8; 4]> {
+        let [across, down] = self.grid;
+        let mut out = Vec::with_capacity(w * h);
+        for j in y..y + h {
+            let row = |j: usize| &self.z[j * across..][..across];
+            let (above, here, below) =
+                (row(j.saturating_sub(1)), row(j), row((j + 1).min(down - 1)));
+            let rock = &self.rock[j * across..][..across];
+            out.extend((x..x + w).map(|i| {
+                let dx = (here[(i + 1).min(across - 1)] - here[i.saturating_sub(1)]) / 2.;
+                let dy = (below[i] - above[i]) / 2.;
+                let long = (1. + dx * dx + dy * dy).sqrt();
+                // Rounded by hand: a browser has no instruction for it, and these are never less than 0.
+                let byte = |v: f32| {
+                    let v = 127.5 + 127.5 * v / long;
+                    let whole = v as u8;
+                    whole + u8::from(v - f32::from(whole) >= 0.5)
+                };
+                [byte(-dx), byte(-dy), byte(1.), rock[i]]
+            }));
+        }
+        out
     }
 
     /// How high a flat base so wide stands: on the highest ground under it, so that none hides its rim.
@@ -954,6 +965,9 @@ fn risen(near: &Near, x: f32, y: f32) -> [f32; 2] {
     for ([cx, cy], ..) in near.wonders.iter().filter(|w| !w.3.wet(w.1)) {
         let uneven = 0.06 * swell(x * 0.13, y * 0.13, 8);
         flat += (OPEN - flat) * wonders::level([x - cx, y - cy], uneven);
+    }
+    if near.hills.is_empty() && near.mountains.is_empty() {
+        return [flat, 0.];
     }
     let mut z = flat;
     let here = geom::tile_at(x, y);
@@ -1086,7 +1100,7 @@ mod tests {
                 .map(|k| {
                     let i = (x + (k % 30) as f32 - 15. + MARGIN) as usize;
                     let j = (y + (k / 30) as f32 - 15. + MARGIN) as usize;
-                    land.lay(i, j)[3]
+                    land.lay([i, j, 1, 1])[0][3]
                 })
                 .max()
                 .unwrap_or(0)
@@ -1161,10 +1175,11 @@ mod tests {
                 for (i, j) in (y..y + high).flat_map(|j| (x..x + wide).map(move |i| (i, j))) {
                     held[j * w + i].0 = land.sample(i, j);
                 }
-                for j in y.saturating_sub(1)..(y + high + 1).min(h) {
-                    for i in x.saturating_sub(1)..(x + wide + 1).min(w) {
-                        held[j * w + i].1 = land.lay(i, j);
-                    }
+                let (left, top) = (x.saturating_sub(1), y.saturating_sub(1));
+                let (right, low) = ((x + wide + 1).min(w), (y + high + 1).min(h));
+                let part = (top..low).flat_map(|j| (left..right).map(move |i| j * w + i));
+                for (at, lay) in part.zip(land.lay([left, top, right - left, low - top])) {
+                    held[at].1 = lay;
                 }
             }
         }

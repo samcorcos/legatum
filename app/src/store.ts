@@ -8,6 +8,7 @@ import { buildLabel } from './buildLabel';
 import { momentsForTurn, type Moment } from './celebrate/moments';
 import { alarmsForTurn, type Alarm } from './celebrate/alarms';
 import { hitsForTurn, type CityHit } from './siege';
+import { lastCitiesOccupied } from './limitedWars';
 // UI state: which seat is commanding, each seat's pending orders and Ready flag, selection,
 // the last turn report and the unit-slide animation. The game itself lives in the GameClient.
 import { create } from 'zustand';
@@ -162,8 +163,10 @@ interface MoveAnim {
   plan?: CombatPlan | null;
   /** The turn's payoff moments (founding, building, borders, captures), after the moves (`map/momentFx.ts`). */
   moments?: MomentPlan | null;
-  /** The 3D table's board as far as the turn has played (`map/playedBoard.ts`). */
+  /** The map's board as far as the turn has played (`map/playedBoard.ts`). */
   board?: PlayedBoard | null;
+  /** The seat's view before the turn: a unit's panel shows its health from then until its fights are over (`ui/beforeFight.ts`). */
+  before?: PlayerView | null;
   /** Held at its first frame while the attackers' sprite sheets decode; released with `start` on the first frame that can draw them. */
   hold?: boolean;
 }
@@ -980,7 +983,8 @@ function capitalOrUnit(v: PlayerView): Hex | null {
   const c = v.cities.find((c) => c.owner === v.me && c.is_capital) ?? v.cities.find((c) => c.owner === v.me);
   if (c) return c.pos;
   const u = v.units.find((u) => u.owner === v.me && u.kind === 'Settler') ?? v.units.find((u) => u.owner === v.me);
-  return u?.pos ?? null;
+  // With nothing left but a city an army occupies, that is the place to look at.
+  return u?.pos ?? lastCitiesOccupied(v)[0]?.pos ?? null;
 }
 
 /**
@@ -1737,7 +1741,7 @@ export const useGame = create<State>((set, get) => {
       // A turn never opens the report (#4132): This Turn names what is urgent. Someone who only watches keeps their drawer as it was.
       reportOpen: readOnly && get().reportOpen,
       anim: !isTimelapseSpeed(obs) && (paths.size || plan || moments)
-        ? { start: performance.now(), duration: glide, ...(stepMs ? { stepMs } : {}), rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, board, ...(prepSheets.length ? { hold: true } : {}) }
+        ? { start: performance.now(), duration: glide, ...(stepMs ? { stepMs } : {}), rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, board, before: prev[seat] ?? null, ...(prepSheets.length ? { hold: true } : {}) }
         : null,
       busy: null,
       // Order feedback describes the turn that just resolved; a new turn starts without it.

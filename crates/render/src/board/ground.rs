@@ -360,7 +360,7 @@ impl Ground {
             let (left, top) = (x.saturating_sub(1), y.saturating_sub(1));
             let (right, low) = ((x + w + 1).min(land.grid[0]), (y + h + 1).min(land.grid[1]));
             *part = [left, top, right - left, low - top];
-            let lay = rows(*part, |i, j| land.lay(i, j));
+            let lay = land.lay(*part);
             let part = part.map(|v| v as u32);
             gpu::write(q, &self.lay, part, bytemuck::cast_slice(&lay));
         }

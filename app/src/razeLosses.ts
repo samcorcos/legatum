@@ -2,9 +2,10 @@
 // building in it, the improvements and landmarks on its tiles (a world wonder or a great deed's building goes with it), and the
 // aircraft based there. The confirm lists exactly these, so a wonder never burns unannounced.
 import type { GameClient } from './client';
-import { BUILDING_NAME, RULES, isGreatWork, itemName, sameItem, theName } from './data';
+import { BUILDING_NAME, RULES, isGreatWork, isNoGoldPlayer, itemName, sameItem, theName } from './data';
 import { engineWork } from './frameTelemetry';
 import { tileIndex } from './hex';
+import { isOccupied } from './limitedWars';
 import { effectiveProduction } from './orders';
 import { counted } from './plural';
 import { GOAL_CITY_TITLE, goalCitiesAt } from './goalCities';
@@ -28,6 +29,12 @@ export function effectiveRazing(city: Pick<CityView, 'id' | 'razing'>, orders: r
     if (o.type === 'Raze' && o.city === city.id) active = o.razing ?? true;
   }
   return active;
+}
+
+/** What each lost population pays you: Gold, or for the Inca Food in another city of theirs, null with none to take it (core `food_target`). */
+export function razeReward(view: PlayerView, city: Pick<CityView, 'id'>, orders: readonly Order[]): 'Gold' | 'Food' | null {
+  if (!isNoGoldPlayer(view)) return 'Gold';
+  return view.cities.some((c) => c.id !== city.id && c.owner === view.me && !isOccupied(c) && !effectiveRazing(c, orders)) ? 'Food' : null;
 }
 
 /**
