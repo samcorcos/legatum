@@ -89,11 +89,11 @@ impl ScriptedBrain {
 impl Planner<'_> {
     /// Restrict anticipatory spending to exposed cities, preserving interior expansion.
     /// Walls and a ranged garrison answer observed aggression (an army massing or a war
-    /// declared). Hard also reads the faction (user, 2026-10-06, Civ 6's "Babylon next door
+    /// declared). Normal also reads the faction (user, 2026-10-06, Civ 6's "Babylon next door
     /// means walls and archers now"): a rush-capable neighbour by its public rules (more
     /// moves, cheaper strength, or infantry that ignore wounds) counts before it attacks.
     pub(crate) fn assessed_border_threat(&self, pos: Hex) -> bool {
-        let prior = self.hard_defense();
+        let prior = self.normal_defense();
         if self.rush_walls_threat(pos) {
             return true;
         }
@@ -110,14 +110,14 @@ impl Planner<'_> {
         })
     }
 
-    /// Hard, before any contact: a likely rusher among the empires we have not met
+    /// Normal, before any contact: a likely rusher among the empires we have not met
     /// (`rush_prior_percent`), or a rush-capable rival (public faction rules) we have met and
     /// haven't yet placed beyond striking range, makes the capital a border city, so
     /// the Walls tech, a shooter and Walls come before the second Settler (playtest proxy:
-    /// a Mongols conqueror declared on turns 12-35 and Hard's first Walls came on 34-59).
+    /// a Mongols conqueror declared on turns 12-35 and Normal's first Walls came on 34-59).
     /// Once its cities are known, only our cities within 12 of them stay on the list.
     pub(crate) fn rush_walls_threat(&self, pos: Hex) -> bool {
-        if !self.hard_defense() {
+        if !self.normal_defense() {
             return false;
         }
         let v = self.view();
@@ -285,8 +285,8 @@ mod tests {
     }
 
     #[test]
-    fn normal_ai_walls_against_observed_aggression_not_a_faction_prior() {
-        // On Normal, a rush-capable neighbour at peace earns DefendedExpand, not Masonry/Walls.
+    fn easy_ai_walls_against_observed_aggression_not_a_faction_prior() {
+        // On Easy, a rush-capable neighbour at peace earns DefendedExpand, not Masonry/Walls.
         let mut brain = ScriptedBrain::new(Faction::Athens, 17, ME);
         let v = neighbor(Faction::Mongols, &[]);
         let orders = brain.orders(&v);
@@ -347,12 +347,12 @@ mod tests {
     }
 
     #[test]
-    fn scripted_hard_adapts_and_soft_targets_remain_eligible() {
+    fn scripted_normal_adapts_and_soft_targets_remain_eligible() {
         let mut v = neighbor(Faction::Athens, &[]);
         v.cities[1].walls = true;
         let mut brain =
             ScriptedBrain::with_strategy(Faction::Mongols, 17, ME, crate::Strategy::Rush);
-        brain.difficulty = AiDifficulty::Hard;
+        brain.difficulty = AiDifficulty::Normal;
         brain.orders(&v);
         assert_eq!(brain.adaptation, Adaptation::Expand);
         v.turn += 5;

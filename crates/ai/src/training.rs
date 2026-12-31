@@ -1,6 +1,6 @@
 //! Training mode (designer, 2026-11-07; `docs/design/training-mode/fable.md` and its Addendum).
 //!
-//! A training seat plays Hard, except in its battles. For every battle in scope (a city it
+//! A training seat plays Normal, except in its battles. For every battle in scope (a city it
 //! attacks, a city of its own under attack, a field battle within reach of either) the searcher
 //! cuts the local battle out of the true state into a small arena (the engine's own `blank_game`
 //! and `resolve_tactical_turn`, as the combat lab does), with every unit of either side within
@@ -18,8 +18,8 @@
 //! the same dice for every candidate (common random numbers).
 //!
 //! **Rollouts.** Each plays the battle out for up to `horizon` turns, ending early at a capture,
-//! a loss or when one side has no army left. Hard's tactical planner continues for the seat;
-//! the enemy alternates between Hard and a sortie policy (every unit strikes the weakest enemy
+//! a loss or when one side has no army left. Normal's tactical planner continues for the seat;
+//! the enemy alternates between Normal and a sortie policy (every unit strikes the weakest enemy
 //! it can reach). The score is one integer: capture or hold, earlier is better, units and HP
 //! lost and killed at their Production cost, and city HP.
 //!
@@ -82,11 +82,11 @@ pub struct TrainingConfig {
     pub confirm: u32,
     /// Turns each full-game rollout plays.
     pub confirm_turns: u32,
-    /// Candidates confirmed in the full game, Hard's own orders included.
+    /// Candidates confirmed in the full game, Normal's own orders included.
     pub top_k: u32,
     /// Round 2 (c): search a continuation stance and keep a winning plan across turns.
     pub persist: bool,
-    /// Round 2 (b): leave battles with aircraft near them to Hard (the arena has no aircraft).
+    /// Round 2 (b): leave battles with aircraft near them to Normal (the arena has no aircraft).
     pub skip_air: bool,
 }
 
@@ -375,8 +375,8 @@ impl Arena {
 /// How the enemy plays in a rollout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Foe {
-    /// Hard's own tactical planner.
-    Hard,
+    /// Normal's own tactical planner.
+    Normal,
     /// Every unit strikes the weakest enemy it can reach; a garrison stays in its city.
     Sortie,
 }
@@ -430,14 +430,14 @@ fn sortie_orders(view: &PlayerView) -> Vec<Order> {
 }
 
 /// How the seat's battle units play after the searched first turn (round 2 (c), the stance
-/// mixture of `learning-loop.md` §5). Each overrides Hard's order only where it has something
-/// to say for a unit; elsewhere Hard's order stands.
+/// mixture of `learning-loop.md` §5). Each overrides Normal's order only where it has something
+/// to say for a unit; elsewhere Normal's order stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stance {
-    /// Hard's own orders.
+    /// Normal's own orders.
     #[default]
-    Hard,
+    Normal,
     /// Every unit hits the city: shooters shoot it, melee charges it.
     Storm,
     /// Shooters shoot the city (its walls); melee holds within 2 tiles until the city's HP is
@@ -453,8 +453,8 @@ impl Stance {
     /// The stances a battle of this kind may continue with.
     fn options(kind: BattleKind) -> &'static [Stance] {
         match kind {
-            BattleKind::Attack => &[Stance::Hard, Stance::Storm, Stance::Siege, Stance::Focus],
-            BattleKind::Defend | BattleKind::Field => &[Stance::Hard, Stance::Focus, Stance::Hold],
+            BattleKind::Attack => &[Stance::Normal, Stance::Storm, Stance::Siege, Stance::Focus],
+            BattleKind::Defend | BattleKind::Field => &[Stance::Normal, Stance::Focus, Stance::Hold],
         }
     }
 }
@@ -517,7 +517,7 @@ fn order_plane(o: &Order) -> Option<UnitId> {
 /// damage takes it to 0 HP, the cheapest melee unit that can reach it walks in the same turn
 /// (ranged fire resolves before movement). `hard` with those units' orders replaced, or None
 /// when the shots can't zero the city or nobody can walk in.
-pub fn breach_orders(view: &PlayerView, hard: &[Order], city: CityId) -> Option<Vec<Order>> {
+pub fn breach_orders(view: &PlayerView, normal: &[Order], city: CityId) -> Option<Vec<Order>> {
     let me = view.me;
     let c = view
         .cities
@@ -525,7 +525,7 @@ pub fn breach_orders(view: &PlayerView, hard: &[Order], city: CityId) -> Option<
         .find(|c| c.id == city && view.at_war(me, c.owner))?;
     let faction = view.players.iter().find(|p| p.id == me)?.faction;
     let unit_of = legatum_core::rules::units::order_unit;
-    let mut out = hard.to_vec();
+    let mut out = normal.to_vec();
     let mut damage = 0;
     let mut shooters = BTreeSet::new();
     if c.hp > 0 {
@@ -595,13 +595,13 @@ pub fn breach_orders(view: &PlayerView, hard: &[Order], city: CityId) -> Option<
 fn stance_orders(
     view: &PlayerView,
     stance: Stance,
-    mut hard: Vec<Order>,
+    mut normal: Vec<Order>,
     centre: Hex,
     reach: i32,
     city: Option<CityId>,
 ) -> Vec<Order> {
-    if stance == Stance::Hard {
-        return hard;
+    if stance == Stance::Normal {
+        return normal;
     }
     let me = view.me;
     let unit_of = legatum_core::rules::units::order_unit;
@@ -614,21 +614,21 @@ fn stance_orders(
         .filter(|e| e.military && e.owner != me && view.at_war(me, e.owner))
         .collect();
     let Some(faction) = view.players.iter().find(|p| p.id == me).map(|p| p.faction) else {
-        return hard;
+        return normal;
     };
     // Storm and Siege breach when the shots this turn can zero the city: shooters and
     // aircraft hit it and the cheapest melee walks in (`breach_orders`). Their orders stand.
     let mut breached = BTreeSet::new();
     if matches!(stance, Stance::Storm | Stance::Siege)
         && let Some(c) = city
-        && let Some(b) = breach_orders(view, &hard, c.id)
+        && let Some(b) = breach_orders(view, &normal, c.id)
     {
         breached = b
             .iter()
-            .filter(|o| !hard.contains(o))
+            .filter(|o| !normal.contains(o))
             .filter_map(unit_of)
             .collect();
-        hard = b;
+        normal = b;
     }
     for u in view.units.iter().filter(|u| {
         u.owner == me
@@ -655,11 +655,11 @@ fn stance_orders(
                     .is_some_and(|f| f.win_chance >= SUICIDE))
             .then_some(Order::MoveUnit { unit: u.id, to: at })
         };
-        let attacking = hard
+        let attacking = normal
             .iter()
             .any(|o| unit_of(o) == Some(u.id) && is_attack(view, o));
         let pick = match stance {
-            Stance::Hard => None,
+            Stance::Normal => None,
             Stance::Storm => city.and_then(|c| shoot(c.pos).or_else(|| charge(c.pos))),
             Stance::Siege => city.and_then(|c| {
                 if u.ranged > 0 {
@@ -686,11 +686,11 @@ fn stance_orders(
             Stance::Hold => (!attacking).then_some(Order::SkipUnit { unit: u.id }),
         };
         if let Some(o) = pick {
-            hard.retain(|x| unit_of(x) != Some(u.id));
-            hard.push(o);
+            normal.retain(|x| unit_of(x) != Some(u.id));
+            normal.push(o);
         }
     }
-    hard
+    normal
 }
 
 /// Every legal order for `unit` this turn, minus the plainly bad.
@@ -905,7 +905,7 @@ fn army(s: &GameState, p: PlayerId) -> bool {
 }
 
 /// Play the battle from `arena` with the seat's first-turn orders fixed to `first`; later
-/// turns are Hard's with `stance` applied to the seat's units near `centre` (arena hexes).
+/// turns are Normal's with `stance` applied to the seat's units near `centre` (arena hexes).
 #[allow(clippy::too_many_arguments)]
 fn rollout(
     arena: &GameState,
@@ -924,7 +924,7 @@ fn rollout(
             s.player(p).faction,
             Rng::derive(seed, &[k]).next_u64(),
             p,
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
         )
     };
     let seat_brain = brain(b.seat, 2);
@@ -941,15 +941,15 @@ fn rollout(
             first.to_vec()
         } else {
             let view = legatum_core::ai_view(&s, b.seat);
-            let hard = seat_brain.tactical_orders(&view, seat_target);
-            stance_orders(&view, stance, hard, centre, REACH + 1, b.city)
+            let normal = seat_brain.tactical_orders(&view, seat_target);
+            stance_orders(&view, stance, normal, centre, REACH + 1, b.city)
         };
         orders.insert(b.seat, seat_orders);
         let foe_view = legatum_core::ai_view(&s, b.enemy);
         orders.insert(
             b.enemy,
             match foe {
-                Foe::Hard => foe_brain.tactical_orders(&foe_view, foe_target),
+                Foe::Normal => foe_brain.tactical_orders(&foe_view, foe_target),
                 Foe::Sortie => sortie_orders(&foe_view),
             },
         );
@@ -974,7 +974,7 @@ fn rollout(
 }
 
 /// Round 2 (a): play the whole game from `real` for `turns` turns, aircraft, production and
-/// purchases included. The two sides and every empire at war with either play Hard (fresh
+/// purchases included. The two sides and every empire at war with either play Normal (fresh
 /// brains, the same for every candidate of rollout `seed`); empires at peace with both give no
 /// orders for these few turns (their cities still produce), which keeps the check affordable
 /// in 8-empire games. The seat's first-turn orders are `first`; on later turns its units near
@@ -1004,7 +1004,7 @@ fn full_rollout(
                 p.faction,
                 Rng::derive(seed, &[2, u64::from(p.id.0)]).next_u64(),
                 p.id,
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
             )
         })
         .collect();
@@ -1043,7 +1043,7 @@ fn full_rollout(
     score(real, &s, b, decided, turns.max(1))
 }
 
-/// The restarts the descent may start from: Hard's orders, then the combat lab's policies.
+/// The restarts the descent may start from: Normal's orders, then the combat lab's policies.
 pub const RESTARTS: [&str; 4] = ["hard", "storm", "focus", "wait"];
 
 /// A unit of search work: one arena rollout of a trial, or full-game rollout `k` of every
@@ -1070,7 +1070,7 @@ enum Stage {
 
 /// The full-game confirmation's candidates and results.
 struct Confirm {
-    /// (plan, stance) per candidate; 0 is Hard's orders with Hard's continuation.
+    /// (plan, stance) per candidate; 0 is Normal's orders with Normal's continuation.
     cands: Vec<(Vec<usize>, Stance)>,
     /// The seat's whole first-turn orders where a candidate isn't a plan of the arena's
     /// options (the breach, which orders aircraft the arena doesn't have).
@@ -1083,17 +1083,17 @@ struct Confirm {
 /// One candidate in the full-game check, real hexes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConfirmCandidate {
-    /// The searched units' first-turn orders that differ from Hard's.
+    /// The searched units' first-turn orders that differ from Normal's.
     pub orders: Vec<Order>,
     pub stance: Stance,
     /// The breach (`breach_orders`): shots and aircraft zero the city, a melee unit walks in.
     #[serde(default)]
     pub breach: bool,
-    /// Mean full-game score, and its paired gain over Hard's with the 95% half-width.
+    /// Mean full-game score, and its paired gain over Normal's with the 95% half-width.
     pub score: i64,
     pub gain: i64,
     pub gain_ci: i64,
-    /// Its mean arena score (None for Hard's own with Hard's continuation when not scored).
+    /// Its mean arena score (None for Normal's own with Normal's continuation when not scored).
     pub arena: Option<i64>,
 }
 
@@ -1103,10 +1103,10 @@ pub struct ConfirmRecord {
     pub rollouts: u32,
     pub turns: u32,
     pub candidates: Vec<ConfirmCandidate>,
-    /// The candidate played (0: Hard's).
+    /// The candidate played (0: Normal's).
     pub played: usize,
-    /// `clear`: it beat Hard's with the interval clear of zero; `continued`: a kept plan not
-    /// significantly worse than Hard's; `hard`: neither; `cap`: the time cap hit first.
+    /// `clear`: it beat Normal's with the interval clear of zero; `continued`: a kept plan not
+    /// significantly worse than Normal's; `hard`: neither; `cap`: the time cap hit first.
     pub reason: String,
 }
 
@@ -1118,18 +1118,18 @@ struct BattleSearch {
     cfg: TrainingConfig,
     /// The battle's centre in arena hexes.
     centre: Hex,
-    /// The seat's arena orders for its units that aren't searched (Hard's).
+    /// The seat's arena orders for its units that aren't searched (Normal's).
     fixed: Vec<Order>,
-    /// Per searched unit: its options; option 0 is Hard's own orders (possibly none).
+    /// Per searched unit: its options; option 0 is Normal's own orders (possibly none).
     options: Vec<Vec<Vec<Order>>>,
     choice: Vec<usize>,
     /// The continuation stance of the current plan.
     stance: Stance,
     /// The stance came from a plan kept from last turn.
     persisted: bool,
-    /// Per-rollout results of the current plan, and of Hard's (empty until scored).
+    /// Per-rollout results of the current plan, and of Normal's (empty until scored).
     current: Vec<Parts>,
-    hard: Vec<Parts>,
+    normal: Vec<Parts>,
     /// Which restart the descent started from (index into `RESTARTS`).
     restart: usize,
     /// The restarts' plans; the baseline stage scores each distinct one.
@@ -1149,14 +1149,14 @@ struct BattleSearch {
     stage_end: u32,
     /// Every plan scored at full rollouts: the full-game check takes the best of these.
     evaluated: Vec<(Vec<usize>, Stance, Vec<Parts>)>,
-    /// Round 2 (a): the real state and the seat's Hard orders there.
+    /// Round 2 (a): the real state and the seat's Normal orders there.
     real: Option<std::sync::Arc<GameState>>,
-    seat_hard: Vec<Order>,
+    seat_normal: Vec<Order>,
     confirm: Option<Confirm>,
     confirm_record: Option<ConfirmRecord>,
     /// The seat's first-turn orders when the played candidate is the breach.
     played_first: Option<Vec<Order>>,
-    /// Why the battle was left to Hard without a search (`air`).
+    /// Why the battle was left to Normal without a search (`air`).
     skipped: Option<String>,
     done: bool,
     complete: bool,
@@ -1179,7 +1179,7 @@ fn mean(xs: &[Parts]) -> i64 {
 }
 
 /// The option a lab policy gives a unit: storm charges or shoots the city, focus strikes the
-/// weakest enemy, wait holds. Hard's own option where the policy has nothing to say.
+/// weakest enemy, wait holds. Normal's own option where the policy has nothing to say.
 fn policy_option(
     view: &PlayerView,
     unit: UnitId,
@@ -1235,7 +1235,7 @@ impl BattleSearch {
     fn new(
         real: &GameState,
         battle: Battle,
-        hard: &[Order],
+        normal: &[Order],
         seed: u64,
         cfg: &TrainingConfig,
         visible: &BTreeSet<UnitId>,
@@ -1257,7 +1257,7 @@ impl BattleSearch {
                         && c.pos.distance(battle.at) <= AIR_REACH
                 })
             });
-        let mut s = Self::in_arena(arena, battle, hard, seed, cfg, hidden, kept);
+        let mut s = Self::in_arena(arena, battle, normal, seed, cfg, hidden, kept);
         if cfg.confirm > 0 {
             s.real = shared;
         }
@@ -1275,7 +1275,7 @@ impl BattleSearch {
     fn in_arena(
         arena: Arena,
         battle: Battle,
-        hard: &[Order],
+        normal: &[Order],
         seed: u64,
         cfg: &TrainingConfig,
         hidden_units: u32,
@@ -1284,7 +1284,7 @@ impl BattleSearch {
         let view = legatum_core::ai_view(&arena.state, battle.seat);
         let centre = arena.to_arena(battle.at).unwrap_or(battle.at);
         let searched: BTreeSet<UnitId> = battle.units.iter().copied().collect();
-        let in_arena: Vec<Order> = hard.iter().filter_map(|o| arena.order_in(o)).collect();
+        let in_arena: Vec<Order> = normal.iter().filter_map(|o| arena.order_in(o)).collect();
         let unit_of = legatum_core::rules::units::order_unit;
         let fixed = in_arena
             .iter()
@@ -1330,7 +1330,7 @@ impl BattleSearch {
         let stance = if cfg.persist {
             kept.unwrap_or_default()
         } else {
-            Stance::Hard
+            Stance::Normal
         };
         let mut s = BattleSearch {
             battle,
@@ -1342,9 +1342,9 @@ impl BattleSearch {
             options,
             choice: vec![0; n],
             stance,
-            persisted: stance != Stance::Hard,
+            persisted: stance != Stance::Normal,
             current: Vec::new(),
-            hard: Vec::new(),
+            normal: Vec::new(),
             restart: 0,
             starts: starts.clone(),
             profile,
@@ -1359,7 +1359,7 @@ impl BattleSearch {
             stage_end: 0,
             evaluated: Vec::new(),
             real: None,
-            seat_hard: hard.to_vec(),
+            seat_normal: normal.to_vec(),
             confirm: None,
             confirm_record: None,
             played_first: None,
@@ -1416,7 +1416,7 @@ impl BattleSearch {
         out
     }
 
-    /// The seat's first-turn orders for a plan in the real game: Hard's, with the searched
+    /// The seat's first-turn orders for a plan in the real game: Normal's, with the searched
     /// units that the plan changes replaced.
     fn seat_first(&self, plan: &[usize]) -> Vec<Order> {
         let unit_of = legatum_core::rules::units::order_unit;
@@ -1429,7 +1429,7 @@ impl BattleSearch {
             .map(|(id, _)| *id)
             .collect();
         let mut out: Vec<Order> = self
-            .seat_hard
+            .seat_normal
             .iter()
             .filter(|o| unit_of(o).is_none_or(|u| !ids.contains(&u)))
             .cloned()
@@ -1584,10 +1584,10 @@ impl BattleSearch {
         let screen = self.cfg.screen.clamp(1, full);
         match self.stage {
             Stage::Baseline => {
-                self.hard = self.trial_samples(0, full);
+                self.normal = self.trial_samples(0, full);
                 self.candidates += self.trials.len() as u32;
                 self.note_evaluated(full);
-                // The best restart (ties keep Hard's, the first).
+                // The best restart (ties keep Normal's, the first).
                 let best = (0..self.trials.len())
                     .max_by_key(|t| (mean(&self.trial_samples(*t, full)), std::cmp::Reverse(*t)))
                     .unwrap_or(0);
@@ -1719,23 +1719,23 @@ impl BattleSearch {
         }
     }
 
-    /// Round 2 (a): Hard's orders, the search's plan and the next best plans that beat Hard's
+    /// Round 2 (a): Normal's orders, the search's plan and the next best plans that beat Normal's
     /// in the arena, re-scored in the full game on the same rollouts.
     fn start_confirm(&mut self) {
-        let hard = (vec![0; self.options.len()], Stance::Hard);
-        let mut cands = vec![hard.clone()];
-        let hard_bar = self
+        let normal = (vec![0; self.options.len()], Stance::Normal);
+        let mut cands = vec![normal.clone()];
+        let normal_bar = self
             .evaluated
             .iter()
-            .find(|(p, s, _)| *p == hard.0 && *s == hard.1)
-            .map_or(mean(&self.hard), |(_, _, xs)| mean(xs));
-        if (self.choice.clone(), self.stance) != hard {
+            .find(|(p, s, _)| *p == normal.0 && *s == normal.1)
+            .map_or(mean(&self.normal), |(_, _, xs)| mean(xs));
+        if (self.choice.clone(), self.stance) != normal {
             cands.push((self.choice.clone(), self.stance));
         }
         let mut rest: Vec<&(Vec<usize>, Stance, Vec<Parts>)> = self
             .evaluated
             .iter()
-            .filter(|(_, _, xs)| mean(xs) > hard_bar)
+            .filter(|(_, _, xs)| mean(xs) > normal_bar)
             .collect();
         rest.sort_by_key(|(_, s, xs)| (std::cmp::Reverse(mean(xs)), *s));
         for (p, s, _) in rest {
@@ -1754,15 +1754,15 @@ impl BattleSearch {
             (self.real.as_deref(), self.battle.city, self.battle.kind)
         {
             let view = legatum_core::ai_view(real, self.battle.seat);
-            if let Some(b) = breach_orders(&view, &self.seat_hard, city) {
-                cands.push((hard.0.clone(), Stance::Storm));
+            if let Some(b) = breach_orders(&view, &self.seat_normal, city) {
+                cands.push((normal.0.clone(), Stance::Storm));
                 firsts.push(Some(b));
             }
         }
         if cands.len() == 1 {
-            // Nothing beats Hard's orders in the arena: no check needed.
-            self.choice = hard.0;
-            self.stance = Stance::Hard;
+            // Nothing beats Normal's orders in the arena: no check needed.
+            self.choice = normal.0;
+            self.stance = Stance::Normal;
             self.stage = Stage::Done;
             self.done = true;
             return;
@@ -1777,8 +1777,8 @@ impl BattleSearch {
         self.stage = Stage::Confirm;
     }
 
-    /// Play a candidate only if it beats Hard's orders in the full game with its interval
-    /// clear of zero; a kept plan continues unless Hard's beats it the same way.
+    /// Play a candidate only if it beats Normal's orders in the full game with its interval
+    /// clear of zero; a kept plan continues unless Normal's beats it the same way.
     fn decide(&mut self) {
         let Some(c) = self.confirm.as_ref() else {
             return;
@@ -1817,7 +1817,7 @@ impl BattleSearch {
                     orders: match first {
                         Some(f) => f
                             .iter()
-                            .filter(|o| !self.seat_hard.contains(o))
+                            .filter(|o| !self.seat_normal.contains(o))
                             .cloned()
                             .collect(),
                         None => plan
@@ -1848,7 +1848,7 @@ impl BattleSearch {
         let (plan, stance) = c.cands[played].clone();
         self.played_first = c.firsts[played].clone();
         self.current = if played == 0 {
-            self.hard.clone()
+            self.normal.clone()
         } else {
             self.evaluated
                 .iter()
@@ -1865,9 +1865,9 @@ impl BattleSearch {
     fn stop(&mut self, now_ms: u64) {
         if !self.done {
             if self.cfg.confirm > 0 && self.real.is_some() && self.skipped.is_none() {
-                // The full-game check did not finish: Hard's orders.
+                // The full-game check did not finish: Normal's orders.
                 self.choice = vec![0; self.options.len()];
-                self.stance = Stance::Hard;
+                self.stance = Stance::Normal;
                 self.confirm_record = Some(ConfirmRecord {
                     rollouts: 0,
                     turns: self.cfg.confirm_turns,
@@ -1886,8 +1886,8 @@ impl BattleSearch {
         self.ended_ms = self.ended_ms.max(now_ms);
     }
 
-    /// The searched units' orders, real hexes: Hard's, or the search's (`searched`).
-    fn orders(&self, hard: &[Order], searched: bool) -> Vec<Order> {
+    /// The searched units' orders, real hexes: Normal's, or the search's (`searched`).
+    fn orders(&self, normal: &[Order], searched: bool) -> Vec<Order> {
         let unit_of = legatum_core::rules::units::order_unit;
         let mut out = Vec::new();
         for (u, id) in self.battle.units.iter().enumerate() {
@@ -1898,7 +1898,7 @@ impl BattleSearch {
                         .map(|o| self.arena.order_out(o)),
                 );
             } else {
-                out.extend(hard.iter().filter(|o| unit_of(o) == Some(*id)).cloned());
+                out.extend(normal.iter().filter(|o| unit_of(o) == Some(*id)).cloned());
             }
         }
         out
@@ -1909,7 +1909,7 @@ impl BattleSearch {
         let unit_of = |o: &Order| legatum_core::rules::units::order_unit(o).or(order_plane(o));
         self.played_first.as_ref().map_or_else(BTreeSet::new, |f| {
             f.iter()
-                .filter(|o| !self.seat_hard.contains(o))
+                .filter(|o| !self.seat_normal.contains(o))
                 .filter_map(unit_of)
                 .collect()
         })
@@ -1926,10 +1926,10 @@ impl BattleSearch {
     }
 }
 
-/// The defender policy of rollout `k`: even rollouts Hard, odd ones the sortie.
+/// The defender policy of rollout `k`: even rollouts Normal, odd ones the sortie.
 fn foe_of(k: u32) -> Foe {
     if k.is_multiple_of(2) {
-        Foe::Hard
+        Foe::Normal
     } else {
         Foe::Sortie
     }
@@ -1950,7 +1950,7 @@ pub struct UnitRecord {
 pub struct UnitProfile {
     pub unit: UnitId,
     pub kind: UnitKind,
-    /// Index of Hard's option (always 0) and of the chosen one.
+    /// Index of Normal's option (always 0) and of the chosen one.
     pub chosen: usize,
     pub options: Vec<OptionScore>,
 }
@@ -1966,7 +1966,7 @@ pub struct OptionScore {
 /// Scores of one plan against each defender policy.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ByDefender {
-    pub hard: i64,
+    pub normal: i64,
     pub sortie: i64,
 }
 
@@ -1981,17 +1981,17 @@ fn by_defender(xs: &[Parts]) -> ByDefender {
         if v.is_empty() { 0 } else { mean(&v) }
     };
     ByDefender {
-        hard: side(true),
+        normal: side(true),
         sortie: side(false),
     }
 }
 
-/// Paired difference (searched minus Hard) on the same dice: the mean and the half-width of
+/// Paired difference (searched minus Normal) on the same dice: the mean and the half-width of
 /// its 95% interval.
-fn paired(best: &[Parts], hard: &[Parts]) -> (i64, i64) {
+fn paired(best: &[Parts], normal: &[Parts]) -> (i64, i64) {
     let d: Vec<i64> = best
         .iter()
-        .zip(hard)
+        .zip(normal)
         .map(|(b, h)| b.total() - h.total())
         .collect();
     if d.is_empty() {
@@ -2009,9 +2009,9 @@ fn paired(best: &[Parts], hard: &[Parts]) -> (i64, i64) {
 
 /// `paired`, with the half-width widened for few rollouts (Student's t, 95%, in hundredths):
 /// the full-game check plays a candidate only when this interval clears zero.
-fn paired_strict(best: &[Parts], hard: &[Parts]) -> (i64, i64) {
-    let (m, ci) = paired(best, hard);
-    let t = match best.len().min(hard.len()) {
+fn paired_strict(best: &[Parts], normal: &[Parts]) -> (i64, i64) {
+    let (m, ci) = paired(best, normal);
+    let t = match best.len().min(normal.len()) {
         0..=4 => 318,
         5..=8 => 236,
         9..=16 => 213,
@@ -2051,16 +2051,16 @@ pub struct TrainingRecord {
     pub city_hp: Option<i32>,
     pub walls: bool,
     pub units: Vec<UnitRecord>,
-    pub hard_orders: Vec<Order>,
+    pub normal_orders: Vec<Order>,
     pub searched_orders: Vec<Order>,
-    pub hard_score: i64,
+    pub normal_score: i64,
     pub searched_score: i64,
-    /// Searched minus Hard on the same dice, and the half-width of its 95% interval.
+    /// Searched minus Normal on the same dice, and the half-width of its 95% interval.
     pub gain: i64,
     pub gain_ci: i64,
-    pub hard_parts: Parts,
+    pub normal_parts: Parts,
     pub searched_parts: Parts,
-    pub hard_by_defender: ByDefender,
+    pub normal_by_defender: ByDefender,
     pub searched_by_defender: ByDefender,
     /// Mean turns the searched plan's rollouts played before the battle was decided.
     pub horizon_reached: i64,
@@ -2068,7 +2068,7 @@ pub struct TrainingRecord {
     /// The restart the descent started from (`RESTARTS`).
     pub restart: String,
     /// Enemy units in the arena the seat can't see in the real game, and whether the searched
-    /// plan changed anything with them there (a lesson Hard might not be able to use).
+    /// plan changed anything with them there (a lesson Normal might not be able to use).
     pub hidden_units: u32,
     pub hidden_dependent: bool,
     pub profile: Vec<UnitProfile>,
@@ -2093,7 +2093,7 @@ pub struct TrainingRecord {
     /// Round 2 (a): the full-game check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirm: Option<ConfirmRecord>,
-    /// Why the battle was left to Hard unsearched (`air`).
+    /// Why the battle was left to Normal unsearched (`air`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skipped: Option<String>,
 }
@@ -2149,7 +2149,7 @@ pub struct BattleProgress {
     pub at: Hex,
     pub kind: BattleKind,
     pub done: bool,
-    /// The search changed Hard's orders here (known once done).
+    /// The search changed Normal's orders here (known once done).
     pub changed: bool,
 }
 
@@ -2179,7 +2179,7 @@ pub struct TrainingResult {
 pub struct TrainingRun {
     turn: u32,
     cfg: TrainingConfig,
-    hard: BTreeMap<PlayerId, Vec<Order>>,
+    normal: BTreeMap<PlayerId, Vec<Order>>,
     searches: Vec<BattleSearch>,
     real_units: BTreeMap<UnitId, UnitRecord>,
     cities: BTreeMap<CityId, (i32, bool)>,
@@ -2190,20 +2190,20 @@ pub struct TrainingRun {
 }
 
 impl TrainingRun {
-    /// `hard`: each training seat's orders from Hard this turn.
+    /// `hard`: each training seat's orders from Normal this turn.
     pub fn new(
         state: &GameState,
-        hard: BTreeMap<PlayerId, Vec<Order>>,
+        normal: BTreeMap<PlayerId, Vec<Order>>,
         cfg: &TrainingConfig,
     ) -> Self {
-        Self::with_plans(state, hard, cfg, &[], |_| true)
+        Self::with_plans(state, normal, cfg, &[], |_| true)
     }
 
     /// As `new`, continuing last turn's `plans` (round 2 (c)) and searching only the battles
     /// `keep` accepts (the operation executor's strike: its target city).
     pub fn with_plans(
         state: &GameState,
-        hard: BTreeMap<PlayerId, Vec<Order>>,
+        normal: BTreeMap<PlayerId, Vec<Order>>,
         cfg: &TrainingConfig,
         plans: &[StoredPlan],
         keep: impl Fn(&Battle) -> bool,
@@ -2211,7 +2211,7 @@ impl TrainingRun {
         let mut searches = Vec::new();
         let mut since = Vec::new();
         let shared = (cfg.confirm > 0).then(|| std::sync::Arc::new(state.clone()));
-        for (seat, orders) in &hard {
+        for (seat, orders) in &normal {
             let battles = find_battles_where(state, *seat, cfg.max_battles, &keep);
             if battles.is_empty() {
                 continue;
@@ -2280,7 +2280,7 @@ impl TrainingRun {
                 .collect(),
             factions: state.players.iter().map(|p| (p.id, p.faction)).collect(),
             game: state.setup.seed,
-            hard,
+            normal,
             searches,
             since,
         }
@@ -2376,11 +2376,11 @@ impl TrainingRun {
         }
         let progress = self.progress();
         let unit_of = legatum_core::rules::units::order_unit;
-        let mut orders = self.hard.clone();
+        let mut orders = self.normal.clone();
         let mut records = Vec::new();
         for s in &self.searches {
-            let hard = &self.hard[&s.battle.seat];
-            let mut searched = s.orders(hard, true);
+            let normal = &self.normal[&s.battle.seat];
+            let mut searched = s.orders(normal, true);
             let changed = s.changed();
             if let Some(first) = &s.played_first {
                 // The breach: its shooters, aircraft and walker take their new orders.
@@ -2419,7 +2419,7 @@ impl TrainingRun {
                 .city
                 .and_then(|c| self.cities.get(&c))
                 .map_or((None, false), |(hp, w)| (Some(*hp), *w));
-            let (gain, gain_ci) = paired(&s.current, &s.hard);
+            let (gain, gain_ci) = paired(&s.current, &s.normal);
             let profile = s
                 .battle
                 .units
@@ -2466,9 +2466,9 @@ impl TrainingRun {
                     .keys()
                     .filter_map(|id| self.real_units.get(id).cloned())
                     .collect(),
-                hard_orders: s.orders(hard, false),
+                normal_orders: s.orders(normal, false),
                 searched_orders: searched,
-                hard_score: if s.hard.is_empty() { 0 } else { mean(&s.hard) },
+                normal_score: if s.normal.is_empty() { 0 } else { mean(&s.normal) },
                 searched_score: if s.current.is_empty() {
                     0
                 } else {
@@ -2476,9 +2476,9 @@ impl TrainingRun {
                 },
                 gain,
                 gain_ci,
-                hard_parts: Parts::mean(&s.hard),
+                normal_parts: Parts::mean(&s.normal),
                 searched_parts: Parts::mean(&s.current),
-                hard_by_defender: by_defender(&s.hard),
+                normal_by_defender: by_defender(&s.normal),
                 searched_by_defender: by_defender(&s.current),
                 horizon_reached: Parts::mean(&s.current).turns,
                 changed_units: changed as u32,
@@ -2506,7 +2506,7 @@ impl TrainingRun {
             .searches
             .iter()
             .zip(&self.since)
-            .filter(|(s, _)| s.cfg.persist && s.stance != Stance::Hard && s.skipped.is_none())
+            .filter(|(s, _)| s.cfg.persist && s.stance != Stance::Normal && s.skipped.is_none())
             .map(|(s, since)| StoredPlan {
                 seat: s.battle.seat,
                 kind: s.battle.kind,
@@ -2531,26 +2531,26 @@ impl TrainingRun {
 /// deterministic budget.
 pub fn search_turn(
     state: &GameState,
-    hard: BTreeMap<PlayerId, Vec<Order>>,
+    normal: BTreeMap<PlayerId, Vec<Order>>,
     cfg: &TrainingConfig,
     clock: impl Fn() -> u64,
     on_progress: impl FnMut(&TrainingProgress),
 ) -> TrainingResult {
-    search_turn_with(state, hard, cfg, &[], |_| true, clock, on_progress)
+    search_turn_with(state, normal, cfg, &[], |_| true, clock, on_progress)
 }
 
 /// `search_turn`, continuing last turn's `plans` and searching only the battles `keep`
 /// accepts (`TrainingRun::with_plans`).
 pub fn search_turn_with(
     state: &GameState,
-    hard: BTreeMap<PlayerId, Vec<Order>>,
+    normal: BTreeMap<PlayerId, Vec<Order>>,
     cfg: &TrainingConfig,
     plans: &[StoredPlan],
     keep: impl Fn(&Battle) -> bool,
     clock: impl Fn() -> u64,
     mut on_progress: impl FnMut(&TrainingProgress),
 ) -> TrainingResult {
-    let mut run = TrainingRun::with_plans(state, hard, cfg, plans, keep);
+    let mut run = TrainingRun::with_plans(state, normal, cfg, plans, keep);
     let batch = 256;
     loop {
         let done = run.step(batch, clock());
@@ -2823,7 +2823,7 @@ pub enum LogLine {
     Decision(Box<TrainingRecord>),
     Position(Box<PositionRecord>),
     Outcome(OutcomeRecord),
-    /// The turn's search failed or overran its cap: the training seats played Hard's orders.
+    /// The turn's search failed or overran its cap: the training seats played Normal's orders.
     Fallback {
         turn: u32,
         reason: String,
@@ -2846,7 +2846,7 @@ pub fn retrain_line(
     variants: bool,
 ) -> Result<Vec<TrainingRecord>, String> {
     let line: LogLine = serde_json::from_str(line).map_err(|e| e.to_string())?;
-    let (battle, snap, hard, turn, hidden) = match &line {
+    let (battle, snap, normal, turn, hidden) = match &line {
         LogLine::Decision(r) => (
             Battle {
                 seat: r.seat,
@@ -2858,7 +2858,7 @@ pub fn retrain_line(
                 units: r.searched_units.clone(),
             },
             &r.arena,
-            r.hard_orders.clone(),
+            r.normal_orders.clone(),
             r.turn,
             r.hidden_units,
         ),
@@ -2883,7 +2883,7 @@ pub fn retrain_line(
     let mut out = vec![search_arena(
         arena.clone(),
         battle.clone(),
-        &hard,
+        &normal,
         cfg,
         turn,
         hidden,
@@ -2894,7 +2894,7 @@ pub fn retrain_line(
             out.push(search_arena(
                 a,
                 battle.clone(),
-                &hard,
+                &normal,
                 cfg,
                 turn,
                 hidden,
@@ -2908,7 +2908,7 @@ pub fn retrain_line(
 fn search_arena(
     arena: Arena,
     battle: Battle,
-    hard: &[Order],
+    normal: &[Order],
     cfg: &TrainingConfig,
     turn: u32,
     hidden: u32,
@@ -2965,14 +2965,14 @@ fn search_arena(
         .collect();
     let game = arena.state.setup.seed;
     let seat = battle.seat;
-    let search = BattleSearch::in_arena(arena, battle, hard, seed, cfg, hidden, None);
+    let search = BattleSearch::in_arena(arena, battle, normal, seed, cfg, hidden, None);
     let mut run = TrainingRun {
         turn,
         cfg: TrainingConfig {
             cap_ms: 0,
             ..cfg.clone()
         },
-        hard: BTreeMap::from([(seat, hard.to_vec())]),
+        normal: BTreeMap::from([(seat, normal.to_vec())]),
         searches: vec![search],
         real_units,
         cities,
@@ -3277,7 +3277,7 @@ mod tests {
     #[test]
     fn a_turn_search_is_deterministic_and_only_changes_the_searched_units_orders() {
         let (s, _) = siege();
-        let hard = BTreeMap::from([(
+        let normal = BTreeMap::from([(
             PlayerId(0),
             s.units_of(PlayerId(0))
                 .map(|u| Order::SkipUnit { unit: u.id })
@@ -3286,13 +3286,13 @@ mod tests {
                 }])
                 .collect::<Vec<_>>(),
         )]);
-        let a = search_turn(&s, hard.clone(), &quick(), || 0, |_| {});
-        let b = search_turn(&s, hard.clone(), &quick(), || 0, |_| {});
+        let a = search_turn(&s, normal.clone(), &quick(), || 0, |_| {});
+        let b = search_turn(&s, normal.clone(), &quick(), || 0, |_| {});
         assert_eq!(a, b);
         assert_eq!(a.records.len(), 1);
         let r = &a.records[0];
         assert!(r.complete);
-        assert!(r.searched_score >= r.hard_score);
+        assert!(r.searched_score >= r.normal_score);
         assert!(a.orders[&PlayerId(0)].contains(&Order::SetResearch {
             tech: legatum_core::TechId::Masonry
         }));
@@ -3306,9 +3306,9 @@ mod tests {
     }
 
     #[test]
-    fn the_time_cap_stops_the_search_and_keeps_hards_orders() {
+    fn the_time_cap_stops_the_search_and_keeps_normals_orders() {
         let (s, _) = siege();
-        let hard = BTreeMap::from([(
+        let normal = BTreeMap::from([(
             PlayerId(0),
             s.units_of(PlayerId(0))
                 .map(|u| Order::SkipUnit { unit: u.id })
@@ -3318,28 +3318,28 @@ mod tests {
             cap_ms: 10,
             ..quick()
         };
-        let mut run = TrainingRun::new(&s, hard.clone(), &cfg);
+        let mut run = TrainingRun::new(&s, normal.clone(), &cfg);
         assert!(run.step(1, 10));
         let r = run.finish(10);
-        assert_eq!(r.orders, hard);
+        assert_eq!(r.orders, normal);
         assert!(!r.records[0].complete);
     }
 
     #[test]
     fn a_decision_logs_components_profile_and_defender_split_and_its_outcome_closes_on_capture() {
         let (s, city) = siege();
-        let hard = BTreeMap::from([(
+        let normal = BTreeMap::from([(
             PlayerId(0),
             s.units_of(PlayerId(0))
                 .map(|u| Order::SkipUnit { unit: u.id })
                 .collect::<Vec<_>>(),
         )]);
-        let r = search_turn(&s, hard, &quick(), || 0, |_| {});
+        let r = search_turn(&s, normal, &quick(), || 0, |_| {});
         let d = &r.records[0];
         assert_eq!(d.profile.len(), 3);
         assert!(d.profile.iter().all(|p| p.options.len() > 2));
         assert!(d.profile.iter().all(|p| p.options[0].mean.is_some()));
-        assert_eq!(d.hard_score, d.hard_parts.total());
+        assert_eq!(d.normal_score, d.normal_parts.total());
         assert!(d.horizon_reached >= 1 && d.horizon_reached <= 4);
         assert!(RESTARTS.contains(&d.restart.as_str()));
         assert!(!d.hidden_dependent, "the seat sees the whole siege");
@@ -3373,13 +3373,13 @@ mod tests {
     #[test]
     fn a_logged_battle_rebuilds_from_its_line_and_is_searched_again_with_variants() {
         let (s, _) = siege();
-        let hard = BTreeMap::from([(
+        let normal = BTreeMap::from([(
             PlayerId(0),
             s.units_of(PlayerId(0))
                 .map(|u| Order::SkipUnit { unit: u.id })
                 .collect::<Vec<_>>(),
         )]);
-        let r = search_turn(&s, hard, &quick(), || 0, |_| {});
+        let r = search_turn(&s, normal, &quick(), || 0, |_| {});
         let line = LogLine::Decision(Box::new(r.records[0].clone())).json();
         let again = retrain_line(&line, &quick(), true).unwrap();
         assert_eq!(
@@ -3393,12 +3393,12 @@ mod tests {
             again[0].units, r.records[0].units,
             "the same battle, in real hexes"
         );
-        assert_eq!(again[0].hard_orders, r.records[0].hard_orders);
+        assert_eq!(again[0].normal_orders, r.records[0].normal_orders);
     }
 
-    fn hard_orders(s: &GameState, seat: PlayerId) -> Vec<Order> {
+    fn normal_orders(s: &GameState, seat: PlayerId) -> Vec<Order> {
         let mut b =
-            ScriptedBrain::with_difficulty(s.player(seat).faction, 11, seat, AiDifficulty::Hard);
+            ScriptedBrain::with_difficulty(s.player(seat).faction, 11, seat, AiDifficulty::Normal);
         crate::Brain::orders(&mut b, &legatum_core::player_view(s, seat))
     }
 
@@ -3422,14 +3422,14 @@ mod tests {
             s.units.get_mut(id).unwrap().pos = h;
         }
         let view = legatum_core::player_view(&s, PlayerId(0));
-        let hard: Vec<Order> = s
+        let normal: Vec<Order> = s
             .units_of(PlayerId(0))
             .map(|u| Order::MoveUnit {
                 unit: u.id,
                 to: Hex::from_offset(10, 9),
             })
             .collect();
-        let o = stance_orders(&view, Stance::Siege, hard.clone(), at, 4, Some(city));
+        let o = stance_orders(&view, Stance::Siege, normal.clone(), at, 4, Some(city));
         let unit_of = legatum_core::rules::units::order_unit;
         for u in s.units_of(PlayerId(0)) {
             let mine: Vec<_> = o.iter().filter(|x| unit_of(x) == Some(u.id)).collect();
@@ -3447,8 +3447,8 @@ mod tests {
             }
         }
         assert_eq!(
-            stance_orders(&view, Stance::Hard, hard.clone(), at, 4, Some(city)),
-            hard
+            stance_orders(&view, Stance::Normal, normal.clone(), at, 4, Some(city)),
+            normal
         );
         // At 0 HP (here with its garrison gone) the melee storms.
         s.cities.get_mut(&city).unwrap().hp = 0;
@@ -3461,7 +3461,7 @@ mod tests {
             .unwrap();
         s.units.get_mut(&spearman).unwrap().pos = next;
         let view = legatum_core::player_view(&s, PlayerId(0));
-        let o = stance_orders(&view, Stance::Siege, hard, at, 4, Some(city));
+        let o = stance_orders(&view, Stance::Siege, normal, at, 4, Some(city));
         assert!(o.contains(&Order::MoveUnit {
             unit: spearman,
             to: at
@@ -3501,14 +3501,14 @@ mod tests {
     #[test]
     fn round_two_confirms_in_the_full_game_and_keeps_a_played_stance() {
         let (s, _) = siege();
-        let hard = BTreeMap::from([(PlayerId(0), hard_orders(&s, PlayerId(0)))]);
-        let a = search_turn(&s, hard.clone(), &round2(), || 0, |_| {});
-        let b = search_turn(&s, hard.clone(), &round2(), || 0, |_| {});
+        let normal = BTreeMap::from([(PlayerId(0), normal_orders(&s, PlayerId(0)))]);
+        let a = search_turn(&s, normal.clone(), &round2(), || 0, |_| {});
+        let b = search_turn(&s, normal.clone(), &round2(), || 0, |_| {});
         assert_eq!(a, b, "deterministic");
         let r = &a.records[0];
         if let Some(c) = &r.confirm {
             assert_eq!(c.rollouts, 6);
-            assert_eq!(c.candidates[0].stance, Stance::Hard);
+            assert_eq!(c.candidates[0].stance, Stance::Normal);
             assert!(c.candidates[0].orders.is_empty(), "Hard's own orders");
             assert!(c.candidates.len() >= 2 && c.candidates.len() <= 3);
             let played = &c.candidates[c.played];
@@ -3518,12 +3518,12 @@ mod tests {
                 assert!(played.gain - played.gain_ci > 0);
             } else {
                 assert_eq!(r.changed_units, 0);
-                assert_eq!(a.orders, hard);
+                assert_eq!(a.orders, normal);
             }
         } else {
-            assert_eq!(a.orders, hard, "nothing beat Hard in the arena");
+            assert_eq!(a.orders, normal, "nothing beat Normal in the arena");
         }
-        assert_eq!(a.plans.is_empty(), r.stance == Stance::Hard);
+        assert_eq!(a.plans.is_empty(), r.stance == Stance::Normal);
         // A kept stance is the next turn's continuation.
         let kept = StoredPlan {
             seat: PlayerId(0),
@@ -3533,20 +3533,20 @@ mod tests {
             stance: Stance::Siege,
             since: 3,
         };
-        let c = search_turn_with(&s, hard, &round2(), &[kept], |_| true, || 0, |_| {});
+        let c = search_turn_with(&s, normal, &round2(), &[kept], |_| true, || 0, |_| {});
         assert!(c.records[0].persisted);
-        if c.records[0].stance != Stance::Hard {
+        if c.records[0].stance != Stance::Normal {
             assert_eq!(c.plans[0].since, 3);
         }
     }
 
     #[test]
-    fn with_the_time_cap_hit_before_the_full_game_check_the_seat_plays_hards_orders() {
+    fn with_the_time_cap_hit_before_the_full_game_check_the_seat_plays_normals_orders() {
         let (s, _) = siege();
-        let hard = BTreeMap::from([(PlayerId(0), hard_orders(&s, PlayerId(0)))]);
+        let normal = BTreeMap::from([(PlayerId(0), normal_orders(&s, PlayerId(0)))]);
         let mut run = TrainingRun::new(
             &s,
-            hard.clone(),
+            normal.clone(),
             &TrainingConfig {
                 cap_ms: 1000,
                 ..round2()
@@ -3554,7 +3554,7 @@ mod tests {
         );
         assert!(!run.step(64, 0));
         let r = run.finish(1000);
-        assert_eq!(r.orders, hard);
+        assert_eq!(r.orders, normal);
         assert_eq!(
             r.records[0].confirm.as_ref().map(|c| c.reason.as_str()),
             Some("cap")
@@ -3562,14 +3562,14 @@ mod tests {
     }
 
     /// Round 2 (d), the guarantee: on fixed positions the played orders' full-game score is
-    /// never significantly below Hard's, on fresh rollouts the search never saw.
+    /// never significantly below Normal's, on fresh rollouts the search never saw.
     #[test]
-    fn the_played_orders_are_never_significantly_worse_than_hards_in_the_full_game() {
+    fn the_played_orders_are_never_significantly_worse_than_normals_in_the_full_game() {
         for (name, s, seat) in positions() {
-            let hard = hard_orders(&s, seat);
+            let normal = normal_orders(&s, seat);
             let r = search_turn(
                 &s,
-                BTreeMap::from([(seat, hard.clone())]),
+                BTreeMap::from([(seat, normal.clone())]),
                 &round2(),
                 || 0,
                 |_| {},
@@ -3584,10 +3584,10 @@ mod tests {
                     .map(|k| full_rollout(&s, &b, first, stance, 0x9e37_0000 + k, 3))
                     .collect()
             };
-            let (gain, ci) = paired(&fresh(played, stance), &fresh(&hard, Stance::Hard));
+            let (gain, ci) = paired(&fresh(played, stance), &fresh(&normal, Stance::Normal));
             assert!(
                 gain + ci >= 0,
-                "{name}: played {gain} +- {ci} below Hard's orders"
+                "{name}: played {gain} +- {ci} below Normal's orders"
             );
         }
     }
@@ -3649,11 +3649,11 @@ mod tests {
         let (s, city, spearman, plane) = battered_with_bomber(10);
         let at = s.cities[&city].pos;
         let view = legatum_core::player_view(&s, PlayerId(0));
-        let hard: Vec<Order> = s
+        let normal: Vec<Order> = s
             .units_of(PlayerId(0))
             .map(|u| Order::SkipUnit { unit: u.id })
             .collect();
-        let b = breach_orders(&view, &hard, city).expect("the shots zero a 10 HP city");
+        let b = breach_orders(&view, &normal, city).expect("the shots zero a 10 HP city");
         assert!(b.contains(&Order::AirStrike { plane, target: at }));
         assert!(b.contains(&Order::MoveUnit {
             unit: spearman,
@@ -3663,19 +3663,19 @@ mod tests {
         let (mut s, city, _, _) = battered_with_bomber(data::CITY_HP);
         s.aircraft.clear();
         let view = legatum_core::player_view(&s, PlayerId(0));
-        assert!(breach_orders(&view, &hard, city).is_none());
+        assert!(breach_orders(&view, &normal, city).is_none());
     }
 
     #[test]
     fn the_full_game_check_always_weighs_the_breach_and_plays_it_when_it_takes_the_city() {
         let (s, city, spearman, plane) = battered_with_bomber(10);
-        let hard: Vec<Order> = s
+        let normal: Vec<Order> = s
             .units_of(PlayerId(0))
             .map(|u| Order::SkipUnit { unit: u.id })
             .collect();
         let r = search_turn(
             &s,
-            BTreeMap::from([(PlayerId(0), hard)]),
+            BTreeMap::from([(PlayerId(0), normal)]),
             &round2(),
             || 0,
             |_| {},

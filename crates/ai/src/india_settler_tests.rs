@@ -15,7 +15,7 @@ macro_rules! fixture {
 
 type Fixture = (&'static [u8], &'static [u8], &'static [u8]);
 
-/// The seat's recorded view and its Hard memory warmed over the earlier turns (the brain
+/// The seat's recorded view and its Normal memory warmed over the earlier turns (the brain
 /// shadowed the tape with the app's seeds), plus the orders it gave. The brain plays
 /// `snipe_read` 90 (the default).
 fn seat(f: Fixture) -> (PlayerView, ScriptedBrain, serde_json::Value) {
@@ -23,7 +23,7 @@ fn seat(f: Fixture) -> (PlayerView, ScriptedBrain, serde_json::Value) {
     let recorded: serde_json::Value = load(f.2);
     let seed = recorded["seed"].as_u64().unwrap();
     let mut brain =
-        ScriptedBrain::with_difficulty(view.faction_of(view.me), seed, view.me, AiDifficulty::Hard);
+        ScriptedBrain::with_difficulty(view.faction_of(view.me), seed, view.me, AiDifficulty::Normal);
     let memory: Option<crate::OpponentMemory> = load(f.1);
     brain.restore_opponent_memory(memory.unwrap());
     brain.decisions.snipe_read = 90;
@@ -43,7 +43,7 @@ fn genes_off(brain: &mut ScriptedBrain) {
     brain.decisions.supported_defence = 0;
     // The fixtures were recorded before Walls counted as the garrison (shared since 2026-11-06).
     brain.decisions.walls_garrison = 0;
-    // Recorded before Hard weighed a site's whole ring-one terrain (2026-11-22).
+    // Recorded before Normal weighed a site's whole ring-one terrain (2026-11-22).
     brain.decisions.site_terrain_weight = 0;
 }
 

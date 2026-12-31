@@ -64,7 +64,7 @@ fn threatened_city_keeps_garrison_and_calls_a_melee_supporter() {
         .find(|u| u.id == UnitId(1))
         .unwrap()
         .hp = 20;
-    let mut brain = crate::fixture::brain(&view, 7, AiDifficulty::Hard);
+    let mut brain = crate::fixture::brain(&view, 7, AiDifficulty::Normal);
     let orders = brain.plan(&view);
     assert_valid(&view, &orders);
     assert!(
@@ -123,7 +123,7 @@ fn athens_t40_visible_line_orders_spearman_46_into_city() {
             .unwrap()
             .hp = hp;
     }
-    let mut brain = crate::fixture::brain(&view, 7, AiDifficulty::Hard);
+    let mut brain = crate::fixture::brain(&view, 7, AiDifficulty::Normal);
     // The cut-down view chooses Contain, while the taped T40 seat was on Economy.
     // Keep this test on the tactical pass; the tape replay checks full planning.
     brain.plan_layer = false;
@@ -181,7 +181,7 @@ fn athens_t36_garrisons_before_a_legal_spartan_declaration() {
         betrayal: false,
         betrayed_teams: Vec::new(),
     });
-    let orders = plan(&view, AiDifficulty::Hard);
+    let orders = plan(&view, AiDifficulty::Normal);
     assert!(
         orders.iter().any(|o| matches!(o,
         Order::MoveUnit { unit: UnitId(3), to } if *to == city)),
@@ -210,7 +210,7 @@ fn scout_can_capture_broken_city_so_a_free_spearman_garrisons_it() {
         p.enemy_threat(scout, scout.hp) >= legatum_core::data::CITY_HP,
         "a Scout that reaches a broken, ungarrisoned city carries its capture stake"
     );
-    let orders = plan(&view, AiDifficulty::Hard);
+    let orders = plan(&view, AiDifficulty::Normal);
     assert!(
         orders.iter().any(|o| matches!(o,
         Order::MoveUnit { unit: UnitId(1), to } if *to == city)),
@@ -249,10 +249,10 @@ fn walls_end_threat_driven_defender_production() {
     let mut model = crate::opponents::OpponentAssessments::default();
     model.update(&view);
     let mut p = crate::fixture::planner(&view, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.opponents = Some(&model);
     p.decisions.army_door_production = 0;
-    p.prepare_hard_defense();
+    p.prepare_normal_defense();
     let home = p.ctx.own_cities[0];
     assert!(
         p.defense_risk(home, None).falls,
@@ -284,7 +284,7 @@ fn army_at_war_replaces_a_front_city_build_until_its_gap_closes() {
         building: BuildingKind::Granary,
     });
     let mut p = crate::fixture::planner(&view, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     assert!(p.door_fronts().iter().any(|f| f.gap() > 0));
     p.plan_threat_defense();
     assert!(
@@ -296,14 +296,14 @@ fn army_at_war_replaces_a_front_city_build_until_its_gap_closes() {
     );
 
     let mut off = crate::fixture::planner(&view, 7);
-    off.difficulty = AiDifficulty::Hard;
+    off.difficulty = AiDifficulty::Normal;
     off.decisions.army_door_production = 0;
     off.plan_threat_defense();
     assert!(off.orders.is_empty(), "{:?}", off.orders);
 
     view.diplomacy.relations[0].state = RelationState::Peace;
     let mut peace = crate::fixture::planner(&view, 7);
-    peace.difficulty = AiDifficulty::Hard;
+    peace.difficulty = AiDifficulty::Normal;
     peace.plan_threat_defense();
     assert!(peace.orders.is_empty(), "{:?}", peace.orders);
 }
@@ -340,7 +340,7 @@ fn nearest_city_builds_a_second_defender_for_the_same_front() {
         });
     }
     let mut p = crate::fixture::planner(&view, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     assert!(
         p.door_fronts()
             .iter()
@@ -377,7 +377,7 @@ fn war_front_trains_the_newest_available_line_tier() {
         .build();
     relation(&mut view, RelationState::War);
     let mut p = crate::fixture::planner(&view, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     assert!(p.door_fronts().iter().any(|f| f.gap() > 0));
     p.plan_threat_defense();
     assert!(
@@ -423,7 +423,7 @@ fn nearly_finished_defender_completes_before_retooling() {
         .unwrap()
         .turns = 1;
     let mut p = crate::fixture::planner(&view, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     assert!(p.door_fronts().iter().any(|f| f.gap() > 0));
     p.plan_threat_defense();
     assert!(
@@ -481,7 +481,7 @@ fn nearby_army_keeps_the_five_turn_assessment() {
         .unit(50, ENEMY, UnitKind::Horseman, Hex::new(13, 6))
         .build();
     relation(&mut view, RelationState::Peace);
-    let mut brain = crate::fixture::brain(&view, 7, AiDifficulty::Hard);
+    let mut brain = crate::fixture::brain(&view, 7, AiDifficulty::Normal);
     brain.plan(&view);
     assert_eq!(brain.opponents.rivals[&ENEMY].assessed_turn, 20);
     view.turn = 21;
@@ -500,7 +500,7 @@ fn dispatch_keeps_a_surviving_melee_garrison_against_an_immediate_capture() {
         .unit(50, ENEMY, UnitKind::Spearman, Hex::new(8, 6))
         .unit(51, ENEMY, UnitKind::Archer, Hex::new(9, 6))
         .build();
-    let orders = plan(&view, AiDifficulty::Hard);
+    let orders = plan(&view, AiDifficulty::Normal);
     assert!(
         orders.contains(&Order::SkipUnit { unit: UnitId(1) }),
         "{orders:?}"
@@ -527,7 +527,7 @@ fn dispatch_does_not_send_a_ranged_unit_to_capture_an_empty_city() {
         .find(|c| c.owner == ENEMY)
         .unwrap()
         .hp = 0;
-    let orders = plan(&view, AiDifficulty::Hard);
+    let orders = plan(&view, AiDifficulty::Normal);
     assert!(!orders.iter().any(|o| matches!(o, Order::MoveUnit { unit: UnitId(1), to } | Order::MoveUnitPath { unit: UnitId(1), to, .. } if *to == target)), "{orders:?}");
 }
 
@@ -542,7 +542,7 @@ fn dispatch_keeps_the_settler_moving_when_a_garrison_blocks_its_escort() {
         .unit(50, ENEMY, UnitKind::Spearman, Hex::new(12, 6))
         .build();
     view.failed_city_sites.insert(at);
-    let orders = plan(&view, AiDifficulty::Hard);
+    let orders = plan(&view, AiDifficulty::Normal);
     assert!(
         orders.iter().any(|o| matches!(
             o,
@@ -568,7 +568,7 @@ fn dispatch_preserves_the_escorted_settlers_founding_destination() {
         .unit(50, ENEMY, UnitKind::Spearman, Hex::new(12, 6))
         .build();
     view.failed_city_sites.insert(at);
-    let orders = plan(&view, AiDifficulty::Hard);
+    let orders = plan(&view, AiDifficulty::Normal);
     let destination = orders
         .iter()
         .find_map(|o| match o {
@@ -643,15 +643,15 @@ fn dispatch_maintains_containment_but_allows_peace_when_home_is_overrun() {
             crate::offer_slot_open(&at, TeamId(2))
         })
         .unwrap();
-    let normal = plan_without_runaway(&view, AiDifficulty::Normal);
-    assert!(normal.contains(&peace), "{normal:?}");
-    assert!(!plan_without_runaway(&view, AiDifficulty::Hard).contains(&peace));
+    let easy = plan_without_runaway(&view, AiDifficulty::Easy);
+    assert!(easy.contains(&peace), "{easy:?}");
+    assert!(!plan_without_runaway(&view, AiDifficulty::Normal).contains(&peace));
     let overrun = ViewBuilder { view }
         .unit(50, ENEMY, UnitKind::Pikeman, off(7, 6))
         .unit(51, ENEMY, UnitKind::Pikeman, off(7, 5))
         .unit(52, ENEMY, UnitKind::Pikeman, off(7, 7))
         .build();
-    let orders = plan_without_runaway(&overrun, AiDifficulty::Hard);
+    let orders = plan_without_runaway(&overrun, AiDifficulty::Normal);
     assert!(orders.contains(&peace), "{orders:?}");
 }
 
@@ -666,7 +666,7 @@ fn dispatch_requires_ranged_support_before_declaring_an_optional_siege() {
         .unit(3, ME, UnitKind::Phalangite, off(8, 5))
         .unit(4, ME, UnitKind::Phalangite, off(8, 4))
         .build();
-    // Early assessment intentionally avoids Walls even for Normal. Test siege
+    // Early assessment intentionally avoids Walls even for Easy. Test siege
     // readiness after that opening caution has expired.
     view.turn = 200;
     relation(&mut view, RelationState::Peace);
@@ -683,8 +683,8 @@ fn dispatch_requires_ranged_support_before_declaring_an_optional_siege() {
         assert_valid(view, &orders);
         orders.contains(&declaration)
     };
-    assert!(declares(&view, AiDifficulty::Normal));
-    assert!(!declares(&view, AiDifficulty::Hard));
+    assert!(declares(&view, AiDifficulty::Easy));
+    assert!(!declares(&view, AiDifficulty::Normal));
     let supported = ViewBuilder { view }
         .unit(5, ME, UnitKind::Archer, off(8, 7))
         .unit(6, ME, UnitKind::Archer, off(9, 7))
@@ -692,5 +692,5 @@ fn dispatch_requires_ranged_support_before_declaring_an_optional_siege() {
         .unit(8, ME, UnitKind::Archer, off(9, 5))
         .unit(9, ME, UnitKind::Archer, off(8, 8))
         .build();
-    assert!(declares(&supported, AiDifficulty::Hard));
+    assert!(declares(&supported, AiDifficulty::Normal));
 }

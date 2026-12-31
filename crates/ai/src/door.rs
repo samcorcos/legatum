@@ -174,7 +174,7 @@ impl Planner<'_> {
                         .enumerate()
                         .filter_map(|(i, c)| {
                             let turns =
-                                crate::hard_defense::declaration_arrival_turns(view, e, c.pos, 2)?;
+                                crate::normal_defense::declaration_arrival_turns(view, e, c.pos, 2)?;
                             Some((i, e.pos.distance(c.pos), turns as i32))
                         })
                         .collect();
@@ -314,7 +314,7 @@ impl Planner<'_> {
                         };
                         if !composition::is_combat(unit)
                             || o.buy_block.is_some()
-                            || (self.difficulty == legatum_core::AiDifficulty::Hard
+                            || (self.difficulty == legatum_core::AiDifficulty::Normal
                                 && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         {
                             continue;
@@ -335,7 +335,7 @@ impl Planner<'_> {
                             if urgent {
                                 Some(i64::from(gain.min(gap)) * 1_000_000 - i64::from(cost))
                             } else {
-                                (self.difficulty == legatum_core::AiDifficulty::Hard).then(|| {
+                                (self.difficulty == legatum_core::AiDifficulty::Normal).then(|| {
                                     i64::from(self.military_purchase_score(unit, cost, c.pos))
                                         * i64::from(gain.min(gap))
                                         / i64::from(gain.max(1))

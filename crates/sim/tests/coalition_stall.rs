@@ -1,4 +1,4 @@
-//! Regression: held-out coalition game 910030, rotation 4 (solo teams, Standard, Normal
+//! Regression: held-out coalition game 910030, rotation 4 (solo teams, Standard, Easy
 //! scripted AIs) ran to the 1,200-turn cap. Every team had banked its seven permanent VP,
 //! ties at 80% made the lowest TeamId the coalition target, so
 //! whoever touched 8 of 10 VP was dogpiled until the tie moved again. With

@@ -12,7 +12,7 @@ pub struct Plan {
     pub tactic: &'static str,
 }
 
-/// Compare the same squad restarts as Hard, but only for the named city and roster.
+/// Compare the same squad restarts as Normal, but only for the named city and roster.
 /// None hands control back before a dangerous or unsupported engagement.
 pub fn plan(
     view: &PlayerView,
@@ -359,7 +359,7 @@ pub fn plan_with_orders(
             }
         }
     }
-    // Hard's normal approach can find a better crossing than the fast continuation.
+    // Normal's normal approach can find a better crossing than the fast continuation.
     // Ask only about the local battle, without any unrelated friendly army.
     let mut squad_view = local.clone();
     squad_view
@@ -367,13 +367,13 @@ pub fn plan_with_orders(
         .retain(|c| c.id == target || c.owner == me);
     // Keep bystanders on the board as blockers. Only the roster's orders
     // are candidates and the continuation cannot command bystanders.
-    let hard = ScriptedBrain::with_difficulty(view.faction_of(me), seed, me, AiDifficulty::Hard)
+    let normal = ScriptedBrain::with_difficulty(view.faction_of(me), seed, me, AiDifficulty::Normal)
         .tactical_orders(&squad_view, (!defend).then_some(target));
     let approach: Vec<_> = theater
         .units
         .iter()
         .map(
-            |&unit| match hard.iter().find(|o| order_unit(o) == Some(unit)) {
+            |&unit| match normal.iter().find(|o| order_unit(o) == Some(unit)) {
                 Some(o @ Order::MoveUnitPath { .. }) => o.clone(),
                 Some(o @ (Order::MoveUnit { .. } | Order::RangedAttack { .. })) => o.clone(),
                 _ => Order::SkipUnit { unit },
@@ -568,7 +568,7 @@ pub fn plan_with_orders(
     Some(chosen)
 }
 
-/// Keep Hard's chosen crossing and end this order within the current turn.
+/// Keep Normal's chosen crossing and end this order within the current turn.
 /// A coordinated attack can target the same defender, an empty tile cannot
 /// receive two members. Check passage and occupancy on the original view.
 fn turn_move(

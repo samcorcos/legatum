@@ -6,11 +6,11 @@ use legatum_core::view::CityView;
 use legatum_core::{AiDifficulty, BuildingKind, CityFocus, Hex, data, economy};
 
 impl Planner<'_> {
-    /// Hard adds a short-term productivity preference to the shared suitability score.
+    /// Normal adds a short-term productivity preference to the shared suitability score.
     /// Only the initial ring can support the first citizens; a rich eventual radius-two
     /// territory does not repay a colony that starts on three production indefinitely.
     pub(crate) fn settlement_productivity(&self, pos: Hex) -> i32 {
-        if self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Normal {
             return 100;
         }
         let Some(center) = self.view().tile(pos).and_then(|t| t.terrain) else {
@@ -99,14 +99,14 @@ impl Planner<'_> {
             + ring_production * self.decisions.site_terrain_weight
     }
 
-    /// Value-based corruption discount for Hard India settlement sites, shared by
+    /// Value-based corruption discount for Normal India settlement sites, shared by
     /// Settler production scoring (`production.rs`) and Settler destination selection
-    /// (`civilians.rs`). Core's `settlement.rs` applies linear corruption once; Hard India
+    /// (`civilians.rs`). Core's `settlement.rs` applies linear corruption once; Normal India
     /// applies an extra `(100 - loss) / 100` factor to price the compounded delay on
     /// Revenue Offices and Walls without imposing a hard distance cutoff.
     pub(crate) fn india_site_value(&self, pos: Hex, raw_score: i32) -> i32 {
         if self.faction != legatum_core::Faction::India
-            || self.difficulty != AiDifficulty::Hard
+            || self.difficulty != AiDifficulty::Normal
             || self
                 .view()
                 .rule_experiments
@@ -210,12 +210,12 @@ impl Planner<'_> {
         })
     }
 
-    /// These are deadlines to start investment, not guaranteed completions. Hard anticipates
-    /// the next bottleneck earlier; Normal waits longer with identical costs and information.
+    /// These are deadlines to start investment, not guaranteed completions. Normal anticipates
+    /// the next bottleneck earlier; Easy waits longer with identical costs and information.
     pub(crate) fn infrastructure_bonus(&self, ci: usize, c: &CityView, b: BuildingKind) -> i32 {
         let d = c.detail.as_ref().expect("own city");
         let has = |b| data::has_building(&d.buildings, b);
-        let delay = if self.difficulty == AiDifficulty::Hard {
+        let delay = if self.difficulty == AiDifficulty::Normal {
             0
         } else {
             24
@@ -245,7 +245,7 @@ impl Planner<'_> {
             BuildingKind::Granary if due(30) && d.yields.total.food <= 2 * c.population + 2 => 1100,
             BuildingKind::Workshop if due(40) && !egypt_stripped_workshop => 1000,
             BuildingKind::Library if due(64) && has(BuildingKind::Workshop) => {
-                let first_lab = self.difficulty == AiDifficulty::Hard
+                let first_lab = self.difficulty == AiDifficulty::Normal
                     && !self.ctx.own_cities.iter().any(|city| {
                         city.detail.as_ref().is_some_and(|d| {
                             data::has_building(&d.buildings, BuildingKind::Library)
@@ -346,7 +346,7 @@ mod tests {
                 Faction::India,
                 1,
             );
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             p.decisions.ally_defense_percent = gene;
             p.infrastructure_bonus(0, &v.cities[0], BuildingKind::Walls)
         };
@@ -357,7 +357,7 @@ mod tests {
     #[test]
     fn settling_continues_past_the_personality_target_while_land_and_time_remain() {
         // Germany's knobs once capped it at four cities (3 + expansion / 20) with open
-        // land all around. Land, time and price now decide; timid Easy keeps its target.
+        // land all around. Land, time and price now decide; timid Very Easy keeps its target.
         let mut b = ViewBuilder::new(40, 24).faction(Faction::Germany);
         for (i, (col, row)) in [(4, 4), (4, 10), (10, 4), (10, 10), (16, 4)]
             .into_iter()
@@ -392,17 +392,17 @@ mod tests {
                 .find_map(|t| t.settler)
                 .expect("an idle city weighed a Settler")
         };
+        let easy = gates(&v, legatum_core::AiDifficulty::Easy);
+        assert!(easy.want && easy.value > 0, "{easy:?}");
         let normal = gates(&v, legatum_core::AiDifficulty::Normal);
         assert!(normal.want && normal.value > 0, "{normal:?}");
-        let hard = gates(&v, legatum_core::AiDifficulty::Hard);
-        assert!(hard.want && hard.value > 0, "{hard:?}");
-        let easy = gates(&v, legatum_core::AiDifficulty::Easy);
-        assert!(!easy.want && easy.value == 0, "{easy:?}");
+        let very_easy = gates(&v, legatum_core::AiDifficulty::VeryEasy);
+        assert!(!very_easy.want && very_easy.value == 0, "{very_easy:?}");
         // Under a turn limit, a colony that cannot be founded and repay itself in time is
         // worth nothing; uncapped games have no deadline.
         v.turn_limit = Some(v.turn + 10);
-        let late = gates(&v, legatum_core::AiDifficulty::Hard);
-        assert!(late.value == 0 && hard.value > 0, "{late:?} vs {hard:?}");
+        let late = gates(&v, legatum_core::AiDifficulty::Normal);
+        assert!(late.value == 0 && normal.value > 0, "{late:?} vs {normal:?}");
     }
 
     #[test]
@@ -490,7 +490,7 @@ mod tests {
                 Faction::India,
                 1,
             );
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             p.decisions.site_terrain_weight = weight;
             p.settlement_productivity(h)
         };
@@ -512,7 +512,7 @@ mod tests {
         assert_eq!(score(&v, rich, 10) - score(&v, rich, 0), 80);
     }
 
-    /// Under the Nile (+50% Food, 0 Production), Hard Egypt scores ring-one Food instead of
+    /// Under the Nile (+50% Food, 0 Production), Normal Egypt scores ring-one Food instead of
     /// phantom terrain Production, so a Grassland ring outranks a Hills ring.
     #[test]
     fn egypt_nile_settlement_productivity_prefers_food_over_hills() {
@@ -542,7 +542,7 @@ mod tests {
             Faction::Egypt,
             1,
         );
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         p.decisions.site_terrain_weight = 20;
         let grass_score = p.settlement_productivity(grass);
         let hills_score = p.settlement_productivity(hills);
@@ -563,6 +563,15 @@ mod tests {
             .city(1, ME, cap, 4)
             .build();
 
+        let mut easy = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        easy.difficulty = legatum_core::AiDifficulty::Easy;
+        assert_eq!(easy.india_site_value(far, 100), 100);
+
         let mut normal = Planner::new(
             &v,
             crate::Knobs::for_faction(Faction::India),
@@ -570,33 +579,24 @@ mod tests {
             1,
         );
         normal.difficulty = legatum_core::AiDifficulty::Normal;
-        assert_eq!(normal.india_site_value(far, 100), 100);
-
-        let mut hard = Planner::new(
-            &v,
-            crate::Knobs::for_faction(Faction::India),
-            Faction::India,
-            1,
-        );
-        hard.difficulty = legatum_core::AiDifficulty::Hard;
-        assert_eq!(hard.india_site_value(near, 100), 100);
+        assert_eq!(normal.india_site_value(near, 100), 100);
         // Smooth corruption discount (50% at dist 9): mediocre sites fall below the floor,
         // while an exceptional site (120 -> 60) still clears settler_min_site_score (40).
-        assert_eq!(hard.india_site_value(far, 120), 60);
-        assert_eq!(hard.india_site_value(far, 50), 25);
+        assert_eq!(normal.india_site_value(far, 120), 60);
+        assert_eq!(normal.india_site_value(far, 50), 25);
 
         let mut no_corrupt = v.clone();
         no_corrupt
             .rule_experiments
             .faction_rules_off
             .insert(legatum_core::experiments::FactionRule::IndiaCorruption);
-        let mut hard_no_corrupt = Planner::new(
+        let mut normal_no_corrupt = Planner::new(
             &no_corrupt,
             crate::Knobs::for_faction(Faction::India),
             Faction::India,
             1,
         );
-        hard_no_corrupt.difficulty = legatum_core::AiDifficulty::Hard;
-        assert_eq!(hard_no_corrupt.india_site_value(far, 100), 100);
+        normal_no_corrupt.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(normal_no_corrupt.india_site_value(far, 100), 100);
     }
 }

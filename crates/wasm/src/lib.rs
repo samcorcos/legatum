@@ -552,12 +552,12 @@ pub fn replay_tape_json(tape_json: &str) -> Result<String, String> {
 }
 
 impl Game {
-    /// Opt-in override for the `SearchConfig` used by non-training `Hard` AI seats (for real-WASM
+    /// Opt-in override for the `SearchConfig` used by non-training `Normal` AI seats (for real-WASM
     /// challenger benchmarking). Parses `spec` with `SearchConfig::parse` and returns its canonical
     /// label on success; invalid specs leave the game unchanged. Not persisted by `save_json` /
-    /// `from_save_json` (a reloaded save always runs `SearchConfig::live_hard()` — even if
-    /// overridden to `fast_hard()` before saving — and safely refuses mismatched `adopt_planned`).
-    pub fn set_hard_search_spec_inner(&mut self, spec: &str) -> Result<String, String> {
+    /// `from_save_json` (a reloaded save always runs `SearchConfig::live_normal()` — even if
+    /// overridden to `fast_normal()` before saving — and safely refuses mismatched `adopt_planned`).
+    pub fn set_normal_search_spec_inner(&mut self, spec: &str) -> Result<String, String> {
         self.session.set_hard_search_spec(spec)
     }
 
@@ -1933,13 +1933,13 @@ impl Game {
         js(guard(|| Ok(self.session.plan_ahead() as u32)))
     }
 
-    /// Override the `SearchConfig` used by every non-training `Hard` AI seat (opt-in challenger
+    /// Override the `SearchConfig` used by every non-training `Normal` AI seat (opt-in challenger
     /// benchmarking; returns canonical `SearchConfig::label()`). Invalid specs leave the game
     /// untouched. Not persisted by `save` / `from_save` (reloaded saves always run
-    /// `SearchConfig::live_hard()` — even if the session was overridden to `fast_hard()` before
+    /// `SearchConfig::live_normal()` — even if the session was overridden to `fast_normal()` before
     /// saving — and safely refuse mismatched `adopt_planned`).
     pub fn set_hard_search_spec(&mut self, spec: &str) -> Result<String, BindErr> {
-        js(guard(|| self.set_hard_search_spec_inner(spec)))
+        js(guard(|| self.set_normal_search_spec_inner(spec)))
     }
 
     /// The id training log lines are filed under: the archive's game id.
@@ -2255,7 +2255,7 @@ mod tests {
     #[test]
     fn the_payment_filled_in_is_one_the_ai_signs() {
         use legatum_core::AiDifficulty;
-        for level in [AiDifficulty::Normal, AiDifficulty::Hard] {
+        for level in [AiDifficulty::Easy, AiDifficulty::Normal] {
             let (game, town) = won_war(level);
             let ask = |cities: Value, locks: Value, impose: bool| -> Value {
                 let request = serde_json::json!({
@@ -2304,7 +2304,7 @@ mod tests {
     /// filled in only where it could be imposed.
     #[test]
     fn a_fill_tells_nothing_of_cities_never_seen_and_needs_the_right_to_impose() {
-        let (mut game, town) = won_war(legatum_core::AiDifficulty::Hard);
+        let (mut game, town) = won_war(legatum_core::AiDifficulty::Normal);
         let ask = |game: &Game, cities: Value, impose: bool| {
             let request = serde_json::json!({
                 "cities": cities, "payer": 1, "recipient": 0, "impose": impose,
@@ -2359,7 +2359,7 @@ mod tests {
         use legatum_core::game::spawn_unit;
         use legatum_core::rules::{battle::capture_city, cities::found_city};
         for (turns, gold) in [(10, 340), (22, 900), (45, 340)] {
-            let (mut game, town) = won_war(legatum_core::AiDifficulty::Hard);
+            let (mut game, town) = won_war(legatum_core::AiDifficulty::Normal);
             let state = &mut game.session.state;
             let (me, foe) = (PlayerId(0), PlayerId(1));
             for i in 0..7 {
@@ -2433,7 +2433,7 @@ mod tests {
                         state.player(foe).faction,
                         session::brain_seed(state.setup.seed, foe),
                         foe,
-                        legatum_core::AiDifficulty::Hard,
+                        legatum_core::AiDifficulty::Normal,
                     );
                     let orders = brain.orders(&legatum_core::ai_view(&next, foe));
                     let yes = orders.iter().any(|o| {
@@ -2453,7 +2453,7 @@ mod tests {
     /// an imposed Peace take.
     #[test]
     fn a_fill_from_a_human_payer_only_where_it_is_imposed() {
-        let (mut game, town) = won_war(legatum_core::AiDifficulty::Hard);
+        let (mut game, town) = won_war(legatum_core::AiDifficulty::Normal);
         let mut state = game.session.state.clone();
         state.setup.players[1].is_human = true;
         state.player_mut(PlayerId(1)).is_human = true;
@@ -2523,12 +2523,16 @@ mod tests {
             setup.players[0].is_human = true;
             setup.players[0].difficulty = level;
             for rival in &mut setup.players[1..] {
-                (rival.is_human, rival.difficulty) = (false, AiDifficulty::Easy);
+                (rival.is_human, rival.difficulty) = (false, AiDifficulty::VeryEasy);
             }
             let game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
             advisor_view(&game.view_json(0).unwrap()).unwrap().0
         };
-        for level in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        for level in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let view = view_at(level);
             assert_eq!(
                 handicap::in_view(&view, PlayerId(0)),
@@ -2536,7 +2540,7 @@ mod tests {
             );
             assert_eq!(
                 handicap::in_view(&view, PlayerId(1)),
-                handicap::Handicap::of(AiDifficulty::Easy)
+                handicap::Handicap::of(AiDifficulty::VeryEasy)
             );
         }
     }
@@ -2619,7 +2623,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_ai_quotes_deals_through_search_brain() {
+    fn normal_ai_quotes_deals_through_search_brain() {
         use legatum_core::{PlayerId, TeamId, diplomacy::TreatyKind};
 
         let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
@@ -2627,7 +2631,7 @@ mod tests {
         // Exploring the road exposes both capitals. Keep the proposer on a solo
         // team so a stronger nearby army does not veto the Open Borders offer.
         setup.players[1].team = TeamId(6);
-        setup.players[2].difficulty = legatum_core::AiDifficulty::Hard;
+        setup.players[2].difficulty = legatum_core::AiDifficulty::Normal;
         let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
         // Ensure team 0 and player 2's team have met and can afford an Open Borders deal.
         let ai_team = game.session.state.player(PlayerId(2)).team;
@@ -2652,7 +2656,7 @@ mod tests {
         assert_eq!(
             quote["acceptable"],
             Value::Bool(true),
-            "promoted Hard (SearchBrain) must forward deal quotes to its inner Hard brain: {quote}"
+            "promoted Normal (SearchBrain) must forward deal quotes to its inner Normal brain: {quote}"
         );
         // Its own open offer is no bar: a counter-offer replaces it, at the same price.
         let mut countered = game.session.state.clone();
@@ -2680,7 +2684,7 @@ mod tests {
             game.session.state.player(PlayerId(2)).faction,
             session::brain_seed(setup.seed, PlayerId(2)),
             PlayerId(2),
-            legatum_core::AiDifficulty::Hard,
+            legatum_core::AiDifficulty::Normal,
         );
         let expected = legatum_ai::Brain::suggest_deal_gold(
             &plain,
@@ -2693,7 +2697,7 @@ mod tests {
         );
         assert!(
             matches!(expected, legatum_ai::DealSuggestion::Accepted { gold, .. } if quote["gold"] == gold),
-            "SearchBrain quote {quote} must match inner Hard quote {expected:?}"
+            "SearchBrain quote {quote} must match inner Normal quote {expected:?}"
         );
     }
 
@@ -2952,9 +2956,9 @@ mod tests {
     }
 
     #[test]
-    fn legacy_plain_and_experimental_hard_saves_and_tapes_load_and_replay() {
+    fn legacy_plain_and_experimental_normal_saves_and_tapes_load_and_replay() {
         use std::collections::BTreeMap;
-        // Setups from before #1022: plain Hard (no `experimental` key) and opt-in Hard
+        // Setups from before #1022: plain Normal (no `experimental` key) and opt-in Normal
         // (`"experimental":true`). The pins change with the rules and the AI. Replay and save/load must agree on each hash.
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
@@ -2972,7 +2976,7 @@ mod tests {
             setup.players.truncate(2);
             (setup.width, setup.height) = (40, 26);
             for p in &mut setup.players {
-                p.difficulty = legatum_core::AiDifficulty::Hard;
+                p.difficulty = legatum_core::AiDifficulty::Normal;
                 p.experimental = legacy_experimental;
             }
             let setup_json = serde_json::to_string(&setup).unwrap();
@@ -2983,7 +2987,7 @@ mod tests {
             let parsed: GameSetup = serde_json::from_str(&setup_json).unwrap();
             assert_eq!(parsed, setup);
 
-            // Record three turns with plain ScriptedBrain Hard for both setups.
+            // Record three turns with plain ScriptedBrain Normal for both setups.
             let mut legacy_state = legatum_core::new_game(&parsed);
             let initial_hash = legacy_state.hash();
             assert_eq!(
@@ -3000,7 +3004,7 @@ mod tests {
                             p.faction,
                             seed,
                             p.id,
-                            legatum_core::AiDifficulty::Hard,
+                            legatum_core::AiDifficulty::Normal,
                         ));
                     (p.id, b)
                 })
@@ -3042,7 +3046,7 @@ mod tests {
             assert_eq!(replayed.hashes.last().copied(), Some(pinned_turn3));
 
             // Loading the turn-three save preserves its exact state hash and continues live play
-            // under the promoted Hard AI.
+            // under the promoted Normal AI.
             let saved = json::state_to_json(&legacy_state);
             let mut reloaded = Game::from_save_json(&saved).unwrap();
             assert_eq!(reloaded.session.state.hash(), pinned_turn3);
@@ -3858,7 +3862,7 @@ mod tests {
         );
     }
 
-    /// Lobby setups: solo on a small map with per-AI difficulty. Normal is omitted from JSON (old
+    /// Lobby setups: solo on a small map with per-AI difficulty. Easy is omitted from JSON (old
     /// hashes unchanged), other difficulties survive save/load, and difficulty changes AI play.
     #[test]
     fn lobby_setup_with_difficulty() {
@@ -3878,10 +3882,10 @@ mod tests {
             }
             v.to_string()
         };
-        let normal = Game::from_setup_json(&setup("Normal")).unwrap();
+        let easy = Game::from_setup_json(&setup("Normal")).unwrap();
         assert!(
-            !json::state_to_json(&normal.session.state).contains("difficulty"),
-            "Normal is not serialized in hashed state (archive metadata is explicit)"
+            !json::state_to_json(&easy.session.state).contains("difficulty"),
+            "Easy is not serialized in hashed state (archive metadata is explicit)"
         );
         let mut hashes = Vec::new();
         for d in ["Easy", "Normal", "Hard"] {
@@ -3909,8 +3913,11 @@ mod tests {
             );
             hashes.push(g.session.state.hash());
         }
-        assert_ne!(hashes[0], hashes[1], "Easy plays differently from Normal");
-        assert_ne!(hashes[2], hashes[1], "Hard plays differently from Normal");
+        assert_ne!(
+            hashes[0], hashes[1],
+            "Very Easy plays differently from Easy"
+        );
+        assert_ne!(hashes[2], hashes[1], "Normal plays differently from Easy");
     }
 
     #[test]
@@ -4449,32 +4456,32 @@ mod bicycle_two_tests {
     }
 
     #[test]
-    fn game_set_hard_search_spec_validates_and_replays_deterministically() {
-        let mid_war_save = crate::session::live_hard_battle().save_json();
+    fn game_set_normal_search_spec_validates_and_replays_deterministically() {
+        let mid_war_save = crate::session::live_normal_battle().save_json();
 
         let mut g1 = Game::from_save_json(&mid_war_save).unwrap();
         let mut g2 = Game::from_save_json(&mid_war_save).unwrap();
 
-        assert!(g1.set_hard_search_spec_inner("").is_err());
-        assert!(g1.set_hard_search_spec_inner("bogus=1").is_err());
-        assert!(g1.set_hard_search_spec_inner("omniscient").is_err());
+        assert!(g1.set_normal_search_spec_inner("").is_err());
+        assert!(g1.set_normal_search_spec_inner("bogus=1").is_err());
+        assert!(g1.set_normal_search_spec_inner("omniscient").is_err());
 
         let spec = "fast";
-        let label1 = g1.set_hard_search_spec_inner(spec).unwrap();
-        let label2 = g2.set_hard_search_spec_inner(spec).unwrap();
+        let label1 = g1.set_normal_search_spec_inner(spec).unwrap();
+        let label2 = g2.set_normal_search_spec_inner(spec).unwrap();
         assert_eq!(label1, label2);
         assert_eq!(
             label1,
-            legatum_ai::search::SearchConfig::fast_hard().label()
+            legatum_ai::search::SearchConfig::fast_normal().label()
         );
 
-        let live_label = g1.set_hard_search_spec_inner("live").unwrap();
+        let live_label = g1.set_normal_search_spec_inner("live").unwrap();
         assert_eq!(
             live_label,
-            legatum_ai::search::SearchConfig::live_hard().label()
+            legatum_ai::search::SearchConfig::live_normal().label()
         );
         assert!(live_label.contains("jtd3-jta"));
-        g2.set_hard_search_spec_inner("live").unwrap();
+        g2.set_normal_search_spec_inner("live").unwrap();
 
         for turn in 0..4 {
             while g1.session.plan_ahead() > 0 {}
@@ -4501,7 +4508,7 @@ mod bicycle_two_tests {
             "Game::set_hard_search_spec live replay must exercise active jtd=3+jta joint_tactics theaters (got 0)"
         );
         eprintln!(
-            "live_hard Game::set_hard_search_spec active jtd=3+jta joint_tactics events: {jt_events}"
+            "live_normal Game::set_hard_search_spec active jtd=3+jta joint_tactics events: {jt_events}"
         );
     }
 }
@@ -4522,7 +4529,7 @@ pub fn mission_trees() -> String {
     serde_json::to_string(&trees).expect("plain data")
 }
 
-/// The in-game advisor: what a Hard AI would order for this seat this turn, planned only from the
+/// The in-game advisor: what a Normal AI would order for this seat this turn, planned only from the
 /// seat's own fogged view (no hidden information, pillar 6). The client explains each order in
 /// plain words and never submits them itself.
 #[wasm_bindgen]
@@ -4532,7 +4539,7 @@ pub fn advisor_orders(view_json: &str) -> Result<String, BindErr> {
 
 thread_local! {
     /// One advisor brain per seat and faction, kept across turns so its plans (openings, campaigns)
-    /// carry on like a real Hard seat's, with this turn's answer kept so asking again is free.
+    /// carry on like a real Normal seat's, with this turn's answer kept so asking again is free.
     /// A new game, an earlier turn or another seat starts a new brain.
     static ADVISOR: RefCell<Option<AdvisorSeat>> = const { RefCell::new(None) };
 }
@@ -4546,14 +4553,14 @@ struct AdvisorSeat {
     answer: String,
 }
 
-/// A new advisor brain for the seat `view` shows: the Hard AI that seat would have, so the advice is
-/// what a Hard seat would do (`advisor_orders`).
+/// A new advisor brain for the seat `view` shows: the Normal AI that seat would have, so the advice is
+/// what a Normal seat would do (`advisor_orders`).
 pub fn advisor_brain(view: &PlayerView, faction: Faction) -> Box<dyn legatum_ai::Brain> {
     Box::new(legatum_ai::ScriptedBrain::with_difficulty(
         faction,
         0,
         view.me,
-        legatum_core::AiDifficulty::Hard,
+        legatum_core::AiDifficulty::Normal,
     ))
 }
 
@@ -4570,7 +4577,7 @@ fn advisor_view(view_json: &str) -> Result<(PlayerView, Faction), String> {
     // first AI seat (`plan_diplomacy`), and a human seat's plan would never hold one. The full
     // AI's level keeps the person's units at full strength (`handicap`).
     seat.is_human = false;
-    seat.difficulty = legatum_core::AiDifficulty::Hard;
+    seat.difficulty = legatum_core::AiDifficulty::Normal;
     let faction = seat.faction;
     Ok((view, faction))
 }

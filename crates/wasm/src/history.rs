@@ -111,7 +111,7 @@ pub struct Metadata {
     pub complete_history: bool,
     pub parent_game_id: Option<String>,
     /// `training` for a game with a Training-mode AI seat (searched battles): it is training
-    /// data, kept out of the coach's "Hard in his seat" and verdict tables. Omitted otherwise.
+    /// data, kept out of the coach's "Normal in his seat" and verdict tables. Omitted otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
 }
@@ -163,7 +163,7 @@ pub struct Recording {
     /// Wall-clock play time is client telemetry and never participates in replay hashes.
     #[serde(default)]
     pub turn_times: Vec<TurnPlayTime>,
-    /// Online: the turns a Hard AI played a human seat whose player was away. Those orders are
+    /// Online: the turns a Normal AI played a human seat whose player was away. Those orders are
     /// AI play, though the seat is `human` in the metadata. Empty turns are left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stand_ins: Vec<StandInTurn>,
@@ -172,7 +172,7 @@ pub struct Recording {
     pub frame_times: Vec<TurnFrameTime>,
 }
 
-/// The seats (player ids) a Hard AI played on one turn (`Recording::stand_ins`).
+/// The seats (player ids) a Normal AI played on one turn (`Recording::stand_ins`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StandInTurn {
@@ -390,10 +390,10 @@ impl Recording {
                 complete_history: complete,
                 parent_game_id: None,
                 mode: {
-                    let hard_ai = |p: &&legatum_core::PlayerSetup| {
-                        !p.is_human && p.difficulty == legatum_core::AiDifficulty::Hard
+                    let normal_ai = |p: &&legatum_core::PlayerSetup| {
+                        !p.is_human && p.difficulty == legatum_core::AiDifficulty::Normal
                     };
-                    let seats = || state.setup.players.iter().filter(hard_ai);
+                    let seats = || state.setup.players.iter().filter(normal_ai);
                     if seats().any(|p| p.search) {
                         Some("training".to_string())
                     } else {

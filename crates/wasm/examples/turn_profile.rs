@@ -1,6 +1,6 @@
 //! What a player waits on after End Turn, turn by turn, on a Standard 8-empire map: the app's
-//! own `Game::end_turn_json` (7 Hard AI seats plus a human in seat 0 whose orders come from a
-//! Hard scripted brain, so the human's empire grows like a real player's), the follow-up
+//! own `Game::end_turn_json` (7 Normal AI seats plus a human in seat 0 whose orders come from a
+//! Normal scripted brain, so the human's empire grows like a real player's), the follow-up
 //! `Game::view_json(0)` the UI makes, and, from a shadow `Session` playing the same game, the
 //! split of a turn into AI planning (`ai_orders`) and rules resolution (`step`). Single thread:
 //! pass `RAYON_NUM_THREADS=1` (the WASM build is single-threaded; native plans seats in parallel).
@@ -143,7 +143,7 @@ fn main() {
         return;
     }
     println!(
-        "seed {seed}, {} turns played (human seat 0 driven by a Hard brain, 7 Hard AI)",
+        "seed {seed}, {} turns played (human seat 0 driven by a Normal brain, 7 Normal AI)",
         rows.len()
     );
     println!("turns        end_turn mean/p95/max ms | view(0) ms  KB | AI plan ms | resolve ms");

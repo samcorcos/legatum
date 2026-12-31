@@ -71,19 +71,19 @@ fn buyer_view(price: i32, gold: i32) -> PlayerView {
 
 fn planner(v: &PlayerView) -> Planner<'_> {
     let mut p = crate::fixture::planner(v, 7);
-    p.difficulty = legatum_core::AiDifficulty::Hard;
+    p.difficulty = legatum_core::AiDifficulty::Normal;
     p
 }
 
-fn hard_byz_planner(v: &PlayerView) -> Planner<'_> {
+fn normal_byz_planner(v: &PlayerView) -> Planner<'_> {
     let mut p = planner(v);
     p.knobs = crate::knobs::Knobs::for_faction_difficulty(
         Faction::Byzantium,
-        legatum_core::AiDifficulty::Hard,
+        legatum_core::AiDifficulty::Normal,
     );
     p.decisions = crate::params::DecisionParams::builtin_for_difficulty(
         Faction::Byzantium,
-        legatum_core::AiDifficulty::Hard,
+        legatum_core::AiDifficulty::Normal,
     );
     p
 }
@@ -444,10 +444,10 @@ fn the_fall_is_weighed_with_a_peace_offered_the_same_turn() {
 }
 
 #[test]
-fn hard_byzantium_buys_affordable_city_before_banking_and_skips_savings_at_war() {
+fn normal_byzantium_buys_affordable_city_before_banking_and_skips_savings_at_war() {
     // Two profitable buyable cities: city 11 is affordable now (350g, pop 4), city 12 is
     // larger/higher gain (pop 9) but unaffordable now (550g, reachable within bank turns).
-    // Hard Byzantium should buy city 11 immediately rather than banking for city 12.
+    // Normal Byzantium should buy city 11 immediately rather than banking for city 12.
     let mut v = ViewBuilder::new(20, 12)
         .faction(Faction::Byzantium)
         .city(1, ME, off(2, 2), 6)
@@ -465,7 +465,7 @@ fn hard_byzantium_buys_affordable_city_before_banking_and_skips_savings_at_war()
     p.plan_city_purchase();
     assert_eq!(buys(&p), vec![CityId(11)]);
 
-    // When only unaffordable city 12 is available and Hard Byzantium is at war, it must NOT
+    // When only unaffordable city 12 is available and Normal Byzantium is at war, it must NOT
     // freeze Gold in `city_buy_savings` (so modernization upgrades stay unlocked).
     let mut v_war = ViewBuilder::new(20, 12)
         .faction(Faction::Byzantium)
@@ -481,12 +481,12 @@ fn hard_byzantium_buys_affordable_city_before_banking_and_skips_savings_at_war()
     assert!(buys(&p_war).is_empty());
     assert_eq!(
         p_war.city_buy_savings, 0,
-        "Hard Byzantium must not lock Gold in city_buy_savings while at war"
+        "Normal Byzantium must not lock Gold in city_buy_savings while at war"
     );
 }
 
 #[test]
-fn hard_byzantium_defers_slow_walls_of_constantinople_early_and_scales_when_ready() {
+fn normal_byzantium_defers_slow_walls_of_constantinople_early_and_scales_when_ready() {
     let mut v = ViewBuilder::new(20, 12)
         .faction(Faction::Byzantium)
         .city_with_detail(1, ME, off(2, 2), 5)
@@ -509,7 +509,7 @@ fn hard_byzantium_defers_slow_walls_of_constantinople_early_and_scales_when_read
 }
 
 #[test]
-fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_started_build() {
+fn normal_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_started_build() {
     use legatum_core::BuildingKind;
     use legatum_core::economy::CityYields;
     use legatum_core::view::ProductionOption;
@@ -545,7 +545,7 @@ fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_st
     v.turn = 60;
     let d = v.cities[0].detail.as_mut().unwrap();
     // Sole option: deferred unstarted >12-turn WallsOfConstantinople before T150 must score 0
-    // on Hard and NOT be selected even with no competing option.
+    // on Normal and NOT be selected even with no competing option.
     d.options = vec![opt(
         ProductionItem::Building {
             building: BuildingKind::WallsOfConstantinople,
@@ -553,7 +553,7 @@ fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_st
         600,
         35,
     )];
-    let mut p = hard_byz_planner(&v);
+    let mut p = normal_byz_planner(&v);
     p.plan_cities();
     let chosen = p.orders.iter().find_map(|o| match o {
         Order::SetProduction { item, .. } => Some(*item),
@@ -561,33 +561,33 @@ fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_st
     });
     assert_eq!(
         chosen, None,
-        "Hard Byzantium must not select unstarted >12-turn WallsOfConstantinople before T150 even as sole option"
+        "Normal Byzantium must not select unstarted >12-turn WallsOfConstantinople before T150 even as sole option"
     );
 
-    // Easy/Normal preserve the original fallback (`+ k.military * 2`) when helper returns 0.
-    let mut v_late_normal = v.clone();
-    v_late_normal.turn = 295;
-    let mut p_normal = crate::fixture::planner(&v_late_normal, 7);
-    p_normal.difficulty = legatum_core::AiDifficulty::Normal;
-    p_normal.plan_cities();
-    let chosen_normal = p_normal.orders.iter().find_map(|o| match o {
+    // Very Easy/Easy preserve the original fallback (`+ k.military * 2`) when helper returns 0.
+    let mut v_late_easy = v.clone();
+    v_late_easy.turn = 295;
+    let mut p_easy = crate::fixture::planner(&v_late_easy, 7);
+    p_easy.difficulty = legatum_core::AiDifficulty::Easy;
+    p_easy.plan_cities();
+    let chosen_easy = p_easy.orders.iter().find_map(|o| match o {
         Order::SetProduction { item, .. } => Some(*item),
         _ => None,
     });
     assert_eq!(
-        chosen_normal,
+        chosen_easy,
         Some(ProductionItem::Building {
             building: BuildingKind::WallsOfConstantinople,
         }),
-        "Normal Byzantium must preserve legacy fallback when constantinople_walls_value returns 0"
+        "Easy Byzantium must preserve legacy fallback when constantinople_walls_value returns 0"
     );
 
-    // Once WallsOfConstantinople is already underway on Hard, the chooser keeps it even if >24 turns remain.
+    // Once WallsOfConstantinople is already underway on Normal, the chooser keeps it even if >24 turns remain.
     let mut v_started = v.clone();
     v_started.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Building {
         building: BuildingKind::WallsOfConstantinople,
     });
-    let mut p_started = hard_byz_planner(&v_started);
+    let mut p_started = normal_byz_planner(&v_started);
     p_started.plan_cities();
     let chosen_started = p_started.orders.iter().find_map(|o| match o {
         Order::SetProduction { item, .. } => Some(*item),
@@ -604,7 +604,7 @@ fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_st
 }
 
 #[test]
-fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() {
+fn normal_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() {
     use legatum_core::TechId;
     use legatum_core::economy::CityYields;
     use legatum_core::view::{AircraftView, ProductionOption};
@@ -755,7 +755,7 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
 }
 
 #[test]
-fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replaces_upgrade() {
+fn normal_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replaces_upgrade() {
     // Case 1: Occupied capital with 1 defender inside (dist 0), 1 defender on ring 2 (dist 2),
     // 2 close enemies (target_defenders = 3, local_defenders = 2, need = 1), and 1 spare at dist 4.
     // The ring-2 unit is already counted in local_defenders, so the dist-4 spare MUST be recalled.
@@ -782,7 +782,7 @@ fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replac
         joiners: Vec::new(),
         others: false,
     }];
-    let mut p = hard_byz_planner(&v);
+    let mut p = normal_byz_planner(&v);
     let army: Vec<_> = p
         .ctx
         .own_units
@@ -816,7 +816,7 @@ fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replac
     u.upgrade_cost = Some(100);
     u.upgrade_to = Some(UnitKind::Phalangite);
     u.upgrade_breakdown = Some(breakdown(100).into());
-    let mut p2 = hard_byz_planner(&v2);
+    let mut p2 = normal_byz_planner(&v2);
     p2.orders.push(Order::UpgradeUnit { unit: UnitId(1) });
     p2.guard_capital();
     let unit1_orders: Vec<_> = p2
@@ -835,7 +835,7 @@ fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replac
 }
 
 #[test]
-fn hard_byzantium_guard_capital_skips_water_blocked_unit_and_picks_reachable_defender() {
+fn normal_byzantium_guard_capital_skips_water_blocked_unit_and_picks_reachable_defender() {
     use legatum_core::Terrain;
 
     // Empty threatened capital at (4, 4); impassable Ocean at (5, 4) and surrounding (6, 4) so
@@ -852,7 +852,7 @@ fn hard_byzantium_guard_capital_skips_water_blocked_unit_and_picks_reachable_def
         b = b.terrain(h, Terrain::Ocean);
     }
     let v = b.build();
-    let mut p = hard_byz_planner(&v);
+    let mut p = normal_byz_planner(&v);
     p.orders.push(Order::UpgradeUnit { unit: UnitId(1) });
     p.guard_capital();
     assert!(
@@ -871,7 +871,7 @@ fn hard_byzantium_guard_capital_skips_water_blocked_unit_and_picks_reachable_def
 }
 
 #[test]
-fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
+fn normal_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
     // Constantinople under real siege (2 close enemies, allow_outer = true), outer city 2 at
     // (10, 4) has a lone garrison (unit 2) with a visible barbarian raider adjacent at (11, 4).
     // Unit 2 must NOT be pulled away to leave city 2 undefended against the raider.
@@ -898,7 +898,7 @@ fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
         joiners: Vec::new(),
         others: false,
     }];
-    let mut p = hard_byz_planner(&v);
+    let mut p = normal_byz_planner(&v);
     let army: Vec<_> = p
         .ctx
         .own_units
@@ -917,7 +917,7 @@ fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
 }
 
 #[test]
-fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders() {
+fn normal_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders() {
     use crate::Brain;
     use legatum_core::AiDifficulty;
 
@@ -955,7 +955,7 @@ fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders
         .unwrap()
         .occupation_lock = Some(ENEMY);
 
-    let mut p = hard_byz_planner(&v);
+    let mut p = normal_byz_planner(&v);
     let army: Vec<_> = p
         .ctx
         .own_units
@@ -1004,7 +1004,7 @@ fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders
         Faction::Byzantium,
         7,
         ME,
-        AiDifficulty::Hard,
+        AiDifficulty::Normal,
     );
     let full_orders = brain.orders(&v2);
     assert!(
@@ -1026,7 +1026,7 @@ fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders
 }
 
 #[test]
-fn byz_collapse_retaliation_prices_stronger_neighbor_and_bomber_threat_only_for_hard_byz() {
+fn byz_collapse_retaliation_prices_stronger_neighbor_and_bomber_threat_only_for_normal_byz() {
     let mut v = ViewBuilder::new(32, 16)
         .faction(Faction::Byzantium)
         .city(1, ME, off(4, 6), 8)
@@ -1035,23 +1035,23 @@ fn byz_collapse_retaliation_prices_stronger_neighbor_and_bomber_threat_only_for_
         .build();
     v.players.iter_mut().find(|p| p.id == ME).unwrap().army = 200;
     v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().army = 350;
-    let hard = hard_byz_planner(&v);
-    let loss = hard.byz_collapse_retaliation_loss(2000, v.team_of(ENEMY), &[]);
+    let normal = normal_byz_planner(&v);
+    let loss = normal.byz_collapse_retaliation_loss(2000, v.team_of(ENEMY), &[]);
     assert!(
         loss > 0,
         "stronger nearby neighbor must register collapse risk: {loss}"
     );
 
-    // Normal difficulty control: returns 0.
-    let mut normal = Planner::new(
+    // Easy difficulty control: returns 0.
+    let mut easy = Planner::new(
         &v,
         crate::Knobs::for_faction(Faction::Byzantium),
         Faction::Byzantium,
         7,
     );
-    normal.difficulty = legatum_core::AiDifficulty::Normal;
+    easy.difficulty = legatum_core::AiDifficulty::Easy;
     assert_eq!(
-        normal.byz_collapse_retaliation_loss(2000, v.team_of(ENEMY), &[]),
+        easy.byz_collapse_retaliation_loss(2000, v.team_of(ENEMY), &[]),
         0
     );
 
@@ -1075,13 +1075,13 @@ fn byz_collapse_retaliation_prices_stronger_neighbor_and_bomber_threat_only_for_
         });
     }
     assert_eq!(
-        hard_byz_planner(&hold_v).byz_collapse_retaliation_loss(2000, hold_v.team_of(ENEMY), &[]),
+        normal_byz_planner(&hold_v).byz_collapse_retaliation_loss(2000, hold_v.team_of(ENEMY), &[]),
         0
     );
 }
 
 #[test]
-fn hard_byzantium_skips_obsolete_capital_buys_and_prioritizes_walls_or_air_defence() {
+fn normal_byzantium_skips_obsolete_capital_buys_and_prioritizes_walls_or_air_defence() {
     let mut v = ViewBuilder::new(24, 16)
         .faction(Faction::Byzantium)
         .known_techs(&[
@@ -1102,7 +1102,7 @@ fn hard_byzantium_skips_obsolete_capital_buys_and_prioritizes_walls_or_air_defen
     v.players.iter_mut().find(|p| p.id == ME).unwrap().era = v.research.era;
     v.cities[0].walls_max_hp = 100;
     v.cities[0].walls_hp = 60;
-    let mut p = hard_byz_planner(&v);
+    let mut p = normal_byz_planner(&v);
     p.plan_cities();
     assert!(
         !p.orders.iter().any(|o| matches!(
@@ -1110,13 +1110,13 @@ fn hard_byzantium_skips_obsolete_capital_buys_and_prioritizes_walls_or_air_defen
             Order::BuyItem { item: ProductionItem::Unit { unit }, .. }
                 if legatum_core::data::unit_era_tier(*unit) + 1 < v.era_of(ME)
         )),
-        "Hard Byzantium must not blow siege Gold on ancient/medieval units: {:?}",
+        "Normal Byzantium must not blow siege Gold on ancient/medieval units: {:?}",
         p.orders
     );
 }
 
 #[test]
-fn hard_byzantium_air_only_threat_does_not_buy_ground_unit_when_air_def_built() {
+fn normal_byzantium_air_only_threat_does_not_buy_ground_unit_when_air_def_built() {
     let mut v = ViewBuilder::new(28, 16)
         .faction(Faction::Byzantium)
         .known_techs(&[
@@ -1169,7 +1169,7 @@ fn hard_byzantium_air_only_threat_does_not_buy_ground_unit_when_air_def_built() 
             && o.buy_blocker.is_none()),
         "test fixture must expose a buyable era-current Infantry"
     );
-    let mut p = hard_byz_planner(&v);
+    let mut p = normal_byz_planner(&v);
     p.buy_byz_capital_defense();
     assert!(
         p.orders.is_empty(),
@@ -1188,7 +1188,7 @@ fn hard_byzantium_air_only_threat_does_not_buy_ground_unit_when_air_def_built() 
                     || building == legatum_core::BuildingKind::UpgradeWalls
         )
     });
-    let mut p_dmg = hard_byz_planner(&v);
+    let mut p_dmg = normal_byz_planner(&v);
     p_dmg.buy_byz_capital_defense();
     assert!(
         p_dmg.orders.iter().any(|o| matches!(
@@ -1206,7 +1206,7 @@ fn hard_byzantium_air_only_threat_does_not_buy_ground_unit_when_air_def_built() 
 }
 
 #[test]
-fn hard_byzantium_win_plan_preserves_12_turn_city_buy_reserve() {
+fn normal_byzantium_win_plan_preserves_12_turn_city_buy_reserve() {
     let mut v = buyer_view(1000, 600);
     v.economy.gold_per_turn = breakdown(35);
     v.city_buys[0].short_of_gold = 400;
@@ -1225,7 +1225,7 @@ fn hard_byzantium_win_plan_preserves_12_turn_city_buy_reserve() {
             }
         }
     }
-    let mut p = hard_byz_planner(&v);
+    let mut p = normal_byz_planner(&v);
     p.plan_city_purchase();
     assert_eq!(
         p.city_buy_savings, 1000,
@@ -1245,7 +1245,7 @@ fn hard_byzantium_win_plan_preserves_12_turn_city_buy_reserve() {
 }
 
 #[test]
-fn hard_byzantium_win_plan_overrides_prior_peace_decline_unless_vp_threat() {
+fn normal_byzantium_win_plan_overrides_prior_peace_decline_unless_vp_threat() {
     let mut v = ViewBuilder::new(24, 16)
         .faction(Faction::Byzantium)
         .city(1, ME, off(4, 6), 8)
@@ -1386,13 +1386,13 @@ fn air_upgrade_respects_byzantium_city_buy_gold_floor() {
     v.aircraft.push(biplane);
 
     // Sanity check: Byzantium's planner genuinely sets a 1000g city-buy reserve here.
-    let mut p = hard_byz_planner(&v);
+    let mut p = normal_byz_planner(&v);
     p.plan_city_purchase();
     assert_eq!(p.city_buy_savings, 1000);
 
     // 1. Live `Brain::orders` path (`orders_staged` -> `extend_air`): must not spend below 1000g.
     let mut b =
-        ScriptedBrain::with_difficulty(Faction::Byzantium, 1, ME, legatum_core::AiDifficulty::Hard)
+        ScriptedBrain::with_difficulty(Faction::Byzantium, 1, ME, legatum_core::AiDifficulty::Normal)
             .with_search(crate::search::SearchConfig::experimental_full());
     let orders = b.orders(&v);
     assert!(
@@ -1405,7 +1405,7 @@ fn air_upgrade_respects_byzantium_city_buy_gold_floor() {
 
     // 2. Split `Brain::plan` + `Brain::add_air_orders` path must also enforce the merged floor.
     let mut b2 =
-        ScriptedBrain::with_difficulty(Faction::Byzantium, 1, ME, legatum_core::AiDifficulty::Hard)
+        ScriptedBrain::with_difficulty(Faction::Byzantium, 1, ME, legatum_core::AiDifficulty::Normal)
             .with_search(crate::search::SearchConfig::experimental_full());
     let mut split_orders = b2.plan(&v);
     b2.add_air_orders(&v, &mut split_orders);
@@ -1458,7 +1458,7 @@ fn a_city_bought_for_a_mission_is_worth_more() {
         cities: vec![],
     };
     v.missions = vec![mission.clone()];
-    let worth = |v: &PlayerView| hard_byz_planner(v).city_buy_appraisals()[0].value;
+    let worth = |v: &PlayerView| normal_byz_planner(v).city_buy_appraisals()[0].value;
     let before = worth(&v);
     mission.status = Status::Active;
     mission.city = Some(CityId(1));

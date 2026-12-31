@@ -399,7 +399,7 @@ mod tests {
     /// save and load after every turn.
     #[test]
     fn a_payment_replays_to_the_same_hashes() {
-        let (game, _) = crate::tests::won_war(legatum_core::AiDifficulty::Hard);
+        let (game, _) = crate::tests::won_war(legatum_core::AiDifficulty::Normal);
         let start = game.session.state.clone();
         let (me, foe) = (PlayerId(0), PlayerId(1));
         let ask = Order::ProposeSettlement {

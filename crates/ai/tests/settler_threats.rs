@@ -2,8 +2,8 @@
 mod common;
 
 use common::{
-    assert_valid, explore_all, fail_all_sites_except, flat_game_with, found_city_at, load_gz,
-    normal_brain, resolve_player, roundtrip, unit_orders, war_all,
+    assert_valid, easy_brain, explore_all, fail_all_sites_except, flat_game_with, found_city_at,
+    load_gz, resolve_player, roundtrip, unit_orders, war_all,
 };
 use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::game::spawn_unit;
@@ -219,7 +219,7 @@ fn archived_windows_break_the_loop_with_fresh_brains_and_save_load() {
             };
             positions.push(unit.pos);
             let decision =
-                |state: &GameState| normal_brain(state, player).orders(&player_view(state, player));
+                |state: &GameState| easy_brain(state, player).orders(&player_view(state, player));
             let generated = decision(&state);
             let loaded = roundtrip(&state);
             assert_eq!(generated, decision(&loaded));

@@ -1,4 +1,4 @@
-//! Delegated city development, separate from Hard's war and victory priorities.
+//! Delegated city development, separate from Normal's war and victory priorities.
 //! All candidates and forecasts come from the same fogged view shown to the player.
 use legatum_core::{
     CityId, Faction, IndustryProject, PlayerView, ProductionItem, ScienceConversion, TechId,
