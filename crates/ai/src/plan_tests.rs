@@ -522,6 +522,324 @@ fn hard_contains_a_runaway_leader_before_its_hold_and_marches_on_it() {
     assert!(closer >= 1, "the army marches: {orders:?}");
 }
 
+/// Helper for urgent-front `choose_plan` filter tests: 3 empires (ME=0, HOLDER=1, THIRD=2) on a
+/// flat Grassland map with `recent_other_campaign` against `THIRD` active, a strong field army
+/// beside `HOLDER`'s capital, and optional `THIRD` city/VP/hold/terrain knobs.
+fn urgent_front_scenario(
+    holder_vp: u32,
+    holder_hold: Option<(u32, u32)>,
+    wall_off_holder: bool,
+    third_city_near: Option<Hex>,
+) -> (GameState, CityId) {
+    use legatum_core::game::blank_game;
+    use legatum_core::state::Map;
+    use legatum_core::{Faction, TeamId, Terrain};
+
+    let mut setup = GameSetup::all_ai(715);
+    setup.width = 24;
+    setup.height = 14;
+    setup.players.truncate(3);
+    setup.players[0].faction = Faction::Mongols;
+    setup.players[1].faction = Faction::Athens;
+    setup.players[2].faction = Faction::Celts;
+    for (i, p) in setup.players.iter_mut().enumerate() {
+        p.team = TeamId(i as u8);
+    }
+    let mut s = blank_game(&setup, Map::new(24, 14, Terrain::Grassland));
+    s.turn = 80;
+    let mut capitals = Vec::new();
+    for (p, at) in [
+        (ME, Hex::from_offset(4, 7)),
+        (RIVAL, Hex::from_offset(10, 7)),
+        (
+            PlayerId(2),
+            third_city_near.unwrap_or(Hex::from_offset(20, 7)),
+        ),
+    ] {
+        let settler = spawn_unit(&mut s, p, UnitKind::Settler, at);
+        let city = legatum_core::rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        capitals.push(city);
+    }
+    // Give ME a second city and a solid economy/treasury so war costs don't drown out plans.
+    let settler2 = spawn_unit(&mut s, ME, UnitKind::Settler, Hex::from_offset(2, 4));
+    legatum_core::rules::cities::found_city(&mut s, settler2, &mut vec![]).unwrap();
+    // Give RIVAL a second city so conquering its capital is a high-value Campaign.
+    let rival_s2 = spawn_unit(&mut s, RIVAL, UnitKind::Settler, Hex::from_offset(14, 4));
+    legatum_core::rules::cities::found_city(&mut s, rival_s2, &mut vec![]).unwrap();
+    // Field army right outside RIVAL's capital at (10, 7).
+    for pos in [
+        Hex::from_offset(7, 6),
+        Hex::from_offset(7, 7),
+        Hex::from_offset(7, 8),
+        Hex::from_offset(8, 6),
+        Hex::from_offset(8, 8),
+    ] {
+        spawn_unit(&mut s, ME, UnitKind::Pikeman, pos);
+    }
+    spawn_unit(&mut s, ME, UnitKind::Crossbowman, Hex::from_offset(6, 7));
+    if wall_off_holder {
+        // Impassable mountain barrier separating ME's army from RIVAL's land.
+        for r in 0..14 {
+            let h = Hex::from_offset(9, r);
+            if s.city_at(h).is_none() && s.units.values().all(|u| u.pos != h) {
+                s.map.get_mut(h).unwrap().terrain = Terrain::Mountains;
+            }
+        }
+    }
+    s.players[0].gold = 600;
+    s.players[1].gold = 100;
+    s.players[2].gold = 100;
+    if holder_vp > 0 {
+        give_current_vp(&mut s, RIVAL, holder_vp);
+    }
+    if let Some((turns_held, _)) = holder_hold {
+        s.vp_holds.insert(TeamId(1), turns_held);
+        s.fought.insert(TeamId(1));
+    }
+    let teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    legatum_core::visibility::update_explored(&mut s);
+    for i in 0..s.map.len() {
+        s.players[0].explored.set(i);
+    }
+    (s, capitals[2])
+}
+
+fn planner_with_recent_other_campaign<'a>(
+    view: &'a legatum_core::PlayerView,
+    other_team: legatum_core::TeamId,
+    other_city: CityId,
+) -> crate::scripted::Planner<'a> {
+    use crate::plan::PlanReason;
+    let mut p = crate::scripted::Planner::new(
+        view,
+        Knobs::for_faction(legatum_core::Faction::Mongols),
+        legatum_core::Faction::Mongols,
+        7,
+    );
+    p.difficulty = AiDifficulty::Hard;
+    p.plan_routing = true;
+    p.campaigns.plan.events.push(PlanEvent::Switch {
+        turn: view.turn.saturating_sub(2),
+        from: None,
+        to: PlanKind::Campaign {
+            against: other_team,
+            target: other_city,
+        },
+        value: 300,
+        chance: 2000,
+        reason: PlanReason::Start,
+        terms: Vec::new(),
+    });
+    p
+}
+
+#[test]
+fn urgent_front_keeps_top_campaign_against_holder_despite_recent_other_campaign() {
+    use legatum_core::TeamId;
+    let (s, third_city) = urgent_front_scenario(10, Some((2, 10)), false, None);
+    let view = player_view(&s, ME);
+    let mut p = planner_with_recent_other_campaign(&view, TeamId(2), third_city);
+    let candidates = p.plan_candidates();
+    let top = candidates.iter().max_by_key(|c| c.value).expect("top");
+    assert!(
+        matches!(top.kind, PlanKind::Campaign { against, .. } if against == TeamId(1)),
+        "expected Campaign on holder to rank first, got {top:?} among {candidates:?}"
+    );
+    p.choose_plan();
+    let active = p.campaigns.plan.active.expect("active plan");
+    assert_eq!(
+        active.kind.war_target(),
+        Some(TeamId(1)),
+        "War plan against holder must survive recent_other_campaign: {active:?}"
+    );
+}
+
+#[test]
+fn urgent_front_does_not_pit_campaign_and_contain_against_same_holder() {
+    use legatum_core::TeamId;
+    let (s, third_city) = urgent_front_scenario(10, Some((2, 10)), false, None);
+    let view = player_view(&s, ME);
+    // Find the exact `contain_share` where Contain and Campaign on the same holder sit strictly
+    // within 100 of each other while staying >= 100 above every non-Team-1 candidate.
+    let mut found = false;
+    for share in (20..=2000).step_by(20) {
+        let mut p = planner_with_recent_other_campaign(&view, TeamId(2), third_city);
+        p.decisions.contain_share = share;
+        let candidates = p.plan_candidates();
+        let top = candidates.iter().max_by_key(|c| c.value).expect("top");
+        let second_same = candidates
+            .iter()
+            .filter(|c| c.kind != top.kind && c.kind.war_target() == Some(TeamId(1)))
+            .map(|c| c.value)
+            .max();
+        let best_other = candidates
+            .iter()
+            .filter(|c| c.kind.war_target() != Some(TeamId(1)))
+            .map(|c| c.value)
+            .max()
+            .unwrap_or(0);
+        if top.kind.war_target() == Some(TeamId(1))
+            && second_same.is_some_and(|v2| top.value - v2 < 100)
+            && top.value >= best_other + 100
+        {
+            p.choose_plan();
+            let active = p.campaigns.plan.active.expect("active plan");
+            assert_eq!(
+                active.kind.war_target(),
+                Some(TeamId(1)),
+                "Campaign and Contain on same holder within 100 must still be urgent (share={share}): {active:?}"
+            );
+            found = true;
+            break;
+        }
+    }
+    assert!(
+        found,
+        "must construct a holder position where Campaign and Contain are within 100 of each other"
+    );
+}
+
+#[test]
+fn urgent_front_still_filters_campaign_against_non_contender() {
+    use legatum_core::TeamId;
+    // Same position as holder test, except RIVAL is only at 3 of 10 VP and has no Hold, while
+    // Team 2 leads on 5 VP so RIVAL fails every branch of the race test.
+    let (mut s, third_city) = urgent_front_scenario(3, None, false, None);
+    give_current_vp(&mut s, PlayerId(2), 5);
+    let view = player_view(&s, ME);
+    let mut p = planner_with_recent_other_campaign(&view, TeamId(2), third_city);
+    let candidates = p.plan_candidates();
+    let top = candidates.iter().max_by_key(|c| c.value).expect("top");
+    assert!(
+        matches!(top.kind, PlanKind::Campaign { against, .. } if against == TeamId(1))
+            && top.value >= 100,
+        "expected Campaign on 3-VP rival to be a strong top candidate before filtering: {top:?}"
+    );
+    p.choose_plan();
+    let active = p.campaigns.plan.active.expect("active plan");
+    assert_ne!(
+        active.kind.war_target(),
+        Some(TeamId(1)),
+        "non-contender Campaign must still be filtered by recent_other_campaign: {active:?}"
+    );
+}
+
+#[test]
+fn urgent_front_requires_reachable_war_force_by_hold_deadline() {
+    use legatum_core::TeamId;
+    let (s, third_city) = urgent_front_scenario(10, Some((8, 10)), true, None);
+    let view = player_view(&s, ME);
+    let mut p = planner_with_recent_other_campaign(&view, TeamId(2), third_city);
+    assert!(
+        !p.reachable_war_force_by(TeamId(1), 2),
+        "walled-off army must not be reachable within hold deadline"
+    );
+    let candidates = p.plan_candidates();
+    assert!(
+        candidates
+            .iter()
+            .any(|c| c.kind.war_target() == Some(TeamId(1)) && c.value >= 100),
+        "holder candidate must exist before reachable_war_force_by check: {candidates:?}"
+    );
+    p.choose_plan();
+    let active = p.campaigns.plan.active.expect("active plan");
+    assert_ne!(
+        active.kind.war_target(),
+        Some(TeamId(1)),
+        "unreachable holder must not pass urgent_front: {active:?}"
+    );
+}
+
+#[test]
+fn urgent_front_requires_margin_over_third_empire_war_plan() {
+    use legatum_core::game::blank_game;
+    use legatum_core::state::Map;
+    use legatum_core::{Faction, TeamId, Terrain};
+
+    // Two symmetric Victory Holders (Team 1 and Team 2) at equal distance from our army:
+    // Team 1 has 1 extra turn on its hold so it ranks first, but Team 2's War plan sits strictly
+    // within 100 of Team 1's, so `urgent_front` must NOT fire for Team 1.
+    let mut setup = GameSetup::all_ai(715);
+    setup.width = 24;
+    setup.height = 16;
+    setup.players.truncate(3);
+    setup.players[0].faction = Faction::Mongols;
+    setup.players[1].faction = Faction::Athens;
+    setup.players[2].faction = Faction::Athens;
+    for (i, p) in setup.players.iter_mut().enumerate() {
+        p.team = TeamId(i as u8);
+    }
+    let mut s = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+    s.turn = 80;
+    let mut capitals = Vec::new();
+    for (p, at) in [
+        (ME, Hex::from_offset(4, 8)),
+        (RIVAL, Hex::from_offset(10, 5)),
+        (PlayerId(2), Hex::from_offset(10, 11)),
+    ] {
+        let settler = spawn_unit(&mut s, p, UnitKind::Settler, at);
+        let city = legatum_core::rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        capitals.push(city);
+    }
+    let s_me2 = spawn_unit(&mut s, ME, UnitKind::Settler, Hex::from_offset(2, 4));
+    legatum_core::rules::cities::found_city(&mut s, s_me2, &mut vec![]).unwrap();
+    for pos in [
+        Hex::from_offset(7, 7),
+        Hex::from_offset(7, 8),
+        Hex::from_offset(7, 9),
+        Hex::from_offset(8, 7),
+        Hex::from_offset(8, 9),
+    ] {
+        spawn_unit(&mut s, ME, UnitKind::Pikeman, pos);
+    }
+    spawn_unit(&mut s, ME, UnitKind::Crossbowman, Hex::from_offset(6, 8));
+    s.players[0].gold = 600;
+    give_current_vp(&mut s, RIVAL, 10);
+    give_current_vp(&mut s, PlayerId(2), 10);
+    s.vp_holds.insert(TeamId(1), 1);
+    s.fought.insert(TeamId(1));
+    s.vp_holds.insert(TeamId(2), 1);
+    s.fought.insert(TeamId(2));
+    let teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    legatum_core::visibility::update_explored(&mut s);
+    for i in 0..s.map.len() {
+        s.players[0].explored.set(i);
+    }
+
+    let view = player_view(&s, ME);
+    let probe = planner_with_recent_other_campaign(&view, TeamId(2), capitals[2]);
+    let candidates = probe.plan_candidates();
+    let top = candidates.iter().max_by_key(|c| c.value).expect("top");
+    let top_team = top.kind.war_target().expect("top War target");
+    let (other_team, other_city) = if top_team == TeamId(1) {
+        (TeamId(2), capitals[2])
+    } else {
+        (TeamId(1), capitals[1])
+    };
+    let best_other = candidates
+        .iter()
+        .filter(|c| c.kind.war_target() == Some(other_team))
+        .map(|c| c.value)
+        .max()
+        .expect("third-empire War candidate");
+    assert!(
+        top.value >= 100 && top.value < best_other + 100,
+        "third-empire War candidate must sit within 100 of top (top={}, other={})",
+        top.value,
+        best_other
+    );
+    let mut p = planner_with_recent_other_campaign(&view, other_team, other_city);
+    p.choose_plan();
+    let active = p.campaigns.plan.active.expect("active plan");
+    assert_ne!(
+        active.kind.war_target(),
+        Some(top_team),
+        "third-empire War plan within 100 must prevent urgent_front on {top_team:?}: {active:?}"
+    );
+}
+
 #[test]
 fn era_terms_reward_a_lead_and_charge_a_deficit_toward_a_war_target() {
     use legatum_core::TeamId;
@@ -2798,4 +3116,57 @@ fn coalition_target_boundary_plan_choices_on_consecutive_turns() {
         ) && plans[2] == plans[3],
         "after T181 declares war, T182 (6 vs 4) and T183 (6 vs 5) must stay on a stable war plan: {plans:?}"
     );
+}
+
+#[test]
+fn peaceful_campaign_scoring_keeps_active_urgent_and_immediate_wars() {
+    use crate::search::{SearchConfig, SearchHook};
+    use legatum_core::{Faction, diplomacy::RelationState};
+    let mut v = ViewBuilder::new(24, 16)
+        .city(1, ME, off(2, 8), 6)
+        .city(2, ENEMY, off(13, 8), 1)
+        .unit(10, ME, UnitKind::Spearman, off(5, 8))
+        .unit(11, ME, UnitKind::Spearman, off(6, 8))
+        .unit(12, ME, UnitKind::Spearman, off(6, 9))
+        .unit(13, ME, UnitKind::Archer, off(5, 9))
+        .build();
+    v.turn = 25;
+    let team = v.team_of(ENEMY);
+    crate::fixture::set_armies(&mut v, &[(ME, 80), (ENEMY, 160)]);
+    v.diplomacy.legacy = false;
+    v.diplomacy.met = vec![team];
+    v.diplomacy.actions.push(make_decl_action(team, v.turn));
+    v.diplomacy.relations = vec![make_rel(v.team, team, RelationState::Peace, 1)];
+    v.standings = vec![make_standing(v.team, ME, 1), make_standing(team, ENEMY, 1)].into();
+    let brain = ScriptedBrain::with_difficulty(Faction::Athens, 7, ME, AiDifficulty::Hard);
+    let offered = |view: &legatum_core::PlayerView, win_plan| {
+        let mut p = make_runaway_planner(view, Faction::Athens, AiDifficulty::Hard);
+        p.campaigns.plan.fronts = true;
+        p.search = Some(SearchHook {
+            brain: &brain,
+            config: SearchConfig {
+                win_plan,
+                ..SearchConfig::fast_hard()
+            },
+            oracle: None,
+        });
+        p.plan_candidates()
+            .iter()
+            .any(|c| matches!(c.kind, PlanKind::Campaign { against, .. } if against == team))
+    };
+    assert!(offered(&v, false));
+    assert!(!offered(&v, true));
+    v.standings[1].vp = 9;
+    assert!(offered(&v, true));
+    v.standings[1].vp = 1;
+    let mut war = v.clone();
+    war.diplomacy.relations = vec![make_rel(v.team, team, RelationState::War, 1)];
+    war.diplomacy.actions.clear();
+    assert!(offered(&war, true));
+    v.cities[1].pos = off(7, 8);
+    assert!(crate::search::win_plan::peaceful_war_veto(
+        &v,
+        brain.win_plan
+    )(team));
+    assert!(offered(&v, true));
 }

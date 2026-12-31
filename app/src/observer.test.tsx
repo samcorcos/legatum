@@ -155,7 +155,6 @@ function makeView(
     history: null,
     rule_experiments: {},
     ai_alliances: false,
-    added_city_upkeep: 0,
   } as unknown as PlayerView;
 }
 

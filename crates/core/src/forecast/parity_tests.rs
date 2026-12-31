@@ -205,13 +205,13 @@ fn an_easier_ai_has_the_turns_lines() {
                 level(&mut d, P0, crate::AiDifficulty::Hard);
                 level(&mut d, P2, crate::AiDifficulty::Hard);
                 level(&mut d, side, easy);
-                d.single(&format!("{easy:?} {side:?} {kind:?}"), &["Easier AI"]);
+                d.single(&format!("{easy:?} {side:?} {kind:?}"), &["Easy level"]);
             }
         }
         let (mut d, _) = Duel::new(Faction::India, Phalangite, AttackMode::Melee).at_city(60, 0);
         level(&mut d, P0, easy);
         level(&mut d, P2, easy);
-        d.both(&format!("{easy:?} against a city"), &["Easier AI"]);
+        d.both(&format!("{easy:?} against a city"), &["Easy level"]);
     }
 }
 
@@ -339,6 +339,37 @@ fn rome_has_the_turns_lines_against_barbarians() {
                 .iter()
                 .any(|(l, _)| l == combat::ROME_VS_BARBARIANS_LABEL)
         );
+    }
+}
+
+/// On an easier level barbarians are weaker in the turn and in the forecast alike.
+#[test]
+fn barbarians_have_the_turns_lines_on_an_easier_level() {
+    for (kind, mode, fight_kind) in [
+        (Spearman, AttackMode::Melee, FightKind::Melee),
+        (Archer, AttackMode::Ranged, FightKind::Ranged),
+    ] {
+        let against = |level| {
+            let mut d = Duel::new(Faction::India, kind, mode);
+            for (i, p) in d.s.players.iter_mut().enumerate() {
+                p.is_human = i == 0;
+                let seat = &mut d.s.setup.players[i];
+                (seat.is_human, seat.difficulty) = (i == 0, level);
+            }
+            let b = spawn_unit(&mut d.s, PlayerId::BARBARIAN, Spearman, TO);
+            let f = forecast_attack_mode(&d.view(), d.a, TO, mode).unwrap();
+            let fight = plan_fight(&d.s, d.a, Target::Unit(b), fight_kind);
+            assert_eq!(f.attacker_strength, fight.attacker_strength);
+            assert_eq!(f.defender_strength, fight.defender_strength);
+            f.defender_strength
+        };
+        let full = against(crate::AiDifficulty::Hard);
+        for level in [crate::AiDifficulty::Easy, crate::AiDifficulty::Normal] {
+            let weaker = against(level);
+            assert!(weaker.total < full.total, "{level:?}");
+            let named = |(l, _): &(String, i32)| l.contains("Easy level");
+            assert!(weaker.parts.iter().any(named), "{level:?}");
+        }
     }
 }
 

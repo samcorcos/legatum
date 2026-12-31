@@ -506,6 +506,11 @@ fn folded(
         } => ctx
             .complete()
             .any(|x| matches!(x, Event::AgeBegan { era: a, .. } if a == era)),
+        // The Gold of a Peace is told with the payment it belongs to.
+        Event::GoldGiven { from, to, amount } => ctx.complete().any(|x| {
+            matches!(x, Event::ConcessionDelivered { from: f, to: t, gold, .. }
+                if f == from && t == to && gold == amount)
+        }),
         // The towns lost with Constantinople are on its line.
         Event::CityRazed { city, .. } => ctx
             .complete()

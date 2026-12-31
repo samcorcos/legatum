@@ -3714,6 +3714,30 @@ impl Planner<'_> {
         }
         out.extend(self.contain_candidates(&base, c0));
         out.extend(self.snipe_candidates(&base, c0));
+        // Military orders come later. Keep Snipes, strikes and campaigns already in
+        // reach for diplomacy to check against the attacks we actually order.
+        if out.len() > 1
+            && let Some(hook) = self.search.filter(|h| h.config.win_plan)
+        {
+            let veto = crate::search::win_plan::peaceful_war_veto(self.view(), hook.brain.win_plan);
+            out.retain(|c| match c.kind {
+                PlanKind::Campaign { against, target } if veto(against) => {
+                    self.strike_against(against)
+                        .is_some_and(|s| s.city == target)
+                        || self
+                            .view()
+                            .cities
+                            .iter()
+                            .find(|city| city.id == target)
+                            .and_then(|city| self.campaign_outlook(city))
+                            .is_some_and(|o| o.march == 0)
+                }
+                PlanKind::Contain { against } => {
+                    !veto(against) || self.strike_against(against).is_some()
+                }
+                _ => true,
+            });
+        }
         self.campaign_commitment(&mut out);
         self.leader_peace_forfeit(&base, c0, &mut out);
         // Peace locks both sides out of this war for the whole planning horizon. A
@@ -4323,12 +4347,14 @@ impl Planner<'_> {
             let urgent_front = if self.decisions.reachable_wars > 0 {
                 let top = candidates.iter().max_by_key(|c| c.value);
                 top.and_then(|c| match &c.kind {
-                    PlanKind::Contain { against } if !v.teams_at_war(v.team, *against) => {
+                    PlanKind::Contain { against } | PlanKind::Campaign { against, .. }
+                        if !v.teams_at_war(v.team, *against) =>
+                    {
                         let standing = v.standings.iter().find(|s| s.team == *against)?;
                         let highest = v.standings.iter().map(|s| s.vp).max().unwrap_or(0);
                         let next = candidates
                             .iter()
-                            .filter(|other| other.kind != c.kind)
+                            .filter(|other| other.kind.war_target() != Some(*against))
                             .map(|other| other.value)
                             .max()
                             .unwrap_or(0);
@@ -4359,6 +4385,7 @@ impl Planner<'_> {
                                 && !recent_other_campaign(*against)
                                 && (!other_front || self.campaign_against(*against).is_ok()))
                     }
+                    PlanKind::Campaign { against, .. } if urgent_front == Some(*against) => true,
                     PlanKind::Campaign { against, .. } => {
                         leader_front.is_none_or(|t| t == *against)
                             && (v.teams_at_war(v.team, *against)

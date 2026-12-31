@@ -98,6 +98,31 @@ fn a_unit_tells_the_level_of_an_unmet_empire_only_where_its_strength_does() {
     assert_eq!((handicaps(Easy), handicaps(Hard)), (20, 0), "on its card");
 }
 
+/// Barbarians take the cut of the hardest AI empire, which can be one we have not met.
+#[test]
+fn a_barbarian_tells_the_level_of_an_unmet_empire_only_where_its_strength_does() {
+    use crate::AiDifficulty::{Easy, Hard, Normal};
+    use crate::{Hex, UnitKind};
+    let handicaps = |level, kind| {
+        let mut s = two_grey_cities(2, 3);
+        for p in &mut s.setup.players {
+            p.difficulty = level;
+        }
+        let at = Hex::from_offset(28, 5);
+        s.units.retain(|_, u| u.pos != at);
+        crate::game::spawn_unit(&mut s, PlayerId::BARBARIAN, kind, at);
+        brain_views(&s).map(|v| {
+            let unit = v.units.iter().find(|u| u.owner.is_barbarian());
+            unit.expect("in sight").handicap
+        })
+    };
+    assert_eq!(handicaps(Easy, UnitKind::Settler), [0, 0]);
+    // 5% off 5 strength rounds to nothing.
+    assert_eq!(handicaps(Normal, UnitKind::Scout), [0, 0]);
+    assert_eq!(handicaps(Easy, UnitKind::Spearman), [20, 20], "on its card");
+    assert_eq!(handicaps(Hard, UnitKind::Spearman), [0, 0]);
+}
+
 #[test]
 fn an_unmet_empire_is_not_the_only_one_with_a_capital_in_an_old_save() {
     let mut s = game(Faction::Sparta);
@@ -344,24 +369,26 @@ fn a_brain_reads_only_the_announced_conquests_of_an_unmet_empire() {
         }
         let d = s.diplomacy.as_mut().unwrap();
         for &(turn, points) in conquests {
-            d.limited.conquests.push(crate::limited_wars::Conquest {
-                team: TeamId(2),
-                turn,
-                points,
-            });
+            d.limited
+                .conquests
+                .push(crate::limited_wars::Conquest::plain(
+                    TeamId(2),
+                    turn,
+                    points,
+                ));
         }
         s
     };
     // Near victory it is the target whatever it conquered, and nothing announces the point.
-    let (none, one) = (with(4, &[]), with(4, &[(39, 1)]));
+    let (none, one) = (with(4, &[]), with(4, &[(39, 400)]));
     assert_ne!(player_view(&none, ME), player_view(&one, ME));
     assert_eq!(brain_views(&none), brain_views(&one));
     // An announced conqueror shows its points, not when they are forgotten.
-    let (old, new) = (with(0, &[(21, 3)]), with(0, &[(39, 3)]));
+    let (old, new) = (with(0, &[(21, 1200)]), with(0, &[(39, 1200)]));
     assert_ne!(player_view(&old, ME), player_view(&new, ME));
     assert_eq!(brain_views(&old), brain_views(&new));
     let pact = brain_views(&new)[0].diplomacy.pact.clone().unwrap();
-    assert_eq!((pact.target, pact.conquest), (TeamId(2), Some(3)));
+    assert_eq!((pact.target, pact.conquest), (TeamId(2), Some(1200)));
 }
 
 /// Seat 1 is in a coalition against seat 2, whose first city is `x` columns along.
@@ -412,26 +439,47 @@ fn a_coalition_does_not_say_which_unmet_empire_joined() {
     };
     assert_eq!(pact(3), pact(4));
     assert_eq!(pact(4)[0].members.len(), 2);
-    // Before the launch the screens show its army points, not each member's.
-    let s = coalition(28, &[1, 3], None);
-    assert!(
-        !player_view(&s, ME)
-            .diplomacy
-            .pact
-            .as_ref()
-            .unwrap()
-            .parts
-            .is_empty()
-    );
-    assert!(
-        ai_view(&s, ME)
-            .diplomacy
-            .pact
-            .as_ref()
-            .unwrap()
-            .parts
-            .is_empty()
-    );
+}
+
+#[test]
+fn a_forming_pact_counts_only_members_we_have_met() {
+    let mut s = coalition(46, &[3, 4], None);
+    let d = s.diplomacy.as_mut().unwrap();
+    d.meet(TeamId(0), TeamId(2));
+    d.meet(TeamId(0), TeamId(3));
+    let full = player_view(&s, ME).diplomacy.pact.clone().unwrap();
+    let known = full.parts.iter().find(|p| p.team == TeamId(3)).unwrap();
+    assert!(known.points > 0 && full.strength > known.points);
+    for v in brain_views(&s) {
+        let pact = v.diplomacy.pact.as_ref().unwrap();
+        assert_eq!(pact.strength, known.points);
+        assert_eq!(pact.target_strength, full.target_strength);
+        assert!(pact.parts.is_empty());
+    }
+}
+
+#[test]
+fn a_forming_pact_estimates_an_unmet_leader_like_any_other_unmet_army() {
+    let mut s = coalition(28, &[1], None);
+    s.units.retain(|_, u| u.owner != UNMET);
+    let full = player_view(&s, ME).diplomacy.pact.clone().unwrap();
+    for v in brain_views(&s) {
+        let pact = v.diplomacy.pact.as_ref().unwrap();
+        assert_ne!(pact.target_strength, full.target_strength);
+        assert_eq!(pact.target_strength, public(&v, UNMET).army);
+        assert_eq!(pact.strength, full.strength);
+        assert!(pact.parts.is_empty());
+    }
+}
+
+#[test]
+fn a_forming_pact_keeps_its_figures_when_we_know_every_team_in_it() {
+    let mut s = coalition(28, &[0, 1], None);
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    let full = player_view(&s, ME).diplomacy.pact.clone().unwrap();
+    for v in brain_views(&s) {
+        assert_eq!(v.diplomacy.pact.as_ref(), Some(&full));
+    }
 }
 
 /// Two unmet empires no screen can tell apart, seats 2 and 3, change places in everything that ties one of them to

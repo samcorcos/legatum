@@ -50,6 +50,8 @@ pub enum PursuitOutcome {
     /// The target stayed out of this turn's reach: the attacker moved toward it and the order
     /// ended. Attacking needs a new order next turn.
     OutOfReach,
+    /// A mounted attacker kept after a target that left its team's sight, but didn't catch it.
+    ChasedOutOfSight,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -599,6 +601,58 @@ pub enum Event {
         returned: Vec<crate::limited_wars::SettledCity>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         forced: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fallen: Option<PlayerId>,
+    },
+    /// What a Peace promised (`concessions`): `paid` of the `due` amount of `resource` arrived,
+    /// `at_once` or this turn. A payment each turn says so the first time, when it falls short, when
+    /// it is full again and the last time. Seen by the two teams.
+    ConcessionDelivered {
+        proposal: crate::diplomacy::ProposalId,
+        from: PlayerId,
+        to: PlayerId,
+        /// The Gold paid with it, on the first payment. A `GoldGiven` moved it.
+        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+        gold: i32,
+        /// The Gold an imposed Peace asked for, when there was less.
+        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+        gold_due: i32,
+        /// None when the Peace asked only for Gold.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resource: Option<crate::resources::Resource>,
+        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+        due: i32,
+        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+        paid: i32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        at_once: bool,
+        /// The first of the payments each turn.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first: bool,
+        /// The turn of the last payment, for payments each turn.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        through: Option<u32>,
+        /// With the last payment: all that arrived.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        total: Option<i32>,
+    },
+    /// The conquest points a team got as this turn's cities and payments changed hands. Only that
+    /// team is told: `position` compares it with the teams it has met.
+    ConquestsCounted {
+        team: TeamId,
+        conquest: crate::limited_wars::Conquest,
+        position: crate::position::Position,
+        /// Its remembered points with these.
+        total: i32,
+    },
+    /// War or the fall of an empire ended such payments with `left` turns to go.
+    ConcessionCancelled {
+        proposal: crate::diplomacy::ProposalId,
+        from: PlayerId,
+        to: PlayerId,
+        resource: crate::resources::Resource,
+        left: u32,
+        /// The empire that fell. None when War ended them.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fallen: Option<PlayerId>,
     },

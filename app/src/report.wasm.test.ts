@@ -204,6 +204,17 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
     const row = (home: boolean) => { const legal = p.player(), holder = p.player(); return { city: p.city(), name: p.of(['Bern', 'Lyon', 'Nantes']), legal, holder, to: home ? legal : holder }; };
     return { ceded: [row(false), ...(p.chance() ? [row(false)] : [])], returned: p.chance() ? [row(true)] : [], forced: p.chance() };
   },
+  ConcessionDelivered: (p) => {
+    const due = p.int(6) + 1, paid = p.chance() ? due : p.int(due), gold = p.of([0, 40, 180]);
+    const who = { proposal: p.int(4), from: p.player(), to: p.player() }, coins = { ...(gold ? { gold } : {}), ...(p.chance(0.3) ? { gold_due: gold + 60 } : {}) };
+    const goods = { resource: p.of(['Iron', 'Niter', 'Coal'] as const), due, paid };
+    return p.of([
+      { ...who, ...coins, ...goods, at_once: true }, { ...who, gold: 180, at_once: true }, { ...who, ...coins, ...goods, first: true, through: 148 },
+      { ...who, ...goods, through: 148 }, { ...who, ...goods, through: 148, total: p.int(118) },
+    ]);
+  },
+  ConcessionCancelled: (p) => { const from = p.player(false), to = p.player(false); return { proposal: p.int(4), from, to, resource: p.of(['Iron', 'Coal'] as const), left: p.of([1, 2, 19, 30]), ...p.of([{}, { fallen: from }, { fallen: to }]) }; },
+  ConquestsCounted: (p) => { const weight = p.of([25, 81, 100, 140]); return { team: p.view.team, conquest: { team: p.view.team, turn: p.turn(), points: 5 * weight, cities: 400, payments: 100, weight }, position: { power: 90, army: 120, cities: 100, average: 103, weight }, total: p.of([500, 1205, 560]) }; },
   WarWearied: (p) => { const [a, b] = p.pair(); return { a, b, tired: p.of([a, b]), ends_turn: 42 }; },
   TreatyActivated: (p) => ({ relation: p.relation('Alliance') }),
   TreatyEnded: (p) => {
@@ -252,7 +263,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   Bounce: (p) => ({ units: [p.unit(), p.unit()], tile: p.tile() }),
   AttackPursuit: (p) => ({
     unit: p.unit(), owner: p.player(), at: p.tile(), target: p.unit(), target_owner: p.player(), target_kind: p.kind(), target_at: p.chance() ? p.tile() : null,
-    outcome: p.of(['Followed', 'Attacked', 'LostSight', 'AwaitingWar', 'OutOfReach'] as const),
+    outcome: p.of(['Followed', 'Attacked', 'LostSight', 'AwaitingWar', 'OutOfReach', 'ChasedOutOfSight'] as const),
   }),
   Battle: (p) => {
     const air = p.chance(0.2), dead = () => (p.chance(0.3) ? 0 : 5 + p.int(90));
@@ -360,7 +371,7 @@ const build = (type: Type, p: Chooser): Event => ({ type, ...BUILD[type](p) }) a
 const LINKED: Type[] = ['Battle', 'Battle', 'Battle', 'Battle', 'Battle', 'UnitDestroyed', 'UnitDestroyed', 'CityCaptured', 'UnitMoved', 'UnitMoved', 'MoveBlocked', 'MoveBlocked',
   'CityRazed', 'CityBombarded', 'CityReinforced', 'UnitUpgraded', 'BarbarianScoutSpotted', 'SettlerCaptured', 'WarDeclared', 'WarJoined', 'TreatyActivated'];
 const GOALS: Type[] = ['MissionCompleted', 'MissionTarget', 'MissionLost', 'CityCaptured', 'CityRazed', 'CityFounded', 'TombRaised', 'ProductionCompleted',
-  'EraEntered', 'AgeBegan', 'ProposalAccepted', 'GoldGiven'];
+  'EraEntered', 'AgeBegan', 'ProposalAccepted', 'GoldGiven', 'GoldGiven', 'ConcessionDelivered'];
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 

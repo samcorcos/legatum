@@ -37,6 +37,13 @@ it('keeps the core\'s own rows until a setting changes', () => {
   expect(withReserves(v, [reserve('Steel', 50)], new Set([0]))).toBe(v.stockpiles);
 });
 
+it('counts a Peace payment once: its income row is all that lowers what the works can use', () => {
+  // 12 Iron held, nothing mined, 1 to pay and 10 kept: one Steel can still be made.
+  const iron = { ...stockRow('Iron', 12, { income: [['Peace terms with the Romans', -1], ['Made into Steel', -1]] }), peace_reserve: 1 };
+  const v = view({ stockpiles: [iron, ...view().stockpiles!.slice(1)] });
+  expect(rows([reserve('Steel', 0)], v).Iron).toEqual([10, -2]);
+});
+
 it('shows at once what a higher setting saves', () => {
   // 12 Steel and 2 made leave none above 20, so the Factory rests and its Oil stays too.
   expect(rows([reserve('Steel', 20)])).toEqual({ Iron: [10, 1], Oil: [10, 2], Steel: [20, 2], Machines: [10, 0] });

@@ -183,13 +183,18 @@ pub fn hide_unmet(view: &mut PlayerView) {
     // It lists the coalition's Alliances and wars, and no planner reads it.
     d.coalition = None;
     if let Some(p) = &mut d.pact {
-        // The screens show the pact's army figures only between its first member and its launch
-        // (`app/src/rivalWin.ts::pactLine`).
-        let shown = !p.members.is_empty() && p.launched.is_none();
-        let secret = hidden(p.target) || p.members.iter().any(|m| hidden(*m));
-        if secret && !shown {
-            // It counts the armies near the target, so it tells how far away that is.
-            p.strength = 0;
+        if hidden(p.target) || p.members.iter().any(|m| hidden(*m)) {
+            // Before launch, count only the known members' contributions. After launch there
+            // are no parts to separate, and the total would reveal distance to the target.
+            if p.launched.is_some() {
+                p.strength = 0;
+            } else {
+                for part in &p.parts {
+                    if hidden(part.team) {
+                        p.strength -= part.points;
+                    }
+                }
+            }
             if hidden(p.target) {
                 p.target_strength = view
                     .players
@@ -198,9 +203,6 @@ pub fn hide_unmet(view: &mut PlayerView) {
                     .map(|q| q.army)
                     .sum();
             }
-        }
-        if secret {
-            // The breakdown by member; no planner reads it.
             p.parts.clear();
         }
         // The target is public, so it stands for no member.
@@ -217,6 +219,7 @@ pub fn hide_unmet(view: &mut PlayerView) {
     // Nothing else about an unmet empire's conquests is.
     if let Some(l) = &mut d.limited {
         l.conquests.retain(|c| !hidden(c.team));
+        l.standings.retain(|r| !hidden(r.team));
     }
 
     // A mark or mission that names its people (the client's `hideUnmetLandmarks`), unless our team holds it.
@@ -341,17 +344,23 @@ pub fn hide_unmet(view: &mut PlayerView) {
             }
         }
     }
+    // A handicap is on screen only where it takes a point off; elsewhere it would tell the AI level. Barbarians
+    // take theirs from the hardest AI empire, met or not.
+    for u in &mut view.units {
+        let cut = |base| strength_change(u.handicap, base);
+        if (of_unmet(u.owner) || u.owner.is_barbarian())
+            && cut(u.strength) == 0
+            && cut(u.ranged) == 0
+        {
+            u.handicap = 0;
+        }
+    }
     let named = |u: &UnitView| of_unmet(u.owner) || u.occupation_lock.is_some_and(of_unmet);
     if view.units.iter().any(named) {
         for u in view.units.iter_mut().filter(|u| named(u)) {
             if of_unmet(u.owner) {
                 // A unit's card shows the moves it will have next turn, not what it had left.
                 u.moves_left = u.max_moves;
-                // Its handicap is on screen only where it takes a point off; elsewhere it would tell the AI level.
-                let cut = |base| strength_change(u.handicap, base);
-                if cut(u.strength) == 0 && cut(u.ranged) == 0 {
-                    u.handicap = 0;
-                }
             }
             u.owner = seats.of(u.owner);
             u.occupation_lock = u.occupation_lock.map(|p| unnamed(p, Some(u.owner)));
