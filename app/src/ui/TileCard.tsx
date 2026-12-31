@@ -344,7 +344,7 @@ function OccupiedRow({ view, me, city }: { view: PlayerView; me: number; city: C
   const legal = city.occupied_from!, faction = factionIfMet(view, legal);
   const who = (id: number) => id === me ? 'you' : withThe(empireIfMet(view, id));
   return <div className="tilecard-row" data-testid="tile-occupied">
-    {faction && <><span className="swatch" style={{ background: playerColor(legal) }} /> <FactionSeal faction={faction} size={14} color={playerInk(legal)} /> </>}
+    {faction && <><span className="swatch" style={{ background: playerColor(legal) }} /><FactionSeal faction={faction} size={14} color={playerInk(legal)} /> </>}
     {city.name}: occupied by {who(city.owner)}, belongs to {who(legal)}
   </div>;
 }

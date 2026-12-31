@@ -113,7 +113,7 @@ export function bannerLift(x: number, y: number, tw: number, hexPx: number, cove
 export const BANNER_OVERLAP_ALPHA = 0.42;
 /** Stronger fade when the player hovers or selects a unit behind the banner. */
 export const BANNER_FOCUS_ALPHA = 0.18;
-/** Minimum opacity kept on a city's siege/health bar so its readout stays legible even while focused. */
+/** Minimum opacity kept on a city's siege/health bar and its "Occupied" strip so they stay legible even while focused. */
 export const BANNER_HEALTH_MIN_ALPHA = 0.78;
 
 export interface DrawnUnitBox { id: number; pos: Hex; rect: Rect }
@@ -1606,6 +1606,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const drawAlpha = baseAlpha * overlapAlpha;
       if (drawAlpha <= 0.01) continue;
       const healthAlpha = overlapAlpha < 1 ? Math.max(overlapAlpha, BANNER_HEALTH_MIN_ALPHA) * baseAlpha : baseAlpha;
+      // A city just taken has units round it, and "Occupied" is what its sign must still say.
+      const metersAlpha = meters[0] === OCCUPIED_METER ? healthAlpha : drawAlpha;
       ctx.save();
       if (off) ctx.translate(off.x, off.y);
       if (motion && motion.sx !== 1) { ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
@@ -1616,7 +1618,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         ctx.globalAlpha = healthAlpha;
         drawSiegeBar(ctx, x, barY, Math.min(Math.max(r.w - 8, 64), 128), bar.value, bar.max, FONTS[look].sans, true, bar.walls, cityExposed(view, c) ? c.population : 0, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === c.owner)?.faction));
         if (meters.length) {
-          ctx.globalAlpha = drawAlpha;
+          ctx.globalAlpha = metersAlpha;
           drawBannerMeters(ctx, look, meters, x, barY + SIEGE_BAR_H + 4, dpr);
         }
         ctx.globalAlpha = healthAlpha;
@@ -1631,7 +1633,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const bar = cityBar(c);
         const hurt = c.visible && bar.value < bar.max;
         if (meters.length) {
-          ctx.globalAlpha = drawAlpha;
+          ctx.globalAlpha = metersAlpha;
           drawBannerMeters(ctx, look, meters, x, r.y + r.h + (hurt ? 6 : 1), dpr);
         }
         if (hurt) {

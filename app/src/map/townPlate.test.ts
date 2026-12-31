@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { hexToPixel, tileIndex } from '../hex';
 import type { PlayerView } from '../types';
 import { AIR_BEHIND, AIR_BESIDE, HEX_SIZE, townStack } from './grid';
-import { drawBanner } from './sprites';
+import { drawBanner, drawBannerMeters } from './sprites';
 import { BANNER_FOCUS_ALPHA, BANNER_HEALTH_MIN_ALPHA, BANNER_OVERLAP_ALPHA, bannerReach, cityBanners, draw, type RenderInput } from './render';
 import type { CombatPlan } from './combatFx';
 import { drawSiegeBadge, drawSiegeBar, drawSiegeRing, siegeRingBox } from './siegeMark';
@@ -12,7 +12,7 @@ import { tableStandIn } from './tableStandIn';
 import { Board, type Camera } from './view';
 import { drawWonderBadges } from './wonderArt';
 
-vi.mock('./sprites', async (original) => { const real = await original<typeof import('./sprites')>(); return { ...real, drawBanner: vi.fn(real.drawBanner) }; });
+vi.mock('./sprites', async (original) => { const real = await original<typeof import('./sprites')>(); return { ...real, drawBanner: vi.fn(real.drawBanner), drawBannerMeters: vi.fn(real.drawBannerMeters) }; });
 vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
 vi.mock('./siegeMark', async (original) => ({ ...await original<object>(), drawSiegeBadge: vi.fn(), drawSiegeBar: vi.fn(), drawSiegeRing: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -111,6 +111,16 @@ it.each([false, true])('the room kept for a city\'s sign is where the 3D map dra
     expect(Math.abs(p.y - room.top - drawn.y)).toBeLessThan(1.5);
     expect(Math.abs(p.x - room.left - drawn.x)).toBeLessThan(1.5);
   }
+});
+
+it('a sign faded for the unit behind it still says Occupied (#4607)', () => {
+  const o = rome({ occupied_from: 1 }), units = [{ id: 8, owner: 0, pos: { q: 2, r: 2 }, kind: 'Archer', military: true, hp: 100, level: 1 }];
+  let alpha = 1;
+  const ctx = new Proxy(o.ctx, { set: (_, k, v) => { if (k === 'globalAlpha') alpha = v as number; return true; } }), seen: [string, number][] = [];
+  vi.mocked(drawBannerMeters).mockImplementation((_c, _l, meters) => { seen.push([meters[0]!.text, alpha]); return undefined as never; });
+  shot({ ...o, ctx, view: { ...o.view, units } as unknown as PlayerView }, { modeledUnits: new Map([[8, hexToPixel({ q: 2, r: 2 }, HEX_SIZE)]]) });
+  expect(vi.mocked(drawBanner).mock.lastCall![7]).toBe(BANNER_OVERLAP_ALPHA);
+  expect(seen).toEqual([['Occupied', BANNER_HEALTH_MIN_ALPHA]]);
 });
 
 it('fades the alarm badge over a unit under it, and only there', () => {
