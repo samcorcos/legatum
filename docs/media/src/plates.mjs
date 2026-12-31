@@ -17,7 +17,7 @@ export async function drawPlates({ captions, end, size, dir }) {
   const page = tall ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 };
   const y = end.words * page.height;
   const css = `${face("Cormorant", `${fontDir("cormorant")}/cormorant-latin-600-normal.woff2`, 600)}${face("Cormorant", `${fontDir("cormorant")}/cormorant-latin-600-italic.woff2`, 600, "italic")}${face("Franklin", `${fontDir("libre-franklin")}/libre-franklin-latin-600-normal.woff2`, 600)}
-html,body{margin:0;background:transparent;width:100%;height:100%;overflow:hidden;color:#f6efdf}
+html,body{margin:0;background:transparent;width:100%;height:100%;overflow:hidden;color:#f2ead8}
 .cap{position:absolute;left:0;right:0;bottom:0;height:${tall ? 50 : 48}%;display:flex;justify-content:center;align-items:flex-end;padding-bottom:${tall ? 400 : 92}px;box-sizing:border-box;background:linear-gradient(0deg,rgba(14,11,7,.6),rgba(14,11,7,.38) 38%,rgba(14,11,7,0))}
 .cap span{font:600 ${tall ? 132 : 148}px/1 Cormorant;letter-spacing:-.005em;text-align:center;max-width:${tall ? 940 : 1640}px;text-wrap:balance;text-shadow:0 2px 6px rgba(14,11,7,.55),0 6px 44px rgba(14,11,7,.75)}
 .mid{position:absolute;left:0;right:0;text-align:center;color:#2b2419}

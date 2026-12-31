@@ -36,7 +36,7 @@ function extractLogoMarkSvg(rawSvg) {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="98.5 4.8 36 36">` +
     `<path fill="none" stroke="#f2ead8" stroke-width="3.2" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2" d="${aSeg}"/>` +
-    `<path fill="#d6b25c" d="${innerStar}"/>` +
+    `<path fill="#f2ead8" d="${innerStar}"/>` +
     `</svg>`
   );
 }
@@ -55,7 +55,7 @@ export const TARGETS = [
   { name: "steam-vertical", out: join(STORE, "steam-vertical-capsule.png"), width: 748, height: 896, bg: "0% 0%", logo: 540, top: 52 },
   { name: "steam-library-capsule", out: join(STORE, "steam-library-capsule.png"), width: 600, height: 900, bg: "4% 0%", logo: 440, top: 64 },
   { name: "steam-library-header", out: join(STORE, "steam-library-header.png"), width: 920, height: 430, bg: "50% 0%", logo: 470, top: 50 },
-  // No words on the hero: Steam lays the logo below over it.
+  // No words on the hero: Steam lays the logo below over it. In Steamworks, pin the logo to the top centre: its dark ink needs the sky.
   { name: "steam-library-hero", out: join(STORE, "steam-library-hero.png"), width: 3840, height: 1240, bg: "50% 12%" },
   { name: "steam-library-logo", out: join(STORE, "steam-library-logo.png"), width: 1280, height: 720, logo: 1100, top: 260 },
   { name: "x-header", out: join(STORE, "x-header.jpg"), width: 1500, height: 500, bg: "50% 8%", logo: 440, top: 40, tagline: 34 },

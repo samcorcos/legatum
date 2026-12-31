@@ -13,8 +13,8 @@ Calm, serious and historical, like a printed atlas. The game's own art, plenty o
 - Use the wordmark file, `app/src/assets/icons/logo-legatum.svg`. Never type the name in a font or let an image model draw it. In running text, write "Legatum".
 - Dark ink on a light picture, cream on a dark one. One colour, with no outline, glow, gradient or drop shadow.
 - Put it where the picture is already plain. If it can't be read there, change the crop or the picture. Don't darken or blur part of the picture to make room.
-- Leave clear space around it at least as tall as its letters, except for the tagline below it.
-- For a square profile picture, use the A with its star (`banner.mjs avatar`). The app icon is the Atlas Seal ([directions](../../tools/design/directions.md)).
+- Leave clear space on every side of at least half the height of its letters, and more where there is room. Only the tagline may sit closer.
+- For a square profile picture, use the A with its star in cream on dark umber (`--mt-ground`), made by `banner.mjs avatar`. The app icon is the Atlas Seal ([directions](../../tools/design/directions.md)).
 
 ## Type
 
@@ -24,7 +24,7 @@ Calm, serious and historical, like a printed atlas. The game's own art, plenty o
 | Headings and video captions | Cormorant 600, sentence case |
 | Small text, web address, numbers | Libre Franklin 600 |
 
-No other faces, and at most two on one image. Only the web address may be in spaced capitals. An image carries the wordmark and the tagline at most: "Empires rise and fall. Some are remembered."
+No other faces, and at most two on one image. Only the web address may be in spaced capitals. A still image carries the wordmark and the tagline at most: "Empires rise and fall. Some are remembered." A video end card adds the web address.
 
 ## Colour
 
@@ -61,7 +61,7 @@ No decorative borders, badges, feature strips, diagrams or cards.
 | | Piece | Why |
 | --- | --- | --- |
 | Good | The title painting with the wordmark in ink in its sky ([banner](../media/banner.jpg)) | The game's own art, room for the name, nothing added |
-| Rejected 2026-12-31 | A commander on horseback and two guards at an orange sunset, with a gilt frame | "Higher color saturation"; "it also looks cheaper, mostly because [...] the military units that are on the right look like AI slop" |
+| Rejected 2026-12-31 | A commander on horseback and two guards at an orange sunset, with a gilt frame | "higher color saturation"; "it also looks cheaper, mostly because [...] the military units that are on the right look like AI slop" |
 | Rejected 2026-11-22 | README diagrams, small headings in spaced capitals, feature strips | "claude slop" |
 
 When the maintainer rejects or praises a piece, add a row here.
