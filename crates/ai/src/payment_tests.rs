@@ -221,7 +221,7 @@ fn a_loser_pays_a_fair_price_and_never_for_what_it_can_win_back() {
     stock(&mut w.s, B, 200);
     assert!(signs(&w.s, B, &[], pays(50, None)));
     assert!(signs(&w.s, B, &[], pays(0, iron(5, true))));
-    // A town of six is worth 320 Gold: not all of that, and not its whole army's Iron besides.
+    // Storming left a village, worth 220 Gold: not all of that, and not all its Iron besides.
     assert!(!signs(&w.s, B, &[], pays(600, None)));
     assert!(!signs(&w.s, B, &[], pays(200, iron(200, true))));
     // Three times as strong as A, it takes the town back itself.
@@ -262,6 +262,43 @@ fn a_loser_asked_too_much_answers_with_what_it_can_pay() {
         assert!((1..600).contains(&gold), "{level:?} offers {gold}");
         assert!(signs(&s, B, &[], pays(gold, None)));
     }
+}
+
+/// The table's quote, the live answer and the orders left after the AI's last planning step.
+#[test]
+fn a_quoted_answer_to_a_payment_is_the_one_the_ai_sends() {
+    let mut w = stage(&War { lost: 1, ..WON });
+    iron_at_home(&mut w);
+    stock(&mut w.s, B, 200);
+    let mut said = BTreeSet::new();
+    for pay in [
+        pays(50, None),
+        pays(600, None),
+        pays(20, iron(2, false)),
+        pays(300, iron(4, false)),
+        pays(20, iron(10, true)),
+        pays(0, iron(200, true)),
+    ] {
+        let quoted = signs(&w.s, B, &[], pay);
+        let ask = Order::ProposeSettlement {
+            to: TeamId(1),
+            cities: Vec::new(),
+            impose: false,
+            concession: pay,
+        };
+        let (s, _) = resolve_turn(&w.s, &[(A, vec![ask])].into());
+        let open = s.diplomacy.as_ref().unwrap().proposals[0].id;
+        for level in LEVELS {
+            let orders = brain(&s, B, level).orders(&player_view(&s, B));
+            let yes = orders.iter().any(|o| {
+                matches!(o, Order::RespondToProposal { proposal, accept: true, .. }
+                    if *proposal == open)
+            });
+            assert_eq!(yes, quoted, "{level:?}: {pay:?}");
+        }
+        said.insert(quoted);
+    }
+    assert_eq!(said.len(), 2, "some signed and some refused");
 }
 
 /// How many Gold B adds to `goods` for its three towns back.
@@ -402,12 +439,17 @@ fn what_is_locked_stays_and_the_rest_is_filled_in() {
     let with_iron = filled(&w, &lock(None, four), false).unwrap().unwrap();
     assert_eq!(Goods::of(&with_iron), iron(4, false));
     assert!(signs(&w.s, B, &[], Some(with_iron)));
-    // One town kept and one handed back for four a turn: B gets them out of the ground at home.
+    // One town kept and one handed back for four a turn: B gets them out of
+    // the ground at home.
     let mut two = stage(&War { lost: 2, ..WON });
     iron_at_home(&mut two);
     stock(&mut two.s, B, 100);
-    let pay = pays(0, iron(4, false));
-    assert!(signs(&two.s, B, &two.b[..1], pay));
+    let (small, large) = (pays(0, iron(2, false)), pays(0, iron(4, false)));
+    let agrees = |s: &GameState, pay| signs(s, B, &two.b[..1], pay);
+    assert!(agrees(&two.s, small) && !agrees(&two.s, large), "a village");
+    let mut town = two.s.clone();
+    town.cities.get_mut(&two.b[1]).unwrap().population = 10;
+    assert!(agrees(&town, large), "a city of ten");
     assert!(!signs(&two.s, B, &two.b[..1], pays(0, iron(100, true))));
     // A locked zero stays zero, for either part.
     let no_gold = filled(&w, &lock(Some(0), None), false).unwrap();
@@ -448,41 +490,4 @@ fn a_brain_neither_spends_nor_promises_what_it_pays() {
     assert_eq!(p.resource_committed[&Resource::Iron], 30);
     p.commit_payment(pays(200, None).map(|c| Concession { payer: A, ..c }));
     assert_eq!(p.gold_left, before - 200, "what another pays is not ours");
-}
-
-#[test]
-fn zz_debug() {
-    for (lost, keep) in [(1, 0), (2, 1), (2, 0), (3, 1), (3, 0)] {
-        for b in [2, 6] {
-            let mut w = stage(&War { lost, b, ..WON });
-            iron_at_home(&mut w);
-            stock(&mut w.s, B, 100);
-            let (s, offer) = draft(&w.s, &w.b[..keep], None);
-            let view = player_view(&s, B);
-            let mut p = planner(&view, 7);
-            p.answer_incoming_before(&offer);
-            let front = p.war_front(TeamId(0)).unwrap();
-            let o = p.outlook(front, view.team, offer.created_turn, A);
-            let keeps: BTreeSet<CityId> = w.b[..keep].iter().copied().collect();
-            let package = p.package_value(&o, &keeps, None);
-            let waiting = p.waiting(&o, &keeps);
-            let budget = p.payment_budget(&o, &keeps, B, A);
-            let costs: Vec<i32> = [
-                iron(1, false),
-                iron(2, false),
-                iron(4, false),
-                iron(10, true),
-                iron(40, true),
-            ]
-            .into_iter()
-            .map(|g| -p.payment_worth(view.team, &pays(0, g).unwrap()))
-            .collect();
-            println!(
-                "DBG lost {lost} keep {keep} b {b}: package {package} waiting {waiting} budget {budget} turns {} costs {costs:?} default {:?} accepts {}",
-                p.turns_paid(B, A),
-                o.default_cities,
-                p.accepts(&o, &keeps, None)
-            );
-        }
-    }
 }
