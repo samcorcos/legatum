@@ -259,6 +259,8 @@ fn sunk(p: vec3f, n: vec3f, s: Stand) -> vec3f { return p-n*SINK*min(2.*s.tip.w,
 fn dropped(p: vec3f, s: Stand) -> vec3f { return p-vec3(0.,0.,DROP*max(2.*s.tip.w-1.,0.)); }
 fn growing_corner(c: Corner, f: From, s: Stand) -> Grown {
     var g = grown(c,f,s);
+    // A town's lighter copy is a pack of its own, which sinks into the ground (`sunk`), so nothing here has to hide.
+    g.back = 0.;
     g.c.p = mix(g.p,c.p,g.share.x);
     g.c.n = vec4(mix(g.n,c.n.xyz,g.share.y),g.c.n.w);
     return g;
