@@ -382,13 +382,13 @@ describe.skipIf(!available)('reinforcement core behavior', () => {
     expect(events.some((e) => e.type === 'CityCaptured')).toBe(true);
   });
 
-  it('allies and ranged units get no priority; with nobody attacking it is a plain move', () => {
+  it('allies get no priority and a ranged unit does; with nobody attacking it is a plain move', () => {
     const s = fixture([0, 0, 1]); addCity(s, 0, target, 0, false);
     const enemy = unit(s, 2, 'Spearman', { q: 9, r: 8 }), ally = unit(s, 1, 'Spearman', { q: 11, r: 8 });
     const events = play(s, { 2: [{ type: 'MoveUnit', unit: enemy.id, to: target }], 1: [{ type: 'MoveUnit', unit: ally.id, to: target }] });
     expect(reinforced(events)).toEqual([]);
     const r = siege(0); r.defender.kind = 'Archer';
-    expect(reinforced(play(r.s, orders(r.attacker.id, r.defender.id)))).toEqual([]);
+    expect(reinforced(play(r.s, orders(r.attacker.id, r.defender.id)))).toHaveLength(1);
     const calm = siege(0);
     expect(reinforced(play(calm.s, { 1: [{ type: 'MoveUnit', unit: calm.defender.id, to: target }] }))).toEqual([]);
   });
