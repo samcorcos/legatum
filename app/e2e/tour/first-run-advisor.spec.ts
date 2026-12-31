@@ -501,8 +501,8 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
         continue;
       }
       await expect(page.locator('.' + kind + '-panel')).toBeVisible();
-      // At 960 his bubble has room beside him, with every word in it. He still takes the strip there when the map was
-      // moving as he chose. Narrower, only the strip fits.
+      // At 960 his bubble has room beside him, with every word in it. He can still take the strip there, most likely when
+      // the map was moving as he chose. Narrower, only the strip fits.
       if (width === 960) await expect(card).toHaveClass(/dock-foot|beside/);
       else await expect(why).toBeVisible();
       await expect(card.locator('.advisor-step')).toContainText('Press L to open the Turn report.');
@@ -522,6 +522,7 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
         await expect(card.getByText('The Turn report lists battles, discoveries and failed orders.')).toBeVisible();
         continue;
       }
+      await expect(why).toBeVisible();
       expect(first.strip).toBe(true);
       expect(first.h).toBeLessThanOrEqual(64);
       if (kind === 'unit' && width <= 800 && height === 600) {
