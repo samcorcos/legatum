@@ -361,6 +361,12 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(2);
     await expect(page.locator('.lr-coalition-card')).toBeVisible();
     await expect(page.getByTestId('siege-stake')).toHaveText('Lose this city and your empire falls.');
+    if (size.height === 600) {
+      const [stake, go, facts] = [(await page.getByTestId('siege-stake').evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().toJSON(); })) as DOMRect, (await page.locator('.siege-go').boundingBox())!, (await page.locator('.siege-compact-facts').boundingBox())!];
+      expect(stake.x + stake.width, 'the warning ends before the Go button').toBeLessThanOrEqual(go.x);
+      expect(go.y + go.height, 'the Go button ends above the facts').toBeLessThanOrEqual(facts.y + 1);
+      expect(facts.height, 'one line of facts').toBeLessThan(20);
+    }
     await wholeBesideAlert(page, 'two, a Byzantine capital in danger,');
     const given = await actOnCoalition(page);
     expect(given).toBeGreaterThan(1);

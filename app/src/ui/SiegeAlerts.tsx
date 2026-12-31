@@ -120,7 +120,7 @@ function SiegeCard({ a }: { a: CityAlarm }) {
       <Tip content={fullStory(a)} className="siege-compact-tip" placement="top">
         <span className="siege-compact-facts">{approachingWhen
           ? <><b>{approachingWhen}</b> · {whoLine(a)}</>
-          : <><b>{now}/{max} {unit}</b>{lost && <> · {lost}</>} · {compactForecast(a)}</>}</span>
+          : <><b>{now}/{max} {unit}</b>{lost && <span className="siege-compact-lost"> · {lost}</span>} · {compactForecast(a)}</>}</span>
       </Tip>
     </section>
   );

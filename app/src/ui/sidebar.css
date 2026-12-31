@@ -364,6 +364,12 @@
   .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) {
     & .cta-forecast { display: none; }
     & .turn-details > .ph { padding-block: 2px; min-height: 0; }
+    /* A Byzantine capital's warning has the Go button beside it, so the facts below keep to one line. */
+    & .siege-card:has(.siege-stake) {
+      & .siege-foot { bottom: 22px; }
+      & .siege-compact-facts { padding-right: 0; }
+      & .siege-compact-lost { display: none; }
+    }
     & .siege-more { display: block; flex: none; margin-left: auto; padding: 2px 8px; font-size: 13px; white-space: nowrap; }
     & .siege-rest:not(.all):has(> :nth-child(2)) {
       display: flex; border-top: 1px solid var(--rule-2);
