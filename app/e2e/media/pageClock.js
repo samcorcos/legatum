@@ -77,7 +77,7 @@
   };
   const moveFilms = async (ms) => {
     for (const v of document.querySelectorAll('video')) {
-      if (v.ended || !v.duration) continue;
+      if (v.ended || !v.duration || !v.checkVisibility()) continue;
       v.pause();
       const to = Math.min(v.duration, (v.filmAt ??= v.currentTime) + ms / 1000);
       v.filmAt = to;
@@ -161,7 +161,7 @@
       moveAnimations(ms);
       await moveFilms(ms);
       runTimers(at + ms);
-      const covered = !!document.querySelector('.et-cine, .moment-film');
+      const covered = [...document.querySelectorAll('.et-cine, .moment-film')].some((e) => e.checkVisibility());
       const from = drawn();
       map?.redraw();
       runFrames();
