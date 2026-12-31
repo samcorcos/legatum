@@ -426,7 +426,7 @@ mod wasm {
                 .get("manifest.json")
                 .ok_or_else(|| JsValue::from_str("No manifest.json"))?;
             let poses_len = data.get("poses.f32").map(Vec::len);
-            validate_pack_manifest(manifest, poses_len, device_max_dim)
+            validate_pack_manifest(name, manifest, poses_len, device_max_dim)
                 .map_err(JsValue::from_str)?;
             let copy = |file: &str, size: [u32; 2], to: wgpu::TexelCopyTextureInfo| {
                 let picture = pictures.0.get(file).ok_or_else(|| format!("No {file}"))?;
