@@ -1271,6 +1271,11 @@ export interface DeedProgress {
   total?: [number, number];
 }
 
+/** A way for your army to a city: moves it costs, how many steps of it are on water, and whose land it crosses (core `missions::reach::Way`). */
+export interface MissionWay { cost: number; water?: number; through?: PlayerId[] }
+/** Why a mission no longer names a city (core `Retarget`). */
+export type MissionDrop = 'gone' | 'changed' | 'yours' | 'allied' | 'missed' | 'victor';
+
 /** A rival city a mission names (core `missions::TargetView`). Its name is public; how far it is, only your team's. */
 export interface MissionTarget {
   city: CityId;
@@ -1281,6 +1286,8 @@ export interface MissionTarget {
   own?: boolean;
   /** No city of the kind the mission asks for is known, so this is the nearest of any. */
   stand_in?: boolean;
+  /** How your army gets there now, on your own missions only. None when no known way is open. */
+  way?: MissionWay;
   /** The turn your army took it, while the mission still waits for more. */
   taken?: number;
   /** The unit to bring home. */
@@ -1299,7 +1306,7 @@ export interface MissionCity {
   deeds?: DeedProgress[];
   /** What the city would make first for it, by itself. */
   next?: ProductionItem;
-  /** The rival cities the mission would name if it began here. */
+  /** The rival cities the mission would name if it began now. The same for every city of yours. */
   targets?: MissionTarget[];
 }
 
@@ -1315,7 +1322,7 @@ export interface MissionView {
   /** Which of that Age's two missions, 1 or 2. */
   route: number;
   status: MissionStatus;
-  /** Why it is locked. */
+  /** Why it is locked, or why it can't begin in any city: too few rival cities to name. */
   blocker?: string;
   /** Its city: always for your team, for a rival only where you have explored its tile. */
   city?: CityId;
@@ -1742,8 +1749,12 @@ export type Event =
   | { type: 'AgeBegan'; era: number; first: PlayerId }
   /** Mission trees: work on a mission began in `city`, called `name`. Your own team only. */
   | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string }
-  /** A mission names a rival city, in place of `old` (`why`: what became of that one). Without a city none is known now. Told to the mission's team and to the named empire's. */
-  | { type: 'MissionTarget'; player: PlayerId; chapter: number; route: number; city?: CityId; name?: string; owner?: PlayerId; old?: string; why: 'gone' | 'changed' | 'missed' | 'found' }
+  /** A mission begun names a rival city: told to the mission's team and to the named empire's. Or, without a city, it no longer names `old` and goes on: your own team only. */
+  | { type: 'MissionTarget'; player: PlayerId; chapter: number; route: number; city?: CityId; name?: string; owner?: PlayerId; old?: string; why: 'found' | MissionDrop }
+  /** A mission ended by itself: too few of the cities it named are left. `lost`: those that went this turn. Your own team only. */
+  | { type: 'MissionCancelled'; player: PlayerId; chapter: number; route: number; lost: [string, MissionDrop][] }
+  /** No known way leads your army to a mission's cities any more. It goes on. Your own team only. */
+  | { type: 'MissionCutOff'; player: PlayerId; chapter: number; route: number }
   /** A mission scored. `again`: it was done before and its city is held again. Public. */
   | { type: 'MissionCompleted'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; vp: number; again?: boolean; prize?: MissionPrize }
   /** `name` is the city. `vp` 0: unfinished work ended with its city (your own team only); otherwise a held mission's VP went (public). */

@@ -14,11 +14,13 @@ mod auto;
 pub mod fixture;
 pub(crate) use auto::{fill, wants};
 pub mod grammar;
+pub mod reach;
 pub mod targets;
 pub mod text;
 pub mod trees;
 
 pub use grammar::*;
+pub use reach::{Reach, Way};
 pub use targets::{Retarget, Target, TargetView};
 
 use crate::bitset::BitSet;
@@ -307,6 +309,9 @@ pub struct MissionRecord {
     /// The city works on it by itself (`auto`). Off for AI empires, which plan their own builds.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto: bool,
+    /// The army has no way now to the cities it names, and its empire was told.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut_off: bool,
     /// The rival cities `Take` names, in the order they were named.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<Target>,
@@ -551,6 +556,13 @@ fn frontier_distance(state: &GameState, p: PlayerId, c: &City, reach: i32) -> Op
 
 /// Why empire `p` cannot begin the mission in `city` now, or None when the order is legal.
 pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) -> Option<String> {
+    blocker_seeing(state, &Reach::new(state, p), slot, city)
+}
+
+/// `city_blocker` for an order. `seen` reads the state the turn began with, which the player's view
+/// showed: the rival cities the mission names come from there, whatever this turn's orders changed.
+fn blocker_seeing(state: &GameState, seen: &Reach, slot: Slot, city: CityId) -> Option<String> {
+    let p = seen.p;
     let Some(c) = state.cities.get(&city).filter(|c| c.owner == p) else {
         return Some("No such city of yours".into());
     };
@@ -568,18 +580,37 @@ pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) ->
         return Some("Already under way here".into());
     }
     // The city's own reason first: stopping a mission would not cure it.
-    unfit(state, p, slot, c).or_else(|| {
-        conflict.map(|conflict| match conflict {
-            SlotCityConflict::CityBusy(other) => {
-                format!("Already has a mission: {}", other.mission(faction).name)
-            }
-            _ => format!("{MAX_UNDER_WAY} missions are under way: finish or stop one first"),
+    unfit_seeing(state, seen, slot, c)
+        .or_else(|| move_blocker(state, seen, slot, c))
+        .or_else(|| {
+            conflict.map(|conflict| match conflict {
+                SlotCityConflict::CityBusy(other) => {
+                    format!("Already has a mission: {}", other.mission(faction).name)
+                }
+                _ => format!("{MAX_UNDER_WAY} missions are under way: finish or stop one first"),
+            })
         })
+}
+
+/// Why a mission under way elsewhere can't move to `c`: the cities it names are fixed until it is
+/// stopped.
+fn move_blocker(state: &GameState, seen: &Reach, slot: Slot, c: &City) -> Option<String> {
+    let p = seen.p;
+    let r = record(state, p, slot).filter(|r| r.active && r.city != c.id)?;
+    let names = targets::preview(seen, slot.mission(state.player(p).faction)).ok()?;
+    let ids = |t: &[Target]| t.iter().map(|t| t.city).collect::<BTreeSet<_>>();
+    (ids(&names) != ids(&r.targets)).then(|| {
+        "It would name other cities here. Stop the mission first, then begin it again".into()
     })
 }
 
 /// Why the city itself cannot host the mission, whatever else is under way.
 pub fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<String> {
+    unfit_seeing(state, &Reach::new(state, p), slot, c)
+}
+
+fn unfit_seeing(state: &GameState, seen: &Reach, slot: Slot, c: &City) -> Option<String> {
+    let p = seen.p;
     if state.overseas(c.pos) {
         return Some("Colonies manage their own development".into());
     }
@@ -604,11 +635,12 @@ pub fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<Str
             data::building_name_for(state.player(p).faction, b)
         ));
     }
-    if let Some((_, aim, _, terms)) = targets::take(mission) {
-        let other = targets::elsewhere(state, p, mission);
-        let known = targets::choose(state, p, c.pos, aim, terms, 1, &other).len();
-        if known == 0 {
-            return Some("No other rival city you know can be named".into());
+    match targets::preview(seen, mission) {
+        Err(reason) => return Some(reason),
+        Ok(names) => {
+            if let Some(reason) = targets::stale(state, p, mission, &names) {
+                return Some(reason);
+            }
         }
     }
     // A city where everything is done already is welcome: the mission scores next turn. Refusing
@@ -627,7 +659,19 @@ fn holds_its_work(state: &GameState, p: PlayerId, mission: &Mission, c: &City) -
     })
 }
 
+/// A mission begun in `c` now, with the names it would get.
 fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> MissionRecord {
+    let names = targets::preview(&Reach::new(state, p), mission);
+    record_with(state, p, c, mission, names.unwrap_or_default())
+}
+
+fn record_with(
+    state: &GameState,
+    p: PlayerId,
+    c: &City,
+    mission: &Mission,
+    targets: Vec<Target>,
+) -> MissionRecord {
     MissionRecord {
         city: c.id,
         city_name: c.name.clone(),
@@ -640,19 +684,18 @@ fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> 
         counts: vec![0; mission.deeds.len()],
         ran: None,
         auto: state.player(p).is_human,
-        targets: targets::take(mission).map_or_else(Vec::new, |(_, aim, n, terms)| {
-            let other = targets::elsewhere(state, p, mission);
-            targets::choose(state, p, c.pos, aim, terms, n, &other)
-        }),
+        cut_off: false,
+        targets,
         travellers: BTreeMap::new(),
         gifts: BTreeMap::new(),
         done_in: None,
     }
 }
 
-/// Why `p` cannot give this `Order::PursueMission`.
+/// Why `p` cannot give this `Order::PursueMission`. `seen` is the state the turn began with.
 pub fn check_order(
     state: &GameState,
+    seen: &GameState,
     p: PlayerId,
     chapter: u8,
     route: u8,
@@ -666,16 +709,20 @@ pub fn check_order(
             Err("That mission is not under way".into())
         };
     };
-    match locked(state, p, slot).or_else(|| city_blocker(state, p, slot, city)) {
+    match locked(state, p, slot).or_else(|| blocker_seeing(state, &Reach::new(seen, p), slot, city))
+    {
         Some(reason) => Err(reason),
         None => Ok(()),
     }
 }
 
-/// Begin, move or stop a mission. The order has been checked. `sight` is what the empire sees when
+/// Begin, move or stop a mission. The order has been checked. `seen` is the state the turn began
+/// with, whose names the mission takes. `sight` is what the empire sees when
 /// the order is only being planned, None when the turn resolves.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_order(
     state: &mut GameState,
+    seen: &GameState,
     p: PlayerId,
     chapter: u8,
     route: u8,
@@ -701,7 +748,15 @@ pub(crate) fn apply_order(
     };
     drop_great_deed(state, p, slot);
     let mission = slot.mission(state.player(p).faction);
-    let mut fresh = fresh_record(state, p, &state.cities[&city], mission);
+    // What the player saw when it gave the order.
+    let names = targets::preview(&Reach::new(seen, p), mission);
+    let mut fresh = record_with(
+        state,
+        p,
+        &state.cities[&city],
+        mission,
+        names.unwrap_or_default(),
+    );
     fresh.done = done;
     fresh.done_in = done_in;
     let named = fresh.targets.clone();
@@ -1214,7 +1269,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     .filter(|t| t.done)
                     .map(|t| t.city)
                     .collect();
-                let changes = targets::tend(state, p, &mut r, mission, events);
+                let lost = targets::tend(state, p, &mut r, mission, events);
                 // Written down at once, so moving the mission cannot name the same city again.
                 for t in &r.targets {
                     if t.done && !before.contains(&t.city) {
@@ -1222,21 +1277,40 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                         state.player_mut(p).mission_cities.insert(t.city, war);
                     }
                 }
-                for change in changes {
-                    let (old, why) = change
-                        .old
-                        .map_or((None, Retarget::Found), |(name, why)| (Some(name), why));
-                    let new = change.new.as_ref();
+                if targets::short(&r, mission) {
+                    news.push(Event::MissionCancelled {
+                        player: p,
+                        chapter: slot.chapter,
+                        route: slot.route,
+                        lost: lost.into_iter().map(|(t, why)| (t.name, why)).collect(),
+                    });
+                    stop(state, p, slot);
+                    auto::release(state, freed, None, &mut started);
+                    continue;
+                }
+                for (t, why) in lost {
                     news.push(Event::MissionTarget {
                         player: p,
                         chapter: slot.chapter,
                         route: slot.route,
-                        city: new.map(|t| t.city),
-                        name: new.map_or_else(String::new, |t| t.name.clone()),
-                        owner: new.map(|t| t.owner),
-                        old,
+                        city: None,
+                        name: String::new(),
+                        owner: None,
+                        old: Some(t.name),
                         why,
                     });
+                }
+                // Said once each time the way closes. An AI empire reads it from its view.
+                if state.player(p).is_human {
+                    let cut = targets::cut_off(&Reach::new(state, p), &r, mission);
+                    if cut && !r.cut_off {
+                        news.push(Event::MissionCutOff {
+                            player: p,
+                            chapter: slot.chapter,
+                            route: slot.route,
+                        });
+                    }
+                    r.cut_off = cut;
                 }
                 // Never on the turn it begins: a rival gets to see it under way.
                 let complete = r.started < state.turn
@@ -1258,6 +1332,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     r.scoring = true;
                     r.counts.clear();
                     r.targets.clear();
+                    r.cut_off = false;
                     r.travellers.clear();
                     r.gifts.clear();
                     r.done_in = None;
@@ -1797,7 +1872,7 @@ pub struct MissionView {
     pub chapter: u8,
     pub route: u8,
     pub status: Status,
-    /// Why it is locked.
+    /// Why it is locked, or why no city can begin it: too few rival cities near by to name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocker: Option<String>,
     /// Its city: always for your team, for a rival only where you have explored the city's tile.
@@ -1839,6 +1914,7 @@ pub struct MissionView {
 
 pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionView> {
     let team = state.team_of(me);
+    let reach = Reach::new(state, me);
     let mut out = Vec::new();
     for q in &state.players {
         let (own, ours) = (q.id == me, q.team == team);
@@ -1877,9 +1953,14 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                 chapter: slot.chapter,
                 route: slot.route,
                 status,
-                blocker: (status == Status::Locked)
-                    .then(|| locked(state, q.id, slot))
-                    .flatten(),
+                blocker: match status {
+                    Status::Locked => locked(state, q.id, slot),
+                    // It names the same cities whichever city hosts it.
+                    Status::Available | Status::Lost if own => {
+                        targets::preview(&reach, mission).err()
+                    }
+                    _ => None,
+                },
                 city: known_city.map(|r| r.city),
                 city_name: known_city.map(|r| r.city_name.clone()),
                 since: r.map(|r| {
@@ -1900,7 +1981,14 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                     .filter(|r| r.active)
                     .and_then(|r| {
                         let (_, aim, _, _) = targets::take(mission)?;
-                        Some(targets::views(state, me, q.id, aim, &r.targets))
+                        Some(targets::views(
+                            state,
+                            me,
+                            q.id,
+                            aim,
+                            &r.targets,
+                            own.then_some(&reach),
+                        ))
                     })
                     .unwrap_or_default(),
                 travellers: r
@@ -1910,7 +1998,7 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                 deeds,
                 stand_in: own.then(|| stand_in(state, me, mission)).flatten(),
                 cities: if own && open {
-                    host_cities(state, me, slot, mission, visible)
+                    host_cities(&reach, slot, mission, visible)
                 } else {
                     Vec::new()
                 },
@@ -1922,27 +2010,26 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
 
 /// Every city of `p` with its reason or its starting progress: those that can host it first,
 /// then by how much is already in place.
-fn host_cities(
-    state: &GameState,
-    p: PlayerId,
-    slot: Slot,
-    mission: &Mission,
-    visible: &BitSet,
-) -> Vec<MissionCity> {
+fn host_cities(reach: &Reach, slot: Slot, mission: &Mission, visible: &BitSet) -> Vec<MissionCity> {
+    let (state, p) = (reach.state, reach.p);
     let mut out: Vec<(i32, MissionCity)> = state
         .cities_of(p)
         .map(|c| {
-            let blocker = city_blocker(state, p, slot, c.id);
+            let blocker = blocker_seeing(state, reach, slot, c.id);
             let mut next = None;
             let mut targets = Vec::new();
             // Another mission in the way does not hide where the deeds stand: stopping that one
             // this turn frees the city.
             let here = record(state, p, slot).is_some_and(|r| r.active && r.city == c.id);
-            let fits = blocker.is_none() || (!here && unfit(state, p, slot, c).is_none());
+            let fits = blocker.is_none()
+                || (!here
+                    && unfit_seeing(state, reach, slot, c).is_none()
+                    && move_blocker(state, reach, slot, c).is_none());
             let deeds: Vec<DeedProgress> = if fits {
-                let fresh = fresh_record(state, p, c, mission);
+                let names = targets::preview(reach, mission).unwrap_or_default();
+                let fresh = record_with(state, p, c, mission, names);
                 if let Some((_, aim, _, _)) = targets::take(mission) {
-                    targets = targets::views(state, p, p, aim, &fresh.targets);
+                    targets = targets::views(state, p, p, aim, &fresh.targets, Some(reach));
                 }
                 if fresh.auto {
                     next = auto::next_item(state, p, &fresh, mission, Some(visible), &[]);

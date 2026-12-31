@@ -263,3 +263,45 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     }
   });
 });
+
+// Before it begins a mission shows the cities it would name now; from then on they stay (#4507).
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`the cities a mission names ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size, reducedMotion: 'reduce' });
+  test('follow the game until it begins, and a cancelled one says why', async ({ page }) => {
+    const shot = async (name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${size.width}.png` }); };
+    await openMissionGame(page);
+    const slot = await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[] } } }).legatum.getState(), v = s.views[s.seat]!;
+      const m = v.missions!.find((x) => x.player === v.me && x.status === 'available' && x.cities?.some((c) => !c.blocker && c.targets?.length))!;
+      return { chapter: m.chapter, route: m.route };
+    });
+    const at = `${slot.chapter}-${slot.route}`;
+    await page.getByTestId('open-missions').click();
+    await page.getByTestId(`mission-${at}`).click();
+    const names = page.getByTestId('mission-targets').locator('b');
+    await expect(page.getByTestId('mission-provisional')).toBeVisible();
+    const shown = await names.allTextContents();
+    expect(shown.length).toBeGreaterThan(0);
+    await page.getByTestId('mission-provisional').scrollIntoViewIfNeeded();
+    await shot('before');
+    await page.getByTestId('mission-choose').click();
+    await expect(page.getByTestId('mission-names')).toContainText(shown[0]!);
+    await shot('picker');
+    await page.locator('.ms-cities button[aria-disabled="false"]').first().click();
+    await page.getByTestId(`side-mission-${at}`).click();
+    await expect(page.getByTestId('mission-provisional')).toHaveCount(0);
+    expect(await names.allTextContents()).toEqual(shown);
+    await page.getByTestId('mission-targets').scrollIntoViewIfNeeded();
+    await shot('after');
+    await page.keyboard.press('Escape');
+    await page.evaluate(({ slot, name }) => {
+      const s = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[]; select(x: null): void; set(x: object): void } } }).legatum.getState(), v = s.views[s.seat]!;
+      const over = { type: 'MissionCancelled', player: v.me, ...slot, lost: [[name, 'gone']] } as unknown as Event;
+      s.select(null);
+      s.set({ report: { turn: v.turn - 1, hash: '', events: s.views.map((_v, i) => (i === s.seat ? [over] : [])), lines: s.views.map(() => []) }, alarmSeen: [], alarmStep: {}, reportOpen: false });
+    }, { slot, name: shown[0]! });
+    await expect(page.getByText('A mission was cancelled').first()).toBeVisible();
+    await expect(page.getByText(`${shown[0]!} was destroyed`).first()).toBeVisible();
+    await shot('cancelled');
+  });
+});

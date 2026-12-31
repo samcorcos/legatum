@@ -2,7 +2,7 @@
 // (`crates/core/src/missions/trees`), which returns them all from `mission_trees()`; no mission's words are typed in
 // TypeScript. This is the only module that asks for them, once, and it knows where each mission's painting is.
 import { useEffect, useState } from 'react';
-import type { Faction, MissionPrize } from '../types';
+import type { Faction, MissionDrop, MissionPrize } from '../types';
 import { loadedWasmModule, loadWasmModule } from '../wasmClient';
 
 /** What a mission hands over, by name, with its rule in a few words. */
@@ -82,6 +82,18 @@ export function useMissionTree(faction: Faction | undefined): MissionTreeText | 
 export const missionTree = (faction: Faction | undefined): MissionTreeText | null => (faction ? missionTrees()?.get(faction) ?? null : null);
 export function missionText(faction: Faction | undefined, chapter: number, route: number): MissionText | null {
   return missionTree(faction)?.missions.find((m) => m.chapter === chapter && m.route === route) ?? null;
+}
+
+/** Why a mission can no longer ask for the city `name` (the words of `report/event.rs::dropped`). */
+export function droppedWords(name: string, why: MissionDrop | 'found'): string {
+  switch (why) {
+    case 'changed': return `${name} belongs to another empire now`;
+    case 'yours': return `${name} is yours now`;
+    case 'allied': return `${name} belongs to your ally now`;
+    case 'missed': return `${name} fell before the terms were met`;
+    case 'victor': return `the unit that held ${name} was lost`;
+    default: return `${name} was destroyed`;
+  }
 }
 
 /** What a completed mission really gave: its prize, or the Gold (for the Inca, Food) paid when that could not be handed over. */

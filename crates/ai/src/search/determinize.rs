@@ -1106,6 +1106,7 @@ fn finished_mission(
         counts: Vec::new(),
         ran: None,
         auto: false,
+        cut_off: false,
         targets: Vec::new(),
         travellers: Default::default(),
         gifts: Default::default(),

@@ -151,20 +151,30 @@ pub(crate) fn holds_any(v: &PlayerView, p: PlayerId) -> bool {
 
 /// A mission that could begin in a city now.
 #[derive(Clone, Copy)]
-struct Offer {
+struct Offer<'v> {
     slot: Slot,
     city: CityId,
     cost: i32,
+    /// The rival cities it would name.
+    names: &'v [TargetView],
+}
+
+impl Offer<'_> {
+    /// Two begun in one turn may not name the same city: the second would be refused.
+    fn clashes(&self, other: &Offer) -> bool {
+        let named = |c| other.names.iter().any(|t| t.city == c);
+        self.names.iter().any(|t| named(t.city))
+    }
 }
 
 /// The best offers for `hands` more missions, one in each city. `under_way` are the ones that
 /// go on.
-fn best_offers(
-    offers: &[Offer],
+fn best_offers<'v>(
+    offers: &[Offer<'v>],
     under_way: &[Slot],
     hands: usize,
     value: impl Fn(Slot, i32, &[Slot]) -> i32,
-) -> Vec<Offer> {
+) -> Vec<Offer<'v>> {
     let mut best = (0, Vec::new());
     if hands == 0 {
         return best.1;
@@ -178,7 +188,7 @@ fn best_offers(
             continue;
         }
         for b in offers.iter().skip(i + 1) {
-            if a.slot == b.slot || a.city == b.city {
+            if a.slot == b.slot || a.city == b.city || a.clashes(b) {
                 continue;
             }
             // The cheaper of a pair opens the next Age; the other is worth only its own VP.
@@ -461,7 +471,8 @@ impl Planner<'_> {
     /// Turns until our army can have done what `terms` ask with the cities still to take.
     fn take_turns(&self, targets: &[TargetView], cities: u8, terms: Terms) -> Option<i32> {
         let v = self.view();
-        if targets.is_empty() {
+        // Nothing is ever named in place of a name that drops off.
+        if targets.len() < usize::from(cities) {
             return None;
         }
         let taken = targets
@@ -476,12 +487,8 @@ impl Planner<'_> {
                 each.push(SIEGE_TURNS);
                 continue;
             }
-            let march = v
-                .cities
-                .iter()
-                .find(|c| c.id == t.city)
-                .and_then(|c| Some((c.pos, self.ctx.nearest_own_city(c.pos)?)))
-                .map_or(15, |(pos, home)| home.pos.distance(pos));
+            // With no way there now the mission waits for one: a treaty, or somebody else's War.
+            let march = t.way.as_ref().map_or(CUT_OFF_TURNS, |w| w.cost as i32);
             let team = v.team_of(t.owner);
             let start = if v.teams_at_war(v.team, team) { 5 } else { 25 };
             let ours = self.war_side_strength(v.team, team, true);
@@ -1196,6 +1203,7 @@ impl Planner<'_> {
                     slot: s,
                     city: host.city,
                     cost,
+                    names: &host.targets,
                 };
                 wishes.push(offer);
                 if open {
@@ -1934,6 +1942,8 @@ const SOLDIER_ABROAD_WALK: i32 = 12;
 
 /// Turns a mission is priced at when our campaign already besieges a city it names.
 const SIEGE_TURNS: i32 = 6;
+/// What waiting for a way to a city its army can't get to now is worth.
+const CUT_OFF_TURNS: i32 = 40;
 
 /// What taking a city that one of our missions names is worth to a campaign, before the odds.
 /// The forecast of the race gives one VP almost no weight before the last Ages.

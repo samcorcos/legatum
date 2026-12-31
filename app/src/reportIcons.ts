@@ -38,7 +38,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     // The era's numeral seal, as on the era banner and the takeover.
     case 'EraEntered': case 'AgeBegan': return `era-numeral:${eraNumeral(e.era - 1)}`;
     case 'MissionBegun': case 'MissionCompleted': return 'emblem-milestone';
-    case 'MissionLost': return 'ui-trend-down';
+    case 'MissionLost': case 'MissionCancelled': case 'MissionCutOff': return 'ui-trend-down';
     case 'MissionTarget': return 'emblem-captured';
     case 'CapitalTaken': return 'vp';
     case 'GoldGiven': return 'yield-gold';

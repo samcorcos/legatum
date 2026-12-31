@@ -657,7 +657,7 @@ function missionTip(v: PlayerView, touch: boolean, orders: readonly Order[]): Ti
   if (!ready.length || active.length) return null;
   return { key: 'mission:begin', kind: 'mission', title: 'Begin a mission',
     why: `Missions score VP. ${ready.length === 1 ? `“${ready[0]!.text.name}” is open to you: choose a city` : `${ready.length} are open to you: choose one and the city`} to do it in.`,
-    detail: 'The city starts on it at once. You can work on two missions at a time. You can move or stop one from its card.',
+    detail: 'The city starts on it at once. You can work on two missions at a time. A mission to take a city keeps the cities it names once it begins. You can move or stop one from its card.',
     steps: [{ instruction: `${click(touch)} the mission line beside the map.`, target: { kind: 'control', name: 'missions' } }] };
 }
 
@@ -680,7 +680,7 @@ function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[])
   const left = node && deedsLeft(node, true), city = node && cityOf(v, node.view);
   if (!left || !city) return null;
   // A city already taken comes first: its Peace or its hold is the next thing to do.
-  const open = node.view?.targets?.filter((t) => !t.done) ?? [], named = open.find((t) => t.taken !== undefined) ?? open[0];
+  const open = node.view?.targets?.filter((t) => !t.done) ?? [], named = open.find((t) => t.taken !== undefined) ?? open.find((t) => t.way) ?? open[0];
   return { key: `missionRest:${node.chapter}-${node.route}`, kind: 'missionRest', title: `Finish “${node.text.name}”`,
     why: `${city} has nothing to build for it now. Still to do: ${left}.`,
     detail: named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}.` : 'You can move or stop the mission from its card.',

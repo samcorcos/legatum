@@ -424,6 +424,9 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         | Event::OrderSuperseded { .. } => return diplomacy_line(ctx, e),
 
         Event::MissionTarget { .. } => mission_target_line(ctx, e)?,
+        Event::MissionCancelled { .. } | Event::MissionCutOff { .. } => {
+            mission_trouble_line(ctx, e)?
+        }
         Event::MissionBegun { .. } | Event::MissionCompleted { .. } | Event::MissionLost { .. } => {
             return mission_line(ctx, e);
         }
@@ -2881,7 +2884,6 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
 
 /// Mission trees: a mission names a rival city, or, for the empire that owns it, one of yours.
 fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
-    use legatum_core::missions::Retarget;
     let Event::MissionTarget {
         player,
         chapter,
@@ -2923,28 +2925,73 @@ fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     } else {
         format!("“{title}”")
     };
-    let gone = old.as_ref().map(|old| {
-        let what = match why {
-            Retarget::Changed => "belongs to another empire now",
-            Retarget::Missed => "fell before the terms were met",
-            Retarget::Gone | Retarget::Found => "was destroyed",
-        };
-        (city.is_some(), old, what)
-    });
-    let whose = owner.map_or_else(String::new, |o| format!(", a city of {}", ctx.whom(o)));
-    let now = if old.is_some() { "now " } else { "" };
-    // "names Bern: Kiev was destroyed", or "no longer names Kiev: it was destroyed".
-    let gone_words = gone.map_or_else(String::new, |(renamed, old, what)| {
-        format!(": {} {what}", if renamed { old.as_str() } else { "it" })
-    });
-    let text = if city.is_some() {
-        format!("{named} {now}names {name}{whose}{gone_words}")
+    let text = if let Some(old) = old {
+        format!("{named} no longer names {old}: {}", dropped("it", *why))
     } else {
-        let name = old.as_deref().unwrap_or("a city");
-        format!("{named} no longer names {name}{gone_words}")
+        let whose = owner.map_or_else(String::new, |o| format!(", a city of {}", ctx.whom(o)));
+        format!("{named} names {name}{whose}")
     };
     let out = line(Category::Victory, text).at(at).players(players);
     Some(if old.is_some() { out.weight(2) } else { out })
+}
+
+/// Why a mission can no longer ask for the city `name`.
+fn dropped(name: &str, why: legatum_core::missions::Retarget) -> String {
+    use legatum_core::missions::Retarget::*;
+    match why {
+        Gone | Found => format!("{name} was destroyed"),
+        Changed => format!("{name} belongs to another empire now"),
+        Yours => format!("{name} is yours now"),
+        Allied => format!("{name} belongs to your ally now"),
+        Missed => format!("{name} fell before the terms were met"),
+        Victor => format!("the unit that held {name} was lost"),
+    }
+}
+
+/// Mission trees: a mission that ended by itself because too few of its cities are left, or whose
+/// cities no army can get to now.
+fn mission_trouble_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
+    let (player, chapter, route, what) = match e {
+        Event::MissionCancelled {
+            player,
+            chapter,
+            route,
+            lost,
+        } => {
+            let why: Vec<String> = lost.iter().map(|(name, why)| dropped(name, *why)).collect();
+            let colon = if why.is_empty() { "" } else { ": " };
+            let what = format!("was cancelled{colon}{}", why.join(", "));
+            (player, chapter, route, what)
+        }
+        Event::MissionCutOff {
+            player,
+            chapter,
+            route,
+        } => {
+            let what = "goes on, but your army knows no way to its cities now".into();
+            (player, chapter, route, what)
+        }
+        _ => return None,
+    };
+    let faction = ctx.after.players.iter().find(|p| p.id == *player)?.faction;
+    let slot = legatum_core::missions::Slot::new(*chapter, *route)?;
+    let title = slot.mission(faction).name;
+    let named = if ctx.watching {
+        format!("{} mission “{title}”", cap(&ctx.possessive(*player)))
+    } else {
+        format!("“{title}”")
+    };
+    let tone = if ctx.mine(*player) {
+        Tone::Bad
+    } else {
+        Tone::Neutral
+    };
+    Some(
+        line(Category::Victory, format!("{named} {what}"))
+            .players(vec![*player])
+            .weight(2)
+            .tone(tone),
+    )
 }
 
 /// Mission trees: one line for a mission begun, done or lost.

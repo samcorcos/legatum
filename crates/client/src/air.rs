@@ -6586,6 +6586,7 @@ mod tests {
                     let c = &s.cities[&home];
                     MissionRecord {
                         auto: false,
+                        cut_off: false,
                         city: home,
                         city_name: c.name.clone(),
                         started: s.turn,
@@ -6986,6 +6987,7 @@ mod tests {
                 let c = &s.cities[&home];
                 MissionRecord {
                     auto: false,
+                    cut_off: false,
                     city: home,
                     city_name: c.name.clone(),
                     started: s.turn,

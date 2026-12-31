@@ -15,7 +15,7 @@ import { turnsWord } from '../victoryHold';
 import { allianceTerms } from '../treaties';
 import { unlockCardFor, type UnlockCard } from './unlockCard';
 import { eraUpCardFor, type EraUpCard } from './eraUp';
-import { missionText, missionTree, prizeGiven, type MissionText } from '../missions/catalog';
+import { droppedWords, missionText, missionTree, prizeGiven, type MissionText } from '../missions/catalog';
 import { viewOf, winRule } from '../missions/model';
 import { eraName } from '../ui/eraResearch';
 import { KEPT, ownHeldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
@@ -589,6 +589,15 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           effect: e.vp ? `−${e.vp} VP · ${e.name} is no longer yours` : `${e.name} is no longer yours`, lore: '',
           details: [e.vp ? `Retake ${e.name} to get the VP back, or do the mission in another city.` : 'You can begin it again in another city.'],
           deltas: e.vp ? [{ counter: 'vp', amount: -e.vp }] : [], loss: true, keepDetails: true, emblem: 'milestone' });
+        break;
+      }
+      case 'MissionCancelled': {
+        const own = faction(e.player), text = missionText(own, e.chapter, e.route);
+        if (!own || !text) break;
+        push(i, e.player, { tier: 'notable', at: null, kicker: 'A mission was cancelled', title: text.name,
+          effect: e.lost.length ? upperFirst(e.lost.map(([name, why]) => droppedWords(name, why)).join(', ')) : 'It can’t be done any more', lore: '',
+          details: ['Its progress is lost. What you built stays.', 'You can begin it again once it has a city to name.'],
+          deltas: [], loss: true, keepDetails: true, emblem: 'milestone' });
         break;
       }
       case 'VeteranRetired':

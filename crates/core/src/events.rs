@@ -733,8 +733,9 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         prize: Option<crate::missions::Prize>,
     },
-    /// A mission names a rival city to take: `city` of `owner`, in place of `old`. Without a city
-    /// there is none to name now. Told to the empire's team and to the named owner's.
+    /// A mission begun names a rival city to take: `city` of `owner`. Without a city it no longer
+    /// names `old`, and enough others are left. Told to the empire's team, and the first kind to the
+    /// named owner's.
     MissionTarget {
         player: PlayerId,
         chapter: u8,
@@ -748,6 +749,21 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         old: Option<String>,
         why: crate::missions::Retarget,
+    },
+    /// A mission ended by itself because it can't be done any more: the cities it named that `lost`
+    /// lists left too few. Told to the empire's own team.
+    MissionCancelled {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
+        lost: Vec<(String, crate::missions::Retarget)>,
+    },
+    /// No known route leads an army to the cities a mission names any more. It goes on. Told to the
+    /// empire's own team, once each time the way closes.
+    MissionCutOff {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
     },
     /// The city `name` of a mission was lost: with `vp` 0 the unfinished work ends (own team
     /// only); otherwise its VP is gone until the city is retaken (public).

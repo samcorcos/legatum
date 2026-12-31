@@ -94,6 +94,11 @@ fn naming(terms: fn(Terms) -> bool, taken: Option<u32>) -> PlayerView {
         owner: ENEMY,
         own: false,
         stand_in: false,
+        way: Some(missions::Way {
+            cost: 8,
+            water: 0,
+            through: Vec::new(),
+        }),
         taken,
         captor: None,
         ringed: false,
@@ -1203,6 +1208,7 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
             counts,
             ran: None,
             auto: false,
+            cut_off: false,
             targets: Vec::new(),
             travellers: Default::default(),
             gifts: BTreeMap::new(),
@@ -1265,4 +1271,34 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
         matches!(build(&unflagged), Some(Item::Unit { unit }) if data::unit_class(unit) == Some(class)),
         "clearing no_room should re-enable the Muster unit pick"
     );
+}
+
+/// The names are fixed: with too few left there is nothing to plan, and a city no way leads to
+/// now costs a long wait.
+#[test]
+fn a_city_without_a_way_is_a_long_wait() {
+    let mut v = naming(|t| t == Terms::Taken, None);
+    let price = |v: &PlayerView, n| hard(v).take_turns(&v.missions[0].targets, n, Terms::Taken);
+    let open = price(&v, 1).unwrap();
+    assert_eq!(price(&v, 2), None);
+    v.missions[0].targets[0].way.as_mut().unwrap().cost = 12;
+    assert_eq!(price(&v, 1), Some(open + 4));
+    v.missions[0].targets[0].way = None;
+    assert_eq!(price(&v, 1), Some(open - 8 + CUT_OFF_TURNS));
+}
+
+/// The order for the second of two missions that name one city would be refused.
+#[test]
+fn two_missions_never_begin_with_one_city_in_the_same_turn() {
+    let v = naming(|t| t == Terms::Taken, None);
+    let names = &v.missions[0].targets[..];
+    let offer = |chapter, city, names| Offer {
+        slot: Slot::new(chapter, 1).unwrap(),
+        city: CityId(city),
+        cost: 10,
+        names,
+    };
+    let begun = |a, b| best_offers(&[a, b], &[], 2, |_, _, _| 5).len();
+    assert_eq!(begun(offer(1, 1, names), offer(3, 7, names)), 1);
+    assert_eq!(begun(offer(1, 1, names), offer(3, 7, &[])), 2);
 }

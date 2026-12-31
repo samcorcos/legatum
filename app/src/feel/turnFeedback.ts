@@ -70,6 +70,9 @@ export function feedbackForTurn(events: readonly Event[], viewer: PlayerView, pr
       case 'MissionTarget':
         if (e.owner === viewer.me && e.player !== viewer.me) calls.add('warning');
         break;
+      case 'MissionCancelled': case 'MissionCutOff':
+        if (e.player === viewer.me) calls.add('warning');
+        break;
       case 'MissionLost':
         if (e.player === viewer.me) calls.add(e.vp > 0 ? 'vpLost' : 'warning');
         break;

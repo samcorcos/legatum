@@ -11,14 +11,14 @@ const fn take(aim: Aim, cities: u8, terms: Terms) -> Deed {
 
 /// P0 (Russia) with a town at (12,4), against Rome with cities near and far. Everybody has met,
 /// everything is explored, and they are at War.
-struct Field {
-    s: GameState,
-    town: CityId,
-    near: CityId,
-    far: CityId,
+pub(super) struct Field {
+    pub(super) s: GameState,
+    pub(super) town: CityId,
+    pub(super) near: CityId,
+    pub(super) far: CityId,
 }
 
-fn field() -> Field {
+pub(super) fn field() -> Field {
     let mut s = test_game(&[
         (Faction::Russia, 0),
         (Faction::Rome, 1),
@@ -56,7 +56,7 @@ fn forget(s: &mut GameState, seat: usize, tile: usize) {
 }
 
 /// War number `war` between P0 and `foe`, or Peace.
-fn set_war(s: &mut GameState, foe: PlayerId, war: Option<u32>) {
+pub(super) fn set_war(s: &mut GameState, foe: PlayerId, war: Option<u32>) {
     let (a, b) = (s.team_of(P0), s.team_of(foe));
     let d = s.diplomacy.as_mut().unwrap();
     let r = d.relations.iter_mut().find(|r| r.between(a, b)).unwrap();
@@ -81,7 +81,7 @@ fn seize(s: &mut GameState, city: CityId) -> Event {
     }
 }
 
-fn names(r: &MissionRecord) -> Vec<CityId> {
+pub(super) fn names(r: &MissionRecord) -> Vec<CityId> {
     r.targets.iter().map(|t| t.city).collect()
 }
 
@@ -92,7 +92,12 @@ fn began(f: &Field, deeds: &[Deed]) -> (MissionRecord, Mission) {
     (r, m)
 }
 
-fn tend(s: &GameState, r: &mut MissionRecord, m: &Mission, events: &[Event]) -> Vec<targets::News> {
+fn tend(
+    s: &GameState,
+    r: &mut MissionRecord,
+    m: &Mission,
+    events: &[Event],
+) -> Vec<(Target, Retarget)> {
     targets::tend(s, P0, r, m, events)
 }
 
@@ -161,7 +166,7 @@ fn unseen_land_gives_nothing_away() {
         let heights = hand_made(s, f.town, &[take(Aim::Heights, 1, Terms::Taken)]).0;
         let port = hand_made(s, f.town, &[take(Aim::Port, 1, Terms::Taken)]).0;
         let sides = targets::open_sides(s, P0, &s.cities[&f.near]);
-        let views = targets::views(s, P0, P0, Aim::Heights, &heights.targets);
+        let views = targets::views(s, P0, P0, Aim::Heights, &heights.targets, None);
         (names(&heights), names(&port), sides, views)
     };
     let plain = read(&f.s);
@@ -171,33 +176,163 @@ fn unseen_land_gives_nothing_away() {
     }
 }
 
+/// A name that can't be done any more drops off with its reason, and nothing takes its place.
 #[test]
-fn a_destroyed_or_traded_city_is_replaced() {
-    let f = field();
+fn a_name_that_is_gone_is_never_replaced() {
+    let mut f = field();
+    let third = found(&mut f.s, P1, at(17, 13));
     let (start, m) = began(&f, &[NEAREST]);
-    let mut s = f.s.clone();
-    s.cities.remove(&f.near);
-    let mut r = start.clone();
-    let news = tend(&s, &mut r, &m, &[]);
-    assert_eq!(names(&r), [f.far]);
-    assert!(matches!(&news[..], [n] if n.old.as_ref().is_some_and(|o| o.1 == Retarget::Gone)));
+    assert_eq!(names(&start), [f.near, f.far, third]);
+    let run = |change: &dyn Fn(&mut GameState)| {
+        let mut s = f.s.clone();
+        change(&mut s);
+        found(&mut s, P1, at(16, 4));
+        let mut r = start.clone();
+        let lost = tend(&s, &mut r, &m, &[]);
+        let why: Vec<Retarget> = lost.iter().map(|l| l.1).collect();
+        (names(&r), why, targets::short(&r, &m))
+    };
+    let gone = run(&|s| drop(s.cities.remove(&f.near)));
+    assert_eq!(gone, (vec![f.far, third], vec![Retarget::Gone], false));
     // Sold to somebody else: no longer Rome's to lose.
-    let mut s = f.s.clone();
-    s.cities.get_mut(&f.near).unwrap().owner = PlayerId(2);
-    let mut r = start.clone();
-    let news = tend(&s, &mut r, &m, &[]);
-    assert!(matches!(&news[..], [n] if n.old.as_ref().is_some_and(|o| o.1 == Retarget::Changed)));
-    // With nobody left to name, the mission waits and names the next city found.
-    let mut s = f.s.clone();
-    s.cities.remove(&f.near);
-    s.cities.remove(&f.far);
-    let mut r = start;
-    tend(&s, &mut r, &m, &[]);
-    assert!(r.targets.is_empty());
-    let found_later = found(&mut s, P1, at(16, 10));
-    let news = tend(&s, &mut r, &m, &[]);
-    assert_eq!(names(&r), [found_later]);
-    assert!(news[0].old.is_none());
+    let sold = run(&|s| s.cities.get_mut(&f.near).unwrap().owner = PlayerId(2));
+    assert_eq!(sold, (vec![f.far, third], vec![Retarget::Changed], false));
+    // Bought by this empire.
+    let bought = run(&|s| s.cities.get_mut(&f.near).unwrap().owner = P0);
+    assert_eq!(bought, (vec![f.far, third], vec![Retarget::Yours], false));
+    // Another army that only occupies it changes nothing, a friend's included.
+    let occupied = run(&|s| {
+        let c = s.cities.get_mut(&f.near).unwrap();
+        (c.owner, c.occupied_from) = (PlayerId(2), Some(P1));
+        let (a, b) = (s.team_of(P0), s.team_of(PlayerId(2)));
+        s.diplomacy.as_mut().unwrap().start_alliance(a, b);
+    });
+    assert_eq!(occupied, (vec![f.near, f.far, third], vec![], false));
+    // An Alliance with the owner takes every name.
+    let allied = run(&|s| {
+        let (a, b) = (s.team_of(P0), s.team_of(P1));
+        s.diplomacy.as_mut().unwrap().start_alliance(a, b);
+    });
+    assert_eq!(allied, (vec![], vec![Retarget::Allied; 3], true));
+}
+
+/// The whole turn: the mission is cancelled when too few names are left, never begins again by
+/// itself, and starts over with what the map offers then.
+#[test]
+fn a_mission_that_cannot_be_done_is_cancelled() {
+    let mut f = field();
+    let slot = take_slot(&mut f.s, f.town);
+    let faction = f.s.player(P0).faction;
+    let title = slot.mission(faction).name;
+    begin(&mut f.s, slot, f.town);
+    f.s.player_mut(P0)
+        .missions
+        .get_mut(&slot.key())
+        .unwrap()
+        .counts[0] = 0;
+    for c in [f.near, f.far] {
+        assert!(record(&f.s, P0, slot).is_some(), "{title}");
+        f.s.cities.remove(&c);
+        let mut events = Vec::new();
+        update(&mut f.s, &mut events);
+        let lost = events.iter().any(|e| {
+            matches!(
+                e,
+                Event::MissionTarget {
+                    city: None,
+                    old: Some(_),
+                    why: Retarget::Gone,
+                    ..
+                }
+            )
+        });
+        let over = events
+            .iter()
+            .any(|e| matches!(e, Event::MissionCancelled { lost, .. } if lost.len() == 1));
+        assert_eq!((lost, over), (c == f.near, c == f.far), "{events:?}");
+    }
+    assert!(record(&f.s, P0, slot).is_none());
+    assert_eq!(status(&f.s, P0, slot), Status::Available);
+    let why = city_blocker(&f.s, P0, slot, f.town).unwrap();
+    assert!(why.contains("Explore"), "{why}");
+    let later = found(&mut f.s, P1, at(16, 10));
+    assert!(check_order(&f.s, &f.s, P0, slot.chapter, slot.route, Some(f.town)).is_ok());
+    begin(&mut f.s, slot, f.town);
+    assert_eq!(names(record(&f.s, P0, slot).unwrap()), [later]);
+}
+
+/// A deed done the same turn its city is lost for good still counts.
+#[test]
+fn what_is_done_comes_before_what_is_gone() {
+    let mut f = field();
+    let (mut r, m) = began(&f, &[NEAREST]);
+    let fell = seize(&mut f.s, f.far);
+    f.s.cities.remove(&f.near);
+    assert!(tend(&f.s, &mut r, &m, &[fell]).is_empty());
+    assert_eq!(names(&r), [f.far]);
+    assert!(r.targets[0].done && !targets::short(&r, &m));
+}
+
+/// A mission of Russia's that takes one city, open, can begin in `town` and names at least two.
+pub(super) fn take_slot(s: &mut GameState, town: CityId) -> Slot {
+    open_age(s, 9);
+    let faction = s.player(P0).faction;
+    Slot::all()
+        .find(|x| {
+            let m = x.mission(faction);
+            targets::take(m).is_some_and(|(_, _, n, _)| n == 1)
+                && city_blocker(s, P0, *x, town).is_none()
+                && targets::preview(&Reach::new(s, P0), m).is_ok_and(|t| t.len() > 1)
+        })
+        .expect("a mission to take a city")
+}
+
+/// The names are those of the turn's start: whatever the orders before it in the same turn did.
+#[test]
+fn the_order_takes_the_names_the_player_saw() {
+    let mut f = field();
+    let faction = f.s.player(P0).faction;
+    let first = take_slot(&mut f.s, f.town);
+    let go = |s: &mut GameState, seen: &GameState, x: Slot, to| {
+        check_order(s, seen, P0, x.chapter, x.route, to)?;
+        apply_order(s, seen, P0, x.chapter, x.route, to, None, &mut Vec::new());
+        Ok::<(), String>(())
+    };
+    let seen = f.s.clone();
+    let shown = names(&fresh_record(
+        &seen,
+        P0,
+        &seen.cities[&f.town],
+        first.mission(faction),
+    ));
+    // Begun, cancelled and begun again in one turn, it names the same cities.
+    for to in [Some(f.town), None, Some(f.town)] {
+        go(&mut f.s, &seen, first, to).unwrap();
+    }
+    assert_eq!(names(record(&f.s, P0, first).unwrap()), shown);
+    // A second mission that was shown the same cities has to wait a turn.
+    let other = Slot::all()
+        .find(|x| *x != first && targets::take(x.mission(faction)).is_some())
+        .unwrap();
+    let names_two = targets::preview(&Reach::new(&seen, P0), other.mission(faction)).unwrap();
+    let why = targets::stale(&f.s, P0, other.mission(faction), &names_two).unwrap();
+    assert!(why.contains("next turn"), "{why}");
+}
+
+/// Under way, the names never change, so it can't be moved to where they would.
+#[test]
+fn a_mission_moves_only_with_its_names() {
+    let mut f = field();
+    let second = found(&mut f.s, P0, at(17, 4));
+    let slot = take_slot(&mut f.s, f.town);
+    begin(&mut f.s, slot, f.town);
+    assert_eq!(
+        move_blocker(&f.s, &Reach::new(&f.s, P0), slot, &f.s.cities[&second]),
+        None
+    );
+    found(&mut f.s, P1, at(17, 10));
+    let why = move_blocker(&f.s, &Reach::new(&f.s, P0), slot, &f.s.cities[&second]);
+    assert!(why.is_some_and(|w| w.contains("Stop the mission")));
 }
 
 #[test]
@@ -205,7 +340,7 @@ fn a_named_city_stays_until_it_is_taken() {
     let mut f = field();
     let third = found(&mut f.s, P1, at(17, 13));
     let (mut r, m) = began(&f, &[NEAREST]);
-    let three = [f.near, third, f.far];
+    let three = [f.near, f.far, third];
     assert_eq!(names(&r), three);
     // A nearer one founded later changes nothing.
     let later = found(&mut f.s, P1, at(16, 4));
@@ -503,7 +638,7 @@ fn a_rival_sees_the_name_and_nothing_more() {
     let (mut r, _) = began(&f, &[NEAREST]);
     r.targets.truncate(1);
     r.targets[0].taken = Some(1);
-    let see = |s: &GameState, p| targets::views(s, p, P0, Aim::Nearest, &r.targets);
+    let see = |s: &GameState, p| targets::views(s, p, P0, Aim::Nearest, &r.targets, None);
     assert_eq!(see(&f.s, P0)[0].taken, Some(1));
     for p in [P1, PlayerId(2)] {
         let v = see(&f.s, p);

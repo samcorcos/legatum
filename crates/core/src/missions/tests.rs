@@ -10,6 +10,8 @@ mod named;
 mod occupied;
 /// What the design review of 2026-12-27 found could go wrong in play.
 mod play;
+/// Which rival cities an army can get to.
+mod reach;
 /// Prizes and the supply they use.
 /// What an independent review reproduced on 2026-12-28.
 mod review;
@@ -832,7 +834,8 @@ fn giving_up_a_second_go_does_not_score_the_new_city() {
     s.cities.get_mut(&town).unwrap().owner = P1;
     update(&mut s, &mut Vec::new());
     for city in [Some(third), None] {
-        apply_order(&mut s, P0, 4, 1, city, None, &mut Vec::new());
+        let seen = s.clone();
+        apply_order(&mut s, &seen, P0, 4, 1, city, None, &mut Vec::new());
         update(&mut s, &mut Vec::new());
     }
     assert_eq!(status(&s, P0, x), Status::Lost);
@@ -1057,7 +1060,7 @@ fn two_missions_at_a_time_and_no_more() {
     );
     begin(&mut s, slot(3, 2), town);
     assert_eq!(
-        check_order(&s, P0, 1, 2, Some(third)).unwrap_err(),
+        check_order(&s, &s, P0, 1, 2, Some(third)).unwrap_err(),
         "2 missions are under way: finish or stop one first"
     );
 }
@@ -1191,7 +1194,17 @@ fn stopping_a_great_deed_drops_the_work_on_it() {
     begin(&mut s, x, capital);
     let p = s.player_mut(P0);
     (p.tomb_work, p.tomb_turns) = (true, 14);
-    apply_order(&mut s, P0, x.chapter, x.route, None, None, &mut Vec::new());
+    let seen = s.clone();
+    apply_order(
+        &mut s,
+        &seen,
+        P0,
+        x.chapter,
+        x.route,
+        None,
+        None,
+        &mut Vec::new(),
+    );
     let p = s.player(P0);
     assert_eq!((p.tomb_work, p.tomb_turns), (false, 0));
 }
@@ -1391,7 +1404,8 @@ fn the_view_says_a_lost_missions_prize_is_already_given() {
     update(&mut s, &mut ev);
     assert!(matches!(ev[..], [Event::MissionLost { vp: 1, .. }]));
     assert_eq!((shown(&s, P0), ledger(&s)), (Some((Status::Lost, true)), 0));
-    apply_order(&mut s, P0, 4, 1, Some(third), None, &mut Vec::new());
+    let seen = s.clone();
+    apply_order(&mut s, &seen, P0, 4, 1, Some(third), None, &mut Vec::new());
     assert_eq!(shown(&s, P0), Some((Status::Active, true)));
     let rival = shown(&s, P1);
     assert_eq!(
@@ -1508,8 +1522,10 @@ fn a_humans_city_starts_at_once_and_an_ais_does_not() {
     for human in [false, true] {
         let mut s = s.clone();
         s.player_mut(P0).is_human = human;
+        let seen = s.clone();
         apply_order(
             &mut s,
+            &seen,
             P0,
             x.chapter,
             x.route,
@@ -1609,8 +1625,10 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
     c.population = 10;
     c.food_stored = 50;
     c.producing = Some(old);
+    let seen = s.clone();
     apply_order(
         &mut s,
+        &seen,
         P0,
         x.chapter,
         x.route,

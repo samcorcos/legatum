@@ -32,7 +32,7 @@ import { FactionSheetView } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, savingWarning, standWords, stateWords, subsidyCounts, targetSeal, targetWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
+import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, previewTargets, savingWarning, standWords, stateWords, subsidyCounts, targetSeal, targetWords, treeOwners, wayFrom, wayWords, winRule, wonderToChoose } from './model';
 import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
 import { DeedPips, MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
@@ -108,6 +108,37 @@ describe('named cities', () => {
     expect(targetSeal(v, kiev.city)).toBeNull();
     expect(targetSeal(missionsLaid(v, orders), kiev.city)).toEqual({ of: 0 });
     expect(cityMissionLines(v, kiev.city, orders)).toEqual([{ text: `Your mission names this city: ${m.name}`, slot: { chapter: m.chapter, route: m.route } }]);
+  });
+  it('shows the cities it would name before it begins, with the way to each', () => {
+    const m = missionTree('Russia')!.missions.find((x) => x.take !== undefined)!, at = `${m.chapter}.${m.route}`, owner = view.players.find((p) => p.team !== view.team)!;
+    const near: MissionTarget = { ...kiev, owner: owner.id, way: { cost: 6 } }, far: MissionTarget = { ...bern, owner: owner.id };
+    const v = stand({ [at]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)), targets: [near, far] }] }] });
+    expect(previewTargets(missionNode(v, 0, m))).toEqual([near, far]);
+    expect(wayWords(v, near)).toMatch(/^By land/);
+    expect(wayWords(v, { ...near, way: { cost: 6, water: 2 } })).toMatch(/^Across water/);
+    expect(wayWords(v, { ...near, way: { cost: 6, through: [owner.id] } })).toContain('land, through ');
+    expect(wayWords(v, far)).toBe('No known way there now');
+    expect(wayWords(v, { ...far, taken: 3 })).toBe('');
+    const truce = { ...v, turn: 5, diplomacy: { ...v.diplomacy, relations: [{ a: view.team, b: owner.team, state: 'Peace', guarantee_until: 9 }] } } as unknown as PlayerView;
+    expect(wayWords(truce, near)).toBe('By land. Truce through turn 8');
+  });
+  it('one capture never pays for two missions begun in the same turn', () => {
+    const [a, b] = missionTree('Russia')!.missions.filter((x) => x.take !== undefined) as [MissionText, MissionText];
+    const cities = (m: MissionText) => ({ cities: view.cities.filter((c) => c.owner === 0).slice(0, 2).map((c) => ({ city: c.id, deeds: m.deeds.map(() => deed(0, 1)), targets: [kiev] })) });
+    const v = stand({ [`${a.chapter}.${a.route}`]: ['available', cities(a)], [`${b.chapter}.${b.route}`]: ['available', cities(b)] });
+    const why = cityChoices(v, missionNode(v, 0, b), beginIn([], v, a, home)).map((c) => c.blocker);
+    expect(why.every(Boolean)).toBe(true);
+    expect(cityChoices(v, missionNode(v, 0, b)).some((c) => !c.blocker)).toBe(true);
+  });
+  it('says why no city can begin it when the map has none to name', () => {
+    const m = missionTree('Russia')!.missions.find((x) => x.take !== undefined)!, blocker = 'No known route to a rival city it can name';
+    const v = stand({ [`${m.chapter}.${m.route}`]: ['available', { blocker, cities: [{ city: home, blocker }] }] });
+    expect(cannotBegin(v, missionNode(v, 0, m))).toBe(blocker);
+    expect(standWords(v, missionNode(v, 0, m), true)).toBe('No city to take yet');
+  });
+  it('a cancelled mission has a card with the reason', () => {
+    const [m] = momentsForTurn([{ type: 'MissionCancelled', player: 0, chapter: 4, route: 1, lost: [['Kiev', 'gone']] }], 0, null, view);
+    expect(m).toMatchObject({ kicker: 'A mission was cancelled', effect: 'Kiev was destroyed', loss: true });
   });
   it('names a rival with its article', () => {
     const mission = { player: 1, chapter: 1, route: 1, status: 'active', targets: [{ city: home, name: 'Tver', owner: 0 }] } as MissionView;

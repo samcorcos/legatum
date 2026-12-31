@@ -101,7 +101,7 @@ fn a_lost_capital_closes_no_pair() {
                     .collect();
                 let open = plain.iter().any(|x| {
                     s.cities_of(P0)
-                        .any(|c| check_order(&s, P0, chapter, x.route, Some(c.id)).is_ok())
+                        .any(|c| check_order(&s, &s, P0, chapter, x.route, Some(c.id)).is_ok())
                 });
                 assert!(
                     plain.is_empty() || open,

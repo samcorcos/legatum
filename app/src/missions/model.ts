@@ -8,6 +8,8 @@ import { HOLD_TURNS } from '../victoryHold';
 import { isOccupied } from '../limitedWars';
 import { isUnseated } from '../capitalMark';
 import { withThe } from '../resources';
+import { relationWith } from '../diplomacy';
+import { andList } from '../rivalWin';
 import { CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
 
 /** The first chapter whose missions score only while their city is held (the tree's `held`, for the map, which draws before the words load). */
@@ -190,12 +192,19 @@ export const underWay = (view: PlayerView, orders: readonly Order[]): (Slot & { 
 export function cityChoices(view: PlayerView, node: MissionNode, orders: readonly Order[] = []): CityChoice[] {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const others = underWay(view, orders).filter((m) => !sameSlot(m, node));
+  // One capture never pays for two missions, and the names are the ones shown now (core `targets::stale`).
+  const taken = (view.missions ?? []).flatMap((m) => {
+    const order = m.player === view.me && !sameSlot(m, node) ? missionOrder(orders, m) : undefined;
+    return order && order.city !== null ? laid(view, m, order).targets ?? [] : [];
+  });
+  const clash = (c: MissionCity) => c.targets?.find((t) => taken.some((x) => x.city === t.city));
   const all = (node.view?.cities ?? []).flatMap((c): CityChoice[] => {
     const city = view.cities.find((x) => x.id === c.city);
     if (!city) return [];
     const busy = others.find((m) => m.city === c.city);
     const inTheWay = busy ? `Already has a mission: ${missionText(faction, busy.chapter, busy.route)?.name ?? 'another mission'}`
-      : others.length >= MAX_UNDER_WAY ? HANDS_FULL : undefined;
+      : others.length >= MAX_UNDER_WAY ? HANDS_FULL
+      : clash(c) ? `${clash(c)!.name} is named by a mission you begin this turn. Begin this one next turn` : undefined;
     return [{ ...c, name: city.name, population: city.population, blocker: c.deeds ? inTheWay : c.blocker }];
   });
   // A mission being moved: the city it is in heads the list, not among the ones that can't take it.
@@ -209,7 +218,8 @@ export function cannotBegin(view: PlayerView, node: MissionNode, orders: readonl
   if (cities.some((c) => !c.blocker)) return null;
   // A city that fits but is busy with one of the two counts as well: making room is what helps, not another city.
   const full = underWay(view, orders).filter((m) => !sameSlot(m, node)).length >= MAX_UNDER_WAY;
-  return full && cities.some((c) => c.deeds) ? HANDS_FULL : 'No city of yours fits yet';
+  if (full && cities.some((c) => c.deeds)) return HANDS_FULL;
+  return node.view?.blocker ?? cities.find((c) => c.deeds)?.blocker ?? 'No city of yours fits yet';
 }
 /** The missions under way that leave no room for another, or none when something else is in the way. */
 export function inTheWay(view: PlayerView, node: MissionNode, orders: readonly Order[] = []): MissionNode[] {
@@ -327,15 +337,29 @@ export function targetWords(t: MissionTarget, terms: MissionText['terms'], turn:
   }
 }
 
+/** How your army gets to a named city, and what War with its owner waits for. */
+export function wayWords(view: PlayerView, t: MissionTarget): string {
+  if (t.done || t.taken !== undefined) return '';
+  if (!t.way) return 'No known way there now';
+  const { water, through = [] } = t.way, team = view.players.find((p) => p.id === t.owner)?.team;
+  const relation = team === undefined ? undefined : relationWith(view, team);
+  const truce = relation && relation.state !== 'War' && relation.guarantee_until > view.turn ? `. Truce through turn ${relation.guarantee_until - 1}` : '';
+  const over = through.map((p) => `${withThe(empireOf(view, p))}’s`);
+  return `${water ? 'Across water' : 'By land'}${over.length ? `, through ${andList(over)} land` : ''}${truce}`;
+}
+
+/** The cities a mission not begun yet would name now. They follow the game until it begins. */
+export const previewTargets = (node: MissionNode): MissionTarget[] => node.view?.cities?.find((c) => c.targets?.length)?.targets ?? [];
+
 /** An empire by its people's name. */
 export const empireOf = (view: Pick<PlayerView, 'players'>, p: PlayerId): string => view.players.find((x) => x.id === p)?.faction ?? 'a rival';
 
 /** "Kiev, Oslo or Bern". */
 export const orList = (names: readonly string[]): string => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
 
-/** What beginning in this city would ask for: "Names Sardis (Egypt) or Thebes (Egypt)". */
-export const nameTargets = (view: PlayerView, c: MissionCity): string =>
-  `Names ${orList((c.targets ?? []).map((t) => `${t.name} (${empireOf(view, t.owner)})`))}`;
+/** What beginning now would ask for, whichever city hosts it: "It will name Sardis (Egypt) or Thebes (Egypt)." */
+export const nameTargets = (view: PlayerView, targets: readonly MissionTarget[]): string =>
+  `It will name ${orList(targets.map((t) => `${t.name} (${empireOf(view, t.owner)})`))}.`;
 
 /** Missions that name a city: whose, and which. For the city's own panel. */
 export function namedBy(view: PlayerView, city: CityId): { player: PlayerId; text: MissionText }[] {
@@ -381,7 +405,7 @@ export function standWords(view: PlayerView, node: MissionNode, mine: boolean, o
   if (mine && wonderToChoose(view, node, orders) === 'now') return 'Start the wonder';
   const why = mine && !node.order && (node.state === 'available' || node.state === 'lost') ? cannotBegin(view, node, orders) : null;
   if (!why) return stateWords(node, mine);
-  const short = why === HANDS_FULL ? `${MAX_UNDER_WAY} missions already under way` : 'No city fits yet';
+  const short = why === HANDS_FULL ? `${MAX_UNDER_WAY} missions already under way` : node.view?.blocker ? 'No city to take yet' : 'No city fits yet';
   return node.state === 'lost' ? `Lost · ${short}` : short;
 }
 /** Yours to act on now: under way, or some city of yours can begin it. The tree lights these and nothing else. */
