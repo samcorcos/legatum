@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Decide whether a pull request needs the `map-3d` jobs in ci.yml: "run", or "skip" when every file it changes is
-on HARMLESS, so nothing the website or its 3D tests are built from has changed. Any doubt or error means "run".
-scripts/test_map_3d_decision.py fails if a build or test file starts to read a listed path.
+"""Decide whether a pull request needs the slow `map-3d` and `rust-test` jobs in ci.yml: "run" or "skip" for each.
+
+`map-3d` is skipped when every changed file is on HARMLESS (nothing the website or its 3D tests are built from) or on
+UNLIKELY (not what the 3D map draws or what its tests check). `rust-test` is skipped when every changed file is on
+NOT_RUST. Any other path, doubt or error means "run". Only a pull request skips: every push to master that changes code
+runs both. scripts/test_map_3d_decision.py checks the lists against the files that are really read.
 """
 import os
 import re
@@ -26,20 +29,50 @@ HARMLESS = [
      r"onlineGuest|surfaceAudit|vpHoldFixture|wallsFixture)\.).+\.tsx?",
      "helpers of unit tests; the named helpers are left out, because the 3D tests use them"),
 ]
-LISTED = re.compile("|".join(f"(?:{paths})" for paths, _ in HARMLESS))
+# (paths, why a change there is unlikely to change what the 3D map draws or what its tests check). The computer players do
+# reach the website, and the 3D tests play against them, so such a change can still fail a test. Each push to master that
+# changes code runs the tests again. The rest of this list never reaches the website, apart from the rules version.
+UNLIKELY = [
+    (r"crates/ai/src/(?!(air|allocation|byzantium|deals|decision_trace|diplomacy|funding|lib|market|runaway|scripted|"
+     r"settlement|threat|proxy_playbook/campaign|search/joint_tactics)\.rs).+\.(rs|json|md|gz|zst)",
+     "the computer players' choices: the map draws whatever game they play. The named files are left out, because they are "
+     "the start of every choice or handle offers to other players, and a 3D test waits for a peace offer"),
+    (r"crates/(core|client)/src/(.+/)?(\w+_)?tests(/.+)?\.rs", "Rust unit tests, which are not part of a WASM package"),
+    (r"crates/core/rules-changes/.+\.md", "one note for each change of rules; they only count up the rules version"),
+    (r"crates/sim/tests/.+\.(json|md)", "expected results of the simulator's tests"),
+    (r"scenarios/.+\.json", "positions for simulations"),
+    (r"\.github/workflows/(?!ci\.yml).+\.yml", "other workflows; only ci.yml starts the 3D map tests"),
+]
+# (paths, why no Rust test can notice a change there).
+NOT_RUST = [
+    (r"(docs|plans|\.claude)/.+\.md|[^/]+\.md", "notes, which skip every test when they change alone"),
+    (r"app/(src|e2e|e2e-hosted)/.+\.(ts|tsx|css)", "the app's own code; Rust tests read only its JSON files, saves and pictures"),
+]
 FILE_MODES = {"000000", "100644", "100755"}  # Absent, plain or executable: not a symlink or a submodule.
 
 
+def listed(path, *lists):
+    return "node_modules" not in path.split("/") and any(re.fullmatch("|".join(f"(?:{paths})" for paths, _ in rows), path) for rows in lists)
+
+
 def harmless(path):
-    return LISTED.fullmatch(path) is not None and "node_modules" not in path.split("/")
+    return listed(path, HARMLESS)
+
+
+def unlikely(path):
+    return listed(path, UNLIKELY)
+
+
+# The output each job's `if:` reads, the job, and the lists of paths it may be skipped for.
+JOBS = (("decision", "map-3d", (HARMLESS, UNLIKELY)), ("rust-tests", "rust-test", (NOT_RUST,)))
 
 
 def git(*args):
     return subprocess.run(["git", *args], check=True, capture_output=True).stdout.decode()
 
 
-def decide(event):
-    """Return ("run" or "skip", the reason in plain words)."""
+def decide(event, lists=(HARMLESS, UNLIKELY)):
+    """Return ("run" or "skip", the reason in plain words) for a job that may be skipped for these lists of paths."""
     if event != "pull_request":
         return "run", "only a pull request may skip them."
     try:
@@ -53,21 +86,22 @@ def decide(event):
             before, after, _, _, status = info.removeprefix(":").split(" ")
             if status not in ("A", "M") or not {before, after} <= FILE_MODES:
                 return "run", f"`{path}` was deleted, or is not an ordinary file."
-            if not harmless(path):
-                return "run", f"`{path}` may change the website or its 3D tests."
+            if not listed(path, *lists):
+                return "run", f"`{path}` may change what it checks."
     except Exception as error:  # Whatever went wrong, the checks run.
         return "run", f"the changed files could not be read ({type(error).__name__})."
-    return "skip", "nothing the website or its 3D tests are built from has changed."
+    return "skip", "no changed file is likely to affect it. It still runs on master."
 
 
 def main():
-    decision, reason = decide(os.environ.get("GITHUB_EVENT_NAME"))
-    line = f"3D map tests (`map-3d`): **{'skipped' if decision == 'skip' else 'needed'}**, because {reason}"
-    print(line)
-    for name, text in (("GITHUB_OUTPUT", f"decision={decision}"), ("GITHUB_STEP_SUMMARY", line)):
-        if name in os.environ:
-            with open(os.environ[name], "a", encoding="utf-8") as out:
-                out.write(text + "\n")
+    for output, job, lists in JOBS:
+        decision, reason = decide(os.environ.get("GITHUB_EVENT_NAME"), lists)
+        line = f"`{job}`: **{'skipped' if decision == 'skip' else 'needed'}**, because {reason}"
+        print(line)
+        for name, text in (("GITHUB_OUTPUT", f"{output}={decision}"), ("GITHUB_STEP_SUMMARY", line + "\n")):
+            if name in os.environ:
+                with open(os.environ[name], "a", encoding="utf-8") as out:
+                    out.write(text + "\n")
 
 
 if __name__ == "__main__":
