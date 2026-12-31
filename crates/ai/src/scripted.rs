@@ -255,14 +255,19 @@ mod sparta_war_policy_tests {
         for (label, normal, easy, very_easy) in [
             (
                 "with_difficulty",
-                ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Normal),
                 ScriptedBrain::with_difficulty(
                     Faction::Sparta,
                     1,
                     PlayerId(0),
-                    AiDifficulty::Easy,
+                    AiDifficulty::Normal,
                 ),
-                ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::VeryEasy),
+                ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Easy),
+                ScriptedBrain::with_difficulty(
+                    Faction::Sparta,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::VeryEasy,
+                ),
             ),
             (
                 "with_params(blank)",
@@ -313,9 +318,17 @@ mod sparta_war_policy_tests {
                 ),
             ),
         ] {
-            assert_eq!(normal.base, crate::params::NORMAL_SPARTA_BASE_KNOBS, "{label}");
+            assert_eq!(
+                normal.base,
+                crate::params::NORMAL_SPARTA_BASE_KNOBS,
+                "{label}"
+            );
             assert_eq!(easy.base, Knobs::for_faction(Faction::Sparta), "{label}");
-            assert_eq!(very_easy.base, Knobs::for_faction(Faction::Sparta), "{label}");
+            assert_eq!(
+                very_easy.base,
+                Knobs::for_faction(Faction::Sparta),
+                "{label}"
+            );
             for other in [easy, very_easy] {
                 let d = other.planner_decisions();
                 assert_eq!(d.army_hard_extra, 4, "{label}");
@@ -369,7 +382,12 @@ mod swiss_playbook_difficulty_tests {
                 "with_difficulty",
                 ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Normal),
                 ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Easy),
-                ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::VeryEasy),
+                ScriptedBrain::with_difficulty(
+                    Faction::Rome,
+                    1,
+                    PlayerId(0),
+                    AiDifficulty::VeryEasy,
+                ),
             ),
             (
                 "with_params(blank)",
@@ -420,7 +438,11 @@ mod swiss_playbook_difficulty_tests {
                 ),
             ),
         ] {
-            assert_eq!(normal.base, crate::params::NORMAL_ROME_BASE_KNOBS, "{label}");
+            assert_eq!(
+                normal.base,
+                crate::params::NORMAL_ROME_BASE_KNOBS,
+                "{label}"
+            );
             assert_eq!(normal.decisions.walls_near_enemy_bonus, 200, "{label}");
 
             assert_eq!(easy.base, stock, "{label}");

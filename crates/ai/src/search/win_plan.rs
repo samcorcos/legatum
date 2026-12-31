@@ -1604,7 +1604,8 @@ mod tests {
         assert_eq!(b1.win_plan, b2.win_plan);
 
         // 3. Shipped Normal (search == None) never invokes win_plan and leaves memory untouched.
-        let mut normal = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
+        let mut normal =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
         let _ = normal.orders(&view);
         assert_eq!(normal.win_plan, WinPlanMemory::default());
     }

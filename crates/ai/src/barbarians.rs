@@ -317,7 +317,11 @@ mod tests {
             p.clear_barbarian_camps(&army);
         };
 
-        for difficulty in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+        for difficulty in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let mut p = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
             p.difficulty = difficulty;
             march(&mut p);

@@ -367,8 +367,9 @@ pub fn plan_with_orders(
         .retain(|c| c.id == target || c.owner == me);
     // Keep bystanders on the board as blockers. Only the roster's orders
     // are candidates and the continuation cannot command bystanders.
-    let normal = ScriptedBrain::with_difficulty(view.faction_of(me), seed, me, AiDifficulty::Normal)
-        .tactical_orders(&squad_view, (!defend).then_some(target));
+    let normal =
+        ScriptedBrain::with_difficulty(view.faction_of(me), seed, me, AiDifficulty::Normal)
+            .tactical_orders(&squad_view, (!defend).then_some(target));
     let approach: Vec<_> = theater
         .units
         .iter()

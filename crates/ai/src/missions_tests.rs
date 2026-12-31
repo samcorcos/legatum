@@ -1424,7 +1424,10 @@ fn a_payment_is_a_reason_for_a_war_until_a_town_is_taken() {
     let won = asking(|d| (d.fought, d.taken) = (true, vec![CityId(2)]));
     assert_eq!(normal(&won).mission_conquest(&kiev(&won)), 0);
     assert!(normal(&won).mission_collects(TeamId(2)));
-    assert!(!normal(&won).mission_settles(TeamId(2)), "not for any Peace");
+    assert!(
+        !normal(&won).mission_settles(TeamId(2)),
+        "not for any Peace"
+    );
     assert_eq!(turns(&won), Some(PEACE_TURNS));
     assert!(far > PEACE_TURNS);
     let shut = asking(|d| (d.city, d.way, d.reach) = (None, None, Vec::new()));

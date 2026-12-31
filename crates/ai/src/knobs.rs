@@ -122,7 +122,11 @@ mod tests {
         for f in Faction::ALL {
             let k = Knobs::for_faction(f);
             assert_eq!(k, k.clamped());
-            for d in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+            for d in [
+                AiDifficulty::VeryEasy,
+                AiDifficulty::Easy,
+                AiDifficulty::Normal,
+            ] {
                 let kd = Knobs::for_faction_difficulty(f, d);
                 assert_eq!(kd, kd.clamped());
             }

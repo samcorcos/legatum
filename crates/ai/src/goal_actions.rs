@@ -142,7 +142,11 @@ pub(crate) fn enough_to_retire(
 /// Veterans to retire this turn (weakest first, never emptying a threatened city before 95%
 /// unless Normal Sparta's retirement finishes a mission that reaches the victory target). Units in
 /// `protected_units` are never retired.
-fn retire_units(view: &PlayerView, normal: bool, protected_units: &BTreeSet<UnitId>) -> Vec<UnitId> {
+fn retire_units(
+    view: &PlayerView,
+    normal: bool,
+    protected_units: &BTreeSet<UnitId>,
+) -> Vec<UnitId> {
     let Some(r) = &view.actions.retire else {
         return Vec::new();
     };

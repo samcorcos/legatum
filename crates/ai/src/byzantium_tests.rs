@@ -1391,9 +1391,13 @@ fn air_upgrade_respects_byzantium_city_buy_gold_floor() {
     assert_eq!(p.city_buy_savings, 1000);
 
     // 1. Live `Brain::orders` path (`orders_staged` -> `extend_air`): must not spend below 1000g.
-    let mut b =
-        ScriptedBrain::with_difficulty(Faction::Byzantium, 1, ME, legatum_core::AiDifficulty::Normal)
-            .with_search(crate::search::SearchConfig::experimental_full());
+    let mut b = ScriptedBrain::with_difficulty(
+        Faction::Byzantium,
+        1,
+        ME,
+        legatum_core::AiDifficulty::Normal,
+    )
+    .with_search(crate::search::SearchConfig::experimental_full());
     let orders = b.orders(&v);
     assert!(
         !orders
@@ -1404,9 +1408,13 @@ fn air_upgrade_respects_byzantium_city_buy_gold_floor() {
     assert_eq!(crate::air::planned_gold_spent(&v, &orders), 0);
 
     // 2. Split `Brain::plan` + `Brain::add_air_orders` path must also enforce the merged floor.
-    let mut b2 =
-        ScriptedBrain::with_difficulty(Faction::Byzantium, 1, ME, legatum_core::AiDifficulty::Normal)
-            .with_search(crate::search::SearchConfig::experimental_full());
+    let mut b2 = ScriptedBrain::with_difficulty(
+        Faction::Byzantium,
+        1,
+        ME,
+        legatum_core::AiDifficulty::Normal,
+    )
+    .with_search(crate::search::SearchConfig::experimental_full());
     let mut split_orders = b2.plan(&v);
     b2.add_air_orders(&v, &mut split_orders);
     assert!(

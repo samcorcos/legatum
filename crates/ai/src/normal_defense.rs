@@ -2986,7 +2986,7 @@ mod tests {
             p.difficulty = difficulty;
             p.rush_walls_threat(off(2, 3))
         };
-        use legatum_core::AiDifficulty::{Normal, Easy};
+        use legatum_core::AiDifficulty::{Easy, Normal};
         assert!(threat(legatum_core::Faction::Mongols, Normal, false));
         assert!(!threat(legatum_core::Faction::Mongols, Easy, false));
         assert!(

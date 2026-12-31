@@ -17,7 +17,11 @@ use std::collections::{BTreeMap, BTreeSet};
 const A: PlayerId = PlayerId(0);
 const B: PlayerId = PlayerId(1);
 const C: PlayerId = PlayerId(2);
-const LEVELS: [AiDifficulty; 3] = [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal];
+const LEVELS: [AiDifficulty; 3] = [
+    AiDifficulty::VeryEasy,
+    AiDifficulty::Easy,
+    AiDifficulty::Normal,
+];
 
 /// A holds the first `lost` of B's three towns. Armies are counted in Horsemen.
 struct War {

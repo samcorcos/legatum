@@ -60,7 +60,6 @@ mod diplomacy;
 mod door;
 mod dual;
 mod focus;
-mod normal_defense;
 pub mod hold;
 mod investment;
 mod knobs;
@@ -69,6 +68,7 @@ mod market;
 mod military;
 mod modernization;
 mod movement;
+mod normal_defense;
 pub mod op_ranker;
 pub mod operation;
 mod opportunity;
@@ -146,13 +146,13 @@ mod fixture;
 #[cfg(test)]
 mod focus_tests;
 #[cfg(test)]
-mod normal_defense_tests;
-#[cfg(test)]
 mod hollow_tests;
 #[cfg(test)]
 mod intel_tests;
 #[cfg(test)]
 mod market_tests;
+#[cfg(test)]
+mod normal_defense_tests;
 #[cfg(test)]
 mod payment_tests;
 #[cfg(test)]

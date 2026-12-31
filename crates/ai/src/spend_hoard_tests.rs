@@ -11,8 +11,12 @@ fn swiss_140() -> (PlayerView, ScriptedBrain) {
     let seed =
         legatum_core::rng::Rng::derive(2_131_664_801_707_819, &[legatum_core::rng::purpose::AI, 0])
             .next_u64();
-    let mut brain =
-        ScriptedBrain::with_difficulty(view.faction_of(view.me), seed, view.me, AiDifficulty::Normal);
+    let mut brain = ScriptedBrain::with_difficulty(
+        view.faction_of(view.me),
+        seed,
+        view.me,
+        AiDifficulty::Normal,
+    );
     let memory: Option<crate::OpponentMemory> =
         load(include_bytes!("fixtures/swiss-1102/T140-p0.memory.json.gz"));
     brain.restore_opponent_memory(memory.unwrap());

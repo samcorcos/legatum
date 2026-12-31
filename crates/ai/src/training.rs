@@ -454,7 +454,9 @@ impl Stance {
     fn options(kind: BattleKind) -> &'static [Stance] {
         match kind {
             BattleKind::Attack => &[Stance::Normal, Stance::Storm, Stance::Siege, Stance::Focus],
-            BattleKind::Defend | BattleKind::Field => &[Stance::Normal, Stance::Focus, Stance::Hold],
+            BattleKind::Defend | BattleKind::Field => {
+                &[Stance::Normal, Stance::Focus, Stance::Hold]
+            }
         }
     }
 }
@@ -2468,7 +2470,11 @@ impl TrainingRun {
                     .collect(),
                 normal_orders: s.orders(normal, false),
                 searched_orders: searched,
-                normal_score: if s.normal.is_empty() { 0 } else { mean(&s.normal) },
+                normal_score: if s.normal.is_empty() {
+                    0
+                } else {
+                    mean(&s.normal)
+                },
                 searched_score: if s.current.is_empty() {
                     0
                 } else {

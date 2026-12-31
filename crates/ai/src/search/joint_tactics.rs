@@ -4812,7 +4812,12 @@ struct SafeCandidateTracker {
 }
 
 impl SafeCandidateTracker {
-    fn new(profile: TacticsProfile, normal_score: i64, normal_modes: [i64; 4], normal_m: usize) -> Self {
+    fn new(
+        profile: TacticsProfile,
+        normal_score: i64,
+        normal_modes: [i64; 4],
+        normal_m: usize,
+    ) -> Self {
         Self {
             profile,
             normal_score,
@@ -5492,7 +5497,8 @@ pub(crate) fn choose_with_air(
         let mut best_orders = restarts[0].1.clone();
         let mut best_score = normal_score;
         let mut best_name = restarts[0].0;
-        let mut safe_tracker = SafeCandidateTracker::new(profile, normal_score, normal_modes, normal_m);
+        let mut safe_tracker =
+            SafeCandidateTracker::new(profile, normal_score, normal_modes, normal_m);
         let mut scored_restarts: Vec<(&'static str, Vec<Order>, i64)> = if profile.v2 {
             vec![(restarts[0].0, restarts[0].1.clone(), normal_score)]
         } else {
@@ -6094,8 +6100,12 @@ mod tests {
             .unit(11, ENEMY, UnitKind::Spearman, Hex::new(20, 12))
             .build();
         v.diplomacy.legacy = true;
-        let brain =
-            ScriptedBrain::with_difficulty(legatum_core::Faction::India, 7, ME, AiDifficulty::Normal);
+        let brain = ScriptedBrain::with_difficulty(
+            legatum_core::Faction::India,
+            7,
+            ME,
+            AiDifficulty::Normal,
+        );
         let cfg = SearchConfig::experimental_tactics();
         let scripted = vec![Order::SkipUnit { unit: UnitId(10) }];
         let (out, ev) = choose(
@@ -6216,7 +6226,8 @@ mod tests {
             (player_view(&state_clean, p0), player_view(&state_added, p0));
         assert!(!view_added.units.iter().any(|u| u.id == UnitId(99)));
 
-        let normal_jt = ScriptedBrain::with_difficulty(Faction::India, 99, p0, AiDifficulty::Normal);
+        let normal_jt =
+            ScriptedBrain::with_difficulty(Faction::India, 99, p0, AiDifficulty::Normal);
         let cfg_jt = SearchConfig::experimental_tactics();
         let scripted = vec![
             Order::SkipUnit { unit: UnitId(1) },
@@ -7678,7 +7689,8 @@ mod tests {
         def_op.auto = true;
         def_op.roster = vec![UnitId(1), UnitId(2)];
 
-        let mut brain = ScriptedBrain::with_difficulty(Faction::India, 77, ME, AiDifficulty::Normal);
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::India, 77, ME, AiDifficulty::Normal);
         assert_eq!(brain.decisions.operations, 0);
         brain.campaigns.operation = Some(def_op.clone());
         let mut turn_alloc = crate::OperationAllocation::default();
@@ -8292,7 +8304,8 @@ mod tests {
         let view_hidden = player_view(&hidden_state, seat_a);
         assert!(!view_hidden.units.iter().any(|u| u.id == UnitId(99)));
 
-        let brain = ScriptedBrain::with_difficulty(Faction::India, 88, seat_a, AiDifficulty::Normal);
+        let brain =
+            ScriptedBrain::with_difficulty(Faction::India, 88, seat_a, AiDifficulty::Normal);
         let cfg_jt = SearchConfig::parse("k=0,jt,jtd=3").unwrap();
         let scripted = vec![
             Order::SkipUnit { unit: UnitId(1) },
@@ -8953,14 +8966,19 @@ mod tests {
         tracker.record(safe_score, &safe_modes, &safe, "safe_line");
         tracker.record(brittle_score, &brittle_modes, &brittle, "brittle_line");
 
-        let (adopted, gain, final_sc, final_orders, final_name) =
-            tracker.resolve(&normal, brittle_score, brittle.clone(), "brittle_line", |c| {
+        let (adopted, gain, final_sc, final_orders, final_name) = tracker.resolve(
+            &normal,
+            brittle_score,
+            brittle.clone(),
+            "brittle_line",
+            |c| {
                 if c == brittle {
                     confirm_adoption_v2(&normal_modes, &brittle_modes)
                 } else {
                     confirm_adoption_v2(&normal_modes, &safe_modes)
                 }
-            });
+            },
+        );
         assert!(
             adopted,
             "SafeCandidateTracker must fall back to the confirmed safe candidate when top raw candidate fails Stage 3"
@@ -12748,9 +12766,13 @@ mod tests {
         let me = PlayerId(0);
         let foe = PlayerId(1);
         // (AI level, Walls HP left, None = unwalled) x river x every melee kind, HP and Siege.
-        let cases = [AiDifficulty::Normal, AiDifficulty::Easy, AiDifficulty::VeryEasy]
-            .into_iter()
-            .flat_map(|level| [None, Some(5), Some(100)].map(|walls| (level, walls)));
+        let cases = [
+            AiDifficulty::Normal,
+            AiDifficulty::Easy,
+            AiDifficulty::VeryEasy,
+        ]
+        .into_iter()
+        .flat_map(|level| [None, Some(5), Some(100)].map(|walls| (level, walls)));
         for (level, walls_left) in cases {
             for river in [false, true] {
                 let mut setup = GameSetup::all_ai(99);

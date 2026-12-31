@@ -1254,7 +1254,10 @@ fn rollout_continuation_parse_label_and_non_recursive_invariants() {
         SearchConfig::parse("k=0,jt,vf,wp").unwrap(),
         SearchConfig::experimental_full()
     );
-    assert_eq!(SearchConfig::fast_normal(), SearchConfig::experimental_full());
+    assert_eq!(
+        SearchConfig::fast_normal(),
+        SearchConfig::experimental_full()
+    );
     assert_eq!(SearchConfig::fast_normal().joint_tactics_depth, 0);
     assert!(!SearchConfig::fast_normal().joint_tactics_air);
     assert_eq!(

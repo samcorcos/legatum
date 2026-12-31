@@ -2846,11 +2846,17 @@ fn reachable_coalition_target_side_war_penalty_uses_strike_reach_proxy_and_no_pa
         let idx = v8_wall.index(off(11, y)).unwrap();
         v8_wall.tiles[idx].terrain = Some(legatum_core::Terrain::Mountains);
     }
-    assert_eq!(normal(&v8_wall).imminent_victory_side_war_penalty(r_t), None);
+    assert_eq!(
+        normal(&v8_wall).imminent_victory_side_war_penalty(r_t),
+        None
+    );
 
     let mut v8_scout = build(8, off(12, 8));
     v8_scout.units[0].kind = UnitKind::Scout;
-    assert_eq!(normal(&v8_scout).imminent_victory_side_war_penalty(r_t), None);
+    assert_eq!(
+        normal(&v8_scout).imminent_victory_side_war_penalty(r_t),
+        None
+    );
 
     // No paper-war reward: empty-army rival costs the same at Peace and in name-only War.
     for vp in [8, 9] {
@@ -2953,7 +2959,10 @@ fn reachable_coalition_target_side_war_penalty_uses_strike_reach_proxy_and_no_pa
     assert_eq!(normal(&v8).imminent_victory_side_war_penalty(l_t), None);
     let mut v8_unmet = v8.clone();
     v8_unmet.diplomacy.met.retain(|&t| t != l_t);
-    assert_eq!(normal(&v8_unmet).imminent_victory_side_war_penalty(r_t), None);
+    assert_eq!(
+        normal(&v8_unmet).imminent_victory_side_war_penalty(r_t),
+        None
+    );
     assert_eq!(
         make_runaway_planner(&v8, legatum_core::Faction::Rome, AiDifficulty::Easy)
             .imminent_victory_side_war_penalty(r_t),

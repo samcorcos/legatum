@@ -173,8 +173,9 @@ impl Planner<'_> {
                         .iter()
                         .enumerate()
                         .filter_map(|(i, c)| {
-                            let turns =
-                                crate::normal_defense::declaration_arrival_turns(view, e, c.pos, 2)?;
+                            let turns = crate::normal_defense::declaration_arrival_turns(
+                                view, e, c.pos, 2,
+                            )?;
                             Some((i, e.pos.distance(c.pos), turns as i32))
                         })
                         .collect();

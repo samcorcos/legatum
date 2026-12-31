@@ -128,7 +128,13 @@ mod tests {
             techs: vec![legatum_core::TechId::Irrigation],
         };
         for seed in 0..200 {
-            let kept = lapse(vec![queue.clone()], AiDifficulty::VeryEasy, seed, &view, &[]);
+            let kept = lapse(
+                vec![queue.clone()],
+                AiDifficulty::VeryEasy,
+                seed,
+                &view,
+                &[],
+            );
             assert_eq!(kept, vec![queue.clone()], "seed {seed}");
         }
     }

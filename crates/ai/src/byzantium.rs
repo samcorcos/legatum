@@ -275,7 +275,8 @@ impl Planner<'_> {
         if u.upgrade_cost.is_none() {
             return false;
         }
-        if self.faction == Faction::Byzantium && self.difficulty == legatum_core::AiDifficulty::Normal
+        if self.faction == Faction::Byzantium
+            && self.difficulty == legatum_core::AiDifficulty::Normal
         {
             let Some(cap) = self.ctx.own_cities.iter().copied().find(|c| c.is_capital) else {
                 return false;

@@ -1956,9 +1956,13 @@ mod tests {
         weights.expand = OpFamilyWeights::new(400, [0; NUM_FEATURES]);
 
         // (a) Pre-seeded running Expand still aborts immediately in review_operation when endangered.
-        let mut preseeded =
-            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Normal)
-                .with_op_ranker(weights, 0);
+        let mut preseeded = ScriptedBrain::with_difficulty(
+            state.player(pid).faction,
+            42,
+            pid,
+            AiDifficulty::Normal,
+        )
+        .with_op_ranker(weights, 0);
         preseeded.set_operation(Operation::new(
             OperationKind::Pin {
                 plan: PlanKind::Economy,
@@ -1979,9 +1983,13 @@ mod tests {
         // traced order path (`order_diagnosis`): Expand is vetoed during candidate selection
         // (`outcome = "refused"`, `gate = "home_endangered"`), NOT reported `"executed"`,
         // Continue wins at 0, and NO operation / 5-turn cooldown is burned.
-        let mut fresh =
-            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Normal)
-                .with_op_ranker(weights, 0);
+        let mut fresh = ScriptedBrain::with_difficulty(
+            state.player(pid).faction,
+            42,
+            pid,
+            AiDifficulty::Normal,
+        )
+        .with_op_ranker(weights, 0);
         let (_, trace) = fresh.order_diagnosis(&view);
         assert_eq!(
             fresh.opponent_memory().and_then(|m| m.campaigns.operation),
@@ -2013,9 +2021,13 @@ mod tests {
         // (next-best legal candidate) is selected and executed cleanly.
         let mut with_defend = weights;
         with_defend.defend = OpFamilyWeights::new(150, [0; NUM_FEATURES]);
-        let mut fresh_def =
-            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Normal)
-                .with_op_ranker(with_defend, 0);
+        let mut fresh_def = ScriptedBrain::with_difficulty(
+            state.player(pid).faction,
+            42,
+            pid,
+            AiDifficulty::Normal,
+        )
+        .with_op_ranker(with_defend, 0);
         let (_, def_trace) = fresh_def.order_diagnosis(&view);
         let chosen_op = fresh_def
             .opponent_memory()
@@ -2060,9 +2072,13 @@ mod tests {
         // NEVER `executed`.
         let mut cfg = OpRankerConfig::new(weights, 0);
         cfg.op_turns = 0;
-        let mut brain =
-            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Normal)
-                .with_op_ranker_config(cfg);
+        let mut brain = ScriptedBrain::with_difficulty(
+            state.player(pid).faction,
+            42,
+            pid,
+            AiDifficulty::Normal,
+        )
+        .with_op_ranker_config(cfg);
         let (_, trace) = brain.order_diagnosis(&view);
         let op = brain
             .opponent_memory()
@@ -2130,9 +2146,13 @@ mod tests {
         weights.expand = OpFamilyWeights::new(5, [0; NUM_FEATURES]);
 
         // Candidate scores +5 bps, strictly below min_margin = 10 bps -> Continue wins at 0.
-        let mut brain =
-            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Normal)
-                .with_op_ranker(weights, 10);
+        let mut brain = ScriptedBrain::with_difficulty(
+            state.player(pid).faction,
+            42,
+            pid,
+            AiDifficulty::Normal,
+        )
+        .with_op_ranker(weights, 10);
         let (_, trace) = brain.order_diagnosis(&view);
         assert_eq!(
             brain.opponent_memory().and_then(|m| m.campaigns.operation),
@@ -2207,9 +2227,13 @@ mod tests {
         assert_eq!(exp_neg.score, 5);
         assert_eq!(exp_neg.terms, vec![("bias", 10), ("f_op_is_expand", -5)]);
 
-        let mut brain_neg =
-            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Normal)
-                .with_op_ranker(weights_neg, 0);
+        let mut brain_neg = ScriptedBrain::with_difficulty(
+            state.player(pid).faction,
+            42,
+            pid,
+            AiDifficulty::Normal,
+        )
+        .with_op_ranker(weights_neg, 0);
         let (_, trace_neg) = brain_neg.order_diagnosis(&view);
         assert_eq!(
             brain_neg
@@ -2235,9 +2259,13 @@ mod tests {
             serde_json::to_string(&w_pass).unwrap()
         );
         let weights_pass = OpRankerWeights::from_json(&json_pass).unwrap();
-        let mut brain_pass =
-            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Normal)
-                .with_op_ranker(weights_pass, 5);
+        let mut brain_pass = ScriptedBrain::with_difficulty(
+            state.player(pid).faction,
+            42,
+            pid,
+            AiDifficulty::Normal,
+        )
+        .with_op_ranker(weights_pass, 5);
         let (_, trace_pass) = brain_pass.order_diagnosis(&view);
         let op_pass = brain_pass
             .opponent_memory()
@@ -2268,9 +2296,13 @@ mod tests {
             serde_json::to_string(&w_below).unwrap()
         );
         let weights_below = OpRankerWeights::from_json(&json_below).unwrap();
-        let mut brain_below =
-            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Normal)
-                .with_op_ranker(weights_below, 5);
+        let mut brain_below = ScriptedBrain::with_difficulty(
+            state.player(pid).faction,
+            42,
+            pid,
+            AiDifficulty::Normal,
+        )
+        .with_op_ranker(weights_below, 5);
         let (_, trace_below) = brain_below.order_diagnosis(&view);
         assert_eq!(
             brain_below
@@ -2422,8 +2454,13 @@ mod tests {
         weights.expand = OpFamilyWeights::new(50, exp_w);
 
         let mut brain = SearchBrain::new(
-            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Normal)
-                .with_op_ranker(weights, 100),
+            ScriptedBrain::with_difficulty(
+                state.player(pid).faction,
+                42,
+                pid,
+                AiDifficulty::Normal,
+            )
+            .with_op_ranker(weights, 100),
             SearchConfig::experimental_full(),
         );
         let _ = brain.orders(&view);
@@ -2526,9 +2563,13 @@ mod tests {
 
         let mut weights = OpRankerWeights::ZERO;
         weights.defend = OpFamilyWeights::new(250, [0; NUM_FEATURES]);
-        let mut brain =
-            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Normal)
-                .with_op_ranker(weights, 0);
+        let mut brain = ScriptedBrain::with_difficulty(
+            state.player(pid).faction,
+            42,
+            pid,
+            AiDifficulty::Normal,
+        )
+        .with_op_ranker(weights, 0);
 
         // Turn T: threat present -> ranker commits real OperationKind::Defend.
         let threatened_view = player_view(&state, pid);
@@ -2610,9 +2651,13 @@ mod tests {
                 .any(|c| matches!(c.spec, CandidateSpec::Defend { .. })),
             "damaged city with zero visible foes must not enumerate unviable Defend"
         );
-        let mut brain_dmg =
-            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Normal)
-                .with_op_ranker(weights, 0);
+        let mut brain_dmg = ScriptedBrain::with_difficulty(
+            state.player(pid).faction,
+            42,
+            pid,
+            AiDifficulty::Normal,
+        )
+        .with_op_ranker(weights, 0);
         let _ = brain_dmg.orders(&damaged_view);
         assert_eq!(
             brain_dmg
@@ -2660,9 +2705,13 @@ mod tests {
                 .any(|c| matches!(c.spec, CandidateSpec::Defend { .. })),
             "nearby war enemy city with zero visible foes must not enumerate unviable Defend"
         );
-        let mut brain_near =
-            ScriptedBrain::with_difficulty(state.player(pid).faction, 42, pid, AiDifficulty::Normal)
-                .with_op_ranker(weights, 0);
+        let mut brain_near = ScriptedBrain::with_difficulty(
+            state.player(pid).faction,
+            42,
+            pid,
+            AiDifficulty::Normal,
+        )
+        .with_op_ranker(weights, 0);
         let _ = brain_near.orders(&near_view);
         assert_eq!(
             brain_near

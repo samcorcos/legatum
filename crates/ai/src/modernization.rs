@@ -1184,7 +1184,7 @@ pub(crate) mod tests {
     #[test]
     fn easier_ais_know_how_their_units_compare() {
         use crate::fixture::{ENEMY, ME, ViewBuilder, off};
-        use legatum_core::AiDifficulty::{self, VeryEasy, Normal};
+        use legatum_core::AiDifficulty::{self, Normal, VeryEasy};
         let percent_and_score = |mine: AiDifficulty, theirs: AiDifficulty| {
             let mut view = ViewBuilder::new(20, 12)
                 .city(1, ME, off(4, 5), 3)

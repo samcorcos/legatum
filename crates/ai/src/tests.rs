@@ -43,7 +43,11 @@ fn every_difficulty_picks_opening_capital_production_without_founding() {
     let state = new_game(&GameSetup::all_ai(4545));
     let view = player_view(&state, PlayerId(0));
     let capital = state.capital_of(PlayerId(0)).unwrap().id;
-    for difficulty in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+    for difficulty in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
         let mut brain = ScriptedBrain::with_difficulty(
             state.player(PlayerId(0)).faction,
             4545,
@@ -2080,7 +2084,11 @@ fn private_enemy_state_cannot_change_the_view_or_decision() {
     }
     let after = player_view(&changed, ME);
     assert_eq!(before, after);
-    for difficulty in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+    for difficulty in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
         let mut brain =
             ScriptedBrain::with_difficulty(state.players[0].faction, 711, ME, difficulty);
         let orders = brain.orders(&before);
