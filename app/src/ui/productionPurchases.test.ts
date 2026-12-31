@@ -818,7 +818,7 @@ describe('tile purchases', () => {
     // Before buying in City 1, City 2 can buy Musketman.
     expect(purchasePreviews(remote(), c2, view, [], []).options.get(itemKey(musket))?.reason).toBeNull();
     // After queueing BuyItem in City 1, City 2's Buy is blocked, while City 1's selected Buy stays cancellable.
-    expect(purchasePreviews(remote(), c2, view, buyC1, []).options.get(itemKey(musket))?.reason).toBe('Needs 10 Niter: you have 0. +2 a turn, ready in 5 turns.');
+    expect(purchasePreviews(remote(), c2, view, buyC1, []).options.get(itemKey(musket))?.reason).toBe('Needs 10 Niter: you have 0. +2\u00a0a\u00a0turn, ready in 5 turns.');
     expect(purchasePreviews(remote(), c1, view, buyC1, []).options.get(itemKey(musket))).toMatchObject({ selected: true, reason: null });
     // Cancelling City 1's Buy restores City 2's Buy.
     expect(purchasePreviews(remote(), c2, view, [], []).options.get(itemKey(musket))?.reason).toBeNull();

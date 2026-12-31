@@ -44,6 +44,7 @@ import { otherWonderSite, yamRelayHint } from '../wonderLocks';
 import { bountyUnit, captureBounty } from '../foreignCity';
 import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOrders } from '../goalCities';
 import { plannedGrowth } from '../citiesOverview';
+import { andList } from '../rivalWin';
 import { COST, costText, freeStock, shortKind } from '../stockpile';
 import { shortReason } from '../whereToBuild';
 import { cityAfterOrders, yieldsAfterTombOrder } from '../tombForecast';
@@ -614,9 +615,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     changeQueue(next);
     return false;
   };
+  /** " for 801 Gold, 10 Microchips and 10 Munitions": what buying `item` takes now. The build in progress has set its materials aside already. */
+  const priceText = (item: ProductionItem, price: number | null) => price === null ? '' : ` for ${andList([`${thousands(price)} Gold`,
+    ...(producing && item.kind !== 'Unit' && sameItem(producing, item) ? [] : itemSupplyKinds(view, item).map((k) => `${COST} ${k}`))])}`;
   /** Buying names the city, with Undo (G17): a buy in the wrong city is easy to miss before End Turn. */
   const buy = (item: ProductionItem, price: number | null) => answerDecision(
-    `Buying ${placedName(item)} in ${city.name}${price === null ? '' : ` for ${thousands(price)} Gold`}.`, (ord) => toggleBuy(ord, city.id, item), undefined, 'purchase');
+    `Buying ${placedName(item)} in ${city.name}${priceText(item, price)}.`, (ord) => toggleBuy(ord, city.id, item), undefined, 'purchase');
   /** A greyed-out item never adds an order; clicking it says why, on the card (never a silent bounce). */
   const refuse = (u: UnavailableOption) => {
     const why = whyUnavailable(u);
@@ -626,7 +630,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // A queued purchase is said under "Now producing": it lands only when the turn ends, so the panel names what the Gold buys.
   const pendingBuy = (orders ?? []).find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const pendingBuyPrice = pendingBuy ? purchases.options.get(itemKey(pendingBuy.item))?.cost ?? null : null;
-  const pendingBuyText = pendingBuy ? `Buying ${placedName(pendingBuy.item)}${pendingBuyPrice === null ? '' : ` for ${thousands(pendingBuyPrice)} Gold`}. It arrives when the turn ends.` : null;
+  const pendingBuyText = pendingBuy ? `Buying ${placedName(pendingBuy.item)}${priceText(pendingBuy.item, pendingBuyPrice)}. It arrives when the turn ends.` : null;
   // A newer form receives the active unit's progress; other switches keep it with the old item.
   const oldItem = d.producing;
   // Said only when progress moves somewhere: an old build's banks, or a new one resuming or carrying some.
@@ -861,7 +865,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       ? unitSupplyLine(industryUnit, true, { canBuy: !noGold }) ?? undefined
       : materials ? `Costs ${materials.replace(' · ', ' and ')}.${kinds.map((k) => isStrategic(k as Resource) ? ` ${supplyRuleText(k as Resource, faction)}` : '').join('')}` : undefined;
     const costLine = <span className="prod-cost">{progress ? <><span className="prod-progress">{progress}</span>{progressAt && <span className="prod-progress-at">{progressAt}</span>}</> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}</span>;
-    const materialCost = materials && <span className="prod-supply-need" title={materialsTip}>{materials.split(/(?<=·) /).map((m, i) => <Fragment key={m}>{i > 0 && ' '}<span className="prod-material"><Amounts text={m} /></span></Fragment>)}</span>;
+    const materialCost = materials && <span className="prod-supply-need" title={materialsTip}>{kinds.map((k, i) => <Fragment key={k}>{i > 0 && ' '}<span className="prod-material"><Amounts text={`${COST} ${k}`} /></span></Fragment>)}</span>;
     // A build that can't start has no turns to give: the reason on the card, or the tomb line above the list, says why.
     const stopped = resourceBlocked || (!active && !!d.walls_blocked && isWallsWork(o.item)) || (tombStopped && o.turns <= 0);
     const turnLine = !stopped && <span className="prod-turns">{o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'}` : 'No output'}</span>;
