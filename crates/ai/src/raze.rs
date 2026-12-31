@@ -1,5 +1,5 @@
 //! Keep or raze a captured city by what it is worth (decision audit
-//! 2026-10-31: Hard razed captured cities in four of the designer's five wins; he kept every
+//! 2026-10-31: Normal razed captured cities in four of the designer's five wins; he kept every
 //! one, worth +0.11 cities per 10-turn window). From public information and our own cities only.
 //!
 //! Keeping is worth the city's output over a horizon (estimated from our settled cities' yield

@@ -588,7 +588,7 @@ impl Guess {
             advancement,
             science,
             power,
-            level: level.unwrap_or(AiDifficulty::Hard),
+            level: level.unwrap_or(AiDifficulty::Normal),
             capital_stands,
         }
     }

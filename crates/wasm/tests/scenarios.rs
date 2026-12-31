@@ -81,7 +81,7 @@ fn scenario_play_is_deterministic() {
 }
 
 #[test]
-fn live_hard_air_theater_determinism_across_sync_partial_worker_and_save_reload() {
+fn live_normal_air_theater_determinism_across_sync_partial_worker_and_save_reload() {
     let path = PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../scenarios/war/war-german-air-early.json"
@@ -90,7 +90,7 @@ fn live_hard_air_theater_determinism_across_sync_partial_worker_and_save_reload(
     let file = ScenarioFile::parse_fixture(&text).expect("parse war-german-air-early.json");
     let mut start = file.prepare().expect("prepare war-german-air-early");
     for p in &mut start.setup.players {
-        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.difficulty = legatum_core::AiDifficulty::Normal;
         p.search = false;
     }
     assert!(
@@ -110,7 +110,7 @@ fn live_hard_air_theater_determinism_across_sync_partial_worker_and_save_reload(
     for p in &sync.state.players {
         assert_eq!(
             sync.brain(p.id).unwrap().plan_profile().unwrap().search,
-            Some(legatum_ai::search::SearchConfig::live_hard())
+            Some(legatum_ai::search::SearchConfig::live_normal())
         );
     }
 
@@ -175,7 +175,7 @@ fn live_hard_air_theater_determinism_across_sync_partial_worker_and_save_reload(
         .sum();
     assert!(
         jt_events > 0,
-        "air-theater Live Hard determinism test must exercise active jtd=3+jta theaters"
+        "air-theater Live Normal determinism test must exercise active jtd=3+jta theaters"
     );
 }
 

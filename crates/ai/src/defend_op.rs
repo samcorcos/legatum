@@ -34,14 +34,14 @@ use legatum_core::{
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
-/// Default roster radius for an auto-started Hard `Defend` operation.
+/// Default roster radius for an auto-started Normal `Defend` operation.
 pub(crate) const DEFEND_AUTO_RADIUS: i32 = 6;
-/// Default turn budget for an auto-started Hard `Defend` operation.
+/// Default turn budget for an auto-started Normal `Defend` operation.
 pub(crate) const DEFEND_AUTO_TURNS: u32 = 12;
 /// Per-city cooldown (turns) after an auto-`Defend` expires before it may restart unless the
 /// city is forecast to fall within 2 turns.
 pub(crate) const DEFEND_RESTART_COOLDOWN: u32 = 6;
-/// Visible at-war enemy radius that triggers and retains an auto-started Hard `Defend` operation.
+/// Visible at-war enemy radius that triggers and retains an auto-started Normal `Defend` operation.
 const DEFEND_TRIGGER_RADIUS: i32 = 5;
 /// Visible at-war enemy radius that retains a ranker/bench dynamic `Defend` operation (matches
 /// `op_ranker::enumerate_candidates`'s `d <= 7` threat window before releasing once cleared).
@@ -184,7 +184,7 @@ impl<'a> Planner<'a> {
         )
     }
 
-    /// Select the highest-priority own city facing a committed rush on live Hard.
+    /// Select the highest-priority own city facing a committed rush on live Normal.
     fn defend_auto_target(&self) -> Option<CityId> {
         let winning_siege = self.defend_has_imminent_enemy_capture();
         let turn = self.view().turn;
@@ -267,11 +267,11 @@ impl<'a> Planner<'a> {
         best.map(|(_, id)| id)
     }
 
-    /// Auto-start an `OperationKind::Defend` on live Hard when a border city faces a committed
-    /// timing rush. Leaves Easy/Normal untouched and never overwrites an existing running
+    /// Auto-start an `OperationKind::Defend` on live Normal when a border city faces a committed
+    /// timing rush. Leaves Very Easy/Easy untouched and never overwrites an existing running
     /// operation (such as an explicit `Strike`, `Defend`, or `Pin`).
     pub(crate) fn start_defend_operation(&mut self) {
-        if !self.hard_defense()
+        if !self.normal_defense()
             || self.decisions.door_defense <= 0
             || self.decisions.defend_operation == 0
             || self.op_ranker.is_some_and(|c| !c.weights.is_zero())
@@ -337,7 +337,7 @@ impl<'a> Planner<'a> {
             return false;
         }
         // Pivot check: if this city is not falling and >= 50% HP while another own city is
-        // forecast to fall, dynamic Defend releases so Hard defense / op_ranker can pivot.
+        // forecast to fall, dynamic Defend releases so Normal defense / op_ranker can pivot.
         if !risk.falls
             && city.hp * 2 >= city.max_hp.max(1)
             && let Some(other_id) = self.defend_auto_target()
@@ -659,7 +659,7 @@ impl<'a> Planner<'a> {
                 {
                     return None;
                 }
-                if self.difficulty == legatum_core::AiDifficulty::Hard
+                if self.difficulty == legatum_core::AiDifficulty::Normal
                     && self.purchase_generation(city, unit) != Some(unit)
                 {
                     return None;
@@ -1061,7 +1061,7 @@ impl<'a> Planner<'a> {
         if avail <= 0 {
             return None;
         }
-        let rescue_kind = if self.difficulty == legatum_core::AiDifficulty::Hard {
+        let rescue_kind = if self.difficulty == legatum_core::AiDifficulty::Normal {
             self.purchase_rescue(city, avail).map(|(k, _)| k)
         } else {
             None
@@ -1087,7 +1087,7 @@ impl<'a> Planner<'a> {
             let Some(cost) = o.buy_cost.filter(|c| *c > 0 && *c <= avail) else {
                 continue;
             };
-            if self.difficulty == legatum_core::AiDifficulty::Hard
+            if self.difficulty == legatum_core::AiDifficulty::Normal
                 && rescue_kind != Some(unit)
                 && self.purchase_generation(city, unit) != Some(unit)
             {
@@ -1815,7 +1815,7 @@ impl<'a> Planner<'a> {
     /// this also fires against 1-2 melee attackers whenever `forecast_city_assault_supported`
     /// shows a genuine gain in hold/reply.
     pub(crate) fn defend_city_support_orders(&mut self) {
-        if !self.hard_defense() || self.decisions.supported_defence == 0 {
+        if !self.normal_defense() || self.decisions.supported_defence == 0 {
             return;
         }
         let Some((city_id, _, _)) = self.active_defend_operation() else {
@@ -2033,7 +2033,7 @@ mod tests {
 
     fn defend_planner(v: &PlayerView, city: CityId, reserve: i32, radius: i32) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.decisions.operations = 1;
         p.campaigns.operation = Some(Operation::new(
@@ -2276,7 +2276,7 @@ mod tests {
     }
 
     #[test]
-    fn defend_auto_trigger_release_and_easy_normal_untouched() {
+    fn defend_auto_trigger_release_and_very_easy_easy_untouched() {
         let home = off(8, 6);
         let rush = at_war_view(
             ViewBuilder::new(24, 16)
@@ -2288,12 +2288,14 @@ mod tests {
                 .unit(12, ENEMY, UnitKind::Archer, off(11, 6))
                 .build(),
         );
-        // Hard auto-triggers Defend on a committed rush even with `operations == 0`.
-        let mut hard = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard);
-        let orders_a = hard.orders(&rush);
+        // Normal auto-triggers Defend on a committed rush even with `operations == 0`.
+        let mut normal =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
+        let orders_a = normal.orders(&rush);
         assert!(
             matches!(
-                hard.campaigns
+                normal
+                    .campaigns
                     .operation
                     .as_ref()
                     .map(|op| (&op.kind, op.auto, op.running())),
@@ -2306,20 +2308,21 @@ mod tests {
                     true
                 ))
             ),
-            "Hard must auto-start Defend on a committed rush: {:?}",
-            hard.campaigns.operation
+            "Normal must auto-start Defend on a committed rush: {:?}",
+            normal.campaigns.operation
         );
 
         // Determinism: identical view + seed produces bit-identical orders.
-        let mut hard2 = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard);
+        let mut hard2 =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
         let orders_b = hard2.orders(&rush);
         assert_eq!(
             orders_a, orders_b,
             "Defend orders must be 100% deterministic"
         );
 
-        // Easy and Normal must NEVER auto-start Defend.
-        for diff in [AiDifficulty::Easy, AiDifficulty::Normal] {
+        // Very Easy and Easy must NEVER auto-start Defend.
+        for diff in [AiDifficulty::VeryEasy, AiDifficulty::Easy] {
             let mut b = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, diff);
             let _ = b.orders(&rush);
             assert!(
@@ -2333,9 +2336,9 @@ mod tests {
         let mut cleared = rush.clone();
         cleared.turn += 1;
         cleared.units.retain(|u| u.owner == ME);
-        let _ = hard.orders(&cleared);
+        let _ = normal.orders(&cleared);
         assert_eq!(
-            hard.campaigns.operation.as_ref().map(|op| op.outcome),
+            normal.campaigns.operation.as_ref().map(|op| op.outcome),
             Some(OperationOutcome::PlanEnded),
             "auto-Defend must release cleanly once the rush clears"
         );
@@ -2347,7 +2350,7 @@ mod tests {
             Faction::Athens,
             7,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.operations = 1;
         p.campaigns.operation = Some(Operation::new(
             OperationKind::Strike {
@@ -2381,7 +2384,7 @@ mod tests {
         );
         // PlayerView carries only visible units; adding a far non-visible tile change does not
         // invent a rush.
-        let mut b = ScriptedBrain::with_difficulty(Faction::Athens, 11, ME, AiDifficulty::Hard);
+        let mut b = ScriptedBrain::with_difficulty(Faction::Athens, 11, ME, AiDifficulty::Normal);
         let _ = b.orders(&base);
         assert!(
             b.campaigns.operation.is_none(),
@@ -2410,7 +2413,7 @@ mod tests {
         let prior = crate::search::prior_map(&v, 901);
         let mut state = crate::search::determinize(&v, &prior, 901);
         let mut defender =
-            ScriptedBrain::with_difficulty(Faction::Athens, 901, ME, AiDifficulty::Hard);
+            ScriptedBrain::with_difficulty(Faction::Athens, 901, ME, AiDifficulty::Normal);
         defender.decisions.operations = 1;
         defender.set_operation(Operation::new(
             OperationKind::Defend {
@@ -2422,7 +2425,7 @@ mod tests {
             8,
         ));
         let mut attacker =
-            ScriptedBrain::with_difficulty(Faction::Sparta, 902, ENEMY, AiDifficulty::Hard);
+            ScriptedBrain::with_difficulty(Faction::Sparta, 902, ENEMY, AiDifficulty::Normal);
         attacker.decisions.operations = 1;
         attacker.set_operation(Operation::new(
             OperationKind::Strike {
@@ -2487,7 +2490,8 @@ mod tests {
                 }
             }
         }
-        let mut brain = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard);
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
         let orders = brain.orders(&v);
         assert!(
             matches!(
@@ -2504,7 +2508,7 @@ mod tests {
                     true
                 ))
             ),
-            "Hard must activate Defend in full pipeline: {:?}",
+            "Normal must activate Defend in full pipeline: {:?}",
             brain.campaigns.operation
         );
         let city1_prod: Vec<_> = orders
@@ -2553,7 +2557,8 @@ mod tests {
                 .build(),
         );
         siege_view.turn = 20;
-        let mut brain = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard);
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
         brain.campaigns.active = Some(crate::campaign::Campaign {
             target: CityId(2),
             start_turn: 18,
@@ -2592,7 +2597,7 @@ mod tests {
         );
         frozen.turn = 20;
         let mut frozen_brain =
-            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard);
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
         let _ = frozen_brain.orders(&frozen);
         assert!(
             matches!(
@@ -2683,7 +2688,8 @@ mod tests {
         v.turn = 20;
         v.cities.iter_mut().find(|c| c.id == CityId(2)).unwrap().hp = 5;
 
-        let mut brain = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard);
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
         for turn in 20..=22 {
             v.turn = turn;
             let _ = brain.orders(&v);
@@ -2728,7 +2734,7 @@ mod tests {
 
         // (a) Starting Defend preserves a finished Strike's cooldown in `last_strike_end_turn`.
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         let mut finished_strike = Operation::new(
             OperationKind::Strike {
                 against: v.team_of(ENEMY),
@@ -2825,7 +2831,7 @@ mod tests {
             Faction::Athens,
             7,
         );
-        p_blocked.difficulty = AiDifficulty::Hard;
+        p_blocked.difficulty = AiDifficulty::Normal;
         p_blocked.decisions.runaway_coalition = 55;
         let mut ended_defend = Operation::new(
             OperationKind::Defend {
@@ -2863,7 +2869,7 @@ mod tests {
             Faction::Athens,
             7,
         );
-        p_free.difficulty = AiDifficulty::Hard;
+        p_free.difficulty = AiDifficulty::Normal;
         p_free.decisions.runaway_coalition = 55;
         p_free.campaigns.operation = Some(ended_defend);
         p_free.campaigns.last_strike_end_turn = None;
@@ -3168,7 +3174,7 @@ mod tests {
         // passes would overwrite the 4-turn Walls build.
         let mut control_guard =
             Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
-        control_guard.difficulty = AiDifficulty::Hard;
+        control_guard.difficulty = AiDifficulty::Normal;
         control_guard.decisions.air_guard_fighters = 2;
         assert_eq!(control_guard.ctx.threat[0], 0);
         control_guard.plan_air_guard();
@@ -3183,7 +3189,7 @@ mod tests {
 
         let mut control_offense =
             Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
-        control_offense.difficulty = AiDifficulty::Hard;
+        control_offense.difficulty = AiDifficulty::Normal;
         control_offense.decisions.air_offense_v2 = 2;
         assert_eq!(control_offense.ctx.threat[0], 0);
         control_offense.plan_air_offense_production();
@@ -3273,7 +3279,7 @@ mod tests {
 
         // Control: without Defend, fund_campaign_clock switches both cities onto Market for Gold.
         let mut control = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
-        control.difficulty = AiDifficulty::Hard;
+        control.difficulty = AiDifficulty::Normal;
         control.campaigns.active = Some(neg_campaign.clone());
         control.fund_campaign_clock();
         assert!(
@@ -3325,7 +3331,7 @@ mod tests {
         // Damaged city (40/200 HP) with ZERO visible foes after the rush cleared or war ended.
         v.cities[0].hp = 40;
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         let mut op = Operation::new(
             OperationKind::Defend {
@@ -3364,7 +3370,7 @@ mod tests {
             Faction::Athens,
             7,
         );
-        p2.difficulty = AiDifficulty::Hard;
+        p2.difficulty = AiDifficulty::Normal;
         p2.plan_routing = true;
         p2.start_defend_operation();
         assert!(
@@ -3582,7 +3588,7 @@ mod tests {
             p_save.orders
         );
 
-        // Case 3: Hard Mongols (`mongol_horde >= 2`) lone melee Horseman holding an unwalled city
+        // Case 3: Normal Mongols (`mongol_horde >= 2`) lone melee Horseman holding an unwalled city
         // with available Iron, a 50g Keshig upgrade, a 100g emergency buy, and 80g treasury MUST
         // NOT bypass the Defend emergency buy reserve via the Keshig shortcut in `execute_operation`
         // (`hold_or_upgrade_for_operation`) or `plan_modernization`.
@@ -3630,10 +3636,12 @@ mod tests {
 
         fn make_mongol_defend_planner(v: &PlayerView, reserve: i32) -> Planner<'_> {
             let mut p = Planner::new(v, Knobs::for_faction(Faction::Mongols), Faction::Mongols, 7);
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.plan_routing = true;
-            p.decisions =
-                crate::DecisionParams::builtin_for_difficulty(Faction::Mongols, AiDifficulty::Hard);
+            p.decisions = crate::DecisionParams::builtin_for_difficulty(
+                Faction::Mongols,
+                AiDifficulty::Normal,
+            );
             p.decisions.operations = 1;
             p.campaigns.operation = Some(Operation::new(
                 OperationKind::Defend {
@@ -3687,7 +3695,7 @@ mod tests {
         );
         assert_eq!(p_mongol_exp.gold_left, 160);
 
-        // Control: Outside an active Defend operation, the same Hard Mongols Horseman with 80g
+        // Control: Outside an active Defend operation, the same Normal Mongols Horseman with 80g
         // treasury and a 50g Keshig upgrade STILL takes its Keshig shortcut normally.
         let mut p_ctrl = Planner::new(
             &v_mongol_save,
@@ -3695,9 +3703,9 @@ mod tests {
             Faction::Mongols,
             1,
         );
-        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.difficulty = AiDifficulty::Normal;
         p_ctrl.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::Mongols, AiDifficulty::Hard);
+            crate::DecisionParams::builtin_for_difficulty(Faction::Mongols, AiDifficulty::Normal);
         assert!(p_ctrl.mongol_keshig_upgrade(p_ctrl.ctx.own_units[0]));
         p_ctrl.hold_or_upgrade(p_ctrl.ctx.own_units[0]);
         assert!(
@@ -3845,14 +3853,14 @@ mod tests {
                 opt.buy_cost = Some(100);
             }
         }
-        // Case 1: Live Hard (decisions.operations == 0) on unwalled city saving 80g toward a
+        // Case 1: Live Normal (decisions.operations == 0) on unwalled city saving 80g toward a
         // 100g defender registers gold_floor == 80, roster protected_units, and defended city
         // production reservation, with zero ownership audit violations.
         let mut brain = crate::ScriptedBrain::with_difficulty(
             Faction::Athens,
             7,
             ME,
-            legatum_core::AiDifficulty::Hard,
+            legatum_core::AiDifficulty::Normal,
         )
         .with_search(crate::search::SearchConfig::experimental_full());
         assert_eq!(brain.decisions.operations, 0);
@@ -3860,7 +3868,7 @@ mod tests {
         let op = brain
             .opponent_memory()
             .and_then(|m| m.campaigns.operation)
-            .expect("live Hard should auto-start Defend");
+            .expect("live Normal should auto-start Defend");
         assert!(matches!(
             op.kind,
             OperationKind::Defend {
@@ -3939,7 +3947,7 @@ mod tests {
             Faction::Athens,
             7,
             ME,
-            legatum_core::AiDifficulty::Hard,
+            legatum_core::AiDifficulty::Normal,
         )
         .with_search(crate::search::SearchConfig::experimental_full());
         let orders_w = crate::Brain::orders(&mut brain_w, &v_walled);
@@ -4247,12 +4255,12 @@ mod tests {
             v
         };
 
-        // Default shipped Hard genes: `operations == 0`, `defend_operation == 1`.
+        // Default shipped Normal genes: `operations == 0`, `defend_operation == 1`.
         let mut brain = ScriptedBrain::with_difficulty(
             Faction::Athens,
             1,
             ME,
-            legatum_core::AiDifficulty::Hard,
+            legatum_core::AiDifficulty::Normal,
         );
         assert_eq!(brain.decisions.operations, 0);
         assert_eq!(brain.decisions.defend_operation, 1);
@@ -4267,7 +4275,7 @@ mod tests {
                 brain.campaigns.operation.as_ref().filter(|op| op.running()),
                 Some(op) if matches!(op.kind, OperationKind::Defend { city: CityId(1), .. })
             ),
-            "default-gene Hard must activate auto-Defend on rushed city"
+            "default-gene Normal must activate auto-Defend on rushed city"
         );
         assert!(
             !saving_orders
@@ -4286,7 +4294,7 @@ mod tests {
             Faction::Athens,
             1,
             ME,
-            legatum_core::AiDifficulty::Hard,
+            legatum_core::AiDifficulty::Normal,
         );
         let mut split_orders = split_brain.plan(&saving_view);
         split_brain.add_air_orders(&saving_view, &mut split_orders);
@@ -4304,7 +4312,7 @@ mod tests {
             Faction::Athens,
             1,
             ME,
-            legatum_core::AiDifficulty::Hard,
+            legatum_core::AiDifficulty::Normal,
         );
         let buy_view = build_view(20, 450, true, 300);
         let buy_orders = buy_brain.orders(&buy_view);
@@ -4623,7 +4631,7 @@ mod tests {
             Faction::Athens,
             1,
             ME,
-            legatum_core::AiDifficulty::Hard,
+            legatum_core::AiDifficulty::Normal,
         );
         let orders = brain.orders(&v);
         assert!(

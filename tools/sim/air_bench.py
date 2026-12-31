@@ -4,7 +4,7 @@
 Runs `hill_suite` over the `category: "air"` fixtures in `tools/sim/fixtures/human-games/manifest.json`
 with strict seat isolation:
   - defense: frozen `hybrid` bomber seat (`--mode hybrid --seat-arm off`); other seats vary.
-  - offense: candidate in bomber seat ONLY (`--mode hard --seat-arm only`); other seats stay shipped Hard.
+  - offense: candidate in bomber seat ONLY (`--mode hard --seat-arm only`); other seats stay shipped Normal.
   - all:     candidate in every AI seat (`--mode hard --seat-arm on`); integration check.
   - control: negative/taper-off controls (`--mode hybrid --seat-arm off`).
 """

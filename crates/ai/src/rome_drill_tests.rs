@@ -6,7 +6,7 @@ use legatum_core::{AiDifficulty, UnitId, UnitKind};
 const HOME: Hex = Hex::new(10, 8);
 const RIVAL: Hex = Hex::new(18, 8);
 
-/// Hard Rome at war beside an unwalled rival city with `city_hp` HP; one Spearman per entry
+/// Normal Rome at war beside an unwalled rival city with `city_hp` HP; one Spearman per entry
 /// of `xp` stands beside the city (units 1, 2, ...), the last entry's level given by `level`.
 fn siege(city_hp: i32, xp: &[u32], last_level: u8) -> PlayerView {
     let mut b = ViewBuilder::new(40, 20)
@@ -36,9 +36,9 @@ fn siege(city_hp: i32, xp: &[u32], last_level: u8) -> PlayerView {
     v
 }
 
-fn hard(v: &PlayerView, gene: i32) -> Planner<'_> {
+fn normal(v: &PlayerView, gene: i32) -> Planner<'_> {
     let mut p = planner(v, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.decisions.rome_drill_rotation = gene;
     p
 }
@@ -62,10 +62,10 @@ fn holds(p: &Planner<'_>, unit: u32) -> bool {
 #[test]
 fn fresh_recruits_take_the_early_hits_and_the_gene_off_orders_nothing() {
     let v = siege(200, &[0, 0], 0);
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     drill(&mut p, &v);
     assert!(hits(&p, 1) && hits(&p, 2), "{:?}", p.orders);
-    let mut off = hard(&v, 0);
+    let mut off = normal(&v, 0);
     drill(&mut off, &v);
     assert!(off.orders.is_empty(), "{:?}", off.orders);
 }
@@ -75,7 +75,7 @@ fn a_ready_recruit_and_a_veteran_hold_while_an_early_hit_is_made() {
     // Unit 1 needs its early hits; unit 2 has the 6 XP the break completes; unit 3 is a
     // veteran. Only unit 1 spends the city's HP.
     let v = siege(200, &[0, 6, 20], 1);
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     drill(&mut p, &v);
     assert!(hits(&p, 1), "{:?}", p.orders);
     assert!(holds(&p, 2) && holds(&p, 3), "{:?}", p.orders);
@@ -86,7 +86,7 @@ fn when_no_early_hit_is_safe_every_recruit_beside_the_city_charges_together() {
     // 20 HP left: any hit breaks the city, so both recruits take the breaking stage's 10 XP
     // and the veteran stays out of it.
     let v = siege(20, &[0, 6, 20], 1);
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     drill(&mut p, &v);
     assert!(hits(&p, 1) && hits(&p, 2), "{:?}", p.orders);
     assert!(holds(&p, 3), "{:?}", p.orders);
@@ -96,7 +96,7 @@ fn when_no_early_hit_is_safe_every_recruit_beside_the_city_charges_together() {
 fn early_hits_never_add_up_to_a_break() {
     // 60 HP: one Spearman hit is safe, two could break it. The recruit nearer 6 XP hits.
     let v = siege(60, &[0, 3], 0);
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     drill(&mut p, &v);
     assert!(hits(&p, 2) && holds(&p, 1), "{:?}", p.orders);
 }

@@ -384,7 +384,7 @@ fn archived_arrivals_hold_instead_of_repeating_the_site_home_site_cycle() {
             view.faction_of(view.me),
             seed,
             view.me,
-            AiDifficulty::Normal,
+            AiDifficulty::Easy,
         )
         .orders(&view);
         // Mongol distant-scout policy may change unrelated orders.

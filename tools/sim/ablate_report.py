@@ -6,7 +6,7 @@
       `faction_rules!` table in crates/core/src/experiments.rs, the single source).
 
   python3 -I tools/sim/ablate_report.py validate --control RUN [--commit SHA] [--seed S] [--games N]
-      Verify that RUN is a complete, compliant six-player random-all-factions Hard control run
+      Verify that RUN is a complete, compliant six-player random-all-factions Normal control run
       with clean checkout provenance (`source.commit` 40-char hex, `source.worktree_dirty: false`).
 
   python3 -I tools/sim/ablate_report.py report --faction germany --control RUN \
@@ -260,7 +260,7 @@ def _validate_game(raw_game, expected_seeds, seen_seeds, context):
 
 
 def load_run(run, *, role, expected_rule=None, expected_commit=None, expected_seed=None, expected_games=None):
-    """Load and validate a compliant 6-player random-all-factions Hard ablation run."""
+    """Load and validate a compliant 6-player random-all-factions Normal ablation run."""
     games, run_sig, run_commit, reports = {}, None, None, 0
     expected_rules_off = [] if expected_rule is None else [expected_rule]
 
@@ -315,7 +315,7 @@ def load_run(run, *, role, expected_rule=None, expected_commit=None, expected_se
         for p in setup_players:
             _require(isinstance(p, dict) and not p.get("is_human") and p.get("difficulty") == REQUIRED_DIFFICULTY
                      and isinstance(p.get("faction"), str) and p["faction"],
-                     f"{context}: meta.first_setup.players must be 6 Hard AI seats")
+                     f"{context}: meta.first_setup.players must be 6 Normal AI seats")
             setup_factions.append(p["faction"])
         _require(len(set(setup_factions)) == REQUIRED_PLAYERS, f"{context}: meta.first_setup.players not distinct")
 
@@ -521,7 +521,7 @@ def report(args):
         f"# {faction} rule ablation ({args.date})",
         "",
         "Every faction rule must move its faction's win share: switching a strength off lowers it, switching a "
-        "drawback off raises it (designer, 2026-11-05). Paired census: six-empire Hard AI-only games drawing "
+        "drawback off raises it (designer, 2026-11-05). Paired census: six-empire Normal AI-only games drawing "
         "six distinct civilizations randomly from the full roster (`--players 6 --random-all-factions "
         "--difficulty hard`, no forced or excluded civilizations), the same seeds and seat assignments in "
         f"every arm (first seed {first_seed}), win share per observed {faction} seat, the difference taken "

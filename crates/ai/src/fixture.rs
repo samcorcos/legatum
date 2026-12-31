@@ -187,7 +187,7 @@ impl ViewBuilder {
                 faction: Faction::Switzerland,
                 team: TeamId(team),
                 is_human: false,
-                difficulty: AiDifficulty::Hard,
+                difficulty: AiDifficulty::Normal,
                 search: false,
                 alive: true,
                 vp: 0,
@@ -942,7 +942,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                     "city purchase the view refuses: {city:?}"
                 );
             }
-            // Deals (rules 61): Hard's coalition Gold, only with deals on.
+            // Deals (rules 61): Normal's coalition Gold, only with deals on.
             Order::GiveGold { to, amount } => {
                 assert!(
                     view.diplomacy.deals,

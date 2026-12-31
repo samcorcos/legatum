@@ -47,7 +47,7 @@ fn step(state: &mut GameState, difficulty: AiDifficulty) -> Vec<Order> {
 
 #[test]
 fn wounded_sparta_at_war_can_recover_normally() {
-    for difficulty in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
         let (mut state, wounded) = scenario(Faction::Sparta);
         war_all(&mut state);
         for _ in 0..3 {
@@ -65,7 +65,7 @@ fn wounded_sparta_at_war_can_recover_normally() {
 fn wounded_units_that_can_heal_in_the_field_still_rest_there() {
     let (mut state, wounded) = scenario(Faction::Byzantium);
     let before = state.units[&wounded].clone();
-    let orders = step(&mut state, AiDifficulty::Hard);
+    let orders = step(&mut state, AiDifficulty::Normal);
     assert!(orders.contains(&Order::SkipUnit { unit: wounded }));
     assert_eq!(state.units[&wounded].pos, before.pos);
     assert_eq!(state.units[&wounded].hp - before.hp, data::HEAL_FIELD);

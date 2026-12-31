@@ -141,11 +141,11 @@ impl Planner<'_> {
         })
     }
 
-    /// Hard Byzantium (#1087): proactively fortify Constantinople (early Walls, UpgradeWalls/
+    /// Normal Byzantium (#1087): proactively fortify Constantinople (early Walls, UpgradeWalls/
     /// StarFort, and AirDefence once any living non-ally rival reaches the Flight era).
     pub(crate) fn byz_capital_fortress_bonus(&self, c: &CityView, b: BuildingKind) -> i32 {
         let v = self.view();
-        if self.difficulty != legatum_core::AiDifficulty::Hard
+        if self.difficulty != legatum_core::AiDifficulty::Normal
             || self.faction != Faction::Byzantium
             || !c.is_capital
             || c.walls_breached
@@ -202,8 +202,8 @@ impl Planner<'_> {
                 || (income > 0
                     && (need + income - 1) / income <= self.decisions.buy_city_bank_turns)
         };
-        let best = if self.difficulty == legatum_core::AiDifficulty::Hard {
-            // Hard Byzantium: always buy an affordable profitable city immediately rather than
+        let best = if self.difficulty == legatum_core::AiDifficulty::Normal {
+            // Normal Byzantium: always buy an affordable profitable city immediately rather than
             // holding Gold for a slightly higher-gain unaffordable city several turns away.
             good.iter()
                 .filter(|a| affordable(a))
@@ -220,9 +220,9 @@ impl Planner<'_> {
             self.orders.push(Order::BuyCity { city: best.city });
             self.gold_left -= best.price;
         } else {
-            // Hard Byzantium: never freeze treasury in `city_buy_savings` while at war with any
+            // Normal Byzantium: never freeze treasury in `city_buy_savings` while at war with any
             // empire so Gold stays available for army modernization upgrades and defenders.
-            let at_war_any = self.difficulty == legatum_core::AiDifficulty::Hard
+            let at_war_any = self.difficulty == legatum_core::AiDifficulty::Normal
                 && v.players
                     .iter()
                     .any(|p| p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
@@ -269,13 +269,14 @@ impl Planner<'_> {
             .unwrap_or_else(|| army::fresh_value(self.faction, UnitKind::Spearman, 0))
     }
 
-    /// Whether `u` is an upgradeable defender near Constantinople: Hard Byzantium, an at-War
+    /// Whether `u` is an upgradeable defender near Constantinople: Normal Byzantium, an at-War
     /// enemy within 6 hexes of Constantinople and `u` within 2 hexes of it.
     pub(crate) fn byz_capital_defender_upgrade(&self, u: &UnitView) -> bool {
         if u.upgrade_cost.is_none() {
             return false;
         }
-        if self.faction == Faction::Byzantium && self.difficulty == legatum_core::AiDifficulty::Hard
+        if self.faction == Faction::Byzantium
+            && self.difficulty == legatum_core::AiDifficulty::Normal
         {
             let Some(cap) = self.ctx.own_cities.iter().copied().find(|c| c.is_capital) else {
                 return false;
@@ -302,7 +303,7 @@ impl Planner<'_> {
     pub(crate) fn buy_byz_capital_defense(&mut self) {
         let (cap_id, local_defense_zero, need_unit, need_air_def) = if self.faction
             == Faction::Byzantium
-            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.difficulty == legatum_core::AiDifficulty::Normal
         {
             let Some(capital) = self.ctx.own_cities.iter().copied().find(|c| c.is_capital) else {
                 return;

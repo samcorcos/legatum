@@ -1503,10 +1503,10 @@ pub struct PlayerPublic {
     pub faction: Faction,
     pub team: TeamId,
     pub is_human: bool,
-    /// The AI level selected at game creation. Normal is omitted for old-view compatibility.
-    #[serde(default, skip_serializing_if = "AiDifficulty::is_normal")]
+    /// The AI level selected at game creation. Easy is omitted for old-view compatibility.
+    #[serde(default, skip_serializing_if = "AiDifficulty::is_easy")]
     pub difficulty: AiDifficulty,
-    /// Hard + Search uses rollouts; only meaningful for a Hard AI.
+    /// Normal + Search uses rollouts; only meaningful for a Normal AI.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
     pub alive: bool,

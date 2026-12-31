@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Recorded-human-game replay: the public gate for Hard AI against a real early conqueror.
+"""Recorded-human-game replay: the public gate for Normal AI against a real early conqueror.
 
 Each game in `tools/sim/fixtures/human-games/` is a recorded game the human won, checked in as
 orders only (the human seat's orders and where its own units stood, the starting position, seat
 labels anonymised). `crates/sim/examples/hill_suite.rs --game` plays it on this engine in three
 modes, every AI seat playing the arm under test:
 
-  hybrid  the human's recorded orders, translated to the live game (Hard fills in an order that no
+  hybrid  the human's recorded orders, translated to the live game (Normal fills in an order that no
           longer applies). Turns 1 to 60.
-  storm   Hard with the scripted rusher in the human seat, declaring on the recorded first victim
+  storm   Normal with the scripted rusher in the human seat, declaring on the recorded first victim
           on the recorded war turn and marching every unit on it. Turns 1 to 60. The stand-in for
           the human once recorded orders stop fitting.
-  race    Hard (the arm) in the human seat from turn 1 to 100: its cities against the human's.
+  race    Normal (the arm) in the human seat from turn 1 to 100: its cities against the human's.
 
 Per run, from the AI's side:
   conquest  the human seat took any city by the recorded first capture + GRACE turns (hybrid, storm)
@@ -225,7 +225,7 @@ def render(summary: dict[str, Any], baseline: str, candidate: str | None) -> str
     lines = ["## Recorded human games (replay)", "",
              "conquest: the human seat takes a city by the recorded first capture + "
              f"{GRACE} turns (lower is better for the AI). counter: the human seat loses a city "
-             f"by turn {WINDOW} (higher is better). cities: Hard in the human seat, cities at "
+             f"by turn {WINDOW} (higher is better). cities: Normal in the human seat, cities at "
              f"turn {RACE_END} (higher is better). Rates in %.", "", head, rule]
     for r in summary["cells"] + summary["pooled"]:
         line = f"| {r['game']} | {r['split']} | {r['mode']} | {r['metric']} | {r['runs']} | {r['base']:.1f} |"

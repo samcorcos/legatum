@@ -341,7 +341,7 @@ fn thread_count_determinism_paired_mirrored_h2h_and_search_rotation() {
                 "--seed",
                 "552001",
                 "--difficulty",
-                "hard",
+                "normal",
                 "--search",
                 "k=2,h=4,d=1",
                 "--search-rotation",
@@ -424,7 +424,9 @@ fn thread_count_determinism_paired_mirrored_h2h_and_search_rotation() {
         assert_eq!(ms1["games"].as_array().unwrap().len(), 4);
         assert!(
             md1.contains(&format!("Difficulty rotation offset {offset} (mirrored):"))
-                && md1.contains(&format!("[Easy, Normal, Hard][(1 - s + {offset}) % 3]")),
+                && md1.contains(&format!(
+                    "[Very Easy, Easy, Normal][(1 - s + {offset}) % 3]"
+                )),
             "mirrored difficulty rotation formula missing for offset {offset}:\n{md1}"
         );
         for pair in 0..2 {
@@ -591,7 +593,7 @@ fn thread_count_determinism_duel_matrix_rosters_and_scenario_subcommand() {
                 scenario_path.to_str().unwrap(),
                 "--fixture",
                 "--difficulty",
-                "normal",
+                "easy",
                 "--runs",
                 runs,
                 "--threads",
@@ -835,9 +837,9 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
         vec!["--include-faction", "Atlantis"],
         vec!["--rules-experiment", "definitely_not_real=1"],
         vec!["--rule-off", "nonexistent_faction_rule"],
-        vec!["--legacy-hard", "8"],
-        vec!["--legacy-hard", "nobody"],
-        vec!["--players", "2", "--legacy-hard", "2"],
+        vec!["--legacy-normal", "8"],
+        vec!["--legacy-normal", "nobody"],
+        vec!["--players", "2", "--legacy-normal", "2"],
         vec!["--strategies", "rush,tall"],
         vec!["--strategies", "rush,wide,science"],
         vec!["--proxy", "8"],
@@ -866,7 +868,7 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
         vec!["--proxy", "0", "--players", "4"],
         vec!["--proxy", "0", "--brain", "random"],
         vec!["--mirror", "--brain", "mixed"],
-        vec!["--difficulty-rotation", "0", "--difficulty", "hard"],
+        vec!["--difficulty-rotation", "0", "--difficulty", "normal"],
         vec!["--difficulty-rotation", "0", "--brain", "random"],
         vec!["--difficulty-rotation", "3"],
         // Regression test: --search-rotation with an unscripted --duel-matrix side A in
@@ -883,7 +885,7 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
             "--brain",
             "mixed",
             "--difficulty",
-            "hard",
+            "normal",
             "--duel-matrix",
             "--duel-opponent",
             "proxy7",
@@ -905,7 +907,7 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
             "--brain",
             "mixed",
             "--difficulty",
-            "hard",
+            "normal",
             "--duel-matrix",
             "--search",
             "k=2,h=4,d=1",
@@ -1277,7 +1279,7 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
     .unwrap();
     assert_eq!(safe_pop_json["scores"]["median"], json!(300 + 11_000 * 10));
 
-    // Passing CLI controls for uniform-Hard --duel-matrix --search-rotation (both with and without
+    // Passing CLI controls for uniform-Normal --duel-matrix --search-rotation (both with and without
     // --duel-opponent proxy7): search moves with side A (seat 0 in game 0, seat 1 in game 1).
     for (tag, extra, expected_b) in [
         ("duel-hard-scripted", &[][..], "scripted"),
@@ -1299,7 +1301,7 @@ fn cli_rejects_malformed_out_of_range_and_conflicting_flags_without_panicking() 
             "552001",
             "--duel-matrix",
             "--difficulty",
-            "hard",
+            "normal",
             "--search",
             "k=2,h=4,d=1",
             "--search-rotation",

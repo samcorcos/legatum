@@ -15,7 +15,11 @@ const A: PlayerId = PlayerId(0);
 const B: PlayerId = PlayerId(1);
 const C: PlayerId = PlayerId(2);
 const D: PlayerId = PlayerId(3);
-const LEVELS: [AiDifficulty; 3] = [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard];
+const LEVELS: [AiDifficulty; 3] = [
+    AiDifficulty::VeryEasy,
+    AiDifficulty::Easy,
+    AiDifficulty::Normal,
+];
 
 /// A (strong) is at War with B, whose capital and three cities stand beside it; C is B's other neighbor.
 struct World {
@@ -107,7 +111,7 @@ fn take(s: &mut GameState, city: CityId, by: PlayerId) {
 }
 
 fn signs(s: &GameState, who: PlayerId, from: PlayerId, cities: &[CityId]) -> Option<bool> {
-    signs_at(s, who, from, cities, AiDifficulty::Hard)
+    signs_at(s, who, from, cities, AiDifficulty::Normal)
 }
 
 fn signs_at(
@@ -122,7 +126,7 @@ fn signs_at(
 }
 
 fn offered(s: &GameState, who: PlayerId) -> Option<Vec<CityId>> {
-    brain(s, who, AiDifficulty::Hard)
+    brain(s, who, AiDifficulty::Normal)
         .orders(&player_view(s, who))
         .into_iter()
         .find_map(|o| match o {
@@ -189,7 +193,11 @@ fn a_neighbor_pledges_against_a_conqueror_at_every_level() {
         .clone()
         .expect("a pact against A");
     assert_eq!(pact.target, TeamId(0));
-    for level in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+    for level in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
         assert!(
             brain(&s, C, level)
                 .orders(&player_view(&s, C))
@@ -218,7 +226,11 @@ fn nobody_signs_its_last_city_away() {
     };
     let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
     let id = s.diplomacy.as_ref().unwrap().proposals[0].id;
-    for level in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+    for level in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
         let signed = brain(&s, B, level)
             .orders(&player_view(&s, B))
             .iter()
@@ -234,11 +246,15 @@ fn a_peace_that_asks_for_food_is_priced_as_any_deal() {
     let World { mut s, .. } = world();
     s.diplomacy.as_mut().unwrap().limited.tolls[0].since = 15;
     let (s, mut offer) = limited_wars::draft_offer(&s, A, TeamId(1), &[], None).unwrap();
-    let hard =
-        |offer: &_| brain(&s, B, AiDifficulty::Hard).would_settle(&player_view(&s, B), offer);
-    assert_eq!(hard(&offer), Some(true), "a tired side signs a plain Peace");
+    let normal =
+        |offer: &_| brain(&s, B, AiDifficulty::Normal).would_settle(&player_view(&s, B), offer);
+    assert_eq!(
+        normal(&offer),
+        Some(true),
+        "a tired side signs a plain Peace"
+    );
     offer.food_per_turn = -4;
-    assert_eq!(hard(&offer), None, "the ordinary deal scoring answers it");
+    assert_eq!(normal(&offer), None, "the ordinary deal scoring answers it");
 }
 
 #[test]
@@ -258,7 +274,7 @@ fn a_quoted_answer_is_the_one_the_ai_gives() {
         };
         let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
         let live = s.diplomacy.as_ref().unwrap().proposals[0].clone();
-        let answer = brain(&s, B, AiDifficulty::Hard).would_settle(&player_view(&s, B), &live);
+        let answer = brain(&s, B, AiDifficulty::Normal).would_settle(&player_view(&s, B), &live);
         assert_eq!(
             (quoted, answer),
             (Some(signed), Some(signed)),
@@ -285,7 +301,12 @@ fn volunteers(s: &GameState, city: CityId) -> bool {
         .push(Conquest::plain(team, turn, points));
     d.limited.tolls[0].since = 1;
     let (s, _) = resolve_turn(&s, &Default::default());
-    [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard].map(|level| {
+    [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ]
+    .map(|level| {
         brain(&s, A, level)
             .orders(&player_view(&s, A))
             .iter()
@@ -343,7 +364,11 @@ fn a_tired_side_signs_any_peace_that_asks_nothing_and_the_quote_says_so() {
         s.player_mut(B).gold = 150;
         s.diplomacy.as_mut().unwrap().limited.tolls[0].since = since;
         let (s, _) = resolve_turn(&s, &Default::default());
-        for level in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        for level in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let quote = brain(&s, A, level).suggest_deal_gold(
                 &player_view(&s, A),
                 TeamId(1),
@@ -387,7 +412,7 @@ fn a_refused_or_ignored_settlement_is_not_sent_again_at_once() {
         take(&mut s, b[1], A);
         s.diplomacy.as_mut().unwrap().limited.tolls[0].since = 24;
         let offer = |s: &GameState| -> Vec<Order> {
-            let mut o = brain(s, A, AiDifficulty::Hard).orders(&player_view(s, A));
+            let mut o = brain(s, A, AiDifficulty::Normal).orders(&player_view(s, A));
             o.retain(|o| matches!(o, Order::ProposeSettlement { .. }));
             o
         };
@@ -432,7 +457,11 @@ fn an_ai_does_not_sign_away_a_teammates_last_city() {
         let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
         assert_eq!(s.diplomacy.as_ref().unwrap().proposals.len(), 1);
         assert_eq!(quote, Some(false), "allied {allied}");
-        for level in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        for level in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let orders = [B, C].map(|p| (p, brain(&s, p, level).orders(&player_view(&s, p))));
             let (s, _) = resolve_turn(&s, &orders.into());
             assert!(s.player(B).alive, "{level:?}, allied {allied}");
@@ -916,7 +945,7 @@ fn a_team_trades_either_empires_town_for_a_capital() {
 
 #[test]
 fn a_teammates_falling_town_and_its_defenders_count_as_ours() {
-    // Hard AIs fight a runaway on, unless a city of the team is about to fall.
+    // Normal AIs fight a runaway on, unless a city of the team is about to fall.
     for owner in [B, D] {
         for near in [None, Some(B), Some(D)] {
             let World { mut s, .. } = seats(&[2, 1]);
@@ -941,7 +970,7 @@ fn a_teammates_falling_town_and_its_defenders_count_as_ours() {
             let sent = resolve_turn(&s, &[(C, keep(&s, B, &[asked]))].into()).0;
             for level in LEVELS {
                 let case = format!("{owner:?}'s town, defended by {near:?}, {level:?}");
-                let peace = level != AiDifficulty::Hard || near.is_none();
+                let peace = level != AiDifficulty::Normal || near.is_none();
                 assert_eq!(signs_at(&s, B, C, &[asked], level), Some(peace), "{case}");
                 let after = answered(&sent, &[B, D], level);
                 assert_eq!(after.cities[&sparta].owner == D, peace, "{case}");
@@ -1068,10 +1097,10 @@ fn an_ai_burns_nothing_that_would_unite_a_neighbour_against_it() {
 fn an_ai_burns_only_what_it_would_hand_back_when_nobody_is_left_to_object() {
     // No neighbour is left to join a coalition, so its Peace would keep all three.
     let World { s, b } = three_taken(2, true);
-    assert_eq!(burned(&s, A, AiDifficulty::Hard), []);
+    assert_eq!(burned(&s, A, AiDifficulty::Normal), []);
     // Its own open offer hands them back.
     let (s, _) = limited_wars::draft_offer(&s, A, TeamId(1), &[], None).unwrap();
-    let burning = burned(&s, A, AiDifficulty::Hard);
+    let burning = burned(&s, A, AiDifficulty::Normal);
     assert!(!burning.is_empty());
     assert!(burning.iter().all(|c| b[1..].contains(c)));
 }
@@ -1088,7 +1117,7 @@ fn an_ai_never_voids_its_own_peace_by_burning_a_city() {
         for id in &b[1..] {
             s.cities.get_mut(id).unwrap().razing = burning;
         }
-        let orders = brain(&s, A, AiDifficulty::Hard).orders(&player_view(&s, A));
+        let orders = brain(&s, A, AiDifficulty::Normal).orders(&player_view(&s, A));
         assert!(orders.iter().any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == offer.id)));
         assert!(!(orders.iter()).any(|o| matches!(o, Order::Raze { razing: true, .. })));
         let stops = orders.iter().filter(|o| matches!(o, Order::Raze { .. }));
@@ -1097,11 +1126,11 @@ fn an_ai_never_voids_its_own_peace_by_burning_a_city() {
     // Its own open offer holds only the tick that would destroy a city and void it.
     let World { s, .. } = three_taken(2, true);
     let (mut s, _) = limited_wars::draft_offer(&s, A, TeamId(1), &[], None).unwrap();
-    assert!(!burned(&s, A, AiDifficulty::Hard).is_empty());
+    assert!(!burned(&s, A, AiDifficulty::Normal).is_empty());
     for id in &b[1..] {
         s.cities.get_mut(id).unwrap().population = 1;
     }
-    assert_eq!(burned(&s, A, AiDifficulty::Hard), []);
+    assert_eq!(burned(&s, A, AiDifficulty::Normal), []);
 }
 
 #[test]
@@ -1114,7 +1143,7 @@ fn an_ai_counts_the_conquests_still_remembered_when_the_city_is_gone() {
     for (forgotten_in, burns) in [(3, true), (4, true), (5, false)] {
         let turn = s.turn + forgotten_in - limited_wars::CONQUEST_TURNS;
         s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
-        let burning = burned(&s, A, AiDifficulty::Hard);
+        let burning = burned(&s, A, AiDifficulty::Normal);
         assert_eq!(!burning.is_empty(), burns, "{forgotten_in}");
     }
 }
@@ -1129,10 +1158,10 @@ fn an_ai_burns_nothing_the_turn_it_or_its_teammate_imposes_peace() {
             let c = s.cities.get_mut(id).unwrap();
             (c.resistance, c.population, c.razing) = (0, 1, !c.original_capital);
         }
-        let orders = brain(&s, A, AiDifficulty::Hard).orders(&player_view(&s, A));
+        let orders = brain(&s, A, AiDifficulty::Normal).orders(&player_view(&s, A));
         let imposes = |o: &Order| matches!(o, Order::ProposeSettlement { impose: true, .. });
         assert!(orders.iter().any(imposes), "{holder:?}: {orders:?}");
-        let orders = brain(&s, holder, AiDifficulty::Hard).orders(&player_view(&s, holder));
+        let orders = brain(&s, holder, AiDifficulty::Normal).orders(&player_view(&s, holder));
         let raze =
             |on: bool| move |o: &&Order| matches!(o, Order::Raze { razing, .. } if *razing == on);
         assert_eq!(orders.iter().filter(raze(true)).count(), 0, "{holder:?}");
@@ -1193,7 +1222,7 @@ fn launched_pact_refuses_voluntary_limited_wars_settlement_on_missed_draw() {
     };
 
     // Find a deterministic seed where the seeded runaway draw misses on the non-pact control
-    // (proved by the tired Hard AI accepting 0-Gold settlement quote and offering voluntary Peace).
+    // (proved by the tired Normal AI accepting 0-Gold settlement quote and offering voluntary Peace).
     let s_ctrl = build_state(false);
     let v_ctrl = player_view(&s_ctrl, A);
     let missed_draw_seed = (1u64..128)
@@ -1202,7 +1231,7 @@ fn launched_pact_refuses_voluntary_limited_wars_settlement_on_missed_draw() {
                 s_ctrl.player(A).faction,
                 seed,
                 A,
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
             );
             let quote_ok = b.suggest_deal_gold(&v_ctrl, TeamId(1), TreatyKind::Peace, 0, 500, 500)
                 == DealSuggestion::Accepted {
@@ -1217,12 +1246,12 @@ fn launched_pact_refuses_voluntary_limited_wars_settlement_on_missed_draw() {
         })
         .expect("must find a seed where seeded runaway draw misses on control");
 
-    let make_hard = |state: &GameState| {
+    let make_normal = |state: &GameState| {
         legatum_ai::ScriptedBrain::with_difficulty(
             state.player(A).faction,
             missed_draw_seed,
             A,
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
         )
     };
 
@@ -1230,7 +1259,7 @@ fn launched_pact_refuses_voluntary_limited_wars_settlement_on_missed_draw() {
     // missed-draw seed: voluntary settlement offers, quotes, and incoming answers are all refused.
     let s_pact = build_state(true);
     let v_pact = player_view(&s_pact, A);
-    let out_orders = make_hard(&s_pact).orders(&v_pact);
+    let out_orders = make_normal(&s_pact).orders(&v_pact);
     assert!(
         !out_orders.iter().any(|o| matches!(
             o,
@@ -1244,7 +1273,7 @@ fn launched_pact_refuses_voluntary_limited_wars_settlement_on_missed_draw() {
         "launched pact (< 8t) must suppress voluntary Limited Wars settlement offers: {out_orders:?}"
     );
     assert_eq!(
-        make_hard(&s_pact).suggest_deal_gold(&v_pact, TeamId(1), TreatyKind::Peace, 0, 999, 999),
+        make_normal(&s_pact).suggest_deal_gold(&v_pact, TeamId(1), TreatyKind::Peace, 0, 999, 999),
         DealSuggestion::Refused { reason: None },
         "launched pact (< 8t) must refuse tired Limited Wars quote even on missed runaway draw"
     );
@@ -1271,7 +1300,7 @@ fn launched_pact_refuses_voluntary_limited_wars_settlement_on_missed_draw() {
         .find(|p| p.kind == TreatyKind::Peace && p.from == TeamId(1))
         .expect("incoming settlement proposal pending")
         .id;
-    let reply_orders = make_hard(&s_sent).orders(&v_sent);
+    let reply_orders = make_normal(&s_sent).orders(&v_sent);
     assert!(
         reply_orders.iter().any(|o| matches!(
             o,
@@ -1360,7 +1389,7 @@ fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
         //    launched pact (< 8t) refuses outgoing offers, quotes, and live empty settlements.
         let s_def = build_team_state(deals, true);
         let v_def = player_view(&s_def, A);
-        let out_def = brain(&s_def, A, AiDifficulty::Hard).orders(&v_def);
+        let out_def = brain(&s_def, A, AiDifficulty::Normal).orders(&v_def);
         assert!(
             !out_def.iter().any(|o| matches!(
                 o,
@@ -1374,7 +1403,7 @@ fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
             "deals={deals}: teammate-defended team must not offer Peace/settlement against launched pact: {out_def:?}"
         );
         assert_eq!(
-            brain(&s_def, A, AiDifficulty::Hard).suggest_deal_gold(
+            brain(&s_def, A, AiDifficulty::Normal).suggest_deal_gold(
                 &v_def,
                 TeamId(1),
                 TreatyKind::Peace,
@@ -1418,7 +1447,7 @@ fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
             .find(|p| p.kind == TreatyKind::Peace && p.from == TeamId(1))
             .expect("empty settlement proposal pending on T45")
             .id;
-        let reply_def = brain(&s_def_t45, A, AiDifficulty::Hard).orders(&v_def_t45);
+        let reply_def = brain(&s_def_t45, A, AiDifficulty::Normal).orders(&v_def_t45);
         assert!(
             reply_def.iter().any(|o| matches!(
                 o,
@@ -1433,7 +1462,7 @@ fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
         let v_undef = player_view(&s_undef, A);
         assert!(
             matches!(
-                brain(&s_undef, A, AiDifficulty::Hard).suggest_deal_gold(
+                brain(&s_undef, A, AiDifficulty::Normal).suggest_deal_gold(
                     &v_undef,
                     TeamId(1),
                     TreatyKind::Peace,
@@ -1466,7 +1495,7 @@ fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
             .find(|p| p.kind == TreatyKind::Peace && p.from == TeamId(1))
             .expect("undefended empty settlement proposal pending on T45")
             .id;
-        let reply_undef = brain(&s_undef_t45, A, AiDifficulty::Hard).orders(&v_undef_t45);
+        let reply_undef = brain(&s_undef_t45, A, AiDifficulty::Normal).orders(&v_undef_t45);
         assert!(
             reply_undef.iter().any(|o| matches!(
                 o,

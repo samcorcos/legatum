@@ -48,10 +48,15 @@ fn a_brain_sees_only_the_vp_of_an_empire_it_has_not_met() {
 
 #[test]
 fn an_unmet_empires_level_is_guessed_from_the_ai_empires_we_know() {
-    use crate::AiDifficulty::{Easy, Hard, Normal};
+    use crate::AiDifficulty::{Easy, Normal, VeryEasy};
     let level = |me, met, person| {
         let mut s = game(Faction::Sparta);
-        for (p, level) in s.setup.players.iter_mut().zip([me, met, Easy, Easy]) {
+        for (p, level) in s
+            .setup
+            .players
+            .iter_mut()
+            .zip([me, met, VeryEasy, VeryEasy])
+        {
             p.difficulty = level;
         }
         for id in [ME, MET] {
@@ -61,11 +66,11 @@ fn an_unmet_empires_level_is_guessed_from_the_ai_empires_we_know() {
         public(&ai_view(&s, ME), UNMET).difficulty
     };
     // In a game with one level for every AI empire, the guess is right.
-    assert_eq!(level(Normal, Normal, false), Normal);
     assert_eq!(level(Easy, Easy, false), Easy);
-    assert_eq!(level(Easy, Normal, false), Normal);
+    assert_eq!(level(VeryEasy, VeryEasy, false), VeryEasy);
+    assert_eq!(level(VeryEasy, Easy, false), Easy);
     // Nothing known: no handicap is assumed.
-    assert_eq!(level(Easy, Easy, true), Hard);
+    assert_eq!(level(VeryEasy, VeryEasy, true), Normal);
 }
 
 /// Seat 2 plays at `level`, and its only unit, a `kind`, stands in its grey city.
@@ -80,25 +85,29 @@ pub(super) fn one_unit(level: crate::AiDifficulty, kind: crate::UnitKind) -> Gam
 
 #[test]
 fn a_unit_tells_the_level_of_an_unmet_empire_only_where_its_strength_does() {
-    use crate::AiDifficulty::{Easy, Hard, Normal};
+    use crate::AiDifficulty::{Easy, Normal, VeryEasy};
     use crate::{Hex, UnitKind};
     let views = |level, kind| brain_views(&one_unit(level, kind));
-    for v in views(Easy, UnitKind::Settler) {
+    for v in views(VeryEasy, UnitKind::Settler) {
         assert!(v.units.iter().any(|u| u.kind == UnitKind::Settler));
     }
     assert_eq!(
-        views(Easy, UnitKind::Settler),
-        views(Hard, UnitKind::Settler)
+        views(VeryEasy, UnitKind::Settler),
+        views(Normal, UnitKind::Settler)
     );
     // 5% off 5 strength rounds to nothing.
-    assert_eq!(views(Normal, UnitKind::Scout), views(Hard, UnitKind::Scout));
+    assert_eq!(views(Easy, UnitKind::Scout), views(Normal, UnitKind::Scout));
     let handicaps = |level| {
         let [v, _] = views(level, UnitKind::Spearman);
         let spear =
             |u: &&super::UnitView| u.kind == UnitKind::Spearman && u.pos == Hex::from_offset(28, 5);
         v.units.iter().find(spear).unwrap().handicap
     };
-    assert_eq!((handicaps(Easy), handicaps(Hard)), (20, 0), "on its card");
+    assert_eq!(
+        (handicaps(VeryEasy), handicaps(Normal)),
+        (20, 0),
+        "on its card"
+    );
 }
 
 /// Barbarians take the cut of the hardest AI empire, which can be one we have not met.
@@ -121,15 +130,19 @@ pub(super) fn barbarian_handicap(v: &PlayerView) -> i32 {
 
 #[test]
 fn a_barbarian_tells_the_level_of_an_unmet_empire_only_where_its_strength_does() {
-    use crate::AiDifficulty::{Easy, Hard, Normal};
+    use crate::AiDifficulty::{Easy, Normal, VeryEasy};
     use crate::UnitKind;
     let handicaps =
         |level, kind| brain_views(&one_barbarian(level, kind)).map(|v| barbarian_handicap(&v));
-    assert_eq!(handicaps(Easy, UnitKind::Settler), [0, 0]);
+    assert_eq!(handicaps(VeryEasy, UnitKind::Settler), [0, 0]);
     // 5% off 5 strength rounds to nothing.
-    assert_eq!(handicaps(Normal, UnitKind::Scout), [0, 0]);
-    assert_eq!(handicaps(Easy, UnitKind::Spearman), [20, 20], "on its card");
-    assert_eq!(handicaps(Hard, UnitKind::Spearman), [0, 0]);
+    assert_eq!(handicaps(Easy, UnitKind::Scout), [0, 0]);
+    assert_eq!(
+        handicaps(VeryEasy, UnitKind::Spearman),
+        [20, 20],
+        "on its card"
+    );
+    assert_eq!(handicaps(Normal, UnitKind::Spearman), [0, 0]);
 }
 
 #[test]

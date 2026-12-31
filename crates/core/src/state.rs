@@ -7,20 +7,28 @@ use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The level of an AI empire. Every level plays the same AI; Easy and Normal handicap its empire
-/// and weaken barbarians (`handicap`), and none gets a bonus (pillar 6). On screen they read Very Easy, Easy and Normal
-/// (`app/src/lobby.ts::LEVEL_LABEL`). Ignored for human players.
+/// The level of an AI empire, by its name on screen. Every level plays the same AI; Very Easy and
+/// Easy handicap its empire and weaken barbarians (`handicap`), and none gets a bonus (pillar 6).
+/// Ignored for human players.
+///
+/// Saves, tapes, online rooms and the app store the names from before 2026-12-31, each one step
+/// harder: "Easy" is Very Easy, "Normal" is Easy, "Hard" is Normal. Changing that text would change
+/// every state hash.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum AiDifficulty {
-    Easy,
+    #[serde(rename = "Easy")]
+    VeryEasy,
+    /// The default only because an old save without a level means this one. New games start at Normal.
     #[default]
+    #[serde(rename = "Normal")]
+    Easy,
+    #[serde(rename = "Hard")]
     Normal,
-    Hard,
 }
 
 impl AiDifficulty {
-    pub fn is_normal(&self) -> bool {
-        *self == AiDifficulty::Normal
+    pub fn is_easy(&self) -> bool {
+        *self == AiDifficulty::Easy
     }
 }
 
@@ -30,17 +38,17 @@ pub struct PlayerSetup {
     pub faction: Faction,
     pub team: TeamId,
     pub is_human: bool,
-    /// Omitted when Normal, so saves, tapes and state hashes from before difficulty existed are
+    /// Omitted when Easy, so saves, tapes and state hashes from before difficulty existed are
     /// unchanged.
-    #[serde(default, skip_serializing_if = "AiDifficulty::is_normal")]
+    #[serde(default, skip_serializing_if = "AiDifficulty::is_easy")]
     pub difficulty: AiDifficulty,
-    /// Hard+Search: this Hard AI decides its plans by rollouts on the engine (`legatum_ai::search`).
+    /// Normal+Search: this Normal AI decides its plans by rollouts on the engine (`legatum_ai::search`).
     /// An AI choice, not a rule: it changes only which orders the seat submits, never a resource
-    /// or a price. Ignored unless the seat is an AI at Hard. Omitted when false, so saves, tapes
+    /// or a price. Ignored unless the seat is an AI at Normal. Omitted when false, so saves, tapes
     /// and hashes from before it existed are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
-    /// Retired 2026-12-06 (#1018): Hard now uses the 3-layer search stack by default.
+    /// Retired 2026-12-06 (#1018): Normal now uses the 3-layer search stack by default.
     /// Kept on `PlayerSetup` so historical saves and tapes with `"experimental":true`
     /// preserve their canonical JSON hash and replay their recorded turns bit-identically.
     /// New setups leave this false (omitted on serialize); `make_brain` ignores it.
@@ -49,9 +57,9 @@ pub struct PlayerSetup {
 }
 
 impl PlayerSetup {
-    /// The lobby's Training level: a Hard seat with `search`. An easier seat's `search` does nothing.
+    /// The lobby's Training level: a Normal seat with `search`. An easier seat's `search` does nothing.
     pub fn is_training(&self) -> bool {
-        self.search && self.difficulty == AiDifficulty::Hard
+        self.search && self.difficulty == AiDifficulty::Normal
     }
 }
 
@@ -144,7 +152,7 @@ impl GameSetup {
                 faction: human_factions[0],
                 team: TeamId(0),
                 is_human: true,
-                difficulty: AiDifficulty::Normal,
+                difficulty: AiDifficulty::Easy,
                 search: false,
                 experimental: false,
             },
@@ -153,7 +161,7 @@ impl GameSetup {
                 faction: human_factions[1],
                 team: TeamId(0),
                 is_human: true,
-                difficulty: AiDifficulty::Normal,
+                difficulty: AiDifficulty::Easy,
                 search: false,
                 experimental: false,
             },
@@ -171,7 +179,7 @@ impl GameSetup {
                 faction: pool[((seed % pool.len() as u64) as usize + i as usize) % pool.len()],
                 team: TeamId(i + 1),
                 is_human: false,
-                difficulty: AiDifficulty::Hard,
+                difficulty: AiDifficulty::Normal,
                 search: false,
                 experimental: false,
             });
@@ -200,7 +208,7 @@ impl GameSetup {
                 faction: pool[((seed % pool.len() as u64) as usize + i as usize) % pool.len()],
                 team: TeamId(i),
                 is_human: false,
-                difficulty: AiDifficulty::Hard,
+                difficulty: AiDifficulty::Normal,
                 search: false,
                 experimental: false,
             })

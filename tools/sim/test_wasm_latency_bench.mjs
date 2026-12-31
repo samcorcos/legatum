@@ -323,7 +323,7 @@ test('evaluateG4Gate enforces PASS, FAIL beats INCOMPLETE, INCOMPLETE, and NON_G
   assert.deepEqual(failBeatsIncomplete.missingPhases, ['late']);
   assert.deepEqual(failBeatsIncomplete.failingPhases, ['mid']);
 
-  // NON_GATING: off-spec runs (deals=false, difficulty!=Hard, players<6, thresholdMs!=2000, late.turns<minLateTurns).
+  // NON_GATING: off-spec runs (deals=false, difficulty!=Normal, players<6, thresholdMs!=2000, late.turns<minLateTurns).
   const okPhases = {
     early: { count: 60, p95: 10 },
     mid: { count: 80, p95: 20 },
@@ -594,19 +594,19 @@ test('buildGameSetup creates live-matching deterministic setups and honest basel
 
   assert.deepEqual(profileMetadataForDifficulty('Hard'), {
     profileKind: 'shipped_hard_baseline',
-    profileLabel: 'Shipped Hard baseline',
+    profileLabel: 'Shipped Normal baseline',
   });
   assert.deepEqual(profileMetadataForDifficulty('Hard', 'live'), {
-    profileKind: 'live_hard_baseline_explicit',
-    profileLabel: 'Live Hard baseline (live)',
+    profileKind: 'live_normal_baseline_explicit',
+    profileLabel: 'Live Normal baseline (live)',
   });
   assert.deepEqual(profileMetadataForDifficulty('Hard', 'k=0,jt,jtd=2,vf,wp'), {
     profileKind: 'live_search_challenger',
-    profileLabel: 'Hard search challenger (k=0,jt,jtd=2,vf,wp)',
+    profileLabel: 'Normal search challenger (k=0,jt,jtd=2,vf,wp)',
   });
   assert.deepEqual(profileMetadataForDifficulty('Normal'), {
     profileKind: 'shipped_normal',
-    profileLabel: 'Shipped Normal (non-gating)',
+    profileLabel: 'Shipped Easy (non-gating)',
   });
 
   const s6 = buildGameSetup({ seed: 7000001, players: 6 });
@@ -1298,7 +1298,7 @@ test('buildJsonReport and formatSummaryTable emit honest baseline, SHA-256, aliv
   const roundTripped = JSON.parse(JSON.stringify(report));
   assert.equal(roundTripped.schemaVersion, SCHEMA_VERSION);
   assert.equal(roundTripped.profileKind, 'shipped_hard_baseline');
-  assert.equal(roundTripped.profileLabel, 'Shipped Hard baseline');
+  assert.equal(roundTripped.profileLabel, 'Shipped Normal baseline');
   assert.equal(roundTripped.environment.wasmSha256, fakeSha);
   assert.equal(roundTripped.gateG4.verdict, 'PASS');
   assert.equal(roundTripped.lobbies[0].phases.late.aliveAiSeats.min, 3);
@@ -1310,9 +1310,9 @@ test('buildJsonReport and formatSummaryTable emit honest baseline, SHA-256, aliv
   assert.ok(roundTripped.notes.some((n) => n.includes('Game.save()')));
 
   const table = formatSummaryTable(roundTripped);
-  assert.match(table, /Shipped Hard baseline/);
+  assert.match(table, /Shipped Normal baseline/);
   assert.match(table, /profileKind=shipped_hard_baseline/);
-  assert.match(table, /SearchConfig::live_hard\(\)/);
+  assert.match(table, /SearchConfig::live_normal\(\)/);
   assert.match(table, /verified=YES/);
   assert.match(table, new RegExp(`WASM SHA-256: ${fakeSha}`));
   assert.match(table, /AliveAI/);
@@ -1324,26 +1324,26 @@ test('buildJsonReport and formatSummaryTable emit honest baseline, SHA-256, aliv
   assert.match(table, /G4 WASM Verdict \(6p\): PASS/);
   assert.match(table, /OVERALL G4 WASM VERDICT: PASS/);
 
-  // Unverified/external WASM builds must NOT claim SearchConfig::live_hard() in the summary.
+  // Unverified/external WASM builds must NOT claim SearchConfig::live_normal() in the summary.
   const unverifiedReport = buildJsonReport({
     config: roundTripped.config,
     environment: { ...roundTripped.environment, buildVerified: false, buildStamp: null },
     lobbies: roundTripped.lobbies,
   });
   const unverifiedTable = formatSummaryTable(unverifiedReport);
-  assert.match(unverifiedTable, /default WASM Hard \[unverified build\]/);
-  assert.doesNotMatch(unverifiedTable, /SearchConfig::live_hard/);
+  assert.match(unverifiedTable, /default WASM Normal \[unverified build\]/);
+  assert.doesNotMatch(unverifiedTable, /SearchConfig::live_normal/);
 
-  // Non-Hard baseline summary must NOT mislabel Easy/Normal runs as shipped Hard SearchConfig::live_hard().
+  // Non-Normal baseline summary must NOT mislabel Very Easy/Easy runs as shipped Normal SearchConfig::live_normal().
   const normalReport = buildJsonReport({
     config: { ...roundTripped.config, difficulty: 'Normal', profileKind: undefined, profileLabel: undefined },
     environment: roundTripped.environment,
     lobbies: roundTripped.lobbies,
   });
   const normalTable = formatSummaryTable(normalReport);
-  assert.match(normalTable, /Shipped Normal \(non-gating\)/);
-  assert.match(normalTable, /scripted Normal AI/);
-  assert.doesNotMatch(normalTable, /SearchConfig::(live_hard|experimental_full)/);
+  assert.match(normalTable, /Shipped Easy \(non-gating\)/);
+  assert.match(normalTable, /scripted Easy AI/);
+  assert.doesNotMatch(normalTable, /SearchConfig::(live_normal|experimental_full)/);
 });
 
 test('runSingleGame drives plan_ahead, advisor stand-in, end_turn, peakRssMb, and frees Game', () => {
@@ -1725,13 +1725,13 @@ test('runSingleGame and CLI --search-spec apply challenger before T1, keep G4 PA
       extraArgs: ['--search-spec', spec, '--json-out', jsonPath],
     });
     assert.equal(okRes.status, 0, okRes.stderr);
-    assert.match(okRes.stdout, /Hard search challenger \(k=0,jt,jtd=2,vf,wp\)/);
+    assert.match(okRes.stdout, /Normal search challenger \(k=0,jt,jtd=2,vf,wp\)/);
     assert.match(okRes.stdout, /profileKind=live_search_challenger/);
     assert.match(okRes.stdout, /G4 WASM Verdict \(6p\): PASS/);
     assert.match(okRes.stdout, /OVERALL G4 WASM VERDICT: PASS/);
     const report = JSON.parse(readFileSync(jsonPath, 'utf8'));
     assert.equal(report.profileKind, 'live_search_challenger');
-    assert.equal(report.profileLabel, `Hard search challenger (${spec})`);
+    assert.equal(report.profileLabel, `Normal search challenger (${spec})`);
     assert.equal(report.searchSpec, spec);
     assert.equal(report.searchSpecLabel, `mock-label(${spec})`);
     assert.equal(report.config.searchSpec, spec);

@@ -2,6 +2,8 @@
 
 > **2026-11-07: strategy reset (designer approved, accelerated).** The plan now follows `docs/design/ai-strategy/fable-2026-11-07.md`. The headline metric is the **designer-seat score**: Hard taking over his seat on his own held-out tapes (`docs/status/designer-seat.md`; control 2026-11-07: held out 57.4%, training 44.4%). AI-only censuses are kept only for the faction-balance ratio. The method is operations found by offline search, judged by the learned value model and executed by the scripted executors. There's a rules freeze after the Byzantium, Sparta-desertion and Germany-discount changes land. Increments 0 and 1 started 11-07 in parallel. Increment 1's first operation-search skateboard (`claude/operation-search`, `docs/sim-results/ai-quality/operation-search-1107/`) failed its kill check twice (2 of 22 and 5 of 22 windows confirmed, mark 30%; 0 of 21 on the Celts tape): named operations rarely become the plan, so the generator must be fixed (offline forced campaigns) before increment 2; the checkpoint target moves earlier than 11-27. Increment 1b (`claude/operation-executor`, gene `operations` off) built a committed operation executor: strikes now take in 97% of samples, but executed strikes lose and the kill check fails a third time (3 of 38 windows); the next generator varies strike timing and roster, not targets.
 
+> Old level names: Hard here is today's Normal, Normal is Easy, and Easy is Very Easy.
+
 # Plan: a Hard AI that can beat the designer at war
 
 Started 2026-10-27. The tracked checklist is `plans/ai-war.prd.json`, and the session log is `plans/ai-war-progress.txt`. The research behind this plan is `docs/design/research/ai-strategy-options-2026-10-27.md`.

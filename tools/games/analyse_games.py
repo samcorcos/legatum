@@ -667,7 +667,8 @@ def perf_report(args) -> int:
 
 # Fixed allowlists for `meta-report`: only our own enum constants and bounded whole numbers survive.
 # Civilian kinds (Scout, Settler, HeirToTheThrone) are omitted from military class counts.
-META_DIFFICULTIES = ("Easy", "Normal", "Hard")
+META_DIFFICULTIES = ("Easy", "Normal", "Hard")  # as stored in a record
+LEVEL_NAMES = {"Easy": "Very Easy", "Normal": "Easy", "Hard": "Normal"}  # as shown in the game
 META_CLASSES = ("Melee", "Ranged", "Mounted", "Air")
 META_SEAT_ROLES = ("human_win", "human_loss", "ai")
 META_MIN_FLAG_GAMES = 15
@@ -767,7 +768,7 @@ def meta_numbers(record, min_turns: int = 10) -> dict:
     if winner is None or winner not in seats:
         return {}
     winning_team = seats[winner]["team"]
-    difficulty = max(ai_diffs, key=META_DIFFICULTIES.index) if ai_diffs else "unknown"
+    difficulty = LEVEL_NAMES[max(ai_diffs, key=META_DIFFICULTIES.index)] if ai_diffs else "unknown"
     engine_raw = meta.get("engine_commit")
     build = engine_raw[:10] if isinstance(engine_raw, str) and ENGINE_RE.match(engine_raw) else "unknown"
 
@@ -1207,12 +1208,12 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
     L.append(f"- Outcome: **{m['outcome']}** after {m['turn_count']} turns; winner: "
              f"{winner_label(seats, m['winner']) if m.get('winner') is not None else 'none'}")
     L.append(f"- Engine: `{m.get('engine_commit', '?')}`; started {m.get('created_at', '?')}; replay: {replay_note}")
-    L.append("- Seats: " + "; ".join(f"{i}: {clip(s.get('faction'), 24)} {'HUMAN' if s.get('human') else clip(s.get('difficulty'), 12)}"
+    L.append("- Seats: " + "; ".join(f"{i}: {clip(s.get('faction'), 24)} {'HUMAN' if s.get('human') else clip(LEVEL_NAMES.get(s.get('difficulty'), s.get('difficulty')), 12)}"
                                      for i, s in enumerate(seats)))
     for i in human:
         turns = [int(t["turn"]) for t in record.get("stand_ins") or [] if i in (t.get("seats") or [])]
         if turns:
-            L.append(f"- Seat {i} was away on {len(turns)} turns ({min(turns)} to {max(turns)}): a Hard AI stand-in "
+            L.append(f"- Seat {i} was away on {len(turns)} turns ({min(turns)} to {max(turns)}): a Normal AI stand-in "
                      "gave its orders then, so do not read them as the player's.")
     times = record.get("turn_times") or []
     if times:

@@ -906,9 +906,9 @@ use crate::scripted::Planner;
 use legatum_core::view::CityView;
 
 impl Planner<'_> {
-    /// Threat responses are Hard decisions: harder by deciding better, never by seeing more.
+    /// Threat responses are Normal decisions: harder by deciding better, never by seeing more.
     pub(crate) fn threat_aware(&self) -> bool {
-        self.difficulty == legatum_core::AiDifficulty::Hard
+        self.difficulty == legatum_core::AiDifficulty::Normal
     }
 
     pub(crate) fn top_threat(&self) -> Option<&RivalThreat> {
@@ -940,7 +940,7 @@ impl Planner<'_> {
     }
 
     fn fall_warning(&self, city: &CityView, alarm: bool) -> i32 {
-        if !self.hard_defense() || self.decisions.neighbour_fall == 0 {
+        if !self.normal_defense() || self.decisions.neighbour_fall == 0 {
             return 0;
         }
         let Some(model) = self.opponents else {
@@ -1341,7 +1341,7 @@ impl<'a> Planner<'a> {
     pub(crate) fn walls_beat_arrival(&self, c: &CityView) -> bool {
         use legatum_core::{BuildingKind, ProductionItem};
         let aztec_walls = self.aztec_walls_playbook();
-        if !(self.hard_defense() || aztec_walls) {
+        if !(self.normal_defense() || aztec_walls) {
             return false;
         }
         let walls = ProductionItem::Building {
@@ -1586,9 +1586,9 @@ impl<'a> Planner<'a> {
                     && o.buy_cost
                         .is_some_and(|cost| cost > 0 && self.gold_left - cost >= keep)
             };
-            // On Hard, Walls in progress are the durable answer, so finish them with
+            // On Normal, Walls in progress are the durable answer, so finish them with
             // Production; a shooter two hexes out still covers the city.
-            let walls_kept = self.hard_defense();
+            let walls_kept = self.normal_defense();
             if walls_kept
                 && !c.walls
                 && let Some(ProductionItem::Building { building }) = d.producing
@@ -1624,7 +1624,7 @@ impl<'a> Planner<'a> {
                         _ => true,
                     })
                     .max_by_key(|o| {
-                        if self.difficulty != legatum_core::AiDifficulty::Hard {
+                        if self.difficulty != legatum_core::AiDifficulty::Normal {
                             return -(crate::composition::RANGED_LADDER
                                 .iter()
                                 .position(|unit| o.item == ProductionItem::Unit { unit: *unit })
@@ -1766,7 +1766,7 @@ impl<'a> Planner<'a> {
                                         d.options.iter().find(|o| o.item == item && affordable(o))
                                     })
                                     .max_by_key(|o| {
-                                        if self.difficulty != legatum_core::AiDifficulty::Hard {
+                                        if self.difficulty != legatum_core::AiDifficulty::Normal {
                                             return -(l
                                                 .iter()
                                                 .position(|unit| {
@@ -2156,7 +2156,7 @@ mod tests {
         let city = p.ctx.own_cities[0];
         assert!(p.neighbour_fall_power(city) > 0);
         assert_eq!(p.threat_exposure(city), 1);
-        p.prepare_hard_defense();
+        p.prepare_normal_defense();
         assert!(p.ctx.threat[0] > 0);
         let mut peer_army = v.clone();
         crate::fixture::set_army(&mut peer_army, ME, 80);
@@ -2296,7 +2296,7 @@ mod tests {
         faction: Faction,
     ) -> Planner<'a> {
         let mut p = Planner::new(v, Knobs::for_faction(faction), faction, 9);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.opponents = Some(model);
         p
     }
@@ -2376,12 +2376,12 @@ mod tests {
             "{:?}",
             p.orders
         );
-        // Normal does not read the threat model at all.
-        let mut normal = planner(&walled, &model, Faction::India);
-        normal.difficulty = AiDifficulty::Normal;
-        assert_eq!(normal.threat_exposure(normal.ctx.own_cities[0]), 0);
-        normal.plan_threat_defense();
-        assert!(normal.orders.is_empty());
+        // Easy does not read the threat model at all.
+        let mut easy = planner(&walled, &model, Faction::India);
+        easy.difficulty = AiDifficulty::Easy;
+        assert_eq!(easy.threat_exposure(easy.ctx.own_cities[0]), 0);
+        easy.plan_threat_defense();
+        assert!(easy.orders.is_empty());
     }
 
     #[test]
@@ -2538,7 +2538,7 @@ mod tests {
         };
         let (v, model) = conqueror_next_door_with(&[TechId::Masonry]);
         let v = ViewBuilder { view: v }.producing(1, walls, 9999).build();
-        // On Hard, Walls under way keep their place in the queue.
+        // On Normal, Walls under way keep their place in the queue.
         let mut p = planner(&v, &model, Faction::India);
         p.plan_threat_defense();
         assert!(p.orders.is_empty(), "{:?}", p.orders);

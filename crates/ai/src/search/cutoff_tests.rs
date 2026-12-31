@@ -48,12 +48,12 @@ fn cutoff_changes_one_tactical_pass_on_the_same_brain() {
         .build();
     let config = SearchConfig::parse("k=0,jt,jtd=3,jta,vf,wp,jtu=50").unwrap();
     let mut brain = SearchBrain::new(
-        ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Hard),
+        ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Normal),
         config,
     );
     let profile = brain.plan_profile();
     let deep = SearchConfig::parse("k=0,jt,jtd=3,jta,vf,wp").unwrap();
-    let mut control = ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Hard);
+    let mut control = ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Normal);
     for (turn, horizon) in [(49, 4), (50, 4), (51, 2)] {
         view.turn = turn;
         control = control.with_search(if turn <= 50 {
