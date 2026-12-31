@@ -2755,7 +2755,7 @@ impl Board {
                     if let Some(idle) = loaded.idle {
                         blend = idle.under(unit.id, self.drawn, rest);
                     }
-                    clip.at(phase)
+                    clip.at(phase + march::apart(unit.id, gait))
                 }
                 (Some(key), _) => match key {
                     "fall" => fell(&loaded.clips, p.steps),

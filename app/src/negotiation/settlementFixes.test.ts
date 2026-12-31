@@ -1,59 +1,69 @@
 // The one-click answers on the peace table: each fix really is a Peace they sign, and no whole treaty shows twice.
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import type { SettlementAnswer } from '../settlementDraft';
-import type { CityId, ClaimView, PlayerView, WarFront } from '../types';
-import { quickTreaties, settlementFixes } from './settlementFixes';
+import { NO_PAYMENT, type Payment } from '../settlementPayment';
+import type { CityId, ClaimView, Concession } from '../types';
+import { quickTreaties, settlementFix } from './settlementFixes';
 
 const city = (id: CityId, legal: number, holder: number, points = 1): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points, kept: true });
 const held = [city(1, 2, 1, 2), city(2, 2, 1)], lost = [city(3, 1, 2)], others = [city(4, 2, 2)];
-const draft = (cities: CityId[]) => ({ held, lost, others, cities });
+const limits = { returned: 3, gold: 340, noGold: null, goods: { Coal: { rate: 6, once: 55, makes: 6, known: true } } };
+const draft = (cities: CityId[], payment: Payment = NO_PAYMENT, side: 'get' | 'pay' = 'get') => ({ held, lost, others, cities, payment, side, limits, pair: { payer: 2, recipient: 1 } });
 /** They sign whatever `yes` accepts. */
-const they = (yes: (c: CityId[]) => boolean) => (c: CityId[]): SettlementAnswer => (yes(c) ? 'yes' : 'no');
+const they = (yes: (c: readonly CityId[], pay: Concession | null) => boolean) => (c: readonly CityId[], pay: Concession | null = null): SettlementAnswer => (yes(c, pay) ? 'yes' : 'no');
 
 it('drops the one demand they refuse, and says which', () => {
-  const ask = they((c) => !c.includes(4));
-  const fixes = settlementFixes(draft([1, 2, 3, 4]), ask);
-  expect(fixes).toEqual([{ cities: [1, 2, 3], label: 'Drop City 4', reason: 'They won’t give up City 4.' }]);
-  expect(ask(fixes[0]!.cities)).toBe('yes');
+  const ask = they((c) => !c.includes(4)), fix = settlementFix(draft([1, 2, 3, 4]), ask)!;
+  expect(fix).toEqual({ cities: [1, 2, 3], payment: NO_PAYMENT, label: 'Drop City 4', reason: 'They won’t give up City 4.' });
+  expect(ask(fix.cities)).toBe('yes');
 });
 
-it('offers two single ways out at most, the cheapest first', () => {
-  const fixes = settlementFixes(draft([1, 2, 3, 4]), they((c) => c.length <= 3));
-  expect(fixes.map((f) => f.label)).toEqual(['Drop City 4', 'Give back City 2']);
-  expect(new Set(fixes.map((f) => f.reason))).toEqual(new Set(['You ask for one city too many.']));
+it('gives back the cheapest city that is enough', () => {
+  expect(settlementFix(draft([1, 2, 3]), they((c) => c.length <= 2))!.label).toBe('Give back City 2');
 });
 
 it('lets them keep a city they refuse to return', () => {
-  expect(settlementFixes(draft([1, 2]), they((c) => c.includes(3)))).toEqual([{ cities: [1, 2, 3], label: 'Let them keep City 3', reason: 'They won’t give City 3 back.' }]);
+  expect(settlementFix(draft([1, 2]), they((c) => c.includes(3)))).toMatchObject({ cities: [1, 2, 3], label: 'Let them keep City 3', reason: 'They won’t give City 3 back.' });
 });
 
 it('changes no more cities than they need when one is not enough', () => {
-  const ask = they((c) => !c.includes(4) && !c.includes(1));
-  const [fix, ...rest] = settlementFixes(draft([1, 2, 3, 4]), ask);
-  expect(rest).toEqual([]);
-  expect(fix!.cities).toEqual([2, 3]);
-  expect(fix!.label).toBe('Change 2 cities');
+  const fix = settlementFix(draft([1, 2, 3, 4]), they((c) => !c.includes(4) && !c.includes(1)))!;
+  expect(fix.cities).toEqual([2, 3]);
+  expect(fix.label).toBe('Change 2 cities');
 });
 
 it('offers nothing when no change would do, or when a player decides', () => {
-  expect(settlementFixes(draft([1, 2, 3, 4]), they(() => false))).toEqual([]);
-  expect(settlementFixes(draft([1, 2, 3, 4]), () => 'human')).toEqual([]);
+  expect(settlementFix(draft([1, 2, 3, 4]), they(() => false))).toBeNull();
+  expect(settlementFix(draft([1, 2, 3, 4]), () => 'human')).toBeNull();
 });
 
-const front = { enemy: 2, cities: [], joiners: [], enemy_joiners: [] } as unknown as WarFront;
-const view = { team: 1, players: [], diplomacy: { limited: { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [front] } } } as unknown as PlayerView;
-const starts = (over: Partial<Parameters<typeof quickTreaties>[1]>, ask = vi.fn(they((c) => c.length > 1))) => quickTreaties(view, { held, lost, front, cities: [1, 2, 3], impose: false, ...over }, ask);
-
-it('starts from at most three whole treaties, each with their answer', () => {
-  expect(starts({}).map((t) => [t.label, t.cities, t.answer])).toEqual([
-    ['Each keeps its gains', [1, 2, 3], 'yes'], ['Get yours back', [1, 2], 'yes'], ['Return every city', [], 'no']]);
-  expect(starts({ lost: [] }).map((t) => t.label)).toEqual(['Keep what you hold', 'Return every city']);
-  expect(starts({ held: [], lost: [...lost, city(5, 1, 2)] }).map((t) => t.label)).toEqual(['They keep what they hold', 'Get every city back']);
+const worth = (pay: Concession | null) => (pay?.gold ?? 0) + (pay?.resource?.amount ?? 0) * 40;
+const payment = (over: Partial<Payment>): Payment => ({ ...NO_PAYMENT, ...over });
+it('changes the payment before any city, by as little as it takes', () => {
+  const locked = payment({ gold: 300, goldLock: true, resource: 'Coal', amount: 6, resourceLock: true });
+  const fix = settlementFix(draft([1], locked), they((_, pay) => worth(pay) <= 340))!;
+  expect(fix.label).toBe('Change locked Gold to 100');
+  expect(fix.payment).toEqual({ ...locked, gold: 100 });
+  expect(fix.cities).toEqual([1]);
+  // No Gold to lower: the resource, and by name only when it is not locked.
+  expect(settlementFix(draft([1], payment({ resource: 'Coal', amount: 6 })), they((_, pay) => worth(pay) <= 130))!.label).toBe('Change Coal to 3 a turn');
+  expect(settlementFix(draft([1], payment({ gold: 25, goldLock: true })), they((_, pay) => worth(pay) < 25))!.label).toBe('Change locked Gold to 20');
+  expect(settlementFix(draft([1], payment({ gold: 20, goldLock: true })), they((_, pay) => !pay))!.label).toBe('Ask for no Gold');
+  // The cities are the trouble.
+  expect(settlementFix(draft([1, 2], locked), they((c) => c.length < 2))!.label).toBe('Give back City 2');
 });
 
-it('has no whole treaties to start from with one city at stake, and asks nobody about an imposed Peace', () => {
-  expect(starts({ held: [held[0]!], lost: [] })).toEqual([]);
-  const ask = vi.fn(they(() => true));
-  expect(starts({ impose: true }, ask).map((t) => t.label)).toEqual(['Keep what you hold', 'Return every city']);
-  expect(ask).not.toHaveBeenCalled();
+it('the loser is told what more would do', () => {
+  expect(settlementFix(draft([3], payment({ gold: 180, resource: 'Coal', amount: 3 }), 'pay'), they((_, pay) => worth(pay) >= 340))).toMatchObject({ label: 'Change Gold to 220', reason: 'They want more.' });
+  expect(settlementFix(draft([3], payment({ gold: 340, resource: 'Coal', amount: 3 }), 'pay'), they((_, pay) => worth(pay) >= 540))!.label).toBe('Change Coal to 5 a turn');
+});
+
+it('the buttons beside the list keep or give back every city you hold, and change no other', () => {
+  const at = (over: object) => quickTreaties({ held, lost: [], others: [], cities: [], impose: false, ...over }).map((t) => [t.label, t.cities, t.on]);
+  expect(at({})).toEqual([['Keep all', [1, 2], false], ['Give all back', [], true]]);
+  expect(at({ others, cities: [1, 4] })).toEqual([['Keep all 2 you hold', [1, 2, 4], false], ['Give all 2 back', [4], false]]);
+  expect(at({ lost, cities: [1, 2, 3] })).toEqual([['Get yours back', [1, 2], false], ['Keep all 2', [1, 2, 3], true], ['Give all 2 back', [3], false]]);
+  // Imposed, yours come home anyway.
+  expect(at({ lost, others, impose: true }).map(([label]) => label)).toEqual(['Keep all', 'Give all back']);
+  expect(at({ held: [held[0]] })).toEqual([]);
 });

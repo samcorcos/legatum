@@ -50,7 +50,7 @@ it('opens a loaded save on the occupied last city, and says what can save it', a
 it('goes to the city its warning names, not to a capital another empire holds', () => {
   const base = fallen(client.view(0)), [agra] = base.cities;
   const team = base.players.find((p) => p.id === 1)!.team;
-  const limited = { target: 3, memory: 20, gold_percent: 20, conquests: [], wars: [{ enemy: team, imposed_on: true }] };
+  const limited = { target: 1200, memory: 20, gold_percent: 20, conquests: [], wars: [{ enemy: team, imposed_on: true }] };
   const capital = { ...agra!, id: 80, name: 'Delhi', owner: 2, original_capital: true };
   const view = { ...base, cities: [capital, agra!], diplomacy: { ...base.diplomacy, limited } } as unknown as PlayerView;
   act(() => { useGame.setState({ views: [view], seat: 0 }); root.render(<SiegeAlerts />); });
