@@ -21,7 +21,7 @@ const WALLED = 128u;
 // How much ground a town's map covers (`works::TOWN`).
 const ROUND = 130.;
 // The layers of `yards` that are land works' (`works::YARDS`). Then one for each town.
-const YARDS = 30u;
+const YARDS = 31u;
 // Natural wonders, in the order of their pack. Then every one an empire built (`GROUND` in landmarks.rs).
 const BUILT = 15u;
 const ULURU = 1u;
@@ -361,13 +361,13 @@ fn worn(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec4f {
 // The ground of a pillaged land work, burnt round what stood there and through its pen. The land shows through the char. Flames ran
 // out from it before the wind in tongues, and past them the grass is only singed. The char is nearly grey: a country's red or yellow
 // over a brown one makes it mud.
-fn burnt(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec3f {
-    let yard = ways>>8u;
+fn burnt(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec3f {
+    let yard = hex.w>>8u;
     if yard == 0u { return ground; }
     let turn = (f32(yard&7u)-1.)*1.0471976;
     let q = vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x);
-    // A farm's fields burn with it: `WORN` in works.rs lists the farms first.
-    let field = select(1e3,length(at)-20.,(yard>>3u) < 3u);
+    // A farm's fields burn with it.
+    let field = select(1e3,length(at)-20.,tilled(hex));
     let off = min(textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.).x*29.377-5.226,field);
     // It goes out before the hex ends, so no burn is cut off straight at a side.
     let inside = 31.177-max(abs(at.x),.5*abs(at.x)+.8660254*abs(at.y));
@@ -590,14 +590,15 @@ fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
     let across = dot(there,side)+1.8*sin(.061*dot(there,way)+6.*own.z);
     var out: Farm;
     out.way = way;
-    out.color = planted(p,across,side,crop,bank,watered,scale);
-    let ragged = min(7.*grain(p,.075,scale)+3.*grain(p,.26,scale),3.);
+    // One margin for the whole farm. Let it wander across plot boundaries
+    // without cutting a gap between them. The last rows end in rough grass.
     let deep = deep_in_farmland(p-middle(hex),hex);
-    // Let a few plots end at their own straight bank inside the ragged margin.
-    let margin = 5.*smoothstep(.45,.95,own.w)*(1.-smoothstep(8.,13.,deep));
-    let planted_area = smoothstep(3.,7.,deep+ragged-margin);
-    out.cover = .9*planted_area;
-    out.sways = crop.sway*smoothstep(1.4,3.2,bank)*planted_area*smoothstep(1.,3.,deep);
+    let rough = 3.8*grain(p,.073,scale)+1.6*grain(p,.27,scale);
+    let room = deep+rough-1.6;
+    let planted_area = smoothstep(.2,2.8,deep)*smoothstep(-1.6,4.6,room);
+    out.color = planted(p,across,side,crop,bank,room,watered,scale);
+    out.cover = .91*planted_area;
+    out.sways = crop.sway*smoothstep(1.4,3.2,bank)*planted_area*smoothstep(.4,3.8,room);
     return out;
 }
 
@@ -836,7 +837,7 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     }
     let trodden = worn(base,p,p-middle(hex),n.hex.w,scale);
     base = trodden.rgb;
-    if (n.hex.x&BURNT) != 0u { base = burnt(base,p,p-middle(hex),n.hex.w,scale); }
+    if (n.hex.x&BURNT) != 0u { base = burnt(base,p,p-middle(hex),n.hex,scale); }
     // A large town in a hex beside this one goes on into it.
     var gates = from_walls(p-middle(hex),n.hex);
     // It may reach further than from one row to the next.

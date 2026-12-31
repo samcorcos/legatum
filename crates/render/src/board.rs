@@ -938,8 +938,12 @@ impl Board {
         let (Some(sight), Some(_)) = (&self.land.sight, &self.feet) else {
             return BTreeMap::new();
         };
-        let improved = (self.improvements.iter())
-            .map(|i| (i.tile, (works::model(i.kind, i.upgraded), i.pillaged)));
+        // Irrigation still waters the plots inland. Only a riverside yard has a lifting wheel.
+        let improved = self.improvements.iter().filter_map(|i| {
+            let (_, _, rivers) = sight.tile(i.tile)?;
+            let model = works::model(i.kind, i.upgraded, rivers);
+            Some((i.tile, (model, i.pillaged)))
+        });
         let sites = self.sites.iter();
         let sites = sites.filter_map(|s| Some((s.tile, (works::site(s.kind)?, false))));
         // A town or a wonder has the hex to itself, and so has a site named before the work.
