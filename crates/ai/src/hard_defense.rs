@@ -1218,20 +1218,36 @@ impl Planner<'_> {
     // Price the escort's route with the same turn-start bonuses and crossings as the Settler's.
     fn escort_reaches(&self, u: &UnitView, to: legatum_core::Hex) -> bool {
         let v = self.view();
-        if u.pos.distance(to) > v.next_turn_moves(u, u.pos) {
+        let budget = v.next_turn_moves(u, u.pos);
+        if u.pos.distance(to) > budget {
             return false;
         }
-        v.movement_path(u.owner, u.kind, u.pos, to)
-            .is_some_and(|path| {
-                self.path_stop(u, &path) == to
-                    && path.iter().all(|&h| {
-                        v.index(h).is_some_and(|i| {
-                            !self.ctx.friendly_military_at[i]
-                                && !self.mil_dest.contains_index(i)
-                                && (h == to || !self.ctx.hostile_at[i])
-                        })
-                    })
-            })
+        let Some(path) = v.movement_path(u.owner, u.kind, u.pos, to) else {
+            return false;
+        };
+        let open = |i: usize| {
+            !self.ctx.friendly_military_at[i]
+                && !self.mil_dest.contains_index(i)
+                && (self.ctx.hex_at(i) == to || !self.ctx.hostile_at[i])
+        };
+        if path.iter().all(|&h| v.index(h).is_some_and(open)) {
+            return self.path_stop(u, &path) == to;
+        }
+        // The normal route ignores troops. A parked friend can leave another route open.
+        legatum_core::path::find_path_by_index_within(
+            self.movement_map(),
+            u.pos,
+            to,
+            budget,
+            |a, b| {
+                self.ctx.move_cost_at(b)?;
+                if !open(b) {
+                    return None;
+                }
+                v.unit_step_cost_from(u, self.ctx.hex_at(a), self.ctx.hex_at(b))
+            },
+        )
+        .is_some_and(|path| self.path_stop(u, &path) == to)
     }
 
     /// Whether a rival that could attack a Settler could actually enter this tile during the
@@ -1956,6 +1972,52 @@ mod tests {
         for u in &v.units {
             assert_eq!(p.planned_arrival(u), Some(bank));
         }
+    }
+
+    #[test]
+    fn forecast_escort_can_go_around_a_parked_friend() {
+        let start = Hex::new(4, 4);
+        let to = Hex::new(5, 5);
+        for parked in [Hex::new(5, 4), Hex::new(4, 5)] {
+            let v = ViewBuilder::new(14, 10)
+                .unit(1, ME, UnitKind::Settler, start)
+                .unit(2, ME, UnitKind::Spearman, start)
+                .unit(3, ME, UnitKind::Spearman, parked)
+                .build();
+            let mut p = planner(&v);
+            p.orders.push(Order::MoveUnit {
+                unit: UnitId(1),
+                to,
+            });
+            p.campaigns.settler_escorts.insert(UnitId(1), UnitId(2));
+            p.guard_exposed_settlers_duel(&[&v.units[1]]);
+            for u in &v.units[..2] {
+                assert_eq!(p.planned_arrival(u), Some(to));
+            }
+        }
+    }
+
+    #[test]
+    fn forecast_river_blocks_only_the_trailing_escort() {
+        let from = Hex::new(4, 4);
+        let bank = Hex::new(5, 4);
+        let to = Hex::new(6, 4);
+        let mut v = ViewBuilder::new(14, 10)
+            .unit(1, ME, UnitKind::Settler, bank)
+            .unit(2, ME, UnitKind::Spearman, from)
+            .build();
+        let i = v.index(bank).unwrap();
+        v.tiles[i].river = 1 << bank.direction_to(to).unwrap();
+        let mut p = planner(&v);
+        p.orders.push(Order::MoveUnit {
+            unit: UnitId(1),
+            to,
+        });
+        assert_eq!(p.planned_arrival(&v.units[0]), Some(to));
+        p.campaigns.settler_escorts.insert(UnitId(1), UnitId(2));
+        p.guard_exposed_settlers_duel(&[&v.units[1]]);
+        assert!(p.orders.contains(&Order::SkipUnit { unit: UnitId(1) }));
+        assert_eq!(p.planned_arrival(&v.units[1]), Some(bank));
     }
 
     #[test]
