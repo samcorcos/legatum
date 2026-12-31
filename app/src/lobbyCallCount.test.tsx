@@ -89,13 +89,13 @@ describe('lobby_call render isolation and per-edit call counts', () => {
     expect(lobbyCallSpy).toHaveBeenCalledTimes(2);
     expect(lastCallMethod()).toBe('apply:set_map_size');
 
-    // Clicking AI level -> Easy: 1 call; clicking Easy again (no-op): 0 calls.
+    // Clicking AI level -> Very Easy: 1 call; clicking it again (no-op): 0 calls.
     const aiGroup = container.querySelector('[role="radiogroup"][aria-label="AI level"]');
-    const easyRadio = [...(aiGroup?.querySelectorAll('[role="radio"]') ?? [])].find((b) => b.textContent?.startsWith('Easy')) ?? null;
-    click(easyRadio, 'Easy radio');
+    const veryEasyRadio = [...(aiGroup?.querySelectorAll('[role="radio"]') ?? [])].find((b) => b.textContent?.startsWith('Very Easy')) ?? null;
+    click(veryEasyRadio, 'Very Easy radio');
     expect(lobbyCallSpy).toHaveBeenCalledTimes(3);
     expect(lastCallMethod()).toBe('apply:set_difficulty');
-    click(easyRadio, 'Easy radio no-op');
+    click(veryEasyRadio, 'Very Easy radio no-op');
     expect(lobbyCallSpy).toHaveBeenCalledTimes(3);
 
     // Editing a seat (changing seat 2 team): 1 call.

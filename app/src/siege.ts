@@ -7,6 +7,7 @@ import { isThreat } from './diplomacy';
 import { CITY_HEAL, CITY_HP, cityDefenseCovered, damage, idiv, mountedCityPenalty, unitAttackStrength, unitDefenseStrength, unitRangedStrength, wallDamagePercent } from './combat';
 import { attacksInMelee, builtInSiege, itemName, pluralUnit, wallTierOf } from './data';
 import { distance, hexEq, tileIndex } from './hex';
+import { handicapLoss } from './map/unitEra';
 import { empireOfPlayer } from './empires';
 import { isBarbarian } from './barbarians';
 import { withThe } from './resources';
@@ -316,9 +317,9 @@ function strikeMode(u: UnitView, city: { pos: UnitView['pos'] }): 'ranged' | 'me
 /** A unit's strength in a strike. Charging the city itself (not its garrison), a rider pays core's mounted penalty (`combat::attack_strength_rules`). */
 function strikeStrength(view: PlayerView, u: UnitView, mode: 'ranged' | 'melee', atCity: boolean): number {
   const faction = factionOf(view, u.owner);
-  if (mode === 'ranged') return unitRangedStrength(u.kind, u.hp, faction, u.level ?? 0).total;
+  if (mode === 'ranged') return unitRangedStrength(u.kind, u.hp, faction, u.level ?? 0).total - handicapLoss(u, u.ranged);
   const penalty = atCity ? mountedCityPenalty(faction ?? 'India', u.kind, false) : 0;
-  return unitAttackStrength(u.kind, u.hp, faction, u.level ?? 0).total - penalty;
+  return unitAttackStrength(u.kind, u.hp, faction, u.level ?? 0).total - penalty - handicapLoss(u, u.strength);
 }
 
 /**
@@ -366,7 +367,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   let walls = city.walls_hp ?? 0;
   const firstWallLoss = modes.reduce((sum, m) => sum + Math.floor((hitOf(m, city.hp) * pctOf(m.u)) / 100), 0);
   const hitGarrison = (m: { u: UnitView; mode: 'ranged' | 'melee' }, defHp: number) => {
-    const def = garrison ? unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0).total : 1;
+    const def = garrison ? unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0).total - handicapLoss(garrison, garrison.strength) : 1;
     return damage(strikeStrength(view, m.u, m.mode, false), def, 100);
   };
   for (let t = 1; t <= HORIZON && fell === null; t++) {

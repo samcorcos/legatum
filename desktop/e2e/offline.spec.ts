@@ -82,7 +82,7 @@ test('the desktop app plays offline: opening film, sounds and turns from its own
   await page.getByRole('button', { name: /^Single Player/ }).click();
   await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible({ timeout: 60_000 });
   await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
-  await page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Easy/ }).click();
+  await page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Very Easy/ }).click();
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
   stage('game started');

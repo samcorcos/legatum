@@ -38,7 +38,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible();
     await shot(page, size, '03-lobby');
-    // The all-AI control offers Easy, Normal and Hard (Training is a research tool, 2026-11-21).
+    // The all-AI control offers Very Easy, Easy and Normal (Training is a research tool, 2026-11-21).
     // The one level applies to every AI seat.
     const levels = page.getByRole('radiogroup', { name: 'AI level', exact: true });
     await expect(levels.getByRole('radio')).toHaveCount(3);
