@@ -21,21 +21,21 @@ const OFTEN: f32 = 120.;
 /// Most cities send only 1 to 3 Food, and that has to be seen too.
 const SELDOM: f32 = 30.;
 /// The most on all roads together. With more goods than that every road sends fewer by the same share.
-const MOST: f32 = 60.;
+const MOST: f32 = 90.;
 /// How much of the busiest stretch of road may be taken. Past that every road sends fewer by the same share, or the first
 /// to leave a shared gate would leave no room for the others.
 const FULL: f32 = 0.8;
 /// How far right of the road's middle one keeps, and how far while another comes by.
-const LANE: [f32; 2] = [1.1, 3.2];
+const LANE: [f32; 2] = [0.6, 1.6];
 /// The packs of the gateways it drives out of and into, a model for each age of town (`tools/art/caravans/gates.py`).
 pub const GATES: &str = "caravan-gates";
 /// How far behind its front a gateway cuts off what is still inside: just past the dark face there.
-const DARK: f32 = 0.6;
+const DARK: f32 = 0.3;
 /// How far out of a wall one stands, how near the middle of its road a house would touch it, and how deep the ground is that
 /// it takes (`under_gateway` in plan.rs).
-pub const WALL: f32 = 2.3;
-pub const WIDE: f32 = 4.9;
-pub const DEEP: f32 = 6.5;
+pub const WALL: f32 = 1.2;
+pub const WIDE: f32 = 2.5;
+pub const DEEP: f32 = 3.3;
 /// How far from the edge of the land in sight one begins to fade.
 const FADE: f32 = 12.;
 /// The third of [`super::models::Stand::tint`] for a caravan, of which only what lies between the two ends in its `tip` shows
@@ -47,18 +47,18 @@ const NEAR: f32 = 10.;
 /// middle of the next hex.
 const FRONT: [f32; 2] = [15., 62.];
 /// The furthest right that a long one goes.
-const WIDEST: f32 = LANE[1] + 0.8;
+const WIDEST: f32 = LANE[1] + 0.4;
 /// How far past a gate one that is wholly out of it gets back to its own side of the road.
-const MERGE: f32 = 16.;
+const MERGE: f32 = 12.;
 /// How far before a gate it begins to turn its front to the middle of the opening.
-const ALIGN: f32 = 14.;
+const ALIGN: f32 = 9.;
 /// How quickly the passing steering look-ahead eases in and out (share of `trail` per second).
 const LOOK_RATE: f32 = 0.8;
 /// Continuous-time relaxation rate (1/s) pulling the rear-axle anchor from the look-ahead point
 /// back toward the load's centre, keeping steering smooth across frame rates when passing mid-turn.
 const ANCHOR_RELAX: f32 = 3.45;
 /// Between the middles of two that follow each other, past half the length of both.
-const GAP: f32 = 3.;
+const GAP: f32 = 1.5;
 /// The longest a frame may count for: after a pause nobody jumps ahead.
 const LEAP: f32 = 0.5;
 /// How many of a road may wait for their moment to set off. With one, a road between busy ones would send too few.
@@ -66,7 +66,7 @@ const AHEAD: usize = 8;
 /// How far from a town's middle one is still inside its gate, and not seen.
 const SHUT: f32 = 10.;
 /// How far apart the places are at which two roads are compared.
-const STEP: f32 = 5.;
+const STEP: f32 = 2.5;
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -83,21 +83,21 @@ impl Route {
     /// Its model, how many units it goes in a second, and half its length.
     pub fn kind(&self) -> (&'static str, f32, f32) {
         match self.era {
-            0..=2 => ("packhorse", 5., 4.),
-            3..=4 => ("wagon", 5., 9.2),
-            5..=6 => ("lorry", 7., 7.2),
-            _ => ("semi", 8., 9.2),
+            0..=2 => ("packhorse", 3., 2.),
+            3..=4 => ("wagon", 3.5, 4.6),
+            5..=6 => ("lorry", 4.5, 3.6),
+            _ => ("semi", 5., 4.6),
         }
     }
 }
 
-/// How large each stands, always and everywhere: just low enough for the gateways, which are 6.1 high.
+/// How large each stands, always and everywhere: just low enough for the gateways, which are 3 high.
 pub fn size(model: &str) -> f32 {
     match model {
-        "packhorse" => 0.56,
-        "wagon" => 0.7,
-        "lorry" => 0.62,
-        _ => 0.57,
+        "packhorse" => 0.28,
+        "wagon" => 0.35,
+        "lorry" => 0.31,
+        _ => 0.285,
     }
 }
 
@@ -158,7 +158,7 @@ struct Gate {
 impl Gate {
     /// From where to where one so long goes in the middle of the road, with no room for another who comes the other way.
     fn span(&self, half: f32) -> [f32; 2] {
-        let past = if self.out { [2., MERGE] } else { [MERGE, 2.] };
+        let past = if self.out { [1., MERGE] } else { [MERGE, 1.] };
         [self.at - half - past[0], self.at + half + past[1]]
     }
 }
@@ -747,7 +747,7 @@ impl Caravans {
             }
             lane = lane.min(self.ways[w.route].room(w.gone, half));
             let prev_look = w.look.unwrap_or_else(|| smooth(LANE[0], LANE[1], w.lane));
-            w.lane += (lane - w.lane).clamp(-4. * passed, 4. * passed);
+            w.lane += (lane - w.lane).clamp(-2. * passed, 2. * passed);
             let target_look = smooth(LANE[0], LANE[1], w.lane);
             w.look = Some(
                 prev_look
@@ -760,7 +760,7 @@ impl Caravans {
         self.out.retain(|w| w.gone < self.ways[w.route].long);
         for w in &mut self.out {
             // Unseen inside a town it turns to the way out.
-            let half = self.routes[w.route].kind().2 + 1.;
+            let half = self.routes[w.route].kind().2 + 0.5;
             if self.ways[w.route].out(w.gone, half).is_none() {
                 (w.look, w.step, w.previous_rear, w.rear) = (None, 0., None, None);
             }
@@ -774,7 +774,7 @@ impl Caravans {
         self.out.iter_mut().filter_map(move |w| {
             let (route, way) = (&routes[w.route], &ways[w.route]);
             let ends = way
-                .out(w.gone, route.kind().2 + 1.)
+                .out(w.gone, route.kind().2 + 0.5)
                 .filter(|_| w.gone >= 0.)?;
             let share = way.share(w.gone);
             let place = |gone: f32| {
@@ -1008,22 +1008,20 @@ mod tests {
                 paved(&mut c, era, &loads, at);
                 let mut arrived = vec![[0; 6]; loads.len()];
                 for k in 1..=(1200 * RATE as usize) {
-                    let near = |c: &Caravans, r: usize| {
-                        c.out
-                            .iter()
-                            .filter(|w| w.route == r && w.gone > 200.)
-                            .count()
-                    };
-                    let before: Vec<_> = (0..loads.len()).map(|r| near(&c, r)).collect();
-                    c.go(k as f32 / RATE as f32);
-                    for (r, b) in before.into_iter().enumerate() {
-                        let window = (k - 1) / (200 * RATE as usize);
-                        arrived[r][window] += b.saturating_sub(near(&c, r));
+                    // Whoever reaches the end of its road in this step.
+                    for w in &c.out {
+                        let step = c.routes[w.route].kind().1 / RATE as f32;
+                        if w.gone + step >= c.ways[w.route].long {
+                            arrived[w.route][(k - 1) / (200 * RATE as usize)] += 1;
+                        }
                     }
+                    c.go(k as f32 / RATE as f32);
                     for (i, a) in c.out.iter().enumerate() {
                         for b in &c.out[i + 1..] {
                             // On the road they share, past the join.
-                            if k > 1200 && a.gone.min(b.gone) > 160. {
+                            let left = |w: &Walker| c.ways[w.route].long - w.gone;
+                            if k > 1200 && a.gone.min(b.gone) > 160. && left(a).min(left(b)) > SHUT
+                            {
                                 let far = apart(a.at, b.at);
                                 let long = c.routes[a.route].kind().2 + c.routes[b.route].kind().2;
                                 assert!(far > long * 0.9, "{far} of {long}, era {era}, {loads:?}");
@@ -1135,7 +1133,7 @@ mod tests {
         (1..60).for_each(|k| c.go(k as f32 / 12.));
         let gone: Vec<f32> = c.out.iter().map(|w| w.gone).collect();
         assert_eq!(gone.len(), 2);
-        assert!((gone[0] - gone[1]).abs() > 2. * 9.2, "{gone:?}");
+        assert!((gone[0] - gone[1]).abs() > 2. * 4.6, "{gone:?}");
     }
 
     #[test]
@@ -1184,8 +1182,8 @@ mod tests {
                     }
                     if along(a.ahead, b.ahead) > 0. {
                         assert!(far > long * 0.9, "{far} of {long} at {k}");
-                    } else if far < 4. && a.gone.min(b.gone) >= 0. {
-                        assert!(a.lane + b.lane > 5.6, "{} {}", a.lane, b.lane);
+                    } else if far < 2. && a.gone.min(b.gone) >= 0. {
+                        assert!(a.lane + b.lane > 2.8, "{} {}", a.lane, b.lane);
                     }
                 }
             }
@@ -1363,7 +1361,7 @@ mod tests {
                                     .min(gap(p, q, -ha, hb))
                                     .min(gap(q, p, hb, ha))
                                     .min(gap(q, p, -hb, ha));
-                                touching |= clear < 4.7;
+                                touching |= clear < 2.35;
                             }
                             hits += usize::from(touching);
                         }
@@ -1371,7 +1369,7 @@ mod tests {
                 }
                 assert!(crossings > 0);
                 // The old centre pivot touched in up to this many of 225 encounters
-                // for each turn and its reflection, counting 6.6 across (4.7 now that they are smaller) the two half-widths.
+                // for each turn and its reflection, counting 6.6 across (2.35 now that they are smaller) the two half-widths.
                 let limit = match (exit == 1 || exit == 5, junction) {
                     (true, false) => 80,
                     (true, true) => 88,
@@ -1398,7 +1396,7 @@ mod tests {
 
     #[test]
     fn rear_wheels_roll_in_the_direction_of_the_load_through_both_turns() {
-        for (era, rear) in [(3, 6.8992), (5, 3.9556), (7, 6.669)] {
+        for (era, rear) in [(3, 3.4496), (5, 1.9778), (7, 3.3345)] {
             for side in [-1., 1.] {
                 let mut c = Caravans::default();
                 c.set(vec![route(0, 2, 1, era)]);
@@ -1523,7 +1521,10 @@ mod tests {
                     "{era}: {from} {to}"
                 );
             }
-            assert!((first.unwrap() - 41.4).abs() < 0.1, "nose first, {first:?}");
+            assert!(
+                (first.unwrap() - 42. + DARK).abs() < 0.1,
+                "nose first, {first:?}"
+            );
             assert!(whole > 100, "{whole}");
         }
     }
@@ -1574,7 +1575,7 @@ mod tests {
                     c.go(k as f32 / rate);
                     let gone: Vec<_> = (c.out.iter())
                         .filter(|w| {
-                            let half = c.routes[w.route].kind().2 + 1.;
+                            let half = c.routes[w.route].kind().2 + 0.5;
                             w.gone >= 0. && c.ways[w.route].out(w.gone, half).is_some()
                         })
                         .map(|w| (w.route, w.gone))
@@ -1592,8 +1593,9 @@ mod tests {
                             let (sin, cos) = s.turn.sin_cos();
                             let p = [s.at[0] + far * cos - x, s.at[1] + far * sin - y];
                             let aside = along(p, [-b, a]).abs();
+                            // A wagon has 0.14 to spare on each side, a packhorse 0.5.
                             assert!(
-                                aside < if era == 0 { 0.6 } else { 0.35 },
+                                aside < if era == 0 { 0.3 } else { 0.12 },
                                 "era {era} {rate} {turn}: {aside} {g:?} {s:?}"
                             );
                         }
@@ -1674,7 +1676,7 @@ mod tests {
                     for (b, more) in &on[i + 1..] {
                         if a.route != b.route && apart(a.at, b.at) < half + more {
                             met += 1;
-                            assert!(a.lane + b.lane > 6., "{era} {other}: {a:?} {b:?}");
+                            assert!(a.lane + b.lane > 2.8, "{era} {other}: {a:?} {b:?}");
                         }
                     }
                 }

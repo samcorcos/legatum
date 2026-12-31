@@ -9,7 +9,7 @@ Enduring visual, readability, and presentation philosophy lives in [Principles o
 
 On bends, a horse or cab leads and the load follows on its wheels. Keep the rear axle rolling along the body’s heading when a caravan turns (Sam, 2026-12-29, #3942).
 
-Nothing on the 3D map grows, shrinks or appears from nothing to come into view (Sam, 2026-12-31, #4440: "it breaks the immersion"). It comes out from behind something that hides it, at full size. Caravans use a covered gateway at the edge of each town. Decision: `docs/design/decisions/2026-12/31-3d-caravans-through-gateways.md`.
+Nothing on the 3D map grows, shrinks or appears from nothing to come into view (Sam, 2026-12-31, #4440: "it breaks the immersion"). It comes out from behind something that hides it, at full size. Caravans use a covered gateway at the edge of each town. Caravans are sized by the houses of the towns, not by the units (Sam, same day): about 3 high, the smallest that still shows at normal zoom. Decision: `docs/design/decisions/2026-12/31-3d-caravans-through-gateways.md`.
 
 North star (user): refined and grand, "a real 4X that could succeed Civilization": sophisticated and serious, premium, ceremonial, historically weighty. Restrained materials, confident negative space. The map is a place, not a diagram. If a piece of art would look at home in a mobile casual game, a children's book or a clip-art set, it is wrong.
 

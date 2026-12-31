@@ -2,8 +2,8 @@
 
     python3 tools/art/caravans/gates.py
 
-One for each age of town. The road goes in from +x at x = 0, through an opening 6.2 wide and 6.1 high, onto a dark face at
-x = -0.5: `caravans.rs` cuts a caravan off just behind that. A shut door closes the back, on the town's side."""
+One for each age of town. The road goes in from +x at x = 0, through an opening 3.1 wide and 3 high, onto a dark face at
+x = -0.25: `caravans.rs` cuts a caravan off just behind that. A shut door closes the back, on the town's side."""
 from pathlib import Path
 import sys
 import numpy as np
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'tools/art/tabletop'))
 from pack import pack  # noqa: E402
 
-HALF, HIGH, DARK = 3.1, 6.1, -0.5
+HALF, HIGH, DARK = 3.1, 6.1, -0.5  # Every measure below is twice its size on the board.
 CELL = 128
 rng = np.random.default_rng(4440)
 
@@ -95,7 +95,7 @@ class Mesh:
         self.face([high[3], high[2], high[1], high[0]], top or paint)
 
     def level(self):
-        return dict(pos=np.array(self.pos), normal=np.array(self.normal), open=np.array(self.open), uv=np.array(self.uv), tris=np.array(self.tris))
+        return dict(pos=np.array(self.pos) / 2, normal=np.array(self.normal), open=np.array(self.open), uv=np.array(self.uv), tris=np.array(self.tris))
 
 
 def passage(m, deep, wide, high, wall, door, top):
@@ -104,7 +104,7 @@ def passage(m, deep, wide, high, wall, door, top):
         m.box((-deep, 0), sorted((side * HALF, side * wide)), (-1.2, high), wall, top)
     m.box((-deep, 0), (-HALF, HALF), (HIGH, high), wall, top)
     # At the foot of a bridge the gateway stands as high as the road there.
-    m.box((-deep, DARK), (-wide, wide), (-4.2, -1.2), wall)
+    m.box((-deep, DARK), (-wide, wide), (-8.4, -1.2), wall)
     # The piers and the lintel have no underside. The road is dark under them.
     m.face([(DARK, HALF, -1.2), (DARK, -HALF, -1.2), (DARK, -HALF, HIGH), (DARK, HALF, HIGH)], 'dark', 0.8)
     m.face([(0, -HALF, HIGH), (0, HALF, HIGH), (DARK, HALF, HIGH), (DARK, -HALF, HIGH)], 'dark', 0.6)

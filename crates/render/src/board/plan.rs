@@ -282,12 +282,12 @@ const FOOT_OF_BRIDGE: f32 = 2.;
 pub fn under_gateway([x, y]: [f32; 2], turn: f32) -> [Taken; 4] {
     let (sin, cos) = turn.sin_cos();
     [
-        [-1.13f32, -2.25],
-        [-1.13, 2.25],
-        [-3.38, -2.25],
-        [-3.38, 2.25],
+        [-0.57f32, -1.13],
+        [-0.57, 1.13],
+        [-1.7, -1.13],
+        [-1.7, 1.13],
     ]
-    .map(|[a, b]| Taken([x + a * cos - b * sin, y + a * sin + b * cos], 2.55))
+    .map(|[a, b]| Taken([x + a * cos - b * sin, y + a * sin + b * cos], 1.3))
 }
 
 /// Whether a town of this reach goes so far past the sides of its hex that a garrison outside it would stand in the next. The
@@ -1823,7 +1823,7 @@ mod tests {
                         let (gone, left): (Vec<&Place>, Vec<&Place>) =
                             (plan.places.iter()).partition(|p| takes.iter().any(|t| p.under(t)));
                         for (x, y) in (0..=9).flat_map(|x| (-9..=9).map(move |y| (x, y))) {
-                            let at = place(-0.5 * x as f32, 0.5 * y as f32);
+                            let at = place(-0.25 * x as f32, 0.25 * y as f32);
                             assert!(left.iter().all(|p| p.distance(at) > 0.), "{named}");
                         }
                         // The open side of a town loses nothing. By a river a few small houses go.
@@ -1834,7 +1834,7 @@ mod tests {
                         assert!(dry(front) > 0., "{named}");
                         if let Some(walls) = &plan.walls {
                             assert!(
-                                (1. ..6.).contains(&walls.outside(front)),
+                                (0.5..6.).contains(&walls.outside(front)),
                                 "{named} {}",
                                 walls.outside(front)
                             );

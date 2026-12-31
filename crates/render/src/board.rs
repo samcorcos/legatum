@@ -2856,7 +2856,7 @@ impl Board {
                 };
                 let model = &loaded.pack.models[caravans::gateway(age(city))];
                 let body = Stand::new(
-                    [x, y, land.under(x, y, 4.).max(over([x, y]))],
+                    [x, y, land.under(x, y, 2.).max(over([x, y]))],
                     turn,
                     live(tile),
                 );
@@ -2903,7 +2903,7 @@ impl Board {
                     tip: c.ends.map(|v| (v.clamp(-32., 32.) / 32. * 32767.) as i16),
                     tint: [128, 128, caravans::CUT, models::shows(c.share)],
                     owner: [r, g, b, part],
-                    ..Stand::new([x, y, land.under(x, y, 3.).max(over(c.at))], c.turn, true)
+                    ..Stand::new([x, y, land.under(x, y, 1.5).max(over(c.at))], c.turn, true)
                 };
                 if stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.)
                     && self.drawn > 0.
