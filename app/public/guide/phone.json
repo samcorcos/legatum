@@ -3058,7 +3058,7 @@
     },
     {
      "k": "p",
-     "t": "Gameplay shortcuts work from the map or page background. Enter and Space activate the control that has keyboard focus, and Escape returns focus to the map. Panning also works from plain buttons. Dialogs and menus pause gameplay shortcuts. The turn report does not, though the first Return or Escape closes it. While your fights play, that first Escape only skips them. Each empire has its own colour on borders, cities and units. An empire you have not met is grey with a dashed border. On the 2D map, soldiers are square counters and civilians are round. A city’s sign shows its empire’s emblem and its population."
+     "t": "Gameplay shortcuts work from the map or page background. Enter and Space activate the control that has keyboard focus, and Escape returns focus to the map. Panning also works from plain buttons. Dialogs and menus pause gameplay shortcuts. The turn report does not, though the first Return or Escape closes it. While your fights play, that first Escape only skips them. Each empire has its own colour on borders, cities and units. An empire you have not met is grey with a dashed border. On the 2D map, military units are square counters and civilians are round. A city’s banner shows its empire’s emblem and its population."
     },
     {
      "k": "h",

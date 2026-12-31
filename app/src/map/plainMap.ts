@@ -294,7 +294,8 @@ export class PlainGround {
     const sites = new Map(building.filter((s) => !s.walls).map((s) => [s.tile, s])), tombs = new Map(tombPieces(view).map((t) => [t.tile, t]));
     const landmarks = new Map(landmarksOf(view).map((l) => [l.tile, l]));
     const camps = new Set((view.barbarian_camps ?? []).map((c) => tileIndex(c.pos, W, view.height)));
-    const held = new Set(view.units.map((u) => tileIndex(u.pos, W, view.height)));
+    const held = new Map<number, number>();
+    for (const u of view.units) { const i = tileIndex(u.pos, W, view.height); held.set(i, (held.get(i) ?? 0) + 1); }
     for (const i of tiles) {
       const t = view.tiles[i]!, c = cities.get(i);
       // Zoomed out, a city is the seal that goes with its name (render.ts).
@@ -306,8 +307,8 @@ export class PlainGround {
       else if (camps.has(i)) badge(i, 'ui-camp', { rim: M.harm, big: true });
       else if (t.ruin) badge(i, 'ruin', { rim: M.gilt });
       if (t.improvement && !far && !l && !camps.has(i) && !t.ruin) {
-        // Clear of a unit, of the yields along the hex's foot, and of a wonder or tomb rising on the same land.
-        const at = held.has(i) || s || tomb ? { small: true, dx: 0.6, dy: 0.42 } : yields ? { small: true, dx: 0.55, dy: -0.3 } : { dy: 0.42 };
+        // Clear of a unit, of two side by side, of the yields along the hex's foot, and of a wonder or tomb rising on the same land.
+        const at = held.get(i)! > 1 ? { small: true, dy: 0.7 } : held.has(i) || s || tomb ? { small: true, dx: 0.6, dy: 0.42 } : yields ? { small: true, dx: 0.55, dy: -0.3 } : { dy: 0.42 };
         badge(i, `improvement-${t.improvement.kind.toLowerCase()}`, { ...at, harm: !!t.improvement.pillaged, rim: t.improvement.upgraded ? M.gilt : undefined });
       }
       if (t.wonder) this.wonder(g, centerX(i, W), centerY(i, W), px, t.visible);

@@ -103,6 +103,9 @@ it('an improvement shows beside a unit on its land and beside a tomb or wonder b
   const alone = place();
   addUnit(view, 0, 'Archer', at);
   expect(place()[0]! - alone[0]!).toBeGreaterThan(0.4 * HEX_SIZE);
+  // Two units stand side by side, so the badge goes under them.
+  addUnit(view, 0, 'Settler', at);
+  expect(place()[1]! - alone[1]!).toBeGreaterThan(0.2 * HEX_SIZE);
 });
 
 it('a counter of an empire not met yet has a dashed edge', () => {
