@@ -2560,7 +2560,7 @@ impl PlayerView {
     /// `rules::units::reset_turn` refreshes movement and applies any road/Coast start-of-turn
     /// bonus. (`UnitView::moves_left` reflects what remained after *last* turn's resolution — 0 for
     /// any unit that attacked, fired, or exhausted its moves.)
-    pub(crate) fn next_turn_moves(&self, u: &UnitView, at: Hex) -> i32 {
+    pub fn next_turn_moves(&self, u: &UnitView, at: Hex) -> i32 {
         if u.max_moves <= 0 {
             return 0;
         }
