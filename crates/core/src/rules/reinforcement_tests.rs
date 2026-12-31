@@ -811,13 +811,15 @@ fn a_cut_off_supporter_does_not_block_a_garrison_that_holds() {
     city_not_reported_fallen(&events);
 }
 
-/// No unit is told that the city fell or that the attack kept it out.
+/// No unit is told that the city fell, that the attack kept it out, or ("blocked by") that
+/// nobody attacked the city.
 fn city_not_reported_fallen(events: &[Event]) {
     assert!(
         !events
             .iter()
             .any(|e| matches!(e, Event::MoveBlocked { reason, .. }
-            if reason == SUPPORT_CUT || reason.contains("took the city") || reason.contains("draw for the city"))),
+            if reason == SUPPORT_CUT || reason.contains("took the city") || reason.contains("draw for the city")
+            || reason.starts_with(FRIEND_BLOCK_PREFIX))),
         "{events:#?}"
     );
 }

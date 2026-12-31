@@ -2464,6 +2464,8 @@ fn enter_own_city(state: &mut GameState, i: Intent, city: CityId, events: &mut V
 
 /// MoveBlocked reason for an enemy claimant of a city whose relief survived the assault.
 const CITY_REINFORCED: &str = "the city was reinforced";
+/// MoveBlocked reason for a step onto a tile an enemy also claims.
+const CONTESTED: &str = "contested by an enemy";
 /// MoveBlocked reason for a supporter that was attacked on its own tile while its city fell.
 const SUPPORT_CUT: &str = "an enemy attack kept it out of the city";
 /// MoveBlocked reason for a relief unit behind the one that holds its city.
@@ -3774,8 +3776,14 @@ fn movement_round_cached(
         let garrison_stays = at(to).military.is_some_and(|g| {
             alive(state, g) && intents.get(&g).is_none_or(|j| j.step != Step::Move)
         });
-        if team_captors.contains_key(&to) && !garrison_stays {
-            decided.insert(*u, SUPPORT_CUT.into());
+        if team_captors.contains_key(&to) {
+            // Never a "blocked by" reason: the report reads that as a quiet turn beside the city.
+            let why = if garrison_stays {
+                CONTESTED
+            } else {
+                SUPPORT_CUT
+            };
+            decided.insert(*u, why.into());
         }
     }
     // Units of teams not at war contesting one tile: the strongest side moves in, the others
@@ -3946,7 +3954,7 @@ fn movement_round_cached(
                             if friendly {
                                 "bounced: friendly units contested the tile"
                             } else {
-                                "contested by an enemy"
+                                CONTESTED
                             }
                             .into(),
                         );
@@ -4040,14 +4048,14 @@ fn movement_round_cached(
                     .collect();
                 if eligible.is_empty() {
                     // The garrison could not step out after all, so the city never fell.
-                    if let Some(g) = at(*tile)
+                    if at(*tile)
                         .military
-                        .filter(|g| alive(state, *g) && !ok.contains_key(g))
+                        .is_some_and(|g| alive(state, g) && !ok.contains_key(&g))
                     {
                         for u in cut.iter().filter(|u| {
                             alive(state, **u) && intents.get(u).is_some_and(|i| i.to == *tile)
                         }) {
-                            reasons.insert(*u, stayed_reason(state, g, is_attacker(g)));
+                            reasons.insert(*u, CONTESTED.into());
                         }
                     }
                     continue;
