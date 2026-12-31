@@ -2079,22 +2079,30 @@ function drawOccupied(ctx: CanvasRenderingContext2D, view: PlayerView, px: numbe
     ctx.beginPath();
     for (const i of tiles) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE);
     ctx.clip();
-    ctx.beginPath();
-    // One set of lines for the whole map, so stripes run unbroken from tile to tile.
+    // One set of lines for the whole map, so stripes run unbroken from tile to tile. `off` moves the set across itself.
     const step = HEX_SIZE * 0.5;
-    for (const i of tiles) {
-      const cx = centerX(i, W), cy = centerY(i, W), r = HEX_SIZE;
-      const from = Math.ceil((cx + cy - 2 * r) / step), to = Math.floor((cx + cy + 2 * r) / step);
-      for (let k = from; k <= to; k++) {
-        const sum = k * step;
-        ctx.moveTo(sum - (cy + r), cy + r);
-        ctx.lineTo(sum - (cy - r), cy - r);
+    const lines = (off: number) => {
+      const aside = off * Math.SQRT2;
+      for (const i of tiles) {
+        const cx = centerX(i, W), cy = centerY(i, W), r = HEX_SIZE;
+        const from = Math.ceil((cx + cy - 2 * r - aside) / step), to = Math.floor((cx + cy + 2 * r - aside) / step);
+        for (let k = from; k <= to; k++) {
+          const sum = k * step + aside;
+          ctx.moveTo(sum - (cy + r), cy + r);
+          ctx.lineTo(sum - (cy - r), cy - r);
+        }
       }
-    }
-    const wide = HEX_SIZE * 0.13;
+    };
+    // The edges lie beside the stripe, not under it: an opaque stripe would cut the 3D roads (`ground_color` in ground.wgsl).
+    const wide = HEX_SIZE * 0.13, thin = Math.max(HEX_SIZE * 0.03, 0.75 * px);
+    ctx.beginPath();
+    lines(-(wide + thin) / 2);
+    lines((wide + thin) / 2);
     ctx.strokeStyle = rgba(edge, 0.75);
-    ctx.lineWidth = wide + 2 * Math.max(HEX_SIZE * 0.03, 0.75 * px);
+    ctx.lineWidth = thin;
     ctx.stroke();
+    ctx.beginPath();
+    lines(0);
     ctx.strokeStyle = rgba(theirs, 0.85);
     ctx.lineWidth = wide;
     ctx.stroke();
