@@ -394,7 +394,7 @@ fn pact_two_note(pact: &PactView) -> &'static str {
         pact.parts.iter().filter(|p| p.counted).count()
     };
     if able < 2 {
-        " Army points only count with two members who can declare War."
+        " Army points only count with two members who are fighting or can declare War."
     } else {
         ""
     }

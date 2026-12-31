@@ -169,7 +169,7 @@ describe('rivalWin', () => {
     const mine = pactBreakdown(view, { ...pact, target: view.team, members: [2], parts: [{ team: 2, army: 400, reach: 0, counted: false, points: 0 }] })!;
     expect(mine.rows[0][0]).toMatch(/can't declare War on you yet$/);
     // Two members, but only one can declare War: the figure waits for a second.
-    expect(pactTwoNote({ ...pact, parts: [{ team: 2, army: 600, reach: 100, counted: true, points: 600 }, { team: 3, army: 1, reach: 0, counted: false, points: 0 }] })).toMatch(/two members who can declare War/);
+    expect(pactTwoNote({ ...pact, parts: [{ team: 2, army: 600, reach: 100, counted: true, points: 600 }, { team: 3, army: 1, reach: 0, counted: false, points: 0 }] })).toMatch(/two members who are fighting or can declare War/);
     expect(pactTwoNote({ ...pact, parts: [{ team: 2, army: 600, reach: 100, counted: true, points: 600 }, { team: 3, army: 1, reach: 100, counted: true, points: 1 }] })).toBe('');
   });
 

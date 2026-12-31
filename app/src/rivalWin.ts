@@ -176,11 +176,11 @@ export function pactBreakdown(view: PlayerView, pact: PactView): { rows: [string
   };
 }
 
-/** Why a figure can be enough and still wait: a launch on army points needs two members who can declare War. */
+/** Why a figure can be enough and still wait: a launch on army points needs two members at War with the target or able to declare it. */
 export function pactTwoNote(pact: PactView): string {
   if (pact.members.length < 2) return ' Army points only count with two members.';
   const able = pact.parts ? pact.parts.filter((p) => p.counted).length : pact.members.length;
-  return able < 2 ? ' Army points only count with two members who can declare War.' : '';
+  return able < 2 ? ' Army points only count with two members who are fighting or can declare War.' : '';
 }
 
 /** Under the breakdown: how distance scales a member's army (core `pact::FULL_REACH` and `NO_REACH`). */
@@ -288,7 +288,7 @@ export function pactLaunchTeams(view: PlayerView, team: TeamId): TeamId[] {
 }
 
 /** When the coalition against you declares War, for the tooltip on its figure. */
-export const PACT_AGAINST_YOU_RULE = 'Members who can declare War do so together when their nearby army points match yours or you start holding your victory target.';
+export const PACT_AGAINST_YOU_RULE = 'Members who can declare War do so together when the coalition’s nearby army points match yours or you start holding your victory target.';
 
 export function pactBetrayal(view: PlayerView, pact: PactView): string | null {
   return pact.betrayal_through === undefined ? null
@@ -297,4 +297,4 @@ export function pactBetrayal(view: PlayerView, pact: PactView): string | null {
 
 /** What joining promises, for the Join button's tooltip. */
 export const pactRule = (pact: PactView) =>
-  `${pact.betrayal_through === undefined ? 'Joining is free. ' : ''}Members who can declare War do so together when their nearby army points match the leader’s.`;
+  `${pact.betrayal_through === undefined ? 'Joining is free. ' : ''}Members who can declare War do so together when the coalition’s nearby army points match the leader’s.`;
