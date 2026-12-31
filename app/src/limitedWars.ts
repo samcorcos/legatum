@@ -182,22 +182,23 @@ export function razeBacklash(view: PlayerView, city: Pick<CityView, 'occupied_fr
 }
 
 /** A neighbour who could join, and what stands in its way: "Rome (truce until turn 57)". */
-function joinerText(view: PlayerView, joiner: TeamId, target: TeamId): string {
+function joinerText(view: PlayerView, joiner: TeamId, target: TeamId, brief: boolean): string {
   const name = joiner === view.team ? 'you' : headNameIfMet(view, joiner);
   const r = relationWith(view, target, joiner);
-  if (r?.state === 'War') return `${name} (already at War)`;
+  if (r?.state === 'War') return brief ? name : `${name} (already at War)`;
   return r?.state === 'Peace' && r.guarantee_until > view.turn + 1 ? `${name} (truce until turn ${r.guarantee_until})` : name;
 }
 
-/** "Your conquests: 1 → 3. Neighbours in reach may unite against you: the Celts and Rome (already at War)." */
-export function backlashText(view: PlayerView, b: Backlash): string {
+/** "Your conquests: 1 → 3. Neighbours in reach may unite against you: the Celts and Rome (already at War)."
+ *  `brief`, on a card with little room: leaves out who is at War already or near victory. */
+export function backlashText(view: PlayerView, b: Backlash, brief = false): string {
   const mine = b.team === view.team;
   const whose = mine ? 'Your conquests' : `${possessiveName(upperFirst(headNameIfMet(view, b.team)))} conquests`;
   const them = mine ? 'you' : 'them';
   const met = b.joiners.filter((t) => !unmetTeam(view, t));
-  const names = [...met.map((t) => joinerText(view, t, b.team)), ...headNamesIfMet(view, b.joiners.filter((t) => !met.includes(t)))];
+  const names = [...met.map((t) => joinerText(view, t, b.team, brief)), ...headNamesIfMet(view, b.joiners.filter((t) => !met.includes(t)))];
   const first = limitedWars(view)?.first_target;
-  const sooner = first != null && first !== b.team ? ` ${first === view.team ? 'You are near victory and take' : `${upperFirst(headNameIfMet(view, first))} ${pluralName(headNameIfMet(view, first)) ? 'are near victory and take' : 'is near victory and takes'}`} priority as a coalition target.` : '';
+  const sooner = !brief && first != null && first !== b.team ? ` ${first === view.team ? 'You are near victory and take' : `${upperFirst(headNameIfMet(view, first))} ${pluralName(headNameIfMet(view, first)) ? 'are near victory and take' : 'is near victory and takes'}`} priority as a coalition target.` : '';
   const risk = b.after < b.target ? `Neighbours may unite against ${them} at ${b.target}.`
     : names.length ? `Neighbours in reach may unite against ${them}: ${list(names)}.${b.others ? ' Others may be in reach too.' : ''}${sooner}`
     : b.others ? `Neighbours in reach may unite against ${them}, but you can’t see who is.${sooner}` : `No known neighbour can join against ${them} now.`;

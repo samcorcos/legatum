@@ -90,6 +90,8 @@ it('says what taking Constantinople gives and costs, whatever is left', () => {
   const rich = 'Bigger cities become richer camps that hire more raiders.';
   expect(fall(3)).toBe(`${hold} You keep it, but 3 other cities become barbarian camps and raid you. ${rich}`);
   expect(fall(1)).toBe(`${hold} You keep it, but 1 other city becomes a barbarian camp and raids you. ${rich}`);
+  // Under a list of attacks the general rule is left to the Guide.
+  expect(lastCityWarning(view, target, true)).toBe(`${hold.replace('to the end of this turn', 'this turn')} 1 other city becomes a barbarian camp and raids you.`);
   // With nothing left to lose it is still the end of the empire.
   expect(fall(0)).toBe(`${hold} You keep it.`);
   expect(fall(1, {})).toBe(`${hold} You keep it, but 1 other city is destroyed.`);

@@ -274,6 +274,17 @@ for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spe
       await expect(page.getByTestId('forecast-outcome')).toContainText('from the Alpine Redoubt');
       await expectNothingCut(card, ' with long names');
       await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}-long.png`) });
+      // Berea is Byzantium's capital: its fall names every neighbour who may unite, as many as a six-player game has (#4123).
+      await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        s.set({ views: s.views!.map((v) => {
+          const rival = v.players.find((p) => p.team !== v.team)!.team;
+          return { ...v, byzantine_capitals: v.byzantine_capitals?.map((f) => ({ ...f, towns: 4, unseen: 2, conquests: 4, joiners: [rival, rival, rival, rival], others: true })) };
+        }) });
+      });
+      await expect(page.getByTestId('forecast-conquests')).toContainText('Others may be in reach too.');
+      await expectNothingCut(card, ' with every neighbour named');
+      await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}-fall.png`) });
     });
   }
 }
