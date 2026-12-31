@@ -129,7 +129,7 @@ describe.skipIf(!available)('WASM resource behavior', () => {
     const { s, a, b } = fixture({ Iron: 4 });
     let client = start(s);
     expect(option(client.view(0), a.id).supply_need).toBe('Iron');
-    expect(option(client.view(0), a.id).resource_blocker).toBe('Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
+    expect(option(client.view(0), a.id).resource_blocker).toBe('Needs 10 Iron: you have 4. +2\u00a0a\u00a0turn, ready in 3 turns.');
     const errors = client.validate(0, [{ type: 'SetProduction', city: a.id, item: PIKEMAN }, { type: 'SetProductionQueue', city: b.id, queue: [PIKEMAN, SPEARMAN] }]);
     expect(errors.map((e) => e.index)).toEqual([0, 1]);
     expect(errors[0].message).toMatch(/^A cannot start Pikeman: Needs 10 Iron: you have 4\./);

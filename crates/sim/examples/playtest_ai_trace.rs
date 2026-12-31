@@ -9,7 +9,7 @@
 //!                reproduces the tape's orders exactly (proves the tape is this AI's play)
 use legatum_ai::search::SearchConfig;
 use legatum_core::economy::{city_production_cost, city_yields, player_income};
-use legatum_core::{PlayerId, player_view, resolve_turn};
+use legatum_core::{PlayerId, resolve_turn};
 use legatum_wasm::session::{BrainKind, make_brain_with_hard_search};
 use legatum_wasm::tape::Tape;
 use serde_json::json;
@@ -116,7 +116,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 let mut brain =
                     make_brain_with_hard_search(BrainKind::Scripted, &state, p.id, hard_search);
-                let mine = brain.orders(&player_view(&state, p.id));
+                let mine = brain.orders(&legatum_core::ai_view(&state, p.id));
                 let taped = turn.orders.get(&p.id).cloned().unwrap_or_default();
                 let same = serde_json::to_string(&mine)? == serde_json::to_string(&taped)?;
                 rows.push(json!({"player": p.id.0, "same": same,

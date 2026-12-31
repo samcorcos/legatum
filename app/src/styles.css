@@ -1097,6 +1097,18 @@ dialog.settings-modal {
 .tomb-readout::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(to right, var(--gilt, #8f6f1c) var(--tomb-done, 0%), var(--rule-2, #cbbd9c) var(--tomb-done, 0%)); }
 /* Strategic resources: one chip per material after Science, what is free now with its income beside it. */
 .supplies { display: flex; align-items: center; height: 100%; gap: 2px; }
+.materials-button { display: none; }
+.materials-button.supply-short { box-shadow: inset 0 -3px var(--bad); }
+/* Clear of the floated ×, which would squeeze the first row. */
+.materials-list details { clear: both; border-top: 1px solid var(--rule); }
+.materials-list { min-width: 15em; }
+.materials-list summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; cursor: pointer; }
+.materials-list summary::-webkit-details-marker { display: none; }
+.materials-button::after, .materials-list summary::after { content: ''; flex: none; width: 6px; height: 6px; margin: 0 4px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.materials-button::after, .materials-list details[open] > summary::after { transform: rotate(45deg); }
+.materials-list .supply-figures { display: flex; gap: 8px; margin-left: auto; }
+/* The row above already names it. */
+.materials-list details .bd-title { display: none; }
 .supply-stat.supply-era { box-shadow: inset 0 -3px var(--gilt); }
 .supply-stat.supply-short { box-shadow: inset 0 -3px var(--bad); padding-inline: 6px; }
 .supply-stat.supply-era.supply-short { box-shadow: inset 0 -3px var(--bad), inset 0 3px var(--gilt); }
@@ -1169,8 +1181,11 @@ dialog.settings-modal {
   .topbar[data-compact~='chips'] .supply-income { display: none; }
   .topbar[data-compact~='chips'] .supplies.many .supply-stat { flex-direction: column; justify-content: center; gap: 1px; min-width: 28px; padding-inline: 2px; position: relative; }
   /* The alert sits on the icon's corner, so the figure keeps its place. */
-  .topbar[data-compact~='chips'] .supplies.many .supply-alert { position: absolute; top: 1px; right: 0; border-radius: 50%; background: var(--field); }
+  .topbar[data-compact~='chips'] .supplies.many .supply-stat .supply-alert { position: absolute; top: 1px; right: 0; border-radius: 50%; background: var(--field); }
   .topbar[data-compact~='chips'] .supplies.many .supply-stat b { font-size: 12px; }
+  /* On touch that would be too narrow for a finger: one button lists them instead. */
+  .topbar[data-compact~='chips'] .materials-button { display: inline-flex; align-items: center; gap: 4px; min-width: 44px; font-size: 13px; }
+  .topbar[data-compact~='chips'] .materials-button ~ .supply-stat { display: none; }
   /* The city glyph is 15px wide; 4px gutters plus the border keep a 24px hit area. */
   .topbar[data-compact~='cities'] .tb-nav-cities { padding-inline: 4px; letter-spacing: 0; }
   .topbar[data-compact~='cities'] .tb-nav-cities .tb-label { display: none; }
@@ -1184,7 +1199,7 @@ dialog.settings-modal {
 .supply-income { font: 600 12px/1 var(--sans); }
 /* Something you chose is waiting for this material. Never colour alone: the alert mark comes with it. */
 .supply-stat.supply-short b, .supply-stat.supply-short .supply-name { color: var(--bad); }
-.supply-stat .supply-alert, .supply-stat .supply-alert .icon { color: var(--bad); }
+.supply-alert, .supply-alert .icon { color: var(--bad); }
 /* A long source name that wraps keeps its lines close, so it reads as one entry. */
 .supply-tip .bd-row:not(.bd-total) { padding-block: 3px; line-height: 18px; }
 /* A line with no figure at its end has no dots leading to one. */
@@ -2171,11 +2186,9 @@ dialog.settings-modal {
 .prod.pending /* G11: an item waiting for its strategic resource says why and when (pillar 5). */
 .prod-effect.prod-blocked { color: var(--bad); }
 .prod[aria-disabled="true"] .prod-go { color: var(--muted, inherit); }
-/* A space, so it goes when the materials wrap under the Production. */
-.prod-supply-gap { letter-spacing: 5px; }
 .prod-supply-need { display: inline-block; color: var(--ink); font-weight: 600; }
-/* Two materials take a line each when they don't fit beside the Buy button. */
-.prod-material { white-space: nowrap; }
+/* Two materials take a line each when they don't fit beside the Buy button: a gap parts them, as a dot would end the first line. */
+.prod-material { margin-right: 5px; white-space: nowrap; }
 .prod-effect {
   font-style: normal;
   font-family: var(--sans);
@@ -3357,6 +3370,31 @@ dialog.settings-modal {
 .forecast {
   max-height: calc(100% - 72px);
   overflow: hidden;
+}
+/* If neither side has room, leave a clear strip across the fight between the two parts. */
+.forecast-result, .forecast-figures { display: contents; }
+.forecast[data-split] {
+  display: flex; flex-direction: column; justify-content: space-between;
+  height: calc(100% - 72px); background: transparent; border: 0; box-shadow: none;
+  & > div { display: block; flex: none; background: var(--tip-bg); border: var(--slip-border); }
+  :is(.forecast-head, .forecast-alt, .forecast-sides, .forecast-bd) { padding: 4px 8px; }
+  .forecast-verdict { font-size: 18px; }
+  .forecast-shield { margin: 4px 8px; }
+  :is(.forecast-outcome, .forecast-alt, .forecast-shield) { font-size: 12px; line-height: 1.2; }
+  .forecast-bd .bd-row { min-height: 16px; line-height: 16px; gap: 4px; font-size: 12px; }
+  .forecast-bd .bd-title { padding-bottom: 1px; margin-bottom: 1px; font-size: 14px; }
+  @media (max-height: 660px) {
+    .forecast-head { gap: 1px; }
+    .forecast-verdict { font-size: 17px; }
+    :is(.forecast-head, .forecast-alt, .forecast-sides, .forecast-bd) { padding: 3px 6px; }
+    :is(.forecast-outcome, .forecast-alt, .forecast-shield) { line-height: 1.1; }
+    .forecast-shield { margin: 3px 6px; padding-left: 5px; }
+    .fside-str { margin: 2px 0; font-size: 18px; }
+    .fside-name { font-size: 16px; }
+    .forecast-bd .bd-row:not(.bd-total) { min-height: 15px; line-height: 15px; }
+  }
+  /* Both totals appear above the health bars. */
+  .forecast-bd .bd-total { display: none; }
 }
 /* A Walls bar puts "Alpine Redoubt 100 → 0" in the defender's column, wider than that column's share of the 320 px card: it pushed that whole
    side against the card's edge (#2539). The card takes the wider measure, as it does for a hold. A hover card takes 300 or 320 px
