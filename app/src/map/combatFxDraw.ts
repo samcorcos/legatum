@@ -222,18 +222,18 @@ export const PER_SHOT: Record<FxShot['kind'], number> = { arrows: 6, bolts: 3, s
 export const GUNPOWDER = new Set<FxShot['kind']>(['shot', 'ball', 'shell', 'rocket']);
 export const HEAVY = new Set<FxShot['kind']>(['stone', 'ball', 'shell', 'rocket', 'bombs']);
 
-/** One shot: its missiles in flight (into the shared stroke paths), and its launch and impact effects. */
+/** One shot: its missiles in flight (into the shared stroke paths), and its launch and impact effects. Of one from an unseen shooter only the impact shows: its weapon and where it stood are guesses. */
 function drawShot(ctx: CanvasRenderingContext2D, s: FxShot, t: number, v: FxView, shafts: Path2D, heads: Path2D, trails: Path2D) {
   const a = v.toScreen(s.from), b = v.toScreen(s.to);
   const hp = v.hexPx;
   const dist = Math.hypot(b.x - a.x, b.y - a.y);
   const height = ARC[s.kind] * dist + (s.kind === 'shot' ? 0 : hp * 0.15);
-  const n = s.city && s.kind === 'arrows' ? 9 : PER_SHOT[s.kind];
+  const n = s.unseen ? 0 : s.city && s.kind === 'arrows' ? 9 : PER_SHOT[s.kind];
   const impactT = s.launch + s.flight;
   const sx = (b.x - a.x) / (dist || 1), sy = (b.y - a.y) / (dist || 1);
   if (v.far) {
     const k = (t - s.launch) / s.flight;
-    if (k > 0 && k < 1) {
+    if (!s.unseen && k > 0 && k < 1) {
       const { p } = arcAt(a, b, height, k);
       ctx.globalAlpha = 1; ctx.fillStyle = INK;
       ctx.beginPath(); ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2); ctx.fill();
@@ -243,7 +243,7 @@ function drawShot(ctx: CanvasRenderingContext2D, s: FxShot, t: number, v: FxView
   }
   // The muzzle: flash and a bank of grey-blue smoke for gunpowder; for a city, from its wall.
   const m = v.muzzle?.(s);
-  if (GUNPOWDER.has(s.kind)) {
+  if (!s.unseen && GUNPOWDER.has(s.kind)) {
     const o = m ? { x: m.x - sx * hp * 0.3, y: m.y - sy * hp * 0.3 + hp * 0.2 } : a;
     flash(ctx, t, s.launch, o.x + sx * hp * 0.3, o.y + sy * hp * 0.3 - hp * 0.2, hp * (s.kind === 'shot' ? 0.16 : 0.26), 110, false);
     rays(ctx, s.seed + 1, t, s.launch, o.x + sx * hp * 0.35, o.y + sy * hp * 0.35 - hp * 0.2, hp * (s.kind === 'shot' ? 0.22 : 0.36), 7, 0, 160);
