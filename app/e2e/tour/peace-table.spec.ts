@@ -133,7 +133,11 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     const t = await table(page, { seat: 'loser', edit: demands }, { mode: 'offer', id: 901 });
     await expect(t.id('answer-accept')).toBeEnabled();
     await whole(page);
+    await expect(t.at.locator('.pt-terms :is(button, input)')).toHaveCount(0);
     await shot(page, size, '07-loser-reads-offer');
+    await t.id('answer-change').click();
+    await whole(page);
+    await shot(page, size, '07b-loser-changes-terms');
     await t.id('pay-resource').getByRole('button', { name: '1 Coal less' }).click();
     await t.ready();
     await expect(t.id('pay-resource')).toContainText('asked for 4');

@@ -1754,7 +1754,7 @@ pub(crate) mod tests {
             "extend_air ordered protected aircraft: {violations:?}\norders={prot_orders:?}"
         );
 
-        // Split plan + add_air_orders path (used by SearchBrain) also skips protected aircraft.
+        // Split plan + add_air_orders path also skips protected aircraft.
         let mut split = full_hard(Faction::Athens, 7);
         split.set_allocation(alloc.clone());
         let mut split_orders = split.plan(&v);

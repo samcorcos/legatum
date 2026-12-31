@@ -150,6 +150,13 @@ it('the loser reads the payment asked of them, and can offer less', async () => 
   const theirs: Concession = { payer: 0, recipient: THEM, ...coal(4) };
   await open({ cities: [city(12, 0, THEM)], payments: payments(0, THEM) }, demand(theirs));
   expect(host.querySelector('#answer-headline')!.textContent).toMatch(/demands? payment$/);
+  // Read first: only what they ask for, with nothing to press or choose (#4611).
+  expect(host.querySelectorAll('.pt-terms :is(button, input)')).toHaveLength(0);
+  expect($('settle-12')!.textContent).toContain('Comes home');
+  expect($('pay-gold')).toBeNull();
+  expect($('pay-resource')!.textContent).toMatch(/^Coal ?a turn for 30 turns\. You make 8 a turn4$/);
+  click('answer-change');
+  expect(document.activeElement!.closest('.pt-terms')).not.toBeNull();
   expect(host.querySelector('.pt-lock')).toBeNull();
   // Never how the winner stands among those it knows.
   expect(host.querySelector('.pt-risk')!.textContent).not.toContain('empires you know');
@@ -167,6 +174,8 @@ const more = (row: string, what: string) => act(() => $(row)!.querySelector<HTML
 it.each([['Gold', () => more('pay-gold', '10 Gold'), { gold: 10 }], ['a resource', () => click('pay-coal'), coal(1)]])('adding only %s to an offer without a payment is a counter-offer', async (_, edit, sent) => {
   await open({ cities: [city(12, 0, THEM)], payments: payments(0, THEM) }, gift());
   expect($('settlement-propose')).toBeNull();
+  expect($('pay-terms')).toBeNull();
+  click('answer-change');
   edit();
   expect(host.querySelector('#answer-headline')!.textContent).toContain('Your counter-offer');
   click('settlement-propose');
@@ -176,6 +185,7 @@ it.each([['Gold', () => more('pay-gold', '10 Gold'), { gold: 10 }], ['a resource
 it('a counter-offer never holds a free city of yours that they asked for', async () => {
   await open({ cities: [city(12, 0, THEM)], payments: payments(0, THEM) }, gift([30], [{ city: 30, legal: 0, holder: 0 }]));
   expect($('settlement-propose')).toBeNull();
+  click('answer-change');
   more('pay-gold', '10 Gold');
   click('settlement-propose');
   expect(orders()).toMatchObject([{ cities: [], concession: { gold: 10 } }]);
@@ -183,6 +193,7 @@ it('a counter-offer never holds a free city of yours that they asked for', async
 
 it('without a deal your own cities are not yours for free either, once you offer to pay', async () => {
   await open({ cities: [city(10, THEM, 0), city(12, 0, THEM)], payments: [...payments(THEM, 0)!, ...payments(0, THEM)!], ends_turn: 2 }, gift());
+  click('answer-change');
   more('pay-gold', '10 Gold');
   expect($('settle-no-deal')!.textContent).toContain('each side keeps what it holds');
 });

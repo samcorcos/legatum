@@ -86,13 +86,15 @@ export function isThreat(view: PlayerView, owner: number): boolean {
 
 /**
  * A unit or city of another team at Peace at a hex (military units first). A move never attacks
- * it: attacking needs a War declaration first (playtest G2).
+ * it: attacking needs a War declaration first (playtest G2). In a city only its owner's side counts: another empire's
+ * guard gives way (`guardGivesWay`), so War on that empire is never what the move needs (#4590).
  */
 export function peacefulAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'; owner: number; team: TeamId; id: number } | null {
   const teamOf = (owner: number) => v.players.find((p) => p.id === owner)?.team;
   const peaceful = (owner: number) => { const t = teamOf(owner); return t !== undefined && t !== v.team && !atWar(v, owner); };
-  const units = v.units.filter((u) => hexEq(u.pos, h) && peaceful(u.owner)).sort((a, b) => Number(b.military) - Number(a.military));
-  const c = v.cities.find((c) => hexEq(c.pos, h) && peaceful(c.owner));
+  const c = v.cities.find((c) => hexEq(c.pos, h));
+  if (c && !peaceful(c.owner)) return null;
+  const units = v.units.filter((u) => hexEq(u.pos, h) && peaceful(u.owner) && (!c || teamOf(u.owner) === teamOf(c.owner))).sort((a, b) => Number(b.military) - Number(a.military));
   const u = units[0];
   if (u) return { kind: 'unit', owner: u.owner, team: teamOf(u.owner)!, id: u.id };
   if (c) return { kind: 'city', owner: c.owner, team: teamOf(c.owner)!, id: c.id };
@@ -131,11 +133,19 @@ export function canEnter(view: PlayerView, _kind: UnitKind, owner: number | null
     || allied || (team !== undefined && bordersOpen(view, team))
     || (view.courier_halls ?? []).some((h) => h.holder === owner);
 }
+/**
+ * Another empire's guard in the city at `at` does not stop your soldiers (core `occupation::make_way`): it steps aside
+ * for an enemy of the city it isn't at War with, and changes places with the city's own side.
+ */
+export function guardGivesWay(view: PlayerView, at: Hex): boolean {
+  return (view.cities ?? []).some((c) => hexEq(c.pos, at)
+    && (atWar(view, c.owner) || view.players.find((p) => p.id === c.owner)?.team === view.team));
+}
 export function neutralBlocker(view: PlayerView, at: Hex): boolean {
   return (view.units ?? []).some((u) => hexEq(u.pos, at)
     && view.players.find((p) => p.id === u.owner)?.team !== view.team
     && relationWith(view, view.players.find((p) => p.id === u.owner)?.team ?? -1)?.state !== 'Alliance'
-    && !atWar(view, u.owner));
+    && !atWar(view, u.owner)) && !guardGivesWay(view, at);
 }
 function answeredCall(view: PlayerView, order: Order) {
   return order.type === 'RespondToProposal' ? incomingCalls(view).find((c) => c.id === order.proposal) : undefined;
