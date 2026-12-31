@@ -200,6 +200,11 @@ describe('payoff moments plan', () => {
     const plan = buildMomentPlan([{ type, city: 4, from: 2, to, by: 0, at: CITY }] as unknown as Event[], before, after, 300, () => 5000)!;
     expect([plan.flips.length, plan.tiles.length]).toEqual([0, 7]);
     expect(holdAt(plan, 4999).owner.size).toBe(7);
+    // A taken town gives up its outer land, which goes to nobody.
+    after.tiles[tileIndex(ring1[0]!, W, H)]!.owner = null;
+    const falls = { type, city: 4, from: 2, to, by: 0, at: CITY }, gives = { type: 'TileReleased', city: 4, owner: 0, tile: ring1[0] };
+    // Out of sight, the seat is not told that it was given up.
+    for (const events of [[falls, gives], [falls]] as unknown as Event[][]) expect(holdAt(buildMomentPlan(events, before, after, 300, () => 5000)!, 4999).owner.size).toBe(7);
   });
 
   it('starts the moments when the combat playback has finished moving', () => {

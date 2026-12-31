@@ -103,11 +103,16 @@ export function buildPhases(b: Pick<FxBuild, 'wonder' | 'walls' | 'to'>) {
 }
 
 /** A town that changes hands or burns this turn (`to` null), in sight or not, and when. */
-export interface Fall { at: Hex; from: number; to: number | null; t: number }
-/** The fall a tile changed hands with: the nearest town that went the same way. */
-export function fallOf<F extends Fall>(falls: readonly F[], hex: Hex, from: number | null, to: number | null): F | undefined {
-  return falls.filter((f) => f.from === from && f.to === to && distance(f.at, hex) <= 4)
-    .reduce<F | undefined>((best, f) => best && distance(best.at, hex) <= distance(f.at, hex) ? best : f, undefined);
+export interface Fall { city: number; at: Hex; from: number; to: number | null; t: number }
+/** The city each tile was claimed for, bought for or given up by this turn. */
+export const tileCities = (events: readonly Event[]) => new Map(events.flatMap((e) =>
+  e.type === 'TileClaimed' || e.type === 'TileBought' || e.type === 'TileReleased' ? [[`${e.tile.q},${e.tile.r}`, e.city] as const] : []));
+/** The fall a tile changed hands with: of the town that gave it up (a taken town loses people, and its outer land with them), else the nearest that went the same way.
+ * Out of sight nobody says which town gave a hex up. */
+export function fallOf(falls: readonly Fall[], cities: ReadonlyMap<string, number>, hex: Hex, from: number | null, to: number | null): Fall | undefined {
+  const city = cities.get(`${hex.q},${hex.r}`);
+  return falls.find((f) => f.city === city && f.from === from) ?? falls.filter((f) => f.from === from && (f.to === to || to === null && city === undefined) && distance(f.at, hex) <= 4)
+    .reduce<Fall | undefined>((best, f) => best && distance(best.at, hex) <= distance(f.at, hex) ? best : f, undefined);
 }
 
 /** When the moves and fights of the turn are over: the combat plan's last step, else the plain glide. */
@@ -145,12 +150,12 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
     } else if (e.type === 'CityCaptured' || e.type === 'CityLiberated') {
       const c = cityOf(e.city);
       if (!c) return;
-      const fall = { at: c.pos, from: e.from, to: e.to, t: captureAt?.(c.pos) ?? start };
+      const fall = { city: e.city, at: c.pos, from: e.from, to: e.to, t: captureAt?.(c.pos) ?? start };
       falls.push(fall);
-      if (visible(c.pos)) flips.push({ city: e.city, ...fall });
+      if (visible(c.pos)) flips.push(fall);
     } else if (e.type === 'CityRazed') {
       const t = captureAt?.(e.at);
-      if (t != null) falls.push({ at: e.at, from: e.from, to: null, t });
+      if (t != null) falls.push({ city: e.city, at: e.at, from: e.from, to: null, t });
     } else if (e.type === 'ProductionCompleted' && (e.item.kind === 'Building' || e.item.kind === 'Wonder')) {
       const c = cityOf(e.city);
       const at = e.item.kind === 'Wonder' ? e.item.tile : c?.pos;
@@ -195,15 +200,14 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
 
   // Borders: every explored tile whose owner changed, timed from the city it now (or last) belongs to.
   const tiles: FxTile[] = [];
-  const claims = new Map<string, number>();
-  for (const e of events) if (e.type === 'TileClaimed' || e.type === 'TileBought' || e.type === 'TileReleased') claims.set(`${e.tile.q},${e.tile.r}`, e.city);
+  const claims = tileCities(events);
   let claimN = 0;
   for (let i = 0; i < after.tiles.length; i++) {
     const a = after.tiles[i], b = before.tiles[i];
     if (!a?.explored || !b?.explored || a.owner === b.owner) continue;
     const hex = hexOf(i, W);
     const found = founds.find((f) => a.owner === f.owner && distance(f.at, hex) <= 3);
-    const fall = fallOf(falls, hex, b.owner, a.owner);
+    const fall = fallOf(falls, claims, hex, b.owner, a.owner);
     let t: number, origin: Hex, late: number | undefined;
     if (found) {
       origin = found.at;

@@ -10,7 +10,7 @@ import type { CityView, Event, Hex, PlayerView, TileView, UnitView } from '../ty
 import { burntBy } from './cityOrigin';
 import { captureTime, DEATH_MS, type CombatPlan } from './combatFx';
 import { HEX_SIZE } from './grid';
-import { ECON_MS, fallOf, FLIP_MS, hexOf, ROAD_MS, type Fall, type MomentPlan } from './momentFx';
+import { ECON_MS, fallOf, FLIP_MS, hexOf, ROAD_MS, tileCities, type Fall, type MomentPlan } from './momentFx';
 
 export interface PlayedBoard {
   /** The seat's view before the turn, and the one the playback ends on. */
@@ -88,7 +88,7 @@ export function playedBoard(events: readonly Event[], before: PlayerView | null,
     if (taken !== undefined) {
       const t = Math.max(taken, breach ?? taken);
       track.push({ t, is: c });
-      falls.push({ at: c.pos, from: was.owner, to: c.owner, t });
+      falls.push({ city: c.id, at: c.pos, from: was.owner, to: c.owner, t });
     } else {
       // The turn's production comes after the last blow on the town.
       const quiet = Math.max(econ, breach ?? econ, hp?.at(-1)?.t ?? econ, wallHp?.at(-1)?.t ?? econ);
@@ -110,10 +110,10 @@ export function playedBoard(events: readonly Event[], before: PlayerView | null,
     const t = Math.max(plan ? captureTime(plan, c.pos) ?? start : start, plan?.hp.get(`c${c.id}`)?.at(-1)?.t ?? start);
     towns.set(c.id, [...fought(c, { ...c, visible: !!after.tiles[index(c.pos)]?.visible }, t), { t, is: undefined }]);
     gone.push({ c, t });
-    falls.push({ at: c.pos, from: c.owner, to: null, t });
+    falls.push({ city: c.id, at: c.pos, from: c.owner, to: null, t });
   }
 
-  const land = new Map<number, Track<TileView>>();
+  const land = new Map<number, Track<TileView>>(), given = tileCities(events);
   const roads = new Map<number, number>();
   // A road runs out from its town a hex at a time.
   for (const r of moments?.roads ?? []) for (const i of r.tiles.keys()) roads.set(i, r.t + ROAD_MS * distance(r.origin, hexOf(i, W)) / (r.reach + 0.6));
@@ -130,7 +130,7 @@ export function playedBoard(events: readonly Event[], before: PlayerView | null,
     let is = a;
     const hold = (t: number, key: 'owner' | 'improvement' | 'ruin' | 'road' | 'landmark', was: Partial<TileView>) => { is = { ...is, ...was }; changes.push({ t, set: { [key]: a[key] } }); };
     // The land goes with its town, in sight or not. The moments, where there are any, then colour it hex by hex.
-    const fall = a.owner !== b.owner && fallOf(falls, hexOf(i, W), b.owner, a.owner);
+    const fall = a.owner !== b.owner && fallOf(falls, given, hexOf(i, W), b.owner, a.owner);
     if (fall) hold(fall.t, 'owner', { owner: b.owner });
     if ((seen || raided.has(i)) && JSON.stringify(a.improvement ?? null) !== JSON.stringify(b.improvement ?? null)) {
       // Whose land it was decides what may be told about its works.
