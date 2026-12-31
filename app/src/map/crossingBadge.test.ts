@@ -75,10 +75,12 @@ function crossing(from: string, to: string, faction: string, met: boolean, share
     const plan = { seat: 0, turn: 5, stepMs: 1000, total: 3000, volley: 0, hp: new Map(), ghosts: new Map(), deaths: [], shots: [loose], clashes: [], moves: new Map([[7, [step]]]), captures: [], loots: [], intercepts: [], breaches: [], wallBars: new Map(), cueDelay: new Map() } as unknown as CombatPlan;
     const fires = unitPoser(), then = fxUnits(plan, loose.launch), firing: RenderInput = { ...input, walks: undefined, fx: { plan, t: loose.launch } as RenderInput['fx'], unitPos: then.pos, unitShift: then.shift, ghosts: then.ghosts };
     fires.cast(firing);
-    firing.modeledUnits = fires.pose(firing, 0).places;
+    const { rows, places } = fires.pose(firing, 0);
+    firing.modeledUnits = places;
     vi.mocked(drawTableFx).mockClear();
     draw(paper(), firing);
-    const stand = firing.modeledUnits.get(7)!;
+    // The piece that shoots, as it is drawn (`Pose::read`): between the two its badge is already on the way to the boat.
+    const stand = { x: rows[2]!, y: rows[3]! };
     return { home, badge, hit: unitHits.find((u) => u.id === 7)!.rect, unit: view.units[0]!, hole: transforms.find((m) => Math.abs(m[0]! - 1.7 * 12 * cam.zoom) < 1e-6)!, spot: (high: number) => pieceSpot(cam, W, H, place, high),
       muzzle: vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(loose)!,
       start: (reach: number, high: number, side: number) => {

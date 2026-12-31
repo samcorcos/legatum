@@ -134,7 +134,7 @@ it.each([['Tank', -0.8], ['Artillery', -0.55], ['MechanisedInfantry', 2.6]] as c
   }
 });
 
-/** An attack on a defender who stands on land. The attacker goes in if it wins. */
+/** An attack on whoever is on the next hex. The attacker goes in if it wins. */
 function attack(kind: string, wins: boolean, wet: readonly number[], from = 33, to = 34) {
   const before = sea(wet, [unit(1, kind, 0, from), unit(2, 'Spearman', 1, to)]), after = sea(wet, wins ? [unit(1, kind, 0, to)] : before.units), strength = { total: 20, parts: [] };
   const events = [
@@ -168,6 +168,27 @@ it.each(['Spearman', 'Horseman'])('lands a %s to strike from the beach, with the
     struck++;
   }
   expect(struck).toBeGreaterThan(30);
+});
+
+it.each(['Spearman', 'Horseman', 'Tank'])('brings the boat of a %s that sinks an enemy boat only as it goes on, and without a jump', kind => {
+  for (const to of [36, 38, 20, 21, 52, 53]) {
+    const { plan, view } = attack(kind, true, [to], 37, to), blow = plan.clashes[0]!.t, a = pt(37), b = pt(to);
+    const frames = [...fight(plan, view)], out = (r: Row) => ((r.x - a.x) * (b.x - a.x) + (r.y - a.y) * (b.y - a.y)) / HEX ** 2;
+    let was: Row[] | undefined, held = 0, both = 0;
+    for (const { t, rows } of frames) {
+      const name = `to ${to}, ${t - blow}`, man = rows.find(r => r.home === 37), boat = rows.find(r => r.home === to);
+      expect(Math.min(man?.gone ?? 1, boat?.gone ?? 1), name).toBeLessThan(0.02);
+      if (t > blow && t < blow + 700) { expect(boat, name).toBeUndefined(); held++; }
+      // A man waits at the water's edge, and a tank fires from home.
+      if (kind !== 'Tank' && man && out(man) < 0.499) expect(boat, name).toBeUndefined();
+      if (man && boat) both++;
+      if (was) for (const home of [37, to]) expect(Math.abs((rows.find(r => r.home === home)?.gone ?? 1) - (was.find(r => r.home === home)?.gone ?? 1)), name).toBeLessThan(0.25);
+      was = rows;
+    }
+    expect(held).toBeGreaterThan(60);
+    expect(both, `${to}`).toBeGreaterThan(5);
+    expect(was).toMatchObject([{ home: to, gone: 0 }]);
+  }
 });
 
 it.each(['Spearman', 'Horseman'])('keeps a %s that does not get ashore in its boat, off the beach, its bow to the enemy before the blow', kind => {
