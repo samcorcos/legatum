@@ -24,8 +24,7 @@ export function MissionTargets({ view, node }: { view: PlayerView; node: Mission
     const way = mine ? wayWords(view, t) : '';
     const row = <>
       <Icon name={t.done ? 'ui-check' : TARGET_ICON} size={18} />
-      <span><b>{t.name}</b><small>{empireOf(view, t.owner)}{mine && (begun || t.own || t.stand_in) ? ` · ${targetWords(t, node.text.terms, view.turn)}` : ''}</small>
-        {way && <small className={t.way ? '' : 'ms-no-way'}>{way}</small>}</span>
+      <span><b>{t.name}</b><small>{empireOf(view, t.owner)}{mine && (begun || t.own || t.stand_in) ? ` · ${targetWords(t, node.text.terms, view.turn)}` : ''}{way && <> · <span className={t.way ? '' : 'ms-no-way'}>{way}</span></>}</small></span>
     </>;
     // A city you sacked is off the map: there is nothing to show.
     return <li key={t.city} className={t.done ? 'done' : ''}>{view.cities.some((c) => c.id === t.city)
@@ -35,6 +34,6 @@ export function MissionTargets({ view, node }: { view: PlayerView; node: Mission
   return begun ? list : <>
     <h4>Cities it would name</h4>
     {list}
-    <p className="ms-keep" data-testid="mission-provisional">These follow the game. Once you begin, they no longer change.</p>
+    <p className="ms-keep" data-testid="mission-provisional">These can change each turn until you begin. Then they stay.</p>
   </>;
 }

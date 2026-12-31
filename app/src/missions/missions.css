@@ -149,7 +149,7 @@
 .ms-targets li > * { box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 3px; background: var(--panel-2); color: var(--ink); text-align: left; }
 .ms-targets button { cursor: pointer; }
 .ms-targets button:hover, .ms-targets button:focus-visible { border-color: var(--ink-2); }
-.ms-targets span:not(.icon) { flex: 1; min-width: 0; }
+.ms-targets li > * > span:not(.icon) { flex: 1; min-width: 0; }
 .ms-targets b { display: block; font: 600 16px/1.2 var(--display); }
 .ms-targets small { display: block; font: 500 13px/1.3 var(--sans); color: var(--ink-2); }
 .ms-targets i { font: 500 13px/1 var(--sans); text-decoration: underline; color: var(--ink-2); }

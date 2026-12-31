@@ -596,7 +596,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (!own || !text) break;
         push(i, e.player, { tier: 'notable', at: null, kicker: 'A mission was cancelled', title: text.name,
           effect: e.lost.length ? upperFirst(e.lost.map(([name, why]) => droppedWords(name, why)).join(', ')) : 'It can’t be done any more', lore: '',
-          details: ['Its progress is lost. What you built stays.', 'You can begin it again once it has a city to name.'],
+          details: ['The mission’s progress is lost. What you built stays.', 'You can begin it again once it has a city to name.'],
           deltas: [], loss: true, keepDetails: true, emblem: 'milestone' });
         break;
       }
