@@ -505,6 +505,29 @@ fn only_empires_with_the_technology_and_gold_may_trade() {
 }
 
 #[test]
+fn a_technology_researched_this_turn_opens_its_material_next_turn() {
+    let mut s = two();
+    let combustion = crate::stockpile::needs(&s, P0, Oil).unwrap();
+    s.player_mut(P0).techs.remove(&combustion);
+    let cost = crate::economy::tech_cost(&s, P0, combustion).total;
+    let p = s.player_mut(P0);
+    p.researching = Some(combustion);
+    p.research_queue = vec![combustion];
+    p.science_stored = cost;
+    let order = buy(Oil, 5, 1_000);
+    assert_eq!(refusals(&s, std::slice::from_ref(&order)).len(), 1);
+    let (next, events) = play(&s, &[(P0, vec![order.clone()])]);
+    assert!(next.player(P0).techs.contains(&combustion));
+    assert_eq!(held(next.player(P0), Oil), 0);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { player: P0, .. }))
+    );
+    assert!(refusals(&next, &[order]).is_empty());
+}
+
+#[test]
 fn bad_amounts_and_a_second_order_for_a_material_are_refused() {
     let mut s = two();
     stock(&mut s, P0, &[(Iron, 20), (Coal, 20)]);

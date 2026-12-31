@@ -560,7 +560,7 @@
     },
     {
      "k": "p",
-     "t": "Everyone’s orders for a resource are filled together when the turn ends, all at one average price. You choose the most Gold you’ll pay. If your order costs more than that, on its own or because other empires bought too, you get only what your Gold buys, and the turn report says why. You also get only part if upkeep or your other orders leave you too little Gold for all of it, even when your limit is higher. If you buy several materials, they are paid for in the order of the market list. “Get all” sets your limit to all the Gold you have free. Buildings, upgrades, gifts and upkeep are paid first."
+     "t": "Everyone’s orders for a resource are filled together when the turn ends, all at one average price. You choose the most Gold you’ll pay. If your order costs more than that, on its own or because other empires bought too, you get only what your Gold buys, and the turn report says why. You also get only part if upkeep or your other orders leave you too little Gold for all of it, even when your limit is higher. If you buy several materials, your Gold pays for them in the order the market lists them. “Get all” sets your limit to all the Gold you have free. Buildings, upgrades, gifts and upkeep are paid first."
     },
     {
      "k": "p",

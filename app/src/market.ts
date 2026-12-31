@@ -1,11 +1,12 @@
 // The world market (#4202, core `market.rs`): what the screen asks before an order. Prices come from the engine
 // (`crates/client/src/market.rs`), in hundredths of Gold, and hold if no other empire trades this turn.
-import { isNoGoldPlayer } from './data';
+import { isNoGoldPlayer, sameItem } from './data';
 import { diplomaticCost } from './diplomacy';
 import { dealsOn, freeGold, promisedGold, promisedResources } from './deals';
+import { effectiveProduction } from './orders';
 import { thousands } from './score';
 import { freeStock } from './stockpile';
-import type { MarketView, Order, OrderError, PlayerView, Resource, SupplyKind } from './types';
+import type { MarketView, Order, OrderError, PlayerView, ProductionItem, Resource, SupplyKind } from './types';
 import { pendingSpend } from './ui/productionPurchases';
 import { clientCall } from './wasmClient';
 
@@ -58,6 +59,20 @@ export interface BuyForecast {
 }
 export const isShort = (f: BuyForecast): boolean => f.filled < f.order.amount;
 
+/** What units that join or leave this turn add to its upkeep: each unit bought or finished past the free ones, less each one disbanded. */
+function newUpkeep(view: PlayerView, orders: readonly Order[]): number {
+  const joining = view.cities.flatMap((c) => {
+    if (c.owner !== view.me || !c.detail) return [];
+    const option = (item: ProductionItem | null) => (item ? c.detail!.options.find((o) => sameItem(o.item, item)) : undefined);
+    const built = option(effectiveProduction(orders, c.id, c.detail.producing));
+    return [built?.turns === 1 ? built : undefined, ...orders.map((o) => (o.type === 'BuyItem' && o.city === c.id ? option(o.item) : undefined))]
+      .flatMap((o) => (o?.upkeep ? [o.upkeep] : []));
+  });
+  const saved = orders.reduce((n, o) => n + (o.type === 'DisbandUnit' ? view.units.find((u) => u.id === o.unit)?.disband_saves ?? 0 : 0), 0);
+  const first = joining[0];
+  return (first ? first.rate * Math.max(0, joining.length - first.free_slots_left) : 0) - saved;
+}
+
 /**
  * What each queued purchase buys, as core `market.rs::settle` pays for them: at the end of the turn, from the Gold left
  * after everything else the turn spends and after upkeep, one material after another in `view.market`'s order. An order
@@ -71,7 +86,7 @@ export function buyForecasts(view: PlayerView, orders: readonly Order[], errors:
   // Leaving an Alliance in its protected window costs Gold too.
   const breach = valid.reduce((n, o) => n + (o.type === 'DeclareWar' || o.type === 'BreakTreaty' ? diplomaticCost(view, o) ?? 0 : 0), 0);
   let left = view.economy.gold - pendingSpend(view, valid, []).entries.reduce((n, entry) => n + entry.gold, 0) - promised - breach;
-  const net = view.economy.gold_per_turn.total;
+  const net = view.economy.gold_per_turn.total - newUpkeep(view, valid);
   const out: BuyForecast[] = [];
   for (const row of view.market ?? []) {
     const order = valid.find((o): o is BuyOrder => o.type === 'MarketBuy' && o.kind === row.kind);

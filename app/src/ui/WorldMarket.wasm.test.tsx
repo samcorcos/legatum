@@ -133,6 +133,30 @@ describe('buying', () => {
     act(() => useGame.setState({ orders: [[{ type: 'MarketBuy', kind: 'Machines', amount: 10, max_gold: 500 }]] }));
     pick('Iron');
     expect(text()).toContain('You have no Gold free. Your order for 10 Machines may spend up to 500 Gold: lower its limit to free some.');
+    // Gold already given away is not freed by a lower limit.
+    act(() => useGame.setState({ orders: [[{ type: 'GiveGold', to: 1, amount: 500 }, ...orders()]] }));
+    expect(text()).toContain('You have no Gold free to spend.');
+  });
+
+  it('counts the upkeep of a unit that is bought or finished this turn, and of one disbanded', () => {
+    const before = open({ change: (s) => {
+      s.players[0]!.gold = 600;
+      for (let i = 0; i < 3; i++) spawnUnit(s, 0, 'Spearman', { q: s.cities[0]!.pos.q + 2 + i, r: s.cities[0]!.pos.r }, false);
+    } });
+    const city = before.cities.find((c) => c.owner === 0)!;
+    const unit = city.detail!.options.find((o) => o.upkeep && o.buy_cost !== null && !o.buy_blocker)!;
+    const iron: Order = { type: 'MarketBuy', kind: 'Iron', amount: 100_000, max_gold: 1_000_000 };
+    const budget = (list: Order[]) => buyForecasts(before, list)[0]!.budget;
+    const buyUnit: Order = { type: 'BuyItem', city: city.id, item: unit.item };
+    const disband: Order = { type: 'DisbandUnit', unit: before.units.find((u) => u.owner === 0 && u.disband_saves)!.id };
+    expect(budget([buyUnit, iron])).toBe(budget([iron]) - unit.buy_cost! - unit.upkeep!.rate);
+    expect(budget([disband, iron])).toBe(budget([iron]) + 1);
+    unit.turns = 1;
+    expect(budget([{ type: 'SetProduction', city: city.id, item: unit.item }, iron])).toBe(budget([iron]) - unit.upkeep!.rate);
+    // The engine then has exactly that much left to spend.
+    const { events } = report(before, { 0: [buyUnit, iron] });
+    const bought = events.find((e) => e.type === 'MarketBought')!;
+    expect(bought).toMatchObject({ filled: buyForecasts(before, [buyUnit, iron])[0]!.filled });
   });
 
   it('counts upkeep: an order the Gold covers now can still be cut short at the end of the turn', () => {

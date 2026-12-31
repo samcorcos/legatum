@@ -268,6 +268,16 @@ pub(crate) fn check_order(
     Ok(())
 }
 
+/// A technology gained this turn opens its material from next turn.
+fn known_at_start(start: &GameState, p: PlayerId, order: &Order) -> Result<(), String> {
+    match *order {
+        Order::MarketBuy { kind, .. } | Order::MarketSell { kind, .. } => {
+            blocker(start, p, kind).map_or(Ok(()), Err)
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Check a list's purchases and sales by hand (`SetSellAbove` is a city-phase setting,
 /// `rules::cities`). `state` is what the list's unit and city orders and aircraft upgrades leave.
 /// `refused` are the orders already turned down, which give nothing away.
@@ -285,8 +295,10 @@ pub(crate) fn validate_orders(
     let mut ordered = BTreeSet::new();
     for (index, order) in orders.iter().enumerate() {
         let result = match *order {
-            Order::MarketBuy { .. } => check_order(state, p, order, &mut ordered),
+            Order::MarketBuy { .. } => check_order(state, p, order, &mut ordered)
+                .and_then(|()| known_at_start(start, p, order)),
             Order::MarketSell { kind, amount } => check_order(state, p, order, &mut ordered)
+                .and_then(|()| known_at_start(start, p, order))
                 .and_then(|()| {
                     // What the list's other orders give away before the market sells.
                     let given: i32 = orders
@@ -398,9 +410,12 @@ fn share(total: i64, caps: &[i64], draw: impl FnOnce(&[usize]) -> Vec<usize>) ->
 ///   deals. Goods bought are returned instead of stored: the caller adds them after `collect`, so
 ///   the works don't use them before their owner has seen them arrive.
 ///
-/// Scoring comes after this. Nothing trades in a game that is already over.
+/// Scoring comes after this. Nothing trades in a game that is already over. `start` is the turn's
+/// first state: research finished this turn opens a material from next turn, so an order refused
+/// while planning is refused here too.
 #[must_use]
 pub(crate) fn settle(
+    start: &GameState,
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
     events: &mut Vec<Event>,
@@ -418,7 +433,9 @@ pub(crate) fn settle(
                 Order::MarketBuy { .. } | Order::MarketSell { .. } => {}
                 _ => continue,
             }
-            if let Err(reason) = check_order(state, p, order, &mut ordered) {
+            if let Err(reason) = check_order(state, p, order, &mut ordered)
+                .and_then(|()| known_at_start(start, p, order))
+            {
                 events.push(Event::OrderFailed { player: p, reason });
                 continue;
             }

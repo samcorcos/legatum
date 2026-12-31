@@ -2,7 +2,8 @@
 // sell the chosen one. A purchase may be filled in part, so the ticket says before ordering what the limit does.
 import { useEffect, useState } from 'react';
 import { isNoGoldPlayer } from '../data';
-import { buyForecasts, goldFor, handOrder, MAX_TRADE, priceText, sellAbove, sellable, setHandOrder, setSellAbove, shortAmount, shortReason, standingQuote, suggestedLimit, tradeQuote, withoutHandOrder, type BuyForecast, type HandOrder } from '../market';
+import { freeGold } from '../deals';
+import { buyForecasts, goldFor, handOrder, marketLimits, MAX_TRADE, priceText, sellAbove, sellable, setHandOrder, setSellAbove, shortAmount, shortReason, standingQuote, suggestedLimit, tradeQuote, withoutHandOrder, type BuyForecast, type HandOrder } from '../market';
 import { worksUse } from '../reserves';
 import { thousands } from '../score';
 import { freeStock } from '../stockpile';
@@ -114,7 +115,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
   const filled = plan?.filled ?? null;
   const why = !valid ? `Enter a whole number from 1 to ${thousands(MAX_TRADE)}.`
     : side === 'sell' ? (amount > free ? `You have ${thousands(free)} ${kind} free to sell.` : null)
-      : gold < 1 ? noGold(orders, kind)
+      : gold < 1 ? noGold(view, orders, kind)
         : !limit ? 'Enter the most Gold you’ll pay.'
           : plan?.filled === 0 ? `${thousands(Math.min(limit, plan.budget))} Gold${plan.cause === 'upkeep' ? ', all you will have after this turn’s upkeep,' : ''} isn’t enough to buy any ${kind}.` : null;
   // After what the order would really buy, not after all it asks for.
@@ -157,9 +158,10 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
 }
 
 /** Why nothing is left for a new purchase: another one may spend it all, and lowering its limit frees some. */
-function noGold(orders: readonly Order[], kind: SupplyKind): string {
-  const other = withoutHandOrder(orders, kind).filter((o) => o.type === 'MarketBuy').sort((a, b) => b.max_gold - a.max_gold)[0];
-  return other ? `You have no Gold free. Your order for ${thousands(other.amount)} ${other.kind} may spend up to ${thousands(other.max_gold)} Gold: lower its limit to free some.` : 'You have no Gold free to spend.';
+function noGold(view: PlayerView, orders: readonly Order[], kind: SupplyKind): string {
+  const rest = withoutHandOrder(orders, kind);
+  const other = rest.filter((o) => o.type === 'MarketBuy').sort((a, b) => b.max_gold - a.max_gold)[0];
+  return other && freeGold(view, rest) > marketLimits(rest) - other.max_gold + 1 ? `You have no Gold free. Your order for ${thousands(other.amount)} ${other.kind} may spend up to ${thousands(other.max_gold)} Gold: lower its limit to free some.` : 'You have no Gold free to spend.';
 }
 
 const Arrives = ({ side }: { side: Side }) => <p className="market-arrives">{side === 'buy' ? 'Arrives next turn.' : 'The Gold arrives next turn.'}</p>;

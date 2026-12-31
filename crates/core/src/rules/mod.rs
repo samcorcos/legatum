@@ -620,7 +620,7 @@ pub fn resolve_turn(
     // After the deals, so an empire can sell all it saw in stock before its works use any, and after
     // the settlements, so a city that changes hands pays its new owner. Goods bought at the market
     // are stored last: they are there next turn, untouched by the works.
-    let arriving = crate::market::settle(&mut s, &orders, &mut events);
+    let arriving = crate::market::settle(state, &mut s, &orders, &mut events);
     crate::stockpile::collect(&mut s);
     for (p, kind, amount) in arriving {
         crate::stockpile::add(&mut s, p, kind, amount);
