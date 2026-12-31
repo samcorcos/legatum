@@ -169,7 +169,9 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     await page.evaluate((id) => { const g = (window as unknown as { legatum: typeof useGame }).legatum; g.setState({ views: g.getState().views!.map((v) => ({ ...v, players: v.players.map((p) => (p.id === id ? { ...p, is_human: true } : p)) })) }); }, loser);
     await t.city(0);
     await t.id('pay-coal').click();
+    await t.id('pay-resource').locator('input').fill('4');
     await t.id('pay-gold').locator('input').fill('100');
+    await t.id('pay-gold').locator('input').blur();
     await t.ready();
     await expect(t.at.locator('.pt-lock')).toHaveCount(0);
     await expect(t.at.locator('.pt-foot')).toContainText('Another player leads');
