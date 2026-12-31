@@ -65,6 +65,7 @@ UNITS = {
     'scout': ([('r', [20], .8, 'end'), EMPTY], [19, 21]),
     'settler': ([('r', [20], .8, 'end'), EMPTY], [19]),
 }
+ASIDE = {'musketman': np.array([0, 1.5, 0])}  # His gun would lean into his coat.
 
 # The bones of a horse's tail. Then its rider's hips, chest and head, what goes with the chest, and a hand with its weapon.
 MOUNTED = dict.fromkeys(('horseman', 'cataphract', 'cavalry', 'cuirassier'), ([4, 5], 18, 19, 20, [21, 22, 25, 26], [27, 30]))
@@ -167,8 +168,9 @@ def yaw(J, a, b):
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
 
 
-def standing(poses, feet, sway, held, worn, belted=(), swung=(), *, rest):
-    """The clip's rows for a pack's bones. `feet` is where each thing held stands, and `sway` how far the hips shift."""
+def standing(poses, feet, sway, held, worn, belted=(), swung=(), *, rest, aside=0):
+    """The clip's rows for a pack's bones. `feet` is where each thing held stands, and `sway` how far the hips shift. The
+    first thing held keeps `aside`."""
     J, (turns, shifts) = joints(poses), library()
     J = {b: at(rest[BONES.index(b)], point) for b, point in J.items()}
     hips, chest = yaw(J, 'thigh_l', 'thigh_r'), yaw(J, 'upperarm_l', 'upperarm_r')
@@ -194,11 +196,11 @@ def standing(poses, feet, sway, held, worn, belted=(), swung=(), *, rest):
         for s in 'lr':
             m |= reach(J, ('thigh', 'calf', 'foot'), s, m['pelvis'], still)
         # The hands never move on a weapon. It goes where the arms keep their length, or elbows open and close at every breath.
-        for (hands, bones, share, on), foot in zip(held, feet):
+        for n, ((hands, bones, share, on), foot) in enumerate(zip(held, feet)):
             grip = np.mean([J[f'hand_{s}'] for s in hands], 0)
             v = turns['spine_03'][i] * TURN @ chest.T
             moved, ways = grip + share * (at(m['spine_03'], grip) - grip), np.eye(3)
-            wanted = moved
+            wanted = moved = moved + (0 if n else aside)
             foot = grip * [1, 1, 0] if on == 'hand' else foot
             for _ in range(20):
                 if on in ('hand', 'end'):  # It leans about its foot, and turns about itself with the chest.
@@ -350,7 +352,7 @@ def made(folder, unit, poses=None):
                        lowest(folder, [MOUNTED[unit][3]], rest), *MOUNTED[unit], throws=TOSS.get(unit), rest=rest)
     else:
         feet = [lowest(folder, bones, rest) if on == 'end' else None for _, bones, _, on in UNITS[unit][0]]
-        rows = standing(moving, feet, SHIFT, *UNITS[unit], rest=rest)
+        rows = standing(moving, feet, SHIFT, *UNITS[unit], rest=rest, aside=ASIDE.get(unit, 0))
     # The clip moves the resting figure. The renderer takes every row directly from the mesh.
     if np.any(rest != np.eye(3, 4)):
         include_rest(listed['models'], (folder / 'mesh.v').read_bytes(), (folder / 'skin.v').read_bytes(), rest)
