@@ -22,7 +22,7 @@ legatum-analysis = { path = "../analysis" }
 flate2 = "1"
 # Faster allocator for the native simulator only (the engine allocates heavily); WASM and the
 # app keep the system allocator. Allocation never affects results.
-mimalloc = { version = "0.1", default-features = false }
+mimalloc = { version = "3.7", default-features = false }
 libc = "0.2"
 
 [dev-dependencies]

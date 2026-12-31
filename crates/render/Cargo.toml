@@ -13,7 +13,7 @@ landscape = ["dep:bytemuck", "dep:glam", "dep:serde", "dep:serde_json", "dep:wgp
 
 [dependencies]
 bytemuck = { optional = true, version = "1.25.2", features = ["derive"] }
-glam = { version = "0.30", optional = true }
+glam = { version = "0.34", optional = true }
 legatum-core.workspace = true
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
