@@ -2991,61 +2991,34 @@ mod settler_near_army_tests {
 #[cfg(test)]
 mod settler_in_city_tests {
     use super::*;
-    use crate::fixture::{ENEMY, ME, ViewBuilder, planner};
-    use crate::tactics::CityShield;
-    use legatum_core::{AiDifficulty, PlayerView, Terrain};
-
-    const HOME: Hex = Hex::new(2, 27);
-    const OUTSIDE: Hex = Hex::new(1, 28);
-
-    // Seed 7101: no site to settle. The cavalry reaches Marathon but not the
-    // adjacent tile to which the Settler retreated on every even turn.
-    fn marathon(pos: Hex) -> PlayerView {
-        ViewBuilder::new(24, 30)
-            .faction(Faction::Athens)
-            .patch(HOME, 30, Terrain::Ocean)
-            .patch(HOME, 3, Terrain::Grassland)
-            .terrain(Hex::new(2, 23), Terrain::Grassland)
-            .city(1, ME, HOME, 3)
-            .unit(161, ME, UnitKind::Settler, pos)
-            .unit(196, ENEMY, UnitKind::Cavalry, Hex::new(2, 23))
-            .build()
-    }
-
-    fn plan(view: &PlayerView, shield: CityShield) -> Order {
-        let mut p = planner(view, 7101);
-        p.difficulty = AiDifficulty::Hard;
-        assert_eq!(p.city_shield(HOME), shield);
-        p.plan_settlers();
-        p.orders.remove(0)
-    }
+    use crate::{
+        Knobs,
+        fixture::{ENEMY, ME, ViewBuilder, off},
+    };
+    use legatum_core::Faction;
 
     #[test]
-    fn settler_returns_to_marathon_and_stays_while_the_city_holds() {
-        let mut view = marathon(OUTSIDE);
-        assert!(matches!(
-            plan(&view, CityShield::Full),
-            Order::MoveUnit { to: HOME, .. } | Order::MoveUnitPath { to: HOME, .. }
-        ));
-        view.units[0].pos = HOME;
-        view.turn += 1;
-        assert!(matches!(
-            plan(&view, CityShield::Full),
-            Order::SkipUnit { .. }
-        ));
-    }
-
-    #[test]
-    fn settler_still_escapes_a_breakable_city_or_an_exposed_field() {
-        for pos in [HOME, Hex::new(2, 26)] {
-            let mut view = marathon(pos);
-            view.cities[0].hp = 1;
-            let order = plan(&view, CityShield::MeleeOnly);
-            assert!(
-                matches!(order, Order::MoveUnit {to, ..} | Order::MoveUnitPath {to, ..} if to != pos),
-                "{order:?}"
-            );
-        }
+    fn a_settler_in_a_city_an_enemy_can_reach_retreats() {
+        // A Spearman two hexes away reaches the city this turn but cannot take a full city;
+        // the Settler still counts its reach as exposure.
+        let city = off(6, 8);
+        let view = ViewBuilder::new(20, 16)
+            .city(1, ME, city, 3)
+            .unit(1, ME, UnitKind::Settler, city)
+            .unit(2, ENEMY, UnitKind::Spearman, off(8, 8))
+            .build();
+        let mut p = Planner::new(
+            &view,
+            Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            7,
+        );
+        assert_eq!(p.city_shield(city), crate::tactics::CityShield::Full);
+        let ((), notes) = trace_settler(UnitId(1), None, || p.plan_settlers());
+        assert!(
+            notes.iter().any(|n| n.starts_with("exposed at")),
+            "the Spearman's reach makes the Settler retreat: {notes:?}"
+        );
     }
 }
 

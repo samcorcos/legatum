@@ -872,7 +872,7 @@ impl Planner<'_> {
     }
 
     pub(crate) fn unit_exposure_key(&self, u: &UnitView, pos: Hex) -> (i32, i32) {
-        if self.city_shield(pos) == CityShield::Full {
+        if u.military && self.city_shield(pos) == CityShield::Full {
             // Its own city takes every attack this turn (core `combat::city_tile_defender`).
             (0, 0)
         } else if u.military {

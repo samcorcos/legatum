@@ -421,8 +421,7 @@ them), scores shots at a shielded tile as capture progress against the city's re
 (`tactics.rs::city_shot_value`, see "Ranged fire" in section 8), and past 0 HP shoots only a fallen empty city it can't take this turn, valued by `tactics::bombard_shot_value` (rules 141; garrison auto-fire never does). `tactics.rs::city_shield` (Full /
 MeleeOnly / None) makes a garrison of a city that cannot be broken this turn safe in
 `can_defend_at`, `garrison_doomed` and `unit_exposure_key`; when it can be broken, only melee
-reaches the garrison. `unit_exposure_key` also treats a Settler as safe when the shield is Full.
-`purchase_defense.rs::city_risk_with` applies hits to the city first and
+reaches the garrison. `purchase_defense.rs::city_risk_with` applies hits to the city first and
 models a ranged garrison's own shot; `production.rs::buy_emergency_defender` can buy Archers
 or Crossbowmen and prefers a shooter while the city has over half its HP, a melee garrison below.
 Threatened cities with over half HP prefer a ranged garrison (`military.rs::prefers_ranged_garrison`, used by `defend_cities` and `garrison_cities`). `targets()` keeps its force heuristic (garrison + city/4). Active proxies
