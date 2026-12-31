@@ -286,7 +286,7 @@ fn course(at: vec2f, hex: vec4u, wonder: u32, rough: f32, pixel: f32, gates: f32
 // uneven, with a dark bank, and neither is ever too narrow to see. Near by, wheels have worn two tracks in it with a little
 // grass between them. Where ways meet it is no wider than they are, and the tracks give out. It draws in to fit the gate of
 // a walled town, and where it leads no further the grass takes it back. The last value is how much of the ground is road.
-fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f32, gates: f32) -> vec4f {
+fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f32, gates: f32, past: f32) -> vec4f {
     let bits = hex.w;
     if (bits&63u) == 0u { return vec4(ground,0.); }
     let pixel = 1./scale;
@@ -313,8 +313,8 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f3
     // Snow is as pale as sand, but has none of its warmth. A road over it is a darker brown.
     let cold = 1.-smoothstep(.1,.4,1.-ground.z/max(ground.x,.001));
     let pale = mix(smoothstep(.68,.82,light+.10*grain(p,.12,scale)),smoothstep(.60,.76,light+.10*grain(p,.12,scale)),cold);
-    // The wash over remembered land takes much of a road's contrast, so there it keeps more of its own.
-    let past = f32((hex.x&3u) != 2u);
+    // The wash over remembered land takes much of a road's contrast, so there it keeps more of its own. `past` is how far a
+    // place has gone from in sight to remembered, so that a road changes with the land round it and not at a hex's side.
     var bed = mix(vec3(204.,184.,145.),vec3(160.,132.,94.),pale);
     var worn_ = mix(vec3(233.,217.,183.),mix(vec3(198.,171.,130.),vec3(180.,152.,112.),cold),pale);
     bed = mix(bed,mix(vec3(214.,198.,162.),vec3(146.,116.,80.),pale),mix(.8,.6,cold)*past);
@@ -876,7 +876,8 @@ fn painted(p: vec2f, scale: f32) -> Painted {
         base = settled(base,p,p-middle(beside),yard,scale);
         gates = min(gates,from_walls(p-middle(beside),town));
     }
-    let road = roaded(base,p,p-middle(hex),n.hex,wonder,scale,gates);
+    let sight = in_sight(p);
+    let road = roaded(base,p,p-middle(hex),n.hex,wonder,scale,gates,1.-sight.x);
     base = road.rgb;
     var river = River(base,vec3(0.),1e3,0.);
     if here.half_width > 0. {
@@ -909,7 +910,6 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     // The line round each hex: just enough to count hexes by. Plain water shows it more than land does, so it is fainter there.
     base *= 1.-mix(.15,0.,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
     let known = max(base,vec3(.0005));
-    let sight = in_sight(p);
     let past = washed(known);
     // The strokes stand at their full strength as soon as the wash is half in, so that it reads at once. They are stronger where
     // they are hard to see: on pale sand and snow, and on the sea beside the fog.

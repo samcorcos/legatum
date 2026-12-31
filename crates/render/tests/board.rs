@@ -3680,6 +3680,51 @@ fn unseen_land_under_the_edge_of_the_sea_changes_no_pixel() {
     }
 }
 
+/// A road that goes out of sight pales with the land it lies in, not at the side of the hex.
+#[test]
+fn a_road_goes_softly_out_of_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tile = 4 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let side = x + 62.353_83 / 2.;
+    let mut roads = vec![0; (SIZE[0] * SIZE[1]) as usize];
+    // East out of one hex and west out of the next.
+    (roads[tile as usize], roads[tile as usize + 1]) = (0b1001, 0b1001);
+    for terrain in ["Grassland", "Desert"] {
+        let gone = |t: i32| Some(t % SIZE[0] <= tile % SIZE[0]);
+        let mut boards = [
+            &(|_| Some(true)) as &dyn Fn(i32) -> _,
+            &|_| Some(false),
+            &gone,
+        ]
+        .map(|sight| plain(&gpu, terrain, sight, [0; 4]));
+        let [live, old, both] = boards.each_mut().map(|b| {
+            b.update_roads(&roads).unwrap();
+            see(&gpu, b, [side, y, 4.8, 90., 0.])
+        });
+        // How far the road has gone from in sight to remembered, in a strip a unit wide, so many units past the side.
+        let at = |past: f32| {
+            let [mut on, mut all] = [0.; 2];
+            for i in 0..9 {
+                for j in -10..=10 {
+                    let [px, py] = [720. + past * 9.6 + i as f32 - 4., 450. + j as f32];
+                    on += apart(&live, &both, px as u32, py as u32);
+                    all += apart(&live, &old, px as u32, py as u32);
+                }
+            }
+            on / all
+        };
+        let line = [-14., -1.5, -0.5, 0.5, 1.5, 14.].map(at);
+        println!("{terrain}: the road is remembered {line:?}");
+        assert!(line[0] < 0.1 && line[5] > 0.9, "{terrain}: {line:?}");
+        // It goes on past the side at the pace it had before it.
+        let pace = (line[2] - line[1]).max(line[4] - line[3]);
+        assert!(line[3] - line[2] < pace + 0.04, "{terrain}: {line:?}");
+    }
+}
+
 /// However little is known round it, the middle of a known hex is clear of fog on land and nearly so on bare sea.
 #[test]
 fn the_middle_of_a_known_hex_is_clear_of_fog() {
