@@ -159,7 +159,8 @@ it('at 1000x600 covers the sidebar before the selected aircraft’s own card (#2
   const avoid = [{ left: 348, top: 439, right: 592, bottom: 584 }, { left: 354, top: 444, right: 541, bottom: 470 },
     { left: 704, top: 62, right: 984, bottom: 590 }, { left: 747, top: 62, right: 984, bottom: 160 }, airCard];
   const soft = [{ left: 741, top: 58, right: 988, bottom: 130 }, { left: 730, top: 497, right: 988, bottom: 594 }];
-  const at = (controls?: typeof avoid) => placeCard({ x: 500, y: 300, r: 30 }, card, small, avoid, { soft, controls });
+  const missionsAndDock = [{ left: 730, top: 166, right: 988, bottom: 409 }, soft[1]];
+  const at = (controls?: typeof avoid) => placeCard({ x: 500, y: 300, r: 30 }, card, small, avoid, { soft: [soft[0]], controls, missionsAndDock });
   expect(at().left).toBeLessThan(airCard.right);
   const p = at([airCard]);
   expect(p.left).toBeGreaterThanOrEqual(530);
