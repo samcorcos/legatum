@@ -447,7 +447,8 @@ pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
 /// The civ a military unit of `me` would be locked against by ending a move in `city`: its own
 /// captured city at war with the recorded civ, or a hostile city it would capture (by its legal
 /// owner, and none unless at War with that empire; none for a
-/// city it frees or retakes, as in `battle::capture_city`). For the views and forecasts.
+/// city it frees or retakes, as in `battle::capture_city`, or a Byzantine capital, whose fall
+/// settles it the same turn). For the views and forecasts.
 pub fn entering_lock(state: &GameState, me: PlayerId, city: &City) -> Option<PlayerId> {
     if freed_for(state, city, me).is_some() {
         return None;
@@ -458,6 +459,7 @@ pub fn entering_lock(state: &GameState, me: PlayerId, city: &City) -> Option<Pla
     }
     (!city.owner.is_barbarian()
         && state.at_war(me, city.owner)
+        && !crate::buy_city::falls_with(state, city)
         && city
             .occupied_from
             .is_none_or(|prev| state.team_of(me) != state.team_of(prev)))

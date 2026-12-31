@@ -128,10 +128,29 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     const card = page.getByTestId('peace-talks');
     await expect(card).toBeVisible();
     await expect(card).toContainText('asks 40 Gold for Peace');
-    await expect(card.getByTestId('deal-you-give').getByRole('spinbutton')).toHaveValue('40');
+    await expect(card.getByTestId('deal-you-give').locator('.nt-amount')).toHaveText('40');
     await expect(card).not.toContainText('You have 120 Gold');
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd4-incoming-peace-asks-gold');
+  });
+
+  // Playtest, 2026-12-31 (#4611): Gold either side could add read as part of a plain Peace.
+  test('a plain Peace offer shows no Gold until you change the terms', async ({ page }) => {
+    await loadFixture(page, dealsSave((s) => {
+      const d = s.diplomacy!;
+      d.relations = d.relations.map((r) => ({ ...r, state: 'War', war_id: 1, declarers: [1], effective_turn: TURN - 4, guarantee_until: 0, version: 1 }));
+      d.next_war_id = 2;
+      d.next_proposal_id = 2;
+      d.proposals = [{ id: 1, from: 1, to: 0, proposer: 1, kind: 'Peace', created_turn: TURN, respond_by: TURN + 1, relation_version: 1, gold: 0, consents: [1] } as PeaceProposal];
+    }), TURN);
+    const card = page.getByTestId('peace-talks'), deal = card.locator('.nt-halves');
+    await expect(card).toBeVisible();
+    await expect(deal).not.toContainText(/Gold|You could/);
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, 'd5-plain-peace');
+    await card.getByTestId('answer-change').click();
+    await expect(deal).toContainText('You could add');
+    await shot(page, size, 'd6-plain-peace-change-terms');
   });
 
   // Their offer, countered: read it, change the terms, see their answer, send it, and its row in Diplomacy.
@@ -160,7 +179,12 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await expect(t).toBeVisible();
     for (const id of ['answer-accept', 'answer-decline', 'answer-later']) await expectUncovered(t.getByTestId(id));
     await shot(page, size, `e2-${kase}-offer`);
-    // Changing any term makes it a counter-offer.
+    // Their offer is read-only until you ask to change it; then changing any term makes it a counter-offer.
+    await expect(t.locator('.nt-halves :is(button, input)')).toHaveCount(0);
+    await expectUncovered(t.getByTestId('answer-change'));
+    await t.getByTestId('answer-change').click();
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, `e3-${kase}-change-terms`);
     const you = t.getByTestId('deal-you-give');
     if (kase === 'borders') await t.getByTestId('deal-they-give-add-gold').click();
     else if (kase === 'alliance') await t.getByTestId('deal-kind-OpenBorders').click();

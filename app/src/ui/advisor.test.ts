@@ -1,10 +1,11 @@
 import { withThe } from '../resources';
+import { possessiveName } from '../plural';
 import { describe, expect, it, vi } from 'vitest';
 import * as cityFire from '../cityFire';
 import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngine';
 import { improvementCity } from '../test/improvementsFixture';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
-import { neighbors, tileIndex } from '../hex';
+import { hexEq, neighbors, tileIndex } from '../hex';
 import type { BuildingKind, Order, PlayerView, TechId } from '../types';
 import { TECH_NAME } from '../data';
 import { itemName } from '../data';
@@ -253,6 +254,15 @@ describe('one decision at a time', () => {
     delete city.detail!.raze_blocker;
     city.detail!.captured = false;
     expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
+    // Byzantium's cities are settled by its capital too; the way out it teaches stays the Peace.
+    view.byzantine_capitals = [{ player: rival.id, capital: 990 }];
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(`You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you or ${possessiveName(people)} capital falls. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
+    view.cities.push({ ...city, id: 990, name: 'Constantinople', owner: rival.id });
+    const byz = advisorSuggestion(ctx(), seen, []);
+    expect(byz?.why).toContain(`or ${possessiveName(people)} capital, Constantinople, falls. Until then`);
+    expect(byz?.steps).toEqual(occupied?.steps);
+    view.cities.pop();
+    delete view.byzantine_capitals;
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, impose: true }];
     expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Impose Peace on ${people} in Diplomacy and choose whether to keep ${city.name}.`);
@@ -913,7 +923,8 @@ describe('one decision at a time', () => {
   it('skips a planned move that needs a War declaration it does not teach', async () => {
     const { view, unit, plan, ctx } = await opening();
     const rival = view.players.find((p) => p.team !== view.team)!;
-    const to = neighbors(unit.pos)[0];
+    // Not your own city: a rival at Peace never stands in it.
+    const to = neighbors(unit.pos).find((h) => !view.cities.some((c) => hexEq(c.pos, h)))!;
     view.tiles[tileIndex(to, view.width, view.height)].owner = rival.id;
     const done: Order[] = [plan[0], plan[2]];
     const move: Order = { type: 'MoveUnit', unit: unit.id, to };

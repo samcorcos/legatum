@@ -259,6 +259,7 @@ mod tests {
                 camp: None,
                 ordered: false,
                 occupied: false,
+                legal: None,
             },
             Event::CityBought {
                 city: CityId(9),

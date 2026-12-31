@@ -234,6 +234,20 @@ fn contact_or_war_reveals_the_empire() {
     assert_eq!(public(&ai_view(&s, ME), UNMET).faction, Faction::Sparta);
 }
 
+/// What taking Constantinople would bring is public, but not to a brain that has not met Byzantium.
+#[test]
+fn an_unmet_byzantium_has_no_capital_to_take() {
+    let mut s = game(Faction::Byzantium);
+    assert_eq!(player_view(&s, ME).byzantine_capitals.len(), 1);
+    for v in brain_views(&s) {
+        assert!(v.byzantine_capitals.is_empty());
+    }
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    for v in brain_views(&s) {
+        assert_eq!(v.byzantine_capitals.len(), 1);
+    }
+}
+
 #[test]
 fn hiding_twice_changes_nothing() {
     let once = ai_view(&game(Faction::Sparta), ME);

@@ -757,10 +757,7 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
                     name(*friend),
                     name(*by)
                 ),
-                None => format!(
-                    "{city} returned to {} after the occupying garrison fell",
-                    name(*by)
-                ),
+                None => format!("{city} returned to {}", name(*by)),
             },
             mine(*by) || mine(*from) || freed_by.is_some_and(mine),
             if mine(*from) {
