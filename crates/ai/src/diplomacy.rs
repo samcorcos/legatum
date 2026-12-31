@@ -2695,6 +2695,19 @@ impl Planner<'_> {
             && !self.team_collapsing()
     }
 
+    /// Whether the War with `enemy` should make way for a more urgent one: a third empire is on a
+    /// Hold or one VP from winning, and ending this War helps against a leader (`settle_pull`,
+    /// which leaves out the leader's allies and commitments of ours).
+    pub(crate) fn side_war_can_end(&self, enemy: TeamId) -> bool {
+        let v = self.view();
+        v.standings.iter().any(|s| {
+            s.team != enemy
+                && s.team != v.team
+                && (crate::hold::rival_hold_of(v, s.team).is_some()
+                    || self.one_vp_from_winning(s.team))
+        }) && self.settle_pull(enemy).is_some()
+    }
+
     pub fn plan_diplomacy(&mut self) {
         let v = self.view();
         if v.diplomacy.legacy {
@@ -3874,10 +3887,11 @@ impl Planner<'_> {
             && self.routed_plan().is_some_and(
                 |plan| matches!(plan.kind, crate::plan::PlanKind::Peace { with } if with == other),
             );
-        // A winning strike is not traded for a treaty with its target.
+        // A winning strike is not traded for a treaty with its target, unless a third empire is
+        // about to win: then the Peace is scored like any other.
         if !plan_peace
             && self.strike_against(other).is_some()
-            && (kind != TreatyKind::Peace || !self.endangered())
+            && (kind != TreatyKind::Peace || !(self.endangered() || self.side_war_can_end(other)))
         {
             return Err(TreatyVeto::Private);
         }

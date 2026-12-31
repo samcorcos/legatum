@@ -255,6 +255,55 @@ fn a_winner_takes_goods_for_cities_its_neighbours_would_unite_over() {
     assert_eq!(cities.len(), 3);
 }
 
+/// While a third empire is about to win, the price of peace would only prolong the wrong War.
+#[test]
+fn a_winner_asks_for_no_payment_while_a_third_empire_is_about_to_win() {
+    let w = stage(&War {
+        c: 16,
+        points: 1100,
+        ..WON
+    });
+    // The payment A asks for in its offer, with C at `vp` of 10 points; `None` without an offer.
+    let asks = |vp: u32, allied: bool| {
+        let mut v = player_view(&w.s, A);
+        v.standings = (v.standings.iter().cloned())
+            .map(|mut s| {
+                s.target = 10;
+                if s.team == TeamId(2) {
+                    s.vp = vp;
+                }
+                s
+            })
+            .collect::<Vec<_>>()
+            .into();
+        if allied {
+            let r = v.diplomacy.relations.iter_mut();
+            for r in r.filter(|r| r.between(TeamId(1), TeamId(2))) {
+                r.state = RelationState::Alliance;
+            }
+        }
+        let mut p = planner(&v, 7);
+        p.difficulty = AiDifficulty::Normal;
+        p.decisions.runaway_coalition = 0;
+        p.decisions.settle_for_runaway = 30;
+        match p.settlement_offer(TeamId(1)) {
+            Some(Order::ProposeSettlement { concession, .. }) => Some(concession.is_some()),
+            _ => None,
+        }
+    };
+    assert_eq!(
+        asks(8, false),
+        Some(true),
+        "it leads, but is not about to win"
+    );
+    assert_eq!(asks(9, false), Some(false), "peace without a price");
+    assert_eq!(
+        asks(9, true),
+        Some(true),
+        "peace with its ally frees nothing"
+    );
+}
+
 #[test]
 fn a_loser_pays_a_fair_price_and_never_for_what_it_can_win_back() {
     let mut w = stage(&War { lost: 1, ..WON });

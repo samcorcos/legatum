@@ -945,6 +945,8 @@ impl Planner<'_> {
     /// side, its most valuable occupations first, with the best payment that goes with them.
     fn best_settlement(&self, front: &WarFront) -> Option<(Vec<CityId>, Option<Concession>)> {
         let v = self.view();
+        // While a third empire is about to win, we end a side war without asking to be paid.
+        let unpaid = !front.impose && self.side_war_can_end(front.enemy);
         // The earliest they can sign; an imposed Peace comes this turn.
         let at = v.turn + u32::from(!front.impose);
         let (us, them) = (
@@ -985,6 +987,9 @@ impl Planner<'_> {
                 let wins = self.wins(&us, &cities);
                 for pay in self.payments(&us, &them, &cities) {
                     let pay = pay.as_ref();
+                    if unpaid && pay.is_some_and(|c| v.team_of(c.recipient) == v.team) {
+                        continue;
+                    }
                     // An imposed win ends the game before anything else can happen.
                     let ours = (front.impose && wins) || self.accepts(&us, &cities, pay);
                     if !ours || !(front.impose || self.accepts(&them, &cities, pay)) {

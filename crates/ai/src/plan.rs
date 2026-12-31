@@ -2986,6 +2986,16 @@ impl Planner<'_> {
             .collect()
     }
 
+    /// Whether a War on `team` may start before we could win it alone: it is on a Hold and wins if
+    /// nobody comes, and a third empire is there to come too. An ally's open call to this very War
+    /// is answered instead: accepting it joins the same War.
+    fn holder_needs_no_solo_win(&self, team: TeamId) -> bool {
+        let v = self.view();
+        crate::hold::rival_hold_of(v, team).is_some()
+            && (v.standings.iter()).any(|s| s.team != team && s.team != v.team && alive(v, s.team))
+            && !v.diplomacy.calls.iter().any(|c| c.target == team)
+    }
+
     /// Containment: wars priced by the VP they deny a rival, for the public leader or the
     /// conqueror the threat model names.
     fn contain_candidates(&self, base: &WinFacts, c0: i32) -> Vec<Candidate> {
@@ -3054,9 +3064,11 @@ impl Planner<'_> {
                 // normal siege forecast can take. Otherwise the plan would declare first,
                 // then find no field campaign (or abort it on arrival).
                 // Gene `leader_commit` asks the same of every faction (user, 2026-10-17: "the
-                // AIs should commit to war if they're going to declare it").
+                // AIs should commit to war if they're going to declare it"). Not of a war on a
+                // holder that others can join.
                 let holder = crate::hold::rival_hold_of(v, t).is_some();
                 if !at_war
+                    && !self.holder_needs_no_solo_win(t)
                     && (self.faction == Faction::Sparta
                         || self.sack_commits()
                         || self.decisions.leader_commit >= 2)
@@ -4337,12 +4349,13 @@ impl Planner<'_> {
                 .players
                 .iter()
                 .any(|p| p.alive && p.team != v.team && v.teams_at_war(v.team, p.team));
-            let recent_other_campaign = |target| {
+            let recent_campaign = |on: &dyn Fn(TeamId) -> bool| {
                 self.campaigns.plan.events.iter().any(|event| {
                 matches!(event, PlanEvent::Switch { turn, to: PlanKind::Campaign { against, .. }, .. }
-                    if *against != target && v.turn.saturating_sub(*turn) <= crate::runaway::FRONT_TURNS)
+                    if on(*against) && v.turn.saturating_sub(*turn) <= crate::runaway::FRONT_TURNS)
             })
             };
+            let recent_other_campaign = |target| recent_campaign(&|t| t != target);
             // A decisive public race can outrank the next conquest even while our army
             // is committed elsewhere. Require a clear valuation gap and a marchable
             // front; an ordinary speculative war still uses every reachable_wars gate.
@@ -4377,10 +4390,39 @@ impl Planner<'_> {
             } else {
                 None
             };
+            // Of two holders, we stay with the one we already march on.
+            let fights_another_holder = |target| {
+                recent_campaign(&|t| t != target && crate::hold::rival_hold_of(v, t).is_some())
+            };
+            // A holder our units can march to or strike. The war's value already counts our army,
+            // the others' visible armies, the distance and the turns left, so it needs no army
+            // that beats the holder's whole local defence alone.
+            let hold_front = (self.decisions.reachable_wars > 0)
+                .then(|| {
+                    candidates
+                        .iter()
+                        .filter_map(|c| match &c.kind {
+                            PlanKind::Contain { against }
+                                if c.value > 0
+                                    && self.holder_needs_no_solo_win(*against)
+                                    && !fights_another_holder(*against)
+                                    && (self.can_strike_war_target(*against)
+                                        || self.reachable_war_target(*against)) =>
+                            {
+                                Some((c.value, *against))
+                            }
+                            _ => None,
+                        })
+                        .max_by_key(|(value, _)| *value)
+                        .map(|(_, against)| against)
+                })
+                .flatten();
+            let leader_front = leader_front.or(hold_front);
             if self.decisions.reachable_wars > 0 {
                 candidates.retain(|c| match &c.kind {
                     PlanKind::Contain { against } => {
                         v.teams_at_war(v.team, *against)
+                            || hold_front == Some(*against)
                             || urgent_front == Some(*against)
                             || ((self.reachable_war_force(*against)
                                 || self.busy_leader_front(*against))
@@ -4684,6 +4726,7 @@ impl Planner<'_> {
                 } else if !at_war && !legal_declaration(v, team) && !breach {
                     "containment declaration illegal"
                 } else if !at_war
+                    && !self.holder_needs_no_solo_win(team)
                     && (self.faction == Faction::Sparta
                         || self.sack_commits()
                         || self.decisions.leader_commit >= 2)
