@@ -3,10 +3,12 @@
 // download is refused, so the lighter models stay). `docs/ops/loops/3d-units.md` asks for this on the Mac before such a pack merges.
 //
 //   node tools/perf/close-up-frames.mjs [--seconds 60] [--trials 3] [--pack town-ancient-close] [--hex 9,23] [--out FILE.json]
+//        [--base DIR]
 //
 // It needs a built game with the 3D map in app/dist (or --site DIR) and a graphics chip. On a Mac it opens a visible browser: leave
-// that window in front and the machine alone. The size is 2880 x 1800. The city is Thun, the largest of its save. For 1.25x, 2.4x,
-// 4.8x and a sway from the first to the last, in milliseconds at p50, p95 and p99:
+// that window in front and the machine alone. The size is 2880 x 1800. The city is Thun, the largest of its save; `--hex` takes
+// others too, as 9,23/23,11. With `--base` the other side is that built game, say the main branch's, and not this one without the
+// pack. For 1.25x, 2.4x, 4.8x and a sway from the first to the last, in milliseconds at p50, p95 and p99:
 //   mapBetween   from one picture of the map to the next, and `over17` how many of them took more than 17.5
 //   gpu          the graphics chip's own time for all passes of a picture (`timestamp-query`), but for the passes in `missed`
 // Then the strokes and triangles of a picture, shadows included.
@@ -22,8 +24,8 @@ const { startStaticServer }=await import(app+'/e2e-hosted/serve.mjs');
 const { currentSave }=await import(app+'/src/test/currentSave.mjs');
 const arg=(name,or)=>{const i=process.argv.indexOf('--'+name); return i<0?or:process.argv[i+1]};
 const seconds=+arg('seconds',60), trials=+arg('trials',3), out=arg('out'), finer=arg('pack','town-ancient-close');
-const save=arg('save','p892-fighter-t204-1432'), hex=arg('hex','9,23').split(',').map(Number), mac=process.platform==='darwin';
-const server=await startStaticServer(0,resolve(arg('site',app+'/dist')));
+const save=arg('save','p892-fighter-t204-1432'), cities=arg('hex','9,23').split('/'), mac=process.platform==='darwin';
+const server=await startStaticServer(0,resolve(arg('site',app+'/dist'))), base=arg('base')&&await startStaticServer(0,resolve(arg('base')));
 const args=mac?['--enable-gpu','--use-angle=metal','--enable-unsafe-webgpu']:['--use-gl=angle','--use-angle=vulkan','--enable-features=Vulkan','--enable-unsafe-webgpu','--ignore-gpu-blocklist','--disable-software-rasterizer'];
 // Without this the chip's times are rounded to 0.1 ms.
 args.push('--enable-dawn-features=allow_unsafe_apis','--disable-dawn-features=timestamp_quantization');
@@ -66,9 +68,10 @@ const probe=()=>{
   }
 };
 async function open(arm){
-  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:2,baseURL:server.url,bypassCSP:true,serviceWorkers:'block'});
+  const from=arm==='light'&&base||server;
+  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:2,baseURL:from.url,bypassCSP:true,serviceWorkers:'block'});
   page.on('pageerror',e=>console.error('page',e.message));
-  await page.route('**/*',r=>{const u=new URL(r.request().url()); return u.origin!==server.url||arm==='light'&&u.pathname.includes(finer)?r.abort():r.continue()});
+  await page.route('**/*',r=>{const u=new URL(r.request().url()); return u.origin!==from.url||arm==='light'&&u.pathname.includes(finer)?r.abort():r.continue()});
   await page.addInitScript(probe);
   await page.addInitScript(game=>{
     localStorage.setItem('legatum.autosave.v1',game);
@@ -81,7 +84,7 @@ async function open(arm){
   await page.waitForFunction(()=>document.querySelector('canvas.map-canvas')?.dataset.mapMode==='3d'&&window.legatumMap.camera.table&&!document.querySelector('.map-starting:not(.map-stopped)'),null,{timeout:90000});
   return page;
 }
-const run=(page,scene,seconds)=>page.evaluate(async({scene,seconds,hex:[q,r]})=>{
+const run=(page,scene,seconds,hex)=>page.evaluate(async({scene,seconds,hex:[q,r]})=>{
   const m=window.legatumMap,c=m.camera,X=36*Math.sqrt(3)*(q+r/2),Y=54*r, raf=()=>new Promise(requestAnimationFrame);
   Object.assign(c.table,{lean:50,turn:0});
   const move=t=>{ // a slow sway over the city, or in and out of it
@@ -102,10 +105,10 @@ const run=(page,scene,seconds)=>page.evaluate(async({scene,seconds,hex:[q,r]})=>
 try{
   for(let k=0;k<trials;k++) for(const arm of k%2?['fine','light']:['light','fine']){
     const page=await open(arm); await page.bringToFront();
-    for(const scene of ['1.25','2.4','4.8','zoom']){
-      const got={trial:k+1,arm,scene,load:+(loadavg()[0]/cpus().length).toFixed(2),...await run(page,scene,seconds)};
+    for(const city of cities) for(const scene of ['1.25','2.4','4.8','zoom']){
+      const got={trial:k+1,arm,city,scene,load:+(loadavg()[0]/cpus().length).toFixed(2),...await run(page,scene,seconds,city.split(',').map(Number))};
       rows.push(got); console.log(JSON.stringify(got)); if(out) writeFileSync(out,JSON.stringify(rows,null,1));
     }
     await page.close();
   }
-}finally{await browser.close(); await server.close()}
+}finally{await browser.close(); await server.close(); await base?.close()}
