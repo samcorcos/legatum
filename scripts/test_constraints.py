@@ -223,13 +223,24 @@ class OwnMachines(unittest.TestCase):
 
     def test_the_reasons_jobs_stayed_are_listed(self):
         body = c.json.dumps({"went": 9, "host_missing": True, "causes": [self.CAUSE]})
-        text = "\n".join(c.own_report(self.read(return_value=unittest.mock.Mock(stdout=body))))
+        text = "\n".join(c.own_report(self.read(return_value=unittest.mock.Mock(returncode=0, stdout=body))))
         for part in ("9 jobs moved", "did not answer", "1.5 h waiting", "3.0 h running", "kept back 87 times: uses the setting X", "npx playwright test"):
             self.assertIn(part, text)
 
     def test_a_queue_that_cannot_be_read_is_reported(self):
-        for run in ({"return_value": unittest.mock.Mock(stdout="usage: ...")}, {"side_effect": OSError}):
-            self.assertIn("could not be read", c.own_report(self.read(**run))[1])
+        good = c.json.dumps({"went": 1, "host_missing": False, "causes": []})
+        bad = [(0, "usage: ..."), (0, "null"), (0, '{"went": 1}'), (1, good),
+               (0, c.json.dumps({"went": 1, "host_missing": False, "causes": [{"why": "x"}]})),
+               (0, c.json.dumps({"went": 1, "host_missing": False, "causes": [{**self.CAUSE, "ran_h": None}]}))]
+        runs = [{"return_value": unittest.mock.Mock(returncode=code, stdout=out)} for code, out in bad]
+        for run in runs + [{"side_effect": OSError}, {"side_effect": c.subprocess.TimeoutExpired("waits", 45)}]:
+            self.assertIn("could not be read", c.own_report(self.read(**run))[1], run)
+
+    def test_most_hours_come_first_then_most_refusals(self):
+        causes = [{**self.CAUSE, "why": w, "ran_h": h, "waited_h": 0, "offers": n} for w, h, n in (("few", 0, 1), ("many", 0, 9), ("slow", 5, 0))]
+        body = c.json.dumps({"went": 0, "host_missing": False, "causes": causes})
+        own = self.read(return_value=unittest.mock.Mock(returncode=0, stdout=body))
+        self.assertEqual([x["why"] for x in own["causes"]], ["slow", "many", "few"])
 
     def test_without_a_queue_nothing_is_said(self):
         with unittest.mock.patch.object(c.shutil, "which", return_value=None):

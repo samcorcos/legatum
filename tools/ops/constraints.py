@@ -342,8 +342,14 @@ def own_machines(window):
         return None
     try:
         r = subprocess.run([tool, "waits", "--hours", str(window), "--json"], capture_output=True, text=True, timeout=45)
-        return json.loads(r.stdout)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+        own = json.loads(r.stdout)
+        causes = [{"why": str(x["why"]), "example": str(x["example"]), "jobs": int(x["jobs"]), "offers": int(x["offers"]),
+                   "waited_h": float(x["waited_h"]), "ran_h": float(x["ran_h"])} for x in own["causes"]]
+        if r.returncode:
+            return {}
+        causes.sort(key=lambda x: (-x["waited_h"] - x["ran_h"], -x["offers"]))
+        return {"went": int(own["went"]), "host_missing": bool(own["host_missing"]), "causes": causes}
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
         return {}
 
 
