@@ -25,3 +25,5 @@
   to 5% on one map and did nothing on another, and the review panel (panel 109) preferred the plain earlier peak.
 - **Noise costs the most when shaping.** Ask for it only where it counts, ask for several salts at once (`swells`), and leave out crests
   that lie too low before looking at each.
+- **A river's water does not run on the hex edge.** It bends a few units to both sides, so stone that stops at the edge shows as a sliver on
+  the far bank, cut off in a straight line. The stone of a range now gives way to grass before the edge, in a ragged line.

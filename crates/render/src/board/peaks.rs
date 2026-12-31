@@ -899,7 +899,7 @@ impl Mountain {
             // Inside a group there is none.
             + 9. * range * smooth([14., 26.], inside);
         let cold = lie[0] - 6. * (slope - 1.3) - 26.;
-        let edged = firm > -3. && firm < 17.;
+        let edged = (firm > -3. && firm < 17.) || bank < 20.;
         let ragged = if edged || cold > -8. {
             0.6 * swell(at, 5., 746) + 0.4 * swell(at, 1.8, 747)
         } else {
@@ -911,7 +911,10 @@ impl Mountain {
             near: foothill.near,
             high: high.max(link),
             // Grass climbs the gentle foot, and ends at the stone in a ragged line.
-            rock: smooth([0., 2.], inside) * smooth([5., 9.], firm + 3. * ragged + 5. * patch),
+            // The water bends to both sides of the edge it runs along. Stone up to the edge would show on the far bank.
+            rock: smooth([0., 2.], inside)
+                * smooth([5., 9.], firm + 3. * ragged + 5. * patch)
+                * smooth([7., 12.], bank + 3. * ragged + 5. * patch),
             // Steep rock sheds snow. The paint begins it at
             // one height in cold country and at another elsewhere (`snow` in ground.wgsl).
             snow: ((cold + 4. * (ragged + drift)) / 30.).clamp(0., 1.),
@@ -983,6 +986,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_range_keeps_its_stone_clear_of_a_river() {
+        // The water bends up to a few units to either side of the edge, and stone beside the edge would lie across it.
+        let (mut dry_stone, mut most) = (0, 0f32);
+        for e in 0..6 {
+            let across = next(HERE, e);
+            let river = |i: usize| if i == HERE { 1 << e } else { 0 };
+            let make = |i, river: &dyn Fn(usize) -> u8| {
+                let [range, _] = Mountain::new(i, SIZE, &|_| true, &|_| false, river);
+                range.unwrap()
+            };
+            for i in [HERE, across] {
+                let [wet, dry] = [make(i, &river), make(i, &dry)];
+                let [x, y] = middle(i);
+                for [ex, ey] in edge(HERE, e) {
+                    // Straight in from the edge.
+                    let [nx, ny] = [x - ex, y - ey];
+                    let long = length(nx, ny);
+                    for far in [0., 1.5, 3.] {
+                        let at = [ex + nx / long * far, ey + ny / long * far];
+                        most = most.max(wet.at(at).rock);
+                        dry_stone += usize::from(dry.at(at).rock > 0.5);
+                    }
+                }
+            }
+        }
+        assert!(
+            dry_stone > 500,
+            "without a river there is stone: {dry_stone}"
+        );
+        assert!(most < 0.05, "stone beside a river: {most}");
     }
 
     #[test]
