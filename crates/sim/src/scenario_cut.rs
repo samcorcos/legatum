@@ -575,13 +575,12 @@ fn describe(state: &GameState, seat: PlayerId) -> Vec<String> {
             .map(|q| q.id.0)
             .collect();
         notes.push(format!(
-            "{}player {} {:?}: gold {}, techs {}, decadence {}%, wars {:?}; cities {}; units {:?}",
+            "{}player {} {:?}: gold {}, techs {}, wars {:?}; cities {}; units {:?}",
             if p.id == seat { "SEAT " } else { "" },
             p.id.0,
             p.faction,
             p.gold,
             legatum_core::eras::known_count(state.setup.rule_experiments, &p.techs),
-            p.decadence_percent,
             wars,
             cities.join(", "),
             units

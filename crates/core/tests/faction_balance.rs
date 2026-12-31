@@ -451,79 +451,30 @@ fn swiss_interest_and_capture_bounty_are_public_and_conserved() {
 }
 
 #[test]
-fn swiss_interest_has_no_maximum_and_decadence_cuts_it_like_any_income() {
+fn swiss_interest_has_no_maximum_and_only_switzerland_earns_it() {
     let mut s = state(Faction::Switzerland);
     city(&mut s, 4, 4);
-    for (gold, interest) in [(99, 0), (100, 1), (1_234, 12), (50_000, 500)] {
+    for (gold, interest) in [(99, 0), (100, 1), (250, 2), (1_234, 12), (50_000, 500)] {
         s.player_mut(P).gold = gold;
         assert_eq!(economy::swiss_interest(&s, P), interest, "{gold} Gold");
-        assert_eq!(economy::swiss_interest_cut(&s, P), 0);
     }
-    // Decadence takes its rate from the interest too (user, 2026-10-17: everything that feels like
-    // income), to the nearest Gold, and the breakdown shows the cut as its own line.
-    s.setup.rule_experiments.decadence_slope = Some(10);
-    s.player_mut(P).decadence_percent = 30;
-    assert_eq!(economy::swiss_interest_gross(&s, P), 500);
-    assert_eq!(economy::swiss_interest_cut(&s, P), 150);
-    assert_eq!(economy::swiss_interest(&s, P), 350);
     let income = economy::player_income(&s, P);
-    let part = |label: &str| {
-        income
-            .gold
-            .parts
-            .iter()
-            .find(|(l, _)| l == label)
-            .map(|p| p.1)
-    };
-    assert_eq!(part("Switzerland: interest"), Some(500));
-    assert_eq!(
-        part("Decadence \u{2212}30% of interest: luxury"),
-        Some(-150)
-    );
-    // The forecast and resolution agree: the treasury grows by the taxed interest.
-    let before = s.player(P).gold;
+    let lines: Vec<_> = income
+        .gold
+        .parts
+        .iter()
+        .filter(|(label, _)| label.contains("interest"))
+        .collect();
+    assert_eq!(lines, [&("Switzerland: interest".to_string(), 500)]);
+    // The forecast and resolution agree: the treasury grows by the whole interest.
     let city_gold = economy::city_yields(&s, s.cities_of(P).next().unwrap())
         .total
         .gold;
-    assert_eq!(income.gold.total, city_gold + 350 - economy::upkeep(&s, P));
+    assert_eq!(income.gold.total, city_gold + 500 - economy::upkeep(&s, P));
     let (next, _) = resolve_turn(&s, &BTreeMap::new());
-    assert_eq!(
-        next.player(P).gold,
-        before + city_gold + 350 - economy::upkeep(&s, P)
-    );
-    // A small hoard's interest rounds like a city's yield: 3 Gold at 12% loses nothing.
-    s.player_mut(P).decadence_percent = 12;
-    s.player_mut(P).gold = 300;
-    assert_eq!(economy::swiss_interest_cut(&s, P), 0);
-    s.player_mut(P).gold = 1_000;
-    assert_eq!(economy::swiss_interest_cut(&s, P), 1);
-    assert!(
-        economy::player_income(&s, P)
-            .gold
-            .parts
-            .iter()
-            .any(|(l, v)| l.starts_with("Decadence") && *v == -1)
-    );
-    // No decadence, no line.
-    s.player_mut(P).decadence_percent = 0;
-    assert!(
-        economy::player_income(&s, P)
-            .gold
-            .parts
-            .iter()
-            .all(|(l, _)| !l.starts_with("Decadence"))
-    );
-    // Other factions have no interest to cut.
+    assert_eq!(next.player(P).gold, 50_000 + income.gold.total);
     s.player_mut(P).faction = Faction::Mongols;
-    s.player_mut(P).decadence_percent = 30;
-    assert_eq!(economy::swiss_interest_gross(&s, P), 0);
-    assert_eq!(economy::swiss_interest_cut(&s, P), 0);
-    s.player_mut(P).faction = Faction::Switzerland;
-    s.player_mut(P).decadence_percent = 0;
-    s.player_mut(P).gold = 50_000;
-    assert_eq!(economy::swiss_interest(&s, P), 500);
-    s.player_mut(P).gold = 250;
-    assert_eq!(economy::swiss_interest(&s, P), 2);
+    assert_eq!(economy::swiss_interest(&s, P), 0);
 }
 
 #[test]

@@ -193,7 +193,6 @@ export const GLOSSARY: { canonical: string; meaning: string; synonyms: RegExp[] 
   { canonical: 'level', meaning: 'a unit\'s promotion level', synonyms: [/\bpromotion (tier|rank)\b/i] },
   { canonical: 'technology', meaning: 'in rules text; "tech diffusion" is the one fixed phrase', synonyms: [/\btechs\b/i] },
   { canonical: 'VP', meaning: 'victory points; the Guide spells it out once as "victory points (VP)"', synonyms: [/\bvictory points?\b(?! \(VP\))/i] },
-  { canonical: 'decadence', meaning: 'the cut to a leader\'s yields', synonyms: [/\b(lead|leader) penalty\b/i, /\bcomplacency penalty\b/i] },
   { canonical: 'at Peace, at War, Alliance', meaning: 'treaty states, capitalised', synonyms: [/\bat peace\b/, /\bat war\b/] },
   { canonical: 'British spelling', meaning: 'defence, labour, centre, armour, honour, colour, favour', synonyms: [/\b(defense|labor|armor|honor|color|favor)\b/i, /(?<!Kennedy Space )\bcenters?\b/i] }, // a proper name keeps its own spelling
   { canonical: 'You have, a turn, costs', meaning: 'an empire\'s Iron, Steel or other material: what it has stored, what comes in, and the 10 a build pays once (stockpiles #4200)', synonyms: [/\bunsupplied\b/i, /\bspare (Iron|Niter|Coal|Oil|Silicon|Steel|Munitions|Machines|Microchips)\b/i, /\b(Iron|Niter|Coal|Oil|Silicon) supply\b/i] },

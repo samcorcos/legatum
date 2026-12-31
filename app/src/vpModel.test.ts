@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import { buildVpModel } from './vpModel';
 import { withRace } from './test/raceFixture';
-import { decadencePercent } from './data';
 import type { PlayerView } from './types';
 import { meetEveryone } from './test/meetEveryone';
 
@@ -63,21 +62,6 @@ describe('the victory race model', () => {
     mine.forEach((p) => { p.capital_stands = false; });
     row = buildVpModel(view).rows.find((r) => r.isMine)!;
     expect(row.capitalStands).toBe(false);
-  });
-
-  it('carries each empire’s lead and decadence rate, derived by the same function the core mirrors', async () => {
-    const view = withRace(await eightEmpireView(), { era: 2, lead: 60, rivalLead: 100 });
-    const m = buildVpModel(view);
-    const me = m.empires.find((e) => e.isMe)!;
-    const rival = m.empires.find((e) => !e.isMine && e.lead > 0)!;
-    expect([me.lead, me.decadence]).toEqual([60, decadencePercent(60, { decadenceSlope: 45 })]);
-    expect([rival.lead, rival.decadence]).toEqual([100, decadencePercent(100, { decadenceSlope: 45 })]);
-    expect(m.empires.filter((e) => e.lead === 0).every((e) => e.decadence === 0)).toBe(true);
-    expect(m.raceRules).toMatchObject({ decadence: decadencePercent(60, { decadenceSlope: 45 }) });
-    // The game can tune the decadence curve through its rule switches.
-    const tuned = buildVpModel(withRace(await eightEmpireView(), { era: 2, lead: 60, rules: { decadence_slope: 25 } }));
-    expect(tuned.raceRules.decadence).toBe(decadencePercent(60, { decadenceSlope: 25 }));
-    expect(tuned.raceRules.rules).toMatchObject({ decadenceSlope: 25 });
   });
 
   it('reads each team’s hold-to-win countdown from the standings, soonest win first', async () => {

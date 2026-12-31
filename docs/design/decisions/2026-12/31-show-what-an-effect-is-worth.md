@@ -11,7 +11,7 @@
   2. The Revenue Office's build row shows its own Gold and what it wins back in this city. Close to the capital it says there
      is no corruption to halve.
   3. The row of any building that makes yields shows this city's number, marked "here", when it differs from the listed one.
-     Corruption, decadence, natural wonders and technologies can all change it.
+     Corruption, natural wonders and technologies can all change it.
 - **Where the numbers come from:** the engine works out the city's yields twice, with and without the building, or with and
   without corruption (`economy.rs::YieldForecast`). The app never repeats a formula. The two parts of the Office's gain
   always add up to the change in the city's yields. Food that roads then share between cities is a separate line.

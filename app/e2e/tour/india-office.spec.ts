@@ -1,12 +1,19 @@
 // Screen tour, India's Revenue Office (rules 65): the faction sheet, the Guide, the Office's build card against
 // the Market, and the Gold breakdown in an 8-city India game.
 // Run alone with `npx playwright test e2e/tour/india-office`. Shots land in test-results/screen-tour/<size>/india-office/.
+import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { INDIA_NETWORK_PERCENT_PER_CITY, INDIA_NETWORK_RADIUS } from '../../src/data';
 import { fromOffset } from '../../src/hex';
 import { coreFixture } from '../../src/test/coreFixture';
 import { FixtureClient, createState, makeStandardSetup, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
-import { SIZES, loadFixture, parkMouse, selectThing, shot } from './helpers';
+import { SIZES, loadFixture, selectThing, shot } from './helpers';
+
+/** Rest the mouse on the bare stretch of the top bar: the usual corner opens the Gold tooltip over the city panel. */
+async function parkMouse(page: Page) {
+  await page.mouse.move(page.viewportSize()!.width * 0.63, 25);
+  await expect(page.locator('.tip-bubble:visible')).toHaveCount(0);
+}
 
 test.describe.configure({ mode: 'parallel' });
 

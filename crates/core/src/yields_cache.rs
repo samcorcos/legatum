@@ -1,7 +1,7 @@
 //! Cross-turn cache of city yield computations for view building (`view::player_view_cached`).
 //!
 //! A city's yields read only a few things: its position, owner, population, resistance,
-//! buildings; its owner's decadence, faction,
+//! buildings; its owner's faction,
 //! technologies and post-research Science conversion; the tiles within the work radius;
 //! barbarians holding any of them; and where
 //! its owner's other cities and capital are (capital bonus, India network and distance,
@@ -53,8 +53,6 @@ struct CityKey {
     freeze: Option<PlayerId>,
     /// Limited wars: held but not owned, so it pays nothing.
     occupied: bool,
-    /// The owner's decadence, the cut taken from every yield when enabled.
-    decadence: i32,
     /// The owner's cut for an easier AI (`handicap::Handicap::yields`).
     handicap: i32,
     buildings: KindSet<BuildingKind>,
@@ -135,7 +133,6 @@ impl CityKey {
             && self.resistance == city.resistance
             && self.freeze == crate::rules::occupation::city_freeze(state, city)
             && self.occupied == crate::limited_wars::is_occupied(state, city)
-            && self.decadence == crate::scoring::decadence_percent(state, owner.id)
             && self.handicap == crate::handicap::of(state, owner.id).yields
             && self.buildings == city.buildings
             && self.techs == owner.techs
@@ -190,7 +187,6 @@ impl CityKey {
             resistance: city.resistance,
             freeze: crate::rules::occupation::city_freeze(state, city),
             occupied: crate::limited_wars::is_occupied(state, city),
-            decadence: crate::scoring::decadence_percent(state, owner.id),
             handicap: crate::handicap::of(state, owner.id).yields,
             buildings: city.buildings.clone(),
             techs: owner.techs.clone(),

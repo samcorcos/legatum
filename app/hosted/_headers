@@ -23,6 +23,8 @@
 # a binary type on the list. They are not Protocol Buffers. The loader (app/src/map/mapSurface.ts) reads bytes and never looks at it.
 /map-gpu/*.v
   Content-Type: application/x-protobuf
+/map-gpu/*.s
+  Content-Type: application/x-protobuf
 /map-gpu/*.i
   Content-Type: application/x-protobuf
 /map-gpu/*.f32
