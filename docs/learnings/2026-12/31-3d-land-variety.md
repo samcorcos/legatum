@@ -16,3 +16,6 @@
 - **A rock painted from halfway up looks afloat.** Its stone has to begin at the water, with dark water round its foot.
 - **Open sea was painted twice.** A page painted its land first and then covered it with water. Skipping the land there made the paint of
   open sea about 60% cheaper on the processor preview, with the same picture.
+- **A blurred shoreline must leave out unknown hexes, not trust the page to send nothing there.** The first version blurred every texel within 68 units, so what the page said of a hex the seat had not found moved the line beside it. `unseen_land_changes_no_pixel` caught it by four pixels, one step of colour each. The line now counts only known hexes, and runs again where a hex is found. The blur adds whole numbers: with fractions, a part redrawn alone differed from the whole map in its last bit, and so did the heights.
+- **Dark gravel on a desert hill hides its shape.** It fell on the side turned to the light. Pavement now keeps to flat sand, and the stone of a desert hill is as warm as the sand.
+- **A rock narrower than about two squares of the land's mesh comes out as a square post.** Boulders on the shore are 6 units wide or more, turned from the mesh's rows, and stay at the waterline.

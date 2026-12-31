@@ -18,6 +18,8 @@ const LAND: f32 = 23.5;
 const WATER: f32 = 21.;
 /// Where the page's line is told as far off the shore as it can be.
 const FULL: f32 = 15.5;
+/// Where less than this share of the land round a place is known, it has no line.
+const FEW: f32 = 0.02;
 
 /// The greater of two, passing from one to the other on a curve, so that a hex's guard leaves no arc of its own in the line.
 fn over(a: f32, b: f32) -> f32 {
@@ -25,16 +27,16 @@ fn over(a: f32, b: f32) -> f32 {
     a.max(b) + k * k * 9. / 4.
 }
 
-/// A blur along the rows, then along the columns.
-fn soften(field: &mut Vec<f32>, w: usize, h: usize) {
-    let wide = (2 * SOFT + 1) as f32;
+/// A blur along the rows, then along the columns. It adds up whole numbers and divides nothing, so a part of the map done alone
+/// comes out as the whole map does, to the last bit.
+fn soften(field: &mut Vec<i64>, w: usize, h: usize) {
     for (count, length, step, next) in [(h, w, 1, w), (w, h, w, 1)] {
-        let mut out = vec![0.; field.len()];
+        let mut out = vec![0; field.len()];
         for row in 0..count {
             let at = |k: usize| field[row * next + k.min(length - 1) * step];
-            let mut sum: f32 = (0..=SOFT).map(at).sum::<f32>() + SOFT as f32 * at(0);
+            let mut sum = (0..=SOFT).map(at).sum::<i64>() + SOFT as i64 * at(0);
             for k in 0..length {
-                out[row * next + k * step] = sum / wide;
+                out[row * next + k * step] = sum;
                 sum += at(k + SOFT + 1) - at(k.saturating_sub(SOFT));
             }
         }
@@ -42,8 +44,14 @@ fn soften(field: &mut Vec<f32>, w: usize, h: usize) {
     }
 }
 
-/// The shores of a rectangle of texels, `size` of them on the whole map, from all that the page told.
-pub fn run(page: &[[u8; 4]], size: [usize; 2], [x, y, w, h]: [usize; 4]) -> Vec<[u8; 4]> {
+/// The shores of a rectangle of texels, `size` of them on the whole map, from what the page told of the hexes the seat knows.
+/// What it says of any other hex is not read, whatever it is.
+pub fn run(
+    page: &[[u8; 4]],
+    size: [usize; 2],
+    [x, y, w, h]: [usize; 4],
+    known: impl Fn(i32, i32) -> bool,
+) -> Vec<[u8; 4]> {
     let [x0, y0] = [x.saturating_sub(REACH), y.saturating_sub(REACH)];
     let [x1, y1] = [(x + w + REACH).min(size[0]), (y + h + REACH).min(size[1])];
     let [wide, high] = [x1 - x0, y1 - y0];
@@ -53,19 +61,51 @@ pub fn run(page: &[[u8; 4]], size: [usize; 2], [x, y, w, h]: [usize; 4]) -> Vec<
         .collect();
     let inland = |t: [u8; 4]| (f32::from(t[0]) - 128.) / 8.;
     let every = || (y0..y1).flat_map(|j| (x0..x1).map(move |i| (i, j)));
-    let mut line: Vec<f32> = every().map(|(i, j)| inland(told(i, j))).collect();
-    if line.iter().all(|&v| v > FULL) || line.iter().all(|&v| v < -FULL) {
+    let at = |i: usize, j: usize| {
+        [
+            PITCH * i as f32 + 1. - geom::HEX_W / 2.,
+            PITCH * j as f32 + 1. - geom::HEX_SIZE,
+        ]
+    };
+    let seen: Vec<bool> = every()
+        .map(|(i, j)| {
+            let [px, py] = at(i, j);
+            let (col, row) = geom::tile_at(px, py);
+            known(col, row)
+        })
+        .collect();
+    let told_of = |of: &dyn Fn([u8; 4]) -> i64| -> Vec<i64> {
+        let texels = every().zip(&seen);
+        texels
+            .map(|((i, j), seen)| if *seen { of(told(i, j)) } else { 0 })
+            .collect()
+    };
+    // In eighths of a unit, as the page tells it.
+    let mut line = told_of(&|t| i64::from(t[0]) - 128);
+    let full = (8. * FULL) as i64;
+    let all = |is: &dyn Fn(i64) -> bool| line.iter().zip(&seen).all(|(v, seen)| !seen || is(*v));
+    if all(&|v| v > full) || all(&|v| v < -full) {
         return out;
     }
-    let mut river: Vec<f32> = every()
-        .map(|(i, j)| f32::from(u8::from(told(i, j)[3] > 0)))
-        .collect();
+    let mut river = told_of(&|t| i64::from(t[3] > 0));
+    // How much of what is blurred together at a place is known: the rest counts for nothing.
+    let mut share = told_of(&|_| 1);
+    let level = |field: &[i64], share: &[i64], unit: f64| -> Vec<f32> {
+        let each = field.iter().zip(share);
+        each.map(|(v, share)| (*v as f64 / (unit * (*share).max(1) as f64)) as f32)
+            .collect()
+    };
+    let mut rivers = vec![];
     for pass in 0..PASSES {
         soften(&mut line, wide, high);
+        soften(&mut share, wide, high);
         if pass == 0 {
             soften(&mut river, wide, high);
+            rivers = level(&river, &share, 1.);
         }
     }
+    let line = level(&line, &share, 8.);
+    let few = (f64::from(FEW) * ((2 * SOFT + 1) as f64).powi(2 * PASSES as i32)) as i64;
     let sample = |u: f32, v: f32| {
         let u = (u - x0 as f32).clamp(0., wide as f32 - 1.001);
         let v = (v - y0 as f32).clamp(0., high as f32 - 1.001);
@@ -76,14 +116,15 @@ pub fn run(page: &[[u8; 4]], size: [usize; 2], [x, y, w, h]: [usize; 4]) -> Vec<
     for (n, t) in out.iter_mut().enumerate() {
         let [i, j] = [x + n % w, y + n / w];
         let far = line[(j - y0) * wide + i - x0];
-        let free = 1. - smooth(0.02, 0.5, river[(j - y0) * wide + i - x0]);
+        // Deep in unknown land there is no line.
+        if share[(j - y0) * wide + i - x0] < few {
+            continue;
+        }
+        let free = 1. - smooth(0.02, 0.5, rivers[(j - y0) * wide + i - x0]);
         if far.abs() > FULL || free <= 0. {
             continue;
         }
-        let [px, py] = [
-            PITCH * i as f32 + 1. - geom::HEX_W / 2.,
-            PITCH * j as f32 + 1. - geom::HEX_SIZE,
-        ];
+        let [px, py] = at(i, j);
         // Long bends, and small ones on them.
         let bend = |salt: i32| {
             14. * swell(px / 83., py / 83., salt) + 5. * swell(px / 27., py / 27., salt + 1)
@@ -95,7 +136,7 @@ pub fn run(page: &[[u8; 4]], size: [usize; 2], [x, y, w, h]: [usize; 4]) -> Vec<
         let row = (py / geom::ROW_H).round() as i32;
         for r in row - 1..=row + 1 {
             let col = ((px - geom::center(0, r)[0]) / geom::HEX_W).round() as i32;
-            if r < 0 || col < 0 {
+            if r < 0 || col < 0 || !known(col, r) {
                 continue;
             }
             let [cx, cy] = geom::center(col, r);
@@ -173,7 +214,7 @@ mod tests {
             _ => r > 4 + (c % 3) / 2 && c != 7,
         };
         let (page, size) = told(land);
-        let new = run(&page, size, [0, 0, size[0], size[1]]);
+        let new = run(&page, size, [0, 0, size[0], size[1]], |_, _| true);
         assert_ne!(new, page);
         for (n, t) in new.iter().enumerate() {
             let at = middle([n % size[0], n / size[0]]);
@@ -194,9 +235,9 @@ mod tests {
     #[test]
     fn a_part_told_alone_runs_as_the_whole_map_does() {
         let (page, size) = told(|c, r| r > 4 + (c % 3) / 2);
-        let whole = run(&page, size, [0, 0, size[0], size[1]]);
+        let whole = run(&page, size, [0, 0, size[0], size[1]], |_, _| true);
         let part = [100, 90, 130, 80];
-        let own = run(&page, size, part);
+        let own = run(&page, size, part, |_, _| true);
         for (n, t) in own.iter().enumerate() {
             let [i, j] = [part[0] + n % part[2], part[1] + n / part[2]];
             assert_eq!(*t, whole[j * size[0] + i], "{i} {j}");
@@ -206,13 +247,42 @@ mod tests {
         for j in 140..150 {
             other[j * size[0] + 150..j * size[0] + 160].fill([255, 0, 0, 0]);
         }
-        let changed = run(&other, size, [0, 0, size[0], size[1]]);
+        let changed = run(&other, size, [0, 0, size[0], size[1]], |_, _| true);
         for (n, (a, b)) in changed.iter().zip(&whole).enumerate() {
             let [i, j] = [n % size[0], n / size[0]];
             let near =
                 (150 - REACH..160 + REACH).contains(&i) && (140 - REACH..150 + REACH).contains(&j);
             assert!(near || a == b, "{i} {j}");
         }
+    }
+
+    #[test]
+    fn what_is_told_of_unknown_land_moves_nothing() {
+        let (page, size) = told(|c, r| r > 4 + (c % 3) / 2);
+        let known = |c: i32, r: i32| c < 6 || r < 3;
+        let hex = |n: usize| {
+            let [x, y] = middle([n % size[0], n / size[0]]);
+            geom::tile_at(x, y)
+        };
+        let whole = [0, 0, size[0], size[1]];
+        let lines = [[0; 4], [255; 4], [128, 200, 30, 90]].map(|under| {
+            let mut page = page.clone();
+            for (n, t) in page.iter_mut().enumerate() {
+                let (c, r) = hex(n);
+                if !known(c, r) {
+                    *t = under;
+                }
+            }
+            let mut new = run(&page, size, whole, known);
+            let mut n = 0;
+            new.retain(|_| {
+                n += 1;
+                let (c, r) = hex(n - 1);
+                known(c, r)
+            });
+            new
+        });
+        assert!(lines[0] == lines[1] && lines[0] == lines[2]);
     }
 
     #[test]
@@ -223,7 +293,7 @@ mod tests {
                 .iter_mut()
                 .for_each(|t| t[3] = 90);
         }
-        let new = run(&page, size, [0, 0, size[0], size[1]]);
+        let new = run(&page, size, [0, 0, size[0], size[1]], |_, _| true);
         for j in 0..size[1] {
             assert_eq!(new[j * size[0] + 195], page[j * size[0] + 195]);
         }

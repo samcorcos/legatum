@@ -1504,7 +1504,8 @@ fn a_declared_foot_never_breathes() {
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE,
         "tiles": vec![("Plains",true,0);(SIZE[0]*SIZE[1]) as usize], "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
-    let mut board = small_board(&gpu, &land.to_string(), shore);
+    // With no other model, so no plant beside him stirs.
+    let mut board = bare_board(&gpu, &land.to_string(), shore);
     board
         .update_units(r#"[0,[{"id":1,"kind":"Spearman","raider":true,"color":[20,80,100,255]}]]"#)
         .unwrap();
@@ -1547,7 +1548,7 @@ fn a_declared_foot_never_breathes() {
             })
         })
     };
-    // The grass about him may stir. He himself, from the knees to the helmet, is within these columns and rows.
+    // He himself, from the knees to the helmet, is within these columns and rows.
     let moved = |a: &image::RgbaImage, b: &image::RgbaImage| {
         let on = |x: u32, y: u32| (108..148).contains(&x) && (70..160).contains(&y);
         let far = |(x, y, p): &(u32, u32, &image::Rgba<u8>)| {
@@ -1980,7 +1981,8 @@ fn a_gust_leaves_a_farms_river_and_beach_alone() {
             let dx = 2. * (i % size[0]) as f32 + 1. - 31.176_915 - x;
             if sea {
                 let inland = (128. + 8. * (coast - dx)).clamp(0., 255.) as u8;
-                return [inland, 0, 90, 0];
+                // A river's far edge, or the board would bend this straight coast.
+                return [inland, 0, 90, 40];
             }
             let inside = 1.25 - (dx - river).abs();
             let near = (128. + 16. * inside).clamp(0., 255.) as u8;
@@ -4287,7 +4289,14 @@ fn sea(gpu: &Gpu, [remembered, hidden]: [i32; 2], shore: f32) -> Board {
     ];
     let texels = (0..size[0] * size[1]).flat_map(|k| {
         let x = 2. * (k % size[0]) as f32 + 1. - 62.353_83 / 2.;
-        [(128. + 8. * (shore - x)).clamp(8., 248.) as u8, 0, 160, 0]
+        // A river's far edge along it, or the board would bend this straight coast.
+        let kept = if (shore - x).abs() < 60. { 40 } else { 0 };
+        [
+            (128. + 8. * (shore - x)).clamp(8., 248.) as u8,
+            0,
+            160,
+            kept,
+        ]
     });
     let texels = texels.collect();
     small_board(gpu, &land.to_string(), (size, texels))

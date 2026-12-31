@@ -734,6 +734,8 @@ impl Board {
                 }
             }
         }
+        let moved: Vec<_> = self.land.reruns.iter().map(|run| run.0).collect();
+        moved.into_iter().for_each(|part| self.shored(part));
         for tile in turned {
             let part = land::around(tile, size[0], GROUND_REACH);
             self.pages.change(part);
@@ -779,14 +781,23 @@ impl Board {
         place: [u32; 4],
         texels: &[u8],
     ) -> Result<(), &'static str> {
-        let (part, place, texels) = self.land.shores(size, place, texels)?;
-        (self.ground).write_shore(d, q, size, place, bytemuck::cast_slice(&texels));
-        self.shored(part);
+        let run = self.land.shores(size, place, texels)?;
+        self.shored(run.0);
+        self.land.reruns.push(run);
+        self.send_shores(d, q);
         self.unsettled = true;
         Ok(())
     }
 
     /// The shores of a part of the map are new.
+    /// Send what of the shoreline is new to the graphics chip, oldest first.
+    fn send_shores(&mut self, d: &Device, q: &Queue) {
+        let size = self.land.shore_size();
+        for (_, place, texels) in self.land.reruns.drain(..) {
+            (self.ground).write_shore(d, q, size, place, bytemuck::cast_slice(&texels));
+        }
+    }
+
     fn shored(&mut self, part: land::Rect) {
         self.pages.change(seen_from(part));
         // A work stands clear of the water and never reaches out of its hex. A large town does.
@@ -1957,6 +1968,8 @@ impl Board {
                 eprintln!("legatum-render: failed to install deposits pack: {err}");
             }
         }
+        // The line first, and then the bays that are cut into it.
+        self.send_shores(d, q);
         if std::mem::take(&mut self.unsettled) {
             for (place, texels) in self.land.open_bays() {
                 let size = self.land.shore_size();

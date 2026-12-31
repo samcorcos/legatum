@@ -685,7 +685,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
             let sand = toned(q,2,scale,vec3(.909,.829,.636),vec3(214.,201.,168.),1.);
             let lee = smoothstep(.74,.80,phase)*(1.-smoothstep(.90,1.,phase));
             let crest = smoothstep(.50,.74,phase)*step(phase,.74);
-            let floor_ = parched(sand,q,field_*max(lee,crest),lumps,scale);
+            let floor_ = parched(sand,q,field_*max(lee,crest),g.hills,lumps,scale);
             c += g.biome.z*mix(mix(floor_,vec3(190.,166.,128.)/255.,.60*lee*field_),vec3(224.,206.,166.)/255.,.55*crest*field_);
         }
         if g.biome.w > 0. {
@@ -737,7 +737,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
     if farmland { c = mix(c,farm.color,farm.cover); }
     if field == 3u {
         let grazed = 1.-smoothstep(20.,29.,distance(p,middle(hex))+14.*grain(p,.07,scale));
-        c = mix(c,vec3(150.,168.,112.)/255.,.45*grazed);
+        c = mix(c,vec3(150.,168.,112.)/255.,.25*grazed);
     }
     let shade = facing+.24*grain(q,.27,scale)+.12*grain(q,.8,scale);
     if rock > 0. {

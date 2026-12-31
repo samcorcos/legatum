@@ -124,6 +124,8 @@ fn weathered(hill: vec3f, q: vec2f, down: vec2f, steep: f32, b: vec4f, l: Lumps,
         let block = stones(q*1.15,scale/1.15);
         var stone = mix(vec3(146.,136.,116.),vec3(178.,167.,143.),clamp(.5+1.6*bed,0.,1.))/255.;
         stone = mix(stone,vec3(150.,154.,152.)/255.,b.w);
+        // Sandstone, as warm as the sand round it.
+        stone = mix(stone,vec3(196.,164.,122.)/255.,b.z);
         stone *= 1.+block.x*(.22*block.y+.22*(block.z-.5))+.14*l.fine;
         h = mix(h,stone,.55*scar);
         // The turf over it throws a thin shadow.
@@ -132,12 +134,12 @@ fn weathered(hill: vec3f, q: vec2f, down: vec2f, steep: f32, b: vec4f, l: Lumps,
 }
 
 // Desert at `q`, over the sand of its own painting: pale drifts and red ground over a region, and between the dunes a pavement of
-// gravel and cracked clay. `dune` is how much of a dune lies here.
-fn parched(sand: vec3f, q: vec2f, dune: f32, l: Lumps, scale: f32) -> vec3f {
+// gravel and cracked clay. `dune` is how much of a dune lies here. On `hills` there is none: dark ground hides which side is lit.
+fn parched(sand: vec3f, q: vec2f, dune: f32, hills: f32, l: Lumps, scale: f32) -> vec3f {
     let region = 1.1*grain(q+vec2(411.,17.),.0062,scale)+.6*grain(q.yx+vec2(71.,7.),.019,scale);
     var c = sand*mix(vec3(1.02,1.02,1.02),vec3(1.01,.95,.87),smoothstep(-.30,.45,region+.15*l.high));
     let bare = grain(TURN*q+vec2(3.,57.),.021,scale)+.55*grain(q,.061,scale)+.28*grain(q.yx,.17,scale)+.12*l.fine;
-    let pave = smoothstep(.06,.17,bare)*(1.-.8*dune);
+    let pave = smoothstep(.06,.17,bare)*(1.-.8*dune)*(1.-smoothstep(.3,.8,hills));
     if pave > 0. {
         var hard = mix(vec3(196.,168.,130.),vec3(180.,160.,134.),smoothstep(-.2,.3,grain(q,.033,scale)))/255.*(1.+.2*l.fine);
         let stone = dotted(q,2.9,.55,.24,64u,scale);
@@ -145,5 +147,5 @@ fn parched(sand: vec3f, q: vec2f, dune: f32, l: Lumps, scale: f32) -> vec3f {
         c = mix(c,hard,.66*pave);
     }
     // Wind has cut a low step round the edge of it.
-    return c*(1.-.12*smoothstep(.0,.06,bare)*(1.-smoothstep(.06,.12,bare))*(1.-dune));
+    return c*(1.-.12*smoothstep(.0,.06,bare)*(1.-smoothstep(.06,.12,bare))*(1.-dune)*(1.-smoothstep(.3,.8,hills)));
 }
