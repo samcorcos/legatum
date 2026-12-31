@@ -1,7 +1,7 @@
 //! City and empire yields, with breakdowns. Shared by resolution, views and scoring.
 
 use crate::data::{self, *};
-use crate::experiments::FactionRule;
+use crate::experiments::{FactionRule, FactionRuleSet};
 use crate::hex::Hex;
 use crate::state::{City, GameState};
 use crate::types::*;
@@ -610,6 +610,7 @@ fn yields_for_item<const FULL: bool>(
         corridor_export,
         inca_food_upkeep,
         crate::scoring::decadence_percent(state, city.owner),
+        crate::handicap::of(state, city.owner).yields,
         crate::recursive_ai::converts_science(owner),
         recursive_ai_percent(state, owner, research),
         owner.science_conversion,
@@ -633,6 +634,7 @@ fn apply_yields_item_modifiers<const FULL: bool>(
     corridor_export: i32,
     inca_food_upkeep: i32,
     decadence_pct: i32,
+    handicap_pct: i32,
     converts_science: bool,
     recursive_ai_percent: i32,
     science_conversion: ScienceConversion,
@@ -695,6 +697,12 @@ fn apply_yields_item_modifiers<const FULL: bool>(
                 Yields::new(made, 0, 0, 0),
             ),
             IndustryProject::Grow => {}
+        }
+    }
+    if handicap_pct > 0 {
+        let cut = decadence_cut(y.y.total, handicap_pct);
+        if cut != Yields::ZERO {
+            y.add(|| crate::handicap::label(handicap_pct), Yields::ZERO - cut);
         }
     }
     if decadence_pct > 0 {
@@ -973,12 +981,12 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         },
     };
 
-    if city.resistance > 0 {
-        y.note(|| format!("Resistance after capture ({} turns left)", city.resistance));
-        return y.y;
-    }
     if crate::limited_wars::is_occupied(state, city) {
         y.note("Occupied: it pays nobody until Peace settles who owns it");
+        return y.y;
+    }
+    if city.resistance > 0 {
+        y.note(|| format!("Resistance after capture ({} turns left)", city.resistance));
         return y.y;
     }
 
@@ -1421,6 +1429,8 @@ pub struct CityYieldInputs<'a> {
     /// `silk_road`: roads join this Mongol city to another of the empire.
     pub silk_road: bool,
     pub decadence_percent: i32,
+    /// `handicap::Handicap::yields`.
+    pub handicap_percent: i32,
     /// `recursive_ai::converts_science`.
     pub converts_science: bool,
     /// `recursive_ai::percent`.
@@ -1485,6 +1495,7 @@ pub fn city_totals_from_tiles(
         inputs.corridor_export,
         inputs.inca_food_upkeep,
         inputs.decadence_percent,
+        inputs.handicap_percent,
         inputs.converts_science,
         inputs.recursive_ai_percent,
         inputs.science_conversion,
@@ -1567,6 +1578,12 @@ pub fn warband_feed_label(camps: i32) -> String {
     )
 }
 
+/// Gold a turn for `units` military units that pay upkeep (`data::pays_upkeep`), the free ones
+/// included. `off`: faction rules switched off.
+pub fn army_upkeep(off: FactionRuleSet, faction: Faction, units: i32) -> i32 {
+    data::paid_military_upkeep_rules(off, faction, (units - FREE_MILITARY_UNITS).max(0))
+}
+
 /// Military upkeep, treaty upkeep and city upkeep.
 pub fn upkeep(state: &GameState, p: PlayerId) -> i32 {
     upkeep_breakdown(state, p).total
@@ -1606,10 +1623,10 @@ pub(crate) fn upkeep_breakdown_with_military(
     );
     b.add(
         "Faction",
-        data::paid_military_upkeep_rules(
+        army_upkeep(
             state.setup.rule_experiments.faction_rules_off,
             state.player(p).faction,
-            paid,
+            military,
         ) - paid * UPKEEP_PER_UNIT,
     );
     b.add("Treaties", treaty_upkeep(state, p).total);
@@ -4239,6 +4256,7 @@ mod tests {
                 capital_distance: Some(0),
                 silk_road: silk_road(&s, c),
                 decadence_percent: crate::scoring::decadence_percent(&s, p0),
+                handicap_percent: crate::handicap::of(&s, p0).yields,
                 converts_science: crate::recursive_ai::converts_science(owner),
                 recursive_ai_percent: recursive_ai_percent(&s, owner, None),
                 science_conversion: owner.science_conversion,

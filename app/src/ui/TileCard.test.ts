@@ -540,3 +540,10 @@ it('says who occupies a tile’s city and whose it is, to its owner, its holder 
   expect(mine).not.toContain('Your territory');
   expect(await occupied(0, 1, 2)).toContain('Munich: occupied by Athens, belongs to the Mongols');
 });
+
+it("shows an easier AI's unit at the strength it fights with", async () => {
+  const v = view('India');
+  const unit = { id: 1, owner: 0, kind: 'Spearman', pos: { q: 1, r: 1 }, hp: 100, strength: 20, ranged: 0, military: true, fortify: 0, level: 0 };
+  expect(await card({ ...v, units: [unit] } as unknown as PlayerView)).toContain('strength 20');
+  expect(await card({ ...v, units: [{ ...unit, handicap: 20 }] } as unknown as PlayerView)).toContain('strength 16 (easier AI)');
+});
