@@ -1506,6 +1506,14 @@ impl ScriptedBrain {
             before,
             &orders,
         );
+        let before = trace.before(&orders);
+        crate::missions::drop_closed_mission_builds(view, &mut orders);
+        trace.stage(
+            "mission-builds",
+            "an earlier mission order closed this building",
+            before,
+            &orders,
+        );
         if let Some((purse, arms)) = self.market_plan.take() {
             let trades = &mut self.campaigns.trades;
             let before = trace.before(&orders);

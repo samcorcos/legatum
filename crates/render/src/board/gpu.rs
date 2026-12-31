@@ -268,10 +268,24 @@ impl Draw<'_> {
         };
         let mut targets = vec![Some(match into {
             // The picture's alpha says how deep the fog lies there (finish.wgsl).
-            Into::Over | Into::Fading => wgpu::ColorTargetState {
+            Into::Over => wgpu::ColorTargetState {
                 format,
                 blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::COLOR,
+            },
+            // Contact shade is laid as strongly as the picture's alpha says (`laid` in finish.wgsl), so that of what is half there is paler.
+            // What is all there, or gone, leaves the alpha as it was.
+            Into::Fading => wgpu::ColorTargetState {
+                format,
+                blend: Some(wgpu::BlendState {
+                    alpha: wgpu::BlendComponent {
+                        src_factor: wgpu::BlendFactor::SrcAlpha,
+                        dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                        operation: wgpu::BlendOperation::Add,
+                    },
+                    ..wgpu::BlendState::ALPHA_BLENDING
+                }),
+                write_mask: wgpu::ColorWrites::ALL,
             },
             Into::Depth => wgpu::ColorTargetState {
                 format,
