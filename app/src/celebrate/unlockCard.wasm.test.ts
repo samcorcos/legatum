@@ -37,7 +37,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
       if (!techHasBenefit(faction, tech)) continue;
       const card = unlockCardFor(view, tech);
       expect(card.tiles.length, `${faction} ${tech}`).toBeGreaterThan(0);
-      for (const tile of card.tiles) if (tile.key && !tile.locked) expect(tile.sentence, `${faction} ${tech} ${tile.name}`).toMatch(/^((Build|Train|Upgrade|Add) ((a|an|the) )?[A-Z][^:]*: .+|Build it for a mission, on a chosen tile: .+)/);
+      for (const tile of card.tiles) if (tile.key) expect(tile.sentence, `${faction} ${tech} ${tile.name}`).toMatch(/^((Build|Train|Upgrade|Add) ((a|an|the) )?[A-Z][^:]*: .+|Build it for a mission, on a chosen tile: .+)/);
     }
   });
 
@@ -90,7 +90,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     // The Mongols never raise Walls (rules 57): their Masonry card keeps its Quarry bonus and leaves Walls out.
     expect(names('Mongols', 'Masonry')).not.toEqual([]);
     expect(names('Mongols', 'Masonry')).not.toContain('Walls');
-    expect(unlockCardFor(views.get('India')!, 'Masonry').tiles.find((t) => t.name === 'Walls')!.locked).toBeNull();
+    expect(unlockCardFor(views.get('India')!, 'Masonry').tiles.find((t) => t.name === 'Walls')).toBeDefined();
     expect(unlockCardFor(views.get('Byzantium')!, 'PrintingPress').tiles).not.toEqual([]);
   });
 

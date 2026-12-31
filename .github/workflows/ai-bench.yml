@@ -16,12 +16,12 @@ on:
         default: "master"
         type: string
       baseline_search:
-        description: "Baseline --search spec (empty = shipped Hard with no search)"
+        description: "Baseline --search spec (empty = shipped Normal AI with no search)"
         required: false
         default: ""
         type: string
       candidate_search:
-        description: "Candidate --search spec (empty = shipped Hard with no search)"
+        description: "Candidate --search spec (empty = shipped Normal AI with no search)"
         required: false
         default: ""
         type: string
@@ -46,7 +46,7 @@ on:
         default: "6"
         type: string
       difficulty:
-        description: "AI difficulty (easy, normal, hard)"
+        description: "AI level. Keep hard, the old name of Normal: every build reads it the same way. normal and easy are one level harder in builds since #4760"
         required: false
         default: "hard"
         type: string
@@ -332,7 +332,7 @@ jobs:
           if [ "$BIN_HIT" = "true" ] && [ -s "$CACHED" ]; then
             echo "[cache hit] reusing compiled legatum-sim for ${SHA} (sim=${SIM_HASH})"
           else
-            # Parallel ThinLTO (~9-11% faster 6p Hard sims) + Neoverse N2 codegen on Cobalt 100.
+            # Parallel ThinLTO (~9-11% faster 6p Normal AI sims) + Neoverse N2 codegen on Cobalt 100.
             # Uses `--config` rather than a named profile so older baseline_ref commits also build.
             export RUSTFLAGS="-C target-cpu=neoverse-n2"
             # The speed profile changes how code is laid out, never what it computes. It only fits the

@@ -370,8 +370,8 @@ fn unit_phases_before_cities(
 
 /// Units bought this turn (`Order::BuyItem`, ids from `first_new` on) that appeared beside
 /// their city because its garrison held the tile, with that city: they back it up this turn
-/// (`movement::resolve_movement_with_standby`). Only melee-capable land military units, as for
-/// any relief. Trained units appear after combat (phase 6), so only purchases arrive in time.
+/// (`movement::resolve_movement_with_standby`). Only melee-capable land military units: a
+/// ranged unit supports a city only when it is ordered in. Trained units appear after combat (phase 6), so only purchases arrive in time.
 fn bought_standby(state: &GameState, first_new: u32) -> BTreeMap<UnitId, CityId> {
     state
         .units
@@ -402,18 +402,28 @@ pub fn resolve_turn(
     state: &GameState,
     orders: &BTreeMap<PlayerId, Vec<Order>>,
 ) -> (GameState, Vec<Event>) {
+    let (next, events, _) = resolve_turn_with_upkeep(state, orders);
+    (next, events)
+}
+
+/// [`resolve_turn`], also returning the Gold each empire was charged for its Alliances this turn
+/// (only those charged), for the simulator's telemetry.
+pub fn resolve_turn_with_upkeep(
+    state: &GameState,
+    orders: &BTreeMap<PlayerId, Vec<Order>>,
+) -> (GameState, Vec<Event>, BTreeMap<PlayerId, i32>) {
     if state.turn >= u32::MAX - crate::validation::COUNTER_HEADROOM
         || state.next_unit_id >= u32::MAX - crate::validation::COUNTER_HEADROOM
         || state.next_city_id >= u32::MAX - crate::validation::COUNTER_HEADROOM
     {
-        return (state.clone(), Vec::new());
+        return (state.clone(), Vec::new(), BTreeMap::new());
     }
     let mut s = state.clone();
     let mut events = Vec::new();
     if s.finished {
-        return (s, events);
+        return (s, events, BTreeMap::new());
     }
-    let capitals = scoring::capital_holders(state);
+    let held_before = scoring::Holders::of(state);
     let turn_start: crate::flat_map::FlatMap<UnitId, Hex> =
         state.units.values().map(|u| (u.id, u.pos)).collect();
     // A landmark already in starting sight pays through this first turn's visible report.
@@ -568,7 +578,10 @@ pub fn resolve_turn(
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
     // 6-10. Cities (including city healing), gold and upkeep, research, borders.
-    let production = cities::process_cities_recorded(&mut s, &mut events);
+    let cities::CityPhase {
+        production,
+        alliance_upkeep,
+    } = cities::process_cities_recorded(&mut s, &mut events);
     cities::process_research(&mut s, &mut events);
     // Empires entering the same era this turn: the first is drawn, not the lowest id.
     crate::eras::draw_same_turn_firsts(&mut s, &mut events);
@@ -627,7 +640,7 @@ pub fn resolve_turn(
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
     crate::market::settle(&mut s, &sales, &mut events);
     crate::stockpile::collect(&mut s, &dealt, &mut events);
-    scoring::update(&mut s, &mut events, &capitals);
+    scoring::update(&mut s, &mut events, &held_before);
     crate::diplomacy::pact::finalize(&mut s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see
@@ -726,7 +739,7 @@ pub fn resolve_turn(
     }
     crate::history::record(state, &mut s, &events, &production);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
-    (s, events)
+    (s, events, alliance_upkeep)
 }
 
 /// Resolve a tactical arena turn using the game's unit phases, without economy, research,

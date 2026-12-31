@@ -146,7 +146,7 @@ export async function wallsText(): Promise<TextGroup[]> {
 
 /** Diplomacy and treaty text. */
 export function diplomacyText(): TextGroup[] {
-  const terms = allianceTerms(3);
+  const terms = allianceTerms();
   return [{
     label: 'treaties', blocks: [
       ...Object.values(TREATY_DEFINITION), ALLIANCE_SHARES, ...Object.values(terms).map(String),

@@ -202,18 +202,15 @@ describe('a tech card states a unit once', () => {
   });
 });
 
-describe('a wonder this empire can never build', () => {
-  const pyramids = (locked_note: string | null) => ({ unlocks: [{ tech: 'Masonry', item: { kind: 'Building', building: 'MaribDam' }, name: 'Marib Dam', yields: {}, locked_note }] } as unknown as ResearchView);
-  it('leads the card while it is open, and not once it is closed to this empire', () => {
-    expect(techCardUnlocks(pyramids(null), 'Masonry', 'India').find((u) => u.label === 'Marib Dam')?.wonder).toBe(true);
-    const closed = techCardUnlocks(pyramids('This empire has already completed its world wonder.'), 'Masonry', 'India').find((u) => u.label === 'Marib Dam')!;
-    expect(closed.wonder).toBe(false);
-    expect(closed.locked).toBe('This empire has already completed its world wonder.');
+describe('a world wonder', () => {
+  it('leads the card', () => {
+    const research = { unlocks: [{ tech: 'Masonry', item: { kind: 'Building', building: 'MaribDam' }, name: 'Marib Dam', yields: {} }] } as unknown as ResearchView;
+    expect(techCardUnlocks(research, 'Masonry', 'India').find((u) => u.label === 'Marib Dam')?.wonder).toBe(true);
   });
 });
 
 describe('research card wording', () => {
-  const entry = (label: string, kind: 'Effect' | 'Building' = 'Effect') => ({ label, kind, locked: null } as unknown as Parameters<typeof techCardLine>[0]);
+  const entry = (label: string, kind: 'Effect' | 'Building' = 'Effect') => ({ label, kind } as unknown as Parameters<typeof techCardLine>[0]);
   it('keeps a long rule to its point on a card, and shortens a build or upgrade line further', () => {
     expect(benefitLine(entry('Reveals Iron on the map · Mines on it give +1 Production'))).toBe('Reveals Iron');
     expect(techCardLine(entry('Mines upgrade: Deep Mine (+1 Production)'))).toBe('Mines +1 Production');

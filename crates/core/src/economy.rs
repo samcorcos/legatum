@@ -1622,7 +1622,7 @@ pub fn city_totals_from_tiles(
 }
 
 /// Gold paid each turn by this empire for its team's active Alliances, by partner. Every empire
-/// on both teams pays until the Alliance ends, except on a turn its members are at War with a
+/// on both teams pays the same, one for each city of the smallest of them, until the Alliance ends, except on a turn its members are at War with a
 /// team close to winning (`diplomacy::upkeep_waived_by`): the waiver is its own line.
 pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     let mut b = Breakdown::default();
@@ -1640,7 +1640,7 @@ pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     {
         let other = if r.a == team { r.b } else { r.a };
         let kind = crate::diplomacy::TreatyKind::Alliance;
-        let upkeep = kind.upkeep_for_cities(crate::limited_wars::owned_cities(state, p).count());
+        let upkeep = crate::diplomacy::upkeep_between(state, kind, team, other);
         let partner = crate::diplomacy::empire_label(state, d, &[team], other);
         b.add(format!("{kind:?} with {partner}"), upkeep);
         if let Some(winner) = crate::diplomacy::upkeep_waived_by(state, team, other) {
@@ -3133,18 +3133,6 @@ pub(crate) fn buy_check_cached<R: Reason>(
     None
 }
 
-/// The empire has completed its one Great Work.
-pub fn great_work_done(state: &GameState, owner: PlayerId) -> bool {
-    state.player(owner).great_work_completed.is_some()
-}
-
-/// Why `owner` can never build another world wonder: it already completed its one. `None` while one
-/// is still open to it (it may be blocked for now).
-pub fn great_work_closed<R: Reason>(state: &GameState, owner: PlayerId) -> Option<R> {
-    great_work_done(state, owner)
-        .then(|| R::word(|| "This empire has already completed its world wonder".into()))
-}
-
 /// City requirements independent of research, also used by unlock forecasts.
 pub fn building_blocker(
     state: &GameState,
@@ -3269,9 +3257,6 @@ impl ProductionCheckEnv for CoreProductionEnv<'_> {
         fertilizer_food(self.state, self.city) != 0
     }
     fn great_work_blocker<R: Reason>(&self, building: BuildingKind) -> Option<R> {
-        if let Some(closed) = great_work_closed::<R>(self.state, self.city.owner) {
-            return Some(closed);
-        }
         if let Some(reason) = match self.mission {
             Some((slot, _)) => crate::missions::wonder_verdict(
                 self.state.player(self.city.owner).faction,
@@ -3284,20 +3269,9 @@ impl ProductionCheckEnv for CoreProductionEnv<'_> {
         } {
             return Some(R::word(|| reason));
         }
-        if let Some(other) =
-            building_limit_holder(self.state, self.city.owner, self.city.id, building)
-            && self.mission.and_then(|(_, from)| from) != Some(other.id)
-        {
-            let status = if other.producing.is_some_and(data::is_great_work_item) {
-                "under construction"
-            } else {
-                "queued"
-            };
+        if crate::landmarks::built(self.state, self.city.owner, building) {
             return Some(R::word(|| {
-                format!(
-                    "World wonder {status} in {}; only one per empire",
-                    other.name
-                )
+                "This empire has already built this wonder".into()
             }));
         }
         if let Some((required, count)) = data::great_work_requirement(building) {
@@ -3563,29 +3537,6 @@ fn yam_relay_station_blocker(state: &GameState, city: &City) -> Option<String> {
         "The Yam Relay Station is already being built in {}",
         elsewhere.name
     ))
-}
-
-/// A city holding the last shared empire slot for `building`, if the limit is reached
-/// elsewhere. Built copies (when the limit keeps them), active builds and queued builds count.
-fn building_limit_holder(
-    state: &GameState,
-    owner: PlayerId,
-    city: CityId,
-    building: BuildingKind,
-) -> Option<&City> {
-    let limit = data::building_empire_limit(building)?;
-    let limited = |item: &ProductionItem| matches!(item, ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } if limit.buildings.contains(building));
-    let holders: Vec<&City> = crate::limited_wars::owned_cities(state, owner)
-        .filter(|other| other.id != city)
-        .filter(|other| {
-            (limit.includes_built && other.buildings.iter().any(|b| limit.buildings.contains(b)))
-                || other.producing.as_ref().is_some_and(limited)
-                || other.production_queue.iter().any(limited)
-        })
-        .collect();
-    (holders.len() >= limit.max)
-        .then(|| holders.first().copied())
-        .flatten()
 }
 
 /// Population gates apply when starting or buying, not after a construction commitment.

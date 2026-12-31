@@ -15,17 +15,14 @@ const EXCLUDE = new Set(['src/artDistinct.test.ts']);
 // Slowest suites placed first so snake-interleaving spreads them across distinct shards
 // instead of letting alphabetical modulo luck stack multiple 50s+ files onto one runner.
 const HEAVY_ORDER = [
-  'src/client.wasm.test.ts',
   'src/report.wasm.test.ts',
   'src/ui/ask/askClaude.test.tsx',
   'src/screens/TitleScreen.test.tsx',
   'src/map/MapCanvas.table.test.ts',
   'src/ui/CityPanel.test.tsx',
   'src/map/surfacePrivacy.wasm.test.ts',
-  'src/combatFx.wasm.test.ts',
   'src/map/unitPoses.test.ts',
   'src/ui/commandTopics.test.ts',
-  'src/music.wasm.test.ts',
   'src/ui/CommandBar.test.tsx',
   'src/map/MapCanvas.test.ts',
   'src/celebrate/MomentLane.test.tsx',

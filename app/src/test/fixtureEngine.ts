@@ -60,7 +60,6 @@ export function stateFromCore(save: string): MState {
     tombWork: p.tomb_work, tombTurns: p.tomb_turns, tombCity: p.tomb_city, freeTechsPending: p.free_techs_pending,
     freeTechsFrom: p.free_techs_from, veteransRetired: p.veterans_retired,
     scienceHistory: p.science_history ?? [],
-    greatWorkCompleted: p.great_work_completed,
     explored: p.tile_memory.map((t: unknown) => t ? 1 : 0),
     aggressive: !p.is_human, start: cities.find((c) => c.owner === p.id && c.isCapital)?.pos ?? { q: 0, r: 0 },
     citiesNamed: 0,

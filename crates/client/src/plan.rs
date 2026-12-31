@@ -1,11 +1,4 @@
-//! A seat's pending orders for the turn and what still needs a decision. Mirrors
-//! `app/src/orders.ts` (`pendingUnitOrder`, `productionQueue`, `effectiveProduction`,
-//! `pendingResearchQueue`, `effectiveResearchQueue`, `unitsNeedingOrders`, `nextUnitNeedingOrders`), `app/src/sweep.ts` and the 2a subset of
-//! `app/src/turnFlow.ts::pendingDecisions` (units, idle cities, research).
-
-use crate::diplomacy::verb_for;
-use crate::doomed::{city_fire_is_lethal, has_ranged_shot, upgrade_saves};
-use crate::pickers::unit_name;
+//! Forecast whether razing a city could disclose hidden resources through the list of lost aircraft.
 use crate::stock::{PlannedStock, drop_bought};
 use legatum_core::data;
 use legatum_core::economy::{self, BuyBlock};
@@ -19,18 +12,15 @@ use legatum_core::landmarks;
 use legatum_core::orders::Action;
 use legatum_core::resources::{self, Resource};
 use legatum_core::roads;
-use legatum_core::view::{
-    CityDetail, CityView, PlayerView, ProductionOption, ResearchView, TileView, UnitView,
-};
+use legatum_core::view::{CityDetail, CityView, PlayerView, ProductionOption, TileView};
 use legatum_core::{
     BuildingKind, CityId, Faction, Hex, ImprovementKind, Order, PlayerId, ProductionItem,
-    ScienceConversion, StandingOrder, TechId, UnitId, UnitKind, Yields,
+    ScienceConversion, TechId, UnitId, UnitKind, Yields,
 };
-use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The unit of a unit action (TS `UNIT_ACTIONS` with `orderUnit`): None for every other order.
-pub fn unit_action(order: &Order) -> Option<UnitId> {
+fn unit_action(order: &Order) -> Option<UnitId> {
     match order {
         Order::SetAutomation { unit, .. }
         | Order::SetAutoFire { unit, .. }
@@ -47,226 +37,6 @@ pub fn unit_action(order: &Order) -> Option<UnitId> {
         | Order::Pillage { unit, .. } => Some(*unit),
         _ => None,
     }
-}
-
-/// TS `pendingUnitOrder`: this turn's action for `unit`, if any.
-pub fn pending_unit_order(orders: &[Order], unit: UnitId) -> Option<&Order> {
-    orders.iter().find(|o| unit_action(o) == Some(unit))
-}
-
-fn is_production_order(order: &Order, city: CityId) -> bool {
-    matches!(order, Order::SetProduction { city: c, .. } | Order::SetProductionQueue { city: c, .. } if *c == city)
-}
-
-fn is_research_order(order: &Order) -> bool {
-    matches!(
-        order,
-        Order::SetResearch { .. } | Order::SetResearchQueue { .. }
-    )
-}
-
-/// TS `productionQueue`: the city's plan after this turn's edit, or its current build and queue.
-pub fn production_queue(
-    orders: &[Order],
-    city: CityId,
-    current: Option<ProductionItem>,
-    tail: &[ProductionItem],
-) -> Vec<ProductionItem> {
-    // The last one stands: a mission's queue follows the player's own (TS `missions/plan.ts`).
-    match orders.iter().rfind(|o| is_production_order(o, city)) {
-        Some(Order::SetProductionQueue { queue, .. }) => queue.clone(),
-        Some(Order::SetProduction { item, .. }) => vec![*item],
-        _ => current.into_iter().chain(tail.iter().copied()).collect(),
-    }
-}
-
-/// TS `effectiveProduction`: the active build after this turn's edit.
-pub fn effective_production(
-    orders: &[Order],
-    city: CityId,
-    current: Option<ProductionItem>,
-) -> Option<ProductionItem> {
-    production_queue(orders, city, current, &[])
-        .first()
-        .copied()
-}
-
-/// TS `pendingResearchQueue`: None means no edit; an empty queue is an explicit clear.
-pub fn pending_research_queue(orders: &[Order]) -> Option<Vec<TechId>> {
-    match orders.iter().rev().find(|o| is_research_order(o)) {
-        Some(Order::SetResearchQueue { techs }) => Some(techs.clone()),
-        Some(Order::SetResearch { tech }) => Some(vec![*tech]),
-        _ => None,
-    }
-}
-
-/// TS `effectiveResearchQueue`.
-pub fn effective_research_queue(orders: &[Order], research: &ResearchView) -> Vec<TechId> {
-    pending_research_queue(orders).unwrap_or_else(|| {
-        if !research.queue.is_empty() {
-            research.queue.clone()
-        } else {
-            research.current.into_iter().collect()
-        }
-    })
-}
-
-/// TS `researchChosen`: a technology is queued, or a goal will fill the empty queue
-/// (core `follow_research_goal`).
-pub fn research_chosen(view: &PlayerView, orders: &[Order]) -> bool {
-    !effective_research_queue(orders, &view.research).is_empty()
-        || crate::purchase::research_goal(view, orders)
-            .is_some_and(|goal| !view.research.known.contains(&goal))
-}
-
-/// TS `unitsNeedingOrders`: the viewer's units waiting for an order, by id. Resting defence
-/// never suspends the cycle, only explicit standing orders; a unit city fire is sure to destroy
-/// this turn is never asked, unless it can still shoot or an upgrade saves it.
-pub fn units_needing_orders<'v>(view: &'v PlayerView, orders: &[Order]) -> Vec<&'v UnitView> {
-    let mut out: Vec<&UnitView> = view
-        .units
-        .iter()
-        .filter(|u| {
-            if u.owner != view.me {
-                return false;
-            }
-            if let Some(pending) = pending_unit_order(orders, u.id) {
-                return matches!(pending, Order::SetAutomation { automation: None, path, .. } if path.is_empty());
-            }
-            if city_fire_is_lethal(view, u) && !has_ranged_shot(view, u) && !upgrade_saves(view, u)
-            {
-                return false;
-            }
-            if u.standing_order == Some(StandingOrder::AutoFire) {
-                return false;
-            }
-            u.needs_orders
-                || (u.automation.is_none() && u.goto.is_none() && u.standing_order.is_none())
-        })
-        .collect();
-    out.sort_by_key(|u| u.id);
-    out
-}
-
-/// A place on the map for the sweep (TS `Spot`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Spot {
-    pub id: u32,
-    pub at: Option<Hex>,
-}
-
-fn gap(a: Option<Hex>, b: Option<Hex>) -> i32 {
-    match (a, b) {
-        (Some(a), Some(b)) => a.distance(b),
-        _ => 0,
-    }
-}
-
-/// TS `nearest` (one kind of item): the nearest to `from`, lowest id on a tie; with no `from`,
-/// the start of the sweep.
-pub fn nearest(items: &[Spot], from: Option<Hex>) -> Option<Spot> {
-    if from.is_none() {
-        return sweep_order(items).first().copied();
-    }
-    items
-        .iter()
-        .copied()
-        .min_by_key(|it| (gap(it.at, from), it.id))
-}
-
-/// TS `sweepOrder`: start at the west-most item (then north-most, then lowest id), then always
-/// the nearest item not yet visited.
-pub fn sweep_order(items: &[Spot]) -> Vec<Spot> {
-    let mut left = items.to_vec();
-    let west = |it: &Spot| it.at.map_or((0, 0), |h| h.to_offset());
-    left.sort_by_key(|it| (west(it), it.id));
-    let mut out = Vec::with_capacity(left.len());
-    if left.is_empty() {
-        return out;
-    }
-    out.push(left.remove(0));
-    while !left.is_empty() {
-        let last = out[out.len() - 1];
-        let next = nearest(&left, last.at).expect("items left");
-        let k = left.iter().position(|it| *it == next).expect("listed");
-        out.push(left.remove(k));
-    }
-    out
-}
-
-/// TS `sweepNext`: the item after `current` on the tour while it still waits, else the waiting
-/// item nearest to where it was.
-pub fn sweep_next(items: &[Spot], current: Option<Spot>, from: Option<Hex>) -> Option<Spot> {
-    if let Some(current) = current {
-        let tour = sweep_order(items);
-        if let Some(i) = tour.iter().position(|it| *it == current) {
-            return Some(tour[(i + 1) % tour.len()]);
-        }
-    }
-    nearest(items, from)
-}
-
-/// TS `nextUnitNeedingOrders` for land and sea units (aircraft are not part of 2a): the unit
-/// after `current` on the sweep, or the one nearest to it once it is answered.
-pub fn next_unit_needing_orders(
-    view: &PlayerView,
-    orders: &[Order],
-    current: Option<UnitId>,
-) -> Option<UnitId> {
-    let list: Vec<Spot> = units_needing_orders(view, orders)
-        .iter()
-        .map(|u| Spot {
-            id: u.id.0,
-            at: Some(u.pos),
-        })
-        .collect();
-    let here = current.and_then(|c| list.iter().copied().find(|s| s.id == c.0));
-    let from = current.and_then(|c| view.units.iter().find(|u| u.id == c).map(|u| u.pos));
-    sweep_next(&list, here, from).map(|s| UnitId(s.id))
-}
-
-/// What still needs a decision this turn (the 2a subset of TS `PendingDecision`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-pub enum Decision {
-    /// An offer or a call to arms waiting for an answer (TS kind `diplomacy`): `id` is the proposal or call to
-    /// answer, `team` the empire it is from.
-    Diplomacy {
-        id: legatum_core::diplomacy::ProposalId,
-        team: legatum_core::TeamId,
-        call: bool,
-        /// The empire it is from, and what it asks in a few words ("Peace offered", "Calls you to war"): the
-        /// turn button reads "Answer Sparta" over it.
-        empire: String,
-        what: String,
-        label: String,
-    },
-    Unit {
-        id: UnitId,
-        label: String,
-    },
-    /// A land or sea unit with a promotion to choose, one held in a captured city included (TS kind `promotion`).
-    Promotion {
-        id: UnitId,
-        label: String,
-    },
-    City {
-        id: CityId,
-        label: String,
-    },
-    Research {
-        label: String,
-    },
-    /// A rival's broadcast (or a captured Athenian city) left free technologies to choose (TS kind `freeTechs`).
-    #[serde(rename = "free_techs")]
-    FreeTechs {
-        label: String,
-    },
-}
-
-/// Effective city automation focus (TS `cityAutomationFocus`): always off with provinces.
-fn automated(view: &PlayerView, city: CityId, orders: &[Order]) -> bool {
-    crate::purchase::city_automated(view, orders, city)
 }
 
 /// TS `effectiveRazing` (`app/src/razeLosses.ts`): whether `city` will actively raze this turn
@@ -1768,11 +1538,10 @@ fn sim_shrink_territory(
 /// separating other-city checks from the mutable `SimCity` currently being validated.
 #[derive(Clone, Copy)]
 struct SimEmpireContext {
-    own_great_work_done: bool,
     great_deed_allowed: bool,
-    /// Which of `data::GREAT_WORKS` the city's missions let it build. All outside a missions game.
+    /// Which of `data::GREAT_WORKS` the city's missions let it build (all outside a missions game)
+    /// and the empire has not built yet.
     wonders_here: [bool; data::GREAT_WORKS.len()],
-    other_city_building_great_work: bool,
     other_city_building_yam_relay: bool,
     other_city_building_diwan: bool,
     all_other_cities_have_market: bool,
@@ -1794,12 +1563,12 @@ impl SimEmpireContext {
         completed_diwan: bool,
         missions: &legatum_core::missions::ProjectedMissions,
     ) -> Self {
-        let wonders_here = data::GREAT_WORKS.map(|b| missions.wonder_allowed(cid, b));
-        let own_great_work_done = !completed_great_works.is_empty()
-            || view
-                .great_works
-                .iter()
-                .any(|gw| gw.player == view.me && gw.completed.is_some());
+        let wonders_here = data::GREAT_WORKS.map(|b| {
+            missions.wonder_allowed(cid, b)
+                && !completed_great_works.contains(&b)
+                && !(view.great_works.iter())
+                    .any(|gw| gw.player == view.me && gw.built.contains(&b))
+        });
         let yam_relay_stands = completed_yam_relay
             || view.courier_halls.iter().any(|h| h.of == view.me)
             || view.tiles.iter().any(|t| {
@@ -1807,7 +1576,6 @@ impl SimEmpireContext {
                     .is_some_and(|l| l.of == view.me && l.building == BuildingKind::YamRelayStation)
             });
         let diwan_stands = completed_diwan || view.imperial_diwans.iter().any(|d| d.of == view.me);
-        let mut other_city_building_great_work = false;
         let mut other_city_building_yam_relay = false;
         let mut other_city_building_diwan = false;
         let mut all_other_cities_have_market = true;
@@ -1835,15 +1603,6 @@ impl SimEmpireContext {
             if other_id == cid || other.view.occupied_from.is_some() {
                 continue;
             }
-            if other.producing.is_some_and(data::is_great_work_item)
-                || other
-                    .production_queue
-                    .iter()
-                    .copied()
-                    .any(data::is_great_work_item)
-            {
-                other_city_building_great_work = true;
-            }
             if other.producing.as_ref().is_some_and(is_yam)
                 || other.production_queue.iter().any(is_yam)
             {
@@ -1868,10 +1627,8 @@ impl SimEmpireContext {
             }
         }
         Self {
-            own_great_work_done,
             great_deed_allowed: missions.great_deed_open(),
             wonders_here,
-            other_city_building_great_work,
             other_city_building_yam_relay,
             other_city_building_diwan,
             all_other_cities_have_market,
@@ -1964,12 +1721,10 @@ impl economy::ProductionCheckEnv for SimProductionEnv<'_> {
         self.view.tiles.is_empty() || sim_working_farms(self.view, self.sim, self.edits) > 0
     }
     fn great_work_blocker<R: economy::Reason>(&self, building: BuildingKind) -> Option<R> {
-        if self.empire.own_great_work_done
-            || !data::GREAT_WORKS
-                .iter()
-                .zip(self.empire.wonders_here)
-                .any(|(b, here)| *b == building && here)
-            || self.empire.other_city_building_great_work
+        if !data::GREAT_WORKS
+            .iter()
+            .zip(self.empire.wonders_here)
+            .any(|(b, here)| *b == building && here)
         {
             return Some(R::word(String::new));
         }
@@ -2361,10 +2116,11 @@ pub(crate) enum RazeForecast {
 /// `SetProductionQueue`, `BuyItem`, `BuyTile`, `SetScienceConversion`), Phase 1 validated actions
 /// (`Tomb`, `RetireVeteran`, `ChooseFreeTechs` including `CodeOfLaws` claims and
 /// `FusionPower` waivers, `CallTheWild`), Phase 2 air rebases and aircraft upgrades (plus an
-/// optional candidate rebase `(from, to)` for `rebase_options`, kept separate from ordinary
+/// optional candidate rebase `(from, to)` for forecast tests, kept separate from ordinary
 /// idle-city forecasts), and Phase 6 pre-growth yield snapshotting plus ordered city completions
 /// and queue advancement in city-id order (matching
 /// `legatum_core::rules::cities::projected_raze_lost_aircraft`).
+#[cfg(test)]
 pub(crate) fn raze_forecast_with_rebase(
     view: &PlayerView,
     city: &CityView,
@@ -2632,7 +2388,6 @@ fn raze_forecast_internal(
                 let mut projected_buildings = sim.buildings.clone();
                 let mut projected_walls_upgrades = sim.walls_upgrades;
                 let mut projected_walls_damage = sim.walls_damage;
-                let mut work = false;
                 let mut wonder_tiles = BTreeSet::new();
                 let mut valid = true;
                 for (index, &item) in queue.iter().enumerate() {
@@ -2656,13 +2411,6 @@ fn raze_forecast_internal(
                     if index == 0 && !continuing && sim_start_blocked(view, sim, item, &stock) {
                         valid = false;
                         break;
-                    }
-                    if data::is_great_work_item(item) {
-                        if work {
-                            valid = false;
-                            break;
-                        }
-                        work = true;
                     }
                     if let ProductionItem::Wonder { tile, .. } = item
                         && !wonder_tiles.insert(tile)
@@ -3196,8 +2944,8 @@ fn raze_forecast_internal(
             stock.pay_upgrade(old_kind, to);
             aircraft_kind.insert(plane, to);
         }
-        // Prospective candidate rebase evaluated by `rebase_options` (never applied for ordinary
-        // idle-city forecasts).
+        // Forecast tests can add a candidate rebase without affecting ordinary
+        // idle-city forecasts.
         if let Some((cand_from, cand_to)) = candidate_rebase
             && cand_to != cand_from
             && let Some(dest) = sim_cities.get(&cand_to)
@@ -4860,6 +4608,7 @@ pub fn orders_may_make_raze_uncertain(orders: &[Order]) -> bool {
 /// TS `isRazingFinalTurn` (`app/src/razeLosses.ts`): whether `city` is projected to be destroyed
 /// by razing at the end of this turn, respecting queued `Order::Raze` start/stop orders,
 /// population-consuming purchases, queued rebases, and Phase 6 production.
+#[cfg(test)]
 pub(crate) fn is_razing_final_turn(view: &PlayerView, city: &CityView, orders: &[Order]) -> bool {
     matches!(
         raze_forecast_with_rebase(view, city, orders, None),
@@ -4871,7 +4620,7 @@ pub(crate) fn is_razing_final_turn(view: &PlayerView, city: &CityView, orders: &
 /// `view` without disclosing hidden strategic deposits (revealed by `ChooseFreeTechs`).
 ///
 /// Mirrors `legatum_core::rules::cities::projected_raze_lost_aircraft`'s prospective
-/// `Order::Raze { city, razing: true }` and reuses `raze_forecast_with_rebase` so player-facing
+/// `Order::Raze { city, razing: true }` and calls `raze_forecast_internal` so player-facing
 /// raze-loss previews never leak fog-masked resources or deposits.
 pub fn prospective_raze_is_uncertain(view: &PlayerView, orders: &[Order], city: CityId) -> bool {
     if !orders_may_make_raze_uncertain(orders) {
@@ -4902,150 +4651,6 @@ pub fn prospective_raze_is_uncertain(view: &PlayerView, orders: &[Order], city: 
     )
 }
 
-/// Whether an idle `city` gets its next build without the player: a colony, or a province city
-/// whose governor has something to build (TS `governorBuilds`).
-pub(crate) fn governor_builds(city: &CityView) -> bool {
-    city.detail
-        .as_ref()
-        .is_some_and(|d| d.colony || (d.province.is_some() && d.governor_next.is_some()))
-}
-
-/// TS `tombOnAfterOrders`: whether Egypt's Royal Tomb work stops every city at this turn's end.
-fn tomb_on(view: &PlayerView, orders: &[Order]) -> bool {
-    orders
-        .iter()
-        .rev()
-        .find_map(|o| match o {
-            Order::Action {
-                action: Action::Tomb { build },
-            } => Some(*build),
-            _ => None,
-        })
-        .unwrap_or_else(|| view.actions.tomb.as_ref().is_some_and(|t| t.working))
-}
-
-/// A subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to choose, units' promotions to choose, units needing orders,
-/// idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
-/// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, the treasury,
-/// aircraft, released garrisons, refused builds and blocked queue heads, and automation previews.
-pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
-    let alive = view
-        .players
-        .iter()
-        .find(|p| p.id == view.me)
-        .is_none_or(|p| p.alive);
-    if view.finished || !alive {
-        return Vec::new();
-    }
-    // While Egypt works on the Royal Tomb no city builds, so none asks for a build.
-    let tomb = tomb_on(view, orders);
-    let mut cities: Vec<&legatum_core::view::CityView> = view
-        .cities
-        .iter()
-        .filter(|c| {
-            !tomb
-                && c.owner == view.me
-                && c.occupation_lock.is_none()
-                && !governor_builds(c)
-                && !is_razing_final_turn(view, c, orders)
-                && c.detail.as_ref().is_some_and(|d| {
-                    !d.occupied
-                        && !automated(view, c.id, orders)
-                        && effective_production(orders, c.id, d.producing).is_none()
-                })
-        })
-        .collect();
-    cities.sort_by_key(|c| c.id);
-    let city_decisions: Vec<Decision> = cities
-        .into_iter()
-        .filter_map(|c| {
-            let d = c.detail.as_ref()?;
-            // A waiting queue head starts by itself when the turn ends.
-            let waiting = production_queue(orders, c.id, d.producing, &d.production_queue);
-            waiting.is_empty().then(|| Decision::City {
-                id: c.id,
-                label: format!("Choose what {} builds", c.name),
-            })
-        })
-        .collect();
-    let units = units_needing_orders(view, orders)
-        .into_iter()
-        .map(|u| Decision::Unit {
-            id: u.id,
-            label: format!(
-                "{} #{}: needs orders",
-                unit_name(view, u.owner, u.kind),
-                u.id.0
-            ),
-        });
-    let mut out: Vec<Decision> = crate::diplomacy::waiting_answers(view, orders)
-        .into_iter()
-        .map(|w| {
-            let name = crate::diplomacy::empire_name(view, w.team);
-            let kind = view
-                .diplomacy
-                .proposals
-                .iter()
-                .find(|p| p.id == w.id)
-                .map_or(legatum_core::diplomacy::TreatyKind::Peace, |p| p.kind);
-            let treaty = crate::diplomacy::treaty_name(kind);
-            let (what, label) = if w.call {
-                (
-                    "Calls you to war".to_string(),
-                    format!("{name} {} you to war", verb_for(&name, "call")),
-                )
-            } else {
-                (
-                    format!("{treaty} offered"),
-                    format!("{name} {} {treaty}", verb_for(&name, "offer")),
-                )
-            };
-            Decision::Diplomacy {
-                id: w.id,
-                team: w.team,
-                call: w.call,
-                empire: name,
-                what,
-                label,
-            }
-        })
-        .collect();
-    // The free technologies persist until they are chosen (TS: after offers, sieges and goals, before units).
-    if view.actions.free_techs.is_some() && crate::goals::ordered_free_techs(orders).is_none() {
-        let n = crate::goals::free_tech_target(view);
-        out.push(Decision::FreeTechs {
-            label: format!(
-                "Choose {n} free {}",
-                if n == 1 { "technology" } else { "technologies" }
-            ),
-        });
-    }
-    let mut veterans: Vec<_> = view
-        .units
-        .iter()
-        .filter(|u| u.owner == view.me && u.promotion_choices.is_some())
-        .filter(|u| crate::unit_orders::pending_promotion(orders, u.id).is_none())
-        .collect();
-    veterans.sort_by_key(|u| u.id);
-    out.extend(veterans.into_iter().map(|u| Decision::Promotion {
-        id: u.id,
-        label: format!("Promote {}", unit_name(view, u.owner, u.kind)),
-    }));
-    if view.turn == 1 {
-        out.extend(city_decisions.iter().cloned());
-    }
-    out.extend(units);
-    if view.turn != 1 {
-        out.extend(city_decisions);
-    }
-    if !research_chosen(view, orders) && !view.research.available.is_empty() {
-        out.push(Decision::Research {
-            label: "Choose research: the queue is empty".into(),
-        });
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5053,6 +4658,41 @@ mod tests {
     use legatum_core::diplomacy::RelationState;
     use legatum_core::industry::SupplyKind;
     use legatum_core::stockpile;
+
+    #[test]
+    fn raze_forecast_pays_for_siege_before_city_builds_even_when_listed_last() {
+        let faction = Faction::Switzerland;
+        let mut s = game_with(&[0, 1], &[faction, Faction::Rome], RelationState::Peace);
+        let home = city(&mut s, 0, hex(2, 2));
+        city(&mut s, 1, hex(10, 8));
+        let me = PlayerId(0);
+        s.player_mut(me).gold = 100_000;
+        s.player_mut(me)
+            .techs
+            .extend([TechId::Mathematics, TechId::IronWorking]);
+        let unit = crate::tests::unit(&mut s, 0, UnitKind::Spearman, hex(2, 2).neighbors()[1]);
+        let item = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        let orders = [
+            Order::SetProduction { city: home, item },
+            Order::UpgradeSiege { unit },
+        ];
+        for iron in [10, 20] {
+            stock(&mut s, 0, &[(SupplyKind::Iron, iron)]);
+            let errors = legatum_core::validate_orders(&s, me, &orders);
+            assert_eq!(
+                errors.iter().map(|e| e.index).collect::<Vec<_>>(),
+                if iron == 10 { vec![0] } else { vec![] },
+                "{errors:?}"
+            );
+            let view = view_of(s.clone(), 0);
+            let mut planned = PlannedStock::from_view(&view);
+            let known = view.research.known.iter().copied().collect();
+            project_pre_city_unit_orders(&view, &orders, faction, &known, &mut planned);
+            assert_eq!(planned.can_start(home, item), errors.is_empty());
+        }
+    }
 
     /// The forecast refuses to start or buy a building for want of materials exactly when the engine does.
     #[test]
@@ -5099,118 +4739,18 @@ mod tests {
 
                 let view = view_of(s.clone(), 0);
                 let planned = PlannedStock::from_view(&view);
-                assert_eq!(planned.start_blocker(home, factory), engine_start, "{case}");
-                assert_eq!(planned.buy_blocker(home, factory), engine_buy, "{case}");
+                assert_eq!(
+                    planned.can_start(home, factory),
+                    engine_start.is_none(),
+                    "{case}"
+                );
+                assert_eq!(
+                    planned.can_buy(home, factory),
+                    engine_buy.is_none(),
+                    "{case}"
+                );
             }
         }
-    }
-
-    /// A city on its final raze turn burns at turn end and must not ask for production
-    /// (TS `idleCitiesNeedingProduction` + `isRazingFinalTurn`), while multi-turn razes and
-    /// cities with a queued Stop raze still ask.
-    #[test]
-    fn pending_decisions_skips_final_turn_raze_cities() {
-        let mut state = game_with(
-            &[0, 1],
-            &[Faction::Switzerland, Faction::Rome],
-            RelationState::Peace,
-        );
-        state.player_mut(PlayerId(0)).gold = 1000;
-        let c = city(&mut state, 0, hex(2, 2));
-        let mut view = view_of(state, 0);
-        let has_city = |v: &PlayerView, orders: &[Order]| {
-            pending_decisions(v, orders)
-                .iter()
-                .any(|d| matches!(d, Decision::City { id, .. } if *id == c))
-        };
-
-        let entry = view.cities.iter_mut().find(|x| x.id == c).unwrap();
-        entry.population = 1;
-        entry.razing = false;
-        entry.detail.as_mut().unwrap().producing = None;
-        entry.detail.as_mut().unwrap().production_queue.clear();
-
-        // Idle pop-1 city not razing asks for production.
-        assert!(has_city(&view, &[]));
-        // Queued Raze start at pop 1 skips it.
-        assert!(!has_city(
-            &view,
-            &[Order::Raze {
-                city: c,
-                razing: true,
-            }]
-        ));
-
-        // Ongoing raze at pop 1 skips it unless Stop raze is queued.
-        view.cities.iter_mut().find(|x| x.id == c).unwrap().razing = true;
-        assert!(!has_city(&view, &[]));
-        assert!(has_city(
-            &view,
-            &[Order::Raze {
-                city: c,
-                razing: false,
-            }]
-        ));
-
-        // Multi-turn raze (pop 2) still asks unless a queued Settler purchase drops pop to 1.
-        view.cities
-            .iter_mut()
-            .find(|x| x.id == c)
-            .unwrap()
-            .population = 2;
-        assert!(has_city(&view, &[]));
-        assert!(!has_city(
-            &view,
-            &[Order::BuyItem {
-                city: c,
-                item: ProductionItem::Unit {
-                    unit: UnitKind::Settler,
-                },
-            }]
-        ));
-    }
-
-    /// A province city asks for nothing while its governor has a build for it, and an occupied city
-    /// never asks.
-    #[test]
-    fn pending_decisions_leave_province_cities_to_their_governors() {
-        let mut state = game_with(
-            &[0, 1],
-            &[Faction::Switzerland, Faction::Rome],
-            RelationState::Peace,
-        );
-        state.setup.rule_experiments.provinces = true;
-        let home = city(&mut state, 0, hex(2, 2));
-        let far = city(&mut state, 0, hex(6, 2));
-        let own = &mut state.player_mut(PlayerId(0)).provinces;
-        own.hand_run = vec![home];
-        own.next_id = 1;
-        own.provinces = vec![legatum_core::Province {
-            id: 0,
-            name: "Raetia".into(),
-            focus: Default::default(),
-            cities: vec![far],
-        }];
-        let mut view = view_of(state, 0);
-        let asks = |v: &PlayerView, orders: &[Order]| -> Vec<CityId> {
-            pending_decisions(v, orders)
-                .iter()
-                .filter_map(|d| match d {
-                    Decision::City { id, .. } => Some(*id),
-                    _ => None,
-                })
-                .collect()
-        };
-        fn detail(v: &mut PlayerView, id: CityId) -> &mut CityDetail {
-            let c = v.cities.iter_mut().find(|c| c.id == id).unwrap();
-            c.detail.as_mut().unwrap()
-        }
-        assert!(detail(&mut view, far).governor_next.is_some());
-        assert_eq!(asks(&view, &[]), [home]);
-        detail(&mut view, far).governor_next = None;
-        assert_eq!(asks(&view, &[]), [home, far]);
-        detail(&mut view, far).occupied = true;
-        assert_eq!(asks(&view, &[]), [home]);
     }
 
     #[test]

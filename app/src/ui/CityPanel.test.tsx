@@ -376,20 +376,6 @@ it("Egypt's upgrade line is priced in Food, and kept progress on a wonder it can
   act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
   expect(container.querySelector('[data-testid="production-queue"] .queue-note')!.textContent).toBe('200 kept');
   expect(container.querySelector('[data-testid="production-queue"] .queue-turns')!.textContent).toBe("can't start here now");
-  // When another city of yours is already building a world wonder, say why.
-  const other = { ...city, id: city.id + 99, name: 'Memphis', detail: { ...city.detail!, producing: canal, production_queue: [] } };
-  act(() => root.render(<CityPanel city={{ ...city }} view={{ ...view, cities: [...view.cities, other] }} />));
-  expect(container.querySelector('[data-testid="production-queue"] .queue-turns')!.textContent).toBe('one wonder per empire');
-  expect(container.querySelector('[data-testid="production-queue"] .queue-turns')!.getAttribute('title')).toContain('Memphis is already building');
-
-  // When another city has a world wonder only queued (producing Granary), say it is queued rather than building.
-  const zurich = { ...city, id: city.id + 100, name: 'Zurich', detail: { ...city.detail!, producing: { kind: 'Building' as const, building: 'Granary' as const }, production_queue: [canal] } };
-  act(() => root.render(<CityPanel city={{ ...city }} view={{ ...view, cities: [...view.cities, zurich] }} />));
-  const zurichTurns = container.querySelector('[data-testid="production-queue"] .queue-turns')!;
-  expect(zurichTurns.textContent).toBe('one wonder per empire');
-  expect(zurichTurns.getAttribute('title')).toContain('Zurich');
-  expect(zurichTurns.getAttribute('title')).toContain('queued');
-  expect(zurichTurns.getAttribute('title')).not.toContain('is already building');
 });
 
 it('shows a queued non-Grow project yield instead of no output after reordering', async () => {
@@ -1670,31 +1656,22 @@ it.each([
   expect(section.querySelectorAll('.queue-add').length).toBe(buildableCount);
 });
 
-it('hides every wonder once the empire built its one', async () => {
+it('offers another wonder after the first is built, never the same one', async () => {
   const { client, city } = await greatWorkCity('India');
-  const baseView = client.view(0);
-  const updatedCity = baseView.cities.find((c) => c.id === city.id)!;
-  const cityWithoutWonders: CityView = {
-    ...updatedCity,
-    detail: {
-      ...updatedCity.detail!,
-      options: updatedCity.detail!.options.filter((o) => o.item.kind !== 'Wonder'),
-    },
+  const base = client.view(0);
+  const own = base.cities.find((c) => c.id === city.id)!;
+  const builtOne: CityView = { ...own, detail: { ...own.detail!, options: own.detail!.options.filter((o) => !(o.item.kind === 'Wonder' && o.item.building === 'MaribDam')) } };
+  const view: PlayerView = {
+    ...base, cities: [builtOne],
+    great_works: [...(base.great_works ?? []).filter((w) => w.player !== 0), { player: 0, built: ['MaribDam'], building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
   };
-  // Once the empire completes its world wonder, no other wonder is listed: one line says why.
-  const completedView: PlayerView = {
-    ...baseView,
-    cities: [cityWithoutWonders],
-    great_works: [...(baseView.great_works ?? []).filter((w) => w.player !== 0), { player: 0, completed: 'MaribDam', building: null, city: null, progress: 0, cost: 0, production_per_turn: 0, turns: null, blocker: null }],
-  };
-  act(() => useGame.setState({ views: [completedView] }));
-  act(() => root.render(<CityPanel city={cityWithoutWonders} view={completedView} />));
-
-  const completedSection = container.querySelector('.cp-great-works')!;
-  expect(completedSection.querySelectorAll('.production-choice')).toHaveLength(0);
-  expect(completedSection.querySelector('.prod-unavailable-toggle')).toBeNull();
-  expect(completedSection.querySelector('[data-testid="wonder-limit-used"]')?.textContent)
-    .toBe("You built your world wonder: Marib Dam. Each empire builds only one.");
+  act(() => useGame.setState({ views: [view] }));
+  act(() => root.render(<CityPanel city={builtOne} view={view} />));
+  const wonders = new Set(builtOne.detail!.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building !== 'YamRelayStation' ? [o.item.building] : []));
+  expect(wonders.size).toBeGreaterThan(0);
+  const cards = [...container.querySelectorAll('.cp-great-works .production-choice')];
+  expect(cards).toHaveLength(wonders.size);
+  expect(cards.some((c) => c.textContent!.includes('Marib Dam'))).toBe(false);
 });
 
 it.each(fortNames)('names the %s fort in the queue and disabled Buy controls', async (faction, name) => {

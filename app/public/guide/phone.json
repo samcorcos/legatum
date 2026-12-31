@@ -150,7 +150,7 @@
     },
     {
      "k": "li",
-     "t": "**Alliance**. Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders. Each ally pays Gold a turn for its cities, but neither pays while either is at War with an empire close to winning."
+     "t": "**Alliance**. Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders."
     },
     {
      "k": "li",
@@ -202,7 +202,7 @@
     },
     {
      "k": "p",
-     "t": "An Alliance gives shared sight and open borders. Each side’s units may enter the other’s land and pass through allied units of the same class, but cannot end on their tiles. Allied cities are also transit-only. It also changes how wars work (see below). Each empire pays 1 Gold per owned city each turn, and never less than 1 Gold in all. Its Gold breakdown lists the total as Treaty upkeep."
+     "t": "An Alliance gives shared sight and open borders. Each side’s units may enter the other’s land and pass through allied units of the same class, but cannot end on their tiles. Allied cities are also transit-only. It also changes how wars work (see below). Each empire pays 1 Gold a turn for each city of the smallest empire in the Alliance, and never less than 1 Gold in all. If an empire with 8 cities allies with one that has 4, both pay 4. Occupied cities don’t count. The Inca pay nothing, but their cities still count toward the other side’s price. The Gold breakdown lists the total as Treaty upkeep."
     },
     {
      "k": "p",
@@ -1306,11 +1306,11 @@
     },
     {
      "k": "p",
-     "t": "**Supporting a city.** Order a melee unit next to your own city to move into it. A melee unit you buy in a city that already has a garrison appears next to the city and supports it that turn without an order. If an enemy attacks the city that turn, the unit supports it from its own tile. The garrison and every supporter share the damage that gets past the city, and each of them fights back. If the garrison dies, the supporter best able to take the hits becomes the new garrison. The city falls only when the garrison and every supporter are destroyed. A supporter that is attacked itself gives no support that turn. Support lasts one turn: if nobody attacks, the unit stays put, and after a second quiet turn it needs new orders. Attacking out of a threatened city instead leaves its garrison to fight alone."
+     "t": "**Supporting a city.** Order a military unit next to your own city to move into it. A melee unit you buy in a city that already has a garrison appears next to the city and supports it that turn without an order. If an enemy attacks the city that turn, the unit supports it from its own tile. The garrison and every supporter share the damage that gets past the city, and each of them fights back. If the garrison dies or leaves, the supporter best able to take the hits becomes the new garrison. If the garrison and an enemy moving in attack each other, they fight that fight alone. An enemy melee unit can take the city at 0 health only if no garrison or supporter is left to defend it. A supporter that is attacked itself gives no support that turn. Support lasts one turn: if nobody attacks, the unit stays put, and after a second quiet turn it needs new orders. Attacking out of a threatened city instead leaves its garrison to fight alone."
     },
     {
      "k": "p",
-     "t": "Once a city starts a round at 0 health, attacks hit its garrison directly. A melee unit can march into a fallen city that has no garrison. A ranged unit or two in a threatened city put up a real fight even without Walls. The city soaks up attacks while they shoot every turn. Cities have 200 health and regain 20 health at the end of each turn. They do not regain it if they took damage that turn or an enemy military unit is next to them. Healing from empty to full takes 10 turns."
+     "t": "Once a city starts a round at 0 health, attacks hit its garrison directly. A melee unit can march into a fallen city that has no garrison. A garrison that attacks out and wins moves onto the enemy’s tile, so an enemy can take the city behind it. A ranged unit or two in a threatened city put up a real fight even without Walls. The city soaks up attacks while they shoot every turn. Cities have 200 health and regain 20 health at the end of each turn. They do not regain it if they took damage that turn or an enemy military unit is next to them. Healing from empty to full takes 10 turns."
     },
     {
      "k": "p",
@@ -1500,7 +1500,7 @@
     },
     {
      "k": "p",
-     "t": "**World wonders.** One of your missions asks for a world wonder. Build it in that mission’s city, from the city’s build list, where you also pick its tile. You can have one world wonder at a time. Other empires building one doesn’t stop you."
+     "t": "**World wonders.** One of your missions asks for a world wonder. Build it in that mission’s city, from the city’s build list, where you also pick its tile. You can’t build the same wonder twice while it stands. If a rival takes your wonder, retake its city. If the mission accepts any wonder, you can build a different one elsewhere. Other empires building one doesn’t stop you."
     },
     {
      "k": "p",

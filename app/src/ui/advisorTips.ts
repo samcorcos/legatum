@@ -470,14 +470,14 @@ const shownBefore = (log: TipLog, key: string, kind: TipKind, turn: number) => (
 export const SUPPORT_EXPLAINED = 2;
 
 /**
- * Supported defence (rules, combat "Supported defence"): the AI's plan for this seat steps a melee unit into its own
+ * Supported defence (rules, combat "Supported defence"): the AI's plan for this seat steps a military unit into its own
  * garrisoned city that enemies can strike this turn. Support lasts one turn, so this shows every turn it holds,
  * unrationed, until the player orders it; the first showings explain what support does and how it differs from attacking.
  */
 export function supportMove(v: PlayerView, plan: readonly Order[] | null, orders: readonly Order[]): { unit: UnitView; city: CityView; enemies: UnitView[] } | null {
   for (const o of plan ?? []) {
     if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') continue;
-    const unit = v.units.find((u) => u.id === o.unit && u.owner === v.me && u.military && attacksInMelee(u.kind) && u.occupation_lock == null);
+    const unit = v.units.find((u) => u.id === o.unit && u.owner === v.me && u.military && u.occupation_lock == null);
     const city = unit && v.cities.find((c) => c.owner === v.me && hexEq(c.pos, o.to) && c.occupation_lock == null);
     if (!unit || !city || hexEq(unit.pos, city.pos) || !garrisoned(v, city, unit.id)) continue;
     // Walled-city fire that destroys the unit before anyone moves: it never arrives to support (#1647).
@@ -518,7 +518,7 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     if (city.occupation_lock != null || !garrisoned(v, city)) continue;
     const enemies = strikers(v, city, 3);
     if (enemies.length < 2) continue;
-    if (v.units.some((u) => u.owner === v.me && u.military && attacksInMelee(u.kind) && distance(u.pos, city.pos) === 1)) continue;
+    if (v.units.some((u) => u.owner === v.me && u.military && distance(u.pos, city.pos) === 1)) continue;
     const meleeOption = (item: ProductionItem | undefined) => item?.kind === 'Unit' && UNIT_STATS[item.unit].military && attacksInMelee(item.unit)
       && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && canStart(o));
     const bought = plan?.flatMap((o) => (o.type === 'BuyItem' && o.city === city.id ? [o.item] : []))[0];

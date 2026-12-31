@@ -2134,9 +2134,7 @@ impl Game {
         js(guard(|| self.player_game_report_json(player, neutral)))
     }
 
-    /// Ask the shared client logic (`legatum-client`: reach, route previews, tap intents, units
-    /// needing orders, pending decisions, founding, pickers) about a view: one request per call,
-    /// as `{"m": "reach_all"}` and the like (`client.rs`).
+    /// Market quotes, finished games and turn reports. Each request selects one answer.
     pub fn client_call(view_json: &str, request_json: &str) -> Result<String, BindErr> {
         js(guard(|| client::client_call(view_json, request_json)))
     }
@@ -2144,11 +2142,6 @@ impl Game {
     /// The game setup's rules (`legatum_client::lobby`, a port of `app/src/lobby.ts`): `{"m":"new"|"apply"|"setup"}`.
     pub fn lobby_call(request_json: &str) -> Result<String, BindErr> {
         js(guard(|| legatum_client::lobby::lobby_call(request_json)))
-    }
-
-    /// The music's next track (`legatum_client::music`, a port of the choice in `app/src/feel/sound.ts`).
-    pub fn music_call(request_json: &str) -> Result<String, BindErr> {
-        js(guard(|| legatum_client::music::music_call(request_json)))
     }
 }
 
@@ -2847,12 +2840,8 @@ mod tests {
             spawn_free_spearman(&mut game.session.state, PlayerId(2));
         }
         let ai_view = legatum_core::ai_view(&game.session.state, PlayerId(2));
-        let p2_cities = ai_view
-            .cities
-            .iter()
-            .filter(|c| c.owner == PlayerId(2))
-            .count();
-        let upkeep = legatum_core::diplomacy::TreatyKind::Alliance.upkeep_for_cities(p2_cities);
+        let upkeep =
+            ai_view.treaty_upkeep(legatum_core::diplomacy::TreatyKind::Alliance, TeamId(0));
         assert!(upkeep > 0, "P2 must have positive Alliance upkeep");
         assert!(
             ai_view
@@ -2914,13 +2903,8 @@ mod tests {
             spawn_free_spearman(&mut mixed.session.state, PlayerId(2));
         }
         let mixed_ai_view = legatum_core::ai_view(&mixed.session.state, PlayerId(2));
-        let mixed_upkeep = legatum_core::diplomacy::TreatyKind::Alliance.upkeep_for_cities(
-            mixed_ai_view
-                .cities
-                .iter()
-                .filter(|c| c.owner == PlayerId(2))
-                .count(),
-        );
+        let mixed_upkeep =
+            mixed_ai_view.treaty_upkeep(legatum_core::diplomacy::TreatyKind::Alliance, TeamId(0));
         assert_eq!(mixed_ai_view.economy.gold, 0);
         assert_eq!(mixed_ai_view.economy.gold_per_turn.total, 0);
         assert!(mixed_ai_view.economy.gold + 20 * (-mixed_upkeep) < 0);
@@ -4259,7 +4243,7 @@ mod bicycle_two_tests {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(&loaded.view_json(0).unwrap()).unwrap();
             assert!(view.development.is_some());
-            assert_eq!(view.great_works[0].completed, Some(building));
+            assert_eq!(view.great_works[0].built, [building]);
             assert_eq!(
                 loaded
                     .session
@@ -4272,7 +4256,14 @@ mod bicycle_two_tests {
                     .building,
                 building
             );
-            assert!(!view.cities.iter().filter_map(|c|c.detail.as_ref()).flat_map(|d|&d.options).any(|o|matches!(o.item,ProductionItem::Wonder{building:b,..} if data::is_great_work(b))));
+            assert!(
+                !view
+                    .cities
+                    .iter()
+                    .filter_map(|c| c.detail.as_ref())
+                    .flat_map(|d| &d.options)
+                    .any(|o| matches!(o.item,ProductionItem::Wonder{building:b,..} if b==building))
+            );
         }
     }
 

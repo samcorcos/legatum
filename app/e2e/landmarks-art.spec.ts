@@ -32,8 +32,6 @@ async function open(page: Page, work: number): Promise<Hex> {
   const [kind] = works[work];
   const city = state.cities.find((c) => c.id === owners[work].id)!;
   city.buildings.push(kind);
-  state.players[0].greatWorkCompleted = kind;
-  state.players[0].greatWorkHolder = 0;
   const tile = state.tileCity.map((owner, index) =>
     owner === city.id && state.terrain[index] !== 'Ocean' && distance(city.pos, hexAt(index, state.width)) > 0
       ? index : -1).filter((index) => index >= 0)

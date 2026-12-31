@@ -31,14 +31,18 @@ fn late(f: Faction, x: Slot) -> (GameState, CityId, CityId) {
     (s, capital, town)
 }
 
-/// The wonder of a mission is raised once. Whatever happened to the map since, its city fits.
+/// Whatever happened to the map since, the city that holds the wonder fits.
 #[test]
 fn the_city_with_the_wonder_always_fits_its_mission() {
     for f in Faction::ALL {
         let x = with(f, |d| matches!(d, Deed::Wonder(_)));
         let (mut s, capital, town) = late(f, x);
-        crate::landmarks::complete(&mut s, town, BuildingKind::GreatLibrary, at(13, 4));
-        s.player_mut(P0).great_work_completed = Some(BuildingKind::GreatLibrary);
+        let which = x.mission(f).deeds.iter().find_map(|d| match d {
+            Deed::Wonder(which) => *which,
+            _ => None,
+        });
+        let wonder = which.unwrap_or(BuildingKind::GreatLibrary);
+        crate::landmarks::complete(&mut s, town, wonder, at(13, 4));
         // The capital fell; the next one is four tiles from the wonder's city.
         s.cities.get_mut(&capital).unwrap().owner = P1;
         let near = found(&mut s, P0, at(12, 8));
@@ -47,7 +51,9 @@ fn the_city_with_the_wonder_always_fits_its_mission() {
         }
         s.cities.get_mut(&town).unwrap().population = 30;
         assert_eq!(city_blocker(&s, P0, x, town), None, "{f:?}");
-        assert!(city_blocker(&s, P0, x, near).is_some(), "{f:?}");
+        // A named wonder keeps its mission there; any other mission may raise a second one elsewhere.
+        let named = city_blocker(&s, P0, x, near).is_some_and(|why| why.contains("already stands"));
+        assert!(!named || which.is_some(), "{f:?}");
         // Nor when it is the capital itself.
         s.cities.get_mut(&near).unwrap().is_capital = false;
         s.cities.get_mut(&town).unwrap().is_capital = true;

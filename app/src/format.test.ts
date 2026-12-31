@@ -239,7 +239,7 @@ describe('victory reports', () => {
 describe('Alliance reports', () => {
   // Team 0 is the viewer's (Ana & Ben); team 2 is Hollow Crown.
   const allianceCtx: ReportContext = { ...ctx, teamId: 0, treatyKind: () => 'Alliance',
-    teamPlayers: (t) => (t === 0 ? [0, 1] : [t]), empireName: (t) => `Team ${t}` };
+    teamPlayers: (t) => (t === 0 ? [0, 1] : [t]), empireName: (t) => `Team ${t}`, allianceUpkeep: (t) => (t === 2 ? 4 : undefined) };
   const relation = { a: 0, b: 2, state: 'Alliance' as const, effective_turn: 3, guarantee_until: 0, version: 1,
     war_id: null, declarers: [], security: { id: 7, started_turn: 3, protected_until: 13 } };
 
@@ -251,12 +251,15 @@ describe('Alliance reports', () => {
     expect(formatEvent(event, { ...allianceCtx, teamId: 5 }).text).toBe('Alliance between Team 0 and Team 2 signed · begins turn 3');
     expect(report.details).toEqual([
       'Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders.',
-      'Each empire pays 1 Gold a turn for every city it owns, and never less than 1 Gold.',
+      'You pay 4 Gold a turn.',
       'Neither pays while either ally is at War with an empire close to winning.',
       'Protected until turn 13: leaving before then costs 120 Gold and is a betrayal.',
     ]);
-    // The fixed Standard breach cost is 120 Gold.
-    expect(report.details[3]).toContain('costs 120 Gold');
+    // The Inca use no Gold: they pay no upkeep, and can't buy their way out.
+    expect(formatEvent(event, { ...allianceCtx, noGold: true }).details.slice(1)).toEqual([
+      'You pay no upkeep.', 'Protected until turn 13: leaving is unavailable until then, and declaring War is a betrayal.']);
+    // An Alliance between others costs you nothing, so no price is told.
+    expect(formatEvent(event, { ...allianceCtx, teamId: 5 }).details.join(' ')).not.toMatch(/pay|Gold/);
   });
 
   it('reports Gold payments as a cost for the payer', () => {
