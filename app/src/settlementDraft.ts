@@ -46,7 +46,7 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
   /** What a draft can hold: their exact terms, or cities the front lists. */
   const valid = (next: readonly CityId[]) => (theirs && same(next, theirs) ? [...theirs] : next.filter((id) => all.some((c) => c.city === id)));
   const [cities, setCities] = useState<CityId[]>(() => withCity(first, queued?.cities
-    ?? (impose ? all.filter((c) => ours(view, c.holder)).map((c) => c.city) : theirs ? valid(theirs) : all.filter((c) => c.kept).map((c) => c.city))));
+    ?? (impose ? all.filter((c) => ours(view, c.holder)).map((c) => c.city) : theirs ? valid(theirs) : all.filter((c) => c.holder !== c.legal).map((c) => c.city))));
   const held = all.filter((c) => c.holder !== c.legal && ours(view, c.holder));
   const lost = all.filter((c) => c.holder !== c.legal && !ours(view, c.holder));
   const others = all.filter((c) => c.holder === c.legal);

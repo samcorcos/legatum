@@ -26,7 +26,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const tired = { total: 40, turns: 40, units: 0, cities: 0 };
-const city = (id: number, legal: number, holder: number): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points: 1, kept: legal !== holder });
+const city = (id: number, legal: number, holder: number): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points: 1 });
 const base = { id: 7, from: 1, to: 0, proposer: 2, created_turn: 1, respond_by: 3, relation_version: 0, consents: [1] };
 /** A game with trades, an open offer of theirs, and (at War) the Limited wars front as the engine shows it to you. */
 async function start({ offer, war, edit, answer = () => true }: { offer?: Partial<PeaceProposal>; war?: Partial<WarFront>; edit?(v: PlayerView): void; /** What they say to these cities. */ answer?(cities: number[]): boolean }) {

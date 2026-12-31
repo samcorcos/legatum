@@ -15,8 +15,6 @@ export interface Front {
   since?: number; unitsLost?: { mine: number; theirs: number };
   /** Conquest points you already carry. */
   conquests?: number;
-  /** Turn the War's announced end falls on. */
-  ends?: number;
   names?: Record<number, string>;
   edit?(save: Save): void;
 }
@@ -26,7 +24,7 @@ const open = (game: string) => JSON.parse(game.replace(/([:[,]\s*)(\d{16,})(?=\s
 const pack = (s: Save) => JSON.stringify(s).replace(/"#(\d{16,})"/g, '$1');
 
 /** The game with this front laid over it. */
-export function withFront(game: string, { me, enemy, held = [], lost = [], since, unitsLost = { mine: 4, theirs: 9 }, conquests = 0, ends, names = {}, edit }: Front): string {
+export function withFront(game: string, { me, enemy, held = [], lost = [], since, unitsLost = { mine: 4, theirs: 9 }, conquests = 0, names = {}, edit }: Front): string {
   const s = open(game);
   const begun = since ?? s.turn - 24;
   const [a, b] = me < enemy ? [me, enemy] : [enemy, me];
@@ -37,8 +35,7 @@ export function withFront(game: string, { me, enemy, held = [], lost = [], since
   s.diplomacy.proposals = [];
   const pair = (mine: number, theirs: number) => (me < enemy ? [mine, theirs] : [theirs, mine]);
   s.diplomacy.limited = {
-    tolls: [{ a, b, since: begun, units_lost: pair(unitsLost.mine, unitsLost.theirs), cities_destroyed: [0, 0], ...(ends ? { countdown: { ends_turn: ends, tired: enemy,
-      held: [...held.map((city) => ({ city, legal: enemy, holder: me })), ...lost.map((city) => ({ city, legal: me, holder: enemy }))].sort((x, y) => x.city - y.city) } } : {}) }],
+    tolls: [{ a, b, since: begun, units_lost: pair(unitsLost.mine, unitsLost.theirs), cities_destroyed: [0, 0] }],
     ...(conquests ? { conquests: [{ team: me, turn: s.turn - 6, points: conquests }] } : {}),
   };
   for (const [ids, holder, legal] of [[held, me, enemy], [lost, enemy, me]] as const) for (const id of ids) {

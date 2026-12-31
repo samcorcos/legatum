@@ -2,9 +2,9 @@
 // peace table and every surface that reads an offer. Pure: the browser tests import it without a bundler.
 import type { ForYou } from './diplomacyTerms';
 import { relationWith, treatyLabel } from './diplomacy';
-import { itemName } from './data';
+import { isNoGoldPlayer, itemName } from './data';
 import { empireMembers, empireOfPlayer, empireTitle, headNameIfMet, headNamesIfMet, unmetTeam } from './empires';
-import { pluralName, possessiveName, upperFirst, verbFor } from './plural';
+import { counted, pluralName, possessiveName, upperFirst, verbFor } from './plural';
 import { withThe } from './resources';
 import type { CityId, CityView, ClaimView, DiplomaticAction, LimitedWarsView, Order, PeaceProposal, PlayerId, PlayerView, TeamId, WarFront, Weariness } from './types';
 
@@ -12,7 +12,7 @@ export const limitedWars = (view: PlayerView): LimitedWarsView | undefined => vi
 export const warFront = (view: PlayerView, enemy: TeamId): WarFront | undefined => limitedWars(view)?.wars?.find((w) => w.enemy === enemy);
 /** You can end the War with `team` on your terms: they have no free city. */
 export const canImpose = (view: PlayerView, team: TeamId): boolean => !!warFront(view, team)?.impose;
-/** The action as you may use it now: what stops a Peace offer (an open one, the War's last turn) doesn't stop an imposed Peace. */
+/** The action as you may use it now: an open Peace offer doesn't stop an imposed Peace. */
 export const imposable = (view: PlayerView, a: DiplomaticAction): DiplomaticAction =>
   (a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && canImpose(view, a.order.to) ? { ...a, blocked_reason: null } : a);
 /** The War with `team` when its Peace is about cities: some are occupied, the offer names some, or this game has no
@@ -151,15 +151,6 @@ export function backlash(view: PlayerView, front: WarFront, cities: readonly Cit
   });
 }
 
-/** The Peace that ends a War before a raze of `turns` turns is done: how many of those turns still burn. Null when the raze finishes. */
-export function razeCutShort(view: PlayerView, city: Pick<CityView, 'occupied_from'>, turns: number): { burns: number; peace: string } | null {
-  const enemy = city.occupied_from == null ? undefined : teamOf(view, city.occupied_from);
-  const front = enemy === undefined ? undefined : warFront(view, enemy);
-  const last = front && !front.waits ? front.ends_turn ?? front.due_turn : null;
-  if (!front || last == null || turns <= last - view.turn + 1) return null;
-  return { burns: Math.max(0, last - view.turn + 1), peace: front.ends_turn != null ? `Peace comes at the end of turn ${last}` : `If nothing changes, Peace comes by the end of turn ${last}` };
-}
-
 /** The viewer's most conquest points from the turn the occupied `city` is gone, `turns` from now, while the occupied cities it
  *  razes besides, gone in `others` turns, follow. Points forgotten by then don't count. */
 export function razeBacklash(view: PlayerView, city: Pick<CityView, 'occupied_from'>, turns: number, others: readonly number[] = []): Backlash | null {
@@ -236,53 +227,48 @@ export function settlementTerms(view: PlayerView, p: Pick<PeaceProposal, 'settle
   out.push(...fallenLines(view, other, { ...s, proposer: p.proposer }));
   if (front) {
     for (const b of offerBacklash(view, p)) out.push({ tone: b.team === view.team ? 'cost' : 'note', text: backlashText(view, b) });
-    // Near a War's end their open offer still counts unsigned, so declining it can cost more than waiting.
-    const waived = (front.cities ?? []).filter((c) => c.waived && !ours(view, c.holder));
-    if (p.to === view.team && waived.length > 0) out.push({ tone: 'note', text: `Decline and they keep ${list(waived.map((c) => c.name))}. Leave it open and ${waived.length === 1 ? 'it goes' : 'they go'} home.` });
   }
   return out;
 }
 
-/** "40 of 100: 8 turns 24, 4 units lost 16": where a side's weariness comes from (pillar 5). */
+/** "turns 24 · units lost 16": where a side's weariness comes from (pillar 5). */
 export function wearinessParts(w: Weariness): string {
-  if (w.overrun) return 'every city is occupied';
   const parts = ([['turns', w.turns], ['units lost', w.units], ['cities lost', w.cities]] as const).filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`);
-  return parts.join(' · ') || 'none yet';
+  return (parts.join(' · ') || 'none yet') + (w.turns + w.units + w.cities > w.total ? ` · counts up to ${w.total}` : '');
 }
 
-/** What happens if nobody signs, for the war with this enemy. With `draft`, if these cities are offered and nobody signs:
- *  your offer gives back the rest of what you hold, and ends an open offer of theirs. */
-export function noDealText(view: PlayerView, front: WarFront, draft?: readonly CityId[]): string {
-  if (front.waits) return 'Peace can’t come by itself while either side holds its victory target.';
-  const last = front.ends_turn ?? front.due_turn;
-  if (last != null) {
-    const stays = (c: ClaimView) => (draft ? !!(c.kept || c.waived) && (!ours(view, c.holder) || draft.includes(c.city)) : !!c.kept);
-    const taken = (front.cities ?? []).filter((c) => c.holder !== c.legal);
-    const names = (cs: ClaimView[]) => list(cs.map((c) => c.name));
-    const mine = taken.filter((c) => stays(c) && ours(view, c.holder)), theirs = taken.filter((c) => stays(c) && !ours(view, c.holder)), home = taken.filter((c) => !stays(c));
-    const kept = [mine.length > 0 && `you keep ${names(mine)}`, theirs.length > 0 && `they keep ${names(theirs)}`].filter(Boolean).join('; ');
-    const back = home.length > 0 ? `${names(home)} ${home.length === 1 ? 'goes' : 'go'} home` : '';
-    const [first, then] = kept ? [kept, back] : [back || 'no city changes hands', ''];
-    return `Peace comes ${front.ends_turn == null ? 'by' : 'at'} the end of turn ${last}: ${first}.${then ? ` ${then}.` : ''}`;
-  }
-  const most = Math.max(front.mine.total, front.theirs.total);
-  const returns = !!draft && (front.cities ?? []).some((c) => c.holder !== c.legal && ours(view, c.holder) && !draft.includes(c.city));
-  // The Diplomacy panel lists both sides' weariness just above this line.
-  return `At 100 weariness${draft ? ` on either side (now ${most})` : ''}, Peace comes two turns later. Each side keeps what it occupies${returns ? ', except what its open offer returns' : ''}.`;
+/** What counts toward weariness, and the most it can be (core `WEARY_*`). */
+const WEARY_TURN = 3, WEARY_UNIT = 4, WEARY_CITY = 15, WEARY_CAP = 150;
+/** "12 turns at War, 4 units lost and 1 city lost": the same in the things that happened. */
+export const wearinessCauses = (w: Weariness): string => list([
+  ...(w.turns ? [`${counted(w.turns / WEARY_TURN, 'turn')} at War`] : []),
+  ...(w.units ? [`${counted(w.units / WEARY_UNIT, 'unit')} lost`] : []),
+  ...(w.cities ? [`${counted(w.cities / WEARY_CITY, 'city', 'cities')} lost`] : []),
+]);
+/** The percent the viewer's highest weariness costs now: of city Gold, or for the Inca, who use none, added to what the army
+ *  eats (core `inca_army_food_upkeep_total_for`). */
+export function wearinessPercent(view: PlayerView): number {
+  const limited = limitedWars(view);
+  return isNoGoldPlayer(view) ? Math.floor(Math.max(0, ...(limited?.wars ?? []).map((w) => w.mine.total)) / 2) : limited?.gold_percent ?? 0;
 }
-
-/** How long `them` can answer a Peace offered now ("the Spartans"): the War's own end moves the usual three turns. */
-export function answerWindow(front: WarFront, them: string): string {
-  if (front.waits) return front.ends_turn != null ? `${upperFirst(them)} can answer until the War ends.` : USUAL_WINDOW;
-  if (front.ends_turn != null) return `${upperFirst(them)} can answer until turn ${front.ends_turn}.`;
-  return front.due_turn != null ? `If nothing changes, ${them.replace(/^The /, 'the ')} can answer until turn ${front.due_turn}.` : USUAL_WINDOW;
+/** That cost in a sentence; null when there is none. */
+export function wearinessCost(view: PlayerView): string | null {
+  const percent = wearinessPercent(view);
+  return percent <= 0 ? null : isNoGoldPlayer(view) ? `Your army eats ${percent}% more Food.` : `Your cities make ${percent}% less Gold.`;
 }
-const USUAL_WINDOW = 'They normally have 3 turns to answer.';
-
 /** The War's place in the Diplomacy panel: how tired each side is, and what it costs you. */
 export function warWearinessLine(view: PlayerView, front: WarFront): string {
-  const gold = limitedWars(view)?.gold_percent ?? 0;
-  return `War weariness: you ${front.mine.total}, they ${front.theirs.total} of 100.${gold > 0 && front.mine.total > 0 ? ` Your wars cost ${gold}% of your cities’ Gold.` : ''}`;
+  const cost = front.mine.total > 0 ? wearinessCost(view) : null;
+  return `War weariness: you ${front.mine.total}, they ${front.theirs.total}.${cost ? ` ${cost}` : ''}`;
+}
+/** The warning as your weariness of a War passes 50, 100 or 150: which War, what it costs, why, and what to do. */
+export function wearyWarning(view: PlayerView, front: WarFront): { title: string; cost: string | null; why: string; advice: string } {
+  return {
+    title: `Your war with ${their(view, front.enemy)} is wearing you down`,
+    cost: wearinessCost(view),
+    why: `War weariness ${front.mine.total}: ${wearinessCauses(front.mine)}.`,
+    advice: `${front.mine.total >= WEARY_CAP ? 'It is at its most, and stays there' : 'It keeps rising'} until you make Peace. Try to agree terms with them.`,
+  };
 }
 
 /** You can end the War on your terms, or they on yours; null for any other War. */
@@ -310,7 +296,7 @@ export function limitedWarLines(view: PlayerView, team: TeamId): string[] {
   if (!limited) return [];
   const front = warFront(view, team), points = conquestPoints(view, team);
   return [
-    ...(front ? [imposeText(view, front), garrisonsText(view, front), warWearinessLine(view, front), noDealText(view, front)].filter((l) => l !== null) : []),
+    ...(front ? [imposeText(view, front), garrisonsText(view, front), warWearinessLine(view, front)].filter((l) => l !== null) : []),
     ...(points > 0 ? [`Conquests in the last ${limited.memory} turns: ${points}. At ${limited.target}, neighbours may unite against them.`] : []),
   ];
 }

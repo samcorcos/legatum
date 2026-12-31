@@ -72,7 +72,7 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, factoryNote, industryBuildingRecipe, isIndustryMode } from '../industry';
 import { FocusPicker } from './ProvinceControls';
-import { isOccupied, occupiedLine, razeCutShort, settleButton } from '../limitedWars';
+import { isOccupied, occupiedLine, settleButton } from '../limitedWars';
 import { foodEaten, governedNote, governorNext, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, provincesOn, runsItself } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -331,8 +331,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const showingRazing = city.owner === view.me ? effectiveRazing : Boolean(city.visible && city.razing);
   const projectedRazePop = city.owner === view.me ? projectedPopulationForRaze(city, orders, tombStopped, view) : city.population;
   const razeTurns = Math.max(1, projectedRazePop);
-  const cut = razeCutShort(view, city, razeTurns), reward = razeReward(view, city, orders);
-  const turnLabel = cut ? `${cut.burns} before Peace` : razeTurns === 1 ? '1 turn left' : `${razeTurns} turns left`;
+  const reward = razeReward(view, city, orders);
+  const turnLabel = razeTurns === 1 ? '1 turn left' : `${razeTurns} turns left`;
   // Healing, fire and bounty scroll with the list instead of riding in the sticky head: the head stays a name and three numbers, so the build cards keep the room.
   const status = (
     <>
@@ -423,7 +423,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </div>;
     }
     return <div className="raze-row">
-      <p><RazeForecast turns={razeTurns} reward={reward} occupied={isOccupied(city)} burns={cut?.burns} /></p>
+      <p><RazeForecast turns={razeTurns} reward={reward} occupied={isOccupied(city)} /></p>
       <button ref={razeButton.ref} className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirmCity(city.id)}>Raze city</button>
     </div>;
   })();

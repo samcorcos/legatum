@@ -648,11 +648,11 @@
     },
     {
      "k": "p",
-     "t": "**War weariness.** Each side of a War tires: 3 for each turn, 4 for each unit it loses, and 15 for each city the enemy occupies or destroys. At 100 it is at its limit, or at once if all its cities are occupied. Weariness takes up to half of your cities’ Gold. The Inca use no Gold, so they pay nothing. When either side reaches 100, Peace comes two turns later, signed or not. Each side keeps the cities it held when Peace was announced and still holds. If a side has an open offer that keeps fewer, it keeps only those. Decline that offer and it keeps them all. Nobody can offer Peace on the last turn. This waits while either side is holding its victory target."
+     "t": "**War weariness.** Each side of a War tires: 3 for each turn, 4 for each unit it loses, and 15 for each city the enemy occupies or destroys, up to 150. Your cities make 1% less Gold for every 2 weariness, so at most 75% less. If you fight several Wars, only your highest weariness counts. The Inca use no Gold, so their army eats 1% more Food for every 2 weariness instead. Your team is warned at 50, 100 and 150. Weariness never ends a War. A War goes on until both sides sign Peace, one side imposes it, or one side falls."
     },
     {
      "k": "p",
-     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose which cities to keep, only from those your team occupies. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Normal offers and the War deadline still apply. Nobody can impose Peace while either side is holding its victory target."
+     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose which cities to keep, only from those your team occupies. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Nobody can impose Peace while either side is holding its victory target."
     },
     {
      "k": "p",

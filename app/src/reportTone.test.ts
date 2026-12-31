@@ -68,11 +68,11 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   ],
   TreatyActivated: [['alliance', ev({ type: 'TreatyActivated', relation: relation({ state: 'Alliance', guarantee_until: 0, security: { id: 3, started_turn: 12, protected_until: 22 } }) }), 'neutral']],
   WarSettled: [
-    ['you keep one', ev({ type: 'WarSettled', forced: false, ceded: [{ city: 4, name: 'Lyon', legal: 2, holder: 0, to: 0 }], returned: [] }), 'good'],
-    ['you lose one', ev({ type: 'WarSettled', forced: true, ceded: [{ city: 4, name: 'Bern', legal: 0, holder: 2, to: 2 }], returned: [] }), 'bad'],
-    ['both', ev({ type: 'WarSettled', forced: false, ceded: [{ city: 4, name: 'Lyon', legal: 2, holder: 0, to: 0 }], returned: [{ city: 5, name: 'Nantes', legal: 2, holder: 0, to: 2 }] }), 'neutral'],
+    ['you keep one', ev({ type: 'WarSettled', ceded: [{ city: 4, name: 'Lyon', legal: 2, holder: 0, to: 0 }], returned: [] }), 'good'],
+    ['you lose one', ev({ type: 'WarSettled', ceded: [{ city: 4, name: 'Bern', legal: 0, holder: 2, to: 2 }], returned: [] }), 'bad'],
+    ['both', ev({ type: 'WarSettled', ceded: [{ city: 4, name: 'Lyon', legal: 2, holder: 0, to: 0 }], returned: [{ city: 5, name: 'Nantes', legal: 2, holder: 0, to: 2 }] }), 'neutral'],
   ],
-  WarWearied: [['deadline', ev({ type: 'WarWearied', a: 0, b: 2, tired: 2, ends_turn: 42 }), 'neutral']],
+  WarWearied: [['yours', ev({ type: 'WarWearied', team: 0, enemy: 2, total: 52 }), 'bad']],
   BordersOpened: [['open borders', ev({ type: 'BordersOpened', a: 0, b: 2, effective_turn: 12 }), 'neutral']],
   BordersClosed: [['borders closed', ev({ type: 'BordersClosed', a: 0, b: 2, effective_turn: 12, reason: 'They went to War' }), 'neutral']],
   TreatyEnded: [

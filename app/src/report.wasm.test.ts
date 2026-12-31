@@ -202,9 +202,9 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   WonderDiscovered: (p) => ({ owner: p.player(), at: p.tile(), wonder: p.of(WONDERS), ...(p.chance() ? { gold: 50, science: 0 } : { gold: 0, science: 40 }) }),
   WarSettled: (p) => {
     const row = (home: boolean) => { const legal = p.player(), holder = p.player(); return { city: p.city(), name: p.of(['Bern', 'Lyon', 'Nantes']), legal, holder, to: home ? legal : holder }; };
-    return { ceded: [row(false), ...(p.chance() ? [row(false)] : [])], returned: p.chance() ? [row(true)] : [], forced: p.chance() };
+    return { ceded: [row(false), ...(p.chance() ? [row(false)] : [])], returned: p.chance() ? [row(true)] : [] };
   },
-  WarWearied: (p) => { const [a, b] = p.pair(); return { a, b, tired: p.of([a, b]), ends_turn: 42 }; },
+  WarWearied: (p) => { const [team, enemy] = p.pair(); return { team, enemy, total: p.of([52, 101, 150]) }; },
   TreatyActivated: (p) => ({ relation: p.relation('Alliance') }),
   TreatyEnded: (p) => {
     const [a, b] = p.pair();

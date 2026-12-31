@@ -2192,15 +2192,6 @@ it('says what razing an occupied city costs before the click, and lets it be sto
     expect(confirm).toContain(said);
   }
   expect(confirm).not.toContain('Growth stops');
-  // Peace due this turn: only one population burns, for its Gold, and nothing is conquered.
-  const wars = [{ enemy: view.players[1]!.team, mine: { total: 100 }, theirs: { total: 0 }, ends_turn: view.turn }];
-  const peace = structuredClone(view);
-  peace.diplomacy.limited!.wars = wars as never;
-  act(() => root.render(<CityPanel city={peace.cities.find((c) => c.id === city.id)!} view={peace} />));
-  const cut = container.querySelector('[data-testid="raze-confirm"]')!.textContent!;
-  expect(cut).toContain(`Peace comes at the end of turn ${view.turn}, before the city is gone. It loses 1 population.`);
-  expect(cut).toContain('+10 Gold in all');
-  expect(cut).not.toContain('conquest');
   render();
   act(() => { container.querySelector<HTMLButtonElement>('[data-testid="raze-confirm-go"]')!.click(); });
   expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: true }]);

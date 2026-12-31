@@ -10351,7 +10351,7 @@ mod tests {
         );
         // Cash sale of Iron still works (`resource_sell_refused` untouched), while credit sale is refused.
         assert!(!p_betray.resource_sell_refused(TeamId(1)));
-        let ask = p_betray.resource_ask_gold(TeamId(1), Resource::Iron, COST);
+        let ask = p_betray.resource_ask_gold(TeamId(1), SupplyKind::Iron, COST);
         let cash_buy = PeaceProposal {
             id: ProposalId(10),
             kind: TreatyKind::Trade,
@@ -10365,7 +10365,7 @@ mod tests {
             gold_per_turn: 0,
             food_per_turn: 0,
             resources: vec![ResourceTerm {
-                resource: Resource::Iron,
+                resource: SupplyKind::Iron,
                 amount: -COST,
             }],
             settlement: None,

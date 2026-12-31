@@ -994,28 +994,16 @@ export interface PeaceProposal {
 export interface SettlementClaim { city: CityId; legal: PlayerId; holder: PlayerId }
 /** The city terms of a Peace offer: `cities` change owner, every other claimed city goes home (core `limited_wars::Settlement`). */
 export interface Settlement { cities: CityId[]; claims: SettlementClaim[]; /** The proposer imposed it: nobody signed for the other side. */ imposed?: boolean }
-/** One side's weariness of a War, by cause; `total` is capped at 100 (core `limited_wars::Weariness`). */
-export interface Weariness { total: number; turns: number; units: number; cities: number; /** Every city it owns is occupied. */ overrun?: boolean }
+/** One side's weariness of a War, by cause; `total` is capped at 150 (core `limited_wars::Weariness`). */
+export interface Weariness { total: number; turns: number; units: number; cities: number }
 export interface ClaimView extends SettlementClaim {
   name: string;
   /** Conquest points for the empire that gets it. */
   points: number;
-  /** Its holder keeps it if nobody signs. */
-  kept?: boolean;
-  /** Its holder's own open offer is all that gives it back then: decline that offer and they keep it. */
-  waived?: boolean;
 }
 /** One War of the viewer's (core `limited_wars::WarFront`). */
 export interface WarFront {
   enemy: TeamId; mine: Weariness; theirs: Weariness;
-  /** Peace comes at the end of this turn, whoever signs. */
-  ends_turn?: number;
-  /** Not announced yet, but time alone brings Peace by the end of this turn. */
-  due_turn?: number;
-  /** Conquests your team and the enemy will still have when that Peace comes. */
-  at_deadline?: [number, number];
-  /** That clock waits: a side holds its victory target. */
-  waits?: boolean;
   /** Occupied cities, then those the viewer may ask for. */
   cities?: ClaimView[];
   /** Teams that could unite against the viewer, and against the enemy. */
@@ -1680,9 +1668,10 @@ export type RuinReward =
 export type Event =
   | { type: 'WonderDiscovered'; owner: PlayerId; at: Hex; wonder: Wonder; gold: number; science: number }
   | { type: 'WarDeclared' | 'PeaceEstablished'; relation: Relation }
-  /** Cities annexed and sent home by a Peace; `forced` when a weary War ran out. */
-  | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[]; forced: boolean }
-  | { type: 'WarWearied'; a: TeamId; b: TeamId; tired: TeamId; ends_turn: number }
+  /** Cities annexed and sent home by a Peace. */
+  | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[] }
+  /** Your team's weariness of its War with `enemy` passed 50, 100 or 150; told to your team alone. */
+  | { type: 'WarWearied'; team: TeamId; enemy: TeamId; total: number }
   /** An Alliance carried `team` into `ally`'s war: `relation` is `team`'s war with the enemy. */
   | { type: 'WarJoined'; relation: Relation; team: TeamId; ally: TeamId }
   | { type: 'CallToArms'; call: WarCall }

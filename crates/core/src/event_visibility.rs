@@ -269,11 +269,7 @@ pub fn visible_events(
                     return Some(VisibleEvent::Complete(told));
                 }
                 // A settlement names each city only to its parties and to whoever knows the city.
-                Event::WarSettled {
-                    ceded,
-                    returned,
-                    forced,
-                } => {
+                Event::WarSettled { ceded, returned } => {
                     let told = |rows: &[crate::limited_wars::SettledCity]| -> Vec<_> {
                         rows.iter()
                             .filter(|r| {
@@ -287,11 +283,7 @@ pub fn visible_events(
                     };
                     let (ceded, returned) = (told(ceded), told(returned));
                     return (!ceded.is_empty() || !returned.is_empty()).then_some(
-                        VisibleEvent::Complete(Event::WarSettled {
-                            ceded,
-                            returned,
-                            forced: *forced,
-                        }),
+                        VisibleEvent::Complete(Event::WarSettled { ceded, returned }),
                     );
                 }
                 _ => {}
@@ -307,9 +299,9 @@ pub fn visible_events(
                 | Event::BordersClosed { .. }
                 | Event::TreatyBreached { .. }
                 | Event::AllianceBetrayed { .. }
-                | Event::Coalition { .. }
-                | Event::WarWearied { .. } => true,
+                | Event::Coalition { .. } => true,
                 Event::WarSettled { .. } => unreachable!("told above"),
+                Event::WarWearied { team, .. } => *team == before.team,
                 Event::TreatyPayment { player, .. }
                 | Event::MarketBought { player, .. }
                 | Event::MarketSold { player, .. } => teammates.contains(player),

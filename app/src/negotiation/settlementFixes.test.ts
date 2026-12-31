@@ -4,7 +4,7 @@ import type { SettlementAnswer } from '../settlementDraft';
 import type { CityId, ClaimView, PlayerView, WarFront } from '../types';
 import { quickTreaties, settlementFixes } from './settlementFixes';
 
-const city = (id: CityId, legal: number, holder: number, points = 1): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points, kept: true });
+const city = (id: CityId, legal: number, holder: number, points = 1): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points });
 const held = [city(1, 2, 1, 2), city(2, 2, 1)], lost = [city(3, 1, 2)], others = [city(4, 2, 2)];
 const draft = (cities: CityId[]) => ({ held, lost, others, cities });
 /** They sign whatever `yes` accepts. */

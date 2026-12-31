@@ -684,10 +684,7 @@ pub fn resolve_turn(
     remember_air_contacts(state, &mut s, &events);
     if s.setup.rule_experiments.campaigns {
         for event in &events {
-            if let Event::WarSettled {
-                ceded, returned, ..
-            } = event
-            {
+            if let Event::WarSettled { ceded, returned } = event {
                 crate::campaigns::settled(
                     &mut s,
                     ceded,

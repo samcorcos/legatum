@@ -70,7 +70,8 @@ export function AlarmScreen() {
 
   const close = () => closeAlarm(pending.length);
   // One Escape always returns the player to the turn, even if several stories queued up.
-  const dismissAll = () => dismissAllAlarms(pending.length);
+  // Except past terms imposed on you: each such screen is seen.
+  const dismissAll = () => (alarms.slice(1).some((a) => a.kind === 'peaceImposed') ? close() : dismissAllAlarms(pending.length));
   const jumpToMap = (to: Hex) => dismissAlarmsToMap(pending.length, to);
   const seeRace = () => openRaceFromAlarm(pending.length);
   const primaryAction = useAlarmPrimary(view, alarms, pending.length);
@@ -126,6 +127,7 @@ export function AlarmScreen() {
   const isHold = top.kind === 'victoryHold';
   const isNear = top.kind === 'victoryNear';
   const isRace = isHold || isNear;
+  const isImposed = top.kind === 'peaceImposed';
   const stance = (top.hold ?? top.near)?.stance;
   const nearCity = isNear ? view.cities.find((c) => c.visible && empireMembers(view, top.team).some((p) => p.id === c.owner)) : undefined;
   const warByYouFocus = top.kind === 'warByYou' ? alarmFocus(view, [top]) : null;
@@ -196,7 +198,7 @@ export function AlarmScreen() {
             return <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
               <AlarmToneMark tone={a.line.tone} />{a.line.text}
               {a.kind === 'victoryHold' || a.kind === 'victoryNear' ? <button className="link alarm-show" onClick={seeRace}>See the race</button>
-                : at && <button className="link alarm-show" onClick={() => jumpToMap(at)}>Show on map</button>}
+                : at && !isImposed && <button className="link alarm-show" onClick={() => jumpToMap(at)}>Show on map</button>}
             </li>;
           })}</ul>
         </section>}
@@ -215,7 +217,7 @@ function AlarmDetail({ alarm: a, view, named, shared = false, onShow }: { alarm:
     {named && <h2 className="alarm-block-head" style={{ ['--pc' as string]: playerColor(empireMembers(view, a.team)[0]?.id) }}>{name(a.team)}</h2>}
     <div className={`alarm-cols${showForces && facts.length ? '' : ' single'}`}>
       {facts.length > 0 && <div>
-        <h3>What it means now</h3>
+        <h3>{a.kind === 'peaceImposed' ? 'The terms' : 'What it means now'}</h3>
         <ul className="alarm-facts">{facts.map((f, i) => <li key={i} className={`alarm-fact ${f.tone}${f.strong ? ' strong' : ''}`}><AlarmToneMark tone={f.tone} /><span className="alarm-fact-text"><Amounts text={f.text} /></span>
           {f.at && <button className="link alarm-show" onClick={() => onShow(f.at!)}>Show on map</button>}</li>)}</ul>
       </div>}

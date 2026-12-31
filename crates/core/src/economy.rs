@@ -771,16 +771,19 @@ fn mita_city<const FULL: bool>(food_upkeep: i32, y: &mut YieldsBuilder<FULL>) {
 }
 
 /// Total Food per turn paid by an Inca empire for `upkeep_units` upkeep-paying military units
-/// beyond the free allowance. Shared by [`inca_army_food_upkeep_total`] and client forecasts.
+/// beyond the free allowance. War `weariness` raises it by the share of city Gold it takes from
+/// everyone else. Shared by [`inca_army_food_upkeep_total`] and client forecasts.
 pub fn inca_army_food_upkeep_total_for(
     rules: &crate::experiments::RuleExperiments,
     faction: Faction,
     upkeep_units: i32,
+    weariness: i32,
 ) -> i32 {
     if faction != Faction::Inca || !rules.inca_mita() {
         return 0;
     }
-    (upkeep_units - FREE_MILITARY_UNITS).max(0) * data::INCA_MITA_ARMY_FOOD_UPKEEP
+    let food = (upkeep_units - FREE_MILITARY_UNITS).max(0) * data::INCA_MITA_ARMY_FOOD_UPKEEP;
+    food + food * weariness / crate::limited_wars::WEARY_GOLD_DIVISOR
 }
 
 /// Total Food per turn paid by an Inca empire for military units beyond the free allowance.
@@ -789,6 +792,7 @@ pub fn inca_army_food_upkeep_total(state: &GameState, p: PlayerId) -> i32 {
         &state.setup.rule_experiments,
         state.player(p).faction,
         upkeep_unit_count(state, p) as i32,
+        crate::limited_wars::highest_weariness(state, p),
     )
 }
 
@@ -799,10 +803,11 @@ pub fn inca_city_food_upkeep_for(
     rules: &crate::experiments::RuleExperiments,
     faction: Faction,
     upkeep_units: i32,
+    weariness: i32,
     active_cities: impl IntoIterator<Item = (CityId, i32)>,
     city_id: CityId,
 ) -> i32 {
-    let total = inca_army_food_upkeep_total_for(rules, faction, upkeep_units);
+    let total = inca_army_food_upkeep_total_for(rules, faction, upkeep_units, weariness);
     if total <= 0 {
         return 0;
     }
@@ -837,6 +842,7 @@ pub fn inca_city_food_upkeep(state: &GameState, city_id: CityId) -> i32 {
         &state.setup.rule_experiments,
         owner.faction,
         upkeep_unit_count(state, city.owner) as i32,
+        crate::limited_wars::highest_weariness(state, city.owner),
         state
             .cities_of(city.owner)
             .filter(|c| c.resistance == 0 && !crate::limited_wars::is_occupied(state, c))
@@ -4218,6 +4224,7 @@ mod tests {
                 &s.setup.rule_experiments,
                 faction,
                 upkeep_unit_count(&s, p0) as i32,
+                0,
                 active_cities,
                 cid,
             );
