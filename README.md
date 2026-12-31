@@ -165,7 +165,7 @@ Legatum is in active development and has no stable release yet. Rules and balanc
 What we are working on:
 
 - **A stronger AI.** The AI does not yet play as well as a strong human. Fixing that comes first.
-- **Fairer peoples.** We want the best people to win at most 1.5 times as often as the worst. In [2,000 test games on Hard](docs/design/decisions/2026-12/30-missions-need-a-fight.md) in December 2026, it was 2.3 times.
+- **Fairer peoples.** We want the best people to win at most 1.5 times as often as the worst. In [2,000 test games between AI empires](docs/design/decisions/2026-12/30-missions-need-a-fight.md) in December 2026, it was 2.3 times.
 
 Found a bug, or have an idea? Use Send feedback in the game, or [open an issue](https://github.com/samcorcos/legatum/issues).
 
