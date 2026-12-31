@@ -179,8 +179,8 @@ test('the lesson on selling rings the chip, then the button in its open tip', as
   await expect(page.getByRole('spinbutton', { name: 'Iron to sell' })).toBeVisible();
 });
 
-for (const [name, two, trade, unpaid] of [['three alerts and more news', true, true, true], ['two alerts and more news', true, true, false], ['two alerts and one piece of news', false, true, false], ['one alert and one piece of news', false, false, false]] as const) test(`the console keeps its words apart with ${name}`, async ({ page }) => {
-  const shot = async (state: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-${unpaid ? 'three' : trade ? 'two' : 'one'}-alert-${two ? '' : 'one-news-'}${state}1000x600.png`, animations: 'disabled' }); };
+for (const [name, two, trade, unpaid, quiet] of [['three alerts and no news', false, true, true, true], ['three alerts and more news', true, true, true, false], ['two alerts and more news', true, true, false, false], ['two alerts and one piece of news', false, true, false, false], ['one alert and one piece of news', false, false, false, false]] as const) test(`the console keeps its words apart with ${name}`, async ({ page }) => {
+  const shot = async (state: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-${unpaid ? 'three' : trade ? 'two' : 'one'}-alert-${quiet ? 'no-news-' : two ? '' : 'one-news-'}${state}1000x600.png`, animations: 'disabled' }); };
   await page.setViewportSize({ width: 1000, height: 600 });
   await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false, url: '/?client=wasm&desk=1' });
   const buy = (kind: string, amount: number, max_gold: number) => ({ type: 'MarketBuy', kind, amount, max_gold });
@@ -191,6 +191,11 @@ for (const [name, two, trade, unpaid] of [['three alerts and more news', true, t
   }, [buy('Machines', 100, 1_500), ...(two ? [buy('Steel', 90, 50)] : [])]);
   await expect(page.getByTestId('desk-urgent-news')).toBeVisible({ timeout: 60_000 });
   await dismissInterstitials(page);
+  // Render only: a report with nothing urgent in it.
+  if (quiet) await page.evaluate(() => {
+    const s = (window as unknown as { legatum: { getState(): { report: { lines: { urgent?: object }[][] }; set(s: object): void } } }).legatum.getState();
+    s.set({ report: { ...s.report, lines: s.report.lines.map((lines) => lines.map((l) => ({ ...l, urgent: undefined }))) } });
+  });
   // Render only: a running deal whose road is blocked, and a Peace payment that has just come up short.
   await page.evaluate(([order, trade, unpaid]) => {
     const s = (window as unknown as { legatum: { getState(): { views: { me: number; turn: number; diplomacy: object }[]; set(s: object): void; editOrders(f: (o: object[]) => object[]): void } } }).legatum.getState();
@@ -200,7 +205,10 @@ for (const [name, two, trade, unpaid] of [['three alerts and more news', true, t
     s.set({ views });
     s.editOrders((os) => [...os, order]);
   }, [buy('Machines', 100, 1_500), trade, unpaid] as const);
-  for (const id of ['desk-market-alert', 'desk-urgent-news']) await expect(page.getByTestId(id)).toBeVisible();
+  await expect(page.getByTestId('desk-market-alert')).toBeVisible();
+  await expect(page.getByTestId('desk-urgent-news')).toHaveCount(quiet ? 0 : 1);
+  // With no news to open the report from, the report's own button stays.
+  if (quiet) await expect(page.locator('.d-tools .last-turn')).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId('desk-market-alert')).toHaveText(/≈\d+\sof\s100 Machines$/);
   await expect(page.getByRole('button', { name: /^Cut short: about \d+ of 100 Machines$/ })).toBeVisible();
   await expect(page.getByTestId('desk-trade-alert')).toHaveCount(trade ? 1 : 0);
