@@ -294,6 +294,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.getByTestId('mission-targets').scrollIntoViewIfNeeded();
     await shot('after');
     await page.keyboard.press('Escape');
+    // The notice of the order just given would cover the card.
+    await expect(page.getByText(/works on “/)).toHaveCount(0, { timeout: 20_000 });
     await page.evaluate(({ slot, name }) => {
       const s = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[]; select(x: null): void; set(x: object): void } } }).legatum.getState(), v = s.views[s.seat]!;
       const over = { type: 'MissionCancelled', player: v.me, ...slot, lost: [[name, 'gone']] } as unknown as Event;
@@ -302,8 +304,6 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     }, { slot, name: shown[0]! });
     await expect(page.getByText('A mission was cancelled').first()).toBeVisible();
     await expect(page.getByText(`${shown[0]!} was destroyed`).first()).toBeVisible();
-    // The notice of the order just given would cover the card.
-    await expect(page.getByText(/works on “/)).toHaveCount(0, { timeout: 20_000 });
     await shot('cancelled');
   });
 });
