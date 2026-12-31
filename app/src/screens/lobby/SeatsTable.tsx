@@ -215,7 +215,7 @@ function SeatRow({
         {!closed && (mine && room?.onMyFaction ? (
           <FactionPicker value={slot.faction} label="Your faction" own onChange={room.onMyFaction}
             // The host's account covers the room: only a room that lists its factions limits its guests.
-            locked={guestLock(room.state, access)} randomFrom={room.state.config.human_factions} />
+            locked={guestLock(room.state, access)} randomFrom={room.state.config.human_factions?.length ? room.state.config.human_factions : undefined} />
         ) : (
           // Online players pick their own faction; the greyed-out picker says so on hover or tap.
           <Tip content={!readOnly && networkSeat && slot.kind === 'human' ? 'Each online player picks their own faction.' : null}>

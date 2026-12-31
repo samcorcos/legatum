@@ -238,16 +238,22 @@ function readCloudRevisions(): Record<string, number> {
 /**
  * Per-tab in-memory base revision for each campaign actually loaded or acknowledged by THIS tab.
  * Never reads another tab's revision from localStorage so a second tab cannot silently overwrite a rewind.
+ * Kept through a sign-out, here or in another tab: the game being played is still at that revision. The account it was
+ * read under goes with it, so a game claimed by another account later starts afresh.
  */
-const loadedTabRevisions = new Map<string, number>();
+const loadedTabRevisions = new Map<string, { revision: number; account: string | null }>();
+
+function holdTabRevision(campaignId: string, revision: number): void {
+  loadedTabRevisions.set(campaignId, { revision, account: getCampaignOwner(campaignId) ?? snapshot.session?.account.id ?? null });
+}
 
 export function getKnownCloudRevision(campaignId: string): number | null {
-  return loadedTabRevisions.get(campaignId) ?? readCloudRevisions()[campaignId] ?? null;
+  return getTabLoadedRevision(campaignId) ?? readCloudRevisions()[campaignId] ?? null;
 }
 
 export function setKnownCloudRevision(campaignId: string, revision: number): void {
   if (!Number.isInteger(revision) || revision < 1) return;
-  loadedTabRevisions.set(campaignId, revision);
+  holdTabRevision(campaignId, revision);
   const map = readCloudRevisions();
   delete map[campaignId];
   map[campaignId] = revision;
@@ -328,7 +334,7 @@ export function getRecordBaseRevision(campaignId: string, turn: number, savedAt:
 /** Restore this tab's base revision from a specific local autosave record (e.g. on Continue after reload). */
 export function restoreTabRevisionForRecord(campaignId: string, turn: number, savedAt: string): number | null {
   const rev = getRecordBaseRevision(campaignId, turn, savedAt);
-  if (rev !== null) loadedTabRevisions.set(campaignId, rev);
+  if (rev !== null) holdTabRevision(campaignId, rev);
   return rev;
 }
 
@@ -343,7 +349,9 @@ function findLatestRecordRevisionForCampaign(campaignId: string, maxTurn: number
 }
 
 export function getTabLoadedRevision(campaignId: string): number | null {
-  return loadedTabRevisions.get(campaignId) ?? null;
+  const held = loadedTabRevisions.get(campaignId);
+  const owner = getCampaignOwner(campaignId);
+  return held && (!owner || !held.account || owner === held.account) ? held.revision : null;
 }
 
 export function clearKnownCloudRevision(campaignId: string): void {
@@ -710,7 +718,6 @@ function setSession(next: AccountSession | null, byPlayer = false): void {
   inFlightListStarts.clear();
   pendingUploads.clear();
   uncertainWrites.clear();
-  loadedTabRevisions.clear();
   uploadChain = Promise.resolve();
   if (next) {
     localSet(SESSION_KEY, JSON.stringify(next));
@@ -816,6 +823,7 @@ export async function verifySignInCode(
 ): Promise<{ ok: true; session: AccountSession } | { ok: false; error: string }> {
   const base = accountsUrl();
   if (!base) return { ok: false, error: 'Accounts are not enabled in this build.' };
+  const gen = sessionGeneration;
   try {
     const resp = await fetch(`${base}/v1/auth/verify-code`, {
       method: 'POST',
@@ -830,6 +838,11 @@ export async function verifySignInCode(
       return { ok: false, error: 'Unexpected reply from the accounts service.' };
     }
     const session: AccountSession = { token: data.token, account: data.account };
+    // Signed in from another tab while this code was being checked: that newer sign-in stands, and this one is ended.
+    if (gen !== sessionGeneration) {
+      void endServerSession(base, session.token);
+      return { ok: false, error: 'You signed in from another tab.' };
+    }
     setSession(session);
     // Refresh cloud saves and push only local saves already owned by this account.
     void syncAfterSignIn();
@@ -844,13 +857,14 @@ export async function signOut(): Promise<void> {
   const base = accountsUrl();
   setSession(null, true);
   if (!current || !base) return;
+  await endServerSession(base, current.token);
+}
+
+async function endServerSession(base: string, token: string): Promise<void> {
   try {
-    await fetch(`${base}/v1/auth/sign-out`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${current.token}` },
-    });
+    await fetch(`${base}/v1/auth/sign-out`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
   } catch {
-    // Local session is already cleared; ignore network failure on sign-out.
+    // The session is already gone from this device; ignore network failure on sign-out.
   }
 }
 
@@ -1067,7 +1081,7 @@ async function performUpload(
   if (!base || !isCurrentSession(gen, current.account.id)) return false;
 
   updateSnapshot({ syncState: 'syncing' });
-  const effectiveBase = baseRevision ?? loadedTabRevisions.get(draft.campaign) ?? null;
+  const effectiveBase = baseRevision ?? getTabLoadedRevision(draft.campaign) ?? null;
   let answered = false;
   try {
     const gz = await gzipText(draft.text);
@@ -1312,7 +1326,7 @@ async function flushCampaignUpload(
       ? persisted.uncertainHash
       : null;
   const latestBase =
-    loadedTabRevisions.get(campaignId) ??
+    getTabLoadedRevision(campaignId) ??
     (evictedPredHash ? (persisted?.uncertainBaseRevision ?? currentLatest.baseRevision) : currentLatest.baseRevision);
   return performUpload(
     expectedDraft,
@@ -1348,7 +1362,7 @@ export function uploadCloudSave(
   // Bind baseRevision strictly to THIS tab's loaded/acknowledged revision (or this campaign's acknowledged record on reload).
   const persistedBase = persistedPrior?.accountId === owner ? (persistedPrior.baseRevision ?? null) : null;
   const baseRevision =
-    loadedTabRevisions.get(draft.campaign) ??
+    getTabLoadedRevision(draft.campaign) ??
     prior?.baseRevision ??
     persistedBase ??
     // A rewind leaves this device's newest synced turn, whatever turn it goes back to.

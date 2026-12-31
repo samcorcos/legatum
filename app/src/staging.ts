@@ -110,7 +110,7 @@ export function isValidStagingSnapshot(st: unknown): st is StagingState {
   if (typeof cfg.width !== 'number' || !Number.isFinite(cfg.width) || cfg.width <= 0) return false;
   if (typeof cfg.height !== 'number' || !Number.isFinite(cfg.height) || cfg.height <= 0) return false;
   if (cfg.turn_timer_seconds !== undefined && (typeof cfg.turn_timer_seconds !== 'number' || !Number.isFinite(cfg.turn_timer_seconds))) return false;
-  if (cfg.human_factions !== undefined && !(Array.isArray(cfg.human_factions) && cfg.human_factions.every((f) => typeof f === 'string' && VALID_FACTIONS.has(f)))) return false;
+  if (cfg.human_factions !== undefined && !(Array.isArray(cfg.human_factions) && cfg.human_factions.every((f) => (FACTIONS as readonly unknown[]).includes(f)))) return false;
   if (!Array.isArray(cfg.seats) || cfg.seats.length < 2 || (cfg.seats[0] as Record<string, unknown> | undefined)?.kind !== 'host') return false;
   if (!cfg.seats.every(isValidSeat)) return false;
   if (!Array.isArray(snap.occupants) || !snap.occupants.every(isValidOccupant)) return false;

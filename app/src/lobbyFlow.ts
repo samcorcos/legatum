@@ -315,7 +315,7 @@ export function useLobbyFlow() {
 
   const buildOrReport = (l: Lobby) => {
     try {
-      return buildSetup(l, access);
+      return buildSetup(l);
     } catch (e) {
       console.error('Failed to build game setup:', e);
       set({ busy: null, error: 'The game could not start. Try again.' });
@@ -323,6 +323,8 @@ export function useLobbyFlow() {
     }
   };
   const begin = (l: Lobby) => {
+    // The player may have signed out in another tab since pressing Start; the lobby says what needs the account.
+    if (problems(l).length) return;
     const setup = buildOrReport(l);
     if (setup) void startGame(setup, { liveFeedback: l.liveFeedback === true });
   };

@@ -102,7 +102,7 @@ describe('what a free account opens', () => {
       occupants: config.seats.map((s, i) => (i === 0 ? { name: s.name, faction: s.faction, connected: true, ready: false, is_host: true } : null)),
     });
     expect(isValidStagingSnapshot(state(config.human_factions))).toBe(true);
-    expect(isValidStagingSnapshot(state(['Nowhere' as Faction]))).toBe(false);
+    for (const bad of ['Nowhere', 'Random']) expect(isValidStagingSnapshot(state([bad as Faction]))).toBe(false);
     // The room is not up to date until it holds the same list.
     expect(settingsAcknowledged(config, config, state(config.human_factions))).toBe(true);
     expect(settingsAcknowledged(config, config, state())).toBe(false);
