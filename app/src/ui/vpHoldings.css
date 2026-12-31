@@ -5,10 +5,6 @@
 /* ---------- Head ---------- */
 .game .vp .vhc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 3px; text-align: left; border-bottom: 0; }
 .vhc-head h3 { margin: 0; padding: 0; font: 600 16px/1.1 var(--display); color: var(--ink); white-space: nowrap; }
-/* The rate that lead costs, every yield: red with a down arrow (colour is never alone). */
-.vhc-decadence { display: inline-flex; align-items: center; gap: 1px; height: 20px; padding: 0 4px 0 3px; border-radius: 10px; cursor: help; font: 700 10.5px/1 var(--num-font, var(--sans)); color: var(--bad); background: color-mix(in srgb, var(--bad) 9%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 45%, transparent); }
-/* How far ahead of the average empire a row's empire is. */
-.vhc-lead { display: inline-flex; align-items: center; height: 20px; padding: 0 4px; border-radius: 10px; cursor: help; font: 700 10.5px/1 var(--num-font, var(--sans)); color: var(--ink-2); background: color-mix(in srgb, var(--ink-2) 8%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-2) 35%, transparent); }
 
 /* ---------- Footer ---------- */
 .vp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 12px 7px; text-align: left; }

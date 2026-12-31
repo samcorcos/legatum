@@ -2916,7 +2916,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             military_purchases,
             science_history,
             power_history,
-            decadence_percent,
             provinces,
             missions,
             great_work_completed,
@@ -2952,7 +2951,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.ruins_explored = *ruins_explored;
         dp.settlers_trained = *settlers_trained;
         dp.military_purchases = *military_purchases;
-        dp.decadence_percent = *decadence_percent;
         dp.provinces.clone_from(provinces);
         dp.great_work_completed = *great_work_completed;
         dp.great_work_holder = *great_work_holder;

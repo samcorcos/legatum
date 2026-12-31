@@ -684,9 +684,6 @@ fn ui_rules_match_core() {
                 "betrayalTurns": BETRAYAL_TURNS,
             },
         },
-        "decadence": {
-            "powerWindowTurns": legatum_core::experiments::POWER_WINDOW_TURNS,
-        },
         "siteBands": {
             "floors": legatum_core::settlement::SITE_BAND_FLOORS,
             "names": legatum_core::settlement::SiteBand::ALL.map(|band| band.name()),

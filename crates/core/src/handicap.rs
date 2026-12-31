@@ -217,7 +217,7 @@ mod tests {
         for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy] {
             let y = city(level);
             let pct = Handicap::of(level).yields;
-            let cut = economy::decadence_cut(normal.total, pct);
+            let cut = economy::handicap_cut(normal.total, pct);
             assert!(cut.production > 0);
             assert_eq!(y.total, normal.total - cut, "{level:?}");
             assert_eq!(y.total.food, normal.total.food);

@@ -44,11 +44,8 @@ per turn**. Nobody may buy world wonders, initial Walls, or the Walls of Constan
 Swiss interest adds one Gold per 100 Gold held at the economy phase and has **no maximum**
 (user, 2026-10-17: the old cap of 5 is gone; interest is floor(treasury / 100) a turn, so a hoard
 compounds at about 1% a turn). It is a line of its own in the Gold breakdown ("Switzerland:
-interest") and **decadence cuts it** like any other income (user, 2026-10-17): the empire's rate on the
-gross interest, to the nearest Gold, shown as its own line "Decadence −N% of interest: luxury" next to
-the gross line when decadence is enabled. It is still not a city yield, so it does not count toward Power. Forecast and
-resolution use the same current treasury and the same rate (`economy.rs::swiss_interest_gross`,
-`swiss_interest_cut`, `swiss_interest` = gross minus cut, `player_income`,
+interest"). It is not a city yield, so it does not count toward Power. Forecast and
+resolution use the same current treasury (`economy.rs::swiss_interest`, `player_income`,
 `rules/cities.rs::process_cities`). A captured Swiss city pays the captor current treasury ×
 city population / total owned population, doubled for the capital, capped at the whole treasury;
 the city view exposes this public bounty (`economy.rs::swiss_capture_bounty`,
