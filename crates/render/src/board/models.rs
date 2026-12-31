@@ -31,8 +31,10 @@ pub struct Stand {
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     /// What bends is always in sight and in its own colours. It has the ground it has covered in the first two
     /// (`march::rolled`), for its wheels, and in the third the way it leans (`lean::give`) and
-    /// how burnt it is (`lean::char`). The last says from 128 up to
-    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`) or of one who fell ([`shows`]).
+    /// how burnt it is (`lean::char`). From 128 up the third names what does not lean: 128 an aircraft in the air, 129
+    /// (`lean::WHOLE`) a boat, or siege gear while it fades, and 254 a caravan. The last says from 128 up to
+    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`), of one who fell or goes out of sight, and of a
+    /// unit, its gear and its boat as it goes aboard or ashore ([`shows`]).
     pub tint: [u8; 4],
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
@@ -351,9 +353,10 @@ pub struct Models {
     pipes: [[Option<RenderPipeline>; 2]; 2 * WAYS],
     /// Still, for the eye, with windows.
     town: Option<RenderPipeline>,
-    /// Bending and half there, for the eye: the depth of what is nearest, then its colour.
-    fading: [Option<[RenderPipeline; 2]>; 2],
-    paling: Option<RenderPipeline>,
+    /// Half there, for the eye: still, then bending, then bending and growing. Each draws the depth of what is nearest, then its colour.
+    fading: [Option<[RenderPipeline; 2]>; 3],
+    /// The same for the sun, where nothing grows.
+    paling: [Option<RenderPipeline>; 2],
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
@@ -469,6 +472,15 @@ impl Crowd {
     }
 }
 
+/// Which of [`Models::fading`] draws what is half there and is drawn this way when whole. What grows and stands still never fades.
+fn fades(way: usize) -> usize {
+    match way {
+        0 => 0,
+        1..WAYS => 1,
+        _ => 2,
+    }
+}
+
 /// One [`Stand`] of zeros, for [`Models::warm_growing`].
 pub fn nobody(d: &Device) -> Buffer {
     let nobody: Stand = bytemuck::Zeroable::zeroed();
@@ -530,8 +542,8 @@ impl Models {
             module: None,
             pipes: Default::default(),
             town: None,
-            fading: [None, None],
-            paling: None,
+            fading: Default::default(),
+            paling: Default::default(),
             packs: Vec::new(),
             names: BTreeMap::new(),
         }
@@ -635,19 +647,19 @@ impl Models {
         self.pipes[way][slot] = Some(built);
     }
 
-    /// The two steps in which one who is half there is drawn.
-    fn ensure_fading(&mut self, d: &Device, grows: bool) {
-        if self.fading[usize::from(grows)].is_some() {
+    /// The two steps in which one who is half there is drawn. `k` is [`fades`] of the way.
+    fn ensure_fading(&mut self, d: &Device, k: usize) {
+        if self.fading[k].is_some() {
             return;
         }
-        let [vertex, fragment] = if grows {
-            ["growing", "growing_color"]
-        } else {
-            ["bending", "solid_color"]
-        };
+        let [vertex, fragment] = [
+            ["still_fading", "solid_color"],
+            ["bending", "solid_color"],
+            ["growing", "growing_color"],
+        ][k];
         let steps = [Into::Depth, Into::Fading];
-        let built = steps.map(|into| self.build_pipe(d, vertex, fragment, into, true));
-        self.fading[usize::from(grows)] = Some(built);
+        let built = steps.map(|into| self.build_pipe(d, vertex, fragment, into, k > 0));
+        self.fading[k] = Some(built);
     }
 
     /// Whether a pack is the first whose pieces bend the way its own do, so that no frame has used their shaders yet.
@@ -663,11 +675,20 @@ impl Models {
             let sun = sun_idx == 1;
             for &(fading, pack, _, _, windows, grows) in &crowd.draws {
                 if fading {
+                    let way = self.packs[pack].way();
                     if !sun {
-                        self.ensure_fading(d, grows);
-                    } else if self.paling.is_none() {
-                        let built = self.build_pipe(d, "paling_sun", "half_there", Into::Sun, true);
-                        self.paling = Some(built);
+                        self.ensure_fading(d, fades(way + WAYS * usize::from(grows)));
+                        continue;
+                    }
+                    let bends = way > 0;
+                    if self.paling[usize::from(bends)].is_none() {
+                        let vertex = if bends {
+                            "paling_sun"
+                        } else {
+                            "still_paling_sun"
+                        };
+                        let built = self.build_pipe(d, vertex, "half_there", Into::Sun, bends);
+                        self.paling[usize::from(bends)] = Some(built);
                     }
                     continue;
                 }
@@ -951,7 +972,7 @@ impl Models {
         };
         // Now, and not in the middle of a zoom or as one of them falls.
         self.ensure_pipe(d, WAYS + loaded.way(), false);
-        self.ensure_fading(d, true);
+        self.ensure_fading(d, 2);
         self.put(name, loaded);
         Ok(())
     }
@@ -1136,9 +1157,9 @@ impl Models {
         if self.pipes[way][0].is_none() {
             self.ensure_pipe(d, way, false);
         } else {
-            self.ensure_fading(d, true);
+            self.ensure_fading(d, 2);
         }
-        self.fading[1].is_some()
+        self.fading[2].is_some()
     }
 
     /// Draw with them once, by one corner of the lighter copy that is shrunk to nothing. A graphics chip may finish a shader only when
@@ -1153,7 +1174,7 @@ impl Models {
         let Some((_, own)) = self.find(unit) else {
             return;
         };
-        let (Some(holds), Some(fading)) = (&own.holds, &self.fading[1]) else {
+        let (Some(holds), Some(fading)) = (&own.holds, &self.fading[2]) else {
             return;
         };
         pass.set_bind_group(1, &ground[0], &[]);
@@ -1181,8 +1202,10 @@ impl Models {
             }
         });
         if sun {
-            self.draw_those(pass, crowd, ground, true, |_, _| {
-                self.paling.as_ref().expect("Models::prepare before draw")
+            self.draw_those(pass, crowd, ground, true, |way, _| {
+                self.paling[usize::from(way > 0)]
+                    .as_ref()
+                    .expect("Models::prepare before draw")
             });
         }
     }
@@ -1192,7 +1215,7 @@ impl Models {
     pub fn draw_fading(&self, pass: &mut RenderPass, crowd: &Crowd, ground: &[BindGroup; 2]) {
         for step in 0..2 {
             self.draw_those(pass, crowd, ground, true, |way, _| {
-                &self.fading[usize::from(way >= WAYS)]
+                &self.fading[fades(way)]
                     .as_ref()
                     .expect("Models::prepare before draw")[step]
             });

@@ -66,3 +66,16 @@ fn shorter(a: vec3f, b: vec3f) -> vec3f {
     let s = textureSampleLevel(shade,soft,at.xy/vec2f(textureDimensions(picture)),0.).x;
     return vec4(c.rgb*mix(vec3(1.),vec3(s,s,mix(s,1.,.08)),.85*c.a),1.);
 }
+
+// Low presents the smaller scene without the two contact shade passes.
+struct Screen {
+    @builtin(position) pos: vec4f,
+    @location(0) uv: vec2f,
+}
+@vertex fn stretch(@builtin(vertex_index) i: u32) -> Screen {
+    let uv = vec2f(f32((i&1u)*2u),f32(i&2u));
+    return Screen(vec4(uv*vec2(2.,-2.)+vec2(-1.,1.),0.,1.),uv);
+}
+@fragment fn plain(in: Screen) -> @location(0) vec4f {
+    return vec4(textureSampleLevel(picture,soft,in.uv,0.).rgb,1.);
+}

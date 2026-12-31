@@ -122,6 +122,9 @@ A boat rides the swell (`afloat.rs`): it tips and lifts in the beat and the way 
 rolls a little in its own time. Where its hull meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
 shows too. It lies level under way and as it goes down, and rides on through a shot. The page isn't told, so its badge stays put.
 
+Going aboard or ashore, the figure and the boat are both on the map for a moment (#4464, `31-3d-boarding-at-the-waterline.md`). The
+boat waits just off the beach, and one fades into the other past the water's edge. Where each is follows only from how far the unit has gone.
+
 The water at a finished built wonder stirs too (#3652): the Marib Dam, Grand Canal, Suez Canal, Venetian Arsenal,
 Bletchley Park, Great Library and Kennedy Space Center. `tools/art/tabletop/landmark_water.py` marks it in the packs, with
 the way it runs; run it again after rebuilding one. `stirred` in `models.wgsl` moves light over the wonder's own paint, so
@@ -185,12 +188,14 @@ A horse also goes through a full round.
 
 An ordinary march row (clip 1) carries progress and total distance in hexes, plus the distance the wheels
 have rolled. A wait splits the last hex into two parts so a foot lands at the edge. A soldier waiting for
-someone else's kill takes two steps on each half. Two other row numbers use the same march animation.
+someone else's kill takes two steps on each half. Three other row numbers use the same march animation.
 
 - Clip 6 counts single steps after a win. The renderer halves the count for a pack with `twice`. With
   time for a full advance, the winner takes two steps onto the empty hex and one more as he turns back.
 - Clip 7 closes a soldier's stride when a blow interrupts the march. The wheel travel slot carries the
   milliseconds left before the blow. Over the last 210 ms the legs ease back to the standing pose.
+- A march number below zero (-1, -6 or -7) is the same march, fading: the fade slot then says how much is gone. A unit going
+  aboard or ashore sends it, with a second row for its boat (`shoreOf` in `unitPoses.ts`).
 
 The page keeps its usual move and combat times. Legs follow the steps across bends, while the ring eases
 along the path. At either end the figure blends with its current standing pose.

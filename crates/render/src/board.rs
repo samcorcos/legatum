@@ -105,8 +105,12 @@ struct Light {
     /// With the sun's picture, and without it, for the pass that makes it.
     lit: BindGroup,
     blind: BindGroup,
+    shadow: wgpu::Texture,
     dark: TextureView,
     casters: light::Casters,
+    lit_layout: wgpu::BindGroupLayout,
+    blind_layout: wgpu::BindGroupLayout,
+    low: bool,
 }
 
 pub struct Board {
@@ -455,7 +459,8 @@ impl Pose {
     /// place of its siege gear, its own without a lunge or a blow, and how it leans.
     ///
     /// An aircraft in the air has [`ALOFT`] more for its clip. It covers no ground, so of how much says how high its stand would
-    /// be, and the distance rolled how far it banks. It doesn't lean. Nobody fades on a march, which has [`Pose::ahead`] there.
+    /// be, and the distance rolled how far it banks. It doesn't lean. A march has [`Pose::ahead`] in place of the fade, unless its
+    /// clip is below zero: then it fades, as it does for whoever goes aboard a boat and for the boat itself.
     fn read(row: &[f32; POSE]) -> Option<Self> {
         let &[
             unit,
@@ -480,6 +485,8 @@ impl Pose {
         if !row.iter().all(|v| v.is_finite()) || !whole(unit) || !whole(home) {
             return None;
         }
+        let boards = clip < 0.;
+        let clip = clip.abs();
         let air = (clip >= ALOFT).then_some(flight::Air {
             height: total.clamp(-100., 400.),
             roll: rolled,
@@ -497,6 +504,9 @@ impl Pose {
             _ => return None,
         };
         let marches = clip == Some("march");
+        if boards && !marches {
+            return None;
+        }
         Some(Self {
             unit: unit as usize,
             home: home as u32,
@@ -509,8 +519,12 @@ impl Pose {
             advancing,
             closing,
             steps: total,
-            fade: if marches { 0. } else { fade.clamp(0., 1.) },
-            ahead: if marches { fade } else { 0. },
+            fade: if marches && !boards {
+                0.
+            } else {
+                fade.clamp(0., 1.)
+            },
+            ahead: if marches && !boards { fade } else { 0. },
             gear: [gear_x, gear_y],
             rest: [rest_x, rest_y],
             air,
@@ -568,8 +582,55 @@ impl Pose {
     }
 }
 
+impl Light {
+    fn new(
+        d: &Device,
+        uniform: wgpu::Buffer,
+        lit: wgpu::BindGroupLayout,
+        blind: wgpu::BindGroupLayout,
+        low: bool,
+    ) -> Self {
+        let side = light::shadow_side(low);
+        let picture = gpu::Picture {
+            label: "sun",
+            size: [side, side, 1],
+            mips: 1,
+            samples: 1,
+            format: gpu::DEPTH,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+        };
+        let shadow = picture.make(d);
+        let dark = shadow.create_view(&Default::default());
+        let casters = light::Casters::new(d, &blind, &dark, side);
+        let whole = uniform.as_entire_binding();
+        let resources = [
+            whole.clone(),
+            BindingResource::TextureView(&dark),
+            BindingResource::Sampler(&gpu::comparing(d)),
+            BindingResource::TextureView(&casters.maps[1]),
+            BindingResource::Sampler(&gpu::sampler(d, wgpu::AddressMode::ClampToEdge, 1)),
+        ];
+        Self {
+            lit: gpu::bind(d, &lit, &resources),
+            blind: gpu::bind(d, &blind, &[whole]),
+            uniform,
+            shadow,
+            dark,
+            casters,
+            lit_layout: lit,
+            blind_layout: blind,
+            low,
+        }
+    }
+}
+
 impl Board {
     pub fn new(d: &Device, format: TextureFormat) -> Self {
+        Self::with_quality(d, format, false)
+    }
+
+    /// Start at the saved quality without first allocating a full-size shadow map on Low.
+    pub fn with_quality(d: &Device, format: TextureFormat, low: bool) -> Self {
         let uniform = d.create_buffer(&wgpu::BufferDescriptor {
             label: Some("board"),
             size: size_of::<Uniform>() as u64,
@@ -584,24 +645,6 @@ impl Board {
             &[board, sun, gpu::COMPARING, gpu::float(flat), gpu::FILTERING],
         );
         let blind = gpu::layout(d, &[board]);
-        let picture = gpu::Picture {
-            label: "sun",
-            size: [light::SIDE, light::SIDE, 1],
-            mips: 1,
-            samples: 1,
-            format: gpu::DEPTH,
-            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
-        };
-        let dark = picture.make(d).create_view(&Default::default());
-        let casters = light::Casters::new(d, &blind, &dark);
-        let whole = uniform.as_entire_binding();
-        let resources = [
-            whole.clone(),
-            BindingResource::TextureView(&dark),
-            BindingResource::Sampler(&gpu::comparing(d)),
-            BindingResource::TextureView(&casters.maps[1]),
-            BindingResource::Sampler(&gpu::sampler(d, wgpu::AddressMode::ClampToEdge, 1)),
-        ];
         let ground = ground::Ground::new(d, &lit, &blind);
         Self {
             models: Models::new(d, &lit, &blind, &ground.layouts),
@@ -617,13 +660,7 @@ impl Board {
             windows: Default::default(),
             campfires: campfire::Campfires::new(d, &lit),
             fires: vec![],
-            light: Light {
-                lit: gpu::bind(d, &lit, &resources),
-                blind: gpu::bind(d, &blind, &[whole]),
-                uniform,
-                dark,
-                casters,
-            },
+            light: Light::new(d, uniform, lit, blind, low),
             land: Default::default(),
             pages: Default::default(),
             view: None,
@@ -1482,22 +1519,28 @@ impl Board {
         Ok(())
     }
 
-    /// Place the named units until the next call, [`POSE`] numbers each. Returns the ids of those that stand as solid
-    /// pieces. The page draws the rest: their pack is still to come, or their land is not known.
+    /// Place the named units until the next call, [`POSE`] numbers each. One who goes aboard has a second row, for the boat.
+    /// Returns the ids of those that stand as solid pieces. The page draws the rest: their pack is still to come, or their
+    /// land is not known.
     pub fn pose_units(&mut self, rows: &[f32]) -> Vec<u32> {
         let mut seen = BTreeSet::new();
         self.poses = (rows.as_chunks().0.iter())
             .filter_map(Pose::read)
-            .filter(|p| p.unit < self.units.len() && seen.insert(p.unit) && self.sees(p.home))
+            .filter(|p| {
+                p.unit < self.units.len()
+                    && seen.insert((p.unit, self.wet(p.home)))
+                    && self.sees(p.home)
+            })
             .collect();
         self.track_lunges();
         let solid = |p: &&Pose| {
             let found = self.models.find(&self.piece(p).0);
             found.is_some_and(|(_, loaded)| p.air.is_none() || loaded.aloft.is_some())
         };
+        let mut first = BTreeSet::new();
         self.poses
             .iter()
-            .filter(solid)
+            .filter(|p| solid(p) && first.insert(p.unit))
             .map(|p| self.units[p.unit].id)
             .collect()
     }
@@ -1505,9 +1548,15 @@ impl Board {
     /// The pack and the model of a posed unit. A land unit crossing water is a boat.
     fn piece(&self, p: &Pose) -> (String, &'static str) {
         let unit = &self.units[p.unit];
-        let tile = self.land.sight.as_ref().and_then(|s| s.tile(p.home));
-        let wet = matches!(tile, Some((Terrain::Coast | Terrain::Ocean, ..)));
-        piece(unit, wet && !legatum_core::data::is_aircraft(unit.kind))
+        piece(
+            unit,
+            self.wet(p.home) && !legatum_core::data::is_aircraft(unit.kind),
+        )
+    }
+
+    fn wet(&self, tile: u32) -> bool {
+        let tile = self.land.sight.as_ref().and_then(|s| s.tile(tile));
+        matches!(tile, Some((Terrain::Coast | Terrain::Ocean, ..)))
     }
 
     fn sees(&self, tile: u32) -> bool {
@@ -1692,6 +1741,26 @@ impl Board {
     }
 
     // ---- the view
+
+    /// Use the same choice when requesting optional packs and when drawing their detail.
+    pub fn high_quality(&self) -> bool {
+        !self.light.low
+    }
+
+    /// Keep the camera, seat and loaded models. Only the shadow textures need a new size.
+    pub fn set_low_quality(&mut self, d: &Device, low: bool) {
+        let light = &self.light;
+        if light.low != low {
+            light.shadow.destroy();
+            self.light = Light::new(
+                d,
+                light.uniform.clone(),
+                light.lit_layout.clone(),
+                light.blind_layout.clone(),
+                low,
+            );
+        }
+    }
 
     /// Leave contact shade out of the picture from now on, for a test that measures what lies under it.
     pub fn without_contact_shade(&mut self) {
@@ -2392,7 +2461,7 @@ impl Board {
             eye: view.eye_at(),
             seconds,
             sun: light::SUN.into(),
-            shadow_texel: sun.texel(),
+            shadow_texel: sun.texel(light::shadow_side(self.light.low)),
             reach: [
                 1. / sun.reach.x,
                 1. / sun.reach.y,
@@ -2410,6 +2479,8 @@ impl Board {
         let Some(view) = self.view else { return false };
         self.prepare(d, q);
         self.ground.bind(d);
+        let low = !self.high_quality();
+        let size = finish::scene_size(size, view.size, low);
         let density = size[0] as f32 / view.size[0];
         let [w, h] = self.size();
         let bounds = [
@@ -2444,6 +2515,8 @@ impl Board {
         let Some(view) = self.view else { return };
         self.prepare(d, q);
         self.ground.bind(d);
+        let low = !self.high_quality();
+        let size = finish::scene_size(size, view.size, low);
         let density = size[0] as f32 / view.size[0];
         let [w, h] = self.size();
         let bounds = [
@@ -2521,8 +2594,9 @@ impl Board {
         let Some(groups) = &self.ground.groups else {
             return;
         };
+        let low = !self.high_quality();
         self.models.prepare(d, &self.crowds);
-        let targets = self.finish.targets(d, size);
+        let targets = self.finish.targets(d, size, low);
         for sun in [true, false] {
             let color = wgpu::RenderPassColorAttachment {
                 view: &targets.color,
@@ -2545,7 +2619,11 @@ impl Board {
                     },
                     depth_ops: Some(Operations {
                         load: LoadOp::Clear(1.),
-                        store: StoreOp::Store,
+                        store: if low && !sun {
+                            StoreOp::Discard
+                        } else {
+                            StoreOp::Store
+                        },
                     }),
                     stencil_ops: None,
                 }),
@@ -2972,7 +3050,7 @@ impl Board {
                     }
                 }
                 let wide = models::unit_extent(piece, p.clip);
-                let close = (self.close_units.level(unit.id))
+                let close = (self.close_units.level(unit.id, &name))
                     .and_then(|(level, grown)| Some((models.close(&name, piece, level)?, grown)));
                 let visible = put(
                     pack,
@@ -3024,6 +3102,9 @@ impl Board {
                 });
                 let mut body = Stand::new([x, y, land.at(x, y) - down], 0., true);
                 body.tint[3] = p.shows(true);
+                if body.fades() {
+                    body.tint[2] = lean::WHOLE;
+                }
                 put(
                     pack,
                     model,

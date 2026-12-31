@@ -45,6 +45,7 @@ mod wasm {
     pub async fn open_map(
         canvas: web_sys::HtmlCanvasElement,
         lost: js_sys::Function,
+        low: bool,
     ) -> Result<WebMap, JsValue> {
         let (raw_w, raw_h) = (canvas.width(), canvas.height());
         let instance =
@@ -79,7 +80,7 @@ mod wasm {
             let _ = lost.call1(&JsValue::UNDEFINED, &"The graphics device was lost".into());
         });
         surface.configure(&device, &config);
-        let mut board = Board::new(&device, config.format);
+        let mut board = Board::with_quality(&device, config.format, low);
         // Nothing waits for this: the graphics chip works on it while the page sends the land and the models.
         board.warm(&device, &queue);
         Ok(WebMap {
@@ -489,6 +490,11 @@ mod wasm {
         /// map or player, the page asks once a frame until it is.
         pub fn get_ready(&mut self) -> bool {
             self.board.get_ready(&self.device, &self.queue)
+        }
+
+        /// Switch before the page asks which model packs to fetch.
+        pub fn set_low_quality(&mut self, low: bool) {
+            self.board.set_low_quality(&self.device, low);
         }
 
         /// Draw one frame as `set_view` last said, `w` by `h` device pixels. False when it has to wait.
