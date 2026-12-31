@@ -813,7 +813,10 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     // open ground under it.
     if wonder != 0u { lie.w = 0.; }
     let bare = smoothstep(.06,.2,lie.w);
-    let dry = land(p,hex,n.hex,lie,scale);
+    let sea = smoothstep(.62,.9,wet)*(1.-bare);
+    // Open sea covers its bed whole, so nothing is painted on that.
+    var dry = vec4f(0.);
+    if sea < 1. { dry = land(p,hex,n.hex,lie,scale); }
     var base = pow(dry.rgb,vec3(2.2));
     var held = 0.;
     if wonder != 0u && wonder != BAY && wonder != REEF && wonder != BUILT {
@@ -845,7 +848,6 @@ fn painted(p: vec2f, scale: f32) -> Painted {
         river = rivered(base,p,here,road.a,1.-smoothstep(.5,.9,wet),scale);
         base = river.color;
     }
-    let sea = smoothstep(.62,.9,wet)*(1.-bare);
     var water = sea;
     // A wonder's own ground is no beach.
     if sea < 1. { base = beached(base,p,here,(1.-river.wet)*(1.-bare)*(1.-held),scale); }
