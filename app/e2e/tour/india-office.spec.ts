@@ -7,7 +7,8 @@ import { INDIA_NETWORK_PERCENT_PER_CITY, INDIA_NETWORK_RADIUS } from '../../src/
 import { fromOffset } from '../../src/hex';
 import { coreFixture } from '../../src/test/coreFixture';
 import { FixtureClient, createState, makeStandardSetup, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
-import { SIZES, loadFixture, selectThing, shot } from './helpers';
+import { openGame } from '../autosave';
+import { SIZES, loadFixture, selectThing, shot, type GameWindow } from './helpers';
 
 /** Rest the mouse on the bare stretch of the top bar: the usual corner opens the Gold tooltip over the city panel. */
 async function parkMouse(page: Page) {
@@ -146,10 +147,42 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     for (const item of ['b:Workshop', 'b:Granary']) await expect(panel.locator(`.production-choice[data-item="${item}"] .prod-effect`)).toContainText(/ here\b/);
     await shot(page, size, '14-office-wins-back');
     // The city starves: the growth tooltip and the advisor name the Office, never a Farm or a Granary that adds nothing.
-    await panel.locator('.cp-growth, [data-testid="city-growth"]').first().scrollIntoViewIfNeeded();
-    await panel.getByText('Starving', { exact: true }).first().hover();
+    await panel.getByTestId('city-growth').scrollIntoViewIfNeeded();
+    await panel.getByTestId('city-growth').hover();
     await expect(page.locator('.tip-bubble:visible')).toContainText('Build a Revenue Office to add Food.');
     await shot(page, size, '16-starving-tooltip');
+  });
+
+  test('the advisor helps a starving city far from the capital', async ({ page }) => {
+    const { fixture, noOffice } = eightCities();
+    const hints = { enabled: true, seen: ['welcome', 'report', 'howToWin'], practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 } };
+    await openGame(page, coreFixture(fixture), { turn: 2, hints });
+    // Only this city starves, on a turn when tips may show. `office` false: the city can't build one yet.
+    const starve = (office: boolean) => page.evaluate(({ id, office }) => {
+      const g = (window as unknown as GameWindow).legatum, s = g.getState(), v = structuredClone(s.views![s.seat]);
+      v.turn = 30;
+      v.economy = { ...v.economy, gold: 20 };
+      for (const c of v.cities) if (c.id !== id && c.detail) c.detail.yields.total.food = Math.max(c.detail.yields.total.food, 2 * c.population);
+      for (const c of v.cities) if (c.id !== id && c.detail?.idle_yields) c.detail.idle_yields.total.food = c.detail.yields.total.food;
+      if (!office) {
+        const d = v.cities.find((c) => c.id === id)!.detail!;
+        d.options = d.options.filter((o) => !(o.item.kind === 'Building' && o.item.building === 'Market'));
+        v.research.known = v.research.known.filter((t) => t !== 'Currency');
+      }
+      g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+      s.select(null);
+    }, { id: noOffice, office });
+    await starve(true);
+    const card = page.locator(`[data-testid="advisor"][data-advisor-id="tip:food:${noOffice}"]`);
+    await expect(card).toBeVisible();
+    await selectThing(page, 'city', noOffice);
+    await expect(card).toContainText('Build Revenue Office.');
+    await parkMouse(page);
+    await shot(page, size, '17-advisor-starving');
+    await starve(false);
+    await expect(card).toContainText('No building it can make now adds Food. Research Currency for a Revenue Office');
+    await parkMouse(page);
+    await shot(page, size, '18-advisor-nothing-helps');
   });
 
   test('an Office close to the capital has no corruption to halve', async ({ page }) => {
