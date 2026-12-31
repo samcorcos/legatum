@@ -1,5 +1,7 @@
 # Hard Celts: wiring SearchBrain `goal_action_context` and strict closer `CallTheWild` timing (2026-12-09)
 
+> The [December 31 fix](31-search-order-parity.md) supersedes the wrapper guidance below. SearchBrain now forwards the full turn.
+
 ## Diagnosis
 
 In the Rules 124 1,056-game all-faction census (`e8341f6f`, seeds `1810001..1811056`), Hard Celts won `81/768 (10.55%)` despite `73.2%` survival — `WR|Alive` was only `14.4%` (#9 of 11). Replaying losing Celts seed `1410267` exposed two interacting root causes in shipped Hard (`SearchBrain::new(ScriptedBrain::with_difficulty(..., Hard), SearchConfig::experimental_full())`):
@@ -30,4 +32,4 @@ In the Rules 124 1,056-game all-faction census (`e8341f6f`, seeds `1810001..1811
 
 ## Lesson
 
-Any `ScriptedBrain`-level faction behavior routed through `goal_actions` (including `CallTheWild`) is silently skipped by shipped Hard unless `SearchBrain::goal_action_context()` and `OpeningBrain::goal_action_context()` forward that faction's decisions. Always verify shipped `SearchBrain` end-to-end when diagnosing faction goal underperformance.
+Test faction goals through the shipped search brain. The wrapper now delegates the full turn, including Celtic goal decisions, to the scripted planner.
