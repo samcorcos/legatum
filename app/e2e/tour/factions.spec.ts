@@ -11,6 +11,7 @@ import { improvementCity } from '../../src/test/improvementsFixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
 import { forgeWallsFixture } from '../../src/test/forgeWallsFixture';
 import { broadcastCoreSave, freeTechsCoreSave, retireCoreSave, wildClearedCoreSave, wildCoreSave, wildState } from '../../src/test/goalActionsFixture';
+import { meetAll } from '../../src/test/fixtureEngine';
 import { researchFixture } from '../../src/test/researchFixture';
 import { SIZES, centred, dismissCelebrations, expectDockWhole, expectRaceWhole, frameHall, loadFixture, openReport, parkMouse, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
 
@@ -282,6 +283,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const fixture = researchFixture('Sparta');
     fixture.players[1].faction = 'Athens';
     fixture.setup.players[1].faction = 'Athens';
+    meetAll(fixture); // Before contact, the card doesn't say what a capture gives.
     const city = fixture.cities.find((c) => c.owner === 1)!;
     await loadFixture(page, coreFixture(fixture), fixture.turn);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
