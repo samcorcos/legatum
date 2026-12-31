@@ -5,8 +5,8 @@
 //! Niter, Coal, Oil (Machine Age, World War and Modern) and Silicon, each hidden until its owner knows its revealing technology.
 //!
 //! **Stockpiles** (maintainer, 2026-12-30, #4200). Each known strategic deposit inside an empire's
-//! borders pays `SUPPLY_PER_DEPOSIT` of its resource a turn, plus `SUPPLY_PER_MINE` with a Mine on
-//! it. What things cost (`unit_need`, `building_need`) and how it is saved, spent and traded are in
+//! borders pays `SUPPLY_PER_MINE` of its resource a turn once it has its improvement (a Mine, an Oil
+//! Well), and nothing before (maintainer, 2026-12-31, #4641). What things cost (`unit_need`, `building_need`) and how it is saved, spent and traded are in
 //! `stockpile`.
 //!
 //! Placement (`placement`) is a separate, seeded mapgen layer run after starts are chosen.
@@ -201,9 +201,8 @@ pub fn is_strategic(resource: Resource) -> bool {
     stats(resource).class == ResourceClass::Strategic
 }
 
-/// What a known strategic deposit inside your borders pays a turn.
-pub const SUPPLY_PER_DEPOSIT: i32 = 2;
-/// Extra supply from a Mine on the deposit (or a city built on it).
+/// What an improved strategic deposit (or one a city is built on) pays a turn. One without its
+/// improvement pays nothing.
 pub const SUPPLY_PER_MINE: i32 = 1;
 /// Settle scoring: each known strategic deposit within the work radius is worth this much.
 pub const STRATEGIC_SITE_VALUE: i32 = 12;
@@ -326,6 +325,17 @@ pub fn border_pull(state: &GameState, owner: PlayerId, city_pos: Hex, h: Hex) ->
 /// Whether an enemy military unit (at-War rival or Barbarian) or a Barbarian camp occupies `at`,
 /// denying `owner` tile yields and strategic supply from that non-city-centre tile.
 pub fn tile_occupied_by_enemy(state: &GameState, owner: PlayerId, at: Hex) -> bool {
+    occupied_by_enemy(state, state.diplomacy.as_ref(), owner, at)
+}
+
+/// [`tile_occupied_by_enemy`] under the treaties `d`, which a turn takes out of the state while it
+/// resolves them.
+fn occupied_by_enemy(
+    state: &GameState,
+    d: Option<&crate::diplomacy::DiplomacyState>,
+    owner: PlayerId,
+    at: Hex,
+) -> bool {
     if state
         .cities
         .values()
@@ -343,8 +353,7 @@ pub fn tile_occupied_by_enemy(state: &GameState, owner: PlayerId, at: Hex) -> bo
     state.units.values().any(|u| {
         u.pos == at
             && (u.owner.is_barbarian()
-                || (crate::rules::is_military(u.kind)
-                    && crate::rules::hostile(state, owner, u.owner)))
+                || (crate::rules::is_military(u.kind) && state.at_war_under(d, owner, u.owner)))
     })
 }
 
@@ -366,10 +375,10 @@ pub struct Deposit {
 
 impl Deposit {
     pub fn supply(&self) -> i32 {
-        if self.blocked || self.unguarded_outpost {
+        if self.blocked || self.unguarded_outpost || !self.mined {
             0
         } else {
-            SUPPLY_PER_DEPOSIT + if self.mined { SUPPLY_PER_MINE } else { 0 }
+            SUPPLY_PER_MINE
         }
     }
 }
@@ -380,7 +389,7 @@ pub fn deposit_supply(
     off: crate::experiments::FactionRuleSet,
     mined: bool,
 ) -> i32 {
-    let base = SUPPLY_PER_DEPOSIT + if mined { SUPPLY_PER_MINE } else { 0 };
+    let base = if mined { SUPPLY_PER_MINE } else { 0 };
     if faction == Faction::Germany
         && !off.contains(crate::experiments::FactionRule::GermanyDoubleSupply)
     {
@@ -391,7 +400,7 @@ pub fn deposit_supply(
 }
 
 /// Rule- and tech-aware supply from one deposit: in Industry (Beta), `SteamPower` adds
-/// `STEAM_POWER_IRON_MINE_BONUS` (`+2`) Iron supply per improved Iron deposit (doubled for
+/// `STEAM_POWER_IRON_MINE_BONUS` (`+1`) Iron supply per improved Iron deposit (doubled for
 /// Germany alongside base deposit supply).
 pub fn deposit_supply_for(
     rules: crate::experiments::RuleExperiments,
@@ -409,12 +418,11 @@ pub fn deposit_supply_for(
     } else {
         0
     };
-    let base = SUPPLY_PER_DEPOSIT
-        + if mined {
-            SUPPLY_PER_MINE + steam_bonus
-        } else {
-            0
-        };
+    let base = if mined {
+        SUPPLY_PER_MINE + steam_bonus
+    } else {
+        0
+    };
     if faction == Faction::Germany
         && !rules
             .faction_rules_off
@@ -441,6 +449,15 @@ pub fn mine_supply_gain_for(
 }
 
 pub fn deposits(state: &GameState, p: PlayerId) -> Vec<Deposit> {
+    deposits_under(state, state.diplomacy.as_ref(), p)
+}
+
+/// [`deposits`] under the treaties `d` ([`occupied_by_enemy`]).
+pub(crate) fn deposits_under(
+    state: &GameState,
+    d: Option<&crate::diplomacy::DiplomacyState>,
+    p: PlayerId,
+) -> Vec<Deposit> {
     let player = state.player(p);
     state
         .map
@@ -456,7 +473,7 @@ pub fn deposits(state: &GameState, p: PlayerId) -> Vec<Deposit> {
                         .city
                         .and_then(|c| state.cities.get(&c))
                         .is_some_and(|c| c.pos == at);
-                    let blocked = !centre && tile_occupied_by_enemy(state, p, at);
+                    let blocked = !centre && occupied_by_enemy(state, d, p, at);
                     let unguarded_outpost = crate::limited_wars::deposit_suppressed(state, t.city);
                     let res_imp = crate::improvements::has_resource_improvement(t, r);
                     Deposit {
@@ -505,7 +522,7 @@ pub(crate) fn deposit_row(state: &GameState, p: PlayerId, deposit: &Deposit) -> 
     let suffix = if deposit.pillaged {
         format!(" ({} pillaged)", improvement_name(resource))
     } else if !deposit.mined {
-        String::new()
+        format!(" (needs {})", improvement())
     } else if rules.industry
         && resource == Resource::Iron
         && player.techs.contains(&TechId::SteamPower)
@@ -586,11 +603,8 @@ pub fn building_need_with_techs(
             building_need(building)
         };
     }
-    match building {
-        BuildingKind::Forge => Some(Resource::Iron),
-        BuildingKind::FertilizerWorks => Some(Resource::Niter),
-        _ => None,
-    }
+    let costs = crate::industry::building_costs(building);
+    costs.iter().find_map(|cost| cost.kind.as_resource())
 }
 
 /// Rule-aware building strategic resource cost given `rules` and `techs` (shared by
@@ -607,8 +621,8 @@ pub fn building_need_for(player: &Player, building: BuildingKind) -> Option<Reso
     building_need_with(Default::default(), &player.techs, building)
 }
 
-/// The strategic resource a building costs. With `industry` on, only a Forge (Iron) and a
-/// Fertilizer Works (Niter) cost one.
+/// The strategic resource a building costs, the first of them with `industry` on
+/// (`industry::item_costs` has them all).
 pub fn building_need_in(
     rules: crate::experiments::RuleExperiments,
     player: &Player,
@@ -663,7 +677,7 @@ pub fn unit_need(unit: UnitKind) -> Option<Resource> {
     era_resource(era)
 }
 
-/// Industry units use manufactured goods. The Fab draws raw inputs per batch.
+/// No Industry unit has an era resource: `industry::unit_costs` lists what each costs.
 pub fn unit_need_in(
     rules: crate::experiments::RuleExperiments,
     unit: UnitKind,
@@ -672,70 +686,6 @@ pub fn unit_need_in(
         return None;
     }
     unit_need(unit)
-}
-
-/// Whether `unit` consumes raw `resource` under `rules` (directly, or indirectly via Munitions
-/// [`Niter` + `Coal`] or Machines [`Oil`] in `industry` mode). Used to tell which raw
-/// resources matter to an empire.
-pub fn unit_uses_resource_in(
-    rules: crate::experiments::RuleExperiments,
-    unit: UnitKind,
-    resource: Resource,
-) -> bool {
-    if !rules.industry {
-        return unit_need(unit) == Some(resource);
-    }
-    (matches!(resource, Resource::Niter | Resource::Coal)
-        && crate::industry::unit_munitions_need(unit))
-        || (resource == Resource::Oil && crate::industry::unit_machines_need(unit))
-}
-
-/// The raw resources a unit costs, or its goods are made from.
-pub fn unit_supply_resources_in(
-    rules: crate::experiments::RuleExperiments,
-    unit: UnitKind,
-) -> [Option<Resource>; 4] {
-    if !rules.industry {
-        return [unit_need(unit), None, None, None];
-    }
-    let munitions = crate::industry::unit_munitions_need(unit);
-    [
-        None,
-        crate::industry::unit_machines_need(unit).then_some(Resource::Oil),
-        munitions.then_some(Resource::Niter),
-        munitions.then_some(Resource::Coal),
-    ]
-}
-
-/// All strategic resources consumed by `item` under `rules` given known `techs`.
-pub fn item_supply_resources_with(
-    rules: crate::experiments::RuleExperiments,
-    techs: &KindSet<TechId>,
-    item: ProductionItem,
-) -> [Option<Resource>; 4] {
-    match item {
-        ProductionItem::Building { building } => {
-            [building_need_with(rules, techs, building), None, None, None]
-        }
-        ProductionItem::Unit { unit } => unit_supply_resources_in(rules, unit),
-        _ => [None; 4],
-    }
-}
-
-/// Whether `item` consumes `resource` under `rules` given known `techs`.
-pub fn item_uses_resource_with(
-    rules: crate::experiments::RuleExperiments,
-    techs: &KindSet<TechId>,
-    item: ProductionItem,
-    resource: Resource,
-) -> bool {
-    match item {
-        ProductionItem::Building { building } => {
-            building_need_with(rules, techs, building) == Some(resource)
-        }
-        ProductionItem::Unit { unit } => unit_uses_resource_in(rules, unit, resource),
-        _ => false,
-    }
 }
 
 /// The strategic resource an item costs in the standard rules.
@@ -807,8 +757,9 @@ pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
     let r = name(resource);
     if !any {
         return format!(
-            "Bring {} deposit inside your borders.",
-            with_article(resource)
+            "Bring {} deposit inside your borders and build {} on it.",
+            with_article(resource),
+            with_article_name(improvement_name(resource))
         );
     }
     format!(

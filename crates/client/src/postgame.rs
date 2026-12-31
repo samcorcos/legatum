@@ -145,6 +145,9 @@ pub struct PostGamePlayer {
     pub faction: Faction,
     pub team: TeamId,
     pub alive: bool,
+    /// The reader has not met it (`unmetSeats`), so no name may say that it shares its people with another.
+    #[serde(default)]
+    pub unmet: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -186,6 +189,7 @@ struct PlayerRef<'a> {
     faction: Faction,
     team: TeamId,
     alive: bool,
+    unmet: bool,
 }
 
 struct EmpireSeriesRef<'a> {
@@ -256,6 +260,7 @@ impl<'a> InputRef<'a> {
                     faction: p.faction,
                     team: p.team,
                     alive: p.alive,
+                    unmet: crate::diplomacy::people_hidden(view, p),
                 })
                 .collect(),
             standings: view
@@ -284,6 +289,7 @@ impl<'a> InputRef<'a> {
                     faction: p.faction,
                     team: p.team,
                     alive: p.alive,
+                    unmet: p.unmet,
                 })
                 .collect(),
             standings: input
@@ -299,10 +305,9 @@ impl<'a> InputRef<'a> {
 
     fn player_name(&self, p: &PlayerRef<'a>) -> String {
         let people = legatum_core::data::faction_name(p.faction);
-        let twin = self
-            .players
-            .iter()
-            .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
+        let same =
+            |o: &PlayerRef| o.id != p.id && o.team != p.team && !o.unmet && o.faction == p.faction;
+        let twin = self.players.iter().any(same);
         if twin && p.name != people {
             format!("{people} · {}", p.name)
         } else {
@@ -387,6 +392,7 @@ pub fn game_report_from_state(
                 faction: p.faction,
                 team: p.team,
                 alive: p.alive,
+                unmet: false,
             })
             .collect(),
         standings: state
@@ -757,10 +763,7 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
                     name(*friend),
                     name(*by)
                 ),
-                None => format!(
-                    "{city} returned to {} after the occupying garrison fell",
-                    name(*by)
-                ),
+                None => format!("{city} returned to {}", name(*by)),
             },
             mine(*by) || mine(*from) || freed_by.is_some_and(mine),
             if mine(*from) {

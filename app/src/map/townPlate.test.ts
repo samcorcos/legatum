@@ -3,17 +3,17 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { hexToPixel, tileIndex } from '../hex';
 import type { PlayerView } from '../types';
 import { AIR_BEHIND, AIR_BESIDE, HEX_SIZE, townStack } from './grid';
-import { drawBanner } from './sprites';
-import { BANNER_FOCUS_ALPHA, BANNER_HEALTH_MIN_ALPHA, BANNER_OVERLAP_ALPHA, bannerReach, cityBanners, draw, type RenderInput } from './render';
+import { bannerMetersSize, drawBanner, drawBannerMeters } from './sprites';
+import { BANNER_FOCUS_ALPHA, BANNER_HEALTH_MIN_ALPHA, BANNER_OVERLAP_ALPHA, bannerReach, cityBanners, draw, offWorks, type RenderInput } from './render';
 import type { CombatPlan } from './combatFx';
 import { drawSiegeBadge, drawSiegeBar, drawSiegeRing, siegeRingBox } from './siegeMark';
 import { BANNER_FIGHT_ALPHA } from './signFade';
 import { tableStandIn } from './tableStandIn';
 import { Board, type Camera } from './view';
-import { drawWonderBadges } from './wonderArt';
+import { drawBehindTowns, drawWonderBadges } from './wonderArt';
 
-vi.mock('./sprites', async (original) => { const real = await original<typeof import('./sprites')>(); return { ...real, drawBanner: vi.fn(real.drawBanner) }; });
-vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
+vi.mock('./sprites', async (original) => { const real = await original<typeof import('./sprites')>(); return { ...real, drawBanner: vi.fn(real.drawBanner), drawBannerMeters: vi.fn(real.drawBannerMeters) }; });
+vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawBehindTowns: vi.fn(real.drawBehindTowns), drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
 vi.mock('./siegeMark', async (original) => ({ ...await original<object>(), drawSiegeBadge: vi.fn(), drawSiegeBar: vi.fn(), drawSiegeRing: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -104,13 +104,37 @@ it.each([false, true])('keeps the wing disc, count and order clear of the select
 
 it.each([false, true])('the room kept for a city\'s sign is where the 3D map draws it (under attack: %s)', (attacked) => {
   for (const [era, population, lean] of [[1, 3, 45], [9, 13, 25], [9, 13, 60]]) {
-    const o = rome({ population }, era, lean), siege = new Map(attacked ? [[1, 'now' as const]] : []), modeledCities = new Set([14]);
+    const o = rome({ population }, era, lean), siege = new Map(attacked ? [[1, 'now' as const]] : []), modeledCities = new Set([tileIndex({ q: 2, r: 2 }, 6, 6)]);
     const { bannerRects } = shot(o, { siege, modeledCities }), plate = bannerRects[0]!, drawn = attacked ? siegeRingBox(plate) : plate;
     const room = bannerReach(o.view.cities[0]!, { view: o.view, siege, modeledCities }, o.cam.zoom, { cam: { ...o.cam, x: o.cam.x + 90 }, w: 1000, h: 600 });
     const p = o.cam.table!.board.place(o.cam, 1000, 600, o.cam.x, o.cam.y);
     expect(Math.abs(p.y - room.top - drawn.y)).toBeLessThan(1.5);
     expect(Math.abs(p.x - room.left - drawn.x)).toBeLessThan(1.5);
   }
+});
+
+it('a sign faded for the unit behind it still says Occupied (#4607)', () => {
+  const o = rome({ occupied_from: 1 }), units = [{ id: 8, owner: 0, pos: { q: 2, r: 2 }, kind: 'Archer', military: true, hp: 100, level: 1 }];
+  let alpha = 1;
+  const ctx = new Proxy(o.ctx, { set: (_, k, v) => { if (k === 'globalAlpha') alpha = v as number; return true; } }), seen: [string, number][] = [];
+  vi.mocked(drawBannerMeters).mockImplementation((_c, _l, meters) => { seen.push([meters[0]!.text, alpha]); return undefined as never; });
+  shot({ ...o, ctx, view: { ...o.view, units } as unknown as PlayerView }, { modeledUnits: new Map([[8, hexToPixel({ q: 2, r: 2 }, HEX_SIZE)]]) });
+  expect(vi.mocked(drawBanner).mock.lastCall![7]).toBe(BANNER_OVERLAP_ALPHA);
+  expect(seen).toEqual([['Occupied', BANNER_HEALTH_MIN_ALPHA]]);
+});
+
+it('the Occupied sign has no progress bar (#4663)', () => {
+  shot(rome({ occupied_from: 1 }));
+  const [, look, meters, , , dpr] = vi.mocked(drawBannerMeters).mock.lastCall!;
+  expect(meters[0]).toMatchObject({ text: 'Occupied', fraction: null });
+  expect(bannerMetersSize(look, meters, dpr).w).toBeLessThan(bannerMetersSize(look, [{ ...meters[0]!, fraction: 0 }], dpr).w);
+});
+
+it('the 2D map draws the stripes only while occupied land is in view (#4663)', () => {
+  const o = rome({ occupied_from: 1 }), striped = (cam: Camera) => { vi.mocked(drawBehindTowns).mockClear(); shot({ ...o, cam }); return vi.mocked(drawBehindTowns).mock.calls.length; };
+  const { x, y } = o.cam;
+  expect(striped({ x, y, zoom: 1.2 })).toBe(1);
+  expect(striped({ x: x + 5000, y, zoom: 1.2 })).toBe(0);
 });
 
 it('fades the alarm badge over a unit under it, and only there', () => {
@@ -195,4 +219,43 @@ it.each([{ seat: 1 }, { turn: 4 }])('a sign does not give away a fight this view
   const o = rome(), units = [{ id: 8, owner: 0, pos: { q: 3, r: 1 }, kind: 'Archer', military: true, hp: 100, level: 1 }];
   shot({ ...o, view: { ...o.view, units } as unknown as PlayerView }, { reducedMotion: false, fx: { plan: { ...queued(), ...whose }, t: 1000 }, modeledUnits: new Map() });
   expect(vi.mocked(drawBanner).mock.lastCall![7]).toBe(BANNER_OVERLAP_ALPHA);
+});
+
+it('raises a sign off the middle of a worked tile behind the town, the same while seen and from memory', () => {
+  const sign = (tile: number, land: object, city: object = {}) => {
+    const o = rome({ owner: 1, ...city });
+    const tiles = o.view.tiles.map((t, i) => i === tile ? { ...t, ...land } : t), view = { ...o.view, tiles } as PlayerView, modeledCities = new Set([tileIndex({ q: 2, r: 2 }, 6, 6)]);
+    const { bannerRects } = shot({ ...o, view }, { modeledCities }), room = bannerReach(view.cities[0]!, { view, modeledCities }, o.cam.zoom, { cam: o.cam, w: 1000, h: 600 });
+    const p = hexToPixel({ q: 3, r: 1 }, HEX_SIZE);
+    return { box: bannerRects[0]!, room, farm: o.cam.table!.board.place(o.cam, 1000, 600, p.x, p.y).y };
+  };
+  const plain = sign(9, {}), farm = { improvement: { kind: 'Farm' } }, seen = sign(9, farm);
+  expect(plain.farm).toBeGreaterThan(plain.box.y);
+  expect(plain.farm).toBeLessThan(plain.box.y + plain.box.h);
+  expect(seen.box.x).toBe(plain.box.x);
+  expect(seen.box.y + seen.box.h).toBeLessThanOrEqual(seen.farm + 1);
+  expect(plain.box.y - seen.box.y).toBeLessThan(plain.box.h);
+  expect(seen.room.top - plain.room.top).toBeCloseTo(plain.box.y - seen.box.y, 0);
+  expect(sign(9, { ...farm, visible: false })).toEqual(seen);
+  // In front of the town, or two tiles away, it is in nobody's way.
+  expect(sign(20, farm)).toEqual(plain);
+  expect(sign(3, farm)).toEqual(plain);
+});
+
+it('never makes a sign jump off a worked tile as the view zooms or the tile passes under it', () => {
+  const board = new Board(tableStandIn(6, 6, 0, () => 0, true)), town = { q: 2, r: 2 }, at = hexToPixel(town, HEX_SIZE);
+  const tiles = Array.from({ length: 36 }, (_, i) => ({ improvement: i === tileIndex({ q: 3, r: 1 }, 6, 6) ? { kind: 'Farm' } : null }));
+  const view = { width: 6, height: 6, tiles } as unknown as PlayerView;
+  let raised = 0;
+  for (const lean of [25, 45, 60]) for (const aside of [0, 60]) for (const above of [60, 100]) {
+    let last: number | null = null;
+    for (let zoom = 0.8; zoom < 4.8; zoom += 0.002) {
+      const cam = { x: at.x, y: at.y, zoom, table: { board, lean, turn: 0 } };
+      board.look(cam, 1000, 600);
+      const p = board.place(cam, 1000, 600, at.x, at.y), up = offWorks({ x: p.x - 50 - aside, y: p.y - above, w: 100, h: 30 }, view, town, cam, 1000, 600);
+      if (last !== null) expect(Math.abs(up - last), `${lean} ${aside} ${above} ${zoom}`).toBeLessThan(1);
+      raised = Math.max(raised, last = up);
+    }
+  }
+  expect(raised).toBeGreaterThan(20);
 });

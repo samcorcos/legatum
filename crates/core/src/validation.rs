@@ -135,14 +135,12 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
                 p.id.0
             ));
         }
-        if !(0..=MAX_STORED).contains(&p.settlers_trained)
-            || !(0..=100).contains(&p.decadence_percent)
-        {
+        if !(0..=MAX_STORED).contains(&p.settlers_trained) {
             return Err(format!("Player {} counters are out of range", p.id.0));
         }
-        if p.reserve.values().any(|n| !(0..=MAX_STORED).contains(n)) {
+        if !p.arriving.is_empty() {
             return Err(format!(
-                "Player {} works' reserves are out of range",
+                "Player {} has market purchases that never arrived",
                 p.id.0
             ));
         }
@@ -343,12 +341,8 @@ fn check_references(state: &GameState) -> Result<(), String> {
         return fail("a landmark names an unknown empire");
     }
     for p in &state.players {
-        if [p.great_work_holder, p.free_techs_from]
-            .into_iter()
-            .flatten()
-            .any(|id| !player(id))
-        {
-            return fail("a player's Great Work or free technology names an unknown empire");
+        if p.free_techs_from.is_some_and(|id| !player(id)) {
+            return fail("a player's free technology names an unknown empire");
         }
         if p.missions
             .keys()
@@ -445,6 +439,41 @@ fn check_references(state: &GameState) -> Result<(), String> {
                 || g.turns_left > crate::diplomacy::GPT_DEAL_TURNS
         }) {
             return fail("a Gold-per-turn deal has invalid empires, amount or duration");
+        }
+        // A payment names both its empires (`concessions::check` judges the rest at each step).
+        let bad_terms = |c: &crate::concessions::Concession| {
+            !player(c.payer)
+                || !player(c.recipient)
+                || c.payer == c.recipient
+                || !(0..=crate::diplomacy::MAX_DEAL_GOLD).contains(&c.gold)
+                || !(0..=crate::diplomacy::MAX_DEAL_GPT).contains(&c.gold_per_turn)
+                || (c.gold > 0 && c.gold_per_turn > 0)
+                || (c.resource.is_none() && (c.all_gold() == 0 || c.at_once))
+                || c.resource.is_some_and(|t| {
+                    !crate::resources::is_strategic(t.resource)
+                        || !(1..=crate::diplomacy::MAX_DEAL_RESOURCE).contains(&t.amount)
+                })
+        };
+        let offered =
+            |p: &crate::diplomacy::PeaceProposal| p.settlement.as_ref().and_then(|s| s.concession);
+        if (d
+            .proposals
+            .iter()
+            .chain(d.replies.iter().map(|r| &r.proposal)))
+        .filter_map(offered)
+        .any(|c| bad_terms(&c))
+            || d.concessions.iter().any(|r| {
+                bad_terms(&r.terms)
+                    || !(0..=r.terms.gold).contains(&r.gold_paid)
+                    || r.paid.len() > crate::concessions::TURNS as usize
+                    || (r.paid.iter())
+                        .any(|n| !(0..=r.terms.resource.map_or(0, |t| t.amount)).contains(n))
+                    || r.gold_each.len() > crate::concessions::TURNS as usize
+                    || (r.gold_each.iter()).any(|n| !(0..=r.terms.gold_per_turn).contains(n))
+                    || (r.ended.is_none() && r.left() == 0)
+            })
+        {
+            return fail("a payment agreed in a Peace has invalid empires or amounts");
         }
         let bad_food = |p: &crate::diplomacy::PeaceProposal| {
             !(-crate::diplomacy::MAX_DEAL_FOOD..=crate::diplomacy::MAX_DEAL_FOOD)
@@ -581,12 +610,6 @@ mod tests {
                 city("production_banked"),
             ),
             (true, "city auto_queued", wonder_off, city("auto_queued")),
-            (
-                true,
-                "player great_work_holder",
-                json!(200),
-                "players/0/great_work_holder".to_string(),
-            ),
             (
                 true,
                 "player free_techs_from",

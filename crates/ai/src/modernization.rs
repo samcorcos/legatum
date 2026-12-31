@@ -74,6 +74,12 @@ impl Planner<'_> {
         })
     }
 
+    /// Percent an easier AI's level takes off its own units' base strength.
+    pub(crate) fn own_strength_cut(&self) -> i32 {
+        let v = self.view();
+        legatum_core::handicap::in_view(v, v.me).strength
+    }
+
     fn build_modernization_front(&self, pos: Hex) -> ModernizationFront {
         let v = self.view();
         let all = self.combat_foes_list();
@@ -93,6 +99,7 @@ impl Planner<'_> {
                     e.ranged,
                     data::UNIT_HP,
                     e.level,
+                    e.handicap,
                 ));
             }
         }
@@ -105,7 +112,11 @@ impl Planner<'_> {
                 .filter(|o| o.resource_blocker.is_none())
                 .filter_map(|o| match o.item {
                     legatum_core::ProductionItem::Unit { unit } if composition::is_combat(unit) => {
-                        Some(army::fresh_value(self.faction, unit))
+                        Some(army::fresh_value(
+                            self.faction,
+                            unit,
+                            self.own_strength_cut(),
+                        ))
                     }
                     _ => None,
                 })
@@ -148,7 +159,8 @@ impl Planner<'_> {
             .view()
             .rule_experiments
             .unit_stats_for(self.faction, kind);
-        let base = army::effective_strength(stats.strength, stats.ranged, level);
+        let base =
+            army::effective_strength(stats.strength, stats.ranged, level, self.own_strength_cut());
         let off = self.view().rule_experiments.faction_rules_off;
         let phalanx = if data::is_hoplite_rules(off, self.faction, kind)
             && self.ctx.own_units.iter().any(|u| {
@@ -203,7 +215,8 @@ impl Planner<'_> {
         let v = self.view();
         let stats = v.rule_experiments.unit_stats_for(self.faction, kind);
         let level = u8::from(self.faction == Faction::Sparta);
-        let base = army::effective_strength(stats.strength, stats.ranged, level);
+        let base =
+            army::effective_strength(stats.strength, stats.ranged, level, self.own_strength_cut());
         let off = v.rule_experiments.faction_rules_off;
         let phalanx = if front.adjacent_hoplite && data::is_hoplite_rules(off, self.faction, kind) {
             data::HOPLITE_PHALANX_STRENGTH
@@ -242,7 +255,10 @@ impl Planner<'_> {
             .view()
             .rule_experiments
             .unit_stats_for(self.faction, kind);
-        let base = stats.strength.max(stats.ranged);
+        let base = legatum_core::handicap::cut_strength(
+            self.own_strength_cut(),
+            stats.strength.max(stats.ranged),
+        );
         let foes = self.modernization_foes(pos);
         if foes.is_empty() {
             return base;
@@ -304,7 +320,7 @@ impl Planner<'_> {
         unit: UnitKind,
         turns: i32,
     ) -> bool {
-        if self.difficulty != legatum_core::AiDifficulty::Hard || turns <= 0 {
+        if self.difficulty != legatum_core::AiDifficulty::Normal || turns <= 0 {
             return false;
         }
         let v = self.view();
@@ -351,7 +367,7 @@ impl Planner<'_> {
 
     /// Gene `modern_army`: the lowest era a defender or emergency build may come from when
     /// the newest of `units` is from `newest`: one era older still serves, two do not.
-    /// On Hard, also floor at `empire_era - 1` so a shortage of materials never collapses
+    /// On Normal, also floor at `empire_era - 1` so a shortage of materials never collapses
     /// the floor back to Era I fodder.
     pub(crate) fn modern_floor(&self, units: impl Iterator<Item = UnitKind>) -> u8 {
         if self.decisions.modern_army == 0 {
@@ -362,7 +378,7 @@ impl Planner<'_> {
             .max()
             .unwrap_or(0)
             .saturating_sub(1);
-        if self.difficulty == legatum_core::AiDifficulty::Hard {
+        if self.difficulty == legatum_core::AiDifficulty::Normal {
             floor.max(self.view().era_of(self.view().me).saturating_sub(1))
         } else {
             floor
@@ -541,7 +557,7 @@ impl Planner<'_> {
                 let immediate = u.upgrade_cost?;
                 let byz_cap = self.byz_capital_defender_upgrade(u);
                 let rome_castrum_heal = self.faction == legatum_core::Faction::Rome
-                    && self.hard_defense()
+                    && self.normal_defense()
                     && !self
                         .view()
                         .rule_experiments
@@ -603,7 +619,7 @@ impl Planner<'_> {
     /// while such units outnumber the empire's cities. It still pays upkeep and loses every
     /// fight; the cities each keep one as a body. Never one in reach of an enemy at war.
     pub(crate) fn retire_obsolete(&mut self) {
-        if self.decisions.modern_army < 2 || self.difficulty != legatum_core::AiDifficulty::Hard {
+        if self.decisions.modern_army < 2 || self.difficulty != legatum_core::AiDifficulty::Normal {
             return;
         }
         let v = self.view();
@@ -837,7 +853,11 @@ pub(crate) mod tests {
         let mut p = fixture::planner(&v, 1);
         p.decisions.modernization_upgrade = 100;
         assert!(v.research.known.contains(&legatum_core::TechId::Gunpowder));
-        assert!(v.stockpiles.iter().all(|s| s.affordable() == 0));
+        assert!(
+            v.stockpiles
+                .iter()
+                .all(|s| s.free() < legatum_core::industry::SMALL_COST)
+        );
         p.plan_modernization();
         assert!(
             !p.orders
@@ -1074,7 +1094,7 @@ pub(crate) mod tests {
 
         // Bit 2 OFF, Bit 4 ON: modernization takes the Oil refit, blocking the Bomber buy.
         let mut p_off = fixture::planner(&v, 1);
-        p_off.difficulty = legatum_core::AiDifficulty::Hard;
+        p_off.difficulty = legatum_core::AiDifficulty::Normal;
         p_off.decisions.modernization_upgrade = 100;
         p_off.decisions.air_offense = 4;
         p_off.plan_modernization();
@@ -1101,7 +1121,7 @@ pub(crate) mod tests {
         // Bit 2 ON, Bit 4 ON: modernization skips the Oil refit before spending Gold or marking
         // the unit acted, so the Bomber purchase proceeds and the unit remains available.
         let mut p_on = fixture::planner(&v, 1);
-        p_on.difficulty = legatum_core::AiDifficulty::Hard;
+        p_on.difficulty = legatum_core::AiDifficulty::Normal;
         p_on.decisions.modernization_upgrade = 100;
         p_on.decisions.air_offense = 6;
         p_on.plan_modernization();
@@ -1135,8 +1155,8 @@ pub(crate) mod tests {
         use crate::Brain;
         let state = saved_state();
         for difficulty in [
+            legatum_core::AiDifficulty::Easy,
             legatum_core::AiDifficulty::Normal,
-            legatum_core::AiDifficulty::Hard,
         ] {
             for seat in [2, 3, 4, 5] {
                 let view = legatum_core::player_view(&state, legatum_core::PlayerId(seat));
@@ -1159,6 +1179,39 @@ pub(crate) mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn easier_ais_know_how_their_units_compare() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        use legatum_core::AiDifficulty::{self, Normal, VeryEasy};
+        let percent_and_score = |mine: AiDifficulty, theirs: AiDifficulty| {
+            let mut view = ViewBuilder::new(20, 12)
+                .city(1, ME, off(4, 5), 3)
+                .unit(20, ENEMY, UnitKind::Spearman, off(12, 5))
+                .build();
+            view.units[0].handicap = legatum_core::handicap::Handicap::of(theirs).strength;
+            let me = view.players.iter_mut().find(|p| p.id == ME).unwrap();
+            (me.is_human, me.difficulty) = (false, mine);
+            let faction = view.faction_of(ME);
+            let mut p = Planner::new(&view, crate::Knobs::for_faction(faction), faction, 1);
+            p.difficulty = Normal;
+            let pos = off(4, 5);
+            (
+                p.modernization_percent(UnitKind::Spearman, pos),
+                p.military_purchase_score(UnitKind::Spearman, 40, pos),
+            )
+        };
+        let (even, even_score) = percent_and_score(Normal, Normal);
+        assert_eq!(even, 100);
+        // 12 army points against 20.
+        let (weak, weak_score) = percent_and_score(VeryEasy, Normal);
+        assert_eq!(weak, 60);
+        assert!(weak_score < even_score);
+        let (strong, strong_score) = percent_and_score(Normal, VeryEasy);
+        assert!(strong > 150);
+        assert!(strong_score > even_score);
+        assert_eq!(percent_and_score(VeryEasy, VeryEasy).0, 100);
     }
 
     #[test]
@@ -1191,6 +1244,7 @@ pub(crate) mod tests {
                             e.ranged,
                             legatum_core::data::UNIT_HP,
                             e.level,
+                            e.handicap,
                         ))
                     })
                     .sum::<i64>()

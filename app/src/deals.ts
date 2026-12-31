@@ -4,9 +4,10 @@
 import { isNoGoldPlayer } from './data';
 import { empireMembers } from './empires';
 import { MATERIALS, withThe } from './resources';
-import { COST, freeStock, pendingOutgoingResources } from './stockpile';
+import { SMALL_COST, freeStock, lumpOf, peacePaidBy, pendingOutgoingResources } from './stockpile';
 import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
 import { upperFirst, verbFor } from './plural';
+import type { ForYou } from './diplomacyTerms';
 import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, ResourceTerm, TeamId, TreatyKind, StockpileView, SupplyKind } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
@@ -73,7 +74,7 @@ export const DEAL_GOLD_STEP = 10;
 /** The stepper's step for Gold per turn. */
 export const DEAL_GPT_STEP = 5;
 /** The stepper's step for a material, and what a new term starts at: one build's worth. Any whole number is allowed. */
-export const DEAL_RESOURCE_STEP = COST;
+export const DEAL_RESOURCE_STEP = SMALL_COST;
 /** What a new material term starts at, when `free` is all the seller has. */
 export const firstResourceAmount = (free: number): number => Math.max(1, Math.min(DEAL_RESOURCE_STEP, free));
 
@@ -148,16 +149,17 @@ export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Part
     if (o.type === 'ProposeTreaty') return n + Math.max(0, o.gold ?? 0);
     if (o.type === 'RespondToProposal' && o.accept) {
       const p = view.diplomacy?.proposals?.find((x) => x.id === o.proposal);
-      return n + (p ? Math.max(0, -goldForViewer(view, p)) : 0);
+      return n + (p ? Math.max(0, -goldForViewer(view, p)) : 0) + (peacePaidBy(view, o)?.gold ?? 0);
     }
-    return n;
+    return n + (peacePaidBy(view, o)?.gold ?? 0);
   }, 0);
 }
 
 /** Gold/turn already promised by queued orders (outgoing GPT offers or accepting incoming GPT demands). */
-export function promisedGpt(view: Pick<PlayerView, 'team' | 'diplomacy'>, orders: Order[]): number {
+export function promisedGpt(view: Pick<PlayerView, 'me' | 'team' | 'diplomacy'>, orders: Order[]): number {
   return orders.reduce((n, o) => {
     if (o.type === 'ProposeTreaty') return n + Math.max(0, o.gold_per_turn ?? 0);
+    if (o.type === 'ProposeSettlement') return n + (o.concession?.payer === view.me ? o.concession.gold_per_turn ?? 0 : 0);
     if (o.type === 'RespondToProposal' && o.accept) {
       const p = view.diplomacy?.proposals?.find((x) => x.id === o.proposal);
       return n + (p ? Math.max(0, -gptForViewer(view, p)) : 0);
@@ -225,16 +227,16 @@ export function offerGptForecast(view: PlayerView, goldPerTurn: number, orders: 
 }
 
 /** How much `resource` queued orders already promise (offers we make, and accepting one that asks for it). */
-export function promisedResources(view: Pick<PlayerView, 'team' | 'diplomacy'>, orders: readonly Order[], resource: SupplyKind): number {
+export function promisedResources(view: Pick<PlayerView, 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'me'>>, orders: readonly Order[], resource: SupplyKind): number {
   const amount = (terms: readonly { resource: string; amount: number }[] | undefined) => terms?.find((t) => t.resource === resource)?.amount ?? 0;
   return orders.reduce((n, o) => {
     if (o.type === 'MarketSell') return n + (o.kind === resource ? o.amount : 0);
     if (o.type === 'ProposeTreaty') return n + Math.max(0, amount(o.resources));
     if (o.type === 'RespondToProposal' && o.accept) {
       const p = view.diplomacy?.proposals?.find((x) => x.id === o.proposal);
-      return n + (p ? Math.max(0, -amount(resourcesForViewer(view, p))) : 0);
+      return n + (p ? Math.max(0, -amount(resourcesForViewer(view, p))) : 0) + lumpOf(peacePaidBy(view, o), resource);
     }
-    return n;
+    return n + lumpOf(peacePaidBy(view, o), resource);
   }, 0);
 }
 
@@ -402,4 +404,22 @@ export function giftForecast(view: PlayerView, to: PlayerId, amount: number, ord
   const mate = view.players.find((p) => p.id === to);
   const theirs = typeof mate?.gold === 'number' ? mate.gold + amount : null;
   return { keep, theirs };
+}
+
+/** Deals: an offer's Gold, Gold/turn and materials as terms for the viewer. */
+export function goldTerm(p: PeaceProposal, view: PlayerView): ForYou[] {
+  const g = goldForViewer(view, p);
+  const gpt = gptForViewer(view, p);
+  const out: ForYou[] = [];
+  if (g > 0) out.push({ tone: 'gain', text: `You get ${g} Gold.`, icon: 'yield-gold' });
+  else if (g < 0) out.push({ tone: 'cost', text: `You pay ${-g} Gold.`, icon: 'yield-gold' });
+  if (gpt > 0) out.push({ tone: 'gain', text: `You get ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
+  else if (gpt < 0) out.push({ tone: 'cost', text: `You pay ${-gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
+  const food = (p.from === view.team ? -1 : 1) * (p.food_per_turn ?? 0);
+  if (food) out.push({ tone: food > 0 ? 'gain' : 'cost', text: `You ${food > 0 ? 'get' : 'supply'} ${Math.abs(food)} Food a turn for ${FOOD_DEAL_TURNS} turns.`, icon: 'yield-food' });
+  for (const r of resourcesForViewer(view, p)) {
+    if (r.amount > 0) out.push({ tone: 'gain', text: `You get ${r.amount} ${r.resource}.` });
+    else if (r.amount < 0) out.push({ tone: 'cost', text: `You give ${-r.amount} ${r.resource}.` });
+  }
+  return out;
 }

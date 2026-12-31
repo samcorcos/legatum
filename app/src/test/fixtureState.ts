@@ -122,8 +122,6 @@ export interface MPlayer {
   militaryPurchases?: number;
   /** Missions begun, by the core's `Slot::key`: `(chapter - 1) * 2 + route`. */
   missions?: Record<number, MMission>;
-  greatWorkCompleted?: BuildingKind;
-  greatWorkHolder?: PlayerId | null;
   /** The great deed stands done for the mission that asks for it. */
   factionGoalDone: boolean;
   /** Core `Player::hall_city`: Mongols's Yam Relay Station city. The Station exists only while that city still stands with the building (`hallCity` in rules). */
@@ -156,8 +154,6 @@ export interface MPlayer {
   citiesNamed: number;
   /** What it has saved up of each strategic resource and good (core `Player::stock`). */
   stock?: Partial<Record<SupplyKind, number>>;
-  /** What its works leave of a material, where changed (core `Player::reserve`). */
-  reserve?: Partial<Record<SupplyKind, number>>;
 }
 
 export interface MState {

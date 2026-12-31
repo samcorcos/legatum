@@ -313,7 +313,7 @@ for (const size of SIZES) testWithFailingRequests.describe(`online co-op ${size.
       const v = s.views![s.seat];
       return s.sendPing(v.cities.find((city) => city.owner === v.me)!.pos);
     })).toBe(true);
-    await expect(guest.getByTestId('ping-go')).toContainText(`${hostName} pinged`);
+    await expect(guest.getByTestId('ping-go')).toContainText(`Go to ${hostName}’s ping`);
     await guest.mouse.move(5, size.height / 2);
     await shot(guest, size, '51c-ping-from-teammate');
 

@@ -49,7 +49,7 @@ fn egypt(turn: u32, vp: u32, target: u32) -> PlayerView {
 }
 
 fn tomb_orders(v: &PlayerView) -> (bool, bool) {
-    let o = crate::goal_actions::goal_actions_hard(v);
+    let o = crate::goal_actions::goal_actions_normal(v);
     (
         o.contains(&Order::Action {
             action: Action::Tomb { build: true },
@@ -60,7 +60,7 @@ fn tomb_orders(v: &PlayerView) -> (bool, bool) {
     )
 }
 
-fn tomb_orders_normal(v: &PlayerView) -> (bool, bool) {
+fn tomb_orders_easy(v: &PlayerView) -> (bool, bool) {
     let o = crate::goal_actions::goal_actions(v);
     (
         o.contains(&Order::Action {
@@ -88,17 +88,17 @@ fn the_tomb_starts_when_its_points_reach_the_target_or_the_game_is_late() {
     assert_eq!(tomb_orders(&egypt(60, 3, 10)), (false, false));
     assert_eq!(tomb_orders(&egypt(150, 5, 10)), (false, false));
     assert_eq!(tomb_orders(&egypt(180, 5, 10)), (false, false));
-    // Easy/Normal preserves the original 60% (T180), 2-city, unwalled behavior.
-    let mut normal_unwalled = egypt(180, 2, 10);
-    normal_unwalled.cities.retain(|c| c.id != CityId(4));
-    normal_unwalled
+    // Very Easy/Easy preserves the original 60% (T180), 2-city, unwalled behavior.
+    let mut easy_unwalled = egypt(180, 2, 10);
+    easy_unwalled.cities.retain(|c| c.id != CityId(4));
+    easy_unwalled
         .cities
         .iter_mut()
         .find(|c| c.id == CAPITAL)
         .unwrap()
         .walls = false;
-    assert_eq!(tomb_orders_normal(&normal_unwalled), (true, false));
-    // Late in an open-ended game (75%, T225) on Hard, trailing badly: do not paint a 2-VP target.
+    assert_eq!(tomb_orders_easy(&easy_unwalled), (true, false));
+    // Late in an open-ended game (75%, T225) on Normal, trailing badly: do not paint a 2-VP target.
     assert_eq!(tomb_orders(&egypt(225, 2, 10)), (false, false));
     // 75% of the game gone and in genuine VP contention: the points are banked.
     assert_eq!(tomb_orders(&egypt(225, 5, 10)), (true, false));
@@ -253,7 +253,7 @@ fn nothing_is_ordered_when_the_tomb_stands_or_is_blocked() {
 #[test]
 fn the_brain_orders_a_valid_start() {
     let v = egypt(240, 5, 10);
-    for difficulty in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
         let orders = ScriptedBrain::with_difficulty(Faction::Egypt, 7, ME, difficulty).orders(&v);
         assert_valid(&v, &orders);
         assert!(
@@ -263,4 +263,22 @@ fn the_brain_orders_a_valid_start() {
             "{difficulty:?}: {orders:?}"
         );
     }
+}
+
+#[test]
+fn searched_egypt_waits_for_the_tomb_with_or_without_a_trace() {
+    use crate::search::{SearchBrain, SearchConfig};
+    let view = egypt(180, 5, 10);
+    let brain = || {
+        SearchBrain::new(
+            ScriptedBrain::with_difficulty(Faction::Egypt, 7, ME, AiDifficulty::Normal),
+            SearchConfig::fast_normal(),
+        )
+    };
+    let live = brain().orders(&view);
+    let (traced, _) = brain().orders_with_decision_trace(&view);
+    assert!(!traced.contains(&Order::Action {
+        action: Action::Tomb { build: true }
+    }));
+    assert_eq!(live, traced);
 }

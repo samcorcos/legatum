@@ -4,7 +4,7 @@ import type { CombatPlan, FxIntercept, FxShot, Pt, ShotKind } from './combatFx';
 import type { Ground, TableView } from './combatFxTable';
 import type { PlayerView, UnitKind, UnitView } from '../types';
 import { attacksInMelee, landMilitary, unitEraTier, UNIT_KINDS } from '../data';
-import { clashStart, type HandStrike } from './tableMarks';
+import { clashStart, shotStart, weaponSpot, type HandStrike, type Missile } from './tableMarks';
 
 const brush = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => brush }) });
@@ -14,13 +14,16 @@ vi.mock('./combatFxDraw', async (real) => {
   const all = await real<typeof import('./combatFxDraw')>();
   return { ...all, cachedSprite: (key: string, paint: (g: CanvasRenderingContext2D) => void) => { const made = all.cachedSprite(key, paint); keys.set(made, key); return made; } };
 });
-vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
+vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} rect() {} });
 vi.mock('../unitArt', async (real) => ({ ...await real<object>(), airPlanImage: () => ({ naturalWidth: 100, naturalHeight: 60 }) }));
 const { drawTableFx } = await import('./combatFxTable');
 const { rnd, INTERCEPT_FALL_MS } = await import('./combatFx');
 const { MACHINES } = await import('./unitPoses');
+const { AFLOAT, STONE } = await import('./gunKind');
 
-const hull = (high: number, pack: keyof typeof sizes) => high * sizes[pack] - 2.772 * (sizes[pack] - 1);
+const hull = (high: number, pack: keyof typeof sizes) => high * sizes[pack] - 2.772 * (sizes[pack] - 1) - (pack === 'unit-drones' ? 0 : 2.772);
+/** The middle of a shield on screen, for whoever stands at y = 200. */
+const SHIELD_AT = 200 * 0.77 - (20 - STONE) * 0.64;
 const KINDS: ShotKind[] = ['arrows', 'bolts', 'shot', 'stone', 'ball', 'shell', 'rocket', 'drone', 'bombs'];
 const shot = (kind: ShotKind, at: Partial<FxShot> = {}): FxShot => ({ kind, from: { x: 100, y: 200 }, to: { x: 260, y: 200 }, launch: 1000, flight: 700, hit: true, city: false, atCity: false, target: 2, shooter: 1, seed: 7, ...at });
 const plan = (over: Partial<CombatPlan>): CombatPlan => ({ volley: 0, stepMs: 400, total: 9000, shots: [], clashes: [], deaths: [], captures: [], loots: [], intercepts: [], wallBars: new Map(), breaches: [], moves: new Map(), ghosts: [], cueDelay: new Map(), hp: new Map(), ...over } as unknown as CombatPlan);
@@ -35,7 +38,7 @@ const everything = () => plan({
 
 type Plane = { solid: boolean; share: number; at: Pt | null };
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike; turn?: number }; plane?: Plane | TableView['plane'] } = {}) {
+function calls(p: CombatPlan, t: number, over: { visibleShooter?: TableView['visibleShooter']; defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike; turn?: number; rear?: Pt; missile?: Missile }; plane?: Plane | TableView['plane'] } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -43,7 +46,7 @@ function calls(p: CombatPlan, t: number, over: { defender?: Pt & { kind?: UnitKi
   });
   const flat = (q: Pt) => ({ x: q.x, y: q.y * 0.77 });
   drawTableFx(ctx as unknown as CanvasRenderingContext2D, p, t, {
-    defender: () => over.defender ?? null, previousT: over.previousT, reducedMotion: over.reducedMotion, badges: over.badges, toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
+    visibleShooter: over.visibleShooter, defender: () => over.defender ?? null, previousT: over.previousT, reducedMotion: over.reducedMotion, badges: over.badges, toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
     hexPx: over.hexPx ?? (over.far ? 12 : 45), far: over.far ?? false, w: 1440, h: 900, colorOf: () => '#123456', cityGround: () => ({ x: 260, y: 170 }), muzzle: () => over.muzzle ?? null, ...(over.plane && { plane: typeof over.plane === 'function' ? over.plane : () => over.plane as Plane }),
   }, () => ({ x: 260, y: 200 }));
   return out;
@@ -257,6 +260,20 @@ it('thins the smoke when many machines are lost at once, and draws a bounded num
   for (let ms = 0; ms < 1800; ms += 25) expect(pyre('RocketArtillery', ms).length, `${ms}`).toBeLessThanOrEqual(75);
 });
 
+it('brings a gun shell to the visible stand, leaving city fire, rockets and unseen targets alone', () => {
+  const x = (over: Partial<FxShot>, defender?: Pt) => {
+    const all = calls(plan({ shots: [shot('shell', over)] }), 1699.999, { defender });
+    const i = all.findIndex(c => keys.get(c.args[0]) === 'table-' + (over.kind ?? 'shell'));
+    return all.slice(0, i).findLast(c => c.name === 'translate')!.args[0];
+  };
+  const stand = { x: 274, y: 200 };
+  expect(x({}, stand)).toBeCloseTo(274 - 11.25);
+  for (const keep of [{ city: true }, { hit: false }, { atCity: true }, { kind: 'rocket' as const }]) {
+    expect(x(keep, stand)).toEqual(x(keep));
+  }
+  expect(x({})).toBeCloseTo(260 - 16.2);
+});
+
 it('draws a bounded number of small pictures for one blow, on a unit or on a town', () => {
   const most: Partial<Record<ShotKind, number>> = { bombs: 175, rocket: 100, shell: 72, drone: 55 };
   for (const kind of KINDS) for (const atCity of [false, true]) for (let seed = 0; seed < 6; seed++) for (let t = 1700; t < 1960; t += 25)
@@ -267,6 +284,79 @@ it('keeps dark smoke for what burst or was lost, not for a tank that attacks', (
   const tank = sprites(clash({ armour: true }), 1300, 3000);
   expect(tank.has('air-smoke')).toBe(true);
   expect(tank.has('air-soot')).toBe(false);
+});
+
+it('starts each shaft along the held aim and lands the first on the hit clock', () => {
+  for (const [kind, n, delay, gap, ink] of [['arrows', 9, 14, 16, 20], ['bolts', 5, 17, 25, 14]] as const) {
+    const p = plan({ shots: [shot(kind)] }), muzzle = { x: 120, y: 120, rear: { x: 110, y: 125 } };
+    const flight = (t: number) => calls(p, t, { muzzle }).filter(c => keys.get(c.args[0]) === 'table-' + kind);
+    for (let j = 0; j < n; j++) {
+      const t = 1000 + delay + j * gap, all = calls(p, t, { muzzle });
+      expect(flight(t - 0.01)).toHaveLength(j);
+      const sprite = flight(t);
+      expect(sprite).toHaveLength(j + 1);
+      const len = sprite[j]!.args[3]!;
+      expect(len * 93 / 96).toBeCloseTo(ink);
+      const [x, y] = all.findLast(c => c.name === 'translate')!.args, angle = all.findLast(c => c.name === 'rotate')!.args[0]!;
+      expect(Math.abs(angle - Math.atan2(-5, 10))).toBeLessThan(5 * Math.PI / 180);
+      expect(x! + Math.cos(angle) * len * 0.45).toBeCloseTo(muzzle.x);
+      expect(y! + Math.sin(angle) * len * 0.45).toBeCloseTo(muzzle.y);
+    }
+    expect(flight(1679.999)).toHaveLength(n);
+    expect(flight(1699.999)).toHaveLength(n === 9 ? 7 : 4);
+    expect(flight(1700)).toHaveLength(n === 9 ? 6 : 3);
+    expect(flight(1752)).toHaveLength(0);
+    const badges = [{ rect: { x: 150, y: 100, w: 12, h: 12 } }];
+    expect(calls(p, 1350, { muzzle, badges }).filter(c => c.name === 'clip')).toHaveLength(1);
+  }
+});
+
+it('bends every shaft down and lands the volley within a frame before to two frames after the hit', () => {
+  const view = { tiles: [{ terrain: 'Grassland' }] } as unknown as PlayerView;
+  for (const kind of ['Archer', 'CompositeArcher', 'Crossbowman'] as const) {
+    const start = shotStart(view, { kind, owner: 0 } as UnitView, 'Rome', 0, true);
+    const bolt = kind === 'Crossbowman', sprite = bolt ? 'table-bolts' : 'table-arrows';
+    for (const distance of [36, 72]) for (let i = 0; i < 6; i++) {
+      const h = i * Math.PI / 3, length = distance * Math.sqrt(3), from = { x: 400, y: 300 };
+      const to = { x: from.x + length * Math.cos(h), y: from.y + length * Math.sin(h) };
+      const s = shot(bolt ? 'bolts' : 'arrows', { from, to, flight: bolt ? 440 : 680 }), p = plan({ shots: [s] });
+      const project = (point: typeof start) => {
+        const { x, y } = weaponSpot(from, s, point);
+        return { x, y: y * 0.77 - point.high * 0.64 };
+      };
+      const muzzle = { ...project(start), rear: project(start.rear!) };
+      // Recover the point from each painted shaft's centre and angle, in firing order.
+      const heights = (dt: number) => {
+        let y = 0, angle = 0;
+        const result: number[] = [];
+        for (const { name, args } of calls(p, s.launch + dt, { muzzle, hexPx: 36 })) {
+          if (name === 'translate') y = args[1]!;
+          if (name === 'rotate') angle = args[0]!;
+          if (name === 'drawImage' && keys.get(args[0]) === sprite) result.push(y + Math.sin(angle) * args[3]! * 0.45);
+        }
+        return result;
+      };
+      const first = heights(150), middle = heights(250), last = heights(350);
+      expect(first).toHaveLength(bolt ? 5 : 9);
+      for (let j = 0; j < first.length; j++) expect(last[j]! - 2 * middle[j]! + first[j]!).toBeGreaterThanOrEqual(-1e-6);
+      expect(heights(s.flight - 1000 / 30)).toHaveLength(first.length);
+      expect(heights(s.flight + 2000 / 30)).toHaveLength(0);
+    }
+  }
+});
+
+it('flashes at the drone’s last position on a unit and leaves the debris on the ground', () => {
+  const p = plan({ shots: [shot('drone')] });
+  const centre = ({ args: [, x, y, w, h] }: ReturnType<typeof calls>[number]) => [x! + w! / 2, y! + h! / 2];
+  const tip = centre(calls(p, 1699.999).findLast(c => c.name === 'drawImage')!);
+  const flash = (p: CombatPlan) => centre(calls(p, 1700).find(c => keys.get(c.args[0])?.startsWith('table-glow'))!);
+  const ground = plan({ shots: [shot('drone', { hit: false })] });
+  for (const i of [0, 1]) expect(flash(p)[i]).toBeCloseTo(tip[i]!, 2);
+  expect(flash(ground)).toEqual([260, expect.closeTo(154 - 45 * 0.12, 6)]);
+  expect(flash(plan({ shots: [shot('drone', { atCity: true })] }))).toEqual(flash(ground));
+  const debris = (p: CombatPlan) => calls(p, 1770).filter(c => c.name === 'drawImage' && !/fire|glow/.test(keys.get(c.args[0])!));
+  expect(debris(p).length).toBeGreaterThan(10);
+  expect(debris(p)).toEqual(debris(ground));
 });
 
 /** Both ends of the first arrow, its feathers and its point, and the way it points. */
@@ -577,7 +667,7 @@ it('holds the ball on the struck side for one 30 Hz frame or two 60 Hz frames, i
     expect(frames).toHaveLength(fps / 30);
     for (const { args: a } of frames) {
       expect(a[1] + a[3] / 2).toBeCloseTo(267.5);
-      expect(a[2] + a[4] / 2).toBeCloseTo(154 - 20 * 0.64);
+      expect(a[2] + a[4] / 2).toBeCloseTo(SHIELD_AT);
       expect(a[3] * 84 / 96).toBeCloseTo(6.7, 1);
     }
   }
@@ -592,11 +682,11 @@ it('aims at the shield, rider, machine, ship or wall, leaving misses and unavail
     const a = calls(p(at), 1710, opts).find(c => keys.get(c.args[0]) === 'table-ball')!.args;
     return [a[1] + a[3] / 2, a[2] + a[4] / 2];
   };
-  for (const [kind, high] of [['Spearman', 20], ['Cavalry', 23], ['Tank', hull(13, 'unit-tank')], ['CombatDrone', hull(24, 'unit-drones')]] as const) {
+  for (const [kind, high] of [['Spearman', 20 - STONE], ['Cavalry', 23 - STONE], ['Tank', hull(13, 'unit-tank')], ['CombatDrone', hull(24, 'unit-drones')]] as const) {
     for (const y of [170, 230]) {
       const defender = { x: 275, y, kind };
       expect(point({}, { defender })[1]).toBeCloseTo(y * 0.77 - high * 0.64);
-      expect(point({}, { defender, wet: true })[1]).toBeCloseTo(y * 0.77 - 9 * 0.64);
+      expect(point({}, { defender, wet: true })[1]).toBeCloseTo(y * 0.77 - (9 - AFLOAT) * 0.64);
       expect(point({ hit: false }, { defender })).toEqual(point({}, {}));
     }
   }
@@ -612,7 +702,7 @@ it('fans a compact burst from the hit and protects nearby badges', () => {
   expect(clouds).toHaveLength(22);
   for (const { args: a } of clouds.slice(0, 18)) {
     expect(a[1] + a[3] / 2).toBeLessThan(252.5);
-    expect(Math.abs(a[2] + a[4] / 2 - 141.2)).toBeLessThan(2);
+    expect(Math.abs(a[2] + a[4] / 2 - SHIELD_AT)).toBeLessThan(2);
   }
   const badges = [{ rect: { x: 229, y: 128, w: 42, h: 40 } }];
   expect(dust(badges)).toHaveLength(0);
@@ -640,4 +730,68 @@ it('matches ground and spray to the terrain with or without a visible defender',
     expect(marks).not.toContain('air-earth');
     expect(marks).not.toContain('air-sunlit');
   }
+});
+
+it('fires one small ball from the arquebus and raises only the shield puff at the planned hit', () => {
+  const view = { muzzle: { x: 130, y: 132 }, defender: { x: 271, y: 200 } };
+  const draws = (dt: number, kind: ShotKind = 'shot') => calls(plan({ shots: [shot(kind, { flight: 175, atCity: kind === 'ball' })] }), 1000 + dt, view)
+    .filter(c => c.name === 'drawImage').map(c => ({ key: keys.get(c.args[0])!, x: c.args[1]! + c.args[3]! / 2, y: c.args[2]! + c.args[4]! / 2, width: c.args[3]! }));
+  const balls = (dt: number) => draws(dt).filter(c => c.key === 'table-ball');
+  expect(balls(0)).toEqual([{ key: 'table-ball', ...view.muzzle, width: expect.closeTo(3.888) }]);
+  for (const dt of [50, 120, 174]) expect(balls(dt)).toHaveLength(1);
+  expect(balls(174)[0]).toMatchObject({ x: expect.closeTo(262.7, 0), y: expect.closeTo(SHIELD_AT, 0) });
+  expect(balls(175)).toEqual([]);
+  const after = draws(185).filter(c => !c.key.includes('smoke'));
+  expect(after).toHaveLength(3);
+  for (const puff of after) {
+    expect(puff.key).toMatch(/^table-air-earth/);
+    expect(Math.hypot(puff.x - 263.5, puff.y - SHIELD_AT)).toBeLessThan(2);
+  }
+  expect(draws(100, 'ball').find(c => c.key === 'table-ball')!.width).toBeGreaterThan(10);
+});
+
+it.each(['sling', 'javelin'] as const)('shows one %s from release to the shield without leaving arrows behind', missile => {
+  const sprite = missile === 'sling' ? 'table-stone' : 'table-javelin';
+  const muzzle = { missile, x: 130, y: 120, rear: { x: 90, y: 125 } };
+  const draws = (dt: number, far = false) => calls(plan({ shots: [shot('arrows')] }), 1000 + dt, {
+    muzzle, far, defender: { x: 271, y: 200 }, hexPx: far ? 12 : 45,
+  }).filter(c => c.name === 'drawImage');
+  const shots = (dt: number, far = false) => draws(dt, far).filter(c => keys.get(c.args[0]) === sprite);
+  for (const far of [false, true]) {
+    expect(shots(8, far)).toHaveLength(0);
+    for (const dt of [9, 60, 300, 699]) expect(shots(dt, far)).toHaveLength(1);
+    expect(shots(700, far)).toHaveLength(0);
+    for (const dt of [60, 410, 710, 900]) {
+      expect(draws(dt, far).some(c => /arrows|lump|fire|smoke/.test(keys.get(c.args[0])!))).toBe(false);
+    }
+  }
+  const [first] = shots(9);
+  if (missile === 'sling') {
+    expect(first!.args[3]! * 84 / 96).toBeCloseTo(6.17, 1);
+    expect(first!.args[1]! + first!.args[3]! / 2).toBeCloseTo(muzzle.x, 0);
+  } else expect(first!.args[3]! * 90 / 96).toBeCloseTo(Math.hypot(40, 5));
+  const puff = draws(710);
+  expect(puff).toHaveLength(3);
+  for (const { args: [, x, y, w, h] } of puff) expect(Math.hypot(x! + w! / 2 - 263.5, y! + h! / 2 - SHIELD_AT)).toBeLessThan(2);
+});
+
+it('shows only the impact when the shooter is out of sight, even if a generic volley could be drawn', () => {
+  const hidden = { visibleShooter: () => false };
+  for (const kind of KINDS.filter(k => k !== 'bombs')) for (const far of [false, true]) {
+    const p = plan({ shots: [shot(kind)] });
+    const ink = (t: number) => calls(p, t, { ...hidden, far }).filter(c => c.name === 'drawImage');
+    for (const t of [1000, 1200, 1699]) expect(ink(t)).toHaveLength(0);
+    const marks = ink(1750).map(c => keys.get(c.args[0]));
+    expect(marks.length).toBeGreaterThan(0);
+    expect(marks.every(k => /^table-(air-(earth|sunlit)|shadow|lump-earth)/.test(k!))).toBe(true);
+    if (!far) {
+      if (kind === 'arrows' || kind === 'bolts') expect(marks).toHaveLength(4);
+      else if (kind === 'shot') expect(marks).toHaveLength(3);
+      else expect(marks.some(k => k?.includes('lump-earth'))).toBe(true);
+    }
+    const opposite = plan({ shots: [shot(kind, { from: { x: 420, y: 200 } })] });
+    expect(calls(opposite, 1750, { ...hidden, far }).filter(c => c.name === 'drawImage')).toEqual(ink(1750));
+  }
+  expect(calls(plan({ shots: [shot('arrows', { city: true, shooter: null })] }), 1200, hidden)
+    .some(c => keys.get(c.args[0]) === 'table-arrows')).toBe(true);
 });

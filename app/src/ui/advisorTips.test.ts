@@ -35,7 +35,7 @@ const mine = (v: PlayerView) => v.cities.find((c) => c.owner === v.me)!;
 const rival = (v: PlayerView) => v.players.find((p) => p.id !== v.me && p.team !== v.team)!;
 
 describe('situational tips', () => {
-  it('warns about a war declared on the team and an exposed city, using a military Hard build', async () => {
+  it('warns about a war declared on the team and an exposed city, using a military build from the AI\'s plan', async () => {
     // Past the early-war window: a declaration then gets the rationed war tip, not the early-war forecast.
     const v = await game(EARLY_WAR_TURNS + 10);
     const city = mine(v), r = rival(v);
@@ -415,6 +415,7 @@ describe('situational tips', () => {
   it('warns that a much stronger neighbour may attack, with the numbers', async () => {
     const v = await game();
     const r = rival(v);
+    v.diplomacy = { ...v.diplomacy, met: [r.team] };
     // Team totals: your ally has no army here.
     v.players = v.players.map((p) => p.id === v.me ? { ...p, army: 12 } : p.team === v.team ? { ...p, army: 0 } : p.id === r.id ? { ...p, army: 40 } : p);
     const city = mine(v);
@@ -423,6 +424,11 @@ describe('situational tips', () => {
     expect(tip).toMatchObject({ id: 'tip:army', title: 'Build up your army', acknowledge: true, tip: true });
     expect(tip!.why).toContain(`Army points: 40 for ${headNameIfMet(v, r.team)}, 12 for you.`);
     expect(tip!.why).not.toContain('AI ');
+    // The strength of an empire you have not met is unknown.
+    const { diplomacy } = v;
+    v.diplomacy = { ...diplomacy, met: [], relations: [] };
+    expect(strategyTip(v, {})?.id).not.toBe('tip:army');
+    v.diplomacy = diplomacy;
     // An ally's army counts as yours, so a strong team gets no warning.
     const ally = v.players.find((p) => p.id !== v.me && p.team === v.team);
     expect(ally).toBeTruthy();
@@ -444,7 +450,7 @@ describe('situational tips', () => {
     expect(buy).toMatchObject({ id: 'tip:resource:Iron', title: `Buy the Iron tile near ${city.name}`, steps: [{ target: { kind: 'tile' } }, { target: { kind: 'control', name: 'buyTile' } }, { target: { kind: 'tile', hex: spot.pos } }] });
     // With Buy a tile open in that city, the last step rings the tile itself.
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id }, [], city.id)?.current).toBe(2);
-    expect(buy!.why).toBe(`Some units and buildings cost 10 Iron, and you don’t have enough. ${city.name} can buy the tile for 75 Gold; then improve it.`);
+    expect(buy!.why).toBe(`A Forge costs 10 Iron, and you don’t have enough. ${city.name} can buy the tile for 75 Gold; then improve it.`);
     v.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 0 }];
     expect(strategyTip(v, {})?.why).toContain('and you don’t have enough; the world market sells it. ');
     delete v.market;
@@ -488,7 +494,7 @@ describe('situational tips', () => {
     city.occupation_lock = rival;
     expect(strategyTip(v, {})?.id).toBe('tip:gold');
     // A queued market purchase already spends it.
-    expect(strategyTip(v, {}, false, null, [{ type: 'MarketBuy', kind: 'Iron', amount: 10, max_gold: 400 }])?.id).not.toBe('tip:gold');
+    expect(strategyTip(v, {}, false, null, [{ type: 'MarketBuy', kind: 'Iron', amount: 10 }])?.id).not.toBe('tip:gold');
     city.occupied_from = rival;
     expect(strategyTip(v, {})?.id).not.toBe('tip:gold');
   });
@@ -668,7 +674,7 @@ describe('siege tip', () => {
   });
 });
 
-describe('upgrade and buy tips follow the Hard plan', () => {
+describe('upgrade and buy tips follow the AI\'s plan', () => {
   it("counts the Gold and Iron this turn's orders already use, as the unit's card does", async () => {
     const v = await game(40);
     v.players.forEach((p) => { p.army = 20; });
@@ -691,7 +697,7 @@ describe('upgrade and buy tips follow the Hard plan', () => {
     expect(tip(120, 10, [plan[0]!])?.id).not.toBe('tip:upgrade');
   });
 
-  it('points at a unit the Hard plan upgrades, then the Upgrade button, only when it is affordable', async () => {
+  it('points at a unit the AI\'s plan upgrades, then the Upgrade button, only when it is affordable', async () => {
     const v = await game(40);
     v.players.forEach((p) => { p.army = 20; });
     const city = mine(v);
@@ -722,7 +728,7 @@ describe('upgrade and buy tips follow the Hard plan', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:upgrade');
   });
 
-  it('names what the Hard plan would buy when Gold piles up', async () => {
+  it('names what the AI\'s plan would buy when Gold piles up', async () => {
     const v = await game(40);
     v.players.forEach((p) => { p.army = 20; });
     const city = mine(v);
@@ -745,7 +751,7 @@ describe('upgrade and buy tips follow the Hard plan', () => {
   });
 });
 
-describe('diplomacy tips from the Hard plan', () => {
+describe('diplomacy tips from the AI\'s plan', () => {
   const others = (v: PlayerView) => [...new Set(v.players.filter((p) => p.team !== v.team).map((p) => p.team))];
   const setRelation = (v: PlayerView, team: number, state: 'War' | 'Peace' | 'Alliance', a = v.team) => {
     const base = v.diplomacy.relations[0];
@@ -757,7 +763,7 @@ describe('diplomacy tips from the Hard plan', () => {
     v.diplomacy.met = [...new Set([...(v.diplomacy.met ?? []), team])];
   };
 
-  it('suggests the Peace the Hard plan offers, with the army numbers when the war goes badly', async () => {
+  it('suggests the Peace the AI\'s plan offers, with the army numbers when the war goes badly', async () => {
     const v = await game();
     const enemy = others(v)[0];
     setRelation(v, enemy, 'War');
@@ -807,7 +813,7 @@ describe('diplomacy tips from the Hard plan', () => {
     expect(tip()?.id).not.toBe(`tip:peace:${enemy}`);
   });
 
-  it('suggests the Alliance the Hard plan offers against the race leader', async () => {
+  it('suggests the Alliance the AI\'s plan offers against the race leader', async () => {
     const v = await game();
     const [friend, leader] = others(v);
     expect(leader).toBeDefined();
@@ -829,7 +835,7 @@ describe('diplomacy tips from the Hard plan', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/ would help you if you are attacked\./);
   });
 
-  it('suggests Gold for a partner at War with the race leader, as the Hard plan gives it', async () => {
+  it('suggests Gold for a partner at War with the race leader, as the AI\'s plan gives it', async () => {
     const v = await game();
     const [friend, leader] = others(v);
     setRelation(v, friend, 'Alliance');
@@ -886,7 +892,7 @@ describe('a people in a tip (#2883)', () => {
 });
 
 describe('coalition tip', () => {
-  it('points at Join the coalition when the Hard plan declares War on the race panel target and allies with its enemy', async () => {
+  it('points at Join the coalition when the AI\'s plan declares War on the race panel target and allies with its enemy', async () => {
     const v = await game();
     const teams = [...new Set(v.players.filter((p) => p.team !== v.team).map((p) => p.team))];
     const [leader, friend] = teams;

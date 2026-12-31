@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
+import { withQueuedWars } from '../diplomacy';
+import { verbFor } from '../plural';
 import { lastCityWarning, compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, celticSack, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, guardLine, liberationLine, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
@@ -73,6 +75,49 @@ it('warns of an empire’s last city only when a Celtic sack takes it', () => {
   view.diplomacy.legacy = true;
   const held = lastCityWarning(view, { ...target, last_city: true, owner: holder.id, occupied_from: foe.id });
   expect(held).toContain(`eliminates ${withThe(ownerName(view, foe.id))}`);
+});
+
+it('says what taking Constantinople gives and costs, whatever is left', () => {
+  const foe = view.players.find((p) => p.team !== view.team)!;
+  const third = view.players.find((p) => p.team !== view.team && p.id !== foe.id)!;
+  const target = { ...city, id: 900, name: 'Constantinople', owner: foe.id, founder: foe.id, original_capital: true, occupied_from: undefined } as CityView;
+  view.cities.push(target);
+  foe.cities = 4;
+  view.diplomacy.met = [foe.team, third.team];
+  expect(lastCityWarning(view, target)).toBeNull();
+  const fall = (towns: number, more: object = { camps: true }) => { view.byzantine_capitals = [{ player: foe.id, capital: 900, towns, ...more }]; return lastCityWarning(view, target); };
+  const them = withThe(ownerName(view, foe.id));
+  const hold = `Hold Constantinople to the end of this turn and ${them} ${verbFor(them, 'fall')}.`;
+  const rich = 'Bigger cities become richer camps that hire more raiders.';
+  // Only Byzantium falls like this, so an empire not met yet gets no such line, even with War queued on it (#4553).
+  const peace = view.diplomacy.relations;
+  view.diplomacy.relations = [];
+  view.diplomacy.met = [third.team];
+  expect(fall(3)).toBeNull();
+  expect(lastCityWarning(withQueuedWars(view, [foe.team]), target)).toBeNull();
+  view.diplomacy.relations = peace;
+  view.diplomacy.met = [foe.team, third.team];
+  expect(fall(3)).toBe(`${hold} You keep it, but 3 other cities become barbarian camps and raid you. ${rich}`);
+  expect(fall(1)).toBe(`${hold} You keep it, but 1 other city becomes a barbarian camp and raids you. ${rich}`);
+  // Under a list of attacks the general rule is left to the Guide.
+  expect(lastCityWarning(view, target, true)).toBe(`${hold.replace('to the end of this turn', 'this turn')} 1 other city raids you as a camp.`);
+  expect(fall(4, { camps: true, unseen: 2 })).toContain('4 other cities become barbarian camps and raid you, and 2 you have not seen may too.');
+  expect(lastCityWarning(view, target, true)).toContain('4 other cities raid you as camps, maybe 2 more.');
+  // With nothing left to lose it is still the end of the empire.
+  expect(fall(0)).toBe(`${hold} You keep it.`);
+  expect(fall(1, {})).toBe(`${hold} You keep it, but 1 other city is destroyed.`);
+  // Every occupier keeps what it holds.
+  view.cities.push({ ...target, id: 901, owner: view.me, occupied_from: foe.id });
+  expect(fall(0)).toBe(`${hold} You keep it and the city you occupy.`);
+  expect(fall(1)).toBe(`${hold} You keep it and the city you occupy, but 1 other city becomes a barbarian camp and raids you. ${rich}`);
+  view.cities.push({ ...target, id: 902, owner: third.id, occupied_from: foe.id });
+  expect(fall(0)).toBe(`${hold} You keep it and the city you occupy. Other armies keep the cities they hold.`);
+  fall(3);
+  expect(lastCityWarning(view, target, true)).toBe(`${hold.replace('to the end of this turn', 'this turn')} Each army keeps its cities. 3 others raid you as camps.`);
+  view.players.find((p) => p.id === view.me)!.faction = 'Celts';
+  expect(fall(3)).toContain('3 other cities become barbarian camps.');
+  expect(fall(3)).not.toContain(rich);
+  expect(lastCityWarning(view, target, true)).toContain('3 others become barbarian camps.');
 });
 
 describe('bankruptcy warnings', () => {
@@ -653,11 +698,11 @@ describe('reinforcement note', () => {
     expect(reinforcementNote(view, unit, city.pos, 3, true)).toBe(`Your Spearman doesn't reach ${city.name} this turn. Until it does, the city has no garrison.`);
   });
 
-  it('is silent for ranged units, other tiles, a quiet front, and support from more than a step away', () => {
+  it('covers ranged units, and is silent for other tiles, a quiet front, and support from more than a step away', () => {
     const from = { ...own(), pos: neighbors(city.pos)[3] };
     const unit = from;
     view.units = [unit, enemyNear(neighbors(city.pos)[0])];
-    expect(reinforcementNote(view, { ...from, kind: 'Archer', ranged: 18 }, city.pos)).toBeNull();
+    expect(reinforcementNote(view, { ...from, kind: 'Archer', ranged: 18 }, city.pos)).toContain('becomes its garrison');
     expect(reinforcementNote(view, from, neighbors(city.pos)[1])).toBeNull();
     // Your garrisoned city: a step in from beside it supports it (supported defence).
     view.units = [unit, { ...own(), id: 901, pos: city.pos }, enemyNear(neighbors(city.pos)[0])];
@@ -754,7 +799,7 @@ describe('occupation lock experiment', () => {
     city.occupation_lock = rival.id;
     expect(idleCitiesNeedingProduction(view, []).map((c) => c.id)).not.toContain(city.id);
     expect(cityProductionWarning(city, [], undefined, view)).toBeNull();
-    expect(cityOccupiedLine(view, city)).toBe(`Occupied: ${city.name} builds and buys nothing until Peace with the Mongols`);
+    expect(cityOccupiedLine(view, city)).toBe('builds and buys nothing until Peace with the Mongols');
     expect(cityOccupiedLine(view, { ...city, owner: rival.id })).toBeNull();
   });
 

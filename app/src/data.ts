@@ -10,16 +10,15 @@ import type {
   PlayerView,
   ProductionItem,
   Resource,
-  RuleSwitches,
   TechId,
   Terrain,
   UnitClass,
   UnitKind,
   Yields,
 } from './types';
-import { industryBuildingRecipe } from './industry';
+import { buildingIndustryCosts, costRange, industryBuildingRecipe, unitIndustryCosts } from './industry';
 // The attribute lets Node's ESM loader (Playwright specs import data.ts) load it, as Vite does.
-import { COST } from './stockpile';
+import { SMALL_COST, amountOf } from './stockpile';
 import coreRules from './rules.generated.json' with { type: 'json' };
 
 /** Offline presentation data exported and checked by crates/ai/tests/ui_rules.rs. */
@@ -188,7 +187,7 @@ export const siegeExplained = (reach: number): string =>
   `Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level ${wallLevelLabel(reach)}.`;
 export const siegeRule = (industry = false): string => {
   const mat = industry ? 'Steel' : 'Iron';
-  return `A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs ${COST} ${mat}. The unit keeps it until you remove it, which gives the ${COST} ${mat} back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.`;
+  return `A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs ${SMALL_COST} ${mat}. The unit keeps it until you remove it, which gives the ${SMALL_COST} ${mat} back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.`;
 };
 /** Core `data::siege_gold`: Gold for Siege on a unit of this kind, the base price scaled by the unit's era. */
 export const siegeGold = (kind: UnitKind): number => eraScaled(RULES.siege.baseGold, unitEraTier(kind));
@@ -293,7 +292,7 @@ export const BUILDING_STATS: Record<
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
   FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit.' },
   HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'This Factory makes 2 Niter each turn instead of 1 Steel, for good.', blurb: 'Once you start it, the Factory makes no Steel and sends no Production by road.' },
-  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: 'After Nuclear Fission it needs no Oil.' },
+  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: `Nuclear Fission adds ${RULES.industry.nuclearFissionMicrochips} more a turn.` },
   MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: 'For gunpowder infantry, artillery and bombers.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
   WallsOfConstantinople: { cost: 600, yields: {}, cityStrength: 0, requires: 'Engineering', summary: 'First capital only: Walls that grow and mend; they can count toward a mission', blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. Can count toward a mission; lost with the city.` },
@@ -476,37 +475,6 @@ export const TECH_NAME: Record<TechId, string> = Object.fromEntries(ALL_TECHS.ma
 
 /** The army-strength rule in plain words. One wording on every surface. */
 
-/** Decadence is proportional to the lead: `L * c / 100` percent, `c` being the slope. The only place the app mirrors the core's default (`DEFAULT_DECADENCE_SLOPE`); the view's `rule_experiments` overrides it. */
-export const DEFAULT_DECADENCE_SLOPE = 0;
-/** The optional decadence setting of a game. */
-export interface DecadenceRules { decadenceSlope: number }
-
-export function decadenceRules(r?: RuleSwitches): DecadenceRules {
-  return { decadenceSlope: r?.decadence_slope ?? DEFAULT_DECADENCE_SLOPE };
-}
-
-/**
- * Decadence, in percent of every income, for a lead over the average empire: `L * c / 100` to the nearest percent, in
- * proportion to the lead, with no maximum. Mirrors `RuleExperiments::decadence_percent` exactly (integer maths).
- */
-export function decadencePercent(lead: number, rules: DecadenceRules = { decadenceSlope: DEFAULT_DECADENCE_SLOPE }): number {
-  if (lead <= 0) return 0;
-  return Math.floor((lead * rules.decadenceSlope + 50) / 100);
-}
-
-/** The decadence rate in words, for tooltips and the Guide: computed from the same function as the numbers. */
-export function decadenceCurveText(rules?: DecadenceRules): string {
-  const at = [30, 60, 100, 200].map((l) => `${l}% ahead cuts ${decadencePercent(l, rules)}%`);
-  const examples = `For example, ${at.slice(0, -1).join(', ')} and ${at[at.length - 1]}.`;
-  return `The cut grows in proportion to your lead, with no maximum. ${examples}`;
-}
-
-/** What decadence does not do to Food, one wording (it slows growth instead): nothing is taken, so no city starves. */
-export const DECADENCE_FOOD_RULE = 'Food itself is never cut, so no city starves.';
-
-/** Power in plain words, one wording on every surface. */
-export const POWER_RULE = `Power is an empire's total yields (Food, Production, Gold and Science) per turn, averaged over the last ${RULES.decadence.powerWindowTurns} turns, so a conquest raises it gradually. The average empire's Power is the mean of everyone still alive, you included. Decadence compares you with it.`;
-
 /** The era rule in plain words, one wording on every surface. */
 
 export interface FactionInfo {
@@ -546,7 +514,7 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   get Byzantium(): UniquePiece {
     return { name: 'Tagmatic Soldier', replaces: 'Pikeman', cost: 162, effect: `${unitStatsFor('Byzantium', 'Pikeman').strength} strength, 2 moves`, requires: 'Feudalism', rules: ['Phalangite upgrade costs 84 Gold.'] };
   },
-  Germany: { name: 'Ruhr Foundry', replaces: 'Forge', cost: 320, effect: '+6 Production', requires: 'Iron Working', rules: [], other: ['Upgrades a Workshop in a city of 4 or more. Costs 10 Iron.'] },
+  Germany: { name: 'Ruhr Foundry', replaces: 'Forge', cost: 320, effect: '+6 Production', requires: 'Iron Working', rules: [], other: ['Upgrades a Workshop in a city of 4 or more. Costs 50 Iron.'] },
   Celts: null,
   // The Keshig's numbers are the Cataphract's plus the bow, read from the stats so a retuned bow follows (a getter: `unitStatsFor` needs constants declared further down).
   get Mongols(): UniquePiece {
@@ -584,8 +552,8 @@ export const uniquePieceGain = (faction: Faction, sameAs?: string): string => {
 const BYZANTIUM_LEGIONARY = uniquePieceText(UNIQUE_PIECE.Byzantium);
 /** Byzantium's rule break, Buy a city (core `buy_city`, rules 85): the card's rule; the Guide prints `byzantiumBuyCityDetail`. */
 export const BYZANTIUM_BUY_CITY = 'Buy a bordering rival city with Gold. The Gold goes to its owner.';
-/** Its price, the fall of Constantinople (core `buy_city::capital_fall`). */
-export const BYZANTIUM_COLLAPSE = 'Lose your capital and you lose every city.';
+/** Its price, the fall of Constantinople (core `buy_city::collapse`). */
+export const BYZANTIUM_COLLAPSE = 'Lose your capital and your empire falls. Armies keep the cities they hold; the rest become barbarian camps that raid the conqueror.';
 /** The fine print of Buy a city, from core's constants (the Guide and the faction tooltip). */
 export const byzantiumBuyCityDetail = (): string => {
   const b = RULES.buyCity;
@@ -600,7 +568,7 @@ export const byzantiumBuyCityDetail = (): string => {
     'You can buy one city per turn.',
   ].join(' ');
 };
-export const BYZANTIUM_COLLAPSE_DETAIL = 'If a rival captures your capital, every other Byzantine city falls to it at the same moment, each captured as usual.';
+export const BYZANTIUM_COLLAPSE_DETAIL = 'If a rival captures your capital and you don’t hold it again when that turn’s fighting ends, you are out of the game. Each army keeps the Byzantine cities it holds. Every other Byzantine city becomes a barbarian camp that raids the captor. The bigger the city, the more raiders its camp can hire.';
 export const SWISS_PASSES = 'Swiss units cross Mountains at the same movement cost as Hills.';
 export const SWISS_CHEAP_BUYS = 'You buy buildings and units at 175% of their Production cost in Gold (others pay 200%).';
 export const SWISS_CAPTURE_RULE = 'Lose a city and its captor takes that city’s share of your treasury, by population (twice that for your capital).';
@@ -689,7 +657,7 @@ export const FACTION_INFO: Record<Faction, FactionInfo> = {
   Egypt: factionInfo('egypt', 'Egypt', 'The river builds everything.', `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food. Food beyond what their people eat builds whatever the city is working on, units and Settlers included${RULES.egyptNileBuildPercent === 100 ? '' : `: ${RULES.egyptNileBuildPercent} progress for every 100 Food`}.`, uniquePieceText(UNIQUE_PIECE.Egypt, 'Egypt'), "Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it."),
   Aztecs: factionInfo('aztecs', 'Aztecs', 'War feeds the city. Torches carry the New Fire.', FLOWER_WARS, '', AZTEC_NO_HORSES + '.'),
   Switzerland: factionInfo("switzerland", "Switzerland", "Guard the passes. Keep the accounts.", `${swissTollRule()} ${swissInterestRule()} ${SWISS_CHEAP_BUYS} ${SWISS_PASSES}`, uniquePieceText(UNIQUE_PIECE.Switzerland), `Military unit upkeep is triple: 3 Gold a turn instead of 1. ${SWISS_CAPTURE_RULE}`),
-  India: factionInfo("india", "India", "Akbar's regional courts bind a populous empire.", `Cities can be founded 3 tiles apart. +1 Food in every city. Each other Indian city within ${RULES.indiaNetworkRadius} tiles adds ${RULES.indiaNetworkPercentPerCity}% to Food and Production. A city with a Revenue Office pays no city upkeep.`, uniquePieceText(UNIQUE_PIECE.India), `Corruption cuts all four city yields by ${RULES.indiaYieldPercentPerHex}% per tile beyond ${RULES.indiaCapitalRadius} from the capital, up to 100%. Production never falls below 3.`),
+  India: factionInfo("india", "India", "Akbar's regional courts bind a populous empire.", `Cities can be founded 3 tiles apart. +1 Food in every city. Each other Indian city within ${RULES.indiaNetworkRadius} tiles adds ${RULES.indiaNetworkPercentPerCity}% to Food and Production. A Revenue Office halves corruption in its city.`, uniquePieceText(UNIQUE_PIECE.India), `Corruption cuts all four city yields by ${RULES.indiaYieldPercentPerHex}% per tile beyond ${RULES.indiaCapitalRadius} from the capital, up to 100%. Production never falls below 3.`),
   Byzantium: factionInfo("byzantium", "Byzantium", "Hold Constantinople.", BYZANTIUM_BUY_CITY, BYZANTIUM_LEGIONARY, BYZANTIUM_COLLAPSE),
   Germany: factionInfo("germany", "Germany", "Coal, steel, and skilled hands.", `Your strategic deposits give twice as much. Your Gold and Science projects pay more: ${RULES.germanyProjectGoldPercent}% and ${RULES.germanyProjectSciencePercent}% of a city’s Production. Other empires get ${RULES.projectGoldPercent}% and ${RULES.projectSciencePercent}%.`, uniquePieceText(UNIQUE_PIECE.Germany), 'Each Production building in a German city costs 1 Food.'),
   Celts: factionInfo("celts", "Celts", "Raid, burn and move on.", `A sack takes ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp. Barbarians don't attack the Celts.`, '', `Celts burn the cities they capture, except original capitals. A city you founded comes home intact when you retake it. Each barbarian camp within ${RULES.celtsWarbandFeedRadius} tiles of your cities costs ${RULES.celtsWarbandFeedGold} Gold a turn.`),
@@ -698,7 +666,7 @@ export const FACTION_INFO: Record<Faction, FactionInfo> = {
   Athens: factionInfo("athens", "Athens", "Debate in the agora. Study at the Lyceum.", "Every ruin also gives you 20 Science.", uniquePieceText(UNIQUE_PIECE.Athens), `Markets yield only +1 Gold instead of +3, at the normal ${RULES.buildingStats.Market.cost} Production cost. A rival that captures one of your cities gets one free technology you know and it lacks (once per city for each rival).`),
   Rome: factionInfo('rome', 'Rome', 'Serve the legion. Earn the land.', 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', 'Legionary replaces the Phalangite: a city it founds starts at population 2. ' + uniquePieceText(UNIQUE_PIECE.Rome), 'Rome cannot train or buy Settlers.'),
   Russia: factionInfo('russia', 'Russia', 'Endless land. Endless levies.', 'Mass Conscription: land military units (melee, ranged, mounted; not Scouts or Aircraft) cost 50% Production and 50% Gold.', `Cossack replaces Cavalry: +${RULES.cossackHomelandPercent}% combat strength in or next to own territory. ` + uniquePieceText(UNIQUE_PIECE.Russia), `Every land military unit requires city population 2+, consumes 1 population on training or purchase, and fights at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`),
-  Inca: factionInfo('inca', 'Inca', 'Stone, roads, and full granaries — no coin.', `Mit'a moneyless economy: unit upgrades cost 0 Gold, and zero Gold upkeep for armies, cities, or Alliances. Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest, plus any river crossing cost.`, `Warak'aq replaces the Archer: +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills. ` + uniquePieceText(UNIQUE_PIECE.Inca), `The Inca use no Gold. Each military unit beyond the first two costs ${RULES.incaMitaArmyFoodUpkeep} Food per turn from their cities.`),
+  Inca: factionInfo('inca', 'Inca', 'Stone, roads, and full granaries — no coin.', `Mit'a moneyless economy: unit upgrades cost 0 Gold, and zero Gold upkeep for armies or Alliances. Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest, plus any river crossing cost.`, `Warak'aq replaces the Archer: +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills. ` + uniquePieceText(UNIQUE_PIECE.Inca), `The Inca use no Gold. Each military unit beyond the first two costs ${RULES.incaMitaArmyFoodUpkeep} Food per turn from their cities.`),
 
 };
 
@@ -923,17 +891,17 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
 
 /** Show the payoff before the player can build any of the units. */
 function industryUse(good: ManufacturedGood, known: readonly TechId[]): string {
-  if (good === 'Microchips') return `Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost ${COST} Microchips.`;
+  if (good === 'Microchips') return `Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost ${costRange(good)}.`;
   const first = { Steel: 'Crossbowman', Munitions: 'Musketman', Machines: 'EarlyTank' } as const;
   const tech = unitRequires(first[good], true);
   if (tech && !known.includes(tech)) {
     const units = good === 'Munitions' ? 'Musketmen and Arquebusiers' : pluralUnit(UNIT_NAME[first[good]]);
-    return `${techName(tech, true)} unlocks ${units}. Each costs ${COST} ${good}.`;
+    return `${techName(tech, true)} unlocks ${units}. Each costs ${amountOf(unitIndustryCosts(first[good]), good)} ${good}.`;
   }
   switch (good) {
-    case 'Steel': return `Each Crossbowman costs ${COST} Steel. Factories use Steel to make Machines.`;
-    case 'Munitions': return `Musketmen through Infantry and Arquebusiers through Rocket Artillery each cost ${COST} Munitions. So does every bomber.`;
-    case 'Machines': return `Armour, Mechanised Infantry, Hunter-Killers and aircraft before jets each cost ${COST} Machines. Chip Fabs also use Machines.`;
+    case 'Steel': return `Crossbowmen, Knights, Cuirassiers and Cavalry each cost ${costRange(good)}. A Factory costs ${amountOf(buildingIndustryCosts('Factory'), good)}.`;
+    case 'Munitions': return `Musketmen through Infantry and Arquebusiers through Rocket Artillery each cost ${costRange(good)}. So does every bomber.`;
+    case 'Machines': return `Armour, Mechanised Infantry, Hunter-Killers and aircraft before jets each cost ${costRange(good)}. A Chip Fab costs ${amountOf(buildingIndustryCosts('ChipFab'), good)}.`;
   }
 }
 
@@ -948,7 +916,7 @@ export function industryProduct(building: BuildingKind): ManufacturedGood | null
 }
 
 export function industryBuildingLine(building: BuildingKind, faction: Faction | undefined, known: readonly TechId[]): string | null {
-  const recipe = industryBuildingRecipe(building, faction, known.includes('Combustion'), known.includes('NuclearFission'));
+  const recipe = industryBuildingRecipe(building, faction, known.includes('NuclearFission'));
   const good = industryProduct(building);
   return good ? `${recipe} · ${industryUse(good, known)}` : recipe;
 }
@@ -1222,10 +1190,6 @@ export const INDIA_NETWORK_PERCENT_PER_CITY = RULES.indiaNetworkPercentPerCity;
 export const INDIA_YIELD_PERCENT_PER_HEX = RULES.indiaYieldPercentPerHex;
 /** Every empire's starting treasury (core `data::START_GOLD`). */
 export const START_GOLD = RULES.startGold;
-/** City upkeep: an empire's first this many cities are free (core `data::CITY_UPKEEP_FREE`). */
-export const CITY_UPKEEP_FREE: number = RULES.cityUpkeepFree;
-/** City upkeep: maximum Gold per city (core `data::CITY_UPKEEP_RATE_CAP`). */
-export const CITY_UPKEEP_RATE_CAP: number = RULES.cityUpkeepRateCap;
 
 const WALL_LEVEL_NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 /** Maximum stackable `UpgradeWalls` fortifications (core `data::MAX_WALL_UPGRADES`). */

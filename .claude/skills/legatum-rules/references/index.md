@@ -13,7 +13,7 @@ The reference was one file, `game-rules.md`, until 2026-11-22. It is now one fil
 | `not-in-game.md` | Which Civ 6 systems do not exist here (always read before proposing a mechanic) |
 | `turn-and-orders.md` | What orders exist; one order per unit per turn; Sleep, Skip and Heal; auto-explore; the resolution phases; automatic garrison fire; order UI; co-op Gold gifts to a teammate (`GiveGold`, rules 50); team map pings (host message, not an order) |
 | `movement.md` | Movement rules, multi-turn goto, meeting engagements, peaceful contests for a tile (rules 51), roads and Roadworks, passing through your own units, route previews |
-| `setup.md` | New-game faction choice, AI levels (Easy, Normal, Hard; Training is a dev-only research tool), the setup choices the app offers (no turn limit, barbarians or AI alliances setting; old AI alliances kept for saves), the calendar, what every empire starts with and what is legal on turn 1 |
+| `setup.md` | New-game faction choice, AI levels (Very Easy, Easy, Normal, and the old names saves store; Training is a dev-only research tool), the setup choices the app offers (no turn limit, barbarians or AI alliances setting; old AI alliances kept for saves), the calendar, what every empire starts with and what is legal on turn 1 |
 | `research-and-eras.md` | The nine eras, the tech tree and its gates, research costs, game length and pacing |
 | `units.md` | Unit stats and costs, the land triangle, Outriders, indirect fire and built-in Siege, Future-era units, one unit per class per era |
 | `air.md` | Aircraft, strikes, recon, rebase, disband, hangars, Air Defence, aircraft promotion, aircraft sight |
@@ -22,12 +22,12 @@ The reference was one file, `game-rules.md`, until 2026-11-22. It is now one fil
 | `economy-and-purchases.md` | Upkeep, buying items (`BuyItem`) and tiles (`BuyTile`), treasury bounds, strategic resources: stockpiles, works, what units and buildings cost, the world market; the `no_purchase_under_threat` experiment |
 | `combat.md` | Damage formula, melee, pursuit, split counterattacks, ranged, Walls and Siege, city shield, city strike, capture, the Celtic sack, Greece's captives, original-capital VP (held, rules 50), Raze, the occupation lock, fortify and heal, promotions |
 | `diplomacy.md` | Commercial roads, Food deals, selling strategic resources and goods, Peace, Alliance or War; Alliance cost, the upkeep waiver (rules 50) and calls to arms; offers; leaving; first contact; surprise wars; coalitions; diplomacy AI |
-| `victory-and-scoring.md` | VP and the VP target, winning by holding the target, winning by capitals, when a World Age begins, the near-victory warning, decadence (off), the game history record |
+| `victory-and-scoring.md` | VP and the VP target, winning by holding the target, winning by capitals, when a World Age begins, the near-victory warning, Power, the game history record |
 | `missions.md` | Mission trees, how every game scores VP: how a mission begins in a city, what counts, when it scores or is lost |
 | `map-and-exploration.md` | Balanced founding sites, ruins, vision and sight sharing, revealing attackers |
 | `barbarians.md` | Barbarian camps and raids, Wild camps, barbarians and the Celts, yield denial |
 | `factions.md` | Every faction's rules and goals, special units, Byzantium's Buy a city and the fall of Constantinople |
-| `experiments.md` | Simulator-only rule experiments (research cost, faction-rule ablation); the decadence experiment is in `victory-and-scoring.md`, `walls-cost` is in `units.md` |
+| `experiments.md` | Simulator-only rule experiments (research cost, faction-rule ablation); `walls-cost` is in `units.md` |
 | `coach-questions.md` | Retired Coach questions option — superseded by Live game feedback (#1888) (no rules change) |
 | `history.md` | Save compatibility history and the rules-version log |
 

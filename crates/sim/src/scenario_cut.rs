@@ -4,7 +4,7 @@
 //! The save's tape is replayed with the current engine (every turn checked against the recorded
 //! hash), the state before turn `--turn` is taken, and the position is written to
 //! `scenarios/lab/<id>.json` with its objective and turn limit. Measurement runs make every
-//! seat an AI. `tools/scenarios/cut.sh` measures the Hard baseline. `--inspect` prints one
+//! seat an AI. `tools/scenarios/cut.sh` measures the Normal baseline. `--inspect` prints one
 //! line per turn so the right turn is easy to pick.
 //!
 //! The save is only read.
@@ -476,7 +476,7 @@ fn modernize(state: &mut GameState, seat: PlayerId) -> Vec<String> {
     state.setup.rule_experiments = Default::default();
     for p in &mut state.setup.players {
         p.is_human = false;
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
     }
     for p in &mut state.players {
         p.is_human = false;
@@ -575,13 +575,12 @@ fn describe(state: &GameState, seat: PlayerId) -> Vec<String> {
             .map(|q| q.id.0)
             .collect();
         notes.push(format!(
-            "{}player {} {:?}: gold {}, techs {}, decadence {}%, wars {:?}; cities {}; units {:?}",
+            "{}player {} {:?}: gold {}, techs {}, wars {:?}; cities {}; units {:?}",
             if p.id == seat { "SEAT " } else { "" },
             p.id.0,
             p.faction,
             p.gold,
             legatum_core::eras::known_count(state.setup.rule_experiments, &p.techs),
-            p.decadence_percent,
             wars,
             cities.join(", "),
             units
@@ -708,7 +707,7 @@ pub fn run(cli: &Cli) -> Result<(), String> {
         title,
         faction: state.player(seat).faction,
         seat,
-        difficulty: AiDifficulty::Hard,
+        difficulty: AiDifficulty::Normal,
         minutes: 0,
         briefing,
         tests: String::new(),

@@ -1,57 +1,16 @@
-//! Legatum's player-side UI logic, shared by the web app's WebAssembly bindings (`crates/wasm`)
-//! and the map renderers: pure functions over a `PlayerView` and the seat's pending orders. No
-//! engine session, no rendering, no bindings.
-//!
-//! Each module mirrors the TypeScript it will replace, named in its doc comment; the parity test
-//! `app/src/client.wasm.test.ts` checks the two agree on real saves until each TS copy is gone.
+//! Lobby setup, market quotes, the post-game report and the razing forecast used by the web client and host.
 
-pub mod air;
-pub mod alarms;
-pub mod city;
-pub mod coalition;
 pub mod combat_fx;
-pub mod deals;
-pub mod diplomacy;
-pub mod doomed;
-pub mod enemy_reach;
-pub mod fight;
-pub mod founding;
-pub mod goals;
-pub mod icons;
-pub mod intent;
-pub mod lens;
+mod diplomacy;
 pub mod lobby;
-pub mod look;
-pub mod map_tap;
 pub mod market;
-pub mod marks;
-pub mod music;
-pub mod names;
-pub mod path;
-pub mod pickers;
+mod names;
 pub mod plan;
 pub mod postgame;
-pub mod purchase;
-pub mod reach;
-pub mod rel;
-pub mod route;
-pub mod stock;
-pub mod supply;
-pub mod unit_facts;
-pub mod unit_orders;
-
-pub use intent::{PointerIntent, TapMode, pointer_intent};
-pub use plan::{Decision, pending_decisions, units_needing_orders};
-pub use reach::reach_tiles;
-pub use route::{RouteOptions, RoutePreview, player_route, preview_route, preview_route_with};
+mod rel;
+mod stock;
 
 #[cfg(test)]
-mod deal_tests;
-#[cfg(test)]
-mod fight_tests;
-#[cfg(test)]
-mod map_tests;
-#[cfg(test)]
-mod route_tests;
+mod air_tests;
 #[cfg(test)]
 mod tests;

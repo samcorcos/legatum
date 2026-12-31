@@ -1,5 +1,7 @@
 # Determinism fixtures
 
+**Old level names.** Entries before 2026-12-31 use the old names of the AI levels: Hard is now Normal, Normal is now Easy, Easy is now Very Easy. To rerun an old command, change `--difficulty normal` to `easy` and `--difficulty easy` to `very-easy`; `hard` still works.
+
 ## Re-pin after an intentional change
 
 From the repository root, run `tools/sim/repin.sh`. It regenerates the three
@@ -11,6 +13,11 @@ An AI change does not touch these tapes: they replay recorded orders. To see the
 AI games a branch changes, run `tools/sim/compare_games.py --base origin/master`.
 The entries below that mention `pins.json` are history. That file held hashes of
 whole AI games until 2026-12-30 (#4373).
+
+## War weariness never ends a war (2026-12-31, #4606)
+
+`tools/sim/repin.sh` rehashed `city-strike-awareness.json`, whose war used to be settled by the weariness
+timer after turn 156. Its orders are unchanged, and so is every other tape.
 
 ## Rules 196: mission prizes count for supply at once (2026-12-29)
 

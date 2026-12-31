@@ -7,7 +7,7 @@ import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_
 import { pendingOutgoingResources } from './stockpile';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { distance, hexAt } from './hex';
-import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver } from './empires';
+import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver, waivedUpkeep } from './empires';
 import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
 import { actButton, canImpose, imposable, ourAct, settleButton, settlementFront } from './limitedWars';
 import { MATERIALS } from './resources';
@@ -62,10 +62,11 @@ export interface TradeRow {
   waiver?: string | null;
 }
 
-/** The upkeep that comes on top of a Gold price, or null. With no Gold either way the upkeep is the price itself, and only its waiver is left to say. */
+/** The upkeep that comes on top of a Gold price, or null. With no Gold either way the upkeep is the price itself, and only the reason for its waiver is left to say. */
 export const upkeepNote = (row: TradeRow): string | null =>
   (row.status !== 'willing' && row.status !== 'unaffordable') || !row.upkeep || row.gold === null ? null
-    : row.gold ? `You pay ${upkeepPrice(row.upkeep, row.waiver)}` : row.waiver ? row.waiver.replace(/^n/, 'N') : null;
+    : row.gold ? (row.waiver ? waivedUpkeep(row.upkeep, row.waiver) : `You pay ${upkeepPrice(row.upkeep)}`)
+      : row.waiver ? row.waiver.replace(/^none for now: o/, 'O') : null;
 
 /**
  * "What would it take?": whether this client can quote an AI's deal price. Local games ask the
@@ -241,10 +242,9 @@ export function buildQuickTradeRows(
   kind: TreatyKind,
   /** Online games: the host's quotes so far (undefined = asked, not answered yet; null = no reply). */
   hostQuote?: (to: number) => DealSuggestion | null | undefined,
-  errors?: readonly { index: number }[],
 ): TradeRow[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
   const canQuery = typeof client?.suggestDealGold === 'function' || !!hostQuote;
 
   const rows = metTeams.map((standing): TradeRow => {
@@ -513,9 +513,9 @@ export function nearestTeamCityHex(view: PlayerView, team: TeamId): Hex | null {
 }
 
 /** Materials at least one met living rival has some of to sell. */
-export function buyableResources(view: PlayerView, orders: readonly Order[], errors?: readonly { index: number }[]): BuyableResource[] {
+export function buyableResources(view: PlayerView): BuyableResource[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
   const out: BuyableResource[] = [];
   for (const resource of MATERIALS) {
     let totalFree = 0;
@@ -624,14 +624,13 @@ export function buildResourceTradeRows(
   side: TradeSide,
   resource: TradeItem,
   paymentMode: PaymentMode,
-  errors?: readonly { index: number }[],
   /** Online games: the host's quotes so far. */
   hostQuote?: ResourceQuote,
   quantity = tradeStep(resource),
 ): ResourceTradeRow[] {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > (resource === 'Food' ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE)) return [];
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
   const terms = tradeTerms(resource, side, quantity);
   const { resources, food } = terms;
   const rows: ResourceTradeRow[] = [];

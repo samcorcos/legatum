@@ -80,11 +80,11 @@ The fight for every house, the raid that killed 40,000 civilians, the armies tha
 
 **Disputed or uncertain** Estimates of the dead from the August bombing run from 955 in Soviet reports to 70,000, so the card says “may have”. Estimates of the men trapped run higher too.
 
-### Bring the banners home
+### Bargain over supplies
 
-The parade of 24 June 1945 and the 200 or so German standards thrown down at Lenin’s Mausoleum are in [Russia Beyond, The mightiest Victory Parade](https://www.rbth.com/history/332358-mightiest-victory-parade-in-world/amp). The capture of the city between April and May, and the estimate of 100,000 girls and women raped by Soviet soldiers in Berlin, are in [German History in Documents and Images](https://germanhistorydocs.org/en/nazi-germany-1933-1945/female-survival-in-berlin-in-april-1945-retrospective-account-1950s.pdf).
+The ten million tonnes of oil over ten years, and the oilfields and refineries under Soviet control that Austria regained, are in [Iber and Huber, Hungarian Historical Review, 2024](https://hunghist.org/83-articles/953-2024-4-iber-huber). The withdrawal of all four powers is in [Austrian Parliament, press service, 2022](https://www.parlament.gv.at/aktuelles/news/archiv/j2022/064neutralitaet). The rape of women and girls by Soviet soldiers in Vienna is in [Life after Death, Cambridge University Press](https://www.cambridge.org/core/books/abs/life-after-death/memory-and-the-narrative-of-rape-in-budapest-and-vienna-in-1945/5864F14BDAA9FA1350F050BDBFEE9214).
 
-**Disputed or uncertain** Russia Beyond is a Russian state outlet. Estimates of the number raped differ, and some for the whole of Germany reach two million.
+**Not the same as the deed** Austria sent the oil to other countries in the Soviet bloc, and the total was later cut to six million tonnes, so the card says “promised”. The oil paid for the oilfields and refineries, not for the withdrawal. Both belonged to the same settlement.
 
 ## Modern Age
 
@@ -116,6 +116,6 @@ The docking, the handshake and the changed labels are in [NASA, Historic Handsha
 
 ## Three weakest missions
 
-- **Bring the banners home** sends the unit back to your capital, but no city in the game remembers what soldiers did there. Only the card says it.
+- **Bargain over supplies** asks for one city given back, while four powers left a whole country in 1955.
 - **Put a man in orbit** takes any world wonder, because none in the game is Russian.
 - **Win back Moscow**, **Outlast Napoleon** and **Hold the ruined city** all name a lost city. A player who has lost none is sent to the nearest rival city.

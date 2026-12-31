@@ -6,11 +6,14 @@
 //   - the strength cue: with one of your military units selected, each enemy it could attack this turn carries how much
 //     stronger (red, rising mark) or weaker (green, falling mark) it is in that fight, class bonus counted; far out, only
 //     the mark. The attack forecast leads with "Phalangite, one era newer: 26 vs your 22".
-import type { Faction, PlayerView, UnitKind, UnitView } from '../types';
-import { isWaterTerrain, attacksInMelee, itemName, unitEraTier, unitStatsFor } from '../data';
-import { addFightClassBonus, unitAttackStrength, unitDefenseStrength, unitRangedStrength } from '../combat';
+import type { Breakdown, Faction, PlayerView, UnitKind, UnitView } from '../types';
+import { isWaterTerrain, attacksInMelee, itemName, RULES, SPECIAL_UNIT, unitEraTier, unitStatsFor } from '../data';
+import { addFightClassBonus, addPart, unitAttackStrength, unitDefenseStrength, unitRangedStrength } from '../combat';
+import { isBarbarian } from '../barbarians';
 import { atWar } from '../diplomacy';
+import { LEVEL_LABEL } from '../lobby';
 import { distance, tileIndex } from '../hex';
+import { shownLevel } from '../rankInsignia';
 import { reachTiles } from './reach';
 import { ATLAS } from './style';
 
@@ -26,20 +29,48 @@ export const plaqueEra = (era: number) => Math.max(0, Math.min(ROMAN.length - 1,
 
 export const unitEra = (kind: UnitKind): number => unitEraTier(kind);
 
+/** What a unit on an easier level loses off `base` strength (core `handicap::strength_change`). */
+export const handicapLoss = (u: UnitView, base: number): number => Math.floor((base * (u.handicap ?? 0) + 50) / 100);
+
+/** The level a unit's cut comes from, by its name on screen (core `handicap::label`). */
+export const handicapLevel = (u: UnitView): string => `${LEVEL_LABEL[u.handicap === RULES.aiHandicap.Easy.strength ? 'Easy' : 'Normal']} level`;
+
+/**
+ * Whose version of a unit to count when its owner's people aren't given. Barbarians fight as India's, as in the core
+ * (`PlayerView::faction_of`). An empire you have not met counts as one that fields the ordinary unit, so no number says who it is:
+ * India for every unit but its own special one.
+ */
+const peopleOf = (u: UnitView, faction: Faction | undefined): Faction =>
+  faction ?? (isBarbarian(u.owner) || u.kind !== SPECIAL_UNIT.India ? 'India' : 'Rome');
+
+/**
+ * A unit's own strength, line by line as the forecast lists it: base, promotions, its people's rules, wounds and an easier level's cut.
+ * What depends on the fight (terrain, resting, class, chosen promotions) is left out.
+ */
+export function unitStrength(u: UnitView, faction: Faction | undefined, how: 'attack' | 'defend' | 'shoot'): Breakdown {
+  const f = peopleOf(u, faction);
+  const kind = u.kind as UnitKind;
+  const level = shownLevel(u.level ?? 0, faction);
+  const b = how === 'shoot' ? unitRangedStrength(kind, u.hp, f, level)
+    : how === 'attack' ? unitAttackStrength(kind, u.hp, f, level)
+    : unitDefenseStrength(kind, u.hp, 'Grassland', 0, f, level);
+  addPart(b, `${handicapLevel(u)} (−${u.handicap ?? 0}%)`, -handicapLoss(u, b.parts[0]?.[1] ?? 0));
+  return b;
+}
+
 const MATCHUP_CACHE_LIMIT = 2048;
 const matchupCache = new Map<string, number>();
 
 /** A unit's strength in a fight against `other`, as the forecast's first lines count it (base, promotion, wounds, class bonus); no terrain or fortify. */
 export function matchupStrength(u: UnitView, faction: Faction | undefined, other: UnitView, attacking: boolean): number {
-  const f = faction ?? 'India';
+  const f = peopleOf(u, faction);
   const kind = u.kind as UnitKind;
+  const level = shownLevel(u.level ?? 0, faction);
   const shot = shoots(attacking ? u : other, attacking ? other : u);
-  const key = `${f}|${kind}|${u.hp}|${u.level ?? 0}|${other.kind}|${attacking ? 1 : 0}|${shot ? 1 : 0}`;
+  const key = `${f}|${kind}|${u.hp}|${level}|${u.handicap ?? 0}|${other.kind}|${attacking ? 1 : 0}|${shot ? 1 : 0}`;
   const hit = matchupCache.get(key);
   if (hit !== undefined) return hit;
-  const b = attacking
-    ? (shot ? unitRangedStrength(kind, u.hp, f, u.level ?? 0) : unitAttackStrength(kind, u.hp, f, u.level ?? 0))
-    : unitDefenseStrength(kind, u.hp, 'Grassland', 0, f, u.level ?? 0);
+  const b = unitStrength({ ...u, level }, f, !attacking ? 'defend' : shot ? 'shoot' : 'attack');
   addFightClassBonus(b, kind, other.kind as UnitKind, attacking, shot, f);
   if (matchupCache.size >= MATCHUP_CACHE_LIMIT) {
     const oldest = matchupCache.keys().next().value;

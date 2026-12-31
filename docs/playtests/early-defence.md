@@ -438,7 +438,7 @@ than losing it.
 | --- | --- |
 | "Capital: Walls first" against "Granary, Archer, three Settlers" | Walls first since 8.9.27 with a rush capital within about 20 hexes (5 of 5); the Settler line is his older and his far-rush opening (Q1). |
 | About 500 Gold by T30 | Not his norm: median 219, 500 in 2 of 41 games; half is windfalls, and he buys nothing before T30 (Q2). |
-| One bought defender ends AI campaigns | False before T61: unwalled cities with three or more attackers fell 10 of 12 times, with a purchase 5 of 6 (Q4). The evidence for the line is from T58 (8.9.24, two purchases), T137 to T160 (8.9.15) and T142 (8.9.4), and since 8.9.41 Hard no longer makes Peace while its offensive pays. |
+| One bought defender ends AI campaigns | False before T61: unwalled cities with three or more attackers fell 10 of 12 times, with a purchase 5 of 6 (Q4). The evidence for the line is from T58 (8.9.24, two purchases), T137 to T160 (8.9.15) and T142 (8.9.4), and since 8.9.41 the AI no longer makes Peace while its offensive pays. |
 | A three-unit attack on a core city before T30 | Three cases. Sendai (8.9.10 Japan capital, walled) held; Sakai (8.9.10) and Zürich (8.9.26), both unwalled, fell, and he abandoned those games 30 turns and 0 turns later (Q4). |
 | Does expansion pause under attack | No, apart from one Settler swapped for Walls in the capital (Q4). |
 | Seek an Alliance when the capital is about to fall | He never proposed one before T61 in 45 games; the one he accepted (8.9.26) caused the loss (Q4). Intent is asked below. |

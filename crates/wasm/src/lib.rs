@@ -16,6 +16,7 @@ pub mod scenario;
 pub mod session;
 pub mod tape;
 
+use legatum_core::concessions::Concession;
 use legatum_core::{
     AlongsideAttack, AttackMode, CityId, CombinedAttackInput, Faction, GameSetup, Hex, Order,
     PendingPromotion, PlayerId, PlayerView, TeamId, UnitId, forecast_attack_mode,
@@ -551,12 +552,12 @@ pub fn replay_tape_json(tape_json: &str) -> Result<String, String> {
 }
 
 impl Game {
-    /// Opt-in override for the `SearchConfig` used by non-training `Hard` AI seats (for real-WASM
+    /// Opt-in override for the `SearchConfig` used by non-training `Normal` AI seats (for real-WASM
     /// challenger benchmarking). Parses `spec` with `SearchConfig::parse` and returns its canonical
     /// label on success; invalid specs leave the game unchanged. Not persisted by `save_json` /
-    /// `from_save_json` (a reloaded save always runs `SearchConfig::live_hard()` — even if
-    /// overridden to `fast_hard()` before saving — and safely refuses mismatched `adopt_planned`).
-    pub fn set_hard_search_spec_inner(&mut self, spec: &str) -> Result<String, String> {
+    /// `from_save_json` (a reloaded save always runs `SearchConfig::live_normal()` — even if
+    /// overridden to `fast_normal()` before saving — and safely refuses mismatched `adopt_planned`).
+    pub fn set_normal_search_spec_inner(&mut self, spec: &str) -> Result<String, String> {
         self.session.set_hard_search_spec(spec)
     }
 
@@ -1099,20 +1100,38 @@ impl Game {
         self.suggest_trade_gold_json(from, to, kind_str, gold_per_turn, "[]", 0)
     }
 
-    /// `settlement_answer` as JSON: `true`, `false` or `null`.
+    /// `settlement_answer` as JSON: `true`, `false` or `null`. `concession_json` is the payment, or
+    /// `null`.
     pub fn settlement_answer_json(
         &self,
         from: u8,
         to: u8,
         cities_json: &str,
+        concession_json: &str,
     ) -> Result<String, String> {
         let cities: Vec<legatum_core::CityId> =
             serde_json::from_str(cities_json).map_err(|e| format!("invalid cities JSON: {e}"))?;
+        let concession: Option<Concession> = serde_json::from_str(concession_json)
+            .map_err(|e| format!("invalid payment JSON: {e}"))?;
         to_json(&settlement_answer(
             &self.session,
             self.check_player(from)?,
             self.check_player(to)?,
             &cities,
+            concession,
+        ))
+    }
+
+    /// `settlement_fill` as JSON, for the `FillRequest` in `request_json`.
+    pub fn settlement_fill_json(&self, from: u8, request_json: &str) -> Result<String, String> {
+        let request: FillRequest = serde_json::from_str(request_json)
+            .map_err(|e| format!("invalid payment request JSON: {e}"))?;
+        self.check_player(request.payer.0)?;
+        self.check_player(request.recipient.0)?;
+        to_json(&settlement_fill(
+            &self.session,
+            self.check_player(from)?,
+            &request,
         ))
     }
 
@@ -1156,13 +1175,111 @@ fn settlement_answer(
     from: PlayerId,
     to: PlayerId,
     cities: &[legatum_core::CityId],
+    concession: Option<Concession>,
 ) -> Option<bool> {
     let brain = session.brain(to)?;
     let to_team = session.state.team_of(to);
-    legatum_core::limited_wars::check_settlement(&session.state, from, to_team, cities).ok()?;
+    legatum_core::limited_wars::check_settlement(&session.state, from, to_team, cities, concession)
+        .ok()?;
     let (state, offer) =
-        legatum_core::limited_wars::draft_offer(&session.state, from, to_team, cities)?;
+        legatum_core::limited_wars::draft_offer(&session.state, from, to_team, cities, concession)?;
     brain.would_settle(&legatum_core::ai_view(&state, to), &offer)
+}
+
+/// "What else can I get in payment?": the terms on the table, and what the player locked.
+#[derive(serde::Deserialize)]
+struct FillRequest {
+    cities: Vec<legatum_core::CityId>,
+    payer: PlayerId,
+    recipient: PlayerId,
+    /// Nobody has to agree: only the limits of an imposed Peace count.
+    #[serde(default)]
+    impose: bool,
+    #[serde(default)]
+    locks: legatum_ai::payment::Locks,
+}
+
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Fill {
+    /// The payment to put on the table; none is the best there is.
+    Filled {
+        concession: Option<Concession>,
+        /// More would have taken the player over the coalition's line.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        below_line: bool,
+    },
+    /// The payer refuses these cities whatever it pays.
+    CitiesRefused,
+    /// What is locked is too much on its own.
+    TooMuch,
+}
+
+/// The payment worth most to `from`'s side that keeps what is locked and that the AI paying would
+/// sign, by the judgement that answers a real offer (`settlement_answer`). It moves no city. `None`
+/// for a human who would have to sign, and for terms that can't be offered or imposed: a city `from`
+/// has never seen gets the same answer as one that does not exist.
+fn settlement_fill(session: &Session, from: PlayerId, r: &FillRequest) -> Option<Fill> {
+    let state = &session.state;
+    let enemy = state.team_of(r.payer);
+    if state.team_of(r.recipient) != state.team_of(from) {
+        return None;
+    }
+    legatum_core::limited_wars::check_settlement(state, from, enemy, &r.cities, None).ok()?;
+    if r.impose
+        && legatum_core::limited_wars::impose_blocker(state, from, enemy, &r.cities).is_some()
+    {
+        return None;
+    }
+    let view = player_view(state, from);
+    let limited = view.diplomacy.limited.as_ref()?;
+    let front = limited.wars.iter().find(|w| w.enemy == enemy)?;
+    let pair = [r.payer, r.recipient];
+    let cities = r.cities.iter().copied().collect();
+    let row = (front.payments.iter()).find(|p| [p.payer, p.recipient] == pair)?;
+    let stock = view.diplomacy.spare_supply.get(&r.payer);
+    let terms = legatum_ai::payment::choices(
+        row,
+        &front.cities,
+        &cities,
+        from,
+        &stock.cloned().unwrap_or_default(),
+        r.impose,
+        &r.locks,
+    );
+    let limits = if r.impose {
+        None
+    } else {
+        let (after, offer) =
+            legatum_core::limited_wars::draft_offer(state, from, enemy, &r.cities, None)?;
+        let ai_view = legatum_core::ai_view(&after, r.payer);
+        let brain = session.brain(r.payer)?;
+        let limits = brain.payment_limits(&ai_view, &offer, r.recipient, &terms)?;
+        if limits.is_empty() {
+            // Would it sign with nothing locked?
+            let any = brain.payment_limits(&ai_view, &offer, r.recipient, &[None])?;
+            return Some(if any.is_empty() {
+                Fill::CitiesRefused
+            } else {
+                Fill::TooMuch
+            });
+        }
+        Some(limits)
+    };
+    let own = session::advising_brain(state, from);
+    let best = own.suggest_payment(&view, &cities, pair, terms, limits, &r.locks);
+    let Some((concession, below_line)) = best else {
+        return Some(Fill::TooMuch);
+    };
+    if let Some(c) = &concession {
+        let cities = &r.cities;
+        legatum_core::limited_wars::check_settlement(state, from, enemy, cities, Some(*c)).ok()?;
+        legatum_core::diplomacy::check_payment(state, from, enemy, cities, c, r.impose).ok()?;
+    }
+    Some(Fill::Filled {
+        concession,
+        below_line,
+    })
 }
 
 /// Ask AI player `to` what Gold term makes a treaty offer of `kind` from `from` acceptable,
@@ -1816,13 +1933,14 @@ impl Game {
         js(guard(|| Ok(self.session.plan_ahead() as u32)))
     }
 
-    /// Override the `SearchConfig` used by every non-training `Hard` AI seat (opt-in challenger
+    /// Override the `SearchConfig` used by every non-training `Normal` AI seat (opt-in challenger
     /// benchmarking; returns canonical `SearchConfig::label()`). Invalid specs leave the game
     /// untouched. Not persisted by `save` / `from_save` (reloaded saves always run
-    /// `SearchConfig::live_hard()` — even if the session was overridden to `fast_hard()` before
+    /// `SearchConfig::live_normal()` — even if the session was overridden to `fast_normal()` before
     /// saving — and safely refuse mismatched `adopt_planned`).
+    // The name dates from when Normal was called Hard. `tools/sim/wasm_latency_bench.mjs` calls it on older builds too.
     pub fn set_hard_search_spec(&mut self, spec: &str) -> Result<String, BindErr> {
-        js(guard(|| self.set_hard_search_spec_inner(spec)))
+        js(guard(|| self.set_normal_search_spec_inner(spec)))
     }
 
     /// The id training log lines are filed under: the archive's game id.
@@ -1869,8 +1987,18 @@ impl Game {
         from: u8,
         to: u8,
         cities_json: &str,
+        concession_json: Option<String>,
     ) -> Result<String, BindErr> {
-        js(guard(|| self.settlement_answer_json(from, to, cities_json)))
+        let concession = concession_json.unwrap_or_else(|| "null".into());
+        js(guard(|| {
+            self.settlement_answer_json(from, to, cities_json, &concession)
+        }))
+    }
+
+    /// What else the payer in `request_json` would give for the cities it gets back: `{ kind:
+    /// "filled", concession }`, `cities_refused`, `too_much` or `null` as JSON.
+    pub fn settlement_fill(&self, from: u8, request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| self.settlement_fill_json(from, request_json)))
     }
 
     /// Read-only valuation query with optional Food and strategic resource terms (JSON array of
@@ -2006,9 +2134,7 @@ impl Game {
         js(guard(|| self.player_game_report_json(player, neutral)))
     }
 
-    /// Ask the shared client logic (`legatum-client`: reach, route previews, tap intents, units
-    /// needing orders, pending decisions, founding, pickers) about a view: one request per call,
-    /// as `{"m": "reach_all"}` and the like (`client.rs`).
+    /// Market quotes, finished games and turn reports. Each request selects one answer.
     pub fn client_call(view_json: &str, request_json: &str) -> Result<String, BindErr> {
         js(guard(|| client::client_call(view_json, request_json)))
     }
@@ -2016,11 +2142,6 @@ impl Game {
     /// The game setup's rules (`legatum_client::lobby`, a port of `app/src/lobby.ts`): `{"m":"new"|"apply"|"setup"}`.
     pub fn lobby_call(request_json: &str) -> Result<String, BindErr> {
         js(guard(|| legatum_client::lobby::lobby_call(request_json)))
-    }
-
-    /// The music's next track (`legatum_client::music`, a port of the choice in `app/src/feel/sound.ts`).
-    pub fn music_call(request_json: &str) -> Result<String, BindErr> {
-        js(guard(|| legatum_client::music::music_call(request_json)))
     }
 }
 
@@ -2055,6 +2176,318 @@ mod tests {
         assert!(joins.starts_with(r#"{"NewProvince":{"name":""#), "{joins}");
     }
 
+    /// The human (Rome) holds a town of an AI's in a War it has won. The AI has four Iron Mines at
+    /// home, which both have seen, and a hundred Iron.
+    pub(crate) fn won_war(difficulty: legatum_core::AiDifficulty) -> (Game, u64) {
+        use legatum_core::diplomacy::{RelationState, pair};
+        use legatum_core::game::{blank_game, spawn_unit};
+        use legatum_core::limited_wars::WarToll;
+        use legatum_core::rules::{battle::capture_city, cities::found_city};
+        use legatum_core::{Terrain, UnitKind, state::Map};
+        let mut setup = GameSetup::standard(7, [Faction::Rome, Faction::Athens]);
+        (setup.width, setup.height, setup.barbarians) = (40, 24, false);
+        setup.deals = true;
+        setup.rule_experiments.start_met = true;
+        setup.players.truncate(2);
+        setup.players[1].team = TeamId(1);
+        setup.players[1].is_human = false;
+        setup.players[1].difficulty = difficulty;
+        let mut state = blank_game(&setup, Map::new(40, 24, Terrain::Grassland));
+        state.turn = 60;
+        let (me, foe) = (PlayerId(0), PlayerId(1));
+        let mut town = CityId(0);
+        for (owner, x, y) in [(me, 6, 6), (foe, 24, 6), (foe, 12, 6)] {
+            let at = Hex::from_offset(x, y);
+            let settler = spawn_unit(&mut state, owner, UnitKind::Settler, at);
+            town = found_city(&mut state, settler, &mut Vec::new()).unwrap();
+            state.cities.get_mut(&town).unwrap().population = 6;
+        }
+        for p in &mut state.players {
+            (0..state.map.tiles.len()).for_each(|i| p.explored.set(i));
+            p.gold = 400;
+            p.techs.insert(legatum_core::TechId::IronWorking);
+        }
+        for h in Hex::from_offset(24, 6).ring(1).into_iter().take(4) {
+            let tile = state.map.get_mut(h).unwrap();
+            tile.resource = Some(legatum_core::Resource::Iron);
+            tile.improved = true;
+            let (i, len) = (state.map.index(h).unwrap(), state.map.tiles.len());
+            for p in &mut state.players {
+                p.tile_memory.resize(len, None);
+                p.tile_memory[i] = Some(legatum_core::state::TileMemory {
+                    owner: Some(foe),
+                    ruin: false,
+                    improved: true,
+                    terrain_improvement: None,
+                    pillaged: false,
+                    city: None,
+                });
+            }
+        }
+        let iron = legatum_core::industry::SupplyKind::Iron;
+        state.player_mut(foe).stock = [(iron, 100)].into_iter().collect();
+        for y in 0..10 {
+            spawn_unit(&mut state, me, UnitKind::Horseman, Hex::from_offset(2, y));
+        }
+        let teams = pair(TeamId(0), TeamId(1));
+        let d = state.diplomacy.as_mut().unwrap();
+        d.relations[0].state = RelationState::War;
+        d.limited.tolls.push(WarToll {
+            a: teams.0,
+            b: teams.1,
+            since: 50,
+            units_lost: [0; 2],
+            cities_destroyed: [0; 2],
+        });
+        capture_city(&mut state, town, me, &mut Vec::new());
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        game.session.state = state;
+        (game, town.0.into())
+    }
+
+    /// The answer to "What else can I get in payment?" is one the AI then says yes to.
+    #[test]
+    fn the_payment_filled_in_is_one_the_ai_signs() {
+        use legatum_core::AiDifficulty;
+        for level in [AiDifficulty::Easy, AiDifficulty::Normal] {
+            let (game, town) = won_war(level);
+            let ask = |cities: Value, locks: Value, impose: bool| -> Value {
+                let request = serde_json::json!({
+                    "cities": cities, "payer": 1, "recipient": 0, "locks": locks, "impose": impose,
+                });
+                let said = game.settlement_fill_json(0, &request.to_string()).unwrap();
+                serde_json::from_str(&said).unwrap()
+            };
+            let any = ask(serde_json::json!([]), serde_json::json!({}), false);
+            assert_eq!(any["kind"], "filled", "{level:?}: {any}");
+            let pay = &any["concession"];
+            assert!(!pay.is_null(), "{any}");
+            let answer = |pay: &Value| game.settlement_answer_json(0, 1, "[]", &pay.to_string());
+            assert_eq!(answer(pay).unwrap(), "true");
+            let more = serde_json::json!({ "payer": 1, "recipient": 0, "gold": 400 });
+            assert_eq!(answer(&more).unwrap(), "false");
+            // Locks hold, or it says that they can't.
+            let ten = ask(
+                serde_json::json!([]),
+                serde_json::json!({ "gold": { "amount": 10 }, "resource": "none" }),
+                false,
+            );
+            assert_eq!(ten["concession"]["gold"], 10);
+            let lots = ask(
+                serde_json::json!([]),
+                serde_json::json!({ "gold": { "amount": 400 } }),
+                false,
+            );
+            assert_eq!(lots["kind"], "too_much");
+            // Gold each turn: up to 5 for the one town.
+            for (n, kind) in [(1, "filled"), (6, "too_much")] {
+                let locks = serde_json::json!({ "gold": { "amount": n, "each_turn": true } });
+                assert_eq!(ask(serde_json::json!([]), locks, false)["kind"], kind);
+            }
+            // Nothing goes home, so nothing can be asked for.
+            let kept = ask(serde_json::json!([town]), serde_json::json!({}), false);
+            assert_eq!(
+                kept,
+                serde_json::json!({ "kind": "filled", "concession": null })
+            );
+        }
+    }
+
+    fn fill(game: &Game, request: Value) -> Value {
+        let said = game.settlement_fill_json(0, &request.to_string()).unwrap();
+        serde_json::from_str(&said).unwrap()
+    }
+
+    /// A city the player never saw is answered like one that is not there, and an imposed Peace is
+    /// filled in only where it could be imposed.
+    #[test]
+    fn a_fill_tells_nothing_of_cities_never_seen_and_needs_the_right_to_impose() {
+        let (mut game, town) = won_war(legatum_core::AiDifficulty::Normal);
+        let ask = |game: &Game, cities: Value, impose: bool| {
+            let request = serde_json::json!({
+                "cities": cities, "payer": 1, "recipient": 0, "impose": impose,
+            });
+            fill(game, request)
+        };
+        // A free town of theirs, which can be asked for: their capital cannot.
+        let state = &mut game.session.state;
+        let pos = Hex::from_offset(30, 6);
+        let settler = legatum_core::game::spawn_unit(
+            state,
+            PlayerId(1),
+            legatum_core::UnitKind::Settler,
+            pos,
+        );
+        let home = legatum_core::rules::cities::found_city(state, settler, &mut Vec::new());
+        let (home, at) = (home.unwrap().0, state.map.index(pos).unwrap());
+        assert_ne!(
+            ask(&game, serde_json::json!([home]), false),
+            Value::Null,
+            "seen"
+        );
+        assert_eq!(ask(&game, serde_json::json!([]), true), Value::Null);
+        let me = game.session.state.player_mut(PlayerId(0));
+        me.explored = legatum_core::bitset::BitSet::new(me.tile_memory.len());
+        (0..me.tile_memory.len()).for_each(|i| me.tile_memory[i] = None);
+        let i = game
+            .session
+            .state
+            .map
+            .index(game.session.state.cities[&CityId(town as u32)].pos);
+        game.session
+            .state
+            .player_mut(PlayerId(0))
+            .explored
+            .set(i.unwrap());
+        assert!(!game.session.state.player(PlayerId(0)).explored.get(at));
+        for cities in [serde_json::json!([home]), serde_json::json!([9999])] {
+            for impose in [false, true] {
+                assert_eq!(ask(&game, cities.clone(), impose), Value::Null, "{cities}");
+            }
+        }
+        assert_eq!(ask(&game, serde_json::json!([]), false)["kind"], "filled");
+    }
+
+    /// The quote, the fill and what the payer really answers are one judgement, here for an empire that
+    /// lost eight cities and gets all but one back: `turns` into the War, so its end may be near.
+    #[test]
+    fn the_quote_the_fill_and_the_real_answer_agree() {
+        use legatum_ai::Brain;
+        use legatum_core::UnitKind;
+        use legatum_core::game::spawn_unit;
+        use legatum_core::rules::{battle::capture_city, cities::found_city};
+        for (turns, gold) in [(10, 340), (22, 900), (45, 340)] {
+            let (mut game, town) = won_war(legatum_core::AiDifficulty::Normal);
+            let state = &mut game.session.state;
+            let (me, foe) = (PlayerId(0), PlayerId(1));
+            for i in 0..7 {
+                let at = Hex::from_offset(13 + 5 * (i / 3), 11 + 5 * (i % 3));
+                let settler = spawn_unit(state, foe, UnitKind::Settler, at);
+                let id = found_city(state, settler, &mut Vec::new()).unwrap();
+                state.cities.get_mut(&id).unwrap().population = 6;
+                capture_city(state, id, me, &mut Vec::new());
+            }
+            state.player_mut(foe).gold = gold;
+            state.diplomacy.as_mut().unwrap().limited.tolls[0].since = state.turn - turns;
+            let keeps = serde_json::json!([town]).to_string();
+            let quote = |pay: &Value| {
+                let said = game.settlement_answer_json(0, 1, &keeps, &pay.to_string());
+                said.unwrap() == "true"
+            };
+            let ask = |locks: Value| {
+                let request = serde_json::json!({
+                    "cities": [town], "payer": 1, "recipient": 0, "locks": locks,
+                });
+                fill(&game, request)
+            };
+            let free = ask(serde_json::json!({}));
+            assert!(!free["concession"].is_null(), "{turns} turns: {free}");
+            let iron = |n: i32| serde_json::json!({ "resource": "Iron", "amount": n });
+            let mut pays = vec![free["concession"].clone()];
+            for (form, gold, goods) in [
+                ("gold", 50, None),
+                ("gold", 300, None),
+                ("gold", 999, None),
+                ("gold", 0, Some(4)),
+                ("gold", 200, Some(4)),
+                ("gold_per_turn", 5, None),
+                ("gold_per_turn", 35, None),
+                ("gold_per_turn", 35, Some(4)),
+            ] {
+                let mut pay = serde_json::json!({ "payer": 1, "recipient": 0 });
+                pay[form] = gold.into();
+                if let Some(n) = goods {
+                    pay["resource"] = iron(n);
+                }
+                pays.push(pay);
+            }
+            let mut said = Vec::new();
+            for pay in pays {
+                let quoted = quote(&pay);
+                let goods = match pay["resource"]["amount"].as_i64() {
+                    None => serde_json::json!("none"),
+                    Some(_) => {
+                        let mut term = pay["resource"].clone();
+                        term["at_once"] = pay["at_once"].as_bool().unwrap_or(false).into();
+                        serde_json::json!({ "term": term })
+                    }
+                };
+                let gold = match pay["gold_per_turn"].as_i64() {
+                    Some(n) => serde_json::json!({ "amount": n, "each_turn": true }),
+                    None => serde_json::json!({ "amount": pay["gold"].as_i64().unwrap_or(0) }),
+                };
+                let locked = ask(serde_json::json!({ "gold": gold, "resource": goods }));
+                let filled = locked["kind"] == "filled" && !locked["concession"].is_null();
+                assert_eq!(filled, quoted, "{turns} turns, {pay}: {locked}");
+                // Send it, and see what the empire that pays does.
+                let order = Order::ProposeSettlement {
+                    to: TeamId(1),
+                    cities: vec![CityId(town as u32)],
+                    impose: false,
+                    concession: Some(serde_json::from_value(pay.clone()).unwrap()),
+                };
+                let state = &game.session.state;
+                if quoted
+                    || legatum_core::validate_orders(state, me, std::slice::from_ref(&order))
+                        .is_empty()
+                {
+                    let next = legatum_core::resolve_turn(state, &[(me, vec![order])].into()).0;
+                    let id = next.diplomacy.as_ref().unwrap().proposals[0].id;
+                    let state = &game.session.state;
+                    let mut brain = legatum_ai::ScriptedBrain::with_difficulty(
+                        state.player(foe).faction,
+                        session::brain_seed(state.setup.seed, foe),
+                        foe,
+                        legatum_core::AiDifficulty::Normal,
+                    );
+                    let orders = brain.orders(&legatum_core::ai_view(&next, foe));
+                    let yes = orders.iter().any(|o| {
+                        matches!(o,
+                        Order::RespondToProposal { proposal, accept: true, .. } if *proposal == id)
+                    });
+                    assert_eq!(yes, quoted, "{turns} turns, {pay}: the real answer");
+                }
+                said.push(quoted);
+            }
+            assert!(said[0], "{turns} turns: it would sign {free}");
+            assert!(said.contains(&false), "{turns} turns");
+        }
+    }
+
+    /// A human who would have to sign is not spoken for. One who has no say pays what the rules let
+    /// an imposed Peace take.
+    #[test]
+    fn a_fill_from_a_human_payer_only_where_it_is_imposed() {
+        let (mut game, town) = won_war(legatum_core::AiDifficulty::Normal);
+        let mut state = game.session.state.clone();
+        state.setup.players[1].is_human = true;
+        state.player_mut(PlayerId(1)).is_human = true;
+        let setup = json::setup_to_value(&state.setup).to_string();
+        game = Game::from_setup_json(&setup).unwrap();
+        game.session.state = state;
+        let ask = |game: &Game, impose: bool| {
+            let request = serde_json::json!({
+                "cities": [], "payer": 1, "recipient": 0, "impose": impose,
+            });
+            fill(game, request)
+        };
+        assert_eq!(ask(&game, false), Value::Null);
+        // Nothing of theirs is left free: every city is in our hands.
+        let state = &mut game.session.state;
+        let left: Vec<CityId> = (state.cities.values())
+            .filter(|c| c.owner == PlayerId(1))
+            .map(|c| c.id)
+            .collect();
+        for id in left {
+            legatum_core::rules::battle::capture_city(state, id, PlayerId(0), &mut Vec::new());
+        }
+        assert!(state.cities.contains_key(&CityId(town as u32)));
+        let said = ask(&game, true);
+        assert_eq!(said["kind"], "filled", "{said}");
+        // Two cities go back: 10 a turn is worth more than the 200 it could take at once.
+        assert_eq!(said["concession"]["gold_per_turn"], 10, "{said}");
+    }
+
     #[test]
     fn planning_views_drop_the_charts_a_player_sees() {
         let setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
@@ -2085,6 +2518,36 @@ mod tests {
             advisor_orders_json(&view).unwrap(),
             advisor_orders_json(&view).unwrap()
         );
+    }
+
+    #[test]
+    fn the_advisor_never_handicaps_the_person_it_advises() {
+        use legatum_core::{AiDifficulty, handicap};
+        let view_at = |level| {
+            let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
+            setup.players[0].is_human = true;
+            setup.players[0].difficulty = level;
+            for rival in &mut setup.players[1..] {
+                (rival.is_human, rival.difficulty) = (false, AiDifficulty::VeryEasy);
+            }
+            let game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+            advisor_view(&game.view_json(0).unwrap()).unwrap().0
+        };
+        for level in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
+            let view = view_at(level);
+            assert_eq!(
+                handicap::in_view(&view, PlayerId(0)),
+                handicap::Handicap::NONE
+            );
+            assert_eq!(
+                handicap::in_view(&view, PlayerId(1)),
+                handicap::Handicap::of(AiDifficulty::VeryEasy)
+            );
+        }
     }
 
     #[test]
@@ -2165,7 +2628,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_ai_quotes_deals_through_search_brain() {
+    fn normal_ai_quotes_deals_through_search_brain() {
         use legatum_core::{PlayerId, TeamId, diplomacy::TreatyKind};
 
         let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
@@ -2173,7 +2636,7 @@ mod tests {
         // Exploring the road exposes both capitals. Keep the proposer on a solo
         // team so a stronger nearby army does not veto the Open Borders offer.
         setup.players[1].team = TeamId(6);
-        setup.players[2].difficulty = legatum_core::AiDifficulty::Hard;
+        setup.players[2].difficulty = legatum_core::AiDifficulty::Normal;
         let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
         // Ensure team 0 and player 2's team have met and can afford an Open Borders deal.
         let ai_team = game.session.state.player(PlayerId(2)).team;
@@ -2198,7 +2661,7 @@ mod tests {
         assert_eq!(
             quote["acceptable"],
             Value::Bool(true),
-            "promoted Hard (SearchBrain) must forward deal quotes to its inner Hard brain: {quote}"
+            "promoted Normal (SearchBrain) must forward deal quotes to its inner Normal brain: {quote}"
         );
         // Its own open offer is no bar: a counter-offer replaces it, at the same price.
         let mut countered = game.session.state.clone();
@@ -2226,7 +2689,7 @@ mod tests {
             game.session.state.player(PlayerId(2)).faction,
             session::brain_seed(setup.seed, PlayerId(2)),
             PlayerId(2),
-            legatum_core::AiDifficulty::Hard,
+            legatum_core::AiDifficulty::Normal,
         );
         let expected = legatum_ai::Brain::suggest_deal_gold(
             &plain,
@@ -2239,7 +2702,7 @@ mod tests {
         );
         assert!(
             matches!(expected, legatum_ai::DealSuggestion::Accepted { gold, .. } if quote["gold"] == gold),
-            "SearchBrain quote {quote} must match inner Hard quote {expected:?}"
+            "SearchBrain quote {quote} must match inner Normal quote {expected:?}"
         );
     }
 
@@ -2388,12 +2851,8 @@ mod tests {
             spawn_free_spearman(&mut game.session.state, PlayerId(2));
         }
         let ai_view = legatum_core::ai_view(&game.session.state, PlayerId(2));
-        let p2_cities = ai_view
-            .cities
-            .iter()
-            .filter(|c| c.owner == PlayerId(2))
-            .count();
-        let upkeep = legatum_core::diplomacy::TreatyKind::Alliance.upkeep_for_cities(p2_cities);
+        let upkeep =
+            ai_view.treaty_upkeep(legatum_core::diplomacy::TreatyKind::Alliance, TeamId(0));
         assert!(upkeep > 0, "P2 must have positive Alliance upkeep");
         assert!(
             ai_view
@@ -2455,13 +2914,8 @@ mod tests {
             spawn_free_spearman(&mut mixed.session.state, PlayerId(2));
         }
         let mixed_ai_view = legatum_core::ai_view(&mixed.session.state, PlayerId(2));
-        let mixed_upkeep = legatum_core::diplomacy::TreatyKind::Alliance.upkeep_for_cities(
-            mixed_ai_view
-                .cities
-                .iter()
-                .filter(|c| c.owner == PlayerId(2))
-                .count(),
-        );
+        let mixed_upkeep =
+            mixed_ai_view.treaty_upkeep(legatum_core::diplomacy::TreatyKind::Alliance, TeamId(0));
         assert_eq!(mixed_ai_view.economy.gold, 0);
         assert_eq!(mixed_ai_view.economy.gold_per_turn.total, 0);
         assert!(mixed_ai_view.economy.gold + 20 * (-mixed_upkeep) < 0);
@@ -2498,27 +2952,27 @@ mod tests {
     }
 
     #[test]
-    fn legacy_plain_and_experimental_hard_saves_and_tapes_load_and_replay() {
+    fn legacy_plain_and_experimental_normal_saves_and_tapes_load_and_replay() {
         use std::collections::BTreeMap;
-        // Setups from before #1022: plain Hard (no `experimental` key) and opt-in Hard
+        // Setups from before #1022: plain Normal (no `experimental` key) and opt-in Normal
         // (`"experimental":true`). The pins change with the rules and the AI. Replay and save/load must agree on each hash.
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
-                6_198_084_797_893_933_255u64,
-                3_194_386_163_850_731_353u64,
+                6_204_000_170_452_573_085u64,
+                3_196_352_090_641_594_171u64,
             ),
             (
                 true,
-                18_361_335_800_755_505_883u64,
-                13_737_451_225_492_581_653u64,
+                18_359_369_873_964_643_065u64,
+                13_731_817_327_910_763_839u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
             setup.players.truncate(2);
             (setup.width, setup.height) = (40, 26);
             for p in &mut setup.players {
-                p.difficulty = legatum_core::AiDifficulty::Hard;
+                p.difficulty = legatum_core::AiDifficulty::Normal;
                 p.experimental = legacy_experimental;
             }
             let setup_json = serde_json::to_string(&setup).unwrap();
@@ -2529,7 +2983,7 @@ mod tests {
             let parsed: GameSetup = serde_json::from_str(&setup_json).unwrap();
             assert_eq!(parsed, setup);
 
-            // Record three turns with plain ScriptedBrain Hard for both setups.
+            // Record three turns with plain ScriptedBrain Normal for both setups.
             let mut legacy_state = legatum_core::new_game(&parsed);
             let initial_hash = legacy_state.hash();
             assert_eq!(
@@ -2546,7 +3000,7 @@ mod tests {
                             p.faction,
                             seed,
                             p.id,
-                            legatum_core::AiDifficulty::Hard,
+                            legatum_core::AiDifficulty::Normal,
                         ));
                     (p.id, b)
                 })
@@ -2588,7 +3042,7 @@ mod tests {
             assert_eq!(replayed.hashes.last().copied(), Some(pinned_turn3));
 
             // Loading the turn-three save preserves its exact state hash and continues live play
-            // under the promoted Hard AI.
+            // under the promoted Normal AI.
             let saved = json::state_to_json(&legacy_state);
             let mut reloaded = Game::from_save_json(&saved).unwrap();
             assert_eq!(reloaded.session.state.hash(), pinned_turn3);
@@ -3404,7 +3858,7 @@ mod tests {
         );
     }
 
-    /// Lobby setups: solo on a small map with per-AI difficulty. Normal is omitted from JSON (old
+    /// Lobby setups: solo on a small map with per-AI difficulty. Easy is omitted from JSON (old
     /// hashes unchanged), other difficulties survive save/load, and difficulty changes AI play.
     #[test]
     fn lobby_setup_with_difficulty() {
@@ -3424,10 +3878,10 @@ mod tests {
             }
             v.to_string()
         };
-        let normal = Game::from_setup_json(&setup("Normal")).unwrap();
+        let easy = Game::from_setup_json(&setup("Normal")).unwrap();
         assert!(
-            !json::state_to_json(&normal.session.state).contains("difficulty"),
-            "Normal is not serialized in hashed state (archive metadata is explicit)"
+            !json::state_to_json(&easy.session.state).contains("difficulty"),
+            "Easy is not serialized in hashed state (archive metadata is explicit)"
         );
         let mut hashes = Vec::new();
         for d in ["Easy", "Normal", "Hard"] {
@@ -3455,8 +3909,11 @@ mod tests {
             );
             hashes.push(g.session.state.hash());
         }
-        assert_ne!(hashes[0], hashes[1], "Easy plays differently from Normal");
-        assert_ne!(hashes[2], hashes[1], "Hard plays differently from Normal");
+        assert_ne!(
+            hashes[0], hashes[1],
+            "Very Easy plays differently from Easy"
+        );
+        assert_ne!(hashes[2], hashes[1], "Normal plays differently from Easy");
     }
 
     #[test]
@@ -3797,7 +4254,7 @@ mod bicycle_two_tests {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(&loaded.view_json(0).unwrap()).unwrap();
             assert!(view.development.is_some());
-            assert_eq!(view.great_works[0].completed, Some(building));
+            assert_eq!(view.great_works[0].built, [building]);
             assert_eq!(
                 loaded
                     .session
@@ -3810,7 +4267,14 @@ mod bicycle_two_tests {
                     .building,
                 building
             );
-            assert!(!view.cities.iter().filter_map(|c|c.detail.as_ref()).flat_map(|d|&d.options).any(|o|matches!(o.item,ProductionItem::Wonder{building:b,..} if data::is_great_work(b))));
+            assert!(
+                !view
+                    .cities
+                    .iter()
+                    .filter_map(|c| c.detail.as_ref())
+                    .flat_map(|d| &d.options)
+                    .any(|o| matches!(o.item,ProductionItem::Wonder{building:b,..} if b==building))
+            );
         }
     }
 
@@ -3995,32 +4459,32 @@ mod bicycle_two_tests {
     }
 
     #[test]
-    fn game_set_hard_search_spec_validates_and_replays_deterministically() {
-        let mid_war_save = crate::session::live_hard_battle().save_json();
+    fn game_set_normal_search_spec_validates_and_replays_deterministically() {
+        let mid_war_save = crate::session::live_normal_battle().save_json();
 
         let mut g1 = Game::from_save_json(&mid_war_save).unwrap();
         let mut g2 = Game::from_save_json(&mid_war_save).unwrap();
 
-        assert!(g1.set_hard_search_spec_inner("").is_err());
-        assert!(g1.set_hard_search_spec_inner("bogus=1").is_err());
-        assert!(g1.set_hard_search_spec_inner("omniscient").is_err());
+        assert!(g1.set_normal_search_spec_inner("").is_err());
+        assert!(g1.set_normal_search_spec_inner("bogus=1").is_err());
+        assert!(g1.set_normal_search_spec_inner("omniscient").is_err());
 
         let spec = "fast";
-        let label1 = g1.set_hard_search_spec_inner(spec).unwrap();
-        let label2 = g2.set_hard_search_spec_inner(spec).unwrap();
+        let label1 = g1.set_normal_search_spec_inner(spec).unwrap();
+        let label2 = g2.set_normal_search_spec_inner(spec).unwrap();
         assert_eq!(label1, label2);
         assert_eq!(
             label1,
-            legatum_ai::search::SearchConfig::fast_hard().label()
+            legatum_ai::search::SearchConfig::fast_normal().label()
         );
 
-        let live_label = g1.set_hard_search_spec_inner("live").unwrap();
+        let live_label = g1.set_normal_search_spec_inner("live").unwrap();
         assert_eq!(
             live_label,
-            legatum_ai::search::SearchConfig::live_hard().label()
+            legatum_ai::search::SearchConfig::live_normal().label()
         );
         assert!(live_label.contains("jtd3-jta"));
-        g2.set_hard_search_spec_inner("live").unwrap();
+        g2.set_normal_search_spec_inner("live").unwrap();
 
         for turn in 0..4 {
             while g1.session.plan_ahead() > 0 {}
@@ -4047,7 +4511,7 @@ mod bicycle_two_tests {
             "Game::set_hard_search_spec live replay must exercise active jtd=3+jta joint_tactics theaters (got 0)"
         );
         eprintln!(
-            "live_hard Game::set_hard_search_spec active jtd=3+jta joint_tactics events: {jt_events}"
+            "live_normal Game::set_hard_search_spec active jtd=3+jta joint_tactics events: {jt_events}"
         );
     }
 }
@@ -4068,7 +4532,7 @@ pub fn mission_trees() -> String {
     serde_json::to_string(&trees).expect("plain data")
 }
 
-/// The in-game advisor: what a Hard AI would order for this seat this turn, planned only from the
+/// The in-game advisor: what a Normal AI would order for this seat this turn, planned only from the
 /// seat's own fogged view (no hidden information, pillar 6). The client explains each order in
 /// plain words and never submits them itself.
 #[wasm_bindgen]
@@ -4078,7 +4542,7 @@ pub fn advisor_orders(view_json: &str) -> Result<String, BindErr> {
 
 thread_local! {
     /// One advisor brain per seat and faction, kept across turns so its plans (openings, campaigns)
-    /// carry on like a real Hard seat's, with this turn's answer kept so asking again is free.
+    /// carry on like a real Normal seat's, with this turn's answer kept so asking again is free.
     /// A new game, an earlier turn or another seat starts a new brain.
     static ADVISOR: RefCell<Option<AdvisorSeat>> = const { RefCell::new(None) };
 }
@@ -4092,18 +4556,19 @@ struct AdvisorSeat {
     answer: String,
 }
 
-/// A new advisor brain for the seat `view` shows: the Hard AI that seat would have, so the advice is
-/// what a Hard seat would do (`advisor_orders`).
+/// A new advisor brain for the seat `view` shows: the Normal AI that seat would have, so the advice is
+/// what a Normal seat would do (`advisor_orders`).
 pub fn advisor_brain(view: &PlayerView, faction: Faction) -> Box<dyn legatum_ai::Brain> {
     Box::new(legatum_ai::ScriptedBrain::with_difficulty(
         faction,
         0,
         view.me,
-        legatum_core::AiDifficulty::Hard,
+        legatum_core::AiDifficulty::Normal,
     ))
 }
 
-pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {
+/// The view the advisor's brain plans from: the person's seat as the full AI would play it.
+fn advisor_view(view_json: &str) -> Result<(PlayerView, Faction), String> {
     let mut view = parse_planning_view(view_json)?;
     let me = view.me;
     let seat = view
@@ -4112,9 +4577,16 @@ pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {
         .find(|p| p.id == me)
         .ok_or("the view has no player for its seat")?;
     // The brain plays this seat, so it plans as an AI: a team's treaty offers come only from its
-    // first AI seat (`plan_diplomacy`), and a human seat's plan would never hold one.
+    // first AI seat (`plan_diplomacy`), and a human seat's plan would never hold one. The full
+    // AI's level keeps the person's units at full strength (`handicap`).
     seat.is_human = false;
+    seat.difficulty = legatum_core::AiDifficulty::Normal;
     let faction = seat.faction;
+    Ok((view, faction))
+}
+
+pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {
+    let (view, faction) = advisor_view(view_json)?;
     ADVISOR.with(|cell| {
         let mut slot = cell.borrow_mut();
         let same_seat = slot

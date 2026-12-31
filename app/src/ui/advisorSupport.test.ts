@@ -47,7 +47,7 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(new RegExp(`^The Mongols.* have 3 military units near ${city.name}\\.`));
   });
 
-  it('explains support the first times Hard would support, then shortens it', async () => {
+  it('explains support the first times the AI would support, then shortens it', async () => {
     const { v, city, supporter, plan, spearman } = await siege();
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
     expect(tip.id).toBe(`tip:support:${city.id}`);
@@ -65,6 +65,20 @@ describe('advisor: supporting a city', () => {
     expect(later.why).toMatch(new RegExp(`near ${city.name}\\. Your ${spearman} can support it again\\.$`));
     expect(later.detail).toBeUndefined();
     expect(strategyTip(v, { [`support:${city.id}`]: v.turn, '#support': SUPPORT_EXPLAINED }, false, null, [], null, {}, [], plan)!.detail).toBeDefined();
+  });
+
+  it('teaches support for an Archer too, which then counts as a defender (#4787)', async () => {
+    const { v, city, supporter, plan } = await siege();
+    Object.assign(supporter, { kind: 'Archer', ranged: 18, range: 2 });
+    const tip = strategyTip(v, {}, true, null, [], null, {}, [], plan)!;
+    expect(tip.id).toBe(`tip:support:${city.id}`);
+    expect(tip.steps[1].instruction).toBe(`Tap Move, then tap ${city.name}.`);
+    const option = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+    option.resource_blocker = null;
+    const build: Order[] = [{ type: 'SetProduction', city: city.id, item: option.item }];
+    expect(strategyTip(v, {}, false, null, plan, null, {}, [], build)?.id).not.toBe(`tip:defender:${city.id}`);
+    v.units = v.units.filter((u) => u.id !== supporter.id);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], build)?.id).toBe(`tip:defender:${city.id}`);
   });
 
   it('skips a unit the city fire destroys before it moves (#1647)', async () => {
@@ -100,7 +114,7 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, { [`support:${city.id}`]: v.turn - 1, '#support': 5, 'army': v.turn - 1 }, false, null, [], null, {}, [], plan)?.id).toBe(`tip:support:${city.id}`);
   });
 
-  it('stays quiet once ordered, without a Hard support move, or without a garrison or an enemy near', async () => {
+  it('stays quiet once ordered, without a support move in the AI\'s plan, or without a garrison or an enemy near', async () => {
     const { v, city, garrison, supporter, enemies, plan } = await siege();
     const id = `tip:support:${city.id}`;
     expect(strategyTip(v, {}, false, null, [{ type: 'MoveUnit', unit: supporter.id, to: city.pos }], null, {}, [], plan)?.id).not.toBe(id);
@@ -114,7 +128,7 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(id);
   });
 
-  it('suggests a melee defender beside a city held only by its garrison, from the Hard plan', async () => {
+  it('suggests a melee defender beside a city held only by its garrison, from the AI\'s plan', async () => {
     const { v, city, supporter, enemies } = await siege();
     v.units = v.units.filter((u) => u.id !== supporter.id);
     const ring2 = v.tiles.map((_, i) => hexAt(i, v.width)).filter((p) => distance(p, city.pos) === 2);
@@ -143,7 +157,7 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:defender:${city.id}`);
   });
 
-  it('suggests buying the defender when the Hard plan buys one, since a bought unit supports the city this turn', async () => {
+  it('suggests buying the defender when the AI\'s plan buys one, since a bought unit supports the city this turn', async () => {
     const { v, city, supporter, enemies } = await siege();
     v.units = v.units.filter((u) => u.id !== supporter.id && u.id !== enemies[2].id);
     const ring2 = v.tiles.map((_, i) => hexAt(i, v.width)).filter((p) => distance(p, city.pos) === 2);

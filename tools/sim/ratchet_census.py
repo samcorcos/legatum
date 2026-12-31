@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Faction-AI Ratchet Census & Ledger helper (#1160).
 
-Dispatches six-player randomized Hard censuses through `.github/workflows/ai-bench.yml`
+Dispatches six-player randomized Normal censuses through `.github/workflows/ai-bench.yml`
 and summarizes downloaded shard JSONs (single or pooled disjoint dispatches) into
 a descriptive faction leaderboard with 95% Wilson intervals, survival/
 economy/elimination triage metrics, and paired before/after checks (with exact
@@ -425,7 +425,7 @@ def describe_sample_status(
     if not coverage_verified:
         caveats.append("unverified seed coverage")
     if not scored_games or sample.get("census_lobbies") != scored_games:
-        caveats.append("six-player Hard FFA roster not verified for every scored game")
+        caveats.append("six-player Normal FFA roster not verified for every scored game")
     if not scored_games or sample.get("random_lobbies") != scored_games:
         caveats.append("random all-faction draw not verified for every scored game")
     if pooled_dirs > 1:

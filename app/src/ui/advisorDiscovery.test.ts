@@ -14,7 +14,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { advisorSuggestion, useAdvisor, type AdvisorContext } from './advisorModel';
 import { DISCOVERY_IDS, discoveriesUsed, discoverySuggestion } from './advisorDiscovery';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
-import type { Order, SupplyKind } from '../types';
+import type { Order, ProductionItem, SupplyKind } from '../types';
 import { stockRow } from '../test/stockFixture';
 
 async function fixture() {
@@ -88,7 +88,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})).toBeNull();
   });
 
-  it('teaches Auto-explore without relying on a Hard AI order, but never to an injured or busy Scout', async () => {
+  it('teaches Auto-explore without relying on an AI order, but never to an injured or busy Scout', async () => {
     const { ctx, view, scout } = await fixture();
     view.turn = 5; view.research.era = 0;
     ctx.selection = { kind: 'unit', id: scout.id };
@@ -312,6 +312,7 @@ describe('feature discovery', () => {
     const option = city.detail!.options[0]!;
     city.detail!.producing = null; city.detail!.production_queue = [option.item];
     delete view.market;
+    view.rule_experiments = { ...view.rule_experiments, industry: true };
     const why = (kind: SupplyKind, reason: string, deals: boolean, item = option.item) => {
       view.stockpiles = [stockRow(kind, 4)];
       view.diplomacy.deals = deals;
@@ -319,25 +320,21 @@ describe('feature discovery', () => {
       city.detail!.options = [{ ...option, item, resource_blocker: reason }];
       return discoverySuggestion(ctx, others, [], {})?.why;
     };
-    const saves = (kind: string) => `Something that needs ${kind} costs 10 ${kind}, once. Save up, then build.`;
-    expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', true)).toBe('Something that needs Iron costs 10 Iron, once. Save up, or buy Iron in a deal.');
-    expect(why('Iron', 'Needs 10 Iron: you have 4. How to earn Iron.', false)).toBe(saves('Iron'));
-    expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe('Something that needs Steel costs 10 Steel, once. Save up, or buy Steel in a deal.');
-    expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', false)).toBe(saves('Steel'));
+    const forge: ProductionItem = { kind: 'Building', building: 'Forge' }, factory: ProductionItem = { kind: 'Building', building: 'Factory' };
+    const iron = 'Needs 50 Iron: you have 4. How to earn Iron.', steel = 'Needs 50 Steel: you have 4. How to earn Steel.';
+    expect(why('Iron', iron, true, forge)).toBe('A build here costs 50 Iron, once. Save up, or buy Iron in a deal.');
+    expect(why('Iron', iron, false, forge)).toBe('A build here costs 50 Iron, once. Save up, then build.');
+    expect(why('Steel', steel, true, factory)).toBe('A build here costs 50 Steel, once. Save up, or buy Steel in a deal.');
     view.market = [{ kind: 'Steel', q: 0, buy_price: 720, sell_price: 480, can_sell: 0 }];
-    expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe('Something that needs Steel costs 10 Steel, once. Save up, or buy Steel at the world market.');
-    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ current: 0, steps: [{ instruction: 'Click Steel to see where it comes from, and to buy more.' }, { instruction: 'Click Buy or sell Steel.', target: { name: 'marketOpen', value: 'Steel' } }] });
+    expect(why('Steel', steel, true, factory)).toBe('A build here costs 50 Steel, once. Save up, or buy Steel at the world market.');
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ current: 0, steps: [{ instruction: 'Click Steel to see where it comes from, and to buy more.' }, { instruction: 'Click Buy Steel.', target: { name: 'marketBuy', value: 'Steel' } }] });
     expect(discoverySuggestion({ ...ctx, openChip: 'Steel' }, others, [], {})?.current).toBe(1);
     // The Inca use no Gold: no market, and a deal is a trade.
     const me = view.players.find((p) => p.id === view.me)!, faction = me.faction;
     me.faction = 'Inca';
-    expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe('Something that needs Steel costs 10 Steel, once. Save up, or trade for Steel in a deal.');
+    expect(why('Steel', steel, true, factory)).toBe('A build here costs 50 Steel, once. Save up, or trade for Steel in a deal.');
     expect(discoverySuggestion(ctx, others, [], {})?.steps).toMatchObject([{ instruction: 'Click Steel to see where it comes from.' }]);
     me.faction = faction;
-    delete view.market;
-    for (const reason of ['Needs more than 10 Niter: you have 4 free. How to earn Niter.', 'Needs more Niter: your other buildings take 2 a turn. How to earn Niter.'])
-      expect(why('Niter', reason, false, { kind: 'Building', building: 'MunitionsWorks' }))
-        .toBe('Your buildings only use Niter above 10. You can lower that amount or get more.');
   });
 
   it('protects the Steel a unit needs even when a Factory is also short', async () => {
@@ -346,7 +343,7 @@ describe('feature discovery', () => {
     view.stockpiles = [stockRow('Steel', 4)];
     ctx.selection = { kind: 'city', id: city.id };
     city.detail!.producing = option.item;
-    city.detail!.options = [{ ...option, item: { kind: 'Building', building: 'Factory' }, resource_blocker: 'Needs more than 10 Steel: you have 4 free.' }];
+    city.detail!.options = [{ ...option, item: { kind: 'Building', building: 'Factory' }, resource_blocker: 'Needs 50 Steel: you have 4 free.' }];
     const other = { ...structuredClone(city), id: 200 };
     other.detail!.producing = null;
     other.detail!.production_queue = [option.item];
@@ -355,60 +352,39 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})?.title).toBe('You need more Steel');
   });
 
-  it('teaches raising what buildings leave when more waits for a resource than they leave', async () => {
-    const { ctx, view, city } = await fixture();
-    const others = [...seen, 'cityAutomation', 'stockpiles'];
-    const option = city.detail!.options[0]!;
-    city.detail!.producing = null; city.detail!.production_queue = [option.item];
-    city.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Iron: you have 4. How to earn Iron.' }];
-    const other = { ...structuredClone(city), id: 200 };
-    view.cities.push(other);
-    view.stockpiles = [stockRow('Iron', 4, { income: 8 })];
-    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
-    view.stockpiles = [stockRow('Iron', 4, { income: [['Iron near Bern', 8], ['Made into Steel', -2]] })];
-    // One waiting build is paid from the 10 they leave, so raising it would gain nothing.
-    other.detail!.production_queue = [];
-    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
-    other.detail!.production_queue = [option.item];
-    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'worksReserve', title: 'Save more Iron',
-      why: 'Your buildings turn Iron above 10 into Steel. To pay for 2 builds at once, let them use only Iron above 20.',
-      steps: [{ target: { kind: 'control', name: 'stockpileKeep', value: 'Iron' } }] });
-    // Told to leave nothing, they take what even one build waits for.
-    other.detail!.production_queue = [];
-    view.stockpiles = [stockRow('Iron', 4, { keep: 0, income: [['Iron near Bern', 2], ['Made into Steel', -2]] })];
-    expect(discoverySuggestion(ctx, others, [], {})?.why).toBe('Your buildings turn all your Iron into Steel. Let them use only Iron above 10.');
-    ctx.selection = { kind: 'city', id: city.id };
-    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
-    expect(discoveriesUsed([{ type: 'SetReserve', kind: 'Iron', keep: 20 }])).toEqual(['worksReserve']);
-  });
-
   it('teaches selling what lies unused, once, and never what a build waits for', async () => {
     const { ctx, view, city } = await fixture();
     const others = [...seen, ...DISCOVERY_IDS.filter((id) => id !== 'market')];
     view.stockpiles = [stockRow('Iron', 50)];
     view.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 50 }];
-    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'market', why: 'You have 40 Iron you may not need. You can sell it for Gold at the world market.', current: 0,
-      steps: [{ instruction: 'Click Iron.', target: { name: 'stockpile', value: 'Iron' } }, { instruction: 'Click Buy or sell Iron.', target: { name: 'marketOpen', value: 'Iron' } }] });
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'market', why: 'You have 50 Iron you may not need. You can sell it for Gold at the world market.', current: 0,
+      steps: [{ instruction: 'Click Iron.', target: { name: 'stockpile', value: 'Iron' } }, { instruction: 'Click Sell Iron.', target: { name: 'marketSell', value: 'Iron' } }] });
     expect(discoverySuggestion({ ...ctx, openChip: 'Iron' }, others, [], {})?.current).toBe(1);
     expect(discoverySuggestion({ ...ctx, selection: { kind: 'city', id: city.id } }, others, [], {})?.id).not.toBe('market');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketSell', kind: 'Iron', amount: 15 }] }, others, [], {})).toBeNull();
     expect(discoveriesUsed([{ type: 'MarketSell', kind: 'Iron', amount: 15 }])).toEqual(['market']);
     expect(discoveriesUsed([{ type: 'SetSellAbove', kind: 'Iron', above: 50 }])).toEqual(['market']);
+    // Nor what you are buying this turn.
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketBuy', kind: 'Iron', amount: 15 }] }, others, [], {})?.id).not.toBe('market');
     // Never while a build is short of it: the stockpiles lesson says to keep less of it, not to sell it.
     const options = city.detail!.options;
-    city.detail!.options = [{ ...options[0]!, resource_blocker: 'Needs more than 10 Iron: you have 50 free. How to earn Iron.' }];
+    city.detail!.options = [{ ...options[0]!, resource_blocker: 'Needs 60 Iron: you have 50 free. How to earn Iron.' }];
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
     city.detail!.options = options;
-    view.market[0]!.can_sell = 39;
+    view.market[0]!.can_sell = 29;
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
+    // Free stock promised elsewhere has no Sell button to point at.
+    view.market[0]!.can_sell = 0;
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
     view.market[0]!.can_sell = 50;
-    // Recursive AI again takes 10 Microchips, so they are not spare.
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 50 }] }] }, others, [], {})?.id).not.toBe('market');
+    // Recursive AI again takes 30 Microchips, so they are not spare.
     const iron = { stockpiles: view.stockpiles, market: view.market };
-    view.stockpiles = [stockRow('Microchips', 50)];
-    view.market = [{ kind: 'Microchips', q: 0, buy_price: 4_800, sell_price: 3_200, can_sell: 50 }];
-    view.research.again = { percent: 10, cost: 1510, microchips: 10, under_way: true, gain: 12, turns: 5 };
+    view.stockpiles = [stockRow('Microchips', 60)];
+    view.market = [{ kind: 'Microchips', q: 0, buy_price: 4_800, sell_price: 3_200, can_sell: 60 }];
+    view.research.again = { percent: 10, cost: 1510, microchips: 30, under_way: true, gain: 12, turns: 5 };
     expect(discoverySuggestion(ctx, others, [], {})?.why).toContain('You have 30 Microchips you may not need.');
-    view.market[0]!.can_sell = 49;
+    view.market[0]!.can_sell = 59;
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
     delete view.research.again;
     Object.assign(view, iron);
@@ -416,11 +392,11 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
   });
 
-  it('never makes a market order of the Hard plan a step', async () => {
+  it('never makes a market order of the AI\'s plan a step', async () => {
     const { ctx } = await fixture();
     const learned = [...seen, ...DISCOVERY_IDS];
     const with_ = (plan: Order[]) => advisorSuggestion({ ...ctx, plan }, learned, []);
-    expect(with_([{ type: 'MarketBuy', kind: 'Iron', amount: 10, max_gold: 60 }, { type: 'MarketSell', kind: 'Steel', amount: 10 }, { type: 'SetSellAbove', kind: 'Oil', above: 50 }])).toEqual(with_([]));
+    expect(with_([{ type: 'MarketBuy', kind: 'Iron', amount: 10 }, { type: 'MarketSell', kind: 'Steel', amount: 10 }, { type: 'SetSellAbove', kind: 'Oil', above: 50 }])).toEqual(with_([]));
   });
 
   it('points at Research when Recursive AI can be researched again', async () => {
@@ -765,9 +741,9 @@ describe('feature discovery', () => {
     expect(advice!.steps[0].instruction).toBe('Click Declare War and join under their row in the Victory race.');
     expect(advice!.why).toContain('are pulling ahead.');
     // Limited wars: a pact over conquests gives that reason instead.
-    view.diplomacy.pact = { ...pact, conquest: 4 };
+    view.diplomacy.pact = { ...pact, conquest: 1200 };
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
-    expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('4 conquests in 20 turns. Declare War and join:');
+    expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('12 conquest points from the last 20 turns. Declare War and join:');
     view.diplomacy.pact = pact;
     // Not when the lead is under 3 VP, nor once seen, nor once joined.
     view.standings = view.standings.map((x) => ({ ...x, vp: x.team === leader ? 4 : 2 }));
@@ -800,9 +776,9 @@ describe('feature discovery', () => {
     const advice = discoverySuggestion(ctx, seen, [], {});
     expect(advice).toMatchObject({ id: 'coalition', steps: [{ target: { kind: 'control', name: 'coalition' } }] });
     expect(advice!.why).toContain('are pulling ahead. Joining is free.');
-    view.diplomacy.pact = { ...pact, conquest: 4 };
+    view.diplomacy.pact = { ...pact, conquest: 1200 };
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
-    expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('4 conquests in 20 turns. Joining is free.');
+    expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('12 conquest points from the last 20 turns. Joining is free.');
     view.diplomacy.pact = pact;
     // Not once a pledge is queued (and the pledge counts as using the feature), once a member, or when joining is blocked.
     ctx.orders = [{ type: 'Coalition', against: leader, join: true }];
@@ -957,8 +933,8 @@ describe('feature discovery', () => {
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     const settling = (holder: number) => discoverySuggestion({ ...ctx, canSuggestDeal: true, view: { ...peaceOnlyView, diplomacy: { ...peaceOnlyView.diplomacy,
       limited: { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: tired, theirs: tired, cities: [{ city: 9, name: 'Bern', legal: rival.id, holder, points: 1 }] }] } } } }, afterDiplomacy, [], {})!;
-    expect(settling(view.me).why).toContain('Offer Peace and choose who keeps each city.');
-    expect(settling(rival.id).why).not.toContain('who keeps each city');
+    expect(settling(view.me).why).toBe('Offer Peace and choose who keeps each city. You can ask for payment for one you give back.');
+    expect(settling(rival.id).why).not.toContain('ask for payment');
     // Only Impose Peace is on that table, and no closed offer slot stops it.
     const imposing = discoverySuggestion({ ...ctx, canSuggestDeal: true, view: { ...peaceOnlyView, diplomacy: { ...peaceOnlyView.diplomacy,
       actions: [{ ...peaceOnlyView.diplomacy.actions[0]!, blocked_reason: 'An offer is already outstanding.' }],
@@ -1029,6 +1005,50 @@ describe('feature discovery', () => {
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Alliance', gold_per_turn: -3 }])).toContain('deals');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }] }, afterDiplomacy, [], {})).toBeNull();
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace', gold_per_turn: 4 }] }, afterDiplomacy, [], {})).toBeNull();
+  });
+
+  it('teaches asking for payment when a city of theirs is there to give back', async () => {
+    const { ctx, view } = await fixture();
+    const rival = view.players.find((p) => p.team !== view.team && p.alive)!, tired = { total: 0, turns: 0, units: 0, cities: 0 };
+    const known = DISCOVERY_IDS.filter((id) => id !== 'peacePayment');
+    rival.gold = 90;
+    const at = (over: object = {}, blocked: string | null = null, proposals: object[] = [], holder = view.me) => {
+      const legal = holder === view.me ? rival.id : view.me;
+      return { ...ctx, view: { ...view, diplomacy: { ...view.diplomacy, deals: true, met: [view.team, rival.team], proposals, spare_supply: {},
+        actions: [{ order: { type: 'ProposeTreaty', to: rival.team, kind: 'Peace' }, effective_turn: 9, cost: 0, blocked_reason: blocked }],
+        limited: { target: 1200, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: rival.team, mine: tired, theirs: tired, joiners: [], enemy_joiners: [],
+          cities: [{ city: 9, name: 'Bern', legal, holder, points: 400 }], payments: [{ payer: legal, recipient: holder, cities: [], elsewhere: {}, owed: {} }], ...over }] } } } } as unknown as typeof ctx;
+    };
+    const lesson = (c: typeof ctx, seen: readonly string[] = known) => discoverySuggestion(c, seen, [], {});
+    // Even once Diplomacy and deals are known. The step rings their row and names the control on the table.
+    expect(lesson(at())).toMatchObject({ id: 'peacePayment', steps: [{ instruction: expect.stringMatching(/then Make a deal, and set the amounts under Payment\.$/), target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } }] });
+    expect(lesson(at(), [])?.id, 'before lessons that can wait').toBe('peacePayment');
+    // The War's last turn: no offer can be sent, but Peace can still be imposed.
+    const closed = 'Peace can’t be offered on the last turn';
+    expect(lesson(at({}, closed))).toBeNull();
+    expect(lesson(at({ impose: true }, closed))?.why).toMatch(/^When you impose Peace/);
+    // Their own offer is answered with it, whatever else is known; without this lesson to give, it is the usual answer.
+    const offer = { id: 7, kind: 'Peace', from: rival.team, to: view.team, proposer: rival.id, created_turn: 99, respond_by: 102, relation_version: 0, consents: [rival.team], needs: [view.team], settlement: { cities: [], claims: [{ city: 9, legal: rival.id, holder: view.me }] } };
+    const answering = at({}, null, [offer]), all = ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS];
+    expect(advisorSuggestion(answering, all.filter((id) => id !== 'peacePayment'), [])?.id).toBe('peacePayment');
+    expect(advisorSuggestion(answering, all, [])?.id).toBe('answer:diplomacy:7');
+    expect(advisorSuggestion(at({ impose: true }, closed, [offer]), all.filter((id) => id !== 'peacePayment'), [])?.id).toBe('peacePayment');
+    // A choice that must be made this turn still comes first.
+    const urgent = at();
+    urgent.view = { ...urgent.view, actions: { ...urgent.view.actions, free_techs: { pending: 1, from: null, choices: [] } } };
+    expect(advisorSuggestion(urgent, all.filter((id) => id !== 'peacePayment'), [])?.id).toBe('answer:freeTechs:');
+    // Not while only they hold a city, with nothing to pay with, or with an order to them queued.
+    expect(lesson(at({}, null, [], rival.id))).toBeNull();
+    expect(lesson(at({}, null, [], rival.id), known.filter((id) => id !== 'deals'))?.why).toBe('Offer Peace and choose who keeps each city. You can pay to get one back.');
+    const terms = { type: 'ProposeSettlement' as const, to: rival.team, cities: [] };
+    expect(lesson({ ...at(), orders: [terms] })).toBeNull();
+    // With an empty treasury and no resource to give, it can still promise Gold each turn. The Inca use no Gold.
+    rival.gold = 0;
+    expect(lesson(at())?.id).toBe('peacePayment');
+    rival.faction = 'Inca';
+    expect(lesson(at())).toBeNull();
+    expect(discoveriesUsed([terms])).not.toContain('peacePayment');
+    expect(discoveriesUsed([{ ...terms, concession: { payer: rival.id, recipient: view.me, gold: 10 } }])).toContain('peacePayment');
   });
 
   it('teaches Quick Trade comparison after deals when at least two met AI rivals have unblocked treaty offers', async () => {
@@ -1228,6 +1248,15 @@ describe('feature discovery', () => {
     view.diplomacy.relations = [makeRelation('Peace')];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
     view.diplomacy.relations = [makeRelation('War')];
+
+    // A charge onto a city tile attacks the city, even at 0 health, so a garrison is never the target (#4642).
+    const cities = view.cities;
+    for (const hp of [100, 0]) {
+      view.cities = [...cities, { ...cities[0], id: 998, owner: rival.id, pos: neighborPos, hp, visible: true }];
+      expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    }
+    view.cities = cities;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('harrying');
 
     // Melee-line targets (anti-mounted bonus) and unfavourable forecasts never trigger Harrying (#1542).
     (foe as { kind: string }).kind = 'Spearman';

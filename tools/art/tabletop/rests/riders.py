@@ -24,7 +24,8 @@ PACKS = HERE.parents[3] / 'assets/tabletop'
 GRIPS = {'cavalry': (-9.9, -7.9, 40.2), 'cuirassier': (-12.5, -4.4, 38.4), 'horseman': (-9.7, .7, 36.4)}  # Where the fist holds the weapon, in the shape as stored.
 HELD = .28, .45
 BUILT = 'be8a55bcc92f327f77628f65c573ec951a64a2cd'  # The packs as their builders left them. A pack that is built anew needs its new commit here.
-MADE = 'horseman',  # Built anew since, in the same change as its rest: no commit on master has it without one. So its own script makes it again.
+# Built anew since, in the same change as its rest: no commit on master has it without one. So its own script makes it again.
+MADE = {'horseman': 'riders-early.py', 'cavalry': 'riders_late.py'}
 STONE = 2.79  # The top of the stone, with the hair's breadth that the hooves keep from it.
 SIDES = {'fl': 3.8, 'fr': -3.54, 'hl': 3.95, 'hr': -4.3}  # How far out a leg's joints are. Its hinges leave that open.
 
@@ -101,7 +102,7 @@ OFF = {'fl': (.03, .17), 'fr': (.02, .22), 'hl': (.04, .22), 'hr': (.08, .25)}
 BACK = {'fl': (.62, .84), 'fr': (.66, .88), 'hl': (.6, .82), 'hr': (.7, .92)}
 # How much of a fall it takes to come out of the rest, and how much of that is a soft start and a soft end. The hands of these three come a long
 # way, and nothing may start with a jerk (`riderFall.test.ts`).
-SINKS = {'cavalry': (.42, .5, .5), 'cuirassier': (.247, .6, .4), 'keshig': (.32, .3, .3)}
+SINKS = {'cavalry': (.44, .42, .59), 'cuirassier': (.247, .6, .4), 'keshig': (.32, .3, .3)}
 
 
 # Where the hooves stand at rest: how far ahead of its place in the stored shape each is, and how far its heel is off the stone, in degrees.
@@ -486,7 +487,7 @@ def verify():
         with tempfile.TemporaryDirectory() as root:
             folder, now = Path(root) / f'unit-{unit}', PACKS / f'unit-{unit}'
             if unit in MADE:
-                subprocess.run([sys.executable, HERE.parent / 'units/riders-early.py', unit, '--out', root], check=True, stdout=subprocess.DEVNULL)
+                subprocess.run([sys.executable, HERE.parent / 'units' / MADE[unit], unit, '--out', root], check=True, stdout=subprocess.DEVNULL)
             else:
                 folder.mkdir()
             for file in () if unit in MADE else ('manifest.json', 'poses.f32', 'mesh.v', 'mesh.i', 'skin.v'):

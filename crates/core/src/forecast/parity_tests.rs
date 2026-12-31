@@ -186,6 +186,35 @@ impl Duel {
     }
 }
 
+/// An easier AI's weaker units (`handicap`) are the turn's, attacking and defending.
+#[test]
+fn an_easier_ai_has_the_turns_lines() {
+    let level = |d: &mut Duel, p: PlayerId, level| {
+        d.s.player_mut(p).is_human = false;
+        let seat = &mut d.s.setup.players[p.0 as usize];
+        (seat.is_human, seat.difficulty) = (false, level);
+    };
+    for easy in [crate::AiDifficulty::VeryEasy, crate::AiDifficulty::Easy] {
+        for (kind, mode) in [
+            (Phalangite, AttackMode::Melee),
+            (Archer, AttackMode::Ranged),
+        ] {
+            for side in [P0, P2] {
+                let (mut d, _) =
+                    Duel::new(Faction::India, kind, mode).against(Faction::Athens, Phalangite);
+                level(&mut d, P0, crate::AiDifficulty::Normal);
+                level(&mut d, P2, crate::AiDifficulty::Normal);
+                level(&mut d, side, easy);
+                d.single(&format!("{easy:?} {side:?} {kind:?}"), &["Easy level"]);
+            }
+        }
+        let (mut d, _) = Duel::new(Faction::India, Phalangite, AttackMode::Melee).at_city(60, 0);
+        level(&mut d, P0, easy);
+        level(&mut d, P2, easy);
+        d.both(&format!("{easy:?} against a city"), &["Easy level"]);
+    }
+}
+
 #[test]
 fn a_fight_between_units_has_the_turns_lines() {
     use AttackMode::{Melee, Ranged};
@@ -313,6 +342,37 @@ fn rome_has_the_turns_lines_against_barbarians() {
     }
 }
 
+/// On an easier level barbarians are weaker in the turn and in the forecast alike.
+#[test]
+fn barbarians_have_the_turns_lines_on_an_easier_level() {
+    for (kind, mode, fight_kind) in [
+        (Spearman, AttackMode::Melee, FightKind::Melee),
+        (Archer, AttackMode::Ranged, FightKind::Ranged),
+    ] {
+        let against = |level| {
+            let mut d = Duel::new(Faction::India, kind, mode);
+            for (i, p) in d.s.players.iter_mut().enumerate() {
+                p.is_human = i == 0;
+                let seat = &mut d.s.setup.players[i];
+                (seat.is_human, seat.difficulty) = (i == 0, level);
+            }
+            let b = spawn_unit(&mut d.s, PlayerId::BARBARIAN, Spearman, TO);
+            let f = forecast_attack_mode(&d.view(), d.a, TO, mode).unwrap();
+            let fight = plan_fight(&d.s, d.a, Target::Unit(b), fight_kind);
+            assert_eq!(f.attacker_strength, fight.attacker_strength);
+            assert_eq!(f.defender_strength, fight.defender_strength);
+            f.defender_strength
+        };
+        let full = against(crate::AiDifficulty::Normal);
+        for level in [crate::AiDifficulty::VeryEasy, crate::AiDifficulty::Easy] {
+            let weaker = against(level);
+            assert!(weaker.total < full.total, "{level:?}");
+            let named = |(l, _): &(String, i32)| l.contains("Easy level");
+            assert!(weaker.parts.iter().any(named), "{level:?}");
+        }
+    }
+}
+
 #[test]
 fn an_attack_on_a_city_has_the_turns_lines_and_damage_in_both_forecasts() {
     use AttackMode::{Melee, Ranged};
@@ -437,6 +497,7 @@ fn a_supported_assault_ends_as_the_turn_does() {
         (Faction::Sparta, Spearman),
         (Faction::India, Horseman),
         (Faction::Russia, Cavalry),
+        (Faction::India, Archer),
     ] {
         let mut s = test_state(24, 16);
         s.player_mut(P0).faction = Faction::India;
@@ -500,6 +561,9 @@ fn an_air_strike_has_the_turns_lines_and_damage() {
     ] {
         for city_hp in [None, Some(200), Some(0)] {
             let mut s = test_state(24, 16);
+            // The city's own interceptor is weaker too when an easier AI holds it.
+            s.player_mut(P2).is_human = false;
+            s.setup.players[P2.0 as usize].difficulty = crate::AiDifficulty::VeryEasy;
             let home = add_city(&mut s, P0, at(4, 5), 3);
             spawn_unit(&mut s, P0, Scout, FROM);
             if let Some(hp) = city_hp {

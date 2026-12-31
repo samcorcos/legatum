@@ -2,6 +2,7 @@
 2D map's own pieces (app/public/terrain/library/quarry: `cut-04` for the benches, `work-02` for the hoist, `block-01` for the stack).
 
 Turns are degrees clockwise from north, `far` is from the hex's middle, which stays free for a unit."""
+from contextlib import nullcontext
 import numpy as np
 from kit import unit
 
@@ -78,7 +79,7 @@ class Rise:
             return p, unit(n)
 
         for t0, t1 in zip(turns, turns[1:]):
-            fars = [self.crest, 27.2, 29, self.foot]
+            fars = [self.crest, *(f for f in (27.2, 29) if f < self.foot), self.foot]
             if not self.cut[0] - 1 < (t0 + t1) / 2 < self.cut[1] + 1:
                 fars = [15.5, 18, 21, *fars]
             for f0, f1 in zip(fars, fars[1:]):
@@ -94,7 +95,7 @@ class Rise:
     def ends(self, w, paint, tint):
         """The two sides of the cut, from the turf down."""
         for t, away in ((self.cut[0], -1), (self.cut[1], 1)):
-            fars = [15.5, 18, 21, 23.5, self.crest, 27.2, 29, self.foot]
+            fars = [15.5, 18, 21, 23.5, self.crest, *(f for f in (27.2, 29) if f < self.foot), self.foot]
             for a, b in zip(fars, fars[1:]):
                 top = [ring(t, f, self.at(t, f)) for f in (b, a)]
                 w.face([ring(t, a, -1.2), ring(t, b, -1.2), *top], paint, ring(t + 20 * away, a), tint)
@@ -176,7 +177,12 @@ def stack(w, at, turn, rows):
 
 def quarry(w, deep):
     # The foot of the lowest face, as a broken line. Every bench above follows it, further out.
-    if deep:
+    if w.close:
+        # One narrow bite, as high as the others.
+        foot = ((-14, 18.4), (1, 17.2), (14, 18.6))
+        benches, up = (((0, 2.7), (2.8, 5.7), (5.2, 8.5), (7.4, 11)), 11.8) if deep else (((0, 2.9), (3.1, 6), (5.8, 8.7)), 9.2)
+        rise = Rise(w, -21, 21, up, (-14, 14), 25.6, 29, falls=8)
+    elif deep:
         foot = ((-56, 18.6), (-36, 16.2), (-17, 18.4), (9, 16.3), (30, 18.2), (54, 17.2))
         benches, up = ((0, 2.7), (2.8, 5.7), (5.2, 8.5), (7.4, 11)), 11.8
         rise = Rise(w, -80, 78, up, (-56, 54), 26.6, falls=62)
@@ -226,6 +232,10 @@ def quarry(w, deep):
         w.rock(ring(t, max(15.4, foot_ - abs(w.luck.normal()) * 1.5 - .3), .2), (r, r * .85, .8 * r), 'bench', warm() * .9, 8, fine=r < .6)
     face = lambda t, k: np.linalg.norm(between(lines[k], t))
     ladder(w, ring(-9, face(-9, 0) - 3.2, .2), ring(-9, face(-9, 0) + .3, benches[0][1] + 1.9))
+    if w.close:
+        hoist(w, ring(19, 14.4), .15)
+        stack(w, ring(-20, 14), -.1, ((3, 2), (2, 2), (1, 1)))
+        return weathered(w)
     hoist(w, ring(49, 20.4), .6)
     stack(w, ring(-53, 20.4), -.75, ((3, 2), (2, 2), (1, 1)))
     if deep:
@@ -252,16 +262,18 @@ def mine(w, deep):
     # The hillside the level is driven into: grass behind, sharp broken rock over and round the mouth. The rock is pale, so
     # that from far off the mouth is a dark hole in it.
     up = 10.5
-    rise = Rise(w, -60, 52, up, (-26, 22), 24.6)
+    rise = Rise(w, -23, 21, up, (-18, 16), 24.6, 28, falls=7) if w.close else Rise(w, -60, 52, up, (-26, 22), 24.6)
     rise.turf(w, 'rock', .8, .2)
     rise.ends(w, 'cut', .62)
     rust = lambda: w.luck.uniform(.8, 1.15) * np.array([w.luck.uniform(1, 1.12), 1, w.luck.uniform(.86, 1.02)])
     pale = lambda: rust() * (.67, .65, .62)
     for t, far, size, lean in ((-22, 23, (4.8, 3.2, 7.2), 4.4), (-11.5, 24, (5., 3.2, 10), 5.), (1, 24.4, (5.6, 2.8, 10.6), 4.4), (12, 23.8, (4.8, 3.2, 9.4), 4.9),
                                (21, 22.8, (4.2, 3.2, 6.4), 4.5)):
-        crag(w, ring(t, far), size, lean, 'cut', pale())
+        with w.loose() if abs(t) > 15 else nullcontext():
+            crag(w, ring(t, far), size, lean, 'cut', pale())
     for t, far, size in ((-14.5, 20.2, (2.6, 2.2, 5.2)), (13.6, 20.2, (2.5, 2.2, 5.6)), (-20, 18.6, (2, 1.7, 2.9)), (20, 18.6, (1.8, 1.5, 2.4)), (-1, 22.4, (4.6, 2., 8.4))):
-        crag(w, ring(t, far), size, w.luck.uniform(4, 5.4), 'cut', pale())
+        with w.loose() if abs(t) > 15 else nullcontext():
+            crag(w, ring(t, far), size, w.luck.uniform(4, 5.4), 'cut', pale())
     # The mouth: a black hole, and timber round it that stands well out from the rock.
     y = -19.4
     w.face([(-2.5, y, -.5), (2.5, y, -.5), (2.2, y, 5.2), (-2.2, y, 5.2)], 'iron', [0, -40, 2], .04)
@@ -286,6 +298,11 @@ def mine(w, deep):
     load = keyed((4.5, 0), (6.5, -1.), (16, -1.), (18, 0))
     out = lambda t: spin(bend, [0, 0, 1], way(0) - way(t))
     cart(w, on(way(0)) + [0, 0, .15], np.pi / 2 - way(0), out, lambda t: lifted(out(t), load(t)))
+    if w.close:
+        w.heap((5.4, -12.4, 0), 2.6, 2.4, 'spoil', .95)
+        if deep:
+            winding(w, (-4.6, -14.8), 1)
+        return weathered(w)
     w.heap((12.4, -15.6, 0), 4.6, 4.6, 'spoil', .95)
     w.heap((17.2, -11.6, 0), 3., 2.4, 'spoil', .85)
     for _ in range(12):
@@ -315,13 +332,13 @@ def cart(w, at, turn, goes, load):
         w.hull([put(x * k, y * k, z) for x in (-1.4, 1.4) for y in (-.85, .85) for z, k in ((2., 1.), (2.7, .4))], 'spoil', None, 1.1)
 
 
-def winding(w, at, high=13.5):
+def winding(w, at, stays=7, high=13.5):
     """The headframe over a shaft: legs, a wheel at the top, back stays, and the winding house beside it."""
     x, y = at
     for a in (-1, 1):
         for b in (-1, 1):
             w.beam((x + 2.5 * a, y + 2.2 * b, -1), (x + .9 * a, y + .8 * b, high), .75)
-        w.beam((x + .9 * a, y + .6, high - .6), (x + 1.6 * a, y + 7, -1), .7)
+        w.beam((x + .9 * a, y + .6, high - .6), (x + 1.6 * a, y + stays, -1), .7)
         for z, r in ((3.6, 2.1), (7.4, 1.6)):
             w.beam((x + r * a, y - r * .88, z), (x + r * a, y + r * .88, z), .45, fine=True)
     for z, r in ((3.6, 2.1), (7.4, 1.6), (11, 1.2)):

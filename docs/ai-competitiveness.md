@@ -1,6 +1,6 @@
 # AI competitiveness: playtest findings and plan (2026-09-27)
 
-> **Historical Diagnosis (September 2026):** Retained as an early playtest diagnosis from `playtest-1`. Current Hard AI measurement and gating use [docs/sim-results/human-bench/README.md](sim-results/human-bench/README.md) and [.claude/skills/legatum-ai-bench/SKILL.md](../.claude/skills/legatum-ai-bench/SKILL.md).
+> **Historical Diagnosis (September 2026):** Retained as an early playtest diagnosis from `playtest-1`. It uses the old level names: Hard is today's Normal, Normal is Easy. Current AI measurement and gating use [docs/sim-results/human-bench/README.md](sim-results/human-bench/README.md) and [.claude/skills/legatum-ai-bench/SKILL.md](../.claude/skills/legatum-ai-bench/SKILL.md).
 
 ## What the user's games show
 

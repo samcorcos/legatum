@@ -67,7 +67,7 @@ for (const [w, h] of [[1000, 600], [1440, 900]]) {
     if (SHOTS) await host.screenshot({ path: `${SHOTS}/ping-live-${w}x${h}.png` });
 
     // The teammate's browser shows who pinged and a way to it.
-    await expect(guest.getByTestId('ping-go')).toHaveText(/Ada pinged · Go to ping$/, { timeout: 20_000 });
+    await expect(guest.getByTestId('ping-go')).toHaveText(/Go to Ada’s ping$/, { timeout: 20_000 });
     await expect(guest.getByTestId('ping-go')).toBeInViewport({ ratio: 1 });
     if (SHOTS) await guest.screenshot({ path: `${SHOTS}/ping-teammate-${w}x${h}.png` });
   });

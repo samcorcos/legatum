@@ -10,6 +10,7 @@ import { CUE_MIN_MS, fallTimes, fxUnits } from './combatFx';
 import { drawTableFx } from './combatFxTable';
 import { draw, type RenderInput } from './render';
 import { badgeRadius, badgeRect, pieceSpot } from './tableMarks';
+import { STONE } from './gunKind';
 import { tableStandIn } from './tableStandIn';
 import { unitPoser } from './unitPoses';
 import { drawUnitStandard } from './unitStandard';
@@ -43,7 +44,7 @@ const W = 1000, H = 600, A = hexAt(14, 6), B = hexAt(15, 6), SHIP = 17 * boat - 
 const DAM = ELEPHANT + 14.5;
 const ground = (name: string) => name === 'Dam' ? { terrain: 'Plains', landmark: { building: 'MaribDam', city: 1, of: 1 } } : { terrain: name };
 /** Each share of the way from A to B, all from one cast, as the page draws it. */
-function crossing(from: string, to: string, faction: string, met: boolean, shares: number[], kind = 'Knight') {
+function crossing(from: string, to: string, faction: string, met: boolean, shares: number[], kind = 'Knight', ms = 1000) {
   const view = {
     me: 0, team: 0, turn: 5, width: 6, height: 6, finished: false, diplomacy: { met: met ? [0, 1] : [0], strangers: met ? [] : [1], relations: [] },
     tiles: Array.from({ length: 36 }, (_, i) => ({ explored: true, visible: true, ...ground(i === 14 ? from : i === 15 ? to : 'Plains'), owner: null, resource: null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
@@ -63,21 +64,46 @@ function crossing(from: string, to: string, faction: string, met: boolean, share
       walks: new Map([[7, { path: [A, B], share, elapsed: share }]]),
     };
     expect(!!poser.cast(input)).toBe(k === 0);
-    input.modeledUnits = poser.pose(input, 1000 * k).places;
+    input.modeledUnits = poser.pose(input, ms * k).places;
     input.fx = { plan: { seat: 0, turn: 5, hp: new Map(), ghosts: [], deaths: [], shots: [shot] } as unknown as CombatPlan, t: 0 } as RenderInput['fx'];
     vi.mocked(drawUnitStandard).mockClear();
     vi.mocked(drawTableFx).mockClear();
     transforms.length = 0;
     const { unitHits } = draw(paper(), input), { home, ...place } = input.modeledUnits.get(7)!;
     const [, , badge] = vi.mocked(drawUnitStandard).mock.calls[0]!;
+    // The same march in a turn with a shot on the way: he lets go at this share of it.
+    const step = { t0: 0, t1: 1000, path: [a, b], from: a, to: b }, loose = { ...shot, target: null, launch: 1000 * share, flight: 680 } as FxShot;
+    const plan = { seat: 0, turn: 5, stepMs: 1000, total: 3000, volley: 0, hp: new Map(), ghosts: new Map(), deaths: [], shots: [loose], clashes: [], moves: new Map([[7, [step]]]), captures: [], loots: [], intercepts: [], breaches: [], wallBars: new Map(), cueDelay: new Map() } as unknown as CombatPlan;
+    const fires = unitPoser(), then = fxUnits(plan, loose.launch), firing: RenderInput = { ...input, walks: undefined, fx: { plan, t: loose.launch } as RenderInput['fx'], unitPos: then.pos, unitShift: then.shift, ghosts: then.ghosts };
+    fires.cast(firing);
+    const { rows, places } = fires.pose(firing, 0);
+    firing.modeledUnits = places;
+    vi.mocked(drawTableFx).mockClear();
+    draw(paper(), firing);
+    // The piece that shoots, as it is drawn (`Pose::read`): between the two its badge is already on the way to the boat.
+    const stand = { x: rows[2]!, y: rows[3]! };
     return { home, badge, hit: unitHits.find((u) => u.id === 7)!.rect, unit: view.units[0]!, hole: transforms.find((m) => Math.abs(m[0]! - 1.7 * 12 * cam.zoom) < 1e-6)!, spot: (high: number) => pieceSpot(cam, W, H, place, high),
-      muzzle: vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot)!,
+      muzzle: vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(loose)!,
       start: (reach: number, high: number, side: number) => {
-        const at = board.stand(cam, W, H, place), dx = shot.to.x - shot.from.x, dy = shot.to.y - shot.from.y, far = Math.hypot(dx, dy);
-        return worldToScreen(cam, W, H, at.x + (dx * reach - dy * side) / far, at.y + (dy * reach + dx * side) / far, high);
+        const at = board.stand(cam, W, H, stand), dx = shot.to.x - shot.from.x, dy = shot.to.y - shot.from.y, far = Math.hypot(dx, dy);
+        return worldToScreen(cam, W, H, at.x + (dx * reach - dy * side) / far, at.y + (dy * reach + dx * side) / far, high - STONE);
       } };
   });
 }
+
+/** Whether it is drawn on the hex it goes to. A figure shows over the water until it is aboard, and from as far out as it comes ashore. */
+const left = (from: string, to: string, share: number) => share >= (to === 'Coast' ? 0.72 : from === 'Coast' ? 0.28 : 0.5);
+
+it.each([['Plains', 'Coast'], ['Coast', 'Plains']] as const)('never lets the badge or its clicks jump, from %s to %s', (from, to) => {
+  for (const faction of ['Rome', 'India']) {
+    const shares = Array.from({ length: 101 }, (_, k) => k / 100), all = crossing(from, to, faction, true, shares, 'Knight', 5);
+    const steps = (of: (f: typeof all[number]) => number) => all.slice(1).map((f, k) => Math.abs(of(f) - of(all[k]!)));
+    // The way is 78 px long, and the badge comes down by 25 px or so. An elephant also stands aside for its gear.
+    expect(Math.max(...steps(f => f.badge.x)), `${faction} x`).toBeLessThan(3);
+    expect(Math.max(...steps(f => f.badge.y)), `${faction} y`).toBeLessThan(3);
+    expect(Math.max(...steps(f => f.hit.y)), `${faction} clicks`).toBeLessThan(3);
+  }
+});
 
 it.each([
   ['Plains', 'Coast', 'India', true, ELEPHANT, SHIP], ['Coast', 'Plains', 'India', true, SHIP, ELEPHANT],
@@ -87,9 +113,13 @@ it.each([
 ] as const)('goes with the piece drawn, from %s to %s, of %s, met: %s', (from, to, faction, met, before, after) => {
   const shares = [0, 0.25, 0.49, 0.51, 0.75, 1];
   crossing(from, to, faction, met, shares).forEach(({ home, badge, hit, unit, hole, spot }, k) => {
-    const share = shares[k]!, high = share < 0.5 ? before : after, want = spot(high), wrong = spot(share < 0.5 ? after : before);
-    expect(home, `${share}`).toBe(share < 0.5 ? 14 : 15);
-    expect(Math.abs(want.badge.y - wrong.badge.y)).toBeGreaterThan(10);
+    const share = shares[k]!, first = spot(before), last = spot(after), gone = left(from, to, share);
+    // Between land and water the badge comes down from over the figure to over the boat, all of it after the water's edge.
+    const out = to === 'Coast' ? share : 1 - share, low = Math.max(0, 2 * out - 1), down = low * low * (3 - 2 * low);
+    const k1 = from === 'Coast' ? 1 - down : to === 'Coast' ? down : Number(share >= 0.5);
+    const want = { front: first.front, badge: { x: first.badge.x + (last.badge.x - first.badge.x) * k1, y: first.badge.y + (last.badge.y - first.badge.y) * k1 } };
+    expect(home, `${share}`).toBe(gone ? 15 : 14);
+    expect(Math.abs(first.badge.y - last.badge.y)).toBeGreaterThan(10);
     expect([badge.x, badge.y], `badge at ${share}`).toEqual([expect.closeTo(want.badge.x, 4), expect.closeTo(want.badge.y, 4)]);
     const box = badgeRect(want.badge, badgeRadius(HEX_SIZE * 1.25), unit, met ? faction : undefined, false, false);
     for (const side of ['x', 'y', 'w', 'h'] as const) expect(hit[side], `clicks at ${share}, ${side}`).toBeCloseTo(box[side], 4);
@@ -97,12 +127,12 @@ it.each([
   });
 });
 
-/** Where a shot starts: how far ahead of the piece, how high, whether by the arrow's feathers, and how far to the right. */
-const USUAL = [14, RIDER * 0.6, false, 0], DECK = [14 * boat, 17 * 0.6 * boat - sink, false, 0], KESHIG = [15, 38.5, true, -3];
+/** Where a shot starts: how far ahead of the piece, how high in its pack (a drone hangs higher, `lowered`), whether by the arrow's feathers, and how far to the right. */
+const ARCHER = [15.1, 34.8, false, 0.4], USUAL = [14, RIDER * 0.6, false, 0], DECK = [14 * boat, 17 * 0.6 * boat - sink, false, 0], KESHIG = [15, 38.5, true, -3];
 const drone = sizes['unit-drones'];
 it.each([
-  ['Plains', 'Coast', 'CombatDrone', 'Rome', true, [14 * drone, 24.6 * drone - 2.772 * (drone - 1), false, 0], DECK],
-  ['Plains', 'Coast', 'Archer', 'Rome', true, USUAL, DECK], ['Coast', 'Plains', 'Archer', 'Rome', true, DECK, USUAL],
+  ['Plains', 'Coast', 'CombatDrone', 'Rome', true, [14 * drone, 24.6 * drone - 2.772 * (drone - 1) + STONE, false, 0], DECK],
+  ['Plains', 'Coast', 'Archer', 'Rome', true, ARCHER, DECK], ['Coast', 'Plains', 'Archer', 'Rome', true, DECK, ARCHER],
   ['Plains', 'Coast', 'Cataphract', 'Rome', true, USUAL, DECK], ['Coast', 'Plains', 'Cataphract', 'Rome', true, DECK, USUAL],
   ['Plains', 'Coast', 'Cataphract', 'Mongols', true, KESHIG, DECK], ['Coast', 'Plains', 'Cataphract', 'Mongols', true, DECK, KESHIG],
   // Not met yet, he shows as a plain Cataphract and shoots as one.
@@ -110,8 +140,10 @@ it.each([
 ] as const)('shoots from the piece drawn, from %s to %s, a %s of %s, met: %s', (from, to, kind, faction, met, before, after) => {
   const shares = [0, 0.25, 0.49, 0.51, 0.75, 1];
   crossing(from, to, faction, met, shares, kind).forEach(({ muzzle, start }, k) => {
-    const share = shares[k]!, [reach, high, tail, side] = (share < 0.5 ? before : after) as [number, number, boolean, number], want = start(reach, high, side);
-    expect(muzzle, `${share}`).toEqual({ x: expect.closeTo(want.x, 4), y: expect.closeTo(want.y, 4), tail });
+    const share = shares[k]!, shown = left(from, to, share) ? after : before, [reach, high, tail, side] = shown as [number, number, boolean, number], want = start(reach, high, side);
+    const rear = shown === ARCHER ? start(-0.5, 34.3, 1.82) : undefined;
+    expect(muzzle, `${share}`).toEqual({ x: expect.closeTo(want.x, 4), y: expect.closeTo(want.y, 4), tail,
+      rear: rear && { x: expect.closeTo(rear.x, 4), y: expect.closeTo(rear.y, 4) } });
   });
 });
 
@@ -141,18 +173,47 @@ it('shoots from the weapon of one who falls later in the turn, and of no one thi
     vi.mocked(drawTableFx).mockClear();
     draw(paper(), input);
     if (!vi.mocked(drawTableFx).mock.calls.length) return null;
-    const muzzle = vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot), spot = (reach: number, side: number, high: number) => worldToScreen(cam, W, H, at.x + reach, at.y + side, high);
-    return { muzzle, bow: spot(-1, 2, 27), plain: spot(14, 0, RIDER * 0.6) };
+    const muzzle = vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot), spot = (reach: number, side: number, high: number) => worldToScreen(cam, W, H, at.x + reach, at.y + side, high - STONE);
+    return { muzzle, visible: vi.mocked(drawTableFx).mock.calls[0]![3].visibleShooter!(7), bow: spot(-1, 2, 27), plain: spot(15.1, 0.4, 34.8), rear: spot(-0.5, 1.82, 34.3) };
   };
   const seen = shoot(true)!;
   expect(seen.muzzle).toEqual({ x: expect.closeTo(seen.bow.x, 4), y: expect.closeTo(seen.bow.y, 4), tail: true });
-  expect(shoot(false)!.muzzle).toBeNull();
+  expect(seen.visible).toBe(true);
+  expect(shoot(false)).toMatchObject({ muzzle: null, visible: false });
   // Not met yet, he shoots as a plain Archer.
   const stranger = shoot(true, false)!;
-  expect(stranger.muzzle).toEqual({ x: expect.closeTo(stranger.plain.x, 4), y: expect.closeTo(stranger.plain.y, 4), tail: false });
+  expect(stranger.muzzle).toEqual({ x: expect.closeTo(stranger.plain.x, 4), y: expect.closeTo(stranger.plain.y, 4), tail: false, rear: stranger.rear });
   // Nothing is drawn of a fight of another seat or turn.
   expect(shoot(true, true, { seat: 1 })).toBeNull();
   expect(shoot(true, true, { turn: 4 })).toBeNull();
+});
+
+it.each([true, false])('keeps a fallen archer’s last place for his arrows only on a visible tile (visible %s)', visible => {
+  const { input, at, shot } = shotScene(visible, false);
+  const death = { ...input.fx!.plan.deaths[0]!, t: 450 };
+  const plan = { ...input.fx!.plan, solid: true, deaths: [death] };
+  input.fx = { plan, t: 0 };
+  if (visible) input.view.units.push({ ...death.unit, id: 8, kind: 'Settler', military: false });
+  const poser = unitPoser(), gone = death.t + fallTimes(plan).gone;
+  poser.cast(input);
+  const frame = (t: number) => {
+    input.fx!.t = t;
+    input.ghosts = fxUnits(plan, t).ghosts;
+    input.modeledUnits = poser.pose(input, t).places;
+    vi.mocked(drawTableFx).mockClear();
+    draw(paper(), input);
+    const v = vi.mocked(drawTableFx).mock.calls[0]![3];
+    return { seen: v.visibleShooter!(7), muzzle: v.muzzle!(shot) };
+  };
+  const last = frame(gone - 1);
+  expect(last.seen).toBe(visible);
+  if (visible) {
+    expect(last.muzzle?.rear).toBeDefined();
+    expect(input.modeledUnits!.get(7)!.x).not.toBe(at.x);
+  } else expect(last.muzzle).toBeNull();
+  expect(frame(gone)).toEqual(last);
+  expect(input.modeledUnits!.has(7)).toBe(false);
+  expect(frame(gone + 100)).toEqual(last);
 });
 
 it('projects a melee gun muzzle at contact with stack and lunge offsets, keeps it fixed as the attacker withdraws, and falls back when unmodeled', () => {
@@ -189,7 +250,7 @@ it('projects a melee gun muzzle at contact with stack and lunge offsets, keeps i
   // At 203 ms the Musketman is stacked and at peak lunge; at 480 ms he has withdrawn significantly.
   expect(atContact.place!.x - pullingBack.place!.x).toBeGreaterThan(10);
   // Muzzle is projected at contact (including stack + lunge + barrel) and stays fixed in world space as he withdraws!
-  const want = worldToScreen(cam, W, H, atContact.place!.x + 31, atContact.place!.y - 0.3, 31.5);
+  const want = worldToScreen(cam, W, H, atContact.place!.x + 31, atContact.place!.y - 0.3, 31.5 - STONE);
   expect(atContact.muzzle).toEqual({ x: expect.closeTo(want.x, 2), y: expect.closeTo(want.y, 2), tail: false });
   expect(pullingBack.muzzle).toEqual({ x: expect.closeTo(atContact.muzzle!.x, 2), y: expect.closeTo(atContact.muzzle!.y, 2), tail: false });
   // Missing 3D model falls back to null.

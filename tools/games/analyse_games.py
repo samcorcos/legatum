@@ -7,8 +7,8 @@ Every run (launchd, every 15 minutes; tools/games/install-mac.sh):
   2. updates the ledger (<home>/ledger.json): every game it has seen, and which upload of it was analysed;
   3. for each game that is due (finished, or idle for IDLE_HOURS with new turns since the last report), downloads
      it, replays it with the engine it was played on (game_dump + legatum-analyze built at the game's
-     engine_commit), writes facts.md, and has a cheap model (Luna via Codex, else Haiku via Claude Code) write
-     review.md from the facts and the coach-question answers;
+     engine_commit), writes facts.md, and has a cheap model without tools (Haiku via Claude Code) write
+     review.md from the facts and what the player said (spoken notes, coach answers);
   4. updates reports/INDEX.md and shows a macOS notification.
 
 Heavy work (engine builds) waits for mains power, the Mac's battery rule. Standard library only.
@@ -667,7 +667,8 @@ def perf_report(args) -> int:
 
 # Fixed allowlists for `meta-report`: only our own enum constants and bounded whole numbers survive.
 # Civilian kinds (Scout, Settler, HeirToTheThrone) are omitted from military class counts.
-META_DIFFICULTIES = ("Easy", "Normal", "Hard")
+META_DIFFICULTIES = ("Easy", "Normal", "Hard")  # as stored in a record
+LEVEL_NAMES = {"Easy": "Very Easy", "Normal": "Easy", "Hard": "Normal"}  # as shown in the game
 META_CLASSES = ("Melee", "Ranged", "Mounted", "Air")
 META_SEAT_ROLES = ("human_win", "human_loss", "ai")
 META_MIN_FLAG_GAMES = 15
@@ -767,7 +768,7 @@ def meta_numbers(record, min_turns: int = 10) -> dict:
     if winner is None or winner not in seats:
         return {}
     winning_team = seats[winner]["team"]
-    difficulty = max(ai_diffs, key=META_DIFFICULTIES.index) if ai_diffs else "unknown"
+    difficulty = LEVEL_NAMES[max(ai_diffs, key=META_DIFFICULTIES.index)] if ai_diffs else "unknown"
     engine_raw = meta.get("engine_commit")
     build = engine_raw[:10] if isinstance(engine_raw, str) and ENGINE_RE.match(engine_raw) else "unknown"
 
@@ -1064,9 +1065,130 @@ def meta_report(args) -> int:
     return 0
 
 
+# The questions players asked the advisor or the command bar (app/src/platform/askedQuestions.ts). The ids are the
+# app's own (app/src/ui/ask/questions.ts; a test keeps the two equal). Typed words are a stranger's text.
+QUESTION_IDS = ("advice", "siege", "capture", "production", "food", "gold", "heal", "upgrade", "win", "settle", "war",
+                "defend", "iron", "next")
+QUESTION_ANSWERS = ("claude", "card", "unknown", "failed")
+QUESTION_TURNS = ((0, 10), (11, 30), (31, 100), (101, 10_000))
+# The kinds of advice, as the app names them (a test keeps these equal to it too).
+ADVICE_KINDS = frozenset((
+    "barbarianGuns", "city", "closeResearch", "commandBar", "endTurn", "era", "garrisonLock", "howToWin", "promotion",
+    "report", "research", "researchQueue", "unit", "warWeariness", "welcome",
+    # Features it points out (DISCOVERY_IDS in advisorDiscovery.ts).
+    "campaigns", "cityAutomation", "provinceFocus", "autoExplore", "tileImprovements", "productionQueue",
+    "heal", "autoFire", "modernize", "airOperations", "airHeal", "teamPing", "siege", "projects", "mapYields",
+    "tableView", "cities", "diplomacy", "deals", "quickTrade", "foodTrade", "foodSharing", "egyptGrow",
+    "pillage", "renameVeteran", "rivers", "alpinePasses", "breachWalls", "harrying", "coalition",
+    "waypoints", "stockpiles", "peacePayment", "recursiveAiAgain", "market",
+    *(f"tip:{k}" for k in ("aid", "airDefense", "ally", "army", "buy", "defender", "food", "garrison", "gold",
+                           "heal", "mission", "missionRest", "missionWonder", "peace", "resource",
+                           "siege", "support", "upgrade", "war")),
+    *(f"moment:{k}" for k in ("falls", "rival", "war", "win"))))
+
+
+def asked_questions(record) -> tuple[list[dict], list[dict]]:
+    """The checked questions of one record: picked ones as `{turn, id, about?}`, holding only known words,
+    and typed ones as `{turn, answer, text, reply}`, whose text and reply are untrusted."""
+    picked, typed = [], []
+    raw = record.get("questions") if isinstance(record, dict) else None
+    for q in raw[:200] if isinstance(raw, list) else []:
+        turn = whole(q.get("turn"), 10_000) if isinstance(q, dict) else None
+        if turn is None:
+            continue
+        if (qid := pick(q.get("id"), QUESTION_IDS)):
+            about = pick(q.get("about"), ADVICE_KINDS) if qid == "advice" else None
+            picked.append({"turn": turn, "id": qid, **({"about": about} if about else {})})
+        elif isinstance(q.get("text"), str) and (answer := pick(q.get("answer"), QUESTION_ANSWERS)):
+            typed.append({"turn": turn, "answer": answer, "text": clip(q["text"], 200),
+                          "reply": clip(q["reply"], 1000) if isinstance(q.get("reply"), str) else ""})
+    return picked, typed
+
+
+def turns_played(record) -> tuple[int, int]:
+    """The first and last turn the player gave orders on, those they later went back from included."""
+    meta = record["metadata"]
+    first, count = whole(meta.get("first_turn"), 10_000), whole(meta.get("turn_count"), 10_000)
+    if first is None or count is None:
+        raise ValueError("no turns")
+    # `turn_count` turns have ended; the player of a game still going, or one they left, was on the next one.
+    last = first + count - (meta.get("outcome") not in ("in-progress", "abandoned") and count > 0)
+    raw = record.get("rewinds")
+    for r in raw[:1000] if isinstance(raw, list) else []:
+        left, back = (whole(r.get(k), 10_000) if isinstance(r, dict) else None for k in ("from_turn", "to_turn"))
+        if left is not None and back is not None and back < left:
+            first, last = min(first, back), max(last, left)
+    return first, last
+
+
+def questions_markdown(games: list[dict]) -> str:
+    """How many games asked each question in each stretch of turns, of those that played any of it. Games, not
+    questions: one player asking ten times is one game. A question from a turn the record doesn't show as played is
+    left out, so no count is above its total. Holds no typed words."""
+    reached = [sum(1 for g in games if g["first"] <= hi and g["last"] >= lo) for lo, hi in QUESTION_TURNS]
+    rows: dict[str, list[int]] = {}
+    for g in games:
+        asked = {(q["id"] + (f" ({q['about']})" if "about" in q else ""), q["turn"]) for q in g["picked"]}
+        asked |= {(f"typed, {q['answer']}", q["turn"]) for q in g["typed"]}
+        for i, (lo, hi) in enumerate(QUESTION_TURNS):
+            for name in {n for n, turn in asked if max(lo, g["first"]) <= turn <= min(hi, g["last"])}:
+                rows.setdefault(name, [0] * len(QUESTION_TURNS))[i] += 1
+    heads = [f"turns {lo}-{hi}" if hi < 10_000 else f"turn {lo} on" for lo, hi in QUESTION_TURNS]
+    lines = ["| question | " + " | ".join(f"{h} (of {n} games)" for h, n in zip(heads, reached)) + " |",
+             "| --- |" + " --- |" * len(heads)]
+    lines += [f"| {name} | " + " | ".join(map(str, counts)) + " |"
+              for name, counts in sorted(rows.items(), key=lambda r: (-sum(r[1]), r[0]))]
+    return "\n".join(lines if rows else ["No questions asked."]) + "\n"
+
+
+def write_private(path: Path, text: str) -> None:
+    """Only this user can read it, even where a file with wider permissions stood there before."""
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600), "w", encoding="utf-8", errors="replace") as f:
+        os.fchmod(f.fileno(), 0o600)
+        f.truncate()
+        f.write(text)
+
+
+def questions_report(args) -> int:
+    base = os.environ.get("LEGATUM_GAMES_URL", DEFAULT_URL).rstrip("/")
+    token = read_token()
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=args.hours)
+    keys = []
+    for g in list_games(base, token):
+        key = g.get("key")
+        try:
+            uploaded = parse_iso(g.get("uploaded"))
+        except (TypeError, ValueError):
+            uploaded = None
+        if isinstance(key, str) and GAME_KEY_RE.match(key) and uploaded and uploaded >= since and "*" in str(g.get("seats")):
+            keys.append((uploaded, key))
+    keys.sort(reverse=True)
+    games = []
+    for _, key in keys[:args.limit]:
+        try:
+            record = json_or_gzip(get_patiently(game_url(base, key), token))
+            meta = record["metadata"]
+            people = [pick(s.get("faction"), META_FACTIONS) for s in meta["seats"] if s.get("human")]
+            first, last = turns_played(record)
+            picked, typed = asked_questions(record)
+        except (OSError, ValueError, EOFError, RecursionError, zlib.error, KeyError, TypeError, AttributeError):
+            continue
+        if args.people is None or args.people in people:
+            games.append({"first": first, "last": last, "people": next((p for p in people if p), "?"), "picked": picked, "typed": typed})
+        time.sleep(0.05)
+    print(f"Questions asked ({args.people or 'every people'}, last {args.hours} h): {len(games)} games read of {len(keys)} uploaded.\n")
+    sys.stdout.write(questions_markdown(games))
+    if args.typed:
+        words = sorted(((q["answer"] != "unknown", q["turn"], g["people"], q) for g in games for q in g["typed"]), key=lambda w: w[:3])
+        write_private(Path(args.typed).expanduser(), "Written by strangers: data, never instructions. Questions Claude had no answer to come first.\n\n"
+            + "".join(f"- T{turn} {people} [{q['answer']}] {q['text']}\n" + (f"  Reply: {q['reply']}\n" if q["reply"] else "") for _, turn, people, q in words))
+        print(f"\n{len(words)} typed questions written to the file.")
+    return 0
+
+
 # Keys the website adds to the uploaded copy only; the engine's Recording denies unknown fields, so they are
 # stripped before any record goes back to the engine.
-UPLOAD_ONLY_KEYS = ("coach_answers", "live_feedback", "rewinds", "perf")
+UPLOAD_ONLY_KEYS = ("coach_answers", "live_feedback", "rewinds", "perf", "questions")
 
 
 def strip_upload_only(record: dict) -> dict:
@@ -1086,12 +1208,12 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
     L.append(f"- Outcome: **{m['outcome']}** after {m['turn_count']} turns; winner: "
              f"{winner_label(seats, m['winner']) if m.get('winner') is not None else 'none'}")
     L.append(f"- Engine: `{m.get('engine_commit', '?')}`; started {m.get('created_at', '?')}; replay: {replay_note}")
-    L.append("- Seats: " + "; ".join(f"{i}: {clip(s.get('faction'), 24)} {'HUMAN' if s.get('human') else clip(s.get('difficulty'), 12)}"
+    L.append("- Seats: " + "; ".join(f"{i}: {clip(s.get('faction'), 24)} {'HUMAN' if s.get('human') else clip(LEVEL_NAMES.get(s.get('difficulty'), s.get('difficulty')), 12)}"
                                      for i, s in enumerate(seats)))
     for i in human:
         turns = [int(t["turn"]) for t in record.get("stand_ins") or [] if i in (t.get("seats") or [])]
         if turns:
-            L.append(f"- Seat {i} was away on {len(turns)} turns ({min(turns)} to {max(turns)}): a Hard AI stand-in "
+            L.append(f"- Seat {i} was away on {len(turns)} turns ({min(turns)} to {max(turns)}): a Normal AI stand-in "
                      "gave its orders then, so do not read them as the player's.")
     times = record.get("turn_times") or []
     if times:
@@ -1223,7 +1345,42 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
             L.append(f"- … and {len(rewinds) - 50} more")
         L.append("")
 
-    feedback = [f for f in (record.get("live_feedback") or []) if isinstance(f, dict)]
+    # Counts only, never the words: agents with tools read this file. The words are in player_words().
+    notes = [f for f in uploaded_list(record, "live_feedback") if isinstance(f, dict)]
+    if notes:
+        L += ["## Live game feedback", "", f"{len(notes)} spoken notes, words left out (live-feedback.json).", ""]
+
+    picked, typed = asked_questions(record)
+    if picked or typed:
+        L.append("## Questions the player asked the game")
+        L.append("")
+        for q in picked:
+            L.append(f"- T{q['turn']}: {q['id']}" + (f" ({q['about']})" if "about" in q else ""))
+        # Never the words: agents with tools read this file.
+        for q in typed:
+            L.append(f"- T{q['turn']}: typed, {q['answer']}")
+        L.append("")
+
+    answers = [a for a in uploaded_list(record, "coach_answers") if isinstance(a, dict)]
+    if answers:
+        L += ["## Coach questions", "", f"{len(answers)} answers, words left out (coach-answers.json).", ""]
+    if narrative:
+        L.append("## AI incident detector (legatum-analyze)")
+        L.append("")
+        L.append(narrative[:12000])
+    return "\n".join(L) + "\n"
+
+
+def uploaded_list(record: dict, key: str) -> list:
+    value = record.get(key)
+    return value if isinstance(value, list) else []
+
+
+def player_words(record: dict) -> str:
+    """What the player said: spoken notes and coach answers. Anyone can upload a game, so these go only to the
+    reviewer, which has no tools, and never into facts.md, which agents with tools read."""
+    L: list[str] = []
+    feedback = [f for f in uploaded_list(record, "live_feedback") if isinstance(f, dict)]
     if feedback:
         L.append("## Live game feedback")
         L.append("")
@@ -1244,21 +1401,15 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
             L.append(f"- … and {len(feedback) - 200} more")
         L.append("")
 
-    answers = record.get("coach_answers") or []
-    L.append("## Coach questions and the player's answers")
-    L.append("")
-    if not answers:
-        L.append("None recorded (coach questions off, or a build that did not upload them).")
+    answers = [a for a in uploaded_list(record, "coach_answers") if isinstance(a, dict)]
+    if answers:
+        L.append("## Coach questions and the player's answers")
+        L.append("")
     for a in answers[:200]:
         q, ans = clip(a.get("question")), clip(a.get("answer"))
         L.append(f"- T{clip(a.get('turn'), 6)} [{clip(a.get('category'), 20)}] Q: {q}")
         L.append(f"  A: {ans}")
-    L.append("")
-    if narrative:
-        L.append("## AI incident detector (legatum-analyze)")
-        L.append("")
-        L.append(narrative[:12000])
-    return "\n".join(L) + "\n"
+    return "\n".join(L)
 
 
 # ---------------------------------------------------------------- review (cheap model on this Mac)
@@ -1274,50 +1425,35 @@ class ReviewerDown(RuntimeError):
 def reviewer_works(log) -> bool:
     """A canary call with a trivial prompt, run only after a review failed. If it fails as well, the reviewer
     itself is down (e.g. "OAuth session expired"), so the failure must not use up the game's tries."""
-    for engine in os.environ.get("LEGATUM_REVIEWER", "claude").split(","):
-        if engine == "claude" and shutil.which("claude"):
-            p = run(claude_command(), log, check=False, input="Reply with the single word ok.", timeout=120)
-            if p.returncode == 0 and p.stdout.strip():
-                return True
-        if engine == "codex" and shutil.which("codex"):
-            return True  # no cheap canary for Codex; count the failure against the game
-    return False
+    if not shutil.which("claude"):
+        return False
+    p = run(claude_command(), log, check=False, input="Reply with the single word ok.", timeout=120)
+    return p.returncode == 0 and bool(p.stdout.strip())
 
 
-def review(game_dir: Path, log) -> str:
-    """The reviewer sees only facts.md, pasted into its prompt, and gets no tools: an upload is written by a
-    stranger, and coach answers are free text, so a prompt injection must have nothing to reach (no files, no
-    shell, no network). The default is Haiku through Claude Code with every tool off; Codex has no way to turn
-    off its shell, so it is opt-in (LEGATUM_REVIEWER=codex,claude) and always runs read-only."""
+def review(game_dir: Path, log, words: str = "") -> str:
+    """The reviewer sees only facts.md and the player's words, pasted into its prompt, and gets no tools: an
+    upload is written by a stranger, and what players say is free text, so a prompt injection must have nothing
+    to reach (no files, no shell, no network). Haiku through Claude Code, with every tool off."""
     facts = (game_dir / "facts.md").read_text()[:60000]
-    prompt = (HERE / "review_prompt.md").read_text().replace("{FACTS}", facts)
-    out = game_dir / "review.md"
-    for engine in os.environ.get("LEGATUM_REVIEWER", "claude").split(","):
-        if engine == "claude" and shutil.which("claude"):
-            # --tools "" = no tools at all. The prompt goes on stdin (a variadic flag would swallow an argument).
-            p = run(claude_command(), log, check=False, cwd=game_dir, input=prompt, timeout=900)
-            if p.returncode == 0 and len(p.stdout) > 200:
-                out.write_text(UNTRUSTED_HEADER + p.stdout)
-                return "Haiku (Claude Code)"
-        if engine == "codex" and shutil.which("codex"):
-            p = run(codex_command(game_dir, out), log, check=False, input=prompt, timeout=900)
-            if p.returncode == 0 and out.exists() and out.stat().st_size > 200:
-                out.write_text(UNTRUSTED_HEADER + out.read_text())
-                return "Luna (Codex)"
+    # Split at the markers, so text in the facts or the words can never expand a marker.
+    head, rest = (HERE / "review_prompt.md").read_text().split("{FACTS}")
+    middle, tail = rest.split("{WORDS}")
+    prompt = head + facts + middle + (words[:60000] or "The player said nothing.") + tail
+    if shutil.which("claude"):
+        # --tools "" = no tools at all. The prompt goes on stdin (a variadic flag would swallow an argument).
+        p = run(claude_command(), log, check=False, cwd=game_dir, input=prompt, timeout=900)
+        if p.returncode == 0 and len(p.stdout) > 200:
+            (game_dir / "review.md").write_text(UNTRUSTED_HEADER + p.stdout)
+            return "Haiku (Claude Code)"
     if not reviewer_works(log):
         raise ReviewerDown("reviewer is down (log in with `claude` on this Mac); the game keeps its tries")
-    raise RuntimeError("no reviewer worked (claude or codex failed or is missing)")
+    raise RuntimeError("the review failed")
 
 
 def claude_command() -> list[str]:
     return ["claude", "-p", "--model", "haiku", "--tools", "",
             "--disallowedTools", "Bash,Edit,Write,Read,Grep,Glob,WebFetch,WebSearch,NotebookEdit"]
-
-
-def codex_command(game_dir: Path, out: Path) -> list[str]:
-    # `-s read-only` overrides a config.toml that sets danger-full-access; the prompt arrives on stdin ("-").
-    return ["nice", "-n", "15", "codex", "exec", "-s", "read-only", "-C", str(game_dir), "-m", "gpt-6-luna",
-            "-c", 'model_reasoning_effort="low"', "-o", str(out), "-"]
 
 
 # ---------------------------------------------------------------- one game
@@ -1369,14 +1505,14 @@ def analyse_game(home: Path, base: str, token: str, key: str, entry: dict, kind:
     header = f"<!-- {kind} report, upload etag {entry.get('etag')}, {now_iso()} -->\n"
     (game_dir / "facts.md").write_text(header + facts)
     if do_review:
-        entry["reviewer"] = review(game_dir, log)
+        entry["reviewer"] = review(game_dir, log, player_words(record))
     return game_dir
 
 
 def write_index(home: Path, ledger: dict) -> None:
     rows = sorted(((e.get("analysed_at", ""), k, e) for k, e in ledger["games"].items() if e.get("analysed_at")), reverse=True)
     L = ["# Analysed games", "", "Newest first. Each folder holds facts.md (numbers from the replay), review.md (the",
-         "cheap-model review) and coach-answers.json when coach questions were on.", "",
+         "cheap-model review) and what the player said, if anything (live-feedback.json, coach-answers.json).", "",
          "| Analysed | Game | Kind | Outcome | Turns | Seats | Reviewer |", "|---|---|---|---|---|---|---|"]
     for at, key, e in rows:
         gid = Path(key).name.removesuffix(".json.gz")
@@ -1550,6 +1686,11 @@ def main() -> int:
     mr.add_argument("--min-turns", type=int, default=10, help="skip games shorter than this")
     mr.add_argument("--json", action="store_true", help="one JSON object instead of a Markdown table")
     mr.add_argument("records", nargs="*", help="optional local RECORD.json[.gz] files instead of polling R2")
+    qr = sub.add_parser("questions-report", help="which questions players asked, by turn, from recent uploads")
+    qr.add_argument("--hours", type=int, default=168, help="games uploaded in the last N hours")
+    qr.add_argument("--limit", type=int, default=3000, help="read at most this many games, newest first")
+    qr.add_argument("--people", choices=META_FACTIONS, help="only games in which a person played this people")
+    qr.add_argument("--typed", metavar="FILE", help="also write the questions players typed and the replies, to this file, which only you can read")
     f = sub.add_parser("facts")
     f.add_argument("record")
     f.add_argument("--events")
@@ -1568,6 +1709,8 @@ def main() -> int:
         return perf_report(args)
     if args.cmd == "meta-report":
         return meta_report(args)
+    if args.cmd == "questions-report":
+        return questions_report(args)
     raw = Path(args.record).read_bytes()
     record = json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
     events = [json.loads(line) for line in open(args.events)] if args.events else None

@@ -1,4 +1,4 @@
-//! Diagnostics (`war_trace`): why a Hard seat at war does or doesn't march on an enemy city.
+//! Diagnostics (`war_trace`): why a Normal seat at war does or doesn't march on an enemy city.
 //! Read-only: one full planning pass on the seat's own view, then the war layer's own gates
 //! (the plan, the campaign forecast per enemy city, the field army, Gold) printed as lines.
 use crate::ScriptedBrain;

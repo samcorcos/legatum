@@ -7,6 +7,7 @@ import type { BuildingKind, Faction, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier, type CityTier } from './cityArt';
 import type { TownLook } from './cityOrigin';
 import { AIR_BEHIND, AIR_BESIDE, AIR_BESIDE_HEADING, BESIDE_AIR, HEX_SIZE, sealRadius, townStack } from './grid';
+import { AFLOAT, STONE } from './gunKind';
 import { alarmBy } from './render';
 import { badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceShape, pieceRise, pieceSpot, townPlate, restingBadges, shotStart, TOWN_REACH, townBox, townCore, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { CONTACT } from './unitPoses';
@@ -87,6 +88,37 @@ describe('a unit\'s badge', () => {
     const c = cam(), place = hexToPixel(at.pos, HEX_SIZE);
     expect(pieceSpot(c, W, H, place, ship).half).toBe(22.5 * sizes['unit-ship']);
     expect(pieceSpot(c, W, H, place, high).half).toBeLessThan(22.5 * sizes['unit-ship']);
+  });
+
+  it('uses the hand and drawn aim only for the two foot bows in the near view', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer', owner: 0 }]), at = v.units[0];
+    const composite = { ...at, kind: 'CompositeArcher' as const };
+    for (const bow of [at, composite]) {
+      expect(shotStart(v, bow, 'Rome', -1, true).rear).toBeDefined();
+      expect(shotStart(v, bow, 'Rome').rear).toBeUndefined();
+    }
+    expect(shotStart(v, composite, 'Athens', -1, true)).toEqual(shotStart(v, composite, 'Athens'));
+    expect(shotStart(v, at, 'Egypt', -1, true)).toEqual(shotStart(v, at, 'Egypt'));
+    expect(shotStart(v, { ...at, owner: 255 }, undefined, -1, true).rear).toBeUndefined();
+    v.tiles[21].terrain = 'Coast';
+    expect(shotStart(v, at, 'Rome', -1, true).rear).toBeUndefined();
+  });
+
+  it('matches each throw to the visible figure, even though the Inca use the Archer icon', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer', owner: 0 }]);
+    for (const [kind, faction, missile] of [['Archer', 'Inca', 'sling'], ['CompositeArcher', 'Athens', 'javelin']] as const) {
+      const man = { ...v.units[0], kind };
+      expect(clashStart(v, man, faction).missile).toBe(missile);
+      expect(clashStart(v, man, undefined).missile).toBeUndefined();
+      for (const near of [false, true]) {
+        expect(shotStart(v, man, faction, -1, near).missile).toBe(missile);
+        expect(shotStart(v, man, undefined, -1, near).missile).toBeUndefined();
+        expect(shotStart(v, { ...man, owner: 255 }, faction, -1, near).missile).toBeUndefined();
+        const water = view([{ pos: { q: 1, r: 1 }, kind, owner: 0 }]);
+        water.tiles[21].terrain = 'Coast';
+        expect(shotStart(water, man, faction, -1, near).missile).toBeUndefined();
+      }
+    }
   });
 
   it('lets a shot go from the weapon itself, and from the deck on the water', () => {
@@ -305,7 +337,7 @@ describe('a unit\'s badge', () => {
   };
   it('goes with an aircraft that clears every piece it shares its city with, stone and wings', () => {
     const planes = Object.keys(AIRCRAFT).filter((p) => p !== 'drones').map((p) => [p, outline(p), outline(p, AIR_BESIDE_HEADING)] as const), apart = (a: number, b: number) => { const p = townStack(a), q = townStack(b); return { x: q.x - p.x, y: q.y - p.y }; };
-    for (const pack of readdirSync('../assets/tabletop').filter((p) => p.startsWith('unit-')).map((p) => p.slice(5))) {
+    for (const pack of readdirSync('../assets/tabletop').filter((p) => p.startsWith('unit-') && !p.endsWith('-close')).map((p) => p.slice(5))) {
       if (planes.some(([p]) => p === pack)) continue;
       const piece = outline(pack);
       for (const [name, plane, beside] of planes) for (const [place, back] of [[BESIDE_AIR, AIR_BESIDE], [0, AIR_BEHIND], ...pack === 'settler' ? [[1, AIR_BEHIND]] : []] as const)
@@ -369,6 +401,10 @@ describe('a unit\'s badge', () => {
   // How board.rs lifts a stone: over a river's banks on a bridge, and onto a landmark by its pack's own number.
   const rust = (file: string, name: string) => Number(new RegExp(`const ${name}: f32 = ([\\d.]+);`).exec(readFileSync(`../crates/render/src/board/${file}.rs`, 'utf8'))![1]);
   const BANK = rust('land', 'BANK'), OVER = rust('bridges', 'OVER');
+  it('knows the stone that the board leaves out, and how deep a boat lies', () => {
+    expect(STONE).toBe(rust('rings', 'STONE'));
+    expect(AFLOAT).toBeCloseTo(STONE + rust('afloat', 'DRAFT') * sizes['unit-ship']);
+  });
   const lifts = (building: string) => (JSON.parse(readFileSync(`../assets/tabletop/landmark-${building.toLowerCase()}/manifest.json`, 'utf8')) as { place?: [number[], number] }).place?.[1] ?? 0;
 
   it('counts every landmark and natural wonder that lifts a War Elephant', () => {

@@ -144,6 +144,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     });
     await selectThing(page, 'city', opening.capital);
     await shot(page, size, '05-first-turn');
+    // The advisor speaks beside the open city, clear of every button on the minimap (#4780).
+    await expect(page.getByTestId('advisor')).toBeVisible();
+    expect(await page.locator('.minimap button').evaluateAll((els) => els.filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }).map((el) => el.getAttribute('aria-label') ?? el.textContent))).toEqual([]);
     // The Settle lens still advises from the capital when no Settler is on the map.
     const lensToggle = page.getByRole('button', { name: /^Lens: / });
     if (await lensToggle.isVisible()) await lensToggle.click();
@@ -473,7 +479,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
     // The chip shows what is free and what comes in; a small stock alone is no alert.
     await expect(page.getByTestId('supply-Iron')).toHaveText('4');
-    await expect(page.locator('.supply-iron .supply-income')).toHaveText('+2');
+    await expect(page.locator('.supply-iron .supply-income')).toHaveText('+1');
     await expect(page.locator('.supply-iron')).not.toHaveClass(/supply-short/);
     expect(await page.locator('.topbar').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await page.locator('.supply-stat.supply-iron').click();
@@ -481,7 +487,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(tip).toBeVisible();
     await expect(tip.locator('.bd-title')).toHaveText('Iron');
     await expect(tip).toContainText('You have4');
-    await expect(tip).toContainText('+2 a turn');
+    await expect(tip).toContainText('+1 a turn');
     await expect(tip).toContainText('Iron near');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '98a-stockpile-chip');
@@ -495,7 +501,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const forge = page.locator('.production-choice.supply-blocked').filter({ hasText: 'Forge' });
     await expect(forge).toHaveCount(1);
     // gate-allow: the core's stockpile wording
-    await expect(forge).toContainText('Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
+    await expect(forge).toContainText('Needs 10 Iron: you have 4. +1 a turn, ready in 6 turns.');
     await expect(forge.locator('.prod-supply-need')).toHaveText('10 Iron');
     // Buying is blocked too, so the button carries no price.
     await expect(forge.getByRole('button', { name: /^Buy Forge/ })).toBeDisabled();

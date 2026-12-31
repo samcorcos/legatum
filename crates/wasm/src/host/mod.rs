@@ -19,8 +19,9 @@ pub use staging::{
 use crate::session::{BrainKind, Session};
 use events::visible_events;
 use legatum_core::{
-    GameSetup, GameState, Order, PlayerId, forecast_attack_mode, forecast_city_assault,
-    forecast_combined_attack_with_departing, player_view, validate_orders,
+    GameSetup, GameState, Order, PlayerId, TeamId, forecast_attack_mode, forecast_city_assault,
+    forecast_combined_attack_with_departing, hide_unmet_for_guest, hide_unmet_in_errors,
+    hide_unmet_in_events, player_view, validate_orders,
 };
 use protocol::{ClientMessage, ServerMessage, TurnReport};
 use serde::Serialize;
@@ -207,7 +208,7 @@ enum SeatState {
         observer_perspective: Option<PlayerId>,
     },
     /// Previously connected player who dropped out, and nobody has taken, released, or removed
-    /// the seat since: a Hard AI plays for the player (`Game::stand_in`) while living with no
+    /// the seat since: a Normal AI plays for the player (`Game::stand_in`) while living with no
     /// staged orders.
     Away { token: String },
 }
@@ -600,6 +601,22 @@ impl Game {
         !state.team_alive(state.team_of(player))
     }
 
+    /// The teams `seat` has a valid War declaration queued on, as its screens count them
+    /// (`app/src/empires.ts::declaredWarTeams`).
+    fn declared_wars(&self, seat: &Seat) -> Vec<TeamId> {
+        if !(seat.orders.iter()).any(|o| matches!(o, Order::DeclareWar { .. })) {
+            return Vec::new();
+        }
+        let errors = validate_orders(&self.session.state, seat.player, &seat.orders);
+        (seat.orders.iter().enumerate())
+            .filter(|(i, _)| !errors.iter().any(|e| e.index == *i))
+            .filter_map(|(_, o)| match o {
+                Order::DeclareWar { against, .. } => Some(*against),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Authoritative view for `seat`, plus `(observer, perspective)` wire metadata.
     fn seat_view(&self, seat: &Seat) -> (legatum_core::PlayerView, bool, Option<PlayerId>) {
         if self.can_observe(seat.player) {
@@ -614,8 +631,12 @@ impl Game {
         }
     }
 
-    fn seat_view_message(&self, seat: &Seat) -> ServerMessage {
-        let (view, observer, perspective) = self.seat_view(seat);
+    /// The view to send `seat`. The host's own player gets the full one: that browser runs the whole game.
+    fn seat_view_message(&self, seat: &Seat, local: bool) -> ServerMessage {
+        let (mut view, observer, perspective) = self.seat_view(seat);
+        if !local && !observer {
+            hide_unmet_for_guest(&mut view, &self.declared_wars(seat));
+        }
         ServerMessage::View {
             view: Box::new(view),
             observer,
@@ -631,7 +652,7 @@ impl Game {
                 seat: i,
                 player: s.player,
                 name: s.name.clone(),
-                faction: self.session.state.player(s.player).faction,
+                faction: Some(self.session.state.player(s.player).faction),
                 connected: s.is_connected(),
                 reserved: s.is_reserved(),
                 ready: s.is_ready(),
@@ -641,7 +662,24 @@ impl Game {
             .collect()
     }
 
-    /// A living seat whose player dropped out, with nothing staged for this turn: a Hard AI
+    /// `all` for the guest in seat `reader`: the people of an empire it has not met stay hidden.
+    fn seat_status_for(&self, reader: &Seat, all: &[SeatStatus]) -> Vec<SeatStatus> {
+        let state = &self.session.state;
+        let mut seats = all.to_vec();
+        if state.finished || self.can_observe(reader.player) {
+            return seats;
+        }
+        let team = state.team_of(reader.player);
+        for s in &mut seats {
+            let other = state.team_of(s.player);
+            if (state.diplomacy.as_ref()).is_some_and(|d| !d.knows(team, other)) {
+                s.faction = None;
+            }
+        }
+        seats
+    }
+
+    /// A living seat whose player dropped out, with nothing staged for this turn: a Normal AI
     /// plays its turn. Orders staged before leaving are played as they are.
     fn stand_in(&self, seat: &Seat) -> bool {
         let state = &self.session.state;
@@ -689,6 +727,11 @@ pub(crate) struct Host {
     code_guard: CodeGuard,
     /// The transport's clock at its latest tick, which runs just before each message.
     clock_ms: f64,
+}
+
+/// Whether this is the host's own player: that browser runs the whole game.
+fn is_local(connections: &BTreeMap<ConnectionId, Connection>, id: ConnectionId) -> bool {
+    connections.get(&id).is_some_and(|c| c.local)
 }
 
 impl Host {
@@ -1003,15 +1046,24 @@ impl Host {
     }
 
     fn broadcast_seats(&self) {
-        let snapshot: Arc<str> = serde_json::to_string(&ServerMessage::Seats {
-            seats: self.game.as_ref().map_or_else(Vec::new, Game::seat_status),
-            turn_seconds_left: self.game.as_ref().and_then(|g| g.turn_timer.seconds_left()),
-            paused_by: self.game.as_ref().and_then(|g| g.paused_by.clone()),
-        })
-        .expect("protocol serializes")
-        .into();
-        for sender in self.connections.values() {
-            sender.sender.seats(&snapshot);
+        let text = |seats: Vec<SeatStatus>| -> Arc<str> {
+            serde_json::to_string(&ServerMessage::Seats {
+                seats,
+                turn_seconds_left: self.game.as_ref().and_then(|g| g.turn_timer.seconds_left()),
+                paused_by: self.game.as_ref().and_then(|g| g.paused_by.clone()),
+            })
+            .expect("protocol serializes")
+            .into()
+        };
+        let all = self.game.as_ref().map_or_else(Vec::new, Game::seat_status);
+        let snapshot = text(all.clone());
+        for (id, sender) in &self.connections {
+            // A guest in a seat gets a list of its own, without the people of empires it has not met.
+            let own = (self.game.as_ref().filter(|_| !sender.local)).and_then(|g| {
+                let seat = g.seats.iter().find(|s| s.connection() == Some(*id))?;
+                Some(text(g.seat_status_for(seat, &all)))
+            });
+            sender.sender.seats(own.as_ref().unwrap_or(&snapshot));
         }
     }
 
@@ -1146,7 +1198,10 @@ impl Host {
             let views: Vec<_> = game
                 .seats
                 .iter()
-                .filter_map(|s| s.connection().map(|c| (c, game.seat_view_message(s))))
+                .filter_map(|s| {
+                    s.connection()
+                        .map(|c| (c, game.seat_view_message(s, is_local(&self.connections, c))))
+                })
                 .collect();
             for (connection, view) in views {
                 self.send(connection, &view);
@@ -1343,7 +1398,8 @@ impl Host {
                 raze_aircraft: true,
                 pause: true,
             };
-            let view = game.seat_view_message(&game.seats[seat]);
+            let view =
+                game.seat_view_message(&game.seats[seat], is_local(&self.connections, connection));
             // The joined name is part of the saved history; save only when it changed.
             if renamed {
                 self.save = Some(game.save_json());
@@ -1369,6 +1425,7 @@ impl Host {
             .iter()
             .position(|s| s.connection() == Some(connection))
             .ok_or("Join a human seat first")?;
+        let local = is_local(&self.connections, connection);
         match message {
             ClientMessage::Orders { orders, .. } => {
                 if game.session.state.finished {
@@ -1395,11 +1452,21 @@ impl Host {
                     .filter(|o| legatum_core::diplomacy::is_diplomatic(o))
                     .collect();
                 let changed = old_diplomacy != new_diplomacy;
+                let before = game.declared_wars(&game.seats[seat_index]);
+                let seat = &mut game.seats[seat_index];
                 seat.orders = orders;
                 seat.orders
                     .retain(|o| !matches!(o, Order::CampaignReport { .. }));
                 seat.set_ready(false);
-                let team = game.session.state.team_of(seat.player);
+                let player = seat.player;
+                // A War queued on an unmet empire shows its landmarks, and cancelling it hides them again.
+                let seat = &game.seats[seat_index];
+                let own = (!local && before != game.declared_wars(seat))
+                    .then(|| game.seat_view_message(seat, local));
+                if !local && !errors.is_empty() {
+                    hide_unmet_in_errors(&mut errors, &game.view(player));
+                }
+                let team = game.session.state.team_of(player);
                 let updates: Vec<_> = game
                     .seats
                     .iter()
@@ -1408,9 +1475,15 @@ impl Host {
                             && s.connection() != Some(connection)
                             && game.session.state.team_of(s.player) == team
                     })
-                    .filter_map(|s| s.connection().map(|c| (c, game.seat_view_message(s))))
+                    .filter_map(|s| {
+                        s.connection()
+                            .map(|c| (c, game.seat_view_message(s, is_local(&self.connections, c))))
+                    })
                     .collect();
                 self.send(connection, &ServerMessage::Validation { errors });
+                if let Some(view) = own {
+                    self.send(connection, &view);
+                }
                 for (connection, view) in updates {
                     self.send(connection, &view);
                 }
@@ -1616,7 +1689,7 @@ impl Host {
                     return Err("Unknown player.".into());
                 }
                 game.seats[seat_index].set_observer_perspective(perspective);
-                let view = game.seat_view_message(&game.seats[seat_index]);
+                let view = game.seat_view_message(&game.seats[seat_index], local);
                 self.send(connection, &view);
             }
             _ => unreachable!("join, ping and staging handled above"),
@@ -1705,18 +1778,28 @@ impl Host {
             if !seat.is_connected() && !seat.is_away() {
                 continue;
             }
-            let (view, observer, perspective) = game.seat_view(seat);
+            let (mut view, observer, perspective) = game.seat_view(seat);
+            let mut told = if observer && perspective.is_none() {
+                events
+                    .iter()
+                    .cloned()
+                    .map(events::VisibleEvent::Complete)
+                    .collect()
+            } else {
+                visible_events(&events, before.as_ref().expect("pre-turn view"), &view)
+            };
+            // Last, once the full views have chosen the events. The host's own player sits in seat 0.
+            let local = match seat.connection() {
+                Some(c) => is_local(&self.connections, c),
+                None => i == 0,
+            };
+            if !local && !observer {
+                hide_unmet_in_events(&mut told, &view);
+                hide_unmet_for_guest(&mut view, &[]);
+            }
             let report = TurnReport {
                 turn: state.turn,
-                events: if observer && perspective.is_none() {
-                    events
-                        .iter()
-                        .cloned()
-                        .map(events::VisibleEvent::Complete)
-                        .collect()
-                } else {
-                    visible_events(&events, before.as_ref().expect("pre-turn view"), &view)
-                },
+                events: told,
                 hash: hash.clone(),
                 finished: state.finished,
                 winner: state.winner,
@@ -3594,7 +3677,7 @@ mod tests {
             host.message(a, m).unwrap();
             assert!(
                 !resolved(&host).is_empty(),
-                "Hard gave the away seat orders"
+                "Normal gave the away seat orders"
             );
         }
         assert!(host.game.as_ref().unwrap().seats[1].orders.is_empty());
@@ -3614,7 +3697,7 @@ mod tests {
             resolved(&host).is_empty(),
             "back in the seat, the player's empty turn is the player's own"
         );
-        // The recording marks the three turns Hard played, and only those.
+        // The recording marks the three turns Normal played, and only those.
         let marked: Vec<(u32, Vec<u8>)> = session(&host)
             .history
             .as_ref()
@@ -3824,7 +3907,7 @@ mod tests {
         join(&mut restored, a, 0);
         join(&mut restored, b, 1);
         restored.message(a, ready(&restored, true)).unwrap();
-        // Both stay connected: a seat left empty would be played by the Hard stand-in.
+        // Both stay connected: a seat left empty would be played by the Normal stand-in.
         restored.message(b, ready(&restored, true)).unwrap();
         assert_eq!(restored.status(true).turn, 3);
         let orders = native.ai_orders();
@@ -4859,17 +4942,17 @@ mod tests {
     }
 
     #[test]
-    fn host_live_hard_incremental_preplanning_is_fog_safe_and_matches_sync() {
-        // Path 5 determinism check: online `Host::plan_ahead()` with Hard AI seats defaulting to
-        // `SearchConfig::live_hard()` (`jtd=3 + jta`) on a warmed-up mid-war position with active
+    fn host_live_normal_incremental_preplanning_is_fog_safe_and_matches_sync() {
+        // Path 5 determinism check: online `Host::plan_ahead()` with Normal AI seats defaulting to
+        // `SearchConfig::live_normal()` (`jtd=3 + jta`) on a warmed-up mid-war position with active
         // tactical theaters must match synchronous resolution bit-for-bit.
         assert_eq!(
-            legatum_ai::search::SearchConfig::live_hard().joint_tactics_depth,
+            legatum_ai::search::SearchConfig::live_normal().joint_tactics_depth,
             3
         );
-        assert!(legatum_ai::search::SearchConfig::live_hard().joint_tactics_air);
-        let mut warmup = crate::session::live_hard_battle();
-        // Convert seat 0 to human so Host runs 1 live human seat + 3 active mid-war Hard AI seats.
+        assert!(legatum_ai::search::SearchConfig::live_normal().joint_tactics_air);
+        let mut warmup = crate::session::live_normal_battle();
+        // Convert seat 0 to human so Host runs 1 live human seat + 3 active mid-war Normal AI seats.
         warmup.state.setup.players[0].is_human = true;
         warmup.state.players[0].is_human = true;
         warmup.invalidate_state_hash();
@@ -4904,7 +4987,7 @@ mod tests {
                     .plan_profile()
                     .unwrap()
                     .search,
-                Some(legatum_ai::search::SearchConfig::live_hard())
+                Some(legatum_ai::search::SearchConfig::live_normal())
             );
             assert_eq!(
                 preplan_host
@@ -4917,7 +5000,7 @@ mod tests {
                     .plan_profile()
                     .unwrap()
                     .search,
-                Some(legatum_ai::search::SearchConfig::live_hard())
+                Some(legatum_ai::search::SearchConfig::live_normal())
             );
         }
 
@@ -4947,18 +5030,18 @@ mod tests {
             assert_eq!(
                 preplan_host.game.as_ref().unwrap().session.state_hash(),
                 sync_host.game.as_ref().unwrap().session.state_hash(),
-                "live Hard host state hash mismatch on turn {turn}"
+                "live Normal host state hash mismatch on turn {turn}"
             );
             assert_eq!(
                 preplan_host.game.as_ref().unwrap().session.last_orders(),
                 sync_host.game.as_ref().unwrap().session.last_orders(),
-                "live Hard host resolved orders mismatch on turn {turn}"
+                "live Normal host resolved orders mismatch on turn {turn}"
             );
             drain(&rsa);
             drain(&rpa);
         }
 
-        // Non-vacuity lock: verify Live Hard (`jtd=3 + jta`, 4-turn horizon) actually ran
+        // Non-vacuity lock: verify Live Normal (`jtd=3 + jta`, 4-turn horizon) actually ran
         // `joint_tactics` across active mid-war theaters on both hosts.
         let sync_jt: usize = ai_ids
             .iter()
@@ -4994,10 +5077,10 @@ mod tests {
             .sum();
         assert!(
             sync_jt > 0 && sync_jt == preplan_jt,
-            "Live Hard host test must exercise active jtd=3+jta joint_tactics theaters identically (sync={sync_jt}, preplan={preplan_jt})"
+            "Live Normal host test must exercise active jtd=3+jta joint_tactics theaters identically (sync={sync_jt}, preplan={preplan_jt})"
         );
         eprintln!(
-            "live_hard host active jtd=3+jta joint_tactics events: sync={sync_jt}, preplan={preplan_jt}"
+            "live_normal host active jtd=3+jta joint_tactics events: sync={sync_jt}, preplan={preplan_jt}"
         );
     }
 
@@ -5010,7 +5093,7 @@ mod tests {
         join_as(&mut host, b, 1, "Bo");
         let away_player = PlayerId(1);
 
-        // Disconnect seat 1 and resolve one turn so Hard stand-in is active.
+        // Disconnect seat 1 and resolve one turn so Normal stand-in is active.
         host.disconnect(b);
         assert!(matches!(
             host.game.as_ref().unwrap().seats[1].state,
@@ -5156,5 +5239,130 @@ mod tests {
         assert!(matches!(timer.tick(40_000.0, true), TimerTick::Expired));
         timer.pause();
         assert_eq!(timer, TurnTimer::Paused { seconds: 30 });
+    }
+
+    /// A free-for-all between two people and AI empires, with the host in seat 0 and a guest in seat 1. Nobody has met.
+    /// `change` edits the game before anyone joins.
+    fn guest_room(
+        change: impl FnOnce(&mut GameState),
+    ) -> (Host, [ConnectionId; 2], [outbox::Receiver; 2]) {
+        let mut host = ffa_two_human_host();
+        let game = host.game.as_mut().unwrap();
+        // An edited position has no matching recorded archive.
+        game.session.history = None;
+        change(&mut game.session.state);
+        let (a, ra) = peer(&mut host);
+        let (sender, rb) = outbox::channel();
+        let b = host.connect(sender, false).unwrap();
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        (host, [a, b], [ra, rb])
+    }
+
+    fn orders(host: &Host, orders: Vec<Order>) -> ClientMessage {
+        let game = host.game.as_ref().unwrap();
+        ClientMessage::Orders {
+            game_id: game.id.clone(),
+            turn: game.session.state.turn,
+            orders,
+        }
+    }
+
+    /// The people, name and Gold of `player` in a view message.
+    fn row(message: &Value, player: u64) -> (Value, Value, Value) {
+        let players = message["view"]["players"].as_array().unwrap();
+        let p = players.iter().find(|p| p["id"] == player).unwrap();
+        (p["faction"].clone(), p["name"].clone(), p["gold"].clone())
+    }
+
+    /// Seat 3 as two different empires: what a guest who has not met it must not be able to tell apart.
+    fn secret_empire(s: &mut GameState, faction: Faction, gold: i32) {
+        let p = s.player_mut(PlayerId(3));
+        p.faction = faction;
+        p.gold = gold;
+        p.name = format!("Secret {gold}");
+    }
+
+    #[test]
+    fn a_guest_is_sent_nothing_that_tells_two_unmet_empires_apart() {
+        let seen = |faction, gold| {
+            let (mut host, [a, b], [ra, rb]) = guest_room(|s| secret_empire(s, faction, gold));
+            let strip = |mut m: Value| {
+                // Random for each room and each game state.
+                for key in ["game_id", "hash"] {
+                    m.as_object_mut().unwrap().remove(key);
+                }
+                m
+            };
+            let mut sent = drain(&rb);
+            host.message(b, orders(&host, Vec::new())).unwrap();
+            sent.extend(drain(&rb));
+            let to_host = drain(&ra);
+            host.message(a, ready(&host, false)).unwrap();
+            (sent.into_iter().map(strip).collect::<Vec<_>>(), to_host)
+        };
+        let (rome, for_host) = seen(Faction::Rome, 70);
+        let (inca, _) = seen(Faction::Inca, 900);
+        assert_eq!(rome, inca);
+        let text = serde_json::to_string(&rome).unwrap();
+        assert!(!text.contains("Secret") && !text.contains("Rome"));
+        // The host's own browser runs the whole game and is sent everything.
+        let view = last_of_type(&for_host, "view");
+        assert_eq!(row(&view, 3).1, "Secret 70");
+        assert_eq!(row(&view, 3).2, 70);
+    }
+
+    #[test]
+    fn only_a_seated_guest_gets_a_seat_list_without_unmet_peoples() {
+        let (mut host, _, [ra, rb]) = guest_room(|_| ());
+        let peoples = |r: &outbox::Receiver| -> Vec<bool> {
+            let seats = last_of_type(&drain(r), "seats");
+            let seats = seats["seats"].as_array().unwrap().clone();
+            seats.iter().map(|s| s.get("faction").is_some()).collect()
+        };
+        assert_eq!(peoples(&ra), [true, true]);
+        assert_eq!(peoples(&rb), [false, true]);
+        let game = host.game.as_mut().unwrap();
+        let d = game.session.state.diplomacy.as_mut().unwrap();
+        d.meet(TeamId(0), TeamId(1));
+        host.broadcast_seats();
+        assert_eq!(peoples(&rb), [true, true]);
+    }
+
+    /// A queued War shows the empire's own landmarks until it is cancelled, and still names nobody.
+    #[test]
+    fn a_queued_war_sends_the_empires_landmarks_until_it_is_cancelled() {
+        let (mut host, [_, b], [_ra, rb]) = guest_room(|s| {
+            secret_empire(s, Faction::Mongols, 70);
+            s.map.tiles[0].landmark = Some(legatum_core::landmarks::Landmark {
+                building: legatum_core::BuildingKind::YamRelayStation,
+                city: legatum_core::CityId(99),
+                of: PlayerId(3),
+            });
+        });
+        let before = last_of_type(&drain(&rb), "view");
+        let hidden = ("India".into(), "".into(), 0.into());
+        assert_eq!(before["view"]["players"][3]["unmet"], true);
+        assert_eq!(row(&before, 3), hidden);
+        let station = |m: &Value| !m["view"]["tiles"][0]["landmark"].is_null();
+        assert!(!station(&before));
+        let war = Order::DeclareWar {
+            against: TeamId(3),
+            breach: false,
+        };
+        host.message(b, orders(&host, vec![war])).unwrap();
+        let sent = drain(&rb);
+        assert_eq!(
+            last_of_type(&sent, "validation")["errors"],
+            serde_json::json!([])
+        );
+        let queued = last_of_type(&sent, "view");
+        assert!(station(&queued));
+        assert_eq!(queued["view"]["players"], before["view"]["players"]);
+        host.message(b, orders(&host, Vec::new())).unwrap();
+        assert_eq!(last_of_type(&drain(&rb), "view")["view"], before["view"]);
+        // Orders that change no declaration send no view.
+        host.message(b, orders(&host, Vec::new())).unwrap();
+        assert!(!drain(&rb).iter().any(|m| m["type"] == "view"));
     }
 }

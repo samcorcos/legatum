@@ -15,11 +15,12 @@ import { goalRow } from '../goalActionModel';
 import { describeOrder, isReplacedOrder, productionQueue, setProductionQueue, shownOrders } from '../orders';
 import { pendingDecisions } from '../turnFlow';
 import { rivalPointNotices } from '../rivalNotices';
+import { withThe } from '../resources';
 import { resetSessionUi, useGame } from '../store';
 import { pickerClick } from '../map/tilePickers';
 import { hideUnmetLandmarks, unmetTeam, withDeclaredWars } from '../empires';
 import { FixtureClient } from '../test/fixtureEngine';
-import type { DeedProgress, Event, Faction, ProductionItem, MissionStatus, MissionTarget, MissionView, Order, PlayerView } from '../types';
+import type { DeedProgress, Event, Faction, ProductionItem, MissionDemand, MissionStatus, MissionTarget, MissionView, Order, PlayerView } from '../types';
 import { stepInstruction, targetElement } from '../ui/Advisor';
 import { advisorSuggestion, howToWin } from '../ui/advisorModel';
 import { DISCOVERY_IDS, discoverySuggestion } from '../ui/advisorDiscovery';
@@ -32,7 +33,7 @@ import { FactionSheetView } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, savingWarning, standWords, stateWords, subsidyCounts, targetSeal, targetWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
+import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, demandNotes, demandWords, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, nameDemand, previewTargets, savingWarning, standWords, stateWords, subsidyCounts, targetSeal, targetWords, treeOwners, wayFrom, wayWords, winRule, wonderToChoose } from './model';
 import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
 import { DeedPips, MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
@@ -108,6 +109,87 @@ describe('named cities', () => {
     expect(targetSeal(v, kiev.city)).toBeNull();
     expect(targetSeal(missionsLaid(v, orders), kiev.city)).toEqual({ of: 0 });
     expect(cityMissionLines(v, kiev.city, orders)).toEqual([{ text: `Your mission names this city: ${m.name}`, slot: { chapter: m.chapter, route: m.route } }]);
+  });
+  it('shows the cities it would name before it begins, with the way to each', () => {
+    const m = missionTree('Russia')!.missions.find((x) => x.take !== undefined)!, at = `${m.chapter}.${m.route}`, owner = view.players.find((p) => p.team !== view.team)!;
+    const near: MissionTarget = { ...kiev, owner: owner.id, way: { cost: 6 } }, far: MissionTarget = { ...bern, owner: owner.id };
+    const v = stand({ [at]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)), targets: [near, far] }] }] });
+    expect(previewTargets(missionNode(v, 0, m))).toEqual([near, far]);
+    expect(wayWords(v, near)).toMatch(/^By land/);
+    expect(wayWords(v, { ...near, way: { cost: 6, water: 2 } })).toMatch(/^Across water/);
+    expect(wayWords(v, { ...near, way: { cost: 6, through: [owner.id] } })).toContain('land, through ');
+    expect(wayWords(v, far)).toBe('No known way there now');
+    expect(wayWords(v, { ...far, taken: 3 })).toBe('');
+    const truce = { ...v, turn: 5, diplomacy: { ...v.diplomacy, relations: [{ a: view.team, b: owner.team, state: 'Peace', guarantee_until: 9 }] } } as unknown as PlayerView;
+    expect(wayWords(truce, near)).toBe('By land. Truce through turn 8');
+  });
+  it('never names an empire you have not met on the way', () => {
+    const owner = view.players.find((p) => p.team !== view.team)!, third = view.players.find((p) => p.team !== view.team && p.id !== owner.id)!;
+    const v = { ...view, diplomacy: { ...view.diplomacy, relations: [], met: [owner.team] } } as PlayerView;
+    expect(wayWords(v, { ...kiev, owner: owner.id, way: { cost: 6, through: [third.id] } })).toBe('By land, through an unknown empire’s land');
+  });
+  it('one capture never pays for two missions begun in the same turn', () => {
+    const [a, b] = missionTree('Russia')!.missions.filter((x) => x.take !== undefined) as [MissionText, MissionText];
+    const cities = (m: MissionText) => ({ cities: view.cities.filter((c) => c.owner === 0).slice(0, 2).map((c) => ({ city: c.id, deeds: m.deeds.map(() => deed(0, 1)), targets: [kiev] })) });
+    const v = stand({ [`${a.chapter}.${a.route}`]: ['available', cities(a)], [`${b.chapter}.${b.route}`]: ['available', cities(b)] });
+    const why = cityChoices(v, missionNode(v, 0, b), beginIn([], v, a, home)).map((c) => c.blocker);
+    expect(why.every(Boolean)).toBe(true);
+    expect(cityChoices(v, missionNode(v, 0, b)).some((c) => !c.blocker)).toBe(true);
+  });
+  it('says why no city can begin it when the map has none to name', () => {
+    const m = missionTree('Russia')!.missions.find((x) => x.take !== undefined)!, blocker = 'No known route to a rival city it can name';
+    const v = stand({ [`${m.chapter}.${m.route}`]: ['available', { blocker, cities: [{ city: home, blocker }] }] });
+    expect(cannotBegin(v, missionNode(v, 0, m))).toBe(blocker);
+    expect(standWords(v, missionNode(v, 0, m), true)).toBe('No city to take yet');
+  });
+  it('a cancelled mission has a card with the reason', () => {
+    const [m] = momentsForTurn([{ type: 'MissionCancelled', player: 0, chapter: 4, route: 1, lost: [['Kiev', 'gone']] }], 0, null, view);
+    expect(m).toMatchObject({ kicker: 'A mission was cancelled', effect: 'Kiev was destroyed', loss: true });
+  });
+  it('asks a rival for a payment: whom, how much, and what is left to do', () => {
+    const m = missionTree('Russia')!.missions.find((x) => x.concession !== undefined)!, at = `${m.chapter}.${m.route}`;
+    const payer = view.players.find((p) => p.team !== view.team)!, town = view.cities.find((c) => c.id === home)!;
+    const v = { ...view, players: view.players.map((p) => (p.id === payer.id ? { ...p, gold: 140 } : p)),
+      diplomacy: { ...view.diplomacy, met: view.players.map((p) => p.team) } } as PlayerView, name = withThe(payer.faction);
+    const gold: MissionDemand = { payer: payer.id, gold: 100, city: home, way: { cost: 6 } };
+    const iron: MissionDemand = { ...gold, gold: undefined, resource: { resource: 'Iron', amount: 4 }, lacks: 7, output: 4 };
+    expect(nameDemand(v, gold)).toBe(`It will ask ${name} for 100 Gold in a Peace.`);
+    const either = { ...gold, gold_per_turn: 5 }, each = { ...either, gold: undefined };
+    expect(nameDemand(v, either)).toBe(`It will ask ${name} for 100 Gold, or 5 Gold a turn in a Peace.`);
+    expect(nameDemand(v, each)).toBe(`It will ask ${name} for 5 Gold a turn for 30 turns in a Peace.`);
+    expect(demandNotes(v, either).join()).toContain('Gold a turn needs nothing in their treasury.');
+    // What they earn is not yours to know, and what they hold doesn't matter.
+    expect(demandNotes(v, each)).toEqual(['The mission is done when the Peace is made. Gold paid all at once does not count.']);
+    expect(nameDemand(v, iron)).toBe(`It will ask ${name} for 4 Iron a turn in a Peace.`);
+    expect(demandWords(v, gold)).toBe(`The nearest city is ${town.name}. By land`);
+    expect(demandWords(v, { ...gold, city: undefined, way: undefined })).toBe(`No known way to a city of ${name} now`);
+    expect(demandWords(v, { ...gold, taken: [home] })).toContain('Your army must also fight');
+    expect(demandWords(v, { ...gold, taken: [home], fought: true })).toBe(`You hold ${town.name}. Now make a Peace that gives it back for 100 Gold`);
+    expect(demandNotes(v, gold).join()).toContain('Their treasury holds 140 Gold, but some may be promised to others. A Peace they sign can take all that is free. One you impose takes at most half of it, so 200 must be free');
+    // A city an older mission waits to give back can't pay for this one.
+    expect(demandWords(v, { ...gold, claimed: [home], fought: true })).toContain(`You hold ${town.name}, which a mission you began earlier waits to give back. Take another city`);
+    expect(demandWords(v, { ...gold, claimed: [home], city: undefined, way: undefined })).toContain('No known way to another city');
+    expect(demandNotes(v, { ...gold, claimed: [home], taken: [home] })[0]).toContain(`also gives back ${town.name} counts for the mission you began earlier`);
+    expect(demandNotes(v, iron)[0]).toContain('You lack 7 Iron for one use');
+    expect(demandNotes(v, { ...iron, lacks: undefined })).toHaveLength(1);
+    // Before it begins the card shows what it would ask; then the deed itself names the payer.
+    const card = (status: MissionStatus, d: MissionDemand) => {
+      const w = stand({ [at]: [status, { demand: d, city: status === 'active' ? home : undefined, cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }], deeds: m.deeds.map(() => deed(0, 1)) }] }, v);
+      return renderToStaticMarkup(<MissionCardBody view={w} node={missionNode(w, 0, m)} tree={missionTree('Russia')!} mine />);
+    };
+    expect(card('available', iron)).toContain('This can change each turn until you begin');
+    expect(card('available', iron)).toContain(m.deeds[m.concession!]!);
+    expect(card('active', iron)).toContain(`then give it back in a Peace that pays you 4 Iron a turn`);
+    expect(card('active', iron)).not.toContain('This can change');
+  });
+  it('says why nobody can be asked, and why a payer is out of reach for good', () => {
+    const m = missionTree('Russia')!.missions.find((x) => x.concession !== undefined)!, blocker = 'No known route to a rival that could pay';
+    const v = stand({ [`${m.chapter}.${m.route}`]: ['available', { blocker, cities: [{ city: home, blocker }] }] });
+    expect(standWords(v, missionNode(v, 0, m), true)).toBe('Nobody to ask yet');
+    const payer = view.players.find((p) => p.team !== view.team)!.id;
+    const [card] = momentsForTurn([{ type: 'MissionCancelled', player: 0, chapter: m.chapter, route: m.route, payer: [payer, 'fallen'] }], 0, null, view);
+    expect(card).toMatchObject({ kicker: 'A mission was cancelled', loss: true });
+    expect(card!.effect).toMatch(/ has fallen$/);
   });
   it('names a rival with its article', () => {
     const mission = { player: 1, chapter: 1, route: 1, status: 'active', targets: [{ city: home, name: 'Tver', owner: 0 }] } as MissionView;
@@ -496,9 +578,11 @@ describe('the advisor', () => {
     const [f, m] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.terms?.kind === 'keep').map((y) => [x, y] as const))[0]!;
     const base: PlayerView = { ...view, players: view.players.map((p) => (p.id === 0 ? { ...p, faction: f } : p)) };
     const detail = (targets: MissionTarget[]) => strategyTip({ ...stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)), targets }] }, base), turn: 30 }, {})?.detail;
-    expect(detail([kiev, bern])).toBe('Kiev: To take.');
+    const near = { ...kiev, way: { cost: 6 } };
+    expect(detail([near, bern])).toBe('Kiev: To take.');
+    expect(detail([kiev, bern])).toBe('Your army knows no way to Kiev or Bern now. Wait for one to open, or stop the mission from its card.');
     expect(detail([kiev, { ...bern, taken: 28 }])).toBe('Bern: Taken. Keep it in the Peace.');
-    expect(detail([{ ...kiev, done: true }, { ...bern, stand_in: true }])).toBe('Bern: To take. The nearest, as none fits better.');
+    expect(detail([{ ...kiev, done: true }, { ...bern, stand_in: true, way: { cost: 6 } }])).toBe('Bern: To take. The nearest, as none fits better.');
   });
   it('says when a mission waits for its world wonder, whatever else its city builds', () => {
     const [f, m] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.wonder !== undefined).map((y) => [x, y] as const))[0]!;
@@ -613,7 +697,7 @@ describe('the first lesson on winning', () => {
     document.body.innerHTML = '';
   });
   // Which mission to begin is the player's ambition: the card offers the choice (`missionTip`), never the AI's pick.
-  it('never passes on the mission the Hard plan would begin', () => {
+  it('never passes on the mission the AI\'s plan would begin', () => {
     const v = stand({ '1.1': ['available', open()] });
     const plan: Order[] = [{ type: 'PursueMission', chapter: 1, route: 1, city: home }];
     const s = advisorSuggestion({ view: v, orders: [], selection: null, humans: 1, touch: false, plan } as Parameters<typeof advisorSuggestion>[0], ['welcome', 'report', 'howToWin'], [], {});

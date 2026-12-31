@@ -733,7 +733,7 @@ test.describe('optional Rust map surface', () => {
       const w = canvas.width = copy.width = 192, h = canvas.height = copy.height = 128;
       document.body.append(canvas);
       const ctx = copy.getContext('2d', { willReadFrequently: true })!;
-      const renderer = await module.open_map(canvas, () => {});
+      const renderer = await module.open_map(canvas, () => {}, false);
       await (window as unknown as { mapTurn(map: object): Promise<void> }).mapTurn(renderer);
       const draw = async () => {
         for (let attempt = 0; attempt < 120; attempt++) {
@@ -1040,19 +1040,21 @@ test.describe('optional Rust map surface', () => {
         const report = await page.evaluate(async at => {
           const store = (window as unknown as Host).legatum, s = store.getState();
           const started = s.replayFight(at), anim = store.getState().anim, queue = anim?.plan?.queue;
-          // A short replay can finish before the report makes the round trip to the test runner.
-          // Check the strip before the clock on each frame, even if a long frame spans the end.
+          // The replay lasts about a second, and a page can go longer than that without a frame (#4490). So its end waits
+          // until a frame finds the strip up. The replay then starts over at its own length.
           let visible = false;
           if (started && anim && queue?.replay) {
-            for (;;) {
-              const strip = document.querySelector('[data-testid="fight-strip"]');
-              if (strip?.checkVisibility({ visibilityProperty: true }) && strip.clientWidth && strip.clientHeight) {
-                visible = true;
-                break;
-              }
-              if (performance.now() - anim.start >= queue.end) break;
+            const end = queue.end, giveUp = performance.now() + 20_000;
+            queue.end = 60_000;
+            while (!visible && store.getState().anim === anim && performance.now() < giveUp) {
               await new Promise(requestAnimationFrame);
+              const strip = document.querySelector('[data-testid="fight-strip"]');
+              visible = !!strip?.checkVisibility({ visibilityProperty: true }) && strip.clientWidth > 0 && strip.clientHeight > 0;
             }
+            queue.end = end;
+            // A replay that something else ended or replaced is not started again: that is a failure.
+            visible &&= store.getState().anim === anim;
+            if (visible) store.setState({ anim: { ...anim, start: performance.now() } });
           }
           return { lines: s.report!.lines[s.seat], events: s.report!.events[s.seat], replay: started && queue?.replay, visible };
         }, open.pos);
@@ -1508,6 +1510,7 @@ test.describe('optional Rust map surface', () => {
       'whole/contact',
       'whole/calm',
       'whole/laid',
+      'stretch/plain',
     ];
     expect(Object.keys(audit.asyncPipes).sort()).toEqual([...expectedAsync].sort());
     for (const key of expectedAsync) {
@@ -1535,10 +1538,23 @@ test.describe('optional Rust map surface', () => {
       const before = await snapshot(page);
       const group = await mapSettings(page);
       await expect(group.getByRole('button', { name: current.toUpperCase() })).toHaveAttribute('aria-pressed', 'true');
-      if (current === '2d') expect(requests).toEqual([]);
+      const quality = page.getByRole('group', { name: 'Graphics quality' });
+      if (current === '2d') {
+        expect(requests).toEqual([]);
+        await expect(quality).toHaveCount(0);
+      } else {
+        await expect(quality.getByRole('button', { name: 'Low' })).toHaveAttribute('aria-pressed', 'true');
+      }
       const choice = group.getByRole('button', { name: target.toUpperCase() });
       await choice.click();
       await expect(choice).toHaveAttribute('aria-pressed', 'true');
+      if (target === '3d') {
+        await expect(page.getByText('Choose Low if the map runs slowly. It shows less detail.')).toBeVisible();
+        await expect(quality.getByRole('button', { name: 'High' })).toHaveAttribute('aria-pressed', 'true');
+        await quality.getByRole('button', { name: 'Low' }).click();
+      } else {
+        await expect(quality).toHaveCount(0);
+      }
       await page.getByRole('button', { name: 'Close settings' }).click();
       await mode(page, target);
       expect(game(await snapshot(page))).toEqual(game(before));

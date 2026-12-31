@@ -44,10 +44,10 @@ pub const MIN_HEIGHT: i32 = 16;
 
 /// Seat controlled by external neural action buffer (`actions_ptr`).
 pub const SEAT_MODE_NEURAL: u8 = 0;
-/// Seat controlled by fast scripted Hard AI (`ScriptedBrain`, no search lookahead).
-pub const SEAT_MODE_HARD_SCRIPTED: u8 = 1;
-/// Seat controlled by full shipped Hard AI (`SearchBrain` + `ScriptedBrain`).
-pub const SEAT_MODE_HARD_FULL: u8 = 2;
+/// Seat controlled by fast scripted Normal AI (`ScriptedBrain`, no search lookahead).
+pub const SEAT_MODE_NORMAL_SCRIPTED: u8 = 1;
+/// Seat controlled by full shipped Normal AI (`SearchBrain` + `ScriptedBrain`).
+pub const SEAT_MODE_NORMAL_FULL: u8 = 2;
 
 /// Build a deterministic 6-player all-AI FFA `GameSetup` for RL rollouts.
 pub fn six_player_setup(seed: u64, width: i32, height: i32, turn_limit: Option<u32>) -> GameSetup {
@@ -147,14 +147,14 @@ fn make_seat_brain(state: &GameState, pid: PlayerId, mode: u8) -> Option<Box<dyn
         .seed
         .wrapping_add((pid.0 as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15));
     match mode {
-        SEAT_MODE_HARD_SCRIPTED => Some(Box::new(ScriptedBrain::with_difficulty(
+        SEAT_MODE_NORMAL_SCRIPTED => Some(Box::new(ScriptedBrain::with_difficulty(
             faction,
             seed,
             pid,
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
         ))),
-        SEAT_MODE_HARD_FULL => Some(Box::new(SearchBrain::new(
-            ScriptedBrain::with_difficulty(faction, seed, pid, AiDifficulty::Hard),
+        SEAT_MODE_NORMAL_FULL => Some(Box::new(SearchBrain::new(
+            ScriptedBrain::with_difficulty(faction, seed, pid, AiDifficulty::Normal),
             SearchConfig::experimental_full(),
         ))),
         _ => None,
@@ -416,7 +416,7 @@ impl VectorEnv {
     }
 
     /// Configure per-seat controller modes (`[num_envs * 6]`):
-    /// `0` = neural (`actions_ptr`), `1` = scripted Hard AI, `2` = full SearchBrain Hard AI.
+    /// `0` = neural (`actions_ptr`), `1` = scripted Normal AI, `2` = full SearchBrain Normal AI.
     ///
     /// Note: seats with `mode != SEAT_MODE_NEURAL` skip per-turn spatial/global/mask/tile encoding
     /// in `step()` to avoid wasted work. Any seat switched back to `SEAT_MODE_NEURAL` is
@@ -425,8 +425,8 @@ impl VectorEnv {
         if modes.len() != self.expected_seat_modes_len() {
             return Err("seat modes length must equal num_envs * NUM_PLAYERS");
         }
-        if modes.iter().any(|&m| m > SEAT_MODE_HARD_FULL) {
-            return Err("invalid seat mode (expected 0=neural, 1=hard_scripted, 2=hard_full)");
+        if modes.iter().any(|&m| m > SEAT_MODE_NORMAL_FULL) {
+            return Err("invalid seat mode (expected 0=neural, 1=normal_scripted, 2=normal_full)");
         }
         let mut need_reencode = false;
         for (&prev, &next) in self.seat_modes.iter().zip(modes.iter()) {
@@ -685,7 +685,7 @@ impl VectorEnv {
                         let pid = PlayerId(p as u8);
                         alive_chunk[p] = u8::from(env.player(pid).alive);
                         if modes[p] != SEAT_MODE_NEURAL {
-                            // Skip expensive spatial/mask encoding for Hard AI seats.
+                            // Skip expensive spatial/mask encoding for Normal AI seats.
                             continue;
                         }
                         let sp_off = p * SPATIAL_LEN;
@@ -845,7 +845,7 @@ mod tests {
     fn an_opponent_brain_never_gets_the_charts() {
         let mut env = VectorEnv::new(1, 9001, 48, 32, Some(15));
         let mut modes = vec![SEAT_MODE_NEURAL; NUM_PLAYERS];
-        modes[1] = SEAT_MODE_HARD_SCRIPTED;
+        modes[1] = SEAT_MODE_NORMAL_SCRIPTED;
         env.set_seat_modes(&modes).unwrap();
         let seen = Arc::new(Mutex::new(Vec::new()));
         env.brains[0][1] = Some(Box::new(HistorySpy(seen.clone())));

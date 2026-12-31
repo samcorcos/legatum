@@ -1,4 +1,4 @@
-//! Rush ladder: does a Hard AI change help one empire survive an early conqueror?
+//! Rush ladder: does a Normal AI change help one empire survive an early conqueror?
 //!
 //! rush_ladder --arm LABEL[:gene=v,gene=v...] [--arm ...] [--games N] [--seed S] [--mode duel|rush]
 //!             [--players 6] [--turns T] [--war-turn W] [--storm K] [--out FILE]
@@ -6,10 +6,10 @@
 //!
 //! Every arm plays the same seeds. Game `i` uses seed `S + i`: factions are a seeded draw from every
 //! faction, the observed seat is `seed % players`, and only that seat plays the arm's genes (every
-//! other seat plays the built-in Hard AI), so arms are paired game for game ("one new AI against
+//! other seat plays the built-in Normal AI), so arms are paired game for game ("one new AI against
 //! five baseline AIs, rotated seats").
 //!
-//! - `duel`: an ordinary Hard game; the seat's result (win, VP share, survival, cities) is the score.
+//! - `duel`: an ordinary Normal game; the seat's result (win, VP share, survival, cities) is the score.
 //! - `rush`: the rival whose capital starts nearest the seat also plays the scripted rusher
 //!   (`legatum_wasm::rusher`): it declares war on the seat from turn W and storms its nearest city
 //!   once K units stand within two tiles. The score is how often the seat keeps its capital and
@@ -68,7 +68,7 @@ struct Args {
     /// Add `assembly_capture` to each row: every seat's waiting-operation funnel
     /// (`legatum_ai::assembly_trace`) and the final cities and VP of every empire.
     assembly_trace: bool,
-    /// Play on a recorded game's map and lobby: the human seat becomes Hard and is observed;
+    /// Play on a recorded game's map and lobby: the human seat becomes Normal and is observed;
     /// `--games` salts the AI brain seeds.
     tape: Option<legatum_core::GameSetup>,
     /// With `--tape`: replay the recorded orders (the human's and the AIs') for every turn
@@ -116,7 +116,7 @@ fn arm(spec: &str) -> (String, AiParams, serde_json::Map<String, Value>) {
 
 /// A boolean experiment (as opposed to a number): `x.city_research=1` means true.
 /// True when the experiment field takes a boolean: `x.flag=1` then means `true`, while numeric
-/// fields such as `city_upkeep_free` keep the number (defaults skip every field when serialized,
+/// fields such as `start_settlers` keep the number (defaults skip every field when serialized,
 /// so probe by deserializing a `true`).
 fn name_is_flag(name: &str) -> bool {
     serde_json::from_value::<legatum_core::experiments::RuleExperiments>(json!({ name: true }))
@@ -208,7 +208,7 @@ fn setup(args: &Args, game_seed: u64) -> (GameSetup, usize) {
             .observe
             .unwrap_or_else(|| setup.players.iter().position(|p| p.is_human).unwrap_or(0));
         for p in setup.players.iter_mut() {
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.is_human = false;
             p.search = false;
         }
@@ -224,7 +224,7 @@ fn setup(args: &Args, game_seed: u64) -> (GameSetup, usize) {
     }
     for (i, p) in setup.players.iter_mut().enumerate() {
         p.faction = pool[i];
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.is_human = false;
         p.search = false;
     }
@@ -301,7 +301,7 @@ fn play(
                 p.faction,
                 seed,
                 id,
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 if id == seat || args.all {
                     params
                 } else {
@@ -749,21 +749,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn arm_preserves_equal_default_override_for_hard_sparta() {
+    fn arm_preserves_equal_default_override_for_normal_sparta() {
         let (label, params, _) = arm("sparta-override:army_hard_extra=2,sparta_march_min_hp=20");
         assert_eq!(label, "sparta-override");
         let brain = ScriptedBrain::with_params(
             Faction::Sparta,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             &params,
         );
         let d = brain.decisions.for_faction(Faction::Sparta);
         assert_eq!(d.army_hard_extra, 2);
         assert_eq!(d.sparta_march_min_hp, 20);
         assert_eq!(d.recover_hp, 20);
-        // Unspecified Hard Sparta overrides still apply.
+        // Unspecified Normal Sparta overrides still apply.
         assert_eq!(d.sparta_conquest_bundle, 0);
         assert_eq!(d.sparta_force_campaign, 0);
     }

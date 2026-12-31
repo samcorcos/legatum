@@ -3,9 +3,8 @@
 // from data joins this list in the same change.
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  BUILDING_KINDS, CLASS_NOTE, DECADENCE_FOOD_RULE, FACTIONS, FACTION_INFO, GREAT_DEED,
-  IMPROVEMENT_KINDS, POWER_RULE,
-  TECH_NAME, UNIT_KINDS, type GreatDeed, treeTechs, availableToFaction, decadenceCurveText,
+  BUILDING_KINDS, CLASS_NOTE, FACTIONS, FACTION_INFO, GREAT_DEED,
+  IMPROVEMENT_KINDS, TECH_NAME, UNIT_KINDS, type GreatDeed, treeTechs, availableToFaction,
   factionExcludedBuilding, itemCardText,
   itemDescription, itemName, itemSummary, techCardEffectsFor,
 } from '../data';
@@ -124,10 +123,9 @@ export function guideText(): TextGroup[] {
   return GUIDE_SECTIONS.map((s) => ({ label: `guide ${s.id}`, blocks: htmlBlocks(renderToStaticMarkup(<GuideContent section={s.id} />)) }));
 }
 
-/** Decadence, eras, Great Works and the combat rules shown in tooltips. */
-export function victoryText(): TextGroup[] {
+/** The combat rules shown in tooltips. */
+export function combatText(): TextGroup[] {
   return [
-    { label: 'victory rules', blocks: [POWER_RULE, DECADENCE_FOOD_RULE, decadenceCurveText()] },
     { label: 'combat rules', blocks: [CITY_STRIKE_RULE, CITY_HEAL_RULE] },
   ];
 }
@@ -148,7 +146,7 @@ export async function wallsText(): Promise<TextGroup[]> {
 
 /** Diplomacy and treaty text. */
 export function diplomacyText(): TextGroup[] {
-  const terms = allianceTerms(3);
+  const terms = allianceTerms();
   return [{
     label: 'treaties', blocks: [
       ...Object.values(TREATY_DEFINITION), ALLIANCE_SHARES, ...Object.values(terms).map(String),

@@ -13,7 +13,7 @@ const icons = (tech: Parameters<typeof techCardUnlocks>[1], faction: Faction = '
 describe('tech card effect icons', () => {
   it('draw the building, unit or yield an effect names', () => {
     expect(icons('Irrigation')).toEqual(['yield-food', 'yield-food']);
-    expect(icons('CodeOfLaws')).toEqual(['effect-insight', 'yield-gold']);
+    expect(icons('CodeOfLaws')).toEqual(['effect-insight']);
     // The Phalangite is an item on the view's unlock list; the upgrade and Siege lines are effects.
     expect(icons('Mathematics')).toEqual(['ui-siege', 'unit-spearman']);
     expect(icons('Feudalism')).toEqual(['unit-phalangite']);
@@ -30,9 +30,9 @@ describe('tech card effect icons', () => {
     expect(fusion.join()).not.toMatch(/Coal|Oil|Stock Exchanges|Research Labs/);
 
     const steamIndia = techCardUnlocks(research, 'SteamPower', 'India', true).map((e) => e.label);
-    expect(steamIndia).toContain('Each improved Iron deposit gives 2 more Iron a turn');
+    expect(steamIndia).toContain('Each improved Iron deposit gives 1 more Iron a turn');
     const steamGermany = techCardUnlocks(research, 'SteamPower', 'Germany', true).map((e) => e.label);
-    expect(steamGermany).toContain('Each improved Iron deposit gives 4 more Iron a turn');
+    expect(steamGermany).toContain('Each improved Iron deposit gives 2 more Iron a turn');
   });
 
   it('Fusion Power card shows and explains the Coal and Oil waiver for Stock Exchanges', () => {
@@ -155,8 +155,8 @@ describe('a tech card states a unit once', () => {
     const view = { unlocks: [unlockOf(tech, 'Tank', 'India')] } as ResearchView;
     for (const industry of [false, true]) {
       const row = techCardUnlocks(view, tech, 'India', industry).find((u) => u.label === 'Tank')!;
-      expect(row.supply).toBe(industry ? 'Costs 10 Machines' : 'Costs 10 Oil');
-      expect(unlockHover(row, 'India', industry)).toMatchObject({ supply: industry ? 'Costs 10 Machines. Build in a city with a working Factory.' : row.supply });
+      expect(row.supply).toBe(industry ? 'Costs 30 Machines · 10 Oil' : 'Costs 10 Oil');
+      expect(unlockHover(row, 'India', industry)).toMatchObject({ supply: industry ? 'Costs 30 Machines · 10 Oil. Build in a city with a working Factory.' : row.supply });
     }
   });
 
@@ -164,7 +164,7 @@ describe('a tech card states a unit once', () => {
     const tech = 'StealthTechnology';
     const view = { unlocks: [unlockOf(tech, 'StealthFighter', 'India')] } as ResearchView;
     const row = techCardUnlocks(view, tech, 'India', true).find((u) => u.label === 'Stealth Fighter')!;
-    expect(row.supply).toBe('Costs 10 Microchips');
+    expect(row.supply).toBe('Costs 30 Microchips · 10 Oil');
     expect(row.notes.join(' ')).not.toContain('Silicon');
     expect(unlockHover(row, 'India', true)).toMatchObject({
       supply: expect.stringContaining(row.supply!), rule: expect.any(String),
@@ -202,18 +202,15 @@ describe('a tech card states a unit once', () => {
   });
 });
 
-describe('a wonder this empire can never build', () => {
-  const pyramids = (locked_note: string | null) => ({ unlocks: [{ tech: 'Masonry', item: { kind: 'Building', building: 'MaribDam' }, name: 'Marib Dam', yields: {}, locked_note }] } as unknown as ResearchView);
-  it('leads the card while it is open, and not once it is closed to this empire', () => {
-    expect(techCardUnlocks(pyramids(null), 'Masonry', 'India').find((u) => u.label === 'Marib Dam')?.wonder).toBe(true);
-    const closed = techCardUnlocks(pyramids('This empire has already completed its world wonder.'), 'Masonry', 'India').find((u) => u.label === 'Marib Dam')!;
-    expect(closed.wonder).toBe(false);
-    expect(closed.locked).toBe('This empire has already completed its world wonder.');
+describe('a world wonder', () => {
+  it('leads the card', () => {
+    const research = { unlocks: [{ tech: 'Masonry', item: { kind: 'Building', building: 'MaribDam' }, name: 'Marib Dam', yields: {} }] } as unknown as ResearchView;
+    expect(techCardUnlocks(research, 'Masonry', 'India').find((u) => u.label === 'Marib Dam')?.wonder).toBe(true);
   });
 });
 
 describe('research card wording', () => {
-  const entry = (label: string, kind: 'Effect' | 'Building' = 'Effect') => ({ label, kind, locked: null } as unknown as Parameters<typeof techCardLine>[0]);
+  const entry = (label: string, kind: 'Effect' | 'Building' = 'Effect') => ({ label, kind } as unknown as Parameters<typeof techCardLine>[0]);
   it('keeps a long rule to its point on a card, and shortens a build or upgrade line further', () => {
     expect(benefitLine(entry('Reveals Iron on the map · Mines on it give +1 Production'))).toBe('Reveals Iron');
     expect(techCardLine(entry('Mines upgrade: Deep Mine (+1 Production)'))).toBe('Mines +1 Production');

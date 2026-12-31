@@ -262,13 +262,13 @@ fn nuclear_fission_is_an_industry_branch_after_electronics() {
 /// material, never shares a technology with a unit that uses it.
 #[test]
 fn industry_never_unlocks_a_unit_with_its_own_material() {
-    use crate::industry::unit_supply_kinds;
+    use crate::industry::unit_costs;
     let [_, rules] = both_trees();
     for unit in UnitKind::ALL {
         let Some(tech) = data::unit_requires(rules, unit) else {
             continue;
         };
-        for supply in unit_supply_kinds(rules, unit) {
+        for supply in unit_costs(rules, unit).into_iter().map(|c| c.kind) {
             let (makers, raws) = supply_chain(supply);
             for r in raws {
                 assert_ne!(
@@ -2217,7 +2217,7 @@ fn upgrade_lines_follow_the_tech_tree() {
 /// supplies.
 #[test]
 fn industry_unlocks_require_converter_and_raw_reveal_techs() {
-    use crate::industry::{SupplyKind, item_supply_kinds, unit_supply_kinds};
+    use crate::industry::{SupplyKind, item_costs, unit_costs};
 
     let rules = RuleExperiments {
         industry: true,
@@ -2254,14 +2254,14 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
     for faction in Faction::ALL {
         for unit in UnitKind::ALL {
             let tech = data::unit_requires(rules, unit);
-            for supply in unit_supply_kinds(rules, unit) {
+            for supply in unit_costs(rules, unit).into_iter().map(|c| c.kind) {
                 check_supply(&format!("{faction:?} {unit:?}"), tech, supply);
             }
         }
         for building in BuildingKind::ALL {
             let tech = data::building_requires(rules, building);
             let item = ProductionItem::Building { building };
-            for supply in item_supply_kinds(rules, &no_techs, item) {
+            for supply in (item_costs(rules, &no_techs, item).into_iter()).map(|c| c.kind) {
                 check_supply(&format!("{faction:?} {building:?}"), tech, supply);
             }
         }
@@ -2278,7 +2278,7 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
 /// newest era it can still field.
 #[test]
 fn industry_land_unit_gaps_when_one_resource_is_missing() {
-    use crate::industry::unit_supply_kinds;
+    use crate::industry::unit_costs;
     use crate::types::{Faction, ProductionItem, UnitClass, UnitKind};
 
     let rules = RuleExperiments {
@@ -2286,9 +2286,9 @@ fn industry_land_unit_gaps_when_one_resource_is_missing() {
         ..RuleExperiments::default()
     };
     let needs_raw = |unit, missing| {
-        unit_supply_kinds(rules, unit)
+        unit_costs(rules, unit)
             .into_iter()
-            .any(|s| supply_chain(s).1.contains(&missing))
+            .any(|cost| supply_chain(cost.kind).1.contains(&missing))
     };
 
     for faction in Faction::ALL {

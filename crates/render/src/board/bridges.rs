@@ -13,7 +13,7 @@ const SPANS: [(&str, f32); 5] = [
 /// Whatever crosses stands this far over the banks, clear of the parapets.
 const OVER: f32 = 2.9;
 /// How far a bridge reaches over the bank at either end (`ramp` in tools/art/bridge/build.py).
-const RAMP: f32 = 3.3;
+pub const RAMP: f32 = 3.3;
 
 /// From the middle of a bridge's road to the outer face of its walls (`INNER` and `WALL` there).
 const WALLS: f32 = 3.5;

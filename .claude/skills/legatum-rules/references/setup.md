@@ -8,29 +8,33 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 In the app lobby, explicit faction choices are kept and every Random seat is resolved in player
 seat order from factions no seat has chosen or already received. The seeded draw is deterministic;
 once all factions are in use, a repeated draw is limited to the least-used factions
-(`app/src/lobby.ts::resolveFactions`, `app/src/gameSetup.ts::factionChoiceIndex`). Paid-faction lock (#1589, off unless the build sets `VITE_LEGATUM_PAYWALL=1`, `app/src/purchases.ts::paywallOn`): a human seat's Random draws only factions the host owns, `problems` blocks a start with a paid faction chosen for a human seat or more than 6 empires without a purchase, and AI seats may be given any faction by hand (Random excludes Beta factions for every seat); the lock is lobby-only and never checked in a turn or a loaded game. Online rooms make the same draw in Rust (`crates/wasm/src/host/staging.rs`, sharing `faction_choice_index` and `BETA` with `crates/client/src/lobby.rs`), without the lock yet. Core
+(`app/src/lobby.ts::resolveFactions`, `app/src/gameSetup.ts::factionChoiceIndex`). Without an account (#4646, `app/src/access.ts`; only in builds with an accounts service, so source builds and tests have everything open) a player's own seat can take only the six starter factions, its Random draws only from those, and `problems` blocks a start with more than 6 empires or a Large map. AI seats may be given any faction by hand (Random excludes Beta factions for every seat). The lock is lobby-only and never checked in a turn or a loaded game. A signed-in host's room is open to every guest; a room whose host has no account sends `human_factions` (the starters), which limits guests who have no account either and the Random draw of human seats. Online rooms make the same draw in Rust (`crates/wasm/src/host/staging.rs`, sharing `faction_choice_index` and `BETA` with `crates/client/src/lobby.rs`), with that list. Core
 `GameSetup::all_ai` seats eight distinct factions from the original nine-faction pool, rotating the omitted faction with the seed; Egypt is selected explicitly in the app or test setups so established seeded tapes do not change
 (`crates/core/src/state.rs::GameSetup::all_ai`).
 
-New app lobbies select **Athens** for your own seat, solo and hosted (2026-12-30, #4173; `crates/client/src/lobby.rs::DEFAULT_PEOPLE`); the peoples' order, which the seeded draws use, is unchanged. New app lobbies default every AI seat to **Hard**. The single game-wide AI level is stored under the release-independent `legatum.lobby.difficulty` key; Normal remains an explicit choice. The game view
+New app lobbies select **Athens** for your own seat, solo and hosted (2026-12-30, #4173; `crates/client/src/lobby.rs::DEFAULT_PEOPLE`); the peoples' order, which the seeded draws use, is unchanged. New app lobbies default every AI seat to **Normal**. The single game-wide AI level is stored under the release-independent `legatum.lobby.difficulty` key; Easy and Very Easy are explicit choices. The game view
 exposes each seat's recorded difficulty and Search (Training) flag, shown in Diplomacy and the victory race
 and score ledger (`app/src/lobby.ts::newLobby,rememberDifficulty,buildSetup`,
 `crates/core/src/view.rs::public_view`, `app/src/ui/DiplomacyPanel.tsx`, `app/src/ui/VpTrack.tsx`,
 `app/src/ui/ScoreLedger.tsx`).
 
-**AI levels (2026-11-21; 3-layer search stack promoted to default Hard 2026-12-06, #1018; Asymmetric Compute Budget Fast/Live split 2026-12-26, RFC #3236):**
-players are offered **Easy, Normal and Hard**, and all three plan only from the seat's own
-`PlayerView`. Hard is the default: for human-facing live games (browser WASM `Session`, online
-`Host`), `make_brain` wraps every non-Training Hard seat in `SearchBrain` with
-`SearchConfig::live_hard()` (win plan, deeper `jtd=3,jta` air-aware LiveTactical joint army tactics, and the fitted position
+**AI levels (2026-11-21; 3-layer search stack promoted to the default level 2026-12-06, #1018; Asymmetric Compute Budget Fast/Live split 2026-12-26, RFC #3236):**
+players are offered **Very Easy, Easy and Normal** (`VeryEasy`, `Easy` and `Normal` in the Rust code; saves, tapes, online rooms and uploaded games store the old names `"Easy"`, `"Normal"` and `"Hard"`; the app maps them in `app/src/lobby.ts::LEVEL_LABEL`; this reference uses the names on screen), and all three plan only from the seat's own
+`PlayerView`. Normal is the default. **Since 2026-12-30 (#4324) every level plays the same AI**; Very Easy and Easy
+only handicap the AI empire (`crates/core/src/handicap.rs::Handicap::of` holds the numbers): a cut from
+each city's Production, Gold and Science (`economy.rs::apply_yields_item_modifiers`, not Food, interest,
+tribute or other income) and from every unit's base strength (`combat.rs::Fighter::add_handicap`; city strength and city shots are not weaker, but an Air Defence's interceptor is). Army points count the weaker strength (`army.rs::effective_strength`). Each shows in the breakdown under the level's name on screen, "Very Easy level (−N%)" or "Easy level (−N%)" (`handicap.rs::label`). Normal AI
+and human empires (a stand-in for an absent player included) have none. Barbarian units take the strength cut of the hardest AI empire in the game, eliminated ones included (#4481), shown by that level's name too; with no AI empire they take none. For human-facing live
+games (browser WASM `Session`, online `Host`), `make_brain` wraps every non-Training AI seat in `SearchBrain` with
+`SearchConfig::live_normal()` (win plan, deeper `jtd=3,jta` air-aware LiveTactical joint army tactics, and the fitted position
 value, `crates/ai/src/search/`). Headless batch simulations (`legatum-sim`), CI tape pins, and
-training sweeps explicitly construct `SearchConfig::fast_hard()` (`experimental_full()`, `jtd=0`, `jta=false`)
-to keep batch throughput high while human-facing play uses the deeper Live Hard profile. A browser
-that remembers the retired `HardExperimental` preference opens on Hard. `PlayerSetup::experimental`
+training sweeps explicitly construct `SearchConfig::fast_normal()` (`experimental_full()`, `jtd=0`, `jta=false`)
+to keep batch throughput high while human-facing play uses the deeper Live AI profile. A browser
+that remembers the retired `HardExperimental` preference opens on Normal. `PlayerSetup::experimental`
 stays as a retired `serde(default, skip_serializing_if)` compatibility field (omitted on new setups,
-ignored by `make_brain`): historical Rules 106 tapes (plain Hard or `"experimental": true`) preserve
+ignored by `make_brain`): historical Rules 106 tapes (`"Hard"` alone or `"experimental": true`) preserve
 their `initial_hash` and replay their recorded orders bit-identically, while continuing a loaded old
-Hard save adopts the current Live Hard opponent policy for subsequent turns.
+save adopts the current Live AI opponent policy for subsequent turns.
 
 **Training is a research tool, not a level a player can choose:**
 its battle study reads the true state, including units the seat cannot see, so no production build
@@ -39,15 +43,15 @@ offers it with `?training=1` in the URL (remembered under `localStorage['legatum
 `?training=0` forgets it; `app/src/lobby.ts::trainingSwitch,offeredLevels`), and there its
 description says it uses the true positions of nearby units. With the switch off, a stored lobby
 preference of `Training` or the older `HardSearch`, and a lobby or online room whose seats carry the
-`search` flag, read as Hard and start a game without the flag (`levelOf`, `levelFields`,
+`search` flag, read as Normal and start a game without the flag (`levelOf`, `levelFields`,
 `readDifficultyPreference`, `app/src/staging.ts`). Nothing changed in the core, the save shape or
 the hashes: a save or tape recorded with Training still loads, is labelled Training in Diplomacy
 and the race, and keeps running its battle study. The online host relays the `search` flag unchanged
 (`crates/wasm/src/host/staging.rs`); it offers no picker of its own.
 
 **Training (2026-11-07):** replaced "Hard + Search" and is saved as the same `PlayerSetup::search`
-flag on a Hard AI seat (no rules change, no save-shape change). A Training seat
-plays plain Hard (`crates/wasm/src/session.rs::make_brain`), except in its battles: each turn its
+flag on a Normal AI seat (no rules change, no save-shape change). A Training seat
+plays the ordinary AI (`crates/wasm/src/session.rs::make_brain`), except in its battles: each turn its
 orders are computed at the start of the turn (`Session::pending_ai_orders`), and every battle in
 scope (an enemy city with its army within 2, its own city with an enemy army within 2, or armies
 within 2 of each other; at most 3 per seat, every own unit within 3 of the centre searched) is cut
@@ -55,10 +59,10 @@ into an arena from the **true state** (the teacher may see everything) and searc
 descent over every legal per-unit order (hold, rest or heal, every move tile in reach, every
 ranged and melee target; melee under 10% to win and moves away from the fight other than one
 retreat tile are pruned, except that a melee charge on an enemy city is never pruned: the shots may
-zero the city first, then the charge walks in, `training.rs` `SUICIDE` and `city_at`, 2026-11-08), restarted from Hard's orders and the lab's storm, focus and wait,
-scored by rollouts of up to 20 turns (Hard continues for the seat; the enemy alternates Hard and a
+zero the city first, then the charge walks in, `training.rs` `SUICIDE` and `city_at`, 2026-11-08), restarted from the AI's orders and the lab's storm, focus and wait,
+scored by rollouts of up to 20 turns (the AI continues for the seat; the enemy alternates the AI and a
 sortie policy; common dice for every candidate), `crates/ai/src/training.rs`. The searched orders
-replace Hard's only for the battle's units; nothing else changes, and the human seat is never
+replace the AI's only for the battle's units; nothing else changes, and the human seat is never
 searched live (his battle positions are logged with his orders instead). The search runs while
 the human plans (in WASM slices in the browser) and is capped at 15 s a turn
 (`localStorage['legatum.training.capMs']`); at the cap the best orders found so far are played.
@@ -67,7 +71,7 @@ line on what changed (`app/src/training.ts`, `app/src/ui/Training.tsx`). Every s
 every human battle position and each one's realised outcome become JSON log lines (schema 1, with
 the arena embedded so any line can be searched again: `legatum-sim --retrain LOG`), kept in memory
 for the session as `globalThis.legatumTrainingLog` (the latest 5,000, `app/src/training.ts`); a Training game's archive is marked `mode: training`
-(`crates/wasm/src/history.rs::Metadata`). Headless: `legatum-sim --training DIR` (every Hard seat),
+(`crates/wasm/src/history.rs::Metadata`). Headless: `legatum-sim --training DIR` (every Normal seat),
 `combat_lab --training-compare OUT`; summarise with
 `tools/sim/training-report.py`.
 
@@ -75,7 +79,7 @@ A new lobby starts free-for-all, every seat on its own team, solo and Host Game 
 
 **Setup has no turn limit, barbarians or AI alliances setting (2026-11-26).** Every new game the app builds sends `turn_limit: null` (the game ends at turn 500, `data::DEFAULT_TURN_LIMIT`, most VP wins) and `barbarians: true`, and never sets `ai_alliances`: the teams chosen in the lobby are the only starting partnerships (put AI seats on one team to have them stand together). The lobby's Game settings keep map size, turn timer (host only) and AI level; Live game feedback (for solo non-observers and online hosts only, never guests; superseded Coach questions in #1888) and the map seed sit in a collapsed **Advanced settings** section with the Optional rules (Provinces (Beta), Campaigns (Beta), Colonies (Beta): off by default) (`app/src/screens/lobby/Settings.tsx`), shown only to a viewer who can change settings (a guest in a hosted room does not see it), opened by itself when the typed seed is invalid and never closed by itself while the seed is typed; while the seed needs fixing a click on its summary cannot close it (`Settings.tsx`). The core fields stay for saves, tapes, the hosted room format and the sim (`--turn-limit`, `--barbarians`, Proxy benchmarks stay barbarian-free): a game saved with a custom last turn, barbarians off or AI alliances keeps them when loaded, and the Diplomacy note still explains old AI alliances. Tests: `app/src/screens/gameSettings.test.ts`, `app/src/screens/lobby/Advanced.test.tsx`, `app/src/screens/lobby/AiAlliances.test.tsx`.
 
-**Industry (rules 171, #3333; reworked rules 183, #3691; `crates/core/src/industry.rs`).** New solo, AI spectator and online games always enable Industry (#3930). The simulator defaults to Industry and accepts `--no-industry` for comparisons. Recorded games retain their own `GameSetup::industry` and `RuleExperiments::industry` flags (Rules 171 also shares a list-order unit disband/upgrade validation projection across all modes; see `history.md`). When enabled: (0) the technology tree is Industry's own (rules 184, #3784; `research-and-eras.md`); (1) new maps use the same late resource fields as the comparison ruleset (see `economy-and-purchases.md`), (2) works make Steel, Munitions, Machines and Microchips, and units cost those goods instead of raw resources; only `Forge` (Industry cost 180 Production, Pop 3) and `FertilizerWorks` cost a raw resource; (3) `SteamPower` adds `+2 Iron` (`+4` Germany) per improved Iron deposit, and Machine Age `TechId::Steel` displays as **Indirect Fire** (`data::tech_name_in`); (4) Machinery reveals Coal and Semiconductors reveals Silicon, earlier than without Industry; (5) Egypt (`EgyptNile`) may build stripped 0-Production `Workshop`, `Forge`, `MunitionsWorks`, `Factory` (and `HighlandParkFordPlant`) and does not skip `BronzeWorking` or `AssemblyLine`; (6) contestable road corridors (`roads::connected_unblocked` for resolution; fog-safe `roads::connected_unblocked_visible` for `PlayerView` and turn forecasts) let idle or project-running working `Factory` cities project local Production along unblocked roads to connected friendly cities building `Workshop`, `Forge`, or `Factory` (1-to-1, single post-combat snapshot, never Walls/Wonders, unused stays local; donor projects convert only retained non-exported Production; at-War military units on a road tile interdict and reroute or block); exposed on `PlayerView::industry`. Income, works and what everything costs: `economy-and-purchases.md`.
+**Industry (rules 171, #3333; reworked rules 183, #3691; `crates/core/src/industry.rs`).** New solo, AI spectator and online games always enable Industry (#3930). The simulator defaults to Industry and accepts `--no-industry` for comparisons. Recorded games retain their own `GameSetup::industry` and `RuleExperiments::industry` flags (Rules 171 also shares a list-order unit disband/upgrade validation projection across all modes; see `history.md`). When enabled: (0) the technology tree is Industry's own (rules 184, #3784; `research-and-eras.md`); (1) new maps use the same late resource fields as the comparison ruleset (see `economy-and-purchases.md`), (2) works make Steel, Munitions, Machines and Microchips, and units cost those goods instead of raw resources; raw resources pay once for the works and `FertilizerWorks`, and 10 Oil for each tank and aircraft; (3) `SteamPower` adds `+1 Iron` (`+2` Germany) per improved Iron deposit, and Machine Age `TechId::Steel` displays as **Indirect Fire** (`data::tech_name_in`); (4) Machinery reveals Coal and Semiconductors reveals Silicon, earlier than without Industry; (5) Egypt (`EgyptNile`) may build stripped 0-Production `Workshop`, `Forge`, `MunitionsWorks`, `Factory` (and `HighlandParkFordPlant`) and does not skip `BronzeWorking` or `AssemblyLine`; (6) contestable road corridors (`roads::connected_unblocked` for resolution; fog-safe `roads::connected_unblocked_visible` for `PlayerView` and turn forecasts) let idle or project-running working `Factory` cities project local Production along unblocked roads to connected friendly cities building `Workshop`, `Forge`, or `Factory` (1-to-1, single post-combat snapshot, never Walls/Wonders, unused stays local; donor projects convert only retained non-exported Production; at-War military units on a road tile interdict and reroute or block); exposed on `PlayerView::industry`. Income, works and what everything costs: `economy-and-purchases.md`.
 
 **Co-op AI alliances (2026-11-22, review finding; no rules bump; no longer set by the app since 2026-11-26, above).** `GameSetup::ai_alliances` (default off, omitted from setups, saves, tapes and hashes when off) starts the teams with no human seat in Alliances of two: `GameSetup::ai_alliance_pairs` puts those teams in a seeded order (`rng::seeded_order`, purpose `AI_ALLIANCES`; the same seed gives the same pairs whatever the seat order) and takes them two at a time, an odd team out staying alone, never the human team; `blank_game` signs each pair with `DiplomacyState::start_alliance` (met, a normal Alliance dated turn 1, the usual 10-turn protected window, no coalition target). From then on they are ordinary Alliances (upkeep, calls to arms, leaving or breaking them, no shared VP). `GameSetup::standard` and `all_ai` leave it off, so every pin and tape is unchanged. Until 2026-11-26 the app's **Co-op preset** turned it on and the lobby had an **AI alliances** toggle; both are gone, but `staging.rs::StagingConfig` still carries `ai_alliances` so an old room loads as it was. The view carries a public setup fact, `PlayerView.ai_alliances` (true when `ai_alliance_pairs()` is non-empty, omitted when false; `crates/core/src/view.rs`), so a loaded game can say it too: the Diplomacy Relations note reads it, and the Start button no longer says it. Tests: `crates/core/tests/ai_alliances.rs`.
 

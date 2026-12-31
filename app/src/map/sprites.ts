@@ -110,15 +110,16 @@ export function drawToken(
   animFrame?: UnitAnimFrame | null,
   seated = false,
 ) {
-  const q = Math.round(w * 2) / 2;
+  // A unit that fades is drawn within the fade of all its marks.
+  const q = Math.round(w * 2) / 2, under = ctx.globalAlpha;
   if (animFrame) {
     const base = cached(`animbase|${look}|${color}|${q}|${dpr}`, () =>
       animatedTokenBase(color, q, dpr),
     );
     drawAnimatedFigure(ctx, base, animFrame, x, y, q, alpha);
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = under * alpha;
     if (owner !== null) drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, dpr, faction);
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = under;
     return;
   }
   const icon = unitIconName(kind, faction);
@@ -129,10 +130,10 @@ export function drawToken(
     : cached(`tok|${look}|${icon}|${color}|${military}|${q}|${dpr}`, () =>
       atlasToken(icon, color, military, q, dpr),
     );
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha = under * alpha;
   ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
   if (owner !== null) drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, dpr, faction);
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = under;
 }
 
 /**
@@ -274,7 +275,7 @@ export function animatedFigureRect(meta: UnitAnimFrame['meta'], x: number, y: nu
 function drawAnimatedFigure(ctx: CanvasRenderingContext2D, base: Sprite, animFrame: UnitAnimFrame, x: number, y: number, q: number, alpha: number) {
   const r = animatedFigureRect(animFrame.meta, x, y, q);
   ctx.save();
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha *= alpha;
   ctx.drawImage(base.c, x - base.ax, y - base.ay, base.w, base.h);
   ctx.drawImage(animFrame.image, animFrame.sx, animFrame.sy, animFrame.sw, animFrame.sh, r.x, r.y, r.w, r.h);
   ctx.restore();
@@ -896,8 +897,8 @@ function bannerSprite(look: LookId, b: BannerSpec, fs: number, dpr: number): Spr
 /** One compact meter under an own city's banner (Civ 6 style): growth (the territory bar: each growth claims a tile) or production. */
 export interface BannerMeter {
   kind: 'growth' | 'production';
-  /** 0..1, quantized by the caller so sprites cache. */
-  fraction: number;
+  /** 0..1, quantized by the caller so sprites cache. Null draws no bar: the word is a state, not progress. */
+  fraction: number | null;
   /** Turns left, or a dash when not progressing. */
   text: string;
   /** Starvation or a production stall: red fill and text. Also the idle "choose" marker. */
@@ -939,7 +940,8 @@ function metersSprite(look: LookId, meters: BannerMeter[], dpr: number): Sprite 
     m.font = font;
     const icon = 11, pad = 5, gap = 9, h = 16;
     const autoW = (mt: BannerMeter) => mt.auto ? 6 + icon + 1 + Math.ceil(m.measureText(mt.auto.label).width) : 0;
-    const widths = meters.map((mt) => icon + 2 + METER_BAR + 3 + Math.ceil(m.measureText(mt.text).width) + autoW(mt));
+    const lead = (mt: BannerMeter) => icon + 2 + (mt.fraction === null ? 0 : METER_BAR + 3);
+    const widths = meters.map((mt) => lead(mt) + Math.ceil(m.measureText(mt.text).width) + autoW(mt));
     const W = pad * 2 + widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, meters.length - 1);
     const [c, g] = canvas(W, h, dpr);
     g.fillStyle = INK.atlas.vellum;
@@ -975,15 +977,17 @@ function metersSprite(look: LookId, meters: BannerMeter[], dpr: number): Sprite 
         g.textBaseline = 'alphabetic';
       }
       cx += icon + 2;
-      const by = mid - 2.5;
-      g.fillStyle = INK.atlas.track;
-      g.fillRect(cx, by, METER_BAR, 5);
-      g.fillStyle = color;
-      g.fillRect(cx, by, METER_BAR * Math.max(0, Math.min(1, mt.fraction)), 5);
-      g.strokeStyle = INK.atlas.rule;
-      g.lineWidth = 0.6;
-      g.strokeRect(cx + 0.3, by + 0.3, METER_BAR - 0.6, 4.4);
-      cx += METER_BAR + 3;
+      if (mt.fraction !== null) {
+        const by = mid - 2.5;
+        g.fillStyle = INK.atlas.track;
+        g.fillRect(cx, by, METER_BAR, 5);
+        g.fillStyle = color;
+        g.fillRect(cx, by, METER_BAR * Math.max(0, Math.min(1, mt.fraction)), 5);
+        g.strokeStyle = INK.atlas.rule;
+        g.lineWidth = 0.6;
+        g.strokeRect(cx + 0.3, by + 0.3, METER_BAR - 0.6, 4.4);
+        cx += METER_BAR + 3;
+      }
       g.fillStyle = mt.bad ? color : INK.atlas.ink;
       g.font = font;
       g.textBaseline = 'middle';
@@ -995,7 +999,7 @@ function metersSprite(look: LookId, meters: BannerMeter[], dpr: number): Sprite 
         g.fillStyle = INK.atlas.ink;
         g.fillText(mt.auto.label, ax + icon + 1, mid + 0.5);
       }
-      cx += widths[i] - (icon + 2 + METER_BAR + 3) + gap;
+      cx += widths[i] - lead(mt) + gap;
     });
     return { c, ax: W / 2, ay: 0, w: W, h };
   });

@@ -185,3 +185,89 @@ fn relief_forecast_cannot_see_level_up_healing() {
         assert_eq!(resolve_units(&s, &orders).0.units[&guard].hp, actual);
     }
 }
+
+#[test]
+fn shots_and_incoming_support_match_the_turn() {
+    // At zero HP the Archer holds its shot for the incoming guard only if the
+    // city started empty. Even a 4 HP garrison takes the entire volley instead.
+    for city_hp in [0, 1, 25, 100] {
+        for guard_hp in [None, Some(4), Some(65)] {
+            for relief_hp in [12, 45, 100] {
+                for melee in [false, true] {
+                    let mut s = game(&[0, 1]);
+                    let to = hex(5, 4);
+                    let c = city(&mut s, 1, to, 3);
+                    s.cities.get_mut(&c).unwrap().hp = city_hp;
+                    let guard = guard_hp.map(|hp| {
+                        let id = unit(&mut s, 1, Spearman, to);
+                        s.units.get_mut(&id).unwrap().hp = hp;
+                        id
+                    });
+                    let helper = unit(&mut s, 1, Spearman, to.neighbor(0));
+                    s.units.get_mut(&helper).unwrap().hp = relief_hp;
+                    let archer = unit(&mut s, 0, Archer, to.neighbor(2));
+                    let mut queue = vec![AlongsideAttack {
+                        unit: archer,
+                        mode: AttackMode::Ranged,
+                    }];
+                    let mut orders = vec![Order::RangedAttack {
+                        unit: archer,
+                        target: to,
+                    }];
+                    if melee {
+                        let spear = unit(&mut s, 0, Spearman, to.neighbor(3));
+                        queue.push(AlongsideAttack {
+                            unit: spear,
+                            mode: AttackMode::Melee,
+                        });
+                        orders.push(Order::MoveUnit { unit: spear, to });
+                    }
+                    visibility::update_explored(&mut s);
+                    let view = player_view(&s, P0);
+                    let (next, _) = resolve_units(
+                        &s,
+                        &[
+                            (P0, orders),
+                            (PlayerId(1), vec![Order::MoveUnit { unit: helper, to }]),
+                        ]
+                        .into(),
+                    );
+                    // An idle defender can heal after combat. Compare its HP before
+                    // that rest, since no hit reached it during the assault.
+                    let after = |id| {
+                        next.units
+                            .get(&id)
+                            .map_or(0, |u| if u.acted { u.hp } else { s.units[&id].hp })
+                    };
+                    let captured = next.cities[&c].owner == P0;
+                    if city_hp == 0 && relief_hp == 45 && melee {
+                        match guard_hp {
+                            None => assert_eq!((after(helper), captured), (0, true)),
+                            Some(4) => assert_eq!((after(helper), captured), (8, false)),
+                            _ => {}
+                        }
+                    }
+                    for a in &queue {
+                        let f = forecast_city_assault_supported(
+                            &view,
+                            a.unit,
+                            to,
+                            a.mode,
+                            &queue,
+                            &[helper],
+                        )
+                        .unwrap();
+                        let case = format!(
+                            "city {city_hp}, guard {guard_hp:?}, helper {relief_hp}, melee {melee}, selected {:?}",
+                            a.unit
+                        );
+                        assert_eq!(f.supporters[0].hp_after, after(helper), "{case}");
+                        assert_eq!(f.garrison.map(|u| u.hp_after), guard.map(after), "{case}");
+                        assert_eq!(f.capture_chance, if captured { 100 } else { 0 }, "{case}");
+                        assert_eq!(f.reply.min(100), 100 - after(a.unit), "{case}");
+                    }
+                }
+            }
+        }
+    }
+}

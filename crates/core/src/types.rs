@@ -450,8 +450,7 @@ pub enum BuildingKind {
     KennedySpaceCenter,
     FertilizerWorks,
     HaberBoschPlant,
-    /// Industry (Beta) (#3691): independent converter building turning `1 Niter + 1 Coal` into
-    /// `1 Munitions`, twice a turn.
+    /// Independent Industry building that makes two Munitions a turn.
     MunitionsWorks,
     /// Independent Industry building that makes two Microchips a turn.
     ChipFab,
@@ -826,6 +825,12 @@ impl Breakdown {
             self.parts.push((label.into(), amount));
             self.total = self.total.saturating_add(amount);
         }
+    }
+
+    /// Adds a row that is shown even when it is 0.
+    pub fn add_shown(&mut self, label: impl Into<String>, amount: i32) {
+        self.parts.push((label.into(), amount));
+        self.total = self.total.saturating_add(amount);
     }
 }
 /// Persisted intent; all exploration decisions are made from PlayerView by the client.

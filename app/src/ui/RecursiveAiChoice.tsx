@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { RECURSIVE_AI_PERCENT } from '../data';
+import { howToGet } from '../market';
 import { recursiveAiRefusal } from '../orders';
 import { thousands } from '../score';
 import { materialShortage } from '../stockpile';
@@ -17,13 +18,15 @@ export function RecursiveAiChoice({ view, again, orders, errors, forgone, onTogg
   const refusal = recursiveAiRefusal(orders, errors);
   const on = refusal === null || again.under_way;
   // The stockpile after this turn's other orders, in the core's words. A refused order stays removable.
-  const blocker = on || refusal ? null : materialShortage(pendingSpend(view, orders, errors).stock, ['Microchips']);
+  const blocker = on || refusal ? null : materialShortage(pendingSpend(view, orders, errors).stock, [{ kind: 'Microchips', amount: again.microchips }]);
+  // The core's words end with how to make more, or when enough will be there. The market or a deal is the other way.
+  const get = howToGet(view, 'Microchips'), other = get ? ` Or ${get}.` : '';
   const done = queueSchedule(view.research, ['RecursiveAi'], view.economy.science_per_turn.total, view.turn)[0]?.arrivalTurn;
   const egypt = view.players.find((p) => p.id === view.me)?.faction === 'Egypt';
   const until = done == null ? 'until it is done' : `until turn ${done}`;
   const next = again.percent + RECURSIVE_AI_PERCENT;
   const details = <>
-    {refusal && <div><Amounts text={refusal} /></div>}
+    {refusal && <div><Amounts text={refusal + (refusal.includes('Microchips:') ? other : '')} /></div>}
     <div>{egypt ? `Surplus Food adds ${again.percent}% more build progress now, and ${next}% after this.` : `Every city has +${again.percent}% Production now, and +${next}% after this.`}</div>
     <div>With today’s cities that is +{thousands(again.gain)} {egypt ? 'build progress' : 'Production'} per turn.</div>
     <div>Costs {thousands(again.cost)} Science and {again.microchips} Microchips.</div>
@@ -37,7 +40,7 @@ export function RecursiveAiChoice({ view, again, orders, errors, forgone, onTogg
       <span className="science-choice-gain">{egypt ? `+${thousands(again.gain)} build progress` : <Amount sign="+" n={thousands(again.gain)} unit="Production" />} per turn</span>
       <small>{again.under_way ? `Takes all your Science ${until}.`
         : refusal ? <><Amounts text={`${missing}.`} /> Choose this again to remove the order.</>
-          : blocker ? <Amounts text={blocker} />
+          : blocker ? <Amounts text={blocker + other} />
             : <>{again.microchips} Microchips and all your Science {until}, so no {forgone} per turn. Can’t be stopped.</>}</small>
     </button>
   </Tip>;

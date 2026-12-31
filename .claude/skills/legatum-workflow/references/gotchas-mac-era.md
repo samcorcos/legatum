@@ -12,7 +12,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 - A long-running bash reads its script incrementally: never edit a running script in place; write a new file and `mv` it over.
 - Remove worktrees with `git worktree remove --force`, not by deleting the directory.
 - Remove an agent's worktree right after merging its branch. 86 stale ones once piled up and broke agent spawns (2026-10-03). The disk watcher that removed them was deleted on 2026-12-25.
-- legatum-sim defaults to Normal difficulty; pass `--difficulty hard`. `start-settlers=N` means N extra.
+- legatum-sim defaults to Normal; `--difficulty easy` and `very-easy` only add the handicaps. `hard` still works as an old name for `normal`; before 2026-12-31 `normal` meant today's Easy, so read old commands that way. `start-settlers=N` means N extra.
 - Identical results across conditions mean a harness bug, not a finding.
 - Validity measured with a weak member (e.g. Tall) props up everyone else's "beats at least one".
 - A new decision screen joins the screen tour, with a fixture, in the same change that adds it. Byte-diffing tours between releases is useless (about 3% of shots identical, because of timestamps), so the reviewer reviews by changed feature plus a full look. A per-screen pixel diff against the prior release (over 1% means look closely) is the changed-or-not test. Playwright wipes `test-results/` on every run, including `-g` runs: copy `app/test-results/screen-tour` to the archive right after the full run. The reviewer compares against a baseline tour of the previous release, and unchanged screens should be pixel-identical.

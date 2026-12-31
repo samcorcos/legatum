@@ -275,9 +275,26 @@ describe('a big sound plays as its own card or alarm opens, once', () => {
   ])('taking %s is heard with the card that tells it, after the fight', (_, news) => {
     before.diplomacy.met = [1]; // Met long ago: no first contact in the way.
     meet(1);
-    const capture = { type: 'CityCaptured', city: theirs(), from: rival(), to: 0, decisive: true } as unknown as Event;
+    const capture: Event = { type: 'CityCaptured', city: theirs(), from: rival(), to: 0, decisive: [rival()] };
     turn([fight(), capture, ...news()], { fights: true });
     expect(useGame.getState().report!.moments![0]!.some((m) => m.eventIndex === 1)).toBe(false);
+    wait(600);
+    expect(heard('cityCaptured')).toBe(0);
+    act(() => useGame.getState().skipFights());
+    wait(300);
+    expect(heard('cityCaptured')).toBe(1);
+  });
+
+  it('a capital two armies took in one turn is heard with the winner’s card, after the fight', () => {
+    before.diplomacy.met = [1, 2];
+    meet(1, 2);
+    const first = after.players.find((p) => p.team === 2)!.id, capital = theirs();
+    turn([fight(),
+      { type: 'CityCaptured', city: capital, from: rival(), to: first },
+      { type: 'CityCaptured', city: capital, from: first, to: 0, decisive: [rival()] },
+      { type: 'CapitalFell', player: rival(), captor: 0, capital, cities: [] },
+      { type: 'PlayerEliminated', player: rival() }], { fights: true });
+    expect(useGame.getState().report!.moments![0]!.map((m) => m.eventIndex)).toEqual([4]);
     wait(600);
     expect(heard('cityCaptured')).toBe(0);
     act(() => useGame.getState().skipFights());

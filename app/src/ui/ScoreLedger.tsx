@@ -61,7 +61,7 @@ function RowDetail({ model, row }: { model: VpModel; row: Row }) {
       <span className={`sl-goal-state${mine.length ? ' done' : ''}`}>{mine.reduce((n, m) => n + m.vp, 0)} VP</span></li>;
   })}</ul><UnmetNote model={model} /></div>;
   return <div className="sl-detail">
-      <p className="sl-detail-rule">Hold a rival's first capital: 1 VP while you hold it. Original capitals cannot be razed; you lose the point if anyone takes the city.</p>
+      <p className="sl-detail-rule">Keep a rival's first capital at Peace to score 1 VP. You lose the point if anyone takes it.</p>
       <ul className="sl-goals">
         {model.empires.filter((e) => !e.unmet).map((e) => {
           const names = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
@@ -79,12 +79,12 @@ function RowDetail({ model, row }: { model: VpModel; row: Row }) {
 type Row = { id: string; kind: 'capital' | 'mission'; held: boolean; name: string; rule: string };
 const MISSIONS_KEPT: Row = { id: 'missions-kept', kind: 'mission', held: false, name: 'Missions', rule: 'Kept once scored' };
 const MISSIONS_HELD: Row = { id: 'missions-held', kind: 'mission', held: true, name: 'Missions', rule: 'Lost if the city is lost' };
-const CAPITALS: Row = { id: 'capitals-held', kind: 'capital', held: true, name: 'Rival capitals', rule: "Hold a rival's first capital: 1 VP while you hold it" };
+const CAPITALS: Row = { id: 'capitals-held', kind: 'capital', held: true, name: 'Rival capitals', rule: "Keep a rival's first capital at Peace: 1 VP while it is yours" };
 
-/** The column head: the empire, its VP, a 10-pip track, the hold countdown and decadence when they apply. */
-function ColumnHead({ row, e, span, showDecadence }: { row: VpRow; e: VpEmpire; span: number; showDecadence: boolean }) {
+/** The column head: the empire, its VP, a 10-pip track, and the hold countdown when it applies. */
+function ColumnHead({ row, e, span }: { row: VpRow; e: VpEmpire; span: number }) {
   const first = row.members[0]?.id === e.id;
-  // An empire you haven't met shows only its rank and VP, as in the rivals table: no portrait, name, AI level, Gold or decadence.
+  // An empire you haven't met shows only its rank and VP, as in the rivals table: no portrait, name, AI level or Gold.
   const hide = e.unmet;
   // "Your team wins in 7" doesn't fit a column at 1000x600 with 8 empires.
   const alone = row.isMine && span === 1;
@@ -97,7 +97,6 @@ function ColumnHead({ row, e, span, showDecadence }: { row: VpRow; e: VpEmpire; 
     {!hide && <span className="sl-gold" title={`${e.isMe ? 'Your' : 'Its'} treasury: every empire's Gold is public`}><Amount n={e.gold} unit="Gold" /></span>}
     {first && <VpPips className="sl-pips" vp={row.vp} target={row.target} mine={e.isMe} />}
     {first && row.hold && <span className={`sl-hold${row.isMine ? ' mine' : ''}`} title={holdWords(row)}>{row.hold.left === 0 ? (alone ? 'You win now' : 'Wins now') : <>{alone ? 'You win in' : 'Wins in'} {row.hold.left}</>}</span>}
-    {showDecadence && !hide && e.decadence > 0 && <span className="sl-decadence" title={`Power ${e.power}; ${e.lead}% above the average empire. Decadence slows city growth ${e.decadence}% and cuts Production, Gold and Science ${e.decadence}%.`}>decadence −{e.decadence}%</span>}
   </th>;
 }
 
@@ -181,7 +180,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
         <thead>
           <tr className="sl-cols">
             <th scope="col" className="sl-corner"><span className="sl-corner-text">How to score</span><span className="sl-corner-sub">{columns.some(({ e }) => e.isMe) ? 'The race, best first. Your column is gilt.' : 'The race, best first.'}</span></th>
-            {columns.map(({ row, e }) => <ColumnHead key={e.id} row={row} e={e} span={row.members.length} showDecadence={model.raceRules.rules.decadenceSlope > 0} />)}
+            {columns.map(({ row, e }) => <ColumnHead key={e.id} row={row} e={e} span={row.members.length} />)}
           </tr>
         </thead>
         <tbody>

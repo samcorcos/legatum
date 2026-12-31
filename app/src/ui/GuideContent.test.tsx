@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { expect, it } from 'vitest';
-import { DECADENCE_FOOD_RULE, FACTION_INFO, RULES, UNIT_NAME, UNIT_STATS, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, decadencePercent, tileRingPercent } from '../data';
+import { FACTION_INFO, RULES, UNIT_NAME, UNIT_STATS, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent } from '../data';
 import { TREATY_DEFINITION, allianceTerms } from '../treaties';
 import { eraResource } from '../resources';
 import { useGame } from '../store';
@@ -28,10 +28,12 @@ it('explains Peace, Alliance and War with Gold costs from the core snapshot', ()
   const plainTurns = turns.replace(/<[^>]*>/g, '');
   const terms = allianceTerms();
   expect(start).toContain('Other teams start at Peace, with closed borders');
-  expect(plainTurns).toContain(`Each empire pays ${terms.upkeep} Gold per owned city each turn`);
+  expect(plainTurns).toContain(`Each empire pays ${terms.upkeep} Gold a turn for each city of the smallest empire in the Alliance`);
+  expect(plainTurns).toContain('The Inca pay nothing, but their cities still count toward the other side’s price.');
   expect(turns).toContain(`For its first ${terms.protectedTurns} turns an Alliance is protected: leaving inside that window costs ${terms.breachCost} Gold and is a betrayal`);
   expect(turns).toContain('Declaring War on an ally is always a betrayal');
   expect(turns).toContain(`A betrayed team won’t ally with the betrayer for ${terms.betrayalTurns} turns`);
+  expect(turns).toContain('While the record lasts, other AI empires ask more for an Alliance and won’t lend the betrayer Gold. They ignore it if they haven’t met the betrayed empire, are at War with it, or it is close to winning or the coalition’s target. They also overlook it when the betrayer is helping to stop a leader.');
   expect(turns).toContain(`starts a ${RULES.treaty.guaranteeTurns}-turn truce`);
   expect(turns).toContain('Quick deals</b> in Diplomacy shows available prices for Open Borders, Peace and an Alliance');
   expect(cities).toContain('After you have researched every technology');
@@ -154,18 +156,19 @@ it('explains map resources, reveals and stockpiles (G11)', () => {
   // The era table: era, resource, what uses it, and what reveals it.
   const text = (html: string) => html.replace(/<[^>]*>/g, '').trim();
   const rows = [...cities.matchAll(/<tr>(.*?)<\/tr>/g)].filter((m) => m[1].startsWith('<td')).map((m) => [...m[1].matchAll(/<td(?: [^>]*)?>(.*?)<\/td>/g)].map((c) => text(c[1])));
-  expect(rows.map((r) => `${r[0]} ${r[1]}`)).toEqual(['Ancient None', 'Classical Iron', 'Medieval Iron', 'Renaissance Niter', 'Industrial Coal', 'Machine Age Oil', 'World War Oil', 'Modern Silicon', `Future ${eraResource(8)}`]);
-  expect(rows[3]).toEqual(['Renaissance', 'Niter', 'Musketmen and Arquebusiers cost Munitions, made from Niter and Coal. Cuirassiers cost Steel', 'Gunpowder']);
+  expect(rows.map((r) => `${r[0]} ${r[1]}`)).toEqual(['Ancient None', 'Classical Iron', 'Medieval Iron', 'Renaissance Niter', 'Industrial Coal', 'Machine Age Oil', 'World War Oil', 'Modern Silicon', `Future ${eraResource(8)}`,
+    'Forge (Germany’s Ruhr Foundry) 50 Iron', 'Munitions Works 50 Niter', 'Factory (upgrades a Forge) 50 Steel · 50 Coal', 'Chip Fab 50 Silicon · 30 Machines']);
+  expect(rows[3]).toEqual(['Renaissance', 'Niter', 'Musketmen and Arquebusiers cost Munitions, from a Munitions Works, which costs Niter. Cuirassiers cost Steel', 'Gunpowder']);
   expect(rows[4][3]).toBe('Machinery');
   expect(rows[0][3]).toBe('—');
   expect(rows[1][3]).toBe('Iron Working');
   expect(rows[5][2]).toContain('Biplanes');
-  expect(rows[6][2]).toContain('Tanks and Fighters cost Machines. Infantry and Artillery cost Munitions. Bombers cost both');
-  expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Jets and stealth aircraft cost 10 Microchips each. Every bomber also costs 10 Munitions.');
+  expect(rows[6][2]).toContain('Tanks and Fighters cost Machines and Oil. Infantry and Artillery cost Munitions. Bombers cost all three');
+  expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('A Bomber costs 30 Machines, 30 Munitions, 10 Oil. A Jet Fighter costs 30 Microchips, 10 Oil.');
   expect(cities).toContain('Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks');
-  expect(cities).toContain('It also costs 10 of each resource the new unit needs and the old one didn’t.');
-  expect(cities).toContain('gives 2 of its resource every turn, whether or not you work it. Improved, it gives 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine)');
-  expect(cities).toContain('Each unit, building, upgrade or Siege that needs a resource costs 10 of it, once.');
+  expect(cities).toContain('It also costs the resources the new unit costs beyond the old one.');
+  expect(cities).toContain('each improved deposit inside your borders gives 1 of its resource every turn, whether or not you work it. An unimproved deposit gives nothing.');
+  expect(cities).toContain('Each thing you build costs its resources once, and uses no more after that.');
   expect(cities).toContain('Switch the city to something else and you get them back.');
   expect(cities).toContain('Disbanding a unit gives nothing back.');
   expect(cities).not.toMatch(/\bidle until|unsupplied|\bspare\b|\blease/i);
@@ -184,7 +187,7 @@ it('explains that the Mongols never have Walls and get cheaper horse-mounted uni
 it('explains Germany’s Forge replacement and double deposits', () => {
   const cities = renderToStaticMarkup(<GuideContent section="cities" />);
   expect(cities).toContain('Ruhr Foundry replaces the Forge');
-  expect(cities).toContain('German deposits give twice as much');
+  expect(cities).toContain('German deposits give 2.');
   expect(cities).not.toContain('less move until Industrialization');
 });
 
@@ -207,30 +210,6 @@ it('keeps the Guide free of the retired Mercenary Companies and thin levies', ()
   expect(turns).toContain('A Peace offer is between two teams');
   expect(turns).toContain('Making Peace on your own is not a betrayal');
   expect(turns).not.toContain('120%');
-});
-
-it('hides decadence by default and explains the opted-in rule from the core mirror', () => {
-  const defaultVictory = renderToStaticMarkup(<GuideContent section="victory" />);
-  expect(defaultVictory).not.toContain('Decadence');
-  const original = useGame.getState().views;
-  const originalSeat = useGame.getState().seat;
-  useGame.setState({ seat: 0, views: [{ rule_experiments: { decadence_slope: 45 } } as PlayerView] });
-  const host = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(host);
-  act(() => root.render(<GuideContent section="victory" />));
-  const victory = host.innerHTML.replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
-  act(() => root.unmount());
-  host.remove();
-  useGame.setState({ views: original, seat: originalSeat });
-  expect(victory).toContain('<b>Decadence.</b>');
-  for (const w of ['slows growth (smaller families)', 'Production (sloth)', 'Gold (luxury)', 'Science (complacency)']) expect(victory).toContain(w);
-  expect(victory).toContain(`${decadencePercent(30, { decadenceSlope: 45 })}% at 30% ahead, ${decadencePercent(60, { decadenceSlope: 45 })}% at 60% ahead, ${decadencePercent(100, { decadenceSlope: 45 })}% at double the average and ${decadencePercent(200, { decadenceSlope: 45 })}% at triple`);
-  expect(victory).toContain('The rate is in proportion to your lead, with no maximum: twice as far ahead, twice the rate.');
-  expect(victory).not.toContain('never reaches');
-  expect(victory).toContain('The same rate is taken from income that is not a city yield, such as Switzerland’s interest');
-  expect(victory).toContain(DECADENCE_FOOD_RULE);
-  expect(victory).toContain('a unit deserts each turn, and the treasury forecast warns you before it happens');
-  expect(victory).not.toMatch(/share of your Gold income/);
 });
 
 it('always shows the occupation lock', () => {

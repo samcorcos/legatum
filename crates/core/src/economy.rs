@@ -1,7 +1,7 @@
 //! City and empire yields, with breakdowns. Shared by resolution, views and scoring.
 
 use crate::data::{self, *};
-use crate::experiments::FactionRule;
+use crate::experiments::{FactionRule, FactionRuleSet};
 use crate::hex::Hex;
 use crate::state::{City, GameState};
 use crate::types::*;
@@ -602,6 +602,11 @@ fn yields_for_item<const FULL: bool>(
         } else {
             0
         };
+    let inca_weary_food = if FULL {
+        inca_city_weary_food(state, city.id)
+    } else {
+        0
+    };
     apply_yields_item_modifiers::<FULL>(
         &state.setup.rule_experiments,
         owner.faction,
@@ -609,7 +614,8 @@ fn yields_for_item<const FULL: bool>(
         item,
         corridor_export,
         inca_food_upkeep,
-        crate::scoring::decadence_percent(state, city.owner),
+        inca_weary_food,
+        crate::handicap::of(state, city.owner).yields,
         crate::recursive_ai::converts_science(owner),
         recursive_ai_percent(state, owner, research),
         owner.science_conversion,
@@ -621,7 +627,7 @@ fn yields_for_item<const FULL: bool>(
 }
 
 /// Apply all build-dependent and empire-wide city yield modifiers in core's exact order:
-/// Egypt Nile, Inca Mit'a (+25% Production and army Food upkeep), Industry projects, Decadence,
+/// Egypt Nile, Inca Mit'a (+25% Production and army Food upkeep), Industry projects,
 /// post-tech-tree Science conversion (Food / Production / Gold), Royal Tomb, and Inca no-Gold.
 /// Shared by [`yields_for_item`] and [`city_totals_from_tiles`].
 #[allow(clippy::too_many_arguments)]
@@ -632,7 +638,8 @@ fn apply_yields_item_modifiers<const FULL: bool>(
     item: Option<ProductionItem>,
     corridor_export: i32,
     inca_food_upkeep: i32,
-    decadence_pct: i32,
+    inca_weary_food: i32,
+    handicap_pct: i32,
     converts_science: bool,
     recursive_ai_percent: i32,
     science_conversion: ScienceConversion,
@@ -644,7 +651,7 @@ fn apply_yields_item_modifiers<const FULL: bool>(
         nile(rules, population, item, recursive_ai_percent, y);
     }
     if faction == Faction::Inca && rules.inca_mita() {
-        mita_city(inca_food_upkeep, y);
+        mita_city(inca_food_upkeep, inca_weary_food, y);
     }
     // The governor's own pick, projects included, is made with more Production. Egypt's Grow makes none, so its
     // surplus Food gains instead.
@@ -697,26 +704,10 @@ fn apply_yields_item_modifiers<const FULL: bool>(
             IndustryProject::Grow => {}
         }
     }
-    if decadence_pct > 0 {
-        let cut = decadence_cut(y.y.total, decadence_pct);
-        let lines = [
-            (
-                Yields::new(0, -cut.production, 0, 0),
-                "of Production: sloth",
-            ),
-            (Yields::new(0, 0, -cut.gold, 0), "of Gold: luxury"),
-            (
-                Yields::new(0, 0, 0, -cut.science),
-                "of Science: complacency",
-            ),
-        ];
-        for (taken, why) in lines {
-            if taken != Yields::ZERO {
-                y.add(
-                    || format!("Decadence \u{2212}{decadence_pct}% {why}"),
-                    taken,
-                );
-            }
+    if handicap_pct > 0 {
+        let cut = handicap_cut(y.y.total, handicap_pct);
+        if cut != Yields::ZERO {
+            y.add(|| crate::handicap::label(handicap_pct), Yields::ZERO - cut);
         }
     }
     if converts_science {
@@ -754,7 +745,8 @@ fn apply_yields_item_modifiers<const FULL: bool>(
 
 /// Inca Mit'a moneyless economy (#1218): +25% Production in every city (rounded down on positive
 /// Production) and army Food upkeep deducted across cities instead of Gold upkeep.
-fn mita_city<const FULL: bool>(food_upkeep: i32, y: &mut YieldsBuilder<FULL>) {
+/// `weary_food` is the part of `food_upkeep` that war weariness adds, for the breakdown.
+fn mita_city<const FULL: bool>(food_upkeep: i32, weary_food: i32, y: &mut YieldsBuilder<FULL>) {
     let prod = y.y.total.production;
     if prod > 0 {
         let extra = (i64::from(prod) * i64::from(data::INCA_MITA_PRODUCTION_PERCENT) / 100) as i32;
@@ -762,25 +754,35 @@ fn mita_city<const FULL: bool>(food_upkeep: i32, y: &mut YieldsBuilder<FULL>) {
             y.add("Mit'a (+25%)", Yields::new(0, extra, 0, 0));
         }
     }
-    if food_upkeep > 0 {
+    let army = food_upkeep - weary_food;
+    if army > 0 {
         y.add(
-            || format!("Mit'a army upkeep (−{food_upkeep} Food)"),
-            Yields::new(-food_upkeep, 0, 0, 0),
+            || format!("Mit'a army upkeep (−{army} Food)"),
+            Yields::new(-army, 0, 0, 0),
+        );
+    }
+    if weary_food > 0 {
+        y.add(
+            || format!("War weariness (−{weary_food} Food)"),
+            Yields::new(-weary_food, 0, 0, 0),
         );
     }
 }
 
 /// Total Food per turn paid by an Inca empire for `upkeep_units` upkeep-paying military units
-/// beyond the free allowance. Shared by [`inca_army_food_upkeep_total`] and client forecasts.
+/// beyond the free allowance. War `weariness` raises it by the share of city Gold it takes from
+/// everyone else. Shared by [`inca_army_food_upkeep_total`] and client forecasts.
 pub fn inca_army_food_upkeep_total_for(
     rules: &crate::experiments::RuleExperiments,
     faction: Faction,
     upkeep_units: i32,
+    weariness: i32,
 ) -> i32 {
     if faction != Faction::Inca || !rules.inca_mita() {
         return 0;
     }
-    (upkeep_units - FREE_MILITARY_UNITS).max(0) * data::INCA_MITA_ARMY_FOOD_UPKEEP
+    let food = (upkeep_units - FREE_MILITARY_UNITS).max(0) * data::INCA_MITA_ARMY_FOOD_UPKEEP;
+    food + food * weariness / crate::limited_wars::WEARY_GOLD_DIVISOR
 }
 
 /// Total Food per turn paid by an Inca empire for military units beyond the free allowance.
@@ -789,6 +791,7 @@ pub fn inca_army_food_upkeep_total(state: &GameState, p: PlayerId) -> i32 {
         &state.setup.rule_experiments,
         state.player(p).faction,
         upkeep_unit_count(state, p) as i32,
+        crate::limited_wars::highest_weariness(state, p),
     )
 }
 
@@ -799,10 +802,11 @@ pub fn inca_city_food_upkeep_for(
     rules: &crate::experiments::RuleExperiments,
     faction: Faction,
     upkeep_units: i32,
+    weariness: i32,
     active_cities: impl IntoIterator<Item = (CityId, i32)>,
     city_id: CityId,
 ) -> i32 {
-    let total = inca_army_food_upkeep_total_for(rules, faction, upkeep_units);
+    let total = inca_army_food_upkeep_total_for(rules, faction, upkeep_units, weariness);
     if total <= 0 {
         return 0;
     }
@@ -826,6 +830,21 @@ pub fn inca_city_food_upkeep_for(
 /// lowest `CityId`). Resisting cities produce no yields and bear 0 share so capturing a resisting
 /// city cannot lower active cities' upkeep or artificially raise Imperial Granaries net Food.
 pub fn inca_city_food_upkeep(state: &GameState, city_id: CityId) -> i32 {
+    inca_food_share(state, city_id, |p| {
+        crate::limited_wars::highest_weariness(state, p)
+    })
+}
+
+/// The part of [`inca_city_food_upkeep`] that war weariness adds.
+pub fn inca_city_weary_food(state: &GameState, city_id: CityId) -> i32 {
+    let total = inca_city_food_upkeep(state, city_id);
+    if total == 0 {
+        return 0;
+    }
+    total - inca_food_share(state, city_id, |_| 0)
+}
+
+fn inca_food_share(state: &GameState, city_id: CityId, weariness: impl Fn(PlayerId) -> i32) -> i32 {
     let Some(city) = state.cities.get(&city_id) else {
         return 0;
     };
@@ -837,6 +856,7 @@ pub fn inca_city_food_upkeep(state: &GameState, city_id: CityId) -> i32 {
         &state.setup.rule_experiments,
         owner.faction,
         upkeep_unit_count(state, city.owner) as i32,
+        weariness(city.owner),
         state
             .cities_of(city.owner)
             .filter(|c| c.resistance == 0 && !crate::limited_wars::is_occupied(state, c))
@@ -919,15 +939,12 @@ fn nile<const FULL: bool>(
     }
 }
 
-/// What decadence takes from a city's Production, Gold and Science at `pct`
-/// percent, each rounded to the nearest whole point. Food is not cut here: a city's few spare
-/// Food would round to nothing, so decadence slows growth through the growth cost instead
-/// (`decadence_growth`), by exactly the same share.
-pub fn decadence_cut(total: Yields, pct: i32) -> Yields {
-    // An opted-in rate past 100% takes everything, never more.
+/// What an easier AI's handicap takes from a city's Production, Gold and Science at `pct`
+/// percent, each rounded to the nearest whole point. Food is not cut.
+pub(crate) fn handicap_cut(total: Yields, pct: i32) -> Yields {
     let share = |v: i32| {
         let v = v.max(0);
-        ((i64::from(v) * i64::from(pct) + 50) / 100).clamp(0, i64::from(v)) as i32
+        ((i64::from(v) * i64::from(pct) + 50) / 100) as i32
     };
     Yields::new(
         0,
@@ -935,17 +952,6 @@ pub fn decadence_cut(total: Yields, pct: i32) -> Yields {
         share(total.gold),
         share(total.science),
     )
-}
-
-/// The Food a city needs to grow once decadence has made its people have fewer children: the
-/// threshold scaled so the same surplus grows the city `pct` percent slower (`100 / (100 - pct)`
-/// as much Food per citizen), rounded to the nearest point.
-pub fn decadence_growth(threshold: i32, pct: i32) -> i32 {
-    if pct <= 0 {
-        return threshold;
-    }
-    let keep = i64::from((100 - pct).max(1));
-    ((i64::from(threshold) * 100 + keep / 2) / keep) as i32
 }
 
 /// Everything in a city's yields that doesn't depend on the build (`yields_for_item` adds
@@ -973,12 +979,12 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         },
     };
 
-    if city.resistance > 0 {
-        y.note(|| format!("Resistance after capture ({} turns left)", city.resistance));
-        return y.y;
-    }
     if crate::limited_wars::is_occupied(state, city) {
         y.note("Occupied: it pays nobody until Peace settles who owns it");
+        return y.y;
+    }
+    if city.resistance > 0 {
+        y.note(|| format!("Resistance after capture ({} turns left)", city.resistance));
         return y.y;
     }
 
@@ -1361,10 +1367,19 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
             {
                 let beyond = (dist - INDIA_CAPITAL_RADIUS).max(0);
                 if beyond > 0 {
-                    let loss = data::india_distance_loss_percent(beyond);
+                    let office = has_building(BuildingKind::Market)
+                        && !rules.rule_off(FactionRule::IndiaOfficeCorruption);
+                    let loss = data::india_city_loss_percent(beyond, office);
                     let penalty = y.y.total.percent(100 - loss) - y.y.total;
                     y.add(
-                        || format!("Corruption: {dist} tiles from the capital (−{loss}%)"),
+                        || {
+                            let halved = if office {
+                                ", halved by the Revenue Office"
+                            } else {
+                                ""
+                            };
+                            format!("Corruption: {dist} tiles from the capital (−{loss}%{halved})")
+                        },
                         penalty,
                     );
                 }
@@ -1420,7 +1435,8 @@ pub struct CityYieldInputs<'a> {
     pub capital_distance: Option<i32>,
     /// `silk_road`: roads join this Mongol city to another of the empire.
     pub silk_road: bool,
-    pub decadence_percent: i32,
+    /// `handicap::Handicap::yields`.
+    pub handicap_percent: i32,
     /// `recursive_ai::converts_science`.
     pub converts_science: bool,
     /// `recursive_ai::percent`.
@@ -1484,7 +1500,8 @@ pub fn city_totals_from_tiles(
         inputs.item,
         inputs.corridor_export,
         inputs.inca_food_upkeep,
-        inputs.decadence_percent,
+        0,
+        inputs.handicap_percent,
         inputs.converts_science,
         inputs.recursive_ai_percent,
         inputs.science_conversion,
@@ -1496,7 +1513,7 @@ pub fn city_totals_from_tiles(
 }
 
 /// Gold paid each turn by this empire for its team's active Alliances, by partner. Every empire
-/// on both teams pays until the Alliance ends, except on a turn its members are at War with a
+/// on both teams pays the same, one for each city of the smallest of them, until the Alliance ends, except on a turn its members are at War with a
 /// team close to winning (`diplomacy::upkeep_waived_by`): the waiver is its own line.
 pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     let mut b = Breakdown::default();
@@ -1514,17 +1531,14 @@ pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     {
         let other = if r.a == team { r.b } else { r.a };
         let kind = crate::diplomacy::TreatyKind::Alliance;
-        let upkeep = kind.upkeep_for_cities(crate::limited_wars::owned_cities(state, p).count());
-        let partner = crate::diplomacy::empire_label(state, other);
+        let upkeep = crate::diplomacy::upkeep_between(state, kind, team, other);
+        let partner = crate::diplomacy::empire_label(state, d, &[team], other);
         b.add(format!("{kind:?} with {partner}"), upkeep);
         if let Some(winner) = crate::diplomacy::upkeep_waived_by(state, team, other) {
             b.add(
                 format!(
                     "{kind:?} with {partner} (free while at War with {}, close to winning)",
-                    state.diplomacy.as_ref().map_or_else(
-                        || crate::diplomacy::empire_label(state, winner),
-                        |d| crate::diplomacy::empire_label_seen(state, d, &[team], winner)
-                    )
+                    crate::diplomacy::empire_label_seen(state, d, &[team], winner)
                 ),
                 -upkeep,
             );
@@ -1567,7 +1581,13 @@ pub fn warband_feed_label(camps: i32) -> String {
     )
 }
 
-/// Military upkeep, treaty upkeep and city upkeep.
+/// Gold a turn for `units` military units that pay upkeep (`data::pays_upkeep`), the free ones
+/// included. `off`: faction rules switched off.
+pub fn army_upkeep(off: FactionRuleSet, faction: Faction, units: i32) -> i32 {
+    data::paid_military_upkeep_rules(off, faction, (units - FREE_MILITARY_UNITS).max(0))
+}
+
+/// Military upkeep and treaty upkeep.
 pub fn upkeep(state: &GameState, p: PlayerId) -> i32 {
     upkeep_breakdown(state, p).total
 }
@@ -1606,10 +1626,10 @@ pub(crate) fn upkeep_breakdown_with_military(
     );
     b.add(
         "Faction",
-        data::paid_military_upkeep_rules(
+        army_upkeep(
             state.setup.rule_experiments.faction_rules_off,
             state.player(p).faction,
-            paid,
+            military,
         ) - paid * UPKEEP_PER_UNIT,
     );
     b.add("Treaties", treaty_upkeep(state, p).total);
@@ -1620,129 +1640,11 @@ pub(crate) fn upkeep_breakdown_with_military(
             camps * data::CELTS_WARBAND_FEED_GOLD,
         );
     }
-    let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
-    if gross > 0 {
-        b.add(city_upkeep_label(state, p), gross);
-    }
-    if !offices.is_empty() {
-        b.parts.push((revenue_offices_label(&offices), -offset));
-        b.total -= offset;
-    }
     b
 }
 
-/// The breakdown line for city upkeep.
-pub fn city_upkeep_label(state: &GameState, p: PlayerId) -> String {
-    format!(
-        "City upkeep (free up to {} cities, max {} Gold/city)",
-        city_upkeep_free(state, p),
-        crate::data::CITY_UPKEEP_RATE_CAP
-    )
-}
-
-/// The cities this empire owns free of city upkeep: the base count, one more with Code of Laws.
-pub fn city_upkeep_free(state: &GameState, p: PlayerId) -> i32 {
-    state.setup.rule_experiments.city_upkeep_free()
-        + if state.player(p).techs.contains(&TechId::CodeOfLaws) {
-            data::CODE_OF_LAWS_FREE_CITIES
-        } else {
-            0
-        }
-}
-
-pub fn city_upkeep(state: &GameState, p: PlayerId) -> i32 {
-    if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
-        return 0;
-    }
-    let cities = state
-        .cities_of(p)
-        .filter(|c| !crate::limited_wars::is_occupied(state, c))
-        .count() as i32;
-    let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, p, cities, liable)
-}
-
-fn city_upkeep_charge_and_offset(state: &GameState, p: PlayerId) -> (i32, i32, Vec<String>) {
-    if data::no_gold_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(p).faction,
-    ) {
-        return (0, 0, Vec::new());
-    }
-    let cities = state
-        .cities_of(p)
-        .filter(|c| !crate::limited_wars::is_occupied(state, c))
-        .count() as i32;
-    let gross = city_upkeep_total(state, p, cities, cities);
-    let net = city_upkeep(state, p);
-    let mut offices: Vec<_> = exempt_india_cities(state, p)
-        .map(|city| city.name.clone())
-        .collect();
-    offices.sort();
-    (gross, gross - net, offices)
-}
-
-fn revenue_offices_label(offices: &[String]) -> String {
-    format!("Revenue Offices ({}): no city upkeep", offices.join(", "))
-}
-
-fn exempt_india_cities(state: &GameState, p: PlayerId) -> impl Iterator<Item = &City> {
-    state.cities_of(p).filter(move |city| {
-        !crate::limited_wars::is_occupied(state, city)
-            && state.player(p).faction == Faction::India
-            && !state
-                .setup
-                .rule_experiments
-                .rule_off(FactionRule::IndiaOfficeUpkeep)
-            && !state.setup.rule_experiments.no_city_upkeep
-            && city.buildings.has_building(BuildingKind::Market)
-    })
-}
-
-fn city_upkeep_total(state: &GameState, p: PlayerId, cities: i32, liable: i32) -> i32 {
-    state
-        .setup
-        .rule_experiments
-        .city_upkeep_with_free(cities, liable, city_upkeep_free(state, p))
-}
-
-/// Extra Gold per turn if this empire gains one city, using the same rounding as its total bill.
-pub fn added_city_upkeep(state: &GameState, p: PlayerId) -> i32 {
-    if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
-        return 0;
-    }
-    let cities = state
-        .cities_of(p)
-        .filter(|c| !crate::limited_wars::is_occupied(state, c))
-        .count() as i32;
-    let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, p, cities + 1, liable + 1)
-        - city_upkeep_total(state, p, cities, liable)
-}
-
-/// Gold saved each turn if this owned city builds an Indian Revenue Office now.
-pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
-    let p = city.owner;
-    if crate::limited_wars::is_occupied(state, city)
-        || state.player(p).faction != Faction::India
-        || state
-            .setup
-            .rule_experiments
-            .rule_off(FactionRule::IndiaOfficeUpkeep)
-        || city.buildings.has_building(BuildingKind::Market)
-    {
-        return 0;
-    }
-    let cities = state
-        .cities_of(p)
-        .filter(|c| !crate::limited_wars::is_occupied(state, c))
-        .count() as i32;
-    let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, p, cities, liable) - city_upkeep_total(state, p, cities, liable - 1)
-}
-
-/// Food a city needs to grow, less decadence (rounding down once).
-pub fn growth_threshold(state: &GameState, city: &City) -> Breakdown {
+/// Food a city needs to grow (`data::growth_threshold`), with its label.
+pub fn growth_threshold(city: &City) -> Breakdown {
     let mut b = Breakdown::default();
     b.add(
         if city.population <= 1 {
@@ -1752,22 +1654,7 @@ pub fn growth_threshold(state: &GameState, city: &City) -> Breakdown {
         },
         data::growth_threshold(city.population),
     );
-    let pct = crate::scoring::decadence_percent(state, city.owner);
-    if pct > 0 {
-        b.add(
-            format!("Decadence \u{2212}{pct}% growth: smaller families"),
-            decadence_growth(b.total, pct) - b.total,
-        );
-    }
     b
-}
-
-/// `growth_threshold(..).total` without the labelled breakdown.
-pub fn growth_threshold_total(state: &GameState, city: &City) -> i32 {
-    decadence_growth(
-        data::growth_threshold(city.population),
-        crate::scoring::decadence_percent(state, city.owner),
-    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1780,8 +1667,9 @@ pub struct PlayerIncome {
     pub science: Breakdown,
 }
 
-/// Interest before decadence: 1 Gold a turn for every 100 Gold held, with no maximum.
-pub fn swiss_interest_gross(state: &GameState, p: PlayerId) -> i32 {
+/// Interest paid at the start of the economy phase: 1 Gold a turn for every 100 Gold held, with no
+/// maximum. It is not a city yield, so it does not count toward Power.
+pub fn swiss_interest(state: &GameState, p: PlayerId) -> i32 {
     if state.player(p).faction != Faction::Switzerland
         || state
             .setup
@@ -1791,23 +1679,6 @@ pub fn swiss_interest_gross(state: &GameState, p: PlayerId) -> i32 {
         return 0;
     }
     state.player(p).gold.max(0) / SWISS_INTEREST_THRESHOLD
-}
-
-/// What decadence takes from this turn's interest (user, 2026-10-17: everything that feels like
-/// income is taxed): the empire's rate on the gross interest, to the nearest Gold, like a city's
-/// yields. It is a cut from income, not a city yield, so it does not count toward Power.
-pub fn swiss_interest_cut(state: &GameState, p: PlayerId) -> i32 {
-    decadence_cut(
-        Yields::new(0, 0, swiss_interest_gross(state, p), 0),
-        crate::scoring::decadence_percent(state, p),
-    )
-    .gold
-}
-
-/// Interest paid at the start of the economy phase, after decadence. It is not a city yield, so it
-/// does not count toward Power.
-pub fn swiss_interest(state: &GameState, p: PlayerId) -> i32 {
-    swiss_interest_gross(state, p) - swiss_interest_cut(state, p)
 }
 
 /// Public payout at current treasury and population, before the captured city's population falls.
@@ -1867,7 +1738,6 @@ fn base_player_income_inner(
         science.add(c.name.clone(), y.science);
     }
     let upkeep = upkeep(state, p);
-    let administration = city_upkeep(state, p);
     if !data::no_gold_rules(
         state.setup.rule_experiments.faction_rules_off,
         state.player(p).faction,
@@ -1883,46 +1753,25 @@ fn base_player_income_inner(
             science.total / 2,
         );
     }
-    gold.add("Switzerland: interest", swiss_interest_gross(state, p));
-    let interest_cut = swiss_interest_cut(state, p);
-    if interest_cut > 0 {
-        gold.add(
-            format!(
-                "Decadence \u{2212}{}% of interest: luxury",
-                crate::scoring::decadence_percent(state, p)
-            ),
-            -interest_cut,
-        );
-    }
+    gold.add("Switzerland: interest", swiss_interest(state, p));
     if !data::no_gold_rules(
         state.setup.rule_experiments.faction_rules_off,
         state.player(p).faction,
     ) {
         let cut = crate::limited_wars::gold_cut(state, p, cities.gold);
         if cut > 0 {
-            gold.add("War weariness", -cut);
+            gold.add(crate::limited_wars::WEARINESS_ROW, -cut);
         }
     }
     let treaties = treaty_upkeep(state, p);
     let feed_camps = warband_feed_camps(state, p);
     let feed = feed_camps * data::CELTS_WARBAND_FEED_GOLD;
-    gold.add(
-        "Unit upkeep",
-        administration + treaties.total + feed - upkeep,
-    );
+    gold.add("Unit upkeep", treaties.total + feed - upkeep);
     for (label, amount) in treaties.parts {
         gold.add(format!("Treaty upkeep: {label}"), -amount);
     }
     if feed > 0 {
         gold.add(warband_feed_label(feed_camps), -feed);
-    }
-    let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
-    if gross > 0 {
-        gold.add(city_upkeep_label(state, p), -gross);
-    }
-    if !offices.is_empty() {
-        gold.parts.push((revenue_offices_label(&offices), offset));
-        gold.total += offset;
     }
     PlayerIncome {
         cities,
@@ -1932,26 +1781,49 @@ fn base_player_income_inner(
     }
 }
 
-/// Actual Gold transferred this turn for each active GPT deal in `state.diplomacy.gpt_deals`.
-/// Each payer's outgoing payments are capped by `available(payer).max(0)` in deal order, so no
-/// Gold is ever created from nothing when a payer is insolvent.
+/// The Gold that changes hands each turn under signed terms, as paid in one turn.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct GoldPaid {
+    /// One amount for each of `DiplomacyState::concessions`.
+    pub peace: Vec<i32>,
+    /// One amount for each of `DiplomacyState::gpt_deals`.
+    pub deals: Vec<i32>,
+}
+
+/// What each of `state.diplomacy.gpt_deals` pays this turn: see [`gold_transfers`].
+#[cfg(test)]
 pub(crate) fn effective_gpt_transfers(
     state: &GameState,
     available: impl Fn(crate::types::PlayerId) -> i64,
 ) -> Vec<i32> {
-    gpt_transfers(state, None, available)
+    gold_transfers(state, None, available).deals
 }
 
-fn gpt_transfers(
+/// Actual Gold transferred this turn under each Peace that asked for Gold each turn, and then under
+/// each active GPT deal. Each payer's payments are capped by `available(payer).max(0)`, its treasury
+/// and income after upkeep: Peace terms first, the oldest first, then deals in their order. So no
+/// Gold is ever created from nothing when a payer is insolvent, no payment bankrupts it, and nothing
+/// received this turn pays anyone.
+pub(crate) fn gold_transfers(
     state: &GameState,
     viewer: Option<crate::types::PlayerId>,
     available: impl Fn(crate::types::PlayerId) -> i64,
-) -> Vec<i32> {
+) -> GoldPaid {
     let Some(d) = state.diplomacy.as_ref() else {
-        return Vec::new();
+        return GoldPaid::default();
     };
     let mut remaining: std::collections::BTreeMap<crate::types::PlayerId, i64> =
         std::collections::BTreeMap::new();
+    let mut peace = vec![0; d.concessions.len()];
+    for (i, due) in crate::concessions::gold_due(state, d) {
+        let payer = d.concessions[i].terms.payer;
+        let avail = remaining
+            .entry(payer)
+            .or_insert_with(|| available(payer).max(0));
+        let paid = i64::from(due).min(*avail) as i32;
+        *avail -= i64::from(paid);
+        peace[i] = paid;
+    }
     let mut out = Vec::with_capacity(d.gpt_deals.len());
     for deal in &d.gpt_deals {
         if deal.turns_left == 0
@@ -1970,7 +1842,15 @@ fn gpt_transfers(
         *avail -= i64::from(paid);
         out.push(paid);
     }
-    out
+    GoldPaid { peace, deals: out }
+}
+
+/// Whether Gold is due each turn under any signed terms, to or from `p` if it is given.
+fn gold_flows(d: &crate::diplomacy::DiplomacyState, p: Option<crate::types::PlayerId>) -> bool {
+    let party = |a, b| p.is_none_or(|p| a == p || b == p);
+    (d.gpt_deals.iter()).any(|g| g.turns_left > 0 && g.gold_per_turn > 0 && party(g.from, g.to))
+        || (d.concessions.iter())
+            .any(|r| r.gold_stream().is_some() && party(r.terms.payer, r.terms.recipient))
 }
 
 pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
@@ -1984,14 +1864,33 @@ pub fn player_income_visible(state: &GameState, p: crate::types::PlayerId) -> Pl
     player_income_with_wonders_and_yields(state, p, &map_wonders(state), None, Some(p))
 }
 
-fn apply_gpt_deals(
+/// The rows of `p`'s Gold income for what it pays and gets under signed terms. What a Peace brings in
+/// is only what `p` can expect (`Record::gold_expected`): the payer's income is private.
+fn apply_gold_paid(
     state: &GameState,
     p: crate::types::PlayerId,
     d: &crate::diplomacy::DiplomacyState,
-    transfers: &[i32],
+    transfers: &GoldPaid,
     income: &mut PlayerIncome,
 ) {
-    for (deal, &paid) in d.gpt_deals.iter().zip(transfers) {
+    for (i, due) in crate::concessions::gold_due(state, d) {
+        let r = &d.concessions[i];
+        let (other, amount) = if r.terms.payer == p {
+            (r.terms.recipient, -transfers.peace[i])
+        } else if r.terms.recipient == p {
+            (r.terms.payer, r.gold_expected())
+        } else {
+            continue;
+        };
+        let people = data::faction_name(state.player(other).faction);
+        let mut label = format!("Peace terms with {people}");
+        if amount.abs() < due {
+            label += &format!(" ({due} agreed)");
+        }
+        // A payment that comes to nothing still says so.
+        income.gold.add_shown(label, amount);
+    }
+    for (deal, &paid) in d.gpt_deals.iter().zip(&transfers.deals) {
         if paid <= 0 {
             continue;
         }
@@ -2043,18 +1942,18 @@ pub(crate) fn player_income_with_exports(
     player_income_with_wonders_and_yields(state, p, wonders, Some(&city_yields), None)
 }
 
-/// The same with the Gold deals pay as measured, one amount for each of `gpt_deals`.
+/// The same with the Gold paid under signed terms as measured.
 pub(crate) fn player_income_with_payments(
     state: &GameState,
     p: crate::types::PlayerId,
     corridor_out: &std::collections::BTreeMap<crate::types::CityId, i32>,
-    paid: &[i32],
+    paid: &GoldPaid,
 ) -> PlayerIncome {
     let wonders = map_wonders(state);
     let yields = yields_with_exports(state, p, &wonders, corridor_out);
     let mut income = base_player_income_inner(state, p, Some(&yields), &wonders);
     if let Some(d) = state.diplomacy.as_ref() {
-        apply_gpt_deals(state, p, d, paid, &mut income);
+        apply_gold_paid(state, p, d, paid, &mut income);
     }
     income
 }
@@ -2068,11 +1967,11 @@ pub(crate) fn may_export_a_project(state: &GameState, p: crate::types::PlayerId)
         })
 }
 
-/// What each of `gpt_deals` pays when the turn resolves with no orders: a payer's project earns
+/// What signed terms pay when the turn resolves with no orders: a payer's project earns
 /// nothing on the Production its corridors really carry off. For `deal_start` only.
-pub(crate) fn settled_gpt_transfers(state: &GameState) -> Vec<i32> {
+pub(crate) fn settled_gold_transfers(state: &GameState) -> GoldPaid {
     let wonders = map_wonders(state);
-    effective_gpt_transfers(state, |payer| {
+    gold_transfers(state, None, |payer| {
         let none = Default::default();
         let mut yields = yields_with_exports(state, payer, &wonders, &none);
         if may_export_a_project(state, payer) {
@@ -2113,11 +2012,9 @@ fn player_income_with_wonders_and_yields(
 ) -> PlayerIncome {
     let mut income = base_player_income_inner(state, p, city_yields, wonders);
     if let Some(d) = state.diplomacy.as_ref()
-        && d.gpt_deals.iter().any(|deal| {
-            deal.turns_left > 0 && deal.gold_per_turn > 0 && (deal.from == p || deal.to == p)
-        })
+        && gold_flows(d, Some(p))
     {
-        let transfers = gpt_transfers(state, viewer, |payer| {
+        let transfers = gold_transfers(state, viewer, |payer| {
             let base = if payer == p {
                 income.gold.total
             } else {
@@ -2127,7 +2024,7 @@ fn player_income_with_wonders_and_yields(
             };
             i64::from(state.player(payer).gold) + i64::from(base)
         });
-        apply_gpt_deals(state, p, d, &transfers, &mut income);
+        apply_gold_paid(state, p, d, &transfers, &mut income);
     }
     income
 }
@@ -2148,11 +2045,9 @@ pub(crate) fn player_incomes_all(
         })
         .collect();
     if let Some(d) = state.diplomacy.as_ref()
-        && d.gpt_deals
-            .iter()
-            .any(|deal| deal.turns_left > 0 && deal.gold_per_turn > 0)
+        && gold_flows(d, None)
     {
-        let transfers = effective_gpt_transfers(state, |payer| {
+        let transfers = gold_transfers(state, None, |payer| {
             let base = incomes
                 .get(payer.0 as usize)
                 .and_then(Option::as_ref)
@@ -2168,7 +2063,7 @@ pub(crate) fn player_incomes_all(
         });
         for (p, slot) in state.players.iter().zip(incomes.iter_mut()) {
             if let Some(income) = slot.as_mut() {
-                apply_gpt_deals(state, p.id, d, &transfers, income);
+                apply_gold_paid(state, p.id, d, &transfers, income);
             }
         }
     }
@@ -3175,18 +3070,6 @@ pub(crate) fn buy_check_cached<R: Reason>(
     None
 }
 
-/// The empire has completed its one Great Work.
-pub fn great_work_done(state: &GameState, owner: PlayerId) -> bool {
-    state.player(owner).great_work_completed.is_some()
-}
-
-/// Why `owner` can never build another world wonder: it already completed its one. `None` while one
-/// is still open to it (it may be blocked for now).
-pub fn great_work_closed<R: Reason>(state: &GameState, owner: PlayerId) -> Option<R> {
-    great_work_done(state, owner)
-        .then(|| R::word(|| "This empire has already completed its world wonder".into()))
-}
-
 /// City requirements independent of research, also used by unlock forecasts.
 pub fn building_blocker(
     state: &GameState,
@@ -3311,9 +3194,6 @@ impl ProductionCheckEnv for CoreProductionEnv<'_> {
         fertilizer_food(self.state, self.city) != 0
     }
     fn great_work_blocker<R: Reason>(&self, building: BuildingKind) -> Option<R> {
-        if let Some(closed) = great_work_closed::<R>(self.state, self.city.owner) {
-            return Some(closed);
-        }
         if let Some(reason) = match self.mission {
             Some((slot, _)) => crate::missions::wonder_verdict(
                 self.state.player(self.city.owner).faction,
@@ -3326,20 +3206,9 @@ impl ProductionCheckEnv for CoreProductionEnv<'_> {
         } {
             return Some(R::word(|| reason));
         }
-        if let Some(other) =
-            building_limit_holder(self.state, self.city.owner, self.city.id, building)
-            && self.mission.and_then(|(_, from)| from) != Some(other.id)
-        {
-            let status = if other.producing.is_some_and(data::is_great_work_item) {
-                "under construction"
-            } else {
-                "queued"
-            };
+        if crate::landmarks::built(self.state, self.city.owner, building) {
             return Some(R::word(|| {
-                format!(
-                    "World wonder {status} in {}; only one per empire",
-                    other.name
-                )
+                "This empire has already built this wonder".into()
             }));
         }
         if let Some((required, count)) = data::great_work_requirement(building) {
@@ -3605,29 +3474,6 @@ fn yam_relay_station_blocker(state: &GameState, city: &City) -> Option<String> {
         "The Yam Relay Station is already being built in {}",
         elsewhere.name
     ))
-}
-
-/// A city holding the last shared empire slot for `building`, if the limit is reached
-/// elsewhere. Built copies (when the limit keeps them), active builds and queued builds count.
-fn building_limit_holder(
-    state: &GameState,
-    owner: PlayerId,
-    city: CityId,
-    building: BuildingKind,
-) -> Option<&City> {
-    let limit = data::building_empire_limit(building)?;
-    let limited = |item: &ProductionItem| matches!(item, ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } if limit.buildings.contains(building));
-    let holders: Vec<&City> = crate::limited_wars::owned_cities(state, owner)
-        .filter(|other| other.id != city)
-        .filter(|other| {
-            (limit.includes_built && other.buildings.iter().any(|b| limit.buildings.contains(b)))
-                || other.producing.as_ref().is_some_and(limited)
-                || other.production_queue.iter().any(limited)
-        })
-        .collect();
-    (holders.len() >= limit.max)
-        .then(|| holders.first().copied())
-        .flatten()
 }
 
 /// Population gates apply when starting or buying, not after a construction commitment.
@@ -4048,7 +3894,7 @@ mod tests {
     }
 
     #[test]
-    fn inca_many_cities_never_incur_gold_city_upkeep_or_bankruptcy() {
+    fn inca_many_cities_never_incur_gold_upkeep_or_bankruptcy() {
         let mut setup = GameSetup::all_ai(2);
         setup.players[0].faction = Faction::Inca;
         let mut s = blank_game(&setup, Map::new(24, 24, Terrain::Grassland));
@@ -4066,7 +3912,7 @@ mod tests {
         assert_eq!(income.upkeep, 0);
         assert_eq!(
             income.gold.total, 0,
-            "Inca must never incur negative Gold city upkeep: {:?}",
+            "Inca must never incur negative Gold upkeep: {:?}",
             income.gold.parts
         );
     }
@@ -4218,6 +4064,7 @@ mod tests {
                 &s.setup.rule_experiments,
                 faction,
                 upkeep_unit_count(&s, p0) as i32,
+                0,
                 active_cities,
                 cid,
             );
@@ -4238,7 +4085,7 @@ mod tests {
                     .count() as i32,
                 capital_distance: Some(0),
                 silk_road: silk_road(&s, c),
-                decadence_percent: crate::scoring::decadence_percent(&s, p0),
+                handicap_percent: crate::handicap::of(&s, p0).yields,
                 converts_science: crate::recursive_ai::converts_science(owner),
                 recursive_ai_percent: recursive_ai_percent(&s, owner, None),
                 science_conversion: owner.science_conversion,

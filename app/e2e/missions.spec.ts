@@ -263,3 +263,80 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     }
   });
 });
+
+// Before it begins a mission shows the cities it would name now; from then on they stay (#4507).
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`the cities a mission names ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size, reducedMotion: 'reduce' });
+  test('follow the game until it begins, and a cancelled one says why', async ({ page }) => {
+    const shot = async (name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${size.width}.png` }); };
+    await openMissionGame(page);
+    const slot = await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[] } } }).legatum.getState(), v = s.views[s.seat]!;
+      const m = v.missions!.find((x) => x.player === v.me && x.status === 'available' && x.cities?.some((c) => !c.blocker && c.targets?.length))!;
+      return { chapter: m.chapter, route: m.route };
+    });
+    const at = `${slot.chapter}-${slot.route}`;
+    await page.getByTestId('open-missions').click();
+    await page.getByTestId(`mission-${at}`).click();
+    const names = page.getByTestId('mission-targets').locator('b');
+    await expect(page.getByTestId('mission-provisional')).toBeVisible();
+    const shown = await names.allTextContents();
+    expect(shown.length).toBeGreaterThan(0);
+    await page.getByTestId('mission-provisional').scrollIntoViewIfNeeded();
+    await shot('before');
+    await page.getByTestId('mission-choose').click();
+    await expect(page.getByTestId('mission-names')).toContainText(shown[0]!);
+    await shot('picker');
+    await page.locator('.ms-cities button[aria-disabled="false"]').first().click();
+    await page.getByTestId(`side-mission-${at}`).click();
+    await expect(page.getByTestId('mission-provisional')).toHaveCount(0);
+    expect(await names.allTextContents()).toEqual(shown);
+    await page.getByTestId('mission-targets').scrollIntoViewIfNeeded();
+    await shot('after');
+    await page.keyboard.press('Escape');
+    // The notice of the order just given would cover the card.
+    await expect(page.getByText(/works on “/)).toHaveCount(0, { timeout: 20_000 });
+    await page.evaluate(({ slot, name }) => {
+      const s = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[]; select(x: null): void; set(x: object): void } } }).legatum.getState(), v = s.views[s.seat]!;
+      const over = { type: 'MissionCancelled', player: v.me, ...slot, lost: [[name, 'gone']] } as unknown as Event;
+      s.select(null);
+      s.set({ report: { turn: v.turn - 1, hash: '', events: s.views.map((_v, i) => (i === s.seat ? [over] : [])), lines: s.views.map(() => []) }, alarmSeen: [], alarmStep: {}, reportOpen: false });
+    }, { slot, name: shown[0]! });
+    await expect(page.getByText('A mission was cancelled').first()).toBeVisible();
+    await expect(page.getByText(`${shown[0]!} was destroyed`).first()).toBeVisible();
+    await shot('cancelled');
+  });
+});
+
+// A mission that asks a rival for a payment names whom and how much, before and after it begins (#4507).
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`a payment a mission asks for ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size, reducedMotion: 'reduce' });
+  // With its stores empty Byzantium lacks a resource, and asks for that instead of Gold.
+  for (const [faction, stock] of [['Germany', true], ['Byzantium', true], ['Byzantium', false]] as const) test(`${faction}${stock ? '' : ' with empty stores'}: the card names the rival, and the names stay`, async ({ page }) => {
+    const shot = async (name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/payment-${name}-${faction}${stock ? '' : '-resource'}-${size.width}.png` }); };
+    initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+    const text = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === faction)!.missions.find((m) => m.concession !== undefined)!;
+    const at = `${text.chapter}-${text.route}`;
+    await openMissionGame(page, { faction, deals: true, stock });
+    await page.getByTestId('open-missions').click();
+    await page.getByTestId(`mission-${at}`).click();
+    const row = page.getByTestId('mission-demand'), who = row.locator('b');
+    const gold = faction === 'Germany' ? '100 Gold, or 5 Gold a turn' : '5 Gold a turn for 30 turns';
+    await expect(who).toHaveText(stock ? new RegExp(`^(The )?\\w+: ${gold}$`) : /^(The )?\w+: [1-4] (?!Gold)\w+ a turn$/);
+    const asked = await who.textContent();
+    await expect(page.getByTestId('mission-provisional')).toBeVisible();
+    await page.getByTestId('mission-provisional').scrollIntoViewIfNeeded();
+    expect(await row.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    await shot('before');
+    await page.getByTestId('mission-choose').click();
+    await expect(page.getByTestId('mission-picker')).toBeVisible();
+    await shot('picker');
+    await page.locator('.ms-cities button[aria-disabled="false"]').first().click();
+    await page.getByTestId(`side-mission-${at}`).click();
+    await expect(page.getByTestId('mission-provisional')).toHaveCount(0);
+    await expect(who).toHaveText(asked!);
+    await row.scrollIntoViewIfNeeded();
+    await shot('after');
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+  });
+});

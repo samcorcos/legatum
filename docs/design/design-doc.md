@@ -77,7 +77,7 @@ These are out by default. A feature comes back only if playtests show the game f
 
 Enduring philosophy for map generation, starting placement, and fog of war lives in [Principles of the Map](principles-of-the-map.md). The map is a historical world on a hex grid: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers, natural wonders, ancient ruins and barbarian camps.
 
-**Presentation:** the **3D tabletop map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for the desktop app, browsers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
+**Presentation:** the **3D map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for the desktop app, browsers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
 
 **Familiar from Civ 6:** hex tiles, cities that claim nearby tiles and push their borders out, tile yields, a tech tree, fog of war. **Deliberately different:** no builder units, no district puzzles, and cities visibly grow on their own across eras.
 
@@ -98,7 +98,7 @@ Every system exists to force one of these choices. A mechanic that doesn't sharp
 
 | Tradeoff | The pull | The cost |
 | --- | --- | --- |
-| War vs peace | Land, cities, strategic leverage | Lost trade, broken promises, upkeep, resistance, coalitions against the leader; with sticky alliances, *when* to break is itself the decision |
+| War vs peace | Land, cities, strategic leverage | Lost trade, broken promises, army upkeep, war weariness, occupied cities that yield nothing and lock a garrison, coalitions against the leader; with sticky alliances, *when* to break is itself the decision |
 | Where production goes | Growth, economy, science, military or wonders | Every turn, each city picks one |
 | Now vs later | Buy now, research the quick payoff, pursue a mission early | Saving compounds; deeper techs open better options; leading early makes you a target |
 | Security vs greed | Garrisons and walls keep what you have | Every defender is growth not built; simultaneous turns force guessing |
@@ -121,7 +121,7 @@ Every player, human or AI, plans at the same time. When everyone locks in (or th
 5. Pillaging and city founding.
 6. Elimination (an empire with no cities is eliminated and its remaining army turns barbarian rebel), disbanded units leaving, Gold gifts, resting heal and fortification, and Heal-order wake-ups.
 7. City production, growth, Gold income and upkeep, research, borders and roads.
-8. The diplomacy boundary (treaties, calls to arms and Peace), city settlements, stockpiles (deposits pay in, works run), scoring and victory checks, coalition pact upkeep, and turn advance.
+8. The diplomacy boundary (treaties, calls to arms and Peace), city settlements, stockpiles (deposits pay in, works make goods), scoring and victory checks, coalition pact upkeep, and turn advance.
 
 Full order vocabulary and phase details live in [`.claude/skills/legatum-rules/references/turn-and-orders.md`](../../.claude/skills/legatum-rules/references/turn-and-orders.md).
 
@@ -133,7 +133,7 @@ Full order vocabulary and phase details live in [`.claude/skills/legatum-rules/r
 
 Enduring philosophy for scaling decisions, automation, and advice lives in [Principles of Empire Management](principles-of-empire-management.md). The late game should feel like a growing company's CEO handing off routine work one piece at a time, so the job scales without turning into a jarring phase change.
 
-- **City automation (`SetCityAutomation`):** any city can be handed to an economic planner (`crates/ai/src/economic_automation.rs::choose`, separate from Hard's war and victory priorities) that picks its buildings, tile improvements and projects. It never trains units, places World Wonders or spends Gold; it is off by default, overridable at any time, and leaves a city alone while the city is working on a mission.
+- **City automation (`SetCityAutomation`):** any city can be handed to an economic planner (`crates/ai/src/economic_automation.rs::choose`, separate from the AI's war and victory priorities) that picks its buildings, tile improvements and projects. It never trains units, places World Wonders or spends Gold; it is off by default, overridable at any time, and leaves a city alone while the city is working on a mission.
 - **Auto-explore (`Automation::Explore`):** Scouts and land military units can explore automatically, routing around visible or remembered armies and barbarian camps and resting to heal when hurt.
 - **Optional Provinces (Beta):** opt-in rule (`RuleExperiments::provinces`, #4107) where you run your first five cities and governors develop the rest, in provinces of up to five cities. Decisions: [30-provinces-beta-build-answers.md](decisions/2026-12/30-provinces-beta-build-answers.md).
 - **Player Campaigns removed (2026-12-28):** the previous player-campaign iteration was removed because it did not work in play ([decision](decisions/2026-12/28-player-campaigns-removed.md)), though military delegation remains open in principle under [Principles of Empire Management](principles-of-empire-management.md) ([decision](decisions/2026-12/29-principles-of-empire-management.md)). The optional [Campaigns (Beta)](decisions/2026-12/30-campaigns-beta.md) rule now lets players assign units to take or defend one named city ([#4171](https://github.com/samcorcos/legatum/issues/4171), [decision](decisions/2026-12/30-principles-follow-up.md)).
@@ -146,9 +146,9 @@ Enduring combat and campaign philosophy lives in [Principles of Warfare](princip
 
 - **Terrain and fortifications matter:** Hills, Forest, Rivers, Mountains, Walls and Siege equipment shape choke points and assaults.
 - **Combined arms across eras:** melee, ranged, mounted, Siege, and late-game air power (Fighters, Bombers and Air Defence) counter one another.
-- **Strategic stockpiles:** resources pile up each turn and are spent on units and buildings ([decision](decisions/2026-12/30-stockpiles.md)). Industry works (Steel, Munitions, Machines, Microchips) and contestable resource tiles tie military capacity to territory and roads.
+- **Strategic stockpiles:** resources pile up each turn and are spent once, on units and buildings ([decision](decisions/2026-12/31-resources-cost-once.md)). Industry works (Steel, Munitions, Machines, Microchips) and contestable resource tiles tie military capacity to territory and roads.
 - **Battle forecasts before committing:** exact damage, losses and city capture outcomes are computed by the core engine before you submit orders (see Legibility).
-- **Diplomacy and coalitions:** armies occupy cities and a Peace decides who keeps them, long Wars end by themselves, and neighbours unite against a conqueror ([Principles of Diplomacy](principles-of-diplomacy.md)).
+- **Diplomacy and coalitions:** armies occupy cities and a Peace decides who keeps them, war weariness makes long Wars costlier until Peace, and neighbours unite against a conqueror ([Principles of Diplomacy](principles-of-diplomacy.md)).
 
 ## Victory and anti-snowball
 
@@ -176,10 +176,10 @@ A 40-turn mode, Blitz, was removed for now ([2026-12-29 decision](decisions/2026
 
 ## AI plan
 
-Enduring philosophy for computer-controlled empires lives in [Principles of AI Empires](principles-of-ai-empires.md). The AI operates strictly on each seat's fogged `PlayerView` with zero hidden resource bonuses at any difficulty. Full AI architecture lives in [ARCHITECTURE.md](../../ARCHITECTURE.md#ai-layers):
+Enduring philosophy for computer-controlled empires lives in [Principles of AI Empires](principles-of-ai-empires.md). The AI operates strictly on each seat's fogged `PlayerView` with no bonuses at any level. Full AI architecture lives in [ARCHITECTURE.md](../../ARCHITECTURE.md#ai-layers):
 
-- **Deterministic scripted brains (`crates/ai`):** Easy, Normal and Hard scale decision knobs, strategic planning and combat discipline without altering rules or yields.
-- **Seeded tactical search:** human-facing Hard seats wrap the scripted brain in `SearchBrain` (`SearchConfig::live_hard()`), keeping every game deterministically replayable.
+- **Deterministic scripted brains (`crates/ai`):** every level plays the same AI. Easy and Very Easy empires are handicapped instead: less Production, Gold and Science and weaker units (`crates/core/src/handicap.rs`, [decision](decisions/2026-12/30-easier-ai-handicaps.md)). Barbarian units are weaker too ([decision](decisions/2026-12/31-easier-levels-weaken-barbarians.md)).
+- **Seeded tactical search:** human-facing AI seats wrap the scripted brain in `SearchBrain` (`SearchConfig::live_normal()`), keeping every game deterministically replayable.
 - **Simulation tuning and benchmarks:** `legatum-sim` runs thousands of headless AI-vs-AI games to measure faction balance, strategy diversity and regressions against human-proxy and benchmark suites.
 - **Offline RL research:** `crates/rl` exposes a fog-isolated C ABI environment for self-play research separate from the shipping brains.
 
@@ -200,7 +200,7 @@ The heart of the game is a deterministic Rust simulation core (`crates/core`, in
 | Component | Built with | What it does |
 | --- | --- | --- |
 | Simulation core (`crates/core`) | Rust, integer math only | All game rules, views, forecasts and scoring. Deterministic across native and WASM |
-| Web app & desktop wrapper (`app/`, `desktop/`, `crates/wasm`, `crates/map-web`, `crates/render`) | TypeScript/React UI, WebGPU 3D tabletop map (default on desktop/tablet), permanent 2D Strategy View canvas, WASM engine | Runs in the browser as a static web app; the Electron desktop app packs the same build for offline play |
+| Web app & desktop wrapper (`app/`, `desktop/`, `crates/wasm`, `crates/map-web`, `crates/render`) | TypeScript/React UI, WebGPU 3D map (default on desktop/tablet), permanent 2D Strategy View canvas, WASM engine | Runs in the browser as a static web app; the Electron desktop app packs the same build for offline play |
 | Headless runner & analysis (`crates/sim`, `crates/archive`, `crates/analysis`) | Rust CLI and libraries | Runs parallel AI-vs-AI simulations, determinism pin checks, recordings and diagnostics |
 | Offline RL environment (`crates/rl`) | Rust (`rlib` + `cdylib` C ABI) | Fog-isolated tensor environment for self-play research |
 | Online multiplayer (`crates/wasm/src/host`, `infra/relay`) | Browser-hosted authoritative `Session` over Cloudflare Worker WebSocket relay | Players send orders to the host's tab and receive per-seat fogged views; the relay parses no game state |

@@ -3,7 +3,8 @@
 //! the rules, and fail CI if the checked-in snapshot drifts. Refresh with:
 //! UPDATE_UI_RULES=1 cargo test -p legatum-ai --test ui_rules
 use legatum_core::{
-    BuildingKind, Faction, ImprovementKind, Resource, TechId, Terrain, UnitKind, data,
+    AiDifficulty, BuildingKind, Faction, ImprovementKind, Resource, TechId, Terrain, UnitKind,
+    data,
     diplomacy::{ALLIANCE_PROTECTED_TURNS, BETRAYAL_TURNS, PEACE_TRUCE_TURNS, TreatyKind},
     experiments::RuleExperiments,
     goals, resources,
@@ -84,12 +85,28 @@ fn industry_tree() -> Value {
                 .map(|value| (format!("{resource:?}"), value))
         })
         .collect::<BTreeMap<_, _>>();
+    let no_techs = Default::default();
+    let building_costs = BuildingKind::ALL
+        .into_iter()
+        .map(|building| {
+            let item = legatum_core::ProductionItem::Building { building };
+            let costs = legatum_core::industry::item_costs(industry, &no_techs, item);
+            (format!("{building:?}"), costs)
+        })
+        .filter(|(_, costs)| !costs.is_empty())
+        .collect::<BTreeMap<_, _>>();
     json!({
-        "unitNeeds": ui_units()
-            .map(|unit| (format!("{unit:?}"), legatum_core::industry::unit_supply_kinds(industry, unit)))
+        "unitCosts": ui_units()
+            .map(|unit| (format!("{unit:?}"), legatum_core::industry::unit_costs(industry, unit)))
             .collect::<BTreeMap<_, _>>(),
+        "buildingCosts": building_costs,
+        "siegeCost": legatum_core::industry::siege_cost(industry),
+        "steelPerForge": legatum_core::industry::STEEL_PER_FORGE,
+        "machinesPerFactory": legatum_core::industry::MACHINES_PER_FACTORY,
         "munitionsPerWorks": legatum_core::industry::MUNITIONS_PER_WORKS,
         "microchipsPerFab": legatum_core::industry::MICROCHIPS_PER_FAB,
+        "nuclearFissionMicrochips": legatum_core::industry::NUCLEAR_FISSION_MICROCHIPS,
+        "recursiveAiMicrochips": legatum_core::recursive_ai::COST.amount,
         "techsLeftOut": left_out(industry),
         "techs": techs,
         "requires": requires,
@@ -483,8 +500,6 @@ fn ui_rules_match_core() {
         "swissInterestThreshold": data::SWISS_INTEREST_THRESHOLD,
         "swissTollPopulation": data::SWISS_TOLL_POPULATION,
         "startGold": data::START_GOLD,
-        "cityUpkeepFree": data::CITY_UPKEEP_FREE,
-        "cityUpkeepRateCap": data::CITY_UPKEEP_RATE_CAP,
         "resources": resources,
         "improvements": {
             "kinds": improvement_kinds,
@@ -573,6 +588,12 @@ fn ui_rules_match_core() {
         "romeBarbarianBonusPercent": data::ROME_BARBARIAN_BONUS_PERCENT,
         "russiaConscriptionCostPercent": data::RUSSIA_CONSCRIPTION_COST_PERCENT,
         "russiaConscriptPenaltyPercent": data::RUSSIA_CONSCRIPT_PENALTY_PERCENT,
+        "aiHandicap": BTreeMap::from([AiDifficulty::VeryEasy, AiDifficulty::Easy].map(|level| {
+            let h = legatum_core::handicap::Handicap::of(level);
+            // Keyed by the stored name, which is what the app receives.
+            let stored = json!(level).as_str().unwrap().to_string();
+            (stored, json!({ "yields": h.yields, "strength": h.strength }))
+        })),
         "cossackHomelandPercent": data::COSSACK_HOMELAND_PERCENT,
         "tankMoves": data::TANK_MOVES,
         "earlyTankMoves": data::EARLY_TANK_MOVES,
@@ -597,9 +618,8 @@ fn ui_rules_match_core() {
         "techBenefit": tech_benefit,
         "factionNames": faction_names,
         "supply": {
-            "cost": legatum_core::stockpile::COST,
-            "kept": legatum_core::stockpile::KEPT,
-            "perDeposit": resources::SUPPLY_PER_DEPOSIT,
+            "cost": legatum_core::industry::SMALL_COST,
+            "marketMost": legatum_core::market::MOST_A_TURN,
             "perMine": resources::SUPPLY_PER_MINE,
             "strategicSiteValue": resources::STRATEGIC_SITE_VALUE,
             "unitNeeds": unit_needs,
@@ -614,6 +634,7 @@ fn ui_rules_match_core() {
         "barbarians": {
             "restedHp": legatum_core::rules::barbarians::RESTED_HP,
             "armyCap": legatum_core::rules::barbarians::MAX_ARMY,
+            "scatterRaidTurns": legatum_core::rules::barbarians::SCATTER_RAID_TURNS,
             "killGoldPercent": legatum_core::rules::barbarians::KILL_GOLD_PERCENT,
             "burnGoldPerPop": legatum_core::rules::barbarians::BURN_GOLD_PER_POP,
             "lootGoldPerPop": legatum_core::rules::barbarians::LOOT_GOLD_PER_POP,
@@ -662,9 +683,6 @@ fn ui_rules_match_core() {
                 "protectedTurns": ALLIANCE_PROTECTED_TURNS,
                 "betrayalTurns": BETRAYAL_TURNS,
             },
-        },
-        "decadence": {
-            "powerWindowTurns": legatum_core::experiments::POWER_WINDOW_TURNS,
         },
         "siteBands": {
             "floors": legatum_core::settlement::SITE_BAND_FLOORS,

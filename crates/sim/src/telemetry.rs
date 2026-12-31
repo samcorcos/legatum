@@ -86,6 +86,7 @@ pub struct Collector {
     pub(crate) barbarian_world_era: u8,
     celts_razes: BTreeMap<u8, u64>,
     byzantium: BTreeMap<u8, ByzantiumTelemetry>,
+    pub(crate) capital_falls: crate::capital_fall::Observer,
     germany_project_city_turns: BTreeMap<String, u64>,
     sparta: Option<SpartaTelemetry>,
     empire_flow: BTreeMap<u8, EmpireFlowTelemetry>,
@@ -888,6 +889,12 @@ impl Collector {
         }
     }
 
+    /// The Gold each empire was charged for its Alliances in the turn just resolved
+    /// (`Session::last_alliance_upkeep`). Call before `observe_resolved_turn`.
+    pub fn observe_alliance_upkeep(&mut self, charged: &BTreeMap<PlayerId, i32>) {
+        self.borders.observe_alliance_upkeep(charged);
+    }
+
     /// Call once after Session::step, using the turn number from BEFORE that step.
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
         self.observe_mission_sites(state);
@@ -1258,6 +1265,8 @@ impl Collector {
             stockpiles: self.stockpiles.finish(),
             celts_razes: self.celts_razes.clone(),
             byzantium: self.byzantium.clone(),
+            capital_falls: self.capital_falls.finish(),
+            capital_returns: self.capital_falls.returns,
             upkeep_disbands: self.upkeep_disbands.clone(),
             city_combat: Some(self.city_combat.clone()),
             germany_project_city_turns: self.germany_project_city_turns.clone(),
@@ -1590,7 +1599,7 @@ pub struct ByzantiumTelemetry {
     pub purchases: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_purchase_turn: Option<u32>,
-    /// Its capital was taken and every other city with it.
+    /// Its capital was taken, and the towns nobody else held went with it.
     pub collapses: u32,
     pub cities_lost_to_collapse: u32,
     /// The resolved turn its Walls of Constantinople were first completed (rules 81).
@@ -1641,7 +1650,7 @@ struct MissionHistory {
 pub struct GameTelemetry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missions: Option<MissionGame>,
-    /// VP race observations (leaders, lead changes, decadence, era objectives).
+    /// VP race observations (leaders, lead changes, era objectives).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vp_race: Option<crate::vp_race::VpRaceTelemetry>,
     /// None on legacy reports; all initial seats are present in newly observed games.
@@ -1719,6 +1728,12 @@ pub struct GameTelemetry {
     /// collapses, and when the Walls of Constantinople were built). Older reports omit it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub byzantium: BTreeMap<u8, ByzantiumTelemetry>,
+    /// What each fall of Constantinople gave its captor. Older reports omit it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capital_falls: Vec<crate::capital_fall::CapitalFallRecord>,
+    /// Byzantine capitals taken and returned the same turn. Older reports omit it.
+    #[serde(default, skip_serializing_if = "crate::stats::is_zero")]
+    pub capital_returns: u32,
     /// Units disbanded for unpaid upkeep (`rules::cities::pay_gold`), by owner seat.
     #[serde(default)]
     pub upkeep_disbands: BTreeMap<u8, u64>,
@@ -2400,6 +2415,7 @@ mod tests {
                     route: 1,
                     city: legatum_core::CityId(1),
                     name: String::new(),
+                    asks: None,
                 },
             );
         }
@@ -2971,6 +2987,7 @@ mod tests {
                 captor: seller,
                 capital: CityId(1),
                 cities: vec![CityId(2), CityId(3)],
+                camps: true,
             },
         );
         let b = &c.byzantium[&1];

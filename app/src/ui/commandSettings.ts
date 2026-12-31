@@ -1,7 +1,7 @@
 import { feel, useCombatFx, useHaptics, useSound } from '../feel';
 import { hapticsAvailable } from '../feel/haptics';
 import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../platform/display';
-import { chooseMap, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
+import { chooseMap, chooseQuality, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { useAdvisor } from './advisorModel';
 import { ASK_URL, useAskClaude } from './ask/askClaude';
 import type { Destination } from './commandDestinations';
@@ -32,6 +32,13 @@ export function useSettingRows(openSettings: () => void): Destination[] {
       go: () => { feel.select(); chooseMap(map.enabled ? '2d' : '3d'); },
     } : blocked('Map view', aliases));
   }
+  if (gpuSupported && map.enabled) {
+    const next = map.quality === 'high' ? 'low' : 'high';
+    rows.push({
+      label: 'Set graphics quality to ' + next, detail: 'Settings · 3D map', aliases: 'performance graphics quality speed detail',
+      go: () => { feel.select(); chooseQuality(next); },
+    });
+  }
   rows.push(
     toggle('the advisor', 'advisor hints tips tutorial', advisor.enabled, advisor.setEnabled),
     toggle('sound', 'audio mute unmute', !sound.muted, (on) => sound.update({ muted: !on })),
@@ -40,7 +47,7 @@ export function useSettingRows(openSettings: () => void): Destination[] {
   // Off is one press; on goes through Settings, which says what is sent.
   if (ASK_URL) {
     const aliases = 'ask question ai anthropic privacy';
-    rows.push(claude.allowed ? toggle('Claude’s answers', aliases, true, claude.allow) : blocked('Claude’s answers', aliases + ' turn on'));
+    rows.push(claude.allowed ? toggle('Claude’s answers', aliases, true, claude.allow) : { ...blocked('Claude’s answers', aliases + ' turn on'), ...(claude.unsaved === 'no' && { detail: 'Settings · Off until you close this page' }) });
   }
   if (hapticsAvailable()) rows.push(toggle('haptics', 'vibration', haptics.enabled, haptics.setEnabled));
   if (fullscreenSupported()) rows.push(toggle('full screen', 'fullscreen window', display.fullscreen, (on) => { feel.select(); void setFullscreen(on); }));

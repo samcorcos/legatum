@@ -6,7 +6,7 @@ import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
 import { vowelSound } from '../plural';
 import { costText } from '../stockpile';
-import { itemSupplyKinds } from '../resources';
+import { itemCosts } from '../resources';
 import type { BuildingKind, CityView, Faction, PlayerView, ProductionItem, TechId, UnitKind } from '../types';
 
 /** One unlock on the card: an item you can now build, or a tech effect with no item behind it. */
@@ -28,8 +28,6 @@ export interface UnlockTile {
   inCity: string | null;
   /** One plain sentence on what it does, from the rules data. Null for an effect, whose name already says it. */
   sentence: string | null;
-  /** Why this faction cannot build it yet (core `locked_note`): the sentence says this instead, and the tile shows no price. */
-  locked: string | null;
   upgradeFrom: string | null;
   /** What the technology's rule lines say about this unit (reach, guard, intercept, the supply it uses): shown under the sentence. */
   notes: string[];
@@ -73,7 +71,7 @@ export function unlockSentence(item: ProductionItem, faction: Faction, industry 
   if (!c) return sentence;
   // A unique piece's own line already states its rules. When every rule the comparison adds is one of those (Rome's Castrum),
   // the card says once that its numbers match instead of repeating the rule. A comparison rule the line lacks (India's
-  // Revenue Office pays no upkeep) keeps the full comparison, so the card never drops a benefit.
+  // Revenue Office halves corruption) keeps the full comparison, so the card never drops a benefit.
   const unique = FACTION_PIECES[faction];
   if (onlyAddsRules(c) && unique && sameItem(item, unique.item) && c.rules.every((r) => statesRule(sentence, r.text))) {
     return plainSentence(item, faction, `same as ${theName(c.against)}`, industry);
@@ -175,11 +173,10 @@ export function unlockCardFor(view: PlayerView, tech: TechId): UnlockCard {
   const items = view.research.unlocks.filter((u) => u.tech === tech);
   const tiles = unlocks.map((entry): UnlockTile => {
     const unlock = entry.unlock;
-    if (!unlock) return { key: null, name: entry.label, item: null, tech, faction, icon: entry.icon, kind: 'Effect', cost: null, materials: null, turns: null, inCity: null, sentence: null, locked: null, upgradeFrom: null, notes: [], upgrades: entry.upgrades };
+    if (!unlock) return { key: null, name: entry.label, item: null, tech, faction, icon: entry.icon, kind: 'Effect', cost: null, materials: null, turns: null, inCity: null, sentence: null, upgradeFrom: null, notes: [], upgrades: entry.upgrades };
     const best = bestCity(view, unlock.item);
-    const locked = unlock.locked_note ?? null;
-    return { key: itemKey(unlock.item), name: unlock.name, item: unlock.item, tech, faction, icon: itemIcon(unlock.item, faction), kind: unlock.item.kind, cost: locked ? null : best?.cost ?? unlock.cost, materials: locked ? null : costText(itemSupplyKinds(view, unlock.item)),
-      turns: best?.turns ?? null, inCity: best?.city.name ?? null, sentence: locked ?? unlockSentence(unlock.item, faction, isIndustryMode(view)), locked, upgradeFrom: entry.upgradeFrom, notes: entry.notes, upgrades: [] };
+    return { key: itemKey(unlock.item), name: unlock.name, item: unlock.item, tech, faction, icon: itemIcon(unlock.item, faction), kind: unlock.item.kind, cost: best?.cost ?? unlock.cost, materials: costText(itemCosts(view, unlock.item)),
+      turns: best?.turns ?? null, inCity: best?.city.name ?? null, sentence: unlockSentence(unlock.item, faction, isIndustryMode(view)), upgradeFrom: entry.upgradeFrom, notes: entry.notes, upgrades: [] };
   });
   const target = items.map((u) => ({ u, best: bestCity(view, u.item) })).find((x) => x.best);
   const current = view.research.current;

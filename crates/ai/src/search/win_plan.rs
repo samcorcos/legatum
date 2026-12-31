@@ -18,7 +18,7 @@
 //! Design invariants:
 //! - Strictly `PlayerView`-only (zero fog cheating).
 //! - 100% deterministic integer math (no floats, no hash-map iteration order).
-//! - Opt-in behind `SearchConfig::win_plan`; shipped `AiDifficulty::Hard` never calls this module.
+//! - Both Fast and Live Normal enable `SearchConfig::win_plan`.
 
 use crate::allocation::{OperationAllocation, ProductionConstraint};
 use crate::search::value_fn::PositionFeatures;
@@ -243,8 +243,8 @@ fn score_posture(
     }
 }
 
-/// Top-level Layer 1 strategic win-plan refinement for `Hard (experimental)`.
-/// Runs after Hard's scripted planner (and Layer 3 idle-city scoring) and before Layer 2 tactics.
+/// Top-level Layer 1 strategic win-plan refinement for `Normal (experimental)`.
+/// Runs after Normal's scripted planner (and Layer 3 idle-city scoring) and before Layer 2 tactics.
 pub fn refine_turn(
     memory: &mut WinPlanMemory,
     view: &PlayerView,
@@ -415,11 +415,11 @@ fn refine_research(
         }
     }
 
-    // Compare against Hard's chosen top tech (either in emitted SetResearchQueue or existing queue).
-    let hard_queue_idx = orders
+    // Compare against Normal's chosen top tech (either in emitted SetResearchQueue or existing queue).
+    let normal_queue_idx = orders
         .iter()
         .position(|o| matches!(o, Order::SetResearchQueue { .. }));
-    let hard_top = hard_queue_idx
+    let normal_top = normal_queue_idx
         .and_then(|idx| match &orders[idx] {
             Order::SetResearchQueue { techs } => techs.first().copied(),
             _ => None,
@@ -427,25 +427,25 @@ fn refine_research(
         .or_else(|| view.research.queue.first().copied());
 
     let our_top = scored[0].0;
-    if hard_top == Some(our_top) {
+    if normal_top == Some(our_top) {
         return;
     }
 
-    // Preserve Hard Mongols' Keshig tech rush, Hard Rome's Legionary/Siege tech push,
-    // and Hard's air-line picks (`air_tech` / `air_offense`, #1999) so cost-divided Era 4/5
+    // Preserve Normal Mongols' Keshig tech rush, Normal Rome's Legionary/Siege tech push,
+    // and Normal's air-line picks (`air_tech` / `air_offense`, #1999) so cost-divided Era 4/5
     // techs do not bury AirPower / JetEngines / GuidedMissiles.
     if (faction == Faction::Mongols
         && matches!(
-            hard_top,
+            normal_top,
             Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship)
         ))
         || (faction == Faction::Rome
             && matches!(
-                hard_top,
+                normal_top,
                 Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Mathematics)
             ))
         || matches!(
-            hard_top,
+            normal_top,
             Some(
                 TechId::Combustion
                     | TechId::Flight
@@ -459,19 +459,19 @@ fn refine_research(
         return;
     }
 
-    // If threatened and Hard already picked a military tech, respect Hard's defense pick.
+    // If threatened and Normal already picked a military tech, respect Normal's defense pick.
     if ctx.threatened_cities > 0
-        && let Some(ht) = hard_top
+        && let Some(ht) = normal_top
         && crate::research::is_military_tech(ht)
     {
         return;
     }
 
-    // Require a clear margin (+25%) over Hard's top tech before replacing the queue
+    // Require a clear margin (+25%) over Normal's top tech before replacing the queue
     // so faction-specific tech preferences stay intact on close calls.
-    if let Some(ht) = hard_top
-        && let Some(&(_, hard_score, _)) = scored.iter().find(|(t, _, _)| *t == ht)
-        && scored[0].1 * 100 < hard_score * 125
+    if let Some(ht) = normal_top
+        && let Some(&(_, normal_score, _)) = scored.iter().find(|(t, _, _)| *t == ht)
+        && scored[0].1 * 100 < normal_score * 125
     {
         return;
     }
@@ -480,12 +480,12 @@ fn refine_research(
     if new_queue == view.research.queue {
         // The live queue already matches our preferred order; drop any conflicting
         // scripted SetResearchQueue so research.rs does not flip it back next turn.
-        if let Some(idx) = hard_queue_idx {
+        if let Some(idx) = normal_queue_idx {
             orders.remove(idx);
         }
         return;
     }
-    if let Some(idx) = hard_queue_idx {
+    if let Some(idx) = normal_queue_idx {
         orders[idx] = Order::SetResearchQueue { techs: new_queue };
     } else {
         orders.push(Order::SetResearchQueue { techs: new_queue });
@@ -607,6 +607,52 @@ fn tech_intrinsic_value(
     val
 }
 
+fn vp_threat(view: &PlayerView, ctx: &StrategicContext, against: TeamId) -> bool {
+    let best_rival_vp = view
+        .standings
+        .iter()
+        .filter(|s| s.team != view.team)
+        .map(|s| s.vp as i32)
+        .max()
+        .unwrap_or(0);
+    let standing = view.standings.iter().find(|s| s.team == against);
+    let vp = standing.map_or(0, |s| s.vp as i32);
+    standing.is_some_and(|s| s.victory_hold.is_some())
+        || vp + 4 >= ctx.vp_target
+        || (vp == best_rival_vp && vp >= ctx.my_vp + 3)
+}
+
+fn target_army(view: &PlayerView, against: TeamId) -> i32 {
+    view.players
+        .iter()
+        .filter(|p| p.alive && p.team == against)
+        .map(|p| p.army.max(0))
+        .sum()
+}
+
+fn behind_peaceful(base: &PositionFeatures, posture: WinPosture, army: i32) -> bool {
+    matches!(
+        posture,
+        WinPosture::ScienceSprint | WinPosture::ExpandSnowball
+    ) && base.values[6] < -150
+        && base.own_army * 100 < army * 115
+}
+
+/// Preview the posture on a copy. Only the final orders commit it to the next turn.
+pub(crate) fn peaceful_war_veto(
+    view: &PlayerView,
+    mut memory: WinPlanMemory,
+) -> impl Fn(TeamId) -> bool + '_ {
+    let base = PositionFeatures::extract(view);
+    let posture = memory.update(view, &base);
+    let ctx = StrategicContext::from_view(view, &base);
+    move |team| {
+        !view.teams_at_war(view.team, team)
+            && behind_peaceful(&base, posture, target_army(view, team))
+            && !vp_threat(view, &ctx, team)
+    }
+}
+
 /// 2. Strategic diplomacy restraint & peace-seeking.
 fn refine_diplomacy(
     view: &PlayerView,
@@ -619,41 +665,18 @@ fn refine_diplomacy(
     // A. Veto suicidal new war declarations when already at war and not clearly stronger,
     // or when defending our own VP hold. Never veto wars against a rival in a VP hold or
     // approaching victory, and never veto a war with a same-turn attack.
-    let best_rival_vp = view
-        .standings
-        .iter()
-        .filter(|s| s.team != view.team)
-        .map(|s| s.vp as i32)
-        .max()
-        .unwrap_or(0);
     let mut vetoed_targets: BTreeSet<TeamId> = BTreeSet::new();
     for o in orders.iter() {
         if let Order::DeclareWar { against, .. } = *o {
-            let target_standing = view.standings.iter().find(|s| s.team == against);
-            let target_in_hold = target_standing.is_some_and(|s| s.victory_hold.is_some());
-            let target_vp = target_standing.map_or(0, |s| s.vp as i32);
-            let target_is_vp_threat = target_in_hold
-                || target_vp + 4 >= ctx.vp_target
-                || (target_vp == best_rival_vp && target_vp >= ctx.my_vp + 3);
-            if target_is_vp_threat {
+            if vp_threat(view, ctx, against) {
                 continue;
             }
             if has_same_turn_attack_against(view, orders, against) {
                 continue;
             }
-            let target_army: i32 = view
-                .players
-                .iter()
-                .filter(|p| p.alive && p.team == against)
-                .map(|p| p.army.max(0))
-                .sum();
-            let overextended = ctx.active_wars >= 1 && base.own_army * 100 < target_army * 130;
-            let behind_peaceful = matches!(
-                posture,
-                WinPosture::ScienceSprint | WinPosture::ExpandSnowball
-            ) && base.values[6] < -150
-                && base.own_army * 100 < target_army * 115;
-            if ctx.my_hold || overextended || behind_peaceful {
+            let army = target_army(view, against);
+            let overextended = ctx.active_wars >= 1 && base.own_army * 100 < army * 130;
+            if ctx.my_hold || overextended || behind_peaceful(base, posture, army) {
                 vetoed_targets.insert(against);
             }
         }
@@ -704,15 +727,11 @@ fn refine_diplomacy(
     }
     if byz_cap_threatened {
         for o in orders.iter() {
-            if let Order::DeclareWar { against, .. } = *o {
-                let s = view.standings.iter().find(|s| s.team == against);
-                let vp = s.map_or(0, |s| s.vp as i32);
-                let threat = s.is_some_and(|s| s.victory_hold.is_some())
-                    || vp + 4 >= ctx.vp_target
-                    || (vp == best_rival_vp && vp >= ctx.my_vp + 3);
-                if !threat && !has_same_turn_attack_against(view, orders, against) {
-                    vetoed_targets.insert(against);
-                }
+            if let Order::DeclareWar { against, .. } = *o
+                && !vp_threat(view, ctx, against)
+                && !has_same_turn_attack_against(view, orders, against)
+            {
+                vetoed_targets.insert(against);
             }
         }
         orders.retain(
@@ -1020,22 +1039,11 @@ fn refine_gold_spending(
         && net_gpt > 0
         && view.economy.gold >= 1_200
         && view.economy.gold + net_gpt * 40 >= hoard;
-    let swiss_dec = view
-        .players
-        .iter()
-        .find(|p| p.id == me)
-        .map_or(0, |p| p.decadence_percent);
     let swiss_interest_at = |gold: i32| -> i32 {
         if !is_swiss || view.rule_experiments.rule_off(FactionRule::SwissInterest) {
             return 0;
         }
-        let gross = gold.max(0) / data::SWISS_INTEREST_THRESHOLD;
-        gross
-            - legatum_core::economy::decadence_cut(
-                legatum_core::Yields::new(0, 0, gross, 0),
-                swiss_dec,
-            )
-            .gold
+        gold.max(0) / data::SWISS_INTEREST_THRESHOLD
     };
     let base_interest = swiss_interest_at(view.economy.gold);
     let swiss_keeps_reserve = |orders: &[Order], after_spend: i32, extra_units: i32| -> bool {
@@ -1098,7 +1106,13 @@ fn refine_gold_spending(
             SupplyKind::Oil
         };
 
-        let mut candidates: Vec<(i64, i32, UnitId, Vec<SupplyKind>)> = Vec::new();
+        let reserve = bombers
+            * legatum_core::stockpile::amount_of(
+                &legatum_core::industry::unit_costs(view.rule_experiments, UnitKind::Bomber),
+                bomber_kind,
+            );
+
+        let mut candidates: Vec<(i64, i32, UnitId, Vec<legatum_core::industry::Cost>)> = Vec::new();
         for u in view.units.iter().filter(|u| u.owner == me) {
             if !is_military(u.kind) || u.kind == UnitKind::Scout || u.hp < 40 {
                 continue;
@@ -1127,11 +1141,8 @@ fn refine_gold_spending(
             {
                 score = score * 135 / 100;
             }
-            let needs = legatum_core::industry::upgrade_supply_needs(
-                view.rule_experiments,
-                u.kind,
-                new_kind,
-            );
+            let needs =
+                legatum_core::industry::upgrade_costs(view.rule_experiments, u.kind, new_kind);
             candidates.push((score, cost, u.id, needs));
         }
 
@@ -1144,9 +1155,8 @@ fn refine_gold_spending(
             {
                 continue;
             }
-            if (needs.contains(&bomber_kind) && stock.uses_soon(bomber_kind) <= bombers)
-                || !stock.pay(&needs)
-            {
+            let takes = legatum_core::stockpile::amount_of(&needs, bomber_kind);
+            if (takes > 0 && stock.free_soon(bomber_kind) - takes < reserve) || !stock.pay(&needs) {
                 continue;
             }
             // Replace any passive SleepUnit/SkipUnit for this unit with UpgradeUnit.
@@ -1257,7 +1267,7 @@ fn refine_gold_spending(
                     continue;
                 }
                 let mut power = if use_fresh_mil {
-                    i64::from(legatum_core::army::fresh_value(faction, unit))
+                    i64::from(legatum_core::army::fresh_value(faction, unit, 0))
                 } else {
                     let s = data::unit_stats_for(faction, unit);
                     i64::from(s.strength.max(s.ranged))
@@ -1468,6 +1478,33 @@ mod tests {
     }
 
     #[test]
+    fn peaceful_plans_skip_the_same_new_war_that_diplomacy_would_cancel() {
+        let mut view = ViewBuilder::new(20, 14)
+            .city(1, ME, Hex::new(4, 5), 5)
+            .city(2, ENEMY, Hex::new(14, 5), 4)
+            .build();
+        view.turn = 25;
+        view.diplomacy.legacy = false;
+        crate::fixture::set_armies(&mut view, &[(ME, 50), (ENEMY, 100)]);
+        let against = view.team_of(ENEMY);
+        let mut memory = WinPlanMemory::default();
+        assert!(peaceful_war_veto(&view, memory)(against));
+        let orders = vec![Order::DeclareWar {
+            against,
+            breach: false,
+        }];
+        let refined = refine_turn(&mut memory, &view, orders, &OperationAllocation::default());
+        assert!(
+            !refined
+                .iter()
+                .any(|o| matches!(o, Order::DeclareWar { .. }))
+        );
+
+        crate::fixture::set_army(&mut view, ME, 120);
+        assert!(!peaceful_war_veto(&view, memory)(against));
+    }
+
+    #[test]
     fn diplomacy_vetoes_new_war_when_holding_vp() {
         let mut view = ViewBuilder::new(20, 14)
             .city(1, ME, Hex::new(4, 5), 6)
@@ -1541,7 +1578,7 @@ mod tests {
     }
 
     #[test]
-    fn win_plan_is_deterministic_and_shipped_hard_is_invariant() {
+    fn win_plan_is_deterministic_and_shipped_normal_is_invariant() {
         use crate::{Brain, ScriptedBrain};
         use legatum_core::{AiDifficulty, Faction};
 
@@ -1557,19 +1594,20 @@ mod tests {
         assert!(parsed.label().ends_with("-jt-vf-wp"));
 
         // 2. Determinism: two fresh full-experimental brains produce identical orders and posture.
-        let mut b1 = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard)
+        let mut b1 = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal)
             .with_search(parsed);
-        let mut b2 = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard)
+        let mut b2 = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal)
             .with_search(parsed);
         let o1 = b1.orders(&view);
         let o2 = b2.orders(&view);
         assert_eq!(o1, o2);
         assert_eq!(b1.win_plan, b2.win_plan);
 
-        // 3. Shipped Hard (search == None) never invokes win_plan and leaves memory untouched.
-        let mut hard = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard);
-        let _ = hard.orders(&view);
-        assert_eq!(hard.win_plan, WinPlanMemory::default());
+        // 3. Shipped Normal (search == None) never invokes win_plan and leaves memory untouched.
+        let mut normal =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
+        let _ = normal.orders(&view);
+        assert_eq!(normal.win_plan, WinPlanMemory::default());
     }
 
     /// A queued Buy a city keeps its price: the engine pays purchases first and refuses the city
@@ -1860,7 +1898,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_mongols_win_plan_research_and_multi_front_peace_controls() {
+    fn normal_mongols_win_plan_research_and_multi_front_peace_controls() {
         use legatum_core::diplomacy::{PeaceProposal, ProposalId, Relation, RelationState};
         use legatum_core::{Faction, PlayerId};
 
@@ -2031,7 +2069,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_rome_win_plan_research_and_dogpile_peace_controls() {
+    fn normal_rome_win_plan_research_and_dogpile_peace_controls() {
         use legatum_core::diplomacy::{PeaceProposal, ProposalId, Relation, RelationState};
         use legatum_core::{Faction, PlayerId};
 
@@ -2453,7 +2491,6 @@ mod tests {
             upgrade_from: None,
             predecessor: None,
             min_population: 0,
-            locked_note: None,
             cities: Vec::new(),
         };
         v.research.unlocks.push(mk_unlock(
@@ -2537,7 +2574,7 @@ mod tests {
         assert_eq!(
             top,
             Some(TechId::AirPower),
-            "win_plan must preserve Hard's AirPower pick over cheaper earlier-era tech: {out:?}"
+            "win_plan must preserve Normal's AirPower pick over cheaper earlier-era tech: {out:?}"
         );
     }
 
@@ -2652,7 +2689,7 @@ mod tests {
         view.turn = 180;
         view.economy.gold = 2_000;
         view.economy.gold_per_turn.total = 100;
-        // City 1 is already building a Bomber (10 of 20 Machines set aside); City 2 is a
+        // City 1 is already building a Bomber (30 of 60 Machines set aside); City 2 is a
         // working Factory city with an open hangar.
         view.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Unit {
             unit: UnitKind::Bomber,
@@ -2663,9 +2700,11 @@ mod tests {
         });
         view.stockpiles
             .push(legatum_core::stockpile::StockpileView {
-                set_aside: 10,
-                ..crate::fixture::stockpile(SupplyKind::Machines, 20, 0)
+                set_aside: 30,
+                ..crate::fixture::stockpile(SupplyKind::Machines, 60, 0)
             });
+        view.stockpiles
+            .push(crate::fixture::stockpile(SupplyKind::Oil, 10, 0));
         if let Some(u) = view.units.iter_mut().find(|u| u.id == UnitId(10)) {
             u.upgrade_to = Some(UnitKind::EarlyTank);
             u.upgrade_cost = Some(200);

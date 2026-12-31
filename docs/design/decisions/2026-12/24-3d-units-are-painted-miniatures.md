@@ -14,3 +14,5 @@ feel of Army Men, but they're not trying to be photorealistic". He does not want
 
 **Scope.** Units on the 3D map. The 2D map stays as it is. This replaces one line of "3D units must reach the quality of the
 paintings" (2026-12-23): a unit may now read as a miniature, but still never as a pasted picture or a blur. Issue #2818.
+
+**Replaced in part (2026-12-31)** by `31-3d-rings-of-light.md`: the stone base went, and a ring of light took over.

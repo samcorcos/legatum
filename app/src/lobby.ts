@@ -1,10 +1,10 @@
 // The game lobby (staging room) as plain data: seats and game settings, and the
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
-import { FACTIONS, FACTION_INFO } from './data';
+import { FACTIONS, FACTION_INFO, RULES } from './data';
 import { FACTION_SHEETS } from './factionSheets';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
 import { localGet, localSet } from './platform/storage';
-import { OWN_EVERYTHING, canPlay, empireCap, owned, type Owned } from './purchases';
+import { EVERYTHING, STARTER_EMPIRES, canPlay, currentAccess, empireCap, humanFactions, type Access } from './access';
 import { colorFactions } from './theme';
 import type { AiDifficulty, Faction, GameSetup } from './types';
 import { lobbyCall } from './wasmClient';
@@ -25,7 +25,7 @@ export interface Slot {
   /** 0-based; shown as "Team n+1". Same team = permanent alliance, shared vision and victory. */
   team: number;
   difficulty: AiDifficulty;
-  /** Training: a Hard AI whose battles are searched (the core's Hard with `search`). */
+  /** Training: a Normal AI whose battles are searched (stored as 'Hard' with `search`). */
   search?: boolean;
 }
 
@@ -53,16 +53,21 @@ export const MIN_SEATS = 2;
 /** Plain-language summary of Provinces (Beta). */
 export const PROVINCES_DESCRIPTION = 'You run your first five cities. Governors develop the rest.';
 /**
- * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
+ * A level a seat can be recorded with, under its stored name (see `AiDifficulty`). Players are offered three,
+ * named by `LEVEL_LABEL`.
  */
 export type AiLevel = AiDifficulty | 'Training';
 /** The levels every build offers. All three plan from the seat's own view of the map. */
 export const PLAYER_LEVELS: readonly AiLevel[] = ['Easy', 'Normal', 'Hard'];
-/** How a level is named on screen. */
-export const LEVEL_LABEL: Record<AiLevel, string> = { Easy: 'Easy', Normal: 'Normal', Hard: 'Hard', Training: 'Training' };
+/**
+ * What each stored level name is called on screen, everywhere else in the code and in the docs: 'Hard' is Normal,
+ * 'Normal' is Easy, 'Easy' is Very Easy. The stored names stay in saves, uploaded games and online rooms.
+ * In this app a quoted 'Hard', 'Normal' or 'Easy' is a stored name; a level named in a comment is the one on screen.
+ */
+export const LEVEL_LABEL: Record<AiLevel, string> = { Easy: 'Very Easy', Normal: 'Easy', Hard: 'Normal', Training: 'Training' };
 
 /**
- * Training (the core's Hard with `search`) is a research tool: its battle study reads the true
+ * Training (stored as 'Hard' with `search`) is a research tool: its battle study reads the true
  * state, including units the seat cannot see, so it is not a level players are offered. A
  * development build offers it with `?training=1` in the URL (remembered in this browser under
  * `legatum.dev.training`; `?training=0` forgets it). A production build never does.
@@ -81,7 +86,7 @@ export function trainingSwitch(dev: boolean, search: string, storage: Pick<Stora
 const storage = () => { try { return globalThis.localStorage; } catch { return null; } };
 export const trainingOffered = (): boolean => trainingSwitch(import.meta.env?.DEV === true, globalThis.location?.search ?? '', storage());
 
-/** What the AI-level controls offer: Easy, Normal and Hard, plus Training behind the developer switch. */
+/** What the AI-level controls offer: Very Easy, Easy and Normal, plus Training behind the developer switch. */
 export function levelsFor(training: boolean): AiLevel[] {
   return training ? [...PLAYER_LEVELS, 'Training'] : [...PLAYER_LEVELS];
 }
@@ -91,7 +96,7 @@ export const LOBBY_DIFFICULTY_KEY = 'legatum.lobby.difficulty';
 
 interface DifficultyPreference { level: AiLevel }
 const isLevel = (value: unknown): value is AiLevel => offeredLevels().includes(value as AiLevel);
-/** A stored Training (or older `HardSearch`) reads as Hard unless the dev switch is on; older `HardExperimental` reads as Hard. */
+/** A stored Training (or older `HardSearch`) reads as Normal (stored 'Hard') unless the dev switch is on; older `HardExperimental` reads as Normal. */
 const storedLevel = (value: unknown): unknown => {
   if (value === 'HardExperimental') return 'Hard';
   if (value === 'HardSearch' || value === 'Training') return trainingOffered() ? 'Training' : 'Hard';
@@ -115,16 +120,18 @@ export function rememberDifficulty(lobby: Lobby): boolean {
   return localSet(LOBBY_DIFFICULTY_KEY, JSON.stringify({ level: levelOf(lobby) })).ok;
 }
 
+const handicapInfo = (h: { yields: number; strength: number }) =>
+  `AI cities make ${h.yields}% less Production, Gold and Science. AI and barbarian units are ${h.strength}% weaker.`;
 export const DIFFICULTY_INFO: Record<AiLevel, string> = {
-  Easy: 'Timid and inattentive: smaller armies, attacks only with a big edge, and misses some of its best moves.',
-  Normal: 'The standard AI.',
-  Hard: 'Looks ahead in battles, plans how to win, and keeps a bigger army. No bonuses: it just decides better.',
-  Training: 'A research tool, not a fair opponent. It plays Hard, but it studies each battle using the true positions of nearby units, including ones it cannot see. Turns with battles can take up to 15 s. Every battle is saved.',
+  Easy: handicapInfo(RULES.aiHandicap.Easy),
+  Normal: handicapInfo(RULES.aiHandicap.Normal),
+  Hard: 'The full AI. It plays by the same rules as you.',
+  Training: 'A research tool, not a fair opponent. It plays like Normal, but it studies each battle using the true positions of nearby units, including ones it cannot see. Turns with battles can take up to 15 s. Every battle is saved.',
 };
 
 /**
- * The level a seat or the lobby default is set to. Training only counts on top of Hard, and only
- * with the developer switch: without it a lobby that says Training (a saved or online room) is Hard.
+ * The level a seat or the lobby default is set to. Training only counts on top of Normal (stored 'Hard'), and only
+ * with the developer switch: without it a lobby that says Training (a saved or online room) is Normal.
  */
 export function levelOf(s: { difficulty: AiDifficulty; search?: boolean }, training = trainingOffered()): AiLevel {
   if (training && s.difficulty === 'Hard' && s.search) return 'Training';
@@ -278,8 +285,8 @@ const seedKnown = (seed: string) => { try { BigInt(seed); return true; } catch {
  * a faction. Null for closed seats, and for Random seats when the seed is hidden (a guest's view of
  * a network room), since their faction is not known yet.
  */
-export function slotColorFactions(l: Lobby, own: Owned = owned()): (Faction | null)[] {
-  const resolved = seedKnown(l.seed) ? resolveFactions(l, own) : l.slots.map((s) => (s.faction === 'Random' ? undefined : s.faction));
+export function slotColorFactions(l: Lobby, access: Access = currentAccess()): (Faction | null)[] {
+  const resolved = seedKnown(l.seed) ? resolveFactions(l, access) : l.slots.map((s) => (s.faction === 'Random' ? undefined : s.faction));
   const order = playerOrder(l).filter((slot) => resolved[slot] !== undefined);
   const colored = colorFactions(order.map((slot) => resolved[slot]!));
   const out: (Faction | null)[] = l.slots.map(() => null);
@@ -289,11 +296,11 @@ export function slotColorFactions(l: Lobby, own: Owned = owned()): (Faction | nu
 
 /**
  * Each seat's faction, with Random drawn from the map seed. A human seat's Random draws only from the
- * factions the host owns (`purchases.ts`); AI seats may be given any faction by hand. Random excludes Beta
- * factions for every seat. When everything is owned
- * (the default) the draw is exactly the old one.
+ * factions the host can play (`access.ts`); AI seats may be given any faction by hand. Random excludes Beta
+ * factions for every seat. When every faction is
+ * open the draw is the plain one.
  */
-function resolveFactions(l: Lobby, own: Owned = OWN_EVERYTHING): Faction[] {
+function resolveFactions(l: Lobby, access: Access = EVERYTHING): Faction[] {
   const active = new Set(playerOrder(l));
   const resolved: (Faction | undefined)[] = l.slots.map((s, i) => !active.has(i) || s.faction === 'Random' ? undefined : s.faction);
   const used = new Set(resolved.filter((f): f is Faction => f !== undefined));
@@ -301,7 +308,7 @@ function resolveFactions(l: Lobby, own: Owned = OWN_EVERYTHING): Faction[] {
   const pool = randomPool.filter((f) => !used.has(f));
   for (const slot of playerOrder(l)) {
     if (resolved[slot] !== undefined) continue;
-    const eligible = (f: Faction) => !humanKind(l.slots[slot].kind) || canPlay(own, f);
+    const eligible = (f: Faction) => !humanKind(l.slots[slot].kind) || canPlay(access, f);
     const seatPool = randomPool.filter(eligible);
     const counts = seatPool.map((f) => resolved.filter((x) => x === f).length);
     const least = Math.min(...counts);
@@ -351,15 +358,16 @@ export function trimSeatName(name: string): string {
 }
 
 /** Problems that block starting the game, locally or on the online host. */
-export function problems(l: Lobby, own: Owned = owned()): string[] {
+export function problems(l: Lobby, access: Access = currentAccess()): string[] {
   const p: string[] = [];
   const active = l.slots.filter(isActive);
   if (active.length < MIN_SEATS) p.push('A game needs at least two empires.');
-  const cap = empireCap(own);
-  if (active.length > cap) p.push(`Choose up to ${cap} empires to start this game.`);
+  if (active.length > empireCap(access)) p.push(`Games with more than ${STARTER_EMPIRES} empires need a free account.`);
+  if (l.mapSize === 'Large' && !access.bigGames) p.push('Large maps need a free account.');
+  // Only your own seat: a guest who has an account may play any faction in this room.
   for (const s of active) {
-    if (humanKind(s.kind) && s.faction !== 'Random' && !canPlay(own, s.faction)) {
-      p.push(`${FACTION_INFO[s.faction].name} is a paid faction. Choose a starter faction or Random.`);
+    if (s.kind === 'you' && s.faction !== 'Random' && !canPlay(access, s.faction)) {
+      p.push(`Playing as ${FACTION_INFO[s.faction].name} needs a free account.`);
     }
   }
   if (teams(l).length < 2) p.push('Everyone is on one team: put at least one empire on another team.');
@@ -380,13 +388,13 @@ export function notes(l: Lobby): string[] {
   return [`${l.mapSize} maps suit ${rec} empires; you have ${n}. ${recommendedSize(n)} is recommended.`];
 }
 
-/** Build the engine `GameSetup` (`crates/client/src/lobby.rs::build_setup_with`), passing owned-faction filtering when paywalled and Training gating. */
-export function buildSetup(l: Lobby, own: Owned = owned()): GameSetup {
-  const ownedList = own.factions.size < FACTIONS.length ? FACTIONS.filter((f) => canPlay(own, f)) : undefined;
+/** Build the engine `GameSetup` (`crates/client/src/lobby.rs::build_setup_with`), limiting human Random seats to the factions the player can use, and Training gating. */
+export function buildSetup(l: Lobby, access: Access = currentAccess()): GameSetup {
+  const owned = humanFactions(access);
   const setup = lobbyCall<GameSetup>({
     m: 'setup',
     lobby: l,
-    ...(ownedList ? { owned: ownedList } : {}),
+    ...(owned ? { owned } : {}),
     ...(trainingOffered() ? { allow_search: true } : {}),
   });
   if (!setup) throw new Error('Game engine unavailable');
@@ -395,9 +403,9 @@ export function buildSetup(l: Lobby, own: Owned = owned()): GameSetup {
 
 /**
  * For the faction picker: which factions a seat may not start with. Undefined (nothing locked) for AI seats,
- * which may use every faction, and whenever everything is owned.
+ * which may use every faction, and whenever every faction is open.
  */
-export function lockedFor(s: Pick<Slot, 'kind'>, own: Owned = owned()): ((f: Faction) => boolean) | undefined {
-  if (!humanKind(s.kind) || own.factions.size === FACTIONS.length) return undefined;
-  return (f) => !canPlay(own, f);
+export function lockedFor(s: Pick<Slot, 'kind'>, access: Access = currentAccess()): ((f: Faction) => boolean) | undefined {
+  if (!humanKind(s.kind) || access.factions.size === FACTIONS.length) return undefined;
+  return (f) => !canPlay(access, f);
 }

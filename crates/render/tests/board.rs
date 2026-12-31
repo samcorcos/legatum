@@ -6,10 +6,14 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use wgpu::{Device, Extent3d, Queue, TexelCopyTextureInfo, Texture, TextureFormat, TextureUsages};
 
+#[path = "board/close_units.rs"]
+mod close_units;
 #[path = "board/settling.rs"]
 mod settling;
 #[path = "board/skyline.rs"]
 mod skyline;
+#[path = "board/warming.rs"]
+mod warming;
 
 struct Gpu {
     device: Device,
@@ -625,12 +629,17 @@ fn land(live: impl Fn(i32) -> bool) -> (String, Vec<bool>) {
     (packet.to_string(), known)
 }
 
-/// A shore field, with `under` on whatever lies deeper than `deep` units in unknown land.
-fn shores(known: &[bool], deep: f32, under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
-    let size = [
+/// How many texels a shore field of the map has.
+fn shore_size() -> [u32; 2] {
+    [
         ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
         (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
-    ];
+    ]
+}
+
+/// A shore field, with `under` on whatever lies deeper than `deep` units in unknown land.
+fn shores(known: &[bool], deep: f32, under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
+    let size = shore_size();
     let texel = |at: u32| {
         let (x, y) = (
             (at % size[0]) as f32 * 2. - 30.2,
@@ -657,6 +666,25 @@ fn shores(known: &[bool], deep: f32, under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
     (size, (0..size[0] * size[1]).flat_map(texel).collect())
 }
 
+/// Dry land with a coast across it and no river, and `under` on every texel of a hex the seat does not know, right up to its edge.
+fn dry_shores(known: &[bool], under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
+    let size = shore_size();
+    let texel = |at: u32| {
+        let x = 2. * (at % size[0]) as f32 + 1. - 62.353_83 / 2.;
+        let y = 2. * (at / size[0]) as f32 + 1. - 36.;
+        let away = |t: &i32| (middle(*t)[0] - x).hypot(middle(*t)[1] - y);
+        let on = (0..SIZE[0] * SIZE[1])
+            .min_by(|a, b| away(a).total_cmp(&away(b)))
+            .unwrap();
+        let inland = (30. * (x * 0.021).sin() + 20. * (y * 0.034).cos()).clamp(-15., 15.);
+        match known[on as usize] {
+            true => [(128. + 8. * inland) as u8, 0, 90, 0],
+            false => under,
+        }
+    };
+    (size, (0..size[0] * size[1]).flat_map(texel).collect())
+}
+
 fn small_board(gpu: &Gpu, land: &str, shore: ([u32; 2], Vec<u8>)) -> Board {
     let mut board = bare_board(gpu, land, shore);
     gpu.packs(&mut board);
@@ -664,8 +692,14 @@ fn small_board(gpu: &Gpu, land: &str, shore: ([u32; 2], Vec<u8>)) -> Board {
 }
 
 /// The same without a single model.
-fn bare_board(gpu: &Gpu, land: &str, (size, texels): ([u32; 2], Vec<u8>)) -> Board {
+fn bare_board(gpu: &Gpu, land: &str, shore: ([u32; 2], Vec<u8>)) -> Board {
     let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    // As the page does.
+    board.warm(&gpu.device, &gpu.queue);
+    lay(gpu, board, land, shore)
+}
+
+fn lay(gpu: &Gpu, mut board: Board, land: &str, (size, texels): ([u32; 2], Vec<u8>)) -> Board {
     gpu.grounds(&mut board);
     board.update(&gpu.device, land).unwrap();
     board
@@ -1498,13 +1532,22 @@ fn a_declared_foot_never_breathes() {
     // Start with neither of the shipped declarations, then add only the test gait below.
     list["clips"].as_object_mut().unwrap().remove("idle");
     list.as_object_mut().unwrap().remove("gait");
+    // The breath tips pose zero, and how many pixels that changes depends on the pose. Stand him as his mesh
+    // does, so that the count below stays the same whatever pose the pack rests in.
+    let bones = list["bones"].as_u64().unwrap() as usize;
+    let mesh: [f32; 12] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
+    let poses = files.get_mut("poses.f32").unwrap();
+    for bone in poses[..bones * 48].as_chunks_mut::<48>().0 {
+        bone.copy_from_slice(bytemuck::bytes_of(&mesh));
+    }
     let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
     let tile = 5 * SIZE[0] + 5;
     let [x, y] = middle(tile);
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE,
         "tiles": vec![("Plains",true,0);(SIZE[0]*SIZE[1]) as usize], "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
-    let mut board = small_board(&gpu, &land.to_string(), shore);
+    // With no other model, so no plant beside him stirs.
+    let mut board = bare_board(&gpu, &land.to_string(), shore);
     board
         .update_units(r#"[0,[{"id":1,"kind":"Spearman","raider":true,"color":[20,80,100,255]}]]"#)
         .unwrap();
@@ -1547,7 +1590,7 @@ fn a_declared_foot_never_breathes() {
             })
         })
     };
-    // The grass about him may stir. He himself, from the knees to the helmet, is within these columns and rows.
+    // These columns and rows show his legs, his boots and the stone.
     let moved = |a: &image::RgbaImage, b: &image::RgbaImage| {
         let on = |x: u32, y: u32| (108..148).contains(&x) && (70..160).contains(&y);
         let far = |(x, y, p): &(u32, u32, &image::Rgba<u8>)| {
@@ -1556,6 +1599,7 @@ fn a_declared_foot_never_breathes() {
         a.enumerate_pixels().filter(far).count()
     };
     let breath = shots(&list).map(|[a, b]| moved(&a, &b));
+    println!("{breath:?}");
     assert!(breath.iter().all(|n| *n > 500), "he breathes: {breath:?}");
     // Bone 2 is his chest, which the breath tips.
     list["gait"] = serde_json::json!({"cycles": 0.5, "feet": [
@@ -1603,7 +1647,7 @@ fn a_ruin_gleams_only_in_sight() {
     assert!(remembered.iter().all(|&n| n == 0), "{remembered:?}");
 }
 
-/// Every improvement but a plain Farm has parts that move while the seat sees it. A pillaged work keeps still, so does a
+/// Every improvement but the plain Farm has parts that move in sight. A pillaged work keeps still, so does a
 /// remembered one, and so does every one while the clock stands at 0, too far off to be seen moving, or out of view.
 #[test]
 fn a_work_is_worked_only_in_sight() {
@@ -1630,9 +1674,15 @@ fn a_work_is_worked_only_in_sight() {
         ("FishingBoats", false),
         ("Aquaculture", false),
     ];
-    for (kind, upgraded) in kinds {
+    // The inland farm dips a bucket into its well instead of turning a wheel.
+    let sites = kinds.map(|(kind, upgraded)| (kind, upgraded, kind == "Farm"));
+    for (kind, upgraded, riverside) in sites.into_iter().chain([("Farm", true, false)]) {
         for (live, pillaged) in [(true, false), (true, true), (false, false)] {
-            let tiles = vec![("Grassland", live, 0); count as usize];
+            let mut tiles = vec![("Grassland", live, 0); count as usize];
+            if riverside {
+                tiles[tile as usize].2 = 1;
+                tiles[tile as usize + 1].2 = 8;
+            }
             let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
             let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
             let work = serde_json::json!([0, [{"tile": tile, "kind": kind, "upgraded": upgraded, "pillaged": pillaged}]]);
@@ -1648,15 +1698,24 @@ fn a_work_is_worked_only_in_sight() {
             let (still, asked) = look(near, 0.);
             assert_eq!(asked, 0, "a stopped clock");
             let busy = live && !pillaged;
+            let mut lifts_water = false;
             let changed = [4., 9., 15.].map(|seconds| {
                 let (then, asked) = look(near, seconds);
                 assert_eq!(asked, if busy { 8 } else { 0 }, "{kind}");
+                // Wind changes the light on the crops by less than the pole or wheel
+                // moving against the ground.
+                if kind == "Farm" && busy {
+                    lifts_water |= still
+                        .enumerate_pixels()
+                        .any(|(x, y, _)| differs(&still, &then, [x, y], 48));
+                }
                 still
                     .pixels()
                     .zip(then.pixels())
                     .filter(|(a, b)| a != b)
                     .count()
             });
+            assert_eq!(lifts_water, busy && kind == "Farm", "riverside {riverside}");
             println!("{kind} {upgraded} {live} {pillaged}: {changed:?}");
             // Some of them rest for a while.
             let most = changed.into_iter().max().unwrap();
@@ -1843,7 +1902,7 @@ fn a_plot_takes_the_gust_whole_across_a_shared_edge() {
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
     let plain = 6 * SIZE[0] + 4;
     let [x, y] = middle(plain);
-    // From the middle of the shared edge, in map units: where `CROPS` in ground.wgsl and `toss` put these plots.
+    // From the middle of the shared edge, in map units: where `CROPS` in crops.wgsl and `toss` put these plots.
     let (ripe, ploughed) = ([[-4., -12.], [4., -12.]], [[-4., 2.], [4., 2.]]);
     // Where the painter bends the lines between plots, too.
     let ditch = [15.375, -3.875];
@@ -1936,21 +1995,25 @@ fn a_gust_leaves_a_road_alone_through_a_farm_just_found() {
         a[1].abs_diff(b[1])
     };
     for (known, (still, moves)) in [true, false].into_iter().zip(&films) {
-        let (mut road, mut crops, mut on) = (0, 0, 0);
+        let (mut road, mut edge, mut crops, mut on) = (0, 0, 0, 0);
         for (x, y, _) in still.enumerate_pixels() {
             let most = moves.iter().map(|m| apart(m, still, x, y)).max().unwrap();
-            // The road is where the same farm without one looks quite another.
-            if apart(still, &plain, x, y) > 24 {
+            // The bed brightens the field. The banks and dust darken it. In roaded()
+            // dust reaches 4.7 units past the bed. The rough edge can reach beyond that.
+            // A little crop light there can round to one green step on Mesa.
+            let change = i16::from(still.get_pixel(x, y)[1]) - i16::from(plain.get_pixel(x, y)[1]);
+            if change > 24 {
                 (road, on) = (road.max(most), on + 1);
+            } else if change < -24 {
+                edge = edge.max(most);
             } else {
                 crops = crops.max(most);
             }
         }
-        println!("always known {known}: road {road} on {on} pixels, crops {crops}");
-        assert!(
-            on > 2000 && road == 0 && crops >= 8,
-            "{known}: {road} {on} {crops}"
-        );
+        let what =
+            format!("always known {known}: road {road} on {on} pixels, edge {edge}, crops {crops}");
+        println!("{what}");
+        assert!(on > 2000 && road == 0 && edge <= 1 && crops >= 8, "{what}");
     }
 }
 
@@ -1976,7 +2039,8 @@ fn a_gust_leaves_a_farms_river_and_beach_alone() {
             let dx = 2. * (i % size[0]) as f32 + 1. - 31.176_915 - x;
             if sea {
                 let inland = (128. + 8. * (coast - dx)).clamp(0., 255.) as u8;
-                return [inland, 0, 90, 0];
+                // A river's far edge, or the board would bend this straight coast.
+                return [inland, 0, 90, 40];
             }
             let inside = 1.25 - (dx - river).abs();
             let near = (128. + 16. * inside).clamp(0., 255.) as u8;
@@ -2122,11 +2186,22 @@ fn giving(
     people: Option<&str>,
     edit: &dyn Fn(&mut serde_json::Value),
 ) -> impl FnMut(f32, f32, f32, f32, f32) -> image::RgbaImage {
+    numbered(gpu, 1, kind, people, edit)
+}
+
+/// The same for the unit of this number.
+fn numbered(
+    gpu: &Gpu,
+    id: u32,
+    kind: &str,
+    people: Option<&str>,
+    edit: &dyn Fn(&mut serde_json::Value),
+) -> impl FnMut(f32, f32, f32, f32, f32) -> image::RgbaImage {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
-    let units = serde_json::json!([0, [{"id": 1, "kind": kind, "faction": people.filter(|p| *p != "Barbarians"),
+    let units = serde_json::json!([0, [{"id": id, "kind": kind, "faction": people.filter(|p| *p != "Barbarians"),
         "raider": people == Some("Barbarians"), "color": [20, 80, 100, 255]}]]);
     board.update_units(&units.to_string()).unwrap();
     let wanted = board.packs_wanted();
@@ -2186,9 +2261,41 @@ fn a_horse_goes_a_whole_round_to_a_hex() {
     assert!(half > 3000 && next * 20 < half, "{half} {next}");
 }
 
-/// People, a vehicle and an aircraft go the way they are pushed, and the stone under them stays where it is.
+/// Two of a kind that set off together stand alike at both ends of the way, and lift different feet in between.
 #[test]
-fn a_struck_piece_leans_off_its_stone() {
+fn two_of_a_kind_never_march_in_step() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    for (kind, people) in [
+        ("Spearman", None),
+        ("Settler", None),
+        ("Horseman", None),
+        ("Cavalry", None),
+        ("Archer", Some("Egypt")),
+        ("Knight", Some("India")),
+        ("FieldCannon", None),
+    ] {
+        let mut two = [1, 2].map(|id| numbered(&gpu, id, kind, people, &|_| {}));
+        // On a stopped clock nobody breathes, which each does in his own time too.
+        let mut apart = |share: f32| {
+            let [a, b] = two.each_mut().map(|draw| draw(0., 1., 2. * share, 0., 2.));
+            a.pixels()
+                .zip(b.pixels())
+                .filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 24))
+                .count()
+        };
+        assert_eq!([0., 1.].map(&mut apart), [0, 0], "{kind}");
+        for share in [0.25, 0.4, 0.5, 0.7] {
+            let off = apart(share);
+            assert!(off > 100, "{kind}: {off} pixels at {share} of the way");
+        }
+    }
+}
+
+/// People, a vehicle and an aircraft go the way they are pushed, and the ring under them stays where it is.
+#[test]
+fn a_struck_piece_leans_and_its_ring_does_not() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -2217,7 +2324,7 @@ fn a_struck_piece_leans_off_its_stone() {
         };
         let [e, w] = [&east, &west].map(across);
         assert!(w.0 + w.1 + 4 < e.0 + e.1, "{kind}: {e:?} {w:?}");
-        // Its owner's colour is on the rim of the stone. Nothing of the piece covers that on its left.
+        // Its owner's colour is in the ring. Nothing of the piece covers that on its left.
         let rim = |a: &image::RgbaImage| {
             let blue = |x: u32, y: u32| {
                 let p = a.get_pixel(x, y);
@@ -2324,11 +2431,11 @@ const FACINGS: [(f32, f32); 6] = [
     (30., 1.),
     (90., 1.),
     (150., 2.),
-    (-150., 0.),
+    (-150., 3.),
 ];
 
-/// Whatever goes fades whole over the land behind it: an aircraft in the air without its stone, and one who fell with it. Half
-/// gone every part of it shows by half, so that no leg, shield or stone outlasts the rest, and gone it leaves nothing.
+/// Whatever goes fades whole over the land behind it: an aircraft in the air, and one who fell. Half
+/// gone every part of it shows by half, so that no leg or shield outlasts the rest, and gone it leaves nothing.
 #[test]
 fn an_aircraft_and_the_fallen_fade_over_the_land() {
     let Some(gpu) = gpu() else {
@@ -2339,6 +2446,7 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         ("JetBomber", 8.),
         ("Spearman", 4.),
         ("Horseman", 4.),
+        ("Cavalry", 4.),
         ("Tank", 4.),
         ("MechanisedInfantry", 4.),
     ] {
@@ -2392,40 +2500,85 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
-/// Only the land shows through what fades, never a part of it that the nearer parts hide. Drawn for two owners, a piece looks the
-/// same wherever its solid self hides the owner's colour. An aircraft in the air has none of that colour: it is on its stone.
+/// Whose a unit is shows on the ground round it, and only there. The ring has gone by the time a lost unit lies on the ground.
+#[test]
+fn a_unit_stands_in_a_ring_of_its_owners_colour() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    for kind in ["Spearman", "Horseman", "Tank", "JetBomber"] {
+        let owned = |clip: f32| {
+            let [one, two] = [TEAL, [230, 60, 30, 255]]
+                .map(|color| going(&gpu, kind, color, clip, AHEAD, true)(0.));
+            let apart = |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| {
+                (0..3).any(|k| a[k].abs_diff(b[k]) > 60)
+            };
+            one.pixels().zip(two.pixels()).filter(apart).count()
+        };
+        let [stands, lies] = [0., 4.].map(owned);
+        eprintln!("drew a {kind}: the owner's colour in {stands} places, and in {lies} once lost");
+        assert!(stands > 1000 && lies == 0, "{kind}: {stands} {lies}");
+    }
+}
+
+/// Only the land shows through what fades, never a part that the nearer parts hide. Parts of one figure all look alike, so this
+/// puts a second one of its kind on the same spot, turned another way: he adds nothing where the first covers him.
 #[test]
 fn what_fades_still_hides_its_own_parts() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
+    let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let mut wrong = vec![];
-    for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
-        let [one, two] = [TEAL, [230, 60, 30, 255]]
-            .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, 4., AHEAD, true)));
-        let apart = |k: usize, x, y| {
-            let [a, b] = [&one, &two].map(|shots| shots[k].get_pixel(x, y).0);
+    for kind in ["Horseman", "Tank", "MechanisedInfantry"] {
+        let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
+        let mut board = small_board(&gpu, &land.to_string(), shore);
+        board.without_contact_shade();
+        let unit = |id| serde_json::json!({"id": id, "kind": kind, "color": TEAL});
+        let units = serde_json::json!([0, [unit(1), unit(2)]]);
+        board.update_units(&units.to_string()).unwrap();
+        gpu.packs(&mut board);
+        let home = SIZE[0] * 4 + 5;
+        let [x, y] = middle(home);
+        board
+            .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
+            .unwrap();
+        // Both have fallen, so that no ring is left round them. The one behind is drawn first, when nothing covers him yet.
+        let mut draw = |who: &[f32], gone: f32| {
+            let rows: Vec<f32> = (who.iter())
+                .flat_map(|&k| {
+                    let (home, turn) = (home as f32, 1.2 * k);
+                    [
+                        k, home, x, y, turn, 1., 4., 1., 0., 0., gone, x, y, x, y, 0., 0.,
+                    ]
+                })
+                .collect();
+            assert_eq!(board.pose_units(&rows).len(), who.len());
+            gpu.picture_at(&mut board, [320, 240], 0.)
+        };
+        let [none, rear, near, both] = [&[][..], &[1.], &[0.], &[1., 0.]].map(|who| draw(who, 0.));
+        let apart = |a: &image::RgbaImage, b: &image::RgbaImage, x, y| {
+            let [a, b] = [a, b].map(|shot| shot.get_pixel(x, y).0);
             (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
         };
-        let (mut owned, mut leaks) = (0, [0; 3]);
-        for (x, y, land) in one[0].enumerate_pixels() {
-            if land == one[1].get_pixel(x, y) || apart(0, x, y) > 0 {
-                continue;
-            }
-            match apart(1, x, y) {
-                0 => {
-                    for (k, leak) in leaks.iter_mut().enumerate() {
-                        *leak += usize::from(apart(k + 2, x, y) > 4);
-                    }
-                }
-                61.. => owned += 1,
-                _ => {}
-            }
-        }
+        let hidden: Vec<_> = none
+            .enumerate_pixels()
+            .map(|(x, y, _)| (x, y))
+            .filter(|&(x, y)| apart(&none, &rear, x, y) > 30 && apart(&none, &near, x, y) > 8)
+            .filter(|&(x, y)| apart(&near, &both, x, y) == 0)
+            .collect();
+        let leaks = [0.5, 0.7, 0.9].map(|gone| {
+            let [near, both] = [&[0.][..], &[1., 0.]].map(|who| draw(who, gone));
+            let through = |&&(x, y): &&(u32, u32)| apart(&near, &both, x, y) > 4;
+            hidden.iter().filter(through).count()
+        });
         eprintln!(
-            "drew a {kind}: the owner's colour in {owned} places, and through it in {leaks:?} at half, 0.7 and 0.9 gone"
+            "drew a {kind} over another: {} places hidden, seen through it in {leaks:?} at half, 0.7 and 0.9 gone",
+            hidden.len()
         );
-        if owned < 200 || leaks.iter().any(|&n| n > 20) {
+        // A few at the edges are only partly covered.
+        if hidden.len() < 200 || leaks.iter().any(|&n| n > hidden.len() / 200) {
             wrong.push(kind);
         }
     }
@@ -2498,8 +2651,10 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
     let mut wrong = vec![];
     let others = ["Spearman", "Tank", "MechanisedInfantry"].map(|kind| (kind, AHEAD));
     // A rider's fall goes by the way he faces. No unit faces the camera, but that view of the fall to his left is the darkest.
-    let rides = FACINGS.into_iter().chain([(0., 1.)]);
-    for (kind, way) in (others.into_iter()).chain(rides.map(|way| ("Horseman", way))) {
+    let rides = ["Horseman", "Cavalry"]
+        .into_iter()
+        .flat_map(|kind| (FACINGS.into_iter().chain([(0., 1.)])).map(move |way| (kind, way)));
+    for (kind, way) in others.into_iter().chain(rides) {
         let mut draw = going(&gpu, kind, TEAL, 4., way, true);
         let shots: Vec<_> = (0..=frames).map(|k| draw(share(k))).collect();
         let (whole, gone, last) = (&shots[0], &shots[frames], draw(0.95));
@@ -2816,6 +2971,25 @@ fn a_wood_shows_the_marks_on_its_ground() {
     let lost = way.map(faded);
     println!("marks lost on the way: {lost:?}, {mean} at rest");
     assert!(lost.iter().all(|&lost| lost < rest.len() / 50), "{lost:?}");
+}
+
+/// The same as below on dry land: nothing there is beside a river, which would keep the page's own coast, and what lies under
+/// the unknown begins at its very edge.
+#[test]
+fn unseen_dry_land_changes_no_pixel() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (packet, known) = land(|i| i % 3 != 0);
+    let mut boards = [[0, 0, 0, 0], [255, 255, 255, 255], [128, 200, 30, 90]]
+        .map(|under| small_board(&gpu, &packet, dry_shores(&known, under)));
+    for view in [VIEWS[0], VIEWS[2]] {
+        let [first, rest @ ..] = boards.each_mut().map(|b| see(&gpu, b, view));
+        for (k, other) in rest.iter().enumerate() {
+            let differ = first.pixels().zip(other.pixels()).filter(|(a, b)| a != b);
+            assert_eq!(differ.count(), 0, "{view:?} tells of unknown land ({k})");
+        }
+    }
 }
 
 /// Whatever land lies under a hex the seat has not explored, no pixel shows it: no shore, slope, tree, shadow or pick.
@@ -3176,6 +3350,56 @@ fn a_towns_only_road_frays_out_on_its_square() {
     assert!(last < 0.6, "{last} of the road is left where it ends");
 }
 
+/// The sand of a beach takes the edge of a field with its hedges, wherever it is wide and wherever it is narrow. Sand looks the
+/// same whether a farm lies under it or not, so a hedge stands on sand where the farm makes no difference to the paint.
+#[test]
+fn no_hedge_stands_on_the_sand_of_a_beach() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let farms: Vec<_> = (0..count)
+        .map(|t| serde_json::json!({"tile": t, "kind": "Farm", "upgraded": false, "pillaged": false}))
+        .collect();
+    let farms = serde_json::json!([0, farms]).to_string();
+    for (ground, shore) in [("Grassland", 300.), ("Plains", 520.), ("Desert", 420.)] {
+        let tiles = vec![(ground, true, 0); count as usize];
+        let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let start = |tilled: bool, packs: bool| {
+            let make = if packs { small_board } else { bare_board };
+            let mut board = make(&gpu, &land.to_string(), coast(shore));
+            if tilled {
+                board.update_improvements(&farms).unwrap();
+            }
+            board
+        };
+        let mut grown = start(true, true);
+        see(&gpu, &mut grown, [shore, 240., 4., 90., 0.]);
+        let hedges = grown.hedges();
+        let (mut field, mut plain) = (start(true, false), start(false, false));
+        let (mut near, mut on_sand) = (0, 0);
+        for y in [60., 160., 260., 360., 460.] {
+            // Straight down, 8 pixels to a unit.
+            let [a, b] = [&mut field, &mut plain].map(|b| see(&gpu, b, [shore, y, 4., 90., 0.]));
+            let here =
+                |h: &&[f32; 2]| (h[1] - y).abs() < 50. && (shore - 30. ..shore).contains(&h[0]);
+            for h in hedges.iter().filter(here) {
+                let [px, py] =
+                    [720. + 8. * (h[0] - shore), 450. + 8. * (h[1] - y)].map(|v| v as u32);
+                let same = (px - 6..=px + 6).flat_map(|x| (py - 6..=py + 6).map(move |y| (x, y)));
+                let same = same.filter(|&(x, y)| {
+                    let [a, b] = [&a, &b].map(|p| p.get_pixel(x, y).0);
+                    (0..3).all(|k| a[k].abs_diff(b[k]) <= 1)
+                });
+                near += 1;
+                on_sand += usize::from(same.count() == 169);
+            }
+        }
+        println!("{ground}: {near} bushes near the shore, {on_sand} of them on sand");
+        assert!(near > 60 && on_sand == 0, "{ground}: {on_sand} of {near}");
+    }
+}
+
 /// Two farms side by side are one stretch of fields, and a farm ends before any other land. Whatever comes beside a farm, it
 /// looks as if it had always been there.
 #[test]
@@ -3216,6 +3440,7 @@ fn farms_join_over_a_shared_edge() {
         differ.count()
     };
     let mut grown = start();
+    let mut unburnt = None;
     for list in [
         vec![(here, false, false)],
         vec![(here, false, false), (next, false, false)],
@@ -3234,6 +3459,22 @@ fn farms_join_over_a_shared_edge() {
         };
         let differ = a.pixels().zip(b.pixels()).filter(|p| far(*p)).count();
         assert_eq!(differ, 0, "{list:?} looks otherwise when it grew");
+        // A shared plot must not carry the fire across the edge. Sample the fields
+        // halfway from that edge to each farmyard, clear of the buildings.
+        if list.last() == Some(&(next, true, false)) {
+            unburnt = Some(a.clone());
+        } else if list.last() == Some(&(next, true, true)) {
+            let before = unburnt.as_ref().unwrap();
+            let scorched = |x| {
+                (390..510)
+                    .filter(|&y| {
+                        before.get_pixel(x, y)[1] > a.get_pixel(x, y)[1].saturating_add(35)
+                    })
+                    .count()
+            };
+            assert_eq!(scorched(720 - 128), 0, "fire spread to the other farm");
+            assert!(scorched(720 + 128) > 60, "the raided field stayed green");
+        }
         for across in [-2., 0., 2.] {
             let fields = changed(&a, across);
             if list.len() == 2 {
@@ -3270,10 +3511,16 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
     let pens = [3 * SIZE[0] + 3, 3 * SIZE[0] + 6, 5 * SIZE[0] + 4];
     let (size, _) = shores(&land(|_| true).1, 4., [0; 4]);
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    // A road runs from west to east through the second pen, and three meet in the third, which leaves only a close one room.
     let start = |ground: &str| {
         let tiles = vec![(ground, true, 0); count];
         let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
-        small_board(&gpu, &land.to_string(), (size, inland.clone()))
+        let mut board = small_board(&gpu, &land.to_string(), (size, inland.clone()));
+        let mut roads = vec![0; count];
+        roads[pens[1] as usize] = 0b001001;
+        roads[pens[2] as usize] = 0b010101;
+        board.update_roads(&roads).unwrap();
+        board
     };
     // Straight down, 8 pixels to a unit.
     let look = |board: &mut Board| {
@@ -3290,8 +3537,14 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
         look(board)
     };
     let darker = |a: &image::RgbaImage, b: &image::RgbaImage, [x, y]: [u32; 2]| {
-        let [a, b] = [a, b].map(|p| p.get_pixel(x, y).0);
-        (0..3).all(|i| a[i] > b[i].saturating_add(18))
+        // All three colours together: a brown roof has hardly any blue to lose.
+        let sum = |p: &image::RgbaImage| {
+            p.get_pixel(x, y).0[..3]
+                .iter()
+                .map(|&c| u32::from(c))
+                .sum::<u32>()
+        };
+        sum(a) > sum(b) + 54
     };
     // Squares two units across, by their middles, and the pixels of one.
     let squares: Vec<[f32; 2]> = (-18..18)
@@ -3320,8 +3573,9 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
             far.fold(f32::MAX, f32::min)
         };
         let clear: Vec<_> = within.filter(|&at| away(at) > 10.).collect();
+        // The pen where three roads meet is a close one.
         assert!(
-            work.len() > 100 && clear.len() > 60,
+            work.len() > [100, 100, 30][n] && clear.len() > 60,
             "{tile}: {} and {}",
             work.len(),
             clear.len()
@@ -3397,6 +3651,229 @@ fn land_with_no_known_land_beside_it_is_not_black() {
     let mut middle = (690..750).flat_map(|x| (420..480).map(move |y| (x, y)));
     let dark = middle.find(|&(x, y)| picture.get_pixel(x, y)[0] < 90);
     assert_eq!(dark, None);
+}
+
+/// A map all of one terrain without a river, with what the seat knows of each hex: nothing, or whether it has it in sight.
+/// `under` is on every texel of a hex it does not know, right up to its edge.
+fn plain(gpu: &Gpu, terrain: &str, sight: impl Fn(i32) -> Option<bool>, under: [u8; 4]) -> Board {
+    let size = shore_size();
+    let here = if terrain == "Coast" { 8 } else { 248 };
+    let texel = |at: u32| {
+        let x = 2. * (at % size[0]) as f32 + 1. - 62.353_83 / 2.;
+        let y = 2. * (at / size[0]) as f32 + 1. - 36.;
+        let away = |t: &i32| (middle(*t)[0] - x).hypot(middle(*t)[1] - y);
+        let on = (0..SIZE[0] * SIZE[1]).min_by(|a, b| away(a).total_cmp(&away(b)));
+        sight(on.unwrap()).map_or(under, |_| [here, 0, 90, 0])
+    };
+    let texels = (0..size[0] * size[1]).flat_map(texel).collect();
+    bare_board(gpu, &one_terrain(terrain, sight), (size, texels))
+}
+
+fn one_terrain(terrain: &str, sight: impl Fn(i32) -> Option<bool>) -> String {
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|t| sight(t).map(|live| (terrain, live, 0)))
+        .collect();
+    serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []})
+        .to_string()
+}
+
+/// The fog lies deepest over bare sea. What is under it there changes no pixel either, however wide it fades.
+#[test]
+fn unseen_land_under_the_edge_of_the_sea_changes_no_pixel() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let sight = |t: i32| (t * 7 % 11 > 2 && t % SIZE[0] < 12).then_some(t % 3 != 0);
+    let mut boards = [[0, 0, 0, 0], [255, 255, 255, 255], [128, 200, 30, 90]]
+        .map(|under| plain(&gpu, "Coast", sight, under));
+    for view in VIEWS {
+        let [first, rest @ ..] = boards.each_mut().map(|b| see(&gpu, b, view));
+        for (k, other) in rest.iter().enumerate() {
+            let differ = first.pixels().zip(other.pixels()).filter(|(a, b)| a != b);
+            assert_eq!(differ.count(), 0, "{view:?} tells of unknown land ({k})");
+        }
+    }
+}
+
+/// A road that goes out of sight pales with the land it lies in, not at the side of the hex.
+#[test]
+fn a_road_goes_softly_out_of_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tile = 4 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let side = x + 62.353_83 / 2.;
+    let mut roads = vec![0; (SIZE[0] * SIZE[1]) as usize];
+    // East out of one hex and west out of the next.
+    (roads[tile as usize], roads[tile as usize + 1]) = (0b1001, 0b1001);
+    for terrain in ["Grassland", "Desert"] {
+        let gone = |t: i32| Some(t % SIZE[0] <= tile % SIZE[0]);
+        let mut boards = [
+            &(|_| Some(true)) as &dyn Fn(i32) -> _,
+            &|_| Some(false),
+            &gone,
+        ]
+        .map(|sight| plain(&gpu, terrain, sight, [0; 4]));
+        let [live, old, both] = boards.each_mut().map(|b| {
+            b.update_roads(&roads).unwrap();
+            see(&gpu, b, [side, y, 4.8, 90., 0.])
+        });
+        // How far the road has gone from in sight to remembered, in a strip a unit wide, so many units past the side. The
+        // strokes over remembered land are left out (`hatched` in ground.wgsl): they come in sooner than the wash, and one
+        // strip has more of them than the next.
+        let at = |past: f32| {
+            let [mut on, mut all] = [0.; 2];
+            for i in 0..9 {
+                for j in -10..=10 {
+                    let [px, py] = [720. + past * 9.6 + i as f32 - 4., 450. + j as f32];
+                    let stroke = (side + y + (px - 720. + py - 450.) / 9.6) / 8.;
+                    if (stroke - stroke.round()).abs() * 8. < 1. {
+                        continue;
+                    }
+                    on += apart(&live, &both, px as u32, py as u32);
+                    all += apart(&live, &old, px as u32, py as u32);
+                }
+            }
+            on / all
+        };
+        let line = [-14., -1.5, -0.5, 0.5, 1.5, 14.].map(at);
+        println!("{terrain}: the road is remembered {line:?}");
+        assert!(line[0] < 0.1 && line[5] > 0.9, "{terrain}: {line:?}");
+        // It goes on past the side at the pace it had before it.
+        let pace = (line[2] - line[1]).max(line[4] - line[3]);
+        assert!(line[3] - line[2] < pace + 0.04, "{terrain}: {line:?}");
+    }
+}
+
+/// However little is known round it, the middle of a known hex is clear of fog on land and nearly so on bare sea.
+#[test]
+fn the_middle_of_a_known_hex_is_clear_of_fog() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    // Hexes that know all their neighbours, some of them or none.
+    let alone = |t: i32| (t % SIZE[0] % 3 == 1 && t / SIZE[0] % 2 == 1).then_some(true);
+    let some = |t: i32| (t * 7 % 11 > 4).then_some(true);
+    for (terrain, most) in [("Grassland", 0.02), ("Coast", 0.11)] {
+        let mut boards = [
+            plain(&gpu, terrain, |_| Some(true), [0; 4]),
+            plain(&gpu, terrain, |_| None, [0; 4]),
+            plain(&gpu, terrain, alone, [0; 4]),
+            plain(&gpu, terrain, some, [0; 4]),
+        ];
+        let view = [380., 240., 1.25, 90., 0.];
+        let [clear, fog, holes @ ..] = boards.each_mut().map(|b| see(&gpu, b, view));
+        for (picture, known) in holes.iter().zip([&alone as &dyn Fn(i32) -> _, &some]) {
+            let mut worst = (0., 0);
+            let mut n = 0;
+            for t in (0..SIZE[0] * SIZE[1]).filter(|&t| known(t).is_some()) {
+                let at = [0, 1].map(|i| [720., 450.][i] + (middle(t)[i] - view[i]) * 2.5);
+                if !(20. ..1420.).contains(&at[0]) || !(20. ..880.).contains(&at[1]) {
+                    continue;
+                }
+                let [x, y] = at.map(|v| v as u32);
+                let near = || (x - 8..=x + 8).flat_map(|x| (y - 8..=y + 8).map(move |y| (x, y)));
+                let far = |a, b| near().map(|(x, y)| apart(a, b, x, y)).sum::<f32>();
+                let veil = far(picture, &clear) / far(&fog, &clear);
+                worst = if veil > worst.0 { (veil, t) } else { worst };
+                n += 1;
+            }
+            println!(
+                "{terrain}: {n} hexes, at most {} of fog on {}",
+                worst.0, worst.1
+            );
+            assert!(n > 5 && worst.0 <= most, "{terrain}: {worst:?} of {n}");
+        }
+    }
+}
+
+/// A hex that goes out of sight is washed and striped as if all round it were, also alone, and the ground beside it goes over
+/// into it softly. Both are painted anew when it goes and when it comes back.
+#[test]
+fn a_lone_remembered_hex_is_washed_and_its_neighbours_are_painted_with_it() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tile = 4 * SIZE[0] + 6;
+    let [x, y] = middle(tile);
+    for terrain in ["Grassland", "Desert", "Coast"] {
+        let seen = |_| Some(true);
+        let gone = |t: i32| Some(t != tile);
+        let mut boards = [
+            plain(&gpu, terrain, seen, [0; 4]),
+            plain(&gpu, terrain, |_| Some(false), [0; 4]),
+            plain(&gpu, terrain, gone, [0; 4]),
+        ];
+        let view = [x, y, 2.4, 90., 0.];
+        let [live, old, alone] = boards.each_mut().map(|b| see(&gpu, b, view));
+        // How far it has gone from in sight to remembered, in a ring so many units from its middle.
+        let ring = |far: f32| {
+            let at = (0..360).map(|k| {
+                let (sin, cos) = (k as f32).to_radians().sin_cos();
+                let [x, y] = [720. + far * 4.8 * cos, 450. + far * 4.8 * sin].map(|v| v as u32);
+                let to = |a, b| apart(a, b, x, y);
+                [to(&live, &alone), to(&live, &old)]
+            });
+            let [on, all] = at.fold([0.; 2], |s, a| [s[0] + a[0], s[1] + a[1]]);
+            on / all
+        };
+        let rings = [4., 12., 20., 26., 31., 36., 42., 61.].map(ring);
+        println!("{terrain}: remembered {rings:?}");
+        assert!(rings[0] > 0.97 && rings[1] > 0.9, "{terrain}: {rings:?}");
+        assert!(rings[7] < 0.02, "{terrain}: {rings:?}");
+        // No step anywhere: at its sides it is on its way.
+        let steps = rings.windows(2).map(|r| r[0] - r[1]);
+        assert!(steps.fold(0., f32::max) < 0.5, "{terrain}: {rings:?}");
+        assert!((0.2..0.8).contains(&rings[4]), "{terrain}: {rings:?}");
+        // The board that saw it go shows what a new one does, and so does it when the hex comes back.
+        for (sight, as_new) in [(&gone as &dyn Fn(i32) -> _, &alone), (&seen, &live)] {
+            boards[0]
+                .update(&gpu.device, &one_terrain(terrain, sight))
+                .unwrap();
+            let picture = see(&gpu, &mut boards[0], view);
+            assert_eq!(
+                differ(&picture, as_new, 0),
+                0,
+                "{terrain}: old paint is left"
+            );
+        }
+    }
+}
+
+/// How many pixels differ by more than rounding, from this row of the picture down.
+fn differ(a: &image::RgbaImage, b: &image::RgbaImage, from: u32) -> usize {
+    a.enumerate_pixels()
+        .zip(b.pixels())
+        .filter(|((_, y, a), b)| *y >= from && (0..3).any(|k| a[k].abs_diff(b[k]) > 1))
+        .count()
+}
+
+/// Where land in sight meets remembered land, a hex that goes out of sight changes the paint far beyond its own sides. All of it
+/// is painted anew (`SIGHT_REACH` in board.rs).
+#[test]
+fn no_old_paint_is_left_far_from_a_hex_that_goes_out_of_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    // The finest pages are 24 units wide. Here one begins 44 units below the middle of the hex.
+    let tile = 6 * SIZE[0] + 6;
+    let [x, y] = middle(tile);
+    let before = |t: i32| Some(t == tile || middle(t)[0] > x + 1.);
+    let after = |t: i32| Some(middle(t)[0] > x + 1.);
+    let mut boards =
+        [&before as &dyn Fn(i32) -> _, &after].map(|sight| plain(&gpu, "Grassland", sight, [0; 4]));
+    let view = [x, y + 40., 4.8, 90., 0.];
+    let [old, new] = boards.each_mut().map(|b| see(&gpu, b, view));
+    // From 45 units below the middle of the hex.
+    let far = differ(&old, &new, 450 + 48);
+    println!("{far} pixels change more than 45 units away");
+    assert!(far > 1000, "only {far} pixels change that far away");
+    boards[0]
+        .update(&gpu.device, &one_terrain("Grassland", after))
+        .unwrap();
+    let picture = see(&gpu, &mut boards[0], view);
+    assert_eq!(differ(&picture, &new, 0), 0, "old paint is left");
 }
 
 /// Remembered land looks plainly different from the same land in sight.
@@ -4061,6 +4538,13 @@ fn lone_hill(gpu: &Gpu) -> Board {
 
 /// The same with other land all round it.
 fn lone_hill_on(gpu: &Gpu, round: &str) -> Board {
+    let mut board = lone_hill_bare(gpu, round);
+    gpu.packs(&mut board);
+    board
+}
+
+/// The same without a single model, so that nothing but the ground shows.
+fn lone_hill_bare(gpu: &Gpu, round: &str) -> Board {
     let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
         .map(|i| {
             let terrain = if i == LONE_HILL { "Hills" } else { round };
@@ -4080,7 +4564,7 @@ fn lone_hill_on(gpu: &Gpu, round: &str) -> Board {
         (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
     ];
     let dry = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
-    small_board(gpu, &packet, (size, dry))
+    bare_board(gpu, &packet, (size, dry))
 }
 
 /// A hill is pale on top and dark round its foot, whichever way its slopes face. With the sun behind the viewer, light alone
@@ -4177,7 +4661,8 @@ fn desert_hill_keeps_sand_colour_without_green_tint() {
     };
     let hill = LONE_HILL;
     let flat = 4 * SIZE[0] + 3;
-    let mut board = lone_hill(&gpu);
+    // The ground's own colour: the shrubs that grow on it are green.
+    let mut board = lone_hill_bare(&gpu, "Desert");
     let [hx, hy] = middle(hill);
     let [fx, fy] = middle(flat);
     let across = board
@@ -4260,16 +4745,231 @@ fn sea(gpu: &Gpu, [remembered, hidden]: [i32; 2], shore: f32) -> Board {
     let tile = |i| (i != hidden).then_some(("Coast", i != remembered, 0));
     let tiles: Vec<_> = (0..SIZE[0] * SIZE[1]).map(tile).collect();
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    small_board(gpu, &land.to_string(), coast(shore))
+}
+
+/// The shore of a map with land west of `shore` and water east of it.
+fn coast(shore: f32) -> ([u32; 2], Vec<u8>) {
     let size = [
         ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
         (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
     ];
     let texels = (0..size[0] * size[1]).flat_map(|k| {
         let x = 2. * (k % size[0]) as f32 + 1. - 62.353_83 / 2.;
-        [(128. + 8. * (shore - x)).clamp(8., 248.) as u8, 0, 160, 0]
+        // A river's far edge along it, or the board would bend this straight coast.
+        let kept = if (shore - x).abs() < 60. { 40 } else { 0 };
+        [
+            (128. + 8. * (shore - x)).clamp(8., 248.) as u8,
+            0,
+            160,
+            kept,
+        ]
     });
-    let texels = texels.collect();
-    small_board(gpu, &land.to_string(), (size, texels))
+    (size, texels.collect())
+}
+
+/// Land with water east of one of its hexes, and these units with every pack but `without`. Seen from over the water's edge.
+fn shore(gpu: &Gpu, units: serde_json::Value, without: &str) -> Board {
+    let [x, y] = middle(ASHORE);
+    let edge = x + 62.353_83 / 2.;
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|t| {
+            let wet = middle(t)[0] > edge;
+            (if wet { "Coast" } else { "Plains" }, true, 0)
+        })
+        .collect();
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let mut board = small_board(gpu, &land.to_string(), coast(edge));
+    board
+        .update_units(&serde_json::json!([0, units]).to_string())
+        .unwrap();
+    let mut wanted = board.packs_wanted();
+    wanted.retain(|name| name != without);
+    gpu.install_with(&mut board, &wanted, &|_| {});
+    board
+        .set_view([edge, y - 10.], 2.4, 50., 0., [180., 120.])
+        .unwrap();
+    board
+}
+const ASHORE: i32 = 5 * SIZE[0] + 5;
+type Row = [f32; legatum_render::board::POSE];
+/// Unit `n` on its way east, `past` the water's edge, `gone` of it no longer shows. Its gear stands `aside`.
+fn crossing(n: usize, home: i32, [past, down]: [f32; 2], gone: f32, aside: [f32; 2]) -> Row {
+    let [x, y] = middle(ASHORE);
+    let [x, y] = [x + 62.353_83 / 2. + past, y + down];
+    let gear = [x + aside[0], y + aside[1]];
+    let turned = -std::f32::consts::FRAC_PI_2;
+    let [n, home] = [n as f32, home as f32];
+    [
+        n, home, x, y, turned, 1., -1., 0.5, 1., 0., gone, gear[0], gear[1], x, y, 0., 0.,
+    ]
+}
+fn man(gone: f32) -> Row {
+    crossing(0, ASHORE, [6., 0.], gone, [0.; 2])
+}
+fn boat(gone: f32) -> Row {
+    crossing(0, ASHORE + 1, [17.5, 0.], gone, [0.; 2])
+}
+
+/// Going aboard, a unit has a row for itself and one for its boat (`Pose::read`). Each fades by its own amount, and once one
+/// is gone nothing of it is left.
+#[test]
+fn a_unit_going_aboard_shows_with_its_boat() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let units = serde_json::json!([{"id": 7, "kind": "Spearman", "color": [40, 90, 160, 255]}]);
+    let mut board = shore(&gpu, units, "");
+    let mut shot = |rows: &[Row]| {
+        // The page counts it once.
+        let had = board.pose_units(rows.as_flattened());
+        assert_eq!(had, if rows.is_empty() { vec![] } else { vec![7] });
+        gpu.picture_at(&mut board, [360, 240], 0.)
+    };
+    let differ = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        a.pixels().zip(b.pixels()).filter(|(a, b)| a != b).count()
+    };
+    let bare = shot(&[]);
+    let [him, it] = [man(0.), boat(0.)].map(|r| shot(&[r]));
+    let both = shot(&[man(0.), boat(0.)]);
+    let halfway = shot(&[man(0.5), boat(0.)]);
+    for (name, a, b) in [
+        ("him", &him, &bare),
+        ("the boat", &it, &bare),
+        ("the boat beside him", &both, &him),
+        ("him beside the boat", &both, &it),
+        ("him as he goes", &halfway, &it),
+        ("what has gone of him", &halfway, &both),
+    ] {
+        assert!(differ(a, b) > 400, "{name}: {}", differ(a, b));
+    }
+    assert_eq!(differ(&shot(&[man(1.), boat(0.)]), &it), 0, "he is gone");
+    assert_eq!(differ(&shot(&[man(0.), boat(1.)]), &him), 0, "no boat yet");
+}
+
+/// The page paints a flat picture of whoever has no solid piece. It may not do so over a boat that is drawn.
+#[test]
+fn a_boat_stands_for_whoever_has_no_figure_yet() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let units = serde_json::json!([{"id": 7, "kind": "Spearman", "color": [40, 90, 160, 255]}]);
+    let mut board = shore(&gpu, units, "unit-foot");
+    assert!(
+        board.pose_units(&man(0.)).is_empty(),
+        "his pack is still to come"
+    );
+    assert_eq!(
+        board.pose_units([man(0.5), boat(0.)].as_flattened()),
+        [7],
+        "the boat"
+    );
+}
+
+/// How much brighter each place of `b` is than the same place of `a`, for each colour.
+fn change(a: &image::RgbaImage, b: &image::RgbaImage) -> Vec<f32> {
+    (a.pixels().zip(b.pixels()))
+        .flat_map(|(a, b)| [0, 1, 2].map(|i| f32::from(b.0[i]) - f32::from(a.0[i])))
+        .collect()
+}
+
+/// A boat that comes or goes brings its shade and its shadow with it. Neither may stand there before the boat does, dark and grey
+/// on the water, nor go out at once when half of it is gone.
+#[test]
+fn a_boat_fades_with_its_shade_and_its_shadow() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let units = serde_json::json!([{"id": 7, "kind": "Spearman", "color": [40, 90, 160, 255]}]);
+    let mut board = shore(&gpu, units, "");
+    let mut shot = |gone: f32| {
+        board.pose_units(&boat(gone));
+        gpu.picture_at(&mut board, [360, 240], 0.)
+    };
+    let [bare, whole] = [1., 0.].map(&mut shot);
+    let full = change(&bare, &whole);
+    let mut wrong = vec![];
+    // Places that end up darker than the water and the boat both.
+    for gone in [0.95, 0.9, 0.8, 0.7] {
+        let now = change(&bare, &shot(gone));
+        let dark = (now.iter().zip(&full))
+            .filter(|(now, full)| **now < full.min(0.) - 12.)
+            .count();
+        let most = 0.35f32.max(1.5 * (1. - gone));
+        let early = (now.iter().zip(&full))
+            .filter(|(now, full)| **full < -40. && **now < **full * most - 8.)
+            .count();
+        eprintln!("drew {gone} gone: {dark} places too dark, {early} too early");
+        // A faint edge is left for the last frame. The print of a whole boat is ten times that.
+        if dark > 900 || early > 4000 {
+            wrong.push(gone);
+        }
+    }
+    let [before, after] = [0.49, 0.51].map(&mut shot);
+    let step = change(&before, &after);
+    let jumps = step.iter().filter(|v| v.abs() > 20.).count();
+    eprintln!("drew the middle: {jumps} places jump");
+    assert!(jumps < 400 && wrong.is_empty(), "{jumps}, {wrong:?}");
+}
+
+/// Siege gear has no bones, and fades beside whoever goes aboard, alone or among others who do.
+#[test]
+fn siege_gear_fades_with_whoever_goes_aboard() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut wrong = vec![];
+    for gear in ["ladders", "siege-tower", "catapult", "trebuchet", "bombard"] {
+        let color = [40, 90, 160, 255];
+        let units = serde_json::json!([{"id": 7, "kind": "Spearman", "color": color, "gear": gear},
+            {"id": 8, "kind": "Horseman", "color": color}]);
+        let mut board = shore(&gpu, units, "");
+        let him = |gone| crossing(0, ASHORE, [14., 0.], gone, [-28., 10.]);
+        let rider = |gone| crossing(1, ASHORE, [22., -46.], gone, [0.; 2]);
+        let shot = |board: &mut Board, rows: &[Row]| {
+            board.pose_units(rows.as_flattened());
+            gpu.picture_at(board, [360, 240], 0.)
+        };
+        // Only where the gear is: left of whoever it belongs to.
+        let left = |a: &image::RgbaImage, b: &image::RgbaImage| -> Vec<f32> {
+            (change(a, b).into_iter().enumerate())
+                .filter(|(k, _)| k / 3 % 360 < 170)
+                .map(|(_, v)| v)
+                .collect()
+        };
+        let shaded = [1., 0.95].map(|gone| shot(&mut board, &[him(gone)]));
+        board.without_contact_shade();
+        let [bare, last, late, half, whole] =
+            [1., 0.95, 0.8, 0.5, 0.].map(|gone| shot(&mut board, &[him(gone)]));
+        // The contact shade that the last of it leaves. The grass that made way for it is not back yet, so its own shade is missing: only darker counts.
+        let [none, some] = [(&bare, &shaded[0]), (&last, &shaded[1])].map(|(a, b)| left(a, b));
+        let print = (none.iter().zip(&some))
+            .filter(|(a, b)| **b - **a < -25.)
+            .count();
+        let [late, half, whole] = [&late, &half, &whole].map(|b| left(&bare, b));
+        // Its shadow goes sooner than it does, so only what still shows late counts.
+        let pairs = || {
+            (whole.iter().zip(&half).zip(&late))
+                .filter(|((w, _), l)| w.abs() > 40. && l.abs() > 5.)
+                .map(|((w, h), _)| h / w)
+        };
+        let seen = pairs().count();
+        let share = pairs().sum::<f32>() / seen.max(1) as f32;
+        // Beside another who fades too, whose bones it must not take for its own.
+        let [alone, beside] =
+            [vec![rider(0.5)], vec![him(0.5), rider(0.5)]].map(|rows| shot(&mut board, &rows));
+        let beside = left(&alone, &beside);
+        let off = (beside.iter().zip(&half))
+            .filter(|(a, b)| (**a - **b).abs() > 6.)
+            .count();
+        eprintln!(
+            "drew {gear}: {seen} values, half gone shows {share}, {print} left at the last, {off} differ beside another"
+        );
+        if seen < 500 || !(0.35..0.65).contains(&share) || print > 400 || off > 60 {
+            wrong.push(gear);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 #[test]
@@ -4315,6 +5015,15 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     for era in [0, 4, 6, 8] {
         let mut board = open(true);
         assert!(!board.packs_wanted().contains(&"caravans".to_string()));
+        let row = serde_json::json!([0, [{"path": path, "load": 40, "era": era}]]);
+        board.update_caravans(&row.to_string()).unwrap();
+        gpu.install(&mut board, &["caravans".to_string()]);
+        assert!(
+            shot(&mut board, 1.) == empty,
+            "no gateways yet, so nobody shows"
+        );
+        assert_eq!(board.ambient(), 0);
+        shot(&mut board, 0.);
         send(&mut board, 40, era);
         let still = shot(&mut board, 0.);
         assert_eq!(board.ambient(), 0, "a stopped clock asks for no frames");
@@ -4346,13 +5055,19 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     // goods come back to a road that had none.
     let mut board = open(true);
     let mut now = 0.;
-    for _ in 0..2 {
+    for again in [false, true] {
         board.update_caravans("[0, []]").unwrap();
         shot(&mut board, now + 0.1);
         assert_eq!(board.ambient(), 0);
-        let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 8}]]);
+        // So short a road is empty for a while between two.
+        let row = serde_json::json!([0, [{"path": path[..2], "load": 1, "era": 8}]]);
         board.update_caravans(&row.to_string()).unwrap();
-        gpu.install(&mut board, &["caravans".to_string()]);
+        let gates = "caravan-gates".to_string();
+        // Once here, they stay.
+        assert_eq!(board.packs_wanted().contains(&gates), !again);
+        if !again {
+            gpu.install(&mut board, &["caravans".to_string(), gates]);
+        }
         let (mut waited, mut came) = (false, false);
         let until = now + 70.;
         while now < until && !(waited && came) {
@@ -4382,6 +5097,57 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         .count();
     assert_eq!(differ, 0, "caravans in the fog");
     assert_eq!(goods.1, bare.1, "frames for caravans nobody sees");
+}
+
+/// A new bridge moves a gateway, and the houses under it, in the frame that first shows the bridge.
+#[test]
+fn a_gateway_gives_way_to_a_bridge_at_once() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let from = 4 * SIZE[0] + 3;
+    let path: Vec<i32> = (from..from + 4).collect();
+    let land = |river: bool| {
+        let edges = |t: i32| u8::from(river && t == from) | u8::from(river && t == from + 1) << 3;
+        let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+            .map(|t| ("Plains", true, edges(t)))
+            .collect();
+        serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles}).to_string()
+    };
+    let size = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let [x, y] = middle(from);
+    let bank = x + 31.176_915;
+    let texel = |i: u32| {
+        let inside = 1.8 - (2. * (i % size[0]) as f32 + 1. - 31.176_915 - bank).abs();
+        [248, (128. + 16. * inside).clamp(0., 255.) as u8, 90, 58]
+    };
+    let texels: Vec<u8> = (0..size[0] * size[1]).flat_map(texel).collect();
+    let mut board = bare_board(&gpu, &land(false), (size, texels));
+    let mut roads = vec![0u8; (SIZE[0] * SIZE[1]) as usize];
+    for &t in &path {
+        roads[t as usize] = u8::from(t < from + 3) | u8::from(t > from) << 3;
+    }
+    board.update_roads(&roads).unwrap();
+    let towns = [from, from + 3].map(|t| serde_json::json!([t, 7, 1, 1, "Rome", 0, 0, 0]));
+    board
+        .update_cities(&serde_json::json!([0, towns]).to_string())
+        .unwrap();
+    let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 3}]]);
+    board.update_caravans(&row.to_string()).unwrap();
+    gpu.packs(&mut board);
+    board
+        .set_view([x + 20., y], 4., 50., 0., [720., 450.])
+        .unwrap();
+    let shot = |board: &mut Board| gpu.picture_at(board, [720, 450], 0.);
+    let before = shot(&mut board);
+    assert!(shot(&mut board) == before);
+    board.update(&gpu.device, &land(true)).unwrap();
+    let bridge = shot(&mut board);
+    assert!(bridge != before, "no bridge");
+    assert!(shot(&mut board) == bridge, "the gateway came a frame late");
 }
 
 #[test]
@@ -4626,12 +5392,70 @@ fn fish_beside_a_coast_keep_to_the_water_of_their_hex_on_a_plain_screen() {
                 .filter(|&(x, y, p)| p != without.get_pixel(x, y))
             {
                 changed += 1;
-                let (at, on) = board.pick([px as f32 + 0.5, py as f32 + 0.5]).unwrap();
-                assert!(on == tile as u32 && at[0] > shore, "{at:?} at {seconds} s");
+                // Along the crest of a bank that hides the water behind it, one pixel shows some of both: the next one is water.
+                let water = |[i, j]: [f32; 2]| {
+                    let spot = board.pick([px as f32 + 0.5 + i, py as f32 + 0.5 + j]);
+                    spot.is_some_and(|(at, on)| on == tile as u32 && at[0] > shore)
+                };
+                let beside = [[0., 0.], [1., 0.], [-1., 0.], [0., 1.], [0., -1.]];
+                assert!(beside.into_iter().any(water), "{px}, {py} at {seconds} s");
             }
             assert!(changed > 40, "{changed} pixels at {zoom}x, lean {lean}");
         }
     }
+}
+
+/// The same beside a coast as the page tells it, along the sides of the hexes, which the board bends.
+#[test]
+fn fish_keep_to_the_water_where_the_board_bends_the_coast() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let is_land = |t: i32| t % SIZE[0] < 5;
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|t| (if is_land(t) { "Grassland" } else { "Coast" }, true, 0))
+        .collect();
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let size = shore_size();
+    let texels = (0..size[0] * size[1]).flat_map(|at| {
+        let x = 2. * (at % size[0]) as f32 + 1. - 62.353_83 / 2.;
+        let y = 2. * (at / size[0]) as f32 + 1. - 36.;
+        let near = |land: bool| {
+            let hexes = (0..SIZE[0] * SIZE[1]).filter(|&t| is_land(t) == land);
+            hexes
+                .map(|t| (middle(t)[0] - x).hypot(middle(t)[1] - y))
+                .fold(f32::MAX, f32::min)
+        };
+        let inland = 0.5 * (near(false) - near(true));
+        [(128. + 8. * inland).clamp(0., 255.) as u8, 0, 160, 0]
+    });
+    let mut board = small_board(&gpu, &packet.to_string(), (size, texels.collect()));
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let mut highest = f32::MIN;
+    for lean in [50., 90.] {
+        board.set_view([x, y], 1.25, lean, 0., [720., 450.]);
+        for seconds in [3., 11., 19.] {
+            board.update_fish("[0,[]]").unwrap();
+            let without = gpu.picture_at(&mut board, [720, 450], seconds);
+            let fish = serde_json::json!([0, [tile]]).to_string();
+            board.update_fish(&fish).unwrap();
+            let with = gpu.picture_at(&mut board, [720, 450], seconds);
+            let mut changed = 0;
+            for (px, py, p) in with.enumerate_pixels() {
+                if p == without.get_pixel(px, py) {
+                    continue;
+                }
+                changed += 1;
+                let (at, _) = board.pick([px as f32 + 0.5, py as f32 + 0.5]).unwrap();
+                highest = highest.max(board.ground(at[0], at[1]));
+            }
+            assert!(changed > 40, "{changed} pixels at {seconds} s");
+        }
+    }
+    // The bed of the sea is flat at -1.4, and rises where the coast begins.
+    println!("the highest ground under a fish: {highest}");
+    assert!(highest < -1., "{highest}");
 }
 
 /// The same school beside known sea and beside unknown land in the east: there it goes into the fog with its water.
@@ -5030,7 +5854,7 @@ fn mineral_deposit_beside_unknown_land_fades_into_fog() {
 }
 
 /// On flat land with a widest-base unit (`Tank`, base radius 20) standing on every mineral tile,
-/// outcrops stay visible beside the base and never pierce the stone base disc.
+/// outcrops stay visible beside it and never come up under it.
 #[test]
 fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
     let Some(gpu) = gpu() else {
@@ -5122,8 +5946,8 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
     };
     for &(tile, kind) in &resources {
         let [mx, my] = middle(tile);
-        let center_p = across.project_point3(glam::vec3(mx, my, 2.772));
-        let edge_p = across.project_point3(glam::vec3(mx + 19.0, my, 2.772));
+        let center_p = across.project_point3(glam::vec3(mx, my, 0.));
+        let edge_p = across.project_point3(glam::vec3(mx + 19.0, my, 0.));
         let cx = (0.5 + 0.5 * center_p.x) * 1440. - 0.5;
         let cy = (0.5 - 0.5 * center_p.y) * 900. - 0.5;
         let base_px = ((0.5 + 0.5 * edge_p.x) * 1440. - 0.5 - cx).abs();
@@ -5147,8 +5971,13 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
                     *img_deposits.get_pixel(u, v),
                     14,
                 ) {
+                    // Its shadow may fall there, which only darkens the ground.
+                    let [a, b] =
+                        [&img_plain, &img_deposits].map(|a| a.get_pixel(u, v).0.map(f32::from));
+                    let light = (b[0] + b[1] + b[2]) / (a[0] + a[1] + a[2]).max(1.);
+                    let shadow = light < 1. && (0..3).all(|k| (b[k] - light * a[k]).abs() < 14.);
                     if d < base_px - 2.0 {
-                        inside_base_diff += 1;
+                        inside_base_diff += usize::from(!shadow);
                     } else {
                         outside_diff += 1;
                     }
@@ -5161,7 +5990,7 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
         );
         assert_eq!(
             inside_base_diff, 0,
-            "{kind} (tile {tile}) outcrop pierced Tank base disc: {inside_base_diff} changed pixels inside base"
+            "{kind} (tile {tile}) outcrop came up under the Tank: {inside_base_diff} changed pixels inside its ring"
         );
     }
 }
@@ -5337,7 +6166,10 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
         .unwrap();
     let fast_img = gpu.picture(&mut via_paint_ground, size);
 
-    let mut via_full_draw = small_board(&gpu, &packet, (tile_grid, dry));
+    // Its shaders have not been used ahead of the first frame either.
+    let cold = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    let mut via_full_draw = lay(&gpu, cold, &packet, (tile_grid, dry));
+    gpu.packs(&mut via_full_draw);
     via_full_draw
         .set_view(aim, 1.4, 50., 0., [360., 225.])
         .unwrap();
@@ -5358,4 +6190,27 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
         full_img.as_raw(),
         "paint_ground + single draw must match multi-frame draw pixel for pixel (frames={frames})"
     );
+}
+
+#[test]
+fn switching_quality_keeps_the_view_and_restores_the_full_picture() {
+    let Some(gpu) = gpu() else {
+        eprintln!("skipped: no GPU");
+        return;
+    };
+    let (land, known) = land(|i| i % 4 != 0);
+    let mut board = small_board(&gpu, &land, shores(&known, 24., [0; 4]));
+    let size = [721, 451];
+    board
+        .set_view([380., 240.], 1.25, 50., 30., size.map(|n| n as f32))
+        .unwrap();
+    let high = gpu.picture(&mut board, size);
+    assert!(board.high_quality());
+    board.set_low_quality(&gpu.device, true);
+    assert!(!board.high_quality());
+    let low = gpu.picture(&mut board, size);
+    assert!(high != low);
+    board.set_low_quality(&gpu.device, false);
+    assert!(board.high_quality());
+    assert!(gpu.picture(&mut board, size) == high);
 }

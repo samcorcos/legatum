@@ -20,7 +20,6 @@
 
 use crate::scripted::Planner;
 use legatum_core::data;
-use legatum_core::industry::SupplyKind;
 use legatum_core::{Faction, Order, ScienceConversion, TechId};
 
 /// Value every technology has for opening the next era, so no technology is worth nothing.
@@ -165,7 +164,7 @@ impl Planner<'_> {
         if signals.urgent || signals.arms_race || signals.war_plan {
             return false;
         }
-        let chips = self.stock_left().uses(SupplyKind::Microchips);
+        let chips = self.stock_left().times(legatum_core::recursive_ai::COST);
         let forgone = turns * converted;
         let payback = turns + (forgone + again.gain - 1) / again.gain;
         let expected = legatum_core::data::EXPECTED_GAME_TURNS as i32 - v.turn as i32;
@@ -325,7 +324,7 @@ impl Planner<'_> {
     fn air_tech_bonus(&self, tech: TechId, cost: i32) -> i32 {
         const FLIGHT_BASE_COST: i32 = 520;
         let bonus = self.decisions.air_tech;
-        if bonus == 0 || self.difficulty != legatum_core::AiDifficulty::Hard {
+        if bonus == 0 || self.difficulty != legatum_core::AiDifficulty::Normal {
             return 0;
         }
         let scale = |val: i32| val * cost.max(FLIGHT_BASE_COST) / FLIGHT_BASE_COST;
@@ -334,9 +333,11 @@ impl Planner<'_> {
         let proactive = (self.decisions.air_offense & 1) != 0;
         if proactive {
             let has = |kind| {
-                v.stockpiles
-                    .iter()
-                    .any(|s| s.kind == kind && (s.affordable() > 0 || !s.deposits.is_empty()))
+                v.stockpiles.iter().any(|s| {
+                    s.kind == kind
+                        && (s.free() >= legatum_core::industry::SMALL_COST
+                            || !s.deposits.is_empty())
+                })
             };
             let has_oil = has(legatum_core::SupplyKind::Oil);
             let has_silicon = has(legatum_core::SupplyKind::Silicon);
@@ -589,7 +590,7 @@ impl Planner<'_> {
         let faction_priority = match tech {
             TechId::Masonry
                 if matches!(self.faction, Faction::Rome | Faction::Germany)
-                    && self.hard_defense()
+                    && self.normal_defense()
                     && self.ctx.own_cities.len() == 1
                     && self.view().turn <= 25
                     && self.ctx.capital().is_some_and(|cap| {
@@ -624,7 +625,7 @@ impl Planner<'_> {
                     + if self.mongol_iron_push() {
                         260
                     } else if self.faction == Faction::Rome
-                        && self.hard_defense()
+                        && self.normal_defense()
                         && !self.view().research.known.contains(&TechId::IronWorking)
                     {
                         450
@@ -632,11 +633,11 @@ impl Planner<'_> {
                         0
                     }
             }
-            TechId::IronWorking if self.faction == Faction::Rome && self.hard_defense() => 450,
-            TechId::IronWorking if self.faction == Faction::Germany && self.hard_defense() => 200,
+            TechId::IronWorking if self.faction == Faction::Rome && self.normal_defense() => 450,
+            TechId::IronWorking if self.faction == Faction::Germany && self.normal_defense() => 200,
             TechId::Mathematics
                 if self.faction == Faction::Rome
-                    && self.hard_defense()
+                    && self.normal_defense()
                     && self.view().research.known.contains(&TechId::IronWorking)
                     && self.has_reachable_enemy_city() =>
             {
@@ -648,7 +649,7 @@ impl Planner<'_> {
             }
             TechId::Engineering
                 if self.faction == Faction::Rome
-                    && self.hard_defense()
+                    && self.normal_defense()
                     && self.view().research.known.contains(&TechId::Mathematics)
                     && self.has_reachable_enemy_city() =>
             {
@@ -660,7 +661,7 @@ impl Planner<'_> {
             }
             TechId::Machinery
                 if self.faction == Faction::Rome
-                    && self.hard_defense()
+                    && self.normal_defense()
                     && self.view().research.known.contains(&TechId::Engineering)
                     && self.has_reachable_enemy_city() =>
             {
@@ -672,7 +673,7 @@ impl Planner<'_> {
             }
             TechId::Writing | TechId::Irrigation
                 if self.faction == Faction::Rome
-                    && self.hard_defense()
+                    && self.normal_defense()
                     && d.rome_siege_prereq_push > 0
                     && self.view().research.known.contains(&TechId::IronWorking)
                     && !self.view().research.known.contains(&TechId::Mathematics)
@@ -682,7 +683,7 @@ impl Planner<'_> {
             }
             TechId::Masonry
                 if self.faction == Faction::Rome
-                    && self.hard_defense()
+                    && self.normal_defense()
                     && d.rome_siege_prereq_push > 0
                     && self.view().research.known.contains(&TechId::Mathematics)
                     && !self.view().research.known.contains(&TechId::Engineering)
@@ -703,14 +704,14 @@ impl Planner<'_> {
             TechId::Chivalry => d.chivalry_bias,
             TechId::Writing | TechId::CodeOfLaws | TechId::Philosophy => d.scribe_bias,
             TechId::Education | TechId::PrintingPress | TechId::Electronics | TechId::Flight
-                if self.difficulty == legatum_core::AiDifficulty::Hard
+                if self.difficulty == legatum_core::AiDifficulty::Normal
                     && (!self.mongol_horde() || !self.mongol_iron_push()) =>
             {
                 120
             }
             TechId::MilitaryScience
                 if self.faction == Faction::Russia
-                    && self.hard_defense()
+                    && self.normal_defense()
                     && self.view().research.known.contains(&TechId::Feudalism) =>
             {
                 120
@@ -797,7 +798,7 @@ impl Planner<'_> {
                     60 + k.military
                         + if arms_race { 80 } else { 0 }
                         + if self.faction == Faction::Byzantium
-                            && self.difficulty == legatum_core::AiDifficulty::Hard
+                            && self.difficulty == legatum_core::AiDifficulty::Normal
                         {
                             40
                         } else {
@@ -1323,11 +1324,16 @@ mod tests {
         view.diplomacy.legacy = false;
         view.rule_experiments.industry = true;
         view.economy.science_per_turn.total = 300;
-        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, chips, 0)].into();
+        view.stockpiles = vec![crate::fixture::stockpile(
+            legatum_core::SupplyKind::Microchips,
+            chips,
+            0,
+        )]
+        .into();
         view.research.again = Some(legatum_core::recursive_ai::AgainView {
             percent: 10,
             cost: 1510,
-            microchips: 10,
+            microchips: 30,
             under_way: false,
             blocker: None,
             gain,
@@ -1347,27 +1353,27 @@ mod tests {
     #[test]
     fn recursive_ai_is_repeated_only_when_it_pays_and_chips_for_a_weapon_are_left() {
         // Six turns without 150 converted Science, repaid at 30 Production a turn: 36 turns.
-        assert!(repeats(&finished_view(20, 30)));
-        assert!(!repeats(&finished_view(19, 30)));
-        assert!(!repeats(&finished_view(20, 9)));
-        assert!(!repeats(&finished_view(20, 0)));
+        assert!(repeats(&finished_view(60, 30)));
+        assert!(!repeats(&finished_view(59, 30)));
+        assert!(!repeats(&finished_view(60, 9)));
+        assert!(!repeats(&finished_view(60, 0)));
         // The older fixtures' empires are all at War.
-        let mut war = finished_view(20, 30);
+        let mut war = finished_view(60, 30);
         war.diplomacy.legacy = true;
         assert!(!repeats(&war));
-        let mut late = finished_view(20, 30);
+        let mut late = finished_view(60, 30);
         late.turn = 265;
         assert!(!repeats(&late));
-        let mut ending = finished_view(20, 30);
+        let mut ending = finished_view(60, 30);
         ending.turn_limit = Some(220);
         assert!(!repeats(&ending));
-        let mut under_way = finished_view(20, 30);
+        let mut under_way = finished_view(60, 30);
         under_way.research.again.as_mut().unwrap().under_way = true;
         assert!(!repeats(&under_way));
-        let mut blocked = finished_view(20, 30);
-        blocked.research.again.as_mut().unwrap().blocker = Some("Needs 10 Microchips".into());
+        let mut blocked = finished_view(60, 30);
+        blocked.research.again.as_mut().unwrap().blocker = Some("Needs 30 Microchips".into());
         assert!(!repeats(&blocked));
-        let mut older = finished_view(20, 30);
+        let mut older = finished_view(60, 30);
         older.research.again = None;
         assert!(!repeats(&older));
     }
@@ -1381,7 +1387,7 @@ mod tests {
             .city(2, ME, off(5, 9), 3)
             .city(3, ME, off(5, 13), 3)
             .build();
-        let finished = finished_view(20, 1);
+        let finished = finished_view(60, 1);
         view.diplomacy.legacy = false;
         view.rule_experiments = finished.rule_experiments;
         view.stockpiles = finished.stockpiles.clone();
@@ -1467,8 +1473,8 @@ mod tests {
     }
 
     #[test]
-    fn hard_mongols_skips_masonry_under_threat_and_pushes_horsemanship_after_iron_working() {
-        use legatum_core::AiDifficulty::{Hard, Normal};
+    fn normal_mongols_skips_masonry_under_threat_and_pushes_horsemanship_after_iron_working() {
+        use legatum_core::AiDifficulty::{Easy, Normal};
         let mk = |f: Faction, known: &[TechId], diff| {
             let mut v = ViewBuilder::new(24, 16)
                 .faction(f)
@@ -1484,18 +1490,18 @@ mod tests {
         };
         let bw_iw = [TechId::BronzeWorking, TechId::IronWorking];
         assert_eq!(
-            mk(Faction::Mongols, &[], Hard),
+            mk(Faction::Mongols, &[], Normal),
             (TechId::BronzeWorking, true)
         );
-        assert_eq!(mk(Faction::Athens, &[], Hard).0, TechId::Masonry);
+        assert_eq!(mk(Faction::Athens, &[], Normal).0, TechId::Masonry);
         assert_eq!(
-            mk(Faction::Mongols, &bw_iw, Hard),
+            mk(Faction::Mongols, &bw_iw, Normal),
             (TechId::Horsemanship, true)
         );
-        assert!(!mk(Faction::Mongols, &bw_iw, Normal).1);
+        assert!(!mk(Faction::Mongols, &bw_iw, Easy).1);
     }
 
-    fn hard_oil_view(known: &[TechId], with_oil: bool, threatened: bool) -> PlayerView {
+    fn normal_oil_view(known: &[TechId], with_oil: bool, threatened: bool) -> PlayerView {
         let mut b = ViewBuilder::new(24, 16)
             .faction(Faction::India)
             .known_techs(known)
@@ -1520,8 +1526,8 @@ mod tests {
     }
 
     #[test]
-    fn hard_ai_with_flight_and_oil_ranks_air_power_ahead_of_era5_mopup() {
-        use legatum_core::AiDifficulty::Hard;
+    fn normal_ai_with_flight_and_oil_ranks_air_power_ahead_of_era5_mopup() {
+        use legatum_core::AiDifficulty::Normal;
         // All Era 0..=4 techs known + Combustion + Flight; Era 5 mop-up techs (ReplaceableParts,
         // Steel, Electricity) and Era 6 AirPower are all available simultaneously.
         let mut known: Vec<TechId> = TechId::ALL
@@ -1532,28 +1538,28 @@ mod tests {
         known.push(TechId::Flight);
 
         for threatened in [false, true] {
-            let v = hard_oil_view(&known, true, threatened);
+            let v = normal_oil_view(&known, true, threatened);
             let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 7);
-            p.difficulty = Hard;
-            p.decisions = crate::AiParams::default().decisions_for(Faction::India, Hard);
+            p.difficulty = Normal;
+            p.decisions = crate::AiParams::default().decisions_for(Faction::India, Normal);
             let order = p.research_order();
             assert_eq!(
                 order.first().copied(),
                 Some(TechId::AirPower),
-                "Hard AI with Flight + Oil (threatened={threatened}) should rank AirPower first ahead of Era 5 mop-up: {order:?}"
+                "Normal AI with Flight + Oil (threatened={threatened}) should rank AirPower first ahead of Era 5 mop-up: {order:?}"
             );
         }
 
-        // Without Oil (and not at air war), Hard AI does not force AirPower to the front.
-        let no_oil = hard_oil_view(&known, false, false);
+        // Without Oil (and not at air war), Normal AI does not force AirPower to the front.
+        let no_oil = normal_oil_view(&known, false, false);
         let mut p_no_oil = Planner::new(
             &no_oil,
             Knobs::for_faction(Faction::India),
             Faction::India,
             7,
         );
-        p_no_oil.difficulty = Hard;
-        p_no_oil.decisions = crate::AiParams::default().decisions_for(Faction::India, Hard);
+        p_no_oil.difficulty = Normal;
+        p_no_oil.decisions = crate::AiParams::default().decisions_for(Faction::India, Normal);
         p_no_oil.decisions.air_tech = 0;
         assert_ne!(
             p_no_oil.research_order().first().copied(),
@@ -1563,8 +1569,8 @@ mod tests {
     }
 
     #[test]
-    fn hard_ai_with_flight_and_oil_clears_era4_foundations_before_era5_detours() {
-        use legatum_core::AiDifficulty::Hard;
+    fn normal_ai_with_flight_and_oil_clears_era4_foundations_before_era5_detours() {
+        use legatum_core::AiDifficulty::Normal;
         // Era 0..=3 complete, Era 4 missing SteamPower + Railways, plus Combustion + Flight known.
         // AirPower is blocked by the Era 4 foundation while Era 5 Steel/Electricity are available.
         let mut known: Vec<TechId> = TechId::ALL
@@ -1576,21 +1582,21 @@ mod tests {
         known.push(TechId::Combustion);
         known.push(TechId::Flight);
 
-        let v = hard_oil_view(&known, true, false);
+        let v = normal_oil_view(&known, true, false);
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 7);
-        p.difficulty = Hard;
-        p.decisions = crate::AiParams::default().decisions_for(Faction::India, Hard);
+        p.difficulty = Normal;
+        p.decisions = crate::AiParams::default().decisions_for(Faction::India, Normal);
         let order = p.research_order();
         assert_eq!(
             order.first().copied(),
             Some(TechId::SteamPower),
-            "Hard AI with Flight + Oil should clear Era 4 foundation (SteamPower) before Era 5 detours: {order:?}"
+            "Normal AI with Flight + Oil should clear Era 4 foundation (SteamPower) before Era 5 detours: {order:?}"
         );
     }
 
     #[test]
-    fn hard_inca_receives_education_science_line_bonus_while_normal_unchanged() {
-        use legatum_core::AiDifficulty::{Hard, Normal};
+    fn normal_inca_receives_education_science_line_bonus_while_easy_unchanged() {
+        use legatum_core::AiDifficulty::{Easy, Normal};
 
         let known: Vec<TechId> = TechId::ALL
             .into_iter()
@@ -1602,29 +1608,29 @@ mod tests {
             .city(1, ME, off(5, 5), 4)
             .build();
 
-        let mut hard = Planner::new(&v, Knobs::for_faction(Faction::Inca), Faction::Inca, 7);
-        hard.difficulty = Hard;
-
         let mut normal = Planner::new(&v, Knobs::for_faction(Faction::Inca), Faction::Inca, 7);
         normal.difficulty = Normal;
 
-        let signals = hard.research_signals();
+        let mut easy = Planner::new(&v, Knobs::for_faction(Faction::Inca), Faction::Inca, 7);
+        easy.difficulty = Easy;
+
+        let signals = normal.research_signals();
         for tech in [
             TechId::Education,
             TechId::PrintingPress,
             TechId::Electronics,
         ] {
             assert_eq!(
-                hard.tech_base_value(tech, &signals) - normal.tech_base_value(tech, &signals),
+                normal.tech_base_value(tech, &signals) - easy.tech_base_value(tech, &signals),
                 120,
-                "Hard Inca should add +120 science-line priority to {tech:?} over Normal"
+                "Normal Inca should add +120 science-line priority to {tech:?} over Easy"
             );
         }
     }
 
     #[test]
-    fn hard_athens_receives_education_to_flight_bonus_while_normal_unchanged() {
-        use legatum_core::AiDifficulty::{Hard, Normal};
+    fn normal_athens_receives_education_to_flight_bonus_while_easy_unchanged() {
+        use legatum_core::AiDifficulty::{Easy, Normal};
 
         let known: Vec<TechId> = TechId::ALL
             .into_iter()
@@ -1636,15 +1642,15 @@ mod tests {
             .city(1, ME, off(5, 5), 4)
             .build();
 
-        let mut hard = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
-        hard.difficulty = Hard;
-        hard.decisions = crate::DecisionParams::default();
-
         let mut normal = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
         normal.difficulty = Normal;
-        normal.decisions = hard.decisions;
+        normal.decisions = crate::DecisionParams::default();
 
-        let signals = hard.research_signals();
+        let mut easy = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
+        easy.difficulty = Easy;
+        easy.decisions = normal.decisions;
+
+        let signals = normal.research_signals();
         for tech in [
             TechId::Education,
             TechId::PrintingPress,
@@ -1652,9 +1658,9 @@ mod tests {
             TechId::Flight,
         ] {
             assert_eq!(
-                hard.tech_base_value(tech, &signals) - normal.tech_base_value(tech, &signals),
+                normal.tech_base_value(tech, &signals) - easy.tech_base_value(tech, &signals),
                 120,
-                "Hard Athens should add +120 science/air-line priority to {tech:?} over Normal"
+                "Normal Athens should add +120 science/air-line priority to {tech:?} over Easy"
             );
         }
     }

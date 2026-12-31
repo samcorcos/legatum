@@ -29,7 +29,7 @@ pub struct Cli {
     #[arg(long, default_value_t = 50)]
     pub runs: u32,
     /// Difficulty of the AI playing the scenario seat.
-    #[arg(long, value_parser = crate::parse_difficulty, default_value = "hard")]
+    #[arg(long, value_parser = crate::parse_difficulty, default_value = "normal")]
     pub difficulty: AiDifficulty,
     /// Worker threads (keep at most 6 while the user plays).
     #[arg(long, default_value_t = 6)]
@@ -49,7 +49,7 @@ pub struct Cli {
     /// Give `--ai-params` to the scenario seat only; every other empire keeps the defaults.
     #[arg(long)]
     pub params_seat_only: bool,
-    /// Measurement only: tell the seat's Hard brain the card's win condition as a pinned plan
+    /// Measurement only: tell the seat's Normal brain the card's win condition as a pinned plan
     /// (`scenario_told.rs`), to split "does not know the goal" from "cannot execute it".
     #[arg(long)]
     pub tell_objective: bool,
@@ -61,12 +61,12 @@ pub struct Cli {
     /// `<out>/<id>-trace-run<N>.json`.
     #[arg(long)]
     pub trace_run: Option<u32>,
-    /// Opt-in search profile for the evaluated scenario seat (`file.seat`, requires
-    /// `--difficulty hard`). Accepts the same spec as `legatum-sim --search` (e.g. `live`,
+    /// Opt-in search profile for the evaluated scenario seat (`file.seat`).
+    /// Accepts the same spec as `legatum-sim --search` (e.g. `live`,
     /// `fast`, `k=0,jt,jtd=3,jta,vf,wp`). Omitted keeps plain `ScriptedBrain`.
     #[arg(long, value_parser = crate::parse_search_spec)]
     pub search: Option<legatum_ai::search::SearchConfig>,
-    /// Opt-in search profile for non-seat Hard AI rivals (default: `fast_hard()` when omitted).
+    /// Opt-in search profile for non-seat scripted AI rivals (default: `fast_normal()` when omitted).
     #[arg(long, value_parser = crate::parse_search_spec)]
     pub rival_search: Option<legatum_ai::search::SearchConfig>,
 }
@@ -80,9 +80,9 @@ pub struct SeatOptions {
     pub tell_objective: bool,
     pub tell_hold_city: bool,
     pub trace: bool,
-    /// Optional search profile for the evaluated scenario seat (`file.seat`, requires Hard).
+    /// Optional search profile for the evaluated scenario seat (`file.seat`).
     pub seat_search: Option<legatum_ai::search::SearchConfig>,
-    /// Optional search profile for non-seat Hard AI rivals (`None` = `SearchConfig::fast_hard()`).
+    /// Optional search profile for non-seat scripted AI rivals (`None` = `SearchConfig::fast_normal()`).
     pub rival_search: Option<legatum_ai::search::SearchConfig>,
 }
 
@@ -293,16 +293,12 @@ pub(crate) fn validate_objective_window(
     Ok(end_turn)
 }
 
-/// Whether the prepared scenario has at least one non-seat, non-rusher scripted Hard AI rival
+/// Whether the prepared scenario has at least one non-seat, non-rusher scripted AI rival
 /// that `--rival-search` will actually apply to.
-fn has_hard_rival_seat(start: &GameState, file: &ScenarioFile) -> bool {
+fn has_rival_seat(start: &GameState, file: &ScenarioFile) -> bool {
     let rusher = file.rusher.as_ref().map(|r| r.player.0 as usize);
     start.setup.players.iter().enumerate().any(|(i, p)| {
-        i != file.seat.0 as usize
-            && rusher != Some(i)
-            && !p.is_human
-            && p.difficulty == AiDifficulty::Hard
-            && !p.search
+        i != file.seat.0 as usize && rusher != Some(i) && !p.is_human && !p.is_training()
     })
 }
 
@@ -314,29 +310,26 @@ pub fn play(
     decision_turns: u32,
     opts: SeatOptions,
 ) -> Result<RunResult, String> {
-    if opts.seat_search.is_some() && difficulty != AiDifficulty::Hard {
-        return Err("--search requires --difficulty hard".into());
-    }
     if opts.seat_search.is_some_and(|c| c.omniscient)
         || opts.rival_search.is_some_and(|c| c.omniscient)
     {
         return Err("omniscient search is not supported in legatum-sim scenario".into());
     }
     let mut start = file.prepare()?;
-    if opts.rival_search.is_some() && !has_hard_rival_seat(&start, file) {
+    if opts.rival_search.is_some() && !has_rival_seat(&start, file) {
         return Err(
-            "--rival-search requires at least one eligible Hard rival seat in this scenario".into(),
+            "--rival-search requires at least one eligible AI rival seat in this scenario".into(),
         );
     }
     let end_turn = validate_objective_window(&start, file.seat, &file.objective)?;
     start.setup.seed = run_seed(start.setup.seed, run);
     start.setup.players[file.seat.0 as usize].difficulty = difficulty;
     let active = ActiveScenario::new(file.clone(), start.clone());
-    let rival_hard_search = opts
+    let rival_normal_search = opts
         .rival_search
-        .unwrap_or_else(legatum_ai::search::SearchConfig::fast_hard);
+        .unwrap_or_else(legatum_ai::search::SearchConfig::fast_normal);
     let mut session =
-        Session::from_state_with_hard_search(start, |_| BrainKind::Scripted, rival_hard_search);
+        Session::from_state_with_normal_search(start, |_| BrainKind::Scripted, rival_normal_search);
     session.history = None;
     if let Some(params) = opts.params {
         let seats: Vec<_> = session
@@ -347,11 +340,11 @@ pub fn play(
             .map(|p| p.id)
             .collect();
         for id in seats {
-            let brain = legatum_wasm::session::make_tuned_brain_with_hard_search(
+            let brain = legatum_wasm::session::make_tuned_brain_with_normal_search(
                 &session.state,
                 id,
                 params,
-                rival_hard_search,
+                rival_normal_search,
             );
             session.replace_brain(id, brain);
         }
@@ -364,21 +357,24 @@ pub fn play(
     if session.brain_kind(seat) == Some(BrainKind::Scripted) {
         let faction = session.state.player(seat).faction;
         let seed = legatum_wasm::session::brain_seed(session.state.setup.seed, seat);
-        let build_inner = || {
-            let mut b = match opts.params {
-                Some(params) => {
-                    legatum_ai::ScriptedBrain::with_params(faction, seed, seat, difficulty, params)
-                }
-                None => legatum_ai::ScriptedBrain::with_difficulty(faction, seed, seat, difficulty),
-            };
-            if let Some(cfg) = opts.seat_search {
-                b = b.with_search(cfg);
-            }
-            b
+        let mut inner = match opts.params {
+            Some(params) => legatum_ai::ScriptedBrain::with_params(
+                faction,
+                seed,
+                seat,
+                AiDifficulty::Normal,
+                params,
+            ),
+            None => legatum_ai::ScriptedBrain::with_difficulty(
+                faction,
+                seed,
+                seat,
+                AiDifficulty::Normal,
+            ),
         };
-        let inner = build_inner();
-        let search_parity = opts.seat_search.is_some();
-        let trace_shadow = (search_parity && trace_slot.is_some()).then(|| Box::new(build_inner()));
+        if let Some(cfg) = opts.seat_search {
+            inner = inner.with_search(cfg);
+        }
         let told = opts.tell_objective.then(|| {
             crate::scenario_told::Told::from_card(
                 &file.objective.win,
@@ -395,8 +391,6 @@ pub fn play(
                 log: told_log.clone(),
                 seen: 0,
                 trace: trace_slot.clone(),
-                search_parity,
-                trace_shadow,
             }),
         );
     }
@@ -766,17 +760,9 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
         Order::SetScienceConversion { to } => {
             ("Research".into(), format!("convert Science to {to:?}"))
         }
-        Order::SetReserve { kind, keep } => {
-            ("Works".into(), format!("leave {keep} {}", kind.name()))
+        Order::MarketBuy { kind, amount } => {
+            ("Market".into(), format!("buy {amount} {}", kind.name()))
         }
-        Order::MarketBuy {
-            kind,
-            amount,
-            max_gold,
-        } => (
-            "Market".into(),
-            format!("buy {amount} {} for at most {max_gold} Gold", kind.name()),
-        ),
         Order::MarketSell { kind, amount } => {
             ("Market".into(), format!("sell {amount} {}", kind.name()))
         }
@@ -805,13 +791,19 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
             "Diplomacy".into(),
             format!("propose {kind:?} to {}", team(to)),
         ),
-        Order::ProposeSettlement { to, cities, impose } => (
+        Order::ProposeSettlement {
+            to,
+            cities,
+            impose,
+            concession,
+        } => (
             "Diplomacy".into(),
             format!(
-                "{} a Peace that settles {} cities with {}",
+                "{} a Peace that settles {} cities with {}{}",
                 if *impose { "impose" } else { "offer" },
                 cities.len(),
-                team(to)
+                team(to),
+                concession.map_or("", |_| " for a payment")
             ),
         ),
         Order::RespondToProposal {
@@ -881,15 +873,12 @@ pub fn run(cli: &Cli) -> Result<(), String> {
     if cli.runs == 0 {
         return Err("--runs must be at least 1".into());
     }
-    if cli.search.is_some() && cli.difficulty != AiDifficulty::Hard {
-        return Err("--search requires --difficulty hard".into());
-    }
     if cli.search.is_some_and(|c| c.omniscient) || cli.rival_search.is_some_and(|c| c.omniscient) {
         return Err("omniscient search is not supported in legatum-sim scenario".into());
     }
-    if cli.rival_search.is_some() && !has_hard_rival_seat(&start, &file) {
+    if cli.rival_search.is_some() && !has_rival_seat(&start, &file) {
         return Err(
-            "--rival-search requires at least one eligible Hard rival seat in this scenario".into(),
+            "--rival-search requires at least one eligible AI rival seat in this scenario".into(),
         );
     }
     let pool = rayon::ThreadPoolBuilder::new()
@@ -974,7 +963,7 @@ pub fn run(cli: &Cli) -> Result<(), String> {
     if cli.search.is_some() || cli.rival_search.is_some() {
         let rival_effective = cli
             .rival_search
-            .unwrap_or_else(legatum_ai::search::SearchConfig::fast_hard);
+            .unwrap_or_else(legatum_ai::search::SearchConfig::fast_normal);
         let obj = summary.as_object_mut().expect("summary is a JSON object");
         obj.insert(
             "seat_search".into(),
@@ -1033,7 +1022,7 @@ pub fn run(cli: &Cli) -> Result<(), String> {
         let seat_label = cli.search.map_or_else(|| "none".to_string(), |c| c.label());
         let rival_label = cli
             .rival_search
-            .unwrap_or_else(legatum_ai::search::SearchConfig::fast_hard)
+            .unwrap_or_else(legatum_ai::search::SearchConfig::fast_normal)
             .label();
         println!(
             "{}: median {} (p10 {}, p90 {}), won {won}/{} [seat={seat_label}, rival={rival_label}] -> {}",
@@ -1084,7 +1073,7 @@ fn markdown(
         let seat_label = cli.search.map_or_else(|| "none".to_string(), |c| c.label());
         let rival_label = cli
             .rival_search
-            .unwrap_or_else(legatum_ai::search::SearchConfig::fast_hard)
+            .unwrap_or_else(legatum_ai::search::SearchConfig::fast_normal)
             .label();
         format!(" · seat search `{seat_label}` · rival search `{rival_label}`")
     } else {
@@ -1285,7 +1274,7 @@ mod tests {
         assert!(md.contains("Score histogram:") && md.contains('#'));
     }
 
-    /// As `--ai-params` does to every AI seat: the opponents keep the shipped Hard, search included.
+    /// As `--ai-params` does to every AI seat: the opponents keep the shipped Normal, search included.
     /// In each of these scenarios, opponents without the search play a different game.
     #[test]
     fn an_empty_params_file_changes_nothing() {
@@ -1303,7 +1292,7 @@ mod tests {
                     params,
                     ..SeatOptions::default()
                 };
-                let result = play(&file, AiDifficulty::Hard, 0, 99, opts).unwrap();
+                let result = play(&file, AiDifficulty::Normal, 0, 99, opts).unwrap();
                 serde_json::to_string(&result).unwrap()
             };
             assert!(game(None) == game(Some(empty)), "{}", file.title);
@@ -1353,14 +1342,14 @@ mod tests {
 
         // Exact safe boundary succeeds cleanly with positive non-wrapped score.
         file.objective.turns = MAX_SCENARIO_TURNS;
-        let res = play(&file, AiDifficulty::Normal, 0, 5, SeatOptions::default()).unwrap();
+        let res = play(&file, AiDifficulty::Easy, 0, 5, SeatOptions::default()).unwrap();
         assert_eq!(res.outcome, super::Outcome::Won);
         assert!(res.score > 2_000_000, "unexpected score {}", res.score);
 
         // Right above boundary, weighted-TurnsLeft overflow, i32-cast wrap, and u32 overflow all fail cleanly.
         for bad_turns in [MAX_SCENARIO_TURNS + 1, 110_000_000, 4_294_967_163, u32::MAX] {
             file.objective.turns = bad_turns;
-            let err = play(&file, AiDifficulty::Normal, 0, 5, SeatOptions::default()).unwrap_err();
+            let err = play(&file, AiDifficulty::Easy, 0, 5, SeatOptions::default()).unwrap_err();
             assert!(
                 err.contains("limit") || err.contains("overflow"),
                 "turns={bad_turns}: {err}"
@@ -1422,7 +1411,7 @@ mod tests {
             },
         ];
         assert!(validate_objective_window(&start, file.seat, &file.objective).is_ok());
-        let ok_pop = play(&file, AiDifficulty::Normal, 0, 5, SeatOptions::default()).unwrap();
+        let ok_pop = play(&file, AiDifficulty::Easy, 0, 5, SeatOptions::default()).unwrap();
         assert_eq!(ok_pop.outcome, super::Outcome::Won);
         assert!(
             ok_pop.score > 300,
@@ -1449,11 +1438,11 @@ mod tests {
         .unwrap();
         assert_eq!(
             live.search,
-            Some(legatum_ai::search::SearchConfig::live_hard())
+            Some(legatum_ai::search::SearchConfig::live_normal())
         );
         assert_eq!(
             live.rival_search,
-            Some(legatum_ai::search::SearchConfig::fast_hard())
+            Some(legatum_ai::search::SearchConfig::fast_normal())
         );
 
         let custom = super::Cli::try_parse_from([
@@ -1471,7 +1460,7 @@ mod tests {
         );
         assert_eq!(
             custom.rival_search,
-            Some(legatum_ai::search::SearchConfig::live_hard())
+            Some(legatum_ai::search::SearchConfig::live_normal())
         );
 
         for flag in ["--search", "--rival-search"] {
@@ -1483,22 +1472,21 @@ mod tests {
             }
         }
 
-        // Non-Hard --difficulty with --search and omniscient specs are cleanly rejected.
+        // Every level can search; omniscient specs are cleanly rejected.
         let file =
             ScenarioFile::parse_fixture(include_str!("../../../scenarios/opening-race.json"))
                 .unwrap();
-        let non_hard = play(
-            &file,
-            AiDifficulty::Normal,
-            0,
-            5,
-            SeatOptions {
-                seat_search: Some(legatum_ai::search::SearchConfig::live_hard()),
+        let live = Some(legatum_ai::search::SearchConfig::live_normal());
+        for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy] {
+            let opts = SeatOptions {
+                seat_search: live,
+                rival_search: live,
                 ..SeatOptions::default()
-            },
-        )
-        .unwrap_err();
-        assert!(non_hard.contains("--difficulty hard"), "{non_hard}");
+            };
+            let mut easier = file.clone();
+            easier.difficulty = level;
+            play(&easier, level, 0, 5, opts).unwrap();
+        }
 
         let omni = legatum_ai::search::SearchConfig::parse("k=1,h=4,d=1,omniscient").unwrap();
         for opts in [
@@ -1511,25 +1499,9 @@ mod tests {
                 ..SeatOptions::default()
             },
         ] {
-            let err = play(&file, AiDifficulty::Hard, 0, 5, opts).unwrap_err();
+            let err = play(&file, AiDifficulty::Normal, 0, 5, opts).unwrap_err();
             assert!(err.contains("omniscient"), "{err}");
         }
-
-        // Silent no-op --rival-search on a scenario with zero Hard rival seats is rejected.
-        let mut normal_rivals = file.clone();
-        normal_rivals.difficulty = AiDifficulty::Normal;
-        let err = play(
-            &normal_rivals,
-            AiDifficulty::Hard,
-            0,
-            5,
-            SeatOptions {
-                rival_search: Some(legatum_ai::search::SearchConfig::live_hard()),
-                ..SeatOptions::default()
-            },
-        )
-        .unwrap_err();
-        assert!(err.contains("Hard rival seat"), "{err}");
     }
 
     #[test]
@@ -1539,28 +1511,28 @@ mod tests {
             "../../../scenarios/war/war-german-air-early.json"
         ))
         .unwrap();
-        let live = legatum_ai::search::SearchConfig::live_hard();
+        let live = legatum_ai::search::SearchConfig::live_normal();
         let jtd3_no_air = legatum_ai::search::SearchConfig::parse("k=0,jt,jtd=3,vf,wp").unwrap();
-        let fast = legatum_ai::search::SearchConfig::fast_hard();
+        let fast = legatum_ai::search::SearchConfig::fast_normal();
 
         // Default (seat_search: None, rival_search: None): file.seat runs plain ScriptedBrain
-        // (zero joint_tactics events), while non-seat Hard rivals run fast_hard().
-        let base = play(&file, AiDifficulty::Hard, 0, 5, SeatOptions::default()).unwrap();
+        // (zero joint_tactics events), while non-seat Normal rivals run fast_normal().
+        let base = play(&file, AiDifficulty::Normal, 0, 5, SeatOptions::default()).unwrap();
         assert!(
             base.search_events.is_empty(),
             "default scenario seat must not emit search events"
         );
         assert_eq!(base.seat_search_profiles.get(&file.seat.0), Some(&None));
-        let hard_rivals: Vec<u8> = base
+        let normal_rivals: Vec<u8> = base
             .seat_search_profiles
             .iter()
             .filter_map(|(&id, cfg)| (id != file.seat.0 && cfg.is_some()).then_some(id))
             .collect();
         assert!(
-            !hard_rivals.is_empty(),
-            "war scenario should have at least one Hard rival seat"
+            !normal_rivals.is_empty(),
+            "war scenario should have at least one Normal rival seat"
         );
-        for &rival_id in &hard_rivals {
+        for &rival_id in &normal_rivals {
             assert_eq!(base.seat_search_profiles[&rival_id], Some(fast));
         }
 
@@ -1568,22 +1540,22 @@ mod tests {
         let base_json = serde_json::to_value(&base).unwrap();
         assert!(base_json.get("search_events").is_none());
 
-        // seat_search: Some(live_hard()): file.seat actually runs joint_tactics depth=3
+        // seat_search: Some(live_normal()): file.seat actually runs joint_tactics depth=3
         // (horizon=4, air=true) and is bit-identical across repeated runs AND traced runs.
         let live_opts = SeatOptions {
             seat_search: Some(live),
             ..SeatOptions::default()
         };
-        let live_a = play(&file, AiDifficulty::Hard, 0, 12, live_opts).unwrap();
-        let live_b = play(&file, AiDifficulty::Hard, 0, 12, live_opts).unwrap();
+        let live_a = play(&file, AiDifficulty::Normal, 0, 12, live_opts).unwrap();
+        let live_b = play(&file, AiDifficulty::Normal, 0, 12, live_opts).unwrap();
         assert_eq!(
             serde_json::to_string(&live_a).unwrap(),
             serde_json::to_string(&live_b).unwrap(),
-            "scenario play with seat_search: live_hard() must be deterministic"
+            "scenario play with seat_search: live_normal() must be deterministic"
         );
         let live_traced = play(
             &file,
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             0,
             12,
             SeatOptions {
@@ -1606,7 +1578,7 @@ mod tests {
             live_a.seat_search_profiles.get(&file.seat.0),
             Some(&Some(live))
         );
-        for &rival_id in &hard_rivals {
+        for &rival_id in &normal_rivals {
             assert_eq!(live_a.seat_search_profiles[&rival_id], Some(fast));
         }
         let jt_events: Vec<_> = live_a
@@ -1616,15 +1588,15 @@ mod tests {
             .collect();
         assert!(
             !jt_events.is_empty(),
-            "seat_search: live_hard() must actually fire joint_tactics on engaged train scenario"
+            "seat_search: live_normal() must actually fire joint_tactics on engaged train scenario"
         );
         assert!(
             jt_events.iter().all(|e| e.horizon == 4),
-            "live_hard() joint_tactics (jtd=3) must run at horizon=4: {:?}",
+            "live_normal() joint_tactics (jtd=3) must run at horizon=4: {:?}",
             jt_events.iter().map(|e| e.horizon).collect::<Vec<_>>()
         );
 
-        // Non-vacuous proof that `jta` (`air=true`) actually executed under `live_hard()`:
+        // Non-vacuous proof that `jta` (`air=true`) actually executed under `live_normal()`:
         // run `live` (`jtd=3,jta`) vs `k=0,jt,jtd=3,vf,wp` (`jta=false`) on the aircraft-owning
         // seat in `war-german-air-early.json` (which has 4 active Bombers on turn 210) and
         // verify `jta` changes the seat's search events or orders.
@@ -1641,7 +1613,7 @@ mod tests {
         air_file.objective.turns = 4;
         let air_live = play(
             &air_file,
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             0,
             4,
             SeatOptions {
@@ -1652,7 +1624,7 @@ mod tests {
         .unwrap();
         let air_no_jta = play(
             &air_file,
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             0,
             4,
             SeatOptions {
@@ -1671,7 +1643,7 @@ mod tests {
         assert_ne!(
             serde_json::to_string(&air_live).unwrap(),
             serde_json::to_string(&air_no_jta).unwrap(),
-            "live_hard() (jtd=3,jta) must diverge from jtd=3 without jta on the aircraft-owning seat"
+            "live_normal() (jtd=3,jta) must diverge from jtd=3 without jta on the aircraft-owning seat"
         );
 
         // S1 parity check: `SeatBrain` with `seat_search: Some(live)` matches shipped `Session`
@@ -1679,15 +1651,15 @@ mod tests {
         {
             let mut start = file.prepare().unwrap();
             start.setup.seed = super::run_seed(start.setup.seed, 0);
-            start.setup.players[file.seat.0 as usize].difficulty = AiDifficulty::Hard;
-            let mut raw_session = super::Session::from_state_with_hard_search(
+            start.setup.players[file.seat.0 as usize].difficulty = AiDifficulty::Normal;
+            let mut raw_session = super::Session::from_state_with_normal_search(
                 start,
                 |_| super::BrainKind::Scripted,
                 fast,
             );
             raw_session.history = None;
             let seat = file.seat;
-            let raw_seat_brain = legatum_wasm::session::make_brain_with_hard_search(
+            let raw_seat_brain = legatum_wasm::session::make_brain_with_normal_search(
                 super::BrainKind::Scripted,
                 &raw_session.state,
                 seat,
@@ -1715,10 +1687,10 @@ mod tests {
             );
         }
 
-        // rival_search: Some(live_hard()) configures non-seat Hard rivals to live_hard().
+        // rival_search: Some(live_normal()) configures non-seat Normal rivals to live_normal().
         let rival_live = play(
             &file,
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
             0,
             5,
             SeatOptions {
@@ -1733,11 +1705,11 @@ mod tests {
             Some(&None)
         );
         assert!(rival_live.search_events.is_empty());
-        for &rival_id in &hard_rivals {
+        for &rival_id in &normal_rivals {
             assert_eq!(
                 rival_live.seat_search_profiles[&rival_id],
                 Some(live),
-                "rival seat {rival_id} should run live_hard()"
+                "rival seat {rival_id} should run live_normal()"
             );
         }
 

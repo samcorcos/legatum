@@ -9,7 +9,7 @@ const MET: PlayerId = PlayerId(1);
 const UNMET: PlayerId = PlayerId(2);
 
 /// Four empires after one turn: seat 0 has met seat 1 only.
-fn game(unmet_people: Faction) -> GameState {
+pub(super) fn game(unmet_people: Faction) -> GameState {
     let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Rome]);
     setup.players.truncate(4);
     setup.players[2].faction = unmet_people;
@@ -44,6 +44,105 @@ fn a_brain_sees_only_the_vp_of_an_empire_it_has_not_met() {
     assert_eq!(hidden.vp, public(&player_view(&a, ME), UNMET).vp);
     // The met empire is as public as before.
     assert_eq!(public(&v, MET), public(&player_view(&a, ME), MET));
+}
+
+#[test]
+fn an_unmet_empires_level_is_guessed_from_the_ai_empires_we_know() {
+    use crate::AiDifficulty::{Easy, Normal, VeryEasy};
+    let level = |me, met, person| {
+        let mut s = game(Faction::Sparta);
+        for (p, level) in s
+            .setup
+            .players
+            .iter_mut()
+            .zip([me, met, VeryEasy, VeryEasy])
+        {
+            p.difficulty = level;
+        }
+        for id in [ME, MET] {
+            s.player_mut(id).is_human = person;
+        }
+        s.player_mut(UNMET).is_human = false;
+        public(&ai_view(&s, ME), UNMET).difficulty
+    };
+    // In a game with one level for every AI empire, the guess is right.
+    assert_eq!(level(Easy, Easy, false), Easy);
+    assert_eq!(level(VeryEasy, VeryEasy, false), VeryEasy);
+    assert_eq!(level(VeryEasy, Easy, false), Easy);
+    // Nothing known: no handicap is assumed.
+    assert_eq!(level(VeryEasy, VeryEasy, true), Normal);
+}
+
+/// Seat 2 plays at `level`, and its only unit, a `kind`, stands in its grey city.
+pub(super) fn one_unit(level: crate::AiDifficulty, kind: crate::UnitKind) -> GameState {
+    let mut s = two_grey_cities(2, 3);
+    s.setup.players[2].difficulty = level;
+    // The Spearmen in its city would show the level by their strength.
+    s.units.retain(|_, u| u.owner != UNMET);
+    crate::game::spawn_unit(&mut s, UNMET, kind, crate::Hex::from_offset(28, 5));
+    s
+}
+
+#[test]
+fn a_unit_tells_the_level_of_an_unmet_empire_only_where_its_strength_does() {
+    use crate::AiDifficulty::{Easy, Normal, VeryEasy};
+    use crate::{Hex, UnitKind};
+    let views = |level, kind| brain_views(&one_unit(level, kind));
+    for v in views(VeryEasy, UnitKind::Settler) {
+        assert!(v.units.iter().any(|u| u.kind == UnitKind::Settler));
+    }
+    assert_eq!(
+        views(VeryEasy, UnitKind::Settler),
+        views(Normal, UnitKind::Settler)
+    );
+    // 5% off 5 strength rounds to nothing.
+    assert_eq!(views(Easy, UnitKind::Scout), views(Normal, UnitKind::Scout));
+    let handicaps = |level| {
+        let [v, _] = views(level, UnitKind::Spearman);
+        let spear =
+            |u: &&super::UnitView| u.kind == UnitKind::Spearman && u.pos == Hex::from_offset(28, 5);
+        v.units.iter().find(spear).unwrap().handicap
+    };
+    assert_eq!(
+        (handicaps(VeryEasy), handicaps(Normal)),
+        (20, 0),
+        "on its card"
+    );
+}
+
+/// Barbarians take the cut of the hardest AI empire, which can be one we have not met.
+/// One barbarian unit in sight, in a game whose AI empires all play at `level`.
+pub(super) fn one_barbarian(level: crate::AiDifficulty, kind: crate::UnitKind) -> GameState {
+    let mut s = two_grey_cities(2, 3);
+    for p in &mut s.setup.players {
+        p.difficulty = level;
+    }
+    let at = crate::Hex::from_offset(28, 5);
+    s.units.retain(|_, u| u.pos != at);
+    crate::game::spawn_unit(&mut s, PlayerId::BARBARIAN, kind, at);
+    s
+}
+
+pub(super) fn barbarian_handicap(v: &PlayerView) -> i32 {
+    let unit = v.units.iter().find(|u| u.owner.is_barbarian());
+    unit.expect("in sight").handicap
+}
+
+#[test]
+fn a_barbarian_tells_the_level_of_an_unmet_empire_only_where_its_strength_does() {
+    use crate::AiDifficulty::{Easy, Normal, VeryEasy};
+    use crate::UnitKind;
+    let handicaps =
+        |level, kind| brain_views(&one_barbarian(level, kind)).map(|v| barbarian_handicap(&v));
+    assert_eq!(handicaps(VeryEasy, UnitKind::Settler), [0, 0]);
+    // 5% off 5 strength rounds to nothing.
+    assert_eq!(handicaps(Easy, UnitKind::Scout), [0, 0]);
+    assert_eq!(
+        handicaps(VeryEasy, UnitKind::Spearman),
+        [20, 20],
+        "on its card"
+    );
+    assert_eq!(handicaps(Normal, UnitKind::Spearman), [0, 0]);
 }
 
 #[test]
@@ -182,6 +281,20 @@ fn contact_or_war_reveals_the_empire() {
     assert_eq!(public(&ai_view(&s, ME), UNMET).faction, Faction::Sparta);
 }
 
+/// What taking Constantinople would bring is public, but not to a brain that has not met Byzantium.
+#[test]
+fn an_unmet_byzantium_has_no_capital_to_take() {
+    let mut s = game(Faction::Byzantium);
+    assert_eq!(player_view(&s, ME).byzantine_capitals.len(), 1);
+    for v in brain_views(&s) {
+        assert!(v.byzantine_capitals.is_empty());
+    }
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    for v in brain_views(&s) {
+        assert_eq!(v.byzantine_capitals.len(), 1);
+    }
+}
+
 #[test]
 fn hiding_twice_changes_nothing() {
     let once = ai_view(&game(Faction::Sparta), ME);
@@ -190,7 +303,7 @@ fn hiding_twice_changes_nothing() {
     assert_eq!(once, twice);
 }
 
-fn set_state(s: &mut GameState, a: u8, b: u8, state: RelationState) {
+pub(super) fn set_state(s: &mut GameState, a: u8, b: u8, state: RelationState) {
     let d = s.diplomacy.as_mut().unwrap();
     let r = (d.relations.iter_mut())
         .find(|r| r.between(TeamId(a), TeamId(b)))
@@ -278,28 +391,30 @@ fn a_brain_reads_only_the_announced_conquests_of_an_unmet_empire() {
         }
         let d = s.diplomacy.as_mut().unwrap();
         for &(turn, points) in conquests {
-            d.limited.conquests.push(crate::limited_wars::Conquest {
-                team: TeamId(2),
-                turn,
-                points,
-            });
+            d.limited
+                .conquests
+                .push(crate::limited_wars::Conquest::plain(
+                    TeamId(2),
+                    turn,
+                    points,
+                ));
         }
         s
     };
     // Near victory it is the target whatever it conquered, and nothing announces the point.
-    let (none, one) = (with(4, &[]), with(4, &[(39, 1)]));
+    let (none, one) = (with(4, &[]), with(4, &[(39, 400)]));
     assert_ne!(player_view(&none, ME), player_view(&one, ME));
     assert_eq!(brain_views(&none), brain_views(&one));
     // An announced conqueror shows its points, not when they are forgotten.
-    let (old, new) = (with(0, &[(21, 3)]), with(0, &[(39, 3)]));
+    let (old, new) = (with(0, &[(21, 1200)]), with(0, &[(39, 1200)]));
     assert_ne!(player_view(&old, ME), player_view(&new, ME));
     assert_eq!(brain_views(&old), brain_views(&new));
     let pact = brain_views(&new)[0].diplomacy.pact.clone().unwrap();
-    assert_eq!((pact.target, pact.conquest), (TeamId(2), Some(3)));
+    assert_eq!((pact.target, pact.conquest), (TeamId(2), Some(1200)));
 }
 
 /// Seat 1 is in a coalition against seat 2, whose first city is `x` columns along.
-fn coalition(x: i32, members: &[u8], launched: Option<u32>) -> GameState {
+pub(super) fn coalition(x: i32, members: &[u8], launched: Option<u32>) -> GameState {
     use crate::{Hex, UnitKind};
     let mut setup = GameSetup::all_ai(7);
     setup.players.truncate(5);
@@ -346,26 +461,47 @@ fn a_coalition_does_not_say_which_unmet_empire_joined() {
     };
     assert_eq!(pact(3), pact(4));
     assert_eq!(pact(4)[0].members.len(), 2);
-    // Before the launch the screens show its army points, not each member's.
-    let s = coalition(28, &[1, 3], None);
-    assert!(
-        !player_view(&s, ME)
-            .diplomacy
-            .pact
-            .as_ref()
-            .unwrap()
-            .parts
-            .is_empty()
-    );
-    assert!(
-        ai_view(&s, ME)
-            .diplomacy
-            .pact
-            .as_ref()
-            .unwrap()
-            .parts
-            .is_empty()
-    );
+}
+
+#[test]
+fn a_forming_pact_counts_only_members_we_have_met() {
+    let mut s = coalition(46, &[3, 4], None);
+    let d = s.diplomacy.as_mut().unwrap();
+    d.meet(TeamId(0), TeamId(2));
+    d.meet(TeamId(0), TeamId(3));
+    let full = player_view(&s, ME).diplomacy.pact.clone().unwrap();
+    let known = full.parts.iter().find(|p| p.team == TeamId(3)).unwrap();
+    assert!(known.points > 0 && full.strength > known.points);
+    for v in brain_views(&s) {
+        let pact = v.diplomacy.pact.as_ref().unwrap();
+        assert_eq!(pact.strength, known.points);
+        assert_eq!(pact.target_strength, full.target_strength);
+        assert!(pact.parts.is_empty());
+    }
+}
+
+#[test]
+fn a_forming_pact_estimates_an_unmet_leader_like_any_other_unmet_army() {
+    let mut s = coalition(28, &[1], None);
+    s.units.retain(|_, u| u.owner != UNMET);
+    let full = player_view(&s, ME).diplomacy.pact.clone().unwrap();
+    for v in brain_views(&s) {
+        let pact = v.diplomacy.pact.as_ref().unwrap();
+        assert_ne!(pact.target_strength, full.target_strength);
+        assert_eq!(pact.target_strength, public(&v, UNMET).army);
+        assert_eq!(pact.strength, full.strength);
+        assert!(pact.parts.is_empty());
+    }
+}
+
+#[test]
+fn a_forming_pact_keeps_its_figures_when_we_know_every_team_in_it() {
+    let mut s = coalition(28, &[0, 1], None);
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    let full = player_view(&s, ME).diplomacy.pact.clone().unwrap();
+    for v in brain_views(&s) {
+        assert_eq!(v.diplomacy.pact.as_ref(), Some(&full));
+    }
 }
 
 /// Two unmet empires no screen can tell apart, seats 2 and 3, change places in everything that ties one of them to
@@ -476,7 +612,7 @@ fn an_unmet_empire_can_be_attacked_only_as_the_coalition_target() {
 }
 
 /// `coalition` without the coalition, with our Scout in sight of the first city of `seen`.
-fn in_sight_of(seen: PlayerId) -> GameState {
+pub(super) fn in_sight_of(seen: PlayerId) -> GameState {
     let mut s = coalition(28, &[], None);
     s.diplomacy.as_mut().unwrap().pact = None;
     let pos = s.cities.values().find(|c| c.owner == seen).unwrap().pos;
@@ -489,19 +625,21 @@ fn in_sight_of(seen: PlayerId) -> GameState {
     s
 }
 
+/// Seat 1's city in sight, founded by and taken from seat `x`, which was also the first into an era.
+pub(super) fn taken_from(x: u8) -> GameState {
+    let mut s = in_sight_of(MET);
+    let x = PlayerId(x);
+    let c = (s.cities.values_mut()).find(|c| c.owner == MET).unwrap();
+    c.founder = x;
+    c.occupied_from = Some(x);
+    set_state(&mut s, 1, x.0, RelationState::War);
+    s.era_firsts.insert(1, x);
+    s
+}
+
 #[test]
 fn the_past_of_a_city_does_not_say_which_unmet_empire_it_was() {
-    let with = |x: u8| {
-        let mut s = in_sight_of(MET);
-        let x = PlayerId(x);
-        let c = (s.cities.values_mut()).find(|c| c.owner == MET).unwrap();
-        c.founder = x;
-        c.occupied_from = Some(x);
-        set_state(&mut s, 1, x.0, RelationState::War);
-        s.era_firsts.insert(1, x);
-        s
-    };
-    let (a, b) = (with(3), with(4));
+    let (a, b) = (taken_from(3), taken_from(4));
     let past = |v: &PlayerView| {
         let c = v.cities.iter().find(|c| c.owner == MET).unwrap();
         let lock = (v.units.iter()).find_map(|u| u.occupation_lock);
@@ -561,7 +699,7 @@ fn a_byzantine_brain_gets_no_price_for_the_city_of_an_unmet_empire() {
 
 /// Two unmet empires' cities at x = 28 and 35, explored without contact: `west` and `east` own them. An ally's
 /// scouts see both. Whoever holds which, seat 2 has 5 VP and seat 3 has 2.
-fn two_grey_cities(west: u8, east: u8) -> GameState {
+pub(super) fn two_grey_cities(west: u8, east: u8) -> GameState {
     use crate::{Hex, UnitKind};
     let mut setup = GameSetup::all_ai(7);
     setup.players.truncate(5);
@@ -721,23 +859,25 @@ fn a_shared_learning_does_not_say_which_unmet_empire_sent_it() {
     assert!((brain_views(&with(1)).iter()).all(|v| from(v) == Some(MET)));
 }
 
+/// Our Alliance with seat 1 names seat `x` as the largest empire when it was signed.
+pub(super) fn feared(x: u8) -> GameState {
+    let mut s = game(Faction::Sparta);
+    s.setup.rule_experiments.expansion_coalitions = true;
+    set_state(&mut s, 0, 1, RelationState::Alliance);
+    let d = s.diplomacy.as_mut().unwrap();
+    let ours = (d.relations.iter_mut()).find(|r| r.between(TeamId(0), TeamId(1)));
+    ours.unwrap().security = Some(crate::diplomacy::SecurityTreaty {
+        id: 1,
+        started_turn: 1,
+        protected_until: 11,
+        coalition_target: Some(TeamId(x)),
+    });
+    s
+}
+
 #[test]
 fn an_alliance_does_not_say_which_unmet_empire_had_the_most_cities() {
-    let with = |x: u8| {
-        let mut s = game(Faction::Sparta);
-        s.setup.rule_experiments.expansion_coalitions = true;
-        set_state(&mut s, 0, 1, RelationState::Alliance);
-        let d = s.diplomacy.as_mut().unwrap();
-        let ours = (d.relations.iter_mut()).find(|r| r.between(TeamId(0), TeamId(1)));
-        ours.unwrap().security = Some(crate::diplomacy::SecurityTreaty {
-            id: 1,
-            started_turn: 1,
-            protected_until: 11,
-            coalition_target: Some(TeamId(x)),
-        });
-        s
-    };
-    let (a, b) = (with(2), with(3));
+    let (a, b) = (feared(2), feared(3));
     assert_ne!(player_view(&a, ME), player_view(&b, ME));
     assert_eq!(brain_views(&a), brain_views(&b));
 }
@@ -969,9 +1109,8 @@ fn the_numbers_of_a_new_game_do_not_say_who_holds_a_capital() {
     }
 }
 
-/// An unexplored tile has an owner in the view only because a landmark stands there.
-#[test]
-fn a_hidden_station_leaves_no_trace_on_unexplored_land() {
+/// A game without and with seat 2's Yam Relay Station on seat 3's unexplored land, and the tile it is on.
+pub(super) fn hidden_station() -> (GameState, GameState, usize) {
     let a = game(Faction::Mongols);
     let seen = player_view(&a, ME);
     let at = (seen.tiles.iter().zip(&a.map.tiles))
@@ -985,6 +1124,13 @@ fn a_hidden_station_leaves_no_trace_on_unexplored_land() {
         city: crate::CityId(99),
         of: UNMET,
     });
+    (a, b, at)
+}
+
+/// An unexplored tile has an owner in the view only because a landmark stands there.
+#[test]
+fn a_hidden_station_leaves_no_trace_on_unexplored_land() {
+    let (a, b, at) = hidden_station();
     assert_eq!(
         player_view(&b, ME).tiles[at].owner,
         Some(PlayerId(3)),
@@ -1000,39 +1146,41 @@ fn a_hidden_station_leaves_no_trace_on_unexplored_land() {
     }
 }
 
+/// Seat 1, Byzantium, has a price for seat 2's grey city, with or without an unseen guard beside it.
+pub(super) fn quoted(guard: bool) -> GameState {
+    let mut s = two_grey_cities(2, 3);
+    s.units.retain(|_, u| u.kind != crate::UnitKind::Scout);
+    s.player_mut(MET).faction = Faction::Byzantium;
+    s.player_mut(MET).gold = 100_000;
+    s.cities
+        .values_mut()
+        .find(|c| c.owner == UNMET)
+        .unwrap()
+        .is_capital = false;
+    s.cities
+        .values_mut()
+        .find(|c| c.owner == UNMET)
+        .unwrap()
+        .original_capital = false;
+    let near = s.cities.values().find(|c| c.owner == MET).unwrap().id;
+    for x in 21..27 {
+        let tile = &mut s.map.tiles[(5 * 60 + x) as usize];
+        tile.owner = Some(MET);
+        tile.city = Some(near);
+    }
+    if guard {
+        let beside = crate::Hex::from_offset(29, 5);
+        crate::game::spawn_unit(&mut s, UNMET, crate::UnitKind::Spearman, beside);
+    }
+    crate::visibility::update_explored(&mut s);
+    s
+}
+
 /// A Byzantium we know could buy a grey city. The screen shows its price at most, and the row counts guards we can't
 /// see.
 #[test]
 fn a_price_offered_by_another_empire_shows_no_hidden_guards() {
-    let with = |guard: bool| {
-        let mut s = two_grey_cities(2, 3);
-        s.units.retain(|_, u| u.kind != crate::UnitKind::Scout);
-        s.player_mut(MET).faction = Faction::Byzantium;
-        s.player_mut(MET).gold = 100_000;
-        s.cities
-            .values_mut()
-            .find(|c| c.owner == UNMET)
-            .unwrap()
-            .is_capital = false;
-        s.cities
-            .values_mut()
-            .find(|c| c.owner == UNMET)
-            .unwrap()
-            .original_capital = false;
-        let near = s.cities.values().find(|c| c.owner == MET).unwrap().id;
-        for x in 21..27 {
-            let tile = &mut s.map.tiles[(5 * 60 + x) as usize];
-            tile.owner = Some(MET);
-            tile.city = Some(near);
-        }
-        if guard {
-            let beside = crate::Hex::from_offset(29, 5);
-            crate::game::spawn_unit(&mut s, UNMET, crate::UnitKind::Spearman, beside);
-        }
-        crate::visibility::update_explored(&mut s);
-        s
-    };
-    let (a, b) = (with(false), with(true));
+    let (a, b) = (quoted(false), quoted(true));
     let raw = |s: &GameState| player_view(s, ME).city_buys;
     assert!(raw(&a).iter().any(|r| r.buyer == MET));
     assert_ne!(raw(&a), raw(&b), "the leak it guards");

@@ -1,6 +1,7 @@
 // What stands upright over the pieces of the 3D table: one badge for each unit and one plate for each town. A piece is a
 // painted miniature, so its badge alone has to say what it is, whose, how hurt and how seasoned.
-import { groundScale, gunTurn, onStone } from './gunKind';
+import type { FxClash, FxShot } from './combatFx';
+import { groundScale, gunTurn, isArtilleryKind, isGunKind, lowered, onStone, STONE } from './gunKind';
 import sizes from '../../../crates/render/unitScale.json';
 import { isBarbarian } from '../barbarians';
 import { isWaterTerrain, unitIconName } from '../data';
@@ -12,6 +13,7 @@ import type { LookId } from '../brand/look';
 import { CITY_TIERS } from './cityArt';
 import type { TownLook } from './cityOrigin';
 import type { Rect } from './compass';
+import type { Boarding } from './unitPoses';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, isFar, pieceOffset, sealRadius, townStack } from './grid';
 import { ELEPHANT_ASIDE, elephantWithGear, isRigid, unitPiece } from './unitModel';
 import { TOKEN_INK } from './sprites';
@@ -37,7 +39,9 @@ const AIRCRAFT: Partial<Record<UnitKind, ReturnType<typeof aircraft>>> = {
 };
 const LARGEST_AIRCRAFT = Object.values(AIRCRAFT).reduce((a, b) => a.high >= b.high ? a : b);
 const SHIP = { high: onStone(17, sizes['unit-ship']), half: 22.5 * sizes['unit-ship'] };
-type PieceShape = number | typeof SHIP | ReturnType<typeof aircraft>;
+type Solid = number | typeof SHIP | ReturnType<typeof aircraft>;
+/** `share` of the way from a figure's shape to the ship's, as it goes aboard. */
+type PieceShape = Solid | { figure: Solid; share: number };
 
 /** A bridge lifts a piece this high at most (`BANK` + `OVER` in crates/render/src/board). Always counted, so that no badge jumps on the way over. */
 const BRIDGE = 7.3;
@@ -49,7 +53,12 @@ const tileOf = (view: PlayerView, u: UnitView, home: number) => view.tiles[home 
 
 /** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship.
  * `home` is the tile it is drawn on while it moves, which is not yet the one it is going to. */
-export function pieceShape(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): PieceShape {
+export function pieceShape(view: PlayerView, u: UnitView, faction: Faction | undefined, home?: number): Solid;
+export function pieceShape(view: PlayerView, u: UnitView, faction: Faction | undefined, home: number | undefined, boarding: Boarding | undefined): PieceShape;
+export function pieceShape(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1, boarding?: Boarding): PieceShape {
+  return boarding ? { figure: solidShape(view, u, faction, boarding.land), share: boarding.share } : solidShape(view, u, faction, home);
+}
+function solidShape(view: PlayerView, u: UnitView, faction: Faction | undefined, home: number): Solid {
   const kind = u.kind as UnitKind;
   const tile = tileOf(view, u, home);
   if (isWaterTerrain(tile?.terrain)) return SHIP;
@@ -62,13 +71,14 @@ export function pieceShape(view: PlayerView, u: UnitView, faction: Faction | und
   return onStone(27, groundScale(kind, faction));
 }
 export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): number {
-  const shape = pieceShape(view, u, faction, home);
+  const shape = solidShape(view, u, faction, home);
   return typeof shape === 'number' ? shape : shape.high;
 }
+export type Missile = 'sling' | 'javelin';
 export type HandStrike = 'cut' | 'thrust' | 'throw';
-/** Where a unit strikes or fires, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
+/** Where a unit strikes or fires, in world units: ahead of the piece's middle, to the right of it, and over the foot of that stone. The point of the shot
  *  starts there, or its feathers where `tail` says so. */
-interface ShotStart { reach: number; side: number; high: number; tail: boolean; strike?: HandStrike }
+interface ShotStart { reach: number; side: number; high: number; tail: boolean; strike?: HandStrike; rear?: ShotStart; missile?: Missile }
 const from = (reach: number, side: number, high: number, tail = false): ShotStart => ({ reach, side, high, tail });
 const BAYONET = from(36.5, 0.3, 32), SABRE = from(26.6, 15.1, 28), GRENADE = from(5.2, 4.2, 42.6);
 /** Measured on the packs in `assets/tabletop/`, 0.35 of the way through their strike: the end of the barrel, of the tubes, or of the crossbow.
@@ -87,7 +97,7 @@ const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
 const thrust = (reach: number, side: number, high: number): ShotStart => ({ ...from(reach, side, high), strike: 'thrust' });
 const blow = (reach: number, side: number, high: number): ShotStart => ({ ...from(reach, side, high), strike: 'cut' });
 const HAND: Partial<Record<string, ShotStart>> = {
-  'unit-scout': blow(24.7, 6, 36.9),
+  'unit-scout': blow(24.5, 6.5, 37.4),
   'unit-spearman': thrust(32.1, 0.5, 27.6),
   'unit-barbarian-spearman': thrust(35.6, 0.8, 31),
   'unit-spartanhoplite': thrust(36.6, 1.2, 31.3),
@@ -112,15 +122,31 @@ const CHARIOT_SHOT = from(-1, 2, 27, true);
 const KESHIG_SHOT = from(15, -3, 38.5, true);
 /** Germany's Panzer has a longer barrel than the common Tank. */
 const PANZER_SHOT = from(24.4, 0, 14.4);
+// Row 23 is the last pose with the stone in the cradle or the javelin in hand.
+// The sling has no shaft to align. Keep both ends of the Peltast's 34-unit shaft.
+const SLING: ShotStart = { ...from(10.75, 18.52, 42.53), missile: 'sling' };
+const JAVELIN: ShotStart = { ...from(29.62, 3.63, 44.75), rear: from(-3.88, 3.62, 38.93), missile: 'javelin' };
+// Only the near view projects both ends of a held shaft. The point rests at the hand or rail.
+const AIM: Partial<Record<string, ShotStart>> = {
+  // Rail at row 22, when the bolt clears the stock.
+  'unit-crossbowman': { ...from(21.3, 7.2, 36.3), rear: from(15.6, 7.15, 36.1) },
+  // Bow hands during the volley, aligned with the arrow at full draw.
+  'unit-archer': { ...from(15.1, 0.4, 34.8), rear: from(-0.5, 1.82, 34.3) },
+  'unit-compositearcher': { ...from(13.2, 1, 24.7), rear: from(-0.8, 2.1, 24.1) },
+};
 /** `home` as in `pieceHeight`. A ship, and any other piece, shoots from in front of its middle. */
-export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
+export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1, near = false): ShotStart {
   const kind = u.kind as UnitKind, own = kind === 'Archer' && faction === 'Egypt' ? CHARIOT_SHOT
     : kind === 'Cataphract' && faction === 'Mongols' ? KESHIG_SHOT
     : kind === 'Tank' && faction === 'Germany' ? PANZER_SHOT
+    : kind === 'Archer' && faction === 'Inca' && !isBarbarian(u.owner) ? SLING
+    : kind === 'CompositeArcher' && faction === 'Athens' && !isBarbarian(u.owner) ? JAVELIN
+    : near && !isBarbarian(u.owner) ? AIM[unitIconName(kind, faction)] ?? SHOT_START[kind]
     : SHOT_START[kind];
   if (isWaterTerrain(tileOf(view, u, home)?.terrain)) return from(14 * sizes['unit-ship'], 0, onStone(17 * 0.6, sizes['unit-ship']));
   const scale = groundScale(kind, faction), turn = gunTurn(kind, faction);
   if (own && turn) return from(own.reach * scale * Math.cos(turn), own.reach * scale * Math.sin(turn), onStone(own.high, scale));
+  if (own && scale === 1) return own;
   return own ? from(own.reach * scale, own.side * scale, onStone(own.high, scale), own.tail)
     : from(14 * scale, 0, pieceHeight(view, u, faction, home) * 0.6);
 }
@@ -142,6 +168,18 @@ export function weaponSpot(stand: Point, { from, to }: { from: Point; to: Point 
     if (gap > PIECE_BASE) return { x: defender.x - ax * PIECE_BASE / gap, y: defender.y - ay * PIECE_BASE / gap };
   }
   return { x, y };
+}
+/** A point `rise` over the ground at `tip`. A long barrel may reach onto a slope, so a gun's muzzle and hull are both measured from where its wheels stand, at `foot` (`rings::FEET`). */
+export function overWheels(cam: Camera, w: number, h: number, foot: Point, tip: Point, rise: number, kind?: UnitKind): Point {
+  if (!cam.table || !kind || !isGunKind(kind)) return worldToScreen(cam, w, h, tip.x, tip.y, rise);
+  const radius = isArtilleryKind(kind) && kind !== 'RocketArtillery' ? 18 : kind === 'CombatDrone' ? 13 : 20, { board } = cam.table;
+  return board.at(cam, w, h, tip.x, tip.y, board.under(foot.x, foot.y, 0.45 * radius) + rise);
+}
+/** Where on the 3D map a unit posed at `posed` strikes or fires. What is drawn there and the room that the labels leave for it (`fightSpace.ts`) both come from here. */
+export function weaponOnScreen(cam: Camera, w: number, h: number, view: PlayerView, u: UnitView, faction: Faction | undefined, blow: FxClash | FxShot, posed: Point & { home?: number }, near: boolean, defender?: Point) {
+  const at = cam.table!.board.stand(cam, w, h, posed), start = 'attacker' in blow ? clashStart(view, u, faction, posed.home) : shotStart(view, u, faction, posed.home, near);
+  const groundGun = isGunKind(u.kind) && !isWaterTerrain(tileOf(view, u, posed.home ?? -1)?.terrain);
+  return { at, start, groundGun, position: overWheels(cam, w, h, at, weaponSpot(at, blow, start, defender), start.high - (groundGun ? lowered(u.kind) : STONE), groundGun ? u.kind : undefined) };
 }
 /** Half the width of a piece's base, in world units. */
 const PIECE_BASE = 12;
@@ -173,6 +211,10 @@ export const badgeRadius = (hexPx: number) => Math.round(Math.max(8, Math.min(13
 
 /** Where a piece posed at a world point shows, and where its badge goes: clear of its head, and of the whole piece from straight above. */
 export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, shape: PieceShape): { foot: Point; front: Point; badge: Point; half: number } {
+  if (typeof shape !== 'number' && 'figure' in shape) {
+    const a = pieceSpot(cam, w, h, posed, shape.figure), b = pieceSpot(cam, w, h, posed, SHIP), mix = (from: number, to: number) => from + (to - from) * shape.share;
+    return { ...a, half: mix(a.half, b.half), badge: { x: mix(a.badge.x, b.badge.x), y: mix(a.badge.y, b.badge.y) } };
+  }
   const high = typeof shape === 'number' ? shape : shape.high;
   const at = cam.table!.board.stand(cam, w, h, posed);
   const r = badgeRadius(HEX_SIZE * cam.zoom);
@@ -225,13 +267,13 @@ export function badgeRect(at: Point, r: number, u: UnitView, faction: Faction | 
 }
 
 /** Takes the flat pictures (built wonders, remembered towns) off every solid piece, which stands on the board under them. */
-export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, posed: ReadonlyMap<number, Point & { home?: number }>, factions: ReadonlyMap<number, Faction>): void {
+export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, posed: ReadonlyMap<number, Point & { home?: number; boarding?: Boarding }>, factions: ReadonlyMap<number, Faction>): void {
   ctx.save();
   ctx.globalCompositeOperation = 'destination-out';
   for (const u of view.units) {
     const at = posed.get(u.id);
     if (!at) continue;
-    const { foot, front, badge } = pieceSpot(cam, w, h, at, pieceShape(view, u, factions.get(u.owner), at.home));
+    const { foot, front, badge } = pieceSpot(cam, w, h, at, pieceShape(view, u, factions.get(u.owner), at.home, at.boarding));
     // Out to a gun's trail or a spear's point.
     const rx = 1.7 * PIECE_BASE * cam.zoom, ry = 0.62 * (front.y - badge.y), y = (front.y + badge.y) / 2;
     if (foot.x < -rx || foot.x > w + rx || y < -ry || y > h + ry) continue;

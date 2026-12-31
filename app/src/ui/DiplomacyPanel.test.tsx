@@ -160,6 +160,7 @@ it('A accepts and D declines while the offer is open; Z undoes while the notice 
   expect(press('d', {}, input).defaultPrevented).toBe(false);
   expect(useGame.getState().orders[0]).toEqual([]);
   // While the terms are being changed, a stray letter answers nothing.
+  act(() => tid('answer-change').click());
   act(() => tid('deal-kind-OpenBorders').click());
   expect(tid('answer-table').getAttribute('data-editing')).toBe('true');
   press('a'); press('d');
@@ -496,9 +497,10 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
     { a: 0, b: 1, state: 'Alliance', effective_turn: goldView.turn, guarantee_until: 0, declarers: [], version: 0, war_id: null,
       security: { id: 2, started_turn: goldView.turn, protected_until: goldView.turn + 10 } },
   ];
+  goldView.diplomacy.actions = [{ order: { type: 'ProposeTreaty', to: 1, kind: 'Alliance' }, cost: 0, upkeep: 4, effective_turn: goldView.turn + 1, blocked_reason: 'Already allied' }];
   useGame.setState({ views: [goldView], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
-  expect(container.textContent).toContain('Shared sight, open borders and mutual defence; you pay 1 Gold a turn for each of your own cities.');
+  expect(container.textContent).toContain('Shared sight, open borders and mutual defence; you pay 4 Gold a turn: 1 for each city of the smallest empire in it.');
   expect(container.textContent).not.toContain('Each of you pays');
   // At War with an empire close to winning, the upkeep is waived, and the line says so.
   useGame.setState({ views: [{ ...goldView, diplomacy: { ...goldView.diplomacy, upkeep_waivers: [[1, 2]] } }] });
@@ -506,9 +508,9 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
   expect(container.textContent).toMatch(/mutual defence \(no upkeep for now: one of you is at War with .+?\)\./);
   // An Alliance you agreed to (they proposed it) says so too while it waits for the others.
   const agreed = { ...incomingAlliance, respond_by: goldView.turn + 2, needs: [2], consents: [0, 1] };
-  useGame.setState({ views: [{ ...goldView, diplomacy: { ...goldView.diplomacy, relations: [], actions: [], proposals: [agreed], upkeep_waivers: [[1, 2]] } }], diplomacyTeam: null });
+  useGame.setState({ views: [{ ...goldView, diplomacy: { ...goldView.diplomacy, relations: [], proposals: [agreed], upkeep_waivers: [[1, 2]] } }], diplomacyTeam: null });
   act(() => root.render(<DiplomacyPanel />));
-  expect(container.querySelector('.sent-offer')!.textContent).toMatch(/You agreed to .+ Gold a turn \(none for now: one of you is at War with /);
+  expect(container.querySelector('.sent-offer')!.textContent).toMatch(/You agreed to .+No upkeep for now: one of you is at War with .+\. Later, you pay \d+ Gold a turn\./);
 });
 
 
@@ -520,4 +522,15 @@ it('names the former ally when joining a different team’s war', () => {
     effective_turn: view.turn + 1, cost: 0, blocked_reason: null, betrayal: true, betrayed_teams: [2], new_wars: [{ team: view.team, enemy: 2 }],
   }, view);
   expect(lines[0].text).toContain(`Betrayal: ${withThe(empireTitle(view, 2))} won't ally`);
+  expect(lines[1].text).toBe("Other AI empires will ask more for an Alliance and won't lend you Gold for 20 turns.");
+});
+
+it('shows active betrayal records even after the betrayed empire is eliminated', () => {
+  const view = priced();
+  for (const p of view.players) if (p.team === 2) p.alive = false;
+  view.diplomacy.betrayals = [{ by: 1, against: 2, turn: 52, until: 72 }];
+  useGame.setState({ views: [view], diplomacyTeam: 1 });
+  act(() => root.render(<DiplomacyPanel />));
+  const line = container.querySelector('.betrayal-line')!.textContent!.trim();
+  expect(line).toBe(`Betrayed ${withThe(empireTitle(view, 2))} on turn 52. Other AI empires remember until turn 72.`);
 });

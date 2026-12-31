@@ -1,5 +1,5 @@
-//! How long Hard+Search seats take per turn on one thread, as in the app (the WASM engine
-//! cannot run rollouts in parallel). Seat 0 is plain Hard and stands in for the human.
+//! How long Normal+Search seats take per turn on one thread, as in the app (the WASM engine
+//! cannot run rollouts in parallel). Seat 0 is plain Normal and stands in for the human.
 //!   app_search_time <players> <turns> <search-spec|none> [seed]
 //! Prints the thread CPU time of all AI seats' planning per turn (mean, p50, p95, max) and the search
 //! seats' share. Native single thread; the WASM build runs about 1.3x slower (see learnings).
@@ -58,7 +58,7 @@ fn main() {
     }
     for (i, p) in setup.players.iter_mut().enumerate() {
         p.faction = Faction::ALL[(i + seed as usize) % Faction::ALL.len()];
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.search = i > 0 && config.is_some();
     }
     let mut state = legatum_core::new_game(&setup);
@@ -66,15 +66,15 @@ fn main() {
         .map(|s| {
             let id = PlayerId(s);
             let seed = legatum_wasm::session::brain_seed(setup.seed, id);
-            let hard = ScriptedBrain::with_difficulty(
+            let normal = ScriptedBrain::with_difficulty(
                 setup.players[s as usize].faction,
                 seed,
                 id,
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
             );
             match config {
-                Some(c) if s > 0 => Box::new(SearchBrain::new(hard, c)) as Box<dyn Brain>,
-                _ => Box::new(hard),
+                Some(c) if s > 0 => Box::new(SearchBrain::new(normal, c)) as Box<dyn Brain>,
+                _ => Box::new(normal),
             }
         })
         .collect();

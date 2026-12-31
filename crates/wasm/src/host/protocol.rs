@@ -164,12 +164,14 @@ pub struct SeatStatus {
     pub seat: usize,
     pub player: PlayerId,
     pub name: String,
-    pub faction: Faction,
+    /// None in the seat list of a guest who has not met this empire.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub faction: Option<Faction>,
     pub connected: bool,
     pub reserved: bool,
     pub ready: bool,
     pub orders: usize,
-    /// A Hard AI plays this absent seat's turn (`Game::stand_in`).
+    /// A Normal AI plays this absent seat's turn (`Game::stand_in`).
     pub stand_in: bool,
 }
 

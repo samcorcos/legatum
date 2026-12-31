@@ -69,40 +69,14 @@ it('says "the" before a people in diplomacy and victory lines, with the verb sti
   expect(text({ type: 'ProposalCreated', proposal: offer } as unknown as Event)).toContain('from the Mongols to Rome · the Mongols offer 40 Gold');
 });
 
-it('says why a world market order got less than it asked for, and never names an empire not met', () => {
-  const c: ReportContext = { ...ctx, team: [0], empireOf: (id) => ['Switzerland', 'India', 'Mongols', 'Rome'][id] };
-  type Bought = Extract<Event, { type: 'MarketBought' }>;
-  const bought = (player: number, short: Bought['short'], rivals: number[] = [], unmet_rivals = false): Event =>
-    ({ type: 'MarketBought', player, kind: 'Machines', asked: 100, filled: 80, gold: 3000, max_gold: 3200, short, rivals, unmet_rivals });
-  const text = (e: Event, as = c) => formatEvent(e, as).text;
-  const you = 'You got only 80 of 100 Machines for 3000 Gold: ', india = 'India got only 80 of 100 Machines for 3000 Gold: ';
-  const limit = 'so all 100 cost more than your limit of 3200 Gold.';
-  expect(text(bought(0, 'Limit', [2]))).toBe(`${you}the Mongols bought too, ${limit}`);
-  expect(text(bought(0, 'Limit', [1, 2]))).toBe(`${you}India and the Mongols bought too, ${limit}`);
-  expect(text(bought(0, 'Limit', [1, 2, 3]))).toBe(`${you}India and others bought too, ${limit}`);
-  expect(text(bought(0, 'Limit', [1, 2], true))).toBe(`${you}India and others bought too, ${limit}`);
-  expect(text(bought(0, 'Treasury'))).toBe(`${you}you ran out of Gold.`);
-  expect(text(bought(0, 'Shared', [2]))).toBe(`${you}the Mongols bought too, and the last ones went to them.`);
-  expect(text(bought(0, 'Shared', [], true))).toBe(`${you}other empires bought too, and the last ones went to them.`);
-  expect(text(bought(1, 'Limit', [2], true))).toBe(`${india}the Mongols and others bought too, so all 100 cost more than the limit of 3200 Gold.`);
-  expect(text(bought(1, 'Treasury', [2]))).toBe(`${india}the Mongols bought too, and India ran out of Gold.`);
-  // An empire you have not met is never named, even if an event does.
-  expect(text(bought(0, 'Limit', [2]), { ...c, empireOf: () => 'an unknown empire' })).toBe(`${you}other empires bought too, ${limit}`);
-  const none = (asked: number): Event => ({ type: 'MarketBought', player: 0, kind: 'Machines', asked, filled: 0, gold: 0, max_gold: 5, short: 'Limit' });
-  expect(text(none(100))).toBe('You got none of the 100 Machines: all 100 cost more than your limit of 5 Gold.');
-  expect(text(none(1))).toBe('You got no Machines: 1 cost more than your limit of 5 Gold.');
-
-  type Sold = Extract<Event, { type: 'MarketSold' }>;
-  const sold = (player: number, filled: number, standing: number, short?: Sold['short']): string =>
-    text({ type: 'MarketSold', player, kind: 'Iron', asked: 40, filled, standing, gold: filled * 3, short });
-  expect(sold(0, 30, 0, 'Stock')).toBe('You sold 30 of 40 Iron for 90 Gold. You had only 30 free to sell.');
-  expect(sold(1, 0, 0, 'Stock')).toBe('India sold none of the 40 Iron. India had none free to sell.');
-  expect(sold(0, 40, 40)).toBe('Your every-turn sale sold 40 Iron for 120 Gold');
-  expect(sold(0, 40, 30)).toBe('You sold 40 Iron for 120 Gold. Your every-turn sale made up 30 of them.');
-  expect(sold(0, 30, 10, 'Price')).toBe('You sold 30 of 40 Iron for 90 Gold. You kept 10, which would have sold for less than 1 Gold each.');
-  expect(sold(0, 39, 39, 'Price')).toBe('Your every-turn sale sold 39 of 40 Iron for 117 Gold. You kept 1, which would have sold for less than 1 Gold.');
-  expect(sold(0, 0, 0, 'Price')).toBe('You sold none of the 40 Iron, because they would have sold for less than 1 Gold each.');
-  expect(sold(1, 30, 0, 'Price')).toBe('India sold 30 of 40 Iron for 90 Gold. India kept 10, which would have sold for less than 1 Gold each.');
+it('says what a world market trade cost or brought', () => {
+  const c: ReportContext = { ...ctx, team: [0], empireOf: (id) => ['Switzerland', 'India'][id] };
+  const text = (e: Event) => formatEvent(e, c).text;
+  expect(text({ type: 'MarketBought', player: 1, kind: 'Iron', amount: 50, gold: 315 })).toBe('India bought 50 Iron for 315 Gold');
+  const sold = (standing: number) => text({ type: 'MarketSold', player: 0, kind: 'Iron', amount: 40, gold: 120, standing });
+  expect(sold(0)).toBe('You sold 40 Iron for 120 Gold');
+  expect(sold(40)).toBe('Your every-turn sale sold 40 Iron for 120 Gold');
+  expect(sold(30)).toBe('You sold 40 Iron for 120 Gold. Your every-turn sale made up 30 of them.');
 });
 
 it('says "the" before a people in lines about its cities and units', () => {
@@ -125,17 +99,32 @@ it('gives a people named in the plural a plural verb when it is eliminated', () 
 
 it('reports the capture resistance', () => {
   const report = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, ctx);
-  expect(report.details.join(' ')).toContain('resist for 6 turns');
+  expect(report.details.join(' ')).toContain('resists for 6 turns');
 });
 
 it('says a city retaken by its founder came home with its full population (#2105)', () => {
   const home = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, { ...ctx, cityFounder: () => 0 });
   expect(home.text).toBe('You retook Tithe Station from Hollow Crown with its full population');
   expect(home.details.join(' ')).toBe('It resists for 6 turns (no output).');
-  expect(home.details.join(' ')).not.toContain('lose half');
+  expect(home.details.join(' ')).not.toContain('loses half');
   const taken = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, { ...ctx, cityFounder: () => 2 });
   expect(taken.text).not.toContain('full population');
-  expect(taken.details.join(' ')).toContain('lose half their population');
+  expect(taken.details.join(' ')).toContain('loses half its population');
+});
+
+it('says a city an army occupies makes nothing until Peace, not for a number of turns (#4547)', () => {
+  const taken = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, { ...ctx, cityFounder: () => 2, cityOccupied: () => true });
+  expect(taken.details.join(' ')).toContain('It makes nothing until Peace.');
+  expect(taken.details.join(' ')).not.toMatch(/6 turns/);
+});
+
+it('promises no resistance for a captured city that goes home the same turn (#4547)', () => {
+  const capture = { type: 'CityCaptured', city: 1, from: 2, to: 0 } as Event;
+  const settled = { type: 'WarSettled', ceded: [], returned: [{ city: 1 }] } as unknown as Event;
+  const freed = { type: 'CityLiberated', city: 1, from: 0, to: 2, at: { q: 2, r: 2 } } as Event;
+  for (const back of [settled, freed]) {
+    expect(formatEvent(capture, { ...ctx, events: [capture, back] }).details.join(' ')).not.toMatch(/resists|makes nothing/);
+  }
 });
 
 it('reports the Athenian capture reward as a public technology gain', () => {
@@ -260,7 +249,7 @@ describe('victory reports', () => {
 describe('Alliance reports', () => {
   // Team 0 is the viewer's (Ana & Ben); team 2 is Hollow Crown.
   const allianceCtx: ReportContext = { ...ctx, teamId: 0, treatyKind: () => 'Alliance',
-    teamPlayers: (t) => (t === 0 ? [0, 1] : [t]), empireName: (t) => `Team ${t}` };
+    teamPlayers: (t) => (t === 0 ? [0, 1] : [t]), empireName: (t) => `Team ${t}`, allianceUpkeep: (t) => (t === 2 ? 4 : undefined) };
   const relation = { a: 0, b: 2, state: 'Alliance' as const, effective_turn: 3, guarantee_until: 0, version: 1,
     war_id: null, declarers: [], security: { id: 7, started_turn: 3, protected_until: 13 } };
 
@@ -272,12 +261,15 @@ describe('Alliance reports', () => {
     expect(formatEvent(event, { ...allianceCtx, teamId: 5 }).text).toBe('Alliance between Team 0 and Team 2 signed · begins turn 3');
     expect(report.details).toEqual([
       'Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders.',
-      'Each empire pays 1 Gold a turn for every city it owns, and never less than 1 Gold.',
+      'You pay 4 Gold a turn.',
       'Neither pays while either ally is at War with an empire close to winning.',
       'Protected until turn 13: leaving before then costs 120 Gold and is a betrayal.',
     ]);
-    // The fixed Standard breach cost is 120 Gold.
-    expect(report.details[3]).toContain('costs 120 Gold');
+    // The Inca use no Gold: they pay no upkeep, and can't buy their way out.
+    expect(formatEvent(event, { ...allianceCtx, noGold: true }).details.slice(1)).toEqual([
+      'You pay no upkeep.', 'Protected until turn 13: leaving is unavailable until then, and declaring War is a betrayal.']);
+    // An Alliance between others costs you nothing, so no price is told.
+    expect(formatEvent(event, { ...allianceCtx, teamId: 5 }).details.join(' ')).not.toMatch(/pay|Gold/);
   });
 
   it('reports Gold payments as a cost for the payer', () => {
@@ -365,7 +357,7 @@ describe('split counterattack reports', () => {
       { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Spearman', at } as Event];
     const lines = formatEvents(events, context);
     expect(lines.map((l) => l.text)).toEqual([
-      "Hollow Crown's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites; the attackers shared its counterattack: −7 each",
+      "Hollow Crown's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites. The attackers shared its counterattack: −7 each",
     ]);
     expect(lines[0].tone).toBe('good');
     expect(lines[0].details).toHaveLength(3);
@@ -374,7 +366,7 @@ describe('split counterattack reports', () => {
   it('shows the remainder going to one attacker and a defender that held', () => {
     const lines = formatEvents(assault([7, 11], [11, 10], 12, spearman), context);
     expect(lines.map((l) => l.text)).toEqual([
-      "Hollow Crown's Spearman held at Tessitura (12 health left) against a combined assault by your Spartan Hoplite and Pikeman; the attackers shared its counterattack: −11, −10",
+      "Hollow Crown's Spearman held at Tessitura (12 health left) against a combined assault by your Spartan Hoplite and Pikeman. The attackers shared its counterattack: −11, −10",
     ]);
   });
 
@@ -562,6 +554,8 @@ describe('event formatting', () => {
       .toMatchObject({ category: 'orders', weight: 2, text: "Your Spearman couldn't reach Saint Veyra's Scout at this tile this turn. Needs orders." });
     expect(formatEvent({ ...base, target_at: null, outcome: 'LostSight' }, ctx))
       .toMatchObject({ category: 'orders', text: "Saint Veyra's Scout slipped away; your Spearman lost sight of it and needs orders" });
+    expect(formatEvent({ ...base, target_at: null, outcome: 'ChasedOutOfSight' }, { ...ctx, unitKind: (id) => (id === 7 ? 'Horseman' : ctx.unitKind(id)) }))
+      .toMatchObject({ category: 'orders', weight: 2, at: base.at, text: "Your Horseman chased Saint Veyra's Scout out of sight without catching it. Needs orders." });
     expect(formatEvent({ ...base, target_at: { q: 3, r: 1 }, outcome: 'Attacked' }, ctx).text)
       .toBe("Saint Veyra's Scout slipped away; your Spearman followed and attacked it at this tile");
     expect(formatEvent({ ...base, target_at: { q: 2, r: 1 }, outcome: 'AwaitingWar' }, ctx).text)
@@ -997,11 +991,13 @@ it('says what a revealed resource brings in each turn, or that you have no depos
   const found = formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 2 }, ctx);
   expect(found.text).toMatch(/^Iron found near .+: \+2 Iron a turn$/);
   expect(found.icon).toBe('resource-iron');
+  expect(formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 0 }, ctx).text)
+    .toMatch(/^Iron found near .+\. Build a Mine on it to get Iron\.$/);
   // With no deposit there is nothing to build a Mine on, and the fix doesn't repeat the sentence before it.
   expect(formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: null, sources: 0, supply: 0 }, ctx).text)
     .toBe('Iron Working reveals Iron: you have no Iron deposit inside your borders yet. Bring one inside to get Iron.');
   expect(formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Oil', city: null, sources: 0, supply: 0 }, { ...ctx, industry: true })).toMatchObject({
-    text: 'Combustion reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit.',
+    text: 'Combustion reveals Oil: you have no Oil deposit inside your borders yet. Tanks and aircraft cost Oil. Buy some at the World Market or claim a deposit.',
     findResource: 'Oil',
   });
 });
@@ -1085,7 +1081,7 @@ describe('razed cities in the report', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 10, ordered: true, occupied: true };
     const mine = formatEvent(event, ctx);
     expect(mine.text).toBe("You razed Hollow Crown's city at this tile and gained 10 Gold");
-    expect(mine.details[0]).toContain('counts as 1 conquest');
+    expect(mine.details[0]).toContain('count it as a conquest');
     const lost = formatEvent({ ...event, from: 0, by: 2 }, ctx);
     expect(lost).toMatchObject({ category: 'losses', tone: 'bad', weight: 2 });
     expect(lost.text).toContain('razed your city at this tile');

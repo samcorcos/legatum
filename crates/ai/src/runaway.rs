@@ -1,4 +1,4 @@
-//! The coalition's answer to a runaway leader (gene `runaway_coalition`, Hard only).
+//! The coalition's answer to a runaway leader (gene `runaway_coalition`, Normal only).
 //!
 //! The designer, 2026-11-07, after the Byzantium "Horde Looks East" scenario: "the mongols are
 //! clearly running away with this game and none of the other civs are willing to ally with me
@@ -76,7 +76,7 @@ pub(crate) fn unit_army_value(u: &UnitView) -> i32 {
     if !u.military || u.kind == UnitKind::Scout || data::is_aircraft(u.kind) {
         return 0;
     }
-    legatum_core::army::combat_value(u.strength, u.ranged, u.hp, u.level)
+    legatum_core::army::combat_value(u.strength, u.ranged, u.hp, u.level, u.handicap)
 }
 
 /// The runaway score of `team` from public numbers, before the strict-leader test.
@@ -122,7 +122,7 @@ impl Planner<'_> {
     /// city, or a recent public capture on that front. This opens a second front before
     /// a funded siege exists, provided no enemy army is threatening our own cities.
     pub(crate) fn busy_leader_front(&self, target: TeamId) -> bool {
-        if self.difficulty != AiDifficulty::Hard
+        if self.difficulty != AiDifficulty::Normal
             || self.runaway_read().is_none_or(|r| {
                 !r.members.contains(&target)
                     || (r.recent_captures == 0
@@ -310,7 +310,7 @@ impl Planner<'_> {
     /// For a race-ending war, count units that can march to the known city before
     /// the race closes. Zero keeps the ordinary, near-the-border declaration gate.
     pub(crate) fn reachable_war_force_by(&self, target: TeamId, turns: i32) -> bool {
-        if self.decisions.reachable_wars == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.decisions.reachable_wars == 0 || self.difficulty != AiDifficulty::Normal {
             return true;
         }
         let v = self.view();
@@ -368,7 +368,13 @@ impl Planner<'_> {
                     / 100)
                     .max(1);
                 let count = (p.gold.max(0) / cost).min(p.cities as i32);
-                let value = legatum_core::army::combat_value(stats.strength, stats.ranged, 100, 0);
+                let value = legatum_core::army::combat_value(
+                    stats.strength,
+                    stats.ranged,
+                    100,
+                    0,
+                    legatum_core::handicap::in_view(v, p.id).strength,
+                );
                 let known = cities.iter().filter(|c| c.owner == p.id).count() as u32;
                 (
                     p.id,
@@ -481,7 +487,7 @@ impl Planner<'_> {
     }
 
     fn runaway_gene(&self, bit: i32) -> bool {
-        self.difficulty == AiDifficulty::Hard && self.decisions.runaway_coalition & bit != 0
+        self.difficulty == AiDifficulty::Normal && self.decisions.runaway_coalition & bit != 0
     }
 
     /// The runaway leader as the coalition acts on it: the public read below, passed through a
@@ -596,7 +602,7 @@ impl Planner<'_> {
     }
 
     /// Whether `against` is a deterministic public coalition-pact (`< 8t` war) or active rival
-    /// Victory-Hold Peace refusal target (`runaway_coalition` bit 1, Hard only; never calls seeded
+    /// Victory-Hold Peace refusal target (`runaway_coalition` bit 1, Normal only; never calls seeded
     /// `wary_draw` which re-rolls every 8 turns), before checking collapse escape hatches.
     pub(crate) fn coalition_pact_or_hold_active(&self, against: TeamId) -> bool {
         if !self.runaway_gene(1) {
@@ -625,7 +631,7 @@ impl Planner<'_> {
     }
 
     /// Deterministic public Coalition Pact / Victory-Hold Peace guard (`runaway_coalition` bit 1,
-    /// Hard only; never relies on seeded `wary_draw` which re-rolls every 8 turns).
+    /// Normal only; never relies on seeded `wary_draw` which re-rolls every 8 turns).
     ///
     /// Built strictly on public `PlayerView` facts (`pact.target`, `pact.launched`, `victory_hold`,
     /// `war_age`): refuses Peace against a launched coalition `pact.target` for the first
@@ -690,7 +696,7 @@ impl Planner<'_> {
     /// Coalition pact (rules 97, gene `coalition_pact`): pledge to the pact against the race
     /// panel's coalition target by a seeded draw, drawn afresh each turn, whose percent is half
     /// our wariness of it. A rising lead raises the chance smoothly, so there is no line to sit
-    /// under. Hard only. Never pledge while unable to declare War (e.g., under truce), whether or
+    /// under. Normal only. Never pledge while unable to declare War (e.g., under truce), whether or
     /// not the pact has launched, so we never join and immediately drop out on the next turn.
     pub(crate) fn coalition_pledge(&self) -> Option<Order> {
         let v = self.view();
@@ -709,7 +715,7 @@ impl Planner<'_> {
                 join: true,
             });
         }
-        if self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Normal {
             return None;
         }
         // Suppress unreachable late joiners ONLY when the pact has already launched, OR the
@@ -1351,7 +1357,7 @@ mod tests {
 
     fn planner(v: &PlayerView, gene: i32) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.decisions.runaway_coalition = gene;
         FORCE_DRAWS.with(|f| f.set(true));
@@ -2112,17 +2118,17 @@ mod tests {
             "must not pledge after launch while under truce"
         );
 
-        // 3. Limited Wars branch (even on Normal difficulty): blocked under truce, allowed once clear.
+        // 3. Limited Wars branch (even on Easy difficulty): blocked under truce, allowed once clear.
         {
             let pact = v.diplomacy.pact.as_mut().unwrap();
             pact.conquest = Some(8);
             pact.neighbour = true;
             pact.launched = None;
         }
-        let mut normal_blocked = planner(&v, 4);
-        normal_blocked.difficulty = AiDifficulty::Normal;
+        let mut easy_blocked = planner(&v, 4);
+        easy_blocked.difficulty = AiDifficulty::Easy;
         assert_eq!(
-            normal_blocked.coalition_pledge(),
+            easy_blocked.coalition_pledge(),
             None,
             "Limited Wars branch must also obey truce guard"
         );
@@ -2130,10 +2136,10 @@ mod tests {
         // Next turn (truce expired): DeclareWar is unblocked -> Limited Wars pledges immediately.
         v.turn = 21;
         v.diplomacy.actions = vec![declare_action(None)];
-        let mut normal_clear = planner(&v, 4);
-        normal_clear.difficulty = AiDifficulty::Normal;
+        let mut easy_clear = planner(&v, 4);
+        easy_clear.difficulty = AiDifficulty::Easy;
         assert_eq!(
-            normal_clear.coalition_pledge(),
+            easy_clear.coalition_pledge(),
             Some(Order::Coalition {
                 against: target,
                 join: true,
@@ -2141,7 +2147,7 @@ mod tests {
             "Limited Wars branch pledges once truce expires"
         );
 
-        // 4. Hard AI regular branch: allowed once truce expires on turn 21.
+        // 4. Normal AI regular branch: allowed once truce expires on turn 21.
         {
             let pact = v.diplomacy.pact.as_mut().unwrap();
             pact.conquest = None;
@@ -2154,7 +2160,7 @@ mod tests {
                 against: target,
                 join: true,
             }),
-            "Hard AI pledges once truce expires"
+            "Normal AI pledges once truce expires"
         );
 
         // 5. Already at War with pact.target: DeclareWar is blocked ("Already at War"),

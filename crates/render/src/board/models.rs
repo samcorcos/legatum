@@ -1,4 +1,5 @@
 //! The packs of solid models, and everything that stands on the board in one frame (models.wgsl).
+use super::close_units;
 use super::flight::{self, Flight};
 use super::gpu::{self, Draw, Halver, Into, Picture, Rows};
 use super::idle::{self, Idle};
@@ -30,8 +31,10 @@ pub struct Stand {
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     /// What bends is always in sight and in its own colours. It has the ground it has covered in the first two
     /// (`march::rolled`), for its wheels, and in the third the way it leans (`lean::give`) and
-    /// how burnt it is (`lean::char`). The last says from 128 up to
-    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`) or of one who fell ([`shows`]).
+    /// how burnt it is (`lean::char`). From 128 up the third names what does not lean: 128 an aircraft in the air, 129
+    /// (`lean::WHOLE`) a boat, or siege gear while it fades, and 254 a caravan. The last says from 128 up to
+    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`), of one who fell or goes out of sight, and of a
+    /// unit, its gear and its boat as it goes aboard or ashore ([`shows`]).
     pub tint: [u8; 4],
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
@@ -43,7 +46,13 @@ pub struct Stand {
     /// aircraft that banks (`flight::Air`) and for what leans (`lean::give`). A town of tall buildings has its windows here
     /// instead (`windows::Windows::of`).
     pub tip: [i16; 2],
+    /// How far it has grown out of its coarser copy (`growing` in models.wgsl), [`GROWN`] for all the way. Then, for a coarser copy that stands
+    /// below one that grows, how far it has sunk into itself and into the ground. On a unit, how much of its finer copy has grown at all.
+    pub grow: [i16; 2],
 }
+
+/// All the way, in [`Stand::grow`].
+pub const GROWN: i16 = i16::MAX;
 
 impl Stand {
     pub fn new(at: [f32; 3], turn: f32, seen: bool) -> Self {
@@ -54,6 +63,7 @@ impl Stand {
             rows: [0; 2],
             blend: [0; 4],
             tip: [0; 2],
+            grow: [GROWN, 0],
             owner: [128, 128, 128, 0],
             tint: [128, 128, 128, if seen { 255 } else { 0 }],
         }
@@ -184,7 +194,15 @@ pub struct Loaded {
     corners: Buffer,
     order: Buffer,
     holds: Option<Buffer>,
+    /// Its poses, for a finer copy that bends by them, and the sheet of such a copy, to give back.
+    poses: Option<wgpu::TextureView>,
+    paint: Option<wgpu::Texture>,
+    sheet: wgpu::TextureView,
     group: BindGroup,
+    /// Where its corners start from, if it grows, and how those places hang.
+    from: Option<[Option<Buffer>; 2]>,
+    /// Its group with the sheet of the pack it grows out of.
+    out: Option<BindGroup>,
 }
 
 impl Loaded {
@@ -196,7 +214,22 @@ impl Loaded {
             (_, true) => 2,
         }
     }
+
+    /// Whether it has not been let go of.
+    fn here(&self) -> bool {
+        !self.pack.models.is_empty()
+    }
+
+    fn free(&mut self) {
+        // A browser would keep them until it next clears up.
+        self.paint.take().inspect(wgpu::Texture::destroy);
+        let from = self.from.take().into_iter().flatten().flatten();
+        from.for_each(|b| b.destroy());
+    }
 }
+
+/// How many ways there are for a pack to stand ([`Loaded::way`]). Each has another for a piece on its way out of its coarser copy.
+const WAYS: usize = 3;
 
 /// What a pack's manifest says of its movements, and what is made of it once, as the pack arrives.
 #[derive(serde::Deserialize)]
@@ -256,6 +289,27 @@ impl Moves {
             gait.check(bones, None)
                 .map_err(|e| format!("{name}: {e}"))?;
         }
+        // The map draws the flight from release to the actual target. The two
+        // throwers' strike clips also carry their missile a fixed distance
+        // (past an adjacent defender). Fold just those rows into the grip.
+        let missile = match name {
+            "unit-peltast" => Some((19, 28, [-3.6, 9.9, 41.7])),
+            "unit-warakaq" => Some((23, 27, [-18.5, 10.8, 42.5])),
+            _ => None,
+        };
+        if let (Some((bone, last, grip)), Some(bend), Some(clip)) =
+            (missile, &mut pack.bend, clips.get("strike"))
+            && bone < bend.bones as usize
+            && clip.count > last
+        {
+            for row in 24..=last {
+                let at = (usize::from(clip.first + row) * bend.bones as usize + bone) * 12;
+                let (axes, _) = bend.poses[at..at + 12].as_chunks_mut::<4>();
+                for (axis, pos) in axes.iter_mut().zip(grip) {
+                    axis.copy_from_slice(&[0., 0., 0., pos]);
+                }
+            }
+        }
         let flight = flight::prepare(name, pack, clips);
         let aloft = flight::aloft(name, pack, clips);
         let idle = match (clips.get("idle"), &mut pack.bend) {
@@ -278,13 +332,14 @@ impl Moves {
     }
 }
 
+/// How far the finer copy of a unit may differ from it in height and reach, in map units.
+const OUTLINE: f32 = 0.35;
+
 /// What of a piece of size 1 lies this low is its foot.
 const FOOT: f32 = 0.12;
 
-/// A town put together ([`Models::build`]): the whole of it, and while it settles what stood before and what is new.
+/// A town put together ([`Models::build`]).
 pub const TOWN: &str = "town";
-pub const KEPT: &str = "kept";
-pub const FRESH: &str = "fresh";
 
 pub struct Models {
     light: BindGroupLayout,
@@ -294,25 +349,31 @@ pub struct Models {
     halver: Option<Halver>,
     halve: Option<RenderPipeline>,
     module: Option<wgpu::ShaderModule>,
-    /// Still, bending, then bending by its poses alone, each for the eye and for the sun.
-    pipes: [[Option<RenderPipeline>; 2]; 3],
+    /// Still, bending, then bending by its poses alone, and the same three growing, each for the eye and for the sun.
+    pipes: [[Option<RenderPipeline>; 2]; 2 * WAYS],
     /// Still, for the eye, with windows.
     town: Option<RenderPipeline>,
-    /// Bending and half there, for the eye: the depth of what is nearest, then its colour.
-    fading: Option<[RenderPipeline; 2]>,
+    /// Half there, for the eye: still, then bending, then bending and growing. Each draws the depth of what is nearest, then its colour.
+    fading: [Option<[RenderPipeline; 2]>; 3],
+    /// The same for the sun, where nothing grows.
+    paling: [Option<RenderPipeline>; 2],
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
 
+type Bucket = (bool, usize, Level, Vec<Stand>, bool);
+type Stroke = (bool, usize, Level, std::ops::Range<u32>, bool, bool);
+
 /// One frame's rows, for the eye or for the sun: for each pack, model level and all that take it. Those half there are apart.
 #[derive(Default)]
 pub struct Crowd {
-    index: BTreeMap<(bool, usize, u32), usize>,
-    /// `(fades, pack, level, stands, has_windows)` for each `(fades, pack, indices.start)` key.
-    buckets: Vec<(bool, usize, Level, Vec<Stand>, bool)>,
+    index: BTreeMap<(bool, usize, u32, bool), usize>,
+    /// `(fades, pack, level, stands, has_windows)` for each `(fades, pack, indices.start, grows)` key. One that grows has its underlay
+    /// among its indices.
+    buckets: Vec<Bucket>,
     scratch: Vec<Stand>,
-    /// And whether it has windows.
-    draws: Vec<(bool, usize, Level, std::ops::Range<u32>, bool)>,
+    /// And whether it has windows, and whether it grows.
+    draws: Vec<Stroke>,
     rows: Rows,
 }
 
@@ -330,6 +391,12 @@ impl Crowd {
             .collect()
     }
 
+    /// How many strokes it takes to draw, and how many triangles.
+    pub fn work(&self) -> [usize; 2] {
+        let triangles = |d: &Stroke| d.2.indices.len() / 3 * d.3.len();
+        [self.draws.len(), self.draws.iter().map(triangles).sum()]
+    }
+
     pub fn clear(&mut self) {
         for b in &mut self.buckets {
             b.3.clear();
@@ -337,9 +404,20 @@ impl Crowd {
         }
     }
 
-    /// Resolve a reusable bucket index for `(fades, pack, level)` so tight loops avoid repeated map lookups.
+    /// Resolve a reusable bucket index for `(fades, pack, level)` so tight loops avoid repeated map lookups. It is for what has
+    /// grown all the way.
     pub fn slot(&mut self, fades: bool, pack: usize, level: &Level) -> usize {
-        let key = (fades, pack, level.indices.start);
+        let own = Level {
+            indices: level.indices.start..level.indices.end - level.under,
+            corners: level.corners.clone(),
+            under: 0,
+            out: level.out,
+        };
+        self.slot_for(fades, pack, &own, false)
+    }
+
+    fn slot_for(&mut self, fades: bool, pack: usize, level: &Level, grows: bool) -> usize {
+        let key = (fades, pack, level.indices.start, grows);
         if let Some(&slot) = self.index.get(&key) {
             let bucket = &mut self.buckets[slot];
             // A town built anew has other levels under the same number.
@@ -364,14 +442,18 @@ impl Crowd {
 
     /// `pack` is its number in [`Models::find`].
     pub fn add(&mut self, pack: usize, level: &Level, stand: Stand) {
-        let slot = self.slot(stand.fades(), pack, level);
+        let slot = if stand.grow[0] < GROWN {
+            self.slot_for(stand.fades(), pack, level, true)
+        } else {
+            self.slot(stand.fades(), pack, level)
+        };
         self.push(slot, stand);
     }
 
     pub fn send(&mut self, d: &Device, q: &Queue) {
         self.draws.clear();
         self.scratch.clear();
-        for &slot in self.index.values() {
+        for (&(.., grows), &slot) in &self.index {
             let (fades, pack, level, list, windows) = &self.buckets[slot];
             if !list.is_empty() {
                 let from = self.scratch.len() as u32;
@@ -382,11 +464,32 @@ impl Crowd {
                     level.clone(),
                     from..self.scratch.len() as u32,
                     *windows,
+                    grows,
                 ));
             }
         }
         self.rows.set(d, q, &self.scratch);
     }
+}
+
+/// Which of [`Models::fading`] draws what is half there and is drawn this way when whole. What grows and stands still never fades.
+fn fades(way: usize) -> usize {
+    match way {
+        0 => 0,
+        1..WAYS => 1,
+        _ => 2,
+    }
+}
+
+/// One [`Stand`] of zeros, for [`Models::warm_growing`].
+pub fn nobody(d: &Device) -> Buffer {
+    let nobody: Stand = bytemuck::Zeroable::zeroed();
+    buffer(
+        d,
+        "nobody",
+        bytemuck::bytes_of(&nobody),
+        BufferUsages::VERTEX,
+    )
 }
 
 fn buffer(d: &Device, name: &str, contents: &[u8], usage: BufferUsages) -> Buffer {
@@ -426,6 +529,7 @@ impl Models {
             &[
                 gpu::float(TextureViewDimension::D2),
                 gpu::texture(numbers, TextureViewDimension::D2, false),
+                gpu::float(TextureViewDimension::D2),
             ],
         );
         Self {
@@ -438,7 +542,8 @@ impl Models {
             module: None,
             pipes: Default::default(),
             town: None,
-            fading: None,
+            fading: Default::default(),
+            paling: Default::default(),
             packs: Vec::new(),
             names: BTreeMap::new(),
         }
@@ -467,7 +572,9 @@ impl Models {
         let corner =
             vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Unorm16x2, 3 => Unorm8x4];
         let hold = vertex_attr_array![4 => Uint8x4, 5 => Unorm8x4];
-        let stand = vertex_attr_array![6 => Float32x4, 7 => Float32, 8 => Uint16x2, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Uint8x4, 12 => Snorm16x2];
+        let stand = vertex_attr_array![6 => Float32x4, 7 => Float32, 8 => Uint16x2, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Uint8x4, 12 => Snorm16x4];
+        let from = vertex_attr_array![13 => Uint32x3, 14 => Uint32x3];
+        let from_hold = vertex_attr_array![15 => Uint32x2];
         let row = |array_stride, step_mode, attributes| wgpu::VertexBufferLayout {
             array_stride,
             step_mode,
@@ -484,9 +591,22 @@ impl Models {
             VertexStepMode::Instance,
             &stand[..],
         );
-        let still = [corners.clone(), stands.clone()];
-        let bent = [corners, stands, holds];
-        let buffers: &[wgpu::VertexBufferLayout] = if bending { &bent } else { &still };
+        let from = row(
+            size_of::<Corner>() as u64,
+            VertexStepMode::Vertex,
+            &from[..],
+        );
+        let from_holds = row(
+            size_of::<Hold>() as u64,
+            VertexStepMode::Vertex,
+            &from_hold[..],
+        );
+        let mut buffers = vec![corners, stands];
+        let grows = vertex.starts_with("growing");
+        buffers.extend(bending.then_some(holds));
+        buffers.extend(grows.then_some(from));
+        buffers.extend((grows && bending).then_some(from_holds));
+        let buffers = &buffers[..];
         let sun = into == Into::Sun;
         let draw = Draw {
             module,
@@ -497,7 +617,7 @@ impl Models {
                 &self.layout,
             ],
             vertex,
-            fragment: (!sun).then_some(fragment),
+            fragment: Some(fragment).filter(|f| !f.is_empty()),
             buffers,
             strip: false,
         };
@@ -514,28 +634,65 @@ impl Models {
             (0, true) => ("still_sun", "", Into::Sun, false),
             (1, false) => ("bending", "solid_color", Into::Picture, true),
             (1, true) => ("bending_sun", "", Into::Sun, true),
-            (_, false) => ("bending_simply", "solid_color", Into::Picture, true),
-            (_, true) => ("bending_simply_sun", "", Into::Sun, true),
+            (2, false) => ("bending_simply", "solid_color", Into::Picture, true),
+            (2, true) => ("bending_simply_sun", "", Into::Sun, true),
+            (3, false) => ("growing_still", "growing_color", Into::Picture, false),
+            (3, true) => ("growing_still_sun", "", Into::Sun, false),
+            (4, false) => ("growing", "growing_color", Into::Picture, true),
+            (5, false) => ("growing_simply", "growing_color", Into::Picture, true),
+            // The shadow of what bends comes from its lighter copy.
+            _ => unreachable!("way {way} casts no shadow"),
         };
         let built = self.build_pipe(d, vertex, fragment, into, bending);
         self.pipes[way][slot] = Some(built);
+    }
+
+    /// The two steps in which one who is half there is drawn. `k` is [`fades`] of the way.
+    fn ensure_fading(&mut self, d: &Device, k: usize) {
+        if self.fading[k].is_some() {
+            return;
+        }
+        let [vertex, fragment] = [
+            ["still_fading", "solid_color"],
+            ["bending", "solid_color"],
+            ["growing", "growing_color"],
+        ][k];
+        let steps = [Into::Depth, Into::Fading];
+        let built = steps.map(|into| self.build_pipe(d, vertex, fragment, into, k > 0));
+        self.fading[k] = Some(built);
+    }
+
+    /// Whether a pack is the first whose pieces bend the way its own do, so that no frame has used their shaders yet.
+    pub fn first_of_its_way(&self, pack: usize) -> bool {
+        self.pipes[self.packs[pack].way()]
+            .iter()
+            .any(Option::is_none)
     }
 
     /// Build only the pipelines actually needed by the current frame's crowds.
     pub fn prepare(&mut self, d: &Device, crowds: &[Crowd; 2]) {
         for (sun_idx, crowd) in crowds.iter().enumerate() {
             let sun = sun_idx == 1;
-            for &(fading, pack, _, _, windows) in &crowd.draws {
+            for &(fading, pack, _, _, windows, grows) in &crowd.draws {
                 if fading {
-                    if !sun && self.fading.is_none() {
-                        self.fading =
-                            Some([Into::Depth, Into::Fading].map(|into| {
-                                self.build_pipe(d, "bending", "solid_color", into, true)
-                            }));
+                    let way = self.packs[pack].way();
+                    if !sun {
+                        self.ensure_fading(d, fades(way + WAYS * usize::from(grows)));
+                        continue;
+                    }
+                    let bends = way > 0;
+                    if self.paling[usize::from(bends)].is_none() {
+                        let vertex = if bends {
+                            "paling_sun"
+                        } else {
+                            "still_paling_sun"
+                        };
+                        let built = self.build_pipe(d, vertex, "half_there", Into::Sun, bends);
+                        self.paling[usize::from(bends)] = Some(built);
                     }
                     continue;
                 }
-                let way = self.packs[pack].way();
+                let way = self.packs[pack].way() + WAYS * usize::from(grows);
                 if windows && !sun && way == 0 {
                     if self.town.is_none() {
                         let built = self.build_pipe(d, "still", "town_color", Into::Picture, false);
@@ -557,6 +714,9 @@ impl Models {
         pictures: Pictures,
     ) -> Result<(), String> {
         let moves = Moves::read(name, &mut pack)?;
+        super::rings::without_stone(name, &mut pack);
+        let radius = moves.base.map_or(0., |b| b.radius);
+        super::rings::lay_on_the_land(name, &mut pack, &moves.clips, radius);
         let simple = moves.simple();
         let Moves {
             clips,
@@ -568,24 +728,7 @@ impl Models {
         } = moves;
         // The breath or the lean came after them.
         let rows = (pack.bend.as_ref()).map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
-        let [w, h] = pack.size;
-        let paint = Picture {
-            label: name,
-            size: [w, h, 1],
-            mips: w.max(h).ilog2() + 1,
-            samples: 1,
-            format: TextureFormat::Rgba8UnormSrgb,
-            usage: TextureUsages::TEXTURE_BINDING
-                | TextureUsages::COPY_DST
-                | TextureUsages::RENDER_ATTACHMENT,
-        }
-        .make(d);
-        pictures("paint.webp", [w, h], paint.as_image_copy())
-            .map_err(|e| format!("{name}: {e}"))?;
-        let mut encoder = d.create_command_encoder(&Default::default());
-        let (halver, halve) = self.ensure_halve(d);
-        halver.run(d, &mut encoder, halve, &paint, 0, None);
-        q.submit([encoder.finish()]);
+        let paint = self.sheet(d, q, name, pack.size, pictures)?;
         let bones = pack.bend.as_ref().map_or(0, |b| b.bones);
         let mut across = 3;
         if let Some(bend) = &mut pack.bend {
@@ -613,6 +756,7 @@ impl Models {
         );
         let make = |contents: &[u8], usage| buffer(d, name, contents, usage);
         let [paint, poses] = [paint, poses].map(|t| t.create_view(&Default::default()));
+        let (from, out) = self.start(d, name, &pack, &paint, &poses)?;
         let loaded = Loaded {
             wings: base
                 .filter(|_| aloft.is_some())
@@ -638,17 +782,225 @@ impl Models {
                 &[
                     BindingResource::TextureView(&paint),
                     BindingResource::TextureView(&poses),
+                    BindingResource::TextureView(&paint),
                 ],
             ),
+            poses: Some(poses),
+            paint: None,
+            sheet: paint,
+            from,
+            out,
             pack: Pack { bend: None, ..pack },
         };
         let mut loaded = loaded;
         // The graphics chip has the rest. A town's lots and Walls are still to be put together.
         if !name.starts_with("town-") {
             (loaded.pack.corners, loaded.pack.indices) = Default::default();
+            (loaded.pack.from, loaded.pack.from_holds) = Default::default();
+        }
+        if loaded.from.is_some() {
+            for sun in [false, true] {
+                self.ensure_pipe(d, WAYS + loaded.way(), sun);
+            }
         }
         self.put(name, loaded);
         Ok(())
+    }
+
+    /// The paint of a pack, with its smaller copies.
+    fn sheet(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        name: &str,
+        [w, h]: [u32; 2],
+        pictures: Pictures,
+    ) -> Result<wgpu::Texture, String> {
+        let paint = Picture {
+            label: name,
+            size: [w, h, 1],
+            mips: w.max(h).ilog2() + 1,
+            samples: 1,
+            format: TextureFormat::Rgba8UnormSrgb,
+            usage: TextureUsages::TEXTURE_BINDING
+                | TextureUsages::COPY_DST
+                | TextureUsages::RENDER_ATTACHMENT,
+        }
+        .make(d);
+        pictures("paint.webp", [w, h], paint.as_image_copy())
+            .map_err(|e| format!("{name}: {e}"))?;
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let (halver, halve) = self.ensure_halve(d);
+        halver.run(d, &mut encoder, halve, &paint, 0, None);
+        q.submit([encoder.finish()]);
+        Ok(paint)
+    }
+
+    /// The starts of a pack that grows, and its group with the sheet of the pack it grows out of.
+    #[allow(clippy::type_complexity)]
+    fn start(
+        &self,
+        d: &Device,
+        name: &str,
+        pack: &Pack,
+        paint: &wgpu::TextureView,
+        poses: &wgpu::TextureView,
+    ) -> Result<(Option<[Option<Buffer>; 2]>, Option<BindGroup>), String> {
+        let Some(light) = &pack.grows_from else {
+            return Ok((None, None));
+        };
+        let light = self.find(light).filter(|(_, l)| l.here());
+        let (_, light) = light.ok_or_else(|| format!("{name}: nothing to grow out of"))?;
+        let out = gpu::bind(
+            d,
+            &self.layout,
+            &[
+                BindingResource::TextureView(paint),
+                BindingResource::TextureView(poses),
+                BindingResource::TextureView(&light.sheet),
+            ],
+        );
+        let make = |contents: &[u8]| buffer(d, name, contents, BufferUsages::VERTEX);
+        let holds = &pack.from_holds;
+        let from = [
+            Some(make(bytemuck::cast_slice(&pack.from))),
+            (!holds.is_empty()).then(|| make(bytemuck::cast_slice(holds))),
+        ];
+        Ok((Some(from), Some(out)))
+    }
+
+    /// Whether this can be the finer copy of a unit whose own pack is here, and how many bytes of graphics memory it will take.
+    pub fn fits_close(&self, name: &str, pack: &Pack) -> Result<u64, String> {
+        let (own, bend) = close_units::light(name)
+            .and_then(|own| self.find(own))
+            .zip(pack.bend.as_ref())
+            .ok_or_else(|| format!("{name}: no unit to bend with"))?;
+        let own = own.1;
+        let same = |(name, fine): (&String, &Model)| {
+            own.pack.models.get(name).is_some_and(|light| {
+                (light.high - fine.high).abs() < OUTLINE
+                    && (light.radius - fine.radius).abs() < OUTLINE
+            })
+        };
+        if bend.bones != own.bones || !pack.models.iter().all(same) {
+            return Err(format!("{name}: not the outline or the bones of its unit"));
+        }
+        if close_units::light(name).is_some_and(|own| unit_scale(own) != 1.) {
+            // Its stone would have to be narrowed as `Base::size` narrows the lighter copy's, and every start on it.
+            return Err(format!(
+                "{name}: a finer copy of an enlarged unit has no stone yet"
+            ));
+        }
+        // The paint of a track runs by a length on its own sheet.
+        if own.gait.as_ref().is_some_and(|g| !g.tracks.is_empty()) {
+            return Err(format!("{name}: a finer track has no way to run yet"));
+        }
+        // As `buffer` and `sheet` make them, the corners and what they hang on twice, for where they start.
+        let [corners, holds, order] = [
+            size_of_val(&pack.corners[..]),
+            size_of_val(&bend.holds[..]),
+            size_of_val(&pack.indices[..]),
+        ]
+        .map(|n| n.next_multiple_of(4).max(4) as u64);
+        let [w, h] = pack.size.map(u64::from);
+        Ok(order + 2 * (corners + holds) + w * h * 16 / 3)
+    }
+
+    /// Take in the finer copy of a unit that `fits_close`.
+    pub fn install_close(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        name: &str,
+        mut pack: Pack,
+        pictures: Pictures,
+    ) -> Result<(), String> {
+        super::rings::without_stone(name, &mut pack);
+        let (own, bend) = close_units::light(name)
+            .and_then(|own| self.find(own))
+            .zip(pack.bend.as_mut())
+            .ok_or_else(|| format!("{name}: no unit to bend with"))?;
+        let own = own.1;
+        if let Some(gait) = &own.gait {
+            for holds in [&mut bend.holds, &mut pack.from_holds] {
+                gait.hang(holds).map_err(|e| format!("{name}: {e}"))?;
+            }
+        }
+        let (simple, bones) = (own.simple, own.bones);
+        let poses = own.poses.clone().ok_or("A unit without poses")?;
+        let make = |contents: &[u8], usage| buffer(d, name, contents, usage);
+        let corners = make(bytemuck::cast_slice(&pack.corners), BufferUsages::VERTEX);
+        let order = make(bytemuck::cast_slice(&pack.indices), BufferUsages::INDEX);
+        let holds = make(bytemuck::cast_slice(&bend.holds), BufferUsages::VERTEX);
+        let paint = self.sheet(d, q, name, pack.size, pictures)?;
+        let sheet = paint.create_view(&Default::default());
+        let (from, out) = self.start(d, name, &pack, &sheet, &poses)?;
+        let group = gpu::bind(
+            d,
+            &self.layout,
+            &[
+                BindingResource::TextureView(&sheet),
+                BindingResource::TextureView(&poses),
+                BindingResource::TextureView(&sheet),
+            ],
+        );
+        let loaded = Loaded {
+            clips: BTreeMap::new(),
+            idle: None,
+            flight: None,
+            aloft: None,
+            base: None,
+            wings: None,
+            gait: None,
+            bones,
+            simple,
+            corners,
+            order,
+            holds: Some(holds),
+            poses: None,
+            paint: Some(paint),
+            sheet,
+            from,
+            out,
+            group,
+            pack: Pack {
+                corners: vec![],
+                indices: vec![],
+                from: vec![],
+                from_holds: vec![],
+                bend: None,
+                ..pack
+            },
+        };
+        // Now, and not in the middle of a zoom or as one of them falls.
+        self.ensure_pipe(d, WAYS + loaded.way(), false);
+        self.ensure_fading(d, 2);
+        self.put(name, loaded);
+        Ok(())
+    }
+
+    /// The finer copy of a unit's model at this level, if it is here.
+    pub fn close(&self, unit: &str, model: &str, level: usize) -> Option<(usize, &Level)> {
+        let (pack, own) = self.find(&format!("{unit}-close"))?;
+        let levels = &own.pack.models.get(model)?.levels;
+        Some((pack, &levels[level.min(levels.len() - 1)]))
+    }
+
+    /// Give back the graphics memory of a finer copy. Its place among the packs stays, for when it comes again.
+    pub fn let_go(&mut self, d: &Device, name: &str) {
+        let light = close_units::light(name).and_then(|own| self.find(own));
+        let group = light.map(|(_, own)| own.group.clone());
+        if let Some((&k, group)) = self.names.get(name).zip(group) {
+            let own = &mut self.packs[k];
+            own.pack.models.clear();
+            own.group = group;
+            own.out = None;
+            own.free();
+            let none = || buffer(d, name, &[], BufferUsages::VERTEX);
+            std::mem::replace(&mut own.corners, none()).destroy();
+            std::mem::replace(&mut own.order, none()).destroy();
+            own.holds.replace(none()).inspect(Buffer::destroy);
+        }
     }
 
     fn put(&mut self, name: &str, loaded: Loaded) {
@@ -664,8 +1016,7 @@ impl Models {
     /// Put a town together as one model named [`TOWN`] in a pack `name` of its own, so that it draws at one stroke however many
     /// houses it has. It keeps the sheet of `from`, the pack its lots and the pieces of its Walls come from. Its measures are
     /// the map's, and its houses stand `scale` times as large as their models. It gives back the corners and indices of the
-    /// nearest level. `ground` is how high the land lies at a place from the middle, against the middle itself. While a town
-    /// settles, `fresh` says which of its houses are new: they are then a second model, [`FRESH`], and the rest is [`KEPT`].
+    /// nearest level. `ground` is how high the land lies at a place from the middle, against the middle itself.
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         &mut self,
@@ -676,7 +1027,6 @@ impl Models {
         walls: Option<(&Walls, Vec<(&str, usize)>)>,
         scale: f32,
         ground: &dyn Fn([f32; 2]) -> f32,
-        fresh: Option<&dyn Fn(usize) -> bool>,
     ) -> (Vec<Corner>, Vec<u16>) {
         let Some((_, source)) = self.find(from) else {
             return Default::default();
@@ -684,16 +1034,14 @@ impl Models {
         let pack = &source.pack;
         let (mut corners, mut indices): (Vec<Corner>, Vec<u16>) = Default::default();
         let mut levels = vec![];
-        let mut parts: [Vec<Level>; 2] = Default::default();
         for level in 0..2 {
             let first = [corners.len(), indices.len()];
             let mut put = |model: &str,
                            large: f32,
                            stand: &dyn Fn(&[Corner]) -> Vec<Corner>,
                            foot: &dyn Fn([f32; 2]) -> f32| {
-                let start = indices.len();
                 let Some(model) = pack.models.get(model) else {
-                    return start;
+                    return;
                 };
                 let own = &model.levels[level.min(model.levels.len() - 1)];
                 let part = |r: &std::ops::Range<u32>| r.start as usize..r.end as usize;
@@ -702,15 +1050,11 @@ impl Models {
                 reach_down(&mut stood, large, ground, foot);
                 corners.extend(stood);
                 indices.extend(pack.indices[part(&own.indices)].iter().map(|&i| i + base));
-                start
             };
-            // Where the indices of each house begin, and at last those of the Walls.
-            let mut starts = vec![];
             for (model, place) in houses {
                 let foot = place.foot(ground);
-                starts.push(put(model, scale, &|own| place.stand(own, scale), &|_| foot));
+                put(model, scale, &|own| place.stand(own, scale), &|_| foot);
             }
-            starts.push(put("", scale, &|_| vec![], &|_| 0.));
             if let Some((walls, pieces)) = &walls {
                 for &(model, side) in pieces {
                     put(model, WALLS, &|own| walls.bend(side, own), &|at| {
@@ -721,25 +1065,9 @@ impl Models {
             let own = Level {
                 corners: first[0] as u32..corners.len() as u32,
                 indices: first[1] as u32..indices.len() as u32,
+                under: 0,
+                out: true,
             };
-            // The two parts are more indices to the same corners. The whole keeps its own order: of two walls in one
-            // place, the first drawn shows.
-            for (part, new) in parts.iter_mut().zip([false, true]) {
-                let Some(fresh) = fresh else { continue };
-                let from = indices.len();
-                for (k, w) in starts.windows(2).enumerate() {
-                    if fresh(k) == new {
-                        indices.extend_from_within(w[0]..w[1]);
-                    }
-                }
-                if !new {
-                    indices.extend_from_within(starts[houses.len()]..own.indices.end as usize);
-                }
-                part.push(Level {
-                    corners: own.corners.clone(),
-                    indices: from as u32..indices.len() as u32,
-                });
-            }
             levels.push(own);
         }
         let nearest: [u32; 2] = [levels[0].corners.end, levels[0].indices.end];
@@ -752,16 +1080,15 @@ impl Models {
             high,
             levels,
         };
-        let [kept, new] = parts;
-        let own = [(TOWN, levels), (KEPT, kept), (FRESH, new)].into_iter();
-        // Nothing may be kept, or nothing new. Two parts that start at one index would draw as one.
-        let own = own.filter(|(_, levels)| levels.iter().any(|l| !l.indices.is_empty()));
         let loaded = Loaded {
             pack: Pack {
-                models: own.map(|(name, l)| (name.into(), model(l))).collect(),
+                models: [(TOWN.into(), model(levels))].into(),
                 corners: vec![],
                 indices: vec![],
                 bend: None,
+                from: vec![],
+                from_holds: vec![],
+                grows_from: None,
                 round: None,
                 size: pack.size,
                 manifest: Default::default(),
@@ -783,12 +1110,29 @@ impl Models {
             ),
             order: buffer(d, name, bytemuck::cast_slice(&indices), BufferUsages::INDEX),
             holds: None,
+            poses: None,
+            paint: None,
+            sheet: source.sheet.clone(),
+            from: None,
+            out: None,
             group: source.group.clone(),
         };
         self.put(name, loaded);
         corners.truncate(nearest[0] as usize);
         indices.truncate(nearest[1] as usize);
         (corners, indices)
+    }
+
+    /// Set a town aside under another name, as it stands, before it is built anew.
+    pub fn set_aside(&mut self, name: &str, aside: &str) {
+        let old = self.names.remove(aside);
+        if let Some(own) = self.names.remove(name) {
+            self.names.insert(aside.into(), own);
+        }
+        // The place of what was set aside before is free for the new one.
+        if let Some(old) = old {
+            self.names.insert(name.into(), old);
+        }
     }
 
     /// Let go of what [`Self::build`] made. Its place among the packs stays, for a town built there again.
@@ -806,6 +1150,48 @@ impl Models {
         self.names.get(name).map(|&k| (k, &self.packs[k]))
     }
 
+    /// Make one more of the pipelines for the finer copy of a unit, and say whether all are there.
+    pub fn ready_to_grow(&mut self, d: &Device, unit: &str) -> bool {
+        let Some((_, own)) = self.find(unit) else {
+            return false;
+        };
+        let way = WAYS + own.way();
+        if self.pipes[way][0].is_none() {
+            self.ensure_pipe(d, way, false);
+        } else {
+            self.ensure_fading(d, 2);
+        }
+        self.fading[2].is_some()
+    }
+
+    /// Draw with them once, by one corner of the lighter copy that is shrunk to nothing. A graphics chip may finish a shader only when
+    /// something is first drawn with it. `nobody` is [`nobody`].
+    pub fn warm_growing(
+        &self,
+        pass: &mut RenderPass,
+        unit: &str,
+        nobody: &Buffer,
+        ground: &[BindGroup; 2],
+    ) {
+        let Some((_, own)) = self.find(unit) else {
+            return;
+        };
+        let (Some(holds), Some(fading)) = (&own.holds, &self.fading[2]) else {
+            return;
+        };
+        pass.set_bind_group(1, &ground[0], &[]);
+        pass.set_bind_group(2, &ground[1], &[]);
+        pass.set_bind_group(3, &own.group, &[]);
+        let rows = [&own.corners, nobody, holds, &own.corners, holds];
+        for (slot, row) in (0..).zip(rows) {
+            pass.set_vertex_buffer(slot, row.slice(..));
+        }
+        for pipe in self.pipes[WAYS + own.way()][0].iter().chain(fading) {
+            pass.set_pipeline(pipe);
+            pass.draw(0..3, 0..1);
+        }
+    }
+
     pub fn draw(&self, pass: &mut RenderPass, crowd: &Crowd, sun: bool, ground: &[BindGroup; 2]) {
         self.draw_those(pass, crowd, ground, false, |way, windows| {
             // The sun sees every town whole.
@@ -817,14 +1203,23 @@ impl Models {
                     .expect("Models::prepare before draw")
             }
         });
+        if sun {
+            self.draw_those(pass, crowd, ground, true, |way, _| {
+                self.paling[usize::from(way > 0)]
+                    .as_ref()
+                    .expect("Models::prepare before draw")
+            });
+        }
     }
 
     /// Those half there, once everything they may cover is drawn. Their depth goes first, so that only what is nearest shows:
     /// laid over one another, a figure, its shield and its stand would add up to nearly solid.
     pub fn draw_fading(&self, pass: &mut RenderPass, crowd: &Crowd, ground: &[BindGroup; 2]) {
         for step in 0..2 {
-            self.draw_those(pass, crowd, ground, true, |_, _| {
-                &self.fading.as_ref().expect("Models::prepare before draw")[step]
+            self.draw_those(pass, crowd, ground, true, |way, _| {
+                &self.fading[fades(way)]
+                    .as_ref()
+                    .expect("Models::prepare before draw")[step]
             });
         }
     }
@@ -847,14 +1242,17 @@ impl Models {
         pass.set_bind_group(1, &ground[0], &[]);
         pass.set_bind_group(2, &ground[1], &[]);
         pass.set_vertex_buffer(1, rows.slice(..));
-        for (_, pack, level, stands, windows) in crowd.draws.iter().filter(|d| d.0 == fading) {
+        for (_, pack, level, stands, windows, grows) in crowd.draws.iter().filter(|d| d.0 == fading)
+        {
             let p = &self.packs[*pack];
             // A boat tips by the numbers that are a town's windows.
-            pass.set_pipeline(pipe(p.way(), *windows));
-            pass.set_bind_group(3, &p.group, &[]);
+            pass.set_pipeline(pipe(p.way() + WAYS * usize::from(*grows), *windows));
+            let out = p.out.as_ref().filter(|_| *grows && level.out);
+            pass.set_bind_group(3, out.unwrap_or(&p.group), &[]);
             pass.set_vertex_buffer(0, p.corners.slice(..));
-            if let Some(holds) = &p.holds {
-                pass.set_vertex_buffer(2, holds.slice(..));
+            let from = p.from.iter().flatten().filter(|_| *grows);
+            for (slot, own) in (2..).zip(p.holds.iter().chain(from.flatten())) {
+                pass.set_vertex_buffer(slot, own.slice(..));
             }
             pass.set_index_buffer(p.order.slice(..), IndexFormat::Uint16);
             pass.draw_indexed(
@@ -898,6 +1296,7 @@ pub(super) fn reach_down(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     #[test]
     fn feet_go_down_to_the_land_and_nothing_else_moves() {
@@ -921,6 +1320,8 @@ mod tests {
         let level = |last| Level {
             corners: 0..last,
             indices: 0..last,
+            under: 0,
+            out: true,
         };
         let mut crowd = Crowd::default();
         crowd.add(7, &level(900), Stand::new([0.; 3], 0., true));
@@ -928,7 +1329,7 @@ mod tests {
         for _ in 0..2 {
             crowd.add(7, &level(600), Stand::new([0.; 3], 0., true));
         }
-        let (_, _, drawn, stands, _) = &crowd.buckets[crowd.index[&(false, 7, 0)]];
+        let (_, _, drawn, stands, _) = &crowd.buckets[crowd.index[&(false, 7, 0, false)]];
         assert_eq!((drawn, stands.len()), (&level(600), 2));
     }
 
@@ -937,6 +1338,8 @@ mod tests {
         let level = |start, end| Level {
             corners: 0..end,
             indices: start..end,
+            under: 0,
+            out: true,
         };
         let mut crowd = Crowd::default();
         let a = crowd.slot(false, 2, &level(0, 12));
@@ -947,7 +1350,7 @@ mod tests {
         crowd.push(b, windowed);
         assert_eq!(
             crowd.index.keys().copied().collect::<Vec<_>>(),
-            vec![(false, 1, 0), (false, 2, 0)]
+            vec![(false, 1, 0, false), (false, 2, 0, false)]
         );
         assert!(crowd.buckets[b].4);
         assert!(!crowd.buckets[a].4);
@@ -982,6 +1385,29 @@ mod tests {
         assert!(!apart(&with(clip(149, 25)), 174));
         assert!(!apart(&with(clip(150, 24)), 173));
         assert!(!apart(&with(clip(150, 0)), 174));
+    }
+
+    #[test]
+    fn only_the_released_missile_leaves_the_thrower() {
+        for (name, bone, last) in [("unit-peltast", 19, 28), ("unit-warakaq", 23, 27)] {
+            let mut pack = Pack::read(&crate::board::pack::files(name)).unwrap();
+            let before = pack.bend.as_ref().unwrap().poses.clone();
+            let strike = Moves::read(name, &mut pack).unwrap().clips["strike"];
+            let bend = pack.bend.unwrap();
+            let held = usize::from(strike.first);
+            for row in 0..usize::from(strike.count) {
+                for b in 0..bend.bones as usize {
+                    let i = ((held + row) * bend.bones as usize + b) * 12;
+                    let pose = &bend.poses[i..i + 12];
+                    if b == bone && (24..=last).contains(&row) {
+                        let (axes, _) = pose.as_chunks::<4>();
+                        assert!(axes.iter().all(|a| a[..3] == [0.; 3]));
+                    } else {
+                        assert_eq!(pose, &before[i..i + 12], "{name} row {row} bone {b}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -1103,10 +1529,11 @@ mod tests {
         let mut others = vec![];
         for entry in std::fs::read_dir(packs).unwrap() {
             let name = entry.unwrap().file_name().into_string().unwrap();
-            if !std::path::Path::new(packs)
-                .join(&name)
-                .join("skin.v")
-                .exists()
+            if close_units::light(&name).is_some()
+                || !std::path::Path::new(packs)
+                    .join(&name)
+                    .join("skin.v")
+                    .exists()
             {
                 continue;
             }
@@ -1147,6 +1574,63 @@ mod tests {
         assert!(!Moves::read("unit-gun", &mut pack).unwrap().simple());
     }
 
+    /// The fields of `given` that are not in `known`, at any depth.
+    fn unknown_fields(given: &Value, known: &Value) -> Vec<String> {
+        match (given, known) {
+            (Value::Object(given), Value::Object(known)) => (given.iter())
+                .flat_map(|(key, value)| match known.get(key) {
+                    Some(known) => unknown_fields(value, known),
+                    None => vec![key.clone()],
+                })
+                .collect(),
+            (Value::Array(given), Value::Array(known)) => (given.iter().zip(known))
+                .flat_map(|(given, known)| unknown_fields(given, known))
+                .collect(),
+            _ => vec![],
+        }
+    }
+
+    #[test]
+    fn unknown_gait_fields_are_let_through_but_not_in_our_own_packs() {
+        let read = |manifest: &Value| -> Value {
+            let moves: Moves = serde_json::from_value(manifest.clone()).unwrap();
+            serde_json::to_value(moves.gait.unwrap()).unwrap()
+        };
+        let packs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/tabletop");
+        let mut met = [0; 4];
+        for entry in std::fs::read_dir(packs).unwrap() {
+            let path = entry.unwrap().path().join("manifest.json");
+            let Ok(text) = std::fs::read(&path) else {
+                continue;
+            };
+            let mut manifest: Value = serde_json::from_slice(&text).unwrap();
+            if manifest.get("gait").is_none() {
+                continue;
+            }
+            let known = read(&manifest);
+            let none: [String; 0] = [];
+            assert_eq!(unknown_fields(&manifest["gait"], &known), none, "{path:?}");
+            // As a later build might write it: something new on the whole, and on each foot, wheel and track.
+            let gait = &mut manifest["gait"];
+            gait["later"] = 1.into();
+            met[0] += 1;
+            for (kind, met) in ["feet", "wheels", "tracks"].iter().zip(&mut met[1..]) {
+                for part in gait
+                    .get_mut(*kind)
+                    .and_then(Value::as_array_mut)
+                    .into_iter()
+                    .flatten()
+                {
+                    part["later"] = 1.into();
+                    *met += 1;
+                }
+            }
+            assert_eq!(read(&manifest), known, "{path:?}");
+            assert!(!unknown_fields(&manifest["gait"], &known).is_empty());
+        }
+        assert!(met.iter().all(|&n| n > 0), "{met:?}");
+    }
+
     #[test]
     fn a_march_goes_round_and_a_blow_ends() {
         let march = Clip {
@@ -1171,19 +1655,22 @@ mod tests {
         assert_eq!(strike.at(7.), ([109, 109], 0));
     }
 
-    /// Intel Gen12 (UHD 770) draws occasional triangles nondeterministically when `Solid` exceeds 6 varying locations.
+    /// Intel Gen12 (UHD 770) draws occasional triangles nondeterministically when `Solid` or `Growing` exceeds 6 varying locations.
     #[test]
     fn solid_stays_within_six_varying_locations() {
         let src = include_str!("models.wgsl");
-        let after = src
-            .split_once("struct Solid {")
-            .expect("Solid struct in models.wgsl")
-            .1;
-        let body = after.split_once('}').expect("closing brace for Solid").0;
-        let count = body.matches("@location(").count();
-        assert!(
-            (1..=6).contains(&count),
-            "Solid has {count} @location(...) varyings; keep <= 6 for Intel Gen12 determinism"
-        );
+        for name in ["Solid", "Growing"] {
+            let (_, after) = src.split_once(&format!("struct {name} {{")).unwrap();
+            let count = after
+                .split_once('}')
+                .unwrap()
+                .0
+                .matches("@location(")
+                .count();
+            assert!(
+                (1..=6).contains(&count),
+                "{name} has {count} @location(...) varyings; keep <= 6 for Intel Gen12 determinism"
+            );
+        }
     }
 }

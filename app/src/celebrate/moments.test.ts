@@ -245,16 +245,16 @@ it('never counts minor report-only moments in the overflow chip', () => {
   expect(planMoments(moments).collapsed.map((m) => m.tier)).toEqual(['notable']);
 });
 
-it('the capital fall card counts only additional cities and omits an empty transfer', () => {
+it('the capital fall card counts the cities that turned barbarian and omits an empty count', () => {
   const capital = view.cities.find((c) => c.owner === 0)!;
   const rival = view.players.find((p) => p.team !== view.team)!;
   const empire = empireOfPlayer(view, rival.id);
   const fall = (cities: number[], player = rival.id, captor = 0) =>
-    map([{ type: 'CapitalFell', player, captor, capital: capital.id, cities }])[0];
+    map([{ type: 'CapitalFell', player, captor, capital: capital.id, cities, camps: true }])[0];
   expect(fall([])).toMatchObject({ title: capital.name, effect: `Taken from ${empire}`, details: [] });
   expect(fall([], 0, rival.id)).toMatchObject({ effect: `Taken by ${empire}`, details: [], loss: true });
-  expect(fall([101]).effect).toBe(`Taken from ${empire} with 1 more city`);
-  expect(fall([101, 102]).effect).toBe(`Taken from ${empire} with 2 more cities`);
+  expect(fall([101]).effect).toBe(`Taken from ${empire} · 1 other city became a barbarian camp`);
+  expect(fall([101, 102]).effect).toBe(`Taken from ${empire} · 2 other cities became barbarian camps`);
 });
 
 it('a captured city is a major card with what you gain; a lost city is a sober loss card', () => {
@@ -263,7 +263,7 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   const taken: Event = { type: 'CityCaptured', city: city.id, from: rival.id, to: 0 };
   const founder = city.founder;
   city.founder = rival.id;
-  expect(map([taken, { type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos }])).toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/), lore: 'The garrison died and no replacement arrived.' }]);
+  expect(map([taken, { type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos }])).toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/), lore: 'The city is home again.' }]);
   const [freed] = map([{ type: 'CityLiberated', city: city.id, from: 0, to: rival.id, at: city.pos, by: rival.id }]);
   expect(freed).toMatchObject({ loss: true, lore: expect.stringMatching(/ freed it\.$/) });
   const [gain] = map([taken]);
@@ -275,6 +275,9 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   resisting.cities.find((c) => c.id === city.id)!.detail!.resistance = 3;
   const [held] = momentsForTurn([taken], 0, view, resisting);
   expect(held.effect).toBe(`Captured from ${empireOfPlayer(view, rival.id)} · Makes\u00a0nothing\u00a0for\u00a03\u00a0turns`);
+  // An occupied city makes nothing until Peace, however many turns of resistance are left (#4547).
+  resisting.cities.find((c) => c.id === city.id)!.occupied_from = rival.id;
+  expect(momentsForTurn([taken], 0, view, resisting)[0].effect).toBe(`Captured from ${empireOfPlayer(view, rival.id)} · Makes\u00a0nothing\u00a0until\u00a0Peace`);
   expect(soundHooksForMoments([gain], [taken])).toEqual({ cityCaptured: 'sting.major' });
   const lost: Event = { type: 'CityCaptured', city: city.id, from: 0, to: rival.id };
   const [loss] = map([lost]);
@@ -382,6 +385,15 @@ describe('barbarian raids on your cities', () => {
     const cards = momentsForTurn(events, 0, view, view);
     expect(cards.filter((m) => m.raid)).toHaveLength(1);
     expect(cards.find((m) => !m.raid)).toMatchObject({ kicker: 'A city is lost', effect: 'Burned by Barbarians' });
+  });
+
+  it('the towns lost with Constantinople bring no raid film, and a real raid the same turn still does', () => {
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const razed = (id: number): Event => ({ type: 'CityRazed', city: id, from: 0, by: BARB, at: city.pos });
+    const fell: Event = { type: 'CapitalFell', player: 0, captor: rival.id, capital: 900, cities: [901], camps: true };
+    expect(momentsForTurn([fell, razed(901)], 0, view, view).some((m) => m.raid)).toBe(false);
+    expect(momentsForTurn([razed(city.id), fell, razed(901)], 0, view, view).filter((m) => m.raid)).toMatchObject([{ eventIndex: 0 }]);
   });
 
   it('no film for a teammate\'s city, a rival\'s city or a sack by an empire', () => {
@@ -565,6 +577,20 @@ describe('world wonder moments', () => {
       { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', again: true },
     ], 0, view, view);
     expect(card).toMatchObject({ kicker: 'World wonder regained', title: 'Marib Dam', place: c.name });
+  });
+
+  it('a rival copy of the same wonder never stands in for yours', () => {
+    const c = city(), r = rival(), after = withWonder(c.id, 0);
+    // The rival's own Marib Dam comes first on the map, in a city of its own.
+    const theirs = after.cities.find((x) => x.owner === r.id && x.id !== c.id)?.id ?? 999;
+    const free = after.tiles.findIndex((t) => !t.landmark);
+    after.tiles = after.tiles.map((t, i) => (i === free ? { ...t, landmark: { building: 'MaribDam' as const, city: theirs, of: r.id } } : t));
+    expect(after.tiles.findIndex((t) => t.landmark?.of === 0)).toBeGreaterThan(free);
+    const moments = momentsForTurn([
+      { type: 'CityCaptured', city: c.id, from: r.id, to: 0 },
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', again: true },
+    ], 0, view, after);
+    expect(moments.map((m) => [m.title, m.place])).toEqual([['Marib Dam', c.name]]);
   });
 
   it('losing your own wonder city is one loss card', () => {
@@ -757,6 +783,8 @@ describe('the Losses card (#2097)', () => {
 
 describe('a rival your team knocks out (#3700)', () => {
   const taken = (city: number, to: number): Event => ({ type: 'CityCaptured', city, from: 2, to });
+  // A capture alone ends nobody: the city is still its owner's. Razing the last one does.
+  const razed = (city: number): Event => ({ type: 'CityRazed', city, from: 2, by: 0, at: view.cities[0].pos });
   const out: Event = { type: 'PlayerEliminated', player: 2 };
   const scene = (events: Event[]) => {
     const seen = visibleEvents(events, view, view);
@@ -766,12 +794,12 @@ describe('a rival your team knocks out (#3700)', () => {
     const rival = view.players.find((p) => p.team !== view.team)!.id;
     const own = view.cities.find((c) => c.owner === 0)!.id;
     const by = (events: Event[]) => events.map((e) => JSON.parse(JSON.stringify(e).replaceAll('"from":2', `"from":${rival}`).replace('"player":2', `"player":${rival}`)) as Event);
-    const won = scene(by([taken(own, 0), out]));
+    const won = scene(by([razed(own), out]));
     expect(won.falls).toHaveLength(1);
-    expect(won.seen[0]).toMatchObject({ type: 'CityCaptured', decisive: true });
-    // Someone else takes the last city out of our sight: our report has our capture and the elimination, and no credit.
+    expect(won.seen[0]).toMatchObject({ type: 'CityRazed', decisive: [rival] });
+    // Someone else razes the last city out of our sight: our report has our capture and the elimination, and no credit.
     const stranger = view.players.find((p) => p.team !== view.team && p.id !== rival)?.id ?? 99;
-    const lost = scene(by([taken(own, 0), taken(9999, stranger), out]));
+    const lost = scene(by([taken(own, 0), { ...razed(9999), by: stranger, at: { q: 99, r: 99 } } as Event, out]));
     expect(lost.seen.map((e) => e.type)).toEqual(['CityCaptured', 'PlayerEliminated']);
     expect(lost.falls).toEqual([]);
   });
@@ -785,7 +813,7 @@ it('names a returned city in playback and the Losses card and keeps the capital 
   const point: Event = { type: 'CapitalLost', player: 0, capital: city.id, name: city.name };
   expect(fightLabel([returned], 0, view, view)).toBe(`Lost ${city.name}`);
   const cards = map([death, returned, point]);
-  expect(cards.find((m) => m.vpLost)).toMatchObject({ title: city.name, vpLost: 1, effect: `−1 VP · Returned to ${empireOfPlayer(view, rival.id)}` });
+  expect(cards.find((m) => m.vpLost)).toMatchObject({ title: city.name, vpLost: 1, effect: `−1 VP · Returned to ${empireOfPlayer(view, rival.id)}`, lore: 'The garrison died and no replacement arrived.' });
   expect(cards.find((m) => m.losses)?.losses?.[1]?.text).toContain(`${city.name}, returned to`);
   expect(map([death, returned])).toMatchObject([{ title: `Lost a Scout and ${city.name}` }]);
   expect(feedbackForTurn([returned], view, view)).toContain('cityLost');
@@ -804,8 +832,8 @@ it('keeps the previous occupier’s loss when a third empire receives the city',
   ];
   expect(fightLabel(changes, 0, view, view)).toBe(`Lost ${city.name}`);
   expect(map([...changes, { type: 'CapitalLost', player: 0, capital: city.id, name: city.name }]))
-    .toMatchObject([{ title: city.name, vpLost: 1, loss: true, effect: `−1 VP · Returned to ${withThe(empireOfPlayer(view, legal.id))}` }]);
+    .toMatchObject([{ title: city.name, vpLost: 1, loss: true, lore: 'The city is home again.', effect: `−1 VP · Returned to ${withThe(empireOfPlayer(view, legal.id))}` }]);
   const asCaptor = { ...view, me: captor.id, team: captor.team };
   expect(momentsForTurn(changes, captor.id, asCaptor, asCaptor))
-    .toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/) }]);
+    .toMatchObject([{ loss: true, effect: expect.stringMatching(/^Returned to/), lore: 'The city is home again.' }]);
 });

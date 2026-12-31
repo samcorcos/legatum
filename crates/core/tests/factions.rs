@@ -235,7 +235,7 @@ fn egypt_grow_alone_continues_indefinitely() {
         .unwrap()
         .switch_production(Some(grow()));
     for expected_pop in 2..=3 {
-        let threshold = economy::growth_threshold(&s, &s.cities[&id]).total;
+        let threshold = economy::growth_threshold(&s.cities[&id]).total;
         s.cities.get_mut(&id).unwrap().food_stored = threshold;
         let mut events = vec![];
         rules::cities::process_cities(&mut s, &mut events);
@@ -286,7 +286,7 @@ fn egypt_grow_with_queued_item_advances_after_one_natural_growth_without_same_tu
 
     // Turn 2: natural +1 pop -> Grow finishes and advances to Granary, without running `produce`
     // for Granary on the transition turn.
-    let threshold = economy::growth_threshold(&s, &s.cities[&id]).total;
+    let threshold = economy::growth_threshold(&s.cities[&id]).total;
     s.cities.get_mut(&id).unwrap().food_stored = threshold;
     events.clear();
     rules::cities::process_cities(&mut s, &mut events);
@@ -315,7 +315,7 @@ fn egypt_repeated_grow_entries_advance_once_per_growth_with_surplus_carryover() 
     let mut events = vec![];
     rules::cities::apply_city_orders(&mut s, P, &[order], &mut events);
     assert!(events.is_empty(), "{events:?}");
-    let t1 = economy::growth_threshold(&s, &s.cities[&id]).total;
+    let t1 = economy::growth_threshold(&s.cities[&id]).total;
     // Enough stored Food to cover pop 1->2 and carry over into pop 2->3.
     let extra = 200;
     s.cities.get_mut(&id).unwrap().food_stored = t1 + extra;
@@ -370,7 +370,7 @@ fn egypt_grow_after_population_drop_advances_on_next_natural_growth() {
     for t in &mut s.map.tiles {
         t.terrain = Terrain::Grassland;
     }
-    let threshold = economy::growth_threshold(&s, &s.cities[&id]).total;
+    let threshold = economy::growth_threshold(&s.cities[&id]).total;
     s.cities.get_mut(&id).unwrap().food_stored = threshold;
     events.clear();
     rules::cities::process_cities(&mut s, &mut events);
@@ -1708,18 +1708,4 @@ fn the_byzantium_builds_a_library_and_its_great_library_needs_one_like_everyone(
             "{faction:?}"
         );
     }
-    // The one-per-empire rule still binds the Byzantium (it hung off the requirement once).
-    let mut s = state(Faction::Byzantium);
-    let first = city(&mut s, at(4, 4));
-    let second = city(&mut s, at(12, 4));
-    s.player_mut(P).techs.extend(TechId::ALL);
-    assert!(missions::fixture::begin_wonder(
-        &mut s,
-        second,
-        BuildingKind::GreatLibrary
-    ));
-    s.cities.get_mut(&first).unwrap().producing = Some(relay(at(5, 4)));
-    let blocker =
-        economy::production_blocker(&s, &s.cities[&second], relay(at(13, 4)), true).unwrap();
-    assert!(blocker.contains("only one per empire"), "{blocker}");
 }

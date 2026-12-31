@@ -127,10 +127,10 @@ it('Peace with no city occupied still offers a way to ask for one (Limited wars)
   client.debugState().diplomacy!.proposals = [];
   client.debugState().setup.deals = true;
   const plain = client.view(0);
-  const tired = { turns: 0, units: 0, cities: 0, total: 0, overrun: false };
+  const tired = { turns: 0, units: 0, cities: 0, total: 0 };
   const warring = (cities: ClaimView[]): PlayerView => ({ ...plain, diplomacy: { ...plain.diplomacy, limited: {
-    target: 3, memory: 20, gold_percent: 0, conquests: [],
-    wars: [{ enemy: 1, mine: tired, theirs: tired, ends_turn: null, joiners: [], enemy_joiners: [], cities }],
+    target: 1200, memory: 20, gold_percent: 0, conquests: [],
+    wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities }],
   } } } as unknown as PlayerView);
   const open = (view: PlayerView) => act(() => useGame.setState({ views: [view], orders: [[]], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));
   const ask = () => host.querySelector<HTMLButtonElement>('[data-testid=settle-41]');
@@ -141,12 +141,11 @@ it('Peace with no city occupied still offers a way to ask for one (Limited wars)
   open(warring([]));
   expect(propose()).toBeTruthy();
   expect(ask()).toBeNull();
-  open(warring([{ city: 41, name: 'Nicaea', legal: 2, holder: 2, points: 2, kept: false } as ClaimView]));
+  open(warring([{ city: 41, name: 'Nicaea', legal: 2, holder: 2, points: 2 } as ClaimView]));
   // One click on their city asks for it; one more takes that back, to the Peace where Gold can be part of it.
-  const got = () => host.querySelector('[aria-label="You get"]')!.textContent;
   act(() => ask()!.click());
-  expect(got()).toContain('Nicaea');
-  act(() => ask()!.click());
+  expect(ask()!.querySelector('[aria-pressed=true]')!.textContent).toBe('Ask for it');
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid=settle-41-no]')!.click());
   expect(host.querySelector('[data-testid=deal-you-give-add-gold]')).toBeTruthy();
   act(() => ask()!.click());
   act(() => host.querySelector<HTMLButtonElement>('[data-testid=settlement-propose]')!.click());
@@ -156,22 +155,23 @@ it('Peace with no city occupied still offers a way to ask for one (Limited wars)
 it('a plain Peace offer can be answered with a demand for a city, and never wipes one being drafted (Limited wars)', () => {
   client.debugState().setup.deals = true;
   const offered = client.view(0);
-  const tired = { turns: 0, units: 0, cities: 0, total: 0, overrun: false };
+  const tired = { turns: 0, units: 0, cities: 0, total: 0 };
   const warring = (proposals: PlayerView['diplomacy']['proposals']) => ({ ...offered, diplomacy: { ...offered.diplomacy, proposals, limited: {
-    target: 3, memory: 20, gold_percent: 0, conquests: [],
-    wars: [{ enemy: 1, mine: tired, theirs: tired, ends_turn: null, joiners: [], enemy_joiners: [], cities: [{ city: 41, name: 'Nicaea', legal: 2, holder: 2, points: 2, kept: false }] }],
+    target: 1200, memory: 20, gold_percent: 0, conquests: [],
+    wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [{ city: 41, name: 'Nicaea', legal: 2, holder: 2, points: 2 }] }],
   } } } as unknown as PlayerView);
   const theirs = offered.diplomacy.proposals;
   const demand = () => host.querySelector<HTMLButtonElement>('[data-testid=settle-41]')!;
   const send = () => host.querySelector<HTMLButtonElement>('[data-testid=settlement-propose]')!;
   render();
   act(() => useGame.setState({ views: [warring(theirs)], orders: [[]], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));
+  press('Change terms');
   act(() => demand().click());
-  expect(send().textContent).toBe('Send demands');
+  expect(send().textContent).toBe('Send counter-offer');
   // Their offer goes and comes back while the demand is drafted: it stays.
   for (const now of [[], theirs]) {
     act(() => useGame.setState({ views: [warring(now)] }));
-    expect(host.querySelector('[aria-label="You get"]')!.textContent).toContain('Nicaea');
+    expect(demand().dataset.on).toBe('true');
   }
   act(() => send().click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'ProposeSettlement', to: 1, cities: [41] });
@@ -365,7 +365,7 @@ it('keeps an empire you have not met unnamed on the War plate: no people, leader
   expect(host.querySelector('h1')?.textContent).toBe('Declare War on an unknown empire?');
   expect(plate.getAttribute('aria-label')).toBe('Declare War on an unknown empire?');
   expect(plate.textContent).toContain('Unknown empire');
-  expect(plate.textContent).toMatch(/Unknown empire[\d,]+ army points/);
+  expect(plate.textContent).toContain("Unknown empireYou haven't met this empire. Its army strength is unknown.");
   expect(plate.outerHTML).not.toMatch(/Athen/i);
   expect(plate.querySelector('q, .nt-lead.them img')).toBeNull();
   expect(useGame.getState().meetingPeople).toBeNull();

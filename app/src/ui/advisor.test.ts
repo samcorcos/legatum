@@ -1,10 +1,11 @@
 import { withThe } from '../resources';
+import { possessiveName } from '../plural';
 import { describe, expect, it, vi } from 'vitest';
 import * as cityFire from '../cityFire';
 import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngine';
 import { improvementCity } from '../test/improvementsFixture';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
-import { neighbors, tileIndex } from '../hex';
+import { hexEq, neighbors, tileIndex } from '../hex';
 import type { BuildingKind, Order, PlayerView, TechId } from '../types';
 import { TECH_NAME } from '../data';
 import { itemName } from '../data';
@@ -32,6 +33,18 @@ async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
   return { view, city, unit, build, tech, plan, ctx };
 }
 
+describe("India's Revenue Office", () => {
+  it('names the corruption it halves only in a city that suffers it', async () => {
+    const { view, city } = await opening();
+    view.players.find((p) => p.id === view.me)!.faction = 'India';
+    const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Market' } };
+    expect(advisorWhy(order, view, city)).toBe(`Revenue Office adds 3 Gold in ${city.name}.`);
+    const yields = city.detail!.yields;
+    const distant = { ...city, detail: { ...city.detail!, yields: { ...yields, sources: [...yields.sources, { label: 'Corruption: 9 tiles from the capital (−50%)', yields: { food: -2, production: -1, gold: -1, science: 0 } }] } } };
+    expect(advisorWhy(order, view, distant)).toBe(`Revenue Office adds 3 Gold and halves corruption in ${city.name}.`);
+  });
+});
+
 describe('welcome', () => {
   it('teaches how to move the map before anything else on desktop, and drops straight into the first live step on touch', async () => {
     const { view, city, ctx } = await opening();
@@ -48,7 +61,7 @@ describe('welcome', () => {
 });
 
 describe('one decision at a time', () => {
-  it('teaches a new era from the Hard plan once, with its exact build and research unlocks', async () => {
+  it('teaches a new era from the AI\'s plan once, with its exact build and research unlocks', async () => {
     const { view, city, ctx } = await opening();
     view.turn = 8;
     view.research.era = 1;
@@ -144,7 +157,7 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])?.why).toBe('Choose a Classical era technology.');
   });
 
-  it('points at Research when the Hard plan starts with a new-era technology', async () => {
+  it('points at Research when the AI\'s plan starts with a new-era technology', async () => {
     const { view, ctx } = await opening();
     view.turn = 8;
     view.research.era = 1;
@@ -253,13 +266,19 @@ describe('one decision at a time', () => {
     delete city.detail!.raze_blocker;
     city.detail!.captured = false;
     expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
+    // Byzantium's cities are settled by its capital too; the way out it teaches stays the Peace.
+    view.byzantine_capitals = [{ player: rival.id, capital: 990 }];
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(`You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you or ${possessiveName(people)} capital falls. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
+    view.cities.push({ ...city, id: 990, name: 'Constantinople', owner: rival.id });
+    const byz = advisorSuggestion(ctx(), seen, []);
+    expect(byz?.why).toContain(`or ${possessiveName(people)} capital, Constantinople, falls. Until then`);
+    expect(byz?.steps).toEqual(occupied?.steps);
+    view.cities.pop();
+    delete view.byzantine_capitals;
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, impose: true }];
     expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Impose Peace on ${people} in Diplomacy and choose whether to keep ${city.name}.`);
-    // Nobody can answer an offer on a War's last turn, unless the clock waits for a victory hold.
-    view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, ends_turn: view.turn }];
-    expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Open Diplomacy to see who keeps ${city.name}. Peace comes at the end of this turn.`);
-    view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, ends_turn: view.turn, waits: true }];
+    view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired }];
     expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
     delete view.diplomacy.limited;
     expect(advisorSuggestion(ctx(), [...seen, 'garrisonLock'], [])?.id).not.toBe('garrisonLock');
@@ -271,6 +290,12 @@ describe('one decision at a time', () => {
     const weary = advisorSuggestion(ctx(), afterLock, []);
     expect(weary?.id).toBe('warWeariness');
     expect(weary?.why).toContain('takes 15% of your cities’ Gold');
+    // The Inca use no Gold: it is their army's Food.
+    const mine = view.players.find((p) => p.id === view.me)!, was = mine.faction;
+    mine.faction = 'Inca';
+    view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: { ...tired, total: 52 }, theirs: tired }] };
+    expect(advisorSuggestion(ctx(), afterLock, [])?.why).toContain('makes your army eat 26% more Food');
+    mine.faction = was;
     expect(advisorSuggestion(ctx(), [...afterLock, 'warWeariness'], [])?.id).not.toBe('warWeariness');
     delete view.diplomacy.limited;
     expect(advisorSuggestion({ ...ctx(), techOpen: true }, seen, [])?.id).not.toBe('garrisonLock');
@@ -434,7 +459,7 @@ describe('one decision at a time', () => {
     expect(s!.steps[1].instruction).toBe('Choose a unit or building to build.');
   });
 
-  it.each(['SetAutoFire', 'UpgradeUnit'] as const)('keeps guiding a unit when Hard chooses %s', async (type) => {
+  it.each(['SetAutoFire', 'UpgradeUnit'] as const)('keeps guiding a unit when the AI chooses %s', async (type) => {
     const { unit, plan, ctx } = await opening();
     unit.kind = 'Spearman';
     unit.military = true;
@@ -572,14 +597,14 @@ describe('one decision at a time', () => {
       expect(why).not.toMatch(/adds \d+ Production/);
       expect(advisorWhy(order, { ...view, rule_experiments: { ...view.rule_experiments, industry: true } }, city)).toMatch(/adds \d+ Production/);
     }
-    // What works leave the player, and what they make.
+    // What works make.
     const why = (building: BuildingKind, v: PlayerView = egyptIndustry) => advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Building', building } }, v, city);
     const knows = (known: TechId[]): PlayerView => ({ ...egyptIndustry, research: { ...egyptIndustry.research, known } });
-    expect(why('Forge')).toMatch(/ It leaves you 10 Iron\.$/);
-    expect(why('Factory')).toMatch(/ It leaves you 10 Steel and 10 Oil\.$/);
-    expect(why('MunitionsWorks')).toBe('It makes Munitions from your Niter and Coal. It leaves you 10 Niter and 10 Coal.');
-    expect(why('ChipFab', knows([]))).toBe('It makes Microchips from your Machines, Silicon and Oil. It leaves you 10 Machines, 10 Silicon and 10 Oil.');
-    expect(why('ChipFab', knows(['NuclearFission']))).toBe('It makes Microchips from your Machines and Silicon. It leaves you 10 Machines and 10 Silicon.');
+    expect(why('Forge')).toMatch(/ makes 1 Steel a turn in /);
+    expect(why('Factory')).toMatch(/ makes Machines for armour and aircraft\.$/);
+    expect(why('MunitionsWorks')).toBe('It makes 2 Munitions every turn and uses nothing up.');
+    expect(why('ChipFab', knows([]))).toBe('It makes 2 Microchips every turn and uses nothing up.');
+    expect(why('ChipFab', knows(['NuclearFission']))).toBe('It makes 3 Microchips every turn and uses nothing up.');
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
@@ -607,7 +632,7 @@ describe('one decision at a time', () => {
     expect(advisorWhy({ type: 'SetResearch', tech: 'ScientificMethod' }, beta)).toBe('Scientific Method adds 10% Science in cities with a University.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Penicillin' }, beta)).toBe('Penicillin helps your resting land units heal faster.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Semiconductors' }, beta)).toBe('Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.');
-    expect(advisorWhy({ type: 'SetResearch', tech: 'NuclearFission' }, beta)).toContain('saves 1 Oil per Chip Fab batch');
+    expect(advisorWhy({ type: 'SetResearch', tech: 'NuclearFission' }, beta)).toContain('Each Chip Fab makes 3 Microchips a turn instead of 2.');
     const colonies = { ...view, research: { ...view.research, ocean_tech: 'Banking' as const } };
     expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Banking'] }, colonies))
       .toBe('With Sailing and Banking, cross the Ocean to the east. Found a city there and it manages its own Production.');
@@ -828,6 +853,23 @@ describe('one decision at a time', () => {
       .toBe(`After your other attacks, this shot only hits an enemy who moves in. A melee unit captures ${city.name} by walking in.`);
     view.cities[view.cities.length - 1].population = 1;
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`${city.name} is at 1 population, so this shot only hits an enemy who moves in. A melee unit captures it by walking in.`);
+    // A third empire's guard steps aside at Peace, so the shot still reaches only the city; at War it takes the shot itself (#4531).
+    const relation = (state: 'War' | 'Peace') => ({ ...view, players: [...view.players, { ...rival, id: 88, team: 88 }], units: [...view.units, { ...unit, id: 9997, owner: 88, pos: to }],
+      diplomacy: { ...view.diplomacy!, legacy: false, relations: [{ a: view.team, b: 88, state }] } }) as unknown as typeof view;
+    expect(advisorWhy(shot, relation('Peace'), undefined, unit, stub(100))).toBe(`${city.name} is at 1 population, so this shot only hits an enemy who moves in. A melee unit captures it by walking in.`);
+    expect(advisorWhy(order, relation('Peace'), undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
+    expect(advisorWhy(shot, relation('War'), undefined, unit, stub(100))).toBe('This attack destroys the target.');
+    // A War queued this turn opens before the attack, for its target and an ally it draws in; one that starts next turn doesn't.
+    const queued = (against: number, starts: number) => { const v = relation('Peace'); return { ...v, diplomacy: { ...v.diplomacy!, relations: [{ a: view.team, b: 88, state: 'Peace', guarantee_until: 0 }],
+      actions: [{ order: { type: 'DeclareWar', against, breach: false }, effective_turn: starts, cost: 0, blocked_reason: null, new_wars: against === 88 ? [] : [{ team: 88, enemy: view.team }] }] } } as unknown as typeof view; };
+    for (const against of [88, 99]) for (const o of [shot, order]) {
+      const declare: Order = { type: 'DeclareWar', against, breach: false };
+      expect(advisorWhy(o, queued(against, view.turn), undefined, unit, stub(100), [declare])).toBe('This attack destroys the target.');
+      expect(advisorWhy(o, queued(against, view.turn + 1), undefined, unit, stub(100), [declare])).toMatch(/walking in\.$|^Walking in/);
+    }
+    // A civilian inside defends nothing.
+    const civilian = { ...view, units: [...view.units, { ...unit, id: 9997, owner: rival.id, pos: to, military: false }] } as typeof view;
+    expect(advisorWhy(order, civilian, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
     // An ally's city goes home (#4135): walking in frees it, for a charge or a shot's alternative, and for the Celts too.
     const last = view.cities.length - 1;
     const ally = 77;
@@ -880,9 +922,13 @@ describe('one decision at a time', () => {
     expect(advisorWhy(order, view, undefined, unit)).toBe('Each hit on Ostia now kills 1 population, down to 1. A unit inside takes the hits first.');
     view.cities.at(-1)!.population = 1;
     expect(advisorWhy(order, view, undefined, unit)).toBe('Ostia is undefended: an enemy melee unit can capture it. A unit inside defends it.');
+    // An ally that freed the city may still guard it, so it isn't called undefended (#4531).
+    const guarded = { ...view, units: [...view.units, { ...unit, id: 9997, owner: view.players.find((p) => p.team !== view.team)!.id, pos: to }] } as typeof view;
+    guarded.diplomacy = { ...view.diplomacy!, legacy: false, relations: view.players.map((p) => ({ a: view.team, b: p.team, state: 'Alliance' })) } as unknown as typeof view.diplomacy;
+    expect(advisorWhy(order, guarded, undefined, unit)).toBe('Guard Ostia.');
   });
 
-  it('the first-run tour seed has a Hard move to teach', async () => {
+  it('the first-run tour seed has a move in the AI\'s plan to teach', async () => {
     const client = new FixtureClient();
     await client.newGame(await client.standardSetup('424242', 'Athens', 'India', 'Ada', 'Bo'));
     const plan = JSON.parse(advisor_orders(JSON.stringify(client.view(0)))) as Order[];
@@ -892,7 +938,8 @@ describe('one decision at a time', () => {
   it('skips a planned move that needs a War declaration it does not teach', async () => {
     const { view, unit, plan, ctx } = await opening();
     const rival = view.players.find((p) => p.team !== view.team)!;
-    const to = neighbors(unit.pos)[0];
+    // Not your own city: a rival at Peace never stands in it.
+    const to = neighbors(unit.pos).find((h) => !view.cities.some((c) => hexEq(c.pos, h)))!;
     view.tiles[tileIndex(to, view.width, view.height)].owner = rival.id;
     const done: Order[] = [plan[0], plan[2]];
     const move: Order = { type: 'MoveUnit', unit: unit.id, to };
@@ -1005,10 +1052,23 @@ describe('research queue advice', () => {
     expect(s?.steps[1]).toEqual({ instruction: 'Click Mathematics.', target: { kind: 'control', name: 'tech', value: 'Mathematics' } });
   });
 
+  it('does not compare your army with that of an empire you have not met', async () => {
+    const { view, city, unit } = await opening();
+    const [me, rival] = [view.players.find((p) => p.id === view.me)!, view.players.find((p) => p.team !== view.team)!];
+    view.players = [{ ...me, army: 50 }, { ...rival, army: 90 }];
+    view.units.push({ ...unit, id: 9001, owner: rival.id, pos: city.pos, military: true });
+    const near = /^A foreign military unit is near one of your cities/;
+    view.diplomacy = { ...view.diplomacy, met: [rival.team] };
+    expect(advisorWhy({ type: 'SetResearch', tech: 'Masonry' }, view)).toMatch(near);
+    view.diplomacy = { ...view.diplomacy, met: [], legacy: false, relations: [] };
+    expect(advisorWhy({ type: 'SetResearch', tech: 'Masonry' }, view)).not.toMatch(near);
+  });
+
   it('uses visible threat or a resource reveal only when the technology provides it', async () => {
     const { view, city, unit } = await opening();
     const rival = view.players.find((p) => p.team !== view.team)!;
     view.players = view.players.map((p) => p.id === rival.id ? { ...p, army: 100 } : p);
+    view.diplomacy = { ...view.diplomacy, met: [rival.team] };
     view.units.push({ ...unit, id: 9001, owner: rival.id, pos: city.pos, military: true });
     expect(advisorWhy({ type: 'SetResearch', tech: 'Masonry' }, view)).toBe('A foreign military unit is near one of your cities: Masonry unlocks Walls.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'IronWorking' }, view)).toBe('Iron Working shows Iron on the map.');
@@ -1062,7 +1122,7 @@ describe('only new things once the basics are known', () => {
   });
 });
 
-describe('deals in the Hard plan', () => {
+describe('deals in the AI\'s plan', () => {
   // Deals are optional (advisor review of PR 184): the advisor teaches no deal, so Gold in an offer, a
   // gift to another empire or closing borders in the plan changes nothing it suggests.
   it('makes no suggestion for Gold offers, gifts to a rival or closing borders', async () => {

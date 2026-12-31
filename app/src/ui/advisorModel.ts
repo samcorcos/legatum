@@ -1,17 +1,15 @@
-/** The advisor explains one decision from a Hard plan made from this seat's own view. */
-import { isIndustryMode } from '../industry';
-import { leftBy } from '../reserves';
-import { andList } from '../rivalWin';
+/** The advisor explains one decision from an AI plan made from this seat's own view. */
+import { isIndustryMode, MICROCHIPS_PER_FAB, MICROCHIPS_WITH_FISSION, MUNITIONS_PER_WORKS } from '../industry';
 import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
-import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
+import { DISCOVERY_IDS, discoverySuggestion, paymentFrom } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
+import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isNoGoldPlayer, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
-import { placeName } from '../empires';
-import { isThreat, peacefulAt } from '../diplomacy';
-import { canImpose, lastCitiesOccupied, warFront } from '../limitedWars';
+import { placeName, unmetPlayer } from '../empires';
+import { atWar, isThreat, peacefulAt, queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
+import { canImpose, lastCitiesOccupied, wearinessPercent } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { afterOrderedHits, cityExposed } from '../bombard';
@@ -28,17 +26,18 @@ import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
 import { perkName } from '../promotion';
+import { possessiveName } from '../plural';
 import { reachesThisTurn } from '../map/battlePreview';
 import type { BattleForecast, BuildingKind, CityView, Event, Faction, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
-/** The share of city Gold lost to war weariness that is worth a first explanation. */
-const WEARY_GOLD_PERCENT = 15;
+/** The percent war weariness costs (`wearinessPercent`) that is worth a first explanation. */
+const WEARY_PERCENT = 15;
 /** What a province puts first, which city you run by hand, a Forge and what you buy or sell at the world market are your choices: the advisor never makes them for you. */
 export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove']);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'provinceFocus' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'stockpileKeep' | 'marketOpen' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'provinceFocus' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -99,7 +98,7 @@ const RESEARCH_FALLBACK = 'Research gives your empire new choices.';
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
 const ownUnits = (v: PlayerView) => v.units.filter((u) => u.owner === v.me);
 /**
- * A planned move into the land of a team the same plan declares War on this turn (core G20; the Hard contest pass
+ * A planned move into the land of a team the same plan declares War on this turn (core G20; the AI contest pass
  * clearing a Celtic goal camp). The advisor does not teach that declaration, and the move alone is refused at Peace,
  * so the unit gets its own advice instead.
  */
@@ -112,7 +111,9 @@ function opensWar(v: PlayerView, plan: Order[], o: Order): boolean {
 }
 const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.faction ?? 'Switzerland';
 const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.find((p) => p.id === owner)?.team !== v.team;
-// Match the technologies the Hard planner prioritizes under threat (`crates/ai/src/research.rs::is_military_tech`).
+/** The unit an order to `at` attacks. An ally's never is: it may guard a city it freed for you. */
+const enemyAt = (v: PlayerView, at: Hex) => v.units.find((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
+// Match the technologies the AI planner prioritizes under threat (`crates/ai/src/research.rs::is_military_tech`).
 const DEFENCE_TECHS = new Set<TechId>(['Masonry', 'Mathematics', 'Feudalism', 'Machinery', 'Chivalry', 'Gunpowder', 'PikeAndShot', 'Metallurgy', 'MilitaryEngineering', 'Rifling', 'MilitaryScience', 'Cannonry', 'ReplaceableParts', 'Combustion', 'Automobile', 'Steel', 'Flight', 'Robotics', 'StealthTechnology']);
 function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>, view: PlayerView): string {
   const tech = order.type === 'SetResearch' ? order.tech : order.techs[0];
@@ -121,13 +122,13 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   const unlocks = techCardUnlocks(view.research, tech, factionOf(view), industry);
   const military = DEFENCE_TECHS.has(tech) && unlocks.find((u) => u.kind === 'Unit' || u.label === 'Walls');
   const nearArmy = view.units.some((u) => u.military && otherSide(view, u.owner) && ownCities(view).some((c) => distance(c.pos, u.pos) <= 6)
-    && (isThreat(view, u.owner) || (view.players.find((p) => p.id === u.owner)?.army ?? 0) > (view.players.find((p) => p.id === view.me)?.army ?? 0)));
+    && (isThreat(view, u.owner) || (!unmetPlayer(view, u.owner) && (view.players.find((p) => p.id === u.owner)?.army ?? 0) > (view.players.find((p) => p.id === view.me)?.army ?? 0))));
   const ahead = view.players.some((p) => p.alive && otherSide(view, p.id) && p.era > view.research.era + 1
     && view.cities.some((c) => c.owner === p.id && ownCities(view).some((own) => distance(c.pos, own.pos) <= 12)));
   const label = techName(tech, industry);
   if (military && (nearArmy || ahead)) return `${nearArmy ? 'A foreign military unit is near one of your cities' : 'A rival is ahead in research'}: ${label} unlocks ${military.label}.`;
   if (industry && tech === 'Semiconductors') return 'Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.';
-  if (industry && tech === 'NuclearFission') return 'Nuclear Fission saves 1 Oil per Chip Fab batch. Machines still need Oil.';
+  if (industry && tech === 'NuclearFission') return `Each Chip Fab makes ${MICROCHIPS_WITH_FISSION} Microchips a turn instead of ${MICROCHIPS_PER_FAB}.`;
   const resource = revealedByTech(tech, industry)[0];
   if (resource) return `${label} shows ${resource} on the map.`;
   if (tech === view.research.ocean_tech) return `With Sailing and ${label}, cross the Ocean to the east. Found a city there and it manages its own Production.`;
@@ -135,18 +136,17 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   // Explain technologies that have no buildings or units to unlock.
   if (tech === 'ScientificMethod') return `${label} adds 10% Science in cities with a University.`;
   if (tech === 'Penicillin') return `${label} helps your resting land units heal faster.`;
-  const unlock = unlocks.find((u) => u.kind !== 'Effect' && !u.locked);
+  const unlock = unlocks.find((u) => u.kind !== 'Effect');
   if (!unlock) return RESEARCH_FALLBACK;
   const main = unlock.yields.find(([key]) => key === 'food' || key === 'production' || key === 'gold' || key === 'science');
   return `${label} unlocks the ${unlock.label}${main ? `: +${main[1]} ${YIELD_LABEL[main[0]]} in a city` : ''}.`;
 }
 const nearestCity = (v: PlayerView, at: Hex) => ownCities(v).sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
 /**
- * The own city a move into supports (rules, combat "Supported defence"): another of your military units holds it, the
- * mover fights in melee, and an enemy can reach it this turn. A support move is advice, never a routine step.
+ * The own city a move into supports (rules, combat "Supported defence"): another of your military units holds it, and an enemy can reach it this turn. A support move is advice, never a routine step.
  */
 export function supportedCity(view: PlayerView, unit: UnitView, to: Hex): CityView | null {
-  if (!unit.military || !attacksInMelee(unit.kind) || hexEq(unit.pos, to)) return null;
+  if (!unit.military || hexEq(unit.pos, to)) return null;
   const city = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, to));
   if (!city || !view.units.some((u) => u.owner === view.me && u.military && u.id !== unit.id && hexEq(u.pos, to))) return null;
   return view.units.some((u) => u.military && isThreat(view, u.owner) && otherSide(view, u.owner) && distance(u.pos, to) <= 2) ? city : null;
@@ -207,19 +207,21 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds +10% health to ${city.name}'s ${walls}.`;
     if (item.kind === 'Building') {
       const faction = factionOf(view);
-      const inputs = (building: BuildingKind) => andList(leftBy(view, building).map(([kind]) => kind));
-      const leaves = (building: BuildingKind) => `It leaves you ${andList(leftBy(view, building).map(([kind, keep]) => `${keep} ${kind}`))}.`;
       // In Industry (Beta) (#3333), Egypt's Workshop/Forge/Factory grant 0 Production and exist
       // strictly for the strategic Steel/Machines industrial chain.
       if (faction === 'Egypt' && view.rule_experiments?.industry) {
         if (item.building === 'Workshop') return `Workshop adds no Production for Egypt, but unlocks Forge and Factory in ${city.name} for Steel and Machines.`;
-        if (item.building === 'Forge') return `Forge adds no Production for Egypt, but turns 1 Iron into 1 Steel in ${city.name}. ${leaves('Forge')}`;
-        if (item.building === 'Factory') return `Factory adds no Production for Egypt, but makes Machines for armour and aircraft. ${leaves('Factory')}`;
+        if (item.building === 'Forge') return `Forge adds no Production for Egypt, but makes 1 Steel a turn in ${city.name}.`;
+        if (item.building === 'Factory') return `Factory adds no Production for Egypt, but makes Machines for armour and aircraft.`;
       }
-      if (item.building === 'ChipFab') return `It makes Microchips from your ${inputs('ChipFab')}. ${leaves('ChipFab')}`;
-      if (item.building === 'MunitionsWorks') return `It makes Munitions from your ${inputs('MunitionsWorks')}. ${leaves('MunitionsWorks')}`;
+      if (item.building === 'ChipFab') return `It makes ${view.research.known.includes('NuclearFission') ? MICROCHIPS_WITH_FISSION : MICROCHIPS_PER_FAB} Microchips every turn and uses nothing up.`;
+      if (item.building === 'MunitionsWorks') return `It makes ${MUNITIONS_PER_WORKS} Munitions every turn and uses nothing up.`;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
+      // India's Revenue Office wins back more than its Gold in a city that loses yields to distance (#4587).
+      if (faction === 'India' && item.building === 'Market' && city.detail?.yields.sources.some((s) => s.label.startsWith('Corruption:'))) {
+        return `${itemName(item, faction)} adds ${yields.gold} Gold and halves corruption in ${city.name}.`;
+      }
       if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
       return cardReason(item, faction);
     }
@@ -259,11 +261,13 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
   if (order.type === 'SleepUnit') return unit && canUnitFortify(view, unit) ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place. A nearby enemy can wake it.';
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') && unit) {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
-    const enemy = view.units.find((u) => hexEq(u.pos, at) && otherSide(view, u.owner));
+    const enemy = enemyAt(view, at);
     const enemyCity = view.cities.find((c) => hexEq(c.pos, at) && otherSide(view, c.owner));
     if (enemy || enemyCity) {
       // An empty city at 0 health is taken by walking in; a shot kills population instead (rules 141).
-      if (enemyCity && enemyCity.hp <= 0 && !enemy) {
+      // Only its own side's unit, or one at War with you by the time you attack, defends it: any other steps aside (core `bombard::garrisoned`).
+      const wars = withQueuedWars(view, queuedWarTeams(view, queuedOrders ?? []));
+      if (enemyCity && cityExposed(view, enemyCity) && !view.units.some((u) => u.military && hexEq(u.pos, at) && atWar(wars, u.owner))) {
         // A Celtic capture burns the city: "sacks", as the forecast says (#2180).
         const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : enemyCity.freed_for != null ? 'frees' : 'captures';
         if (order.type !== 'RangedAttack') return `Walking in ${takes} ${enemyCity.name}.`;
@@ -315,6 +319,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (unit.kind === 'Scout') return 'Exploring finds city sites, ruins and rivals.';
     // Moving into your own undefended city at 0 health (rules 141): every hit there now kills population.
     const fallen = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, at) && cityExposed(view, c));
+    if (fallen && view.units.some((u) => u.military && u.id !== unit.id && hexEq(u.pos, at))) return `Guard ${fallen.name}.`;
     if (fallen) return fallen.population <= 1 ? `${fallen.name} is undefended: an enemy melee unit can capture it. A unit inside defends it.`
       : `Each hit on ${fallen.name} now kills 1 population, down to 1. A unit inside takes the hits first.`;
     // In sight and empty: a camp only remembered may have its guard.
@@ -340,7 +345,7 @@ function advisorUnitLabel(v: PlayerView, u: UnitView): string {
 }
 const selected = (ctx: AdvisorContext, kind: string, id: number) => ctx.selection?.kind === kind && ctx.selection.id === id;
 
-/** The Hard plan can pick a world wonder's tile that isn't the one holding its progress. The advisor names the tile that holds it, as the build card and the map's chip do. */
+/** The AI's plan can pick a world wonder's tile that isn't the one holding its progress. The advisor names the tile that holds it, as the build card and the map's chip do. */
 function onHeldTile(city: CityView, item: ProductionItem): ProductionItem {
   if (item.kind !== 'Wonder' || !city.detail) return item;
   const held = siteOption(city.detail.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === item.building), () => false, city.detail.producing);
@@ -408,7 +413,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: ctx.touch ? `Tap ${idleAction}, or move it, or tap Skip this turn.` : `Click ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
   if (order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
-    const enemy = ctx.view.units.find((u) => hexEq(u.pos, at) && otherSide(ctx.view, u.owner));
+    const enemy = enemyAt(ctx.view, at);
     const targetCity = ctx.view.cities.find((c) => hexEq(c.pos, at) && otherSide(ctx.view, c.owner));
     const targetLabel = targetCity?.name ?? (enemy ? `the ${unitName(ctx.view, enemy)}` : 'the ringed tile');
     const ranged = order.type === 'RangedAttack';
@@ -442,7 +447,7 @@ export function howToWin(v: PlayerView): Suggestion {
     steps: [{ instruction: missionsOpen(v) ? 'Missions and rival capitals score VP. “See all” opens your mission tree.' : 'Rival capitals score VP now. Missions open in the Classical Age.', target: control('missionTree') }] };
 }
 
-/** A new era's most useful choices, read from the Hard plan and the view's own unlocks. */
+/** A new era's most useful choices, read from the AI's plan and the view's own unlocks. */
 function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion | null {
   const { view: v, eraUp } = ctx;
   if (!eraUp || eraUp.era <= 1 || eraUp.era !== v.research.era + 1) return null;
@@ -558,7 +563,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     return { id: 'closeResearch', title: 'Close Research', why: heading ? `You are heading for ${techName(heading, industry)}. Your other decisions are on the map.` : tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
   }
-  // A city alarm is answered on the map: when the Hard plan supports the city, that order comes before the alarm.
+  // A city alarm is answered on the map: when the AI's plan supports the city, that order comes before the alarm.
   if (welcomeSeen && !ctx.techOpen && !ctx.placingBuild) {
     const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan);
     if (support && !skipped.includes(support.id) && (!ctx.selection || support.current > 0)) return support;
@@ -577,7 +582,12 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (d.kind === 'treasury' && !ctx.techOpen && d.target && ctx.selection?.kind === d.target.kind && ctx.selection.id === d.target.id) {
       return null;
     }
-    const peace = d.kind === 'diplomacy' && v.diplomacy.proposals.some((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace');
+    const offer = d.kind === 'diplomacy' ? v.diplomacy.proposals.find((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace') : undefined, peace = !!offer;
+    // Their offer is the time to learn that a city handed back can be paid for.
+    if (offer && paymentFrom(v, orders) === offer.from) {
+      const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
+      if (discovery?.id === 'peacePayment') return discovery;
+    }
     // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.
     return { id, title: peace ? 'Answer the peace talks' : 'Answer this first', why: d.label, current: 0,
       steps: [ctx.techOpen
@@ -587,21 +597,23 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
+    // The fall of Constantinople settles every occupied Byzantine city at once (core `limited_wars::annex_fallen`).
+    const seat = v.byzantine_capitals?.find((f) => f.player === garrison.occupation_lock)?.capital;
+    const seatName = v.cities.find((c) => c.id === seat)?.name;
+    const capital = seat == null ? null : `${possessiveName(people)} capital${seatName ? `, ${seatName},` : ''}`;
     const held = v.cities.find((c) => c.pos.q === garrison.pos.q && c.pos.r === garrison.pos.r);
     const canRaze = held?.detail?.captured && !held.original_capital && !held.detail.raze_blocker;
-    const enemy = v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1, front = warFront(v, enemy);
-    // On a War's last turn nobody can answer an offer: the Peace that comes anyway settles the city.
-    const lastTurn = !!front && !front.waits && front.ends_turn != null && front.ends_turn <= v.turn;
+    const enemy = v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1;
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
-      why: `You occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.${canRaze ? ` Or select ${city} and raze it: your army is free once the city is destroyed.` : ''}`,
-      steps: [{ instruction: canImpose(v, enemy) ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : lastTurn ? `Open Diplomacy to see who keeps ${city}. Peace comes at the end of this turn.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy') }],
+      why: `You occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you${capital ? ` or ${capital} falls` : ''}. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.${canRaze ? ` Or select ${city} and raze it: your army is free once the city is destroyed.` : ''}`,
+      steps: [{ instruction: canImpose(v, enemy) ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }
-  // Weariness is a cost no other rule explains, so say it once, when it first takes a noticeable share of the Gold.
-  const tired = v.diplomacy.limited?.gold_percent ?? 0;
-  if (tired >= WEARY_GOLD_PERCENT && !seen.includes('warWeariness') && !ctx.techOpen && !ctx.selection) {
+  // Weariness is a cost no other rule explains, so say it once, when it first costs a noticeable amount.
+  const tired = wearinessPercent(v);
+  if (tired >= WEARY_PERCENT && !seen.includes('warWeariness') && !ctx.techOpen && !ctx.selection) {
     return { id: 'warWeariness', title: 'Your people are tired of War',
-      why: `War weariness takes ${tired}% of your cities’ Gold. It grows each turn and with every unit or city you lose. If either side reaches 100, the War ends two turns later, unless a side is holding its victory target.`,
+      why: `War weariness ${isNoGoldPlayer(v) ? `makes your army eat ${tired}% more Food` : `takes ${tired}% of your cities’ Gold`}. It rises with turns, lost units and lost cities, and stops at Peace.`,
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Diplomacy to see how tired each side is.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }

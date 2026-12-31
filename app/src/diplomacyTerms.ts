@@ -5,14 +5,14 @@ import { answerDecision } from './notice';
 import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
 import { bringsWar, callEnding, incomingCalls, joinedCall, joinPlannedBy, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel, willJoin } from './diplomacy';
-import { bordersOpen, goldForViewer, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, resourcesForViewer } from './deals';
-import { empireTitle, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
+import { bordersOpen, goldTerm, incomingOfferHeadline } from './deals';
+import { empireTitle, isTeamAlive, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver, waivedUpkeep } from './empires';
 import { possessiveName, upperFirst, verbFor } from './plural';
 import { withThe } from './resources';
-import { allianceTerms, TREATY_TERMS } from './treaties';
+import { allianceTerms, allianceUpkeep, TREATY_TERMS } from './treaties';
 import { isNoGoldPlayer } from './data';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
-import { actHeadline, demandName, limitedWarLines, ownedCityCount, settlementTerms } from './limitedWars';
+import { actHeadline, demandName, limitedWarLines, settlementTerms } from './limitedWars';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, Relation, TeamId, WarCall } from './types';
 
 export const treatyName = (p: Pick<PeaceProposal, 'kind'>) => treatyLabel(p.kind);
@@ -40,13 +40,48 @@ export type ForYou = { tone: 'cost' | 'gain' | 'note'; text: string; icon?: stri
 
 
 /**
- * What an Alliance with `partner` costs the viewer: its upkeep, stated once as the cost.
+ * What an Alliance with `partner` costs the viewer: its upkeep, stated once as the cost, or as a note while it is waived.
  */
 export function allianceCosts(action: DiplomaticAction | undefined, view: PlayerView, partner: TeamId | null = action ? otherTeam(view, action.order) : null): ForYou[] {
   if (isNoGoldPlayer(view)) return [];
-  const terms = allianceTerms(ownedCityCount(view));
-  const upkeep = action?.upkeep ?? terms.upkeep;
-  return [{ tone: 'cost', text: `Upkeep ${upkeepPrice(upkeep, upkeepWaiver(view, partner))}`, icon: 'yield-gold' }];
+  const upkeep = action?.upkeep ?? (partner === null ? undefined : allianceUpkeep(view, partner));
+  if (upkeep === undefined) return [];
+  const waiver = upkeepWaiver(view, partner);
+  if (waiver && upkeep > 0) return [{ tone: 'note', text: waivedUpkeep(upkeep, waiver) }];
+  return [{ tone: 'cost', text: `Upkeep ${upkeepPrice(upkeep)}`, icon: 'yield-gold' }];
+}
+
+const NEAR_VICTORY_VP = 2;
+
+function teamNearVictory(view: PlayerView, team: TeamId): boolean {
+  if (!isTeamAlive(view, team)) return false;
+  const standing = view.standings.find((s) => s.team === team);
+  return !!standing && (standing.victory_hold != null || standing.vp + NEAR_VICTORY_VP >= standing.target);
+}
+
+/**
+ * Whether betraying `victim` exposes your team to third-party AI Alliance and loan penalties.
+ * Public facts only, matching `crates/ai/src/diplomacy.rs::betrayal_reputation_exposed`.
+ */
+export function thirdPartyBetrayalExposed(view: PlayerView, victim: TeamId): boolean {
+  if (teamNearVictory(view, victim) || view.diplomacy.pact?.target === victim) return false;
+  const met = view.diplomacy.met;
+  return view.standings.some((s) => {
+    if (s.team === view.team || s.team === victim) return false;
+    if (!isTeamAlive(view, s.team) || (met !== undefined && !met.includes(s.team))) return false;
+    const rel = view.diplomacy.relations.find((r) => (r.a === s.team && r.b === victim) || (r.a === victim && r.b === s.team));
+    return rel?.state !== 'War';
+  });
+}
+
+/** Shared third-party betrayal warning for diplomacy forecasts and the Declare War plate. */
+export function thirdPartyBetrayalLine(action: DiplomaticAction, view: PlayerView): string | null {
+  if (!action.betrayal) return null;
+  const team = otherTeam(view, action.order);
+  const victims = action.betrayed_teams?.length ? action.betrayed_teams : team === null ? [] : [team];
+  if (!victims.some((victim) => thirdPartyBetrayalExposed(view, victim))) return null;
+  const { betrayalTurns } = allianceTerms();
+  return `Other AI empires will ask more for an Alliance and won't lend you Gold for ${betrayalTurns} turns.`;
 }
 
 /** Betraying an ally: what it costs and who stops allying with you, in red. */
@@ -54,10 +89,14 @@ function betrayalLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
   const team = otherTeam(view, action.order);
   const them = action.betrayed_teams?.length ? names(view, action.betrayed_teams)
     : team === null ? 'They' : withThe(empireTitle(view, team));
-  const { protectedTurns, betrayalTurns } = allianceTerms(ownedCityCount(view));
+  const { protectedTurns, betrayalTurns } = allianceTerms();
   const lines: ForYou[] = [];
   if (action.cost > 0 && (action.order.type === 'DeclareWar' || action.order.type === 'BreakTreaty')) lines.push({ tone: 'cost', text: `Costs ${action.cost} Gold: inside the ${protectedTurns}-turn protected window`, icon: 'yield-gold' });
-  if (action.betrayal) lines.push({ tone: 'cost', text: `Betrayal: ${them} won't ally with you for ${betrayalTurns} turns`, icon: 'ui-alert' });
+  if (action.betrayal) {
+    lines.push({ tone: 'cost', text: `Betrayal: ${them} won't ally with you for ${betrayalTurns} turns`, icon: 'ui-alert' });
+    const thirdParty = thirdPartyBetrayalLine(action, view);
+    if (thirdParty) lines.push({ tone: 'cost', text: thirdParty, icon: 'ui-alert' });
+  }
   return lines;
 }
 
@@ -235,10 +274,11 @@ function stateText(relation: Relation, view: PlayerView, { security = true }: { 
   }
   const noGold = isNoGoldPlayer(view);
   const other = relation.a === view.team ? relation.b : relation.a;
-  const { breachCost } = allianceTerms(ownedCityCount(view));
+  const { breachCost } = allianceTerms();
   const s = relation.security;
   const waiver = upkeepWaiver(view, other);
-  const upkeep = noGold ? '.' : waiver ? ` (${waiver.replace(/^none/, 'no upkeep')}).` : '; you pay 1 Gold a turn for each of your own cities.';
+  const price = allianceUpkeep(view, other);
+  const upkeep = noGold || price === undefined ? '.' : waiver ? ` (${waiver.replace(/^none/, 'no upkeep')}).` : `; you pay ${price} Gold a turn: ${allianceTerms().upkeep} for each city of the smallest empire in it.`;
   const lines = [`Shared sight, open borders and mutual defence${upkeep}`];
   if (s && security) {
     // Leaving costs Gold while the exit (next turn) would land before protected_until.
@@ -254,24 +294,6 @@ function stateText(relation: Relation, view: PlayerView, { security = true }: { 
   return lines;
 }
 
-
-/** Deals: an offer's Gold, Gold/turn and materials as terms for the viewer. */
-export function goldTerm(p: PeaceProposal, view: PlayerView): ForYou[] {
-  const g = goldForViewer(view, p);
-  const gpt = gptForViewer(view, p);
-  const out: ForYou[] = [];
-  if (g > 0) out.push({ tone: 'gain', text: `You get ${g} Gold.`, icon: 'yield-gold' });
-  else if (g < 0) out.push({ tone: 'cost', text: `You pay ${-g} Gold.`, icon: 'yield-gold' });
-  if (gpt > 0) out.push({ tone: 'gain', text: `You get ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
-  else if (gpt < 0) out.push({ tone: 'cost', text: `You pay ${-gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
-  const food = (p.from === view.team ? -1 : 1) * (p.food_per_turn ?? 0);
-  if (food) out.push({ tone: food > 0 ? 'gain' : 'cost', text: `You ${food > 0 ? 'get' : 'supply'} ${Math.abs(food)} Food a turn for ${FOOD_DEAL_TURNS} turns.`, icon: 'yield-food' });
-  for (const r of resourcesForViewer(view, p)) {
-    if (r.amount > 0) out.push({ tone: 'gain', text: `You get ${r.amount} ${r.resource}.` });
-    else if (r.amount < 0) out.push({ tone: 'cost', text: `You give ${-r.amount} ${r.resource}.` });
-  }
-  return out;
-}
 
 /**
  * The concrete consequences for the viewer, costs first (red −: the Gold, the promise not to
@@ -292,7 +314,7 @@ export function offerForecast(p: PeaceProposal, view: PlayerView, accept: Diplom
     { tone: 'note', text: 'Their units may enter yours. Either side can close the borders for free' },
   ];
   if (p.kind === 'Alliance') {
-    const { breachCost, protectedTurns } = allianceTerms(ownedCityCount(view));
+    const { breachCost, protectedTurns } = allianceTerms();
     const costs = allianceCosts(accept, view);
     return [
       ...goldTerm(p, view),

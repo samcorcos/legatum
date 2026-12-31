@@ -19,7 +19,7 @@ fn set_work_completed(v: &mut PlayerView, completed: bool) {
     if completed {
         v.great_works.push(legatum_core::projects::GreatWorkView {
             player: ME,
-            completed: Some(BuildingKind::GreatLibrary),
+            built: vec![BuildingKind::GreatLibrary],
             building: None,
             city: None,
             progress: 0,
@@ -109,7 +109,7 @@ fn a_held_hoard_is_the_ordinary_reserve_and_a_deficit_raises_it() {
 }
 
 #[test]
-fn hard_limits_routine_upkeep_but_reinforces_visible_threats() {
+fn normal_limits_routine_upkeep_but_reinforces_visible_threats() {
     let mut builder = ViewBuilder::new(32, 20)
         .gold(0)
         .city(1, ME, off(5, 5), 4)
@@ -140,7 +140,7 @@ fn hard_limits_routine_upkeep_but_reinforces_visible_threats() {
                 .options
                 .retain(|o| o.item == spearman);
         }
-        let orders = brain(&view, 7, AiDifficulty::Hard).orders(&view);
+        let orders = brain(&view, 7, AiDifficulty::Normal).orders(&view);
         assert_valid(&view, &orders);
         assert_eq!(
             orders

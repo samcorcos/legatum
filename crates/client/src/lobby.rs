@@ -198,7 +198,7 @@ fn ai(i: usize, team: u32, difficulty: AiDifficulty, search: bool) -> Slot {
         faction: FactionChoice::Random,
         team,
         difficulty,
-        search: difficulty == AiDifficulty::Hard && search,
+        search: difficulty == AiDifficulty::Normal && search,
     }
 }
 
@@ -208,14 +208,14 @@ pub fn new_lobby(mode: LobbyMode, seed: String, level: AiDifficulty) -> Lobby {
     new_lobby_with_search(mode, seed, level, false)
 }
 
-/// Same as `new_lobby`, preserving Hard+search (Training) when `search` is enabled by the caller.
+/// Same as `new_lobby`, preserving Normal+search (Training) when `search` is enabled by the caller.
 pub fn new_lobby_with_search(
     mode: LobbyMode,
     seed: String,
     level: AiDifficulty,
     search: bool,
 ) -> Lobby {
-    let search = level == AiDifficulty::Hard && search;
+    let search = level == AiDifficulty::Normal && search;
     let mut lobby = Lobby {
         mode,
         turn_timer_seconds: None,
@@ -276,7 +276,7 @@ pub fn set_slot(l: &Lobby, i: usize, patch: &SlotPatch) -> Lobby {
         let old_kind = s.kind;
         if patch.kind == Some(SlotKind::Ai) && s.kind != SlotKind::Ai {
             s.difficulty = l.difficulty;
-            s.search = l.difficulty == AiDifficulty::Hard && l.search;
+            s.search = l.difficulty == AiDifficulty::Normal && l.search;
         }
         if let Some(kind) = patch.kind {
             s.kind = kind;
@@ -359,9 +359,9 @@ pub fn set_difficulty(l: &Lobby, level: AiDifficulty) -> Lobby {
     set_difficulty_with_search(l, level, false)
 }
 
-/// Same as `set_difficulty`, preserving Hard+search (Training) when `search` is enabled by the caller.
+/// Same as `set_difficulty`, preserving Normal+search (Training) when `search` is enabled by the caller.
 pub fn set_difficulty_with_search(l: &Lobby, level: AiDifficulty, search: bool) -> Lobby {
-    let search = level == AiDifficulty::Hard && search;
+    let search = level == AiDifficulty::Normal && search;
     let mut next = l.clone();
     next.difficulty = level;
     next.search = search;
@@ -426,7 +426,7 @@ pub fn set_map_size(l: &Lobby, size: MapSizeId) -> Lobby {
                 break;
             };
             let level = next.difficulty;
-            let search = level == AiDifficulty::Hard && next.search;
+            let search = level == AiDifficulty::Normal && next.search;
             next = set_slot(
                 &next,
                 closed,
@@ -502,66 +502,74 @@ pub fn faction_choice_index(seed: u64, i: usize, size: usize) -> usize {
 /// Beta factions: playable when chosen, never drawn at random (`factionSheets.ts` `beta`).
 pub const BETA: [Faction; 2] = [Faction::Russia, Faction::Inca];
 
-/// Each active seat's faction, with Random drawn from the seed (`lobby.ts::resolveFactions`).
-/// When `owned` is `Some`, human Random seats draw only from `owned` (still excluding Beta factions);
-/// AI seats may draw any non-Beta faction.
+/// A seat as the Random draw sees it.
+pub struct DrawSeat {
+    /// The lobby slot, which feeds the seed.
+    pub slot: usize,
+    pub human: bool,
+    /// `None` for Random.
+    pub chosen: Option<Faction>,
+}
+
+/// Each seat's faction in the order given, with Random drawn from the seed (`lobby.ts::resolveFactions`).
+/// When `owned` is `Some`, human Random seats draw only from `owned` (still excluding Beta factions), and
+/// repeat its least used faction once it runs out; AI seats may draw any non-Beta faction. Online rooms
+/// (`host/staging.rs`) use it too, so a room starts with the factions its lobby showed.
+pub fn draw_factions(
+    seats: &[DrawSeat],
+    seed: u64,
+    owned: Option<&[Faction]>,
+) -> Result<Vec<Faction>, String> {
+    let mut resolved: Vec<Option<Faction>> = seats.iter().map(|s| s.chosen).collect();
+    let random_pool: Vec<Faction> = Faction::ALL
+        .into_iter()
+        .filter(|f| !BETA.contains(f))
+        .collect();
+    for (i, seat) in seats.iter().enumerate() {
+        if resolved[i].is_some() {
+            continue;
+        }
+        let seat_pool: Vec<(Faction, usize)> = random_pool
+            .iter()
+            .filter(|f| !seat.human || owned.is_none_or(|o| o.contains(f)))
+            .map(|f| (*f, resolved.iter().filter(|x| **x == Some(*f)).count()))
+            .collect();
+        // Unused factions first, then the least used.
+        let Some(least) = seat_pool.iter().map(|(_, count)| *count).min() else {
+            return Err("No eligible random factions for human seat.".into());
+        };
+        let available: Vec<Faction> = seat_pool
+            .iter()
+            .filter(|(_, count)| *count == least)
+            .map(|(f, _)| *f)
+            .collect();
+        resolved[i] = Some(available[faction_choice_index(seed, seat.slot, available.len())]);
+    }
+    Ok(resolved.into_iter().flatten().collect())
+}
+
+/// Each active slot's faction (`draw_factions`); `None` for a closed slot.
 fn resolve_factions(
     l: &Lobby,
     seed: u64,
     owned: Option<&[Faction]>,
 ) -> Result<Vec<Option<Faction>>, String> {
-    let order = player_order(l);
-    let mut resolved: Vec<Option<Faction>> = l
-        .slots
-        .iter()
-        .enumerate()
-        .map(|(i, s)| match s.faction {
-            FactionChoice::Is(f) if order.contains(&i) => Some(f),
-            _ => None,
+    let seats: Vec<DrawSeat> = player_order(l)
+        .into_iter()
+        .map(|slot| DrawSeat {
+            slot,
+            human: l.slots[slot].kind.human(),
+            chosen: match l.slots[slot].faction {
+                FactionChoice::Is(f) => Some(f),
+                FactionChoice::Random => None,
+            },
         })
         .collect();
-    let random_pool: Vec<Faction> = Faction::ALL
-        .into_iter()
-        .filter(|f| !BETA.contains(f))
-        .collect();
-    let mut pool: Vec<Faction> = random_pool
-        .iter()
-        .copied()
-        .filter(|f| !resolved.contains(&Some(*f)))
-        .collect();
-    for &slot in &order {
-        if resolved[slot].is_some() {
-            continue;
-        }
-        let is_human = l.slots[slot].kind.human();
-        let eligible = |f: &Faction| !is_human || owned.is_none_or(|o| o.contains(f));
-        let seat_pool: Vec<Faction> = random_pool.iter().copied().filter(eligible).collect();
-        if seat_pool.is_empty() {
-            return Err("No eligible random factions for human seat.".into());
-        }
-        let counts: Vec<usize> = seat_pool
-            .iter()
-            .map(|f| resolved.iter().filter(|x| **x == Some(*f)).count())
-            .collect();
-        let least = counts.iter().copied().min().unwrap_or(0);
-        let unused: Vec<Faction> = pool.iter().copied().filter(eligible).collect();
-        let available: Vec<Faction> = if unused.is_empty() {
-            seat_pool
-                .iter()
-                .zip(&counts)
-                .filter(|(_, c)| **c == least)
-                .map(|(f, _)| *f)
-                .collect()
-        } else {
-            unused
-        };
-        let f = available[faction_choice_index(seed, slot, available.len())];
-        resolved[slot] = Some(f);
-        if let Some(at) = pool.iter().position(|x| *x == f) {
-            pool.remove(at);
-        }
+    let mut out = vec![None; l.slots.len()];
+    for (seat, faction) in seats.iter().zip(draw_factions(&seats, seed, owned)?) {
+        out[seat.slot] = Some(faction);
     }
-    Ok(resolved)
+    Ok(out)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -664,7 +672,7 @@ pub fn build_setup(l: &Lobby) -> Result<GameSetup, String> {
 }
 
 /// Build a `GameSetup` with optional owned-faction filtering for random human seats and optional
-/// Hard+search (Training) propagation.
+/// Normal+search (Training) propagation.
 pub fn build_setup_with(
     l: &Lobby,
     owned: Option<&[Faction]>,
@@ -698,9 +706,9 @@ pub fn build_setup_with(
                 difficulty: if is_ai {
                     s.difficulty
                 } else {
-                    AiDifficulty::Normal
+                    AiDifficulty::Easy
                 },
-                search: allow_search && is_ai && s.difficulty == AiDifficulty::Hard && s.search,
+                search: allow_search && is_ai && s.difficulty == AiDifficulty::Normal && s.search,
                 experimental: false,
             }
         })
@@ -881,14 +889,14 @@ mod tests {
     use super::*;
 
     fn solo() -> Lobby {
-        new_lobby(LobbyMode::Solo, "12345".into(), AiDifficulty::Hard)
+        new_lobby(LobbyMode::Solo, "12345".into(), AiDifficulty::Normal)
     }
 
     /// Athens is only the starting choice (#4173): the peoples' order, which the seeded draws read, is unchanged, so a seat
     /// set to any people, or to Random, gets the same rivals from a seed as before.
     #[test]
     fn athens_is_selected_first_and_the_seeded_draws_are_unchanged() {
-        let host = new_lobby(LobbyMode::Host, "42".into(), AiDifficulty::Hard);
+        let host = new_lobby(LobbyMode::Host, "42".into(), AiDifficulty::Normal);
         assert_eq!(host.slots[0].faction, FactionChoice::Is(Faction::Athens));
         assert_eq!(host.slots[1].faction, FactionChoice::Is(Faction::India));
         assert_eq!(Faction::ALL[0], Faction::Switzerland);
@@ -925,14 +933,14 @@ mod tests {
     }
 
     #[test]
-    fn a_new_solo_lobby_is_you_and_five_hard_ais_on_standard() {
+    fn a_new_solo_lobby_is_you_and_five_normal_ais_on_standard() {
         let l = solo();
         assert_eq!(l.slots.len(), 6);
         assert_eq!(l.slots[0].kind, SlotKind::You);
         assert!(
             l.slots[1..]
                 .iter()
-                .all(|s| s.kind == SlotKind::Ai && s.difficulty == AiDifficulty::Hard)
+                .all(|s| s.kind == SlotKind::Ai && s.difficulty == AiDifficulty::Normal)
         );
         assert_eq!(l.slots[0].faction, FactionChoice::Is(Faction::Athens));
         assert!(problems(&l).is_empty());
@@ -998,7 +1006,7 @@ mod tests {
         assert_eq!(two.slots.len(), MIN_SEATS);
         assert_eq!(remove_slot(&two, 1), two);
         // Host rooms close seats without shifting indices.
-        let host = new_lobby(LobbyMode::Host, "5".into(), AiDifficulty::Hard);
+        let host = new_lobby(LobbyMode::Host, "5".into(), AiDifficulty::Normal);
         let host = set_slot(
             &host,
             2,
@@ -1061,7 +1069,7 @@ mod tests {
 
         // Host rooms close trimmed AI seats and reopen them when raising.
         let host = set_map_size(
-            &new_lobby(LobbyMode::Host, "1".into(), AiDifficulty::Hard),
+            &new_lobby(LobbyMode::Host, "1".into(), AiDifficulty::Normal),
             MapSizeId::Large,
         );
         assert_eq!(host.slots.len(), MAX_PLAYERS);
@@ -1080,7 +1088,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_search_flag_propagates_to_added_and_reopened_ai_seats() {
+    fn normal_search_flag_propagates_to_added_and_reopened_ai_seats() {
         let mut training = solo();
         training.search = true;
         for s in &mut training.slots {
@@ -1093,37 +1101,37 @@ mod tests {
         let raised = set_map_size(&set_map_size(&training, MapSizeId::Small), MapSizeId::Large);
         assert!(raised.slots.iter().skip(1).all(|s| s.search));
 
-        // Reopening closed host seats preserves Hard+search.
-        let mut host = new_lobby(LobbyMode::Host, "9".into(), AiDifficulty::Hard);
+        // Reopening closed host seats preserves Normal+search.
+        let mut host = new_lobby(LobbyMode::Host, "9".into(), AiDifficulty::Normal);
         host.search = true;
         let host = set_map_size(&set_map_size(&host, MapSizeId::Large), MapSizeId::Small);
         let reopened = set_map_size(&host, MapSizeId::Standard);
         assert!(reopened.slots[4].search && reopened.slots[5].search);
 
-        // Non-Hard lobbies never propagate search.
-        let mut normal = new_lobby(LobbyMode::Solo, "9".into(), AiDifficulty::Normal);
-        normal.search = true;
-        assert!(!add_slot(&normal).slots.last().unwrap().search);
+        // Non-Normal lobbies never propagate search.
+        let mut easy = new_lobby(LobbyMode::Solo, "9".into(), AiDifficulty::Easy);
+        easy.search = true;
+        assert!(!add_slot(&easy).slots.last().unwrap().search);
     }
 
     #[test]
     fn new_set_difficulty_set_slot_and_build_setup_support_training_and_owned_factions() {
-        // `new` with Hard+search sets search on lobby and AI seats only; non-Hard ignores search.
+        // `new` with Normal+search sets search on lobby and AI seats only; non-Normal ignores search.
         let training =
-            new_lobby_with_search(LobbyMode::Solo, "42".into(), AiDifficulty::Hard, true);
+            new_lobby_with_search(LobbyMode::Solo, "42".into(), AiDifficulty::Normal, true);
         assert!(training.search);
         assert!(!training.slots[0].search);
         assert!(training.slots[1..].iter().all(|s| s.search));
-        let non_hard =
-            new_lobby_with_search(LobbyMode::Solo, "42".into(), AiDifficulty::Normal, true);
-        assert!(!non_hard.search);
-        assert!(non_hard.slots.iter().all(|s| !s.search));
+        let non_normal =
+            new_lobby_with_search(LobbyMode::Solo, "42".into(), AiDifficulty::Easy, true);
+        assert!(!non_normal.search);
+        assert!(non_normal.slots.iter().all(|s| !s.search));
 
         // `set_difficulty_with_search` sets or clears search on the lobby and AI seats.
-        let back_to_hard = set_difficulty_with_search(&training, AiDifficulty::Hard, false);
-        assert!(!back_to_hard.search);
-        assert!(back_to_hard.slots.iter().all(|s| !s.search));
-        let re_enabled = set_difficulty_with_search(&back_to_hard, AiDifficulty::Hard, true);
+        let back_to_normal = set_difficulty_with_search(&training, AiDifficulty::Normal, false);
+        assert!(!back_to_normal.search);
+        assert!(back_to_normal.slots.iter().all(|s| !s.search));
+        let re_enabled = set_difficulty_with_search(&back_to_normal, AiDifficulty::Normal, true);
         assert!(re_enabled.search);
         assert!(re_enabled.slots[1..].iter().all(|s| s.search));
 
@@ -1132,12 +1140,12 @@ mod tests {
             &re_enabled,
             2,
             &SlotPatch {
-                difficulty: Some(AiDifficulty::Easy),
+                difficulty: Some(AiDifficulty::VeryEasy),
                 search: Some(false),
                 ..Default::default()
             },
         );
-        assert_eq!(patched.slots[2].difficulty, AiDifficulty::Easy);
+        assert_eq!(patched.slots[2].difficulty, AiDifficulty::VeryEasy);
         assert!(!patched.slots[2].search);
         assert_eq!(set_slot(&patched, 99, &SlotPatch::default()), patched);
 
@@ -1161,7 +1169,7 @@ mod tests {
         let mut saw_non_starter_ai = false;
         for seed in 1..=40u64 {
             let l = set_slot(
-                &new_lobby(LobbyMode::Solo, seed.to_string(), AiDifficulty::Hard),
+                &new_lobby(LobbyMode::Solo, seed.to_string(), AiDifficulty::Normal),
                 0,
                 &SlotPatch {
                     faction: Some(FactionChoice::Random),
@@ -1181,7 +1189,7 @@ mod tests {
 
         // More than 6 Random human seats repeat starters deterministically without panicking.
         let mut eight_humans = set_map_size(
-            &new_lobby(LobbyMode::Host, "11".into(), AiDifficulty::Hard),
+            &new_lobby(LobbyMode::Host, "11".into(), AiDifficulty::Normal),
             MapSizeId::Large,
         );
         for i in 0..MAX_PLAYERS {
@@ -1237,7 +1245,7 @@ mod tests {
 
     #[test]
     fn seat_name_trimming_handles_nel_and_bom() {
-        let base = new_lobby(LobbyMode::Solo, "42".into(), AiDifficulty::Hard);
+        let base = new_lobby(LobbyMode::Solo, "42".into(), AiDifficulty::Normal);
         for blank in ["\u{0085}", "\u{FEFF}", " \u{0085}\u{FEFF}\t "] {
             let l = set_slot(
                 &base,

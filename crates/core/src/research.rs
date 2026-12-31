@@ -40,12 +40,6 @@ pub struct TechUnlock {
     pub predecessor: Option<BuildingKind>,
     pub min_population: i32,
     pub cities: Vec<UnlockCity>,
-    /// Why this faction cannot build the item yet: the card lists it, but says this in place of
-    /// the build line, price and forecasts. Always None since rules 57 (its one use, the Mongols'
-    /// Medieval-era Walls, is gone: a card lists only what the faction can build); kept so the
-    /// app's handling and older saved views still read.
-    #[serde(default)]
-    pub locked_note: Option<String>,
 }
 
 pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem) -> Breakdown {
@@ -159,7 +153,6 @@ pub(crate) fn tech_unlocks_for(
                 predecessor: None,
                 min_population: 0,
                 cities: Vec::new(),
-                locked_note: None,
             };
             match item {
                 ProductionItem::Project { .. } | ProductionItem::Improvement { .. } => {
@@ -180,11 +173,6 @@ pub(crate) fn tech_unlocks_for(
                         .setup
                         .rule_experiments
                         .building_min_population(building);
-                    // A world wonder this empire can never build says so in place of its price and forecasts.
-                    if full && data::is_great_work(building) {
-                        unlock.locked_note = economy::great_work_closed::<String>(state, player)
-                            .map(|why| format!("{why}."));
-                    }
                 }
                 ProductionItem::Unit { unit } => {
                     let stats = state.setup.rule_experiments.unit_stats_for(p.faction, unit);
@@ -213,9 +201,14 @@ pub(crate) fn tech_unlocks_for(
                 ProductionItem::Building { building } => Some(building),
                 _ => None,
             };
-            // Decision views only read `unlock.cities` for Forge and Factory's Production gain
-            // (`legatum_ai::production`); skip per-city projections for all other items.
-            if full || matches!(installed, Some(BuildingKind::Forge | BuildingKind::Factory)) {
+            // Decision views only read `unlock.cities` for what a Forge, a Factory and India's
+            // Revenue Office add (`legatum_ai::production`); skip the rest.
+            let read_by_ai = match installed {
+                Some(BuildingKind::Forge | BuildingKind::Factory) => true,
+                Some(BuildingKind::Market) => p.faction == Faction::India,
+                _ => false,
+            };
+            if full || read_by_ai {
                 unlock.cities = bases
                     .iter_mut()
                     .map(|base| {

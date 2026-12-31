@@ -1,12 +1,11 @@
 //! Keep or raze a captured city by what it is worth (decision audit
-//! 2026-10-31: Hard razed captured cities in four of the designer's five wins; he kept every
+//! 2026-10-31: Normal razed captured cities in four of the designer's five wins; he kept every
 //! one, worth +0.11 cities per 10-turn window). From public information and our own cities only.
 //!
 //! Keeping is worth the city's output over a horizon (estimated from our settled cities' yield
 //! per population, since a captured city yields nothing during resistance), its growth and the
-//! live "gain cities" objectives it counts for, less the extra Decadence its output adds to our
-//! lead. The keep arm then either pays to defend it (Gold for the defenders the visible pressure
-//! asks for) or risks the forecast loss, in which case its former owner regains it. Razing pays
+//! live "gain cities" objectives it counts for. The keep arm then either pays to defend it (Gold for
+//! the defenders the visible pressure asks for) or risks the forecast loss, in which case its former owner regains it. Razing pays
 //! population x 10 Gold and denies that recapture. Celtic sacks are a capture rule, not this
 //! order, and stay as they are.
 //!
@@ -15,8 +14,9 @@
 use crate::analysis::defense_power;
 use crate::purchase_defense::purchased_defender;
 use crate::scripted::Planner;
+use crate::settlement::GIVES_UP_AT;
 use legatum_core::ProductionItem;
-use legatum_core::limited_wars::{WEARY, WEARY_PER_TURN};
+use legatum_core::limited_wars::WEARY_PER_TURN;
 use legatum_core::view::CityView;
 
 /// Turns of a kept city's output the decision counts.
@@ -104,35 +104,11 @@ impl Planner<'_> {
         };
         let v = self.view();
         let horizon = (self.turns_remaining().min(HORIZON) - detail.resistance.max(0)).max(0);
-        let (base, output) = self.captured_output(city, horizon);
-        // Decadence: the city's output raises our Power, our lead over the mean and the rate
-        // that cuts every yield.
-        let alive: Vec<_> = v.players.iter().filter(|p| p.alive).collect();
-        let decadence = match alive.iter().find(|p| p.id == v.me) {
-            _ if v.rule_experiments.decadence_slope() == 0 => 0,
-            // Core waits for a full Power window before decadence can begin. A captured city
-            // early in the game cannot make its owner pay a rate on turns that have no history.
-            _ if v.turn <= u32::from(legatum_core::experiments::POWER_WINDOW_TURNS) => 0,
-            Some(me) if !alive.is_empty() => {
-                let n = alive.len() as i64;
-                let total: i64 = alive.iter().map(|p| i64::from(p.power)).sum();
-                let lead = |mine: i64, total: i64| {
-                    let mean = (total / n).max(1);
-                    ((mine - mean) * 100 / mean) as i32
-                };
-                let power = i64::from(me.power);
-                let before = v.rule_experiments.decadence_percent(lead(power, total));
-                let after = v
-                    .rule_experiments
-                    .decadence_percent(lead(power + i64::from(base), total + i64::from(base)));
-                (after - before).max(0) * (me.power + base) / 100 * horizon
-            }
-            _ => 0,
-        };
+        let output = self.captured_output(city, horizon);
         let site_vp = self.held_points(city) * VP_GOLD;
         // Rules 50: a rival's original capital scores for us only while we hold it, so razing
         // it gives that point up.
-        let worth = output - decadence + site_vp + self.own_capital_vp(city) * VP_GOLD;
+        let worth = output + site_vp + self.own_capital_vp(city) * VP_GOLD;
         // A rival that takes an original capital from us scores its point; razing denies it.
         let rival_point = (self.rival_capital_vp(city) + self.capital_restore_vp(city)) * VP_GOLD;
         // Defence: the visible pressure on it against the troops standing by.
@@ -184,7 +160,7 @@ impl Planner<'_> {
 
     /// What `city` yields a turn at our cities' average per population, and in all over `horizon`
     /// turns as it grows.
-    fn captured_output(&self, city: &CityView, horizon: i32) -> (i32, i32) {
+    fn captured_output(&self, city: &CityView, horizon: i32) -> i32 {
         // Yield per population in hundredths, from our cities past resistance.
         let (out, pop) = self
             .ctx
@@ -206,42 +182,34 @@ impl Planner<'_> {
             300
         };
         let base = city.population * per_pop / 100;
-        (
-            base,
-            base * horizon + per_pop * horizon * horizon / (2 * GROWTH_TURNS * 100),
-        )
+        base * horizon + per_pop * horizon * horizon / (2 * GROWTH_TURNS * 100)
     }
 
-    /// Whether to burn city `i`, which we only occupy; `burning` others burn already. A city the
+    /// Whether to burn city `i`, which we only occupy; `burning` are those that burn already. A city the
     /// Peace we plan would leave us is worth its output from then on. One that would go home, or
     /// that we lose first, is worth half as much to its owner. Burning it denies that, pays Gold
-    /// and frees the garrison, and costs a conquest, dearly if that unites the neighbours. It is
-    /// started only if there is time to finish it.
-    pub(crate) fn raze_occupied(&self, i: usize, city: &CityView, burning: i32) -> bool {
+    /// and frees the garrison, and costs a conquest, dearly if that unites the neighbours.
+    pub(crate) fn raze_occupied(
+        &self,
+        i: usize,
+        city: &CityView,
+        burning: &[crate::settlement::Burnt],
+    ) -> bool {
         let v = self.view();
         let risk = self.defense_risk(city, None);
         let turns = city.population.max(1);
         let Some(plan) = city
             .occupied_from
             .filter(|_| !risk.falls)
-            .and_then(|legal| self.peace_plan(v.team_of(legal), city.id, v.turn + turns as u32))
+            .and_then(|legal| self.peace_plan(v.team_of(legal), city, burning))
         else {
             return false;
         };
-        if plan
-            .last_turn
-            .is_some_and(|end| turns > end - v.turn as i32 + 1)
-        {
-            return false;
-        }
-        let wait = plan
-            .last_turn
-            .map_or((WEARY - plan.weariness).max(0) / WEARY_PER_TURN, |end| {
-                (end - v.turn as i32).max(0)
-            });
+        // Peace is likely once the War has cost enough for both sides to settle.
+        let wait = (GIVES_UP_AT - plan.weariness).max(0) / WEARY_PER_TURN;
         let value = |from: i32| {
             let horizon = (self.turns_remaining().min(HORIZON) - from).max(0);
-            self.captured_output(city, horizon).1
+            self.captured_output(city, horizon)
         };
         let (ours, theirs) = (value(wait), value(0) * RIVAL_WEIGHT / 100);
         let pressure = (self.ctx.threat[i] - self.ctx.barbarian_threat[i]).max(0);
@@ -260,7 +228,7 @@ impl Planner<'_> {
             .map(|u| legatum_core::data::unit_stats(u.kind).cost)
             .sum();
         let freed = army * (wait - turns).clamp(0, HORIZON) / HORIZON;
-        let backlash = value(0) * plan.conquest_cost(burning) / self.settled_value(city.id).max(1);
+        let backlash = value(0) * plan.conquest_cost / self.settled_value(city.id).max(1);
         let burn = ((loot + freed - backlash) * done - theirs * (100 - done)) / 100;
         burn > hold
     }
@@ -383,6 +351,7 @@ mod tests {
         use legatum_core::missions::{HELD_FROM, MissionView, Status};
         let mut v = view(&[]);
         v.missions = vec![MissionView {
+            demand: None,
             targets: Vec::new(),
             travellers: Default::default(),
             player: ME,

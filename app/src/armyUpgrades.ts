@@ -4,16 +4,16 @@ import { aircraftStatus, unitStatus } from './armyStatus';
 import { isNoGoldPlayer, itemName, unitClass, unitEraTier } from './data';
 import { pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from './orders';
 import { isIndustryMode } from './industry';
-import { upgradeSupplyKinds } from './resources';
-import { COST, materialShortage } from './stockpile';
+import { upgradeCosts } from './resources';
+import { materialShortage } from './stockpile';
 import { useGame } from './store';
 import { thousands } from './score';
-import type { Order, OrderError, PlayerView, SupplyKind } from './types';
+import type { Cost, Order, OrderError, PlayerView } from './types';
 import { pendingSpend } from './ui/productionPurchases';
 import { upgradeCheck } from './ui/UnitImprovements';
 
 /** One upgrade a unit or aircraft can take now, at its price, or why not. */
-export type ArmyOffer = { order: Order; name: string; cost: number | null; needs: readonly SupplyKind[]; blocker: string | null };
+export type ArmyOffer = { order: Order; name: string; cost: number | null; needs: readonly Cost[]; blocker: string | null };
 /** One unit or aircraft of yours with what it can upgrade to. */
 export type ArmyUnitRow = { id: number; air: boolean; name: string; class: string; era: number; hp: number; status: string; heldBack?: string; offers: ArmyOffer[] };
 
@@ -30,7 +30,7 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
     const check = upgradeCheck(u, view, balance.gold, balance.stock);
     const status = unitStatus(u, orders);
     const held = check?.heldBack;
-    return { id: u.id, air: false, name: name(u.kind), class: unitClass(u.kind) ?? 'Civilian', era: unitEraTier(u.kind), hp: u.hp, status, heldBack: held ? `${name(held.to)} needs ${COST} ${held.need}` : undefined,
+    return { id: u.id, air: false, name: name(u.kind), class: unitClass(u.kind) ?? 'Civilian', era: unitEraTier(u.kind), hp: u.hp, status, heldBack: held ? `${name(held.to)} needs ${held.amount} ${held.need}` : undefined,
       offers: check ? [{ order, name: name(check.to), cost: check.cost, needs: check.supplies,
         blocker: pending ? 'Cancel the queued order in the unit card first.' : check.blocker ?? (check.cost === null ? 'Upgrade unavailable here.' : null) }] : [] };
   });
@@ -40,7 +40,7 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
     return { id: u.id, air: true, name: name(u.kind), class: 'Air', era: unitEraTier(u.kind), hp: u.hp,
       status: aircraftStatus(u, orders),
       offers: (u.upgrade_options ?? []).map((option) => {
-        const needs = upgradeSupplyKinds(u.kind, option.to, isIndustryMode(view));
+        const needs = upgradeCosts(u.kind, option.to, isIndustryMode(view));
         return { order: { type: 'UpgradeAircraft', plane: u.id, to: option.via }, name: name(option.to), cost: noGold ? 0 : option.cost, needs,
           blocker: pending ? 'Cancel the queued order in the aircraft card first.' : !noGold && balance.gold < option.cost ? `Needs ${thousands(option.cost)} Gold (${thousands(balance.gold)} available).` : materialShortage(balance.stock, needs) };
       }) };

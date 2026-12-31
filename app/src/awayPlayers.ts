@@ -1,5 +1,5 @@
 // Online: the other human players whose computers are not connected right now. Their seats do not hold
-// up the turn (the host ends it without them: a Hard AI plays an absent player's empire, and an empire
+// up the turn (the host ends it without them: an AI plays an absent player's empire, and an empire
 // with nobody to come back, or with orders already queued, gets no new orders), so the game says who is
 // away and asks before a Ready that would end the turn without them.
 import type { State } from './store';
@@ -11,7 +11,7 @@ export interface AwayPlayer {
   name: string;
   /** The empire, named by its faction, e.g. "India"; "Alice's empire" before this seat has met it. */
   empire: string;
-  /** A Hard AI plays this empire's turn until the player rejoins. */
+  /** An AI plays this empire's turn until the player rejoins. */
   standIn: boolean;
 }
 
@@ -25,7 +25,7 @@ export function awayPlayers(s: Pick<State, 'client' | 'net' | 'views' | 'seat'>)
       const name = st.name || 'A player';
       return {
         name,
-        empire: !view?.players.some((p) => p.id === st.player) ? factionName(st.faction)
+        empire: !view?.players.some((p) => p.id === st.player) ? (st.faction ? factionName(st.faction) : `${name}'s empire`)
           : unmetPlayer(view, st.player) ? `${name}'s empire` : empireOfPlayer(view, st.player),
         standIn: !!st.stand_in,
       };
@@ -46,9 +46,9 @@ export function awayLine(away: AwayPlayer[], when: 'until' | 'turn'): string {
     const empires = namesList(group.map((a) => a.empire));
     const verb = one ? 'is' : 'are';
     const no = `${empires} get${one ? 's' : ''} no`;
-    if (when === 'turn') return `${who} ${verb} not connected, so ${standIn ? `a Hard AI plays ${empires}` : `${no} orders`} this turn.`;
+    if (when === 'turn') return `${who} ${verb} not connected, so ${standIn ? `the AI plays ${empires}` : `${no} orders`} this turn.`;
     return standIn
-      ? `${who} ${verb} not connected, so a Hard AI plays ${empires} until they rejoin.`
+      ? `${who} ${verb} not connected, so the AI plays ${empires} until they rejoin.`
       : `${who} ${verb} not connected, so ${no} new orders.`;
   };
   return [line(away.filter((a) => a.standIn), true), line(away.filter((a) => !a.standIn), false)].filter(Boolean).join(' ');

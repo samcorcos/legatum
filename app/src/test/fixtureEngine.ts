@@ -60,7 +60,6 @@ export function stateFromCore(save: string): MState {
     tombWork: p.tomb_work, tombTurns: p.tomb_turns, tombCity: p.tomb_city, freeTechsPending: p.free_techs_pending,
     freeTechsFrom: p.free_techs_from, veteransRetired: p.veterans_retired,
     scienceHistory: p.science_history ?? [],
-    greatWorkCompleted: p.great_work_completed,
     explored: p.tile_memory.map((t: unknown) => t ? 1 : 0),
     aggressive: !p.is_human, start: cities.find((c) => c.owner === p.id && c.isCapital)?.pos ?? { q: 0, r: 0 },
     citiesNamed: 0,
@@ -291,13 +290,20 @@ export class FixtureClient extends WasmClient {
   override forecast(player: number, unit: number, target: Hex, mode: AttackMode, pendingPromotions?: import('../types').PendingPromotion[], pendingWars?: number[]): BattleForecast | null { this.sync(); return super.forecast(player, unit, target, mode, pendingPromotions, pendingWars); }
   override assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: import('../types').PendingPromotion[], pendingWars?: number[]): CityAssaultForecast | null { this.sync(); return super.assault(player, unit, target, mode, alongside, pendingPromotions, pendingWars); }
   override combinedForecast(player: number, target: Hex, attacks: import('../types').CombinedAttackInput[], queueRevision?: number, departing?: number[], pendingPromotions?: import('../types').PendingPromotion[], pendingWars?: number[]): import('../types').CombinedUnitForecast | null { this.sync(); return super.combinedForecast(player, target, attacks, queueRevision, departing, pendingPromotions, pendingWars); }
+  /** An AI seat given orders plays them this turn, as a human seat would, then is an AI again: its own plan would move a Settler to a better site. */
   override endTurn(orders: Record<number, Order[]>): TurnResult {
+    const staged = this.debugState().players.filter((p) => !p.isHuman && orders[p.id]?.length).map((p) => p.id);
+    const seat = (human: boolean) => {
+      const f = this.debugState();
+      for (const id of staged) { f.players[id].isHuman = human; f.setup.players[id].is_human = human; }
+    };
+    if (staged.length) seat(true);
     this.sync();
-    const players = this.fixture?.players ?? (JSON.parse(super.save()) as { players: { is_human: boolean }[] }).players.map((p, id) => ({ id, isHuman: p.is_human }));
-    const humanOrders = Object.fromEntries(Object.entries(orders).filter(([id]) => players[Number(id)]?.isHuman));
-    const result = super.endTurn(humanOrders);
+    const human = this.debugState().players;
+    const result = super.endTurn(Object.fromEntries(Object.entries(orders).filter(([id]) => human[Number(id)]?.isHuman)));
     this.fixture = null;
     this.fixtureSnapshot = null;
+    if (staged.length) seat(false);
     return result;
   }
   override save(): string { this.sync(); return super.save(); }

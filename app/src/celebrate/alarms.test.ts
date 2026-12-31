@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Event, PeaceProposal, PlayerView, Relation, TreatyKind } from '../types';
-import { alarmFacts, closestCities, alarmFocus, alarmHeadline, alarmKicker, alarmsForTurn, holdAlarm, holdSubline, peaceOfferFacts, threatFrom, type Alarm } from './alarms';
+import { alarmFacts, closestCities, alarmFocus, fellAtPeace, alarmHeadline, alarmKicker, alarmsForTurn, holdAlarm, holdSubline, peaceOfferFacts, threatFrom, type Alarm } from './alarms';
+import { momentsForTurn, planStory } from './moments';
 import { FACTIONS } from '../data';
 import { nearRule, victoryNearLine } from '../format';
 import { empireTitle } from '../empires';
@@ -188,6 +189,25 @@ describe('alarmsForTurn', () => {
     expect(alarmsForTurn([war(0, 1, [1])], prev, { ...view, finished: true })).toEqual([]);
   });
 
+  it('an Alliance alarm names the upkeep as a cost only while it is due', () => {
+    const signed: Event = { type: 'TreatyActivated', relation: relation(0, 2, [], view.turn, 'Alliance') };
+    const facts = (waivers: [number, number][], me = view.team) => {
+      const after = structuredClone(view);
+      const partner = me === 0 ? 2 : 0;
+      after.team = me;
+      after.diplomacy.actions = [{ order: { type: 'ProposeTreaty', to: partner, kind: 'Alliance' }, cost: 0, upkeep: 4, effective_turn: after.turn + 1, blocked_reason: 'Already allied' }];
+      after.diplomacy.upkeep_waivers = waivers;
+      expect(formatEvent(signed, contextFromViews(prev, after)).details.join(' ')).toContain(waivers.some(([t]) => t === partner) ? 'No upkeep for now.' : 'You pay 4 Gold a turn.');
+      return alarmFacts(after, alarmsForTurn([signed], prev, after)[0]!).filter((f) => /4 Gold/.test(f.text));
+    };
+    expect(facts([])).toMatchObject([{ tone: 'bad', text: 'You pay 4 Gold a turn.' }]);
+    // Waived for this ally, on either side of the Alliance: nothing is due now.
+    for (const [me, partner] of [[0, 2], [2, 0]] as const)
+      expect(facts([[partner, 3]], me)).toMatchObject([{ tone: 'neutral', text: 'No upkeep for now. Later, you pay 4 Gold a turn.' }]);
+    // Another ally's waiver changes nothing here.
+    expect(facts([[1, 3]])).toMatchObject([{ tone: 'bad' }]);
+  });
+
   it('queues peace, Alliance changes, and call answers by importance', () => {
     const peace: Event = { type: 'PeaceEstablished', relation: relation(0, 1, [], view.turn, 'Peace') };
     const alliance: Event = { type: 'TreatyActivated', relation: relation(0, 2, [], view.turn, 'Alliance') };
@@ -371,7 +391,7 @@ describe('near-victory alarm', () => {
     expect(alarms.map((a) => a.kind)).toEqual(['victoryHold', 'victoryNear']);
     const facts = nearFacts(alarms[1], hold).map((f) => f.text);
     expect(facts.some((t) => /completed a mission/.test(t))).toBe(true);
-    expect(facts.at(-1)).toBe('Rival capitals and later missions score only while held. Capture a city to take or deny the VP it holds.');
+    expect(facts.at(-1)).toBe('Capture a city to deny its VP. Keep a rival capital at Peace to score it yourself.');
   });
 
   it('lists VP as yours on your own alarm and as theirs on a rival\'s, when nothing scored this turn', () => {
@@ -610,5 +630,86 @@ describe('Limited Wars garrison losses', () => {
     expect(alarmsForTurn([capture, back], v, v)).toEqual([]);
     expect(alarmsForTurn([{ ...back, from: 1 }], v, v)).toEqual([]);
     expect(feedbackForTurn([capture, back], v, v).filter((x) => x.startsWith('city'))).toEqual(['cityCaptured']);
+  });
+});
+
+describe('how a Peace came about (#4606)', () => {
+  const peace = (team: number): Event => ({ type: 'PeaceEstablished', relation: { ...relation(0, team, [], view.turn, 'Peace'), guarantee_until: view.turn + 10 } });
+  const claims = [{ city: 90, legal: 0, holder: 2 }, { city: 91, legal: 0, holder: 2 }];
+  const accepted = (p: Partial<PeaceProposal>): Event => ({ type: 'ProposalAccepted', effective_turn: view.turn, proposal: {
+    id: 5, kind: 'Peace', from: 1, to: 0, proposer: 2, created_turn: view.turn - 1, respond_by: view.turn, relation_version: 1, ...p } });
+  const settled: Event = { type: 'WarSettled', ceded: [{ city: 90, name: 'Agra', legal: 0, holder: 2, to: 2 }], returned: [{ city: 91, name: 'Kashi', legal: 0, holder: 2, to: 0 }] };
+  const imposed = () => accepted({ settlement: { cities: [90], claims, imposed: true } });
+  const texts = (a: Alarm) => alarmFacts(view, a).map((f) => f.text);
+  const who = () => empireTitle(view, 1);
+
+  it('imposed on you: a screen of its own, before anything else that turn', () => {
+    const events = [war(0, 3, [3]), imposed(), peace(1), settled];
+    const alarms = alarmsForTurn(events, prev, view);
+    expect(alarms.map((a) => a.kind)).toEqual(['peaceImposed', 'war']);
+    expect(alarms[0]!.events).toEqual([1, 2]);
+    expect(alarmHeadline(view, [alarms[0]!])).toMatch(/ impose Peace on you$/);
+    expect(alarmKicker(alarms[0]!)).toBe('Peace imposed');
+    expect(texts(alarms[0]!).slice(0, 3)).toEqual(['All your cities were occupied, so you couldn’t refuse.',
+      expect.stringMatching(/^Agra now belongs to .+\.$/), 'Kashi is yours again.']);
+    // Its small treaty card would say it twice.
+    expect(planStory(momentsForTurn(events, 0, prev, view), alarms).shown.filter((m) => m.treaty)).toEqual([]);
+    expect(feedbackForTurn(events, view)).not.toContain('vpGained');
+  });
+
+  it('reads the terms themselves when no city was reported settled, and names a third army still in one', () => {
+    const [a] = alarmsForTurn([imposed(), peace(1)], prev, view);
+    expect(texts(a!)).toEqual(expect.arrayContaining([expect.stringMatching(/now belongs to/), expect.stringMatching(/yours again/)]));
+    const held = structuredClone(view);
+    held.cities.push({ ...held.cities[0]!, id: 95, name: 'Surat', owner: named(2).id, occupied_from: 0 });
+    const [b] = alarmsForTurn([imposed(), peace(1), settled], prev, held);
+    expect(alarmFacts(held, b!).map((f) => f.text)).toContainEqual(expect.stringMatching(/^Surat is still occupied by .+\.$/));
+    held.cities.at(-1)!.owner = 2; // The empire that imposed it.
+    expect(alarmFacts(held, alarmsForTurn([imposed(), peace(1), settled], prev, held)[0]!).map((f) => f.text).join()).not.toContain('Surat');
+  });
+
+  it('two imposed the same turn each keep their own reason and cities', () => {
+    const second = accepted({ from: 2, proposer: named(2).id, settlement: { cities: [], claims: [], imposed: true } });
+    const alarms = alarmsForTurn([imposed(), peace(1), second, peace(2), settled], prev, view);
+    expect(alarms.map((a) => [a.kind, a.team])).toEqual([['peaceImposed', 1], ['peaceImposed', 2]]);
+    expect(texts(alarms[0]!).join()).toContain('Agra');
+    expect(texts(alarms[1]!).join()).not.toContain('Agra');
+  });
+
+  it('any other Peace says whose offer was signed, or that you imposed it, and its terms', () => {
+    const read = (e: Event) => { const [a] = alarmsForTurn([e, peace(1)], prev, view); expect(a!.kind).toBe('peace'); return { kicker: alarmKicker(a!), text: texts(a!) }; };
+    // Ada and Bo share this side.
+    expect(read(accepted({ gold: 40 })).text).toEqual(expect.arrayContaining(['Your team accepted their Peace offer.', 'You get 40 Gold.']));
+    const plain = read(accepted({ from: 0, to: 1, proposer: 0 }));
+    expect(plain.kicker).toBe('Peace signed');
+    expect(plain.text).toEqual(expect.arrayContaining(['They accepted your Peace offer.', 'No city changed hands and nothing was paid.']));
+    const ours = read(accepted({ from: 0, to: 1, proposer: 0, settlement: { cities: [], claims: [], imposed: true } }));
+    expect(ours.kicker).toBe('Peace imposed');
+    expect(ours.text).toContain('You imposed this Peace. All their cities were occupied, so they couldn’t refuse.');
+  });
+
+  it('says what is paid for the cities handed back: what arrived, else what was agreed', () => {
+    const concession = { payer: 0, recipient: 2, gold: 180, resource: { resource: 'Coal' as const, amount: 4 } };
+    const paid: Event = { type: 'ConcessionDelivered', proposal: 5, from: 0, to: 2, gold: 100, gold_due: 180, resource: 'Coal', due: 4, paid: 4, first: true, through: 148 };
+    for (const [kind, taken] of [['peaceImposed', true], ['peace', false]] as const) {
+      const signed = accepted({ settlement: { cities: [90], claims, concession, ...(taken ? { imposed: true } : {}) } });
+      const read = (events: Event[]) => { const [a] = alarmsForTurn(events, prev, view); expect(a!.kind).toBe(kind); return alarmFacts(view, a!); };
+      // Short: the imposed terms asked for 180 Gold, and there were 100.
+      expect(read([signed, peace(1), settled, paid])).toContainEqual(expect.objectContaining({ tone: 'bad',
+        text: expect.stringMatching(/^You paid .+ 100 of 180 Gold and the first 4 Coal\. You don’t owe the missing 80 Gold\. 4 Coal a turn through turn 148\.$/) }));
+      expect(read([signed, peace(1), settled]).map((f) => f.text)).toContain(`You pay ${taken ? 'up to ' : ''}180 Gold and 4 Coal a turn for 30 turns. War between the two sides ends it.`);
+      // Another Peace's payment is not this one's.
+      expect(read([signed, peace(1), settled, { ...paid, proposal: 6 } as Event]).map((f) => f.text).join()).not.toContain('You paid');
+    }
+  });
+
+  it('an empire a Peace finished is told how it fell', () => {
+    const all: Event = { type: 'WarSettled', ceded: [{ city: 90, name: 'Agra', legal: 0, holder: 2, to: 2 }], returned: [] };
+    expect(fellAtPeace(view, [imposed(), peace(1), all])).toBe(`${upperFirst(withThe(who()))} imposed Peace and kept Agra. All your cities were occupied, so you couldn’t refuse.`);
+    expect(fellAtPeace(view, [accepted({ settlement: { cities: [90], claims } }), peace(1), all])).toBe(`Your last city, Agra, went to ${withThe(who())} in the Peace you signed.`);
+    expect(fellAtPeace(view, [peace(1)])).toBeNull();
+    const both: Event = { type: 'WarSettled', ceded: [{ city: 90, name: 'Agra', legal: 0, holder: 2, to: 2 }, { city: 91, name: 'Kashi', legal: 0, holder: named(2).id, to: named(2).id }], returned: [] };
+    const second = accepted({ from: 2, proposer: named(2).id, settlement: { cities: [91], claims: [], imposed: true } });
+    expect(fellAtPeace(view, [imposed(), second, both])).toMatch(/imposed Peace and kept Agra\. .+ imposed Peace and kept Kashi\. All your cities were occupied, so you couldn’t refuse\.$/);
   });
 });

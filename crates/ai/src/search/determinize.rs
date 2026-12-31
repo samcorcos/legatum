@@ -26,14 +26,14 @@ use legatum_core::diplomacy::{DiplomacyState, RelationState, pair};
 use legatum_core::flat_map::FlatMap;
 use legatum_core::history::Chronicle;
 use legatum_core::kind_set::KindSet;
-use legatum_core::limited_wars::{self, Conquest, Countdown, LimitedWars, Stormed, WarToll};
+use legatum_core::limited_wars::{self, Conquest, LimitedWars, Stormed, WarToll};
 use legatum_core::rng::Rng;
 use legatum_core::rules::barbarians::{BarbarianState, Camp};
 use legatum_core::state::{City, CityMemory, Map, TileMemory, Unit};
 use legatum_core::view::{CityView, PlayerPublic, UnitView};
 use legatum_core::{
-    AiDifficulty, BuildingKind, CityId, Faction, GameSetup, GameState, Hex, PlayerId, PlayerSetup,
-    PlayerView, TeamId, TechId, UnitId, UnitKind, game, mapgen,
+    BuildingKind, CityId, Faction, GameSetup, GameState, Hex, PlayerId, PlayerSetup, PlayerView,
+    TeamId, TechId, UnitId, UnitKind, game, mapgen,
 };
 use std::collections::BTreeSet;
 
@@ -52,7 +52,7 @@ pub struct Prior {
     pub starts: Vec<Hex>,
 }
 
-/// What the Wars have cost and how close each is to its end, rebuilt from what the seat is told.
+/// What the Wars have cost, rebuilt from what the seat is told.
 /// `state` holds the sampled cities. Another two teams' War is known only by when it began.
 fn war_record(state: &GameState, view: &PlayerView) -> LimitedWars {
     let mut record = LimitedWars::default();
@@ -67,7 +67,6 @@ fn war_record(state: &GameState, view: &PlayerView) -> LimitedWars {
             since: began,
             units_lost: [0; 2],
             cities_destroyed: [0; 2],
-            countdown: None,
         };
         let front = known
             .wars
@@ -89,17 +88,6 @@ fn war_record(state: &GameState, view: &PlayerView) -> LimitedWars {
                 toll.cities_destroyed[i] = count(sides[i].cities / limited_wars::WEARY_PER_CITY)
                     .saturating_sub(taken.count() as u32);
             }
-            toll.countdown = w.ends_turn.map(|ends_turn| Countdown {
-                ends_turn,
-                tired: if sides[0].total >= limited_wars::WEARY {
-                    a
-                } else {
-                    b
-                },
-                held: (held.into_iter())
-                    .filter(|h| (w.cities.iter()).any(|c| c.city == h.city && (c.kept || c.waived)))
-                    .collect(),
-            });
         }
         record.tolls.push(toll);
     }
@@ -107,25 +95,18 @@ fn war_record(state: &GameState, view: &PlayerView) -> LimitedWars {
     // The view says when its own team's conquests are forgotten, and which of another team's are in
     // the next two turns; the rest of those count as new.
     for c in &known.conquests {
+        if !c.earned.is_empty() {
+            record.conquests.extend(c.earned.iter().cloned());
+            continue;
+        }
         let forgotten_on = |turn: u32| turn.saturating_sub(limited_wars::CONQUEST_TURNS);
-        let ledger = if c.fades.is_empty() {
-            vec![
-                (forgotten_on(view.turn + 1), c.points - c.at_signing),
-                (forgotten_on(view.turn + 2), c.at_signing - c.at_answer),
-                (view.turn, c.at_answer),
-            ]
-        } else {
-            (c.fades.iter())
-                .map(|(t, points)| (forgotten_on(*t), *points))
-                .collect()
-        };
-        for (turn, points) in ledger {
+        for (turn, points) in [
+            (forgotten_on(view.turn + 1), c.points - c.at_signing),
+            (forgotten_on(view.turn + 2), c.at_signing - c.at_answer),
+            (view.turn, c.at_answer),
+        ] {
             if points > 0 {
-                record.conquests.push(Conquest {
-                    team: c.team,
-                    turn,
-                    points,
-                });
+                record.conquests.push(Conquest::plain(c.team, turn, points));
             }
         }
     }
@@ -187,12 +168,9 @@ pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
                 faction: people(p),
                 team: p.team,
                 is_human: p.is_human,
-                difficulty: if p.is_human {
-                    AiDifficulty::Normal
-                } else {
-                    AiDifficulty::Hard
-                },
-                // Rollout seats are plain scripted Hard: search never nests.
+                // Public, and it sets the seat's handicap (`legatum_core::handicap`).
+                difficulty: p.difficulty,
+                // Rollout seats are plain scripted Normal: search never nests.
                 search: false,
                 experimental: false,
             })
@@ -235,8 +213,10 @@ pub(crate) fn determinize_with(
     let mut map = prior.map.clone();
     // Unknown landmarks must not create speculative discovery payouts in rollouts.
     // Reapply only the wonders this seat has actually charted below.
+    // Nor may a wonder somebody built be known before it is seen.
     for tile in &mut map.tiles {
         tile.wonder = None;
+        tile.landmark = None;
     }
     let my_techs: KindSet<TechId> = view.research.known.iter().copied().collect();
     let mut any_road = false;
@@ -251,6 +231,8 @@ pub(crate) fn determinize_with(
             }
             tile.ruin = t.ruin;
             tile.wonder = t.wonder;
+            // Who built it decides whose missions and prizes it counts for, whoever holds it now.
+            tile.landmark = t.landmark;
             tile.owner = t.owner;
             if t.resource.is_some()
                 || legatum_core::resources::visible_resource(
@@ -332,11 +314,6 @@ pub(crate) fn determinize_with(
         player.alive = p.alive;
         player.faction_goal_done = p.faction_goal_done;
     }
-    for g in &view.great_works {
-        if let Some(b) = g.completed {
-            state.player_mut(g.player).great_work_completed = Some(b);
-        }
-    }
     let history = legatum_core::data::SCIENCE_HISTORY_TURNS;
     for p in &view.players {
         let sum = view.advancement_of(p.id);
@@ -378,12 +355,6 @@ pub(crate) fn determinize_with(
             .iter()
             .filter(|s| s.held > 0)
             .map(|s| (s.kind, s.held))
-            .collect();
-        player.reserve = view
-            .stockpiles
-            .iter()
-            .filter(|s| s.keep != legatum_core::stockpile::KEPT)
-            .map(|s| (s.kind, s.keep))
             .collect();
         player.provinces = legatum_core::provinces::Provinces {
             hand_run: view.provinces.hand_run.clone(),
@@ -957,6 +928,7 @@ pub(crate) fn determinize_with(
         s.peace_cooldowns = d.peace_cooldowns.clone();
         s.gpt_deals = d.gpt_deals.clone();
         s.food_deals = d.food_deals.clone();
+        s.concessions = d.concessions.clone();
         // The rules the game runs under: this team's open calls are public to it, the others' unknown.
         s.calls = d.calls.clone();
         s.next_proposal_id = d
@@ -1119,7 +1091,9 @@ fn finished_mission(
         counts: Vec::new(),
         ran: None,
         auto: false,
+        cut_off: false,
         targets: Vec::new(),
+        demand: None,
         travellers: Default::default(),
         gifts: Default::default(),
         done_in: None,
@@ -1527,7 +1501,40 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use legatum_core::{GameSetup, Hex, PlayerId, Terrain, view};
+    use legatum_core::{AiDifficulty, GameSetup, Hex, PlayerId, Terrain, handicap, view};
+
+    /// A battle plan must reckon with the strengths its own turn will use.
+    #[test]
+    fn determinize_keeps_every_seats_handicap() {
+        let mut setup = GameSetup::all_ai(42);
+        let levels = [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ];
+        for (p, level) in setup.players.iter_mut().zip(levels.into_iter().cycle()) {
+            p.difficulty = level;
+        }
+        setup.players[3].is_human = true;
+        let real = game::new_game(&setup);
+        for me in &real.players {
+            let pv = view::player_view(&real, me.id);
+            let sampled = determinize(&pv, &prior_map(&pv, 7), 7);
+            for p in &real.players {
+                assert_eq!(handicap::of(&sampled, p.id), handicap::of(&real, p.id));
+            }
+            let barbarians = PlayerId::BARBARIAN;
+            assert_eq!(
+                handicap::of(&sampled, barbarians),
+                handicap::of(&real, barbarians)
+            );
+        }
+        assert_eq!(handicap::of(&real, PlayerId(3)), handicap::Handicap::NONE);
+        assert_ne!(
+            handicap::of(&real, PlayerId(0)),
+            handicap::of(&real, PlayerId(1))
+        );
+    }
 
     /// The search's own empire finishes Recursive AI again, then converts as the player chose.
     #[test]
@@ -1693,6 +1700,51 @@ mod tests {
         );
     }
 
+    /// A wonder stays its builder's in a sampled state, whoever holds the city, so the search knows
+    /// it can't be built twice and what retaking it is worth.
+    #[test]
+    fn determinize_keeps_the_wonders_seen_and_who_built_them() {
+        use legatum_core::landmarks::{self, Landmark};
+        let (me, rival) = (PlayerId(0), PlayerId(1));
+        let mut real = game::new_game(&GameSetup::all_ai(42));
+        let [mine, theirs] = [me, rival].map(|p| real.cities_of(p).next().unwrap().id);
+        let site = |s: &GameState, c: CityId, i: usize| s.cities[&c].pos.neighbors()[i];
+        // Mine, one I built that the rival holds now, and one of the rival's that I never saw.
+        let (home, lost, unseen) = (
+            site(&real, mine, 0),
+            site(&real, theirs, 0),
+            site(&real, theirs, 3),
+        );
+        for (tile, owner, city, of, building) in [
+            (home, me, mine, me, BuildingKind::GreatLibrary),
+            (lost, rival, theirs, me, BuildingKind::MaribDam),
+            (unseen, rival, theirs, rival, BuildingKind::GrandCanal),
+        ] {
+            let t = real.map.get_mut(tile).unwrap();
+            (t.owner, t.city) = (Some(owner), Some(city));
+            t.landmark = Some(Landmark { building, city, of });
+        }
+        let i = real.map.index(lost).unwrap();
+        real.player_mut(me).explored.set(i);
+        let pv = view::player_view(&real, me);
+        assert!(!pv.tiles[pv.index(unseen).unwrap()].explored);
+        // The sampled land starts from a map that has the hidden wonder: it must not leak.
+        let prior = Prior {
+            map: real.map.clone(),
+            starts: Vec::new(),
+        };
+        let sampled = determinize(&pv, &prior, 7);
+        for (tile, owner) in [(home, me), (lost, rival)] {
+            let (t, was) = (sampled.map.get(tile).unwrap(), real.map.get(tile).unwrap());
+            assert_eq!((t.landmark, t.owner), (was.landmark, Some(owner)));
+        }
+        assert!(landmarks::built(&sampled, me, BuildingKind::GreatLibrary));
+        assert!(landmarks::built(&sampled, me, BuildingKind::MaribDam));
+        assert_eq!(sampled.map.get(unseen).unwrap().landmark, None);
+        assert!(!landmarks::built(&sampled, rival, BuildingKind::GrandCanal));
+        assert_eq!(legatum_core::validation::check_state(&sampled), Ok(()));
+    }
+
     /// A state sampled from a view that shows one of the rival's two cities, and a finished mission
     /// whose city it does not name.
     fn unnamed_mission(status: legatum_core::missions::Status) -> GameState {
@@ -1708,6 +1760,7 @@ mod tests {
         }
         v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().cities = 2;
         v.missions.push(MissionView {
+            demand: None,
             targets: Vec::new(),
             travellers: Default::default(),
             player: ENEMY,

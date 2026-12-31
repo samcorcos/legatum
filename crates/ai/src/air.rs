@@ -892,6 +892,9 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .and_then(|d| d.options.iter().find(|o| o.item == *item))
                 .and_then(|o| o.buy_cost)
                 .unwrap_or(0),
+            Order::MarketBuy { kind, amount } => crate::market::row(view, *kind)
+                .and_then(|m| legatum_core::market::buy_total(*kind, m.q, *amount))
+                .unwrap_or(0),
             Order::BuyTile { city, tile } => view
                 .cities
                 .iter()
@@ -923,6 +926,10 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .map_or(0, |b| b.price),
             Order::GiveGold { amount, .. } => (*amount).max(0),
             Order::ProposeTreaty { gold, .. } => (*gold).max(0),
+            Order::ProposeSettlement {
+                concession: Some(c),
+                ..
+            } if c.payer == view.me => c.gold,
             Order::RespondToProposal {
                 proposal,
                 accept: true,
@@ -932,7 +939,10 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .proposals
                 .iter()
                 .find(|p| p.id == *proposal)
-                .map_or(0, |p| (-p.gold).max(0)),
+                .map_or(0, |p| {
+                    let pay = crate::payment::ours(p.settlement.as_ref(), view.me);
+                    (-p.gold).max(0) + pay.map_or(0, |c| c.gold)
+                }),
             _ => 0,
         })
         .sum()
@@ -979,7 +989,7 @@ fn hold_or_upgrade(
             || data::unit_stats(to).range > data::unit_stats(plane.kind).range
             || (to == UnitKind::StealthFighter
                 && view.cities.iter().any(|c| view.at_war(view.me, c.owner))))
-        && stock.pay(&legatum_core::industry::upgrade_supply_needs(
+        && stock.pay(&legatum_core::industry::upgrade_costs(
             view.rule_experiments,
             plane.kind,
             to,
@@ -1153,7 +1163,7 @@ pub(crate) fn production_value_with_offense(
         kind if data::is_bomber(kind) && any_own_war_in_reach => 2100,
         kind if data::is_bomber(kind) && peace_reserve => 1600,
         // The Machine Age's only aircraft both strikes and guards: worth basing for a war in its
-        // short reach, below a Bomber. Under Hard (`bomber_offense`), pre-building Biplanes while
+        // short reach, below a Bomber. Under Normal (`bomber_offense`), pre-building Biplanes while
         // researching toward Air Power puts a Bomber/Fighter fleet on the board immediately once
         // Air Power lands (capped at 4 for no-Gold empires whose upgrade costs 0 Gold, 3 otherwise).
         UnitKind::Biplane
@@ -1231,14 +1241,14 @@ mod tests {
             factory_cities: vec![legatum_core::CityId(2)],
             ..Default::default()
         });
-        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, 10, 0)].into();
+        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, 30, 0)].into();
         upgradable(&mut view.aircraft[0], UnitKind::JetBomber, 140);
         let upgrade = |view: &PlayerView| {
             let mut stock = crate::supply::Stock::of(view);
             hold_or_upgrade(view, &view.aircraft[0], 500, 0, 0, &mut stock, false, false)
         };
         assert!(upgrade(&view).is_some());
-        view.stockpiles[0].held = 9;
+        view.stockpiles[0].held = 29;
         assert!(upgrade(&view).is_none());
     }
 
@@ -2455,7 +2465,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_prebuilds_biplanes_before_air_power_with_higher_no_gold_cap() {
+    fn normal_prebuilds_biplanes_before_air_power_with_higher_no_gold_cap() {
         let make = |faction| {
             ViewBuilder::new(24, 16)
                 .faction(faction)
@@ -2493,7 +2503,7 @@ mod tests {
             ),
             1800
         );
-        // Without `bomber_offense` (Easy/Normal), no peace Biplane pre-build occurs.
+        // Without `bomber_offense` (Very Easy/Easy), no peace Biplane pre-build occurs.
         assert_eq!(
             production_value_with_offense(
                 &sparta,

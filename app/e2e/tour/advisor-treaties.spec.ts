@@ -1,5 +1,5 @@
 // The advisor's treaty tips walked live (#2131): Peace, an Alliance, the coalition, Gold for a partner, and the wonders a mission asks for.
-// Peace and Alliance override nothing: each checked-in save is played from the seat whose Hard plan really makes that
+// Peace and Alliance override nothing: each checked-in save is played from the seat whose AI plan really makes that
 // offer, so those walks also prove the plan reaches the card. The coalition walk stages a runaway leader in the on-screen
 // view. Each step's ring is on the control it names, and following the ring ends in the queued order.
 import { readFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ const PLAYERS = 8;
 const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'warWeariness', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
   'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
   'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints',
-  'campaigns', 'provinceFocus', 'tableView', 'foodTrade', 'foodSharing', 'alpinePasses', 'stockpiles', 'worksReserve', 'recursiveAiAgain', 'commandBar'];
+  'campaigns', 'provinceFocus', 'tableView', 'foodTrade', 'foodSharing', 'alpinePasses', 'stockpiles', 'market', 'recursiveAiAgain', 'commandBar'];
 /** The tips that could come before a treaty's, and the turns that must pass between two tips (ui/advisorTips.ts). */
 const OTHER_TIPS = ['mission', 'missionWonder', 'missionRest', 'army', 'war', 'airDefense', 'heal', 'food', 'resource', 'gold', 'buy', 'upgrade',
   'garrison', 'defender', 'siege', 'peace', 'ally', 'aid'];
@@ -45,7 +45,7 @@ function saveFor(name: string, seat: number, { later = 0, deals = false, wonderI
   return JSON.stringify({ ...file, game: game.save(), turn: file.turn + later });
 }
 
-/** The view and the Hard plan of `seat`, now and on each of the next 8 turns. */
+/** The view and the AI's plan of `seat`, now and on each of the next 8 turns. */
 function* turnsAhead(name: string, seat: number) {
   initSync({ module: readFileSync(fileURLToPath(new URL('../../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
   const game = Game.load((JSON.parse(saveFor(name, seat, { deals: true })) as { game: string }).game);
@@ -56,7 +56,7 @@ function* turnsAhead(name: string, seat: number) {
   }
 }
 
-/** Positions with a War the Hard plan wants to end, the clearest first. */
+/** Positions with a War the AI's plan wants to end, the clearest first. */
 const WARS = {
   free: [['p895-athens-bomber-1916', 3], ['sidebar-mid-t117', 2], ['sidebar-mid-t119', 7], ['p892-fighter-t204-1432', 6]],
   priced: [['p892-fighter-t204-1432', 3], ['sidebar-mid-t119', 2], ['p892-race-panel-t203', 0], ['p892-race-panel-t203', 5]],
@@ -81,7 +81,7 @@ function peacePosition(price: keyof typeof WARS) {
   throw new Error(`No ${price} Peace to tour. Add another position to WARS.\n${seen.join('\n')}`);
 }
 
-/** The first turn the Hard plan sends Gold to an empire at War with `leader`. */
+/** The first turn the AI's plan sends Gold to an empire at War with `leader`. */
 function giftPosition(save: string, seat: number, leader: number) {
   for (const { later, view, plan } of turnsAhead(save, seat)) {
     const gift = plan.find((o) => o.type === 'GiveGold');
@@ -104,6 +104,22 @@ async function open(page: Page, name: string, seat: number, turn: number, kind: 
 
 const queued = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return (s.orders[s.seat] ?? []) as Order[]; });
 const tipCard = (page: Page, key: string) => page.locator(`[data-testid="advisor"][data-advisor-id="tip:${key}"]`);
+/** Every city under attack comes before any tip, one card each: put them off, as a player would. At most one for each of the seat's 8 cities, then the tip must be there. */
+async function putOffAlarms(page: Page, card: Locator) {
+  const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' });
+  const seen: (string | null)[] = [];
+  while (seen.length < 8) {
+    await expect(card.or(urgent).first()).toBeVisible();
+    if (await card.count()) return;
+    const id = await urgent.getAttribute('data-advisor-id');
+    expect(id).toMatch(/^answer:siege:/);
+    expect(seen, 'an alarm put off stays away').not.toContain(id);
+    seen.push(id);
+    await urgent.getByRole('button', { name: 'Not now' }).click();
+    await expect(page.locator(`[data-testid="advisor"][data-advisor-id="${id}"]`)).toHaveCount(0);
+  }
+  await expect(card).toBeVisible();
+}
 
 /** The ring's centre is on `target` and nothing covers it there; then press exactly there, as a player following the ring does. */
 async function followRing(page: Page, target: Locator) {
@@ -152,10 +168,7 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     const { save, seat, turn, later, to, deals } = position();
     await open(page, save, seat, turn, kind, { later, deals });
     const card = tipCard(page, `${kind}:${to}`);
-    // A city under attack comes before any tip: put it off, as a player would.
-    const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
-    await expect(card.or(urgent).first()).toBeVisible();
-    if (await urgent.count()) await urgent.click();
+    await putOffAlarms(page, card);
     await expect(card).toBeVisible();
     await expect(card).toContainText(kind === 'peace' ? 'Make Peace with ' : 'Ally with ');
     await picture(page, `${kind}-1-tip`);
@@ -187,9 +200,7 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     const { save, seat, later, turn, to, gold } = peacePosition('priced');
     await open(page, save, seat, turn, 'peace', { later, deals: true });
     const card = tipCard(page, `peace:${to}`);
-    const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
-    await expect(card.or(urgent).first()).toBeVisible();
-    if (await urgent.count()) await urgent.click();
+    await putOffAlarms(page, card);
     // The price is read from the tip; the queued offer must pay it.
     const priced = /(?:For|costs) ([\d,]+) Gold/;
     await expect(card).toContainText(priced);
@@ -246,7 +257,7 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
 
   test('Gold for a partner at War with the race leader: from the tip to the queued gift', async ({ page }) => {
     test.setTimeout(180_000);
-    // Render only: empire 7 leads the race. The partner really is at War with it, and the seat's Hard plan really sends the Gold.
+    // Render only: empire 7 leads the race. The partner really is at War with it, and the seat's AI plan really sends the Gold.
     const [save, seat, leader] = ['p892-race-panel-t203', 0, 7] as const;
     const { later, turn, partner, amount } = giftPosition(save, seat, leader);
     await open(page, save, seat, turn, 'aid', { later, deals: true });
@@ -257,9 +268,7 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
       store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
     }, leader);
     const card = tipCard(page, 'aid');
-    const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
-    await expect(card.or(urgent).first()).toBeVisible();
-    if (await urgent.count()) await urgent.click();
+    await putOffAlarms(page, card);
     await expect(card).toContainText('Give Gold to ');
     await expect(card).toContainText(`then click Give Gold and send ${amount} Gold.`);
     await picture(page, 'aid-1-tip');

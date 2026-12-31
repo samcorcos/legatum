@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { empireTitle } from '../empires';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -9,7 +10,6 @@ import type { PlayerView, VpSource } from '../types';
 import { MAX_CRESTS, RivalsTable, STRONG_ARMY_RATIO, shortNumber } from './RivalsTable';
 import { buildVpModel } from '../vpModel';
 import { withRace } from '../test/raceFixture';
-import { decadenceCurveText, decadencePercent } from '../data';
 
 let host: HTMLElement, root: Root, view: PlayerView;
 beforeEach(async () => {
@@ -93,12 +93,37 @@ it('Open Borders (deals) with a rival is a chip on its row; no chip without them
   expect(chips[0].closest('.rv-row')!.classList.contains('mine')).toBe(false);
 });
 
-it('a War, or your own declaration, names an empire you have not met yet', () => {
+it('a War names an empire you have not met yet; one you have only queued marks its unknown row (#4553)', () => {
   const rival = view.players.find((p) => p.team !== view.team && p.alive)!;
   const unmet = { ...view, diplomacy: { ...view.diplomacy, met: view.diplomacy.met!.filter((t) => t !== rival.team) } };
   act(() => useGame.setState({ views: [unmet], orders: [[{ type: 'DeclareWar', against: rival.team }]] }));
+  const name = empireTitle(view, rival.team);
+  const row = host.querySelector<HTMLElement>('.rv-row.unmet')!;
+  expect(row.tagName).toBe('DIV');
+  expect(row.querySelector('.rv-name')!.textContent).toBe('Unknown');
+  expect(row.querySelector('.rv-hidden')!.textContent).toBe('Not met yet');
+  expect(row.querySelector('.pf-roundel')).toBeNull();
+  expect(row.querySelector('.rv-rel.declared')!.getAttribute('data-relation')).toBe('War queued');
+  expect(row.getAttribute('aria-label')).toMatch(/^Unknown: \d+ of \d+ VP, War queued(\.|$)/);
+  // The leader ribbon says no more: a "?" medallion with the War mark, and nothing in its tooltip but the VP.
+  const medallion = host.querySelector<HTMLElement>('[data-testid="leader-ribbon-unknown"]')!;
+  expect(medallion.querySelector('.lr-stance-badge.war')).not.toBeNull();
+  expect(medallion.querySelector('.pf-roundel')).toBeNull();
+  expect(medallion.getAttribute('aria-label')).toContain('War queued');
+  expect(tipText(medallion)).toMatch(/Unknown empire.*War queued/);
+  expect(host.textContent + tipText(medallion)).not.toContain(name);
+
+  // Refused or cancelled, the row is as it was.
+  act(() => useGame.setState({ errors: [[{ index: 0, message: 'No' }]] }));
+  expect(host.querySelector('.rv-rel.declared, .lr-stance-badge.war')).toBeNull();
+  act(() => useGame.setState({ orders: [[]], errors: [[]] }));
+  expect(host.querySelector('.rv-rel.declared, .lr-stance-badge.war')).toBeNull();
+
+  // The War itself names them.
+  const war = { ...unmet, diplomacy: { ...unmet.diplomacy, relations: unmet.diplomacy.relations.map((r) => [r.a, r.b].includes(rival.team) && [r.a, r.b].includes(view.team) ? { ...r, state: 'War' as const } : r) } };
+  act(() => useGame.setState({ views: [war] }));
   expect(host.querySelector('.rv-row.unmet')).toBeNull();
-  expect(host.querySelector('.rv-rel.declared')!.getAttribute('data-relation')).toBe('War declared');
+  expect(host.textContent).toContain(name);
 });
 
 it(`an army at least ${STRONG_ARMY_RATIO} times yours reads red, with the reason in its tooltip`, () => {
@@ -138,34 +163,6 @@ it('a fallen capital is said in words on its row; a standing one adds nothing', 
   expect(chips().map((c) => c.dataset.team)).toEqual([String(rival.team)]);
   expect(chips()[0].textContent).toBe('Capital fallen');
   expect(tipText(chips()[0])).toContain('can still win by VP');
-});
-
-it('an empire above the average shows its lead and the one rate it cuts every yield by, with the curve in the tooltip', () => {
-  const rate = (lead: number) => decadencePercent(lead, { decadenceSlope: 45 });
-  const view = withRace(structuredClone(useGame.getState().views![0]), { era: 2, lead: 60, rivalLead: 30 });
-  act(() => useGame.setState({ views: [view] }));
-  const mine = host.querySelector('.rv-row.mine [data-testid="lead-chip"]')!;
-  expect(mine.textContent).toBe('+60%');
-  expect(mine.getAttribute('aria-label')).toBe('Power 60% above the average empire');
-  const title = tipText(mine);
-  expect(title).toContain(`Your Power is 60% above the average empire's.`);
-  expect(title).toContain(`the more its people grow complacent, so your cities grow ${rate(60)}% slower and lose ${rate(60)}% of their Production, Gold and Science`);
-  expect(title).toContain(decadenceCurveText({ decadenceSlope: 45 }));
-  expect(title).toMatch(/Power is an empire's total yields/);
-  expect(title).not.toMatch(/Gold income/);
-  const chips = [...host.querySelectorAll('.rv-row:not(.mine) [data-testid="lead-chip"]')];
-  expect(chips.map((c) => c.textContent)).toEqual(['+30%']);
-  // The rate is its own red chip with an arrow (colour is never alone): every yield, not Gold.
-  const cut = host.querySelector('.rv-row.mine [data-testid="decadence-chip"]')!;
-  expect(cut.textContent).toBe(`${rate(60)}%`);
-  expect(cut.querySelector('.icon')).not.toBeNull();
-  expect(cut.getAttribute('aria-label')).toBe(`Decadence: growth ${rate(60)}% slower, Production, Gold and Science cut by ${rate(60)}%`);
-  expect(tipText(cut)).toMatch(/grow \d+% slower \(smaller families\) and lose \d+% of their Production \(sloth\), Gold \(luxury\) and Science \(complacency\)/);
-  expect([...host.querySelectorAll('.rv-row:not(.mine) [data-testid="decadence-chip"]')].map((c) => c.textContent)).toEqual([`${rate(30)}%`]);
-  // At or below the average there is no chip.
-  act(() => useGame.setState({ views: [withRace(structuredClone(useGame.getState().views![0]), { era: 2 })] }));
-  expect(host.querySelector('[data-testid="lead-chip"]')).toBeNull();
-  expect(host.querySelector('[data-testid="decadence-chip"]')).toBeNull();
 });
 
 it('after the game ends the race shows final standings without countdowns, rival warnings', () => {

@@ -370,8 +370,8 @@ fn unit_phases_before_cities(
 
 /// Units bought this turn (`Order::BuyItem`, ids from `first_new` on) that appeared beside
 /// their city because its garrison held the tile, with that city: they back it up this turn
-/// (`movement::resolve_movement_with_standby`). Only melee-capable land military units, as for
-/// any relief. Trained units appear after combat (phase 6), so only purchases arrive in time.
+/// (`movement::resolve_movement_with_standby`). Only melee-capable land military units: a
+/// ranged unit supports a city only when it is ordered in. Trained units appear after combat (phase 6), so only purchases arrive in time.
 fn bought_standby(state: &GameState, first_new: u32) -> BTreeMap<UnitId, CityId> {
     state
         .units
@@ -402,18 +402,28 @@ pub fn resolve_turn(
     state: &GameState,
     orders: &BTreeMap<PlayerId, Vec<Order>>,
 ) -> (GameState, Vec<Event>) {
+    let (next, events, _) = resolve_turn_with_upkeep(state, orders);
+    (next, events)
+}
+
+/// [`resolve_turn`], also returning the Gold each empire was charged for its Alliances this turn
+/// (only those charged), for the simulator's telemetry.
+pub fn resolve_turn_with_upkeep(
+    state: &GameState,
+    orders: &BTreeMap<PlayerId, Vec<Order>>,
+) -> (GameState, Vec<Event>, BTreeMap<PlayerId, i32>) {
     if state.turn >= u32::MAX - crate::validation::COUNTER_HEADROOM
         || state.next_unit_id >= u32::MAX - crate::validation::COUNTER_HEADROOM
         || state.next_city_id >= u32::MAX - crate::validation::COUNTER_HEADROOM
     {
-        return (state.clone(), Vec::new());
+        return (state.clone(), Vec::new(), BTreeMap::new());
     }
     let mut s = state.clone();
     let mut events = Vec::new();
     if s.finished {
-        return (s, events);
+        return (s, events, BTreeMap::new());
     }
-    let capitals = scoring::capital_holders(state);
+    let held_before = scoring::Holders::of(state);
     let turn_start: crate::flat_map::FlatMap<UnitId, Hex> =
         state.units.values().map(|u| (u.id, u.pos)).collect();
     // A landmark already in starting sight pays through this first turn's visible report.
@@ -457,6 +467,7 @@ pub fn resolve_turn(
             for (p, os) in &orders {
                 cities::apply_city_orders_with_evacuations(
                     &mut s,
+                    state,
                     *p,
                     os,
                     &mut evacuated,
@@ -468,6 +479,7 @@ pub fn resolve_turn(
             for (p, os) in &kept {
                 cities::apply_city_orders_with_evacuations(
                     &mut s,
+                    state,
                     *p,
                     os,
                     &mut evacuated,
@@ -475,7 +487,7 @@ pub fn resolve_turn(
                 );
             }
             for lost in deferred {
-                cities::settle_deferred_tile_buy(&mut s, lost, &mut evacuated, &mut events);
+                cities::settle_deferred_tile_buy(&mut s, state, lost, &mut evacuated, &mut events);
             }
         }
     }
@@ -494,6 +506,7 @@ pub fn resolve_turn(
         &evacuated,
         &mut events,
     );
+    let sales = crate::market::take_sales(state, &mut s, &orders, &mut events);
     // 3-4. Movement rounds with combat (held shots at fallen cities fire at whoever enters).
     let initial_public_dirty = s.turn == 1
         || orders.values().any(|os| {
@@ -504,6 +517,7 @@ pub fn resolve_turn(
                 )
             })
         });
+    let byzantine_capitals = crate::buy_city::capitals(&s);
     movement::resolve_movement_with_standby_dirty(
         &mut s,
         &plan.automation_paths,
@@ -520,6 +534,9 @@ pub fn resolve_turn(
     barbarians::clear_camps(&mut s, &mut events);
     // 4.5. Pillaging: surviving raiders pillage their tile before cities/supply resolve.
     units::resolve_pillage(&mut s, &plan.pillage, &mut events);
+    // 4.6. The fall of Constantinople, once every army stands where it ends the turn: a town
+    // entered this turn is its captor's, and no Settler can found a city for a fallen Byzantium.
+    crate::buy_city::collapse(&mut s, &byzantine_capitals, &mut events);
     // 5. Found cities.
     for settler in units::found_city_candidates(&s, &plan.found, &mut events) {
         let owner = s.units[&settler].owner;
@@ -561,7 +578,10 @@ pub fn resolve_turn(
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
     // 6-10. Cities (including city healing), gold and upkeep, research, borders.
-    let production = cities::process_cities_recorded(&mut s, &mut events);
+    let cities::CityPhase {
+        production,
+        alliance_upkeep,
+    } = cities::process_cities_recorded(&mut s, &mut events);
     cities::process_research(&mut s, &mut events);
     // Empires entering the same era this turn: the first is drawn, not the lowest id.
     crate::eras::draw_same_turn_firsts(&mut s, &mut events);
@@ -615,17 +635,12 @@ pub fn resolve_turn(
             .unwrap_or_default()
     };
     let sight_before = sight_shares(&s);
+    let dealt = crate::concessions::Dealt::before(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
-    // After the deals, so an empire can sell all it saw in stock before its works use any, and after
-    // the settlements, so a city that changes hands pays its new owner. Goods bought at the market
-    // are stored last: they are there next turn, untouched by the works.
-    let arriving = crate::market::settle(state, &mut s, &orders, &mut events);
-    crate::stockpile::collect(&mut s);
-    for (p, kind, amount) in arriving {
-        crate::stockpile::add(&mut s, p, kind, amount);
-    }
-    scoring::update(&mut s, &mut events, &capitals);
+    crate::market::settle(&mut s, &sales, &mut events);
+    crate::stockpile::collect(&mut s, &dealt, &mut events);
+    scoring::update(&mut s, &mut events, &held_before);
     crate::diplomacy::pact::finalize(&mut s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see
@@ -684,8 +699,12 @@ pub fn resolve_turn(
     remember_air_contacts(state, &mut s, &events);
     if s.setup.rule_experiments.campaigns {
         for event in &events {
+            // When Byzantium falls there is no Peace: the planner says the city was taken.
             if let Event::WarSettled {
-                ceded, returned, ..
+                ceded,
+                returned,
+                fallen: None,
+                ..
             } = event
             {
                 crate::campaigns::settled(
@@ -720,7 +739,7 @@ pub fn resolve_turn(
     }
     crate::history::record(state, &mut s, &events, &production);
     s.turn = s.turn.checked_add(1).expect("turn has headroom");
-    (s, events)
+    (s, events, alliance_upkeep)
 }
 
 /// Resolve a tactical arena turn using the game's unit phases, without economy, research,
@@ -766,6 +785,7 @@ fn tactical_phases(
     let mut plan = unit_phases_before_cities(s, &orders, events);
     let mut sleeping_threats = units::sleeping_threats(s);
     let held = air::resolve_ranged_phase(s, &orders, std::mem::take(&mut plan.ranged), events);
+    let byzantine_capitals = crate::buy_city::capitals(s);
     movement::resolve_movement_with_standby_dirty(
         s,
         &plan.automation_paths,
@@ -782,6 +802,7 @@ fn tactical_phases(
     if !plan.pillage.is_empty() {
         units::resolve_pillage(s, &plan.pillage, events);
     }
+    crate::buy_city::collapse(s, &byzantine_capitals, events);
     if !plan.found.is_empty() {
         let _ = units::found_city_candidates(s, &plan.found, events);
     }
@@ -914,7 +935,7 @@ pub(crate) mod test_support {
                     faction,
                     team: TeamId(team),
                     is_human: false,
-                    difficulty: Default::default(),
+                    difficulty: crate::AiDifficulty::Normal,
                     search: false,
                     experimental: false,
                 })

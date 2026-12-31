@@ -17,7 +17,7 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${shots}/${name}.png`, animations: 'disabled' });
 }
 
-async function openWithNews(page: Page, width: number, height: number, kinds: ('settler' | 'failed' | 'raid' | 'blocked' | 'peace')[]) {
+async function openWithNews(page: Page, width: number, height: number, kinds: ('settler' | 'failed' | 'raid' | 'blocked')[]) {
   await page.setViewportSize({ width, height });
   await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz');
   await page.evaluate((wanted) => {
@@ -31,7 +31,6 @@ async function openWithNews(page: Page, width: number, height: number, kinds: ('
     const news: Record<string, Event> = {
       settler: { type: 'SettlerCaptured', unit: 9_999, from: me, to: enemy.id, at: city.pos },
       failed: { type: 'OrderFailed', player: me, reason: `${city.name} can no longer produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked` },
-      peace: { type: 'WarWearied', a: view.team, b: enemy.team, tired: enemy.team, ends_turn: view.turn + 2 },
       raid: { type: 'BarbarianRaidLaunched', camp: 1, city: city.id, owner: me, direction: 'north' },
       blocked: { type: 'MoveBlocked', unit: unit.id, owner: me, at: unit.pos, toward: city.pos, reason: 'confirmed route is blocked' },
     };
@@ -118,20 +117,6 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await shot(page, `${width}-more`);
   });
 
-  test(`${width}x${height}: a War about to end is named first, and the report stays closed`, async ({ page }) => {
-    await openWithNews(page, width, height, ['settler', 'peace']);
-    await endPlanning(page);
-    const news = page.getByTestId('urgent-news').first();
-    await expect(news.locator('.urgent-label')).toHaveText(/^War with .+ ends on turn \d+$/, { timeout: 30_000 });
-    await putCardsAway(page);
-    await expect(report(page)).toHaveCount(0);
-    await expect(news).toBeInViewport({ ratio: 1 });
-    expect(await news.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await shot(page, `${width}-peace`);
-    await news.locator('.urgent-first').click();
-    await expect(report(page).locator('.rline.asked .rline-text')).toContainText('tired of War');
-  });
-
   test(`${width}x${height}: a blocked confirmed route is named with its reason`, async ({ page }) => {
     await openWithNews(page, width, height, ['blocked']);
     await endPlanning(page);
@@ -162,7 +147,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await page.keyboard.press('l');
     await expect(report(page)).toHaveCount(0);
     await chip.click();
-    await expect(report(page).locator('.rline.asked')).toContainText('Barbarian raiders are gathering');
+    await expect(report(page).locator('.rline.asked')).toContainText('Barbarians from a camp to the north are set to raid');
     await expect(report(page).locator('.rline.asked .rline-text')).toBeInViewport({ ratio: 1 });
   });
 

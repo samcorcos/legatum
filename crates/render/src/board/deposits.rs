@@ -238,8 +238,8 @@ fn model_spec(deposit: Deposit, main: bool) -> ModelSpec {
 
     // Pale bedded limestone ledges: stepped sedimentary slabs emerging from the slope.
     const STONE: RockStyle = RockStyle {
-        flat_top: 0.90,
-        jagged: 0.44,
+        flat_top: 0.62,
+        jagged: 0.70,
         gloss: 22,
     };
     const STONE_MAIN: &[RockLobe] = &[
@@ -697,6 +697,8 @@ impl MeshBuilder {
         let level = Level {
             corners: self.base_corner..self.base_corner + self.corners.len() as u32,
             indices: idx_start..idx_start + self.indices.len() as u32,
+            under: 0,
+            out: true,
         };
         all_corners.extend(self.corners);
         all_indices.extend(self.indices);
@@ -741,6 +743,9 @@ fn meshes() -> Pack {
         corners,
         indices,
         bend: None,
+        from: vec![],
+        from_holds: vec![],
+        grows_from: None,
         round: None,
         size: [TEX_W, TEX_H],
         manifest: serde_json::json!({ "format": 1 }),
@@ -787,9 +792,13 @@ fn paint_atlas() -> Vec<u8> {
                         // Warm pale cream-buff limestone with deeper weathered sedimentary bedding seams.
                         let base =
                             lerp3([146., 138., 122.], [224., 214., 188.], 0.30 + 0.70 * grain);
-                        let strata = ((v * 5.4 + 0.35 * n1).fract() - 0.5).abs();
-                        let seam = 1. - smoothstep(0.02, 0.13, strata);
-                        let weathered = lerp3(base, [108., 100., 86.], 0.68 * seam);
+                        // Few beds, bent and broken, with cracks across them: even rings would look like a stack of discs.
+                        let strata = ((v * 2.3 + 0.9 * n1).fract() - 0.5).abs();
+                        let crack = ((u * 5. + 0.8 * n2 + 0.5 * v).fract() - 0.5).abs();
+                        let seam = (1. - smoothstep(0.02, 0.11, strata))
+                            .max(0.8 * (1. - smoothstep(0.01, 0.05, crack)))
+                            * smoothstep(0.32, 0.6, n2);
+                        let weathered = lerp3(base, [108., 100., 86.], 0.6 * seam);
                         lerp3(
                             weathered,
                             [234., 226., 202.],

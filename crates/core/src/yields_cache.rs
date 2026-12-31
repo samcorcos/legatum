@@ -1,7 +1,7 @@
 //! Cross-turn cache of city yield computations for view building (`view::player_view_cached`).
 //!
 //! A city's yields read only a few things: its position, owner, population, resistance,
-//! buildings; its owner's decadence, faction,
+//! buildings; its owner's faction,
 //! technologies and post-research Science conversion; the tiles within the work radius;
 //! barbarians holding any of them; and where
 //! its owner's other cities and capital are (capital bonus, India network and distance,
@@ -53,8 +53,8 @@ struct CityKey {
     freeze: Option<PlayerId>,
     /// Limited wars: held but not owned, so it pays nothing.
     occupied: bool,
-    /// The owner's decadence, the cut taken from every yield when enabled.
-    decadence: i32,
+    /// The owner's cut for an easier AI (`handicap::Handicap::yields`).
+    handicap: i32,
     buildings: KindSet<BuildingKind>,
     techs: KindSet<TechId>,
     science_conversion: ScienceConversion,
@@ -63,6 +63,8 @@ struct CityKey {
     tomb_work: bool,
     /// Inca's Mit'a army Food upkeep borne by this city (`economy::inca_city_food_upkeep`).
     inca_food_upkeep: i32,
+    /// The part of it war weariness adds (`economy::inca_city_weary_food`), its own breakdown line.
+    inca_weary_food: i32,
     /// The Mongols' Silk Road pays here (`economy::silk_road`).
     silk_road: bool,
     /// Tiles within the work radius, in `Hex::within_iter` order: what yields read of the
@@ -131,13 +133,14 @@ impl CityKey {
             && self.resistance == city.resistance
             && self.freeze == crate::rules::occupation::city_freeze(state, city)
             && self.occupied == crate::limited_wars::is_occupied(state, city)
-            && self.decadence == crate::scoring::decadence_percent(state, owner.id)
+            && self.handicap == crate::handicap::of(state, owner.id).yields
             && self.buildings == city.buildings
             && self.techs == owner.techs
             && self.science_conversion == owner.science_conversion
             && self.recursive_ai == owner.recursive_ai
             && self.tomb_work == owner.tomb_work
             && self.inca_food_upkeep == economy::inca_city_food_upkeep(state, city.id)
+            && self.inca_weary_food == economy::inca_city_weary_food(state, city.id)
             && self.silk_road == economy::silk_road(state, city)
             && self.tiles.iter().copied().eq(city
                 .pos
@@ -184,13 +187,14 @@ impl CityKey {
             resistance: city.resistance,
             freeze: crate::rules::occupation::city_freeze(state, city),
             occupied: crate::limited_wars::is_occupied(state, city),
-            decadence: crate::scoring::decadence_percent(state, owner.id),
+            handicap: crate::handicap::of(state, owner.id).yields,
             buildings: city.buildings.clone(),
             techs: owner.techs.clone(),
             science_conversion: owner.science_conversion,
             recursive_ai: owner.recursive_ai,
             tomb_work: owner.tomb_work,
             inca_food_upkeep: economy::inca_city_food_upkeep(state, city.id),
+            inca_weary_food: economy::inca_city_weary_food(state, city.id),
             silk_road: economy::silk_road(state, city),
             tiles: city
                 .pos

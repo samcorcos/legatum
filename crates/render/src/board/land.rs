@@ -3,6 +3,7 @@
 use super::packets::{Known, Sight};
 use super::peaks::Mountain;
 use super::relief::{Hill, smooth, swell};
+use super::shoreline;
 use super::wonders::{self, Shapes};
 use crate::{geom, noise};
 use legatum_core::{types::Terrain, wonders::Wonder};
@@ -15,6 +16,8 @@ pub const SEA: f32 = -1.4;
 /// The banks of every river, and its water. The channel is shallow, or a low view would lose the water behind its bank.
 pub const BANK: f32 = 4.4;
 const WATER: f32 = BANK - 0.86;
+/// The part of the map that new shores shape, then the rectangle of texels that is new and what is in it.
+pub type Run = (Rect, [u32; 4], Vec<[u8; 4]>);
 /// What a place far from any water has (`Shores::at`).
 const DRY: [f32; 3] = [16., 99., 0.];
 /// Heights are worked out in squares of this many samples.
@@ -41,6 +44,20 @@ struct Shores {
     size: [usize; 2],
     /// Distance inland, distance inside a river's bank, how shallow the sea is, and half the river's width.
     texels: Vec<[u8; 4]>,
+}
+
+/// `grain` in ground_shared.wgsl, from close by.
+fn grain(x: f32, y: f32, frequency: f32) -> f32 {
+    let (u, v) = (x * frequency, y * frequency);
+    let seed = |a: i32, b: i32| {
+        let (i, j) = ((u.floor() as i32 + a) as u32, (v.floor() as i32 + b) as u32);
+        let h = (i.wrapping_mul(374_761_393)).wrapping_add(j.wrapping_mul(668_265_263));
+        let h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+        (h ^ (h >> 16)) as f32 / 4_294_967_296. - 0.5
+    };
+    let (s, t) = (smooth(0., 1., u - u.floor()), smooth(0., 1., v - v.floor()));
+    let row = |b| seed(0, b) + (seed(1, b) - seed(0, b)) * s;
+    row(0) + (row(1) - row(0)) * t
 }
 
 impl Shores {
@@ -132,7 +149,7 @@ pub fn shore_part([x, y, w, h]: [usize; 4]) -> Rect {
 
 /// From this far inland a texel in a river tells which way it runs, where others tell the depth of the sea (`DRY` in
 /// shoreField.ts, `run_at` in water.wgsl).
-const CLEAR_OF_SEA: u8 = 128 + 8 * 3;
+pub(super) const CLEAR_OF_SEA: u8 = 128 + 8 * 3;
 
 /// The shores round a bay that lies on a land hex, as the page told them.
 struct Bay {
@@ -290,6 +307,10 @@ impl Yard {
 pub struct Land {
     pub sight: Option<Sight>,
     pub wonders: Shapes,
+    /// As the page told them, and as the board runs them.
+    page: Shores,
+    /// What of the shoreline is new, for the board to send to the graphics chip.
+    pub reruns: Vec<Run>,
     shores: Shores,
     hills: BTreeMap<u32, Hill>,
     /// Of every hex that has one, or lies beside one and takes its foot.
@@ -367,8 +388,44 @@ impl Land {
             ));
         }
         self.rise(&sight, &new_land);
+        // The line takes in only known land, so it runs on where a hex is found.
+        let found =
+            |&i: &u32| old.as_ref().and_then(|o| o.tile(i)).is_some() != sight.tile(i).is_some();
+        let found: Vec<_> = changed.iter().map(|c| c.0).filter(found).collect();
         self.sight = Some(sight);
+        self.learn(&found, w);
         (changed, another)
+    }
+
+    /// Run the shoreline anew round hexes that were found. Those near each other are done together.
+    fn learn(&mut self, found: &[u32], width: i32) {
+        if self.page.texels.is_empty() {
+            return;
+        }
+        let mut parts: Vec<Rect> = vec![];
+        for &tile in found {
+            let mut part = around(tile, width, geom::HEX_SIZE);
+            let apart = |a: &Rect, b: &Rect| {
+                let gap = 2. * shoreline::REACH as f32;
+                a[0] > b[2] + gap || b[0] > a[2] + gap || a[1] > b[3] + gap || b[1] > a[3] + gap
+            };
+            while let Some(k) = parts.iter().position(|p| !apart(p, &part)) {
+                let [x0, y0, x1, y1] = parts.swap_remove(k);
+                part = [
+                    x0.min(part[0]),
+                    y0.min(part[1]),
+                    x1.max(part[2]),
+                    y1.max(part[3]),
+                ];
+            }
+            parts.push(part);
+        }
+        for [x0, y0, x1, y1] in parts {
+            let [i0, j0] = self.page.texel(x0, y0).map(|v| v as usize);
+            let [i1, j1] = self.page.texel(x1, y1).map(|v| v as usize + 2);
+            let run = self.run_shores([i0, j0, i1 - i0, j1 - j0], false);
+            self.reruns.push(run);
+        }
     }
 
     /// Raise what stands on these hexes again, each with whether it is or was a mountain.
@@ -439,20 +496,22 @@ impl Land {
         all.find(|w| w.0 == tile).map(|w| w.1)
     }
 
-    /// Take a rectangle of the shores. A new map's first one has to cover all of it.
+    /// Take a rectangle of the shores. A new map's first one has to cover all of it. Returns the part of the map it shapes, and
+    /// the rectangle of the board's own shores (`shoreline`) that is new, with its texels.
     pub fn shores(
         &mut self,
         size: [u32; 2],
         place: [u32; 4],
         bytes: &[u8],
-    ) -> Result<Rect, &'static str> {
+    ) -> Result<Run, &'static str> {
         let [x, y, w, h] = place.map(|v| v as usize);
         let size = size.map(|v| v as usize);
         let fits = |at: usize, len: usize, all: usize| len > 0 && at + len <= all && all <= 8192;
         if !fits(x, w, size[0]) || !fits(y, h, size[1]) || bytes.len() != w * h * 4 {
             return Err("Invalid shore rectangle");
         }
-        if self.shores.size != size {
+        let fresh = self.shores.size != size;
+        if fresh {
             if [x, y, w, h] != [0, 0, size[0], size[1]] {
                 return Err("A new map needs all its shores");
             }
@@ -460,15 +519,64 @@ impl Land {
                 size,
                 texels: vec![[0; 4]; size[0] * size[1]],
             };
+            self.page = Shores {
+                size,
+                texels: self.shores.texels.clone(),
+            };
         }
-        let new = bytes.as_chunks::<4>().0;
+        self.page.write([x, y, w, h], bytes.as_chunks::<4>().0);
+        Ok(self.run_shores([x, y, w, h], fresh))
+    }
+
+    /// Run the shoreline anew where this rectangle of the page's texels moves it. `fresh` when no line has run yet.
+    fn run_shores(&mut self, [x, y, w, h]: [usize; 4], fresh: bool) -> Run {
+        let size = self.page.size;
+        // What is new moves the line some way round it as well.
+        let reach = shoreline::REACH;
+        let [left, top] = [x.saturating_sub(reach), y.saturating_sub(reach)];
+        let place = [
+            left,
+            top,
+            (x + w + reach).min(size[0]) - left,
+            (y + h + reach).min(size[1]) - top,
+        ];
+        let known = |col: i32, row: i32| {
+            self.sight.as_ref().is_none_or(|s| {
+                (0..s.size[0]).contains(&col)
+                    && (0..s.size[1]).contains(&row)
+                    && s.tile((row * s.size[0] + col) as u32).is_some()
+            })
+        };
+        let mut new = shoreline::run(&self.page.texels, size, place, known);
         for bay in self.bays.values_mut() {
-            bay.told([x, y, w, h], new);
+            bay.told(place, &new);
         }
-        self.shores.write([x, y, w, h], new);
-        let part = shore_part([x, y, w, h]);
+        let mut place = place;
+        if !fresh {
+            // Far from what is new hardly any of the line moves. Only what did is drawn again.
+            let old = self.shores.read(place);
+            let moved = (0..new.len()).filter(|&n| new[n] != old[n]);
+            let ends = moved.fold([usize::MAX, usize::MAX, 0, 0], |e, n| {
+                let [i, j] = [n % place[2], n / place[2]];
+                [e[0].min(i), e[1].min(j), e[2].max(i + 1), e[3].max(j + 1)]
+            });
+            let [x0, y0, x1, y1] = if ends[2] == 0 { [0, 0, 1, 1] } else { ends };
+            new = (y0..y1)
+                .flat_map(|j| new[j * place[2] + x0..j * place[2] + x1].iter().copied())
+                .collect();
+            place = [place[0] + x0, place[1] + y0, x1 - x0, y1 - y0];
+        }
+        self.shores.write(place, &new);
+        let part = shore_part(place);
         self.mark(part, false);
-        Ok(part)
+        (part, place.map(|v| v as u32), new)
+    }
+
+    /// Take all the shores just as they are told, for a test that needs a shore nearer a hex's middle than the board's own runs.
+    #[cfg(test)]
+    pub fn shores_as_told(&mut self, size: [usize; 2], texels: Vec<[u8; 4]>) {
+        self.shores = Shores { size, texels };
+        self.mark(shore_part([0, 0, size[0], size[1]]), false);
     }
 
     pub fn shore_size(&self) -> [u32; 2] {
@@ -727,12 +835,16 @@ impl Land {
                 let eased = 8. * (1. - smooth(-0.4, 7.2, river));
                 z = SEA + (z - SEA) * smooth(-1.5, 7. - 3.6 * crag + eased, inland);
                 if crag > 0. {
-                    // Boulders along the waterline, and a few that stand out in the surf.
-                    let lump = swell(x / 4.8, y / 4.8, 91) + 0.4 * swell(x / 2.2, y / 2.2, 92);
-                    let line = smooth(-6., -1., inland) * (1. - smooth(2., 5.5, inland));
-                    let up = crag * line * smooth(0.04, 0.32, lump);
-                    z += 3.4 * up;
-                    rock = rock.max(127. * smooth(0.12, 0.36, up));
+                    // Boulders along the waterline.
+                    // As wide as the land's mesh can round off, and turned from its rows: narrower ones are square posts.
+                    let (u, v) = (0.83 * x + 0.56 * y, 0.83 * y - 0.56 * x);
+                    let lump = swell(u / 6.4, v / 6.4, 91) + 0.25 * swell(x / 3.6, y / 3.6, 92);
+                    let line = smooth(-2.5, 0.5, inland) * (1. - smooth(2., 5.5, inland));
+                    let up = crag * line * smooth(0.02, 0.44, lump);
+                    // Their outer ends lie low and awash.
+                    z += (1.3 + 1.7 * smooth(-3.5, 0.5, inland)) * up;
+                    // Stone from its very foot: water painted up its sides would leave it hanging in the air.
+                    rock = rock.max(127. * smooth(0.02, 0.12, up));
                 }
                 self.z[at] = z;
                 self.rock[at] = rock as u8;
@@ -895,6 +1007,33 @@ impl Land {
     pub fn dry(&self, x: f32, y: f32) -> f32 {
         let [inland, river, _] = self.shores.at(x, y);
         inland.min(river)
+    }
+
+    /// How far inland a place lies, less than 0 in the sea.
+    pub fn inland(&self, x: f32, y: f32) -> f32 {
+        self.shores.at(x, y)[0]
+    }
+
+    /// How far a place lies from the sand of a beach, less than 0 on it: the line that `beached` in water.wgsl paints, as it is close
+    /// by. Its rocky stretches, where sand is narrow, are told apart only where no desert is near (`desert`).
+    pub fn off_sand(&self, x: f32, y: f32, desert: bool) -> f32 {
+        let inland = self.inland(x, y);
+        if inland > 13. {
+            return inland;
+        }
+        let rocky = match desert {
+            true => 0.,
+            false => smooth(
+                0.08,
+                0.34,
+                grain(y + 3., x + 151., 0.011) + 0.08 * grain(x, y, 0.06),
+            ),
+        };
+        let wide = (5.6 + 19. * grain(x + 40., y + 9., 0.013)).max(1.5);
+        let wide = wide + (1.6 - wide) * rocky;
+        let ragged = 2.2 * grain(x, y, 0.21) + 1.1 * grain(x, y, 0.8);
+        // The wash runs up over low land wherever it is.
+        (inland + ragged - wide).min(inland - 4.7)
     }
 
     /// Whether grass grows here: dry land, clear of the water, and no bare rock.
@@ -1397,6 +1536,7 @@ mod tests {
             .sum();
         assert_eq!(land.at(0., 0.), SEA);
         assert_eq!(land.at(400., 200.), far);
+        // The patch is 120 units wide, and only what moved round it is redone.
         assert!(squares < 180 * 180, "{squares}");
     }
 
@@ -1499,7 +1639,45 @@ mod tests {
         gone.wonders.clear();
         land.see(gone);
         land.open_bays();
-        assert!(land.shores.texels == texels);
+        // As on a board that never had the bay and always knew the sea.
+        let mut fresh = Land::default();
+        let mut plain = see(Some(Terrain::Coast));
+        plain.wonders.clear();
+        fresh.see(plain);
+        fresh.shores(size, whole, texels.as_flattened()).unwrap();
+        assert!(land.shores.texels == fresh.shores.texels);
+    }
+
+    #[test]
+    fn what_is_told_of_an_unknown_hex_reaches_nothing_beside_it() {
+        // An oak on (7, 3) grows close to (8, 3), which the seat has not found.
+        const SIZE: [i32; 2] = [12, 8];
+        let oak = [498.8288, 171.35922];
+        let size = [390u32, 234];
+        let hex = |n: u32| {
+            let x = 2. * (n % size[0]) as f32 + 1. - geom::HEX_W / 2.;
+            let y = 2. * (n / size[0]) as f32 + 1. - geom::HEX_SIZE;
+            geom::tile_at(x, y)
+        };
+        let all = [[255, 0, 0, 0], [255; 4], [0; 4], [128, 200, 30, 90]].map(|under| {
+            let mut land = Land::default();
+            land.see(sight(SIZE, |c, r| {
+                ((c, r) != (8, 3)).then_some(Terrain::Grassland)
+            }));
+            let texel = |n| {
+                if hex(n) == (8, 3) {
+                    under
+                } else {
+                    [255, 0, 0, 0]
+                }
+            };
+            let texels: Vec<[u8; 4]> = (0..size[0] * size[1]).map(texel).collect();
+            let whole = [0, 0, size[0], size[1]];
+            let sent = land.shores(size, whole, texels.as_flattened()).unwrap().2;
+            assert_eq!(land.river_from(oak[0], oak[1]), DRY[1]);
+            (sent, land.shores.texels)
+        });
+        assert!(all.iter().all(|own| *own == all[0]));
     }
 
     #[test]

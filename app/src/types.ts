@@ -375,6 +375,12 @@ interface DepositView {
   supply: number;
 }
 
+/** An amount of one material, paid once (core `industry::Cost`). */
+export interface Cost {
+  kind: SupplyKind;
+  amount: number;
+}
+
 /** One stockpile as its owner sees it (core `stockpile::StockpileView`): a strategic resource, or in Industry a good made from them. */
 export interface StockpileView {
   kind: SupplyKind;
@@ -386,12 +392,8 @@ export interface StockpileView {
   set_aside?: number;
   /** The builds that hold it. Omitted when there are none. */
   set_aside_by?: { city: CityId; item: ProductionItem }[];
-  /** What the works leave alone (`Order` `SetReserve`). */
-  keep: number;
-  /** What the works that stand take in a turn when nothing runs short. Omitted when 0. */
-  works_take?: number;
-  /** What comes in every turn before works take from it, not counting goods made from stock alone. Omitted when 0. */
-  comes_in?: number;
+  /** What a Peace needs from stock this turn, beyond what the deposits bring in: not free to spend. Omitted when 0. */
+  peace_reserve?: number;
   /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
   income: Breakdown;
   /** How to earn it when nothing comes in, or the technology that reveals it. */
@@ -430,7 +432,7 @@ export type ExploreStopReason = 'Complete' | 'Threatened' | 'Damaged' | 'Blocked
 /** Core `PursuitOutcome`: how an attack order on a unit ended this turn (it lasts one turn, G18). */
 /** The rule that settled two empires buying one tile on the same turn: closer city, larger, older, higher price, then a draw. */
 export type TileContestRule = 'Closer' | 'Larger' | 'Older' | 'PaidMore' | 'Draw';
-export type PursuitOutcome = 'Followed' | 'Attacked' | 'LostSight' | 'AwaitingWar' | 'OutOfReach';
+export type PursuitOutcome = 'Followed' | 'Attacked' | 'LostSight' | 'AwaitingWar' | 'OutOfReach' | 'ChasedOutOfSight';
 
 export interface UnitView {
   id: UnitId;
@@ -454,6 +456,8 @@ export interface UnitView {
   ranged: number;
   range: number;
   military: boolean;
+  /** Percent off its base strength on an easier level, for AI empires and barbarians (core `handicap`). */
+  handicap?: number;
   /** Promotion level (0..5, or 6 for Sparta), public and shown as enlisted insignia. */
   level?: number;
   /** Own military units only: cumulative combat experience. */
@@ -478,8 +482,8 @@ export interface UnitView {
   upgrade_breakdown?: Breakdown | null;
   /** Own units: the strategic resource the upgrade also costs (Phalangite→Pikeman: Iron). */
   upgrade_need?: Resource | null;
-  /** Every material the upgrade costs: the ones the new unit needs and the old one didn't. */
-  upgrade_supply_needs?: SupplyKind[];
+  /** What the upgrade costs in materials: what the new unit costs beyond the old one. */
+  upgrade_supply_needs?: Cost[];
   /** Own units: why the upgrade can't be paid for in materials now (the build card's sentence). */
   upgrade_supply_blocker?: string | null;
   /** Own units whose upgrade stops short of the newest researched unit for want of a material (core `UpgradeHeldBack`): that unit, the resource it needs, and why it can't be paid for. */
@@ -534,8 +538,8 @@ export interface ProductionOption {
   turns: number;
   /** The strategic resource the item costs. */
   supply_need?: Resource | null;
-  /** Every material the item costs, 10 of each. */
-  supply_needs?: SupplyKind[];
+  /** What the item costs in materials, paid once. */
+  supply_needs?: Cost[];
   /** Why it can't start now for want of a material, and when it can. It can still be queued. */
   resource_blocker?: string | null;
   /** A unit with nowhere to stand (an aircraft: no hangar slot) now, so it waits in the queue. Unlike `buy_block`, no other reason hides it. */
@@ -714,8 +718,6 @@ export interface CityView {
   capture_bounty?: number | null;
   greece_captive_tech?: boolean;
   greece_captive_at_risk?: boolean;
-  /** Own city only: Gold per turn saved by building its Revenue Office. */
-  revenue_office_upkeep_savings?: number;
   walls: boolean;
   /** Viewer's team breached this city's Walls during the ongoing war (last observed). */
   walls_breached?: boolean;
@@ -753,7 +755,11 @@ export interface PlayerPublic {
   id: PlayerId;
   name: string;
   faction: Faction;
-  /** Public game setup; an omitted difficulty means Normal in older views. */
+  /** The host has not told this guest who the empire is: the name is empty, and the people and most numbers are placeholders (core `view::guest`). */
+  unmet?: boolean;
+  /** Sent only to a guest who has not met everyone: whose colour a met empire wears (`colorsOf`). */
+  wears?: Faction;
+  /** Public game setup; an omitted difficulty means the stored 'Normal' (Easy on screen) in older views. */
   difficulty?: AiDifficulty;
   search?: boolean;
   team: TeamId;
@@ -787,8 +793,6 @@ export interface PlayerPublic {
   power?: number;
   /** Its Power over the mean living empire's, in percent (negative below it). */
   lead_percent?: number;
-  /** Optional decadence: the percent cut from every yield of this empire's cities. */
-  decadence_percent?: number;
 }
 
 interface EconomyView {
@@ -855,8 +859,6 @@ export interface TechUnlock {
   upgrade_from?: UnitKind | null;
   predecessor?: BuildingKind | null;
   min_population?: number;
-  /** Core `research::locked_note`: why this faction cannot build the item yet; said in place of the build line and prices. Always null since rules 57 (its one use, the Mongols' Medieval-era Walls, is gone). */
-  locked_note?: string | null;
   cities?: { city: CityId; blocker: string | null; build_turns: number | null; yields_after: CityYields; food_surplus_after: number; turns_to_six_after?: number | null; turns_to_eight_after?: number | null }[];
 }
 
@@ -940,6 +942,8 @@ export interface Relation {
   version: number;
   war_id: number | null;
   declarers: TeamId[];
+  /** Only in a battle preview (`diplomacy.ts::withQueuedWars`): this War is an order you can still cancel, so it is no contact (`unmetTeam`). */
+  queued?: true;
 }
 /** `OpenBorders` exists only with deals on (core `GameSetup::deals`, rules 61). */
 export type TreatyKind = 'Peace' | 'Alliance' | 'OpenBorders' | 'Trade';
@@ -950,7 +954,7 @@ export interface DealSuggestion {
   gold: number;
   /** True when the proposer's treasury covers `gold` (always true for `gold <= 0`). */
   affordable: boolean;
-  /** True when Easy's seeded inattention would drop the AI's response order this turn. */
+  /** True when the seeded inattention of the stored 'Easy' level (Very Easy on screen) would drop the AI's response order this turn. */
   no_answer?: boolean;
   /** True when this AI policy does not support live deal quoting. */
   unavailable?: boolean;
@@ -993,29 +997,54 @@ export interface PeaceProposal {
 /** One city a settlement covers (core `limited_wars::Claim`). */
 export interface SettlementClaim { city: CityId; legal: PlayerId; holder: PlayerId }
 /** The city terms of a Peace offer: `cities` change owner, every other claimed city goes home (core `limited_wars::Settlement`). */
-export interface Settlement { cities: CityId[]; claims: SettlementClaim[]; /** The proposer imposed it: nobody signed for the other side. */ imposed?: boolean }
-/** One side's weariness of a War, by cause; `total` is capped at 100 (core `limited_wars::Weariness`). */
-export interface Weariness { total: number; turns: number; units: number; cities: number; /** Every city it owns is occupied. */ overrun?: boolean }
+export interface Settlement { cities: CityId[]; claims: SettlementClaim[]; /** The proposer imposed it: nobody signed for the other side. */ imposed?: boolean; /** What the empire that gets cities back pays for them. */ concession?: Concession | null }
+/** The payment in a Peace that returns cities (core `concessions::Concession`): Gold and one strategic resource, each paid at
+ *  once or each turn for 30 turns. In an imposed Peace, what is paid at once is the most that can be taken. */
+export interface Concession { payer: PlayerId; recipient: PlayerId; /** At once. */ gold?: number; /** Each turn, in place of Gold at once. */ gold_per_turn?: number; /** A strategic resource, never a good. */ resource?: { resource: Resource; amount: number } | null; at_once?: boolean }
+/** The resource part of a payment, as "What else can I get?" reads and fills it (AI `payment::Goods`). */
+export interface Goods { resource: Resource; amount: number; at_once?: boolean }
+/** The parts of a payment the player settled; the rest may be filled in (AI `payment::Locks`). */
+export interface PaymentLocks { gold?: { amount: number; each_turn?: boolean } | null; resource?: 'none' | { term: Goods } | null }
+export interface SettlementFillRequest { cities: readonly CityId[]; payer: PlayerId; recipient: PlayerId; impose?: boolean; locks?: PaymentLocks }
+/** `cities_refused`: no payment makes the payer sign these cities. `too_much`: what is locked is more than it can or will pay. */
+export type SettlementFill = { kind: 'filled'; concession: Concession | null; /** More would have taken you over the coalition's line. */ below_line?: boolean } | { kind: 'cities_refused' } | { kind: 'too_much' };
+/** One such payment as it is carried out (core `concessions::Record`). */
+export interface ConcessionRecord extends Concession {
+  proposal: number; war?: number | null; signed_turn: number;
+  /** The payer's cities the recipient handed back. */
+  returned: CityId[]; imposed?: boolean;
+  gold_paid?: number;
+  /** What arrived at each collection so far. */
+  paid?: number[];
+  /** The Gold that arrived at each collection so far. The first is a turn after the Peace. */
+  gold_each?: number[];
+  /** The turn it was paid out or cancelled. */
+  ended?: number | null;
+}
+/** What limits a payment each turn, city by city (core `concessions::PaymentView`): the output both can see. */
+export interface PaymentView {
+  payer: PlayerId; recipient: PlayerId;
+  cities?: [CityId, Partial<Record<Resource, number>>][];
+  elsewhere?: Partial<Record<Resource, number>>;
+  owed?: Partial<Record<Resource, number>>;
+  /** The most Gold a turn you can offer from your income. Told to the payer alone. */
+  gold_free?: number;
+}
+/** What one living empire shows of its strength, and each measure beside the average team (core `position`). */
+export interface Standing { player: PlayerId; team: TeamId; power: number; army: number; cities: number }
+export interface Position { power: number; army: number; cities: number; average: number; weight: number }
+/** What one turn's cities and payments brought a team, in hundredths of a point (core `limited_wars::Conquest`). */
+export interface Conquest { team: TeamId; turn: number; points: number; cities: number; payments?: number; weight: number }
+/** One side's weariness of a War, by cause; `total` is capped at 150 (core `limited_wars::Weariness`). */
+export interface Weariness { total: number; turns: number; units: number; cities: number }
 export interface ClaimView extends SettlementClaim {
   name: string;
-  /** Conquest points for the empire that gets it. */
+  /** The usual conquest points, in hundredths, for the empire that gets it, before its position weighs them. */
   points: number;
-  /** Its holder keeps it if nobody signs. */
-  kept?: boolean;
-  /** Its holder's own open offer is all that gives it back then: decline that offer and they keep it. */
-  waived?: boolean;
 }
 /** One War of the viewer's (core `limited_wars::WarFront`). */
 export interface WarFront {
   enemy: TeamId; mine: Weariness; theirs: Weariness;
-  /** Peace comes at the end of this turn, whoever signs. */
-  ends_turn?: number;
-  /** Not announced yet, but time alone brings Peace by the end of this turn. */
-  due_turn?: number;
-  /** Conquests your team and the enemy will still have when that Peace comes. */
-  at_deadline?: [number, number];
-  /** That clock waits: a side holds its victory target. */
-  waits?: boolean;
   /** Occupied cities, then those the viewer may ask for. */
   cities?: ClaimView[];
   /** Teams that could unite against the viewer, and against the enemy. */
@@ -1024,11 +1053,15 @@ export interface WarFront {
   impose?: boolean; imposed_on?: boolean;
   /** Enemy empires whose every city is in `cities`: taking them all puts that empire out of the game. */
   last_cities?: PlayerId[];
+  /** What limits a payment for a city handed back, for each pair of empires that could agree one. Empty with deals off. */
+  payments?: PaymentView[];
 }
 /** Occupations, conquests and weariness: core `limited_wars::LimitedWarsView`. */
 export interface LimitedWarsView {
-  /** Conquest points now, and those still remembered when a Peace signed, or offered, this turn takes effect. */
-  conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number; fades?: [turn: number, points: number][] }[];
+  /** The living empires you have met and your own: what your conquests are weighed against. */
+  standings?: Standing[];
+  /** Conquest points now, and those still remembered when a Peace signed, or offered, this turn takes effect, in hundredths. */
+  conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number; /** Yours only. */ earned?: Conquest[] }[];
   /** Points at which the neighbours may unite, and the turns a conquest is remembered. */
   target: number; memory: number;
   /** The team near victory: its neighbours turn on it before any conqueror. */
@@ -1154,6 +1187,8 @@ export interface DiplomacyView {
   open_borders?: [TeamId, TeamId][];
   /** Active Gold-per-turn obligations involving this team. Omitted when none. */
   gpt_deals?: ActiveGptDeal[];
+  /** What was agreed for cities handed back, by or for your team (core `DiplomacyView::concessions`). Omitted when none. */
+  concessions?: ConcessionRecord[];
   food_deals?: { from: PlayerId; to: PlayerId; food_per_turn: number; turns_left: number }[];
   commercial_partners?: PlayerId[];
   /** Partners in a running deal of yours whom no open road reaches now (core `DiplomacyView::blocked_partners`). Omitted when none. */
@@ -1264,6 +1299,8 @@ export interface ArmyContribution {
   ranged: number;
   level: number;
   promotion_bonus: number;
+  /** Lost to an easier AI's cut (zero or negative); omitted when zero. */
+  handicap?: number;
   combat_strength: number;
   full_health: number;
   hp: number;
@@ -1308,6 +1345,37 @@ export interface DeedProgress {
   total?: [number, number];
 }
 
+/** A way for your army to a city: moves it costs, how many steps of it are on water, and whose land it crosses (core `missions::reach::Way`). */
+export interface MissionWay { cost: number; water?: number; through?: PlayerId[] }
+/** Why a mission no longer names a city (core `Retarget`). */
+export type MissionDrop = 'gone' | 'changed' | 'yours' | 'allied' | 'missed' | 'victor' | 'fallen' | 'barren';
+
+/** The payment a mission asks a rival for in a Peace (core `missions::demand::DemandView`). */
+export interface MissionDemand {
+  payer: PlayerId;
+  /** The resource it has to pay each turn. */
+  resource?: NonNullable<Concession['resource']>;
+  /** Or this much Gold at once. */
+  gold?: number;
+  /** Or this much Gold each turn; beside `gold`, either will do. */
+  gold_per_turn?: number;
+  /** Before it begins: what you lack of the resource for one use, and what the payer's known deposits bring a turn. */
+  lacks?: number;
+  output?: number;
+  /** The payer's nearest city your army can get to, and the way. Your own missions only. */
+  city?: CityId;
+  way?: MissionWay;
+  /** Every known city of the payer's your army can get to. */
+  reach?: CityId[];
+  /** Your army has fought the payer in this War. */
+  fought?: boolean;
+  /** Its cities your army took in this War and still holds. */
+  taken?: CityId[];
+  /** Cities you hold that a mission you began earlier waits to give back: a Peace that returns one counts for that mission. */
+  claimed?: CityId[];
+  done?: boolean;
+}
+
 /** A rival city a mission names (core `missions::TargetView`). Its name is public; how far it is, only your team's. */
 export interface MissionTarget {
   city: CityId;
@@ -1318,6 +1386,8 @@ export interface MissionTarget {
   own?: boolean;
   /** No city of the kind the mission asks for is known, so this is the nearest of any. */
   stand_in?: boolean;
+  /** How your army gets there now, on your own missions only. None when no known way is open. */
+  way?: MissionWay;
   /** The turn your army took it, while the mission still waits for more. */
   taken?: number;
   /** The unit to bring home. */
@@ -1336,7 +1406,7 @@ export interface MissionCity {
   deeds?: DeedProgress[];
   /** What the city would make first for it, by itself. */
   next?: ProductionItem;
-  /** The rival cities the mission would name if it began here. */
+  /** The rival cities the mission would name if it began now. The same for every city of yours. */
   targets?: MissionTarget[];
 }
 
@@ -1352,7 +1422,7 @@ export interface MissionView {
   /** Which of that Age's two missions, 1 or 2. */
   route: number;
   status: MissionStatus;
-  /** Why it is locked. */
+  /** Why it is locked, or why it can't begin in any city: too few rival cities to name. */
   blocker?: string;
   /** Its city: always for your team, for a rival only where you have explored its tile. */
   city?: CityId;
@@ -1365,6 +1435,8 @@ export interface MissionView {
   prize_use?: string;
   /** The rival cities it names, while under way. A rival's only where you know the city and its owner. */
   targets?: MissionTarget[];
+  /** The payment it asks for: what it would ask for now, until it begins. */
+  demand?: MissionDemand;
   /** Your units on its journey, with the cities each has been to. */
   travellers?: [UnitId, CityId[]][];
   /** Your team's missions under way. */
@@ -1390,8 +1462,6 @@ export interface PlayerView {
   missions?: MissionView[];
   /** Provinces (Beta): your hand-run cities and provinces. Absent when off. */
   provinces?: ProvincesView;
-  /** Extra Gold per turn if this empire gains one city. */
-  added_city_upkeep?: number;
   army_breakdown?: ArmyContribution[];
   rule_experiments?: RuleSwitches;
   /** The game started with the AI-only teams allied in pairs. Omitted when off. */
@@ -1494,8 +1564,22 @@ export interface CityBuyView {
 /** A Byzantium's capital (core `buy_city::CapitalFallView`). */
 export interface CapitalFallView {
   player: PlayerId;
-  /** Take it and you take every Byzantine city. */
+  /** Whoever takes it ends the empire. */
   capital: CityId | null;
+  /** How many of its other cities, of those you know, the fall would destroy now. Absent for none. */
+  towns?: number;
+  /** How many more cities it holds that you have not seen: no telling what becomes of them. Absent for none. */
+  unseen?: number;
+  /** Barbarian camps rise where the cities stood. Absent with barbarians off. */
+  camps?: boolean;
+  /** The usual conquest points, in hundredths, for your team if it takes the capital now, the cities it occupies included. Absent for none. */
+  conquests?: number;
+  /** What this turn's end would count against your team, with everything else it knows for certain (core `conquest_charge::Charge`). `points` is `cities` and `payments` once `position` weighs them. Absent with no `conquests`. */
+  charge?: { cities: number; payments: number; position: Position; points: number };
+  /** The teams you can tell could then unite against you. Absent for none. */
+  joiners?: TeamId[];
+  /** Others may be in reach too: it depends on cities you have not seen. Absent when not. */
+  others?: boolean;
 }
 
 // ---- history.rs ----
@@ -1570,7 +1654,7 @@ export type Order =
   /** `gold` / `gold_per_turn` / `resources` (deals only): positive, the proposer pays/supplies; negative, the other team is asked to pay/supply. Omitted when 0/empty. */
   | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number; food_per_turn?: number; resources?: ResourceTerm[] }
   /** Peace naming the cities that change owner. */
-  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[]; impose?: boolean }
+  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[]; impose?: boolean; concession?: Concession | null }
   | { type: 'RespondToProposal'; proposal: number; accept: boolean; explanation?: DecisionExplanation }
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
@@ -1594,10 +1678,8 @@ export type Order =
   | { type: 'SetResearchQueue'; techs: TechId[] }
   | { type: 'SetResearchGoal'; tech: TechId | null }
   | { type: 'SetScienceConversion'; to: 'Gold' | 'Food' | 'Production' }
-  /** How much of a material the works leave alone each turn; persists (core `Order::SetReserve`). */
-  | { type: 'SetReserve'; kind: SupplyKind; keep: number }
   /** The world market (core `market`): one order by hand per material each turn. Goods arrive next turn. */
-  | { type: 'MarketBuy'; kind: SupplyKind; amount: number; max_gold: number }
+  | { type: 'MarketBuy'; kind: SupplyKind; amount: number }
   | { type: 'MarketSell'; kind: SupplyKind; amount: number }
   /** Sell what is free above this every turn; null stops. Persists. */
   | { type: 'SetSellAbove'; kind: SupplyKind; above: number | null }
@@ -1680,9 +1762,17 @@ export type RuinReward =
 export type Event =
   | { type: 'WonderDiscovered'; owner: PlayerId; at: Hex; wonder: Wonder; gold: number; science: number }
   | { type: 'WarDeclared' | 'PeaceEstablished'; relation: Relation }
-  /** Cities annexed and sent home by a Peace; `forced` when a weary War ran out. */
-  | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[]; forced: boolean }
-  | { type: 'WarWearied'; a: TeamId; b: TeamId; tired: TeamId; ends_turn: number }
+  /** Cities annexed and sent home by a Peace. `fallen`: no Peace, that empire fell. */
+  | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[]; fallen?: PlayerId }
+  /** Your team's weariness of its War with `enemy` passed 50, 100 or 150; told to your team alone. */
+  | { type: 'WarWearied'; team: TeamId; enemy: TeamId; total: number }
+  /** What a Peace promised: `paid` of `due` at once, or a payment each turn: the first, a short one, the first full one after it, or the last (`total` is all that arrived). `gold` came with the first. Without a resource, a payment each turn is Gold. */
+  | { type: 'ConcessionDelivered'; proposal: number; from: PlayerId; to: PlayerId; gold?: number; /** What an imposed Peace asked for, when there was less. */ gold_due?: number;
+      resource?: Resource | null; due?: number; paid?: number; at_once?: boolean; first?: boolean; /** The turn of the last payment. */ through?: number | null; total?: number | null }
+  /** `fallen`: the empire whose fall ended the payments. Omitted when War did. */
+  | { type: 'ConcessionCancelled'; proposal: number; from: PlayerId; to: PlayerId; /** Omitted for Gold. */ resource?: Resource | null; left: number; fallen?: PlayerId | null }
+  /** The conquest points your team got this turn. */
+  | { type: 'ConquestsCounted'; team: TeamId; conquest: Conquest; position: Position; total: number }
   /** An Alliance carried `team` into `ally`'s war: `relation` is `team`'s war with the enemy. */
   | { type: 'WarJoined'; relation: Relation; team: TeamId; ally: TeamId }
   | { type: 'CallToArms'; call: WarCall }
@@ -1690,8 +1780,8 @@ export type Event =
   | { type: 'CallLapsed'; call: WarCall; effective_turn: number; reason: string }
   /** Byzantium bought a rival's city: `paid` Gold went to `seller` and `city` transferred to `buyer`. */
   | { type: 'CityBought'; city: CityId; buyer: PlayerId; seller: PlayerId; paid: number }
-  /** The fall of Constantinople: `captor` took Byzantium's capital and with it every city in `cities`. */
-  | { type: 'CapitalFell'; player: PlayerId; captor: PlayerId; capital: CityId; cities: CityId[] }
+  /** The fall of Constantinople: `captor` took Byzantium's capital and ended the empire; every city in `cities` is destroyed (each also has its `CityRazed`), and `camps` says barbarian camps stand there. */
+  | { type: 'CapitalFell'; player: PlayerId; captor: PlayerId; capital: CityId; cities: CityId[]; camps?: boolean }
   | { type: 'TreatyActivated'; relation: Relation }
   | { type: 'TreatyEnded'; treaty_id: number; a: TeamId; b: TeamId; effective_turn: number; reason: string }
   | { type: 'BordersOpened'; a: TeamId; b: TeamId; effective_turn: number }
@@ -1750,8 +1840,8 @@ export type Event =
   | { type: 'CityLiberated'; city: CityId; from: PlayerId; to: PlayerId; at: Hex; by?: PlayerId }
   /** Limited wars: a guard left its ally's freed city without an order. `at`: the city. `lost`: no tile was free, so it was disbanded. */
   | { type: 'GuardLeft'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; city_owner: PlayerId; at: Hex; lost: boolean; why: 'Relieved' | 'Attacked' | 'AllianceEnded' }
-  /** `decisive` (also on `CityRazed`): your team's blow took the last city of an empire eliminated this turn. Core decides it from the full log. */
-  | { type: 'CityCaptured'; food?: number; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: true }
+  /** `decisive` (also on `CityRazed`): the empires your team's blow ended this turn. Core decides it from the full log. */
+  | { type: 'CityCaptured'; food?: number; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: PlayerId[] }
   | { type: 'AthensCityCaptured'; city: CityId; from: PlayerId; to: PlayerId }
   | { type: 'WallsBreached'; city: CityId; owner: PlayerId; by?: PlayerId | null }
   | { type: 'CapitalTaken'; captor: PlayerId; capital: CityId; name: string }
@@ -1760,13 +1850,13 @@ export type Event =
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
   /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
   | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 147). */ overkill?: number }
-  | { type: 'CityRazed'; food?: number; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; decisive?: true }
+  | { type: 'CityRazed'; food?: number; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; decisive?: PlayerId[] }
   | { type: 'CityRazeTick'; food?: number; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
-  /** Your team's purchase at the world market. `short`: why it was not filled. `rivals`: who bought too, when that is why. */
-  | { type: 'MarketBought'; player: PlayerId; kind: SupplyKind; asked: number; filled: number; gold: number; max_gold: number; short?: 'Limit' | 'Treasury' | 'Shared'; rivals?: PlayerId[]; unmet_rivals?: boolean }
+  /** Your team's purchase at the world market. */
+  | { type: 'MarketBought'; player: PlayerId; kind: SupplyKind; amount: number; gold: number }
   /** Your team's sale at the world market; `standing`: the part its standing sale sold. */
-  | { type: 'MarketSold'; player: PlayerId; kind: SupplyKind; asked: number; filled: number; standing?: number; gold: number; short?: 'Stock' | 'Price' }
+  | { type: 'MarketSold'; player: PlayerId; kind: SupplyKind; amount: number; standing?: number; gold: number }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
   | { type: 'ProductionCompleted'; city: CityId; owner: PlayerId; item: ProductionItem }
   | { type: 'MegaprojectStarted'; city: CityId; owner: PlayerId; building: BuildingKind }
@@ -1790,9 +1880,13 @@ export type Event =
   /** World Ages: an Age began, so its missions are open to every empire. `era` is 1-based; `first` entered it first. Public. */
   | { type: 'AgeBegan'; era: number; first: PlayerId }
   /** Mission trees: work on a mission began in `city`, called `name`. Your own team only. */
-  | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string }
-  /** A mission names a rival city, in place of `old` (`why`: what became of that one). Without a city none is known now. Told to the mission's team and to the named empire's. */
-  | { type: 'MissionTarget'; player: PlayerId; chapter: number; route: number; city?: CityId; name?: string; owner?: PlayerId; old?: string; why: 'gone' | 'changed' | 'missed' | 'found' }
+  | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; asks?: [PlayerId, Pick<MissionDemand, 'resource' | 'gold' | 'gold_per_turn'>] }
+  /** A mission begun names a rival city: told to the mission's team and to the named empire's. Or, without a city, it no longer names `old` and goes on: your own team only. */
+  | { type: 'MissionTarget'; player: PlayerId; chapter: number; route: number; city?: CityId; name?: string; owner?: PlayerId; old?: string; why: 'found' | MissionDrop }
+  /** A mission ended by itself: too few of the cities it named are left. `lost`: those that went this turn. Your own team only. */
+  | { type: 'MissionCancelled'; player: PlayerId; chapter: number; route: number; lost?: [string, MissionDrop][]; payer?: [PlayerId, MissionDrop] }
+  /** No known way leads your army to a mission's cities any more. It goes on. Your own team only. */
+  | { type: 'MissionCutOff'; player: PlayerId; chapter: number; route: number }
   /** A mission scored. `again`: it was done before and its city is held again. Public. */
   | { type: 'MissionCompleted'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; vp: number; again?: boolean; prize?: MissionPrize }
   /** `name` is the city. `vp` 0: unfinished work ended with its city (your own team only); otherwise a held mission's VP went (public). */
@@ -1941,6 +2035,11 @@ export interface CityStrikeForecast {
 
 // ---- state.rs (setup) ----
 
+/**
+ * The AI level as the engine, saves, online rooms and uploaded games store it. These are the old names, one step
+ * off the screen: 'Hard' is Normal, 'Normal' is Easy and 'Easy' is Very Easy. They never change, so old games still
+ * load. Show a level only through `LEVEL_LABEL` (`lobby.ts`).
+ */
 export type AiDifficulty = 'Easy' | 'Normal' | 'Hard';
 
 export interface PlayerSetup {
@@ -1948,9 +2047,9 @@ export interface PlayerSetup {
   faction: Faction;
   team: TeamId;
   is_human: boolean;
-  /** AI players only; omitted means Normal. */
+  /** AI players only; omitted means the stored 'Normal' (Easy on screen). */
   difficulty?: AiDifficulty;
-  /** Training (AI at Hard only): its battles are searched. Omitted when false. */
+  /** Training (AI at the stored 'Hard' only): its battles are searched. Omitted when false. */
   search?: boolean;
 }
 
@@ -1982,7 +2081,7 @@ export interface RuleSwitches {
   start_settlers?: number;
   tech_cost_percent?: number;
   walls_cost?: number;
-  decadence_slope?: number; vp_target?: number;
+  vp_target?: number;
   /** Experiment: a city can't buy a military unit while an enemy unit at War is within 2 tiles. */
   no_purchase_under_threat?: boolean;
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
@@ -2047,7 +2146,8 @@ export interface FactionGoalView {
 }
 export interface GreatWorkView {
   player: PlayerId;
-  completed: BuildingKind | null;
+  /** The world wonders this empire built that still stand, whoever holds them now. */
+  built: BuildingKind[];
   building: BuildingKind | null;
   city: CityId | null;
   progress: number;

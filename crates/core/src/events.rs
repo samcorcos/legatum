@@ -50,6 +50,8 @@ pub enum PursuitOutcome {
     /// The target stayed out of this turn's reach: the attacker moved toward it and the order
     /// ended. Attacking needs a new order next turn.
     OutOfReach,
+    /// A mounted attacker kept after a target that left its team's sight, but didn't catch it.
+    ChasedOutOfSight,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -446,8 +448,9 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bounty: Option<i32>,
     },
-    /// An occupied city went back to the empire it was taken from: `by`'s army took it back for
-    /// that friend, or (none) the garrison fell and no replacement held it after movement.
+    /// The city went back to its owner. `by`: that friend's army took it back for them. None: its new
+    /// garrison fell and nothing replaced it after movement (both Limited wars), or it is a capital
+    /// that came home (`buy_city::collapse`).
     CityLiberated {
         city: CityId,
         from: PlayerId,
@@ -547,6 +550,10 @@ pub enum Event {
         /// Razed by the army that occupied it (`limited_wars`): `from` still owned it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         occupied: bool,
+        /// Limited wars: whose city it was by law, when `from` only occupied it. Full log only, for
+        /// `event_visibility::final_blow`; no player's report carries it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        legal: Option<PlayerId>,
     },
     /// A city with voluntary razing enabled lost 1 population this turn and still stands
     /// (`rules::cities::process_razing`). Visible to the owner's team, to an occupied
@@ -583,8 +590,8 @@ pub enum Event {
         seller: PlayerId,
         paid: i32,
     },
-    /// A War's cities found their owners, by treaty, by exhaustion (`forced`)
-    /// or because their occupier had no War with their owner.
+    /// A War's cities found their owners, by treaty
+    /// or because their occupier had no War with their owner. `fallen`: no Peace, that empire fell.
     WarSettled {
         /// Cities that changed legal owner.
         #[serde(default)]
@@ -592,23 +599,80 @@ pub enum Event {
         /// Occupied cities that went home.
         #[serde(default)]
         returned: Vec<crate::limited_wars::SettledCity>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fallen: Option<PlayerId>,
+    },
+    /// What a Peace promised (`concessions`): `paid` of the `due` amount of `resource` arrived,
+    /// `at_once` or this turn. A payment each turn says so the first time, when it falls short, when
+    /// it is full again and the last time. Seen by the two teams.
+    ConcessionDelivered {
+        proposal: crate::diplomacy::ProposalId,
+        from: PlayerId,
+        to: PlayerId,
+        /// The Gold paid with it, on the first payment. A `GoldGiven` moved it.
+        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+        gold: i32,
+        /// The Gold an imposed Peace asked for, when there was less.
+        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+        gold_due: i32,
+        /// None when the Peace asked only for Gold. Without `at_once`, `due` and `paid` are then the
+        /// Gold of a payment each turn.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resource: Option<crate::resources::Resource>,
+        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+        due: i32,
+        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+        paid: i32,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        forced: bool,
+        at_once: bool,
+        /// The first of the payments each turn.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first: bool,
+        /// The turn of the last payment, for payments each turn.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        through: Option<u32>,
+        /// With the last payment: all that arrived.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        total: Option<i32>,
     },
-    /// `tired` can fight no longer, so Peace comes at the end of `ends_turn`.
+    /// The conquest points a team got as this turn's cities and payments changed hands. Only that
+    /// team is told: `position` compares it with the teams it has met.
+    ConquestsCounted {
+        team: TeamId,
+        conquest: crate::limited_wars::Conquest,
+        position: crate::position::Position,
+        /// Its remembered points with these.
+        total: i32,
+    },
+    /// War or the fall of an empire ended such payments with `left` turns to go.
+    ConcessionCancelled {
+        proposal: crate::diplomacy::ProposalId,
+        from: PlayerId,
+        to: PlayerId,
+        /// None for Gold each turn.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resource: Option<crate::resources::Resource>,
+        left: u32,
+        /// The empire that fell. None when War ended them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fallen: Option<PlayerId>,
+    },
+    /// `team`'s weariness of its War with `enemy` passed a warning step; told to `team` alone.
     WarWearied {
-        a: TeamId,
-        b: TeamId,
-        tired: TeamId,
-        ends_turn: u32,
+        team: TeamId,
+        enemy: TeamId,
+        total: i32,
     },
-    /// Public: the fall of Constantinople. `captor` took Byzantium `player`'s capital and with it
-    /// every city in `cities` (each also reported as its own capture or sack).
+    /// Public: the fall of Constantinople (`buy_city::collapse`). `captor` took Byzantium
+    /// `player`'s capital, so the empire fell and its `cities` are gone (each also reported as its
+    /// own `CityRazed`, by barbarians). `camps`: a barbarian camp stands where each stood.
     CapitalFell {
         player: PlayerId,
         captor: PlayerId,
         capital: CityId,
         cities: Vec<CityId>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        camps: bool,
     },
     ProductionCompleted {
         city: CityId,
@@ -712,13 +776,17 @@ pub enum Event {
         era: u8,
         first: PlayerId,
     },
-    /// Mission trees (`missions`): an empire began a mission in `city`, called `name`. Own team only.
+    /// Mission trees (`missions`): an empire began a mission in `city`, called `name`. `asks` is
+    /// the rival it wants a payment from in a Peace, and what would do. Own team
+    /// only, and the team of that rival, which learns the city only if it knows it.
     MissionBegun {
         player: PlayerId,
         chapter: u8,
         route: u8,
         city: CityId,
         name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asks: Option<(PlayerId, crate::missions::Ask)>,
     },
     /// A mission was completed in `city`, or (`again`) a finished one scores once more. Public.
     MissionCompleted {
@@ -734,8 +802,9 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         prize: Option<crate::missions::Prize>,
     },
-    /// A mission names a rival city to take: `city` of `owner`, in place of `old`. Without a city
-    /// there is none to name now. Told to the empire's team and to the named owner's.
+    /// A mission begun names a rival city to take: `city` of `owner`. Without a city it no longer
+    /// names `old`, and enough others are left. Told to the empire's team, and the first kind to the
+    /// named owner's.
     MissionTarget {
         player: PlayerId,
         chapter: u8,
@@ -749,6 +818,24 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         old: Option<String>,
         why: crate::missions::Retarget,
+    },
+    /// A mission ended by itself because it can't be done any more: the cities it named that `lost`
+    /// lists left too few, or `payer` can never pay it. Told to the empire's own team.
+    MissionCancelled {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lost: Vec<(String, crate::missions::Retarget)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        payer: Option<(PlayerId, crate::missions::Retarget)>,
+    },
+    /// No known route leads an army to the cities a mission names any more. It goes on. Told to the
+    /// empire's own team, once each time the way closes.
+    MissionCutOff {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
     },
     /// The city `name` of a mission was lost: with `vp` 0 the unfinished work ends (own team
     /// only); otherwise its VP is gone until the city is retaken (public).
@@ -947,41 +1034,23 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         food: Option<FoodReward>,
     },
-    /// An empire's purchase at the world market (`market::settle`), filled or not. Private to its
-    /// team.
+    /// An empire's purchase at the world market (`Order::MarketBuy`). Private to its team.
     MarketBought {
         player: PlayerId,
         kind: crate::industry::SupplyKind,
-        asked: i32,
-        filled: i32,
-        /// Gold paid, of the `max_gold` allowed.
+        amount: i32,
         gold: i32,
-        max_gold: i32,
-        /// Why `filled` is less than `asked`.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        short: Option<BuyShort>,
-        /// The empires that bought the same material, when more would have been filled without
-        /// them. A report names only those its reader has met.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        rivals: Vec<PlayerId>,
-        /// A report left out rivals the reader has not met.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        unmet_rivals: bool,
     },
     /// An empire's sale at the world market, by hand and by its standing rule together. Private to
-    /// its team. Sent when it was ordered by hand or anything sold.
+    /// its team.
     MarketSold {
         player: PlayerId,
         kind: crate::industry::SupplyKind,
-        /// What was ordered by hand, plus what the standing rule offered.
-        asked: i32,
-        filled: i32,
-        /// The part of `filled` sold by the standing rule (`Order::SetSellAbove`).
+        amount: i32,
+        /// The part of `amount` sold by the standing rule (`Order::SetSellAbove`).
         #[serde(default, skip_serializing_if = "is_zero_i32")]
         standing: i32,
         gold: i32,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        short: Option<SellShort>,
     },
     /// An order that could not be carried out at resolution time.
     OrderFailed {
@@ -1027,26 +1096,6 @@ pub enum Event {
     GameDrawn {
         reason: String,
     },
-}
-
-/// Why a market purchase was cut short.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum BuyShort {
-    /// More would have cost more than the order allowed.
-    Limit,
-    /// The treasury held less than the order allowed.
-    Treasury,
-    /// It could pay for more, but the units did not divide evenly between the buyers.
-    Shared,
-}
-
-/// Why a market sale was cut short.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SellShort {
-    /// Less was free than was ordered.
-    Stock,
-    /// More would have paid the standing sale under 1 Gold a unit.
-    Price,
 }
 
 fn is_zero_u32(n: &u32) -> bool {

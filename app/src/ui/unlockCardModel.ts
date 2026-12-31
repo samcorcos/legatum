@@ -2,6 +2,7 @@
 // triangle and a comparison with the unit they replace, buildings with what they give and why you want them,
 // effects with a real icon (an upgrade shows both miniatures). Numbers come from the rules data and the view's
 // unlock forecast, never from prose here; the flavour lines live in unlockLore.ts.
+import { MICROCHIPS_PER_FAB, MICROCHIPS_WITH_FISSION } from '../industry';
 import { unitSupplyLine } from '../resources';
 import {
   BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, NO_CLASS_BONUS, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats, missionBuilding,
@@ -51,8 +52,6 @@ export interface UnitHover {
   upgradeCost: number | null;
   buyCost: number | null;
   cost: number;
-  /** Why this faction cannot build it yet (core `locked_note`): the card says it in place of the Build and Buy prices. */
-  locked: string | null;
   /** How this faction piece differs from the standard unit it replaces; null for an ordinary unit. */
   piece: PieceComparison | null;
 }
@@ -71,7 +70,6 @@ export interface BuildingHover {
   minPopulation: number | null;
   cost: number;
   buyCost: number | null;
-  locked: string | null;
   rule: string;
   /** How this faction piece differs from the standard building it replaces; null for an ordinary building. */
   piece: PieceComparison | null;
@@ -154,14 +152,13 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction, indu
     era: eraName(unitEraTier(unit)),
     flavour: PIECE_LORE[name] ?? UNIT_LORE[unit],
     matchup: unitMatchup(cls, bow, unitEraTier(unit) >= RULES.triangleEndsAtEraTier),
-    supply: entry.locked ? null : unitSupplyLine(unit, industry, { canBuy: u?.buy_cost != null }),
+    supply: unitSupplyLine(unit, industry, { canBuy: u?.buy_cost != null }),
     rule,
     stats,
     replaces: prevKind ? { kind: prevKind, name: itemName({ kind: 'Unit', unit: prevKind }, faction) } : null,
     upgradeCost: u?.upgrade_cost ?? null,
     buyCost: u?.buy_cost ?? null,
     cost: u?.cost ?? effectiveUnitCost(faction, unit),
-    locked: entry.locked,
     piece: pieceComparison(faction, { kind: 'Unit', unit }),
   };
 }
@@ -182,7 +179,6 @@ function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: F
     minPopulation: u?.min_population ?? stats.minPopulation ?? null,
     cost: u?.cost ?? stats.cost,
     buyCost: u?.buy_cost ?? null,
-    locked: entry.locked,
     // Walls and the piece that replaces them differ in strength: the line carries the faction's own number.
     rule: entry.supply ? '' : building === 'Walls' ? `+${stats.cityStrength} city strength; ${WALLS_FIRE_RULE}` : missionBuilding({ kind: 'Building', building }, faction)?.blurb ?? buildingBlurb(faction, building),
     piece: pieceComparison(faction, { kind: 'Building', building }),
@@ -234,11 +230,10 @@ const EFFECT_WHY: [RegExp, string][] = [
   [/(?:per Granary family|for each Granary and Mill)/, 'Every {Granary} you own adds more Food.'],
   [/(?:per Workshop family|for each Workshop, )/, 'Every {Workshop} you own adds more Production.'],
   [/^Factories \+2 Production$/, 'Each Factory adds 2 Production.'],
-  [/^Chip Fabs no longer need extra Oil/, 'Every Chip Fab uses 1 less Oil each turn. It still needs 1 Machines and 1 Silicon.'],
+  [/^\+1 Microchips a turn from each Chip Fab$/, `Each Chip Fab makes ${MICROCHIPS_WITH_FISSION} Microchips a turn instead of ${MICROCHIPS_PER_FAB}.`],
   [/^Factories no longer need Coal$/, 'Fusion replaces Coal: a new Factory costs no Coal.'],
   [/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Fusion replaces fossil fuels: new Factories cost no Coal, and new Stock Exchanges and Research Labs cost no Oil.'],
   [/^Pastures \+1 Production$/, 'Every Pasture and Ranch you work adds 1 Production: no orders.'],
-  [/free of upkeep$/, 'City upkeep starts one city later, so a growing empire keeps more Gold.'],
   [/^Technologies others know cost/, 'Where tech diffusion applies, takes another 5% of the listed Science cost off (up to 55% combined with diffusion).'],
   [/^\+10% Science in cities with a University$/, 'A city with a {University} makes a tenth more Science, so your most learned cities gain the most.'],
   [/^Production Gold purchases cost/, 'Units, buildings and Walls upgrades cost a tenth less Gold to buy; tiles and buying a city are unchanged.'],

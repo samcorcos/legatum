@@ -16,7 +16,7 @@ pub use encoder::{
     encode_observation,
 };
 pub use env::{
-    MAX_ENVS, NUM_PLAYERS, SEAT_MODE_HARD_FULL, SEAT_MODE_HARD_SCRIPTED, SEAT_MODE_NEURAL,
+    MAX_ENVS, NUM_PLAYERS, SEAT_MODE_NEURAL, SEAT_MODE_NORMAL_FULL, SEAT_MODE_NORMAL_SCRIPTED,
     VectorEnv, six_player_setup,
 };
 
@@ -446,7 +446,7 @@ mod tests {
     }
 
     #[test]
-    fn masks_export_and_hard_ai_seat_modes_work_cleanly() {
+    fn masks_export_and_normal_ai_seat_modes_work_cleanly() {
         let mut env = VectorEnv::new(1, 9001, 48, 32, Some(15));
         assert_eq!(env.masks_slice().len(), NUM_PLAYERS * MASK_LEN);
         assert_eq!(env.alive_slice(), &[1u8; NUM_PLAYERS]);
@@ -456,26 +456,26 @@ mod tests {
         compute_action_masks(env.env_state(0), PlayerId(0)).write_flat(&mut expected);
         assert_eq!(&env.masks_slice()[..MASK_LEN], &expected[..]);
 
-        // Configure 1 neural seat (0) vs 5 fast scripted Hard AI seats (1..5).
+        // Configure 1 neural seat (0) vs 5 fast scripted Normal AI seats (1..5).
         let modes = [
             SEAT_MODE_NEURAL,
-            SEAT_MODE_HARD_SCRIPTED,
-            SEAT_MODE_HARD_SCRIPTED,
-            SEAT_MODE_HARD_SCRIPTED,
-            SEAT_MODE_HARD_SCRIPTED,
-            SEAT_MODE_HARD_SCRIPTED,
+            SEAT_MODE_NORMAL_SCRIPTED,
+            SEAT_MODE_NORMAL_SCRIPTED,
+            SEAT_MODE_NORMAL_SCRIPTED,
+            SEAT_MODE_NORMAL_SCRIPTED,
+            SEAT_MODE_NORMAL_SCRIPTED,
         ];
         env.set_seat_modes(&modes).expect("set_seat_modes");
 
         let mut finished = false;
         for _ in 0..20 {
-            env.step(None).expect("step with Hard AI seats");
+            env.step(None).expect("step with Normal AI seats");
             if env.dones_slice()[0] != 0 {
                 finished = true;
                 break;
             }
         }
-        assert!(finished, "15-turn game with Hard AI seats should finish");
+        assert!(finished, "15-turn game with Normal AI seats should finish");
         assert!(env.last_turns_slice()[0] >= 15);
         // Ranks must be a valid permutation of 1..=6.
         let mut ranks: Vec<u8> = env.last_ranks_slice().to_vec();

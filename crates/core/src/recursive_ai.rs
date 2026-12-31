@@ -1,6 +1,6 @@
 //! Recursive AI again (maintainer, 2026-12-28, #3766): once every technology is known, an empire
 //! can research Recursive AI again and again. Each time adds [`PERCENT`] Production across the
-//! empire and costs what one advanced weapon does, `stockpile::COST` Microchips, paid when the step
+//! empire and costs what one advanced weapon does, [`COST`], paid when the step
 //! starts. The first time is an ordinary technology and costs no chips, so an empire without any
 //! can finish the tree and convert its Science.
 //!
@@ -11,7 +11,7 @@
 
 use crate::events::Event;
 use crate::experiments::RuleExperiments;
-use crate::industry::SupplyKind;
+use crate::industry::{Cost, SupplyKind};
 use crate::state::{GameState, Player};
 use crate::stockpile;
 use crate::types::*;
@@ -19,6 +19,11 @@ use serde::{Deserialize, Serialize};
 
 /// Production each time adds.
 pub const PERCENT: i32 = 10;
+/// The materials for each repeat.
+pub const COST: Cost = Cost {
+    kind: SupplyKind::Microchips,
+    amount: 30,
+};
 /// Without Industry, where it can't be repeated.
 pub const OLDER_PERCENT: i32 = 20;
 /// Most repeats a saved game may hold, far beyond what any game reaches.
@@ -73,12 +78,12 @@ pub fn blocker(state: &GameState, p: PlayerId) -> Option<String> {
     if player.recursive_ai.done >= MAX_STEPS {
         return Some("Recursive AI can't be researched again".into());
     }
-    stockpile::microchips_shortage(state, p)
+    stockpile::recursive_ai_shortage(state, p)
 }
 
 /// Pay for a step and begin it. The caller has checked [`blocker`].
 pub(crate) fn start(state: &mut GameState, p: PlayerId) {
-    stockpile::pay(state, p, &[SupplyKind::Microchips]);
+    stockpile::pay(state, p, &[COST]);
     state.player_mut(p).recursive_ai.under_way = true;
 }
 
@@ -132,7 +137,7 @@ pub(crate) fn view(state: &GameState, p: PlayerId, turns: Option<i32>) -> Option
     Some(AgainView {
         percent: percent(rules, true, player.recursive_ai.done),
         cost: cost(rules),
-        microchips: stockpile::COST,
+        microchips: COST.amount,
         under_way,
         blocker: if under_way { None } else { blocker(state, p) },
         gain: crate::economy::recursive_ai_gain(state, p),

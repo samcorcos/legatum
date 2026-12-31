@@ -2,7 +2,7 @@
 // only walks tiles this player has explored; the core pathfinds for real every turn.
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { directionTo, distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
-import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './diplomacy';
+import { atWar, borderSteps, canEnter, guardGivesWay, neutralBlocker, relationWith } from './diplomacy';
 import { isWaterTerrain, COAST_MOVES, RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, alpinePassesEnabled, canCrossMountains, tileMoveCost, unitTileMoveCost, UNIT_STATS } from './data';
 import type { MoveBonus } from './moveWords';
 import { empireOfPlayer } from './empires';
@@ -465,7 +465,8 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
   const kind = mover?.kind ?? 'Spearman';
   const destinationCity = (view.cities ?? []).find((city) => hexEq(city.pos, to));
   if (mover && destinationCity && !canEnter(view, kind, destinationCity.owner, true)) return { path: null, risk: null };
-  if (mover && units.some((other) => other.id !== mover.id && other.military === mover.military && hexEq(other.pos, to)
+  const guardLeaves = !!mover?.military && guardGivesWay(view, to);
+  if (mover && !guardLeaves && units.some((other) => other.id !== mover.id && other.military === mover.military && hexEq(other.pos, to)
     && relationWith(view, view.players.find((p) => p.id === other.owner)?.team ?? -1)?.state === 'Alliance')) return { path: null, risk: null };
   const roads = viewRoads(view);
   const coast = viewCoast(view, mover?.owner);
@@ -493,6 +494,8 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
       continue;
     }
     if (u.military !== mover.military) continue;
+    // An ally's guard that gives way at the destination stops nobody.
+    if (guardLeaves && hexEq(u.pos, to) && team(u.owner) !== view.team) continue;
     const order = pending(u.id);
     const autoPath = order?.type === 'SetAutomation' ? order.path : undefined;
     const target = order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath' ? order.to : autoPath?.at(-1) ?? (order ? null : u.goto);

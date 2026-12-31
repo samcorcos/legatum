@@ -28,9 +28,7 @@ pub fn stockpile(
         held,
         set_aside: 0,
         set_aside_by: Vec::new(),
-        keep: legatum_core::stockpile::KEPT,
-        works_take: 0,
-        comes_in: income.max(0),
+        peace_reserve: 0,
         income: per_turn,
         hint: String::new(),
         deposits: Vec::new(),
@@ -197,6 +195,7 @@ impl ViewBuilder {
                 capitals_taken: Vec::new(),
                 capital_stands: true,
                 cities: 0,
+                occupied_cities: 0,
                 faction_goal_done: true,
                 tomb_work: false,
                 tomb_turns: 0,
@@ -208,14 +207,13 @@ impl ViewBuilder {
                 science: 0,
                 power: 0,
                 lead_percent: 0,
-                decadence_percent: 0,
                 wild_called_turn: None,
                 unmet: false,
+                wears: None,
             })
             .collect();
         let mut b = Self {
             view: PlayerView {
-                added_city_upkeep: 0,
                 campaigns: Vec::new(),
                 army_breakdown: Vec::new(),
                 replay_terrain: Vec::new(),
@@ -245,6 +243,7 @@ impl ViewBuilder {
                     deals: false,
                     open_borders: Default::default(),
                     gpt_deals: Vec::new(),
+                    concessions: Vec::new(),
                     food_deals: Vec::new(),
                     commercial_partners: Vec::new(),
                     blocked_partners: Vec::new(),
@@ -516,6 +515,7 @@ impl ViewBuilder {
             ranged: s.ranged,
             range: s.range,
             military: s.military,
+            handicap: 0,
             level: 0,
             xp: None,
             xp_next: None,
@@ -588,7 +588,6 @@ impl ViewBuilder {
             star_fort: false,
             has_workshop: false,
             has_air_defence: false,
-            revenue_office_upkeep_savings: None,
             occupation_lock: foreign_team.then_some(owner),
             occupied_from: None,
             last_city: false,
@@ -832,6 +831,7 @@ fn begin(view: &mut PlayerView, city: CityId, deed: impl Fn(legatum_core::missio
         .find(|s| s.mission(faction).deeds.iter().copied().any(&deed))
         .unwrap_or_else(|| panic!("{faction:?} has no such mission"));
     view.missions.push(MissionView {
+        demand: None,
         targets: Vec::new(),
         travellers: Default::default(),
         player: view.me,
@@ -942,7 +942,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                     "city purchase the view refuses: {city:?}"
                 );
             }
-            // Deals (rules 61): Hard's coalition Gold, only with deals on.
+            // Deals (rules 61): Normal's coalition Gold, only with deals on.
             Order::GiveGold { to, amount } => {
                 assert!(
                     view.diplomacy.deals,
@@ -1211,7 +1211,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             Order::SetScienceConversion { .. } => {
                 assert_eq!(view.research.known.len(), legatum_core::TechId::ALL.len());
             }
-            Order::PursueMission { city: None, .. } | Order::SetReserve { .. } => {}
+            Order::PursueMission { city: None, .. } => {}
             Order::MarketBuy { .. } | Order::MarketSell { .. } | Order::SetSellAbove { .. } => {}
             Order::SetResearchGoal { .. } => panic!("the AI never sets a research goal"),
             Order::PursueMission {

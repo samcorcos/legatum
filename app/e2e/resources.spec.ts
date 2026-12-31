@@ -10,7 +10,7 @@ import type { GameWindow } from './tour/helpers';
 
 const SHOTS = process.env.LEGATUM_SHOTS_DIR;
 
-/** A capital with a Workshop and an Iron deposit (+2 Iron a turn), holding `iron` Iron, with its panel open. */
+/** A capital with a Workshop and an Iron Mine (+1 Iron a turn), holding `iron` Iron, with its panel open. */
 async function open(page: Page, iron: number) {
   const s = supplyCity(iron);
   s.players[0].gold = 600;
@@ -58,7 +58,7 @@ for (const size of [{ name: '1000', width: 1000, height: 600 }, { name: '1440', 
     await chip.click();
     const tip = page.locator('.supply-tip');
     await expect(tip).toContainText('Set aside for builds−10');
-    await expect(tip).toContainText('+2 a turn');
+    await expect(tip).toContainText('+1 a turn');
     await shot(page, `iron-tip-${size.name}`);
   });
 
@@ -83,7 +83,7 @@ for (const size of [{ name: '1000', width: 1000, height: 600 }, { name: '1440', 
     // The core's reason is one hover away.
     await first.locator('.upgrade-detail').hover();
     // gate-allow: the core's stockpile wording
-    await expect(page.locator('.tip-bubble:visible').first()).toContainText('Needs 10 Iron: you have 0. +2 a turn, ready in 5 turns.');
+    await expect(page.locator('.tip-bubble:visible').first()).toContainText('Needs 10 Iron: you have 0. +1 a turn, ready in 10 turns.');
     await page.mouse.move(2, 2);
     // "Iron" opens the Iron chip, which says where it comes from.
     await first.getByRole('button', { name: 'Open Iron stockpile' }).click();

@@ -47,13 +47,33 @@ fn stopping_or_moving_a_mission_gives_the_city_back_its_queue() {
         c.population = 6;
         c.producing = Some(project);
         c.production_queue = vec![mine];
-        apply_order(&mut s, P0, x.chapter, x.route, to, None, &mut Vec::new());
+        let seen = s.clone();
+        apply_order(
+            &mut s,
+            &seen,
+            P0,
+            x.chapter,
+            x.route,
+            to,
+            None,
+            &mut Vec::new(),
+        );
         assert_eq!(s.cities[&town].producing, Some(mine), "{to:?}");
     }
     // A build is finished, whatever becomes of the mission.
     begin(&mut s, x, town);
     s.cities.get_mut(&town).unwrap().producing = Some(mine);
-    apply_order(&mut s, P0, x.chapter, x.route, None, None, &mut Vec::new());
+    let seen = s.clone();
+    apply_order(
+        &mut s,
+        &seen,
+        P0,
+        x.chapter,
+        x.route,
+        None,
+        None,
+        &mut Vec::new(),
+    );
     assert_eq!(s.cities[&town].producing, Some(mine));
 }
 
@@ -140,8 +160,10 @@ fn an_egyptian_city_grows_for_its_mission() {
         })
         .unwrap();
     let start = s.cities[&town].population;
+    let seen = s.clone();
     apply_order(
         &mut s,
+        &seen,
         P0,
         x.chapter,
         x.route,
@@ -176,7 +198,8 @@ fn retaking_the_city_ends_the_second_go() {
     finish(&mut s, x, town);
     s.cities.get_mut(&town).unwrap().owner = P1;
     update(&mut s, &mut Vec::new());
-    apply_order(&mut s, P0, 4, 1, Some(third), None, &mut Vec::new());
+    let seen = s.clone();
+    apply_order(&mut s, &seen, P0, 4, 1, Some(third), None, &mut Vec::new());
     update(&mut s, &mut Vec::new());
     assert_eq!(status(&s, P0, x), Status::Active);
     s.cities.get_mut(&town).unwrap().owner = P0;
@@ -194,32 +217,32 @@ fn retaking_the_city_ends_the_second_go() {
     ));
 }
 
-/// One wonder for each empire: lost, it must be retaken; razed, it can be raised again.
+/// A mission that names no wonder may ask another city for a different one. A wonder is never built
+/// twice while it stands: lost, it must be retaken; razed, it can be raised again.
 #[test]
-fn a_razed_wonder_can_be_raised_again() {
+fn an_empire_may_raise_several_wonders_but_never_the_same_one_twice() {
+    let refused = |s: &GameState, city, b| {
+        crate::economy::building_blocker(s, &s.cities[&city], b, true)
+            .is_some_and(|why| why == "This empire has already built this wonder")
+    };
     let (mut s, capital, town) = game();
-    let f = s.player(P0).faction;
-    let x = mission_with(f, |d| matches!(d, Deed::Wonder(_)));
-    let b = BuildingKind::GreatLibrary;
+    let (library, dam) = (BuildingKind::GreatLibrary, BuildingKind::MaribDam);
+    let x = mission_with(s.player(P0).faction, |d| matches!(d, Deed::Wonder(None)));
     let tile = at(5, 4);
-    crate::landmarks::complete(&mut s, capital, b, tile);
-    s.player_mut(P0).great_work_completed = Some(b);
-    update(&mut s, &mut Vec::new());
-    assert!(crate::economy::great_work_done(&s, P0));
-    let why = city_blocker(&s, P0, x, town).unwrap_or_default();
-    // The site may refuse the town first.
-    if site_blocker(&s, P0, &s.cities[&town], x.mission(f).site[0]).is_none() {
-        assert!(
-            why.starts_with("You already have a world wonder in another city"),
-            "{why}"
-        );
+    crate::landmarks::complete(&mut s, capital, library, tile);
+    if let Some(why) = city_blocker(&s, P0, x, town) {
+        assert!(!why.contains("wonder"), "{why}");
     }
+    begin(&mut s, x, town);
+    assert!(refused(&s, town, library));
+    assert!(!refused(&s, town, dam));
+    s.map.get_mut(tile).unwrap().owner = Some(P1);
+    assert!(refused(&s, town, library), "lost, it must be retaken");
     s.map.get_mut(tile).unwrap().landmark = None;
-    update(&mut s, &mut Vec::new());
-    assert!(!crate::economy::great_work_done(&s, P0));
+    assert!(!refused(&s, town, library), "razed, it can be raised again");
 }
 
-/// Which wonder and where is a choice made once a game, so the city leaves it to the player.
+/// Which wonder and where is a choice for good, so the city leaves it to the player.
 #[test]
 fn the_player_places_the_wonder() {
     let (mut s, _, town) = game();
@@ -464,8 +487,8 @@ fn a_mission_only_offers_wonders_the_city_can_place() {
         .remove(&BuildingKind::Bank);
     assert_eq!(offered(&blocked), 0, "missing Bank");
     let mut completed = s.clone();
-    completed.player_mut(P0).great_work_completed = Some(BuildingKind::SuezCanal);
-    assert_eq!(offered(&completed), 0, "already completed");
+    crate::landmarks::complete(&mut completed, capital, BuildingKind::SuezCanal, at(5, 4));
+    assert_eq!(offered(&completed), 0, "already built");
     for tile in &mut s.map.tiles {
         if tile.city == Some(town) {
             tile.city = None;
@@ -577,4 +600,128 @@ fn moving_the_mission_releases_the_old_wonder_before_the_new_build() {
     let (next, _) = resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
     assert_ne!(next.cities[&town].producing, Some(old));
     assert_eq!(next.cities[&other].producing, Some(item));
+}
+
+/// India's mission asks for any wonder and a Factory. `queue` follows the wonder that finishes this
+/// turn, with 20 Production to spare. Returns the state before the turn.
+fn last_wonder(queue: Vec<ProductionItem>, factory: bool) -> (GameState, CityId, Slot) {
+    let (mut s, capital, town) = game();
+    s.player_mut(P0).faction = Faction::India;
+    s.player_mut(P0).is_human = true;
+    s.player_mut(P0).techs.extend(TechId::ALL);
+    let x = mission_with(Faction::India, |d| matches!(d, Deed::Wonder(None)));
+    open_age(&mut s, x.age());
+    for prior in x.needs() {
+        finish(&mut s, prior, capital);
+    }
+    if factory {
+        let c = s.cities.get_mut(&town).unwrap();
+        c.buildings.insert(BuildingKind::Factory);
+    }
+    begin(&mut s, x, town);
+    // The player picks every build here.
+    let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
+    r.auto = false;
+    let dam = ProductionItem::Wonder {
+        building: BuildingKind::MaribDam,
+        tile: at(13, 4),
+    };
+    let cost = crate::economy::city_production_cost(&s, &s.cities[&town], dam);
+    let c = s.cities.get_mut(&town).unwrap();
+    c.producing = Some(dam);
+    c.production_stored = cost + 20;
+    c.production_queue = queue;
+    (s, town, x)
+}
+
+fn canal() -> ProductionItem {
+    ProductionItem::Wonder {
+        building: BuildingKind::GrandCanal,
+        tile: at(12, 5),
+    }
+}
+
+fn told(events: &[Event]) -> Vec<&str> {
+    (events.iter())
+        .filter_map(|e| match e {
+            Event::OrderFailed { reason, .. } => Some(reason.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_finished_mission_drops_its_other_wonders_and_keeps_the_rest_of_the_queue() {
+    let none = BTreeMap::new();
+    let library = ProductionItem::Building {
+        building: BuildingKind::Library,
+    };
+    let arsenal = ProductionItem::Wonder {
+        building: BuildingKind::VenetianArsenal,
+        tile: at(11, 4),
+    };
+    let (s, town, x) = last_wonder(
+        vec![
+            canal(),
+            library,
+            arsenal,
+            ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            },
+        ],
+        true,
+    );
+    let (next, events) = resolve_turn(&s, &none);
+    assert!(record(&next, P0, x).unwrap().scoring);
+    let name = &s.cities[&town].name;
+    assert_eq!(
+        told(&events),
+        [format!(
+            "{name} skipped queued Grand Canal and Venetian Arsenal: the mission is done"
+        )]
+    );
+    assert!(
+        !(events.iter()).any(|e| matches!(e, Event::MegaprojectStarted { .. })),
+        "a wonder dropped the turn it started was never news"
+    );
+    // What was left over went on with the next build.
+    let c = &next.cities[&town];
+    assert_eq!(c.producing, Some(library));
+    assert_eq!(
+        c.production_queue,
+        [ProductionItem::Unit {
+            unit: UnitKind::Spearman
+        }]
+    );
+    assert!(c.production_banked.is_empty());
+    assert!(c.production_stored >= 20, "{}", c.production_stored);
+    let (after, events) = resolve_turn(&next, &none);
+    assert_eq!(told(&events), [""; 0]);
+    assert_ne!(after.cities[&town].producing, Some(canal()));
+
+    // With nothing else queued it waits for the player's next choice.
+    let (s, town, _) = last_wonder(vec![canal()], true);
+    let (next, _) = resolve_turn(&s, &none);
+    let c = &next.cities[&town];
+    assert_eq!((c.producing, c.production_queue.len()), (None, 0));
+    assert!(c.production_banked.is_empty() && c.production_stored >= 20);
+}
+
+#[test]
+fn the_next_wonder_starts_while_the_mission_still_runs() {
+    let (s, town, x) = last_wonder(vec![canal()], false);
+    let (next, events) = resolve_turn(&s, &BTreeMap::new());
+    assert!(record(&next, P0, x).unwrap().active);
+    assert_eq!(next.cities[&town].producing, Some(canal()));
+    assert_eq!(told(&events), [""; 0]);
+    // Done later by its other deed, it frees what the second wonder had already taken in.
+    let mut s = next;
+    let c = s.cities.get_mut(&town).unwrap();
+    c.buildings.insert(BuildingKind::Factory);
+    let stored = c.production_stored;
+    let (next, events) = resolve_turn(&s, &BTreeMap::new());
+    let c = &next.cities[&town];
+    assert_eq!(told(&events).len(), 1);
+    assert_eq!(c.producing, None);
+    assert!(c.production_banked.is_empty() && c.production_stored >= stored);
 }

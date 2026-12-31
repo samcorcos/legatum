@@ -3,6 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { upgradeGain } from './UnitImprovements';
+import { itemName, UNIT_STATS, unitStatsFor } from '../data';
+import { unitDefenseStrength, unitRangedStrength } from '../combat';
+import { unitCardUrl } from '../unitArt';
 import { UnitPanel, disbandTip, unitLead, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
@@ -634,47 +637,6 @@ it('keeps Found City available where the site looks legal from what the player k
   expect(useGame.getState().orders[0]).toEqual([{ type: 'FoundCity', unit: unit.id }]);
 });
 
-it('shows the city upkeep when founding would add a paid city', async () => {
-  const { view, unit, capital } = await settlerNearCapital({ q: 4, r: 0 });
-  view.tiles[tileIndex(unit.pos, view.width, view.height)] = {
-    ...view.tiles[tileIndex(unit.pos, view.width, view.height)], owner: null, terrain: 'Plains', explored: true,
-  };
-  view.cities.push(...Array.from({ length: 5 }, (_, i) => ({ ...capital, id: 100 + i })));
-  view.added_city_upkeep = 7;
-  act(() => root.render(<UnitPanel unit={unit} view={view} />));
-  expect(container.querySelector('[data-testid="found-city-upkeep"]')?.textContent)
-    .toBe('City upkeep: −7 Gold a turn (7th city)');
-  view.added_city_upkeep = 0;
-  act(() => root.render(<UnitPanel unit={unit} view={view} />));
-  expect(container.querySelector('[data-testid="found-city-upkeep"]')).toBeNull();
-});
-
-it('hides the city upkeep on Roman melee units that cannot settle yet (#1873)', async () => {
-  const { view, unit, capital } = await settlerNearCapital({ q: 4, r: 0 });
-  view.players.find((p) => p.id === view.me)!.faction = 'Rome';
-  view.tiles[tileIndex(unit.pos, view.width, view.height)] = {
-    ...view.tiles[tileIndex(unit.pos, view.width, view.height)], owner: null, terrain: 'Plains', explored: true,
-  };
-  view.cities.push(...Array.from({ length: 5 }, (_, i) => ({ ...capital, id: 100 + i })));
-  view.added_city_upkeep = 7;
-
-  // Unpromoted Roman melee: cannot settle, so city upkeep is hidden.
-  unit.kind = 'Spearman'; unit.military = true; unit.level = 0; unit.hp = 100;
-  act(() => root.render(<UnitPanel unit={unit} view={view} />));
-  expect(container.querySelector('[data-testid="found-city-upkeep"]')).toBeNull();
-
-  // Promoted but wounded: still cannot settle, so city upkeep stays hidden.
-  unit.level = 1; unit.hp = 80;
-  act(() => root.render(<UnitPanel unit={unit} view={view} />));
-  expect(container.querySelector('[data-testid="found-city-upkeep"]')).toBeNull();
-
-  // Promoted and at full health: ready to settle, so city upkeep appears.
-  unit.hp = 100;
-  act(() => root.render(<UnitPanel unit={unit} view={view} />));
-  expect(container.querySelector('[data-testid="found-city-upkeep"]')?.textContent)
-    .toBe('City upkeep: −7 Gold a turn (7th city)');
-});
-
 it("a wounded Colonia veteran's card says once that it needs full health", async () => {
   const { view, unit } = await settlerNearCapital({ q: 4, r: 0 });
   view.players.find((p) => p.id === view.me)!.faction = 'Rome';
@@ -770,13 +732,13 @@ it('a unit outside any city has no Open city line', async () => {
 
 it('says why the upgrade stops short of the newest researched unit', async () => {
   const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 200 });
-  unit.upgrade_held_back = { to: 'Pikeman', need: 'Niter', reason: 'Needs 10 Niter: you have 0. Bring a Niter deposit inside your borders.' };
+  unit.upgrade_held_back = { to: 'Pikeman', need: 'Iron', reason: 'Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.' };
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const button = [...container.querySelectorAll<HTMLButtonElement>('button.act')].find((b) => b.textContent?.startsWith('Upgrade to Phalangite'))!;
   expect(button.disabled).toBe(false);
   // One quiet line under the upgrade row names the newer unit and the resource it needs.
-  expect(container.querySelector('.upgrade-held-back')?.textContent).toBe('Pikeman needs 10 Niter');
+  expect(container.querySelector('.upgrade-held-back')?.textContent).toBe('Pikeman needs 10 Iron');
 });
 
 it('shows Harrying on pre-Modern mounted unit cards and descriptions, never on foot infantry or tanks', async () => {
@@ -981,4 +943,65 @@ it('keeps the health and battles from before until the unit\'s own fights are ov
   show({ ...anim, start: performance.now() });
   expect(seen()).toEqual({ health: '40', battles: true });
   act(() => useCombatFx.getState().update({ enabled: true }));
+});
+
+it.each([
+  ['India', 'Knight', 'War Elephant'],
+  ['Mongols', 'Cataphract', 'Keshig'],
+  ['Sparta', 'Spearman', 'Spartan Hoplite'],
+  ['Egypt', 'Archer', 'Chariot Archer'],
+] as const)("a unit of an empire you haven't met never shows it is %s's (#4677)", async (faction, kind, special) => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Rome', faction, 'Ada', 'Bo'));
+  const view: PlayerView = structuredClone(client.view(0));
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  rival.faction = faction;
+  const stats = unitStatsFor(faction, kind);
+  // A teammate or an ally sees it: the view holds the unit, though this seat has met nobody.
+  const unit: UnitView = { ...view.units.find((u) => u.kind === 'Spearman')!, id: 9001, owner: rival.id, kind, hp: 70, level: 5, name: 'Falcons of Memphis',
+    strength: stats.strength, ranged: stats.ranged, range: stats.range, max_moves: stats.moves + 1 };
+  view.units = [unit];
+  const shown = (met: boolean) => {
+    view.diplomacy = { ...view.diplomacy, met: met ? [rival.team] : [], relations: [] };
+    act(() => root.render(<UnitPanel unit={unit} view={{ ...view }} />));
+    return container.querySelector('.unit-panel')!;
+  };
+  expect(shown(true).textContent).toContain(special);
+  const panel = shown(false);
+  const plain = UNIT_STATS[kind];
+  expect(panel.querySelector('.up-kind')!.textContent).toBe(itemName({ kind: 'Unit', unit: kind }));
+  expect(panel.querySelector('.up-owner')!.textContent).toContain('Unknown empire');
+  expect(panel.querySelector('.player-badge')).toBeNull();
+  expect(panel.querySelector('.unit-badge img')?.getAttribute('src') ?? null).toBe(unitCardUrl(kind));
+  const stat = (label: string) => [...panel.querySelectorAll('.up-stat')].find((e) => e.querySelector('.lbl')?.textContent === label)?.querySelector('b')?.textContent ?? null;
+  // Five levels add half its strength; 70 health takes 3 off.
+  expect(stat('Strength')).toBe(String(unitDefenseStrength(kind, 70, 'Grassland', 0, 'Switzerland', 5).total));
+  expect(stat('Ranged')).toBe(plain.ranged > 0 ? `${unitRangedStrength(kind, 70, 'Switzerland', 5).total} r${plain.range}` : null);
+  // Moves and the veteran name differ by people, and the rank wears no people's top emblem.
+  expect(panel.textContent).not.toContain('Moves');
+  expect(panel.textContent).not.toContain('Falcons of Memphis');
+  expect(panel.querySelector('.up-rank.elite')).toBeNull();
+  expect(panel.innerHTML).not.toContain(special);
+});
+
+it("a level 6 Spartan reads as level 5 until you have met Sparta, and the end of the game names it (#4677)", async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Rome', 'Sparta', 'Ada', 'Bo'));
+  const base: PlayerView = client.view(0);
+  const rival = base.players.find((p) => p.team !== base.team)!;
+  const shown = (level: number, met: boolean, finished = false) => {
+    const unit: UnitView = { ...base.units.find((u) => u.kind === 'Spearman')!, id: 9001, owner: rival.id, level, xp: null, xp_next: null };
+    const players = base.players.map((p) => p.id === rival.id ? { ...p, faction: 'Sparta' as const } : p);
+    const view: PlayerView = { ...base, players, units: [unit], finished, diplomacy: { ...base.diplomacy, met: met ? [rival.team] : [], relations: [] } };
+    act(() => root.render(<UnitPanel unit={unit} view={view} />));
+    return container.querySelector('.unit-panel')!.innerHTML;
+  };
+  expect(shown(6, true)).toContain('Spartan Veteran');
+  const stranger = shown(6, false);
+  expect(stranger).toContain('Level 5');
+  expect(stranger).not.toContain('evel 6');
+  expect(stranger).toBe(shown(5, false));
+  const over = shown(6, false, true);
+  expect(over).toContain('Spartan Veteran');
+  expect(over).not.toContain('Unknown empire');
 });

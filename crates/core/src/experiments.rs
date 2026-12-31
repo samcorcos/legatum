@@ -124,13 +124,13 @@ faction_rules! {
     // The Chariot Archer (Sam, 2026-11-25): Egypt's Archer, 3 moves, +40% shot against the melee
     // line, and Forest or Hills without a road take its whole turn to enter.
     EgyptChariotArcher => ("egypt_chariot_archer", Egypt, Strength),
-    IndiaOfficeUpkeep => ("india_office_upkeep", India, Strength),
-    // Keep bit 69 vacant: retired India full-remittance Office strength (rules 96).
+    // Keep bits 68 and 69 vacant: India's retired Office upkeep waiver (#4587) and full
+    // remittance (rules 96).
     // Buy a city (rules 66): Byzantium buys a rival's city with Gold, the seller paid, after three
     // turns' public warning (`buy_city`).
     ByzantiumBuyCity = 70 => ("byzantium_buy_city", Byzantium, Strength),
-    // The fall of Constantinople (rules 66): taking Byzantium's capital takes every Byzantine city
-    // (`buy_city::capital_fall`; the Heir's refuge was retired in rules 81).
+    // The fall of Constantinople (rules 66, 199): taking Byzantium's capital ends the empire and
+    // turns every city nobody holds into a barbarian camp (`buy_city::collapse`).
     ByzantiumCollapse => ("byzantium_collapse", Byzantium, Drawback),
     // Mongols' 33% discount on pre-Modern horse-mounted units (#463): Horseman through Cavalry
     // cost 67% Production to train and Gold to buy (naturally expiring at Early Tank).
@@ -174,6 +174,8 @@ faction_rules! {
     // Granary or a Scout on turn 1 (`game::try_new_game`). Later cities still found at 1.
     RussiaStartPopulation => ("russia_start_population", Russia, Strength),
     SwissAlpinePasses => ("swiss_alpine_passes", Switzerland, Strength),
+    // India's Revenue Office halves corruption in its own city (#4587).
+    IndiaOfficeCorruption => ("india_office_corruption", India, Strength),
 }
 
 impl FactionRule {
@@ -330,15 +332,6 @@ pub struct RuleExperiments {
     /// +5% research cost per owned city beyond two, rounded up.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub city_research: bool,
-    /// Ablation: no city upkeep (the rule before 63).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub no_city_upkeep: bool,
-    /// City upkeep in percent of the rule (default 100).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub city_upkeep_percent: Option<u16>,
-    /// Cities free of city upkeep (default `data::CITY_UPKEEP_FREE`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub city_upkeep_free: Option<u8>,
     /// A city cannot buy a military unit while an enemy military unit at War stands within two
     /// tiles of it (Sam, 2026-11-22, via the Fable review; judged on his Swiss and Mongol games).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -365,10 +358,6 @@ pub struct RuleExperiments {
     /// exploring (a team's first contact is otherwise recorded as units and cities see each other).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub start_met: bool,
-    /// Decadence is proportional to the lead (user, 2026-10-17): the rate is `L * c / 100` percent
-    /// for a lead `L`, and this is `c` in percent of the lead (default zero).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub decadence_slope: Option<u16>,
     /// Overrides the solo VP target (`solo_vp_target`); a team's target is this times its members.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vp_target: Option<u8>,
@@ -408,17 +397,12 @@ fn is_zero(n: &u8) -> bool {
 }
 
 /// Turns in the trailing window behind an empire's Power (user, 2026-10-18: 50, so a conquest raises
-/// the rate gradually instead of at once; it was 30). Standard is the only pace, so it is not scaled.
-/// The app reads it from `rules.generated.json` (`decadence.powerWindowTurns`).
+/// it gradually instead of at once; it was 30). Standard is the only pace, so it is not scaled.
 pub const POWER_WINDOW_TURNS: u8 = 50;
-/// Decadence, in percent of the lead: an empire `L` percent ahead of the mean empire pays `L * c / 100`
-/// percent of every income (user, 2026-10-17: proportional to how far ahead each empire is; the mean
-/// since 2026-10-18). Zero disables the rule; positive values have no maximum.
-pub const DEFAULT_DECADENCE_SLOPE: u16 = 0;
 /// The Nile adds 50% Food (maintainer, 2026-11-28); no Production and surplus-Food construction remain.
 pub const EGYPT_NILE_FOOD_PERCENT: u16 = 150;
 /// Build progress per 100 surplus Food: one per Food (designer, 2026-11-21, after the view fix:
-/// 17.5% of eight-seat Hard games against an even 12.5%; 85 gave 10.5%;
+/// 17.5% of eight-seat Normal games against an even 12.5%; 85 gave 10.5%;
 /// `docs/sim-results/egypt-nile-2026-11-21.md`).
 pub const EGYPT_NILE_BUILD_PERCENT: u16 = 100;
 
@@ -551,24 +535,6 @@ impl RuleExperiments {
         crate::data::available_to_player_for(self, faction, era, item)
     }
 
-    /// The proportional rate of decadence.
-    pub fn decadence_slope(self) -> i32 {
-        i32::from(self.decadence_slope.unwrap_or(DEFAULT_DECADENCE_SLOPE))
-    }
-
-    /// Decadence, in percent of every income, for a lead over the average empire in percent: zero
-    /// at or below the average, then in proportion to the lead, `L * c / 100` rounded to the nearest
-    /// percent (`c` is `decadence_slope`). A leader twice as far ahead as the runner-up pays twice
-    /// the rate. No maximum. Integer maths.
-    pub fn decadence_percent(self, lead_percent: i32) -> i32 {
-        let l = i64::from(lead_percent);
-        if l <= 0 {
-            return 0;
-        }
-        let c = i64::from(self.decadence_slope());
-        ((l * c + 50) / 100).min(i64::from(i32::MAX)) as i32
-    }
-
     /// The solo VP target is the number of eras plus four, capped at 10 (with nine eras the cap
     /// binds). The `vp-target` knob overrides it.
     pub fn solo_vp_target(self) -> u32 {
@@ -583,7 +549,6 @@ impl RuleExperiments {
         match flag {
             "settler-escalation" => self.settler_escalation = true,
             "city-research" => self.city_research = true,
-            "no-city-upkeep" => self.no_city_upkeep = true,
             "expansion-coalitions" => self.expansion_coalitions = true,
             "no-purchase-under-threat" => self.no_purchase_under_threat = true,
             "frontier-cities" => self.frontier_cities = true,
@@ -602,9 +567,6 @@ impl RuleExperiments {
                 match (name, value) {
                     ("start-settlers", 0..=8) => self.start_settlers = value as u8,
                     ("tech-cost-percent", 1..=100) => self.tech_cost_percent = Some(value as u8),
-                    ("decadence-slope", 0..=1000) => {
-                        self.decadence_slope = (value != DEFAULT_DECADENCE_SLOPE).then_some(value)
-                    }
                     ("vp-target", 1..=60) => self.vp_target = Some(value as u8),
                     ("walls-cost", 1..=1000) => self.walls_cost = (value != 100).then_some(value),
                     ("egypt-nile-food", 100..=400) => {
@@ -627,7 +589,7 @@ impl RuleExperiments {
                     }
                     _ => {
                         return Err(format!(
-                            "unknown or out-of-range experiment: {flag} (tech costs 1..100, settlers 0..8, commerce 2..8, decadence 0..1000, VP 1..60, walls 1..1000, Egypt Nile Food 100..400, build 25..400, projects 1..100)"
+                            "unknown or out-of-range experiment: {flag} (tech costs 1..100, settlers 0..8, commerce 2..8, VP 1..60, walls 1..1000, Egypt Nile Food 100..400, build 25..400, projects 1..100)"
                         ));
                     }
                 }
@@ -665,33 +627,6 @@ impl RuleExperiments {
 
     pub fn settler_cost_step(self) -> i32 {
         crate::data::SETTLER_COST_STEP + if self.settler_escalation { 100 } else { 0 }
-    }
-
-    /// City upkeep for an empire of `cities` cities: each costs
-    /// `(cities - free).clamp(0, data::CITY_UPKEEP_RATE_CAP)` Gold.
-    pub fn city_upkeep(self, cities: i32) -> i32 {
-        self.city_upkeep_with_liable(cities, cities)
-    }
-
-    /// City upkeep when some cities set the rate but do not owe the bill.
-    pub fn city_upkeep_with_liable(self, cities: i32, liable: i32) -> i32 {
-        self.city_upkeep_with_free(cities, liable, self.city_upkeep_free())
-    }
-
-    /// City upkeep with `free` cities free: an empire that knows Code of Laws has one more
-    /// (`economy::city_upkeep_free`).
-    pub fn city_upkeep_with_free(self, cities: i32, liable: i32, free: i32) -> i32 {
-        if self.no_city_upkeep {
-            return 0;
-        }
-        let percent = i32::from(self.city_upkeep_percent.unwrap_or(100));
-        liable * (cities - free).clamp(0, crate::data::CITY_UPKEEP_RATE_CAP) * percent / 100
-    }
-
-    /// The cities free of city upkeep.
-    pub fn city_upkeep_free(self) -> i32 {
-        self.city_upkeep_free
-            .map_or(crate::data::CITY_UPKEEP_FREE, i32::from)
     }
 }
 

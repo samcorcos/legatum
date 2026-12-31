@@ -4,6 +4,7 @@
 //! Everything here iterates in a defined order (view vectors sorted by id, tiles by index).
 
 use legatum_core::kind_set::KindSet;
+use legatum_core::rules::barbarians::{RETREAT_HP, SIEGE_TURNS};
 use legatum_core::state::ThreatObservation;
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{Hex, PlayerId, Terrain, UnitKind};
@@ -131,8 +132,7 @@ pub struct Ctx<'a> {
     pub enemy_cities: Vec<&'a CityView>,
     /// Enemy military power within THREAT_RADIUS of each own city (same order as own_cities).
     pub threat: Vec<i32>,
-    /// The barbarian part of `threat`. Barbarians never assault cities (a public rule), so a
-    /// raid moves the army but doesn't change what a city builds.
+    /// The barbarian part of `threat`. `raid_threat` is the part that can break into a city.
     pub barbarian_threat: Vec<i32>,
     /// Tiles currently holding a friendly (own or teammate) military unit.
     pub friendly_military_at: Vec<bool>,
@@ -598,6 +598,56 @@ impl<'a> Ctx<'a> {
         regions[a] != 0 && regions[a] == regions[b]
     }
 
+    /// The power of the raiders in sight who can break into `c`, or 0 when they can't. They judge a
+    /// city as barbarians do (`rules/barbarians.rs::city_prize`): its Walls can't fire, together
+    /// they would take it to 0 HP within `SIEGE_TURNS`, and one of them can walk in. Hurt raiders
+    /// go home and a camp's guard never leaves, so neither counts.
+    pub(crate) fn raid_threat(&self, c: &CityView) -> i32 {
+        if legatum_core::city_fires(c) {
+            return 0;
+        }
+        let view = self.view;
+        let defense = combat::city_defense_vs_total(
+            view.rule_experiments,
+            view.faction_of(c.owner),
+            c.population,
+            u8::from(c.walls) + c.fort_tier(),
+            0,
+            c.hp,
+            view.era_of(c.owner),
+        );
+        let (mut power, mut blows, mut walks_in) = (0, 0, false);
+        for u in self.threat_units.iter().filter(|u| {
+            u.owner.is_barbarian()
+                && u.military
+                && u.kind != UnitKind::Scout
+                && u.hp >= RETREAT_HP
+                && u.pos.distance(c.pos) <= THREAT_RADIUS
+                && !view.barbarian_camps.iter().any(|camp| camp.pos == u.pos)
+                && self.enemy_reachable(u, c.pos)
+        }) {
+            let faction = view.faction_of(u.owner);
+            // They leave promotions out when they judge a city (`rules/barbarians.rs::attack_of`).
+            let rookie = UnitView {
+                level: 0,
+                ..(*u).clone()
+            };
+            let attack = if u.ranged > 0 {
+                crate::strength::ranged_total(faction, &rookie, u.hp)
+            } else {
+                crate::strength::attack_total(faction, &rookie, u.hp)
+            };
+            blows += combat::damage(attack, defense, 100);
+            power += threat_power(view, u);
+            walks_in |= crate::composition::charges(u.kind);
+        }
+        if walks_in && blows * SIEGE_TURNS >= c.hp {
+            power
+        } else {
+            0
+        }
+    }
+
     /// Whether `from` owned or occupied by `defender` can reach `to` (one of our own cities) over
     /// explored passable land once `defender` joins a war against our team (`self.view.team`).
     ///
@@ -835,10 +885,9 @@ pub(crate) fn defends_city(view: &PlayerView, u: &UnitView, city: &CityView) -> 
 
 /// How dangerous an enemy unit is to things near it (its best attack, scaled by HP).
 pub fn threat_power(view: &PlayerView, u: &UnitView) -> i32 {
-    let melee =
-        legatum_core::combat::unit_attack_total(view.faction_of(u.owner), u.kind, u.hp, u.level);
+    let melee = crate::strength::attack_total(view.faction_of(u.owner), u, u.hp);
     let ranged = if u.ranged > 0 {
-        legatum_core::combat::unit_ranged_total(view.faction_of(u.owner), u.kind, u.hp, u.level)
+        crate::strength::ranged_total(view.faction_of(u.owner), u, u.hp)
     } else {
         0
     };
@@ -848,7 +897,7 @@ pub fn threat_power(view: &PlayerView, u: &UnitView) -> i32 {
 /// A unit's melee attack weight.
 pub fn attack_power(view: &PlayerView, u: &UnitView) -> i32 {
     scaled(
-        legatum_core::combat::unit_attack_total(view.faction_of(u.owner), u.kind, u.hp, u.level),
+        crate::strength::attack_total(view.faction_of(u.owner), u, u.hp),
         u.hp,
         data::UNIT_HP,
     )
@@ -859,12 +908,7 @@ pub fn attack_power(view: &PlayerView, u: &UnitView) -> i32 {
 pub fn offense_power(view: &PlayerView, u: &UnitView) -> i32 {
     if u.ranged > 0 {
         let ranged = scaled(
-            legatum_core::combat::unit_ranged_total(
-                view.faction_of(u.owner),
-                u.kind,
-                u.hp,
-                u.level,
-            ),
+            crate::strength::ranged_total(view.faction_of(u.owner), u, u.hp),
             u.hp,
             data::UNIT_HP,
         );
@@ -885,14 +929,7 @@ pub fn defense_power(view: &PlayerView, u: &UnitView) -> i32 {
         .and_then(|t| t.terrain)
         .unwrap_or(legatum_core::Terrain::Grassland);
     scaled(
-        legatum_core::combat::unit_defense_total(
-            view.faction_of(u.owner),
-            u.kind,
-            u.hp,
-            terrain,
-            u.fortify,
-            u.level,
-        ),
+        crate::strength::defense_total(view.faction_of(u.owner), u, u.hp, terrain, u.fortify),
         u.hp,
         data::UNIT_HP,
     )
@@ -937,13 +974,12 @@ pub fn damage_tile_defender(view: &mut PlayerView, target: Hex, damage: i32) {
                         .tile(target)
                         .and_then(|t| t.terrain)
                         .unwrap_or(Terrain::Plains);
-                    let defense = legatum_core::combat::unit_defense_total(
+                    let defense = crate::strength::defense_total(
                         view.faction_of(u.owner),
-                        u.kind,
+                        u,
                         u.hp,
                         terrain,
                         u.fortify,
-                        u.level,
                     );
                     // The hit's direct damage on the garrison is estimated by the defence ratio.
                     combat::carried_share(damage * city_defense / defense.max(1), excess, damage)
@@ -1218,13 +1254,13 @@ mod embarkation_tests {
     }
 
     #[test]
-    fn hard_planner_moves_and_lands_embarked_unit_across_coast() {
+    fn normal_planner_moves_and_lands_embarked_unit_across_coast() {
         let setup = GameSetup::standard(1, [Faction::Germany, Faction::India]);
         let mut s = new_game(&setup);
         let me = PlayerId(0);
         let foe = PlayerId(2);
         s.player_mut(me).techs.insert(TechId::Sailing);
-        // Put Germany at war with PlayerId(2) so the Hard planner actively deploys our embarked unit.
+        // Put Germany at war with PlayerId(2) so the Normal planner actively deploys our embarked unit.
         let my_team = s.team_of(me);
         let foe_team = s.team_of(foe);
         if let Some(dip) = s.diplomacy.as_mut() {
@@ -1261,10 +1297,10 @@ mod embarkation_tests {
             "land regions connected by Coast must be reachable after Currency"
         );
 
-        // Run the actual Hard AI planner on this view and verify it issues a valid move/landing order for the embarked unit.
+        // Run the actual Normal AI planner on this view and verify it issues a valid move/landing order for the embarked unit.
         use crate::Brain;
         let orders =
-            crate::ScriptedBrain::with_difficulty(Faction::Germany, 1, me, AiDifficulty::Hard)
+            crate::ScriptedBrain::with_difficulty(Faction::Germany, 1, me, AiDifficulty::Normal)
                 .orders(&view);
         let moved = orders.iter().any(|o| match *o {
             Order::MoveUnit { unit, to } => unit == embarked && to != coast,
@@ -1273,11 +1309,99 @@ mod embarkation_tests {
         });
         assert!(
             moved,
-            "Hard AI planner must move/land an embarked unit instead of trapping it on Coast; orders={orders:?}"
+            "Normal AI planner must move/land an embarked unit instead of trapping it on Coast; orders={orders:?}"
         );
         assert!(
             validate_orders(&s, me, &orders).is_empty(),
-            "Hard AI orders for embarked unit must validate cleanly"
+            "Normal AI orders for embarked unit must validate cleanly"
         );
+    }
+
+    /// Barbarians near a city count toward `raid_threat` only when they can break into it.
+    #[test]
+    fn raid_threat_counts_only_barbarians_who_can_break_in() {
+        use crate::fixture::{ME, ViewBuilder, off};
+        use legatum_core::view::BarbarianCampView;
+        let city = off(8, 8);
+        let (left, right) = (off(10, 7), off(10, 9));
+        let raid = |spears: &[Hex], archer: bool, faction: Faction| {
+            let mut b = ViewBuilder::new(24, 16)
+                .faction(faction)
+                .city(1, ME, city, 2);
+            for (i, pos) in spears.iter().enumerate() {
+                b = b.unit(50 + i as u32, PlayerId::BARBARIAN, UnitKind::Spearman, *pos);
+            }
+            if archer {
+                b = b.unit(60, PlayerId::BARBARIAN, UnitKind::Archer, off(10, 8));
+            }
+            b.build()
+        };
+        let threat = |v: &PlayerView| {
+            let ctx = Ctx::new(v);
+            ctx.raid_threat(ctx.own_cities[0])
+        };
+        let two = raid(&[left, right], false, Faction::Athens);
+        assert_eq!(threat(&two), Ctx::new(&two).barbarian_threat[0]);
+        assert!(threat(&two) > 0);
+        let one = raid(&[left], false, Faction::Athens);
+        assert!(Ctx::new(&one).barbarian_threat[0] > 0);
+        assert_eq!(threat(&one), 0, "one raider cannot break a healthy city");
+        assert_eq!(
+            threat(&raid(&[left, right], true, Faction::Celts)),
+            0,
+            "spared"
+        );
+        let mut damaged = one.clone();
+        damaged.cities[0].hp = 40;
+        assert!(threat(&damaged) > 0, "one is enough for a damaged city");
+        let mut archer = raid(&[], true, Faction::Athens);
+        archer.cities[0].hp = 40;
+        assert_eq!(threat(&archer), 0, "an Archer cannot walk in");
+        let mut walled = two.clone();
+        walled.cities[0].walls = true;
+        assert_eq!(threat(&walled), 0, "Walls that fire");
+        let mut hurt = two.clone();
+        hurt.units.iter_mut().for_each(|u| u.hp = 30);
+        assert_eq!(threat(&hurt), 0, "hurt raiders go home");
+        let breaks_in_at = |cut: i32, level: u8| {
+            let mut v = two.clone();
+            v.units.iter_mut().for_each(|u| u.handicap = cut);
+            v.units[0].level = level;
+            (1..=v.cities[0].max_hp)
+                .rev()
+                .find(|&hp| {
+                    v.cities[0].hp = hp;
+                    threat(&v) > 0
+                })
+                .unwrap()
+        };
+        assert!(breaks_in_at(20, 0) < breaks_in_at(0, 0), "weaker raiders");
+        // The garrison of a fallen Byzantine town keeps its promotions as it turns barbarian.
+        assert_eq!(breaks_in_at(20, 1), breaks_in_at(20, 0), "promoted raider");
+        let mut guard = two.clone();
+        guard.barbarian_camps.push(BarbarianCampView {
+            pos: left,
+            visible: true,
+        });
+        assert_eq!(threat(&guard), 0, "a camp's guard never leaves it");
+        let mut mixed = ViewBuilder { view: two.clone() }
+            .unit(70, PlayerId::BARBARIAN, UnitKind::Spearman, off(8, 10))
+            .unit_hp(71, PlayerId::BARBARIAN, UnitKind::Spearman, off(8, 6), 30)
+            .build();
+        mixed.barbarian_camps.push(BarbarianCampView {
+            pos: off(8, 10),
+            visible: true,
+        });
+        assert_eq!(
+            threat(&mixed),
+            threat(&two),
+            "a guard and a hurt raider add nothing to a real raid"
+        );
+        let mut cut_off = two.clone();
+        for h in city.ring(1) {
+            let i = cut_off.index(h).unwrap();
+            cut_off.tiles[i].terrain = Some(Terrain::Mountains);
+        }
+        assert_eq!(threat(&cut_off), 0, "raiders with no way in");
     }
 }

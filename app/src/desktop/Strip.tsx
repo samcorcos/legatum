@@ -1,8 +1,9 @@
 // The strip along the top: what you have (Gold, Science, strategic resources), what you are researching, and the
 // victory race as the leaders' faces (docs/design/desktop-native/02-spec.md, section 4).
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
-import { techName, decadenceRules } from '../data';
+import { techName } from '../data';
 import { isIndustryMode } from '../industry';
+import { goldLedger } from '../market';
 import { feel } from '../feel';
 import { connectionTip, connectionWord } from '../connectionWords';
 import { acceptedOrders, effectiveResearchQueue, researchGoal } from '../orders';
@@ -16,7 +17,6 @@ import { Amounts } from '../ui/Amounts';
 import { AskNudge } from '../ui/ask/AskLink';
 import { thousands } from '../score';
 import { signed } from '../ui/bits';
-import { DecadenceNote } from '../ui/DecadenceNote';
 import { allResearched, queueSchedule } from '../ui/eraResearch';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
 import { BreakdownTable, Icon, Kbd, Tip, YieldIcon } from '../ui/index';
@@ -25,13 +25,6 @@ import { pendingSpend } from '../ui/productionPurchases';
 import { Fill, Roll } from '../ui/settle';
 import { SupplyChips } from '../ui/SupplyChips';
 
-/** The decadence cut, where it applies, as the Gold and Science breakdowns explain it. */
-function Decadence({ view }: { view: PlayerView }) {
-  const me = view.players.find((p) => p.id === view.me);
-  const percent = decadenceRules(view.rule_experiments).decadenceSlope > 0 ? me?.decadence_percent ?? 0 : 0;
-  return percent > 0 && me ? <DecadenceNote percent={percent} lead={me.lead_percent ?? 0} /> : null;
-}
-
 function Treasury({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
@@ -39,24 +32,24 @@ function Treasury({ view }: { view: PlayerView }) {
   const e = view.economy;
   const gold = pendingSpend(view, orders, errors).gold;
   const queued = e.gold - gold;
+  const ledger = goldLedger(view, orders, errors);
   const bankruptcy = readOnly ? null : bankruptcyWarning(view);
   const warn = !!bankruptcy && !!e.bankruptcy;
   // The Inca keep no treasury.
   if (view.players.find((p) => p.id === view.me)?.faction === 'Inca') return null;
   return (
-    <Tip className={`d-stat${warn ? ' warn' : ''}`} summary={`Gold ${thousands(gold)}, ${signed(e.gold_per_turn.total)} a turn`}
+    <Tip className={`d-stat${warn ? ' warn' : ''}`} summary={`Gold ${thousands(gold)}, ${signed(ledger.total)} a turn`}
       content={<>
         {warn && <><div><Amounts text={bankruptcy!} /></div><BreakdownTable b={e.bankruptcy!.gold} title="Next turn Gold before bankruptcy" /><div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}
-        <BreakdownTable b={e.gold_per_turn} title="Gold per turn" />
+        <BreakdownTable b={ledger} title="Gold per turn" />
         {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {thousands(e.gold)} · queued this turn −{thousands(queued)} · left to spend {thousands(gold)}</div>}
-        <Decadence view={view} />
         <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
-        <AskNudge id="gold" when={e.gold_per_turn.total < 0} />
+        <AskNudge id="gold" when={ledger.total < 0} />
       </>}>
       {warn && <Icon name="ui-alert" size={13} label="Treasury warning" />}
       <YieldIcon k="gold" size={15} />
       <b data-celebration-counter="gold"><Roll value={gold} format={thousands} /></b>
-      <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}><Roll value={e.gold_per_turn.total} format={signed} /></span>
+      <span className={ledger.total < 0 ? 'neg' : 'pos'}><Roll value={ledger.total} format={signed} /></span>
     </Tip>
   );
 }
@@ -68,7 +61,6 @@ function Science({ view }: { view: PlayerView }) {
     <Tip className="d-stat" summary={none ?? `Science per turn: ${e.science_per_turn.total}`}
       content={<>
         <BreakdownTable b={e.science_per_turn} title="Science per turn" />
-        <Decadence view={view} />
         <div className="bd-note"><Amounts text={`${view.research.progress} Science stored toward research.`} /></div>
         {none && <div className="bd-note"><Amounts text={none} /></div>}
       </>}>

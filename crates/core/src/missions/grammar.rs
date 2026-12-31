@@ -53,6 +53,9 @@ pub enum Deed {
     /// Your army takes rival cities the game names when the mission begins (`targets`), and does
     /// with them what the terms say. At most one in a mission.
     Take { aim: Aim, cities: u8, terms: Terms },
+    /// Your army fights one rival the game names when the mission begins (`demand`) and takes a city
+    /// from it. In the Peace you give that city back, and the rival pays. At most one in a tree.
+    Concession(Want),
     /// At the end of one turn, military units on this many of the land tiles beside a city `Take`
     /// names, or on all of them if there are fewer. A city taken without it is not counted.
     Ring(i32),
@@ -103,8 +106,26 @@ impl Deed {
     /// Whether it can only be done by fighting a rival empire: taking a city or destroying an
     /// army. Pillage, a camp in enemy land and training do not count.
     pub fn fights(self) -> bool {
-        matches!(self, Deed::Take { .. } | Deed::Rout { .. })
+        matches!(
+            self,
+            Deed::Take { .. } | Deed::Concession(_) | Deed::Rout { .. }
+        )
     }
+}
+
+/// What a `Concession` asks for, and of whom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Want {
+    /// The resource you are shortest of, each turn, from the nearest rival that can supply it. If
+    /// none can, Gold each turn.
+    Resource,
+    /// `demand::GOLD` at once or `demand::GOLD_RATE` each turn, from the nearest rival.
+    Gold,
+    /// `demand::GOLD_RATE` each turn, from the nearest rival.
+    Tribute,
+    /// The same, from the rival with the most Gold, however far.
+    Richest,
 }
 
 /// Which rival city a `Take` names: always the nearest to the mission's city that fits, or the

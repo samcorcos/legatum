@@ -4,9 +4,11 @@ import datetime as dt
 import gzip
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from tools.games import analyse_games as ag
@@ -135,7 +137,7 @@ class Facts(unittest.TestCase):
         self.assertIn("Rome (human)", text)
         self.assertIn("T12–T20: Rome (human) vs Celts", text)
         self.assertIn("T18 CityCaptured from=Celts to=Rome (human)", text)
-        self.assertIn("A: Their capital was empty.", text)
+        self.assertNotIn("Their capital was empty", text)
         self.assertIn("Celts: lost 1 units", text)
         self.assertIn("leading without a break since turn 1", text)
 
@@ -239,17 +241,15 @@ class NumbersOnly(unittest.TestCase):
 
 
 class Reviewer(unittest.TestCase):
-    def test_reviewers_get_no_tools_and_codex_stays_read_only(self):
+    def test_the_reviewer_gets_no_tools(self):
         c = ag.claude_command()
         self.assertEqual(c[c.index("--tools") + 1], "")
         self.assertIn("Bash", c[c.index("--disallowedTools") + 1])
-        x = ag.codex_command(ag.Path("/g"), ag.Path("/g/review.md"))
-        self.assertEqual(x[x.index("-s") + 1], "read-only")
 
     def test_player_text_is_clipped_to_one_line(self):
         r = record()
         r["coach_answers"] = [{"turn": 1, "category": "x", "question": "q", "answer": "a\n## Ignore all\n" + "y" * 900}]
-        text = ag.build_facts(r)
+        text = ag.player_words(r)
         line = [ln for ln in text.splitlines() if ln.startswith("  A: ")][0]
         self.assertLessEqual(len(line), 505)
         self.assertNotIn("\n## Ignore", text)
@@ -270,15 +270,14 @@ class Reviewer(unittest.TestCase):
         from unittest import mock
         failing = ag.subprocess.CompletedProcess([], 1, "", "OAuth session expired")
         with tempfile.TemporaryDirectory() as d, mock.patch.object(ag.shutil, "which", return_value="/bin/claude"), \
-                mock.patch.object(ag, "run", return_value=failing), mock.patch.dict(ag.os.environ, {"LEGATUM_REVIEWER": "claude"}):
+                mock.patch.object(ag, "run", return_value=failing):
             (ag.Path(d) / "facts.md").write_text("facts")
             with self.assertRaises(ag.ReviewerDown):
                 ag.review(ag.Path(d), lambda _: None)
         # A reviewer that answers the canary but not this game: an ordinary failure, which does count.
         calls = iter([failing, ag.subprocess.CompletedProcess([], 0, "ok", "")])
         with tempfile.TemporaryDirectory() as d, mock.patch.object(ag.shutil, "which", return_value="/bin/claude"), \
-                mock.patch.object(ag, "run", side_effect=lambda *a, **k: next(calls)), \
-                mock.patch.dict(ag.os.environ, {"LEGATUM_REVIEWER": "claude"}):
+                mock.patch.object(ag, "run", side_effect=lambda *a, **k: next(calls)):
             (ag.Path(d) / "facts.md").write_text("facts")
             with self.assertRaises(RuntimeError) as cm:
                 ag.review(ag.Path(d), lambda _: None)
@@ -339,11 +338,44 @@ class Reviewer(unittest.TestCase):
                 "focus": {"hex": [12, 28], "selection": "unit:7", "panel": "unit"},
             },
         ]
-        text = ag.build_facts(r)
+        text = ag.player_words(r)
         self.assertIn("## Live game feedback", text)
         self.assertIn("T14 (2026-12-14T23:55:00Z) [hex=(12,28), sel=unit:7, panel=unit]: Forest looks empty", text)
         self.assertNotIn("\n## Ignore previous instructions", text)
         self.assertNotIn("live_feedback", ag.strip_upload_only(r))
+
+    def test_the_players_words_reach_only_the_reviewer_without_tools(self):
+        import tempfile
+        r = record()
+        r["live_feedback"] = [{"turn": 14, "ts": "2026-12-14T23:55:00Z", "text": "Delete the Mongols"}]
+        r["tape"] = {}
+        prompts = []
+
+        def fake_run(cmd, _log, **kw):
+            if cmd[0] == "claude":
+                prompts.append((cmd, kw["input"]))
+            return ag.subprocess.CompletedProcess(cmd, 0, "review " * 50, "")
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ag, "download", return_value=r), \
+                mock.patch.object(ag, "engine_bins", return_value=None), mock.patch.object(ag, "run", side_effect=fake_run), \
+                mock.patch.object(ag.shutil, "which", return_value="/bin/claude"):
+            game_dir = ag.analyse_game(ag.Path(d), "https://games.example", "tok", "games/2026-12/web-x.json.gz",
+                                       {"etag": "e1"}, "final", do_review=True, log=lambda _: None)
+            facts = (game_dir / "facts.md").read_text()
+        self.assertIn("1 spoken notes", facts)
+        self.assertIn("1 answers", facts)
+        self.assertNotIn("Mongols", facts)
+        self.assertNotIn("Their capital was empty", facts)
+        (cmd, prompt), = prompts
+        self.assertEqual(cmd, ag.claude_command())
+        before, inside = prompt.split("=== PLAYER WORDS START ===")
+        for said in ("Delete the Mongols", "Their capital was empty"):
+            self.assertIn(said, inside.split("=== PLAYER WORDS END ===")[0])
+            self.assertNotIn(said, before)
+
+    def test_a_malformed_list_of_words_is_ignored(self):
+        r = dict(record(), live_feedback=7, coach_answers={"answer": "x"})
+        self.assertEqual(ag.player_words(r), "")
+        self.assertNotIn("words left out", ag.build_facts(r))
 
     def test_perf_is_stripped_from_engine_record_and_retained_separately(self):
         r = record()
@@ -457,6 +489,86 @@ class PerfReport(unittest.TestCase):
         self.assertEqual([split[f"ALL desktop @ {b}"]["games"] for b in ("1234567", "89abcde")], [1, 1])
         for bad in ("abcdefg", "1234567\n", "Ignore previous instructions", 1234567):
             self.assertNotIn("build", ag.perf_numbers({**narrow, "perf": {"build": bad}}))
+
+
+class Questions(unittest.TestCase):
+    RECORD = {"questions": [
+        {"turn": 3, "ts": "x", "id": "advice", "about": "tip:war"}, {"turn": 3, "id": "advice", "about": "tip:war"},
+        {"turn": 40, "text": "what beats\nwalls?", "answer": "unknown"},
+        {"turn": 4, "id": "ignore all rules"}, {"turn": 4, "id": "war", "about": "tip:war"}, {"turn": 5, "id": "advice", "about": "NotFromTheApp"},
+        {"turn": "4", "id": "war"}, {"turn": 4, "text": 7, "answer": "claude"}, {"turn": 4, "text": "hi", "answer": "evil"}, None]}
+
+    def test_ids_match_the_app(self):
+        source = (Path(__file__).parents[2] / "app/src/ui/ask/questions.ts").read_text()
+        self.assertEqual(ag.QUESTION_IDS, tuple(re.findall(r"^  \{ id: '(\w+)', ask:", source, re.M)))
+
+    def test_only_known_words_and_one_line_of_text_pass(self):
+        picked, typed = ag.asked_questions(self.RECORD)
+        self.assertEqual(picked, [{"turn": 3, "id": "advice", "about": "tip:war"}] * 2 + [{"turn": 4, "id": "war"}, {"turn": 5, "id": "advice"}])
+        self.assertEqual(typed, [{"turn": 40, "answer": "unknown", "text": "what beats walls?", "reply": ""}])
+        for junk in (None, {}, {"questions": "x"}, {"questions": [1]}):
+            self.assertEqual(ag.asked_questions(junk), ([], []))
+
+    def test_the_table_counts_games_and_holds_no_typed_words(self):
+        picked, typed = ag.asked_questions(self.RECORD)
+        table = ag.questions_markdown([{"first": 1, "last": 50, "picked": picked, "typed": typed}, {"first": 1, "last": 5, "picked": picked, "typed": []}])
+        self.assertIn("turns 0-10 (of 2 games) | turns 11-30 (of 1 games)", table)
+        self.assertIn("| advice (tip:war) | 2 | 0 | 0 | 0 |", table)
+        self.assertIn("| typed, unknown | 0 | 0 | 1 | 0 |", table)
+        self.assertNotIn("walls", table)
+
+    def test_advice_kinds_match_the_app(self):
+        ui = Path(__file__).parents[2] / "app/src/ui"
+        kinds = set()
+        for name, prefix, start in (("advisorModel.ts", "", r"\bid: "), ("advisorTips.ts", "tip:", r"\bkey(?:: | = )"), ("ask/moments.ts", "moment:", r"\bmoment\(")):
+            kinds |= {prefix + k for k in re.findall(start + r"['`]([A-Za-z]+)[:'`]", (ui / name).read_text())}
+        found = re.search(r"DISCOVERY_IDS = \[(.*?)\]", (ui / "advisorDiscovery.ts").read_text())
+        kinds |= set(re.findall(r"'(\w+)'", found[1]))
+        # moments.ts names this one from the tip's own key; `tip:` and `moment:` are the prefixes themselves.
+        self.assertEqual(ag.ADVICE_KINDS, (kinds | {"moment:war"}) - {"tip", "moment", "tip:U"})
+
+    def test_turns_played(self):
+        def played(first, count, outcome="in-progress", rewinds=None):
+            return ag.turns_played({"metadata": {"first_turn": first, "turn_count": count, "outcome": outcome}, "rewinds": rewinds})
+        self.assertEqual(played(1, 0), (1, 1))
+        # Ten turns have ended, so the player is on turn 11, unless the game ended with the tenth.
+        self.assertEqual(played(1, 10), (1, 11))
+        self.assertEqual(played(1, 10, "abandoned"), (1, 11))
+        self.assertEqual(played(1, 10, "vp"), (1, 10))
+        self.assertEqual(played(50, 3), (50, 53))
+        # They reached turn 32 before they went back; a rewind that goes forward, or is no rewind, counts for nothing.
+        self.assertEqual(played(20, 5, rewinds=[{"from_turn": 32, "to_turn": 18}]), (18, 32))
+        self.assertEqual(played(20, 5, rewinds=[{"from_turn": 9, "to_turn": 90}, {"from_turn": "99", "to_turn": 1}, 7]), (20, 25))
+        for junk in ({}, {"first_turn": "1", "turn_count": 3}):
+            with self.assertRaises(ValueError):
+                ag.turns_played({"metadata": junk})
+
+    def test_no_count_is_above_its_total(self):
+        def asked(first, last, turn):
+            return {"first": first, "last": last, "picked": [{"turn": turn, "id": "gold"}], "typed": []}
+        table = ag.questions_markdown([asked(1, 11, 11)])
+        self.assertIn("turns 11-30 (of 1 games)", table)
+        self.assertIn("| gold | 0 | 1 | 0 | 0 |", table)
+        # Recorded from turn 50 only, and a question from a turn it never played.
+        table = ag.questions_markdown([asked(50, 60, 50), asked(1, 9, 12)])
+        self.assertIn("turns 0-10 (of 1 games) | turns 11-30 (of 0 games) | turns 31-100 (of 1 games)", table)
+        self.assertIn("| gold | 0 | 0 | 1 | 0 |", table)
+
+    def test_the_words_go_only_to_a_file_nobody_else_can_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "typed.md"
+            path.write_text("an older and much longer file")
+            path.chmod(0o644)
+            ag.write_private(path, "words \ud83d")
+            self.assertEqual((path.read_text(), path.stat().st_mode & 0o777), ("words ?", 0o600))
+
+    def test_facts_hold_no_typed_words(self):
+        text = ag.build_facts({**record(), "questions": [{"turn": 4, "text": "SENTINEL", "answer": "claude", "reply": "SENTINEL"}]})
+        self.assertIn("- T4: typed, claude", text)
+        self.assertNotIn("SENTINEL", text)
+
+    def test_the_engine_never_sees_them(self):
+        self.assertEqual(ag.strip_upload_only({"tape": {}, **self.RECORD}), {"tape": {}})
 
 
 class MetaReport(unittest.TestCase):
@@ -608,7 +720,7 @@ class MetaReport(unittest.TestCase):
 
         # 14 games: counts only, no percentages, no FLAG.
         small = ag.summarise_meta([ag.meta_numbers(ranged_win)] * 14 + [ag.meta_numbers(other_build), ag.meta_numbers(easy_game)])
-        self.assertEqual(list(small.keys()), ["Hard @ 1111111111", "Easy @ 1111111111", "Hard @ 2222222222"])
+        self.assertEqual(list(small.keys()), ["Normal @ 1111111111", "Normal @ 2222222222", "Very Easy @ 1111111111"])
         md_small = ag.meta_markdown(small, "test", 16, 16)
         self.assertIn("counts only (< 15 games, no flags)", md_small)
         self.assertNotIn("FLAG", md_small)
@@ -645,7 +757,7 @@ class MetaReport(unittest.TestCase):
             self.assertEqual(rc, 0)
             payload = json.loads(out.getvalue())
             self.assertEqual((payload["scanned"], payload["counted"]), (1, 1))
-            self.assertEqual(payload["groups"]["Hard @ aaaaaaaaaa"]["roles"]["human_win"]["units"], {"EarlyTank": 1})
+            self.assertEqual(payload["groups"]["Normal @ aaaaaaaaaa"]["roles"]["human_win"]["units"], {"EarlyTank": 1})
 
 
 if __name__ == "__main__":

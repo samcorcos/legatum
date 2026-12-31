@@ -37,7 +37,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
       if (!techHasBenefit(faction, tech)) continue;
       const card = unlockCardFor(view, tech);
       expect(card.tiles.length, `${faction} ${tech}`).toBeGreaterThan(0);
-      for (const tile of card.tiles) if (tile.key && !tile.locked) expect(tile.sentence, `${faction} ${tech} ${tile.name}`).toMatch(/^((Build|Train|Upgrade|Add) ((a|an|the) )?[A-Z][^:]*: .+|Build it for a mission, on a chosen tile: .+)/);
+      for (const tile of card.tiles) if (tile.key) expect(tile.sentence, `${faction} ${tech} ${tile.name}`).toMatch(/^((Build|Train|Upgrade|Add) ((a|an|the) )?[A-Z][^:]*: .+|Build it for a mission, on a chosen tile: .+)/);
     }
   });
 
@@ -52,8 +52,8 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     const castrum = sentence('Rome', 'Masonry').filter((line) => line?.includes('Castrum'));
     expect(castrum).toEqual(['Build a Castrum in any city: +10 city strength, same as Walls. Upgrading a melee unit here restores 50 health']);
     expect(sentence('Rome', 'Masonry').join(' ').match(/restores 50 health/g)).toHaveLength(1);
-    // India's Revenue Office card keeps its no-upkeep benefit, which only the comparison states.
-    expect(TECHS.flatMap((tech) => sentence('India', tech)).find((line) => line?.includes('Revenue Office'))).toMatch(/Same as the Market, plus its city pays no city upkeep$/);
+    // India's Revenue Office card keeps the one rule it adds, which only the comparison states.
+    expect(TECHS.flatMap((tech) => sentence('India', tech)).find((line) => line?.includes('Revenue Office'))).toMatch(/Same as the Market, plus corruption in its city is halved$/);
     expect(sentence('India', 'Masonry').find((line) => line?.startsWith('Build Walls'))).toMatch(/^Build Walls in any city: \+10 city strength/);
     expect(sentence('Germany', 'BronzeWorking')).toEqual(['Build a Workshop in any city: +2 Production']);
     expect(sentence('Germany', 'IronWorking').some((line) => line?.includes('Ruhr Foundry'))).toBe(true);
@@ -90,7 +90,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     // The Mongols never raise Walls (rules 57): their Masonry card keeps its Quarry bonus and leaves Walls out.
     expect(names('Mongols', 'Masonry')).not.toEqual([]);
     expect(names('Mongols', 'Masonry')).not.toContain('Walls');
-    expect(unlockCardFor(views.get('India')!, 'Masonry').tiles.find((t) => t.name === 'Walls')!.locked).toBeNull();
+    expect(unlockCardFor(views.get('India')!, 'Masonry').tiles.find((t) => t.name === 'Walls')).toBeDefined();
     expect(unlockCardFor(views.get('Byzantium')!, 'PrintingPress').tiles).not.toEqual([]);
   });
 

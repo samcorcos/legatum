@@ -57,8 +57,8 @@ function productionCard(value?: string): HTMLElement | null {
 const folded = (e: Element) => !e.matches('summary') && !!e.closest('details:not([open])');
 
 /** The material whose tip is open, with its way to the world market on screen. */
-export const openMarketChip = (): string | null => [...document.querySelectorAll<HTMLElement>('[data-testid^="stockpile-market-"]')]
-  .find((e) => !folded(e))?.dataset.testid?.slice('stockpile-market-'.length) ?? null;
+export const openMarketChip = (): string | null => [...document.querySelectorAll<HTMLElement>('[data-testid^="stockpile-buy-"]')]
+  .find((e) => !folded(e))?.dataset.testid?.slice('stockpile-buy-'.length) ?? null;
 
 /** Look up mounted controls afresh: a panel can open or move without changing the suggestion. */
 export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>): HTMLElement | null {
@@ -106,9 +106,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'siege': return action(/^Siege/i);
     case 'stockpile': return stockpileChip(target.value!);
     // The + stands in the chip's tip: the chip until that opens.
-    case 'stockpileKeep': return first(`[data-testid="stockpile-keep-${target.value}"] .gold-step:last-child`) ?? stockpileChip(target.value!);
     // The way to the world market, in the chip's tip too.
-    case 'marketOpen': return first(`[data-testid="stockpile-market-${target.value}"]`) ?? stockpileChip(target.value!);
+    case 'marketBuy': return first(`[data-testid="stockpile-buy-${target.value}"]`) ?? stockpileChip(target.value!);
+    case 'marketSell': return first(`[data-testid="stockpile-sell-${target.value}"]`) ?? stockpileChip(target.value!);
     case 'cities': return first('[data-testid="cities-button"]');
     case 'mapYields': return first('.map-lenses [data-overlay="yields"]', '.map-lenses .lens-toggle');
     // Reset view shows only once the player has leaned or turned the 3D map.
@@ -211,9 +211,9 @@ export function stepInstruction(
   return step.instruction;
 }
 
-/** The map's own surface: MapCanvas's canvas, or the Rust map's canvas or bare wrapper, not a card standing on it. */
+/** Cards and panels can cover a tile. Only ring it when the canvas is on top. */
 export function onMapSurface(hit: Element | null): boolean {
-  return !!hit && (hit.matches('[data-game-map]') || (hit.matches('canvas.map-canvas') && !!hit.closest('[data-game-map]')));
+  return !!hit?.matches('canvas.map-canvas') && hit.hasAttribute('data-game-map');
 }
 
 /** The tile's place is inside the map's box, though a panel may stand over it. */
@@ -222,13 +222,11 @@ function tileInWindow(hex: Hex): boolean {
   return !!at && !!map && at.x >= map.left && at.x <= map.right && at.y >= map.top && at.y <= map.bottom;
 }
 
-function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; points?: string; inset?: boolean } | null {
+function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; points?: string; inset?: boolean; inTip?: boolean } | null {
   if (!target) return null;
   if (target.kind === 'tile') {
     const at = tileOnScreen(target.hex);
     if (!at || !tileInWindow(target.hex)) return null;
-    // The map itself must be on top there: the Rust map's cards stand inside its [data-game-map] wrapper, and a ring on
-    // a card would point at the card.
     if (!onMapSurface(document.elementFromPoint(at.x, at.y))) return null;
     if (at.corners) {
       const xs = at.corners.map((c) => c.x), ys = at.corners.map((c) => c.y), x = Math.min(...xs), y = Math.min(...ys);
@@ -248,7 +246,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   const pad = 6, edge = 3;
   const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
   const right = Math.min(innerWidth - edge, r.right + pad), bottom = Math.min(innerHeight - edge, r.bottom + pad);
-  return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height), tile: false };
+  return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height), tile: false, inTip: !!el?.closest('.tip-bubble') };
 }
 
 /** Controls in the city or unit panel. */
@@ -290,7 +288,7 @@ export type AdvisorPlacement =
   | { readonly kind: 'in-dialog'; readonly rect: DialogBox | null }
   | { readonly kind: 'in-placement'; readonly rect: PlacementBox | null }
   | { readonly kind: 'desktop'; readonly top: number | null; readonly left: number | null;
-    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** What it may cover, because the card would too: a city's banner, or the minimap where the card would cover a panel or him. */ readonly loose?: 'city' | 'map';
+    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** It may cover a city's banner, because the card would too. */ readonly loose?: boolean;
     /** The card had to stand where he does: his face on it speaks for him. */ readonly over?: boolean };
 
 export type AdvisorPlacementMode = AdvisorPlacement['kind'];
@@ -333,7 +331,7 @@ export function placementEqual(a: AdvisorPlacement, b: AdvisorPlacement): boolea
     }
     case 'desktop': {
       const bd = b as Extract<AdvisorPlacement, { kind: 'desktop' }>;
-      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && a.loose === bd.loose && !!a.over === !!bd.over;
+      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && !!a.loose === !!bd.loose && !!a.over === !!bd.over;
     }
   }
 }
@@ -402,7 +400,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
       const el = target.kind === 'control' && target.name === 'queueTech' ? targetElement(target) : null;
       if (el !== marked) { marked?.removeAttribute('data-advisor-target'); el?.setAttribute('data-advisor-target', ''); marked = el; }
       const next = targetRect(target);
-      const key = next ? `${next.x},${next.y},${next.width},${next.height},${next.inset},${next.points}` : '';
+      const key = next ? `${next.x},${next.y},${next.width},${next.height},${next.inset},${next.inTip},${next.points}` : '';
       if (key !== last) { last = key; setRect(next); }
       // A side panel can stand over the tile: bring it out once, as the step arrives, never against a later pan.
       const waited = performance.now() - askedAt;
@@ -440,7 +438,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
     };
   }, [panelSelection, onDockOverflow, target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
-  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
+  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${rect.inTip ? ' advisor-ring--tip' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
     style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
       {/* On the 3D table the ring lies along the tile's own edges, in px. */}
       {rect.points && <svg width="100%" height="100%" overflow="visible">
@@ -865,7 +863,6 @@ export function Advisor() {
         // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
         const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-        const minimap = panelElements.find((e) => e.matches('.minimap'))?.getBoundingClientRect();
         // The Victory race stays in view at every width; the other panels only have to in a narrow window.
         const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         const coversPanel = cardCovers(kept, fallback);
@@ -891,11 +888,10 @@ export function Advisor() {
         };
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
         const was: Partial<Extract<AdvisorPlacement, { kind: 'desktop' }>> = activeBaseline.kind === 'desktop' ? activeBaseline : {};
-        const bubble = (loose?: 'city' | 'map') => {
-          if (compact || !el.getAnimations || loose === 'map' && legend) return null;
+        const bubble = (loose?: boolean) => {
+          if (compact || !el.getAnimations) return null;
           const clear = panning ? every.filter(isMust) : [...every, ...panels];
-          const inMap = (r: DOMRect) => r === tools || !!minimap && r.left >= minimap.left - 1 && r.right <= minimap.right + 1 && r.top >= minimap.top - 1;
-          const spot = besideHim(el, box, [target, selectedTile, inspectedTile, heldTile, ...race].filter((r): r is DOMRect => !!r && r.width > 0), loose ? clear.filter((r) => loose === 'map' ? !inMap(r) : !ownCities.includes(r)) : clear, was, panning);
+          const spot = besideHim(el, box, [target, selectedTile, inspectedTile, heldTile, ...race].filter((r): r is DOMRect => !!r && r.width > 0), loose ? clear.filter((r) => !ownCities.includes(r)) : clear, was, panning);
           return spot && { kind: 'desktop' as const, top: Math.round(spot.at.top), left: Math.round(spot.at.left + spot.at.width / 2), beside: spot.size, slim: spot.slim, loose };
         };
         const spot = bubble(was.beside && was.loose);
@@ -984,9 +980,8 @@ export function Advisor() {
         const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
         const screen = readScreen(), man = screen && stageLayout('rest', screen).figure;
         const over = !!man && cardCovers([new DOMRect(man.left, man.top, man.width, man.height)], full);
-        // The bubble gives up a city's banner where the card does, and the minimap before a panel or, in a full-size window, before the man himself.
-        nextPlacement = (!was.beside && cardCovers(ownCities, full) ? bubble('city') : null)
-          ?? (!was.beside && (cardCovers(panels, full) || over && innerWidth > 960) ? bubble('map') : null)
+        // The bubble gives up a city's banner where the card does. Never the minimap: the map's buttons stand on it (#4780).
+        nextPlacement = (!was.beside && cardCovers(ownCities, full) ? bubble(true) : null)
           ?? { kind: 'desktop', top: next, left: nextLeft, ...(over && { over }) };
         settle(nextPlacement);
         // The map can start to move just after the choice and push the full card over the open panel. Choose again once it

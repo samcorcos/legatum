@@ -18,10 +18,10 @@ const CLEAR_SEARCH: i32 = 10;
 const CLEAR_MIN_HP: i32 = 60;
 
 impl Planner<'_> {
-    /// Hard Rome (#2228): Camp-to-City expansion is active and Rome still wants cities.
+    /// Normal Rome (#2228): Camp-to-City expansion is active and Rome still wants cities.
     pub(crate) fn rome_camp_cities_on(&self) -> bool {
         self.faction == Faction::Rome
-            && self.hard_defense()
+            && self.normal_defense()
             && self.decisions.rome_camp_cities > 0
             && self.rule_on(legatum_core::experiments::FactionRule::RomeBarbarianBonus)
             && self.rome_wants_more_cities()
@@ -122,7 +122,7 @@ impl Planner<'_> {
             }
             match guard {
                 Some(g) if visible => {
-                    // Hard Rome (+50% combat strength vs. Barbarians, Rules 117): a single
+                    // Normal Rome (+50% combat strength vs. Barbarians, Rules 117): a single
                     // healthy melee unit that beats the guard with the +50% bonus can solo-clear
                     // the camp and earn instant promotion XP, provided it has an executable
                     // attack or staging move; otherwise fall through to ranged/pair logic.
@@ -157,8 +157,8 @@ impl Planner<'_> {
                         }
                         continue;
                     }
-                    // Guards never leave and barbarians never heal: a ranged unit can wear
-                    // the guard down without retaliation.
+                    // Guards never leave, and a unit damaged this turn doesn't heal: a ranged
+                    // unit can wear the guard down without retaliation.
                     if let Some(r) = ready
                         .iter()
                         .copied()
@@ -214,14 +214,14 @@ impl Planner<'_> {
 
     /// A Celts that wants its Wild keeps one camp in every city (`wild_wanted`) and clears only
     /// the doubles; rivals go farther, and first, for the camps of a Celts that scores them.
-    /// Gene `celts_playbook` part 2: Normal Celts keep camps in their land all game; Hard Celts
+    /// Gene `celts_playbook` part 2: Easy Celts keep camps in their land all game; Normal Celts
     /// pay `Feed the warbands` (6 Gold/turn per camp within 3 tiles, rules 101) so they only
     /// keep own camps once the Wild window is open or the goal is actively held.
     fn keeps_own_camps(&self) -> bool {
         let goal_held = self.view().faction_goal.as_ref().is_some_and(|g| g.done);
         self.wild_wanted()
             || (self.celts_playbook(crate::celts_playbook::WILD)
-                && (!self.hard_defense() || goal_held))
+                && (!self.normal_defense() || goal_held))
     }
 
     /// Send one spare unit for each visible captive Settler near our cities that stands
@@ -317,7 +317,11 @@ mod tests {
             p.clear_barbarian_camps(&army);
         };
 
-        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        for difficulty in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let mut p = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
             p.difficulty = difficulty;
             march(&mut p);
@@ -365,7 +369,7 @@ mod tests {
                 }
                 let knobs = Knobs::for_faction(faction);
                 let mut p = Planner::new(&v, knobs, faction, 1);
-                p.difficulty = AiDifficulty::Hard;
+                p.difficulty = AiDifficulty::Normal;
                 let army: Vec<_> = p.ctx.own_units.clone();
                 p.fetch_captives(&army);
                 p.orders.iter().find_map(|o| match o {
@@ -406,7 +410,7 @@ mod tests {
         let fetchers = |v: &legatum_core::view::PlayerView, committed: Vec<UnitId>| {
             let knobs = Knobs::for_faction(Faction::Germany);
             let mut p = Planner::new(v, knobs, Faction::Germany, 1);
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.campaigns.active = Some(crate::campaign::Campaign {
                 target: CityId(9),
                 start_turn: v.turn,
@@ -445,7 +449,7 @@ mod tests {
     }
 
     #[test]
-    fn blocked_hard_rome_solo_recruit_falls_through_to_ranged_shooter() {
+    fn blocked_normal_rome_solo_recruit_falls_through_to_ranged_shooter() {
         use legatum_core::view::BarbarianCampView;
         use legatum_core::{Order, PlayerId, UnitId, UnitKind};
 
@@ -468,12 +472,12 @@ mod tests {
             visible: true,
         });
 
-        let mut hard = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        hard.difficulty = AiDifficulty::Hard;
-        let army: Vec<_> = hard.ctx.own_units.clone();
-        hard.clear_barbarian_camps(&army);
+        let mut normal = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        normal.difficulty = AiDifficulty::Normal;
+        let army: Vec<_> = normal.ctx.own_units.clone();
+        normal.clear_barbarian_camps(&army);
         assert!(
-            hard.orders.iter().any(|o| matches!(
+            normal.orders.iter().any(|o| matches!(
                 o,
                 Order::RangedAttack {
                     unit: UnitId(2),
@@ -481,12 +485,12 @@ mod tests {
                 } if *target == camp
             )),
             "blocked solo Spearman must fall through so the Archer fires: {:?}",
-            hard.orders
+            normal.orders
         );
     }
 
     #[test]
-    fn hard_rome_keeps_scout_off_legal_camp_and_sends_combat_unit() {
+    fn normal_rome_keeps_scout_off_legal_camp_and_sends_combat_unit() {
         use legatum_core::view::BarbarianCampView;
         use legatum_core::{Order, UnitId, UnitKind};
         let camp = off(9, 6);
@@ -500,14 +504,14 @@ mod tests {
             visible: true,
         });
         let mut scout_only = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        scout_only.difficulty = AiDifficulty::Hard;
+        scout_only.difficulty = AiDifficulty::Normal;
         scout_only.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::Rome, AiDifficulty::Hard);
+            crate::DecisionParams::builtin_for_difficulty(Faction::Rome, AiDifficulty::Normal);
         let army: Vec<_> = scout_only.ctx.own_units.clone();
         scout_only.clear_barbarian_camps(&army);
         assert!(
             scout_only.orders.is_empty(),
-            "Hard Rome should not waste a legal city camp on a Scout: {:?}",
+            "Normal Rome should not waste a legal city camp on a Scout: {:?}",
             scout_only.orders
         );
 
@@ -523,9 +527,9 @@ mod tests {
             visible: true,
         });
         let mut with_spear = Planner::new(&v2, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        with_spear.difficulty = AiDifficulty::Hard;
+        with_spear.difficulty = AiDifficulty::Normal;
         with_spear.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::Rome, AiDifficulty::Hard);
+            crate::DecisionParams::builtin_for_difficulty(Faction::Rome, AiDifficulty::Normal);
         let army2: Vec<_> = with_spear.ctx.own_units.clone();
         with_spear.clear_barbarian_camps(&army2);
         assert!(
@@ -536,7 +540,7 @@ mod tests {
                     ..
                 }
             )),
-            "Hard Rome should send its level-1 Spearman to claim the legal camp: {:?}",
+            "Normal Rome should send its level-1 Spearman to claim the legal camp: {:?}",
             with_spear.orders
         );
     }

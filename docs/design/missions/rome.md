@@ -74,11 +74,13 @@ The fund, set up just after Caporetto to raise morale and help soldiers return t
 
 ## World War Age
 
-### Rise in the north
+### Win from the richest
 
-General Meinhold’s surrender to the Resistance on the evening of 25 April, the fighting until the 26th and Allied troops entering on the 27th: [Museums of Genoa](https://museidigenova.it/en/act-surrender-german-troops-signed-genoa-april-25-1945). Partisans freeing every major northern city before Allied combat units came, the collapse around Genoa, Turin and Milan, and the sabotage of communications: [CIA, Center for the Study of Intelligence, Italian partisans](https://www.cia.gov/resources/csi/static/oss-italian-partisans-ww2.pdf).
+The towns stormed in Africa and their people sold into slavery: [Polybius, Histories 15.4](https://penelope.uchicago.edu/Thayer/e/roman/texts/polybius/15%2A.html). The terms of 201 BC, with the African cities Carthage kept, what it owed Masinissa and 200 silver talents a year for fifty years: [Polybius 15.18](https://penelope.uchicago.edu/Thayer/e/roman/texts/polybius/15%2A.html) and [Livy 30.37](https://beta.perseus.tufts.edu/urn%3Acts%3AlatinLit%3Aphi0914.phi001.perseus-eng2%3A30.37/).
 
-**Disputed or uncertain** Lists of the exact day each city was free differ by a day or two, so only Genoa has a date. The Allied advance and Allied supplies helped. Partisans also killed many Fascists after the surrender. Historians’ counts vary, and the card has no room for them.
+**Not the same as the deed** Neither author names a town that Scipio took and handed back. Rome kept Spain, and it destroyed Carthage in 146 BC.
+
+**An exception to the rule on Ages** This episode is far older than the World War Age. “Free the bay yourselves”, the other mission of the pair, tells the wartime story of Italy.
 
 ### Free the bay yourselves
 

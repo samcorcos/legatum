@@ -149,6 +149,12 @@ it('an Alliance that asks no Gold shows its upkeep, never Free', async () => {
   expect(cellOf(3, 'Alliance').textContent).toContain(`You pay ${upkeep} Gold a turn`);
   // Open Borders costs nothing to keep.
   expect(cellOf(1, 'OpenBorders').textContent).toContain('Free');
+  // While a War waives the upkeep, no cell shows it as a cost now.
+  act(() => useGame.setState({ views: [{ ...view, diplomacy: { ...view.diplomacy, upkeep_waivers: [[1, 3], [2, 3]] } }] }));
+  expect(cellOf(1, 'Alliance').textContent).toMatch(new RegExp(`^No upkeep for nowLater, ${upkeep} Gold a turnOne of you is at War with [^.]+$`));
+  expect(cellOf(1, 'Alliance').classList).not.toContain('cost');
+  expect(cellOf(2, 'Alliance').textContent).toMatch(new RegExp(`They pay youNo upkeep for now: one of you is at War with .+\\. Later, you pay ${upkeep} Gold a turn\\.$`));
+  expect(cellOf(2, 'Alliance').querySelector('.upkeep')).toBeNull();
 });
 
 it('a price opens the deal table filled in with it, and Propose deal queues that offer', async () => {

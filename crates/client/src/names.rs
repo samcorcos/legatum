@@ -1,4 +1,4 @@
-//! Small helpers for naming empires and things in a sentence (TS `withThe` and `withArticle`).
+//! How a sentence names an empire (TS `withThe`).
 
 use legatum_core::Faction;
 
@@ -8,12 +8,6 @@ pub fn cap(text: &str) -> String {
     c.next()
         .map(|f| f.to_uppercase().chain(c).collect())
         .unwrap_or_default()
-}
-
-/// TS `withArticle`: "an Archer", "a Scout".
-pub fn with_article(name: &str) -> String {
-    let vowel = name.starts_with(['A', 'E', 'I', 'O', 'U', 'a', 'e', 'i', 'o', 'u']);
-    format!("{} {name}", if vowel { "an" } else { "a" })
 }
 
 /// TS `withThe`: the peoples named in the plural take an article mid-sentence. A team of two, "Mongols & Rome",

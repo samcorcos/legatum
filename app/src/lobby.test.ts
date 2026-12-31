@@ -1,4 +1,4 @@
-import { OWN_EVERYTHING, STARTERS_ONLY } from './purchases';
+import { EVERYTHING, STARTERS_ONLY } from './access';
 import { teamTarget } from './gameSetup';
 import { DEFAULT_PEOPLE, FACTIONS } from './data';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -69,7 +69,7 @@ it.each(['solo', 'host'] as const)('a new %s lobby selects Athens for you, and a
 });
 
 describe('the levels a player is offered', () => {
-  it('are exactly Easy, Normal and Hard', () => {
+  it('are exactly Very Easy, Easy and Normal, under their stored names', () => {
     profile();
     expect(trainingOffered()).toBe(false);
     expect(offeredLevels()).toEqual(['Easy', 'Normal', 'Hard']);
@@ -100,7 +100,7 @@ describe('the levels a player is offered', () => {
     expect(trainingSwitch(true, '?training=1', null)).toBe(true);
   });
 
-  it('a stored Training, HardSearch or HardExperimental preference reads as Hard, ignoring old seat overrides', () => {
+  it('a stored Training, HardSearch or HardExperimental preference reads as Normal, ignoring old seat overrides', () => {
     for (const old of ['Training', 'HardSearch', 'HardExperimental']) {
       const data = profile();
       data.set(LOBBY_DIFFICULTY_KEY, JSON.stringify({ level: old, seats: { 'solo:2': old, 'solo:3': 'Easy' } }));
@@ -114,7 +114,7 @@ describe('the levels a player is offered', () => {
     }
   });
 
-  it('a lobby that already says Training plays plain Hard', () => {
+  it('a lobby that already says Training plays as Normal', () => {
     profile();
     const lobby = newLobby('solo', '9');
     const stale = { ...lobby, search: true, slots: lobby.slots.map((s) => s.kind === 'ai' ? { ...s, difficulty: 'Hard' as const, search: true } : s) };
@@ -126,7 +126,7 @@ describe('the levels a player is offered', () => {
 });
 
 describe('lobby', () => {
-  it('defaults every AI seat to Hard and writes Hard into setup', () => {
+  it('defaults every AI seat to Normal and writes its stored name into setup', () => {
     profile();
     const lobby = newLobby('solo', '42');
     expect(levelOf(lobby)).toBe('Hard');
@@ -263,7 +263,7 @@ describe('lobby', () => {
     expect(buildSetup(next).players.slice(0, 2).map((p) => p.name)).toEqual(['Player 1', 'Bob']);
   });
 
-  it('difficulty: default applies to all AIs; only non-Normal is written to the setup', () => {
+  it('difficulty: default applies to all AIs; the stored "Normal" (Easy) is left out of the setup', () => {
     let l = setDifficulty(newLobby('solo', '5'), 'Hard');
     l = setSlot(l, 3, { difficulty: 'Normal' });
     const s = buildSetup(l);
@@ -272,7 +272,7 @@ describe('lobby', () => {
     expect(s.players[3].difficulty).toBeUndefined();
   });
 
-  it('Training (developer switch on): Hard with the search flag, applied to AI seats, written to the setup only for it', () => {
+  it('Training (developer switch on): Normal with the search flag, applied to AI seats, written to the setup only for it', () => {
     researchProfile();
     let l = setDifficulty(newLobby('solo', '5'), 'Training');
     expect(levelOf(l)).toBe('Training');
@@ -280,7 +280,7 @@ describe('lobby', () => {
     const s = buildSetup(l);
     expect(s.players[0]).not.toHaveProperty('search');
     expect(s.players[1]).toMatchObject({ difficulty: 'Hard', search: true });
-    // A seat set back to plain Hard, Easy or Normal drops the flag.
+    // A seat set back to Normal or an easier level drops the flag.
     l = setSlot(l, 2, levelFields('Hard'));
     l = setSlot(l, 3, levelFields('Easy'));
     const b = buildSetup(l);
@@ -290,7 +290,7 @@ describe('lobby', () => {
     expect(b.players[3]).not.toHaveProperty('search');
     // A seat added later takes the default level.
     expect(levelOf(addSlot(removeSlot(l, 5)).slots[5])).toBe('Training');
-    // Plain Hard never writes the flag, and the flag alone (without Hard) is ignored.
+    // Normal never writes the flag, and the flag on an easier level is ignored.
     expect(buildSetup(setDifficulty(newLobby('solo', '5'), 'Hard')).players[1]).not.toHaveProperty('search');
     expect(levelOf({ difficulty: 'Normal', search: true })).toBe('Normal');
   });
@@ -309,7 +309,7 @@ describe('lobby', () => {
     for (let seed = 1; seed <= 80; seed++) {
       let full = addSlot(addSlot(newLobby('solo', String(seed))));
       for (let i = 0; i < full.slots.length; i++) full = setSlot(full, i, { faction: 'Random' });
-      const picked = buildSetup(full, OWN_EVERYTHING).players.map((p) => p.faction);
+      const picked = buildSetup(full, EVERYTHING).players.map((p) => p.faction);
       expect(picked, `seed ${seed}`).not.toContain('Russia');
       expect(picked, `seed ${seed}`).not.toContain('Inca');
     }
@@ -318,13 +318,13 @@ describe('lobby', () => {
   it('requires host ownership for manual beta picks on human seats but allows them on AI seats', () => {
     let manual = setSlot(newLobby('solo', '7'), 0, { faction: 'Russia' });
     manual = setSlot(manual, 1, { faction: 'Inca' });
-    expect(problems(manual, STARTERS_ONLY)).toEqual(['Russia is a paid faction. Choose a starter faction or Random.']);
+    expect(problems(manual, STARTERS_ONLY)).toEqual(['Playing as Russia needs a free account.']);
     const free = setSlot(manual, 0, { faction: 'Random' });
     expect(problems(free, STARTERS_ONLY)).toEqual([]);
     expect(buildSetup(free, STARTERS_ONLY).players[1].faction).toBe('Inca');
 
-    expect(problems(manual, OWN_EVERYTHING)).toEqual([]);
-    const setup = buildSetup(manual, OWN_EVERYTHING);
+    expect(problems(manual, EVERYTHING)).toEqual([]);
+    const setup = buildSetup(manual, EVERYTHING);
     expect(setup.players[0].faction).toBe('Russia');
     expect(setup.players[1].faction).toBe('Inca');
     expect(setup.players.slice(2).map((p) => p.faction)).not.toContain('Russia');
@@ -471,7 +471,7 @@ describe('lobby', () => {
     });
   });
 
-  describe('crates/client::lobby cutover: call counts, Training gating, and paywall parity', () => {
+  describe('crates/client::lobby cutover: call counts, Training gating, and access parity', () => {
     function spyLobbyCall() {
       const g = globalThis as { __legatumLobbyCall?: (request: string) => string };
       const orig = g.__legatumLobbyCall!;
@@ -530,7 +530,7 @@ describe('lobby', () => {
         expect(spy).toHaveBeenCalledTimes(8);
 
         // buildSetup: 1 call for both full and starter ownership.
-        const setupAll = buildSetup(l, OWN_EVERYTHING);
+        const setupAll = buildSetup(l, EVERYTHING);
         expect(setupAll.players).toHaveLength(l.slots.length);
         expect(spy).toHaveBeenCalledTimes(9);
         const setupStarters = buildSetup(setSlot(l, 0, { faction: 'Random' }), STARTERS_ONLY);
@@ -546,7 +546,7 @@ describe('lobby', () => {
       }
     });
 
-    it('propagates Training (Hard + search) across newLobby, setDifficulty, setSlot, setMapSize and buildSetup only when the dev switch is on', () => {
+    it('propagates Training (Normal with search) across newLobby, setDifficulty, setSlot, setMapSize and buildSetup only when the dev switch is on', () => {
       const data = researchProfile();
       data.set(LOBBY_DIFFICULTY_KEY, JSON.stringify({ level: 'Training' }));
       const freshTraining = newLobby('solo', '19');
@@ -577,21 +577,21 @@ describe('lobby', () => {
       expect(grown.search).toBe(true);
       expect(grown.slots.slice(4).every((s) => !s.search)).toBe(true);
       expect(buildSetup(grown).players.some((p) => p.search)).toBe(false);
-      // Explicitly choosing Hard clears the stale search flag.
+      // Explicitly choosing Normal clears the stale search flag.
       const cleared = setDifficulty(stale, 'Hard');
       expect(cleared.search).toBeFalsy();
     });
 
-    it('keeps purchase empire-cap and paid-faction checks intact after Rust map-size and seat edits', () => {
+    it('keeps the empire-cap and locked-faction checks intact after Rust map-size and seat edits', () => {
       profile();
       const large = setMapSize(newLobby('solo', '7'), 'Large');
       expect(large.slots).toHaveLength(8);
-      expect(problems(large, STARTERS_ONLY)).toEqual(['Choose up to 6 empires to start this game.']);
-      expect(problems(large, OWN_EVERYTHING)).toEqual([]);
+      expect(problems(large, STARTERS_ONLY)).toEqual(['Games with more than 6 empires need a free account.', 'Large maps need a free account.']);
+      expect(problems(large, EVERYTHING)).toEqual([]);
 
-      const paid = setSlot(setMapSize(newLobby('solo', '7'), 'Small'), 0, { faction: 'Rome' });
-      expect(problems(paid, STARTERS_ONLY)).toEqual(['Rome is a paid faction. Choose a starter faction or Random.']);
-      expect(problems(paid, OWN_EVERYTHING)).toEqual([]);
+      const locked = setSlot(setMapSize(newLobby('solo', '7'), 'Small'), 0, { faction: 'Rome' });
+      expect(problems(locked, STARTERS_ONLY)).toEqual(['Playing as Rome needs a free account.']);
+      expect(problems(locked, EVERYTHING)).toEqual([]);
     });
 
     it('aligns seat-name whitespace trimming between JS problems() and Rust buildSetup() for U+0085 and U+FEFF without bridge calls in problems()', () => {

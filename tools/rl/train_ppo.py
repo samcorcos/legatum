@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Stage B: Multi-head masked PPO self-play + Hard AI league trainer for Legatum (#2309).
+"""Stage B: Multi-head masked PPO self-play + Normal AI league trainer for Legatum (#2309).
 
 Trains `LegatumPolicyValueNet` directly on `LegatumVecEnv` (`liblegatum_rl.so`) using:
 - Exact per-turn Rust legality masks across all 4 heads (Research, City Economy, Diplomacy, Unit Tactics)
 - Warm-start from a Behavior Cloning `.pt` checkpoint + optional KL-to-BC anchor penalty
-- Configurable opponent mix per environment (pure 6-seat self-play or N neural + (6-N) Hard AI seats)
-- Periodic evaluation against Hard AI + automatic best checkpoint and INT8 `.lqw` export
+- Configurable opponent mix per environment (pure 6-seat self-play or N neural + (6-N) Normal AI seats)
+- Periodic evaluation against Normal AI + automatic best checkpoint and INT8 `.lqw` export
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ import torch.nn.functional as F  # noqa: E402
 from eval_vs_hard import evaluate_model_vs_hard  # noqa: E402
 from legatum_env import (  # noqa: E402
     MASK_LEN,
-    SEAT_MODE_HARD_SCRIPTED,
+    SEAT_MODE_NORMAL_SCRIPTED,
     SEAT_MODE_NEURAL,
     LegatumVecEnv,
     unpack_flat_masks,
@@ -229,7 +229,7 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Configure per-env seat modes: `hard_seats` Hard AI opponents + (6 - hard_seats) neural seats.
+    # Configure per-env seat modes: `hard_seats` Normal AI opponents + (6 - hard_seats) neural seats.
     n_envs = args.num_envs
     hard_seats = max(0, min(5, args.hard_seats))
     n_neural_per_env = 6 - hard_seats
@@ -240,7 +240,7 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
             # Rotate which seats are neural so seat order is balanced across envs
             for k in range(hard_seats):
                 s = (e + n_neural_per_env + k) % 6
-                modes[e, s] = SEAT_MODE_HARD_SCRIPTED
+                modes[e, s] = SEAT_MODE_NORMAL_SCRIPTED
                 neural_mask_np[e, s] = False
 
     # Precompute flat (env_idx, seat_idx) indices for neural seats
@@ -562,7 +562,7 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Stage B: Masked PPO self-play + Hard AI league trainer.")
+    p = argparse.ArgumentParser(description="Stage B: Masked PPO self-play + Normal AI league trainer.")
     p.add_argument("--init-checkpoint", type=str, default=None, help="BC warm-start .pt checkpoint.")
     p.add_argument(
         "--entity-aligned",
@@ -571,7 +571,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--out-dir", type=str, default="runs/ppo_stage_b")
     p.add_argument("--num-envs", type=int, default=16)
-    p.add_argument("--hard-seats", type=int, default=3, help="Number of fast scripted Hard AI seats per 6p env (0..5).")
+    p.add_argument("--hard-seats", type=int, default=3, help="Number of fast scripted Normal AI seats per 6p env (0..5).")
     p.add_argument("--rollout-steps", type=int, default=64)
     p.add_argument("--turn-limit", type=int, default=300)
     p.add_argument("--updates", type=int, default=50)

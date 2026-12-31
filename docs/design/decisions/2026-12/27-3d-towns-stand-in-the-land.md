@@ -23,6 +23,7 @@ the plan in issue #3443: ground and layout together, then the Walls.
 - **Walls** follow the town since the second part (`27-3d-walls-follow-the-town.md`), which also fills walled cities up again.
 
 **What stays.** Units keep their round stone bases: they are pieces, a town is a place. The 2D map does not change.
+(Since 2026-12-31 units have no stone either: `31-3d-rings-of-light.md`.)
 
 **Replaces in part** `24-3d-map-is-a-tabletop.md` (solid towns on a board) and `23-3d-cities-use-the-paintings.md`.
 

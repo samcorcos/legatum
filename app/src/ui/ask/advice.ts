@@ -99,7 +99,7 @@ function lines(v: PlayerView, orders: Order[], s: Suggestion): string[] {
   }
   const industry = isIndustryMode(v), faction = factionOf(v);
   if ('tech' in about) {
-    const unlocks = faction ? techCardUnlocks(v.research, about.tech, faction, industry).filter((u) => !u.locked) : [];
+    const unlocks = faction ? techCardUnlocks(v.research, about.tech, faction, industry) : [];
     const things = unlocks.filter((u) => u.kind !== 'Effect').map((u) => u.label);
     return [...own, ...(things.length ? [`It unlocks ${joinWords(things)}.`] : []), ...unlocks.filter((u) => u.kind === 'Effect').map((u) => sentence(u.label))];
   }

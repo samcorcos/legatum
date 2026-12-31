@@ -27,6 +27,8 @@ Every AI benchmark going forward — screening, held-out verification, regressio
 
 ## Common Commands
 
+**The level in these commands.** `-f difficulty=hard` runs the Normal level: `hard` is its old name, and the workflow accepts only `easy`, `normal` and `hard`. Keep `hard` here. A build from before 2026-12-31 reads `normal` as today's Easy, so `difficulty=normal` can compare two different levels when one ref is older. `legatum-sim` built from current code takes `--difficulty normal`, `easy` and `very-easy`.
+
 ### 1. Held-out `N = 300` paired confirmation (6-player random roster, `--search-rotation`)
 
 ```sh
@@ -80,11 +82,11 @@ gh workflow run ai-bench.yml \
   -f random_all_factions=true
 ```
 
-### 4. Default headless Fast Hard vs search / Live Hard (6-player random roster)
+### 4. Default headless Fast AI vs search / Live AI (6-player random roster)
 
-Under the Asymmetric Compute Budget (RFC #3236), `legatum-sim` defaults Hard seats to **Fast Hard** (`SearchConfig::fast_hard()` / `experimental_full()`, `jtd=0`, `jta=false`) when `baseline_search` / `candidate_search` are `""` — NOT Live Hard (`SearchConfig::live_hard()`, `jtd=3,jta`, which is the default in human-facing browser WASM / online `Host` sessions). Use leading preset shorthands `--search fast` (explicit Fast Hard, `jtd=0`) and `--search live` (Live Hard, `jtd=3,jta`, optionally with overrides such as `live,opr`) whenever benchmarking or comparing Live Hard in `legatum-sim` or `ai-bench.yml`. For local paired `--search-rotation` runs against Live Hard rivals (or all-Live-Hard censuses / Proxy-vs-Live-Hard runs), pass `--rival-search <spec>` (e.g. `--rival-search live`; omitted keeps `fast_hard()` bit-identically, and `--rival-search` requires at least one eligible non-focal, non-legacy scripted Hard seat). For scenario evaluations, `legatum-sim scenario` runs plain `ScriptedBrain` (no search) on the evaluated seat and `fast_hard()` on Hard rivals by default; pass `--search <spec>` (requires `--difficulty hard`, e.g. `--search live`) and optionally `--rival-search <spec>` to evaluate true `SearchBrain`-parity Hard play on the scenario seat or rivals.
+Under the Asymmetric Compute Budget (RFC #3236), `legatum-sim` defaults Normal seats to the **Fast AI** (`SearchConfig::fast_normal()` / `experimental_full()`, `jtd=0`, `jta=false`) when `baseline_search` / `candidate_search` are `""` — NOT the Live AI (`SearchConfig::live_normal()`, `jtd=3,jta`, which is the default in human-facing browser WASM / online `Host` sessions). Use leading preset shorthands `--search fast` (explicit Fast AI, `jtd=0`) and `--search live` (the Live AI, `jtd=3,jta`, optionally with overrides such as `live,opr`) whenever benchmarking or comparing the Live AI in `legatum-sim` or `ai-bench.yml`. For local paired `--search-rotation` runs against Live AI rivals (or all-Live-AI censuses / Proxy-vs-Live-AI runs), pass `--rival-search <spec>` (e.g. `--rival-search live`; omitted keeps `fast_normal()` bit-identically, and `--rival-search` requires at least one eligible non-focal, non-legacy scripted seat). For scenario evaluations, `legatum-sim scenario` runs plain `ScriptedBrain` (no search) on the evaluated seat and `fast_normal()` on AI rivals by default; pass `--search <spec>` (e.g. `--search live`) and optionally `--rival-search <spec>` to evaluate true `SearchBrain`-parity AI play on the scenario seat or rivals.
 
-Always use `-f players=6` and `-f random_all_factions=true` (leaving `all_factions`, `factions`, `rotate_factions`, and `include_faction` unset) for paired Fast Hard / Live Hard comparisons:
+Always use `-f players=6` and `-f random_all_factions=true` (leaving `all_factions`, `factions`, `rotate_factions`, and `include_faction` unset) for paired Fast AI / Live AI comparisons:
 
 ```sh
 gh workflow run ai-bench.yml \
@@ -99,24 +101,24 @@ gh workflow run ai-bench.yml \
   -f random_all_factions=true
 ```
 
-To compare default headless Fast Hard (`jtd=0`, `jta=false`) against a search candidate, pass `-f candidate_search="live"` or `-f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"` (keeping `baseline_search=""`); `summarize_matrix.py` matches the rotated search seat across both arms and verifies identical rosters. For deeper Layer 2 tactical search sweeps, pass `jtd=1` (3-turn horizon, 3 theaters, 10 units/theater, 320 default budget, 3 foe policies), `jtd=2` (4-turn horizon, 3 theaters, 12 units/theater, 600 default budget), or `jtd=3` (`LiveTactical v2`: 4-turn horizon, 3 theaters, 14 units/theater, 960 default budget, up to 4 deduplicated adversarial foe policies with risk-aware minimax scoring, spillover v2 continuation, top-2 basin beam descent, and pair-swap polish) alongside `jt`, and optionally add `jta` (Tactical v3 air-aware `joint_tactics::Arena`; requires `jt` and `jtd>=1`) — the `live` preset expands to `k=0,jt,jtd=3,jta,vf,wp` (NOT `k=0,jt,jtd=3,vf,wp`, which leaves `jta=false` and is a distinct `SearchConfig` profile). Use `-f candidate_search="live"` (human-facing Live Hard `jtd=3,jta`) or `-f candidate_search="k=0,jt,jtd=3,vf,wp"` (non-air `jtd=3` ablation); `jtd=0,jta=false` is the headless `fast` default, `jtd>=1` without `jt` or `jta` without `jt` + `jtd>=1` is a parse error, and combining `jtd`/`jtb`/`jta` labels as `-jtd<N>[-jtb<B>][-jta]`. For plain-vs-plain full-lobby runs (both `baseline_search` and `candidate_search` empty), the single-seat headline win rate is omitted and the per-faction breakdown counts every seat appearance across all games.
+To compare the default headless Fast AI (`jtd=0`, `jta=false`) against a search candidate, pass `-f candidate_search="live"` or `-f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"` (keeping `baseline_search=""`); `summarize_matrix.py` matches the rotated search seat across both arms and verifies identical rosters. For deeper Layer 2 tactical search sweeps, pass `jtd=1` (3-turn horizon, 3 theaters, 10 units/theater, 320 default budget, 3 foe policies), `jtd=2` (4-turn horizon, 3 theaters, 12 units/theater, 600 default budget), or `jtd=3` (`LiveTactical v2`: 4-turn horizon, 3 theaters, 14 units/theater, 960 default budget, up to 4 deduplicated adversarial foe policies with risk-aware minimax scoring, spillover v2 continuation, top-2 basin beam descent, and pair-swap polish) alongside `jt`, and optionally add `jta` (Tactical v3 air-aware `joint_tactics::Arena`; requires `jt` and `jtd>=1`) — the `live` preset expands to `k=0,jt,jtd=3,jta,vf,wp` (NOT `k=0,jt,jtd=3,vf,wp`, which leaves `jta=false` and is a distinct `SearchConfig` profile). Use `-f candidate_search="live"` (the human-facing Live AI `jtd=3,jta`) or `-f candidate_search="k=0,jt,jtd=3,vf,wp"` (non-air `jtd=3` ablation); `jtd=0,jta=false` is the headless `fast` default, `jtd>=1` without `jt` or `jta` without `jt` + `jtd>=1` is a parse error, and combining `jtd`/`jtb`/`jta` labels as `-jtd<N>[-jtb<B>][-jta]`. For plain-vs-plain full-lobby runs (both `baseline_search` and `candidate_search` empty), the single-seat headline win rate is omitted and the per-faction breakdown counts every seat appearance across all games.
 
 ### 5. Head-to-head for one AI gene
 
 A paired run changes the gene in every seat at once, so it shows balance, not strength. To test strength, some seats of each game play the gene and the others don't.
 
-**On Actions (the result to quote).** `ai-bench.yml` takes no params files, so set the gene by people on a scratch branch, in `DecisionParams::builtin_for_difficulty` (`crates/ai/src/params.rs`), Hard only. One commit has it on for half the peoples and off for the rest; the next commit swaps the halves. Run the 6-player random all-civilizations census command above (`players=6`, `random_all_factions=true`) with the first as `baseline_ref` and the second as `candidate_ref`. From the per-people table, wins with the gene are the first half's baseline wins plus the second half's candidate wins; the rest are wins without it. Halves of 7 and 6 peoples even out over the two arms. Never merge the branch.
+**On Actions (the result to quote).** `ai-bench.yml` takes no params files, so set the gene by people on a scratch branch, in `DecisionParams::builtin_for_difficulty` (`crates/ai/src/params.rs`), Normal level only. One commit has it on for half the peoples and off for the rest; the next commit swaps the halves. Run the 6-player random all-civilizations census command above (`players=6`, `random_all_factions=true`) with the first as `baseline_ref` and the second as `candidate_ref`. From the per-people table, wins with the gene are the first half's baseline wins plus the second half's candidate wins; the rest are wins without it. Halves of 7 and 6 peoples even out over the two arms. Never merge the branch.
 
 **With params files (a quick local check).** Seat `s` of game `i` plays the opponent file when `s + i` is odd, so use an even number of games:
 
 ```sh
 echo '{"schema":1,"name":"on","decisions":{"<gene>":1}}' > on.json
 echo '{"schema":1,"name":"off","decisions":{"<gene>":0}}' > off.json
-cargo run --release -p legatum-sim -- --players 6 --random-all-factions --difficulty hard \
+cargo run --release -p legatum-sim -- --players 6 --random-all-factions --difficulty normal \
   --games 2 --seed <first-seed> --ai-params on.json --opponent-params off.json --out-dir <dir>
 ```
 
-Each seat's `brain` in the output JSON says which file it played (`scripted@on`, `scripted@off`). Since #2969 these seats play the shipped Hard, search included; head-to-heads from before that used the plain scripted Hard for any seat with a file.
+Each seat's `brain` in the output JSON says which file it played (`scripted@on`, `scripted@off`). Since #2969 these seats play the shipped AI, search included; head-to-heads from before that used the plain scripted AI for any seat with a file.
 
 ## Reading Results
 
@@ -136,7 +138,7 @@ The summary (`tools/sim/summarize_matrix.py`, saved as `ai-bench-summary/summary
 
 ## Notes & Limits
 
-- **Scope:** Pair the hosted matrix with the public human gate (`tools/sim/human_bench.py`, `docs/sim-results/human-bench/README.md`): recorded human games replayed against the candidate from turn 1, plus the checkpoint suite. A Hard default change needs its `Gate: PASS`. Do not require private out-of-Git tapes.
+- **Scope:** Pair the hosted matrix with the public human gate (`tools/sim/human_bench.py`, `docs/sim-results/human-bench/README.md`): recorded human games replayed against the candidate from turn 1, plus the checkpoint suite. An AI default change needs its `Gate: PASS`. Do not require private out-of-Git tapes.
 - **Security:** `workflow_dispatch` only, `permissions: contents: read`, zero secrets, SHA-pinned actions.
 - **Shard cap:** `shards` is bounded to `1..20` (up to 80 free vCPUs on public GitHub Actions) and `games_per_shard` to `1..160` (each shard has a 30-minute timeout on 4 vCPUs).
 - **Determinism:** Every shard uses disjoint seeds `seed_start + shard * games_per_shard`, so baseline and candidate play the exact same seeds and rosters.

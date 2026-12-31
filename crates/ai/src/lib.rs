@@ -60,7 +60,6 @@ mod diplomacy;
 mod door;
 mod dual;
 mod focus;
-mod hard_defense;
 pub mod hold;
 mod investment;
 mod knobs;
@@ -69,10 +68,12 @@ mod market;
 mod military;
 mod modernization;
 mod movement;
+mod normal_defense;
 pub mod op_ranker;
 pub mod operation;
 mod opportunity;
 mod params;
+pub mod payment;
 pub mod plan;
 mod production;
 mod provinces;
@@ -94,6 +95,7 @@ mod settlement;
 mod siege_buy;
 mod site_strategy;
 mod strategy;
+mod strength;
 mod supply;
 mod supply_value;
 mod tactics;
@@ -138,17 +140,21 @@ mod door_tests;
 #[cfg(test)]
 mod dual_tests;
 #[cfg(test)]
+mod fall_charge_tests;
+#[cfg(test)]
 mod fixture;
 #[cfg(test)]
 mod focus_tests;
-#[cfg(test)]
-mod hard_defense_tests;
 #[cfg(test)]
 mod hollow_tests;
 #[cfg(test)]
 mod intel_tests;
 #[cfg(test)]
 mod market_tests;
+#[cfg(test)]
+mod normal_defense_tests;
+#[cfg(test)]
+mod payment_tests;
 #[cfg(test)]
 mod plan_tests;
 #[cfg(test)]
@@ -243,7 +249,7 @@ pub trait Brain: Send {
     fn campaign_events(&self) -> &[campaign::CampaignEvent] {
         &[]
     }
-    /// Goal-driven plan switches and blocked purchases (Hard scripted seats).
+    /// Goal-driven plan switches and blocked purchases (Normal scripted seats).
     fn plan_events(&self) -> &[plan::PlanEvent] {
         &[]
     }
@@ -256,7 +262,7 @@ pub trait Brain: Send {
     fn blocked_expenses(&self) -> u32 {
         0
     }
-    /// Hard+Search rollouts, one per searched plan review point.
+    /// Normal+Search rollouts, one per searched plan review point.
     fn search_events(&self) -> &[search::SearchEvent] {
         &[]
     }
@@ -279,6 +285,17 @@ pub trait Brain: Send {
     /// this hook to their underlying scripted brain; calling `plan` alone omits aircraft.
     fn add_air_orders(&self, _view: &PlayerView, _orders: &mut Vec<Order>) {}
 
+    /// The last pass, on orders already cut to the budget: `ScriptedBrain` drops builds its own
+    /// mission orders closed and trades at the world market. `affordable` is `view` with only
+    /// the production it has materials for. Policy wrappers forward this hook too.
+    fn finish_orders(
+        &mut self,
+        _view: &PlayerView,
+        _affordable: &PlayerView,
+        _orders: &mut Vec<Order>,
+    ) {
+    }
+
     /// Whether this AI would sign `offer`, a Peace naming cities, now.
     /// `None` when it can't say.
     fn would_settle(
@@ -286,6 +303,19 @@ pub trait Brain: Send {
         _view: &PlayerView,
         _offer: &legatum_core::diplomacy::PeaceProposal,
     ) -> Option<bool> {
+        None
+    }
+
+    /// What this AI would pay `recipient` for the cities `offer`, without a payment yet, hands back to
+    /// it: each choice in `terms` it could sign, with the most Gold on top. Empty if it refuses the
+    /// cities themselves, `None` when it can't say.
+    fn payment_limits(
+        &self,
+        _view: &PlayerView,
+        _offer: &legatum_core::diplomacy::PeaceProposal,
+        _recipient: legatum_core::PlayerId,
+        _terms: &[Option<payment::Goods>],
+    ) -> Option<Vec<payment::GoldLimit>> {
         None
     }
 
@@ -358,13 +388,6 @@ pub trait Brain: Send {
         }
     }
 
-    /// Decision parameters and Hard-mode flag for goal actions in the shared `Brain::orders`
-    /// pipeline. Defaults to shared non-Hard defaults; wrapper brains override only where
-    /// difficulty-scoped goal actions are enabled.
-    fn goal_action_context(&self) -> (DecisionParams, bool) {
-        (DecisionParams::default(), false)
-    }
-
     /// Units protected by the active operational allocation for `view.turn`, honored by
     /// post-plan passes such as `goal_actions::retire_units`.
     fn protected_units(
@@ -377,15 +400,15 @@ pub trait Brain: Send {
     /// Every brain sees only production it has the materials for and never spends more of one
     /// than is free, so its orders stay valid.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
+        let full_view = view;
         let view = supply::affordable(view);
         let mut orders = self.plan(&view);
-        let (decisions, hard) = self.goal_action_context();
         let protected = self.protected_units(&view);
         goal_actions::with_goal_actions_for_difficulty(
             &view,
             &mut orders,
-            &decisions,
-            hard,
+            &DecisionParams::default(),
+            false,
             &protected,
         );
         self.add_air_orders(&view, &mut orders);
@@ -394,10 +417,11 @@ pub trait Brain: Send {
         drop_stays_in_allied_cities(&view, &mut orders);
         drop_leaving_orders_of_locked_units(&view, &mut orders);
         drop_purchases_in_frozen_cities(&view, &mut orders);
+        self.finish_orders(full_view, &view, &mut orders);
         orders
     }
 
-    /// The same live call with optional observer data. Only scripted Hard overrides this.
+    /// The same live call with optional observer data. Only scripted Normal overrides this.
     fn orders_with_decision_trace(
         &mut self,
         view: &PlayerView,
@@ -595,6 +619,8 @@ mod expansion_tests;
 mod faction_tests;
 #[cfg(test)]
 mod india_settler_tests;
+#[cfg(test)]
+mod settler_scout_tests;
 #[cfg(test)]
 mod spend_hoard_tests;
 

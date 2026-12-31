@@ -3,6 +3,7 @@
 
 mod barbarian_telemetry;
 mod border_telemetry;
+mod capital_fall;
 mod clock;
 mod goal_city_telemetry;
 mod hold_telemetry;
@@ -114,10 +115,10 @@ struct Cli {
         value_parser = parse_rule_off,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     rule_off: Vec<legatum_core::experiments::FactionRule>,
-    /// Hard seats that play the scripted Hard without the shipped search: `all` or seat numbers
+    /// Normal seats that play the scripted Normal without the shipped search: `all` or seat numbers
     /// (comma list).
-    #[arg(long, value_delimiter = ',', conflicts_with_all = ["replay", "replay_export", "tape_in"])]
-    legacy_hard: Vec<String>,
+    #[arg(long, alias = "legacy-hard", value_delimiter = ',', conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    legacy_normal: Vec<String>,
     /// Hide mission opportunities from these seats (comma-separated, zero-based or all).
     #[arg(long, value_delimiter = ',', conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     ignore_missions: Vec<String>,
@@ -165,22 +166,22 @@ struct Cli {
     #[arg(long)]
     barbarians: Option<bool>,
     /// Difficulty of the scripted AI opponents in a Proxy benchmark, or of every seat otherwise.
-    #[arg(long, default_value = "normal", value_parser = parse_difficulty)]
+    #[arg(long, default_value = "normal", conflicts_with = "difficulty_rotation", value_parser = parse_difficulty)]
     difficulty: legatum_core::AiDifficulty,
-    /// Hard+Search: scripted Hard seats decide plan reviews by rollouts. Value: `k=3,h=20,d=2`
+    /// Normal+Search: scripted AI seats decide plan reviews by rollouts. Value: `k=3,h=20,d=2`
     /// (any subset; `omniscient` adds the diagnostic upper bound that reads the true state).
     #[arg(long, value_parser = legatum_ai::search::SearchConfig::parse,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     search: Option<legatum_ai::search::SearchConfig>,
-    /// Non-focal Hard AI search profile (default: `fast_hard()` when omitted). Accepts the same
+    /// Non-focal scripted AI search profile (default: `fast_normal()` when omitted). Accepts the same
     /// spec as `--search` (e.g. `live`, `fast`, `k=0,jt,jtd=3,jta,vf,wp`). With
     /// `--search-rotation`, the focal rotated seat uses `--search` while other eligible scripted
-    /// Hard seats use `--rival-search`.
+    /// seats use `--rival-search`.
     #[arg(long, value_parser = parse_search_spec,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     rival_search: Option<legatum_ai::search::SearchConfig>,
     /// Fitted Phase 2 operation ranker weights JSON (from `fit_op_ranker.py --json-out`,
-    /// `train_op_ranker_nn.py`, or per-family JSON) applied to Hard seats with `--search ...,opr`
+    /// `train_op_ranker_nn.py`, or per-family JSON) applied to scripted seats with `--search ...,opr`
     /// (enables G3 full-game benchmarks without recompiling; accepts a path or inline `{...}` JSON).
     #[arg(long, requires = "search",
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
@@ -189,7 +190,7 @@ struct Cli {
     /// `--op-ranker-weights` (default 0: any strictly positive score beats `Continue`).
     #[arg(long, default_value_t = 0, requires = "op_ranker_weights")]
     op_ranker_margin: i64,
-    /// Training mode: every Hard AI seat's battles are searched (`legatum_ai::training`), and
+    /// Training mode: every Normal AI seat's battles are searched (`legatum_ai::training`), and
     /// each game's log goes to DIR/game-<seed>.jsonl (the app's format, source `selfplay`).
     #[arg(long, value_name = "DIR")]
     training: Option<std::path::PathBuf>,
@@ -207,7 +208,7 @@ struct Cli {
     /// With --training or --retrain: rollouts per battle (deterministic budget; 0 = until converged).
     #[arg(long, default_value_t = 4096)]
     training_budget: u64,
-    /// With --search: one search seat per game (rotating across eligible scripted Hard seats),
+    /// With --search: one search seat per game (rotating across eligible scripted seats),
     /// the rest plain.
     #[arg(long, requires = "search")]
     search_rotation: bool,
@@ -215,13 +216,13 @@ struct Cli {
     /// (i / 2) mod 64 on seed + i / 2, side A (the --search-rotation seat) in seat i mod 2.
     #[arg(long, conflicts_with_all = ["factions", "include_faction", "mirror", "proxy", "strategy_matchups"])]
     duel_matrix: bool,
-    /// With --duel-matrix: side B plays this opponent instead of plain Hard: a
+    /// With --duel-matrix: side B plays this opponent instead of plain Normal: a
     /// human-playbook proxy (proxy8o, proxy8g, proxy7, proxy6).
     #[arg(long, requires = "duel_matrix")]
     duel_opponent: Option<runner::DuelOpponent>,
     /// Tuned AI decision parameters (JSON, see docs/ai-evolution.md) for scripted seats.
     /// Knobs only: the file cannot express rules, yields, costs or vision (pillar 6).
-    /// Hard seats still play the shipped Hard, search included, except under --legacy-hard.
+    /// Normal seats still play the shipped Normal, search included, except under --legacy-normal.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     ai_params: Option<PathBuf>,
     /// Parameters for half the seats (seat s of game i when s + i is odd); the rest use
@@ -250,14 +251,14 @@ struct Cli {
     diversity_min_entropy: f64,
     #[arg(long, default_value_t = DEFAULT_MIN_MATCHUP_GAMES, value_parser = clap::value_parser!(u64).range(1..))]
     diversity_min_matchup_games: u64,
-    /// Cycle Easy/Normal/Hard across seats, starting at offset 0, 1 or 2 (scripted only).
+    /// Cycle Very Easy/Easy/Normal across seats, starting at offset 0, 1 or 2 (scripted only).
     /// Run all three offsets with the same seeds to balance every faction and start.
     #[arg(long, value_parser = clap::value_parser!(u8).range(0..3))]
     difficulty_rotation: Option<u8>,
     /// Write one order tape per game into this directory.
     #[arg(long)]
     tape_out: Option<PathBuf>,
-    /// Write one JSONL decision file per game, with one row per Hard seat-turn.
+    /// Write one JSONL decision file per game, with one row per Normal seat-turn.
     #[arg(long)]
     decision_trace: Option<PathBuf>,
     /// Replay every tape in this directory (no AI) and check hashes, then exit.
@@ -310,12 +311,14 @@ fn parse_proxy_version(value: &str) -> Result<u32, String> {
     }
 }
 
+/// The AI levels by their names on screen. `hard` is the old name of `normal`, kept because
+/// benchmark workflows and recorded commands say it.
 fn parse_difficulty(value: &str) -> Result<legatum_core::AiDifficulty, String> {
     match value {
+        "very-easy" => Ok(legatum_core::AiDifficulty::VeryEasy),
         "easy" => Ok(legatum_core::AiDifficulty::Easy),
-        "normal" => Ok(legatum_core::AiDifficulty::Normal),
-        "hard" => Ok(legatum_core::AiDifficulty::Hard),
-        _ => Err("difficulty must be easy, normal, or hard".into()),
+        "normal" | "hard" => Ok(legatum_core::AiDifficulty::Normal),
+        _ => Err("difficulty must be very-easy, easy or normal".into()),
     }
 }
 
@@ -619,7 +622,7 @@ fn lobby_options(cli: &Cli) -> Result<lobby::Config, String> {
     if cli.mirror && cli.brain != BrainMode::Scripted {
         return Err("--mirror requires --brain scripted".into());
     }
-    for seat in cli.legacy_hard.iter().chain(&cli.ignore_missions) {
+    for seat in cli.legacy_normal.iter().chain(&cli.ignore_missions) {
         if seat != "all" && seat.parse::<usize>().map_or(true, |s| s >= players) {
             return Err(format!(
                 "AI seat {seat} outside this {players}-player lobby"
@@ -664,9 +667,6 @@ fn build_run_opts(cli: &Cli) -> Result<(RunOpts, usize), String> {
     }
     if cli.proxy.is_some() && cli.brain != BrainMode::Scripted {
         return Err("--proxy requires --brain scripted".into());
-    }
-    if cli.difficulty_rotation.is_some() && cli.difficulty != legatum_core::AiDifficulty::Normal {
-        return Err("--difficulty conflicts with --difficulty-rotation".into());
     }
     let params = cli.ai_params.as_deref().map(load_params).transpose()?;
     let opponent = cli
@@ -756,12 +756,10 @@ fn build_run_opts(cli: &Cli) -> Result<(RunOpts, usize), String> {
         rule_experiments,
         tuning: runner::Tuning {
             ignore_missions: seat_record::legacy_seats(&cli.ignore_missions)?,
-            legacy_hard: seat_record::legacy_seats(&cli.legacy_hard)?,
+            legacy_normal: seat_record::legacy_seats(&cli.legacy_normal)?,
             params,
             opponent,
-            difficulty: (cli.proxy.is_none()
-                && cli.difficulty_rotation.is_none()
-                && cli.difficulty != legatum_core::AiDifficulty::Normal)
+            difficulty: (cli.proxy.is_none() && cli.difficulty_rotation.is_none())
                 .then_some(cli.difficulty),
             search: cli.search,
             rival_search: cli.rival_search,
@@ -949,7 +947,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         min_entropy: cli.diversity_min_entropy,
         min_matchup_games: cli.diversity_min_matchup_games,
     });
-    let first_setup = runner::setup_for(cli.seed, &opts);
+    let first_setup = runner::first_setup(cli.seed, &opts);
     let meta = RunMeta {
         label: label.clone(),
         date: clock::date(started_secs),
@@ -1421,7 +1419,7 @@ mod tests {
         }
         for args in [
             vec!["sim", "--players", "2", "--factions", "India"],
-            vec!["sim", "--players", "2", "--legacy-hard", "3"],
+            vec!["sim", "--players", "2", "--legacy-normal", "3"],
             vec!["sim", "--players", "2", "--proxy", "0"],
             vec!["sim", "--mirror", "--brain", "mixed"],
         ] {
@@ -1484,7 +1482,7 @@ mod tests {
                 &seat.to_string(),
                 "--rotate-proxy",
                 "--difficulty",
-                "hard",
+                "normal",
             ])
             .unwrap();
             let lobby = lobby_options(&cli).unwrap();
@@ -1668,6 +1666,20 @@ mod tests {
     }
 
     #[test]
+    fn cli_levels_use_the_names_on_screen_and_hard_still_means_normal() {
+        use legatum_core::AiDifficulty::{Easy, Normal, VeryEasy};
+        for (name, level) in [
+            ("very-easy", VeryEasy),
+            ("easy", Easy),
+            ("normal", Normal),
+            ("hard", Normal),
+        ] {
+            assert_eq!(parse_difficulty(name), Ok(level));
+        }
+        assert!(Cli::try_parse_from(["legatum-sim", "--legacy-hard", "all"]).is_ok());
+    }
+
+    #[test]
     fn cli_difficulty_rotation_is_a_three_way_offset() {
         for offset in 0..3 {
             let cli =
@@ -1779,7 +1791,7 @@ mod tests {
             "--opponent-params",
             good.to_str().unwrap(),
             "--difficulty",
-            "hard",
+            "normal",
         ])
         .unwrap();
         assert!(cli.ai_params.is_some() && cli.opponent_params.is_some());
@@ -1800,12 +1812,12 @@ mod tests {
             "7",
             "--rotate-proxy",
             "--difficulty",
-            "hard",
+            "normal",
         ])
         .unwrap();
         assert_eq!(cli.proxy, Some(7));
         assert!(cli.rotate_proxy);
-        assert_eq!(cli.difficulty, legatum_core::AiDifficulty::Hard);
+        assert_eq!(cli.difficulty, legatum_core::AiDifficulty::Normal);
         assert_eq!(cli.proxy_version, 7);
         assert_eq!(cli.proxy_start, None);
         let peace =
@@ -1892,13 +1904,13 @@ mod tests {
         let live = Cli::try_parse_from(["legatum-sim", "--rival-search", "live"]).unwrap();
         assert_eq!(
             live.rival_search,
-            Some(legatum_ai::search::SearchConfig::live_hard())
+            Some(legatum_ai::search::SearchConfig::live_normal())
         );
 
         let fast = Cli::try_parse_from(["legatum-sim", "--rival-search", "fast"]).unwrap();
         assert_eq!(
             fast.rival_search,
-            Some(legatum_ai::search::SearchConfig::fast_hard())
+            Some(legatum_ai::search::SearchConfig::fast_normal())
         );
 
         let custom = Cli::try_parse_from([
@@ -1912,7 +1924,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             custom.search,
-            Some(legatum_ai::search::SearchConfig::live_hard())
+            Some(legatum_ai::search::SearchConfig::live_normal())
         );
         assert_eq!(
             custom.rival_search,
@@ -1969,11 +1981,11 @@ mod tests {
         let unset_json = serde_json::to_value(&meta).unwrap();
         assert!(unset_json.get("rival_search").is_none());
 
-        meta.rival_search = Some(legatum_ai::search::SearchConfig::live_hard().label());
+        meta.rival_search = Some(legatum_ai::search::SearchConfig::live_normal().label());
         let set_json = serde_json::to_value(&meta).unwrap();
         assert_eq!(
             set_json["rival_search"],
-            legatum_ai::search::SearchConfig::live_hard().label()
+            legatum_ai::search::SearchConfig::live_normal().label()
         );
     }
 

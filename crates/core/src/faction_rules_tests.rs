@@ -319,7 +319,7 @@ fn captured_city_uses_its_current_owners_industry_rule_and_names_the_loss() {
 }
 
 #[test]
-fn german_deposits_double_base_and_mine_supply_and_switch_off_independently() {
+fn german_deposits_pay_double_and_the_rule_switches_off() {
     use crate::resources::{self, Resource};
     let iron = |s: &GameState, p| {
         crate::rules::test_support::income(s, p, crate::industry::SupplyKind::Iron)
@@ -329,9 +329,9 @@ fn german_deposits_double_base_and_mine_supply_and_switch_off_independently() {
     s.player_mut(P0).techs.insert(TechId::IronWorking);
     let tile = s.map.get_mut(at(5, 5)).unwrap();
     tile.resource = Some(Resource::Iron);
-    assert_eq!(iron(&s, P0), 6);
+    assert_eq!(iron(&s, P0), 2);
     s.setup.rule_experiments = off(FactionRule::GermanyDoubleSupply);
-    assert_eq!(iron(&s, P0), 3);
+    assert_eq!(iron(&s, P0), 1);
     assert_eq!(
         resources::mine_supply_gain(Faction::Germany, s.setup.rule_experiments.faction_rules_off),
         1
@@ -402,9 +402,8 @@ fn swiss_tolls_off_removes_the_gold_per_two_population() {
 fn swiss_interest_off_pays_no_interest() {
     let mut s = state_of(Faction::Switzerland, None);
     s.player_mut(P0).gold = 1_234;
-    assert_eq!(economy::swiss_interest_gross(&s, P0), 12);
+    assert_eq!(economy::swiss_interest(&s, P0), 12);
     s.setup.rule_experiments = off(FactionRule::SwissInterest);
-    assert_eq!(economy::swiss_interest_gross(&s, P0), 0);
     assert_eq!(economy::swiss_interest(&s, P0), 0);
 }
 

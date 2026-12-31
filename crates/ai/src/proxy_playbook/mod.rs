@@ -227,6 +227,11 @@ struct WarLog {
     losses: u32,
 }
 
+/// What an easier AI level takes from a unit's `base` strength (zero or negative).
+fn easier_ai(u: &UnitView, base: i32) -> i32 {
+    legatum_core::handicap::strength_change(u.handicap, base)
+}
+
 struct PlaybookBrain {
     profile: ProxyProfile,
     phase: Phase,
@@ -1598,7 +1603,7 @@ impl Plan<'_> {
             terrain,
             u.fortify,
             u.level,
-        );
+        ) + easier_ai(u, u.strength);
         let units: i32 = self
             .ctx
             .enemy_units
@@ -1611,7 +1616,7 @@ impl Plan<'_> {
                         e.kind,
                         e.hp,
                         e.level,
-                    ),
+                    ) + easier_ai(e, e.ranged),
                     defense,
                     120,
                 )
@@ -1634,7 +1639,7 @@ impl Plan<'_> {
             terrain,
             if h == u.pos { u.fortify } else { 0 },
             u.level,
-        );
+        ) + easier_ai(u, u.strength);
         let shield = self.shielding_city(h).filter(|_| u.military);
         let worst = |attack: i32, vs_city: i32| {
             (
@@ -1659,7 +1664,7 @@ impl Plan<'_> {
                         e.kind,
                         if h == u.pos { e.hp } else { hp },
                         e.level,
-                    );
+                    ) + easier_ai(e, e.ranged);
                     let (to_unit, to_city) = worst(
                         attack,
                         attack + legatum_core::data::siege_city_bonus(e.kind),
@@ -1693,7 +1698,8 @@ impl Plan<'_> {
                 });
                 if reachable {
                     let attack =
-                        legatum_core::combat::unit_attack_total(faction, e.kind, hp, e.level);
+                        legatum_core::combat::unit_attack_total(faction, e.kind, hp, e.level)
+                            + easier_ai(e, e.strength);
                     let (to_unit, to_city) = worst(attack, attack);
                     (to_unit, to_city, false)
                 } else {

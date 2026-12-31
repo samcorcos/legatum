@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
-import { RemoteClient, type SeatStatus } from '../remote';
+import { RemoteClient, type ServerStatus } from '../remote';
 import { useGame } from '../store';
 import { SeatBar } from './SeatBar';
 
@@ -25,7 +25,7 @@ it('waits for living online players and drops eliminated players from the waitin
   const mock = new FixtureClient();
   await mock.newGame(await mock.standardSetup('7', 'India', 'Byzantium', 'Ana', 'Ben'));
   const view = mock.view(0);
-  const seats: SeatStatus[] = view.players.slice(0, 3).map((p, seat) => ({
+  const seats: ServerStatus['seats'] = view.players.slice(0, 3).map((p, seat) => ({
     seat, player: p.id, name: p.name, faction: p.faction,
     connected: true, reserved: true, ready: seat === 0, orders: 0,
   }));
@@ -97,7 +97,7 @@ it('lets the host remove an open seat no guest has taken, so it stops holding up
   const mock = new FixtureClient();
   await mock.newGame(await mock.standardSetup('7', 'India', 'Byzantium', 'Ana', 'Ben'));
   const view = mock.view(0);
-  const seats: SeatStatus[] = view.players.slice(0, 2).map((p, seat) => ({
+  const seats: ServerStatus['seats'] = view.players.slice(0, 2).map((p, seat) => ({
     seat, player: p.id, name: p.name, faction: p.faction,
     connected: seat === 0, reserved: seat === 0, ready: false, orders: 0,
   }));

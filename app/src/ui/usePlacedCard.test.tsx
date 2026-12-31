@@ -34,6 +34,7 @@ function Card({ kind, tall }: { kind: string; tall: boolean }) {
 
 it.each([
   { kind: 'settlement-card', tall: false, clear: ['minimap', 'lens-legend'] },
+  { kind: 'tilecard', tall: false, clear: ['minimap', 'lens-legend'] },
   { kind: 'forecast', tall: true, clear: ['ms-side', 'turn-action-dock', 'unit-panel'] },
   { kind: 'forecast', tall: false, clear: ['ms-side', 'turn-action-dock', 'unit-panel'] },
 ])('keeps $kind clear of $clear (tall: $tall)', ({ kind, clear, tall }) => {

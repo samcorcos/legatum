@@ -582,6 +582,26 @@ describe('strike targets: one per tile', () => {
     expect(hostile.map((s) => [s.owner, s.city])).toEqual(state === 'War' ? [[3, false]] : []);
     expect(peaceful.map((s) => [s.owner, s.city])).toEqual(state === 'War' ? [] : [[3, false]]);
     expect(airState(v, city, bomber, [], undefined)).toMatchObject(state === 'War' ? { kind: 'ready', targets: 1 } : { kind: 'idle', targets: 0 });
+    // At Peace the guard can still be struck, after a War: the list says so, not that only a melee unit can take the city (#4531).
+    if (state === 'Peace') expect(noTargetReason(v, city, 'Bomber')).toMatch(/within reach.*War/);
+    // A rival at Peace elsewhere in reach doesn't hide why the city itself is no target.
+    if (state === 'Peace') { v.units.find((u) => u.owner === 3)!.pos = fromOffset(10, 8); expect(noTargetReason(v, city, 'Bomber')).toBe('Surat is at 1 population. Only a melee unit can take it.'); }
+  });
+  it('War queued this turn on a city\'s owner, or on the ally it fights beside, says why its empty city at 1 population is no target (#4590)', () => {
+    const { v, city } = wing(null, (view) => {
+      Object.assign(addCity(view, 2, 'Surat', fromOffset(11, 8)), { hp: 0, population: 1 });
+      view.players.forEach((p) => { p.team = p.id; });
+      view.team = 0;
+      const [onOwner, onAlly] = wars([2, 3], view.turn);
+      view.diplomacy = { ...view.diplomacy, legacy: false, met: [1, 2, 3], strangers: [], relations: [2, 3].map((b) => ({ a: 0, b, state: 'Peace', guarantee_until: 0 })),
+        actions: [onOwner, { ...onAlly, new_wars: [{ team: 2, enemy: 0 }] }] } as unknown as PlayerView['diplomacy'];
+    });
+    const why = (...against: number[]) => noTargetReason(v, city, 'Bomber', against.map((team) => ({ type: 'DeclareWar', against: team, breach: false })));
+    expect(why()).toBe('No enemy unit or city is visible within 8 tiles of Bern.');
+    expect(why(2)).toBe('Surat is at 1 population. Only a melee unit can take it.');
+    expect(why(3)).toBe('Surat is at 1 population. Only a melee unit can take it.');
+    v.diplomacy.actions.forEach((a) => { a.effective_turn = v.turn + 1; });
+    expect(why(2)).toBe('No enemy unit or city is visible within 8 tiles of Bern.');
   });
   it('a strike an Air Defence stops comes after every strike that can land', () => {
     const { v, city } = wing(null, (view) => {
@@ -633,6 +653,15 @@ describe('a strike on the turn war is declared', () => {
     expect(airOverlayFor(v, city.id, { plane: 51, what: 'strike', hover: null }, orders)!.candidates).toEqual([fromOffset(10, 8)]);
   });
 
+  it('a War on their ally that draws them in this turn opens the strike too (#4531)', () => {
+    const { v, city, bomber } = peace();
+    const team = v.players.find((p) => p.id === 2)!.team, against = 99;
+    v.diplomacy!.relations.push({ ...v.diplomacy!.relations[0], b: against });
+    v.diplomacy!.actions = [{ ...v.diplomacy!.actions[0], order: { type: 'DeclareWar', against, breach: false }, new_wars: [{ team, enemy: v.team }] }];
+    expect(airState(v, city, bomber, [], undefined)).toMatchObject({ kind: 'idle', targets: 0 });
+    expect(airState(v, city, bomber, [{ type: 'DeclareWar', against, breach: false }], undefined)).toMatchObject({ kind: 'ready', targets: 1 });
+  });
+
   it('a War that only starts next turn does not open the strike', () => {
     const { v, city, bomber } = peace();
     (v.diplomacy as unknown as { actions: { effective_turn: number }[] }).actions[0].effective_turn = v.turn + 1;
@@ -656,7 +685,7 @@ describe('airRestingHeal', () => {
 
 describe('an aircraft upgrade (issue 2142)', () => {
   const ready = { kind: 'ready' } as Parameters<typeof airUpgrades>[2];
-  it('only the bomber branch costs Munitions, and two aircraft cannot spend the same 10', () => {
+  it('only the bomber branch costs Munitions, and two aircraft cannot spend the same 30', () => {
     const { v, bomber } = wing();
     const plane: AircraftView = { ...bomber, kind: 'Biplane', upgrade_options: [
       { via: 'Fighter', to: 'Fighter', cost: 80 }, { via: 'Bomber', to: 'Bomber', cost: 100 },
@@ -664,25 +693,25 @@ describe('an aircraft upgrade (issue 2142)', () => {
     v.aircraft = [plane, { ...plane, id: plane.id + 1 }];
     v.industry = { factory_cities: [], active_corridors: [] };
     v.economy.gold = 500;
-    v.stockpiles = [stockRow('Munitions', 10, { income: 2 }), stockRow('Machines', 0)];
+    v.stockpiles = [stockRow('Munitions', 30, { income: 2 }), stockRow('Machines', 20)];
     const quote = (orders: Order[]) => airUpgrades(v, v.aircraft![1]!, ready, orders, []).options.map((o) => o.blocker);
     expect(quote([])).toEqual([null, null]);
     expect(quote([{ type: 'UpgradeAircraft', plane: plane.id, to: 'Bomber' }]))
-      .toEqual([null, 'Needs 10 Munitions: you have 0. +2\u00a0a\u00a0turn, ready in 5 turns.']);
-    v.stockpiles = [stockRow('Munitions', 14, { aside: 10 })];
-    expect(quote([])).toEqual([null, 'Needs 10 Munitions: you have 4 free. How to earn Munitions.']);
+      .toEqual([null, 'Needs 30 Munitions: you have 0. +2\u00a0a\u00a0turn, ready in 15 turns.']);
+    v.stockpiles = [stockRow('Munitions', 14, { aside: 10 }), stockRow('Machines', 10)];
+    expect(quote([])).toEqual([null, 'Needs 30 Munitions: you have 4 free. How to earn Munitions.']);
   });
 
   it('a jet costs only the Microchips its old form did not, and stealth costs nothing more', () => {
     const { v, bomber } = wing();
     v.industry = { factory_cities: [], active_corridors: [] };
     v.economy.gold = 500;
-    v.stockpiles = [stockRow('Microchips', 10), stockRow('Munitions', 0)];
+    v.stockpiles = [stockRow('Microchips', 30), stockRow('Munitions', 0), stockRow('Oil', 10)];
     const plane: AircraftView = { ...bomber, upgrade_options: [{ via: 'JetBomber', to: 'JetBomber', cost: 100 }] };
     const quote = () => airUpgrades(v, plane, ready, [], []).options[0]!;
-    expect(quote()).toMatchObject({ needs: ['Microchips'], blocker: null });
-    v.stockpiles = [stockRow('Microchips', 4)];
-    expect(quote().blocker).toBe('Needs 10 Microchips: you have 4. How to earn Microchips.');
+    expect(quote()).toMatchObject({ needs: [{ kind: 'Microchips', amount: 30 }], blocker: null });
+    v.stockpiles = [stockRow('Microchips', 4), stockRow('Oil', 10)];
+    expect(quote().blocker).toBe('Needs 30 Microchips: you have 4. How to earn Microchips.');
     plane.kind = 'JetBomber';
     plane.upgrade_options![0]!.to = 'StealthBomber';
     expect(quote()).toMatchObject({ needs: [], blocker: null });

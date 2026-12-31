@@ -77,14 +77,14 @@ impl<'a> Planner<'a> {
 
     /// How many more units the materials left can equip with Siege.
     fn siege_uses(&self) -> i32 {
-        legatum_core::industry::siege_supply_kind(self.view().rule_experiments)
-            .map_or(i32::MAX, |kind| self.stock_left().uses(kind))
+        legatum_core::industry::siege_cost(self.view().rule_experiments)
+            .map_or(i32::MAX, |cost| self.stock_left().times(cost))
     }
 
     /// Whether Walls are a price this AI can pay rather than a reason to look elsewhere: it reads
     /// them through Siege and has Siege units or can buy two.
     pub(crate) fn walls_are_a_price(&self) -> bool {
-        self.hard_defense()
+        self.normal_defense()
             && self.siege_useful()
             && (!self.own_siege().is_empty() || {
                 let mut gold = self.siege_budget();
@@ -295,7 +295,7 @@ impl<'a> Planner<'a> {
     /// land, and the bought unit rests a turn) before the army leaves, while the treasury keeps
     /// its reserve and Iron is spare. A bought unit holds its tile this turn.
     pub(crate) fn plan_siege_buys(&mut self) {
-        if !self.hard_defense() || !self.siege_useful() {
+        if !self.normal_defense() || !self.siege_useful() {
             return;
         }
         let Some(target) = self.walled_war_target() else {
@@ -395,14 +395,14 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// Hard Rome only: Siege costs 0 Gold (Iron or Steel, equipped in own land once Mathematics
+    /// Normal Rome only: Siege costs 0 Gold (Iron or Steel, equipped in own land once Mathematics
     /// is known). Runs after `plan_settlers` so viable Roman melee founders claim their turns
     /// first (`self.rome_founders_now` and `self.has_acted`), then pre-equips up to 3 remaining
     /// military units standing in own territory at Peace so Roman armies march out already able
     /// to ignore Walls instead of waiting until war is declared.
     pub(crate) fn plan_rome_peace_siege_buys(&mut self) {
         if self.faction != legatum_core::Faction::Rome
-            || !self.hard_defense()
+            || !self.normal_defense()
             || !self.siege_useful()
             || self.walled_war_target().is_some()
         {
@@ -480,7 +480,7 @@ mod tests {
             view.faction_of(ME),
             7,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p
     }
 
@@ -808,7 +808,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_rome_pre_equips_zero_gold_siege_at_peace_and_normal_rome_does_not() {
+    fn normal_rome_pre_equips_zero_gold_siege_at_peace_and_easy_rome_does_not() {
         let mut view = staged(0, 0);
         // Set Rome at Peace (no walled_war_target), turn 50, with Iron for 2.
         view.players[0].faction = legatum_core::Faction::Rome;
@@ -820,6 +820,20 @@ mod tests {
             0,
         ));
 
+        let mut easy = Planner::new(
+            &view,
+            Knobs::for_faction(legatum_core::Faction::Rome),
+            legatum_core::Faction::Rome,
+            1,
+        );
+        easy.difficulty = legatum_core::AiDifficulty::Easy;
+        easy.plan_rome_peace_siege_buys();
+        assert!(
+            siege_bought(&easy).is_empty(),
+            "Easy Rome must not pre-equip Siege at Peace: {:?}",
+            easy.orders
+        );
+
         let mut normal = Planner::new(
             &view,
             Knobs::for_faction(legatum_core::Faction::Rome),
@@ -828,30 +842,16 @@ mod tests {
         );
         normal.difficulty = legatum_core::AiDifficulty::Normal;
         normal.plan_rome_peace_siege_buys();
-        assert!(
-            siege_bought(&normal).is_empty(),
-            "Normal Rome must not pre-equip Siege at Peace: {:?}",
-            normal.orders
-        );
-
-        let mut hard = Planner::new(
-            &view,
-            Knobs::for_faction(legatum_core::Faction::Rome),
-            legatum_core::Faction::Rome,
-            1,
-        );
-        hard.difficulty = legatum_core::AiDifficulty::Hard;
-        hard.plan_rome_peace_siege_buys();
         assert_eq!(
-            siege_bought(&hard).len(),
+            siege_bought(&normal).len(),
             2,
-            "Hard Rome should pre-equip 0-Gold Siege at Peace up to the Iron held: {:?}",
-            hard.orders
+            "Normal Rome should pre-equip 0-Gold Siege at Peace up to the Iron held: {:?}",
+            normal.orders
         );
     }
 
     #[test]
-    fn hard_rome_peace_siege_yields_to_viable_founder_and_equips_alternate_recruit() {
+    fn normal_rome_peace_siege_yields_to_viable_founder_and_equips_alternate_recruit() {
         use crate::Brain;
         let home = off(6, 5);
         let site = off(6, 9);
@@ -898,7 +898,7 @@ mod tests {
             legatum_core::Faction::Rome,
             1,
             ME,
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
         );
         let orders = brain.plan(&view);
         assert!(
@@ -925,7 +925,7 @@ mod tests {
     }
 
     #[test]
-    fn industry_rome_peace_siege_does_not_displace_forge() {
+    fn industry_rome_peace_siege_does_not_displace_factory() {
         use legatum_core::{BuildingKind, CityId, ProductionItem};
 
         let home = off(6, 5);
@@ -946,7 +946,8 @@ mod tests {
         view.turn = 110;
         view.diplomacy.legacy = false;
         view.diplomacy.relations.clear();
-        view.cities[0].detail.as_mut().unwrap().buildings = vec![BuildingKind::Workshop];
+        view.cities[0].detail.as_mut().unwrap().buildings =
+            vec![BuildingKind::Workshop, BuildingKind::Forge];
         view.units
             .iter_mut()
             .find(|u| u.id == UnitId(2))
@@ -959,19 +960,20 @@ mod tests {
             }
             .into(),
         );
-        view.stockpiles.push(crate::fixture::stockpile(
-            legatum_core::SupplyKind::Iron,
-            10,
-            1,
-        ));
+        for kind in [
+            legatum_core::SupplyKind::Steel,
+            legatum_core::SupplyKind::Coal,
+        ] {
+            view.stockpiles.push(crate::fixture::stockpile(kind, 50, 1));
+        }
 
-        // Case 1: Forge already ordered in `p.orders` with Iron for 1 -> peace Siege must not
+        // A Factory already ordered in `p.orders` takes all the Steel, so peace Siege must not
         // append `UpgradeSiege` (which `within_budget` resolves ahead of `SetProduction`).
         let mut p = planner(&view);
         p.orders.push(Order::SetProduction {
             city: CityId(1),
             item: ProductionItem::Building {
-                building: BuildingKind::Forge,
+                building: BuildingKind::Factory,
             },
         });
         p.plan_rome_peace_siege_buys();
@@ -980,7 +982,7 @@ mod tests {
             !budgeted
                 .iter()
                 .any(|o| matches!(o, Order::UpgradeSiege { .. })),
-            "Rome peacetime Siege must not steal committed Forge Iron in Industry mode: {budgeted:?}"
+            "Rome peacetime Siege must not steal the committed Factory's Steel in Industry mode: {budgeted:?}"
         );
         assert!(
             budgeted.iter().any(|o| matches!(
@@ -988,23 +990,11 @@ mod tests {
                 Order::SetProduction {
                     city: CityId(1),
                     item: ProductionItem::Building {
-                        building: BuildingKind::Forge
+                        building: BuildingKind::Factory
                     }
                 }
             )),
-            "queued Forge must survive final supply budgeting: {budgeted:?}"
-        );
-
-        // Case 2: Even before Forge is queued, the Industry Iron reserve protects the pop-6
-        // Workshop city from discretionary peacetime Siege.
-        let mut p2 = planner(&view);
-        p2.plan_rome_peace_siege_buys();
-        assert!(
-            !p2.orders
-                .iter()
-                .any(|o| matches!(o, Order::UpgradeSiege { .. })),
-            "Rome peacetime Siege must respect Industry Iron reserve for waiting Forge: {:?}",
-            p2.orders
+            "queued Factory must survive final supply budgeting: {budgeted:?}"
         );
     }
 }

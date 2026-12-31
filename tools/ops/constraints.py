@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Where do Legatum's changes wait? Read-only: asks GitHub (through `gh`) and prints a ranked list.
+"""Where do Legatum's changes wait? Read-only: asks GitHub (through `gh`) and our own job queue, and prints ranked lists.
 
   python3 tools/ops/constraints.py            measure the last 24 hours, print, and add a row to the ledger
   python3 tools/ops/constraints.py --dry-run  the same, without the ledger row
@@ -12,9 +12,11 @@ push), so time before a push that GitHub no longer shows (force-pushed away, or 
 20 commits) counts towards the next one. Going live is when the deploy workflow finished.
 Runner figures come from an evenly spaced sample of CI runs, because reading every
 run would use up the shared API allowance.
+Jobs on our own machines come from `legatum-run waits`, where that command exists: why each one stayed there
+instead of moving to a free machine, and the hours it waited and ran.
 The ledger is a local file ($LEGATUM_CONSTRAINTS_DIR, default ~/.local/state/legatum-constraints).
 """
-import argparse, concurrent.futures as cf, json, os, pathlib, subprocess, sys, time
+import argparse, concurrent.futures as cf, json, math, os, pathlib, shutil, subprocess, sys, time
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "gates"))
@@ -295,6 +297,25 @@ def job_times(jobs):
     return out
 
 
+def finished_last(run_jobs):
+    """Which kind of job each run waited for at the end: [[kind, runs, hours after the next kind, minutes waiting, minutes running]]."""
+    kinds = {}
+    for jobs in run_jobs:
+        ends = {}  # kind: its last job to finish. "map-3d (1 of 2)" is of the kind "map-3d".
+        for j in jobs:
+            if j["conclusion"] == "success" and j["name"] != "ci-ok":  # ci-ok only collects the others
+                kind = j["name"].split(" (")[0]
+                ends[kind] = max(ends.get(kind, j), j, key=lambda x: when(x["completed_at"]))
+        order = sorted(ends, key=lambda k: when(ends[k]["completed_at"]))
+        if len(order) > 1:
+            last, before = ends[order[-1]], ends[order[-2]]
+            kinds.setdefault(order[-1], []).append((hours(when(before["completed_at"]), when(last["completed_at"])),
+                                                    60 * hours(when(last["created_at"]), when(last["started_at"])),
+                                                    60 * hours(when(last["started_at"]), when(last["completed_at"]))))
+    return sorted(([k, len(v), round(sum(x[0] for x in v), 1), pct([x[1] for x in v], .5), pct([x[2] for x in v], .5)]
+                   for k, v in kinds.items()), key=lambda k: -k[2])
+
+
 def runs(pool, workflow, since):
     base = f"workflows/{workflow}/runs?per_page=100&created=%3E%3D{since:%Y-%m-%dT%H:%M:%SZ}"
     first = actions(base)
@@ -313,6 +334,8 @@ def ci_facts(pool, all_runs, total):
     whole = [js for r, js in zip(sample, jobs) if js and r["conclusion"] == "success"]
     wall = [60 * hours(when(r["run_started_at"]), when(r["updated_at"]))
             for r in ended if r["conclusion"] == "success" and r["run_attempt"] == 1]
+    green = spaced([r for r in ended if r["conclusion"] == "success" and r["event"] == "pull_request"], SAMPLE)
+    last = finished_last(pool.map(lambda r: actions(f"runs/{r['id']}/jobs?per_page=100")["jobs"], green))
     branches = {}
     for r in ended:
         if r["conclusion"] == "cancelled" and r["event"] == "pull_request":
@@ -326,9 +349,51 @@ def ci_facts(pool, all_runs, total):
             "longest_wait_min_p50": pct([max(x[0] for x in js) for js in whole], .5),
             "mac_wait_min": [pct(waits[True], .5), pct(waits[True], .9)],
             "linux_wait_min": [pct(waits[False], .5), pct(waits[False], .9)],
+            "finished_last": last, "green_runs_sampled": len(green),
             "cancelled_share_of_runner_time": round(spent["cancelled"] / used, 2) if used else None,
             "failed_share_of_runner_time": round(spent["failure"] / used, 2) if used else None,
             "most_cancelled": sorted(branches.items(), key=lambda b: -b[1])[:3], "sampled_runs": len(sample)}
+
+
+# ---- our own machines --------------------------------------------------------
+
+def queue_ok(own):
+    """Whether the job queue's answer has every field the report uses, with the right type."""
+    def has(x, fields):
+        return isinstance(x, dict) and all(type(x.get(k)) in kinds for k, kinds in fields.items())
+    cause = {"why": (str,), "example": (str,), "jobs": (int,), "offers": (int,), "waited_h": (int, float), "ran_h": (int, float)}
+    return has(own, {"went": (int,), "host_missing": (bool,), "causes": (list,)}) and all(
+        has(x, cause) and math.isfinite(x["waited_h"] + x["ran_h"]) for x in own["causes"])
+
+
+def own_machines(window):
+    """Why jobs stayed on our own machines. None where there is no job queue, {} when it could not be read."""
+    tool = shutil.which("legatum-run") or shutil.which("legatum-run", path=os.path.expanduser("~/.local/bin"))
+    if not tool:
+        return None
+    try:
+        r = subprocess.run([tool, "waits", "--hours", str(window), "--json"], capture_output=True, text=True, timeout=45)
+        own = json.loads(r.stdout)
+        if r.returncode or not queue_ok(own):
+            return {}
+        own["causes"].sort(key=lambda x: (-x["waited_h"] - x["ran_h"], -x["offers"]))
+        return own
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {}
+
+
+def own_report(own):
+    if own is None:
+        return []
+    if not own:
+        return ["", "Our own machines: the job queue could not be read, so what waits there is unknown."]
+    out = ["", f"Our own machines: {own['went']} jobs moved to rented ones. Why the others stayed, most hours first:"]
+    if own["host_missing"]:
+        out.append("  one machine did not answer, so these are too low")
+    for x in own["causes"]:
+        out.append(f"  {x['waited_h']:6.1f} h waiting, {x['ran_h']:6.1f} h running, {x['jobs']} jobs, kept back {x['offers']} times: {x['why']}\n"
+                   f"             such as: {' '.join(x['example'].split())[:90]}")
+    return out
 
 
 # ---- report -----------------------------------------------------------------
@@ -338,6 +403,7 @@ def measure(now, window):
     with cf.ThreadPoolExecutor(8) as pool:
         # Not submitted to the pool: runs() itself waits on pool workers.
         prs_later, open_later = pool.submit(merged_prs, since), pool.submit(open_prs, now)
+        own_later = pool.submit(own_machines, window)
         total, ci_runs = runs(pool, "ci.yml", since)
         _, deploys = runs(pool, "deploy-web.yml", since)
         ci = ci_facts(pool, ci_runs, total)
@@ -361,7 +427,8 @@ def measure(now, window):
         table[s] = {"total_h": round(sum(x for x, _ in v), 1), "p50_h": pct([x for x, _ in v], .5),
                     "p90_h": pct([x for x, _ in v], .9), "worst": [n for _, n in sorted(v, reverse=True)[:3]]}
     return {"at": now.isoformat(timespec="seconds"), "window_h": window, "merged": len(prs),
-            "unreadable": skipped, "long": sum(pr["history"]["totalCount"] > len(pr["history"]["nodes"]) for pr in prs), "undeployed": undeployed, "stages": table, "rework": rework(prs), "ci": ci, "open": open_later.result()}
+            "unreadable": skipped, "long": sum(pr["history"]["totalCount"] > len(pr["history"]["nodes"]) for pr in prs), "undeployed": undeployed, "stages": table, "rework": rework(prs), "ci": ci, "open": open_later.result(),
+            "own_machines": own_later.result()}
 
 
 def earlier(rows, now, back=24):
@@ -398,11 +465,15 @@ def report(row, old):
     out += ["", f"CI: {ci['runs']} runs, {ci['cancelled_runs']} of the latest {ci['runs_read']} cancelled",
             f"  successful run: typical {ci['wall_min_p50']} min, slowest tenth {ci['wall_min_p90']} min{was}",
             f"  inside one run: longest job {ci['longest_job_min_p50']} min, longest wait for a runner {ci['longest_wait_min_p50']} min",
+            f"  finished last in {ci['green_runs_sampled']} green pull request runs: " + ("; ".join(
+                f"{k} {n} times, {h} h after the next kind (typically waited {w} min, ran {m})"
+                for k, n, h, w, m in ci["finished_last"][:3]) or "unknown"),
             f"  one job's wait for a runner, typical / slowest tenth: Mac {ci['mac_wait_min'][0]} / {ci['mac_wait_min'][1]} min, "
             f"other {ci['linux_wait_min'][0]} / {ci['linux_wait_min'][1]} min",
             f"  runner time on cancelled runs {share(ci['cancelled_share_of_runner_time'])}, on failed runs "
             f"{share(ci['failed_share_of_runner_time'])} (sample of {ci['sampled_runs']} runs)",
             f"  most cancelled branches: {', '.join(f'{b} {n}' for b, n in ci['most_cancelled']) or 'none'}"]
+    out += own_report(row["own_machines"])
     return "\n".join(out)
 
 

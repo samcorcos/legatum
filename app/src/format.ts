@@ -1,24 +1,26 @@
 import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
-import { RESOURCE_INFO, withThe } from './resources';
+import { RESOURCE_INFO, aWorks, withThe } from './resources';
+import { concessionText } from './limitedWars';
+import { pointsText, positionParts, weightReason } from './position';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
 import { COUNTERED } from './offerStatus';
-import { ALLIANCE_SHARES, allianceTerms } from './treaties';
+import { ALLIANCE_SHARES, allianceTerms, allianceUpkeep } from './treaties';
 import { ruinText, TILE_BUY_LOST_NEXT, tileBuyLostReason } from './celebrate/moments';
 import { STOP_REASON } from './automation';
 // Turn report: events -> human-readable lines, grouped and filterable. Battles are explained
 // with the numbers that decided them (pillar 5: no hidden math).
 import { improvementName, improvementTitle } from './improvements';
-import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeaceProposal, PlayerId, PlayerView, ProductionItem, Resource, SettledCity, SupplyKind, TechId, UnitKind, UpkeepPreview } from './types';
+import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeaceProposal, PlayerId, PlayerView, ProductionItem, Resource, SettledCity, TechId, UnitKind, UpkeepPreview } from './types';
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, attacksInMelee, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
+import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
 import { isIndustryMode } from './industry';
 import { unseated } from './capitalMark';
-import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
+import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam, upkeepWaiver } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
@@ -29,11 +31,12 @@ import { claimedTile, growthUnlocks } from './milestones';
 import { eventIcon } from './reportIcons';
 import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
 import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
-import { renameSeats } from './buyCity';
+import { othersLost, renameSeats } from './buyCity';
 import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from './plural';
-import { offerAct, type PeaceAct } from './limitedWars';
-import { missionText, prizeGiven } from './missions/catalog';
-import { COST } from './stockpile';
+import { demanded, isOccupied, offerAct, type Demanded, type PeaceAct } from './limitedWars';
+import { askWords, droppedWords, missionText, payerWords, prizeGiven } from './missions/catalog';
+import { SMALL_COST } from './stockpile';
+import { endedNote, endedText, isShort, paidGoods, paymentNote, paymentText, type PaidGood } from './peacePayments';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
 export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
@@ -91,8 +94,6 @@ export interface ReportLine {
   openInboxTeam?: number;
   /** Opens Quick deals → Buy pre-filtered to this strategic resource (e.g. Find Oil). */
   findResource?: Resource;
-  /** Your market order was not filled: opens the world market with the rest filled in. */
-  buyMore?: { kind: SupplyKind; amount: number; /** Nothing arrived, so it is no "more". */ none?: boolean };
   /** News that needs you and has no card of its own: This Turn names it in one line (`urgentNews.ts`). */
   urgent?: Urgent;
   /** Your own finished technology: clicking the line shows its unlock card again. */
@@ -116,6 +117,11 @@ export interface ReportLine {
   literalPrefix?: string;
   /** The line's own medallion icon; the report falls back to its category's. */
   icon?: string;
+  /** A second line that always shows, under the first. */
+  note?: string;
+  /** Peace payments: the painted goods paid, or the leader whose War or fall ended them, in place of the medallion. */
+  goods?: readonly PaidGood[];
+  face?: Faction;
   /** A treaty line wears that treaty's emblem in place of the medallion (Open Borders, deals). */
   treaty?: 'OpenBorders';
   /** A newly earned promotion, shown with the same insignia as its unit. */
@@ -123,7 +129,7 @@ export interface ReportLine {
 }
 
 /** The kinds of news This Turn names, most urgent first. Rare news leads, so frequent failed orders never hide it. */
-export const URGENT_ORDER = ['peace', 'settler', 'raid', 'scout', 'disbanded', 'failed', 'stopped'] as const;
+export const URGENT_ORDER = ['settler', 'raid', 'scout', 'disbanded', 'failed', 'stopped'] as const;
 /** What This Turn calls a line of `ReportLine.urgent`: "Settler captured", "Hymnal stopped building Settler". */
 export interface Urgent { kind: (typeof URGENT_ORDER)[number]; label: string }
 
@@ -153,6 +159,10 @@ export interface ReportContext {
   techUnlocks?(tech: TechId): string[];
   teamName?(team: number): string;
   teamId?: number;
+  /** Gold a turn an Alliance with this team costs the viewer, as the engine quotes it (`treaties.allianceUpkeep`). */
+  allianceUpkeep?(team: number): number | undefined;
+  /** Whether that Alliance costs nothing now (`empires.upkeepWaiver`). */
+  allianceWaived?(team: number): boolean;
   teamPlayers?(team: number): PlayerId[];
   /** The empire's name as everywhere else in the UI (`empireTitle`). */
   empireName?(team: number): string;
@@ -169,10 +179,10 @@ export interface ReportContext {
   /** A tile by the nearest known city ("2 tiles NE of Brasslock"), or null when none is near. */
   place?(hex: Hex): string | null;
   treatyKind?(id: number): 'Alliance' | null;
-  /** Limited wars: whether the viewer may impose Peace on this team now, or this team on the viewer. */
-  imposing?(team: number): 'ours' | 'theirs' | null;
   /** What a Peace does (`limitedWars.peaceAct`): read on the board it is answered on, or `signed`, on the one it was signed on. */
   peaceAct?(p: PeaceProposal, signed: boolean): PeaceAct;
+  /** What demands ask for: cities, a payment or both. */
+  demanded?(p: PeaceProposal): Demanded;
   /** Whether the viewer's team has an Alliance with this team (before or after the turn). */
   allied?(team: number): boolean;
   /** Wars still open after a pair signs Peace. */
@@ -191,6 +201,8 @@ export interface ReportContext {
   cityPos(id: number): Hex | null;
   /** The empire that founded a known city (`CityView::founder`), when known. */
   cityFounder?(id: number): PlayerId | null;
+  /** Whether an army holds the city without owning it (Limited wars). */
+  cityOccupied?(id: number): boolean;
   /** The name of the viewer's own city on this tile after the turn, or null: a move into it was support. */
   ownCityAt?(hex: Hex): string | null;
   /** A city's HP at the start of the turn that resolved, when the view before it is known. */
@@ -240,6 +252,8 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
     unmetFaction: (faction) => unmetFaction(after, faction),
     noGold: isNoGoldPlayer(after),
+    allianceUpkeep: (team) => allianceUpkeep(after, team),
+    allianceWaived: (team) => upkeepWaiver(after, team) !== null,
     techUnlocks: (tech) => techCardUnlocks(after.research, tech, players.get(after.me)?.faction ?? 'India').filter((u) => u.kind !== 'Effect').map(techUnlockSummary),
     team,
     teamId: after.team,
@@ -248,10 +262,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     empireName: (team) => (unmetTeam(after, team) ? UNKNOWN_EMPIRE : empireTitle(after, team)),
     treatyKind: (id) => treaties.get(id) ?? null,
     peaceAct: (p, signed) => { const v = signed ? before : after; return v ? offerAct(v, p) : 'offer'; },
-    imposing: (t) => {
-      const front = after.diplomacy?.limited?.wars?.find((w) => w.enemy === t);
-      return front?.impose ? 'ours' : front?.imposed_on ? 'theirs' : null;
-    },
+    demanded: (p) => (p.settlement ? demanded(after, p.to, p.settlement) : ''),
     ownCityAt: (hex) => after.cities.find((c) => c.owner === after.me && hexEq(c.pos, hex))?.name ?? null,
     allied: (t) => [before, after].some((v) => v?.diplomacy?.relations.some((r) =>
       r.state === 'Alliance' && ((r.a === after.team && r.b === t) || (r.b === after.team && r.a === t)))),
@@ -272,6 +283,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     cityName: (id) => cities.get(id)?.name ?? `a city`,
     cityPos: (id) => cities.get(id)?.pos ?? null,
     cityFounder: (id) => (after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id))?.founder ?? null,
+    cityOccupied: (id) => after.cities.some((c) => c.id === id && isOccupied(c)),
     cityHpBefore: (id) => before?.cities.find((c) => c.id === id)?.hp ?? null,
     cityWallsBefore: (id) => {
       const c = before?.cities.find((x) => x.id === id);
@@ -337,7 +349,7 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 
 /** Core writes unit owners by player name ("blocked by AI 3's Scout"); say "your" or the empire instead. */
 function renamePlayers(view: PlayerView, text: string, nameOf = empireIfMet): string {
-  return [...view.players].sort((a, b) => b.name.length - a.name.length).reduce((out, p) => out.replace(
+  return view.players.filter((p) => p.name).sort((a, b) => b.name.length - a.name.length).reduce((out, p) => out.replace(
     new RegExp(`(^|[^\\w])${escapeRegExp(p.name)}'s `, 'g'),
     (_, before: string) => `${before}${p.id === view.me ? 'your' : possessiveOf(withThe(nameOf(view, p.id)))} `,
   ), text);
@@ -345,7 +357,7 @@ function renamePlayers(view: PlayerView, text: string, nameOf = empireIfMet): st
 
 /** Use the viewer's empire names only when a core reason's subject uniquely identifies a player. */
 function renameSubject(view: PlayerView, text: string, nameOf = empireIfMet): string {
-  for (const p of [...view.players].sort((a, b) => b.name.length - a.name.length)) {
+  for (const p of view.players.filter((x) => x.name).sort((a, b) => b.name.length - a.name.length)) {
     const subject = new RegExp(`^${escapeRegExp(p.name)} (was|were|could not|brought|took) `);
     if (!subject.test(text)) continue;
     if (view.players.filter((other) => other.name === p.name).length !== 1) return text;
@@ -895,12 +907,12 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
     }
     case 'CapitalFell': {
       const n = e.cities.length;
-      const names = e.cities.map(city);
-      return line('combat', `${who(ctx, e.captor)} took ${city(e.capital)} and with it every city of ${whom(ctx, e.player)}${n ? `: ${n} more ${n === 1 ? 'city' : 'cities'}` : ''}`, {
+      const fallen = e.player === ctx.me ? 'your empire' : whom(ctx, e.player);
+      return line('combat', `${who(ctx, e.captor)} took ${city(e.capital)} and ${fallen} fell${n ? `: ${othersLost(n, e.camps)}` : ''}`, {
         at: ctx.cityPos(e.capital), players: [e.player, e.captor], weight: 2, icon: 'emblem-captured',
         tone: mine(e.captor) ? 'good' : mine(e.player) ? 'bad' : 'neutral',
         // The rule names Byzantium, so it waits until this seat has met it (`capitalFallLine`).
-        details: [...(n ? [`Also taken: ${names.join(', ')}.`] : []), ...(ctx.unmetFaction?.('Byzantium') ? [] : ['Taking a Byzantine capital takes every Byzantine city.'])],
+        details: [...(n ? [`${e.camps ? 'Now barbarian camps' : 'Destroyed'}: ${e.cities.map(city).join(', ')}.`] : []), ...(ctx.unmetFaction?.('Byzantium') ? [] : [`When Byzantium’s capital falls, armies keep the Byzantine cities they hold. The rest ${e.camps ? 'become barbarian camps' : 'are destroyed'}.`])],
       });
     }
   }
@@ -955,7 +967,7 @@ export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine 
 }
 
 /** What losing a rival's city does to its VP, on a rival's near-victory card and alarm. */
-const NEAR_RULE = 'Rival capitals and later missions score only while held. Capture a city to take or deny the VP it holds.';
+const NEAR_RULE = 'Capture a city to deny its VP. Keep a rival capital at Peace to score it yourself.';
 
 /** `NEAR_RULE` for a rival; for your own team or an ally, what they stand to lose, since neither is yours to attack. */
 export function nearRule(stance: 'self' | 'ally' | 'rival'): string {
@@ -991,7 +1003,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   // An offer still waiting for its answer: "Peace offer from the Mongols".
   const offerFrom = (p: Parameters<typeof offer>[0]) =>
     `${offerLabel(p)} offer ${ctx.teamId === p.to ? `from ${empire(p.from)}` : ctx.teamId === p.from ? `to ${empire(p.to)}` : `from ${empire(p.from)} to ${empire(p.to)}`}`;
-  // Limited wars: terms that ask for cities are demands, not an offer.
+  // Limited wars: terms that ask for cities or a payment are demands, not an offer.
   const demands = (p: PeaceProposal) => {
     const act = ctx.peaceAct?.(p, true), whose = (t: number) => (t === ctx.teamId ? 'your' : possessiveName(empire(t)));
     return act === 'demand' ? `${whose(p.from)} demands` : act === 'surrender' ? `${whose(p.from)} demand for ${whose(p.to)} surrender` : null;
@@ -999,7 +1011,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   const demanded = (p: PeaceProposal) => {
     const act = ctx.peaceAct?.(p, false), us = p.from === ctx.teamId;
     if (act !== 'surrender' && act !== 'demand') return null;
-    const what = act === 'demand' ? `cities${us ? ` from ${empire(p.to)}` : ''}` : `${us ? possessiveName(empire(p.to)) : 'your'} surrender`;
+    const what = act === 'demand' ? `${ctx.demanded?.(p) || 'cities'}${us ? ` from ${empire(p.to)}` : ''}` : `${us ? possessiveName(empire(p.to)) : 'your'} surrender`;
     return `${us ? 'you demanded' : `${empire(p.from)} ${verbFor(label(p.from), 'demand')}`} ${what}`;
   };
   // Deals: an offer's Gold, from the viewer's side ("they offer 40 Gold", "you ask 40 Gold"). Between two other
@@ -1016,8 +1028,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   const peaceWar = (p: { from: number; to: number }) => ctx.teamId === p.from || ctx.teamId === p.to
     ? `your war with ${empire(ctx.teamId === p.from ? p.to : p.from)}`
     : `the war between ${both(empire(p.from), empire(p.to))}`;
-  const peaceDetails = (p: { kind?: string; from: number; to: number; required_teams?: number[] }, accepted = false) => {
-    if ((p.kind ?? 'Peace') !== 'Peace' || !p.required_teams?.length) return [];
+  const peaceDetails = (p: Pick<PeaceProposal, 'kind' | 'from' | 'to' | 'required_teams' | 'settlement'>, accepted = false) => {
+    if ((p.kind ?? 'Peace') !== 'Peace') return [];
+    const pay = p.settlement?.concession;
+    const paid = pay ? [`${pay.payer === ctx.me ? 'You' : cap(who(ctx, pay.payer))} ${accepted ? pay.payer === ctx.me ? 'pay' : verbFor(who(ctx, pay.payer), 'pay') : 'would pay'} ${whom(ctx, pay.recipient)} ${p.settlement?.imposed && (pay.gold || (pay.resource && pay.at_once)) ? 'up to ' : ''}${concessionText(pay)}.`] : [];
+    if (!p.required_teams?.length) return paid;
     const continued = (ctx.peaceContinuing?.(p.from, p.to) ?? []).map(([a, b]) => {
       const owner = a === ctx.teamId || b === ctx.teamId ? ctx.teamId : [a, b].includes(p.from) ? p.from : p.to;
       const enemy = a === owner ? b : a;
@@ -1025,7 +1040,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         : `The war between ${both(empire(owner!), empire(enemy))} continues.`;
     });
     return [[`Peace ${accepted ? 'ended' : 'would end'} only ${peaceWar(p)}.`,
-      ...continued, accepted ? 'Both teams agreed.' : 'Both teams must agree.'].join(' ')];
+      ...continued, accepted ? 'Both teams agreed.' : 'Both teams must agree.'].join(' '), ...paid];
   };
   const rename = (text: string) => {
     const subject = ctx.renameSubject?.(text) ?? text;
@@ -1057,7 +1072,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       if (e.ordered) return line(e.occupied && mine(e.from) ? 'losses' : 'combat', `${who(ctx, e.by)} razed ${e.occupied ? `${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ` : ''}${at(ctx, e.at)}${e.food ? ` and gained ${e.food} Food` : e.sack_gold === undefined ? '' : ` and gained ${e.sack_gold} Gold`}`, {
         at: e.at, players: [e.by, e.from], weight: mine(e.by) || (e.occupied && mine(e.from)) ? 2 : 1,
         tone: mine(e.by) ? 'neutral' : 'bad',
-        ...(e.occupied && mine(e.by) ? { details: ['It counts as 1 conquest. The unit that held it can move again.'] } : {}),
+        ...(e.occupied && mine(e.by) ? { details: ['Neighbours count it as a conquest. The unit that held it can move again.'] } : {}),
       });
       const took = [
         ...(e.sack_gold === undefined ? [] : [`carried off ${e.sack_gold} Gold`]),
@@ -1090,10 +1105,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'TreatyActivated': {
       const r = e.relation;
       const until = r.security?.protected_until;
-      const upkeep = terms ? `${terms.upkeep} Gold a turn for every city it owns, and never less than ${terms.upkeep} Gold` : 'Gold for each owned city every turn';
+      const partner = r.a === ctx.teamId ? r.b : r.b === ctx.teamId ? r.a : null;
+      const upkeep = partner === null || ctx.noGold ? undefined : ctx.allianceUpkeep?.(partner);
+      const early = partner === null ? 'leaving before then is a betrayal' : ctx.noGold ? 'leaving is unavailable until then, and declaring War is a betrayal'
+        : `leaving before then costs ${terms.breachCost} Gold and is a betrayal`;
       return diplomacyLine(`Alliance ${between(r.a, r.b)} signed · begins turn ${r.effective_turn}`, { weight: 2,
-        details: [ALLIANCE_SHARES, `Each empire pays ${upkeep}.`, 'Neither pays while either ally is at War with an empire close to winning.',
-          ...(until ? [`Protected until turn ${until}: leaving before then costs ${terms ? `${terms.breachCost} Gold` : 'Gold'} and is a betrayal.`] : [])] });
+        details: [ALLIANCE_SHARES,
+          ...(partner !== null && ctx.noGold ? ['You pay no upkeep.'] : upkeep ? [partner !== null && ctx.allianceWaived?.(partner) ? `No upkeep for now. Later, you pay ${upkeep} Gold a turn.` : `You pay ${upkeep} Gold a turn.`, 'Neither pays while either ally is at War with an empire close to winning.'] : []),
+          ...(until ? [`Protected until turn ${until}: ${early}.`] : [])] });
     }
     // Deals: Open Borders let each side's units enter the other's land at Peace.
     case 'BordersOpened': return diplomacyLine(`Open Borders ${between(e.a, e.b)} begin.`, { weight: 2, treaty: 'OpenBorders',
@@ -1271,20 +1290,16 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const all = [...e.ceded, ...e.returned];
       const won = all.some((r) => mine(r.to));
       const lost = e.ceded.some((r) => mine(r.legal)) || e.returned.some((r) => mine(r.holder));
-      return line('diplomacy', cap(`War settled: ${parts.join(' · ')}`), {
+      return line('diplomacy', `${e.fallen == null ? 'War settled' : e.fallen === ctx.me ? 'After your empire fell' : `After ${whom(ctx, e.fallen)} fell`}: ${parts.join(' · ')}`, {
         at: all[0] ? ctx.cityPos(all[0].city) : null, players: [...new Set(all.flatMap((r) => [r.legal, r.holder, r.to]))],
         weight: 2, tone: won === lost ? 'neutral' : won ? 'good' : 'bad',
       });
     }
-    case 'WarWearied': {
-      const enemy = e.a === ctx.teamId ? e.b : e.a, by = [e.a, e.b].includes(ctx.teamId ?? -1) ? ctx.imposing?.(enemy) : null;
-      const who = e.tired === ctx.teamId ? 'Your people are' : `${empire(e.tired)} ${pluralName(label(e.tired)) ? 'are' : 'is'}`;
-      return diplomacyLine(`${who} tired of War: Peace ${between(e.a, e.b)} comes at the end of turn ${e.ends_turn}${
-        by ? ` · ${by === 'ours' ? 'you' : 'they'} may impose it now` : ''}`, { weight: 2,
-        // The countdown has no card: it is the last chance to agree terms, or to win back a city before Peace is imposed.
-        ...([e.a, e.b].includes(ctx.teamId ?? -1) ? urgent(ctx.me, 'peace', by === 'theirs' ? `${cap(empire(enemy))} may impose Peace`
-          : by === 'ours' ? `You may impose Peace on ${empire(enemy)}` : `War with ${empire(enemy)} ends on turn ${e.ends_turn}`) : {}), ...(by ? { openInboxTeam: enemy } : {}) });
-    }
+    case 'WarWearied':
+      // Only the tired team and an observer are told; an observer reads whose it is.
+      return diplomacyLine(cap(`${e.team === ctx.teamId ? 'War weariness reached' : `${empire(e.team)} reached war weariness`} ${e.total} in the war with ${empire(e.enemy)}`), {
+        weight: 2, tone: e.team === ctx.teamId ? 'bad' : 'neutral', details: ['Weariness never ends a War. Only Peace stops it.'],
+      });
     case 'ProposalCreated': return diplomacyLine(`${demanded(e.proposal) ?? offerFrom(e.proposal)}${dealGold(e.proposal)} · ${answerWords(e.proposal)} by turn ${e.proposal.respond_by}`, { weight: 1, details: peaceDetails(e.proposal), ...(ctx.teamId === e.proposal.to ? { openInboxTeam: e.proposal.from } : {}) });
     case 'ProposalAccepted': case 'ProposalRejected': case 'ProposalWithdrawn': case 'ProposalExpired':
       if (e.type === 'ProposalAccepted' && e.proposal.settlement?.imposed) {
@@ -1324,11 +1339,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} didn’t attack`),
         });
       }
-      // Supported defence: a melee or mounted unit's move into your own held city supports it when the city is attacked,
-      // and stands by otherwise. A ranged unit's or a civilian's is an ordinary blocked move.
+      // Supported defence: a military unit's move into your own held city supports it when the city is attacked,
+      // and stands by otherwise. A civilian's is an ordinary blocked move.
       {
         const mover = ctx.unitKind(e.unit);
-        const supported = e.owner === ctx.me && e.toward && (!mover || (UNIT_STATS[mover].military && attacksInMelee(mover))) ? ctx.ownCityAt?.(e.toward) ?? null : null;
+        const supported = e.owner === ctx.me && e.toward && (!mover || UNIT_STATS[mover].military) ? ctx.ownCityAt?.(e.toward) ?? null : null;
         if (supported && e.reason === CITY_HELD_REASON) {
           return line('combat', `${unitLabel(ctx, e.unit, e.owner)} supported ${supported} from beside it`, {
             at: e.at, players: [e.owner], weight: 1,
@@ -1426,6 +1441,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         case 'Attacked': return line('combat', `${prey} slipped away; ${own} followed and attacked it${where}`, { ...base, weight: 1 });
         case 'LostSight': return line('orders', `${prey} slipped away; ${own} lost sight of it and needs orders`, {
           ...base, at: e.at, weight: 2, ...missed,
+        });
+        case 'ChasedOutOfSight': return line('orders', `${cap(own)} chased ${prey} out of sight without catching it. Needs orders.`, {
+          ...base, at: e.at, weight: 2, details: [ONE_TURN_ATTACK], ...missed,
         });
         case 'AwaitingWar': return line('combat', `${own.replace(/^your /, 'Your ')} will attack ${prey}${where} when War starts next turn`, { ...base, weight: 1 });
       }
@@ -1556,7 +1574,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CityLiberated':
       return line(mine(e.from) ? 'losses' : 'combat', e.by !== undefined
         ? `${who(ctx, e.by)} freed ${ctx.cityName(e.city)} and returned it to ${whom(ctx, e.to)}`
-        : `${ctx.cityName(e.city)} returned to ${whom(ctx, e.to)} after the occupying garrison fell`, {
+        : `${ctx.cityName(e.city)} returned to ${whom(ctx, e.to)}`, {
         at: e.at, players: [e.from, e.to, ...(e.by !== undefined ? [e.by] : [])], weight: 2,
         tone: mine(e.to) || (e.by !== undefined && mine(e.by)) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
       });
@@ -1578,6 +1596,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const bounty = e.food ? ` and gained ${e.food} Food` : e.bounty ? ` and seized ${e.bounty} Gold` : '';
       // A city coming home to its founder keeps all its population (core `battle.rs::capture_city`).
       const home = ctx.cityFounder?.(e.city) === e.to;
+      // Peace or its army's end can send it home the same turn, with no resistance left (core `limited_wars`).
+      const wentBack = (ctx.events ?? []).some((x) => (x.type === 'WarSettled' && x.returned.some((c) => c.city === e.city)) || (x.type === 'CityLiberated' && x.city === e.city));
       const homeText = home ? '. The city came home with its full population' : '';
       const text = assault
         ? `${ctx.cityName(e.city)} fell to a combined assault by ${assaultForce(ctx, assault)}; ${garrisonLost ? 'its garrison was destroyed and the city captured' : 'the city was captured'}${bounty}${homeText}. The attackers shared its counterattack: ${counterSplit(assault)}`
@@ -1591,10 +1611,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
         details: [
           ...(assault ?? []).map((b) => `${cap(unitLabel(ctx, b.attacker as number, b.attacker_owner))} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
-          home
-            ? `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`
-            : `Captured cities lose half their population (never below 1) and resist for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
-        ],
+          // One line, always last: an alarm lists it after the assault's battles.
+          [
+            home ? '' : 'When a city first falls in a War, it loses half its population, never below 1.',
+            wentBack ? '' : ctx.cityOccupied?.(e.city) ? 'It makes nothing until Peace.' : `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
+          ].filter(Boolean).join(' '),
+        ].filter(Boolean),
       });
     }
     case 'WallsBreached': {
@@ -1632,38 +1654,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'CityBought': case 'CapitalFell':
       return buyCityLine(e, ctx, mine);
-    case 'MarketBought': {
-      const you = e.player === ctx.me;
-      const opts = { players: [e.player] };
-      if (!e.short) return line('economy', `${who(ctx, e.player)} bought ${e.asked} ${e.kind} for ${e.gold} Gold`, opts);
-      const got = e.filled > 0 ? `only ${e.filled} of ${e.asked} ${e.kind} for ${e.gold} Gold` : e.asked === 1 ? `no ${e.kind}` : `none of the ${e.asked} ${e.kind}`;
-      const met = (e.rivals ?? []).filter((p) => (ctx.empireOf?.(p) ?? ctx.playerName(p)) !== UNKNOWN_EMPIRE);
-      const rivals = met.map((p) => whom(ctx, p));
-      const limit = e.short === 'Limit', shared = e.short === 'Shared';
-      // Units that did not divide evenly always went to another buyer.
-      if (e.unmet_rivals || met.length < (e.rivals ?? []).length || (shared && !rivals.length)) rivals.push(rivals.length ? 'others' : 'other empires');
-      // More than two names make the sentence too long to read.
-      if (rivals.length > 2) rivals.splice(1, rivals.length, 'others');
-      const why = limit ? `${e.asked === 1 ? '1' : `all ${e.asked}`} cost more than ${you ? 'your' : 'the'} limit of ${e.max_gold} Gold`
-        : shared ? 'the last ones went to them' : `${whom(ctx, e.player)} ran out of Gold`;
-      return line('economy', `${who(ctx, e.player)} got ${got}: ${rivals.length ? `${andList(rivals)} bought too, ${limit ? 'so' : 'and'} ${why}` : why}.`, {
-        ...opts, weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...(you ? { buyMore: { kind: e.kind, amount: e.asked - e.filled, ...(e.filled === 0 ? { none: true } : {}) } } : {}),
-        ...urgent(e.player, 'failed', e.filled > 0 ? `Bought ${e.filled} of ${e.asked} ${e.kind}` : `No ${e.kind} bought`),
-      });
-    }
+    case 'MarketBought':
+      return line('economy', `${who(ctx, e.player)} bought ${e.amount} ${e.kind} for ${e.gold} Gold`, { players: [e.player] });
     case 'MarketSold': {
       const standing = e.standing ?? 0;
-      const sold = e.filled === 0 ? (e.asked === 1 ? `no ${e.kind}` : `none of the ${e.asked} ${e.kind}`)
-        : `${e.short ? `${e.filled} of ${e.asked}` : e.filled} ${e.kind} for ${e.gold} Gold`;
-      const seller = standing > 0 && standing === e.filled ? `${possessive(ctx, e.player)} every-turn sale` : who(ctx, e.player);
-      const text = `${seller} sold ${sold}`;
-      const part = standing > 0 && standing < e.filled ? `. ${possessive(ctx, e.player)} every-turn sale made up ${standing} of them` : '';
-      const left = e.asked - e.filled;
-      const price = left === 1 ? 'because it would have sold for less than 1 Gold' : 'because they would have sold for less than 1 Gold each';
-      return e.short === 'Stock'
-        ? line('economy', `${text}${part}. ${who(ctx, e.player)} had ${e.filled ? `only ${e.filled}` : 'none'} free to sell.`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...urgent(e.player, 'failed', e.filled ? `Sold ${e.filled} of ${e.asked} ${e.kind}` : `No ${e.kind} sold`) })
-        : line('economy', !e.short ? `${text}${part}${part && '.'}` : e.filled === 0 ? `${text}, ${price}.`
-          : `${text}. ${who(ctx, e.player)} kept ${left}, which would have sold for less than 1 Gold${left === 1 ? '' : ' each'}.`, { players: [e.player] });
+      const seller = standing === e.amount ? `${possessive(ctx, e.player)} every-turn sale` : who(ctx, e.player);
+      const mixed = standing > 0 && standing < e.amount;
+      return line('economy', `${seller} sold ${e.amount} ${e.kind} for ${e.gold} Gold${mixed ? `. ${possessive(ctx, e.player)} every-turn sale made up ${standing} of them.` : ''}`, { players: [e.player] });
     }
     case 'ItemBought':
       return line('economy', `${ctx.cityName(e.city)} bought ${builtName(e.item, ctx, e.city, ctx.playerFaction?.(e.owner))} for ${e.gold} Gold`, {
@@ -1794,6 +1791,24 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.from, e.to], weight: 2, tone: e.to === ctx.me ? 'good' : 'neutral',
       });
     }
+    case 'ConcessionDelivered': {
+      const names = { me: ctx.me, who: (id: PlayerId) => who(ctx, id) }, short = isShort(e);
+      return line('economy', paymentText(e, names), {
+        players: [e.from, e.to], weight: 2, note: paymentNote(e, names), goods: paidGoods(e),
+        tone: e.to === ctx.me ? (short ? 'bad' : 'good') : short && e.from === ctx.me ? 'bad' : 'neutral',
+      });
+    }
+    case 'ConcessionCancelled': {
+      const names = { me: ctx.me, who: (id: PlayerId) => who(ctx, id) };
+      return line('economy', endedText(e, names), {
+        players: [e.from, e.to], weight: 2, tone: e.to === ctx.me ? 'bad' : 'neutral', note: endedNote(e),
+        face: ctx.playerFaction?.(e.fallen ?? (e.from === ctx.me ? e.to : e.from)),
+      });
+    }
+    case 'ConquestsCounted':
+      return line('diplomacy', `${e.team === ctx.teamId ? 'Your conquests' : `Conquests of ${empire(e.team)}`}: +${pointsText(e.conquest.points)} points, now ${pointsText(e.total)} of 12`, {
+        weight: 1, details: e.team === ctx.teamId ? [weightReason(e.position), positionParts(e.position)].filter(Boolean) : [],
+      });
     case 'CapitalLost':
       return line('victory', `${who(ctx, e.player)} no longer ${e.player === ctx.me ? 'hold' : verbFor(who(ctx, e.player), 'hold')} the original capital ${e.name}: −1 VP`, {
         at: ctx.cityPos(e.capital), players: [e.player], weight: 2, tone: e.player === ctx.me ? 'bad' : 'neutral',
@@ -1829,7 +1844,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'MissionBegun': {
       const m = missionParts(e, ctx);
-      return line('victory', `${who(ctx, e.player)} began a mission${m.place}${m.title}`, { at: m.met ? ctx.cityPos(e.city) : undefined, players: [e.player], openLedger: true });
+      const [payer, ask] = e.asks ?? [];
+      const asks = payer === undefined ? '' : `. It asks ${whom(ctx, payer)} for ${askWords(ask!)} in a Peace`;
+      return line('victory', `${who(ctx, e.player)} began a mission${m.place}${m.title}${asks}`, { at: m.met ? ctx.cityPos(e.city) : undefined, players: payer === undefined ? [e.player] : [e.player, payer], openLedger: true,
+        // The empire that is to pay is told too.
+        ...(payer !== undefined && mine(payer) ? { weight: 2, tone: 'bad' as const } : {}) });
     }
     case 'MissionCompleted': {
       const m = missionParts(e, ctx);
@@ -1842,8 +1861,17 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const opts = { at: e.city !== undefined ? ctx.cityPos(e.city) : undefined, players: e.owner === undefined ? [e.player] : [e.player, e.owner], openLedger: true };
       if (!mine(e.player) && !ctx.watching) return line('victory', `A mission of ${who(ctx, e.player)} names your city ${e.name ?? ''}: ${title}`, { ...opts, weight: 2, tone: 'bad' });
       const named = ctx.watching ? `${cap(possessive(ctx, e.player))} mission “${title}”` : `“${title}”`;
-      const it = e.name ? e.old : 'it', why = e.old ? { gone: `${it} was destroyed`, changed: `${it} belongs to another empire now`, missed: `${it} fell before the terms were met`, found: '' }[e.why] : '';
-      return line('victory', e.name ? `${named} ${e.old ? 'now ' : ''}names ${e.name}${e.owner !== undefined ? `, a city of ${whom(ctx, e.owner)}` : ''}${why ? `: ${why}` : ''}` : `${named} no longer names ${e.old ?? 'a city'}${why ? `: ${why}` : ''}`, { ...opts, weight: e.old ? 2 : 0 });
+      return line('victory', e.old ? `${named} no longer names ${e.old}: ${droppedWords('it', e.why, ctx.watching)}` : `${named} names ${e.name}${e.owner !== undefined ? `, a city of ${whom(ctx, e.owner)}` : ''}`, { ...opts, weight: e.old ? 2 : 0 });
+    }
+    case 'MissionCancelled': case 'MissionCutOff': {
+      const title = missionText(ctx.playerFaction?.(e.player), e.chapter, e.route)?.name ?? 'a mission';
+      const named = ctx.watching ? `${cap(possessive(ctx, e.player))} mission “${title}”` : `“${title}”`;
+      const what = e.type === 'MissionCutOff' ? 'goes on, but your army knows no way to its cities now'
+        : (() => {
+          const why = [...(e.lost ?? []).map(([name, drop]) => droppedWords(name, drop, ctx.watching)), ...(e.payer ? [payerWords(whom(ctx, e.payer[0]), e.payer[1], ctx.watching)] : [])];
+          return `was cancelled${why.length ? ': ' : ''}${why.join(', ')}`;
+        })();
+      return line('victory', `${named} ${what}`, { players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'neutral', openLedger: true });
     }
     case 'MissionLost': {
       const m = missionParts(e, ctx);
@@ -1951,14 +1979,16 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const oilCrisis = Boolean(ctx.industry && e.resource === 'Oil');
       return e.city === null
         ? line('discoveries', oilCrisis
-          ? `${tech ? techName(tech, ctx.industry) : 'Research'} reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit.`
+          ? `${tech ? techName(tech, ctx.industry) : 'Research'} reveals Oil: you have no Oil deposit inside your borders yet. Tanks and aircraft cost Oil. Buy some at the World Market or claim a deposit.`
           : `${tech ? techName(tech, ctx.industry) : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. Bring one inside to get ${name}.`, {
           players: [e.player],
           weight: mine(e.player) ? 1 : 0,
           tone: toneFor(e.player),
           ...(oilCrisis && mine(e.player) ? { findResource: 'Oil' as const } : {}),
         })
-        : line('economy', `${name} found near ${ctx.cityName(e.city)}: +${e.supply} ${name} a turn`, {
+        : line('economy', e.supply === 0
+          ? `${name} found near ${ctx.cityName(e.city)}. Build ${aWorks(e.resource)} on it to get ${name}.`
+          : `${name} found near ${ctx.cityName(e.city)}: +${e.supply} ${name} a turn`, {
           players: [e.player],
           weight: mine(e.player) ? 2 : 0,
           tone: toneFor(e.player),
@@ -1972,7 +2002,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });
     case 'SiegeRemoved':
-      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} removed Siege: +${COST} ${ctx.industry ? 'Steel' : 'Iron'}`, {
+      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} removed Siege: +${SMALL_COST} ${ctx.industry ? 'Steel' : 'Iron'}`, {
         players: [e.owner],
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });
@@ -2076,13 +2106,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         ...urgent(e.owner, 'scout', `Barbarian scout spotted ${ctx.cityName(e.city)}`),
       });
     case 'BarbarianRaidLaunched':
-      return line('combat', `Barbarian raiders are gathering to raid ${ctx.cityName(e.city)} from a camp to the ${e.direction}`, {
+      return line('combat', `Barbarians from a camp to the ${e.direction} are set to raid ${ctx.cityName(e.city)}`, {
         at: ctx.cityPos(e.city),
         players: [e.owner],
         weight: 2,
         tone: toneFor(e.owner, false),
         ...urgent(e.owner, 'raid', `Barbarians will raid ${ctx.cityName(e.city)}`),
-        details: ['Three raiders muster at the camp, one per turn, then head for the city. They capture Settlers, attack units in the open and pillage improvements. A city without Walls can be burned, or looted if it is a capital. Clear the camp to stop future raids.'],
+        details: ['Raiders capture Settlers, attack units in the open and pillage improvements. A city without Walls can be burned, or looted if it is a capital. Clear the camp to stop future raids.'],
       });
     case 'BarbarianCampCleared':
       if (e.unit === null) {
@@ -2233,6 +2263,10 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
   for (const e of events) {
     // The Age line tells who entered the era first, so the first empire's own entry line folds into it.
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;
+    // The Gold of a Peace is told with the payment it belongs to.
+    if (e.type === 'GoldGiven' && events.some((x) => x.type === 'ConcessionDelivered' && x.from === e.from && x.to === e.to && x.gold === e.amount)) continue;
+    // The towns lost with Constantinople are on its line.
+    if (e.type === 'CityRazed' && events.some((x) => x.type === 'CapitalFell' && x.cities.includes(e.city))) continue;
     // A support order that stood by a second quiet turn has one line, its stop.
     if (e.type === 'MoveBlocked' && !e.reason.startsWith(MOVE_STOPPED_PREFIX) // So has any other move that stops.
       && events.some((x) => x.type === 'MoveBlocked' && x.unit === e.unit && x.reason.startsWith(MOVE_STOPPED_PREFIX))) continue;
@@ -2349,7 +2383,7 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       if (group[0] !== e || (d.kind === 'City' && captured.has(d.city))) continue;
       const hpAfter = Math.min(...group.map((b) => b.defender_hp_after));
       const force = assaultForce(ctx, group);
-      const split = `the attackers shared its counterattack: ${counterSplit(group)}`;
+      const split = `The attackers shared its counterattack: ${counterSplit(group)}`;
       const fallen = d.kind === 'Unit' && hpAfter <= 0
         ? events.find((x): x is Extract<Event, { type: 'UnitDestroyed' }> => x.type === 'UnitDestroyed' && x.unit === d.unit)
         : undefined;
@@ -2367,10 +2401,10 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
               : ` (${wallsWord} breached, ${hpAfter} health left)`
           : ` (${hpAfter} health left)`;
       const text = d.kind === 'City'
-        ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : `held${cityLeft} against`} a combined assault by ${force}; ${split}`
+        ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : `held${cityLeft} against`} a combined assault by ${force}. ${split}`
         : fallenName
-          ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) was destroyed ${at(ctx, e.at)} in a combined assault by ${force}; ${split}`
-          : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : `(${hpAfter} health left) against`} a combined assault by ${force}; ${split}`;
+          ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) was destroyed ${at(ctx, e.at)} in a combined assault by ${force}. ${split}`
+          : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : `(${hpAfter} health left) against`} a combined assault by ${force}. ${split}`;
       const assaultLoss = d.kind === 'Unit' && hpAfter <= 0 && mine(d.owner) && group.some((b) => !mine(b.attacker_owner));
       out.push(line(assaultLoss ? 'losses' : 'combat', text, {
         at: e.at, from: e.attacker_at ?? null, players: [e.attacker_owner, d.owner], weight: 2,
@@ -2468,12 +2502,10 @@ export function filterLines(lines: ReportLine[], filter: ReportFilter, ctx: Repo
 }
 
 export function groupLines(lines: ReportLine[]): { category: EventCategory; lines: ReportLine[] }[] {
-  // Your own market order that was cut short leads the report: the plan it was for may have just lost a turn (#4202).
-  const cut = (l: ReportLine) => (l.buyMore ? 1 : 0);
   return CATEGORY_ORDER.map((category) => ({
     category,
-    lines: lines.filter((l) => l.category === category).sort((a, b) => cut(b) - cut(a) || b.weight - a.weight),
-  })).filter((g) => g.lines.length).sort((a, b) => cut(b.lines[0]!) - cut(a.lines[0]!));
+    lines: lines.filter((l) => l.category === category).sort((a, b) => b.weight - a.weight),
+  })).filter((g) => g.lines.length);
 }
 
 /** Unit paths per unit from UnitMoved events, in order, for the slide animation. */

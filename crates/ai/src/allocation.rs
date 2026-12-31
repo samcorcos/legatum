@@ -215,8 +215,8 @@ pub(crate) mod tests {
     use legatum_core::types::BuildingKind;
     use legatum_core::{AiDifficulty, Faction, Hex, TechId, UnitKind};
 
-    fn full_hard(faction: Faction, seed: u64) -> ScriptedBrain {
-        ScriptedBrain::with_difficulty(faction, seed, ME, AiDifficulty::Hard)
+    fn full_normal(faction: Faction, seed: u64) -> ScriptedBrain {
+        ScriptedBrain::with_difficulty(faction, seed, ME, AiDifficulty::Normal)
             .with_search(SearchConfig::experimental_full())
     }
 
@@ -299,7 +299,6 @@ pub(crate) mod tests {
             | Order::SetResearchQueue { .. }
             | Order::SetResearchGoal { .. }
             | Order::SetScienceConversion { .. }
-            | Order::SetReserve { .. }
             | Order::MarketBuy { .. }
             | Order::MarketSell { .. }
             | Order::SetSellAbove { .. }
@@ -399,7 +398,7 @@ pub(crate) mod tests {
 
     #[test]
     fn opponent_memory_persists_allocation_and_deserializes_legacy_saves() {
-        let mut brain = full_hard(Faction::India, 7);
+        let mut brain = full_normal(Faction::India, 7);
         let mut alloc = OperationAllocation {
             gold_floor: 450,
             research_priority: Some(TechId::Mathematics),
@@ -421,7 +420,7 @@ pub(crate) mod tests {
         let saved = serde_json::to_value(brain.opponent_memory().unwrap()).unwrap();
         assert!(saved.get("allocation").is_some());
 
-        let mut loaded = full_hard(Faction::India, 7);
+        let mut loaded = full_normal(Faction::India, 7);
         loaded.restore_opponent_memory(serde_json::from_value(saved.clone()).unwrap());
         assert_eq!(loaded.allocation(), &alloc);
 
@@ -432,7 +431,7 @@ pub(crate) mod tests {
         assert!(mem.allocation.is_empty());
 
         // Empty allocation is omitted from serialized JSON so default saves keep their shape.
-        let empty_brain = full_hard(Faction::India, 7);
+        let empty_brain = full_normal(Faction::India, 7);
         let empty_saved = serde_json::to_value(empty_brain.opponent_memory().unwrap()).unwrap();
         assert!(empty_saved.get("allocation").is_none());
     }
@@ -539,7 +538,7 @@ pub(crate) mod tests {
         }
 
         // Control spends gold without a floor.
-        let mut ctl = full_hard(Faction::Athens, 11);
+        let mut ctl = full_normal(Faction::Athens, 11);
         let ctl_orders = ctl.orders(&view);
         assert!(
             crate::air::planned_gold_spent(&view, &ctl_orders) > 0,
@@ -551,7 +550,7 @@ pub(crate) mod tests {
             gold_floor: 620,
             ..Default::default()
         };
-        let mut brain = full_hard(Faction::Athens, 11);
+        let mut brain = full_normal(Faction::Athens, 11);
         brain.set_allocation(alloc.clone());
         let orders = brain.orders(&view);
         let violations = audit_final_order_ownership(&view, &orders, &alloc);
@@ -565,7 +564,7 @@ pub(crate) mod tests {
             gold_floor: 700,
             ..Default::default()
         };
-        let mut locked = full_hard(Faction::Athens, 11);
+        let mut locked = full_normal(Faction::Athens, 11);
         locked.set_allocation(lock_alloc.clone());
         let locked_orders = locked.orders(&view);
         assert_eq!(crate::air::planned_gold_spent(&view, &locked_orders), 0);
@@ -597,7 +596,7 @@ pub(crate) mod tests {
 
         // 1. Direct joint_tactics check: control overrides Pikeman(3) SkipUnit -> MoveUnit(city),
         //    whereas protecting UnitId(3) preserves its exact order.
-        let base_brain = full_hard(Faction::India, 42);
+        let base_brain = full_normal(Faction::India, 42);
         let cfg = SearchConfig::experimental_full();
         let idle = vec![
             Order::SkipUnit { unit: UnitId(1) },
@@ -644,7 +643,7 @@ pub(crate) mod tests {
         );
 
         // 3. Full pipeline check: compare full search vs no-joint_tactics for protected units.
-        let mut full_b = full_hard(Faction::India, 42);
+        let mut full_b = full_normal(Faction::India, 42);
         full_b.set_allocation(prot.clone());
         let full_orders = full_b.orders(&view);
         assert!(
@@ -656,7 +655,7 @@ pub(crate) mod tests {
         let mut no_jt_cfg = SearchConfig::experimental_full();
         no_jt_cfg.joint_tactics = false;
         let mut no_jt_b =
-            ScriptedBrain::with_difficulty(Faction::India, 42, ME, AiDifficulty::Hard)
+            ScriptedBrain::with_difficulty(Faction::India, 42, ME, AiDifficulty::Normal)
                 .with_search(no_jt_cfg);
         no_jt_b.set_allocation(prot.clone());
         let no_jt_orders = no_jt_b.orders(&view);
@@ -714,7 +713,7 @@ pub(crate) mod tests {
         );
 
         // Pick a researchable tech that control does NOT put at index 0.
-        let mut ctl = full_hard(Faction::India, 19);
+        let mut ctl = full_normal(Faction::India, 19);
         let ctl_orders = ctl.orders(&view);
         let ctl_top = effective_top_tech(&view, &ctl_orders);
         let priority_tech = view
@@ -752,7 +751,7 @@ pub(crate) mod tests {
             .reserved_production_cities
             .insert(CityId(4), ProductionConstraint::Preserve);
 
-        let mut brain = full_hard(Faction::India, 19);
+        let mut brain = full_normal(Faction::India, 19);
         brain.set_allocation(alloc.clone());
         let orders = brain.orders(&view);
         let violations = audit_final_order_ownership(&view, &orders, &alloc);
@@ -813,11 +812,11 @@ pub(crate) mod tests {
             }),
         );
 
-        let mut b1 = full_hard(Faction::India, 77);
+        let mut b1 = full_normal(Faction::India, 77);
         b1.set_allocation(alloc.clone());
         let saved = serde_json::to_string(&b1.opponent_memory().unwrap()).unwrap();
 
-        let mut b2 = full_hard(Faction::India, 77);
+        let mut b2 = full_normal(Faction::India, 77);
         b2.restore_opponent_memory(serde_json::from_str(&saved).unwrap());
 
         let o1 = b1.orders(&view);
@@ -890,7 +889,7 @@ pub(crate) mod tests {
                 Faction::Mongols,
                 7,
             );
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.decisions.settler_stalk = 3;
             p.decisions.settler_raid = 1;
             p
@@ -981,7 +980,7 @@ pub(crate) mod tests {
             Faction::Mongols,
             7,
         );
-        ctl.difficulty = AiDifficulty::Hard;
+        ctl.difficulty = AiDifficulty::Normal;
         ctl.plan_egress();
         assert!(
             ctl.orders.iter().any(|o| order_unit(o) == Some(UnitId(16))),
@@ -997,7 +996,7 @@ pub(crate) mod tests {
             Faction::Mongols,
             7,
         );
-        war.difficulty = AiDifficulty::Hard;
+        war.difficulty = AiDifficulty::Normal;
         war.orders.push(Order::DeclareWar {
             against: enemy_team,
             breach: false,
@@ -1098,7 +1097,7 @@ pub(crate) mod tests {
             op
         };
 
-        let mut full_b = full_hard(Faction::Mongols, 42);
+        let mut full_b = full_normal(Faction::Mongols, 42);
         full_b.decisions.operations = 1;
         full_b.set_operation(make_op());
         let full_orders = full_b.orders(&view);
@@ -1106,7 +1105,7 @@ pub(crate) mod tests {
         let mut no_jt_cfg = SearchConfig::experimental_full();
         no_jt_cfg.joint_tactics = false;
         let mut no_jt_b =
-            ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Hard)
+            ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Normal)
                 .with_search(no_jt_cfg);
         no_jt_b.decisions.operations = 1;
         no_jt_b.set_operation(make_op());
@@ -1157,7 +1156,7 @@ pub(crate) mod tests {
 
         // Control: unprotected obsolete Spearman gets disbanded.
         let mut ctl = crate::fixture::planner(&v, 1);
-        ctl.difficulty = AiDifficulty::Hard;
+        ctl.difficulty = AiDifficulty::Normal;
         ctl.retire_obsolete();
         assert!(
             ctl.orders
@@ -1169,7 +1168,7 @@ pub(crate) mod tests {
 
         // Protected: none of the protected units may be disbanded.
         let mut prot = crate::fixture::planner(&v, 1);
-        prot.difficulty = AiDifficulty::Hard;
+        prot.difficulty = AiDifficulty::Normal;
         for i in 0..3 {
             prot.allocation.protected_units.insert(UnitId(10 + i));
         }
@@ -1199,7 +1198,7 @@ pub(crate) mod tests {
 
         // 1. Snipe control: moves unprotected Horseman(10) onto Settler(20).
         let mut ctl = crate::fixture::planner(&v, 1);
-        ctl.difficulty = AiDifficulty::Hard;
+        ctl.difficulty = AiDifficulty::Normal;
         ctl.plan_routing = true;
         ctl.campaigns.plan.active = Some(Plan {
             kind: PlanKind::Snipe {
@@ -1226,7 +1225,7 @@ pub(crate) mod tests {
 
         // 2. Snipe protected: Horseman(10) is skipped.
         let mut prot = crate::fixture::planner(&v, 1);
-        prot.difficulty = AiDifficulty::Hard;
+        prot.difficulty = AiDifficulty::Normal;
         prot.plan_routing = true;
         prot.allocation.protected_units.insert(UnitId(10));
         prot.campaigns.plan.active = ctl.campaigns.plan.active.clone();
@@ -1248,7 +1247,7 @@ pub(crate) mod tests {
             .build();
         hold_v.diplomacy.legacy = true;
         let mut hold_p = crate::fixture::planner(&hold_v, 1);
-        hold_p.difficulty = AiDifficulty::Hard;
+        hold_p.difficulty = AiDifficulty::Normal;
         hold_p.plan_routing = true;
         hold_p.allocation.protected_units.insert(UnitId(10));
         hold_p.campaigns.plan.active = Some(Plan {
@@ -1358,7 +1357,8 @@ pub(crate) mod tests {
 
         // 1. When an unprotected unit is available (UnitId(17)), protected units (10..17)
         //    must be spared while the unprotected unit covers the deficit.
-        let mut b_mixed = ScriptedBrain::with_difficulty(Faction::India, 1, ME, AiDifficulty::Hard);
+        let mut b_mixed =
+            ScriptedBrain::with_difficulty(Faction::India, 1, ME, AiDifficulty::Normal);
         let mut mixed_alloc = OperationAllocation::default();
         for id in 10..17 {
             mixed_alloc.protected_units.insert(UnitId(id));
@@ -1385,7 +1385,7 @@ pub(crate) mod tests {
 
         // 2. When ALL 8 units are protected, bankruptcy still disbands as absolute last resort
         //    AND emits a typed `bankruptcy_insolvency` override trace row.
-        let mut b = ScriptedBrain::with_difficulty(Faction::India, 1, ME, AiDifficulty::Hard);
+        let mut b = ScriptedBrain::with_difficulty(Faction::India, 1, ME, AiDifficulty::Normal);
         let mut alloc = OperationAllocation::default();
         for id in 10..18 {
             alloc.protected_units.insert(UnitId(id));
@@ -1506,7 +1506,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn hard_rome_founder_and_castrum_paths_skip_protected_veterans() {
+    fn normal_rome_founder_and_castrum_paths_skip_protected_veterans() {
         let home = Hex::new(10, 8);
         let site_a = Hex::new(home.q, home.r + 4);
         let site_b = Hex::new(home.q + 4, home.r + 4);
@@ -1552,13 +1552,13 @@ pub(crate) mod tests {
 
         // Control: all 4 paths act on unprotected veterans (found, castrum upgrade, skip heal, retreat).
         let mut ctl = crate::fixture::planner(&v, 7);
-        ctl.difficulty = AiDifficulty::Hard;
+        ctl.difficulty = AiDifficulty::Normal;
         ctl.decisions.rome_found_now = 1;
         ctl.plan_settlers();
         for id in [10, 11, 12, 13] {
             assert!(
                 ctl.orders.iter().any(|o| order_affects_unit(o, UnitId(id))),
-                "control must exercise Hard Rome path on UnitId({id}): {:?}",
+                "control must exercise Normal Rome path on UnitId({id}): {:?}",
                 ctl.orders
             );
         }
@@ -1569,14 +1569,14 @@ pub(crate) mod tests {
             prot_alloc.protected_units.insert(UnitId(id));
         }
         let mut prot = crate::fixture::planner(&v, 7);
-        prot.difficulty = AiDifficulty::Hard;
+        prot.difficulty = AiDifficulty::Normal;
         prot.decisions.rome_found_now = 1;
         prot.allocation = prot_alloc.clone();
         prot.plan_settlers();
         let violations = audit_final_order_ownership(&v, &prot.orders, &prot_alloc);
         assert!(
             violations.is_empty(),
-            "Hard Rome plan_settlers violated protected veterans: {violations:?}\norders={:?}",
+            "Normal Rome plan_settlers violated protected veterans: {violations:?}\norders={:?}",
             prot.orders
         );
 
@@ -1585,7 +1585,7 @@ pub(crate) mod tests {
         let mut v_legacy = v.clone();
         v_legacy.diplomacy.legacy = false;
         let mut ctl_leg = crate::fixture::planner(&v_legacy, 7);
-        ctl_leg.difficulty = AiDifficulty::Hard;
+        ctl_leg.difficulty = AiDifficulty::Normal;
         ctl_leg.decisions.rome_found_now = 0;
         ctl_leg.plan_settlers();
         assert!(
@@ -1597,7 +1597,7 @@ pub(crate) mod tests {
             ctl_leg.orders
         );
         let mut prot_leg = crate::fixture::planner(&v_legacy, 7);
-        prot_leg.difficulty = AiDifficulty::Hard;
+        prot_leg.difficulty = AiDifficulty::Normal;
         prot_leg.decisions.rome_found_now = 0;
         prot_leg.allocation = prot_alloc.clone();
         prot_leg.plan_settlers();
@@ -1607,14 +1607,14 @@ pub(crate) mod tests {
             prot_leg.orders
         );
 
-        // 3. Full Hard pipeline end-to-end check on protected Rome veterans.
-        let mut brain = full_hard(Faction::Rome, 7);
+        // 3. Full Normal pipeline end-to-end check on protected Rome veterans.
+        let mut brain = full_normal(Faction::Rome, 7);
         brain.set_allocation(prot_alloc.clone());
         let full_orders = brain.orders(&v);
         let full_violations = audit_final_order_ownership(&v, &full_orders, &prot_alloc);
         assert!(
             full_violations.is_empty(),
-            "full Hard Rome pipeline violated protected veterans: {full_violations:?}\norders={full_orders:?}"
+            "full Normal Rome pipeline violated protected veterans: {full_violations:?}\norders={full_orders:?}"
         );
     }
 
@@ -1668,7 +1668,7 @@ pub(crate) mod tests {
         });
 
         // Control: unprotected veteran 10 IS retired in full pipeline.
-        let mut ctl = full_hard(Faction::Sparta, 7);
+        let mut ctl = full_normal(Faction::Sparta, 7);
         let ctl_orders = ctl.orders(&v);
         assert!(
             ctl_orders.contains(&Order::Action {
@@ -1681,7 +1681,7 @@ pub(crate) mod tests {
         let mut alloc = OperationAllocation::default();
         alloc.protected_units.insert(UnitId(10));
 
-        let mut prot = full_hard(Faction::Sparta, 7);
+        let mut prot = full_normal(Faction::Sparta, 7);
         prot.set_allocation(alloc.clone());
         let prot_orders = prot.orders(&v);
         let violations = audit_final_order_ownership(&v, &prot_orders, &alloc);
@@ -1690,7 +1690,7 @@ pub(crate) mod tests {
             "Sparta ScriptedBrain retired/ordered protected veteran 10: {violations:?}\norders={prot_orders:?}"
         );
 
-        let mut sb_inner = full_hard(Faction::Sparta, 7);
+        let mut sb_inner = full_normal(Faction::Sparta, 7);
         sb_inner.set_allocation(alloc.clone());
         let mut sb = crate::search::SearchBrain::new(sb_inner, SearchConfig::experimental_full());
         let sb_orders = sb.orders(&v);
@@ -1733,7 +1733,7 @@ pub(crate) mod tests {
         }
 
         // Control: Biplane(30) upgrades and Bomber(31) strikes.
-        let mut ctl = full_hard(Faction::Athens, 7);
+        let mut ctl = full_normal(Faction::Athens, 7);
         let ctl_orders = ctl.orders(&v);
         assert!(
             ctl_orders.iter().any(|o| order_affects_unit(o, UnitId(30)))
@@ -1745,7 +1745,7 @@ pub(crate) mod tests {
         let mut alloc = OperationAllocation::default();
         alloc.protected_units.insert(UnitId(30));
         alloc.protected_units.insert(UnitId(31));
-        let mut prot = full_hard(Faction::Athens, 7);
+        let mut prot = full_normal(Faction::Athens, 7);
         prot.set_allocation(alloc.clone());
         let prot_orders = prot.orders(&v);
         let violations = audit_final_order_ownership(&v, &prot_orders, &alloc);
@@ -1754,8 +1754,8 @@ pub(crate) mod tests {
             "extend_air ordered protected aircraft: {violations:?}\norders={prot_orders:?}"
         );
 
-        // Split plan + add_air_orders path (used by SearchBrain) also skips protected aircraft.
-        let mut split = full_hard(Faction::Athens, 7);
+        // Split plan + add_air_orders path also skips protected aircraft.
+        let mut split = full_normal(Faction::Athens, 7);
         split.set_allocation(alloc.clone());
         let mut split_orders = split.plan(&v);
         split.add_air_orders(&v, &mut split_orders);
@@ -1781,7 +1781,7 @@ pub(crate) mod tests {
 
         // Control: hold_capital_guard recalls unprotected Settler(10) to the empty capital.
         let mut ctl = crate::fixture::planner(&v, 7);
-        ctl.difficulty = AiDifficulty::Hard;
+        ctl.difficulty = AiDifficulty::Normal;
         ctl.decisions.capitals = 1;
         ctl.guard_exposed_settlers(&[]);
         assert!(
@@ -1797,7 +1797,7 @@ pub(crate) mod tests {
         let mut alloc = OperationAllocation::default();
         alloc.protected_units.insert(UnitId(10));
         let mut prot = crate::fixture::planner(&v, 7);
-        prot.difficulty = AiDifficulty::Hard;
+        prot.difficulty = AiDifficulty::Normal;
         prot.decisions.capitals = 1;
         prot.allocation = alloc.clone();
         prot.guard_exposed_settlers(&[]);
@@ -1867,7 +1867,7 @@ pub(crate) mod tests {
             unit: UnitKind::Spearman,
         };
         // City at exact minimum Settler population (2) producing Spearman, with plenty of Gold
-        // and open land so Hard naturally buys a Settler this turn.
+        // and open land so Normal naturally buys a Settler this turn.
         let (state, me, city_id) = real_city_reservation_state(
             Faction::India,
             data::SETTLER_MIN_POP,
@@ -1884,7 +1884,7 @@ pub(crate) mod tests {
         survive_alloc
             .reserved_production_cities
             .insert(city_id, ProductionConstraint::Item(settler));
-        let mut brain = full_hard(Faction::India, 7);
+        let mut brain = full_normal(Faction::India, 7);
         brain.set_allocation(survive_alloc);
         let survive_orders = brain.orders(&view);
         assert!(
@@ -1892,7 +1892,7 @@ pub(crate) mod tests {
                 city: city_id,
                 item: settler,
             }),
-            "precondition: full Hard pipeline must buy Settler in pop-2 city: {survive_orders:?}"
+            "precondition: full Normal pipeline must buy Settler in pop-2 city: {survive_orders:?}"
         );
         assert!(
             !survive_orders.contains(&Order::SetProduction {
@@ -1963,7 +1963,7 @@ pub(crate) mod tests {
         floor_alloc
             .reserved_production_cities
             .insert(city_id, ProductionConstraint::Item(settler));
-        let mut floor_brain = full_hard(Faction::India, 7);
+        let mut floor_brain = full_normal(Faction::India, 7);
         floor_brain.set_allocation(floor_alloc);
         let floor_orders = floor_brain.orders(&view);
         assert!(
@@ -2012,7 +2012,7 @@ pub(crate) mod tests {
         let view = player_view(&state, me);
 
         // Identify the building that the planner itself buys in city_id (non-vacuous precondition).
-        let ctl = full_hard(Faction::Athens, 7);
+        let ctl = full_normal(Faction::Athens, 7);
         let ctl_p = ctl.planner_with(&view, false);
         let bought_building = ctl_p
             .orders
@@ -2037,7 +2037,7 @@ pub(crate) mod tests {
         survive_alloc
             .reserved_production_cities
             .insert(city_id, ProductionConstraint::Item(bought_building));
-        let mut brain = full_hard(Faction::Athens, 7);
+        let mut brain = full_normal(Faction::Athens, 7);
         brain.set_allocation(survive_alloc);
         let survive_orders = brain.orders(&view);
         assert!(
@@ -2113,7 +2113,7 @@ pub(crate) mod tests {
         floor_alloc
             .reserved_production_cities
             .insert(city_id, ProductionConstraint::Item(bought_building));
-        let mut floor_brain = full_hard(Faction::Athens, 7);
+        let mut floor_brain = full_normal(Faction::Athens, 7);
         floor_brain.set_allocation(floor_alloc);
         let floor_orders = floor_brain.orders(&view);
         assert!(

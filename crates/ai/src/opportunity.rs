@@ -274,8 +274,8 @@ impl Planner<'_> {
             + self.mission_denial_value(city)
             + self.greece_captive_tech_value(city)
             + 100 * (self.capital_capture_vp(city) + self.capital_race_vp(city))
-                // The fall of Constantinople: the capital takes every Byzantine city.
-                + self.byz_collapse_value(city)
+            - self.byz_scatter_cost(city)
+            - self.byz_conquest_cost(city)
             + self.weakness_value(city)
             + self.flower_wars_campaign_value(city)
             + self.roman_strike_promotion_value(&force, siege.turns)
@@ -719,7 +719,7 @@ impl Planner<'_> {
         // stand within 3 tiles of the city fight it too. They join the forecast as part of
         // the force, in place from the first round; their losses are not ours.
         let mut joined: Vec<UnitId> = Vec::new();
-        if self.hard_defense() {
+        if self.normal_defense() {
             let (me, team, target) = (sim.me, sim.team, sim.team_of(city.owner));
             let theirs: Vec<UnitId> = sim
                 .units
@@ -748,7 +748,7 @@ impl Planner<'_> {
         }
         // Walls halve every attack the force makes unless its unit bought Siege: count the units
         // that have it, and the ones we would buy it for, priced below.
-        let cover = if self.hard_defense() {
+        let cover = if self.normal_defense() {
             let ids: Vec<UnitId> = force.iter().map(|(u, _, _)| u.id).collect();
             self.add_siege_cover(&mut sim, city, &ids, true)
         } else {
@@ -768,6 +768,7 @@ impl Planner<'_> {
             phantom.pos = city.pos;
             phantom.hp = data::UNIT_HP;
             phantom.strength = stats.strength;
+            phantom.handicap = legatum_core::handicap::in_view(&sim, city.owner).strength;
             phantom.ranged = 0;
             phantom.range = 0;
             phantom.fortify = data::FORTIFY_MAX;
@@ -803,7 +804,7 @@ impl Planner<'_> {
         // a garrisoned city often takes five or six).
         let window = if let Some(rounds) = rounds {
             rounds
-        } else if self.hard_defense() && self.decisions.siege_window > 0 {
+        } else if self.normal_defense() && self.decisions.siege_window > 0 {
             self.decisions.siege_window
         } else {
             self.decisions.siege_rounds
@@ -811,7 +812,7 @@ impl Planner<'_> {
             // Breakable Walls (rules 62): a standing Walls bar never heals, so a longer siege is
             // still a sure one. Play a round more for every 50 of the bar (up to 6): without it a
             // late-era bar (up to 500) outlasts the window and every walled city looks hopeless
-            // (a Hard duel where neither side ever attacked again, 2026-11-25).
+            // (a Normal duel where neither side ever attacked again, 2026-11-25).
             (city.walls_hp.max(0) / 50).min(6)
         } else {
             0
@@ -911,7 +912,7 @@ impl Planner<'_> {
                 }
             }
             // Gene `forecast_garrison_holds`: the besieged city's garrison holds it and
-            // only shoots (combat lab, 2026-11-08: Hard garrisons charged out 0 times in
+            // only shoots (combat lab, 2026-11-08: Normal garrisons charged out 0 times in
             // 403 siege turns; the forecast had them hitting the weakest attacker every round).
             // 1: only in the siege stance's storm test; 2: in every siege forecast.
             let holds = match self.decisions.forecast_garrison_holds {
@@ -1200,7 +1201,7 @@ mod sparta_wound_tests {
                 .map(|u| (u, u.pos, 0))
                 .collect();
             let mut p = crate::fixture::planner(v, 7);
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             p.forecast_siege(v, city, &force).map(|s| s.turns)
         };
         let mut without = v.clone();

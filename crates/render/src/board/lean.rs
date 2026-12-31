@@ -4,15 +4,17 @@ use super::models::Stand;
 use glam::{Vec3, vec3};
 use legatum_core::types::UnitKind;
 
-/// How it leans, in the last two bits of the third byte of its tint. From 128 up it tips whole, with its stone, as a boat does. The bits between
+/// How it leans, in the last two bits of the third byte of its tint. From 128 up it tips whole, as a boat does. The bits between
 /// say how burnt a machine is ([`char`]). A rider leans as a man on foot does, and differs only in how his shade goes as he fades (`bending`).
-/// Only the Horseman has it yet: the other riders get new poses first.
+/// Only the Horseman and the Cavalry have it yet.
 pub const RIDES: u8 = 0;
 /// The same for a rider who fell to his left. No rider burns, so the first of the bits between is free for it.
 pub const RIDES_LEFT: u8 = 4;
 pub const STANDS: u8 = 1;
 pub const ROLLS: u8 = 2;
 pub const FLIES: u8 = 3;
+/// A boat, or siege gear as it fades: it tips whole, and its shade and its shadow go before it does, as those of the fallen do. An aircraft keeps 128.
+pub const WHOLE: u8 = 129;
 /// How high the rod holds an aircraft: `flight::plane`.
 pub const ROD: f32 = 20.;
 
@@ -48,7 +50,7 @@ pub fn explodes(kind: UnitKind) -> bool {
     drives(kind) || matches!(kind, UnitKind::CombatDrone | UnitKind::HunterKiller)
 }
 
-/// A machine blackens in the first 0.28 s of its fall of 0.7 s, and stays so. Its stone and its ring hardly do (`ridden` in models.wgsl).
+/// A machine blackens in the first 0.28 s of its fall of 0.7 s, and stays so (`ridden` in models.wgsl).
 pub fn char(stand: &mut Stand, fallen: f32) {
     let burnt = super::relief::smooth(0.05, 0.4, fallen);
     stand.tint[2] = (stand.tint[2] & 3) | ((burnt * 31.).round() as u8) << 2;
@@ -56,7 +58,7 @@ pub fn char(stand: &mut Stand, fallen: f32) {
 
 /// A boat rolls under a blow as it rides, a third as far as a man bends.
 pub fn heel(stand: &mut Stand, lean: [f32; 2]) {
-    stand.tint[2] = 128;
+    stand.tint[2] = WHOLE;
     for (tip, v) in stand.tip.iter_mut().zip(lean) {
         *tip = tip.saturating_add(packed(-v / 3.));
     }
@@ -80,7 +82,7 @@ mod tests {
         assert!((top.x - 1.).abs() < 1e-3 && top.z == 0.);
         assert!(flown(vec3(-10., 0., 0.), &s).z > 1.9);
         heel(&mut s, [0.; 2]);
-        assert_eq!(s.tint[2], 128);
+        assert_eq!(s.tint[2], WHOLE);
     }
 
     #[test]

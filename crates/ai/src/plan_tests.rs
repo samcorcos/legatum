@@ -35,7 +35,7 @@ fn early_game(seed: u64) -> GameState {
     let mut brains: Vec<ScriptedBrain> = state
         .players
         .iter()
-        .map(|p| ScriptedBrain::with_difficulty(p.faction, seed, p.id, AiDifficulty::Normal))
+        .map(|p| ScriptedBrain::with_difficulty(p.faction, seed, p.id, AiDifficulty::Easy))
         .collect();
     for _ in 0..4 {
         let orders: BTreeMap<_, _> = brains
@@ -92,17 +92,17 @@ fn open_ground(state: &GameState) -> (Hex, Hex) {
         .expect("open ground")
 }
 
-fn hard(state: &GameState, player: PlayerId) -> ScriptedBrain {
+fn normal(state: &GameState, player: PlayerId) -> ScriptedBrain {
     ScriptedBrain::with_difficulty(
         state.player(player).faction,
         711,
         player,
-        AiDifficulty::Hard,
+        AiDifficulty::Normal,
     )
 }
 
 #[test]
-fn hard_snipes_an_exposed_settler_with_a_surprise_war_and_then_seeks_peace() {
+fn normal_snipes_an_exposed_settler_with_a_surprise_war_and_then_seeks_peace() {
     let mut state = early_game(711);
     let (site, beside) = open_ground(&state);
     let settler = spawn_unit(&mut state, RIVAL, UnitKind::Settler, site);
@@ -110,7 +110,7 @@ fn hard_snipes_an_exposed_settler_with_a_surprise_war_and_then_seeks_peace() {
     let rival = state.player(RIVAL).team;
     let view = player_view(&state, ME);
     assert!(!view.at_war(ME, RIVAL));
-    let mut brain = hard(&state, ME);
+    let mut brain = normal(&state, ME);
     let orders = brain.orders(&view);
     assert!(
         orders.contains(&Order::DeclareWar {
@@ -157,7 +157,7 @@ fn hard_snipes_an_exposed_settler_with_a_surprise_war_and_then_seeks_peace() {
 }
 
 #[test]
-fn a_guarded_settler_is_not_sniped_and_normal_difficulty_never_plans() {
+fn a_guarded_settler_is_not_sniped_and_easy_difficulty_never_plans() {
     let mut state = early_game(711);
     let (site, beside) = open_ground(&state);
     spawn_unit(&mut state, RIVAL, UnitKind::Settler, site);
@@ -169,13 +169,13 @@ fn a_guarded_settler_is_not_sniped_and_normal_difficulty_never_plans() {
         .unwrap();
     let unguarded = state.clone();
     spawn_unit(&mut state, RIVAL, UnitKind::Spearman, guard);
-    let orders = hard(&state, ME).orders(&player_view(&state, ME));
+    let orders = normal(&state, ME).orders(&player_view(&state, ME));
     assert!(!orders.iter().any(|o| matches!(o, Order::DeclareWar { .. })));
-    let mut normal =
-        ScriptedBrain::with_difficulty(unguarded.player(ME).faction, 711, ME, AiDifficulty::Normal);
-    let orders = normal.orders(&player_view(&unguarded, ME));
+    let mut easy =
+        ScriptedBrain::with_difficulty(unguarded.player(ME).faction, 711, ME, AiDifficulty::Easy);
+    let orders = easy.orders(&player_view(&unguarded, ME));
     assert!(!orders.iter().any(|o| matches!(o, Order::DeclareWar { .. })));
-    assert!(normal.plan_events().is_empty());
+    assert!(easy.plan_events().is_empty());
 }
 
 #[test]
@@ -287,7 +287,7 @@ fn settler_trip_risk_prices_who_can_reach_the_route() {
         quiet.faction_of(ME),
         7,
     );
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     assert_eq!(p.settler_trip_risk(from, to), 0);
     // An enemy (legacy fixtures are at war with everyone) beside the route prices it high;
     // the same unit far off the route doesn't count.
@@ -302,7 +302,7 @@ fn settler_trip_risk_prices_who_can_reach_the_route() {
         near.faction_of(ME),
         7,
     );
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     assert!(p.settler_trip_risk(from, to) >= p.decisions.settler_risk_escort);
     let far = ViewBuilder::new(30, 14)
         .city_with_detail(1, ME, Hex::new(2, 6), 3)
@@ -315,11 +315,11 @@ fn settler_trip_risk_prices_who_can_reach_the_route() {
         far.faction_of(ME),
         7,
     );
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     assert_eq!(p.settler_trip_risk(from, to), 0);
 }
 
-/// A Hold plan (Hard+Search) on an empty, threatened city: the nearest unit that can arrive
+/// A Hold plan (Normal+Search) on an empty, threatened city: the nearest unit that can arrive
 /// this turn moves in; with none in reach, a defender is bought.
 #[test]
 fn a_hold_plan_garrisons_its_city_by_moving_or_buying() {
@@ -331,7 +331,7 @@ fn a_hold_plan_garrisons_its_city_by_moving_or_buying() {
             v.faction_of(ME),
             7,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.campaigns.plan.active = Some(Plan {
             kind: PlanKind::Hold { city: CityId(1) },
@@ -382,7 +382,7 @@ fn a_hold_plan_garrisons_its_city_by_moving_or_buying() {
 }
 
 #[test]
-fn hard_goes_to_war_against_a_rival_counting_down_to_victory() {
+fn normal_goes_to_war_against_a_rival_counting_down_to_victory() {
     let mut state = early_game(711);
     let rival = state.player(RIVAL).team;
     // Our army stands near the rival's capital, so a war can reach it.
@@ -415,7 +415,7 @@ fn hard_goes_to_war_against_a_rival_counting_down_to_victory() {
     state = resolve_turn(&state, &BTreeMap::new()).0;
     let declares = |state: &GameState| {
         let view = player_view(state, ME);
-        let mut brain = hard(state, ME);
+        let mut brain = normal(state, ME);
         let orders = brain.orders(&view);
         orders.contains(&Order::DeclareWar {
             against: rival,
@@ -435,9 +435,9 @@ fn hard_goes_to_war_against_a_rival_counting_down_to_victory() {
 }
 
 /// Playtest 8.4: a 7-VP leader was never fought before its hold, and a containment war did
-/// nothing. Hard now contains the strict leader at 70% of its target and marches on it.
+/// nothing. Normal now contains the strict leader at 70% of its target and marches on it.
 #[test]
-fn hard_contains_a_runaway_leader_before_its_hold_and_marches_on_it() {
+fn normal_contains_a_runaway_leader_before_its_hold_and_marches_on_it() {
     let mut state = early_game(715);
     let rival = state.player(RIVAL).team;
     let capital = state.cities_of(RIVAL).next().expect("rival capital").pos;
@@ -474,7 +474,7 @@ fn hard_contains_a_runaway_leader_before_its_hold_and_marches_on_it() {
         against: rival,
         breach: false,
     };
-    let mut off = hard(&state, ME);
+    let mut off = normal(&state, ME);
     off.decisions.contain_leader_percent = 0;
     off.decisions.contain_share = 0;
     off.decisions.vp_race = 0;
@@ -485,7 +485,7 @@ fn hard_contains_a_runaway_leader_before_its_hold_and_marches_on_it() {
         !off.orders(&player_view(&state, ME)).contains(&declaration),
         "the old pricing leaves a 7-VP leader alone"
     );
-    let mut brain = hard(&state, ME);
+    let mut brain = normal(&state, ME);
     // The fixture's Scout is the army's eyes on the leader's capital. With `scout_find` it would
     // go exploring for the three rivals this four-empire lobby has not met, and the army would
     // march on a city it no longer sees; this test is about the containment war.
@@ -520,6 +520,324 @@ fn hard_contains_a_runaway_leader_before_its_hold_and_marches_on_it() {
         .count();
     // The new seeded map can put two Spearmen behind terrain while one still advances.
     assert!(closer >= 1, "the army marches: {orders:?}");
+}
+
+/// Helper for urgent-front `choose_plan` filter tests: 3 empires (ME=0, HOLDER=1, THIRD=2) on a
+/// flat Grassland map with `recent_other_campaign` against `THIRD` active, a strong field army
+/// beside `HOLDER`'s capital, and optional `THIRD` city/VP/hold/terrain knobs.
+fn urgent_front_scenario(
+    holder_vp: u32,
+    holder_hold: Option<(u32, u32)>,
+    wall_off_holder: bool,
+    third_city_near: Option<Hex>,
+) -> (GameState, CityId) {
+    use legatum_core::game::blank_game;
+    use legatum_core::state::Map;
+    use legatum_core::{Faction, TeamId, Terrain};
+
+    let mut setup = GameSetup::all_ai(715);
+    setup.width = 24;
+    setup.height = 14;
+    setup.players.truncate(3);
+    setup.players[0].faction = Faction::Mongols;
+    setup.players[1].faction = Faction::Athens;
+    setup.players[2].faction = Faction::Celts;
+    for (i, p) in setup.players.iter_mut().enumerate() {
+        p.team = TeamId(i as u8);
+    }
+    let mut s = blank_game(&setup, Map::new(24, 14, Terrain::Grassland));
+    s.turn = 80;
+    let mut capitals = Vec::new();
+    for (p, at) in [
+        (ME, Hex::from_offset(4, 7)),
+        (RIVAL, Hex::from_offset(10, 7)),
+        (
+            PlayerId(2),
+            third_city_near.unwrap_or(Hex::from_offset(20, 7)),
+        ),
+    ] {
+        let settler = spawn_unit(&mut s, p, UnitKind::Settler, at);
+        let city = legatum_core::rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        capitals.push(city);
+    }
+    // Give ME a second city and a solid economy/treasury so war costs don't drown out plans.
+    let settler2 = spawn_unit(&mut s, ME, UnitKind::Settler, Hex::from_offset(2, 4));
+    legatum_core::rules::cities::found_city(&mut s, settler2, &mut vec![]).unwrap();
+    // Give RIVAL a second city so conquering its capital is a high-value Campaign.
+    let rival_s2 = spawn_unit(&mut s, RIVAL, UnitKind::Settler, Hex::from_offset(14, 4));
+    legatum_core::rules::cities::found_city(&mut s, rival_s2, &mut vec![]).unwrap();
+    // Field army right outside RIVAL's capital at (10, 7).
+    for pos in [
+        Hex::from_offset(7, 6),
+        Hex::from_offset(7, 7),
+        Hex::from_offset(7, 8),
+        Hex::from_offset(8, 6),
+        Hex::from_offset(8, 8),
+    ] {
+        spawn_unit(&mut s, ME, UnitKind::Pikeman, pos);
+    }
+    spawn_unit(&mut s, ME, UnitKind::Crossbowman, Hex::from_offset(6, 7));
+    if wall_off_holder {
+        // Impassable mountain barrier separating ME's army from RIVAL's land.
+        for r in 0..14 {
+            let h = Hex::from_offset(9, r);
+            if s.city_at(h).is_none() && s.units.values().all(|u| u.pos != h) {
+                s.map.get_mut(h).unwrap().terrain = Terrain::Mountains;
+            }
+        }
+    }
+    s.players[0].gold = 600;
+    s.players[1].gold = 100;
+    s.players[2].gold = 100;
+    if holder_vp > 0 {
+        give_current_vp(&mut s, RIVAL, holder_vp);
+    }
+    if let Some((turns_held, _)) = holder_hold {
+        s.vp_holds.insert(TeamId(1), turns_held);
+        s.fought.insert(TeamId(1));
+    }
+    let teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    legatum_core::visibility::update_explored(&mut s);
+    for i in 0..s.map.len() {
+        s.players[0].explored.set(i);
+    }
+    (s, capitals[2])
+}
+
+fn planner_with_recent_other_campaign<'a>(
+    view: &'a legatum_core::PlayerView,
+    other_team: legatum_core::TeamId,
+    other_city: CityId,
+) -> crate::scripted::Planner<'a> {
+    use crate::plan::PlanReason;
+    let mut p = crate::scripted::Planner::new(
+        view,
+        Knobs::for_faction(legatum_core::Faction::Mongols),
+        legatum_core::Faction::Mongols,
+        7,
+    );
+    p.difficulty = AiDifficulty::Normal;
+    p.plan_routing = true;
+    p.campaigns.plan.events.push(PlanEvent::Switch {
+        turn: view.turn.saturating_sub(2),
+        from: None,
+        to: PlanKind::Campaign {
+            against: other_team,
+            target: other_city,
+        },
+        value: 300,
+        chance: 2000,
+        reason: PlanReason::Start,
+        terms: Vec::new(),
+    });
+    p
+}
+
+#[test]
+fn urgent_front_keeps_top_campaign_against_holder_despite_recent_other_campaign() {
+    use legatum_core::TeamId;
+    let (s, third_city) = urgent_front_scenario(10, Some((2, 10)), false, None);
+    let view = player_view(&s, ME);
+    let mut p = planner_with_recent_other_campaign(&view, TeamId(2), third_city);
+    let candidates = p.plan_candidates();
+    let top = candidates.iter().max_by_key(|c| c.value).expect("top");
+    assert!(
+        matches!(top.kind, PlanKind::Campaign { against, .. } if against == TeamId(1)),
+        "expected Campaign on holder to rank first, got {top:?} among {candidates:?}"
+    );
+    p.choose_plan();
+    let active = p.campaigns.plan.active.expect("active plan");
+    assert_eq!(
+        active.kind.war_target(),
+        Some(TeamId(1)),
+        "War plan against holder must survive recent_other_campaign: {active:?}"
+    );
+}
+
+#[test]
+fn urgent_front_does_not_pit_campaign_and_contain_against_same_holder() {
+    use legatum_core::TeamId;
+    let (s, third_city) = urgent_front_scenario(10, Some((2, 10)), false, None);
+    let view = player_view(&s, ME);
+    // Find the exact `contain_share` where Contain and Campaign on the same holder sit strictly
+    // within 100 of each other while staying >= 100 above every non-Team-1 candidate.
+    let mut found = false;
+    for share in (20..=2000).step_by(20) {
+        let mut p = planner_with_recent_other_campaign(&view, TeamId(2), third_city);
+        p.decisions.contain_share = share;
+        let candidates = p.plan_candidates();
+        let top = candidates.iter().max_by_key(|c| c.value).expect("top");
+        let second_same = candidates
+            .iter()
+            .filter(|c| c.kind != top.kind && c.kind.war_target() == Some(TeamId(1)))
+            .map(|c| c.value)
+            .max();
+        let best_other = candidates
+            .iter()
+            .filter(|c| c.kind.war_target() != Some(TeamId(1)))
+            .map(|c| c.value)
+            .max()
+            .unwrap_or(0);
+        if top.kind.war_target() == Some(TeamId(1))
+            && second_same.is_some_and(|v2| top.value - v2 < 100)
+            && top.value >= best_other + 100
+        {
+            p.choose_plan();
+            let active = p.campaigns.plan.active.expect("active plan");
+            assert_eq!(
+                active.kind.war_target(),
+                Some(TeamId(1)),
+                "Campaign and Contain on same holder within 100 must still be urgent (share={share}): {active:?}"
+            );
+            found = true;
+            break;
+        }
+    }
+    assert!(
+        found,
+        "must construct a holder position where Campaign and Contain are within 100 of each other"
+    );
+}
+
+#[test]
+fn urgent_front_still_filters_campaign_against_non_contender() {
+    use legatum_core::TeamId;
+    // Same position as holder test, except RIVAL is only at 3 of 10 VP and has no Hold, while
+    // Team 2 leads on 5 VP so RIVAL fails every branch of the race test.
+    let (mut s, third_city) = urgent_front_scenario(3, None, false, None);
+    give_current_vp(&mut s, PlayerId(2), 5);
+    let view = player_view(&s, ME);
+    let mut p = planner_with_recent_other_campaign(&view, TeamId(2), third_city);
+    let candidates = p.plan_candidates();
+    let top = candidates.iter().max_by_key(|c| c.value).expect("top");
+    assert!(
+        matches!(top.kind, PlanKind::Campaign { against, .. } if against == TeamId(1))
+            && top.value >= 100,
+        "expected Campaign on 3-VP rival to be a strong top candidate before filtering: {top:?}"
+    );
+    p.choose_plan();
+    let active = p.campaigns.plan.active.expect("active plan");
+    assert_ne!(
+        active.kind.war_target(),
+        Some(TeamId(1)),
+        "non-contender Campaign must still be filtered by recent_other_campaign: {active:?}"
+    );
+}
+
+#[test]
+fn urgent_front_requires_reachable_war_force_by_hold_deadline() {
+    use legatum_core::TeamId;
+    let (s, third_city) = urgent_front_scenario(10, Some((8, 10)), true, None);
+    let view = player_view(&s, ME);
+    let mut p = planner_with_recent_other_campaign(&view, TeamId(2), third_city);
+    assert!(
+        !p.reachable_war_force_by(TeamId(1), 2),
+        "walled-off army must not be reachable within hold deadline"
+    );
+    let candidates = p.plan_candidates();
+    assert!(
+        candidates
+            .iter()
+            .any(|c| c.kind.war_target() == Some(TeamId(1)) && c.value >= 100),
+        "holder candidate must exist before reachable_war_force_by check: {candidates:?}"
+    );
+    p.choose_plan();
+    let active = p.campaigns.plan.active.expect("active plan");
+    assert_ne!(
+        active.kind.war_target(),
+        Some(TeamId(1)),
+        "unreachable holder must not pass urgent_front: {active:?}"
+    );
+}
+
+#[test]
+fn urgent_front_requires_margin_over_third_empire_war_plan() {
+    use legatum_core::game::blank_game;
+    use legatum_core::state::Map;
+    use legatum_core::{Faction, TeamId, Terrain};
+
+    // Two symmetric Victory Holders (Team 1 and Team 2) at equal distance from our army:
+    // Team 1 has 1 extra turn on its hold so it ranks first, but Team 2's War plan sits strictly
+    // within 100 of Team 1's, so `urgent_front` must NOT fire for Team 1.
+    let mut setup = GameSetup::all_ai(715);
+    setup.width = 24;
+    setup.height = 16;
+    setup.players.truncate(3);
+    setup.players[0].faction = Faction::Mongols;
+    setup.players[1].faction = Faction::Athens;
+    setup.players[2].faction = Faction::Athens;
+    for (i, p) in setup.players.iter_mut().enumerate() {
+        p.team = TeamId(i as u8);
+    }
+    let mut s = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+    s.turn = 80;
+    let mut capitals = Vec::new();
+    for (p, at) in [
+        (ME, Hex::from_offset(4, 8)),
+        (RIVAL, Hex::from_offset(10, 5)),
+        (PlayerId(2), Hex::from_offset(10, 11)),
+    ] {
+        let settler = spawn_unit(&mut s, p, UnitKind::Settler, at);
+        let city = legatum_core::rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        capitals.push(city);
+    }
+    let s_me2 = spawn_unit(&mut s, ME, UnitKind::Settler, Hex::from_offset(2, 4));
+    legatum_core::rules::cities::found_city(&mut s, s_me2, &mut vec![]).unwrap();
+    for pos in [
+        Hex::from_offset(7, 7),
+        Hex::from_offset(7, 8),
+        Hex::from_offset(7, 9),
+        Hex::from_offset(8, 7),
+        Hex::from_offset(8, 9),
+    ] {
+        spawn_unit(&mut s, ME, UnitKind::Pikeman, pos);
+    }
+    spawn_unit(&mut s, ME, UnitKind::Crossbowman, Hex::from_offset(6, 8));
+    s.players[0].gold = 600;
+    give_current_vp(&mut s, RIVAL, 10);
+    give_current_vp(&mut s, PlayerId(2), 10);
+    s.vp_holds.insert(TeamId(1), 1);
+    s.fought.insert(TeamId(1));
+    s.vp_holds.insert(TeamId(2), 1);
+    s.fought.insert(TeamId(2));
+    let teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    legatum_core::visibility::update_explored(&mut s);
+    for i in 0..s.map.len() {
+        s.players[0].explored.set(i);
+    }
+
+    let view = player_view(&s, ME);
+    let probe = planner_with_recent_other_campaign(&view, TeamId(2), capitals[2]);
+    let candidates = probe.plan_candidates();
+    let top = candidates.iter().max_by_key(|c| c.value).expect("top");
+    let top_team = top.kind.war_target().expect("top War target");
+    let (other_team, other_city) = if top_team == TeamId(1) {
+        (TeamId(2), capitals[2])
+    } else {
+        (TeamId(1), capitals[1])
+    };
+    let best_other = candidates
+        .iter()
+        .filter(|c| c.kind.war_target() == Some(other_team))
+        .map(|c| c.value)
+        .max()
+        .expect("third-empire War candidate");
+    assert!(
+        top.value >= 100 && top.value < best_other + 100,
+        "third-empire War candidate must sit within 100 of top (top={}, other={})",
+        top.value,
+        best_other
+    );
+    let mut p = planner_with_recent_other_campaign(&view, other_team, other_city);
+    p.choose_plan();
+    let active = p.campaigns.plan.active.expect("active plan");
+    assert_ne!(
+        active.kind.war_target(),
+        Some(top_team),
+        "third-empire War plan within 100 must prevent urgent_front on {top_team:?}: {active:?}"
+    );
 }
 
 #[test]
@@ -750,7 +1068,7 @@ fn a_scout_stalks_an_exposed_rival_settler_without_declaring() {
             view.faction_of(ME),
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.settler_stalk = gene;
         p.stalk_settlers();
         let moved = p.orders.iter().find_map(|o| match o {
@@ -793,7 +1111,7 @@ fn declarable(mut view: legatum_core::PlayerView) -> legatum_core::PlayerView {
     view
 }
 
-/// 8.9.24 Swiss review (Hard declared with a Scout three hexes off and took nothing):
+/// 8.9.24 Swiss review (Normal declared with a Scout three hexes off and took nothing):
 /// with `settler_stalk` on, the Snipe pairs a Settler only with a unit beside it; with
 /// `settler_stalk` off, the Scout two moves away is paired.
 #[test]
@@ -822,7 +1140,7 @@ fn a_snipe_declares_only_from_the_next_hex() {
             view.faction_of(ME),
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.settler_stalk = stalk;
         p.snipe_targets().first().map(|(u, _)| u.id.0)
     };
@@ -851,7 +1169,7 @@ fn a_quiet_garrison_stalks_a_settler_from_ahead() {
             view.faction_of(ME),
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.settler_stalk = stalk;
         p.stalk_settlers();
         let moved = p.orders.iter().find_map(|o| match o {
@@ -953,7 +1271,7 @@ fn economy_plan_lock_holds_during_rival_vp_hold() {
             legatum_core::Faction::Celts,
             7,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.campaigns.plan.active = Some(Plan {
             kind: PlanKind::Economy,
@@ -1053,19 +1371,19 @@ fn ally_deterrence_defensive_allies_joining_exempts_hold_and_diplomatic_target_s
         p
     }
 
-    // Ordinary non-leader rival: returns `[ally]` on Hard with gene on; empty when off or Normal.
+    // Ordinary non-leader rival: returns `[ally]` on Normal with gene on; empty when off or Easy.
     set_standings(&mut view, 3, None);
     assert_eq!(
-        make_planner(&view, AiDifficulty::Hard, 1).defensive_allies_joining(rival),
+        make_planner(&view, AiDifficulty::Normal, 1).defensive_allies_joining(rival),
         vec![ally]
     );
     assert!(
-        make_planner(&view, AiDifficulty::Hard, 0)
+        make_planner(&view, AiDifficulty::Normal, 0)
             .defensive_allies_joining(rival)
             .is_empty()
     );
     assert!(
-        make_planner(&view, AiDifficulty::Normal, 1)
+        make_planner(&view, AiDifficulty::Easy, 1)
             .defensive_allies_joining(rival)
             .is_empty()
     );
@@ -1106,7 +1424,7 @@ fn ally_deterrence_defensive_allies_joining_exempts_hold_and_diplomatic_target_s
     )
     .to_vec()
     .into();
-    let p_hold = make_planner(&hold_only, AiDifficulty::Hard, 1);
+    let p_hold = make_planner(&hold_only, AiDifficulty::Normal, 1);
     assert_ne!(
         p_hold.diplomatic_target(),
         Some(rival),
@@ -1121,7 +1439,7 @@ fn ally_deterrence_defensive_allies_joining_exempts_hold_and_diplomatic_target_s
     // diplomatic_target() ONLY (8/10 VP, NO victory_hold): leader exemption alone clears defenders.
     let mut lead_only = view.clone();
     set_standings(&mut lead_only, 8, None);
-    let p_lead = make_planner(&lead_only, AiDifficulty::Hard, 1);
+    let p_lead = make_planner(&lead_only, AiDifficulty::Normal, 1);
     assert_eq!(p_lead.diplomatic_target(), Some(rival));
     assert!(crate::hold::rival_hold_of(&lead_only, rival).is_none());
     assert!(
@@ -1191,7 +1509,7 @@ fn ally_deterrence_new_war_terms_prices_near_ally_and_omits_distant_ally() {
         legatum_core::Faction::Switzerland,
         7,
     );
-    p_near.difficulty = AiDifficulty::Hard;
+    p_near.difficulty = AiDifficulty::Normal;
     p_near.decisions.ally_deterrence = 1;
     let mut near_terms = Vec::new();
     p_near.new_war_terms(rival, 5000, &mut near_terms);
@@ -1216,7 +1534,7 @@ fn ally_deterrence_new_war_terms_prices_near_ally_and_omits_distant_ally() {
         legatum_core::Faction::Switzerland,
         7,
     );
-    p_mid.difficulty = AiDifficulty::Hard;
+    p_mid.difficulty = AiDifficulty::Normal;
     p_mid.decisions.ally_deterrence = 1;
     let mut mid_terms = Vec::new();
     p_mid.new_war_terms(rival, 5000, &mut mid_terms);
@@ -1237,7 +1555,7 @@ fn ally_deterrence_new_war_terms_prices_near_ally_and_omits_distant_ally() {
         legatum_core::Faction::Switzerland,
         7,
     );
-    p_far.difficulty = AiDifficulty::Hard;
+    p_far.difficulty = AiDifficulty::Normal;
     p_far.decisions.ally_deterrence = 1;
     let mut far_terms = Vec::new();
     p_far.new_war_terms(rival, 5000, &mut far_terms);
@@ -1320,12 +1638,12 @@ fn make_arrival_view(
     v
 }
 
-fn make_hard_arrival_planner(
+fn make_normal_arrival_planner(
     v: &legatum_core::PlayerView,
     faction: legatum_core::Faction,
 ) -> crate::scripted::Planner<'_> {
     let mut p = crate::scripted::Planner::new(v, Knobs::for_faction(faction), faction, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.decisions.ally_deterrence = 1;
     p
 }
@@ -1344,7 +1662,7 @@ fn arrival_deterrence_lone_scout_gives_zero_arrival() {
     );
     let rival = v.team_of(ENEMY);
     let ally = v.team_of(ally_player);
-    let p = make_hard_arrival_planner(&v, legatum_core::Faction::Rome);
+    let p = make_normal_arrival_planner(&v, legatum_core::Faction::Rome);
     assert_eq!(p.defender_arrival_reach(ally), 0);
     assert_eq!(
         p.war_retaliation_permille(rival, &[]),
@@ -1376,7 +1694,7 @@ fn arrival_deterrence_terrain_and_border_connectivity() {
     );
     let rival = v_non_swiss.team_of(ENEMY);
     let ally = v_non_swiss.team_of(ally_player);
-    let p_non_swiss = make_hard_arrival_planner(&v_non_swiss, legatum_core::Faction::Switzerland);
+    let p_non_swiss = make_normal_arrival_planner(&v_non_swiss, legatum_core::Faction::Switzerland);
     assert_eq!(
         p_non_swiss.defender_arrival_reach(ally),
         0,
@@ -1392,7 +1710,7 @@ fn arrival_deterrence_terrain_and_border_connectivity() {
         legatum_core::Faction::Switzerland,
         mountain_wall,
     );
-    let p_swiss = make_hard_arrival_planner(&v_swiss, legatum_core::Faction::Rome);
+    let p_swiss = make_normal_arrival_planner(&v_swiss, legatum_core::Faction::Rome);
     assert_eq!(
         p_swiss.defender_arrival_reach(ally),
         60,
@@ -1412,7 +1730,7 @@ fn arrival_deterrence_terrain_and_border_connectivity() {
             b
         },
     );
-    let p_water = make_hard_arrival_planner(&v_water, legatum_core::Faction::Rome);
+    let p_water = make_normal_arrival_planner(&v_water, legatum_core::Faction::Rome);
     assert_eq!(
         p_water.defender_arrival_reach(ally),
         0,
@@ -1431,7 +1749,7 @@ fn arrival_deterrence_terrain_and_border_connectivity() {
         v_fog.tiles[row * w + 9].explored = false;
         v_fog.tiles[row * w + 9].visible = false;
     }
-    let p_fog = make_hard_arrival_planner(&v_fog, legatum_core::Faction::Rome);
+    let p_fog = make_normal_arrival_planner(&v_fog, legatum_core::Faction::Rome);
     assert_eq!(
         p_fog.defender_arrival_reach(ally),
         0,
@@ -1456,7 +1774,7 @@ fn arrival_deterrence_terrain_and_border_connectivity() {
     p4.team = neutral_team;
     p4.faction = legatum_core::Faction::India;
     v_neutral.players.push(p4);
-    let p_neutral = make_hard_arrival_planner(&v_neutral, legatum_core::Faction::Rome);
+    let p_neutral = make_normal_arrival_planner(&v_neutral, legatum_core::Faction::Rome);
     assert_eq!(
         p_neutral.defender_arrival_reach(ally),
         0,
@@ -1477,7 +1795,7 @@ fn arrival_deterrence_staging_city_vs_combat_unit_and_no_double_count() {
     );
     let rival = v_city.team_of(ENEMY);
     let ally = v_city.team_of(ally_player);
-    let p_city = make_hard_arrival_planner(&v_city, legatum_core::Faction::Rome);
+    let p_city = make_normal_arrival_planner(&v_city, legatum_core::Faction::Rome);
     assert_eq!(p_city.defender_arrival_reach(ally), 60);
     assert_eq!(p_city.war_retaliation_permille(rival, &[]), 60);
 
@@ -1495,7 +1813,7 @@ fn arrival_deterrence_staging_city_vs_combat_unit_and_no_double_count() {
             )
         },
     );
-    let p_unit10 = make_hard_arrival_planner(&v_unit10, legatum_core::Faction::Rome);
+    let p_unit10 = make_normal_arrival_planner(&v_unit10, legatum_core::Faction::Rome);
     assert_eq!(p_unit10.defender_arrival_reach(ally), 75);
     assert_eq!(p_unit10.war_retaliation_permille(rival, &[]), 75);
     assert!(
@@ -1516,7 +1834,7 @@ fn arrival_deterrence_staging_city_vs_combat_unit_and_no_double_count() {
             )
         },
     );
-    let p_unit8 = make_hard_arrival_planner(&v_unit8, legatum_core::Faction::Rome);
+    let p_unit8 = make_normal_arrival_planner(&v_unit8, legatum_core::Faction::Rome);
     assert_eq!(p_unit8.defender_arrival_reach(ally), 100);
     assert_eq!(p_unit8.war_retaliation_permille(rival, &[]), 100);
 
@@ -1533,7 +1851,7 @@ fn arrival_deterrence_staging_city_vs_combat_unit_and_no_double_count() {
                 .unit(5, ally_player, UnitKind::Spearman, off(3, 15))
         },
     );
-    let p_close = make_hard_arrival_planner(&v_close, legatum_core::Faction::Rome);
+    let p_close = make_normal_arrival_planner(&v_close, legatum_core::Faction::Rome);
     let visible = p_close.retaliation_permille(ally, &[]);
     assert!(
         visible > 100,
@@ -1558,7 +1876,7 @@ fn arrival_deterrence_staging_city_vs_combat_unit_and_no_double_count() {
             )
         },
     );
-    let p_commit = make_hard_arrival_planner(&v_commit, legatum_core::Faction::Rome);
+    let p_commit = make_normal_arrival_planner(&v_commit, legatum_core::Faction::Rome);
     let uncommitted = p_commit.war_retaliation_permille(rival, &[]);
     let committed = p_commit.war_retaliation_permille(rival, &[legatum_core::UnitId(1)]);
     assert!(
@@ -1587,7 +1905,7 @@ fn arrival_deterrence_expanded_leader_exemptions_tested_individually() {
     let ally = base.team_of(ally_player);
 
     // Sanity: ordinary non-leader rival has `[ally]` joining and positive arrival permille.
-    let p_base = make_hard_arrival_planner(&base, legatum_core::Faction::Rome);
+    let p_base = make_normal_arrival_planner(&base, legatum_core::Faction::Rome);
     assert_eq!(p_base.defensive_allies_joining(rival), vec![ally]);
     assert_eq!(p_base.war_retaliation_permille(rival, &[]), 100);
 
@@ -1601,7 +1919,7 @@ fn arrival_deterrence_expanded_leader_exemptions_tested_individually() {
             p.lead_percent = 90;
         }
     }
-    let p_contain = make_hard_arrival_planner(&v_contain, legatum_core::Faction::Rome);
+    let p_contain = make_normal_arrival_planner(&v_contain, legatum_core::Faction::Rome);
     assert_eq!(p_contain.contain_leader(), Some(rival));
     assert_ne!(p_contain.diplomatic_target(), Some(rival));
     assert!(crate::hold::rival_hold_of(&v_contain, rival).is_none());
@@ -1634,7 +1952,7 @@ fn arrival_deterrence_expanded_leader_exemptions_tested_individually() {
         })
         .to_vec()
         .into();
-    let p_urgent = make_hard_arrival_planner(&v_urgent, legatum_core::Faction::Rome);
+    let p_urgent = make_normal_arrival_planner(&v_urgent, legatum_core::Faction::Rome);
     assert_ne!(p_urgent.diplomatic_target(), Some(rival));
     assert!(crate::hold::rival_hold_of(&v_urgent, rival).is_none());
     assert_ne!(p_urgent.contain_leader(), Some(rival));
@@ -1672,7 +1990,7 @@ fn arrival_deterrence_expanded_leader_exemptions_tested_individually() {
     )
     .to_vec()
     .into();
-    let p_near = make_hard_arrival_planner(&v_near, legatum_core::Faction::Rome);
+    let p_near = make_normal_arrival_planner(&v_near, legatum_core::Faction::Rome);
     assert_ne!(p_near.diplomatic_target(), Some(rival));
     assert!(crate::hold::rival_hold_of(&v_near, rival).is_none());
     assert_ne!(p_near.contain_leader(), Some(rival));
@@ -1704,7 +2022,7 @@ fn arrival_deterrence_unmet_defender_gives_zero_arrival() {
 
     // Remove `ally` from met teams (#4157: never inspect unmet defender's army/wars).
     v.diplomacy.met.retain(|&t| t != ally);
-    let p_unmet = make_hard_arrival_planner(&v, legatum_core::Faction::Rome);
+    let p_unmet = make_normal_arrival_planner(&v, legatum_core::Faction::Rome);
     assert_eq!(p_unmet.defender_arrival_reach(ally), 0);
     assert_eq!(
         p_unmet.war_retaliation_permille(rival, &[]),
@@ -1714,7 +2032,7 @@ fn arrival_deterrence_unmet_defender_gives_zero_arrival() {
 
     // Once met, arrival deterrence activates immediately.
     v.diplomacy.met.push(ally);
-    let p_met = make_hard_arrival_planner(&v, legatum_core::Faction::Rome);
+    let p_met = make_normal_arrival_planner(&v, legatum_core::Faction::Rome);
     assert_eq!(p_met.defender_arrival_reach(ally), 100);
     assert_eq!(p_met.war_retaliation_permille(rival, &[]), 200);
 }
@@ -1783,7 +2101,7 @@ fn arrival_deterrence_two_allies_cap_250_and_d_wars_divisor() {
             team: ally2_team,
             enemy: v.team,
         });
-    let p_cap = make_hard_arrival_planner(&v, legatum_core::Faction::Rome);
+    let p_cap = make_normal_arrival_planner(&v, legatum_core::Faction::Rome);
     assert_eq!(
         p_cap.war_retaliation_permille(rival, &[]),
         250,
@@ -1838,7 +2156,7 @@ fn arrival_deterrence_two_allies_cap_250_and_d_wars_divisor() {
 
     // 0 wars -> 180 / 1 = 180.
     assert_eq!(
-        make_hard_arrival_planner(&v_wars, legatum_core::Faction::Rome)
+        make_normal_arrival_planner(&v_wars, legatum_core::Faction::Rome)
             .war_retaliation_permille(rival, &[]),
         180
     );
@@ -1846,7 +2164,7 @@ fn arrival_deterrence_two_allies_cap_250_and_d_wars_divisor() {
     // 1 UNMET living war -> NOT counted (#4157), still 180.
     add_war(&mut v_wars, legatum_core::TeamId(4));
     assert_eq!(
-        make_hard_arrival_planner(&v_wars, legatum_core::Faction::Rome)
+        make_normal_arrival_planner(&v_wars, legatum_core::Faction::Rome)
             .war_retaliation_permille(rival, &[]),
         180,
         "unmet enemy war must not discount defender army"
@@ -1855,7 +2173,7 @@ fn arrival_deterrence_two_allies_cap_250_and_d_wars_divisor() {
     // Meet Team 4 -> 1 met war -> 180 / 2 = 90.
     v_wars.diplomacy.met.push(legatum_core::TeamId(4));
     assert_eq!(
-        make_hard_arrival_planner(&v_wars, legatum_core::Faction::Rome)
+        make_normal_arrival_planner(&v_wars, legatum_core::Faction::Rome)
             .war_retaliation_permille(rival, &[]),
         90
     );
@@ -1864,7 +2182,7 @@ fn arrival_deterrence_two_allies_cap_250_and_d_wars_divisor() {
     v_wars.diplomacy.met.push(legatum_core::TeamId(5));
     add_war(&mut v_wars, legatum_core::TeamId(5));
     assert_eq!(
-        make_hard_arrival_planner(&v_wars, legatum_core::Faction::Rome)
+        make_normal_arrival_planner(&v_wars, legatum_core::Faction::Rome)
             .war_retaliation_permille(rival, &[]),
         60
     );
@@ -1873,7 +2191,7 @@ fn arrival_deterrence_two_allies_cap_250_and_d_wars_divisor() {
     v_wars.diplomacy.met.push(legatum_core::TeamId(6));
     add_war(&mut v_wars, legatum_core::TeamId(6));
     assert_eq!(
-        make_hard_arrival_planner(&v_wars, legatum_core::Faction::Rome)
+        make_normal_arrival_planner(&v_wars, legatum_core::Faction::Rome)
             .war_retaliation_permille(rival, &[]),
         60
     );
@@ -1895,8 +2213,8 @@ fn arrival_deterrence_keeps_direct_retaliation_permille_unchanged() {
         },
     );
     let rival = v.team_of(ENEMY);
-    let p_on = make_hard_arrival_planner(&v, legatum_core::Faction::Rome);
-    let mut p_off = make_hard_arrival_planner(&v, legatum_core::Faction::Rome);
+    let p_on = make_normal_arrival_planner(&v, legatum_core::Faction::Rome);
+    let mut p_off = make_normal_arrival_planner(&v, legatum_core::Faction::Rome);
     p_off.decisions.ally_deterrence = 0;
 
     // Direct retaliation_permille (used by contain_candidates, peace_would_be_broken,
@@ -2066,43 +2384,43 @@ fn d1_active_rival_hold_penalizes_discretionary_side_war_and_preserves_holders_w
 
     let v = build_view();
     let (a_t, h1_t, h2_t) = (v.team_of(rival_a), v.team_of(holder_1), v.team_of(holder_2));
-    let p_hard = make_planner(&v, AiDifficulty::Hard);
+    let p_normal = make_planner(&v, AiDifficulty::Normal);
 
     // 1. Discretionary side war against non-holder gets bounded -500 in new_war_terms.
     assert_eq!(
-        p_hard.imminent_victory_side_war_penalty(a_t),
+        p_normal.imminent_victory_side_war_penalty(a_t),
         Some((
             "rival hold side war",
             -crate::plan::RIVAL_HOLD_SIDE_WAR_PENALTY
         ))
     );
     let mut terms = Vec::new();
-    p_hard.new_war_terms(a_t, 500, &mut terms);
+    p_normal.new_war_terms(a_t, 500, &mut terms);
     assert!(
         terms.iter().any(|(k, val)| k == "rival hold side war"
             && *val == -crate::plan::RIVAL_HOLD_SIDE_WAR_PENALTY),
         "new_war_terms must include bounded rival-hold side-war penalty: {terms:?}"
     );
 
-    // 2. Hard-only: Normal and Easy get zero penalty.
-    assert_eq!(
-        make_planner(&v, AiDifficulty::Normal).imminent_victory_side_war_penalty(a_t),
-        None
-    );
+    // 2. Normal-only: Easy and Very Easy get zero penalty.
     assert_eq!(
         make_planner(&v, AiDifficulty::Easy).imminent_victory_side_war_penalty(a_t),
         None
     );
+    assert_eq!(
+        make_planner(&v, AiDifficulty::VeryEasy).imminent_victory_side_war_penalty(a_t),
+        None
+    );
 
     // 3. Attacks against EVERY rival Hold holder are preserved (zero penalty for both holders).
-    assert_eq!(p_hard.imminent_victory_side_war_penalty(h1_t), None);
-    assert_eq!(p_hard.imminent_victory_side_war_penalty(h2_t), None);
+    assert_eq!(p_normal.imminent_victory_side_war_penalty(h1_t), None);
+    assert_eq!(p_normal.imminent_victory_side_war_penalty(h2_t), None);
 
     // 4. Existing war is preserved (zero penalty).
     let mut v_war = build_view();
     v_war.diplomacy.relations[0].state = RelationState::War;
     assert_eq!(
-        make_planner(&v_war, AiDifficulty::Hard).imminent_victory_side_war_penalty(a_t),
+        make_planner(&v_war, AiDifficulty::Normal).imminent_victory_side_war_penalty(a_t),
         None
     );
 
@@ -2118,7 +2436,7 @@ fn d1_active_rival_hold_penalizes_discretionary_side_war_and_preserves_holders_w
         .unit(30, rival_a, UnitKind::Spearman, off(5, 8))
         .unit(31, rival_a, UnitKind::Spearman, off(5, 9))
         .build();
-    let p_def = make_planner(&v_def, AiDifficulty::Hard);
+    let p_def = make_planner(&v_def, AiDifficulty::Normal);
     assert!(p_def.defensive_war_necessity(a_t));
     assert_eq!(p_def.imminent_victory_side_war_penalty(a_t), None);
 
@@ -2128,7 +2446,7 @@ fn d1_active_rival_hold_penalizes_discretionary_side_war_and_preserves_holders_w
     // Make rival_a's city a non-capital pop-2 town; our VP is 4/10 (far from own Hold).
     v_routine.cities[1].is_capital = false;
     v_routine.cities[1].population = 2;
-    let p_routine = make_planner(&v_routine, AiDifficulty::Hard);
+    let p_routine = make_planner(&v_routine, AiDifficulty::Normal);
     let routine_cand = p_routine
         .plan_candidates()
         .into_iter()
@@ -2144,7 +2462,7 @@ fn d1_active_rival_hold_penalizes_discretionary_side_war_and_preserves_holders_w
     v_decisive.standings[0].vp = 9;
     v_decisive.cities[1].is_capital = true;
     v_decisive.cities[1].hp = 40;
-    let p_decisive = make_planner(&v_decisive, AiDifficulty::Hard);
+    let p_decisive = make_planner(&v_decisive, AiDifficulty::Normal);
     let decisive_cand = p_decisive
         .plan_candidates()
         .into_iter()
@@ -2266,14 +2584,14 @@ fn d1_below_hold_paper_war_earns_zero_immunity_while_observable_leader_fighter_g
         v
     };
 
-    fn make_hard<'a>(v: &'a legatum_core::PlayerView) -> crate::scripted::Planner<'a> {
+    fn make_normal<'a>(v: &'a legatum_core::PlayerView) -> crate::scripted::Planner<'a> {
         let mut p = crate::scripted::Planner::new(
             v,
             Knobs::for_faction(legatum_core::Faction::Rome),
             legatum_core::Faction::Rome,
             7,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p
     }
 
@@ -2281,9 +2599,9 @@ fn d1_below_hold_paper_war_earns_zero_immunity_while_observable_leader_fighter_g
     //    combat deployment near leader -> ZERO immunity / penalty!
     let v_paper = build_base();
     let (f_t, l_t) = (v_paper.team_of(fighter), v_paper.team_of(leader));
-    assert!(!make_hard(&v_paper).observably_fighting_leader(f_t, l_t));
+    assert!(!make_normal(&v_paper).observably_fighting_leader(f_t, l_t));
     assert_eq!(
-        make_hard(&v_paper).imminent_victory_side_war_penalty(f_t),
+        make_normal(&v_paper).imminent_victory_side_war_penalty(f_t),
         None,
         "paper war + pact membership alone must earn ZERO immunity below Hold"
     );
@@ -2294,7 +2612,7 @@ fn d1_below_hold_paper_war_earns_zero_immunity_while_observable_leader_fighter_g
         .unit(21, fighter, UnitKind::Scout, off(23, 9))
         .build();
     assert_eq!(
-        make_hard(&v_scout).imminent_victory_side_war_penalty(f_t),
+        make_normal(&v_scout).imminent_victory_side_war_penalty(f_t),
         None,
         "Scouts alone must earn ZERO immunity below Hold"
     );
@@ -2304,7 +2622,7 @@ fn d1_below_hold_paper_war_earns_zero_immunity_while_observable_leader_fighter_g
         .unit(20, fighter, UnitKind::Spearman, off(20, 8))
         .build();
     assert_eq!(
-        make_hard(&v_one_clean).imminent_victory_side_war_penalty(f_t),
+        make_normal(&v_one_clean).imminent_victory_side_war_penalty(f_t),
         None,
         "single undamaged token unit with no battle damage must earn ZERO immunity"
     );
@@ -2315,16 +2633,16 @@ fn d1_below_hold_paper_war_earns_zero_immunity_while_observable_leader_fighter_g
         .unit(20, fighter, UnitKind::Spearman, off(21, 8))
         .unit(21, fighter, UnitKind::Archer, off(21, 9))
         .build();
-    assert!(make_hard(&v_deploy).observably_fighting_leader(f_t, l_t));
+    assert!(make_normal(&v_deploy).observably_fighting_leader(f_t, l_t));
     assert_eq!(
-        make_hard(&v_deploy).imminent_victory_side_war_penalty(f_t),
+        make_normal(&v_deploy).imminent_victory_side_war_penalty(f_t),
         Some((
             "side war on leader fighter",
             -crate::plan::IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY
         ))
     );
     let mut terms = Vec::new();
-    make_hard(&v_deploy).new_war_terms(f_t, 1000, &mut terms);
+    make_normal(&v_deploy).new_war_terms(f_t, 1000, &mut terms);
     assert!(
         terms
             .iter()
@@ -2345,7 +2663,7 @@ fn d1_below_hold_paper_war_earns_zero_immunity_while_observable_leader_fighter_g
         .unwrap()
         .hp = 65;
     assert_eq!(
-        make_hard(&v_wounded).imminent_victory_side_war_penalty(f_t),
+        make_normal(&v_wounded).imminent_victory_side_war_penalty(f_t),
         Some((
             "side war on leader fighter",
             -crate::plan::IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY
@@ -2363,7 +2681,7 @@ fn d1_below_hold_paper_war_earns_zero_immunity_while_observable_leader_fighter_g
     lc.visible = true;
     lc.hp = lc.max_hp - 40;
     assert_eq!(
-        make_hard(&v_damaged_city).imminent_victory_side_war_penalty(f_t),
+        make_normal(&v_damaged_city).imminent_victory_side_war_penalty(f_t),
         Some((
             "side war on leader fighter",
             -crate::plan::IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY
@@ -2374,14 +2692,14 @@ fn d1_below_hold_paper_war_earns_zero_immunity_while_observable_leader_fighter_g
     let mut v_unmet = v_deploy.clone();
     v_unmet.diplomacy.met.retain(|&t| t != l_t);
     assert_eq!(
-        make_hard(&v_unmet).imminent_victory_side_war_penalty(f_t),
+        make_normal(&v_unmet).imminent_victory_side_war_penalty(f_t),
         None,
         "unmet 9-VP leader must not trigger side-war penalty (#4157)"
     );
 
     // 7. Never shield a 9-VP leader itself (even if fighting another 9-VP rival).
     assert_eq!(
-        make_hard(&v_deploy).imminent_victory_side_war_penalty(l_t),
+        make_normal(&v_deploy).imminent_victory_side_war_penalty(l_t),
         None
     );
     let mut v_both_9 = v_deploy.clone();
@@ -2392,8 +2710,472 @@ fn d1_below_hold_paper_war_earns_zero_immunity_while_observable_leader_fighter_g
         .unwrap()
         .vp = 9;
     assert_eq!(
-        make_hard(&v_both_9).imminent_victory_side_war_penalty(f_t),
+        make_normal(&v_both_9).imminent_victory_side_war_penalty(f_t),
         None,
         "a rival that is itself 1 VP short of victory must never be shielded"
     );
+}
+
+fn make_rel(
+    a: legatum_core::TeamId,
+    b: legatum_core::TeamId,
+    state: legatum_core::diplomacy::RelationState,
+    turn: u32,
+) -> legatum_core::diplomacy::Relation {
+    let at_war = state == legatum_core::diplomacy::RelationState::War;
+    legatum_core::diplomacy::Relation {
+        a,
+        b,
+        state,
+        effective_turn: turn,
+        guarantee_until: 0,
+        version: 1,
+        security: None,
+        war_id: at_war.then_some(1),
+        declarers: if at_war { vec![a] } else { Vec::new() },
+    }
+}
+
+fn make_decl_action(
+    against: legatum_core::TeamId,
+    turn: u32,
+) -> legatum_core::diplomacy::DiplomaticAction {
+    legatum_core::diplomacy::DiplomaticAction {
+        order: Order::DeclareWar {
+            against,
+            breach: false,
+        },
+        effective_turn: turn,
+        cost: 0,
+        upkeep: 0,
+        betrayal: false,
+        new_wars: Vec::new(),
+        calls: Vec::new(),
+        also_agree: Vec::new(),
+        blocked_reason: None,
+        betrayed_teams: Vec::new(),
+    }
+}
+
+fn make_standing(
+    team: legatum_core::TeamId,
+    member: legatum_core::PlayerId,
+    vp: u32,
+) -> legatum_core::view::TeamStanding {
+    legatum_core::view::TeamStanding {
+        team,
+        members: vec![member],
+        vp,
+        target: 10,
+        victory_hold: None,
+        fought: true,
+    }
+}
+
+fn make_runaway_planner<'a>(
+    v: &'a legatum_core::PlayerView,
+    faction: legatum_core::Faction,
+    diff: AiDifficulty,
+) -> crate::scripted::Planner<'a> {
+    let mut p = crate::scripted::Planner::new(v, Knobs::for_faction(faction), faction, 7);
+    p.difficulty = diff;
+    p
+}
+
+#[test]
+fn reachable_coalition_target_side_war_penalty_uses_strike_reach_proxy_and_no_paper_war_bonus() {
+    use legatum_core::diplomacy::{Betrayal, RelationState, SecurityTreaty};
+
+    let rival = ENEMY; // PlayerId(2), Team 2
+    let leader = legatum_core::PlayerId(3); // PlayerId(3), Team 3
+
+    let build = |leader_vp: u32, leader_pos: legatum_core::Hex| {
+        let mut v = ViewBuilder::new(32, 20)
+            .faction(legatum_core::Faction::Rome)
+            .city(1, ME, off(4, 8), 4)
+            .city(2, rival, off(10, 8), 4)
+            .city(3, leader, leader_pos, 4)
+            .unit(10, ME, UnitKind::Spearman, off(6, 8))
+            .build();
+        v.turn = 180;
+        v.diplomacy.legacy = false;
+        let (me_t, r_t, l_t) = (v.team, v.team_of(rival), v.team_of(leader));
+        v.diplomacy.met = vec![r_t, l_t];
+        v.diplomacy.relations = vec![
+            make_rel(me_t, r_t, RelationState::Peace, 1),
+            make_rel(me_t, l_t, RelationState::Peace, 1),
+            make_rel(r_t, l_t, RelationState::Peace, 1),
+        ];
+        v.standings = vec![
+            make_standing(me_t, ME, 4),
+            make_standing(r_t, rival, 4),
+            make_standing(l_t, leader, leader_vp),
+        ]
+        .into();
+        v
+    };
+    fn normal<'a>(v: &'a legatum_core::PlayerView) -> crate::scripted::Planner<'a> {
+        make_runaway_planner(v, legatum_core::Faction::Rome, AiDifficulty::Normal)
+    }
+    let v8 = build(8, off(12, 8));
+    let (r_t, l_t) = (v8.team_of(rival), v8.team_of(leader));
+
+    // Smoothly rising diversion cost at full reach (dist <= 8).
+    for (vp, want) in [(6, -200), (8, -320), (9, -380)] {
+        assert_eq!(
+            normal(&build(vp, off(12, 8))).imminent_victory_side_war_penalty(r_t),
+            Some(("runaway side war", want))
+        );
+    }
+
+    // Strike-reach proxy (helper_reach_percent > 0 && can_strike_war_target): partial reach,
+    // distant inherited War, impassable Mountain barrier, and Scout-only all handled cleanly.
+    assert_eq!(
+        normal(&build(8, off(18, 8))).imminent_victory_side_war_penalty(r_t),
+        Some(("runaway side war", -160))
+    );
+    let mut v8_far_war = build(8, off(22, 8));
+    v8_far_war.diplomacy.relations[1].state = RelationState::War;
+    assert_eq!(
+        normal(&v8_far_war).imminent_victory_side_war_penalty(r_t),
+        None
+    );
+
+    let mut v8_wall = build(8, off(12, 8));
+    for y in 0..20 {
+        let idx = v8_wall.index(off(11, y)).unwrap();
+        v8_wall.tiles[idx].terrain = Some(legatum_core::Terrain::Mountains);
+    }
+    assert_eq!(
+        normal(&v8_wall).imminent_victory_side_war_penalty(r_t),
+        None
+    );
+
+    let mut v8_scout = build(8, off(12, 8));
+    v8_scout.units[0].kind = UnitKind::Scout;
+    assert_eq!(
+        normal(&v8_scout).imminent_victory_side_war_penalty(r_t),
+        None
+    );
+
+    // No paper-war reward: empty-army rival costs the same at Peace and in name-only War.
+    for vp in [8, 9] {
+        let mut v_paper = build(vp, off(12, 8));
+        let at_peace = normal(&v_paper).imminent_victory_side_war_penalty(r_t);
+        v_paper.diplomacy.relations[2].state = RelationState::War;
+        assert_eq!(
+            normal(&v_paper).imminent_victory_side_war_penalty(r_t),
+            at_peace
+        );
+    }
+
+    // Simultaneous verified fighter + diversion takes the larger cost once (max, not sum).
+    let with_deployed_rival = |leader_x: i32| {
+        let mut v = ViewBuilder {
+            view: build(9, off(leader_x, 8)),
+        }
+        .unit(20, rival, UnitKind::Spearman, off(leader_x - 1, 8))
+        .unit(21, rival, UnitKind::Spearman, off(leader_x - 1, 9))
+        .build();
+        v.diplomacy.relations[2].state = RelationState::War;
+        v
+    };
+    assert_eq!(
+        normal(&with_deployed_rival(12)).imminent_victory_side_war_penalty(r_t),
+        Some(("runaway side war", -380)),
+        "full-reach diversion (-380) outweighs verified fighter (-200) without summing to -580"
+    );
+    assert_eq!(
+        normal(&with_deployed_rival(18)).imminent_victory_side_war_penalty(r_t),
+        Some((
+            "side war on leader fighter",
+            -crate::plan::IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY
+        )),
+        "verified fighter (-200) outweighs partial-reach diversion (-190) without summing to -390"
+    );
+
+    // Betrayal does not exempt reachable diversion, and does not disturb #4382 on a 9/10 tie.
+    let mut v8_betray = build(8, off(12, 8));
+    v8_betray.diplomacy.betrayals.push(Betrayal {
+        by: r_t,
+        against: v8_betray.team,
+        turn: 170,
+        until: 200,
+    });
+    assert_eq!(
+        normal(&v8_betray).imminent_victory_side_war_penalty(r_t),
+        Some(("runaway side war", -320))
+    );
+
+    let mut v_tie = with_deployed_rival(22);
+    let extra_id = legatum_core::PlayerId(4);
+    let extra_t = legatum_core::TeamId(4);
+    let mut extra_pub = v_tie.players[0].clone();
+    extra_pub.id = extra_id;
+    extra_pub.team = extra_t;
+    extra_pub.name = "Tied".into();
+    extra_pub.vp = 9;
+    v_tie.players.push(extra_pub);
+    v_tie.standings.push(make_standing(extra_t, extra_id, 9));
+    v_tie.diplomacy.betrayals.push(Betrayal {
+        by: r_t,
+        against: v_tie.team,
+        turn: 170,
+        until: 200,
+    });
+    assert_eq!(
+        legatum_core::diplomacy::coalition::target_view(&v_tie),
+        None
+    );
+    assert_eq!(
+        normal(&v_tie).imminent_victory_side_war_penalty(r_t),
+        Some((
+            "side war on leader fighter",
+            -crate::plan::IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY
+        ))
+    );
+
+    // Direct alliance exemptions (planner allied to leader; victim allied to leader) and guards.
+    let mut v8_we_allied = v8.clone();
+    v8_we_allied.diplomacy.relations[1].state = RelationState::Alliance;
+    v8_we_allied.diplomacy.relations[1].security = Some(SecurityTreaty {
+        id: 1,
+        started_turn: 175,
+        protected_until: 190,
+        coalition_target: None,
+    });
+    assert_eq!(
+        normal(&v8_we_allied).imminent_victory_side_war_penalty(r_t),
+        None
+    );
+
+    let mut v8_vic_allied = v8.clone();
+    v8_vic_allied.diplomacy.relations[2].state = RelationState::Alliance;
+    assert_eq!(
+        normal(&v8_vic_allied).imminent_victory_side_war_penalty(r_t),
+        None
+    );
+
+    assert_eq!(normal(&v8).imminent_victory_side_war_penalty(l_t), None);
+    let mut v8_unmet = v8.clone();
+    v8_unmet.diplomacy.met.retain(|&t| t != l_t);
+    assert_eq!(
+        normal(&v8_unmet).imminent_victory_side_war_penalty(r_t),
+        None
+    );
+    assert_eq!(
+        make_runaway_planner(&v8, legatum_core::Faction::Rome, AiDifficulty::Easy)
+            .imminent_victory_side_war_penalty(r_t),
+        None
+    );
+
+    // Bounded: a high-value capital capture at 8/10 VP stays competitive (positive candidate score)
+    // even while carrying the -380 diversion term against a strict 9/10 leader.
+    let mut v_cap = ViewBuilder {
+        view: build(9, off(12, 8)),
+    }
+    .unit(11, ME, UnitKind::Spearman, off(8, 8))
+    .unit(12, ME, UnitKind::Spearman, off(9, 8))
+    .unit(13, ME, UnitKind::Spearman, off(9, 9))
+    .build();
+    v_cap.standings[0].vp = 8;
+    v_cap.cities[1].is_capital = true;
+    v_cap.cities[1].hp = 40;
+    v_cap.diplomacy.actions.push(make_decl_action(r_t, 180));
+    let cap = normal(&v_cap)
+        .plan_candidates()
+        .into_iter()
+        .find(|c| matches!(c.kind, PlanKind::Campaign { against, .. } if against == r_t))
+        .expect("capital capture candidate should exist");
+    assert!(
+        cap.terms
+            .iter()
+            .any(|(k, v)| k == "runaway side war" && *v == -380)
+    );
+    assert!(
+        cap.value > 0,
+        "high-value capital capture should keep a positive candidate score: {cap:?}"
+    );
+}
+
+#[test]
+fn coalition_target_boundary_plan_choices_on_consecutive_turns() {
+    use legatum_core::diplomacy::RelationState;
+
+    let rival = ENEMY; // Team 2
+    let leader = legatum_core::PlayerId(3); // Team 3
+
+    let make_view = |turn: u32, rival_vp: u32, leader_vp: u32, at_war_rival: bool| {
+        let mut v = ViewBuilder::new(32, 20)
+            .faction(legatum_core::Faction::Athens)
+            .city(1, ME, off(2, 8), 8)
+            .city(11, ME, off(2, 12), 8)
+            .city(12, ME, off(2, 4), 8)
+            .city(13, ME, off(2, 16), 8)
+            .city(2, rival, off(13, 8), 1)
+            .city(21, rival, off(16, 14), 8)
+            .city(22, rival, off(16, 2), 8)
+            .city(23, rival, off(16, 18), 8)
+            .city(3, leader, off(10, 12), 8)
+            .city(31, leader, off(18, 12), 8)
+            .city(32, leader, off(18, 6), 8)
+            .unit(10, ME, UnitKind::Spearman, off(5, 8))
+            .unit(11, ME, UnitKind::Spearman, off(6, 8))
+            .unit(12, ME, UnitKind::Spearman, off(6, 9))
+            .unit(13, ME, UnitKind::Archer, off(5, 9))
+            .unit(20, rival, UnitKind::Spearman, off(5, 12))
+            .unit(21, rival, UnitKind::Archer, off(6, 12))
+            .unit(30, leader, UnitKind::Spearman, off(10, 13))
+            .unit(31, leader, UnitKind::Spearman, off(11, 12))
+            .unit(32, leader, UnitKind::Spearman, off(11, 13))
+            .unit(33, leader, UnitKind::Spearman, off(9, 12))
+            .build();
+        v.turn = turn;
+        v.diplomacy.legacy = false;
+        let (me_t, r_t, l_t) = (v.team, v.team_of(rival), v.team_of(leader));
+        v.diplomacy.met = vec![r_t, l_t];
+        v.diplomacy.relations = vec![
+            make_rel(
+                me_t,
+                r_t,
+                if at_war_rival {
+                    RelationState::War
+                } else {
+                    RelationState::Peace
+                },
+                if at_war_rival { 181 } else { 1 },
+            ),
+            make_rel(me_t, l_t, RelationState::Peace, 1),
+            make_rel(r_t, l_t, RelationState::Peace, 1),
+        ];
+        if !at_war_rival {
+            v.diplomacy.actions.push(make_decl_action(r_t, turn));
+        }
+        v.diplomacy.actions.push(make_decl_action(l_t, turn));
+        v.standings = vec![
+            make_standing(me_t, ME, 4),
+            make_standing(r_t, rival, rival_vp),
+            make_standing(l_t, leader, leader_vp),
+        ]
+        .into();
+        v
+    };
+
+    let cand_score = |v: &legatum_core::PlayerView| {
+        make_runaway_planner(v, legatum_core::Faction::Athens, AiDifficulty::Normal)
+            .plan_candidates()
+            .into_iter()
+            .find(|c| matches!(c.kind, PlanKind::Campaign { against, .. } if against == v.team_of(rival)))
+            .expect("borderline rival Campaign candidate should exist")
+            .value
+    };
+    let on_val = cand_score(&make_view(180, 4, 6, false));
+    let off_val = cand_score(&make_view(181, 5, 6, false));
+    assert!(
+        on_val < -80 && off_val > 80,
+        "fixture must straddle 2*switch_margin=80 across 6/10 vs 4/10 and 6/10 vs 5/10: on={on_val}, off={off_val}"
+    );
+
+    // Step across T180 (6 vs 4, -200) -> T181 (6 vs 5, 0) -> T182 (6 vs 4) -> T183 (6 vs 5).
+    // T180 holds Economy with no war declaration; T181 switches to Campaign and declares on rival;
+    // once at War (with stale DeclareWar removed), the new-war penalty is None and T182/T183 keep
+    // a war plan without reverting to Economy.
+    let mut brain = crate::ScriptedBrain::with_difficulty(
+        legatum_core::Faction::Athens,
+        7,
+        ME,
+        AiDifficulty::Normal,
+    );
+    let mut at_war = false;
+    let mut first_decl_turn = None;
+    let mut plans = Vec::new();
+    for (turn, r_vp, l_vp) in [(180, 4, 6), (181, 5, 6), (182, 4, 6), (183, 5, 6)] {
+        let v = make_view(turn, r_vp, l_vp, at_war);
+        if at_war {
+            assert_eq!(
+                make_runaway_planner(&v, legatum_core::Faction::Athens, AiDifficulty::Normal)
+                    .imminent_victory_side_war_penalty(v.team_of(rival)),
+                None
+            );
+        }
+        let orders = brain.orders(&v);
+        if orders
+            .iter()
+            .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == v.team_of(rival)))
+        {
+            first_decl_turn.get_or_insert(turn);
+            at_war = true;
+        }
+        plans.push(brain.campaigns.plan.active.as_ref().map(|p| p.kind.clone()));
+    }
+    assert_eq!(
+        first_decl_turn,
+        Some(181),
+        "war must be declared on the T181 6-vs-5 turn"
+    );
+    assert_eq!(plans[0], Some(PlanKind::Economy));
+    assert!(matches!(
+        plans[1],
+        Some(PlanKind::Campaign { against, .. }) if against == legatum_core::TeamId(2)
+    ));
+    assert!(
+        matches!(
+            plans[2],
+            Some(PlanKind::Hold { .. } | PlanKind::Campaign { .. })
+        ) && plans[2] == plans[3],
+        "after T181 declares war, T182 (6 vs 4) and T183 (6 vs 5) must stay on a stable war plan: {plans:?}"
+    );
+}
+
+#[test]
+fn peaceful_campaign_scoring_keeps_active_urgent_and_immediate_wars() {
+    use crate::search::{SearchConfig, SearchHook};
+    use legatum_core::{Faction, diplomacy::RelationState};
+    let mut v = ViewBuilder::new(24, 16)
+        .city(1, ME, off(2, 8), 6)
+        .city(2, ENEMY, off(13, 8), 1)
+        .unit(10, ME, UnitKind::Spearman, off(5, 8))
+        .unit(11, ME, UnitKind::Spearman, off(6, 8))
+        .unit(12, ME, UnitKind::Spearman, off(6, 9))
+        .unit(13, ME, UnitKind::Archer, off(5, 9))
+        .build();
+    v.turn = 25;
+    let team = v.team_of(ENEMY);
+    crate::fixture::set_armies(&mut v, &[(ME, 80), (ENEMY, 160)]);
+    v.diplomacy.legacy = false;
+    v.diplomacy.met = vec![team];
+    v.diplomacy.actions.push(make_decl_action(team, v.turn));
+    v.diplomacy.relations = vec![make_rel(v.team, team, RelationState::Peace, 1)];
+    v.standings = vec![make_standing(v.team, ME, 1), make_standing(team, ENEMY, 1)].into();
+    let brain = ScriptedBrain::with_difficulty(Faction::Athens, 7, ME, AiDifficulty::Normal);
+    let offered = |view: &legatum_core::PlayerView, win_plan| {
+        let mut p = make_runaway_planner(view, Faction::Athens, AiDifficulty::Normal);
+        p.campaigns.plan.fronts = true;
+        p.search = Some(SearchHook {
+            brain: &brain,
+            config: SearchConfig {
+                win_plan,
+                ..SearchConfig::fast_normal()
+            },
+            oracle: None,
+        });
+        p.plan_candidates()
+            .iter()
+            .any(|c| matches!(c.kind, PlanKind::Campaign { against, .. } if against == team))
+    };
+    assert!(offered(&v, false));
+    assert!(!offered(&v, true));
+    v.standings[1].vp = 9;
+    assert!(offered(&v, true));
+    v.standings[1].vp = 1;
+    let mut war = v.clone();
+    war.diplomacy.relations = vec![make_rel(v.team, team, RelationState::War, 1)];
+    war.diplomacy.actions.clear();
+    assert!(offered(&war, true));
+    v.cities[1].pos = off(7, 8);
+    assert!(crate::search::win_plan::peaceful_war_veto(
+        &v,
+        brain.win_plan
+    )(team));
+    assert!(offered(&v, true));
 }

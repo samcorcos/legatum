@@ -2,13 +2,14 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { endTurn } from '../gameOutcome';
 import { CounterDelta } from '../celebrate/MomentLane';
 import { isReadOnlyObserver, useGame } from '../store';
-import { CALENDAR_NOTE, effectiveTurnLimit, showsTurnLimit, calendarLabel, decadenceRules, techName } from '../data';
+import { CALENDAR_NOTE, effectiveTurnLimit, showsTurnLimit, calendarLabel, techName } from '../data';
 import { isIndustryMode } from '../industry';
 import { acceptedOrders, effectiveResearchQueue, pendingResearchQueue, researchGoal } from '../orders';
 import { firstScienceForecast } from '../research';
 import { allResearched, eraName, eraNumeral, queueSchedule } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
 import { signed } from './bits';
+import { goldLedger } from '../market';
 import { GameMenu } from './GameMenu';
 import { SupplyChips } from './SupplyChips';
 import { Wordmark } from '../brand/ornaments';
@@ -19,7 +20,6 @@ import { Amount, Amounts, Quantity } from './Amounts';
 import { AskNudge } from './ask/AskLink';
 import { CitiesButton } from './CitiesOverview';
 import { HoardReadout, TombReadout } from './FactionGoalProgress';
-import { DecadenceNote } from './DecadenceNote';
 import { pendingSpend } from './productionPurchases';
 import { TrainingLine, TrainingTip } from './Training';
 import { connectionTip, connectionWord, retrying } from '../connectionWords';
@@ -119,18 +119,13 @@ export function TopBar() {
   const goal = researchGoal(accepted, r);
   const complete = allResearched(r);
   const forecasts = queueSchedule(r, queue, e.science_per_turn.total, view.turn);
-  const mePublic = view.players.find((p) => p.id === view.me);
-  const decadence = decadenceRules(view.rule_experiments).decadenceSlope > 0 ? mePublic?.decadence_percent ?? 0 : 0;
   const queued = e.gold - gold;
+  const ledger = goldLedger(view, orders ?? [], errors ?? []);
   const goldNotes = <>
     {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {thousands(e.gold)} · queued this turn −{thousands(queued)} · left to spend {thousands(gold)}</div>}
-    {decadence > 0 && mePublic && <DecadenceNote percent={decadence} lead={mePublic.lead_percent ?? 0} />}
     <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
   </>;
-  const goldSummary = [
-    queued > 0 ? `Treasury ${thousands(e.gold)}, ${thousands(queued)} queued this turn` : '',
-    decadence > 0 ? `Decadence −${decadence}% of growth, Production, Gold and Science` : '',
-  ].filter(Boolean).join(' · ');
+  const goldSummary = queued > 0 ? `Treasury ${thousands(e.gold)}, ${thousands(queued)} queued this turn` : '';
   const warning = bankruptcy && e.bankruptcy ? <>
     <div><Amounts text={bankruptcy} /></div>
     <BreakdownTable b={e.bankruptcy.gold} title="Next turn Gold before bankruptcy" />
@@ -161,11 +156,11 @@ export function TopBar() {
           <span className="obs-seat-badge" data-testid="obs-team-fog-badge">Observing · Team vision</span>
         )}
         {view.players.find((p) => p.id === view.me)?.faction !== 'Inca' && (
-          <Tip content={<><BreakdownTable b={e.gold_per_turn} title="Gold per turn" />{goldNotes}<AskNudge id="gold" when={e.gold_per_turn.total < 0} /></>} summary={goldSummary ? `Gold per turn: ${e.gold_per_turn.total} · ${goldSummary}` : undefined} className="stat gold-stat">
+          <Tip content={<><BreakdownTable b={ledger} title="Gold per turn" />{goldNotes}<AskNudge id="gold" when={ledger.total < 0} /></>} summary={goldSummary ? `Gold per turn: ${ledger.total} · ${goldSummary}` : undefined} className="stat gold-stat">
             <YieldIcon k="gold" size={16} />
             <b data-celebration-counter="gold"><Roll value={gold} format={thousands} /><CounterDelta counter="gold" /></b>
             <HoardReadout view={view} gold={gold} />
-            <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>(<Roll value={e.gold_per_turn.total} format={signed} />)</span>
+            <span className={ledger.total < 0 ? 'neg' : 'pos'}>(<Roll value={ledger.total} format={signed} />)</span>
           </Tip>
         )}
         <TombReadout view={view} />
@@ -178,7 +173,6 @@ export function TopBar() {
           content={
             <>
               <BreakdownTable b={e.science_per_turn} title="Science per turn" />
-              {decadence > 0 && mePublic && <DecadenceNote percent={decadence} lead={mePublic.lead_percent ?? 0} />}
               <div className="bd-note"><Amount n={r.progress} unit="Science" /> stored toward research.</div>
               {noScience && <div className="bd-note"><Amounts text={noScience} /></div>}
             </>

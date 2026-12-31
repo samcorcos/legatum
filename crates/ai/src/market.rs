@@ -8,17 +8,22 @@
 
 use crate::supply::Stock;
 use crate::supply_value::{self, ArmsDemand, SupplyDemandCache};
-use legatum_core::market::{MarketView, base_price, buy_total, sell_total};
-use legatum_core::stockpile::{COST, StockpileView};
+use legatum_core::concessions::Concession;
+use legatum_core::diplomacy::PeaceProposal;
+use legatum_core::market::{MOST_A_TURN, MarketView, base_price, buy_total, sell_total};
+use legatum_core::stockpile::StockpileView;
 use legatum_core::{Order, PlayerView, SupplyKind};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
+/// The AI trades in lots of this many units.
+pub(crate) const LOT: i32 = 10;
+
 /// The most the AI trades of one material at a time, and the most it holds that it bought and has
-/// not used. Past 35 units the price moves by more than the market's margin, so a rival who
-/// bought just before the AI and sold just after would gain.
-pub(crate) const MOST: i32 = 3 * COST;
+/// not used. The price moves far less over this many units than the market's margin, so a rival who
+/// bought just before the AI and sold just after gains nothing.
+pub(crate) const MOST: i32 = MOST_A_TURN;
 
 /// The most Gold a direct deal for `amount` may cost: what the last units bought from the market
 /// cost, with the `imports` the AI still holds counted as if they had come back. A rival who raises
@@ -84,8 +89,8 @@ impl Trades {
     /// bought, what is missing was used.
     ///
     /// Stockpiles are filled after every change of land that turn, so what the deposits pay now is
-    /// what they paid then. What works made can't be seen: they stop when an input runs out. So
-    /// imported goods count as used only when the stock falls.
+    /// what they paid then. Works may have come or gone since, so imported goods count as used only
+    /// when the stock falls.
     pub(crate) fn observe(&mut self, view: &PlayerView) {
         for s in view.stockpiles.iter() {
             let Some(p) = self.0.get_mut(&s.kind) else {
@@ -138,7 +143,7 @@ impl Trades {
     }
 }
 
-/// What comes in of a material each turn before works take from it.
+/// What comes in of a material each turn.
 fn comes_in(s: &StockpileView) -> i32 {
     s.income.parts.iter().map(|(_, n)| (*n).max(0)).sum()
 }
@@ -163,9 +168,22 @@ impl Deals {
                 .map(|t| t.amount)
                 .sum()
         };
+        // What we give at once for cities in a Peace, or, below zero, get.
+        let lump = |c: Option<Concession>| -> i32 {
+            let term = c
+                .filter(|c| c.at_once)
+                .and_then(|c| Some((c, c.resource?.lump()?)));
+            term.filter(|(_, t)| t.resource == kind)
+                .map_or(0, |(c, t)| match view.me {
+                    me if me == c.payer => t.amount,
+                    me if me == c.recipient => -t.amount,
+                    _ => 0,
+                })
+        };
+        let peace = |p: &PeaceProposal| lump(p.settlement.as_ref().and_then(|s| s.concession));
         for p in view.diplomacy.proposals.iter() {
             if p.proposer == view.me {
-                let n = term(&p.resources);
+                let n = term(&p.resources) + peace(p);
                 out.offered += n.max(0);
                 out.bought += (-n).max(0);
             }
@@ -178,13 +196,19 @@ impl Deals {
                     out.newly += n.max(0);
                     out.bought += (-n).max(0);
                 }
+                Order::ProposeSettlement { concession, .. } => {
+                    let n = lump(*concession);
+                    out.offered += n.max(0);
+                    out.newly += n.max(0);
+                    out.bought += (-n).max(0);
+                }
                 Order::RespondToProposal {
                     proposal,
                     accept: true,
                     ..
                 } => {
                     let offer = view.diplomacy.proposals.iter().find(|p| p.id == *proposal);
-                    let n = offer.map_or(0, |p| term(&p.resources));
+                    let n = offer.map_or(0, |p| term(&p.resources) - peace(p));
                     out.bought += n.max(0);
                     out.sold += (-n).max(0);
                 }
@@ -243,7 +267,10 @@ pub(crate) fn plan(
         .proposals
         .iter()
         .filter(|p| p.proposer == view.me)
-        .map(|p| p.gold.max(0))
+        .map(|p| {
+            let pay = crate::payment::ours(p.settlement.as_ref(), view.me);
+            p.gold.max(0) + pay.map_or(0, |c| c.gold)
+        })
         .sum();
     let mut gold = view.economy.gold
         - crate::air::planned_gold_spent(view, orders)
@@ -254,18 +281,15 @@ pub(crate) fn plan(
     let mut out = Vec::new();
     let mut wanted = Vec::new();
     for m in open {
-        let Some(s) = view.stockpiles.iter().find(|s| s.kind == m.kind) else {
-            continue;
-        };
         let deals = Deals::of(view, orders, m.kind);
         // The stock leaves out what our older offers promise.
         let already = deals.bought - deals.sold - deals.newly;
         let milli = |n| supply_value::lump_milli_cached(view, demand, m.kind, already, n);
-        // Whole uses: the first lot is what the next use lacks.
+        // The first lot is what the next use lacks.
         let first = supply_value::next_use_lacks(view, demand, m.kind, already);
         let room = MOST - trades.imports(m.kind) - deals.bought;
         let best = (first..=room)
-            .step_by(COST as usize)
+            .step_by(LOT as usize)
             .filter_map(|n| {
                 let cost = buy_total(m.kind, m.q, n)?;
                 let worth = purse.bid(milli(n)).min(gold);
@@ -276,21 +300,13 @@ pub(crate) fn plan(
             wanted.push(best);
             continue;
         }
-        let keep = orders
-            .iter()
-            .rev()
-            .find_map(|o| match *o {
-                Order::SetReserve { kind, keep } if kind == m.kind => Some(keep),
-                _ => None,
-            })
-            .unwrap_or(s.keep);
-        let spare = stock.free(m.kind) - deals.newly - keep - trades.imports(m.kind);
-        let sold = (COST..=spare.min(MOST))
-            .step_by(COST as usize)
+        let spare = stock.free(m.kind) - deals.newly - trades.imports(m.kind);
+        let sold = (LOT..=spare.min(MOST))
+            .step_by(LOT as usize)
             .take_while(|&n| {
-                let lot = |of: &dyn Fn(i32) -> i32| of(n) - of(n - COST);
+                let lot = |of: &dyn Fn(i32) -> i32| of(n) - of(n - LOT);
                 let price = lot(&|n| sell_total(m.kind, m.q, n));
-                price >= lot(&|n| purse.ask(milli(-n))).max(floor(m.kind, COST))
+                price >= lot(&|n| purse.ask(milli(-n))).max(floor(m.kind, LOT))
             })
             .last();
         if let Some(amount) = sold {
@@ -300,18 +316,13 @@ pub(crate) fn plan(
     }
     // The best bargains first, while the Gold lasts.
     wanted.sort_unstable_by(|a, b| b.cmp(a));
-    for (gain, Reverse(kind), amount) in wanted {
+    for (_, Reverse(kind), amount) in wanted {
         let cost = row(view, kind).and_then(|m| buy_total(kind, m.q, amount));
         let Some(cost) = cost.filter(|&cost| cost <= gold) else {
             continue;
         };
-        let max_gold = (cost + gain).min(gold);
-        gold -= max_gold;
-        out.push(Order::MarketBuy {
-            kind,
-            amount,
-            max_gold,
-        });
+        gold -= cost;
+        out.push(Order::MarketBuy { kind, amount });
     }
     out
 }

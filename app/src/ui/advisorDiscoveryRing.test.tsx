@@ -84,27 +84,22 @@ it('rings Cities and the map chooser before its hidden Yields control', () => {
   expect(targetElement({ kind: 'control', name: 'mapYields' })?.getAttribute('data-overlay')).toBe('yields');
 });
 
-it.each(['topbar', 'd-strip'])('rings the real chip of a stockpile in the .%s bar, then the + in its open tip', (bar) => {
+it.each(['topbar', 'd-strip'])('rings the real chip of a stockpile in the .%s bar', (bar) => {
   view.stockpiles = [stockRow('Iron', 4), stockRow('Coal', 20)];
-  view.industry = { ...view.industry!, forge_cities: [view.cities.find((c) => c.owner === view.me)!.id] };
   render(<div className={bar}><SupplyChips view={view} /></div>);
-  const chip = targetElement({ kind: 'control', name: 'stockpile', value: 'Iron' });
-  expect(chip?.className).toContain('supply-iron');
-  const keep = () => targetElement({ kind: 'control', name: 'stockpileKeep', value: 'Iron' });
-  expect(keep()).toBe(chip);
-  act(() => chip!.click());
-  expect(keep()?.getAttribute('aria-label')).toBe('10 Iron more');
+  expect(targetElement({ kind: 'control', name: 'stockpile', value: 'Iron' })?.className).toContain('supply-iron');
 });
 
 it('rings the way to the world market in a stockpile’s open tip', () => {
   view.stockpiles = [stockRow('Iron', 60)];
   view.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 60 }];
   render(<div className="topbar"><SupplyChips view={view} /></div>);
-  const link = () => targetElement({ kind: 'control', name: 'marketOpen', value: 'Iron' });
+  const link = (name: 'marketBuy' | 'marketSell' = 'marketSell') => targetElement({ kind: 'control', name, value: 'Iron' });
   const chip = link();
   expect(chip?.className).toContain('supply-iron');
   act(() => chip!.click());
-  expect(link()?.textContent).toBe('Buy or sell Iron');
+  expect(link()?.textContent).toBe('Sell Iron');
+  expect(link('marketBuy')?.textContent).toBe('Buy Iron');
 });
 
 it('rings the Pillage action button on UnitPanel when pillage is available', () => {
@@ -311,12 +306,12 @@ it('where a narrow touch screen lists the materials, the shortage lesson rings t
     expect(targetElement(target)?.textContent).toBe('Iron 4');
     expect(stepInstruction(step, targetElement(target))).toBe('Tap Iron to see where it comes from.');
     // Every row's way to the market is on the page; only an open row shows it.
-    const row = document.querySelector('details')!, market = { kind: 'control', name: 'marketOpen', value: 'Iron' } as const;
-    row.insertAdjacentHTML('beforeend', '<button data-testid="stockpile-market-Iron">Buy or sell Iron</button>');
+    const row = document.querySelector('details')!, market = { kind: 'control', name: 'marketBuy', value: 'Iron' } as const;
+    row.insertAdjacentHTML('beforeend', '<button data-testid="stockpile-buy-Iron">Buy Iron</button>');
     expect(openMarketChip()).toBeNull();
     expect(targetElement(market)?.textContent).toBe('Iron 4');
     row.open = true;
     expect(openMarketChip()).toBe('Iron');
-    expect(targetElement(market)?.textContent).toBe('Buy or sell Iron');
+    expect(targetElement(market)?.textContent).toBe('Buy Iron');
   } finally { document.querySelectorAll('.topbar, .materials-list').forEach((e) => e.remove()); }
 });

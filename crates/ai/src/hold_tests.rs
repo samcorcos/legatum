@@ -126,7 +126,7 @@ fn every_ai_declares_on_a_holder_and_prices_peace_against_survival() {
         breach: false,
     }));
     let declares = |v: &PlayerView| {
-        orders(v, AiDifficulty::Normal).contains(&Order::DeclareWar {
+        orders(v, AiDifficulty::Easy).contains(&Order::DeclareWar {
             against: TeamId(2),
             breach: false,
         })
@@ -186,17 +186,17 @@ fn every_ai_declares_on_a_holder_and_prices_peace_against_survival() {
         p.wants_peace(TeamId(2))
     };
     assert!(
-        wants(&war, AiDifficulty::Normal),
+        wants(&war, AiDifficulty::Easy),
         "overrun: peace without a hold"
     );
-    assert!(wants(&war, AiDifficulty::Hard));
+    assert!(wants(&war, AiDifficulty::Normal));
     war.standings[1].vp = 10;
     war.standings[1].victory_hold = Some(VictoryHold {
         turns_held: 3,
         turns_needed: 10,
     });
     // No useful force remains in range, so keeping this war does not break the hold.
-    assert!(wants(&war, AiDifficulty::Hard));
+    assert!(wants(&war, AiDifficulty::Normal));
     let mut old = Planner::new(
         &war,
         Knobs::for_faction(Faction::Switzerland),
@@ -241,7 +241,7 @@ fn army_value_matches_core_for_ranged_promoted_units() {
     assert_eq!(crate::hold::army_value(&unit), 342);
     assert_eq!(
         crate::hold::army_value(&unit),
-        legatum_core::army::combat_value(77, 98, 50, 2)
+        legatum_core::army::combat_value(77, 98, 50, 2, 0)
     );
     unit.military = false;
     assert_eq!(crate::hold::army_value(&unit), 0);
@@ -264,7 +264,7 @@ fn a_held_rival_capital_breaks_a_thin_hold_even_when_we_retake_our_own() {
             Faction::Switzerland,
             7,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         let city = &view.cities[1];
         assert_eq!(p.hold_city_points(city), denied);
         assert_eq!(p.capital_capture_vp(city), gained);

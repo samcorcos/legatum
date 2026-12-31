@@ -21,7 +21,11 @@ fn all_eight_personalities_are_distinct_and_difficulty_preserves_determinism() {
             .city(1, ME, off(4, 4), 3)
             .unit(1, ME, UnitKind::Spearman, off(4, 4))
             .build();
-        for d in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        for d in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let a = ScriptedBrain::with_difficulty(f, 3, ME, d).orders(&v);
             assert_eq!(a, ScriptedBrain::with_difficulty(f, 3, ME, d).orders(&v));
             assert_valid(&v, &a);
@@ -30,7 +34,7 @@ fn all_eight_personalities_are_distinct_and_difficulty_preserves_determinism() {
 }
 
 #[test]
-fn hard_military_personality_keeps_funding_its_field_force() {
+fn normal_military_personality_keeps_funding_its_field_force() {
     let mut v = ViewBuilder::new(24, 16)
         .faction(Faction::Sparta)
         .known_techs(&[TechId::Currency])
@@ -50,15 +54,15 @@ fn hard_military_personality_keeps_funding_its_field_force() {
     for option in options {
         option.turns = if option.item == spearman { 70 } else { 1 };
     }
-    let mut hard = ScriptedBrain::with_difficulty(Faction::Sparta, 7, ME, AiDifficulty::Hard);
-    let orders = hard.orders(&v);
+    let mut normal = ScriptedBrain::with_difficulty(Faction::Sparta, 7, ME, AiDifficulty::Normal);
+    let orders = normal.orders(&v);
     assert_valid(&v, &orders);
     assert!(orders.contains(&Order::SetProduction {
         city: CityId(1),
         item: spearman
     }));
     let quiet =
-        crate::difficulty::scale_knobs(Knobs::for_faction(Faction::Sparta), AiDifficulty::Easy);
+        crate::difficulty::scale_knobs(Knobs::for_faction(Faction::Sparta), AiDifficulty::VeryEasy);
     let orders = ScriptedBrain::with_knobs(Faction::Sparta, 7, ME, quiet).orders(&v);
     assert!(
         orders.contains(&Order::SetProduction {
@@ -415,10 +419,10 @@ fn every_faction_builds_or_trains_its_unique_piece_when_useful() {
         let mut v = b.build();
         pending(&mut v);
         v.turn = 70;
-        // This check isolates each faction piece after that empire used its wonder slot.
+        // This check isolates each faction piece after that empire built a wonder.
         v.great_works.push(legatum_core::projects::GreatWorkView {
             player: ME,
-            completed: Some(BuildingKind::MaribDam),
+            built: vec![BuildingKind::MaribDam],
             building: None,
             city: None,
             progress: 0,

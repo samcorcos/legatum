@@ -5,7 +5,7 @@ use crate::economy;
 use crate::events::Event;
 use crate::state::GameState;
 use crate::types::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// An empire's Power: the average of its total yields (Food + Production + Gold + Science) over
 /// the trailing window. Public. Zero before the first turn is recorded.
@@ -65,55 +65,6 @@ pub fn lead_over_mean(state: &GameState, p: PlayerId) -> i32 {
         return 0;
     }
     ((i64::from(power(state, p)) - mean) * 100 / mean).clamp(-100, 10_000) as i32
-}
-
-/// Decadence: the percent cut from every income of `p`, one rate for Food (as slower growth),
-/// Production, Gold and Science alike. Zero at or below the mean empire; above it in proportion to
-/// the lead (`RuleExperiments::decadence_percent`). Read from the value refreshed at the end of each turn.
-pub fn decadence_percent(state: &GameState, p: PlayerId) -> i32 {
-    if state.setup.rule_experiments.decadence_slope() == 0 {
-        0
-    } else {
-        state.player(p).decadence_percent
-    }
-}
-
-/// What decadence would be today, from the empire's current lead (what `refresh_decadence` stores).
-/// Nothing until the empire has a full window of Power behind it (50 turns at Standard): a lead
-/// measured over fewer turns is an opening, not a verdict, and the opening's pace is tuned.
-pub fn decadence_percent_now(state: &GameState, p: PlayerId) -> i32 {
-    if state.setup.rule_experiments.decadence_slope() == 0 {
-        return 0;
-    }
-    let window = usize::from(crate::experiments::POWER_WINDOW_TURNS);
-    if state.player(p).power_history.len() < window {
-        return 0;
-    }
-    state
-        .setup
-        .rule_experiments
-        .decadence_percent(lead_percent(state, p))
-}
-
-/// Stores each living empire's decadence for the coming turn. Called once, right after the turn's
-/// Power is recorded, so the rate depends only on the trailing window and no empire's yields
-/// depend on turn order.
-pub fn refresh_decadence(state: &mut GameState) {
-    let rates: Vec<(PlayerId, i32)> = state
-        .players
-        .iter()
-        .map(|p| {
-            let rate = if p.alive {
-                decadence_percent_now(state, p.id)
-            } else {
-                0
-            };
-            (p.id, rate)
-        })
-        .collect();
-    for (p, rate) in rates {
-        state.player_mut(p).decadence_percent = rate;
-    }
 }
 
 /// An empire's public economy value: Gold plus Production across its cities.
@@ -207,7 +158,7 @@ pub fn capitals_held(state: &GameState, p: PlayerId) -> Vec<(CityId, String)> {
 
 /// Who holds each rival original capital that scores now: city id to (holder, city name).
 /// Barbarians never score.
-pub(crate) fn capital_holders(state: &GameState) -> CapitalHolders {
+fn capital_holders(state: &GameState) -> CapitalHolders {
     state
         .cities
         .values()
@@ -281,12 +232,28 @@ pub fn team_target(state: &GameState, team: TeamId) -> u32 {
 }
 
 /// Who holds each scoring rival original capital, by city: the holder and the city's name.
-pub(crate) type CapitalHolders = BTreeMap<CityId, (PlayerId, String)>;
+type CapitalHolders = BTreeMap<CityId, (PlayerId, String)>;
+
+/// Who holds what changes hands in a War, at one moment.
+#[derive(Default)]
+pub(crate) struct Holders {
+    capitals: CapitalHolders,
+    wonders: BTreeMap<(PlayerId, BuildingKind), PlayerId>,
+}
+
+impl Holders {
+    pub(crate) fn of(state: &GameState) -> Self {
+        Self {
+            capitals: capital_holders(state),
+            wonders: crate::landmarks::world_wonders(state),
+        }
+    }
+}
 
 /// End-of-turn scoring: open Ages, finish great deeds, count missions, check victory.
-/// Runs after every other phase and before the turn counter advances. `capitals` is who held each
-/// rival capital at the start of the turn (`capital_holders`), so a change of hands is reported.
-pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>, capitals: &CapitalHolders) {
+/// Runs after every other phase and before the turn counter advances. `before` is who held what
+/// at the start of the turn, so a change of hands is reported.
+pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>, before: &Holders) {
     if state.finished {
         return;
     }
@@ -311,10 +278,8 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>, capitals: &
         }
     }
     crate::missions::update(state, events);
-    for id in (0..state.players.len()).map(|i| PlayerId(i as u8)) {
-        check_great_work(state, id, events);
-    }
-    check_capitals(state, capitals, events);
+    check_wonders(state, &before.wonders, events);
+    check_capitals(state, &before.capitals, events);
     if !state.continued_after_victory {
         check_victory(state, events);
     }
@@ -322,39 +287,36 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>, capitals: &
 
 /// `update` for a state built by hand: scores it as it stands, with no report.
 pub fn refresh(state: &mut GameState) {
-    let capitals = capital_holders(state);
-    update(state, &mut Vec::new(), &capitals);
+    let before = Holders::of(state);
+    update(state, &mut Vec::new(), &before);
 }
 
-fn check_great_work(state: &mut GameState, of: PlayerId, events: &mut Vec<Event>) {
-    let Some(building) = state.player(of).great_work_completed else {
-        return;
-    };
-    let before = state.player(of).great_work_holder;
-    let holder = crate::landmarks::find(state, of, building).map(|(_, h)| h);
-    if before == holder {
-        return;
+/// Report every world wonder its builder raised, lost or took back since `before` (the start of
+/// the turn).
+fn check_wonders(
+    state: &GameState,
+    before: &BTreeMap<(PlayerId, BuildingKind), PlayerId>,
+    events: &mut Vec<Event>,
+) {
+    let now = crate::landmarks::world_wonders(state);
+    for key in before.keys().chain(now.keys()).collect::<BTreeSet<_>>() {
+        let (of, building) = *key;
+        let own = |held: &BTreeMap<_, _>| held.get(key) == Some(&of);
+        match (own(before), own(&now)) {
+            (true, false) => events.push(Event::GreatWorkLost {
+                player: of,
+                of,
+                building,
+            }),
+            (false, true) => events.push(Event::GreatWorkCompleted {
+                player: of,
+                of,
+                building,
+                again: before.contains_key(key),
+            }),
+            _ => {}
+        }
     }
-    if let Some(old) = before
-        && old == of
-    {
-        events.push(Event::GreatWorkLost {
-            player: old,
-            of,
-            building,
-        });
-    }
-    if let Some(new) = holder
-        && new == of
-    {
-        events.push(Event::GreatWorkCompleted {
-            player: new,
-            of,
-            building,
-            again: before.is_some(),
-        });
-    }
-    state.player_mut(of).great_work_holder = holder;
 }
 
 /// Explored land tiles, a native-exploration measure used by visibility/alliance tests.
@@ -836,10 +798,10 @@ mod held_capital_tests {
     /// One turn end: `change` happens during the turn, then scoring runs against the
     /// start-of-turn snapshot, as `resolve_turn` does.
     fn turn(s: &mut GameState, change: impl FnOnce(&mut GameState)) -> Vec<Event> {
-        let capitals = capital_holders(s);
+        let before = Holders::of(s);
         change(s);
         let mut events = Vec::new();
-        update(s, &mut events, &capitals);
+        update(s, &mut events, &before);
         events
     }
 

@@ -11,8 +11,7 @@ use crate::scripted::Planner;
 use legatum_core::data;
 use legatum_core::missions::MISSION_VP;
 use legatum_core::view::{CityView, ProductionOption};
-use legatum_core::{BuildingKind, CityId, Faction, Order, ProductionItem, UnitKind};
-use std::collections::BTreeSet;
+use legatum_core::{BuildingKind, Faction, Order, ProductionItem, UnitKind};
 
 pub(crate) mod goals;
 
@@ -268,7 +267,7 @@ impl Planner<'_> {
         let goal = legatum_core::goals::SWISS_HOARD_GOLD;
         let horizon =
             (legatum_core::data::EXPECTED_GAME_TURNS.saturating_sub(self.view().turn) as i32).min(
-                if self.difficulty == legatum_core::AiDifficulty::Hard
+                if self.difficulty == legatum_core::AiDifficulty::Normal
                     && self.decisions.swiss_hoard_any_war > 0
                 {
                     40
@@ -286,7 +285,7 @@ impl Planner<'_> {
     pub(crate) fn pursuing_victory(&self) -> bool {
         let v = self.view();
         self.campaigns.plan.posture == Some(crate::plan::Posture::Victory)
-            || (self.difficulty == legatum_core::AiDifficulty::Hard
+            || (self.difficulty == legatum_core::AiDifficulty::Normal
                 && v.turn >= self.decisions.victory_close_turn as u32
                 && v.standings
                     .iter()
@@ -335,7 +334,7 @@ impl Planner<'_> {
                 .count();
         let minimum = self.ctx.own_cities.len()
             + usize::from(
-                self.difficulty == legatum_core::AiDifficulty::Hard
+                self.difficulty == legatum_core::AiDifficulty::Normal
                     && self.ctx.own_cities.len() >= 3,
             );
         let score = |points: u32, turns: i32| {
@@ -526,67 +525,13 @@ impl Planner<'_> {
             }
             ProductionItem::Unit { .. } => return (0, 0),
             ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
-                if legatum_core::data::has_building(&d.buildings, building)
-                    || !self.building_slot_available(city.id, building, &[])
-                {
+                if legatum_core::data::has_building(&d.buildings, building) {
                     return (0, 0);
                 }
                 return (self.mission_finished_by(city, building), delay);
             }
         }
         (0, delay)
-    }
-
-    /// Reserve core's shared slots across existing buildings, effective queues and every
-    /// selected step. Continuing an existing queue consumes its slot only once.
-    fn building_slot_available(
-        &self,
-        city: CityId,
-        building: BuildingKind,
-        planned: &[(CityId, BuildingKind)],
-    ) -> bool {
-        let Some(limit) = data::building_empire_limit(building) else {
-            return true;
-        };
-        let mut committed = BTreeSet::new();
-        for c in (self.ctx.own_cities.iter()).filter(|c| c.occupied_from.is_none()) {
-            let d = c.detail.as_ref().expect("own city");
-            if limit.includes_built {
-                for &built in &d.buildings {
-                    if limit.buildings.contains(&built) {
-                        committed.insert((c.id, built));
-                    }
-                }
-            }
-            // A pending SetProduction replaces the whole plan; otherwise the saved queue
-            // (e.g. inherited from a human seat) also holds core's shared slots.
-            let pending = self.orders.iter().rev().find_map(|o| match o {
-                Order::SetProduction { city, item } if *city == c.id => Some(*item),
-                _ => None,
-            });
-            let plan: Vec<ProductionItem> = match pending {
-                Some(item) => vec![item],
-                None => d
-                    .producing
-                    .into_iter()
-                    .chain(d.production_queue.iter().copied())
-                    .collect(),
-            };
-            for item in plan {
-                if let ProductionItem::Building { building } = item
-                    && limit.buildings.contains(&building)
-                {
-                    committed.insert((c.id, building));
-                }
-            }
-        }
-        for &(city, building) in planned {
-            if limit.buildings.contains(&building) {
-                committed.insert((city, building));
-            }
-        }
-        committed.insert((city, building));
-        committed.len() <= limit.max
     }
 
     pub(crate) fn building_completes_goal(&self, city: &CityView, building: BuildingKind) -> bool {
@@ -620,7 +565,7 @@ mod celts_capital_tests {
 
         let p = Planner::new(
             &v,
-            Knobs::for_faction_difficulty(Faction::Celts, AiDifficulty::Hard),
+            Knobs::for_faction_difficulty(Faction::Celts, AiDifficulty::Normal),
             Faction::Celts,
             1,
         );

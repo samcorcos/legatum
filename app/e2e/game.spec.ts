@@ -14,9 +14,9 @@ async function configureLobby(page: Page, seed: string) {
   await small.click();
   await expect(small).toBeChecked();
   // Choosing Small trims to four empires, which keeps the real AI/WASM turns quick.
-  const hard = page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Hard Ruthless/ });
-  await hard.click();
-  await expect(hard).toBeChecked();
+  const normal = page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Normal Full strength/ });
+  await normal.click();
+  await expect(normal).toBeChecked();
   await expect(page.getByRole('combobox', { name: /^Seat \d+ AI level$/ })).toHaveCount(0);
   await setMapSeed(page, seed);
 }
@@ -251,13 +251,13 @@ test('Online: host in one browser, a guest joins from the game list, both Ready 
     const v = s.views![s.seat];
     return s.sendPing(v.cities.find((city) => city.owner === v.me)!.pos);
   })).toBe(true);
-  await expect(guest.getByTestId('ping-go')).toContainText('Ada pinged');
+  await expect(guest.getByTestId('ping-go')).toContainText('Go to Ada’s ping');
   expect(await guest.evaluate(() => {
     const s = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.getState();
     const v = s.views![s.seat];
     return s.sendPing(v.cities.find((city) => city.owner === v.me)!.pos);
   })).toBe(true);
-  await expect(host.getByTestId('ping-go')).toContainText('Alice pinged');
+  await expect(host.getByTestId('ping-go')).toContainText('Go to Alice’s ping');
 
   await chooseCapitalProduction(host);
   await chooseCapitalProduction(guest);

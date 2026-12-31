@@ -46,7 +46,7 @@ and judge the normal view, the unit size and the controls. The full set of looks
 - A piece or town standing in front of the hovered hex, the selected unit or a target fades.
 - A garrison and a civilian with a soldier on one hex each keep their own badge, and each can be picked. Aircraft stay in their
   city; the selected one also stands over it with its own badge.
-- The owner's colour never rests on the base's rim alone, which is thin from a low angle.
+- The owner's colour never rests on the ring under a unit alone, which is thin from a low angle: the badge shows it too.
 
 ## Pass marks
 
@@ -62,7 +62,9 @@ and judge the normal view, the unit size and the controls. The full set of looks
 
 The packs are in `assets/tabletop/`, and only a build with 3D copies them into the site. `app/src/assets/PROVENANCE.md` says how each
 was made, and which script made it where that script is here. `tools/art/tabletop/natural_wonders.py` builds a natural wonder anew
-inside the finished pack, and `works.py` beside it builds the whole pack of land works. What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
+inside the finished pack, and `works.py` beside it builds the whole pack of land works.
+Its `SIZE` brings them all to the scale of the towns' houses. A work whose name ends in `-close` is the compact layout for a hex where
+roads and rivers leave no room for all of it (`Feet::place` in `crates/render/src/board/works.rs`). What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
 
 Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
 (`crates/render/src/board/cast.rs::piece`): the Russian Cossack (as the Cavalry), and the barbarian Scout, Pikeman,
@@ -77,10 +79,13 @@ sets `self.ambient` when it needs another frame. The board clears that request b
 the seat's current sight. Something drawn only for the sun or remembered from a previous turn cannot keep it running.
 The page combines those requests with water on its existing slow idle tick.
 
-A person without a standing clip breathes, each at a slightly different rate. The renderer makes two variations of the standing
-pose when the pack loads. Both leave the legs and stone untouched. Guns, vehicles and the rigid chariot stay still.
+No unit stands on a stone (#4521). The packs still hold one, and the renderer leaves it out as it loads them, lowers the figure onto
+the land and draws a ring of light round it in its owner's colour (`rings.rs`).
 
-Aircraft and drones lean a little on their rods, each in its own time (`flight.rs`). Their packs hold only a base and a body, so
+A person without a standing clip breathes, each at a slightly different rate. The renderer makes two variations of the standing
+pose when the pack loads. Both leave the legs untouched. Guns, vehicles and the rigid chariot stay still.
+
+Aircraft and drones hover over their rings and lean a little, each in its own time (`flight.rs`). Their packs hold only a base and a body, so
 the renderer finds the blades by their place when a pack arrives, gives each propeller and each drone of the swarm a bone, and
 adds a standing clip after the pack's own poses. Turning blades would jump about on the slow clock. So while they turn they are
 drawn into the hub, and a soft disc (`flight.wgsl`) shows instead, just as much of it as is missing of the blades. The blades
@@ -94,6 +99,7 @@ animals: ears, trunk, neck, head and tail move, and legs, barrel and stone never
 standing as it glides along. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
 for it. The renderer refuses a pack in which two clips share a row. With either kind, a march (`march::step`) and a
 strike (`idle::kept`) blend with the standing pose at both ends, and a fall (`idle::kept`) only at its start.
+Each unit has its own constant offset in its march (`march::apart`), so units that move together are out of step.
 
 A builder that rolls a forearm or a hand for each row alone can turn it over between two rows. `tools/art/tabletop/roll.py`
 spreads such turns out in a finished pack (#3551); run it before `idle.py`. `app/src/map/tableStrike.test.ts` refuses a pack in which
@@ -102,6 +108,11 @@ the body still snaps.
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
 
+A unit can have a finer copy (`close_units.rs`, #4543): a pack `unit-<name>-close` with a mesh, a skin and paint, and no poses, because it
+bends by those of `unit-<name>`. It grows out of the lighter copy with the zoom, and never cuts over (`growing` in `models.wgsl`): each corner
+also has a start on the coarser copy, which `grow.py` works out as the pack is written. `packs_close` names it once such a unit is near. It is let go of after 30 seconds away. **To add one,** write
+it with `pack.py` and `poses_of`, check it with `tools/art/tabletop/close_check.py`, and add the piece to `close_units::PIECES`.
+
 Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
 `update_cities`. They stream with the wind that sways the woods (`wind.wgsl`). `ROOFS` names the places a pole can stand on
 each kind of town: picked by eye in the older ones, because the highest thing on a lot is often a tree or the cross of a church. **A new town pack, or
@@ -109,9 +120,12 @@ new houses in an old one, needs its row there**; a test fails for an open town w
 than the towns' scale on purpose (`28-3d-pennants-are-larger-than-life.md`), and grow farther off: at normal zoom the cloth is 20 page
 pixels long. A pole goes to the back of its town only when no other place is clear, because the name plate hangs there.
 
-A boat rides the swell, stone and all (`afloat.rs`): it tips and lifts in the beat and the way of the surf, less beside a town, and
-rolls a little in its own time. Where its stone meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
+A boat rides the swell (`afloat.rs`): it tips and lifts in the beat and the way of the surf, less beside a town, and
+rolls a little in its own time. Where its hull meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
 shows too. It lies level under way and as it goes down, and rides on through a shot. The page isn't told, so its badge stays put.
+
+Going aboard or ashore, the figure and the boat are both on the map for a moment (#4464, `31-3d-boarding-at-the-waterline.md`). The
+boat waits just off the beach, and one fades into the other past the water's edge. Where each is follows only from how far the unit has gone.
 
 The water at a finished built wonder stirs too (#3652): the Marib Dam, Grand Canal, Suez Canal, Venetian Arsenal,
 Bletchley Park, Great Library and Kennedy Space Center. `tools/art/tabletop/landmark_water.py` marks it in the packs, with
@@ -143,25 +157,29 @@ Every improvement but the plain Farm has parts that move while it is in sight an
 pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for
 8 Hz while a map unit is at least a device pixel.
 
-## What is new settles into place
+## What is new comes in a puff of dust
 
-A new land improvement, a founded or grown town, a wonder and each stage of its building rise out of the ground and come to
-rest in 0.7 seconds (`crates/render/src/board/settling.rs`). What stood nowhere before comes from under the ground. What takes
-the place of something else starts at most 2 units low. In a town that grows only the new houses move, and its Walls never do:
-the page runs its light along new ones. A pennant goes up just after the roof it stands on. An upgraded improvement changes at
-once: the seat is told of its own upgrades alone, so one shows or goes as well when a city changes hands. A camp, a ruin and a
-Royal Tomb also stand there at once: their rows don't tell a tomb that moves from a new one, and the page does not hold a tomb
-back until the turn's production. Several things in one frame set off up to 0.27 seconds apart.
+A new land improvement, a founded or grown town, a wonder and each stage of its building appear behind a puff of dust
+(`crates/render/src/board/settling.rs` says when, `dust.rs` where each part of the dust is, and `spray.wgsl` draws it). Nothing
+slides, grows or is ever half out of the ground (decision `2026-12/31-3d-buildings-come-in-a-puff-of-dust.md`). The dust hides the
+place after 0.14 seconds and is gone after 1.2. Until it hides the place, what stood there before still shows: a wonder's last
+stage, another kind of work, or the whole old town with its pennants (`Models::set_aside`). A town that grows has dust all over,
+since its old houses make room for the new ones. New Walls on their own have none: the page runs its light along them. The dust
+also takes the contact shade off what it hides, or the edges of a building would show on top of it. What is painted
+on the ground, such as a farm's fields and a town's streets, changes at once, and only what stands on it waits for the dust.
+Fishing boats and other works at sea raise none. An upgraded improvement
+changes at once: the seat is told of its own upgrades alone, so one shows or goes as well when a city changes hands. A camp, a
+ruin and a Royal Tomb also stand there at once: their rows don't tell a tomb that moves from a new one, and the page does not
+hold a tomb back until the turn's production. Several things in one frame set off up to 0.15 seconds apart.
 
-The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So nothing
-settles in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
-sight while it rises is at rest when it comes back. A new wonder or town may need a pack that is still loading: it rises if
-the pack comes within 2 seconds, and otherwise simply stands there when it comes. A rise ends with what it was for: once that
-is gone, is something else, or lies hidden under a tomb or a wonder's site, nothing there rises for it. A new age counts only
-where it changes the look of a town (`towns::look`): one that brings no new house starts no rise and ends none. The page keeps
+The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So there is no
+dust in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
+sight in its dust has none when it comes back. A new wonder or town may need a pack that is still loading: it has its dust if
+the pack comes within 2 seconds, and otherwise simply stands there when it comes. Dust ends with what it was for: once that
+is gone, is something else, or lies hidden under a tomb or a wonder's site, there is none for it. A new age counts only
+where it changes the look of a town (`towns::look`): one that brings no new house starts no dust and ends none. The page keeps
 the turn's order by sending each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an
-earlier turn. While something rises in view, `Board::rising` asks for the next frame at once. On a stopped clock all is at
-rest.
+earlier turn. While dust is in view, `Board::rising` asks for the next frame at once. On a stopped clock there is none.
 
 ## Walking on the 3D map
 
@@ -172,14 +190,16 @@ A horse also goes through a full round.
 
 An ordinary march row (clip 1) carries progress and total distance in hexes, plus the distance the wheels
 have rolled. A wait splits the last hex into two parts so a foot lands at the edge. A soldier waiting for
-someone else's kill takes two steps on each half. Two other row numbers use the same march animation.
+someone else's kill takes two steps on each half. Three other row numbers use the same march animation.
 
 - Clip 6 counts single steps after a win. The renderer halves the count for a pack with `twice`. With
   time for a full advance, the winner takes two steps onto the empty hex and one more as he turns back.
 - Clip 7 closes a soldier's stride when a blow interrupts the march. The wheel travel slot carries the
   milliseconds left before the blow. Over the last 210 ms the legs ease back to the standing pose.
+- A march number below zero (-1, -6 or -7) is the same march, fading: the fade slot then says how much is gone. A unit going
+  aboard or ashore sends it, with a second row for its boat (`shoreOf` in `unitPoses.ts`).
 
-The page keeps its usual move and combat times. Legs follow the steps across bends, while the stone eases
+The page keeps its usual move and combat times. Legs follow the steps across bends, while the ring eases
 along the path. At either end the figure blends with its current standing pose.
 The gun crew steps independently of the wheels. See #3390 and the 27 December note on the tabletop march.
 
@@ -191,7 +211,7 @@ giver for each city that gains, and a deal between empires runs between their ne
 the routes after the roads they follow (`caravanPacket`), and `leaks` checks them.
 
 `crates/render/src/board/caravans.rs` keeps everyone on the road from frame to frame. Ten Food send one every 12 seconds and
-thirty send three times as many; 1 to 3 Food, which is what most cities send, all send one every 30 seconds, or nobody would notice them. The most on the whole map is about 60, and the
+thirty send three times as many; 1 to 3 Food, which is what most cities send, all send one every 30 seconds, or nobody would notice them. The most on the whole map is about 90, and the
 sending aims to take no stretch of road or town gate more than four fifths of the time. With more goods than that every road
 sends fewer by the same share, so these times are the shortest. Nobody waits on the road, so nobody can jam: all go at a
 steady pace, and one sets off only at a moment when its whole way will be clear of everyone already on the road or booked to
@@ -199,6 +219,12 @@ leave who goes the same way (`compare`, `clear`). A road between busy ones may s
 right, make way for one coming towards them and bear out round a piece. They follow the course the ground paints (`bridges::course`). They are drawn only on hexes in sight, and not on a
 natural wonder, whose road has a course of its own. While one is in view it asks for 12 frames a second, and while a
 road with goods is in view with nobody on it, for 3, so that the next one sets off.
+
+Each has one size, which never changes (`caravans::size`). It leaves and enters a town through a covered gateway (#4440), one on each side of
+the town that goods use. `Caravans::lay` finds the place: past the last house beside the road, in the wall of a walled town, and
+before a bridge or on its foot (`Plan::edge`). A house it would touch makes way (`plan::under_gateway`). In a town and its gateway nobody shows: the part still inside is cut off (`CUT` in `models.wgsl`). A gateway takes one at a time, so
+`compare` also keeps two that go opposite ways apart there. At the edge of the land in sight, and on a natural wonder, one fades instead.
+`tools/art/caravans/gates.py` makes the four gateways (`assets/tabletop/caravan-gates`): mud, stone, brick and concrete, by the town's age.
 
 One pack holds the four models (`assets/tabletop/caravans`): the packhorse to the Medieval era, the wagon to the Industrial era,
 the lorry through the World War era and the semi after it. `tools/art/caravans/tabletop.py` builds it with Blender. The two horses walk with
@@ -213,7 +239,7 @@ checks its sight again: remembered water has none. The school goes round open wa
 the Fishing Boats and the pens of Aquaculture. That search is kept for each hex, and done again only when its ground,
 its work or the seat's sight of it changes. A ship on the hex hides the fish under it. Now and then a faint ring spreads from
 one of the fish. There is no jump: it would last about five frames of the slow clock. On a stopped clock the fish are there and
-hold still. Far off they fade away as they get shorter than about five of the page's pixels (not the screen's, so that a plain
+hold still. Far off they fade away as they get shorter than about three of the page's pixels (not the screen's, so that a plain
 screen and a sharp one show the same). While any show, `Board::ambient` asks for 8 Hz, also where the flat map is too far
 out to count its water. Once they are gone they ask for no frame. Beside
 unknown land they go into the fog of war with the water.

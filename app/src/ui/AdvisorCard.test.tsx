@@ -316,16 +316,14 @@ it('targets Diplomacy in the rivals footer, or the toggle that opens it, and sho
   expect(stepInstruction({ ...step, instruction: 'Impose Peace on Switzerland in Diplomacy.' }, toggle)).toBe('Open Rivals, then impose Peace on Switzerland in Diplomacy.');
   // Any lesson that points into Rivals says so, whatever its verb, and only once.
   const weary = { ...step, instruction: 'Click Diplomacy to see how tired each side is.' };
-  const lastTurn = { ...step, instruction: 'Open Diplomacy to see who keeps Bern. Peace comes at the end of this turn.' };
   const quick = { ...step, instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.' };
   expect(stepInstruction(weary, toggle)).toBe('Open Rivals, then click Diplomacy to see how tired each side is.');
-  expect(stepInstruction(lastTurn, toggle)).toBe('Open Rivals, then open Diplomacy to see who keeps Bern. Peace comes at the end of this turn.');
   expect(stepInstruction(quick, toggle)).toBe(quick.instruction);
   collapsed.unmount();
 
   const open = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section></div>);
   const dipBtn = targetElement({ kind: 'control', name: 'diplomacy' });
-  for (const s of [step, weary, lastTurn]) expect(stepInstruction(s, dipBtn)).toBe(s.instruction);
+  for (const s of [step, weary]) expect(stepInstruction(s, dipBtn)).toBe(s.instruction);
   open.unmount();
 });
 
@@ -608,12 +606,10 @@ it('stands down while your fights play one at a time, and returns after Skip or 
   expect(screen.getByTestId('advisor')).toBeTruthy();
 });
 
-it('rings a tile only where the map itself is on top, not a card standing in the Rust map\'s wrapper', () => {
-  document.body.innerHTML = '<canvas id="ts" data-game-map></canvas><div id="rust" data-game-map><canvas id="rc" class="map-canvas"></canvas><div class="map-touch-card"><button id="b">Move</button></div></div>';
+it('rings a tile only where the map itself is on top', () => {
+  document.body.innerHTML = '<canvas id="map" class="map-canvas" data-game-map></canvas><div class="map-touch-card"><button id="b">Move</button></div>';
   const at = (id: string) => document.getElementById(id);
-  expect(onMapSurface(at('ts'))).toBe(true);
-  expect(onMapSurface(at('rust'))).toBe(true);
-  expect(onMapSurface(at('rc'))).toBe(true);
+  expect(onMapSurface(at('map'))).toBe(true);
   expect(onMapSurface(at('b'))).toBe(false);
   expect(onMapSurface(null)).toBe(false);
   document.body.innerHTML = '';
@@ -660,7 +656,7 @@ it('knows the 3D map is learned once its view was moved and put back, or moved u
 });
 
 it('lays the ring along the tile on the 3D table, and leaves it upright in 2D', async () => {
-  document.body.insertAdjacentHTML('afterbegin', '<canvas data-game-map></canvas>');
+  document.body.insertAdjacentHTML('afterbegin', '<canvas class="map-canvas" data-game-map></canvas>');
   const map = document.querySelector('[data-game-map]')!;
   vi.spyOn(map, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 600));
   vi.spyOn(document, 'elementFromPoint').mockReturnValue(map);
@@ -750,6 +746,45 @@ it('stays at the free edge when the centre would dodge a city into a panel (#389
       act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
     }
   } finally { setMapProjector(null); }
+});
+
+it('never stands on the minimap and its map buttons, though the card then hides his figure (#4780)', () => {
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 600);
+  // Measured on turn 1 at 1000x600 with the capital open: a bubble fits beside him only over the minimap.
+  const minimap = new DOMRect(348, 421, 285, 163), layout: Record<string, DOMRect> = {
+    'leader-ribbon': new DOMRect(798, 62, 186, 64), 'ms-side': new DOMRect(672, 132, 312, 74), 'hud-bottom-right': new DOMRect(736, 501, 248, 89),
+    'turn-action-dock': new DOMRect(736, 501, 248, 89), 'city-panel': new DOMRect(16, 72, 320, 512), minimap, 'map-lenses': new DOMRect(354, 426, 241, 26),
+  };
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  const bubble = (el: Element) => el.classList.contains('beside');
+  HTMLElement.prototype.getAnimations = () => [];
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return bubble(this) ? 386 : 320; });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return bubble(this) ? 187 : 233; });
+  const capital = view.cities.find((c) => c.owner === view.me)!;
+  setMapProjector(({ q, r }) => q === capital.pos.q && r === capital.pos.r ? { x: 500, y: 300, radius: 32 } : null);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const name = Object.keys(layout).find((k) => this.classList.contains(k));
+    if (name) return layout[name];
+    if (!this.matches('.advisor-card')) return new DOMRect();
+    const width = this.offsetWidth;
+    return new DOMRect((parseFloat(this.style.left) || 500) - width / 2, parseFloat(this.style.top) || 76, width, this.offsetHeight);
+  });
+  try {
+    act(() => useAdvisor.setState({ seen: ['welcome'] }));
+    act(() => useGame.setState({ selection: { kind: 'city', id: capital.id } }));
+    render(<div className="game">
+      <div className="leader-ribbon" /><div className="ms-side" /><div className="left-dock"><div className="city-panel" /></div>
+      <div className="minimap"><div className="map-lenses" /></div><div className="hud-bottom-right"><div className="turn-action-dock" /></div>
+      <Advisor />
+    </div>);
+    const card = screen.getByTestId('advisor');
+    for (let i = 0; i < 5; i++) {
+      expect(cardCovers([minimap, layout['city-panel'], layout['turn-action-dock'], layout['ms-side']], card.getBoundingClientRect())).toBe(false);
+      act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
+    }
+  } finally { setMapProjector(null); delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations; }
 });
 
 it('dodges on desktop without restarting the RAF loop', () => {

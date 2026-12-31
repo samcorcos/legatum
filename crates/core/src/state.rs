@@ -7,19 +7,28 @@ use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// How well an AI empire plays. Difficulty changes only how the AI decides, never its resources
-/// or rules (pillar 6). Ignored for human players.
+/// The level of an AI empire, by its name on screen. Every level plays the same AI; Very Easy and
+/// Easy handicap its empire and weaken barbarians (`handicap`), and none gets a bonus (pillar 6).
+/// Ignored for human players.
+///
+/// Saves, tapes, online rooms and the app store the names from before 2026-12-31, each one step
+/// harder: "Easy" is Very Easy, "Normal" is Easy, "Hard" is Normal. Changing that text would change
+/// every state hash.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum AiDifficulty {
-    Easy,
+    #[serde(rename = "Easy")]
+    VeryEasy,
+    /// The default only because an old save without a level means this one. New games start at Normal.
     #[default]
+    #[serde(rename = "Normal")]
+    Easy,
+    #[serde(rename = "Hard")]
     Normal,
-    Hard,
 }
 
 impl AiDifficulty {
-    pub fn is_normal(&self) -> bool {
-        *self == AiDifficulty::Normal
+    pub fn is_easy(&self) -> bool {
+        *self == AiDifficulty::Easy
     }
 }
 
@@ -29,22 +38,29 @@ pub struct PlayerSetup {
     pub faction: Faction,
     pub team: TeamId,
     pub is_human: bool,
-    /// Omitted when Normal, so saves, tapes and state hashes from before difficulty existed are
+    /// Omitted when Easy, so saves, tapes and state hashes from before difficulty existed are
     /// unchanged.
-    #[serde(default, skip_serializing_if = "AiDifficulty::is_normal")]
+    #[serde(default, skip_serializing_if = "AiDifficulty::is_easy")]
     pub difficulty: AiDifficulty,
-    /// Hard+Search: this Hard AI decides its plans by rollouts on the engine (`legatum_ai::search`).
+    /// Normal+Search: this Normal AI decides its plans by rollouts on the engine (`legatum_ai::search`).
     /// An AI choice, not a rule: it changes only which orders the seat submits, never a resource
-    /// or a price. Ignored unless the seat is an AI at Hard. Omitted when false, so saves, tapes
+    /// or a price. Ignored unless the seat is an AI at Normal. Omitted when false, so saves, tapes
     /// and hashes from before it existed are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
-    /// Retired 2026-12-06 (#1018): Hard now uses the 3-layer search stack by default.
+    /// Retired 2026-12-06 (#1018): Normal now uses the 3-layer search stack by default.
     /// Kept on `PlayerSetup` so historical saves and tapes with `"experimental":true`
     /// preserve their canonical JSON hash and replay their recorded turns bit-identically.
     /// New setups leave this false (omitted on serialize); `make_brain` ignores it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub experimental: bool,
+}
+
+impl PlayerSetup {
+    /// The lobby's Training level: a Normal seat with `search`. An easier seat's `search` does nothing.
+    pub fn is_training(&self) -> bool {
+        self.search && self.difficulty == AiDifficulty::Normal
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,7 +152,7 @@ impl GameSetup {
                 faction: human_factions[0],
                 team: TeamId(0),
                 is_human: true,
-                difficulty: AiDifficulty::Normal,
+                difficulty: AiDifficulty::Easy,
                 search: false,
                 experimental: false,
             },
@@ -145,7 +161,7 @@ impl GameSetup {
                 faction: human_factions[1],
                 team: TeamId(0),
                 is_human: true,
-                difficulty: AiDifficulty::Normal,
+                difficulty: AiDifficulty::Easy,
                 search: false,
                 experimental: false,
             },
@@ -1194,11 +1210,6 @@ pub struct Player {
     /// newest last. Its average is the empire's public Power (`scoring::power`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub power_history: Vec<i32>,
-    /// This empire's decadence in percent, the cut taken from every city yield
-    /// (`scoring::decadence_percent`). Refreshed once per turn from its lead over the average, right
-    /// after the turn's Power is recorded, so yields read one number and cost nothing to look up.
-    #[serde(default, skip_serializing_if = "is_zero_i32")]
-    pub decadence_percent: i32,
     /// Provinces (Beta): the cities run by hand and the provinces of the rest.
     #[serde(default, skip_serializing_if = "crate::provinces::Provinces::is_empty")]
     pub provinces: crate::provinces::Provinces,
@@ -1209,12 +1220,6 @@ pub struct Player {
     /// (`missions::targets`): one city counts once in each War.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mission_cities: BTreeMap<CityId, u32>,
-    /// Permanently chosen on completion; captured buildings never populate this field.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub great_work_completed: Option<BuildingKind>,
-    /// Who held this empire's world wonder at the last turn end.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub great_work_holder: Option<PlayerId>,
     /// The empire's great deed is done, for a deed that is an action done once
     /// (`goals::GoalRule::Broadcast`, `goals::GoalRule::Retire`).
     pub faction_goal_done: bool,
@@ -1264,9 +1269,10 @@ pub struct Player {
     /// Strategic resources and goods saved up (`stockpile`). Kinds with none are left out.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub stock: crate::stockpile::Stock,
-    /// What the works leave of a material, where the player changed it (`Order::SetReserve`).
+    /// Bought at the world market this turn and paid for (`Order::MarketBuy`). It joins `stock` at
+    /// the end of the turn, so between turns this is empty.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub reserve: crate::stockpile::Stock,
+    pub arriving: crate::stockpile::Stock,
     /// Standing sales: the market sells free stock above this each turn (`Order::SetSellAbove`).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub sell_above: crate::stockpile::Stock,
@@ -1372,6 +1378,16 @@ thread_local! {
 /// that resolution comes out the same for every `dice_seed`.
 pub fn dice_reads() -> u64 {
     DICE_READS.with(std::cell::Cell::get)
+}
+
+/// What ground that costs `base` moves costs a unit: 1 for a `light` one, which rough ground does
+/// not slow (`GameState::ignores_rough_terrain`).
+pub(crate) fn over_ground(base: i32, light: bool, terrain: Terrain) -> i32 {
+    let rough = matches!(
+        terrain,
+        Terrain::Hills | Terrain::Forest | Terrain::Mountains
+    );
+    if light && rough { 1 } else { base }
 }
 
 impl GameState {
@@ -1530,11 +1546,8 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
         next_id: 0,
         offer: false,
     },
-    decadence_percent: 0,
     missions: Default::default(),
     mission_cities: BTreeMap::new(),
-    great_work_completed: None,
-    great_work_holder: None,
     faction_goal_done: false,
     hall_city: None,
     diwan_city: None,
@@ -1549,7 +1562,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     veterans_retired: 0,
     // Barbarians have no economy: no stockpiles.
     stock: std::collections::BTreeMap::new(),
-    reserve: std::collections::BTreeMap::new(),
+    arriving: std::collections::BTreeMap::new(),
     sell_above: std::collections::BTreeMap::new(),
     cities_bought: 0,
     wild_called_turn: None,
@@ -1661,20 +1674,12 @@ impl GameState {
         }
         let river = i32::from(self.map.has_unbridged_river(from, to))
             * crate::rivers::RIVER_CROSSING_MOVE_COST;
-        let step = base + river;
         Some(if self.is_chariot_archer(u) {
             crate::data::chariot_step_cost(base, self.unit_moves_of(u)) + river
-        } else if self.ignores_rough_terrain(u)
-            && self.map.get(to).is_some_and(|t| {
-                matches!(
-                    t.terrain,
-                    Terrain::Hills | Terrain::Forest | Terrain::Mountains
-                )
-            })
-        {
-            1 + river
         } else {
-            step
+            let light = self.ignores_rough_terrain(u);
+            let ground = (self.map.get(to)).map_or(base, |t| over_ground(base, light, t.terrain));
+            ground + river
         })
     }
 
@@ -1843,7 +1848,7 @@ fn is_zero_u8(v: &u8) -> bool {
     *v == 0
 }
 
-fn is_zero_i32(v: &i32) -> bool {
+pub(crate) fn is_zero_i32(v: &i32) -> bool {
     *v == 0
 }
 

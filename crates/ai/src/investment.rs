@@ -96,13 +96,6 @@ pub(crate) fn commissioned_plan(
     commission: Commission,
 ) -> Option<WorkPlan> {
     let view = ctx.view;
-    if view
-        .great_works
-        .iter()
-        .any(|work| work.player == ctx.me && work.completed.is_some())
-    {
-        return None;
-    }
     let committed = ctx.own_cities.iter().find_map(|c| {
         let i = c
             .detail
@@ -115,7 +108,10 @@ pub(crate) fn commissioned_plan(
     let mut best: Option<WorkPlan> = None;
     let mut best_score = i32::MIN;
     for building in data::GREAT_WORKS {
-        if commission.which.is_some_and(|b| b != building) {
+        if commission.which.is_some_and(|b| b != building)
+            || (view.great_works.iter())
+                .any(|work| work.player == ctx.me && work.built.contains(&building))
+        {
             continue;
         }
         let item = ProductionItem::Building { building };
@@ -272,7 +268,15 @@ pub(crate) fn commissioned_plan(
                         .map_or(0, |c| {
                             (c.pos.distance(city.pos) - data::INDIA_CAPITAL_RADIUS).max(0)
                         });
-                    network * (100 - data::india_distance_loss_percent(beyond)) / 100
+                    network
+                        * (100 - data::india_city_loss_percent(
+                            beyond,
+                            data::has_building(&d.buildings, BuildingKind::Market)
+                                && !off.rule_off(
+                                    legatum_core::experiments::FactionRule::IndiaOfficeCorruption,
+                                ),
+                        ))
+                        / 100
                 } else {
                     stats.yields.production
                 };
@@ -404,7 +408,7 @@ mod tests {
             assert!(planner.orders.iter().any(|o| matches!(o,legatum_core::Order::SetProduction{item:ProductionItem::Building{building:b},..} if *b==building)));
             v.great_works.push(GreatWorkView {
                 player: ME,
-                completed: Some(building),
+                built: vec![building],
                 building: None,
                 city: None,
                 progress: 0,
@@ -413,7 +417,8 @@ mod tests {
                 turns: None,
                 blocker: None,
             });
-            assert!(planned(&v).is_none());
+            // It is never built twice; another may be.
+            assert!(planned(&v).is_none_or(|plan| plan.building != building));
         }
     }
     #[test]

@@ -1,4 +1,4 @@
-//! A funded, local campaign for shipped Hard. All evidence comes from PlayerView.
+//! A funded, local campaign for shipped Normal. All evidence comes from PlayerView.
 //! Observed troop positions and city damage provide continuity without hidden state.
 use crate::{analysis::threat_power, scripted::Planner};
 use legatum_core::{Faction, Order, TeamId, UnitKind, path::find_path_by_index, view::CityView};
@@ -54,7 +54,7 @@ impl Planner<'_> {
     }
 
     pub(crate) fn choose_conquest_city(&self, prefer_fresh: bool) -> Option<legatum_core::CityId> {
-        if !self.hard_defense()
+        if !self.normal_defense()
             || self.strategy.is_some()
             || self.decisions.conquest_enabled == 0
             || (self.ctx.own_cities.len() as i32) < self.conquest_min_cities()
@@ -218,7 +218,6 @@ impl Planner<'_> {
                 + self.mission_denial_value(c)
                 + self.greece_captive_tech_value(c)
                 + 100 * (self.capital_capture_vp(c) + self.capital_race_vp(c))
-                + self.byz_collapse_value(c)
                 + self.weakness_value(c)
                 + self.flower_wars_campaign_value(c)
                 + hubs * 25
@@ -229,7 +228,7 @@ impl Planner<'_> {
                 + threat_bonus;
             let celtic = celt_sack
                 && !legatum_core::forecast::returns_home(v, c)
-                && (self.difficulty != legatum_core::AiDifficulty::Hard || self.sacks_city(c));
+                && (self.difficulty != legatum_core::AiDifficulty::Normal || self.sacks_city(c));
             let wall_cost = if c.walls {
                 self.decisions.target_wall_cost
             } else {
@@ -239,6 +238,8 @@ impl Planner<'_> {
                 + defenders * if celtic { 6 } else { 3 }
                 + reinforcement
                 + c.hp / 4
+                + self.byz_scatter_cost(c)
+                + self.byz_conquest_cost(c)
                 + path.len() as i32 * if celtic { 18 } else { 12 }
                 + if celtic && c.walls { 250 } else { 0 }
                 + wall_cost;
@@ -442,7 +443,7 @@ mod tests {
     use crate::knobs::Knobs;
     use legatum_core::{AiDifficulty, CityId, PlayerView};
 
-    fn hard(v: &PlayerView) -> Planner<'_> {
+    fn normal(v: &PlayerView) -> Planner<'_> {
         let mut p = crate::fixture::planner(v, 7);
         if v.faction_of(ME) == Faction::Sparta {
             // These tests cover Sparta's one-city opening.
@@ -450,7 +451,7 @@ mod tests {
             p.personality_aggression = 85;
             p.decisions.conquest_min_cities = 0;
         }
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p
     }
 
@@ -472,7 +473,7 @@ mod tests {
         let stale = v.cities.iter_mut().find(|c| c.id == CityId(3)).unwrap();
         stale.visible = false;
         stale.capture_bounty = Some(2000);
-        let mut p = hard(&v);
+        let mut p = normal(&v);
         p.campaigns.city_seen.insert(CityId(3), 44);
         assert_eq!(p.choose_conquest_city(false), Some(CityId(3)));
         assert_eq!(p.conquest_city().map(|c| c.id), Some(CityId(4)));
@@ -494,7 +495,7 @@ mod tests {
         let stale = v.cities.iter_mut().find(|c| c.id == CityId(3)).unwrap();
         stale.visible = false;
         stale.capture_bounty = Some(2000);
-        let mut p = hard(&v);
+        let mut p = normal(&v);
         p.campaigns.city_seen.insert(CityId(3), 44);
         p.refresh_stale_nominee();
         assert!(p.orders.iter().any(|o| matches!(o,
@@ -525,25 +526,71 @@ mod tests {
                 war_id: Some(1),
                 declarers: vec![v.team],
             });
-        let mut p = hard(&v);
+        let mut p = normal(&v);
         p.decisions = crate::DecisionParams::builtin_for(Faction::Germany);
         assert_eq!(p.decisions.conquest_enabled, 1);
         assert!(
             p.conquest_city().is_some(),
             "Germany can name a reachable rival city"
         );
-        let mut disabled = hard(&v);
+        let mut disabled = normal(&v);
         disabled.decisions = crate::DecisionParams::builtin_for(Faction::Germany);
         disabled.decisions.conquest_enabled = 0;
         assert!(disabled.conquest_city().is_none());
+    }
+
+    /// The raids that follow Constantinople's fall are a cost, so no number of towns can bring the
+    /// prize to 0 or below (it once divided by zero).
+    #[test]
+    fn a_byzantine_capital_stays_a_target_however_many_towns_it_would_scatter() {
+        let mut v = cities()
+            .faction(Faction::Germany)
+            .city(5, ME, off(3, 16), 3)
+            .build();
+        v.diplomacy.legacy = false;
+        let rival = v.team_of(ENEMY);
+        v.diplomacy
+            .relations
+            .push(legatum_core::diplomacy::Relation {
+                a: v.team,
+                b: rival,
+                state: legatum_core::diplomacy::RelationState::War,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: Some(1),
+                declarers: vec![v.team],
+            });
+        let target = |v: &PlayerView| {
+            let mut p = normal(v);
+            p.decisions = crate::DecisionParams::builtin_for(Faction::Germany);
+            p.conquest_city().map(|c| (c.id, c.owner))
+        };
+        let (first, player) = target(&v).expect("a reachable rival city");
+        for towns in 0..20 {
+            v.byzantine_capitals = vec![legatum_core::buy_city::CapitalFallView {
+                player,
+                capital: Some(first),
+                towns,
+                unseen: 0,
+                camps: true,
+                conquests: 0,
+                standings: Vec::new(),
+                charge: None,
+                joiners: Vec::new(),
+                others: false,
+            }];
+            assert!(target(&v).is_some(), "{towns} towns");
+        }
     }
 
     #[test]
     fn conquest_values_a_celtic_sack_at_the_forecast_gold() {
         let v = cities().build();
         let gold = |faction, city: &CityView| {
-            let hard = legatum_core::AiDifficulty::Hard;
-            let knobs = Knobs::for_faction_difficulty(faction, hard);
+            let normal = legatum_core::AiDifficulty::Normal;
+            let knobs = Knobs::for_faction_difficulty(faction, normal);
             Planner::new(&v, knobs, faction, 1).sack_gold_value(city)
         };
         let mut city = v.cities[2].clone();
@@ -559,8 +606,8 @@ mod tests {
     fn conquest_values_retaking_our_own_founded_city_as_a_kept_city_not_a_sack() {
         let v = cities().build();
         let gold = |faction, city: &CityView| {
-            let hard = legatum_core::AiDifficulty::Hard;
-            let knobs = Knobs::for_faction_difficulty(faction, hard);
+            let normal = legatum_core::AiDifficulty::Normal;
+            let knobs = Knobs::for_faction_difficulty(faction, normal);
             Planner::new(&v, knobs, faction, 1).sack_gold_value(city)
         };
         let mut city = v.cities[2].clone();
@@ -577,12 +624,12 @@ mod tests {
         v.cities[2].original_capital_of = None;
         v.cities[2].strength = 50;
         v.cities[3].strength = 15;
-        assert_eq!(hard(&v).conquest_city().map(|c| c.id), Some(CityId(4)));
+        assert_eq!(normal(&v).conquest_city().map(|c| c.id), Some(CityId(4)));
         v.cities[2].capture_bounty = Some(2000);
-        assert_eq!(hard(&v).conquest_city().map(|c| c.id), Some(CityId(3)));
-        let mut normal = hard(&v);
-        normal.difficulty = AiDifficulty::Normal;
-        assert!(normal.conquest_city().is_none());
+        assert_eq!(normal(&v).conquest_city().map(|c| c.id), Some(CityId(3)));
+        let mut easy = normal(&v);
+        easy.difficulty = AiDifficulty::Easy;
+        assert!(easy.conquest_city().is_none());
     }
 
     #[test]
@@ -604,17 +651,17 @@ mod tests {
             }
         }
         // The faction filter: a one-city Sparta may only take the India city.
-        let mut off = hard(&v);
+        let mut off = normal(&v);
         off.decisions.value_first_target = 0;
         assert_eq!(off.conquest_city().map(|c| c.id), Some(CityId(3)));
         // By value: Byzantium's last city, two hexes farther, is the softer prize.
-        let mut p = hard(&v);
+        let mut p = normal(&v);
         p.decisions.value_first_target = 1;
         assert_eq!(p.conquest_city().map(|c| c.id), Some(CityId(4)));
         // Gene 1 is Sparta only.
         let mut v2 = v.clone();
         v2.players[0].faction = Faction::Switzerland;
-        let mut other = hard(&v2);
+        let mut other = normal(&v2);
         other.decisions.value_first_target = 1;
         assert!(!other.value_first_target());
     }
@@ -629,13 +676,13 @@ mod tests {
             .unit(3, ME, UnitKind::Archer, off(8, 5))
             .unit(4, ME, UnitKind::Archer, off(7, 6))
             .build();
-        assert!(hard(&v).conquest_ready(TeamId(2)));
+        assert!(normal(&v).conquest_ready(TeamId(2)));
         let mut remote = v.clone();
         remote.units[3].pos = off(1, 18);
-        assert!(!hard(&remote).conquest_ready(TeamId(2)));
+        assert!(!normal(&remote).conquest_ready(TeamId(2)));
         remote.units[3].pos = v.units[3].pos;
         remote.units[3].hp = 30;
-        assert!(!hard(&remote).conquest_ready(TeamId(2)));
+        assert!(!normal(&remote).conquest_ready(TeamId(2)));
     }
 
     #[test]
@@ -644,35 +691,35 @@ mod tests {
             .unit(1, ME, UnitKind::Spearman, off(9, 6))
             .unit(2, ME, UnitKind::Spearman, off(8, 7))
             .build();
-        assert!(hard(&v).conquest_ready(TeamId(2)));
+        assert!(normal(&v).conquest_ready(TeamId(2)));
 
         let walled = ViewBuilder { view: v.clone() }.walled(3).walled(4).build();
-        assert!(!hard(&walled).conquest_ready(TeamId(2)));
+        assert!(!normal(&walled).conquest_ready(TeamId(2)));
         let supported = ViewBuilder { view: walled }
             .unit(3, ME, UnitKind::Archer, off(8, 5))
             .unit(4, ME, UnitKind::Archer, off(7, 6))
             .build();
-        assert!(hard(&supported).conquest_ready(TeamId(2)));
+        assert!(normal(&supported).conquest_ready(TeamId(2)));
 
         let mut unhealthy = v.clone();
         unhealthy.units[1].hp = 30;
-        assert!(!hard(&unhealthy).conquest_ready(TeamId(2)));
+        assert!(!normal(&unhealthy).conquest_ready(TeamId(2)));
         let mut remote = v.clone();
         remote.units[1].pos = off(1, 18);
-        assert!(!hard(&remote).conquest_ready(TeamId(2)));
+        assert!(!normal(&remote).conquest_ready(TeamId(2)));
 
         // A nearby home guard is not one of the two capture units, even when its
         // position is within the campaign's five-hex staging radius.
         let mut guarded = ViewBuilder { view: v }.city(5, ME, off(7, 6), 3).build();
         guarded.units[1].pos = off(7, 6);
-        assert!(!hard(&guarded).conquest_ready(TeamId(2)));
+        assert!(!normal(&guarded).conquest_ready(TeamId(2)));
     }
 
-    fn assessed_hard<'a>(
+    fn assessed_normal<'a>(
         view: &'a PlayerView,
         model: &'a crate::opponents::OpponentAssessments,
     ) -> Planner<'a> {
-        let mut planner = hard(view);
+        let mut planner = normal(view);
         assert!(
             planner.conquest_city.get().is_none(),
             "selection must remain lazy until the model is attached"
@@ -693,10 +740,10 @@ mod tests {
         model.update(&view);
         assert!(!model.has_viable_target(crate::adaptation::early(&view)));
         assert!(
-            hard(&view).conquest_city().is_some(),
+            normal(&view).conquest_city().is_some(),
             "no-model prerequisite behavior is unchanged"
         );
-        let planner = assessed_hard(&view, &model);
+        let planner = assessed_normal(&view, &model);
         // This shared nomination is the production quota and staging gate too.
         assert!(planner.conquest_city().is_none());
         assert!(!planner.conquest_ready(TeamId(2)));
@@ -721,18 +768,18 @@ mod tests {
             model.update(&view);
             assert!(!model.has_viable_target(crate::adaptation::early(&view)));
             assert_eq!(
-                assessed_hard(&view, &model).conquest_city().map(|c| c.id),
+                assessed_normal(&view, &model).conquest_city().map(|c| c.id),
                 Some(CityId(3))
             );
             view.units[0].hp = 30;
-            assert!(assessed_hard(&view, &model).conquest_city().is_none());
+            assert!(assessed_normal(&view, &model).conquest_city().is_none());
             view.units[0].hp = 100;
             view.cities
                 .iter_mut()
                 .find(|c| c.id == CityId(3))
                 .unwrap()
                 .visible = false;
-            assert!(assessed_hard(&view, &model).conquest_city().is_none());
+            assert!(assessed_normal(&view, &model).conquest_city().is_none());
         }
     }
 
@@ -745,7 +792,7 @@ mod tests {
             v.tiles[i].visible = false;
             v.tiles[i].terrain = None;
         }
-        assert!(hard(&v).conquest_city().is_none());
+        assert!(normal(&v).conquest_city().is_none());
     }
 
     /// Rome with one city and no veteran names a conquest city (its second city needs a
@@ -777,7 +824,7 @@ mod tests {
                 declarers: vec![v.team],
             });
         let rome = |v: &PlayerView, campaign: bool| {
-            let mut p = hard(v);
+            let mut p = normal(v);
             p.decisions = crate::DecisionParams::builtin_for(Faction::Rome);
             p.decisions.conquest_min_cities = 2;
             if campaign {
@@ -803,7 +850,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_celts_exempts_kept_original_capital_from_sack_wall_penalty() {
+    fn normal_celts_exempts_kept_original_capital_from_sack_wall_penalty() {
         let mut v = ViewBuilder::new(32, 20)
             .faction(Faction::Celts)
             .city(1, ME, off(3, 6), 3)
@@ -817,10 +864,10 @@ mod tests {
         v.cities[2].original_capital_of = Some(ENEMY);
         v.cities[2].walls = true;
         v.cities[3].walls = true;
-        let mut p = hard(&v);
+        let mut p = normal(&v);
         p.decisions = crate::DecisionParams::builtin_for_difficulty(
             Faction::Celts,
-            legatum_core::AiDifficulty::Hard,
+            legatum_core::AiDifficulty::Normal,
         );
         assert_eq!(p.conquest_city().map(|c| c.id), Some(CityId(3)));
     }
