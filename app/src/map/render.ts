@@ -1797,6 +1797,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       return (blow && defender(blow, inp.fx!.t >= d.t + fallTimes(plan).gone)) || deathPos(plan, d);
     };
     if (table) drawTableFx(ctx, plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, badges: unitHits, reducedMotion: inp.reducedMotion, defender, previousT: inp.fx.previousT,
+      visibleShooter: id => !!(inp.modeledUnits?.has(id) || inp.paintedUnits?.has(id)),
       ground: (p) => groundUnder(view.tiles[tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height)]?.terrain) }, fell);
     else drawCombatFx(ctx, inp.fx.plan, inp.fx.t, fxView, fell);
     const fms = performance.now() - f0;

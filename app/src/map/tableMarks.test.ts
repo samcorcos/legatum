@@ -102,6 +102,8 @@ describe('a unit\'s badge', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer', owner: 0 }]);
     for (const [kind, faction, missile] of [['Archer', 'Inca', 'sling'], ['CompositeArcher', 'Athens', 'javelin']] as const) {
       const man = { ...v.units[0], kind };
+      expect(clashStart(v, man, faction).missile).toBe(missile);
+      expect(clashStart(v, man, undefined).missile).toBeUndefined();
       for (const near of [false, true]) {
         expect(shotStart(v, man, faction, -1, near).missile).toBe(missile);
         expect(shotStart(v, man, undefined, -1, near).missile).toBeUndefined();

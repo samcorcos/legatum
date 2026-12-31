@@ -33,7 +33,7 @@ const everything = () => plan({
 
 type Plane = { solid: boolean; share: number; at: Pt | null };
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike; rear?: Pt; missile?: Missile }; plane?: Plane | TableView['plane'] } = {}) {
+function calls(p: CombatPlan, t: number, over: { visibleShooter?: TableView['visibleShooter']; defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike; rear?: Pt; missile?: Missile }; plane?: Plane | TableView['plane'] } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -41,7 +41,7 @@ function calls(p: CombatPlan, t: number, over: { defender?: Pt & { kind?: UnitKi
   });
   const flat = (q: Pt) => ({ x: q.x, y: q.y * 0.77 });
   drawTableFx(ctx as unknown as CanvasRenderingContext2D, p, t, {
-    defender: () => over.defender ?? null, previousT: over.previousT, reducedMotion: over.reducedMotion, badges: over.badges, toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
+    visibleShooter: over.visibleShooter, defender: () => over.defender ?? null, previousT: over.previousT, reducedMotion: over.reducedMotion, badges: over.badges, toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
     hexPx: over.hexPx ?? (over.far ? 12 : 45), far: over.far ?? false, w: 1440, h: 900, colorOf: () => '#123456', cityGround: () => ({ x: 260, y: 170 }), muzzle: () => over.muzzle ?? null, ...(over.plane && { plane: typeof over.plane === 'function' ? over.plane : () => over.plane as Plane }),
   }, () => ({ x: 260, y: 200 }));
   return out;
@@ -742,10 +742,22 @@ it.each(['sling', 'javelin'] as const)('shows one %s from release to the shield 
   }
   const [first] = shots(9);
   if (missile === 'sling') {
-    expect(first!.args[3]! * 84 / 96).toBeCloseTo(5.32, 1);
+    expect(first!.args[3]! * 84 / 96).toBeCloseTo(6.17, 1);
     expect(first!.args[1]! + first!.args[3]! / 2).toBeCloseTo(muzzle.x, 0);
   } else expect(first!.args[3]! * 90 / 96).toBeCloseTo(Math.hypot(40, 5));
   const puff = draws(710);
   expect(puff).toHaveLength(3);
   for (const { args: [, x, y, w, h] } of puff) expect(Math.hypot(x! + w! / 2 - 263.5, y! + h! / 2 - 141.2)).toBeLessThan(2);
+});
+
+it('shows only the impact when the shooter is out of sight, even if a generic volley could be drawn', () => {
+  const hidden = { visibleShooter: () => false };
+  for (const kind of KINDS.filter(k => k !== 'bombs')) for (const far of [false, true]) {
+    const p = plan({ shots: [shot(kind)] });
+    const ink = (t: number) => calls(p, t, { ...hidden, far }).filter(c => c.name === 'drawImage');
+    expect(ink(1200)).toHaveLength(0);
+    expect(ink(1750).map(c => keys.get(c.args[0]))).toEqual(Array(3).fill(expect.stringMatching(/^table-air-earth/)));
+  }
+  expect(calls(plan({ shots: [shot('arrows', { city: true, shooter: null })] }), 1200, hidden)
+    .some(c => keys.get(c.args[0]) === 'table-arrows')).toBe(true);
 });

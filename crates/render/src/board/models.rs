@@ -218,7 +218,8 @@ impl Moves {
         {
             for row in 24..=last {
                 let at = (usize::from(clip.first + row) * bend.bones as usize + bone) * 12;
-                for (axis, pos) in bend.poses[at..at + 12].chunks_exact_mut(4).zip(grip) {
+                let (axes, _) = bend.poses[at..at + 12].as_chunks_mut::<4>();
+                for (axis, pos) in axes.iter_mut().zip(grip) {
                     axis.copy_from_slice(&[0., 0., 0., pos]);
                 }
             }
@@ -957,7 +958,8 @@ mod tests {
                     let i = ((held + row) * bend.bones as usize + b) * 12;
                     let pose = &bend.poses[i..i + 12];
                     if b == bone && (24..=last).contains(&row) {
-                        assert!(pose.chunks_exact(4).all(|a| a[..3] == [0.; 3]));
+                        let (axes, _) = pose.as_chunks::<4>();
+                        assert!(axes.iter().all(|a| a[..3] == [0.; 3]));
                     } else {
                         assert_eq!(pose, &before[i..i + 12], "{name} row {row} bone {b}");
                     }

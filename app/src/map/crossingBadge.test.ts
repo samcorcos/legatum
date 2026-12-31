@@ -140,11 +140,12 @@ it('shoots from the weapon of one who falls later in the turn, and of no one thi
     draw(paper(), input);
     if (!vi.mocked(drawTableFx).mock.calls.length) return null;
     const muzzle = vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot), spot = (reach: number, side: number, high: number) => worldToScreen(cam, W, H, at.x + reach, at.y + side, high);
-    return { muzzle, bow: spot(-1, 2, 27), plain: spot(15.1, 0.4, 34.8), rear: spot(-0.5, 1.82, 34.3) };
+    return { muzzle, visible: vi.mocked(drawTableFx).mock.calls[0]![3].visibleShooter!(7), bow: spot(-1, 2, 27), plain: spot(15.1, 0.4, 34.8), rear: spot(-0.5, 1.82, 34.3) };
   };
   const seen = shoot(true)!;
   expect(seen.muzzle).toEqual({ x: expect.closeTo(seen.bow.x, 4), y: expect.closeTo(seen.bow.y, 4), tail: true });
-  expect(shoot(false)!.muzzle).toBeNull();
+  expect(seen.visible).toBe(true);
+  expect(shoot(false)).toMatchObject({ muzzle: null, visible: false });
   // Not met yet, he shoots as a plain Archer.
   const stranger = shoot(true, false)!;
   expect(stranger.muzzle).toEqual({ x: expect.closeTo(stranger.plain.x, 4), y: expect.closeTo(stranger.plain.y, 4), tail: false, rear: stranger.rear });

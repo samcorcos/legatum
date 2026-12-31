@@ -25,6 +25,8 @@ export interface TableView extends FxView {
   plates: readonly Rect[];
   /** The visible defender’s stand in world coordinates at the instant of the blow. */
   defender?(c: FxClash | FxShot): (Pt & { kind?: UnitKind }) | null;
+  /** Includes painted stand-ins and the ghosts of units that die later this turn. */
+  visibleShooter?(id: number): boolean;
   previousT?: number;
   badges?: readonly { rect: Rect }[];
   reducedMotion?: boolean;
@@ -349,8 +351,9 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     }
   };
   /** The little one arrow throws up where it goes into the ground. */
-  const kick = (seed: number, t0: number, at: Pt, x: number, y: number) => {
-    thrown(v.ground(at), seed, t0, x, y, 0.16, 2);
+  const kick = (seed: number, t0: number, at: Pt, x: number, y: number, dustOnly: boolean) => {
+    // Beside a short shaft a clod looks like another arrowhead.
+    if (!dustOnly) thrown(v.ground(at), seed, t0, x, y, 0.16, 2);
     air(v.ground(at), seed, t0, 420, x, y, 2, 0.04, 0.12, 0.05, 0.12, 0.8);
   };
   /** A heavy thing comes down at the ground point (x, y): what lies there goes up beside the piece and rolls out low over the ground. Powder burns first, and its `fumes` drift `away` from the piece and its banner. */
@@ -405,6 +408,13 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
 
   const droneBob = (k: number) => Math.sin(k * 18) * hp * 0.03;
   function shot(s: FxShot) {
+    // A hit can be reported without showing its source. Don't trace a flight back into fog.
+    // Cities fire from their walls and aircraft check visibility at release below.
+    if (!s.city && s.kind !== 'bombs' && v.visibleShooter && (s.shooter == null || !v.visibleShooter(s.shooter))) {
+      const at = v.toScreen(s.to);
+      air(s.atCity ? 'stone' : v.ground(s.to), s.seed, s.launch + s.flight, 420, at.x, at.y, 3, 0.04, 0.12, 0.06, 0.12, 0.8);
+      return;
+    }
     const held = v.muzzle?.(s), missile = s.kind === 'arrows' ? held?.missile : undefined;
     const volley = !missile && (s.kind === 'arrows' || s.kind === 'bolts') ? VOLLEY[s.kind] : null;
     const a = v.toScreen(s.from), b = v.toScreen(s.to), thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
@@ -546,7 +556,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         if (!body) {
           const back = path(0.96), slope = Math.atan2(end.y - back.y, end.x - back.x) + Math.sin(age / 16) * 0.09 * Math.exp(-age / 90), r = length / 2, show = veil(end.x, end.y - r, r * 0.6);
           turned(shaftSprite(s.kind as 'arrows' | 'bolts', true), end.x - Math.cos(slope) * r * 0.52, end.y - Math.sin(slope) * r * 0.52, r, slope, Math.cos(slope) < 0, show * Math.min(1, (stands - age) / Math.min(300, stands)), shaft * volley.long / 2);
-          if (!s.atCity) kick(s.seed + j * 7, lj + fj, s.to, end.x, end.y);
+          if (!s.atCity) kick(s.seed + j * 7, lj + fj, s.to, end.x, end.y, !!aimed);
         }
         continue;
       }
@@ -565,13 +575,14 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         const r = heldLength * 48 / 90, back = heldLength * 47 / 90;
         turned(shaftSprite('javelin', false), p.x - d.x * back, p.y - d.y * back, r, Math.atan2(d.y, d.x), d.x < 0, veil(p.x, p.y, r), mark * 0.17);
       } else if (missile === 'sling' || s.kind === 'shot') {
-        const stone = missile === 'sling', r = Math.max(1.4, mark * (stone ? 0.05 : 0.032));
+        const stone = missile === 'sling', r = Math.max(1.4, mark * (stone ? 0.058 : 0.032));
         streak(path(Math.max(0, k - 0.095)), p, r * 1.5);
         stamp(round(stone), p.x, p.y, r, r, veil(p.x, p.y, r));
       } else if (s.kind === 'arrows' || s.kind === 'bolts') {
         const len = length, mid = laid(p, d, len, k, held?.tail), lead = mid.lead, show = veil(mid.x, mid.y, len * 0.4), back = path(Math.max(0, k - (s.kind === 'bolts' ? 0.3 : 0.17))), ang = Math.atan2(d.y, d.x);
         shades.moveTo(under.x + sx * (lead - len * 0.75), under.y + sy * (lead - len * 0.75)); shades.lineTo(under.x + sx * lead, under.y + sy * lead);
-        streak(back, { x: mid.x - d.x * len * 0.05, y: mid.y - d.y * len * 0.05 }, len * 0.13, show);
+        // Overlapping streaks at the bow hand would hide the individual shafts.
+        streak(back, { x: mid.x - d.x * len * 0.05, y: mid.y - d.y * len * 0.05 }, len * 0.13, aimed ? show * Math.min(1, k * 3) : show);
         turned(shaftSprite(s.kind, false), mid.x, mid.y, len / 2, ang, d.x < 0, show, shaft * volley!.long / 2);
       } else if (s.kind === 'drone') {
         const img = airPlanImage('drone');
