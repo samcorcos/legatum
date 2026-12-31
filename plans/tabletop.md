@@ -112,7 +112,7 @@ in the gaps (`plan/fill.rs`). Above 1.6 page pixels to a unit it grows out of th
 corner starts, and `close.rs` over which zoom each piece grows. `tools/art/tabletop/cities/ancient_close.py` makes it. **For another
 age**, write such a module, add it to `AGES` and, with the pack it grows out of, to `LIGHT` in `build.py`, and to `close::TOWNS`. The
 build refuses a house with another outline or height than its lighter copy, and the board refuses a pack that lacks a house, `wall`,
-`gate` or `fill` (`close::check`). On the page a town that comes near is laid out a step a frame, and shows once it is whole (`Board::spread`); one that changes in view is laid out at once.
+`gate` or `fill` (`close::check`). On the page a town that comes near is laid out a step a frame, and shows once it is whole (`Board::spread`); one that changes in view keeps its old houses until the dust hides them, and is then laid out at once.
 
 How near a town counts as is `close::nearness`: never more than the zoom in the middle of the view, so a view that leans at play zoom
 shows nothing of it. The ground between the houses goes by the same number (`lived_in` in `ground.wgsl`). That look is laid on in every
@@ -126,7 +126,8 @@ it with `pack.py` and `poses_of`, check it with `tools/art/tabletop/close_check.
 Units and towns share what brings their finer packs and takes them away (`CloseUnits` in `close_units.rs`). `packs_close` names a pack once a view that
 is already drawn comes near something that has it. All together may take 128 MB of graphics memory, and one of them 32 MB. A pack is let go of after
 30 seconds in which nothing near had it, and with a town's pack go the towns laid out from it. Their shaders are made after the first picture, one a frame
-(`warm_close`), and no town is laid out before that is done. Both grow by the same shaders: `growing_still` for a town, `growing` for a unit.
+(`warm_close`), and until then the lighter copies stay. Both grow by the same shaders: `growing_still` for a town, `growing` for a unit. On Low
+(`Board::shows_close`) no finer pack is fetched or drawn, and those that are here go.
 
 Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
 `update_cities`. They stream with the wind that sways the woods (`wind.wgsl`). `ROOFS` names the places a pole can stand on

@@ -196,8 +196,8 @@ impl Board {
     }
 
     /// Lay out the towns that have come near. A town that changed in view keeps its old houses until the dust hides it, and is then
-    /// laid out at once, or it would fall back to its lighter look. Where `spread` asks for it the new ones, and those that changed while they were away, come a step a frame, the nearest
-    /// first, and none in a frame that took in a pack, nor before their shaders are ready.
+    /// laid out at once, or it would fall back to its lighter look. Where `spread` asks for it the new ones, and those that changed while
+    /// they were away, come a step a frame, the nearest first, and none in a frame that took in a pack, nor before their shaders are ready.
     pub(super) fn close_up(&mut self, d: &Device) {
         let (settling, now) = (&self.settling, self.drawn);
         let changed = |tile: u32| !settling.hidden(Kind::Town, tile, now);

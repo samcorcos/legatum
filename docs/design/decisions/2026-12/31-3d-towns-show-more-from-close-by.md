@@ -38,4 +38,8 @@ changes.
   a town must not outshout units and their banners. Its bushes are green and dry green, hardly any in flower.
   Tiled roofs still start with the Classical Age.
 - **Nothing is downloaded until it is needed.** The finer models are a pack of their own, fetched when a view first comes near a town and after
-  a picture is up. `Board::close_ups` turns them off for a lower drawing quality.
+  a picture is up.
+- **Low graphics quality leaves the finer models out**, for towns as for units: it neither fetches nor draws them, and a switch to Low gives
+  their memory back. A switch to High brings them back as if the view had just come near.
+- **A town that changes in a near view changes behind its dust.** The old houses stay, finer or not, until the dust hides them. The new ones
+  are there when it clears.
