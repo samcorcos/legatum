@@ -242,6 +242,7 @@ impl ViewBuilder {
                     peace_cooldowns: vec![],
                     met: vec![],
                     actions: vec![],
+                    units_inside: vec![],
                     deals: false,
                     open_borders: Default::default(),
                     gpt_deals: Vec::new(),

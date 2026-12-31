@@ -3,7 +3,7 @@ import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useOpeningFilmUp } from '../celebrate/openingFilm';
-import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
+import { warmAdvisorArt, warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
 
@@ -250,7 +250,7 @@ export function GameScreen() {
     const warm = (s: ReturnType<typeof useGame.getState>) => {
       const v = s.views?.[s.seat];
       // In the order a player is likely to need them: each set waits for the one before it.
-      if (v) { warmTechTreeArt(v); warmDiplomacyArt(v); warmSmallArt(); }
+      if (v) { warmAdvisorArt(v); warmTechTreeArt(v); warmDiplomacyArt(v); warmSmallArt(); }
     };
     warm(useGame.getState());
     return useGame.subscribe(warm);

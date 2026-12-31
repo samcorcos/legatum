@@ -745,10 +745,10 @@ describe('feature discovery', () => {
     view.diplomacy.pact = pact;
     const advice = discoverySuggestion(ctx, seen, [], {});
     expect(advice).toMatchObject({ id: 'coalition', steps: [{ target: { kind: 'control', name: 'coalition' } }] });
-    expect(advice!.why).toContain('are pulling ahead. Joining is free;');
+    expect(advice!.why).toContain('are pulling ahead. Joining is free.');
     view.diplomacy.pact = { ...pact, conquest: 1200 };
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
-    expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('12 conquest points from the last 20 turns. Joining is free;');
+    expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('12 conquest points from the last 20 turns. Joining is free.');
     view.diplomacy.pact = pact;
     // Not once a pledge is queued (and the pledge counts as using the feature), once a member, or when joining is blocked.
     ctx.orders = [{ type: 'Coalition', against: leader, join: true }];

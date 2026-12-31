@@ -168,6 +168,14 @@ p {
   border-bottom: 1px solid var(--rule-2);
 }
 
+/* The units that hold up a War, each with a way to it (ui/UnitsInside.tsx). */
+.units-inside { font: 500 13px/1.35 var(--sans); }
+.units-inside p, .units-inside ul { margin: 0; padding: 0; list-style: none; }
+.units-inside ul { max-height: 132px; overflow-y: auto; }
+.units-inside li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+.units-inside li span { text-align: left; }
+.units-inside .link { flex: none; }
+
 /* ---------- Buttons ---------- */
 .btn {
   display: inline-flex;
@@ -1815,7 +1823,7 @@ dialog.settings-modal {
   scrollbar-width: none;
 }
 /* A build brought into view stops below the sticky head, never under it. */
-.city-panel :is(.production-choice, .production-choice *) { scroll-margin-top: var(--cp-head-h, 0px); }
+.city-panel :is(.production-choice, .production-choice *) { scroll-margin-block: var(--cp-head-h, 0px) 10px; }
 .city-panel::-webkit-scrollbar {
   display: none;
 }

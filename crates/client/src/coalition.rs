@@ -345,15 +345,12 @@ fn joining(view: &PlayerView, pact: &PactView) -> Vec<TeamId> {
         .collect()
 }
 
-/// "Declare War and offer an Alliance", "now" for a launched member still to declare (TS `allyWarLabel`).
-pub fn ally_war_label(view: &PlayerView, team: TeamId, allies: usize) -> &'static str {
-    let now = pact_against(view, team)
-        .is_some_and(|p| p.launched.is_some() && joining(view, p).contains(&view.team));
-    match (now, allies > 1) {
-        (true, true) => "Declare War now and offer Alliances",
-        (true, false) => "Declare War now and offer an Alliance",
-        (false, true) => "Declare War and offer Alliances",
-        (false, false) => "Declare War and offer an Alliance",
+/// "Declare War and offer an Alliance" (TS `allyWarLabel`).
+pub fn ally_war_label(allies: usize) -> &'static str {
+    if allies > 1 {
+        "Declare War and offer Alliances"
+    } else {
+        "Declare War and offer an Alliance"
     }
 }
 
@@ -374,7 +371,7 @@ pub fn join_button_label(
     if pledges_with_war(view, team, allies, orders) {
         return DECLARE_AND_JOIN.into();
     }
-    ally_war_label(view, team, allies.len()).into()
+    ally_war_label(allies.len()).into()
 }
 
 /// "410 of 1,160": the pact's army points near the target against the launch line (TS `pactFigure`).
@@ -399,7 +396,7 @@ fn pact_two_note(pact: &PactView) -> &'static str {
         pact.parts.iter().filter(|p| p.counted).count()
     };
     if able < 2 {
-        " Army points only count with two members who can declare War."
+        " Army points only count with two members who are fighting or can declare War."
     } else {
         ""
     }
@@ -426,15 +423,25 @@ pub fn pact_line(view: &PlayerView, pact: &PactView) -> Option<String> {
                 list(&fighting)
             ));
         }
-        if still.len() == 1 && still[0] == view.team {
-            parts.push("You declare War next turn.".into());
-        } else if !still.is_empty() {
-            parts.push(format!("Declaring War next turn: {}.", list(&still)));
+        let others: Vec<TeamId> = still.iter().copied().filter(|t| *t != view.team).collect();
+        if !others.is_empty() {
+            parts.push(format!("Still to declare War: {}.", list(&others)));
+        }
+        if !view.finished && others.len() < still.len() {
+            let blocked = view.diplomacy.actions.iter().any(|a| {
+                matches!(a.order, Order::DeclareWar { against, breach: false } if against == pact.target)
+                    && a.blocked_reason.is_some()
+            });
+            parts.push(if blocked {
+                "You can't declare War on them yet.".into()
+            } else {
+                "You declare War this turn.".into()
+            });
         }
         return Some(parts.join(" "));
     }
     Some(format!(
-        "Coalition: {}. Army points near them: {}.{}",
+        "Coalition: {}. Pledged army points near them: {}.{}",
         list(&pact.members),
         pact_figure(pact),
         pact_two_note(pact)

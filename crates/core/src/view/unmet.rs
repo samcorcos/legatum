@@ -166,6 +166,13 @@ pub fn hide_unmet(view: &mut PlayerView) {
         a.calls.sort_unstable();
         a.also_agree.sort_unstable();
     }
+    // A War refused above is not waiting for our units to leave, and the list would tell whose ally it is.
+    let actions = &d.actions;
+    let refused = |o: &Order| {
+        let not_met = Some(crate::diplomacy::NOT_MET);
+        (actions.iter()).any(|a| a.order == *o && a.blocked_reason.as_deref() == not_met)
+    };
+    d.units_inside.retain(|u| !refused(&u.order));
     for c in d.calls.iter_mut().filter(|c| hidden(c.target)) {
         c.target = Unnamed::new(&unknown, &[], &[], &[c.target]).of(c.target);
         c.war_version = 0;

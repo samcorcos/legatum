@@ -52,7 +52,7 @@ export function landClause(y: SettlementSite['potential_yields'], faction?: stri
   return `${levelWords(food, 'Food')} ${(food === 'little') !== (production === 'little') ? 'but' : 'and'} ${levelWords(production, 'Production')} nearby`;
 }
 
-const joinWords = (parts: string[]) => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+export const joinWords = (parts: string[]) => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 /** One entry per kind of resource, at its nearest deposit, nearest first (three Wheat tiles are one "Wheat 3 tiles away"). */
 const nearestFirst = (site: Pick<SettlementSite, 'resources'>) => {
   const nearest = new Map<SettlementSite['resources'][number]['resource'], number>();
