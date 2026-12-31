@@ -3,6 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { upgradeGain } from './UnitImprovements';
+import { itemName, UNIT_STATS, unitStatsFor } from '../data';
+import { unitDefenseStrength, unitRangedStrength } from '../combat';
+import { unitCardUrl } from '../unitArt';
 import { UnitPanel, disbandTip, unitLead, upgradeStepBreakdown, upgradeCheck } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
@@ -940,4 +943,43 @@ it('keeps the health and battles from before until the unit\'s own fights are ov
   show({ ...anim, start: performance.now() });
   expect(seen()).toEqual({ health: '40', battles: true });
   act(() => useCombatFx.getState().update({ enabled: true }));
+});
+
+it.each([
+  ['India', 'Knight', 'War Elephant'],
+  ['Mongols', 'Cataphract', 'Keshig'],
+  ['Sparta', 'Spearman', 'Spartan Hoplite'],
+  ['Egypt', 'Archer', 'Chariot Archer'],
+] as const)("a unit of an empire you haven't met never shows it is %s's (#4677)", async (faction, kind, special) => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Rome', faction, 'Ada', 'Bo'));
+  const view: PlayerView = structuredClone(client.view(0));
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  rival.faction = faction;
+  const stats = unitStatsFor(faction, kind);
+  // A teammate or an ally sees it: the view holds the unit, though this seat has met nobody.
+  const unit: UnitView = { ...view.units.find((u) => u.kind === 'Spearman')!, id: 9001, owner: rival.id, kind, hp: 70, level: 5, name: 'Falcons of Memphis',
+    strength: stats.strength, ranged: stats.ranged, range: stats.range, max_moves: stats.moves + 1 };
+  view.units = [unit];
+  const shown = (met: boolean) => {
+    view.diplomacy = { ...view.diplomacy, met: met ? [rival.team] : [], relations: [] };
+    act(() => root.render(<UnitPanel unit={unit} view={{ ...view }} />));
+    return container.querySelector('.unit-panel')!;
+  };
+  expect(shown(true).textContent).toContain(special);
+  const panel = shown(false);
+  const plain = UNIT_STATS[kind];
+  expect(panel.querySelector('.up-kind')!.textContent).toBe(itemName({ kind: 'Unit', unit: kind }));
+  expect(panel.querySelector('.up-owner')!.textContent).toContain('Unknown empire');
+  expect(panel.querySelector('.player-badge')).toBeNull();
+  expect(panel.querySelector('.unit-badge img')?.getAttribute('src') ?? null).toBe(unitCardUrl(kind));
+  const stat = (label: string) => [...panel.querySelectorAll('.up-stat')].find((e) => e.querySelector('.lbl')?.textContent === label)?.querySelector('b')?.textContent ?? null;
+  // Five levels add half its strength; 70 health takes 3 off.
+  expect(stat('Strength')).toBe(String(unitDefenseStrength(kind, 70, 'Grassland', 0, 'Switzerland', 5).total));
+  expect(stat('Ranged')).toBe(plain.ranged > 0 ? `${unitRangedStrength(kind, 70, 'Switzerland', 5).total} r${plain.range}` : null);
+  // Moves and the veteran name differ by people, and the rank wears no people's top emblem.
+  expect(panel.textContent).not.toContain('Moves');
+  expect(panel.textContent).not.toContain('Falcons of Memphis');
+  expect(panel.querySelector('.up-rank.elite')).toBeNull();
+  expect(panel.innerHTML).not.toContain(special);
 });

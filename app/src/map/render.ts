@@ -614,6 +614,10 @@ export function factionsOnMap(view: PlayerView): Map<number, Faction> {
   return new Map(view.players.filter((pl) => !unmet.has(pl.id)).map((pl) => [pl.id, pl.faction]));
 }
 
+/** Whether the map may write a veteran's name. Each people has its own ("Falcons of Memphis"), so an empire not met yet shows none. */
+export const showsName = (u: UnitView, factionOf: Map<number, Faction>): u is UnitView & { name: string } =>
+  !!u.name && (isBarbarian(u.owner) || factionOf.has(u.owner));
+
 function viewCacheOf(view: PlayerView): ViewRenderCache {
   const hit = viewRenderCache.get(view);
   if (hit) return hit;
@@ -1401,7 +1405,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           });
         }
       };
-      if (focused && u.name && u.military && !far) ribbons.push({ id: u.id, pos: u.pos, name: u.name, x: foot.x, top: front.y + plaqueHeight(tw) + 6, w: tw, hexPx });
+      if (focused && showsName(u, factionOf) && u.military && !far) ribbons.push({ id: u.id, pos: u.pos, name: u.name, x: foot.x, top: front.y + plaqueHeight(tw) + 6, w: tw, hexPx });
       if (mine || target || focused) badgesOnTop.push(() => faded(u.id, paint));
       else faded(u.id, paint);
     }
@@ -1486,7 +1490,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       y += embarkedSwellOffset(u.id, idleT, hexPx, false);
     }
     // A veteran's name ribbon hangs below its base; where a city banner would cover it, the name waits for open ground.
-    const nameRoom = !!u.name && !banners.some((bn) => !bn.far && rectsMeet(grow(bn.cover, 6), veteranNameBox(x, y, tw, hexPx)));
+    const nameRoom = showsName(u, factionOf) && !banners.some((bn) => !bn.far && rectsMeet(grow(bn.cover, 6), veteranNameBox(x, y, tw, hexPx)));
     const prop = siegePropFor(view, u);
     drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, prop, hexBox, u.owner === view.me && isColoniaFounder(view, u.id), embarked, animFrame, nameRoom ? { hexPx, out: ribbons } : null, doomed);
     if (strengthCue?.targets.has(u.id)) {
