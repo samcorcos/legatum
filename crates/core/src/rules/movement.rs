@@ -961,13 +961,23 @@ fn aim_pursuits(
             .filter(|t| !state.same_team(owner, t.owner))
             .map(|t| t.pos)
         {
-            // Stopping would tell the player that someone else destroyed the target: the horse
-            // rides on toward its last tile.
-            None if p.chases.contains_key(&id)
-                && !state.units.contains_key(&target)
-                && !fell_to_team(state, owner, target, events) => {}
-            // Stop now. finish_pursuits decides whether the team knows the target fell
-            // before setting the saved order prompt.
+            None if !state.units.contains_key(&target)
+                && !fell_to_team(state, owner, target, events) =>
+            {
+                // Horses keep riding toward the last tile. Other pursuers stop, but
+                // clearing their destination early would send friends on a detour.
+                if !p.chases.contains_key(&id) {
+                    let fell = events.iter().rev().find_map(|e| match e {
+                        Event::UnitDestroyed { unit, at, .. } if *unit == target => Some(*at),
+                        _ => None,
+                    });
+                    if fell.is_some_and(|at| team_sees(state, &mut sight, owner, Some(u_pos), at)) {
+                        end_pursuit(state, id);
+                    } else {
+                        stopped.insert(id);
+                    }
+                }
+            }
             None => end_pursuit(state, id),
             Some(at)
                 if p.chases.contains_key(&id)
