@@ -31,7 +31,7 @@ export function endTurnPrimaryLabel(first: PendingDecision | null | undefined, a
     case 'treasury': return 'Fix the treasury';
     case 'unit': return `Give the ${(first.label.split(':')[0] ?? '').replace(/ #\d+$/, '')} orders`;
     case 'air': return 'Review the aircraft';
-    case 'city': return first.label.startsWith(WONDER_CHOICE) ? WONDER_CHOICE : 'Choose production';
+    case 'city': return first.asks ? 'Answer the governor' : first.label.startsWith(WONDER_CHOICE) ? WONDER_CHOICE : 'Choose production';
     case 'research': return 'Choose research';
   }
 }
@@ -44,6 +44,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const errors = useGame((s) => s.errors);
   const humans = useGame((s) => s.humans);
   const siegeSeen = useGame((s) => s.siegeSeen);
+  const forgeAsked = useGame((s) => s.forgeAsked);
   const airHeld = useGame((s) => s.airHeld);
   const selection = useGame((s) => s.selection);
   const awayKey = useGame((s) => JSON.stringify(awayPlayers(s)));
@@ -62,7 +63,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const { dialogProps } = useModalDialog({ open: !!current, onClose: close, reopenKey: review, initialFocus: firstButton, restoreFocus: true });
   useLayoutEffect(() => { if (over && current) close(); }, [over, current]);
   if (!current || !review) return null;
-  const listed = pendingDecisions(review.view, review.orders, errors[review.seat], { humans, orders, errors, siegeSeen, airHeld, seat: review.seat });
+  const listed = pendingDecisions(review.view, review.orders, errors[review.seat], { humans, orders, errors, siegeSeen, forgeAsked, airHeld, seat: review.seat });
   // Listed in the order the queue visits them; the primary goes to one decision, chosen once, and is named after it.
   const pending = queueOrder(listed, review.view);
   const first = reviewDecision(listed, selection, review.view);

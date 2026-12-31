@@ -33,6 +33,7 @@ import type {
 import { addAutomatedOrders, automatedUnits } from './automation';
 import { airOrderPlane, extendsQueue, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
+import type { AskedForges } from './governorAsk';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { aircraftNeedingOrders, effectiveRange, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
@@ -343,6 +344,8 @@ export interface State {
   alarmStep: Record<number, number>;
   /** Per player: the cities under attack the player has opened this turn. An opened alert stays in This Turn but stops being a pending decision. */
   siegeSeen: Record<number, { turn: number; cities: number[] }>;
+  /** Per player: the cities whose question about a Forge the player has been shown (`governorAsk.ts`). */
+  forgeAsked: AskedForges;
   /** A victory-hold card reopened from its turn-report line (shown over the game until closed). */
   holdReopen: HoldCard | null;
   techOpen: boolean;
@@ -741,6 +744,7 @@ export function resetSessionUi(): Partial<State> {
     alarmSeen: [],
     alarmStep: {},
     siegeSeen: {},
+    forgeAsked: {},
     airHeld: {},
     freeTechsPrompted: {},
     promotionModalDismissed: {},
@@ -2434,6 +2438,7 @@ export const useGame = create<State>((set, get) => {
     alarmSeen: [],
     alarmStep: {},
     siegeSeen: {},
+    forgeAsked: {},
     holdReopen: null,
     techOpen: false,
     techFocus: null,
