@@ -193,6 +193,7 @@ fn an_archer_destroys_an_empty_camp_for_no_gold_and_a_guarded_one_shields_it() {
         next_spawn_turn: 100,
         rite: None,
         plunder: 0,
+        foe: None,
     });
     s.barbarians = Some(barb);
     let archer = unit(&mut s, 0, UnitKind::Archer, at.neighbor(2));

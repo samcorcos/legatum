@@ -552,10 +552,22 @@ impl Planner<'_> {
     }
 
     /// What taking `city` now throws away: each town still in a Byzantium's hands is one we could
-    /// have taken first, and sends a raid at us instead. Half a new city's worth apiece.
+    /// have taken first, and becomes a camp that raids us instead, the richer the bigger it was.
+    /// Half its worth apiece, by the population we know; an unseen town counts as a new one.
     pub(crate) fn byz_scatter_cost(&self, city: &CityView) -> i32 {
-        (self.byz_doomed_towns(city) * crate::production::new_city_keep_value(1) / 2)
-            .min(MAX_SCATTER_COST)
+        let doomed = self.byz_doomed_towns(city);
+        let known = self.view().cities.iter().filter(|c| {
+            c.owner == city.owner
+                && !c.is_capital
+                && !c.original_capital
+                && c.occupied_from.is_none()
+        });
+        let sizes = known.map(|c| c.population).chain(std::iter::repeat(1));
+        let lost: i32 = sizes
+            .take(doomed as usize)
+            .map(crate::production::new_city_keep_value)
+            .sum();
+        (lost / 2).min(MAX_SCATTER_COST)
     }
 }
 

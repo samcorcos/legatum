@@ -56,7 +56,7 @@ const shots = process.env.ASSAULT_SHOTS ? path.resolve(process.env.ASSAULT_SHOTS
 
 test.beforeEach(async ({ page }, info) => {
   const save = info.title.includes('free Berea') ? liberationSave
-    : info.title.includes('exposed captor') ? exposedSave
+    : /exposed captor|Constantinople/.test(info.title) ? exposedSave
     : info.title.includes('short city name') ? coreFixture(short.fixture)
     : info.title.startsWith('five attacks') ? (info.title.includes('Celtic sack') ? celticSave : sackSave) : null;
   if (save) {
@@ -174,6 +174,32 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(page.getByTestId('forecast-occupation-lock')).toContainText('Visible ranged units can kill your new garrison next turn.');
     await expectNothingCut(page.locator('.forecast'));
     await page.screenshot({ path: path.join(shots, `exposed-${width}.png`) });
+  });
+
+  test(`taking Constantinople warns of the camps and the anger at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const c = exposed.open;
+    // Everything the card can say of a fall at once: known and unseen cities, a garrison at risk, and neighbours who may unite.
+    await page.evaluate(({ id, city }) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.set({ views: s.views!.map((v) => {
+        const owner = v.cities.find((x) => x.id === city)!.owner;
+        const joiners = v.players.filter((p) => p.team !== v.team && p.id !== owner).map((p) => p.team);
+        return { ...v,
+          players: v.players.map((p) => (p.id === owner ? { ...p, faction: 'Byzantium' as const } : p)),
+          cities: v.cities.map((x) => (x.id === city ? { ...x, name: 'Constantinople', is_capital: true, original_capital: true } : x)),
+          diplomacy: { ...v.diplomacy, limited: { ...v.diplomacy.limited, target: 3, conquests: [] } as never },
+          byzantine_capitals: [{ player: owner, capital: city, towns: 4, unseen: 2, camps: true, conquests: 4, joiners }],
+        };
+      }) });
+      s.select({ kind: 'unit', id }, true);
+    }, { id: c.first, city: c.city });
+    await revealDone(page);
+    await hoverAssault(page, c, 'forecast-conquests');
+    await expect(page.getByTestId('forecast-last-city')).toContainText('Bigger cities become richer camps that hire more raiders.');
+    await expect(page.getByTestId('forecast-conquests')).toContainText('Your conquests: 0 → 4.');
+    await expectNothingCut(page.locator('.forecast'));
+    await page.screenshot({ path: path.join(shots, `constantinople-${width}.png`) });
   });
 
   test(`an Archer can free Berea at ${width}x${height}`, async ({ page }) => {

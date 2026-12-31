@@ -67,7 +67,8 @@ export function lastCityWarning(view: PlayerView, city: CityView | undefined): s
     const keep = celticSack(view, city, view.me) ? '' : `You keep it${mine ? ` and the ${mine === 1 ? 'city' : `${mine} cities`} you occupy` : ''}`;
     const others = held.length > mine ? ' Other armies keep the cities they hold.' : '';
     const rest = townsTurn(fall, barbariansSpareMe(view));
-    return `${falls}. ${[keep, rest].filter(Boolean).join(', but ')}${keep || rest ? '.' : ''}${others}`.trim();
+    const rich = rest && fall.camps && !barbariansSpareMe(view) ? ' Bigger cities become richer camps that hire more raiders.' : '';
+    return `${falls}. ${[keep, rest].filter(Boolean).join(', but ')}${keep || rest ? '.' : ''}${rich}${others}`.trim();
   }
   if (!city.last_city || !celticSack(view, city, view.me)) return null;
   const fallen = city.occupied_from ?? city.owner;

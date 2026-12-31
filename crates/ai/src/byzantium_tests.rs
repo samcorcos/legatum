@@ -1,5 +1,5 @@
 //! Byzantium's Buy a city and the fall of Constantinople, both sides (`byzantium.rs`).
-use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+use crate::fixture::{ENEMY, ME, ViewBuilder, off, set_armies};
 use crate::scripted::Planner;
 use legatum_core::buy_city::{CapitalFallView, CityBuyView};
 use legatum_core::diplomacy::{DiplomaticAction, Relation, RelationState};
@@ -176,6 +176,8 @@ fn empire(n: u32) -> PlayerView {
         towns: n as i32 - 1,
         unseen: 0,
         camps: true,
+        conquests: 0,
+        joiners: Vec::new(),
     }];
     v
 }
@@ -272,21 +274,46 @@ fn rivals_want_the_byzantine_towns_before_the_capital() {
             towns,
             unseen: 0,
             camps: true,
+            conquests: 0,
+            joiners: Vec::new(),
         }];
     };
     towns(&mut v, 3);
-    let town = crate::production::new_city_keep_value(1);
+    let worth = crate::production::new_city_keep_value;
     let p = planner(&v);
     assert_eq!(p.byz_doomed_towns(&v.cities[1]), 3);
-    assert_eq!(p.byz_scatter_cost(&v.cities[1]), (3 * town / 2).min(300));
+    assert_eq!(
+        p.byz_scatter_cost(&v.cities[1]),
+        (worth(3) + 2 * worth(1)) / 2
+    );
     assert_eq!(p.byz_scatter_cost(&v.cities[2]), 0, "not the capital");
     assert_eq!(p.byz_scatter_cost(&v.cities[0]), 0, "ours");
+    // A bigger town becomes a richer camp.
+    v.cities[2].population = 9;
+    assert_eq!(
+        planner(&v).byz_scatter_cost(&v.cities[1]),
+        (worth(9) + 2 * worth(1)) / 2
+    );
     // Cities we have not seen count at most: their public number.
     v.byzantine_capitals[0].unseen = 1;
     assert_eq!(planner(&v).byz_doomed_towns(&v.cities[1]), 4);
     // With no town left to lose, the capital is an ordinary prize.
     towns(&mut v, 0);
     assert_eq!(planner(&v).byz_scatter_cost(&v.cities[1]), 0);
+    // Its fall counts as conquests, so it costs more the nearer the coalition's line (3 points) and
+    // the stronger the neighbours who could unite, and never more than the city is worth.
+    let cost = |v: &PlayerView| planner(v).byz_conquest_cost(&v.cities[1]);
+    assert_eq!(cost(&v), 0, "no points, no cost");
+    v.byzantine_capitals[0].conquests = 2;
+    assert_eq!(cost(&v), 0, "under the line");
+    v.byzantine_capitals[0].conquests = 5;
+    v.byzantine_capitals[0].joiners = vec![v.team_of(PlayerId(2))];
+    let alone = cost(&v);
+    v.diplomacy.legacy = false;
+    set_armies(&mut v, &[(ME, 100), (PlayerId(2), 1000)]);
+    let strong = cost(&v);
+    assert!(strong >= alone, "{strong} {alone}");
+    assert_eq!(strong, crate::production::city_keep_value(&v.cities[1]));
 }
 
 #[test]
@@ -496,6 +523,8 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
         towns: 1,
         unseen: 0,
         camps: true,
+        conquests: 0,
+        joiners: Vec::new(),
     }];
     let d = v.cities[0].detail.as_mut().unwrap();
     d.options = vec![
@@ -617,6 +646,8 @@ fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replac
         towns: 1,
         unseen: 0,
         camps: true,
+        conquests: 0,
+        joiners: Vec::new(),
     }];
     let mut p = hard_byz_planner(&v);
     let army: Vec<_> = p
@@ -728,6 +759,8 @@ fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
         towns: 1,
         unseen: 0,
         camps: true,
+        conquests: 0,
+        joiners: Vec::new(),
     }];
     let mut p = hard_byz_planner(&v);
     let army: Vec<_> = p
@@ -774,6 +807,8 @@ fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders
         towns: 1,
         unseen: 0,
         camps: true,
+        conquests: 0,
+        joiners: Vec::new(),
     }];
     v.units
         .iter_mut()

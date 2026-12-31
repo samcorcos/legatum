@@ -1165,6 +1165,33 @@ pub struct ClaimView {
     pub waived: bool,
 }
 
+/// What taking Byzantium's `capital` this turn would count against `me`'s team: the points its fall
+/// charges (`annex_fallen`), and who could then unite against the team. Byzantium signs no truce, so
+/// a teammate that outlives it may join too. None for Byzantium's own team.
+pub(crate) fn fall_points(
+    state: &GameState,
+    me: PlayerId,
+    byz: PlayerId,
+    capital: CityId,
+) -> Option<(i32, Vec<TeamId>)> {
+    let d = state.diplomacy.as_ref()?;
+    let (team, theirs) = (state.team_of(me), state.team_of(byz));
+    if team == theirs {
+        return None;
+    }
+    let held = |c: &&City| c.occupied_from == Some(byz) && state.team_of(c.owner) == team;
+    let occupied: i32 = state.cities.values().filter(held).map(city_points).sum();
+    // By then an army holds the capital, so it no longer counts as one nobody took.
+    let capital = 1 + i32::from(state.cities.get(&capital)?.original_capital);
+    let mut could = joiners(state, d, team, theirs, team);
+    if (state.players.iter()).any(|p| p.team == theirs && p.id != byz && p.alive) {
+        could.push(theirs);
+        could.sort();
+    }
+    Some((occupied + capital, could))
+}
+
+/// The third teams, neither `viewer` nor `enemy`, that could unite against `target`.
 fn joiners(
     state: &GameState,
     d: &DiplomacyState,

@@ -7,7 +7,7 @@ He confirmed option A of issue 4123, his own suggestion, the same day: "let's go
 **Decided, in every game:** the conqueror keeps Constantinople and the Byzantine cities already in its hands. Every other Byzantine city becomes a barbarian camp and sends a raid at the conqueror. It replaces "taking the capital takes every Byzantine city" (2026-11-07, rules 66).
 
 - Byzantium still falls the same turn, even with a living teammate, and founding a city that turn does not save it. Losing the capital stays the price of Buy a city.
-- Each camp sends one ordinary raid (3 units, the town's garrison first) at the conqueror's nearest city. The issue proposed one raider per 2 population; the design review asked for the ordinary raid. It is a rule players already know, and it needs no number of its own.
+- Each camp sends one ordinary raid (3 units, the town's garrison first) at the conqueror's nearest city. The issue proposed one raider per 2 population; the design review asked for the ordinary raid. It is a rule players already know, and it needs no number of its own. **Superseded 2026-12-30:** the camps now start with plunder by the town's population ([decision](30-constantinople-is-no-free-lunch.md)).
 - Every army keeps the towns it holds when the capital falls, and a town entered the same turn counts as held. The fall resolves after all movement, so the order of unit ids decides nothing.
 - Another people's first capital can't be destroyed (#2044): it goes back to that people, or to the conqueror if that people is gone.
 - Nobody is left to sign a Peace, so each army owns what it occupies at once, at the ordinary conquest points. This is an exception to "an empire lives while it owns a city". A lost town is nobody's conquest.

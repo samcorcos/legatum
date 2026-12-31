@@ -362,6 +362,7 @@ mod tests {
             next_spawn_turn: 0,
             rite: None,
             plunder: 0,
+            foe: None,
         };
         let barbs = state.barbarians.as_mut().unwrap();
         barbs.camps = vec![camp(1, capital), camp(2, pos)];

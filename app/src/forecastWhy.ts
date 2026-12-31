@@ -80,6 +80,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (m.aftermath) note('aftermath', m.aftermath.line, m.aftermath.severe ? 'bad' : 'plain', 'mark-move');
   note('lock', m.lockWarning, 'bad', 'mark-lock');
   note('last-city', m.rebelWarning, 'bad', 'ui-alert');
+  note('conquests', m.conquestWarning, 'bad', 'ui-tally-city');
   if (city && !m.assault && f.garrison) note('garrison', f.liberated_to != null ? liberationLine(view, city.name, f.liberated_to) : garrisonHeadline(f, view, city.name, o.ranged, air, sacks), 'plain', 'fortify');
   if (city && f.spill) note('spill', spillLine(f.spill, city.name), f.spill.destroys ? 'bad' : 'plain', 'ui-alert');
   // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".

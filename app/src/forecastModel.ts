@@ -12,6 +12,7 @@ import { cityFireStatus } from './format';
 import { defenderAt, exactOdds, damage } from './combat';
 import { peakAttackCost, previewPath } from './path';
 import { attackAftermath } from './aftermath';
+import { backlashText, fallBacklash } from './limitedWars';
 import { liberationLine, assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
 
 /** The target's name for titles ("Attack Sunken India"), never raw coordinates. */
@@ -374,6 +375,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   // Occupation lock experiment: a capture that can happen this turn also locks the capturing unit and freezes the city.
   // Taking an empire's last city eliminates it, which lifts the occupation lock at once: only one of the two rows applies.
   const rebelWarning = city && assault?.can_capture && assault.capture_chance > 0 ? lastCityWarning(view, city) : null;
+  // Taking Constantinople keeps its cities at once, so what a Peace table would warn of is said here.
+  const fallPoints = rebelWarning && city ? fallBacklash(view, city.id) : null;
   // A sacked city burns: no garrison stays, so no lock.
   const exposed = (assault ?? f).garrison_at_risk;
   const lockWarning = exposed ? 'Visible ranged units can kill your new garrison next turn. Send relief or lose the city.'
@@ -426,7 +429,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     defMax, defAfter, pooledCity, sharedCounter, combinedDefDelta, interceptedWithCombined, wallsLoss, wallsTakeAll, headline,
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
-    hpAfter, peak, aftermath, lockWarning, rebelWarning,
+    hpAfter, peak, aftermath, lockWarning, rebelWarning, conquestWarning: fallPoints && backlashText(view, fallPoints),
     // The words say "sack".
     sacked, sackGold, takenNow,
     // A city you founded comes home with its full population when you retake it (#2105).

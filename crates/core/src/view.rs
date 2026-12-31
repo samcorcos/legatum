@@ -3687,7 +3687,7 @@ fn build_player_view(
         })
         .collect();
     cities.sort_by_key(|c| c.id);
-    let byzantine_capitals = crate::buy_city::capital_views(state, &cities);
+    let byzantine_capitals = crate::buy_city::capital_views(state, me, &cities);
 
     let (Some(income), Some(forecasts)) = (income, forecasts) else {
         return PlayerView {
@@ -4221,7 +4221,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
         })
         .collect();
     cities.sort_by_key(|c| c.id);
-    view.byzantine_capitals = crate::buy_city::capital_views(state, &cities);
+    view.byzantine_capitals = crate::buy_city::capital_views(state, perspective, &cities);
     view.cities = cities.into();
 
     let teams: BTreeSet<TeamId> = state.players.iter().map(|p| p.team).collect();

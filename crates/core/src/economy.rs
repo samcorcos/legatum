@@ -3949,6 +3949,7 @@ mod tests {
                 next_spawn_turn: 99,
                 rite: None,
                 plunder: 0,
+                foe: None,
             }],
             ..Default::default()
         });

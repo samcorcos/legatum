@@ -275,6 +275,7 @@ impl Planner<'_> {
             + self.greece_captive_tech_value(city)
             + 100 * (self.capital_capture_vp(city) + self.capital_race_vp(city))
             - self.byz_scatter_cost(city)
+            - self.byz_conquest_cost(city)
             + self.weakness_value(city)
             + self.flower_wars_campaign_value(city)
             + self.roman_strike_promotion_value(&force, siege.turns)

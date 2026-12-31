@@ -137,7 +137,7 @@ impl Planner<'_> {
                 + (gained.iter().filter(|c| c.city != city))
                     .map(|c| c.points)
                     .sum::<i32>(),
-            danger: self.danger(front, v.team),
+            danger: self.danger(&front.joiners, v.team),
         })
     }
 
@@ -241,7 +241,14 @@ impl Planner<'_> {
             waited_points: front.at_deadline.map_or(points_at(at), |[ours, theirs]| {
                 committed + if mine { ours } else { theirs }
             }),
-            danger: self.danger(front, team),
+            danger: self.danger(
+                if mine {
+                    &front.joiners
+                } else {
+                    &front.enemy_joiners
+                },
+                team,
+            ),
             weariness,
             default_cities,
             at,
@@ -250,9 +257,32 @@ impl Planner<'_> {
         }
     }
 
-    /// How strong the neighbours are who could unite against `team`, a side of `front`, once it
-    /// conquers too much: their armies, as far as they reach it, as a percent of its own.
-    fn danger(&self, front: &WarFront, team: TeamId) -> i32 {
+    /// What the conquest points of taking `city`, a Byzantium's capital, cost us, in keep value:
+    /// the same points and weights as a Peace that kept the same cities, for no more than the city
+    /// is worth, so its VP and a beaten enemy still count. 0 for any other city.
+    pub(crate) fn byz_conquest_cost(&self, city: &CityView) -> i32 {
+        let v = self.view();
+        let falls = v.byzantine_capitals.iter();
+        let Some(fall) = falls
+            .filter(|f| f.conquests > 0)
+            .find(|f| f.player == city.owner && f.capital == Some(city.id))
+        else {
+            return 0;
+        };
+        let limited = v.diplomacy.limited.as_ref();
+        let ours = limited.and_then(|l| l.conquests.iter().find(|c| c.team == v.team));
+        let before = ours.map_or(0, |c| c.at_signing) + self.committed(v.team_of(city.owner));
+        let over = |p: i32| (p - (CONQUEST_TARGET - 1)).max(0);
+        let cost = point_cost(self.danger(&fall.joiners, v.team))
+            * (over(before + fall.conquests) - over(before))
+            / 100;
+        let keep = crate::production::city_keep_value(city);
+        (keep * cost / self.settled_value(city.id).max(1)).min(keep)
+    }
+
+    /// How strong the neighbours are who could unite against `team` once it conquers too much: the
+    /// armies of the `joiners`, as far as they reach it, as a percent of its own.
+    fn danger(&self, joiners: &[TeamId], team: TeamId) -> i32 {
         let v = self.view();
         let first = v.diplomacy.limited.as_ref().and_then(|l| l.first_target);
         if first == Some(team) {
@@ -260,11 +290,6 @@ impl Planner<'_> {
             return 0;
         }
         let held = |t: TeamId| v.cities.iter().filter(move |c| v.team_of(c.owner) == t);
-        let joiners = if team == v.team {
-            &front.joiners
-        } else {
-            &front.enemy_joiners
-        };
         let army: i32 = joiners
             .iter()
             .filter(|t| !v.teams_at_war(**t, team))

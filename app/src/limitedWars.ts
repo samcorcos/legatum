@@ -151,6 +151,13 @@ export function backlash(view: PlayerView, front: WarFront, cities: readonly Cit
   });
 }
 
+/** What taking Byzantium's capital now does to your conquest points: no Peace is signed, so the attack is where you learn it. */
+export function fallBacklash(view: PlayerView, city: CityId): Backlash | null {
+  const fall = view.byzantine_capitals?.find((f) => f.capital === city), limited = limitedWars(view);
+  if (!fall?.conquests || !limited) return null;
+  return { team: view.team, before: conquestPoints(view, view.team), after: pointsThen(view, view.team, 'at_signing') + fall.conquests, target: limited.target, joiners: fall.joiners ?? [] };
+}
+
 /** The Peace that ends a War before a raze of `turns` turns is done: how many of those turns still burn. Null when the raze finishes. */
 export function razeCutShort(view: PlayerView, city: Pick<CityView, 'occupied_from'>, turns: number): { burns: number; peace: string } | null {
   const enemy = city.occupied_from == null ? undefined : teamOf(view, city.occupied_from);

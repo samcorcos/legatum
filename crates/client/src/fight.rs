@@ -6,8 +6,8 @@
 //! Mirrors `app/src/forecastModel.ts` (`forecastModel`, `forecastHeadline`, `healthSplit`, `assaultText`),
 //! `app/src/forecastWhy.ts` and `app/src/ui/forecastWarnings.ts` for a land unit; `app/src/fight.wasm.test.ts`
 //! compares them on real saves. Not here yet: a fight your other units share with this one against a unit in the field
-//! (`CombinedUnitForecast`), what waits on the tile after a win (`aftermath.ts`), and what a capture does to a victory
-//! hold (`holdSources.ts`).
+//! (`CombinedUnitForecast`), what waits on the tile after a win (`aftermath.ts`), what a capture does to a victory
+//! hold (`holdSources.ts`), and what taking Constantinople does to your conquest points (`limitedWars.ts::fallBacklash`).
 
 use crate::diplomacy::verb_for;
 use crate::founding::empire_if_met;
@@ -412,6 +412,9 @@ fn last_city_line(view: &PlayerView, city: &CityView, sacked: bool) -> Option<St
             (true, false) => text += &format!(" {rest}."),
             (false, true) => text += &format!(" {keep}."),
             (false, false) => text += &format!(" {keep}, but {rest}."),
+        }
+        if fall.camps && fall.towns + fall.unseen > 0 && !view.barbarians_spare_me() {
+            text += " Bigger cities become richer camps that hire more raiders.";
         }
         if view.cities.iter().filter(held).count() > occupied {
             text += " Other armies keep the cities they hold.";

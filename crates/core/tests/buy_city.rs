@@ -371,8 +371,11 @@ fn the_other_towns_become_camps_that_raid_the_conqueror() {
     for camp in &next.barbarians.as_ref().unwrap().camps {
         let raid = camp.raid.as_ref().expect("it raids at once");
         assert_eq!(raid.city, cities[0], "the conqueror's nearest city");
-        assert_eq!(camp.raiders.len() + usize::from(raid.to_spawn), 3);
-        assert!(!camp.raiders.is_empty(), "the first raider is out");
+        // The first of its three raiders, and one for each of the town's population, up to six in
+        // all. The other two follow when there is room.
+        let town = (s.cities.values().find(|c| c.pos == camp.pos)).unwrap();
+        let army = (1 + town.population as usize).min(6);
+        assert_eq!((camp.raiders.len(), raid.to_spawn), (army, 2));
         assert_eq!(camp.rite, None);
         let guard = camp.guard.expect("a guard");
         assert_eq!(next.units[&guard].pos, camp.pos);
@@ -414,8 +417,9 @@ fn a_towns_garrison_is_the_first_of_its_raiders_and_the_field_army_turns_rebel()
     assert_eq!(camp.raiders[0], garrison);
     assert_eq!(next.units[&garrison].xp, 7, "the same soldiers");
     assert!(next.units[&garrison].owner.is_barbarian());
+    // The garrison and one more of the raid's three, and four hired by a town of 4.
     let raid = camp.raid.as_ref().unwrap();
-    assert_eq!(camp.raiders.len() + usize::from(raid.to_spawn), 3);
+    assert_eq!((camp.raiders.len(), raid.to_spawn), (6, 1));
     assert!(next.units[&field].owner.is_barbarian());
     assert_eq!(state.uprisings.get(&field), Some(&cities[0]));
     assert!(!next.units.contains_key(&scout) && !next.units.contains_key(&settler));
@@ -1830,4 +1834,84 @@ fn a_rescue_can_be_ordered_by_byzantium_or_a_teammate_but_not_an_ally() {
         assert!(next.player(BYZ).alive, "{friend}");
         assert_eq!(next.cities[&cities[0]].owner, BYZ, "{friend}");
     }
+}
+
+/// Sam, 2026-12-30: "the cities you were occupying that now change hands to you should still cause
+/// the same amount of anger from other civs and coalition building against you."
+#[test]
+fn the_fall_angers_neighbours_as_much_as_a_peace_for_the_same_cities() {
+    let points = |s: &GameState, p| limited_wars::conquest_points(s, s.team_of(p));
+    let (mut s, [capital, a, b]) = {
+        let (s, c) = collapse_world(&[]);
+        (s, [c[0], c[1], c[2]])
+    };
+    s.player_mut(THIRD).faction = Faction::Athens;
+    occupy(&mut s, a, SELLER, 0);
+    // The order that could take the capital says it first: 2 for an original capital, 1 for the town.
+    let shown = player_view(&s, SELLER).byzantine_capitals[0].clone();
+    assert_eq!(shown.conquests, 3);
+    let (next, _) = step(&s, &[]);
+    assert!(!next.player(BYZ).alive);
+    assert_eq!(points(&next, SELLER), shown.conquests);
+    // Once: neither the capture nor the next turn adds to it.
+    let (later, _) = step(&next, &[]);
+    assert_eq!(points(&later, SELLER), shown.conquests);
+
+    // The same two cities by a Peace, in a game without the fall.
+    let (mut peace, _) = collapse_world(&[FactionRule::ByzantiumCollapse]);
+    peace.units.clear();
+    for c in [capital, a, b] {
+        occupy(&mut peace, c, SELLER, 0);
+    }
+    let terms = Order::ProposeSettlement {
+        to: peace.team_of(BYZ),
+        cities: vec![capital, a],
+        impose: true,
+    };
+    // One turn for the War to be on the books.
+    let (peace, _) = step(&peace, &[]);
+    let (peace, _) = step(&peace, &[(SELLER, vec![terms])]);
+    assert_eq!(peace.cities[&a].occupied_from, None);
+    assert_eq!(points(&peace, SELLER), points(&next, SELLER));
+
+    // Another army pays for the town it keeps, on the same terms, and the captor doesn't.
+    occupy(&mut s, b, THIRD, 0);
+    assert_eq!(
+        player_view(&s, SELLER).byzantine_capitals[0].conquests,
+        shown.conquests
+    );
+    let (next, _) = step(&s, &[]);
+    assert_eq!(next.cities[&b].owner, THIRD);
+    assert_eq!((points(&next, SELLER), points(&next, THIRD)), (3, 1));
+
+    // Towns that turn barbarian cost nobody anything.
+    let (s, _) = collapse_world(&[]);
+    let (next, _) = step(&s, &[]);
+    assert_eq!(camps(&next).len(), 2);
+    assert_eq!((points(&next, SELLER), points(&next, THIRD)), (2, 0));
+}
+
+#[test]
+fn the_forecast_of_the_fall_names_who_may_unite_and_byzantium_sees_none() {
+    let (mut s, _) = collapse_world(&[]);
+    // One turn for the War to be on the books, its army still beside the capital.
+    s.units.values_mut().for_each(|u| u.goto = None);
+    let (s, _) = step(&s, &[]);
+    let (byz, third) = (s.team_of(BYZ), s.team_of(THIRD));
+    let shown = |s: &GameState, p| player_view(s, p).byzantine_capitals[0].clone();
+    // In reach and met, as the Peace table lists them. Byzantium itself will be gone.
+    let front = player_view(&s, SELLER).diplomacy.limited.clone().unwrap();
+    let war = front.wars.iter().find(|w| w.enemy == byz).unwrap();
+    assert!(!shown(&s, SELLER).joiners.contains(&byz));
+    assert_eq!(shown(&s, SELLER).joiners, war.joiners);
+    let own = shown(&s, BYZ);
+    assert_eq!((own.conquests, own.joiners), (0, vec![]));
+    // A teammate that outlives Byzantium may join too.
+    let mut team = s.clone();
+    team.player_mut(THIRD).team = byz;
+    assert_eq!(shown(&team, SELLER).joiners, [byz]);
+    // An ally of the conqueror can't.
+    let mut friends = s.clone();
+    ally(&mut friends, SELLER, THIRD);
+    assert!(!shown(&friends, SELLER).joiners.contains(&third));
 }

@@ -1463,6 +1463,10 @@ export interface CapitalFallView {
   unseen?: number;
   /** Barbarian camps rise where the cities stood. Absent with barbarians off. */
   camps?: boolean;
+  /** The conquest points your team gets if it takes the capital now, the cities it occupies included. Absent for none. */
+  conquests?: number;
+  /** The teams that could then unite against you. Absent for none. */
+  joiners?: TeamId[];
 }
 
 // ---- history.rs ----

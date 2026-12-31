@@ -238,6 +238,7 @@ impl Planner<'_> {
                 + reinforcement
                 + c.hp / 4
                 + self.byz_scatter_cost(c)
+                + self.byz_conquest_cost(c)
                 + path.len() as i32 * if celtic { 18 } else { 12 }
                 + if celtic && c.walls { 250 } else { 0 }
                 + wall_cost;
@@ -573,6 +574,8 @@ mod tests {
                 towns,
                 unseen: 0,
                 camps: true,
+                conquests: 0,
+                joiners: Vec::new(),
             }];
             assert!(target(&v).is_some(), "{towns} towns");
         }

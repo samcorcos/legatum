@@ -87,19 +87,21 @@ it('says what taking Constantinople gives and costs, whatever is left', () => {
   const fall = (towns: number, more: object = { camps: true }) => { view.byzantine_capitals = [{ player: foe.id, capital: 900, towns, ...more }]; return lastCityWarning(view, target); };
   const them = withThe(ownerName(view, foe.id));
   const hold = `Hold Constantinople to the end of this turn and ${them} ${verbFor(them, 'fall')}.`;
-  expect(fall(3)).toBe(`${hold} You keep it, but 3 other cities become barbarian camps and raid you.`);
-  expect(fall(1)).toBe(`${hold} You keep it, but 1 other city becomes a barbarian camp and raids you.`);
+  const rich = 'Bigger cities become richer camps that hire more raiders.';
+  expect(fall(3)).toBe(`${hold} You keep it, but 3 other cities become barbarian camps and raid you. ${rich}`);
+  expect(fall(1)).toBe(`${hold} You keep it, but 1 other city becomes a barbarian camp and raids you. ${rich}`);
   // With nothing left to lose it is still the end of the empire.
   expect(fall(0)).toBe(`${hold} You keep it.`);
   expect(fall(1, {})).toBe(`${hold} You keep it, but 1 other city is destroyed.`);
   // Every occupier keeps what it holds.
   view.cities.push({ ...target, id: 901, owner: view.me, occupied_from: foe.id });
   expect(fall(0)).toBe(`${hold} You keep it and the city you occupy.`);
-  expect(fall(1)).toBe(`${hold} You keep it and the city you occupy, but 1 other city becomes a barbarian camp and raids you.`);
+  expect(fall(1)).toBe(`${hold} You keep it and the city you occupy, but 1 other city becomes a barbarian camp and raids you. ${rich}`);
   view.cities.push({ ...target, id: 902, owner: third.id, occupied_from: foe.id });
   expect(fall(0)).toBe(`${hold} You keep it and the city you occupy. Other armies keep the cities they hold.`);
   view.players.find((p) => p.id === view.me)!.faction = 'Celts';
   expect(fall(3)).toContain('3 other cities become barbarian camps.');
+  expect(fall(3)).not.toContain(rich);
 });
 
 describe('bankruptcy warnings', () => {

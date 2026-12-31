@@ -147,6 +147,15 @@ pub struct CapitalFallView {
     /// Barbarian camps rise where the cities stood (barbarians are on).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub camps: bool,
+    /// The conquest points the viewer's team gets if it takes the capital this turn: that city and
+    /// every Byzantine city the team already occupies, as a Peace that kept them all would count
+    /// (`limited_wars::fall_points`). 0 for Byzantium's own team, or while the capital is unseen.
+    #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+    pub conquests: i32,
+    /// The teams that could then unite against the viewer, as `limited_wars::WarFront::joiners`.
+    /// Empty with no `conquests`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joiners: Vec<TeamId>,
 }
 
 /// Whether Buy a city is in this game.
@@ -982,8 +991,8 @@ fn resolve_falls(state: &mut GameState, falls: &[Fall], events: &mut Vec<Event>)
 }
 
 /// The public capital of every living Byzantium, with the rule on. `known` is the cities in the
-/// viewer's view: nothing here may depend on what an unseen city is.
-pub fn capital_views(state: &GameState, known: &[CityView]) -> Vec<CapitalFallView> {
+/// view of `me`: nothing here may depend on what an unseen city is.
+pub fn capital_views(state: &GameState, me: PlayerId, known: &[CityView]) -> Vec<CapitalFallView> {
     if !collapse_on(state) {
         return Vec::new();
     }
@@ -993,6 +1002,10 @@ pub fn capital_views(state: &GameState, known: &[CityView]) -> Vec<CapitalFallVi
         .filter(|p| p.alive && p.faction == Faction::Byzantium)
         .map(|p| {
             let held = || known.iter().filter(|c| c.owner == p.id);
+            let (conquests, joiners) = held()
+                .find(|c| c.is_capital)
+                .and_then(|c| crate::limited_wars::fall_points(state, me, p.id, c.id))
+                .unwrap_or_default();
             CapitalFallView {
                 player: p.id,
                 capital: state.capital_of(p.id).map(|c| c.id),
@@ -1001,6 +1014,8 @@ pub fn capital_views(state: &GameState, known: &[CityView]) -> Vec<CapitalFallVi
                     .count() as i32,
                 unseen: (state.cities_of(p.id).count() - held().count()) as i32,
                 camps: state.barbarians.is_some(),
+                conquests,
+                joiners,
             }
         })
         .collect()

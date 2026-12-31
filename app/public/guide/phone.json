@@ -468,7 +468,15 @@
     },
     {
      "k": "p",
-     "t": "**The fall of Constantinople.** When a rival captures Byzantium’s capital, what counts is who holds it once all units have moved. If a rival still holds it, that rival is the captor and Byzantium is out of the game that same turn. If you play Byzantium, a unit you or a teammate ordered into the capital can arrive after the rival and win it back that turn. The city also returns if the new garrison dies that turn and no other unit replaces it. Either way it is your capital again and your empire does not fall. An ally can’t order units into your city, so it can only help you defend it beforehand. Each army keeps the Byzantine cities it holds, the captor’s and any other empire’s. Every other Byzantine city becomes a barbarian camp and sends one raid of three units at the captor’s nearest city. The city’s garrison counts among the three. Units of other empires in the city move out first. To gain more than the capital, take the other cities first."
+     "t": "**The fall of Constantinople.** When a rival captures Byzantium’s capital, what counts is who holds it once all units have moved. If a rival still holds it, that rival is the captor and Byzantium is out of the game that same turn. If you play Byzantium, a unit you or a teammate ordered into the capital can arrive after the rival and win it back that turn. The city also returns if the new garrison dies that turn and no other unit replaces it. Either way it is your capital again and your empire does not fall. An ally can’t order units into your city, so it can only help you defend it beforehand. Each army keeps the Byzantine cities it holds, the captor’s and any other empire’s. Every other Byzantine city becomes a barbarian camp and raids the captor’s nearest city. Units of other empires in the city move out first. To gain more than the capital, take the other cities first."
+    },
+    {
+     "k": "p",
+     "t": "**Camps of the fallen cities.** The camp’s first raid has three units, and the city’s garrison counts among them. The camp also has Gold to hire one more raider for each population the city had. It keeps up to 6 raiders, replaces the ones you kill, and goes on raiding the captor until it can’t pay for another. Clear the camp to stop it: you get the usual reward, and its Gold is lost."
+    },
+    {
+     "k": "p",
+     "t": "**The anger it causes.** The Byzantine cities you keep, the capital included, count as conquests, as if you had kept them at a Peace. So they can bring a coalition against you. The attack forecast shows your new total and which neighbours may join. Any other empire that keeps a Byzantine city pays for its own. Nobody pays for the cities that turn barbarian."
     },
     {
      "k": "p",
@@ -1882,7 +1890,7 @@
     },
     {
      "k": "p",
-     "t": "**Price:** If a rival captures your capital and you don’t hold it again when that turn’s fighting ends, you are out of the game. Each army keeps the Byzantine cities it holds. Every other Byzantine city becomes a barbarian camp and sends one raid at the captor: three units, its garrison included."
+     "t": "**Price:** If a rival captures your capital and you don’t hold it again when that turn’s fighting ends, you are out of the game. Each army keeps the Byzantine cities it holds. Every other Byzantine city becomes a barbarian camp that raids the captor. The bigger the city, the more raiders its camp can hire."
     },
     {
      "k": "p",

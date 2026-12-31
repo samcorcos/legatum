@@ -66,6 +66,7 @@ fn add_camp(s: &mut GameState, pos: Hex) -> u32 {
         next_spawn_turn: s.turn + 100,
         rite: None,
         plunder: 0,
+        foe: None,
     });
     s.barbarians = Some(barb);
     id
@@ -263,6 +264,7 @@ fn rite_camps_stand_outside_the_natural_camp_target() {
             next_spawn_turn: 999,
             rite: Some(PlayerId(0)),
             plunder: 0,
+            foe: None,
         });
     }
     barb.next_camp_id = 200;
@@ -1147,11 +1149,11 @@ fn modern_camps_and_raids_spawn_the_selected_kinds() {
         next_spawn_turn: s.turn,
         until_turn: s.turn + RAID_TURNS,
     });
-    muster(&mut s, &mut barb);
+    muster(&mut s, &mut barb, &mut Vec::new());
     let ranged = barb.camps[0].raiders[0];
     assert_eq!(s.units[&ranged].kind, UnitKind::RocketArtillery);
     s.turn += RAID_SPAWN_INTERVAL;
-    muster(&mut s, &mut barb);
+    muster(&mut s, &mut barb, &mut Vec::new());
     let melee = barb.camps[0].raiders[1];
     assert_eq!(s.units[&melee].kind, UnitKind::MechanisedInfantry);
 }
@@ -1967,4 +1969,115 @@ fn rome_frontier_spawns_two_on_opening_wave_and_refreshes_when_cap_full() {
         .filter(|c| c.rite.is_none() && c.pos.distance(hex(0, 0)) <= ROME_FRONTIER_RANGE)
         .count();
     assert_eq!(near_after, 1);
+}
+
+/// A town of `population` at (5,5) scatters to `P0`, whose only city stands in the far corner.
+fn scattered(tech: Option<UnitKind>, population: i32) -> GameState {
+    let mut s = peaceful();
+    if let Some(kind) = tech {
+        let tech = data::design_stats(kind).requires.expect("unit unlock");
+        s.players[0].techs.insert(tech);
+    }
+    let town = city(&mut s, 1, hex(5, 5), population);
+    scatter_town(&mut s, town, PlayerId(0), &mut Vec::new());
+    s
+}
+
+/// One turn end for the camps, with nobody moving.
+fn camps_turn(s: &mut GameState) -> Vec<Event> {
+    let mut events = Vec::new();
+    let mut barb = s.barbarians.take().unwrap();
+    prune(s, &mut barb);
+    muster(s, &mut barb, &mut events);
+    s.barbarians = Some(barb);
+    s.turn += 1;
+    events
+}
+
+#[test]
+fn a_scattered_town_pays_for_raiders_of_the_day_by_its_population() {
+    for tech in [
+        None,
+        Some(UnitKind::Pikeman),
+        Some(UnitKind::Rifleman),
+        Some(UnitKind::TrenchInfantry),
+    ] {
+        for population in [1, 3, 6, 10] {
+            let mut s = scattered(tech, population);
+            let kind = tech.unwrap_or(UnitKind::Spearman);
+            let price = data::unit_stats(kind).cost;
+            let camp = &s.barbarians.as_ref().unwrap().camps[0];
+            assert_eq!(camp.plunder, population * price);
+            // The first of the raid's own three, and all that the plunder pays for up to the cap, with
+            // one ranged unit among them. The camp keeps the rest.
+            let paid = (population as usize).min(MAX_ARMY - 1);
+            camps_turn(&mut s);
+            let camp = &s.barbarians.as_ref().unwrap().camps[0];
+            assert_eq!(camp.raiders.len(), 1 + paid, "{kind:?} {population}");
+            assert_eq!(camp.plunder, (population - paid as i32) * price);
+            let melee = |id: &&UnitId| s.units[id].kind == kind;
+            assert_eq!(camp.raiders.iter().filter(melee).count(), paid);
+        }
+    }
+}
+
+#[test]
+fn a_scattered_camp_refills_its_army_and_raids_its_conqueror_until_the_plunder_is_gone() {
+    let mut s = scattered(None, 3);
+    let price = data::unit_stats(UnitKind::Spearman).cost;
+    let home = s.cities_of(PlayerId(0)).next().unwrap().id;
+    // The scout finds a nearer city of someone else, which an ordinary camp would raid next.
+    city(&mut s, 1, hex(5, 2), 3);
+    s.barbarians.as_mut().unwrap().camps[0].plunder = 8 * price;
+    camps_turn(&mut s);
+    let camp = &s.barbarians.as_ref().unwrap().camps[0];
+    assert_eq!((camp.raiders.len(), camp.plunder), (MAX_ARMY, 3 * price));
+    // A dead raider is replaced at the turn's end.
+    let dead = camp.raiders[0];
+    s.units.remove(&dead);
+    camps_turn(&mut s);
+    let camp = &s.barbarians.as_ref().unwrap().camps[0];
+    assert_eq!((camp.raiders.len(), camp.plunder), (MAX_ARMY, 2 * price));
+    // The raid runs out, and the next one follows at once, at the same empire.
+    let end = camp.raid.as_ref().unwrap().until_turn;
+    s.turn = end;
+    let events = camps_turn(&mut s);
+    let camp = &mut s.barbarians.as_mut().unwrap().camps[0];
+    let raid = camp.raid.as_ref().expect("it can still pay");
+    assert_eq!((raid.city, raid.until_turn), (home, end + RAID_TURNS));
+    let again = |e: &Event| matches!(e, Event::BarbarianRaidLaunched { city, .. } if *city == home);
+    assert!(events.iter().any(again));
+    // Its last plunder spent, it is an ordinary camp: this raid ends and it waits.
+    camp.plunder = price - 1;
+    s.turn = end + RAID_TURNS;
+    camps_turn(&mut s);
+    let camp = &s.barbarians.as_ref().unwrap().camps[0];
+    assert!(camp.raid.is_none());
+    assert_eq!(camp.next_raid_turn, end + RAID_TURNS + RAID_COOLDOWN);
+}
+
+#[test]
+fn a_scattered_camp_never_raids_the_celts_and_its_plunder_dies_with_it() {
+    let mut s = peaceful();
+    s.players[0].faction = Faction::Celts;
+    let town = city(&mut s, 1, hex(5, 5), 9);
+    scatter_town(&mut s, town, PlayerId(0), &mut Vec::new());
+    assert!(camps_turn(&mut s).is_empty());
+    let camp = &s.barbarians.as_ref().unwrap().camps[0];
+    assert!(camp.raid.is_none());
+    // The usual reward for clearing it, whatever it still had to spend.
+    let mut s = scattered(None, 10);
+    s.units.clear();
+    unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    let gold = s.players[0].gold;
+    clear_camps(&mut s, &mut Vec::new());
+    assert!(s.barbarians.as_ref().unwrap().camps.is_empty());
+    assert_eq!(s.players[0].gold, gold + CAMP_CLEAR_GOLD);
+    // Barbarians off: no camp, so nothing to spend.
+    let mut s = peaceful();
+    s.setup.barbarians = false;
+    s.barbarians = None;
+    let town = city(&mut s, 1, hex(5, 5), 9);
+    scatter_town(&mut s, town, PlayerId(0), &mut Vec::new());
+    assert!(s.barbarians.is_none() && !s.cities.contains_key(&town));
 }

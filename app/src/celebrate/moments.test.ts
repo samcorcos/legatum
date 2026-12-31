@@ -748,6 +748,8 @@ describe('the Losses card (#2097)', () => {
 
 describe('a rival your team knocks out (#3700)', () => {
   const taken = (city: number, to: number): Event => ({ type: 'CityCaptured', city, from: 2, to });
+  // A capture alone ends nobody: the city is still its owner's. Razing the last one does.
+  const razed = (city: number): Event => ({ type: 'CityRazed', city, from: 2, by: 0, at: view.cities[0].pos });
   const out: Event = { type: 'PlayerEliminated', player: 2 };
   const scene = (events: Event[]) => {
     const seen = visibleEvents(events, view, view);
@@ -757,12 +759,12 @@ describe('a rival your team knocks out (#3700)', () => {
     const rival = view.players.find((p) => p.team !== view.team)!.id;
     const own = view.cities.find((c) => c.owner === 0)!.id;
     const by = (events: Event[]) => events.map((e) => JSON.parse(JSON.stringify(e).replaceAll('"from":2', `"from":${rival}`).replace('"player":2', `"player":${rival}`)) as Event);
-    const won = scene(by([taken(own, 0), out]));
+    const won = scene(by([razed(own), out]));
     expect(won.falls).toHaveLength(1);
-    expect(won.seen[0]).toMatchObject({ type: 'CityCaptured', decisive: [rival] });
-    // Someone else takes the last city out of our sight: our report has our capture and the elimination, and no credit.
+    expect(won.seen[0]).toMatchObject({ type: 'CityRazed', decisive: [rival] });
+    // Someone else razes the last city out of our sight: our report has our capture and the elimination, and no credit.
     const stranger = view.players.find((p) => p.team !== view.team && p.id !== rival)?.id ?? 99;
-    const lost = scene(by([taken(own, 0), taken(9999, stranger), out]));
+    const lost = scene(by([taken(own, 0), { ...razed(9999), by: stranger, at: { q: 99, r: 99 } } as Event, out]));
     expect(lost.seen.map((e) => e.type)).toEqual(['CityCaptured', 'PlayerEliminated']);
     expect(lost.falls).toEqual([]);
   });

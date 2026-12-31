@@ -291,6 +291,7 @@ export function ForecastCard({
       {!city && combined && <CombinedBlock combined={combined} />}
       {n.lock && <div className="forecast-risk bad" role="alert" data-testid="forecast-occupation-lock">{n.lock.text}</div>}
       {n['last-city'] && <div className="forecast-risk bad" role="alert" data-testid="forecast-last-city">{n['last-city'].text}</div>}
+      {n.conquests && <div className="forecast-risk bad" data-testid="forecast-conquests">{n.conquests.text}</div>}
       {n.garrison && <div className="forecast-shield" data-testid="forecast-garrison">{n.garrison.text}</div>}
       {n.spill && <div className={n.spill.tone === 'bad' ? 'forecast-risk bad' : 'forecast-shield'} data-testid="forecast-spill">{n.spill.text}</div>}
       {n.walls && <div className={`forecast-shield forecast-walls${n.walls.tone === 'good' ? ' good' : ''}`} data-testid="forecast-walls">{n.walls.text}</div>}
@@ -356,6 +357,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
   const warnings = <>
     {m.lockWarning && <div className="forecast-summary-shield" data-testid="forecast-occupation-lock">{m.lockWarning}</div>}
     {m.rebelWarning && <div className="forecast-summary-shield" data-testid="forecast-last-city">{m.rebelWarning}</div>}
+    {m.conquestWarning && <div className="forecast-summary-shield" data-testid="forecast-conquests">{m.conquestWarning}</div>}
   </>;
   const combinedText = !m.city && combined ? combinedSummary(combined) : null;
   return (

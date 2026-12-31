@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { treatyMoment } from './celebrate/moments';
 import { formatEvent } from './format';
-import { actButton, actHeadline, actTitle, answerWindow, askFront, backlash, backlashText, fallenLines, imposeButtons, imposeText, limitedWarLines, noDealText, occupiedLine, ourAct, razeBacklash, razeCutShort, settleButton, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
+import { actButton, actHeadline, actTitle, answerWindow, askFront, backlash, backlashText, fallBacklash, fallenLines, imposeButtons, imposeText, limitedWarLines, noDealText, occupiedLine, ourAct, razeBacklash, razeCutShort, settleButton, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
 import type { ClaimView, PlayerView, WarFront } from './types';
 
 const claim = (city: number, legal: number, holder: number, points = 1): ClaimView => ({ city, name: `City ${city}`, legal, holder, points, kept: legal !== holder }) as ClaimView;
@@ -123,6 +123,18 @@ it('asks a living AI for its team’s answer, never one that has fallen', () => 
   const team = (alive: boolean): PlayerView => ({ ...v, players: [me!, { ...first!, alive }, { ...second!, team: 1 }] });
   expect(settlementSpeaker(team(true), 1)?.id).toBe(1);
   expect(settlementSpeaker(team(false), 1)?.id).toBe(2);
+});
+
+it('says what taking Constantinople adds to your conquests, as the peace table would', () => {
+  const v = world({}, [{ team: 0, points: 1, at_signing: 1 }]);
+  const fall = { player: 1, capital: 7, towns: 2, camps: true };
+  v.byzantine_capitals = [{ ...fall, conquests: 3, joiners: [2] }];
+  expect(fallBacklash(v, 7)).toEqual({ team: 0, before: 1, after: 4, target: 3, joiners: [2] });
+  expect(backlashText(v, fallBacklash(v, 7)!)).toMatch(/^Your conquests: 1 → 4\. Neighbours in reach may unite against you: .+\.$/);
+  // Another city, or a capital that costs nothing (your own team's): no line.
+  expect(fallBacklash(v, 8)).toBeNull();
+  v.byzantine_capitals = [fall];
+  expect(fallBacklash(v, 7)).toBeNull();
 });
 
 it('counts razing an occupied city as a conquest, with the others already burning', () => {

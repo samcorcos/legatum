@@ -382,7 +382,8 @@ fn taking_constantinople_says_what_is_kept_and_what_turns_barbarian() {
     let name = s.cities[&capital].name.clone();
     let now = format!("+1 VP while you hold {name}");
     let hold = format!("Hold {name} to the end of this turn and Byzantium falls.");
-    let camps = "but 2 other cities become barbarian camps and raid you.";
+    let rich = "Bigger cities become richer camps that hire more raiders.";
+    let camps = format!("but 2 other cities become barbarian camps and raid you. {rich}");
     let said = |s: &GameState| read(&view_of(s.clone(), 0));
     assert_eq!(
         said(&s),
@@ -393,7 +394,10 @@ fn taking_constantinople_says_what_is_kept_and_what_turns_barbarian() {
     legatum_core::visibility::update_explored(&mut fogged);
     let fogged = player_view(&fogged, PlayerId(0));
     let hidden = "but 2 cities you have not seen may become barbarian camps and raid you.";
-    assert_eq!(read(&fogged).0, format!("{hold} You keep it, {hidden}"));
+    assert_eq!(
+        read(&fogged).0,
+        format!("{hold} You keep it, {hidden} {rich}")
+    );
     // Every occupier keeps what it holds, even with nothing else left to fall.
     for (town, owner) in towns.iter().zip([0, 0]) {
         let c = s.cities.get_mut(town).unwrap();
