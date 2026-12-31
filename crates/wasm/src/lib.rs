@@ -4199,25 +4199,7 @@ mod bicycle_two_tests {
 
     #[test]
     fn game_set_hard_search_spec_validates_and_replays_deterministically() {
-        let mut setup = legatum_core::GameSetup::all_ai(7_100_012);
-        setup.players.truncate(4);
-        setup.width = 40;
-        setup.height = 26;
-        for p in &mut setup.players {
-            p.difficulty = legatum_core::AiDifficulty::Hard;
-        }
-        // Warm up to T60 on `fast_hard()` so the Live Hard replay exercises active combat theaters.
-        let mut warmup = Session::new_with_hard_search(
-            &setup,
-            |_| BrainKind::Scripted,
-            legatum_ai::search::SearchConfig::fast_hard(),
-        );
-        warmup.history = None;
-        for _ in 0..60 {
-            let orders = warmup.ai_orders();
-            warmup.step(&orders);
-        }
-        let mid_war_save = warmup.save_json();
+        let mid_war_save = crate::session::live_hard_battle().save_json();
 
         let mut g1 = Game::from_save_json(&mid_war_save).unwrap();
         let mut g2 = Game::from_save_json(&mid_war_save).unwrap();

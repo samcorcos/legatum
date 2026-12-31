@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { openLateRace } from '../e2e/lateRaceSave';
 import { setMapSeed } from '../e2e/mapSeed';
-import { endPlanning, skipOpeningFilm } from '../e2e/turnActions';
+import { dismissInterstitials, endPlanning, skipOpeningFilm } from '../e2e/turnActions';
 import { E2E_RELAY, flatMap, skipPeopleIntro, testWithFailingRequests } from '../e2e/fixtures';
 import { startOnline } from '../e2e/startOnline';
 import { newestAutosave } from '../e2e/autosave';
@@ -886,22 +886,30 @@ test.describe('optional Rust map surface', () => {
         s.editOrders(() => attackers.map(unit => ({ type: 'MoveUnit' as const, unit, to: cityPos })));
         s.select({ kind: 'unit', id: rightmost }, true);
       }, { attackers, cityPos, rightmost });
-      const point = () => page.evaluate(h => {
-        const p = (window as unknown as Host).legatumMap.toScreen(h);
+      // Where the city shows, once the picture has caught up with the camera. The 3D map can hold its last picture while
+      // the camera glides to the selected unit, so a picture that stands still is not enough.
+      const point = () => page.evaluate(async h => {
+        for (let i = 0; i < 2; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+        const m = (window as unknown as Host).legatumMap, { x, y, zoom } = m.visibleCamera;
+        if (m.camera.x !== x || m.camera.y !== y || m.camera.zoom !== zoom) return null;
+        const p = m.toScreen(h);
         const box = document.querySelector('[data-game-map]')!.getBoundingClientRect();
         return { x: box.left + p.x, y: box.top + p.y };
       }, cityPos);
+      let at = { x: 0, y: 0 };
       await expect.poll(async () => {
-        const { x, y } = await point();
+        const aim = await point();
+        if (!aim) return false;
+        // More than 8 pixels of mouse movement also calls off the glide that clears the unit of the panels.
+        await page.mouse.move(aim.x + 12, aim.y + 12);
+        await page.mouse.move(aim.x, aim.y);
         await page.waitForTimeout(100);
         const next = await point();
-        if (next.x !== x || next.y !== y) return false;
-        await page.mouse.move(x + 3, y + 3);
-        await page.mouse.move(x, y);
+        if (next?.x !== aim.x || next.y !== aim.y) return false;
+        at = aim;
         return page.locator('.forecast').isVisible();
       }).toBe(true);
       await expect(page.getByTestId('route-warning')).toHaveCount(0);
-      const at = await point();
       await page.mouse.click(at.x, at.y, { button: 'right' });
       await expect.poll(async () => (await snapshot(page)).orders[0]).toContainEqual(
         { type: 'MoveUnitPath', unit: rightmost, to: cityPos, path: [free, cityPos] });
@@ -1006,6 +1014,13 @@ test.describe('optional Rust map surface', () => {
         expect(hash).not.toBe(queued.hash);
         expect(errors).toEqual([]);
         await waitForFightEnd(page, false);
+        // The first meeting can appear a frame after the fights. Both meetings must close before Byzantium's offer.
+        await expect(page.locator('[data-testid="moment-film"], [data-testid="meeting-takeover"]').first()).toBeVisible();
+        await dismissInterstitials(page);
+        const talks = page.getByTestId('peace-talks');
+        await expect(talks).toBeVisible();
+        await talks.getByRole('button', { name: 'Close', exact: true }).click();
+        await expect(talks).toHaveCount(0);
         await clearOverlays(page);
         await page.keyboard.press('l');
         const panel = page.getByRole('complementary', { name: 'Turn report' });
@@ -1013,14 +1028,28 @@ test.describe('optional Rust map surface', () => {
         await expect(notices.first()).toBeVisible();
         const messages = await notices.allInnerTexts();
         await panel.getByRole('button', { name: 'Close report' }).click();
-        const report = await page.evaluate(at => {
+        const report = await page.evaluate(async at => {
           const store = (window as unknown as Host).legatum, s = store.getState();
-          return { lines: s.report!.lines[s.seat], events: s.report!.events[s.seat],
-            replay: s.replayFight(at) && store.getState().anim?.plan?.queue?.replay };
+          const started = s.replayFight(at), anim = store.getState().anim, queue = anim?.plan?.queue;
+          // A short replay can finish before the report makes the round trip to the test runner.
+          // Check the strip before the clock on each frame, even if a long frame spans the end.
+          let visible = false;
+          if (started && anim && queue?.replay) {
+            for (;;) {
+              const strip = document.querySelector('[data-testid="fight-strip"]');
+              if (strip?.checkVisibility({ visibilityProperty: true }) && strip.clientWidth && strip.clientHeight) {
+                visible = true;
+                break;
+              }
+              if (performance.now() - anim.start >= queue.end) break;
+              await new Promise(requestAnimationFrame);
+            }
+          }
+          return { lines: s.report!.lines[s.seat], events: s.report!.events[s.seat], replay: started && queue?.replay, visible };
         }, open.pos);
         expect(report.lines.length).toBeGreaterThan(0);
         expect(report.replay).toBe(true);
-        await expect(page.getByTestId('fight-strip')).toBeVisible();
+        expect(report.visible).toBe(true);
         await waitForFightEnd(page, true);
         await mode(page, target);
         expect(errors).toEqual([]);

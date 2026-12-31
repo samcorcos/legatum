@@ -233,6 +233,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['yours', ev({ type: 'TechResearched', player: 0, tech: 'BronzeWorking' }), 'good'],
     ['theirs', ev({ type: 'TechResearched', player: 2, tech: 'BronzeWorking' }), 'neutral'],
   ],
+  RecursiveAiAgain: [
+    ['yours', ev({ type: 'RecursiveAiAgain', player: 0, percent: 20 }), 'good'],
+    ['theirs', ev({ type: 'RecursiveAiAgain', player: 2, percent: 20 }), 'neutral'],
+  ],
   ResearchQueueAdvanced: [['routine', ev({ type: 'ResearchQueueAdvanced', player: 0, next: 'BronzeWorking' }), 'neutral']],
   AircraftRebased: [
     ['yours', ev({ type: 'AircraftRebased', plane: 40, owner: 0, kind: 'Bomber', from: 1, to: 2 }), 'neutral'],

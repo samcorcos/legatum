@@ -305,6 +305,7 @@ impl ViewBuilder {
                     turns_left: None,
                     known: Vec::new(),
                     skipped: Vec::new(),
+                    again: None,
                     goal: None,
                     available: Vec::new(),
                     catalog: Vec::new(),

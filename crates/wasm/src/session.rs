@@ -1159,6 +1159,40 @@ impl Session {
     }
 }
 
+/// Save before the first battle search instead of assuming a war is still active on turn 60.
+/// Seat zero becomes human in the host replay, so another seat must be fighting.
+#[cfg(test)]
+pub(crate) fn live_hard_battle() -> Session {
+    let mut setup = GameSetup::all_ai(7_100_012);
+    setup.players.truncate(4);
+    setup.width = 40;
+    setup.height = 26;
+    for p in &mut setup.players {
+        p.difficulty = AiDifficulty::Hard;
+    }
+    let mut warmup = Session::new_with_hard_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        legatum_ai::search::SearchConfig::fast_hard(),
+    );
+    warmup.history = None;
+    for _ in 0..60 {
+        warmup.plan_all_seats();
+        if warmup.brains.iter().any(|(id, (_, brain))| {
+            *id != PlayerId(0)
+                && brain
+                    .search_events()
+                    .iter()
+                    .any(|e| e.trigger == "joint_tactics")
+        }) {
+            return warmup;
+        }
+        let orders = warmup.take_ai_orders();
+        warmup.step(&orders);
+    }
+    panic!("no battle search for a non-host seat in the first 60 turns");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2437,23 +2471,7 @@ mod tests {
             3
         );
         assert!(legatum_ai::search::SearchConfig::live_hard().joint_tactics_air);
-        let mut setup = GameSetup::all_ai(7_100_012);
-        setup.players.truncate(4);
-        setup.width = 40;
-        setup.height = 26;
-        for p in &mut setup.players {
-            p.difficulty = AiDifficulty::Hard;
-        }
-        // Warm up to T60 on `fast_hard()` so armies are actively engaged across tactical theaters
-        // when all 4 paths reload onto default `live_hard()`.
-        let mut warmup = Session::new_with_hard_search(
-            &setup,
-            |_| BrainKind::Scripted,
-            legatum_ai::search::SearchConfig::fast_hard(),
-        );
-        warmup.history = None;
-        play(&mut warmup, 60);
-        let initial_save = warmup.save_json();
+        let initial_save = crate::session::live_hard_battle().save_json();
 
         let mut sync = Session::from_save_json(&initial_save, |_| BrainKind::Scripted).unwrap();
         for p in &sync.state.players {

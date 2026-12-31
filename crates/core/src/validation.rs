@@ -111,6 +111,23 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
         if !(0..=MAX_STORED).contains(&p.science_stored) {
             return Err(format!("Player {} stored Science is out of range", p.id.0));
         }
+        let again = p.recursive_ai;
+        if !(0..=crate::recursive_ai::MAX_STEPS).contains(&again.done)
+            || (again.under_way && again.done == crate::recursive_ai::MAX_STEPS)
+        {
+            return Err(format!(
+                "Player {} repeats of Recursive AI are out of range",
+                p.id.0
+            ));
+        }
+        if !again.is_none()
+            && (!state.setup.rule_experiments.industry || !crate::eras::all_researched(&p.techs))
+        {
+            return Err(format!(
+                "Player {} repeats Recursive AI before it is possible",
+                p.id.0
+            ));
+        }
         if !(0..=MAX_STORED).contains(&p.settlers_trained)
             || !(0..=100).contains(&p.decadence_percent)
         {

@@ -33,7 +33,8 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'AircraftRebased': return unitIconName(e.kind, faction?.(e.owner));
     case 'UnitUpgraded': return unitIconName(e.to, faction?.(e.owner));
     case 'MegaprojectStarted': return 'emblem-greatwork';
-    case 'TechResearched': return 'emblem-tech';
+    case 'TechResearched':
+    case 'RecursiveAiAgain': return 'emblem-tech';
     case 'GreatWorkCompleted': case 'GreatWorkLost': return buildingIconName(e.building);
     // The era's numeral seal, as on the era banner and the takeover.
     case 'EraEntered': case 'AgeBegan': return `era-numeral:${eraNumeral(e.era - 1)}`;

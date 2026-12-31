@@ -240,6 +240,22 @@ export function effectiveResearchQueue(orders: Order[], research: ResearchView):
   return pendingResearchQueue(orders) ?? (research.queue?.length ? research.queue : research.current ? [research.current] : []);
 }
 
+/** The orders the core accepted: `errors` names the refused ones by their place in the list. */
+export const acceptedOrders = (orders: readonly Order[], errors: readonly OrderError[] = []): Order[] => orders.filter((_, i) => !errors.some((e) => e.index === i));
+
+/** Recursive AI is chosen again this turn (core `recursive_ai`). */
+export const pendingRecursiveAi = (orders: readonly Order[]): boolean => orders.some((o) => o.type === 'SetResearch' && o.tech === 'RecursiveAi');
+
+/** This turn's order to research Recursive AI again: why it was refused, or null once accepted. Undefined without one. */
+export function recursiveAiRefusal(orders: readonly Order[], errors: readonly OrderError[]): string | null | undefined {
+  const index = orders.findIndex((o) => o.type === 'SetResearch' && o.tech === 'RecursiveAi');
+  return index < 0 ? undefined : errors.find((e) => e.index === index)?.message ?? null;
+}
+
+export const toggleRecursiveAi = (orders: Order[]): Order[] => pendingRecursiveAi(orders)
+  ? orders.filter((o) => !(o.type === 'SetResearch' && o.tech === 'RecursiveAi'))
+  : [...orders.filter((o) => o.type !== 'SetResearch' && o.type !== 'SetResearchQueue'), { type: 'SetResearch', tech: 'RecursiveAi' }];
+
 /** The research goal after this turn's edits, or null once it is known. */
 export function researchGoal(orders: Order[], research: ResearchView): TechId | null {
   const o = orders.findLast((x) => x.type === 'SetResearchGoal');
@@ -536,7 +552,7 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return `${city(o.city)}: buy the tile at ${coord(o.tile)}${tilePrice === undefined ? '' : ` for ${tilePrice} Gold`}`;
     }
     case 'SetResearch':
-      return `Research ${techName(o.tech, isIndustryMode(view))}`;
+      return `Research ${techName(o.tech, isIndustryMode(view))}${o.tech === 'RecursiveAi' && view.research?.again ? ' again' : ''}`;
     case 'SetResearchQueue':
       return o.techs.length ? `Research ${o.techs.map((t) => techName(t, isIndustryMode(view))).join(' → ')}` : 'Clear research queue';
     case 'SetResearchGoal': return o.tech ? `Research goal: ${techName(o.tech, isIndustryMode(view))}` : 'Clear the research goal';
