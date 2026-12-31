@@ -107,7 +107,7 @@ it('names every scoring category and the current-era research queue controls', (
   expect(cities).toContain('Clicking a new technology switches your research path to it; Shift+click or the card’s + button adds it (and anything it needs) to the end of your queue instead.');
   expect(cities).toContain('hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue.');
   expect(cities).not.toContain('Each click on a new technology adds it to the end of the queue.');
-  expect(cities).toContain('Once you know Education, a technology another empire knows costs a further 5% less.');
+  expect(cities).toContain('Once you know Education, a technology with this discount costs a further 5% less.');
   expect(cities).toContain('Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab.');
   expect(cities).toContain('Sailing (Coast embarkation), Currency (Markets)');
   expect(cities).toContain('The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches.');

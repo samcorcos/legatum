@@ -1606,10 +1606,10 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
     );
     let india = legatum_core::view::player_view(&s, PlayerId(1));
     assert_eq!((india.research.era_total, india.research.era_known), (6, 0));
-    // Egypt never researched it, so it gives no one a diffusion discount.
+    // Egypt never researched it, so it is not counted as knowing it.
     assert_eq!(
-        economy::tech_cost(&s, PlayerId(1), TechId::BronzeWorking).total,
-        data::tech_stats(Default::default(), TechId::BronzeWorking).cost
+        economy::tech_known_by(&s, PlayerId(1), TechId::BronzeWorking),
+        0
     );
     // Off the Nile, Egypt builds Workshops and researches Bronze Working like everyone else.
     let mut classic = setup.clone();

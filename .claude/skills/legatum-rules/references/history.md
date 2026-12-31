@@ -3,6 +3,8 @@
 Part of the Legatum rules reference (index: `index.md`). Answers: How did save compatibility and the rules version evolve? (version log, old compatibility notes)
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
+**Technologies by trade road (2026-12-31, #4756).** Only an empire joined to you by an open trade road makes a technology it knows cheaper for you. The save format is unchanged. See `research-and-eras.md`.
+
 **Pursuit (2026-12-31, #4693).** A target killed out of sight by another empire no longer sets the pursuer’s saved `needs_orders` flag or sends friends behind it on a detour. The save format is unchanged. See `combat.md`.
 
 **Outrider (2026-12-31, #4687).** An unseen death after a horse escapes no longer sets the attacker’s saved `needs_orders` flag. The save format is unchanged. See `units.md`.

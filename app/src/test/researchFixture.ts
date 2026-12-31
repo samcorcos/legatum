@@ -1,10 +1,26 @@
 // A research-panel state for one faction, at Peace with two rival empires that know more
 // technologies. Injected visual fixture only; not imported by the app.
-import { fromOffset } from '../hex';
+import { directionTo, distance, fromOffset, neighbor, neighbors, tileIndex } from '../hex';
 import { FixtureClient } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 import type { Faction, TechId } from '../types';
+import type { MState } from './fixtureState';
+
+/** Lay a road between two cities, so trade and technologies pass between their empires. */
+export function joinByRoad(s: MState, a: number, b: number): void {
+  const road = (s.road ??= Array(s.terrain.length).fill(0));
+  s.roaded = true;
+  let at = s.cities[a].pos;
+  const end = s.cities[b].pos;
+  while (distance(at, end)) {
+    const next = neighbors(at).reduce((x, h) => (distance(h, end) < distance(x, end) ? h : x), neighbor(at, 0));
+    // Bit d links direction d; 64 marks a road tile.
+    road[tileIndex(at, s.width, s.height)] |= 64 | (1 << directionTo(at, next));
+    road[tileIndex(next, s.width, s.height)] |= 64 | (1 << directionTo(next, at));
+    at = next;
+  }
+}
 
 export function researchFixture(faction: Faction) {
   const setup = makeStandardSetup('99124', faction, 'Mongols', 'Ada', 'Rival');

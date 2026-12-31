@@ -317,7 +317,7 @@ export const BUILDING_STATS: Record<
   KennedySpaceCenter: { cost: 840, yields: { science: 3 }, cityStrength: 0, requires: 'GuidedMissiles', summary: 'World wonder: +3 Science', blurb: 'Built for a mission. Its city gains +3 Science.' },
   Fab18: { cost: 900, yields: { production: 4 }, cityStrength: 0, requires: 'Robotics', summary: 'World wonder: +4 Production', blurb: 'Built for a mission. Its city gains +4 Production.' },
   YamRelayStation: { cost: 600, yields: {}, cityStrength: 0, requires: null, summary: 'Links cities by road; it can count toward a mission', blurb: 'Each Mongol empire gets one. It lays roads to every city on the map, and it can count toward a mission.' },
-  Roadworks: { cost: 140, yields: { gold: 1 }, cityStrength: 0, requires: 'Engineering', summary: '+1 Gold; links cities within 8 tiles (12 with Railways)', blurb: '+1 Gold. Roads link cities within 8 tiles (12 with Railways) for trade and shared Food, starting at +10%.' },
+  Roadworks: { cost: 140, yields: { gold: 1 }, cityStrength: 0, requires: 'Engineering', summary: '+1 Gold; links cities within 8 tiles (12 with Railways)', blurb: '+1 Gold. Roads link cities within 8 tiles (12 with Railways) for trade, cheaper technologies and shared Food, starting at +10%.' },
 };
 
 const TECH_TABLE = RULES.techs as unknown as Record<TechId, { name: string; era: number; cost: number }>;
@@ -331,9 +331,11 @@ export const RAILWAY_MOVES = RULES.railwayMoves;
 /** Extra moves for an embarked unit starting its turn on Coast (core `COAST_MOVES`). */
 export const COAST_MOVES = 1;
 
-/** Tech diffusion: each other living empire that knows a tech takes this much off its cost, up to the cap (core `TECH_DIFFUSION_*`). */
+/** Tech diffusion: each empire that knows a technology and is joined to you by an open trade road takes this much off its cost, up to the cap (core `TECH_DIFFUSION_*`). */
 export const TECH_DIFFUSION_PER_EMPIRE = RULES.techDiffusionPerEmpire;
 export const TECH_DIFFUSION_MAX = RULES.techDiffusionMax;
+/** Once you know Education, a technology with any such discount costs this much less again (core `EDUCATION_DIFFUSION_PERCENT`). */
+export const TECH_DIFFUSION_EDUCATION = RULES.educationDiffusionPercent;
 
 /** Production each research of Recursive AI adds, in percent (core `recursive_ai::PERCENT`). */
 export const RECURSIVE_AI_PERCENT = RULES.recursiveAiPercent;
@@ -558,7 +560,7 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   Egypt: { name: 'Royal Granary', replaces: 'Granary', cost: 50, effect: '+3 Food total', rules: [] },
   Rome: { name: 'Castrum', replaces: 'Walls', cost: 100, effect: '+10 city strength', requires: 'Masonry', rules: ['Upgrading a melee unit here restores 50 health.'] },
   Russia: { name: 'Zemstvo', replaces: 'Mill', cost: 200, effect: '+4 Food, +1 Production', requires: 'Feudalism', rules: [] },
-  Inca: { name: 'Tambos', replaces: 'Roadworks', cost: RULES.tambosCost, effect: '+1 Food', requires: 'Engineering', rules: [`Roads link cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways) for trade and shared Food. Friendly units resting here heal ${RULES.tambosHealBonus} more health.`] },
+  Inca: { name: 'Tambos', replaces: 'Roadworks', cost: RULES.tambosCost, effect: '+1 Food', requires: 'Engineering', rules: [`Roads link cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways) for trade, cheaper technologies and shared Food. Friendly units resting here heal ${RULES.tambosHealBonus} more health.`] },
 };
 /** Egypt's Grow project (the Nile): the city grows with its surplus Food instead of building. */
 export const isGrow = (item: ProductionItem | null | undefined): boolean => item?.kind === 'Project' && item.project === 'Grow';

@@ -21,7 +21,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Road-laying units / tile-by-tile road building | **Absent** — roads come only from the Yam Relay Station (§8) and the Roadworks / Inca Tambos building (`roads::extend_roadworks`) |
 | Military Engineer, Forts | **Removed 2026-10-22** — Siege is equipment (0 Gold; 10 Steel, or 10 Iron with `--no-industry`) for a pre-Industrial land military unit (§4); units laying roads or building Forts are roadmap only |
 | City-states | **Absent** |
-| Tech trading | **Absent** — only passive diffusion (−10% per other living empire that knows it, max −50%) |
+| Tech trading | **Absent** — only passive diffusion (−10% per empire that knows it and is joined to you by an open trade road, max −50%) |
 | Tech boosts (Eurekas) | **Removed 2026-10-17** — a technology's price depends only on the table and diffusion |
 | Endless / repeatable technologies | **Absent** — after all technologies are known, Science converts to Gold, Food or Production at 50% (Eras and technologies) |
 | Relocating/moving a city | **Absent** |

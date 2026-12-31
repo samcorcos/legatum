@@ -569,7 +569,7 @@ pub fn resolve_turn(
     units::finish_automation(&mut s, &plan);
     // 6-10. Cities (including city healing), gold and upkeep, research, borders.
     let production = cities::process_cities_recorded(&mut s, &mut events);
-    cities::process_research(&mut s, &mut events);
+    cities::process_research(&mut s, state, &mut events);
     // Empires entering the same era this turn: the first is drawn, not the lowest id.
     crate::eras::draw_same_turn_firsts(&mut s, &mut events);
     cities::process_borders(&mut s, &mut events);
@@ -961,6 +961,30 @@ pub(crate) mod test_support {
                 .into_iter()
                 .filter(|t| crate::eras::era_of_tech(*t) < era),
         );
+    }
+
+    /// Everyone at Peace and met, with one road through every city. An empire without one founds it.
+    pub fn join_by_road(s: &mut GameState) {
+        let d = s.diplomacy.as_mut().unwrap();
+        d.contacts = None;
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+        for p in 0..s.players.len() as u8 {
+            if s.cities_of(PlayerId(p)).next().is_none() {
+                let free = |h: &Hex| s.map.get(*h).unwrap().owner.is_none();
+                let at = s.map.hexes().find(free).expect("room for a city");
+                city(s, p, at, 1);
+            }
+        }
+        let cities: Vec<Hex> = s.cities.values().map(|c| c.pos).collect();
+        crate::roads::connect(&mut s.map, cities[0], &cities[1..]);
+    }
+
+    /// `cities::process_research` at the prices of `s` itself.
+    pub fn process_research(s: &mut GameState, events: &mut Vec<Event>) {
+        let start = s.clone();
+        cities::process_research(s, &start, events);
     }
 
     pub fn set_terrain(s: &mut GameState, h: Hex, t: Terrain) {
