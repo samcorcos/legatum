@@ -6,6 +6,7 @@
 //! dust if it comes in time, and simply stands there if it comes later.
 use super::landmarks::Landmark;
 use super::packets::{City, Improvement, Sight, Site};
+use legatum_core::types::ImprovementKind::{Aquaculture, FishingBoats};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How long the dust of one thing lasts, in seconds.
@@ -168,8 +169,11 @@ pub fn grown(before: &[City], city: &City, pack: impl Fn(&City) -> String) -> Op
 }
 
 /// Whether an improvement is new. An upgrade is not: the seat is told of its own alone, so one shows or goes as well when a
-/// city changes hands. Nor is one that comes to light where a camp or a tomb stood.
+/// city changes hands. Nor is one that comes to light where a camp or a tomb stood. Those at sea raise no dust.
 pub fn worked(before: &[Improvement], sites: &[Site], new: &Improvement) -> Option<Came> {
+    if matches!(new.kind, FishingBoats | Aquaculture) {
+        return None;
+    }
     match before.binary_search_by_key(&new.tile, |i| i.tile) {
         Ok(k) => (before[k].kind != new.kind).then_some(Came::New),
         Err(_) => (sites.iter().all(|s| s.tile != new.tile)).then_some(Came::New),
@@ -384,6 +388,7 @@ mod tests {
         assert_eq!(now(work(7, "Farm", false, false)), None);
         assert_eq!(now(work(5, "Farm", false, false)), Some(Came::New));
         assert_eq!(now(work(6, "Mine", false, false)), Some(Came::New));
+        assert_eq!(now(work(6, "FishingBoats", false, false)), None);
     }
 
     #[test]

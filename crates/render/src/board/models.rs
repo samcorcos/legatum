@@ -686,9 +686,8 @@ impl Models {
                            large: f32,
                            stand: &dyn Fn(&[Corner]) -> Vec<Corner>,
                            foot: &dyn Fn([f32; 2]) -> f32| {
-                let start = indices.len();
                 let Some(model) = pack.models.get(model) else {
-                    return start;
+                    return;
                 };
                 let own = &model.levels[level.min(model.levels.len() - 1)];
                 let part = |r: &std::ops::Range<u32>| r.start as usize..r.end as usize;
@@ -697,15 +696,11 @@ impl Models {
                 reach_down(&mut stood, large, ground, foot);
                 corners.extend(stood);
                 indices.extend(pack.indices[part(&own.indices)].iter().map(|&i| i + base));
-                start
             };
-            // Where the indices of each house begin, and at last those of the Walls.
-            let mut starts = vec![];
             for (model, place) in houses {
                 let foot = place.foot(ground);
-                starts.push(put(model, scale, &|own| place.stand(own, scale), &|_| foot));
+                put(model, scale, &|own| place.stand(own, scale), &|_| foot);
             }
-            starts.push(put("", scale, &|_| vec![], &|_| 0.));
             if let Some((walls, pieces)) = &walls {
                 for &(model, side) in pieces {
                     put(model, WALLS, &|own| walls.bend(side, own), &|at| {
@@ -764,7 +759,6 @@ impl Models {
         (corners, indices)
     }
 
-    /// Let go of what [`Self::build`] made. Its place among the packs stays, for a town built there again.
     /// Set a town aside under another name, as it stands, before it is built anew.
     pub fn set_aside(&mut self, name: &str, aside: &str) {
         let old = self.names.remove(aside);
@@ -777,6 +771,7 @@ impl Models {
         }
     }
 
+    /// Let go of what [`Self::build`] made. Its place among the packs stays, for a town built there again.
     pub fn raze(&mut self, d: &Device, name: &str) {
         if let Some(&k) = self.names.get(name) {
             let own = &mut self.packs[k];

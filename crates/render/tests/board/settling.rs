@@ -450,6 +450,20 @@ fn what_was_there_before_shows_until_the_dust_hides_it() {
         board.set_view(middle(tile), 3., 50., 0., view).unwrap();
         gpu.picture_at(board, [720, 480], seconds)
     };
+    // Walls that are being built stay where they were too.
+    let ringed = |board: &mut Board, tier: u32| {
+        let cities = serde_json::json!([0, [[TOWN, 7, tier, 3, "Sparta", 5, 0]]]);
+        board.update_cities(&cities.to_string()).unwrap();
+    };
+    ringed(&mut board, 2);
+    let wanted = board.packs_wanted();
+    gpu.install(&mut board, &wanted);
+    let before = look(&mut board, TOWN, 1.);
+    ringed(&mut board, 3);
+    let [now, later] = [2., 4.].map(|seconds| differ(&before, &look(&mut board, TOWN, seconds)));
+    println!("walls: {now} {later}");
+    assert!(2 * now < later, "walls: {now} {later}");
+    send(&gpu, &mut board, 0, true);
     let before = [TOWN, WONDER].map(|tile| look(&mut board, tile, 5.));
     send(&gpu, &mut board, 1, true);
     let first = [TOWN, WONDER].map(|tile| look(&mut board, tile, 6.));
@@ -459,6 +473,60 @@ fn what_was_there_before_shows_until_the_dust_hides_it() {
         println!("{now} {later}");
         // The ground under a town takes its new shape at once, and the grass moves.
         assert!(2 * now < later, "{k}: {now} {later}");
+    }
+}
+
+/// The page sends a turn in several packets, a few frames apart.
+#[test]
+fn another_packet_during_the_dust_changes_nothing_in_it() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let work = |tile: i32| serde_json::json!({"tile": tile, "kind": "Mine", "upgraded": false, "pillaged": false});
+    let look = |board: &mut Board, seconds| look(&gpu, board, 4.8, seconds);
+    let mut boards = [false, true].map(|more| {
+        let mut board = country(&gpu, 0, true);
+        // Its place far off is already painted.
+        for (works, seconds) in [(vec![work(2), work(MINE)], 1.), (vec![], 5.)] {
+            let works = serde_json::json!([0, works]).to_string();
+            board.update_improvements(&works).unwrap();
+            board.look_away();
+            look(&mut board, seconds);
+        }
+        (board, more)
+    });
+    let [one, two] = boards.each_mut().map(|(board, more)| {
+        let send = |board: &mut Board, works: Vec<serde_json::Value>| {
+            let works = serde_json::json!([0, works]).to_string();
+            board.update_improvements(&works).unwrap();
+        };
+        send(board, vec![work(MINE)]);
+        look(board, 6.);
+        if *more {
+            send(board, vec![work(2), work(MINE)]);
+        }
+        [6.04, 6.08, 6.3].map(|seconds| look(board, seconds))
+    });
+    for (k, (a, b)) in one.iter().zip(&two).enumerate() {
+        let off = differ(a, b);
+        println!("{k}: {off}");
+        assert!(off < 200, "{k}: {off}");
+    }
+}
+
+/// A captured town is not a new one.
+#[test]
+fn a_capture_ends_the_dust_of_a_town() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = country(&gpu, 0, true);
+    look(&gpu, &mut board, 1.25, 5.);
+    for (owner, seconds, dust) in [("Sparta", 6., true), ("Rome", 6.1, false)] {
+        let cities = serde_json::json!([0, [[TOWN, 7, 3, 3, owner, 0, 0]]]);
+        board.update_cities(&cities.to_string()).unwrap();
+        look(&gpu, &mut board, 1.25, seconds);
+        assert_eq!(board.rising(), dust, "{owner}");
     }
 }
 

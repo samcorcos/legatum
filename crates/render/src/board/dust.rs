@@ -27,9 +27,9 @@ const FULL: [f32; 2] = [0.09, 0.3];
 const BLOWN: [f32; 2] = [4.2, -1.1];
 
 impl Cloud {
-    /// How many parts it has. A wonder needs more than a mine.
+    /// How many parts it has. A wonder needs more than a farmhouse.
     fn count(&self) -> usize {
-        (3. + self.wide * (self.wide + self.high) / 27.).min(48.) as usize
+        (6. + self.wide * (self.wide + self.high) / 27.).min(48.) as usize
     }
 
     pub fn puffs(&self) -> impl Iterator<Item = Puff> + use<> {
@@ -37,7 +37,8 @@ impl Cloud {
         let part = (0.5 * own.wide).max(0.3 * own.high).clamp(4.2, 13.);
         // It bursts out, and then hardly spreads any more.
         let out = 1. - (1. - age).powi(8);
-        (0..n).map(move |k| {
+        // From the rim inwards: drawn last, the high middle lies over the dark feet of the rest.
+        (0..n).rev().map(move |k| {
             let luck = |what| rnd(i64::from(own.own) * 64 + k as i64, what, 9041) as f32;
             let far = ((k as f32 + 0.5) / n as f32).sqrt();
             let (sin, cos) = (2.4 * k as f32 + TAU * luck(0) / n as f32).sin_cos();

@@ -156,7 +156,7 @@ pub struct Board {
     dust: Vec<dust::Cloud>,
     /// The towns that have changed and the works that were there before, which show until the dust hides them.
     outgrown: BTreeSet<u32>,
-    replaced: BTreeMap<u32, (Work, f32)>,
+    replaced: BTreeMap<u32, Option<(Work, f32)>>,
     rising: bool,
     /// What grows on each hex, and the hexes that have to be planted again.
     growth: Vec<Growth>,
@@ -387,6 +387,11 @@ fn old_town(tile: u32) -> String {
 /// The same for the rings round it that come from `towns::WORKS`.
 fn built_walls(tile: u32) -> String {
     format!("walls-{tile}")
+}
+
+/// Those rings before the town changed.
+fn old_walls(tile: u32) -> String {
+    format!("old-walls-{tile}")
 }
 
 /// Nearest of the six hex-side unit directions.
@@ -722,6 +727,11 @@ impl Board {
                 self.models.raze(d, &built_town(tile));
                 self.models.raze(d, &built_walls(tile));
             }
+            for tile in std::mem::take(&mut self.outgrown) {
+                self.models.raze(d, &old_town(tile));
+                self.models.raze(d, &old_walls(tile));
+            }
+            self.replaced.clear();
             self.burnt.clear();
             self.landmarks.clear();
             self.fish.clear();
@@ -818,8 +828,8 @@ impl Board {
     pub fn update_cities(&mut self, json: &str) -> Result<(), String> {
         let cities = packets::rows(json, self.sight()?, |c: &City| c.tile)?;
         if cities != self.cities {
-            // A new age that leaves a town its pack ends no rise: its houses stay, or a few change on the way up.
-            let one = |c: &City| (c.tile, c.id, c.tier, town(c));
+            // A new age that leaves a town its pack ends no dust: its houses stay, or a few change under it.
+            let one = |c: &City| (c.tile, c.id, c.faction, c.tier, town(c));
             let look = |c: &[City]| c.iter().map(one).collect::<Vec<_>>();
             let other = changed(&look(&self.cities), &look(&cities), |c| c.0);
             self.settling.end(Kind::Town, other);
@@ -944,10 +954,11 @@ impl Board {
         for part in parts {
             self.pages.change(seen_from(part));
         }
-        for (&tile, old) in &before {
-            let new = self.settling.came(Kind::Work, tile).is_some();
-            if let Some(&z) = stood.get(&tile).filter(|_| new) {
-                self.replaced.entry(tile).or_insert((*old, z));
+        // Also when nothing stood there: another packet during the dust must not take the new work for the old one.
+        for &tile in self.works.keys() {
+            if self.settling.came(Kind::Work, tile).is_some() {
+                let old = || before.get(&tile).copied().zip(stood.get(&tile).copied());
+                self.replaced.entry(tile).or_insert_with(old);
             }
         }
         let either = before.keys().chain(self.works.keys());
@@ -1138,6 +1149,7 @@ impl Board {
             let came = self.settling.town(tile).is_some();
             if came && self.outgrown.insert(tile) {
                 self.models.set_aside(&name, &old_town(tile));
+                self.models.set_aside(&rings, &old_walls(tile));
                 self.flags.set_aside(tile);
             }
             let mesh = (self.models).build(d, &name, &from, &houses, ring, scale, &ground);
@@ -1328,6 +1340,9 @@ impl Board {
             let one = |i: &Improvement| (i.tile, i.kind);
             let kinds = |i: &[Improvement]| i.iter().map(one).collect::<Vec<_>>();
             let other = changed(&kinds(&self.improvements), &kinds(&improvements), |i| i.0);
+            for tile in &other {
+                self.replaced.remove(tile);
+            }
             self.settling.end(Kind::Work, other);
             for new in &improvements {
                 if let Some(came) = settling::worked(&self.improvements, &self.sites, new) {
@@ -2386,10 +2401,12 @@ impl Board {
                     .any(|l| l.0 == tile && self.places.contains_key(&l.pack())),
             });
         let hidden = |kind, tile: u32| self.settling.hidden(kind, tile, seconds);
-        self.replaced.retain(|&tile, _| hidden(Kind::Work, tile));
+        let settling = &self.settling;
+        (self.replaced).retain(|&tile, _| settling.came(Kind::Work, tile).is_some());
         let over = |t: &u32| !hidden(Kind::Town, *t);
         for tile in self.outgrown.extract_if(.., over) {
             self.models.raze(d, &old_town(tile));
+            self.models.raze(d, &old_walls(tile));
             self.flags.forget(tile);
         }
         let units = self.poses.iter().map(|p| p.at);
@@ -2630,7 +2647,7 @@ impl Board {
                 [at[0], at[1], at[2] + high / 2.],
                 1.6 * wide.hypot(high) + 12.,
             ) {
-                let own = 64 * tile + dust.len() as u32 % 64;
+                let own = 4 * tile + kind as u32;
                 dust.push(dust::Cloud {
                     at,
                     wide,
@@ -3004,11 +3021,11 @@ impl Board {
                 }
             }
             let windows = self.windows.of(city.tile).map(|n| n as i16);
-            let town_name = match settling.hidden(Kind::Town, city.tile, now) {
-                true => old_town(city.tile),
-                false => built_town(city.tile),
+            let names = match settling.hidden(Kind::Town, city.tile, now) {
+                true => [old_town(city.tile), old_walls(city.tile)],
+                false => [built_town(city.tile), built_walls(city.tile)],
             };
-            for name in [town_name, built_walls(city.tile)] {
+            for name in names {
                 let Some((pack, own)) = models.find(&name) else {
                     continue;
                 };
@@ -3022,9 +3039,10 @@ impl Board {
                     stand(pack, model, body, [1.8 * model.high, 0.], 1.);
                 }
             }
-            if let Some((_, own)) = models.find(&built_town(city.tile)) {
+            if settling.dust(Kind::Town, city.tile, now).is_some() {
                 // Its old houses make room for the new, so the dust is all over it, and over the feet of its pennants.
-                if let Some(whole) = own.pack.models.get(models::TOWN) {
+                let own = models.find(&built_town(city.tile));
+                if let Some(whole) = own.and_then(|m| m.1.pack.models.get(models::TOWN)) {
                     let size = [whole.radius, whole.high + 5.];
                     puff(Kind::Town, city.tile, [x, y, at[2]], size);
                 }
@@ -3059,21 +3077,23 @@ impl Board {
         }
         for mark in &built {
             let tile = &mark.0;
-            let before = settling.stage(*tile, now);
-            let hidden = before.is_none() && settling.hidden(Kind::Wonder, *tile, now);
-            let mark = before.as_ref().unwrap_or(mark);
-            let Some((pack, loaded)) = models.find(&mark.pack()) else {
-                continue;
-            };
             let [x, y] = geom::center(*tile as i32 % land.width(), *tile as i32 / land.width());
             // Whatever lies under land the seat has not explored, the plain plot there is always the same.
             let known = land.sight.as_ref().and_then(|s| s.tile(*tile)).is_some();
             let z = if known { land.at(x, y) } else { land::OPEN };
-            if let Some(model) = loaded.pack.models.get(&mark.model(known)) {
+            let new = models.find(&mark.pack());
+            if let Some(model) = new.and_then(|m| m.1.pack.models.get(&mark.model(known))) {
                 puff(Kind::Wonder, *tile, [x, y, z], [model.radius, model.high]);
-                if hidden {
-                    continue;
-                }
+            }
+            let before = settling.stage(*tile, now);
+            if before.is_none() && settling.hidden(Kind::Wonder, *tile, now) {
+                continue;
+            }
+            let mark = before.as_ref().unwrap_or(mark);
+            let Some((pack, loaded)) = models.find(&mark.pack()) else {
+                continue;
+            };
+            if let Some(model) = loaded.pack.models.get(&mark.model(known)) {
                 let mut here = Stand::new([x, y, z], 0., live(*tile));
                 if !known {
                     here.rows[0] = landmarks::PLOT;
@@ -3128,27 +3148,30 @@ impl Board {
                     under.get(under.len() / 2).copied().unwrap_or(0.)
                 });
                 let seen = live(tile);
+                let old = self.replaced.get(&tile).copied().flatten();
+                let old = old.and_then(|(w, z)| Some((w, loaded.pack.models.get(w.model)?, z)));
                 if settling.came(Kind::Work, tile).is_some() {
-                    // Many stand to one side of the hex's middle.
-                    let under = || feet.turned(work.model, work.turn);
+                    // Many stand to one side of the hex's middle, and what stood there before may have been on the other.
+                    let under = || {
+                        let old = old.iter().flat_map(|o| feet.turned(o.0.model, o.0.turn));
+                        feet.turned(work.model, work.turn).chain(old)
+                    };
                     let side = |k: usize, far: fn(f32, f32) -> f32| {
                         under().map(|p| p[k]).reduce(far).unwrap_or(0.)
                     };
                     let [a, b] = [0, 1].map(|k| [side(k, f32::min), side(k, f32::max)]);
                     let wide = (a[1] - a[0]).max(b[1] - b[0]) / 2. + 2.;
                     let at = [x + (a[0] + a[1]) / 2., y + (b[0] + b[1]) / 2., z];
-                    puff(Kind::Work, tile, at, [wide, model.high]);
+                    let high = old.map_or(0., |o| o.1.high).max(model.high);
+                    puff(Kind::Work, tile, at, [wide, high]);
                 }
-                let (mut work, mut model, mut z) = (work, model, z);
-                if settling.hidden(Kind::Work, tile, now) {
-                    let Some((old, up)) = self.replaced.get(&tile) else {
-                        continue;
-                    };
-                    let Some(own) = loaded.pack.models.get(old.model) else {
-                        continue;
-                    };
-                    (work, model, z) = (old, own, *up);
-                }
+                let (work, model, z) = match settling.hidden(Kind::Work, tile, now) {
+                    true => match old {
+                        Some(old) => old,
+                        None => continue,
+                    },
+                    false => (*work, model, z),
+                };
                 let fire = (seen && work.model == "camp")
                     .then(|| campfire::Fire::new([x, y, z], work.turn, near([x, y, z]) / density))
                     .flatten();

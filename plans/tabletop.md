@@ -151,7 +151,9 @@ slides, grows or is ever half out of the ground (decision `2026-12/31-3d-buildin
 place after 0.14 seconds and is gone after 1.2. Until it hides the place, what stood there before still shows: a wonder's last
 stage, another kind of work, or the whole old town with its pennants (`Models::set_aside`). A town that grows has dust all over,
 since its old houses make room for the new ones. New Walls on their own have none: the page runs its light along them. The dust
-also takes the contact shade off what it hides, or the edges of a building would show on top of it. An upgraded improvement
+also takes the contact shade off what it hides, or the edges of a building would show on top of it. What is painted
+on the ground, such as a farm's fields and a town's streets, changes at once, and only what stands on it waits for the dust.
+Fishing boats and other works at sea raise none. An upgraded improvement
 changes at once: the seat is told of its own upgrades alone, so one shows or goes as well when a city changes hands. A camp, a
 ruin and a Royal Tomb also stand there at once: their rows don't tell a tomb that moves from a new one, and the page does not
 hold a tomb back until the turn's production. Several things in one frame set off up to 0.15 seconds apart.

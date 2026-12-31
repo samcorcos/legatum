@@ -55,7 +55,7 @@ interface WebMap extends TableRenderer, PageHost {
   painting(): boolean;
   /** Dust rises round something just built: the next frame should follow at once. */
   rising(): boolean;
-  /** The coming packets are not the next turn, so nothing in them settles into place. */
+  /** The coming packets are not the next turn, so nothing in them raises dust. */
   look_away(): void;
   ambient(): number;
   busy(): boolean;
