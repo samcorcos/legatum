@@ -62,7 +62,7 @@ function chapterTopics(page: Element, section: GuideSection, label: string): Des
   for (const { k, t } of guideBlocks(page)) {
     const text = plain(t), bold = k === 'p' || k === 'li' ? /^\*\*(.+?)\*\*[.:]?\s*/.exec(t) : null, lead = bold && plain(bold[1]!);
     if (k === 'h') { head = current = add(text, PEOPLES.has(text) ? 'People' : 'How to Play', chapter); term = null; }
-    // The sources under a wonder's history are links, not rules.
+    // The sources under a history article are links, not rules.
     else if (k === 'h4') { current = text === 'Historical sources' ? null : add(text, parent(), head); term = null; }
     else if (k === 'dt') {
       if (current && !current.body.length) current.termsFirst = true;

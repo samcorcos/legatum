@@ -1,5 +1,6 @@
 .wonder-history { text-align: left; max-width: 64ch; margin: 18px auto 8px; padding-top: 12px; border-top: 1px solid var(--rule-2); font: 14px/1.55 var(--sans); }
 .wonder-history h3 { margin: 0; font: 600 24px/1.2 var(--display); }
+.wonder-history h3 .icon { margin-right: 10px; vertical-align: -5px; }
 .wonder-history p { margin: 8px 0; }
 .wonder-history .wonder-history-place { color: var(--ink-2); font-size: 12px; }
 .wonder-history summary { cursor: pointer; color: var(--accent); padding: 8px 0; }
