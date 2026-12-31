@@ -2632,6 +2632,14 @@
     },
     {
      "k": "dt",
+     "t": "M"
+    },
+    {
+     "k": "dd",
+     "t": "Show all the land you have explored on one screen. Press M again to go back to where you were. The Whole map button under the minimap does the same."
+    },
+    {
+     "k": "dt",
      "t": "N"
     },
     {

@@ -59,12 +59,47 @@
   outline: 2px solid var(--focus-ring, var(--ink));
   outline-offset: 2px;
 }
-.table-controls {
+.map-controls {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
+  justify-content: space-between;
   gap: 4px;
   padding: 3px;
   border-top: 1px solid var(--rule);
+}
+/* Reset view goes on a row above the rest, so nothing moves under the pointer when it appears. */
+.table-controls {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  gap: 4px;
+  width: 132px;
+}
+.map-controls .whole-map {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 92px;
+  height: 28px;
+  padding: 0 6px;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--rule);
+  font: 600 11px/1 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .map-controls .whole-map:hover { color: var(--accent); border-color: var(--accent); }
+}
+.map-controls .whole-map:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
+.whole-map kbd { padding: 0 2px; font: 600 9px var(--sans); color: var(--muted); border: 1px solid var(--rule); background: var(--panel); }
+/* Touch buttons are 44 px wide (touch.css): room for the four on one row, under Whole map where they don't fit beside it. */
+@media (pointer: coarse) {
+  .map-controls { flex-wrap: wrap; }
+  .table-controls { width: 188px; }
+  .whole-map kbd { display: none; }
 }
 .table-controls button {
   display: inline-flex;
@@ -75,7 +110,7 @@
   padding: 0 6px;
 }
 .table-controls .table-reset {
-  margin-left: auto;
+  flex: 1 0 100%;
   padding: 0 10px;
   font-weight: 700;
   white-space: nowrap;

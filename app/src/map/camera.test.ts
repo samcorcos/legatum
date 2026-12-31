@@ -151,7 +151,7 @@ describe('CameraDriver arbitration', () => {
 });
 
 it('tells the advisor making room from a move of the player\'s (#4452)', () => {
-  const center = vi.fn(), unregister = registerMapCamera({ viewport: () => ({ x: 0, y: 0, zoom: 1, w: 100, h: 100 }), center });
+  const center = vi.fn(), unregister = registerMapCamera({ viewport: () => ({ x: 0, y: 0, zoom: 1, w: 100, h: 100 }), center, wholeMap: () => {} });
   slideMap({ x: 50, y: 50 }, { x: 70, y: 50 });
   expect(center.mock.lastCall![3]).toBe(true);
   centerOnWorld(5, 5, true);

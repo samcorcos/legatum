@@ -2,14 +2,14 @@
 // The 3D table as the player handles it: the map component over the tests' own renderer view (tableStandIn.ts).
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCombatFx } from '../feel';
 import { hexEq, hexToPixel, tileIndex } from '../hex';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { FixtureClient, keepAliveCity, refreshVision } from '../test/fixtureEngine';
 import type { Event, Hex, PlayerView } from '../types';
-import { centerOnWorld } from './camera';
+import { centerOnWorld, toggleWholeMap } from './camera';
 import { CITY_SHIMMER_MS } from './cityShimmer';
 import { HEX_SIZE } from './grid';
 import { IDLE_FPS } from './idleLife';
@@ -21,9 +21,11 @@ import { createMapSurface, type MapSurface } from './mapSurface';
 import { playedBoard } from './playedBoard';
 import { draw, perf } from './render';
 import { dragged, NORMAL, setStance, useStance } from './stance';
-import { TableControls } from './TableControls';
+import { MapControls, TableControls } from './TableControls';
 import { tableStandIn } from './tableStandIn';
 import { Board, type Camera } from './view';
+import { exploredBounds } from './knownBounds';
+import { forgetWholeMap } from './wholeMap';
 
 vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1'); Object.defineProperty(navigator, 'gpu', { value: {} }); });
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
@@ -885,6 +887,75 @@ it('its buttons lean, turn and reset, and Reset shows only away from the normal 
   push('Reset view');
   expect(useStance.getState().stance).toEqual(NORMAL);
   expect(button('Reset view')).toBeUndefined();
+});
+
+describe.each(['3d', '2d'])('the Whole map button on the %s map', (mode) => {
+  beforeEach(() => {
+    forgetWholeMap();
+    act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas), createElement(MapControls))));
+    map = document.querySelector('canvas.map-canvas')!;
+    if (mode === '2d') act(() => { window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail: '2d' })); });
+    else act(() => setStance({ lean: 35, turn: 40 }));
+    Object.assign(hook().camera, { x: 500, y: 600, zoom: 1.3 });
+    act(() => hook().redraw());
+    rest();
+  });
+  const button = () => document.querySelector<HTMLButtonElement>('.whole-map')!;
+  const at = () => { const { x, y, zoom, table } = hook().camera; return { x, y, zoom, lean: table?.lean, turn: table?.turn }; };
+  const push = () => { act(() => button().click()); rest(); };
+  /** The game sends the player to a unit, as Return does. */
+  const send = (hex: Hex) => { act(() => useGame.getState().jumpTo(hex)); rest(); };
+
+  it('shows all explored land, keeps the selection and the way the map stands, and goes back exactly', () => {
+    const left = at();
+    push();
+    expect(button().textContent).toContain('Go back');
+    const view = useGame.getState().views![0];
+    view.tiles.forEach((tile, i) => {
+      if (!tile.explored) return;
+      const r = Math.floor(i / view.width), p = hook().toScreen({ q: i % view.width - (r - (r & 1)) / 2, r });
+      expect(p.x > 0 && p.x < W && p.y > 0 && p.y < H).toBe(true);
+    });
+    expect(useGame.getState().selection).toEqual({ kind: 'unit', id: own.id });
+    expect(at()).toMatchObject({ lean: left.lean, turn: left.turn });
+    push();
+    expect(at()).toEqual(left);
+    expect(button().textContent).toContain('Whole map');
+  });
+  it('fits again once the player has moved the map', () => {
+    push();
+    const whole = at();
+    act(() => centerOnWorld(whole.x + 300, whole.y));
+    rest();
+    expect(button().textContent).toContain('Whole map');
+    push();
+    expect(at().x).toBeCloseTo(whole.x);
+    expect(at().zoom).toBeCloseTo(whole.zoom);
+  });
+  it('comes back to the zoom the player was playing at when the game goes to a unit, also when two follow at once', () => {
+    push();
+    expect(at().zoom).not.toBeCloseTo(1.3);
+    act(() => useGame.getState().jumpTo(other.pos));
+    now += 100; frame();
+    send(own.pos);
+    expect(at().zoom).toBe(1.3);
+    expect(button().textContent).toContain('Whole map');
+    // The zoom the player picks next is theirs.
+    wheel({ x: W / 2, y: H / 2 }, 200); rest();
+    const { zoom } = at();
+    send(other.pos);
+    expect(at().zoom).toBe(zoom);
+  });
+});
+
+it('the whole map gives away nothing of unexplored land', () => {
+  const view = useGame.getState().views![0];
+  const far = { ...view, cities: [...view.cities], tiles: view.tiles.map((t) => ({ ...t })) };
+  const more = { ...far, height: far.height + 20, tiles: [...far.tiles, ...Array.from({ length: far.width * 20 }, () => ({ ...far.tiles[0], explored: false, visible: false }))] };
+  expect(exploredBounds(more, false)).toEqual(exploredBounds(far, false));
+  toggleWholeMap(); rest();
+  const { x, y } = hook().camera, b = exploredBounds(view, false);
+  expect(x).toBeGreaterThan(b.minX); expect(x).toBeLessThan(b.maxX); expect(y).toBeGreaterThan(b.minY); expect(y).toBeLessThan(b.maxY);
 });
 
 it('goes back to the flat view with 2D, and stands as the player left it in 3D again', async () => {

@@ -15,7 +15,7 @@ import { coverRails, firstWithRoom, visibleTilePoint } from '../celebrate/visibl
 import { pieceRise } from './tableMarks';
 import { visibleTimeout } from './visibleTimeout';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { knownBounds } from './knownBounds';
+import { exploredBounds, knownBounds } from './knownBounds';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView, UnitView } from '../types';
 import { hexEq, hexToPixel, tileIndex, within } from '../hex';
@@ -79,10 +79,11 @@ import { deskShellOn } from '../desktop/flag';
 import { pendingRenameOrder, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
 import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
+import { clearArea, forgetWholeMap, leaveWholeMap, movedFromWholeMap, useWholeMap, wholeMapShown } from './wholeMap';
 import { createCameraDriver, notifyMapCamera, onMapCamera, registerMapCamera, type CameraDriverController } from './camera';
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
-import { Drifting, glideShare, type Pull, pulled, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
+import { Drifting, glidePlace, glideShare, type Pull, pulled, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
 import { followQueue } from './queueCamera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
@@ -944,7 +945,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const bannerRoom = (hex: Hex, zoom: number, room: number, slack = 10) => {
     const shown = frame.current.view, city = shown?.cities.find((c) => hexEq(c.pos, hex));
     if (!shown || !city) return null;
-    const banner = bannerReach(city, { ...frame.current, view: shown, modeledCities: standing.current?.modeledCities }, zoom, { cam: cam.current, ...size.current });
+    const banner = bannerReach(city, { ...frame.current, view: shown, modeledCities: standing.current?.modeledCities }, zoom, { cam: { ...cam.current, zoom }, ...size.current });
     // The report slides in 10 px as it opens, and is measured before it settles.
     const reach = (px: number) => Math.max(room, px + slack);
     return { left: reach(banner.left), top: reach(banner.top), right: reach(banner.right), bottom: reach(banner.bottom) };
@@ -954,7 +955,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // On the 3D table, switching animations on or off ends a glide under way, and otherwise leaves the view where the player has it.
   const focused = useRef<typeof focus>(null);
   const manuallyFramed = useRef(false), handMoves = useRef(0);
-  const movedByHand = () => { manuallyFramed.current = true; handMoves.current++; };
+  const takeMap = () => { manuallyFramed.current = true; handMoves.current++; };
+  const movedByHand = (zoomTo?: number) => { takeMap(); movedFromWholeMap(zoomTo ?? cam.current.zoom, zoomTo !== undefined); };
   // The shimmer on the city a mission's button leads to: which request it answers, and when it was first drawn.
   const shimmer = useRef({ seq: 0, at: -Infinity });
   useEffect(() => {
@@ -962,10 +964,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     focused.current = focus;
     manuallyFramed.current = false;
     const start = startCamera();
+    // From the whole map, back to the zoom the player was playing at.
+    const zoom = useWholeMap.getState().zoom ?? start.zoom;
+    leaveWholeMap();
     let p = hexToPixel(focus.hex, HEX_SIZE);
     const canvas = canvasRef.current, game = canvas?.closest('.game');
     if ((focus.clear || selection) && canvas && game) {
-      const r = canvas.getBoundingClientRect(), { zoom } = start;
+      const r = canvas.getBoundingClientRect();
       if (r.width && r.height) {
         const origin = { x: r.width / 2, y: r.height / 2 };
         const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
@@ -979,13 +984,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         const visible = withBanner(roomy) ?? withBanner(tight)
           ?? visibleTilePoint(origin, roomy, bounds, obstacles)
           ?? visibleTilePoint(origin, tight, bounds, obstacles);
-        if (visible) p = panned({ ...start, ...p }, { w: r.width, h: r.height }, origin, visible);
+        if (visible) p = panned({ ...start, ...p, zoom }, { w: r.width, h: r.height }, origin, visible);
       }
     }
     const t0 = performance.now();
     // First focus of a game snaps instead of flying across the planet.
     if (still || focus.seq <= 1 || (start.x === 0 && start.y === 0)) {
-      jumpTo({ x: p.x, y: p.y });
+      jumpTo({ x: p.x, y: p.y, zoom });
+      forgetWholeMap();
       return;
     }
     const token = cameraDriver.enterGlide('focus', (tok, setRaf, done) => {
@@ -993,11 +999,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         if (!cameraDriver.is(tok)) return;
         const k = Math.min(1, Math.max(0, t - t0) / 380);
         const e = glideShare(k, !!cam.current.table);
-        cam.current.x = start.x + (p.x - start.x) * e;
-        cam.current.y = start.y + (p.y - start.y) * e;
+        Object.assign(cam.current, glidePlace(start, { ...p, zoom }, e));
         dirty.current = true;
         if (k < 1) setRaf(requestAnimationFrame(step));
-        else done();
+        else { forgetWholeMap(); done(); }
       };
       setRaf(requestAnimationFrame(step));
     }, 400);
@@ -1320,8 +1325,43 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           setRaf(requestAnimationFrame(step));
         }, dur + 20);
       },
+      wholeMap: () => {
+        const canvas = canvasRef.current, game = canvas?.closest('.game'), s = useGame.getState(), v = s.views?.[s.seat];
+        if (!canvas || !game || !v || !size.current.w || !size.current.h) return;
+        const from = startCamera(), { on, home } = useWholeMap.getState();
+        takeMap();
+        const back = on ? home : null;
+        let to = back;
+        if (back) useWholeMap.setState({ on: false });
+        else {
+          const bounds = exploredBounds(v, isReadOnlyObserver(s));
+          const area = clearArea(size.current, hudObstacles(canvas, game), { w: bounds.maxX - bounds.minX, h: bounds.maxY - bounds.minY });
+          const { x, y, zoom } = fitWorldCamera(bounds, size.current, 8, from.table, area);
+          to = { x, y, zoom };
+          wholeMapShown({ x: from.x, y: from.y, zoom: from.zoom });
+        }
+        const end = to!, t0 = performance.now(), dur = 380;
+        const arrived = () => { if (back) forgetWholeMap(); };
+        if (motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
+          jumpTo(end);
+          arrived();
+          return;
+        }
+        cameraDriver.enterGlide('whole', (tok, setRaf, done) => {
+          const step = (now: number) => {
+            if (!cameraDriver.is(tok)) return;
+            const k = Math.min(1, Math.max(0, now - t0) / dur);
+            Object.assign(cam.current, glidePlace(from, end, glideShare(k, !!cam.current.table)));
+            dirty.current = true;
+            if (k < 1) setRaf(requestAnimationFrame(step));
+            else { arrived(); done(); }
+          };
+          setRaf(requestAnimationFrame(step));
+        }, dur + 20);
+      },
     });
     return () => {
+      forgetWholeMap();
       cameraDriver.cancel();
       setMapProjector(null);
       unregister();
@@ -2053,11 +2093,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
 
+  // Clear of the panels, the whole known map can stand a little farther off than this. The wheel then stops where the view is.
   const effectiveMinZoom = () => {
     const s = useGame.getState();
     const v = s.views?.[s.seat];
     if (!v || !size.current.w || !size.current.h) return MIN_ZOOM;
-    return Math.min(MIN_ZOOM, fitWorldCamera(worldBounds(v), size.current, undefined, cam.current.table).zoom);
+    return Math.min(MIN_ZOOM, cam.current.zoom, fitWorldCamera(worldBounds(v), size.current, undefined, cam.current.table).zoom);
   };
 
   const effectiveMaxZoom = () => {
@@ -2093,7 +2134,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false, pinch = false) => {
-    movedByHand();
+    movedByHand((cameraDriver.zoomTarget() ?? cam.current).zoom * factor);
     if (cam.current.table && !tableStill()) {
       const c = cam.current, seen = { ...startCamera(), table: visibleCamera().table ?? c.table }, now = frameAt.current, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
       // It takes over from a glide or a held key where the player sees the view, and holds the ground they see under the pointer.
@@ -2250,7 +2291,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // Only a camera that moved needs a redraw: a plain mouse move over the map changes nothing drawn by itself.
     const c = cam.current;
     if (result.camera.x !== c.x || result.camera.y !== c.y || result.camera.zoom !== c.zoom) {
-      movedByHand();
+      movedByHand(result.camera.zoom === c.zoom ? undefined : result.camera.zoom);
       Object.assign(c, result.camera);
       dirty.current = true;
     }

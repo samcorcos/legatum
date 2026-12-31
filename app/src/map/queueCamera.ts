@@ -12,7 +12,8 @@ import type { Pt } from './combatFx';
 import { hexToPixel } from '../hex';
 import { HEX_SIZE } from './grid';
 import type { Box } from './placeCard';
-import { glideShare } from './tableMotion';
+import { glidePlace, glideShare } from './tableMotion';
+import { forgetWholeMap, leaveWholeMap, useWholeMap } from './wholeMap';
 import { panned, worldToScreen, type Camera } from './view';
 
 type Anim = NonNullable<ReturnType<typeof useGame.getState>['anim']>;
@@ -104,13 +105,17 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
     // An opened report can cover the fight on stage: look at it again.
     if (s.reportOpen && !p.reportOpen) shown = -1;
   });
+  /** From the whole map, a fight is seen at the zoom the player was playing at (`wholeMap.ts`). */
+  const near = () => ({ ...cam, zoom: useWholeMap.getState().zoom ?? cam.zoom });
   const glideTo = (p: Pt) => {
     releaseGlide();
+    const to = { ...p, zoom: near().zoom };
+    leaveWholeMap();
     const t0 = performance.now();
     landed = t0 + GLIDE_MS;
     cancelGlide = host.glide((isActive, setRaf, done) => {
       // Only now: whatever moved the view until here has been stopped.
-      const start = { x: cam.x, y: cam.y };
+      const start = { x: cam.x, y: cam.y, zoom: cam.zoom };
       const step = (now: number) => {
         if (!isActive()) return;
         if (taken) {
@@ -120,12 +125,12 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
         }
         const k = Math.min(1, Math.max(0, now - t0) / GLIDE_MS);
         const e = glideShare(k, !!cam.table);
-        cam.x = start.x + (p.x - start.x) * e;
-        cam.y = start.y + (p.y - start.y) * e;
+        Object.assign(cam, glidePlace(start, to, e));
         host.redraw();
         if (k < 1) setRaf(requestAnimationFrame(step));
         else {
           cancelGlide = () => {};
+          forgetWholeMap();
           done();
         }
       };
@@ -139,12 +144,12 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
     const r = canvas.getBoundingClientRect();
     if (taken || s.focus !== focus || host.story() || !at || !r.width) return;
     const p = hexToPixel(at, HEX_SIZE), { x, y } = worldToScreen(cam, r.width, r.height, p.x, p.y);
-    const covers = host.covers(), room = HEX_SIZE * cam.zoom, area = { left: 0, top: 0, right: r.width, bottom: r.height };
+    const view = near(), covers = host.covers(), room = HEX_SIZE * view.zoom, area = { left: 0, top: 0, right: r.width, bottom: r.height };
     // Seen: its whole tile is on the screen, and no panel is over its middle.
-    if (x >= room && x <= r.width - room && y >= room && y <= r.height - room && !covers.some((b) => x > b.left && x < b.right && y > b.top && y < b.bottom)) return;
+    if (view.zoom === cam.zoom && x >= room && x <= r.width - room && y >= room && y <= r.height - room && !covers.some((b) => x > b.left && x < b.right && y > b.top && y < b.bottom)) return;
     const mid = { x: r.width / 2, y: r.height / 2 };
     const to = visibleTilePoint(mid, room * 2.5, area, covers) ?? visibleTilePoint(mid, room, area, covers) ?? mid;
-    glideTo(panned({ ...cam, ...p }, { w: r.width, h: r.height }, mid, to));
+    glideTo(panned({ ...view, ...p }, { w: r.width, h: r.height }, mid, to));
   };
   const tick = () => {
     if (useGame.getState().anim !== anim) return;
@@ -156,23 +161,23 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
       host.clearHover();
       const r = canvas.getBoundingClientRect(), p = q.beats[k].center;
       const mid = { x: r.width / 2, y: r.height / 2 };
-      const { x: sx, y: sy } = worldToScreen(cam, r.width, r.height, p.x, p.y);
+      const { x: sx, y: sy } = worldToScreen(cam, r.width, r.height, p.x, p.y), view = near();
       // A fight just under the strip would show its damage figures behind it (#2428): the frame's top edge is
       // measured over the map below the strip. Its other edges stay where they were.
       const cover = stripCover(r.top, r.height), m = (1 - QUEUE_SAFE_FRAME) / 2;
       const mx = r.width * m, top = cover + (r.height - cover) * m, foot = r.height * (1 - m);
       // Inside the frame, a panel (the turn dock, the minimap, an open unit card) can still cover the fight's tile.
       // Zoomed out, its words ("Destroyed") are wider than the tile.
-      const room = Math.max(LABEL_ROOM, HEX_SIZE * cam.zoom), area = { left: 0, top: 0, right: r.width, bottom: r.height }, covers = host.covers();
+      const room = Math.max(LABEL_ROOM, HEX_SIZE * view.zoom), area = { left: 0, top: 0, right: r.width, bottom: r.height }, covers = host.covers();
       const covered = covers.some((b) => sx + room > b.left && sx - room < b.right && sy + room > b.top && sy - room < b.bottom);
-      const outside = sx < mx || sx > r.width - mx || sy < top || sy > foot;
+      const outside = view.zoom !== cam.zoom || sx < mx || sx > r.width - mx || sy < top || sy > foot;
       if (r.width && (covered || outside)) {
         // To the middle of the map, or the clear spot nearest it when a panel covers that too (of two about as near,
         // the one on the fight's side): with room for the tiles around the fight, or as much as the panels leave.
         // With no clear spot at all, only a fight outside the frame moves.
         const clear = (tiles: number) => visibleTilePoint(mid, room * tiles, area, covers, { x: sx, y: sy });
         const to = clear(2.5) ?? clear(2) ?? clear(1) ?? (outside ? mid : null);
-        if (to) glideTo(panned({ ...cam, ...p }, { w: r.width, h: r.height }, mid, to));
+        if (to) glideTo(panned({ ...view, ...p }, { w: r.width, h: r.height }, mid, to));
       }
     }
     if (t < q.end + BACK_MS) frameId = requestAnimationFrame(tick);
