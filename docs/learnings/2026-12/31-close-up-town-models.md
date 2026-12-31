@@ -68,3 +68,6 @@
 - **What is made for each town needs its own limit.** The pack counted against the memory budget of the finer packs, but the Walls that are
   joined for each town did not, at 1.2 to 1.4 MB a town. Every town ever visited kept them while one town of that style was near: 39 MB
   after 32 towns, more than the pack. Now the eight towns out of view that were seen last stay, and a test pans past twelve.
+- **A merge without a conflict can still leave a town out of step with its land.** #4814 made land fade softly out of sight. The near look of a
+  town's ground had its own copy of the old rule, all or nothing for each hex, and Git saw no conflict. Both now call one function
+  (`remembered` in `ground.wgsl`), and `a_near_town_goes_out_of_sight_as_its_land_does` compares the two looks.

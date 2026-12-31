@@ -466,8 +466,8 @@ fn lived_in(paint: vec4f, p: vec2f, at: vec2f, hex: vec4u, road: Course, edge: f
     if here.half_width > 0. { share *= smoothstep(1.,3.5,from_river(here,half_river(here))); }
     if share <= 0. { return paint.rgb; }
     let own = beaten(paint.rgb*paint.rgb,p,at,hex.w>>8u,scale,1.);
-    var earth = own.rgb;
-    if (hex.x&3u) != 2u { earth = washed(earth)*(1.-.24*hatched(p,scale)); }
+    // It goes out of sight with the land round it.
+    let earth = remembered(own.rgb,p,in_sight(p),0.,scale);
     return mix(paint.rgb,sqrt(earth),.97*share*own.a);
 }
 fn lay_at(p: vec2f, scale: f32) -> vec4f {
@@ -899,6 +899,16 @@ fn in_sight(p: vec2f) -> vec2f {
     return vec2(smoothstep(.2,.8,part+drift*part*(1.-part)),1.-known/all);
 }
 
+// A colour as it shows with so much of the land round it in sight (`in_sight`), `sea` how much of it is water.
+fn remembered(known: vec3f, p: vec2f, sight: vec2f, sea: f32, scale: f32) -> vec3f {
+    let past = washed(known);
+    // The strokes stand at their full strength as soon as the wash is half in, so that it reads at once. They are stronger where
+    // they are hard to see: on pale sand and snow, and on the sea beside the fog.
+    let pale = smoothstep(.72,.84,dot(sqrt(past),vec3(.3,.59,.11)));
+    let stroke = .26+.12*max(pale,sea*smoothstep(0.,.12,sight.y));
+    return mix(past,known,sight.x)*(1.-stroke*hatched(p,scale)*smoothstep(.15,.5,1.-sight.x));
+}
+
 // The board's paint at one place, as the square root of its colour, then how much of it is water. `sways` is how much of a gust it
 // shows (crops.wgsl).
 struct Painted { paint: vec4f, sways: f32 }
@@ -975,12 +985,7 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     // The line round each hex: just enough to count hexes by. Plain water shows it more than land does, so it is fainter there.
     base *= 1.-mix(.15,0.,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
     let known = max(base,vec3(.0005));
-    let past = washed(known);
-    // The strokes stand at their full strength as soon as the wash is half in, so that it reads at once. They are stronger where
-    // they are hard to see: on pale sand and snow, and on the sea beside the fog.
-    let pale = smoothstep(.72,.84,dot(sqrt(past),vec3(.3,.59,.11)));
-    let stroke = .26+.12*max(pale,sea*smoothstep(0.,.12,sight.y));
-    let land = mix(past,known,sight.x)*(1.-stroke*hatched(p,scale)*smoothstep(.15,.5,1.-sight.x));
+    let land = remembered(known,p,sight,sea,scale);
     // The sand the waves reach is marked as barely wet, so that a frame knows to look for them there. None reach a wonder's
     // own ground.
     let paint = vec4(sqrt(land),max(max(water,river.wet),.02*step(here.inland,3.6)*step(held,.5)));

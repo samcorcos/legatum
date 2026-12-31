@@ -4160,6 +4160,62 @@ fn a_lone_remembered_hex_is_washed_and_its_neighbours_are_painted_with_it() {
     }
 }
 
+/// The trodden ground of a town goes out of sight with the land it lies in, whether it shows its look from close by or not.
+#[test]
+fn a_near_town_goes_out_of_sight_as_its_land_does() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tile = 4 * SIZE[0] + 6;
+    let [x, y] = middle(tile);
+    let city = serde_json::json!([0, [{"tile": tile, "id": 1, "tier": 3, "era": 1, "faction": null, "walls": 0, "approaches": 0, "burnt": 0}]]);
+    // The town alone in sight, and all in sight but the town.
+    for own in [true, false] {
+        let alone = |t: i32| Some((t == tile) == own);
+        let mut boards = [
+            plain(&gpu, "Grassland", |_| Some(true), [0; 4]),
+            plain(&gpu, "Grassland", |_| Some(false), [0; 4]),
+            plain(&gpu, "Grassland", alone, [0; 4]),
+        ];
+        for board in &mut boards {
+            board.update_cities(&city.to_string()).unwrap();
+            gpu.install(board, &["town-ancient".into(), "town-ancient-close".into()]);
+        }
+        let [far, near] = [false, true].map(|close| {
+            let [live, old, alone] = boards.each_mut().map(|board| {
+                board.close_ups = close;
+                see(&gpu, board, [x, y, 4.8, 90., 0.])
+            });
+            // How far the ground has gone from in sight to remembered in the six corners of the hex, where that starts before
+            // the look from close by wears off. The strokes over remembered land are left out.
+            let mut all = vec![];
+            for k in 0..240 {
+                let angle = 30. + 60. * (k % 6) as f32 + 0.4 * (k / 6 - 20) as f32;
+                let (sin, cos) = angle.to_radians().sin_cos();
+                for out in [27., 28., 29., 30., 31.] {
+                    let [a, b] = [out * cos, out * sin];
+                    let stroke = (x + y + a + b) / 8.;
+                    if (stroke - stroke.round()).abs() * 8. < 1. {
+                        continue;
+                    }
+                    let [px, py] = [720. + 9.6 * a, 450. + 9.6 * b].map(|v| v as u32);
+                    let whole = apart(&live, &old, px, py);
+                    if whole > 8. {
+                        all.push(apart(&live, &alone, px, py) / whole);
+                    }
+                }
+            }
+            all.sort_by(f32::total_cmp);
+            assert!(all.len() > 500, "only {} places", all.len());
+            // Houses go with their town, all or nothing, so they stand at one end of the row.
+            all[all.len() * if own { 4 } else { 1 } / 5]
+        });
+        println!("own {own}: remembered {far} from further off, {near} from close by");
+        assert!((0.05..0.95).contains(&far), "own {own}: {far}");
+        assert!((far - near).abs() < 0.1, "own {own}: {far} and {near}");
+    }
+}
+
 /// How many pixels differ by more than rounding, from this row of the picture down.
 fn differ(a: &image::RgbaImage, b: &image::RgbaImage, from: u32) -> usize {
     a.enumerate_pixels()
