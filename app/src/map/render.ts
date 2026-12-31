@@ -53,7 +53,7 @@ import { drawYieldIcons, foldedBonuses, yieldClusterRects } from './yieldIcons';
 import { drawImprovements } from './improvementArt';
 import { afresh, type Held, holding } from './hold';
 import { drawResourceIcons, medallionTop, resourceDetail, type Cover } from './resourceIcons';
-import { drawCounter, drawHull, PlainGround, plainTownCovers } from './plainMap';
+import { drawCounter, drawHull, MAP_LOOK, PlainGround, plainTownCovers } from './plainMap';
 import { drawCorridorCutMarkers, drawCorridorLines } from './corridorOverlay';
 import { layFlat, worldToScreen, type Camera, type Point } from './view';
 export type { Camera } from './view';
@@ -136,33 +136,18 @@ export const BANNER_HEALTH_MIN_ALPHA = 0.78;
 
 export interface DrawnUnitBox { id: number; pos: Hex; rect: Rect }
 
-/**
- * Screen footprint of a zoomed-in unit including its owner roundel, painted miniature drop,
- * era plaque, and wounded health bar (mirrors `drawUnit` geometry).
- */
-export function unitOverlapRect(
-  x: number,
-  y: number,
-  w: number,
-  hasMiniature: boolean,
-  military: boolean,
-  wounded: boolean,
-): Rect {
+/** Where the flat map puts a unit's era: the middle of its plaque, on the counter's lower edge, and how far the health bar drops under it. */
+function eraPlace(y: number, w: number) {
+  const h = plaqueHeight(w), at = y + w * MAP_LOOK.unit.high + h / 2 - 3;
+  return { at, drop: at + h / 2 + 1.5 - (y + w * 1.04 + 3) };
+}
+
+/** Screen footprint of a zoomed-in unit on the flat map with its badges, its era and, when wounded, its health bar (mirrors `drawUnit`). */
+export function unitOverlapRect(x: number, y: number, w: number, military: boolean, wounded: boolean): Rect {
   const left = Math.min(x - w, x - w * 0.9 - 10);
   const top = Math.min(y - w * 1.15, y - w * 0.85 - 10);
   const right = x + w * 1.35;
-  let bottom = y + w * 1.3;
-  if (hasMiniature) {
-    let drop = w * 0.8;
-    if (military) {
-      const g = miniatureGeometry(w);
-      const py = y + g.baseDy + g.baseRy * 0.55;
-      drop = Math.max(drop, py + plaqueHeight(w) / 2 + 1.5 - (y + w * 1.04 + 3));
-    }
-    bottom = Math.max(bottom, y + w * 1.04 + 3 + drop + (wounded ? 8 : 2));
-  } else if (wounded) {
-    bottom = Math.max(bottom, y + w * 1.04 + 11);
-  }
+  const bottom = Math.max(y + w * 1.3, y + w * 1.04 + 3 + (military ? eraPlace(y, w).drop : 0) + (wounded ? 8 : 0));
   return { x: left, y: top, w: right - left, h: bottom - top };
 }
 
@@ -942,7 +927,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       if (!anchor) continue;
       const { x, y } = anchor;
       units.push(far ? { x: x - PIP_HALF, y: y - PIP_HALF, w: 2 * PIP_HALF, h: 2 * PIP_HALF }
-        : unitOverlapRect(x, y, tokenHalf(hexPx), true, u.military, u.hp < 100));
+        : unitOverlapRect(x, y, tokenHalf(hexPx), u.military, u.hp < 100));
     }
     labelRects.push(...drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...panels, ...bannerCovers], steady('air'), units));
     worldT();
@@ -1368,7 +1353,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
     const unitTile = view.tiles[tileIndex(u.pos, view.width, view.height)];
     const embarked = isWaterTerrain(unitTile?.terrain);
-    const rect = unitOverlapRect(x, y, tw, false, u.military, u.hp < 100 || doomed);
+    const rect = unitOverlapRect(x, y, tw, u.military, u.hp < 100 || doomed);
     drawnUnits.push({ id: u.id, pos: u.pos, rect });
     // A veteran's name ribbon hangs below its base; where a city banner would cover it, the name waits for open ground.
     const nameRoom = showsName(u, factionOf) && !banners.some((bn) => !bn.far && rectsMeet(grow(bn.cover, 6), veteranNameBox(x, y, tw, hexPx)));
@@ -2856,7 +2841,13 @@ function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: n
   drawCounter(ctx, u.kind as UnitKind, u.military, u.owner, x, y, w, dpr, faction);
   // A unit with Siege, which fights a city as if it had no Walls.
   if (siege) drawBadge(ctx, look, x, y - w * 0.98, w * 0.36, '', true, 'ui-siege');
-  const drop = embarked ? w * 0.45 : 0;
+  let drop = embarked ? w * 0.45 : 0;
+  // A soldier's era on the lower edge of its counter (user, 2026-10-11: tell the eras apart); the health bar drops under it.
+  if (u.military) {
+    const era = eraPlace(y, w);
+    drawEraPlaque(ctx, unitEra(u.kind as UnitKind), x, era.at, w, FONTS[look].display);
+    drop = Math.max(drop, era.drop);
+  }
   if (u.hp < 100 || doomed) drawTokenHealth(ctx, look, u.hp, x, y, w, drop, doomed);
   if (u.military && u.level) drawPromotion(ctx, look, u.level, x - w * 0.2, y, w, faction);
   // A named veteran carries its name on a ribbon under the health bar's place, so the ribbon never moves when it is hurt.

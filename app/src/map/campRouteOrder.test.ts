@@ -41,9 +41,9 @@ it.each([1, 0.3])('draws the camp under the turn roundel at zoom %s', async (zoo
   const at = hexToPixel(camp, HEX_SIZE);
   draw(recordingCtx(log), {
     view, cam: { x: at.x, y: at.y, zoom }, width: 1000, height: 600, dpr: 1, time: 1000, pulseTime: 1000, hover: null, lens: 'default',
-    selectedUnit: archer.id, selectedCity: null, path: [{ hex: camp, endsTurn: true, turn: 1 }], pathAttack: false, pathUnreachable: null,
+    selectedUnit: archer.id, selectedCity: null, path: [{ hex: camp, endsTurn: true, turn: 2 }], pathAttack: false, pathUnreachable: null,
     pendingLines: [], pendingMarks: new Map(), seatColor: '#8b2d2d', cues: [], pings: [], rangedTiles: null, reachFrom: null, territory: null,
     improve: null, place: null, unitPos: new Map(), idle: false, reducedMotion: true,
   } as unknown as RenderInput);
-  expect(log.filter((x) => x === 'camp' || x === 'text I')).toEqual(['camp', 'text I']);
+  expect(log.filter((x) => x === 'camp' || x === 'text II')).toEqual(['camp', 'text II']);
 });

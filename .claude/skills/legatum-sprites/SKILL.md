@@ -5,6 +5,8 @@ description: Use when creating, animating, processing, or reviewing 2D animated 
 
 # Legatum animated unit spritesheets
 
+> **Not used on the map now (2026-12-31, #4843).** The 2D map shows each unit's icon, and the 3D map uses models. Don't make new sheets; the ones in `app/src/assets/units/anim/` go when nothing else needs them.
+
 ## Core principle: split the job by what each tool does best
 
 Never ask an image model for a multi-frame sprite sheet (identity holds, limbs barely move — it reads as a shuffle) and never ask a 4-direction retro pixel-walker for isometric/hex units (they lock to 4 cardinal directions at 48 px with no attack cycle).
