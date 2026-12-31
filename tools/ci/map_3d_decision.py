@@ -23,7 +23,7 @@ HARMLESS = [
     (r"crates/(sim|analysis|rl|archive)/(src|tests|examples)/.+\.rs", "crates that neither WASM package depends on"),
     (r"crates/[^/]+/(tests|examples)/.+\.rs", "Rust tests and examples, which are not part of a WASM package"),
     (r"app/src/.+\.test\.tsx?", "unit tests, which the site does not import"),
-    (r"app/e2e/(?!saves/)(?!(autosave|chromiumGpu|fixtures|lateRaceSave|listedName|mapSeed|startOnline|turnActions)\.).+\.ts",
+    (r"app/e2e/(?!saves/)(?!(autosave|chromiumGpu|fixtures|lateRaceSave|limitedWarSave|listedName|mapSeed|startOnline|turnActions)\.).+\.ts",
      "other browser tests; the named helpers are left out, because the 3D tests use them"),
     (r"app/src/test/(?!fixtures/)(?!(assaultFixture|coreFixture|currentSave|fixtureEngine|fixtureState|lastBridgeFixture|"
      r"onlineGuest|surfaceAudit|vpHoldFixture|wallsFixture)\.).+\.tsx?",
