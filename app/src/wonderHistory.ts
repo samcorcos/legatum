@@ -2,7 +2,7 @@
  * Keys identify the actual subject: never substitute an older wonder for a replacement by era.
  * Sources checked 2026-11-29. The nine subjects match the core roster landed in #661.
  */
-export interface WonderHistory {
+export interface HistoryReading {
   title: string;
   place: string;
   period: string;
@@ -62,10 +62,10 @@ export const WORLD_WONDER_HISTORY = {
     summary: 'At Fab 18, TSMC brought its 3nm chipmaking process into volume production in 2022. The advance made denser logic and lower power use possible compared with the company’s preceding 5nm process. A semiconductor fabrication plant turns intricate designs into chips that can be manufactured repeatedly at scale. Its importance lies in that productive capability, built through specialised equipment and engineering. The long-term historical significance of this recent achievement is still unfolding.',
     sources: [{ label: 'TSMC: Fab 18 production announcement', url: 'https://pr.tsmc.com/english/news/2986' }],
   },
-} satisfies Record<string, WonderHistory>;
+} satisfies Record<string, HistoryReading>;
 
 /** Unknown subjects have no historical substitute. Callers keep their normal card. */
-export function worldWonderHistory(kind: string): WonderHistory | undefined {
+export function worldWonderHistory(kind: string): HistoryReading | undefined {
   return Object.hasOwn(WORLD_WONDER_HISTORY, kind)
     ? WORLD_WONDER_HISTORY[kind as keyof typeof WORLD_WONDER_HISTORY]
     : undefined;
