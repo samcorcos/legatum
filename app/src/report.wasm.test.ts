@@ -174,6 +174,8 @@ const MOVE_REASONS = (p: Chooser): string[] => {
     'another of your units holds the city', 'enemies block the way to its target', `at Peace: ${seat}'s Pikeman`, 'at Peace: foreign city occupied',
     `outmatched: ${seat}'s Knight took the tile (27 against your -3, -2 wounded)`, `${seat}'s Horseman rode away before your Spearman reached it.`,
     `${seat}'s Scout took shelter in a city before your Archer reached it.`, 'hidden movement', '',
+    'confirmed route is blocked', 'no route to the destination', 'enemy in the way', 'tile occupied', `Allied units can pass through ${p.cityName()} but can't stop there.`,
+    'The Settler took shelter in the Mountains. Only Swiss units can enter.', `blocked by ${seat}'s Spearman, which stayed to attack`,
   ];
 };
 const ORDER_REASONS = (p: Chooser): string[] => {
@@ -290,8 +292,8 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   CapitalLost: (p) => ({ player: p.player(false), capital: p.city(), name: 'Bern' }),
   GoldGiven: (p) => { const from = p.player(false); return { from, to: p.of(p.players.filter((x) => x !== from)), amount: 40 }; },
   SpartaConquest: (p) => ({ city: p.city(), player: p.player(false), units_healed: 2 }),
-  CityBombarded: (p) => ({ city: p.city(), owner: p.player(), by: p.player(), at: p.tile(), population_lost: 1 + p.int(1), population_left: p.int(3), ...(p.chance() ? { overkill: 1 + p.int(1) } : {}) }),
-  CityRazed: (p) => ({ city: p.city(), from: p.player(), by: p.player(), at: p.tile(), ...(p.chance() ? { sack_gold: 60 } : {}), ...(p.chance() ? { camp: p.tile() } : {}), ...p.of([{}, { ordered: true }, { bombed: true }]) }),
+  CityBombarded: (p) => ({ city: p.city(), owner: p.player(), by: p.player(), at: p.tile(), population_lost: p.int(2), population_left: 1 + p.int(3), ...(p.chance() ? { overkill: 1 + p.int(1) } : {}) }),
+  CityRazed: (p) => ({ city: p.city(), from: p.player(), by: p.player(), at: p.tile(), ...(p.chance() ? { sack_gold: 60 } : {}), ...(p.chance() ? { camp: p.tile() } : {}), ...p.of([{}, { ordered: true }]) }),
   CityRazeTick: (p) => ({ city: p.city(), owner: p.player(false), from: p.player(), at: p.tile(), population_left: 1 + p.int(2), ...(p.chance() ? { gold: 10 } : {}) }),
   BuildingDismantled: (p) => ({ city: p.city(), owner: p.player(false), building: p.building(), reason: 'the city was captured' }),
   ItemBought: (p) => ({ city: p.city(), owner: p.player(false), item: p.item(), gold: 120 }),

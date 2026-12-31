@@ -160,6 +160,8 @@ test.describe('path detour, auto-explore, and unit order cleanup', () => {
           ruin ||= state.players[0].ruins_explored > 0;
           if (!state.units['0'].automation) {
             stopped = true;
+            // This Turn names it, and a click opens the report at the reason (#4132).
+            await page.getByTestId('urgent-news').getByRole('button', { name: /stopped exploring/ }).click();
             await expect(page.getByRole('complementary', { name: 'Turn report' })).toContainText('stopped auto-explore: nothing reachable left to explore. Needs orders.');
             await page.getByRole('button', { name: 'Close report', exact: true }).click();
             await expect(page.getByRole('button', { name: /^1 unit needs orders/ })).toBeVisible();

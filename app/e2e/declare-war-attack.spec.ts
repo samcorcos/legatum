@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { endPlanning } from './turnActions';
+import { endPlanning, shownReport } from './turnActions';
 import { PURSUIT, WAR_PROMPT, warPromptCoreSave } from '../src/test/warPromptFixture';
 
 // Playtest G2: ordering a Spearman onto a unit of a team at Peace used to be a silent bounce.
@@ -89,17 +89,7 @@ async function afterConfirm(page: Page, spearman: number) {
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   // The report says the War began; a War you declared yourself raises no alarm (#4450).
-  const report = page.getByRole('complementary', { name: 'Turn report' });
-  await expect.poll(async () => {
-    if (await report.isVisible()) return true;
-    // A moment card holds the report back; L opens it (the card has no Turn report button).
-    if (await page.getByTestId('moment-lane').locator('.moment-card').isVisible()) await page.keyboard.press('l');
-    else {
-      const lastTurn = page.locator('button.last-turn[aria-expanded="false"]').first();
-      if (await lastTurn.isVisible()) await lastTurn.click({ timeout: 2_000 }).catch(() => undefined);
-    }
-    return report.isVisible();
-  }).toBe(true);
+  const report = await shownReport(page);
   // War started this turn and the attack resolved now: the Scout was hit (standing or pulling
   // back), or it slipped out of reach or sight. The report says which.
   await expect(report).toContainText('War: you and Switzerland · started this turn');
@@ -172,12 +162,7 @@ test('G2 at War: an attack on a unit follows it, and the report says what happen
   expect(queued[0]).toMatchObject({ unit: spearman, to: PURSUIT.scout });
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('2');
-  const report = page.getByRole('complementary', { name: 'Turn report' });
-  await expect.poll(async () => {
-    // A moment card holds the report back; L opens it (the card has no Turn report button).
-    if (await page.getByTestId('moment-lane').locator('.moment-card').isVisible()) await page.keyboard.press('l');
-    return report.isVisible();
-  }).toBe(true);
+  const report = await shownReport(page);
   // Either the Scout was hit (standing or pulling back), or it slipped away and the report says so.
   await expect(report).toContainText(/Your Spearman (attacked Switzerland's Scout|hit the retreating Scout)|Switzerland's Scout slipped away; your Spearman (followed but couldn't reach it|lost sight)/);
   const aim = await page.evaluate((id) => {

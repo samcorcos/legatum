@@ -93,8 +93,6 @@ export interface CityAssaultForecast {
   capture_chance: number;
   /** A melee attack is among the pooled ones. */
   can_capture: boolean;
-  /** Bombardment kills the last population before the city can be taken. */
-  city_destroyed?: boolean;
   /** Core `forecast::AssaultShare`: each pooled attack's part, this one first (#2106). */
   shares?: AssaultShare[];
 }
@@ -1782,7 +1780,7 @@ export type Event =
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
   /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
   | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 147). */ overkill?: number }
-  | { type: 'CityRazed'; food?: number; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; bombed?: boolean; decisive?: true }
+  | { type: 'CityRazed'; food?: number; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; decisive?: true }
   | { type: 'CityRazeTick'; food?: number; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
@@ -1901,12 +1899,14 @@ export interface BattleForecast {
   spill?: BombardForecast;
 }
 
-/** Core `forecast::BombardForecast`: one population per hit, the city destroyed by the hit on its last; an empty camp destroyed outright. No XP, no Gold. */
+/** Core `forecast::BombardForecast`: one population per hit, never its last; an empty camp destroyed outright. No XP, no Gold. */
 export interface BombardForecast {
   population: number;
+  /** 0: only its last population is left, which ranged attacks can't kill. */
   population_lost: number;
-  destroys: boolean;
   camp?: boolean;
+  /** Population your other attacks ordered on the city already kill (bombard.ts `afterOrderedHits`). The core counts this hit alone. */
+  earlier?: number;
 }
 
 /** Core `forecast::AirDefenceForecast`: the duel an Air Defence fights in a Fighter's place. The Air Defence takes no damage. */

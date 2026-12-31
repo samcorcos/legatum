@@ -61,8 +61,8 @@ pub fn event_visibility_view(state: &GameState, player: PlayerId) -> PlayerView 
     crate::view::order_check_view(state, player)
 }
 
-/// For each rival eliminated this turn, the index of its last city loss before that, when one of `team` took, sacked,
-/// bombarded or, as its occupier, razed the city. A sale, the owner's own raze, Barbarians and other empires earn no credit.
+/// For each rival eliminated this turn, the index of its last city loss before that, when one of `team` took, sacked
+/// or, as its occupier, razed the city. A sale, the owner's own raze, Barbarians and other empires earn no credit.
 fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeSet<usize> {
     let decisive = |end: usize, fallen: PlayerId| {
         let last = events[..end]
@@ -565,7 +565,7 @@ mod tests {
         let raze = |city, from, by, ordered: bool| -> Event {
             serde_json::from_value(serde_json::json!({
                 "type": "CityRazed", "city": city, "from": from, "by": by, "at": {"q": 1, "r": 1},
-                "ordered": ordered, "bombed": !ordered,
+                "ordered": ordered,
             }))
             .unwrap()
         };
@@ -591,7 +591,7 @@ mod tests {
             [0],
             "another empire's losses do not count"
         );
-        assert_eq!(marked(&[raze(1, b, a, false), out(b)]), [0], "bombardment");
+        assert_eq!(marked(&[raze(1, b, a, false), out(b)]), [0], "a sack");
         assert!(
             marked(&[raze(1, b, PlayerId::BARBARIAN, false), out(b)]).is_empty(),
             "Barbarians"
@@ -678,7 +678,6 @@ mod tests {
             camp: None,
             ordered: false,
             occupied: false,
-            bombed: false,
         };
         for blow in [won.clone(), [sacked, out.clone()]] {
             for p in [a, mate] {
@@ -791,7 +790,6 @@ mod tests {
             camp: Some(Hex::new(6, 5)),
             ordered,
             occupied: false,
-            bombed: false,
         };
         let field = |events: &Vec<VisibleEvent>, name: &str| {
             serde_json::to_value(events).unwrap()[0].get(name).cloned()
