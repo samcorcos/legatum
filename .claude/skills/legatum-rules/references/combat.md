@@ -110,8 +110,7 @@ function decides what an attack on a hostile city's tile damages:
   unit inside, which may defend it), the forecast card says
   "Kills 1 population" / "Adds nothing at X" / "Can't hurt X" / "Destroys the camp" (core
   forecasts one hit alone; the app first takes off what your other shots and strikes ordered on that
-  city will kill, `bombard.ts::afterOrderedHits`, and the Rust client does this for an already empty city in
-  `crates/client/src/fight.rs`; when your other attacks kill the garrison first, only the web app's
+  city will kill, `bombard.ts::afterOrderedHits`. When your other attacks kill the garrison first,
   `map/warForecast.ts` forecasts the strike on an empty city), and the map cue after the turn
   says "−1 population" (`map/cues.ts`). A city at the floor is left out of the aircraft's target
   list and doesn't count as a shot a unit could take (`bombard.ts::cityAtFloor`). AI: `tactics::bombard_shot_value`
