@@ -683,8 +683,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         // When a builder loses or regains their own world wonder city, one card names the wonder.
         const taken = events.flatMap((x) => x.type === 'GreatWorkCompleted' && x.again && x.player === e.to ? [x] : []);
         const lost = events.flatMap((x) => x.type === 'GreatWorkLost' && x.player === e.from ? [x] : []);
-        const here = (b: string) => after.tiles.some((t) => t.landmark?.city === e.city && t.landmark.building === b);
-        const works = (team.has(e.to) && !team.has(e.from) ? taken : team.has(e.from) && !team.has(e.to) ? lost : []).filter((w) => here(w.building));
+        const here = (w: { building: string; of: PlayerId }) => after.tiles.some((t) => t.landmark?.city === e.city && t.landmark.building === w.building && t.landmark.of === w.of);
+        const works = (team.has(e.to) && !team.has(e.from) ? taken : team.has(e.from) && !team.has(e.to) ? lost : []).filter(here);
         if (works.length && !returned) {
           const gain = team.has(e.to);
           const names = works.map((w) => BUILDING_NAME[w.building]);
@@ -721,7 +721,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (e.type === 'GreatWorkCompleted' && !e.again) break;
         const gain = e.type === 'GreatWorkCompleted';
         // A capture whose city holds this wonder's tile has already told it (above); otherwise the wonder tells itself.
-        const sitedAt = after.tiles.find((t) => t.landmark?.building === e.building)?.landmark?.city;
+        const sitedAt = after.tiles.find((t) => t.landmark?.building === e.building && t.landmark.of === e.of)?.landmark?.city;
         if (events.some((x) => x.type === 'CityCaptured' && x.city === sitedAt && (gain ? x.to === e.player : x.from === e.player))) break;
         const razed = events.find((x): x is Extract<Event, { type: 'CityRazed' }> => x.type === 'CityRazed' && x.from === e.player);
         // The city the wonder stands in, as the built card names it: its tile, else the city that changed hands with it.

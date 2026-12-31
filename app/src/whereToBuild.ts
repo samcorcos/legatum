@@ -90,7 +90,6 @@ export function plainReason(reason: string): string {
   m = /^Requires (.+)$/.exec(reason);
   if (m) return `Needs ${withArticle(m[1])} first`;
   if (/^The .+ already stands in this city$/.test(reason)) return ALREADY_BUILT;
-  if (/already completed its world wonder/.test(reason)) return 'Your empire has already finished its world wonder';
   return reason;
 }
 

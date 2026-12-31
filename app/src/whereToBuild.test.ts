@@ -203,7 +203,6 @@ describe('plain reasons', () => {
     ['Requires 2 owned Bank buildings (currently 1)', 'Needs 2 Banks (you have 1)'],
     ['The Stock Exchange already stands in this city', 'Already built'],
     ['Resisting occupation', 'Resisting occupation'],
-    ['This empire has already completed its world wonder', 'Your empire has already finished its world wonder'],
   ])('%s', (core, plain) => expect(plainReason(core)).toBe(plain));
 });
 
