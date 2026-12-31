@@ -1,6 +1,6 @@
 {
   "note": "War through the ages, getting faster: spears, horse archers, cataphracts, cannon, then tanks and aircraft. The bombs of the last shot land on the drum at 15.5 s.",
-  "outputs": [{ "name": "battle-1440p", "w": 2560, "h": 1440, "crf": 18, "maxMB": 80 }],
+  "outputs": [{ "name": "battle-1440p", "w": 2560, "h": 1440, "crf": 19, "maxMB": 80 }],
   "music": { "parts": [{ "file": "music/atlas.m4a", "from": 178, "to": 188 }, { "file": "music/atlas.m4a", "from": 194, "to": 208 }], "fadeOut": 2.5 },
   "sfx": [
     { "file": "fx/shell-fire.m4a", "at": 8.5, "gain": -9 },
