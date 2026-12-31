@@ -56,7 +56,9 @@ pub fn hide_unmet(view: &mut PlayerView) {
     unknown.sort_unstable();
     let unknown: Vec<TeamId> = unknown.into_iter().map(|(_, t)| t).collect();
 
-    let guess = Guess::from_known(view.players.iter().filter(|p| p.alive && !hidden(p.team)));
+    let mut guess = Guess::from_known(view.players.iter().filter(|p| p.alive && !hidden(p.team)));
+    // An original capital in sight, whoever holds it, shows that this game records them.
+    guess.capital_stands |= view.cities.iter().any(|c| c.original_capital);
     let unmet: Vec<PlayerId> = (view.players.iter())
         .filter(|p| hidden(p.team))
         .map(|p| p.id)
@@ -507,8 +509,9 @@ struct Guess {
     advancement: i32,
     science: i32,
     power: i32,
-    /// Whether any of them still holds its original capital. A save from before that was recorded shows none for
-    /// anyone, and an unmet empire must not look like the only one that has it.
+    /// Whether an unmet empire is taken to hold its original capital: yes, unless nothing the seat knows shows that
+    /// this game records them. A save from before that has none for anyone, and an unmet empire must not look like the
+    /// only one with a capital.
     capital_stands: bool,
 }
 

@@ -52,10 +52,28 @@ fn an_unmet_empire_is_not_the_only_one_with_a_capital_in_an_old_save() {
     assert!(public(&ai_view(&s, ME), UNMET).capital_stands);
     // A save from before original capitals were recorded.
     for c in s.cities.values_mut() {
-        c.original_capital_of = None;
+        c.original_capital = false;
     }
     for v in brain_views(&s) {
         assert!(v.players.iter().all(|p| !p.capital_stands));
+    }
+}
+
+/// Else a seat that retakes its own capital would think it holds the last one, and so wins.
+#[test]
+fn an_unmet_empire_keeps_its_capital_when_every_empire_we_know_lost_its_own() {
+    let mut s = game(Faction::Sparta);
+    // The two empires we know hold each other's capital.
+    for c in s.cities.values_mut() {
+        c.owner = match c.owner {
+            ME => MET,
+            MET => ME,
+            other => other,
+        };
+    }
+    for v in brain_views(&s) {
+        assert!(!public(&v, ME).capital_stands && !public(&v, MET).capital_stands);
+        assert!(public(&v, UNMET).capital_stands);
     }
 }
 
