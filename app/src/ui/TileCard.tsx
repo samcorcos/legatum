@@ -1,14 +1,15 @@
 import { cityAfterOrders } from '../tombForecast';
-import type { Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
+import type { CityView, Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
 import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, viewerMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
 import { shelterNotice } from '../path';
 import { bountyUnit, freedLine } from '../foreignCity';
 import { distance, hexEq, tileIndex } from '../hex';
+import { occupiedCityAt } from '../map/occupied';
 import { handicapLevel, unitStrength } from '../map/unitEra';
 import { isCalmRouteNote } from '../path';
-import { declaredWarTeams, empireIfMet, empireOfPlayer, hideUnmetLandmarks, placeName, unmetPlayer, unmetSeats, withDeclaredWars } from '../empires';
-import { upperFirst, verbFor } from '../plural';
+import { declaredWarTeams, empireIfMet, empireOfPlayer, factionIfMet, hideUnmetLandmarks, placeName, unmetPlayer, withDeclaredWars } from '../empires';
+import { possessiveName, upperFirst, verbFor } from '../plural';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
 import { RelationBadge } from './ringMedallion';
 import { terrainYields } from '../settlement';
@@ -51,12 +52,14 @@ export function constantinopleWallsLine(view: PlayerView, city: { owner: number 
 const NO_ORDERS: Order[] = [];
 const NO_ERRORS: OrderError[] = [];
 
-export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal, givesUp }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string; /** What a wonder placed here gives up, which `note` states. */ givesUp?: Yields | null }) {
+export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal, givesUp }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string; /** What a wonder placed here gives up, which `note` states. */ givesUp?: Yields | null }) {
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const selection = useGame((st) => st.selection);
   const watching = useGame(isReadOnlyObserver);
   const orders = useGame((st) => st.orders[st.seat]) ?? NO_ORDERS;
   const errors = useGame((st) => st.errors[st.seat]) ?? NO_ERRORS;
+  // The end of the game names everyone, as on the map: without a record of who was met, every empire counts as met (`unmetTeam`).
+  const seen = shown.finished && shown.diplomacy ? { ...shown, diplomacy: { ...shown.diplomacy, met: undefined } } : shown;
   const view = hideUnmetLandmarks(seen, watching ? seen : withDeclaredWars(seen, orders, errors));
   const declaredTeams = watching ? [] : declaredWarTeams(orders, errors);
   /** Relation badge for a tile or unit owner: a valid queued War displays "War declared" ("War queued" on an empire not met yet) while keeping engine treaty timing untouched. */
@@ -143,7 +146,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
       ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ` and no extra ${RESOURCE_INFO[resource].name}` : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
     : hasResourceWorks ? `${improvementName(t.improvement!.kind, !!t.improvement!.upgraded)}: the resource is yielding its bonus`
     : t.owner === null ? watching ? 'Unclaimed' : (isStrategic(resource) ? 'Unclaimed: bring it inside your borders' : 'Unclaimed: bring it inside your borders to improve it')
-    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(view.stockpiles).has(resource) ? ` You don’t have enough ${RESOURCE_INFO[resource].name}: take it or find another.` : ''}` : unmetOwner ? "In an unknown empire's territory" : `In ${ownerName} territory`)
+    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(view.stockpiles).has(resource) ? ` You don’t have enough ${RESOURCE_INFO[resource].name}: take it or find another.` : ''}` : `In ${possessiveName(withThe(ownerName))} territory`)
     : dormantNote;
   const terrainBonus = !hasResourceWorks && t.improvement && !t.improvement.pillaged
     ? nileYields(faction, improvedTerrainBonus(t.improvement.kind, !!t.improvement.upgraded, !!t.improvement.railways))
@@ -155,6 +158,8 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
     : terrainBonusText
       ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)}: ${terrainBonusText}`
     : `${improvementName(t.improvement.kind, !!t.improvement.upgraded)}: improved`;
+  // Limited wars: the tile's owner is only the army holding it.
+  const occupied = occupiedCityAt(view, hex);
   const enemyHeld = !barbarianHeld && (!!t.blocked || (!!owner && !city && units.some((u) => u.military && !isBarbarian(u.owner) && owner.id === view.me && atWar(view, u.owner))));
   return (
     <div className="tilecard" ref={placed.ref} style={placed.style}>
@@ -223,13 +228,14 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
               : 'River · −20% melee across · +1 move across (roads on both sides remove the extra move)'}
         </div>
       )}
-      {owner && !givesUp && (
+      {owner && !givesUp && !(occupied && owner.id === reader.me) && (
         <div className="tilecard-row">
           {unmetOwner ? 'Unknown empire' : <><span className="swatch" style={{ background: playerColor(owner.id) }} />
           <FactionSeal faction={owner.faction} size={14} color={playerInk(owner.id)} /> {owner.id === reader.me ? 'Your territory' : ownerName}</>}
           {ownerRelation && <> <RelationBadge kind={ownerRelation.kind} text={ownerRelation.text} quiet /></>}
         </div>
       )}
+      {occupied && <OccupiedRow view={view} me={reader.me} city={occupied} />}
       {owningCity && outOfReach && <div className="tilecard-row muted" data-testid="tile-work-status">
         {recipient
           ? `${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. ${recipient.name} will take it over and work it after the next turn.`
@@ -301,7 +307,8 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
         const next = isGrow(p.item) ? productionQueue(orders, city.id, d.producing, d.production_queue)[1] : undefined;
         const ongoing = p.item?.kind === 'Project' ? projectRate(p.item.project, d.yields, faction, city.population, d) : null;
         const rate = ongoing && next ? growThenText(ongoing, itemName(next, faction)) : ongoing;
-        const text = cityOccupiedLine(view, city) ?? chosenText ?? (p.state === 'idle' ? 'No production chosen'
+        const held = cityOccupiedLine(view, city);
+        const text = held ? upperFirst(held) : chosenText ?? (p.state === 'idle' ? 'No production chosen'
           : p.state === 'stalled' ? p.stallText
           : p.state === 'waiting' ? `Queued: ${name} · ${rate ?? `${p.stored}/${p.needed} kept`}`
           : rate ? `Producing ${name}: ${rate}`
@@ -314,8 +321,8 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
       {units.map((u) => (
         <div className="tilecard-row tilecard-unit" key={u.id}>
           {(() => {
-            // A teammate or an ally can show you a unit whose empire you have not met. The end of the game names everyone, as on the map.
-            const unmet = unmetSeats(view).has(u.owner);
+            // A teammate or an ally can show you a unit whose empire you have not met.
+            const unmet = unmetPlayer(view, u.owner);
             const player = unmet ? undefined : view.players.find((p) => p.id === u.owner);
             const unit = itemName({ kind: 'Unit', unit: u.kind }, player?.faction);
             const name = isBarbarian(u.owner) ? `Barbarian ${unit}` : u.owner === reader.me ? `Your ${unit}` : ownedName(player ? FACTION_ADJECTIVE[player.faction as Faction] : 'Rival', unit);
@@ -338,6 +345,16 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
       {!t.visible && <div className="tilecard-row muted">Out of sight: owner and Walls are current; other details may be old.</div>}
     </div>
   );
+}
+
+/** "Munich: occupied by Athens, belongs to you", under the colour and seal its stripes wear. */
+function OccupiedRow({ view, me, city }: { view: PlayerView; me: number; city: CityView }) {
+  const legal = city.occupied_from!, faction = factionIfMet(view, legal);
+  const who = (id: number) => id === me ? 'you' : withThe(empireIfMet(view, id));
+  return <div className="tilecard-row" data-testid="tile-occupied">
+    {faction && <><span className="swatch" style={{ background: playerColor(legal) }} /><FactionSeal faction={faction} size={14} color={playerInk(legal)} /> </>}
+    {city.name}: occupied by {who(city.owner)}, belongs to {who(legal)}
+  </div>;
 }
 
 /** The wonder leads its tile: the painted vignette, the bonus in plain words, who holds it, the discovery reward. */

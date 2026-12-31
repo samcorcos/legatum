@@ -23,7 +23,7 @@ BLOWS = {
     'peltast': 'cf01d8e341312969', 'tagmatic-soldier': 'c08a7ead0ef3e68f',
     'eagle-warrior': '82dca5f73b2a154e', 'warakaq': '5cad056dca2e01a5',
 }
-GROUNDED = 'gaesatae', 'tagmatic-soldier'
+GROUNDED = 'gaesatae', 'tagmatic-soldier'  # Whose spear stands on the stone at ease and is lifted well clear of it to march.
 
 
 class Rests(unittest.TestCase):
@@ -84,6 +84,21 @@ class Rests(unittest.TestCase):
                 held = corners(folder, 19)
                 top = at_all(rest[19], held)[:, 2].max()
                 self.assertLess(max(at_all(row[19], held)[:, 2].max() for row in clip['fall']), top + 2, name)
+
+    def test_a_dropped_weapon_stays_near_the_hand(self):
+        """From the middle of the hand to the nearest place between butt and tip, in every row of the fall."""
+        for name, folder, _, clip in self.packs():
+            if name in GROUNDED:
+                fist, (butt, tip) = corners(folder, B['hand_r']), shafts.butt_and_tip(corners(folder, 19))
+                shaft = butt + np.linspace(0, 1, 200)[:, None] * (tip - butt)
+                palm = (fist.min(0) + fist.max(0)) / 2
+                far = [np.linalg.norm(at_all(row[19], shaft) - at(row[B['hand_r']], palm), axis=1).min() for row in clip['fall']]
+                self.assertLess(max(far), 9, f'{name}, row {np.argmax(far)}')
+
+    def test_a_thrown_spear_is_not_looked_for(self):
+        """The Peltast's spear has no length while it flies. The search for crossings leaves those rows out."""
+        with np.errstate(all='raise'):
+            self.assertEqual(shafts.look(PACKS / 'unit-peltast', clips=['strike']), [])
 
     def test_no_arm_snaps_round_between_two_rows(self):
         for name, _, _, clip in self.packs():

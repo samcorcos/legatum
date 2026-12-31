@@ -73,6 +73,29 @@ it('the tile card names a fogged tile\'s owner only once you have met it', async
   expect(met).toContain('Peace');
 });
 
+it('the tile card names neither side of an occupied city you have not met, until the game ends (#4663)', async () => {
+  const card = (occupied: Partial<CityView>, over: Partial<PlayerView> = {}) => <TileCard view={view([], { cities: [{ ...city, ...occupied }], ...over })} hex={hex} />;
+  const holder = await shown(card({ occupied_from: 0 }));
+  expect(holder).toContain('Thun: occupied by an unknown empire, belongs to you');
+  expect(holder).not.toMatch(NAMES);
+  const mine = view([]).tiles.map((t) => ({ ...t, owner: 0 })), legal = { owner: 0, occupied_from: 1 };
+  const owner = await shown(card(legal, { tiles: mine }));
+  expect(owner).toContain('Thun: occupied by you, belongs to an unknown empire');
+  expect(owner).not.toMatch(NAMES);
+  // A War you queue on it is no contact.
+  useGame.setState({ orders: [[{ type: 'DeclareWar', against: 1 }]] });
+  const queued = await shown(card({ occupied_from: 0 }));
+  expect(queued).toContain('War queued');
+  expect(queued).not.toMatch(NAMES);
+  useGame.setState({ orders: [[]] });
+  // Its Walls, city fire and original capital are named too, not only its owner.
+  const over = await shown(card({ occupied_from: 0, visible: true, original_capital: true, original_capital_of: 1, walls_hp: 100, walls_max_hp: 100, hp: 100, max_hp: 100, strength: 9 } as Partial<CityView>, { finished: true } as Partial<PlayerView>));
+  expect(over).toContain('Thun: occupied by Switzerland, belongs to you');
+  expect(over).toContain("Switzerland's original capital");
+  expect(over).toContain('Alpine Redoubt');
+  expect(over).not.toMatch(/unknown empire|Walls: fires/i);
+});
+
 it('the tile card keeps a resource, a wonder and an ally-spotted unit unnamed', async () => {
   const at = (tile: object, met: number[]) => {
     const v = view(met);
@@ -83,11 +106,12 @@ it('the tile card keeps a resource, a wonder and an ally-spotted unit unnamed', 
   for (const tile of [{ resource: 'Iron' }, { resource: 'Wheat' }, { wonder: 'MountFuji' }, { landmark: { building: 'GrandCanal' } }]) {
     const unmet = await shown(at(tile, []));
     expect(unmet).toMatch(/an unknown empire/i);
-    if ('resource' in tile && tile.resource === 'Wheat') expect(unmet).toContain("In an unknown empire's territory");
+    if ('resource' in tile && tile.resource === 'Wheat') expect(unmet).toContain('In an unknown empire’s territory');
     expect(unmet).toContain('Rival Scout');
     expect(unmet).not.toMatch(NAMES);
     const met = await shown(at(tile, [1]));
     expect(met).toContain('Swiss Scout');
+    if ('resource' in tile && tile.resource === 'Wheat') expect(met).toContain('In Switzerland’s territory');
     expect(met).not.toMatch(/unknown empire/i);
   }
 });

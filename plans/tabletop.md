@@ -46,7 +46,7 @@ and judge the normal view, the unit size and the controls. The full set of looks
 - A piece or town standing in front of the hovered hex, the selected unit or a target fades.
 - A garrison and a civilian with a soldier on one hex each keep their own badge, and each can be picked. Aircraft stay in their
   city; the selected one also stands over it with its own badge.
-- The owner's colour never rests on the base's rim alone, which is thin from a low angle.
+- The owner's colour never rests on the ring under a unit alone, which is thin from a low angle: the badge shows it too.
 
 ## Pass marks
 
@@ -79,10 +79,13 @@ sets `self.ambient` when it needs another frame. The board clears that request b
 the seat's current sight. Something drawn only for the sun or remembered from a previous turn cannot keep it running.
 The page combines those requests with water on its existing slow idle tick.
 
-A person without a standing clip breathes, each at a slightly different rate. The renderer makes two variations of the standing
-pose when the pack loads. Both leave the legs and stone untouched. Guns, vehicles and the rigid chariot stay still.
+No unit stands on a stone (#4521). The packs still hold one, and the renderer leaves it out as it loads them, lowers the figure onto
+the land and draws a ring of light round it in its owner's colour (`rings.rs`).
 
-Aircraft and drones lean a little on their rods, each in its own time (`flight.rs`). Their packs hold only a base and a body, so
+A person without a standing clip breathes, each at a slightly different rate. The renderer makes two variations of the standing
+pose when the pack loads. Both leave the legs untouched. Guns, vehicles and the rigid chariot stay still.
+
+Aircraft and drones hover over their rings and lean a little, each in its own time (`flight.rs`). Their packs hold only a base and a body, so
 the renderer finds the blades by their place when a pack arrives, gives each propeller and each drone of the swarm a bone, and
 adds a standing clip after the pack's own poses. Turning blades would jump about on the slow clock. So while they turn they are
 drawn into the hub, and a soft disc (`flight.wgsl`) shows instead, just as much of it as is missing of the blades. The blades
@@ -112,8 +115,8 @@ new houses in an old one, needs its row there**; a test fails for an open town w
 than the towns' scale on purpose (`28-3d-pennants-are-larger-than-life.md`), and grow farther off: at normal zoom the cloth is 20 page
 pixels long. A pole goes to the back of its town only when no other place is clear, because the name plate hangs there.
 
-A boat rides the swell, stone and all (`afloat.rs`): it tips and lifts in the beat and the way of the surf, less beside a town, and
-rolls a little in its own time. Where its stone meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
+A boat rides the swell (`afloat.rs`): it tips and lifts in the beat and the way of the surf, less beside a town, and
+rolls a little in its own time. Where its hull meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
 shows too. It lies level under way and as it goes down, and rides on through a shot. The page isn't told, so its badge stays put.
 
 The water at a finished built wonder stirs too (#3652): the Marib Dam, Grand Canal, Suez Canal, Venetian Arsenal,
@@ -146,25 +149,29 @@ Every improvement but the plain Farm has parts that move while it is in sight an
 pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for
 8 Hz while a map unit is at least a device pixel.
 
-## What is new settles into place
+## What is new comes in a puff of dust
 
-A new land improvement, a founded or grown town, a wonder and each stage of its building rise out of the ground and come to
-rest in 0.7 seconds (`crates/render/src/board/settling.rs`). What stood nowhere before comes from under the ground. What takes
-the place of something else starts at most 2 units low. In a town that grows only the new houses move, and its Walls never do:
-the page runs its light along new ones. A pennant goes up just after the roof it stands on. An upgraded improvement changes at
-once: the seat is told of its own upgrades alone, so one shows or goes as well when a city changes hands. A camp, a ruin and a
-Royal Tomb also stand there at once: their rows don't tell a tomb that moves from a new one, and the page does not hold a tomb
-back until the turn's production. Several things in one frame set off up to 0.27 seconds apart.
+A new land improvement, a founded or grown town, a wonder and each stage of its building appear behind a puff of dust
+(`crates/render/src/board/settling.rs` says when, `dust.rs` where each part of the dust is, and `spray.wgsl` draws it). Nothing
+slides, grows or is ever half out of the ground (decision `2026-12/31-3d-buildings-come-in-a-puff-of-dust.md`). The dust hides the
+place after 0.14 seconds and is gone after 1.2. Until it hides the place, what stood there before still shows: a wonder's last
+stage, another kind of work, or the whole old town with its pennants (`Models::set_aside`). A town that grows has dust all over,
+since its old houses make room for the new ones. New Walls on their own have none: the page runs its light along them. The dust
+also takes the contact shade off what it hides, or the edges of a building would show on top of it. What is painted
+on the ground, such as a farm's fields and a town's streets, changes at once, and only what stands on it waits for the dust.
+Fishing boats and other works at sea raise none. An upgraded improvement
+changes at once: the seat is told of its own upgrades alone, so one shows or goes as well when a city changes hands. A camp, a
+ruin and a Royal Tomb also stand there at once: their rows don't tell a tomb that moves from a new one, and the page does not
+hold a tomb back until the turn's production. Several things in one frame set off up to 0.15 seconds apart.
 
-The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So nothing
-settles in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
-sight while it rises is at rest when it comes back. A new wonder or town may need a pack that is still loading: it rises if
-the pack comes within 2 seconds, and otherwise simply stands there when it comes. A rise ends with what it was for: once that
-is gone, is something else, or lies hidden under a tomb or a wonder's site, nothing there rises for it. A new age counts only
-where it changes the look of a town (`towns::look`): one that brings no new house starts no rise and ends none. The page keeps
+The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So there is no
+dust in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
+sight in its dust has none when it comes back. A new wonder or town may need a pack that is still loading: it has its dust if
+the pack comes within 2 seconds, and otherwise simply stands there when it comes. Dust ends with what it was for: once that
+is gone, is something else, or lies hidden under a tomb or a wonder's site, there is none for it. A new age counts only
+where it changes the look of a town (`towns::look`): one that brings no new house starts no dust and ends none. The page keeps
 the turn's order by sending each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an
-earlier turn. While something rises in view, `Board::rising` asks for the next frame at once. On a stopped clock all is at
-rest.
+earlier turn. While dust is in view, `Board::rising` asks for the next frame at once. On a stopped clock there is none.
 
 ## Walking on the 3D map
 
@@ -182,7 +189,7 @@ someone else's kill takes two steps on each half. Two other row numbers use the 
 - Clip 7 closes a soldier's stride when a blow interrupts the march. The wheel travel slot carries the
   milliseconds left before the blow. Over the last 210 ms the legs ease back to the standing pose.
 
-The page keeps its usual move and combat times. Legs follow the steps across bends, while the stone eases
+The page keeps its usual move and combat times. Legs follow the steps across bends, while the ring eases
 along the path. At either end the figure blends with its current standing pose.
 The gun crew steps independently of the wheels. See #3390 and the 27 December note on the tabletop march.
 

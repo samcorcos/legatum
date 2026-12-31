@@ -142,7 +142,7 @@ If you have played *Civilization*, *Old World* or *Humankind*, you already know 
 - **Nine eras and 54 technologies,** from the first archers to modern aircraft. <!-- eras-count -->
 - **An economy that feeds your army.** Turn Iron, Coal, Oil and more into Steel, Munitions, Machines and Microchips. Save them up, spend them on units, or buy and sell them on the world market.
 - **War on land and in the air.** Infantry, cavalry, ranged and siege units, and later aircraft. Land units can cross coastal water, but there is no navy.
-- **Wars that end.** A city you capture is only occupied until a Peace decides who keeps it. War wears both sides down, and when either side reaches its limit, Peace follows two turns later.
+- **Wars that end.** A city you capture is only occupied until a Peace decides who keeps it. War weariness costs both sides more and more, but never ends a war: that takes a Peace both sides sign, or one imposed by a side that occupies every enemy city.
 - **Diplomacy.** Peace, Alliances, Open Borders and trade. Allies defend each other, and a public warning names whoever is closest to winning.
 - **Solo or online.** Play against one to seven AI empires, or host a game for up to eight players. Put two seats on the same team to play together.
 - **Help when you want it.** An advisor suggests your next step, and you can type a question about your game and get an answer.

@@ -301,19 +301,6 @@ pub fn spots(
     all
 }
 
-/// The house whose roof one of these places is on, by its number, or none for a tower.
-pub fn roof(
-    pack: &str,
-    houses: &[(&str, Place)],
-    scale: f32,
-    [x, y, _]: [f32; 3],
-) -> Option<usize> {
-    let roofs = ROOFS.iter().find(|r| r.0 == pack)?.1;
-    houses.iter().position(|(model, place)| {
-        (roofs.iter()).any(|&(m, at)| m == *model && place.over(at, scale) == [x, y])
-    })
-}
-
 /// One pennant.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
@@ -333,8 +320,10 @@ pub struct Flags {
     layout: wgpu::PipelineLayout,
     pipe: Option<RenderPipeline>,
     rows: gpu::Rows,
-    /// Where the poles of each town stand, and whether on a house that rises as the town settles.
-    poles: BTreeMap<u32, Vec<([f32; 3], bool)>>,
+    /// Where the poles of each town stand.
+    poles: BTreeMap<u32, Vec<[f32; 3]>>,
+    /// Where they stood in one that has grown and does not show yet.
+    before: BTreeMap<u32, Vec<[f32; 3]>>,
 }
 
 impl Flags {
@@ -349,6 +338,7 @@ impl Flags {
             pipe: None,
             rows: Default::default(),
             poles: BTreeMap::new(),
+            before: BTreeMap::new(),
         }
     }
 
@@ -407,15 +397,26 @@ impl Flags {
 
     pub fn clear(&mut self) {
         self.poles.clear();
+        self.before.clear();
     }
 
     /// The poles of a town that has been put together, or none once it is gone.
-    pub fn set(&mut self, tile: u32, poles: Vec<([f32; 3], bool)>) {
+    pub fn set(&mut self, tile: u32, poles: Vec<[f32; 3]>) {
         self.poles.insert(tile, poles);
     }
 
+    /// Keep them where they are in a town that is about to be built anew, until [`Self::forget`].
+    pub fn set_aside(&mut self, tile: u32) {
+        let poles = self.poles.remove(&tile).unwrap_or_default();
+        self.before.insert(tile, poles);
+    }
+
+    pub fn forget(&mut self, tile: u32) {
+        self.before.remove(&tile);
+    }
+
     /// Set out the pennants in view, and say whether any of them moves with the clock. `near` is the page's pixels to a unit at a
-    /// place, `down` how far the new houses of a town still are below theirs, and `windows` those its towers open.
+    /// place, and `windows` those its towers open.
     #[allow(clippy::too_many_arguments)]
     pub fn fly(
         &mut self,
@@ -425,7 +426,6 @@ impl Flags {
         land: &Land,
         sees: &impl Fn([f32; 3], f32) -> bool,
         near: impl Fn([f32; 3]) -> f32,
-        down: impl Fn(u32) -> Option<f32>,
         windows: &Windows,
     ) -> bool {
         let mut rows = vec![];
@@ -435,15 +435,12 @@ impl Flags {
             let w = land.width();
             let [x, y] = geom::center(city.tile as i32 % w, city.tile as i32 / w);
             let foot = land.at(x, y);
-            let down = down(city.tile).unwrap_or(0.);
-            for ([a, b, up], rises) in self.poles.get(&city.tile).into_iter().flatten() {
-                let mut at = [x + a, y + b, foot + up];
+            let poles = self.before.get(&city.tile);
+            let poles = poles.or_else(|| self.poles.get(&city.tile));
+            for [a, b, up] in poles.into_iter().flatten() {
+                let at = [x + a, y + b, foot + up];
                 let near = near(at);
                 let size = (REACH / (LONG * near)).clamp(1., MOST);
-                if *rises {
-                    // From so deep that its top, too, comes out of the ground after the roof does.
-                    at[2] -= down * (2. + size * POLE / up.max(1.));
-                }
                 let shown = smooth(NEAR[0], NEAR[1], near);
                 if shown > 0.02 && sees(at, MOST * (POLE + LONG)) {
                     let [r, g, b] = city.color;

@@ -799,7 +799,7 @@ describe('occupation lock experiment', () => {
     city.occupation_lock = rival.id;
     expect(idleCitiesNeedingProduction(view, []).map((c) => c.id)).not.toContain(city.id);
     expect(cityProductionWarning(city, [], undefined, view)).toBeNull();
-    expect(cityOccupiedLine(view, city)).toBe(`Occupied: ${city.name} builds and buys nothing until Peace with the Mongols`);
+    expect(cityOccupiedLine(view, city)).toBe('builds and buys nothing until Peace with the Mongols');
     expect(cityOccupiedLine(view, { ...city, owner: rival.id })).toBeNull();
   });
 

@@ -1,4 +1,4 @@
-//! What has just been built settles into place (`board/settling.rs`).
+//! What has just been built comes in a puff of dust (`board/settling.rs`).
 use super::*;
 
 const TOWN: i32 = 5 * SIZE[0] + 4;
@@ -63,9 +63,9 @@ fn differ(a: &image::RgbaImage, b: &image::RgbaImage) -> usize {
     a.pixels().zip(b.pixels()).filter(near).count()
 }
 
-/// The same game twice, and only in the second does anything settle. Both have painted the same ground from the same views.
+/// The same game twice, and only in the first is there any dust. Both have painted the same ground from the same views.
 #[test]
-fn what_is_new_rises_and_comes_to_rest_where_it_would_have_stood_at_once() {
+fn what_is_new_comes_in_dust_and_then_looks_as_if_it_had_stood_there_at_once() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -86,15 +86,16 @@ fn what_is_new_rises_and_comes_to_rest_where_it_would_have_stood_at_once() {
         assert!(!b.1);
         (differ(&a.0, &b.0), a.1)
     };
-    let (first, then) = (both(6.), both(6.4));
-    println!("{first:?} {then:?}");
-    assert!(first.0 > then.0 && then.0 > 300 && first.1 && then.1);
-    assert_eq!(both(7.), (0, false));
+    let [first, thick, thin] = [6., 6.4, 7.1].map(&mut both);
+    println!("{first:?} {thick:?} {thin:?}");
+    // The dust spreads as it thins.
+    assert!([first, thick, thin].iter().all(|d| d.0 > 300 && d.1));
+    assert_eq!(both(7.5), (0, false));
 }
 
 /// Nothing of it in view asks for no frame, and the view comes back to it at rest.
 #[test]
-fn what_rises_out_of_view_asks_for_no_frame() {
+fn dust_out_of_view_asks_for_no_frame() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -106,7 +107,7 @@ fn what_rises_out_of_view_asks_for_no_frame() {
         .unwrap();
     gpu.picture_at(&mut board, [720, 480], 6.);
     assert!(!board.rising());
-    look(&gpu, &mut board, 2.4, 7.);
+    look(&gpu, &mut board, 2.4, 7.5);
     assert!(!board.rising());
 }
 
@@ -134,9 +135,9 @@ fn nothing_settles_on_a_stopped_clock_or_on_remembered_land() {
 /// The Future. One past it has the same houses, as no other two ages are sure to.
 const LAST: usize = 9;
 
-/// A town with nothing in it to keep rises whole, and one that only changes its age keeps every house.
+/// A town with nothing in it to keep has dust all over, and one that only changes its age keeps every house.
 #[test]
-fn a_founded_town_shows_as_it_rises_and_one_with_no_new_house_stays_still() {
+fn a_founded_town_comes_in_dust_and_one_with_no_new_house_has_none() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -161,13 +162,13 @@ fn a_founded_town_shows_as_it_rises_and_one_with_no_new_house_stays_still() {
     look(&mut board, 5.);
     for (era, start) in [(1, 6.), (5, 8.)] {
         town(&mut board, 0, era);
-        let [first, halfway] = [0., 0.35].map(|t| look(&mut board, start + t));
+        let [first, thick] = [0., 0.35].map(|t| look(&mut board, start + t));
         assert!(board.rising(), "{era}");
-        // The bare ground is there at once, so what differs is the houses, and a little grass in the wind.
-        let houses = differ(&first, &halfway);
+        let rest = look(&mut board, start + 1.6);
+        // The dust hides the houses, and none of it is left.
+        let houses = differ(&thick, &rest).min(differ(&first, &thick));
         println!("{era}: {houses}");
         assert!(houses > 15_000, "{era}: {houses}");
-        look(&mut board, start + 0.8);
         assert!(!board.rising(), "{era}");
     }
     town(&mut board, 0, LAST);
@@ -187,7 +188,7 @@ fn a_founded_town_shows_as_it_rises_and_one_with_no_new_house_stays_still() {
 
 /// In play the pack of a finished wonder, or of a town's next look, is asked for only once it is needed.
 #[test]
-fn what_comes_with_a_pack_that_is_still_loading_rises_once_it_is_here() {
+fn what_comes_with_a_pack_that_is_still_loading_has_its_dust_once_it_is_here() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -222,14 +223,14 @@ fn what_comes_with_a_pack_that_is_still_loading_rises_once_it_is_here() {
             assert!(!wanted.is_empty(), "{k}");
             gpu.install(&mut board, &wanted);
             assert_eq!(frame(&mut board, comes), rises, "{k} at {comes}");
-            assert!(!frame(&mut board, comes + 0.8), "{k} at {comes}");
+            assert!(!frame(&mut board, comes + 1.6), "{k} at {comes}");
         }
     }
 }
 
-/// A rise belongs to what it was for. What stands there instead before its pack comes does not take it over.
+/// Dust belongs to what it was for. What stands there instead before its pack comes does not take it over.
 #[test]
-fn a_rise_that_waits_for_its_pack_ends_with_what_it_was_for() {
+fn dust_that_waits_for_its_pack_ends_with_what_it_was_for() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -238,7 +239,7 @@ fn a_rise_that_waits_for_its_pack_ends_with_what_it_was_for() {
         let rows = serde_json::json!([0, [[TOWN, 7, tier + 1, 3, "Sparta", 0, 0]]]);
         board.update_cities(&rows.to_string()).unwrap();
     };
-    // Both boards have one history, and one of them is told to let nothing rise.
+    // Both boards have one history, and one of them is told that nothing is new.
     let mut boards = [false, true].map(|still| {
         let mut board = land(&gpu, true);
         town(&mut board, 0);
@@ -289,7 +290,7 @@ fn a_rise_that_waits_for_its_pack_ends_with_what_it_was_for() {
 
 /// A tomb or a wonder's building site has the hex to itself. The work under it was built before the player saw it bare.
 #[test]
-fn a_work_that_something_else_hides_does_not_rise_once_it_is_bare() {
+fn a_work_that_something_else_hides_has_no_dust_once_it_is_bare() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -313,8 +314,8 @@ fn a_work_that_something_else_hides_does_not_rise_once_it_is_bare() {
         assert!(!show(&mut board, false, None, 5.));
         show(&mut board, true, Some(over), 6.);
         assert_eq!(board.landmarks().contains(&(MINE as u32)), over == "wonder");
-        assert!(!show(&mut board, true, Some(over), 7.));
-        assert!(!show(&mut board, true, None, 7.1), "{over}: every pack");
+        assert!(!show(&mut board, true, Some(over), 7.5));
+        assert!(!show(&mut board, true, None, 7.6), "{over}: every pack");
         assert!(board.works().contains(&(MINE as u32)));
 
         // The mine waits for its pack, and what hides it comes and goes meanwhile. A tomb may take the mine's own row too.
@@ -337,7 +338,7 @@ fn a_work_that_something_else_hides_does_not_rise_once_it_is_bare() {
 
 /// A town whose new age builds nothing: some ages share a look, and the turn tells of growth before it tells of the age.
 #[test]
-fn an_age_that_changes_no_house_starts_no_rise_and_ends_none() {
+fn an_age_that_changes_no_house_starts_no_dust_and_ends_none() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -359,7 +360,7 @@ fn an_age_that_changes_no_house_starts_no_rise_and_ends_none() {
     load(&mut board);
     look(&gpu, &mut board, 1.25, 6.1);
     assert!(!board.rising(), "every house was there before");
-    // It grows, and the age follows on its way up. The other board is told of both at once.
+    // It grows, and the age follows while it has its dust. The other board is told of both at once.
     let mut boards = [5, 6].map(|era| {
         let mut board = land(&gpu, true);
         town(&mut board, 0, 5);
@@ -380,14 +381,14 @@ fn an_age_that_changes_no_house_starts_no_rise_and_ends_none() {
         assert_eq!(a.1, b.1);
         a
     };
-    let (way, last) = (both(6.3), both(6.8));
+    let (way, last) = (both(6.3), both(7.5));
     assert!(way.1 && !last.1);
-    assert!(differ(&way.0, &last.0) > 100, "it is at rest too soon");
+    assert!(differ(&way.0, &last.0) > 100, "its dust is gone too soon");
 }
 
 /// Two boards that differ in their owner's colour alone tell where the pennant is.
 #[test]
-fn a_pennant_goes_up_after_its_roof() {
+fn a_pennant_comes_with_its_roof() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -429,11 +430,103 @@ fn a_pennant_goes_up_after_its_roof() {
         look(&mut boards, zoom, start);
         towns(&mut boards, true);
         let [first, then, rest] =
-            [1., 1.4, 2.].map(|later| row(look(&mut boards, zoom, start + later)));
+            [1., 2., 2.6].map(|later| row(look(&mut boards, zoom, start + later)));
         println!("{zoom}: {first:?} {then:?} {rest:?}");
-        // None of it stands on the ground before its house is there.
+        // None of it stands on the bare ground, and it is in its place as the dust thins.
         assert_eq!(first.0, 0);
-        assert!(then.0 > 20 && then.1 > rest.1 + 3.);
+        assert!(then.0 > 20 && (then.1 - rest.1).abs() < 3.);
+    }
+}
+
+/// Until the dust hides it, a town that grows and a wonder that comes further look as they did.
+#[test]
+fn what_was_there_before_shows_until_the_dust_hides_it() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = country(&gpu, 0, true);
+    let look = |board: &mut Board, tile, seconds| {
+        let view = [360., 240.];
+        board.set_view(middle(tile), 3., 50., 0., view).unwrap();
+        gpu.picture_at(board, [720, 480], seconds)
+    };
+    // Walls that are being built stay where they were too.
+    let ringed = |board: &mut Board, tier: u32| {
+        let cities = serde_json::json!([0, [[TOWN, 7, tier, 3, "Sparta", 5, 0]]]);
+        board.update_cities(&cities.to_string()).unwrap();
+    };
+    ringed(&mut board, 2);
+    let wanted = board.packs_wanted();
+    gpu.install(&mut board, &wanted);
+    let before = look(&mut board, TOWN, 1.);
+    ringed(&mut board, 3);
+    let [now, later] = [2., 4.].map(|seconds| differ(&before, &look(&mut board, TOWN, seconds)));
+    println!("walls: {now} {later}");
+    assert!(2 * now < later, "walls: {now} {later}");
+    send(&gpu, &mut board, 0, true);
+    let before = [TOWN, WONDER].map(|tile| look(&mut board, tile, 5.));
+    send(&gpu, &mut board, 1, true);
+    let first = [TOWN, WONDER].map(|tile| look(&mut board, tile, 6.));
+    let rest = [TOWN, WONDER].map(|tile| look(&mut board, tile, 8.));
+    for k in 0..2 {
+        let [now, later] = [&first, &rest].map(|then| differ(&before[k], &then[k]));
+        println!("{now} {later}");
+        // The ground under a town takes its new shape at once, and the grass moves.
+        assert!(2 * now < later, "{k}: {now} {later}");
+    }
+}
+
+/// The page sends a turn in several packets, a few frames apart.
+#[test]
+fn another_packet_during_the_dust_changes_nothing_in_it() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let work = |tile: i32| serde_json::json!({"tile": tile, "kind": "Mine", "upgraded": false, "pillaged": false});
+    let look = |board: &mut Board, seconds| look(&gpu, board, 4.8, seconds);
+    let mut boards = [false, true].map(|more| {
+        let mut board = country(&gpu, 0, true);
+        // Its place far off is already painted.
+        for (works, seconds) in [(vec![work(2), work(MINE)], 1.), (vec![], 5.)] {
+            let works = serde_json::json!([0, works]).to_string();
+            board.update_improvements(&works).unwrap();
+            board.look_away();
+            look(&mut board, seconds);
+        }
+        (board, more)
+    });
+    let [one, two] = boards.each_mut().map(|(board, more)| {
+        let send = |board: &mut Board, works: Vec<serde_json::Value>| {
+            let works = serde_json::json!([0, works]).to_string();
+            board.update_improvements(&works).unwrap();
+        };
+        send(board, vec![work(MINE)]);
+        look(board, 6.);
+        if *more {
+            send(board, vec![work(2), work(MINE)]);
+        }
+        [6.04, 6.08, 6.3].map(|seconds| look(board, seconds))
+    });
+    for (k, (a, b)) in one.iter().zip(&two).enumerate() {
+        let off = differ(a, b);
+        println!("{k}: {off}");
+        assert!(off < 200, "{k}: {off}");
+    }
+}
+
+/// A captured town is not a new one.
+#[test]
+fn a_capture_ends_the_dust_of_a_town() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = country(&gpu, 0, true);
+    look(&gpu, &mut board, 1.25, 5.);
+    for (owner, seconds, dust) in [("Sparta", 6., true), ("Rome", 6.1, false)] {
+        let cities = serde_json::json!([0, [[TOWN, 7, 3, 3, owner, 0, 0]]]);
+        board.update_cities(&cities.to_string()).unwrap();
+        look(&gpu, &mut board, 1.25, seconds);
+        assert_eq!(board.rising(), dust, "{owner}");
     }
 }
 
@@ -454,7 +547,7 @@ fn a_tomb_stands_at_once() {
         look(&gpu, &mut board, 1.25, 5.5 + n as f32);
         assert!(!board.rising(), "{kind} {tile}");
     }
-    // It takes the hex of a mine that is still rising, and leaves it again.
+    // It takes the hex of a mine that still has its dust, and leaves it again.
     let mut show = |mine: bool, tomb: bool, seconds| {
         let work =
             serde_json::json!({"tile": MINE, "kind": "Mine", "upgraded": false, "pillaged": false});
@@ -468,11 +561,11 @@ fn a_tomb_stands_at_once() {
     };
     assert!(!show(false, false, 9.));
     assert!(show(true, false, 10.));
-    assert!(!show(false, true, 10.1), "the tomb took the mine's rise");
-    assert!(!show(true, false, 10.2), "the mine rose twice");
+    assert!(!show(false, true, 10.1), "the tomb took the mine's dust");
+    assert!(!show(true, false, 10.2), "the mine had its dust twice");
 }
 
-/// Strips to look at, in the folder `LEGATUM_BOARD`: a turn's works as they settle, at three zooms.
+/// Strips to look at, in the folder `LEGATUM_BOARD`: a turn's works as they come, at three zooms.
 #[test]
 #[ignore = "draws pictures to look at"]
 fn settling_pictures() {
@@ -487,7 +580,7 @@ fn settling_pictures() {
         put(0, look(&gpu, &mut board, zoom, 5.));
         send(&gpu, &mut board, 1, true);
         for n in 1..12 {
-            put(n, look(&gpu, &mut board, zoom, 6. + (n - 1) as f32 * 0.1));
+            put(n, look(&gpu, &mut board, zoom, 6. + (n - 1) as f32 * 0.12));
         }
         let name = format!("settling-{zoom}.png");
         strip.save(folder.join(name)).unwrap();

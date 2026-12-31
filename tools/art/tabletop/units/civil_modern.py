@@ -765,6 +765,53 @@ def scout_cloak(pack):
             order = np.argsort(-weights.astype(int), kind='stable')
             pack.skin[i] = np.r_[bones[i, order], weights[order]]
 
+    # The free arm now hangs beside the body. Sweep the left edge and its
+    # lining behind the elbow, easing back to the pinned collar and the hem.
+    cloth = (np.isin(pack.skin[:, :4], [cloak, hem]) & (pack.skin[:, 4:] > 0)).any(1)
+
+    # Include the last row sewn to the collar. It follows the chest alone.
+    # On the far mesh one long face spans this row and the elbow.
+    for level in pack.levels:
+        offset, _ = level['corners']
+        first, count = level['indices']
+        faces = pack.i[first:first + count].reshape(-1, 3) + offset
+        cloth[faces[cloth[faces].any(1)]] = True
+
+    def drape(points):
+        x, y, z = points.T
+        # Gather the fold in towards the neck. At the pin the cloth still
+        # rests on the sleeve. Only below it does the free edge turn back.
+        tuck = 2.2 * step(x, 0, 6) * step(z, 26, 32) * step(z, 35, 33)
+        back = 6.8 * step(x, 1, 6) * step(y, -10, 4) * step(z, 16, 23) * step(z, 33.4, 28)
+        return np.stack((x - tuck, y - back, z), axis=1)
+
+    p = pack.v['p'][cloth].astype(float)
+    n = pack.v['n'][cloth].astype(float)
+    # Carry the normals through the bend, including the lining. Sample on
+    # either side of the fold to soften the turn over the shoulder.
+    jacobian = np.stack([drape(p + d) - drape(p - d) for d in np.eye(3) * .45], 1)
+    n = np.linalg.solve(jacobian, n[..., None])[..., 0]
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    # Leave a little more thickness where the outer fold crosses its lining.
+    x, y, z = p.T
+    loft = .14 * step(x, 5, 8) * step(y, -16, -7) * step(z, 29, 25) * step(z, 12, 17)
+    loft[np.flatnonzero(cloth) >= far.start] = 0  # The far copy has no lining.
+    pack.v['p'][cloth] = drape(p) + loft[:, None] * n
+    pack.v['n'][cloth] = np.rint(127 * n)
+
+    # The detailed tunic ends at the old cloak edge. Carry its cut edge
+    # round the left flank from collar to belt, keeping UV duplicates sewn.
+    tunic = pack.v['p'][16:339]
+    for corner, point in (
+        (34, (2.55, -3.35, 32.5)), (18, (4.15, -1.45, 32.4)),
+        (25, (3.15, -3.15, 28.4)), (206, (3.2, -3.12, 28.6)),
+        (200, (3.4, -2.3, 25.15)), (196, (2.83, -1.98, 24.3)),
+    ):
+        tunic[(tunic == pack.v['p'][corner]).all(1)] = point
+    # The skirt overlaps the shirt even when he bends at the waist.
+    x, y, z = pack.v['p'][651:974].T
+    z[(z > 24.5) & (x > -.5) & (y < 1.)] += 1.6
+
     collar, fold = np.array([.72, 1.13, 33.94]), np.array([2., -5.7, 26.])
     rows = pack.rows('fall')
     for i, row in enumerate(rows):

@@ -149,7 +149,7 @@ async function stageNear(page: Page) {
     const others = v.standings.map((x) => x.team).filter((t) => t !== v.team);
     const leader = others.find((t) => canDeclare(t) && others.filter((e) => e !== t && allianceTo(e)).length >= 2)!;
     const [custom, fresh] = others.filter((e) => e !== leader && allianceTo(e));
-    v.standings = v.standings.map((x) => ({ ...x, target: 10, vp: x.team === leader ? 8 : 2 }));
+    v.standings = v.standings.map((x) => ({ ...x, target: 10, vp: x.team === leader ? 8 : 2, fought: true }));
     v.diplomacy.met = [...new Set([...(v.diplomacy.met ?? []), ...others])];
     const enemies = [custom, fresh];
     v.diplomacy.relations = v.diplomacy.relations.map((r) => (enemies.some((e) => (r.a === leader && r.b === e) || (r.a === e && r.b === leader)) ? { ...r, state: 'War' as const } : r));
