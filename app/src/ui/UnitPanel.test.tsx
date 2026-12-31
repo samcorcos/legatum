@@ -228,6 +228,9 @@ it('puts Gold and material costs beside the benefit, keeping the treasury foreca
   expect(row.querySelector('.improve-supply [data-amount="Iron"]')).not.toBeNull();
   expect(row.querySelector('.improve-supply .amt-iron .amt-n')?.textContent).toBe('−10');
   expect(row.querySelector('.improve-supply .amt-iron .amt-icon')).not.toBeNull();
+  const info = row.querySelector<HTMLButtonElement>('.tip-info')!;
+  act(() => info.click());
+  expect(document.getElementById(info.getAttribute('aria-controls')!)!.textContent).toContain('Iron: 30 → 20.');
 });
 
 it('names Siege once when only Siege is short of Iron', async () => {

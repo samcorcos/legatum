@@ -16,7 +16,7 @@ import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
 import { Tip } from './index';
 import { pendingSpend } from './productionPurchases';
-import { coarsePointer } from './useCoarsePointer';
+import { coarsePointer, useCoarsePointer } from './useCoarsePointer';
 
 /** The shared painted resource art at both chip sizes; 32 px sources avoid needless downscaling on small chips. */
 export function SupplyIcon({ resource, size }: { resource: string; size: number }) {
@@ -123,18 +123,30 @@ export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], 
 
 export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders?: readonly Order[]; errors?: readonly OrderError[] }) {
   const chips = stockpileChips(view, orders, errors);
+  const touch = useCoarsePointer(true);
   if (!chips.length) return null;
   const era = eraResource(view.research.era);
-  return <div className={`supplies${chips.length > 5 ? ' many' : ''}`}>
-    {chips.map((c) => <Tip key={c.kind} rich content={<Fragment>{c.tip}<AskNudge id="iron" when={c.kind === 'Iron' && c.free < COST} /></Fragment>} summary={c.summary}
+  const many = chips.length > 5;
+  const content = (c: (typeof chips)[number]) => <Fragment>{c.tip}<AskNudge id="iron" when={c.kind === 'Iron' && c.free < COST} /></Fragment>;
+  const figures = (c: (typeof chips)[number], testid?: string) => <>
+    <SupplyIcon resource={c.kind} size={24} />
+    <span className="supply-name">{c.kind}</span>
+    {c.blocked && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label={`Not enough ${c.kind}`} />}
+    <span className="supply-figures" role="img" aria-label={c.label}>
+      <b data-testid={testid}>{c.free}</b>
+      {c.income !== 0 && <span className={`supply-income ${c.income > 0 ? 'pos' : 'neg'}`}>{signed(c.income)}</span>}
+    </span>
+  </>;
+  return <div className={`supplies${many ? ' many' : ''}`}>
+    {/* A finger needs 44 px a chip: where they would be narrower (the top bar's last step), one button opens them as a list. */}
+    {many && touch && <Tip rich className={`stat materials-button${chips.some((c) => c.blocked) ? ' supply-short' : ''}`} summary="Tap to see what you have of each material."
+      content={<div className="materials-list"><div className="bd-title">Materials</div>
+        {chips.map((c) => <details key={c.kind} data-material={c.kind}><summary>{figures(c)}</summary>{content(c)}</details>)}</div>}>
+      Materials{chips.some((c) => c.blocked) && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label="Material shortage" />}
+    </Tip>}
+    {chips.map((c) => <Tip key={c.kind} rich content={content(c)} summary={c.summary}
       className={`stat supply-stat supply-${c.kind.toLowerCase()}${c.kind === era ? ' supply-era' : ''}${c.blocked ? ' supply-short' : ''}`}>
-      <SupplyIcon resource={c.kind} size={24} />
-      <span className="supply-name">{c.kind}</span>
-      {c.blocked && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label={`Not enough ${c.kind}`} />}
-      <span className="supply-figures" role="img" aria-label={c.label}>
-        <b data-testid={`supply-${c.kind}`}>{c.free}</b>
-        {c.income !== 0 && <span className={`supply-income ${c.income > 0 ? 'pos' : 'neg'}`}>{signed(c.income)}</span>}
-      </span>
+      {figures(c, `supply-${c.kind}`)}
     </Tip>)}
   </div>;
 }

@@ -21,7 +21,7 @@ export function shortageText(s: StockpileView): string {
   const income = s.income.total;
   if (income <= 0) return have + s.hint;
   const turns = Math.ceil((COST - freeStock(s)) / income);
-  return `${have}+${income} a turn, ready in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`;
+  return `${have}+${income}\u00a0a\u00a0turn, ready in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`;
 }
 
 /** The first of `kinds` the empire can't pay for, in words, or null. */

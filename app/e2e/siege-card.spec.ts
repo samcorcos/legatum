@@ -76,7 +76,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       await shot(page, size, '03-siege-ordered');
     });
 
-    test('a unit with Siege in your own land offers Remove Siege for free', async ({ page }) => {
+    test('a unit with Siege in your own land offers Remove Siege and shows what it gives back', async ({ page }) => {
       test.setTimeout(90_000);
       await boot(page, size);
       await page.evaluate(() => {
@@ -89,7 +89,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       });
       const remove = page.getByRole('button', { name: /^Remove Siege/ });
       await expect(remove).toBeEnabled();
-      await expect(page.locator('.improve-row').filter({ has: remove }).locator('.improve-cost')).toHaveAttribute('aria-label', 'Free');
+      await expect(remove).toHaveAccessibleDescription(/Gives back 10 Iron/);
       await shot(page, size, '04-remove-siege');
       await remove.click();
       await expect(page.locator('.up-status')).toContainText('Remove Siege');
