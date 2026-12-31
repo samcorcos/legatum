@@ -3,8 +3,7 @@
 // unit and buildings, and its mission tree). The click is the selection: clicking a tile (or arrowing to it) makes
 // it the seat's faction at once and shows its sheet. There is no hover preview. The one button names the choice
 // ("Play as Germany"); it, Return and Esc all close the dialog and the choice stays.
-import { useId, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useMissionTree } from '../missions/catalog';
 import { MISSION_ICON } from '../missions/model';
 import { FACTIONS, FACTION_INFO } from '../data';
@@ -65,6 +64,14 @@ export function FactionPicker({
   const choices = [...openTo, ...withAccount];
   const [signingUp, setSigningUp] = useState(false);
   const confirmButton = useRef<HTMLButtonElement>(null);
+  // The button that opened the form is gone after a sign-up, so the focus goes to the one that finishes the choice,
+  // once the form has closed: until then the browser keeps the focus inside it.
+  const justSignedUp = useRef(false);
+  useEffect(() => {
+    if (signingUp || !justSignedUp.current) return;
+    justSignedUp.current = false;
+    confirmButton.current?.focus({ preventScroll: true });
+  }, [signingUp]);
   const titleId = useId();
   const sheetId = useId();
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
@@ -117,13 +124,10 @@ export function FactionPicker({
 
   /** The faction being read becomes the seat's choice: it is what the player signed up for. */
   const signedUp = () => {
-    // The button that opened the form is gone now, so the focus goes to the one that finishes the choice.
-    flushSync(() => {
-      setSigningUp(false);
-      if (preview) onChange(preview);
-      setPreview(null);
-    });
-    confirmButton.current?.focus({ preventScroll: true });
+    setSigningUp(false);
+    if (preview) onChange(preview);
+    setPreview(null);
+    justSignedUp.current = true;
   };
 
   const tile = (f: FactionChoice) => {

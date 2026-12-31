@@ -646,7 +646,13 @@
   }
   .fs-hero-text > .fs-unlock {
     grid-column: 1;
+    flex-wrap: nowrap;
+    gap: 8px;
     margin: 0;
+  }
+  .fs-unlock .btn {
+    padding: 4px 8px;
+    white-space: nowrap;
   }
   .fs-col {
     padding: 7px 11px;

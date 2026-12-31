@@ -52,6 +52,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test.describe
     await expect(stage.getByTestId('fs-unlock')).toContainText('Playing as Rome needs a free account.');
     await expect(stage.getByTestId('faction-confirm')).toContainText('Play as Athens');
     await snap(page, `${at}-rome`);
+    expect(await stage.getByTestId('faction-sheet').evaluate((el) => el.scrollHeight - el.clientHeight), 'the sheet shows without scrolling').toBeLessThanOrEqual(0);
     const unlock = stage.getByTestId('fs-unlock').getByRole('button');
     await unlock.click();
     await snap(page, `${at}-sign-up`);
