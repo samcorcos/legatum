@@ -82,7 +82,7 @@ import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
 import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceShape, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { contactPlace, type Poses } from './unitPoses';
-import { gunTurn, isArtilleryKind, isGunKind, lowered } from './gunKind';
+import { gunTurn, isArtilleryKind, isGunKind, lowered, STONE } from './gunKind';
 import { townLook, type TownLook } from './cityOrigin';
 import { occupiedLand } from './occupied';
 import { drawProvinceDots, provinceLand, type ProvinceLand } from './provinceDots';
@@ -1799,7 +1799,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const origin = 'attacker' in s ? clashStart : shotStart;
         const at = table.board.stand(cam, w, h, posed), start = origin(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start, defender);
         const groundGun = isGunKind(u.kind) && !isWaterTerrain(view.tiles[posed.home ?? tileIndex(u.pos, W, H)]?.terrain);
-        const position = above(at, tip, start.high - lowered(u.kind), groundGun ? u.kind : undefined);
+        const position = above(at, tip, start.high - (groundGun ? lowered(u.kind) : STONE), groundGun ? u.kind : undefined);
         const turn = groundGun ? gunTurn(u.kind, factionOf.get(u.owner)) : 0;
         return { ...position, tail: start.tail, strike: start.strike, ...(turn && { turn }) };
       },

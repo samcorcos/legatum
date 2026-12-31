@@ -98,11 +98,11 @@ it.each([
   });
 });
 
-/** Where a shot starts: how far ahead of the piece, how high, whether by the arrow's feathers, and how far to the right. */
+/** Where a shot starts: how far ahead of the piece, how high in its pack (a drone hangs higher, `lowered`), whether by the arrow's feathers, and how far to the right. */
 const USUAL = [14, RIDER * 0.6, false, 0], DECK = [14 * boat, 17 * 0.6 * boat - sink, false, 0], KESHIG = [15, 38.5, true, -3];
 const drone = sizes['unit-drones'];
 it.each([
-  ['Plains', 'Coast', 'CombatDrone', 'Rome', true, [14 * drone, 24.6 * drone - 2.772 * (drone - 1), false, 0], DECK],
+  ['Plains', 'Coast', 'CombatDrone', 'Rome', true, [14 * drone, 24.6 * drone - 2.772 * (drone - 1) + STONE, false, 0], DECK],
   ['Plains', 'Coast', 'Archer', 'Rome', true, USUAL, DECK], ['Coast', 'Plains', 'Archer', 'Rome', true, DECK, USUAL],
   ['Plains', 'Coast', 'Cataphract', 'Rome', true, USUAL, DECK], ['Coast', 'Plains', 'Cataphract', 'Rome', true, DECK, USUAL],
   ['Plains', 'Coast', 'Cataphract', 'Mongols', true, KESHIG, DECK], ['Coast', 'Plains', 'Cataphract', 'Mongols', true, DECK, KESHIG],

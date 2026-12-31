@@ -20,7 +20,7 @@ const { drawTableFx } = await import('./combatFxTable');
 const { rnd, INTERCEPT_FALL_MS } = await import('./combatFx');
 const { MACHINES } = await import('./unitPoses');
 
-const hull = (high: number, pack: keyof typeof sizes) => high * sizes[pack] - 2.772 * (sizes[pack] - 1);
+const hull = (high: number, pack: keyof typeof sizes) => high * sizes[pack] - 2.772 * (sizes[pack] - 1) - (pack === 'unit-drones' ? 0 : 2.772);
 const KINDS: ShotKind[] = ['arrows', 'bolts', 'shot', 'stone', 'ball', 'shell', 'rocket', 'drone', 'bombs'];
 const shot = (kind: ShotKind, at: Partial<FxShot> = {}): FxShot => ({ kind, from: { x: 100, y: 200 }, to: { x: 260, y: 200 }, launch: 1000, flight: 700, hit: true, city: false, atCity: false, target: 2, shooter: 1, seed: 7, ...at });
 const plan = (over: Partial<CombatPlan>): CombatPlan => ({ volley: 0, stepMs: 400, total: 9000, shots: [], clashes: [], deaths: [], captures: [], loots: [], intercepts: [], wallBars: new Map(), breaches: [], moves: new Map(), ghosts: [], cueDelay: new Map(), hp: new Map(), ...over } as unknown as CombatPlan);
