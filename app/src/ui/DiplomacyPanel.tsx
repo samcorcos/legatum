@@ -14,7 +14,7 @@ import { pendingDecisions } from '../turnFlow';
 import { Tip } from './Tip';
 import { useModalDialog } from './useModalDialog';
 import { BreakdownTable, Icon, Kbd } from './bits';
-import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive } from '../empires';
+import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive, UNKNOWN_EMPIRE } from '../empires';
 import { playerColor, playerInk } from '../theme';
 import { EmpireMark, EmpireWhere } from './EmpireIdentity';
 import { treatyDefinition } from '../treaties';
@@ -342,7 +342,7 @@ export function DiplomacyPanel() {
                 {recentOfferOutcomes(view, reportHistory, seat, s.team).map((o) => <p className={`offer-outcome ${o.kind}`} data-testid="offer-outcome" key={`${o.turn}-${o.text}`}>{o.text}{o.why && <><br />{o.why}</>}</p>)}
                 {/* Show who committed a betrayal and how long the other team (or third-party AI empires) remember. */}
                 {betrayalsBy(view, s.team).map((b) => {
-                  const victim = b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against));
+                  const victim = b.against === view.team ? 'your team' : hiddenEmpire(view, b.against) ? UNKNOWN_EMPIRE : withThe(empireTitle(view, b.against));
                   return <p className="betrayal-line" key={`${b.against}-${b.turn}`}>
                     {isTeamAlive(view, b.against)
                       ? `Betrayal on turn ${b.turn}: ${victim} won't ally until turn ${b.until}`

@@ -61,7 +61,7 @@ export type { Camera } from './view';
 export { worldToScreen } from './view';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
 import { type BadgeSpot, drawBehindTowns, drawWonderArt, drawWonderBadges, wonderBoxes } from './wonderArt';
-import { deathPos, fallTimes, hpAt, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxGhost, type FxShot, type FxUnitMotion, type Pt } from './combatFx';
+import { deathPos, fallTimes, hpAt, lossShownAt, type CombatPlan, type FxClash, type FxDeath, type FxGhost, type FxShot, type FxUnitMotion, type Pt } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox, type FxView } from './combatFxDraw';
 import { drawTableFx, drawWheelDust, groundUnder } from './combatFxTable';
 import { smoulderVisible } from './smoulder';
@@ -81,11 +81,11 @@ import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawT
 import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceShape, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, overStone, pieceShape, pieceRank, pieceRect, pieceSpot, restingBadges, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponOnScreen, weaponSpot } from './tableMarks';
 import { BANNER_FIGHT_ALPHA, fightShare } from './signFade';
 import { contactPlace, type Poses } from './unitPoses';
 import { besideFight, fightSpaces } from './fightSpace';
-import { gunTurn, isArtilleryKind, isGunKind } from './gunKind';
+import { gunTurn } from './gunKind';
 import { townLook, type TownLook } from './cityOrigin';
 import { occupiedLand } from './occupied';
 import { drawProvinceDots, provinceLand, type ProvinceLand } from './provinceDots';
@@ -977,7 +977,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     losses.set(u.id, { front: spot.front, rect, badge, alpha });
   };
   if (table && fxNow && fxNow.plan.seat === view.me && fxNow.plan.turn === view.turn) {
-    for (const d of fxNow.plan.deaths) reserveLoss(d.unit, deathPos(fxNow.plan, d), lossAlpha(fxNow.t - lossLabelAt(d)));
+    for (const d of fxNow.plan.deaths) reserveLoss(d.unit, deathPos(fxNow.plan, d), lossAlpha(fxNow.t - lossShownAt(d)));
   } else if (table && !fxNow && !inp.reducedMotion) {
     // A survivor's number can outlast the playback. Keep its neighbour's space until the cues end.
     for (const { fallen: e } of inp.cues ?? []) {
@@ -1795,12 +1795,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // The 3D map shows none of a fight of another seat or turn: its board casts nobody for it, and its marks could tell what this seat may not see.
   if (inp.fx && (!table || inp.fx.plan.seat === view.me && inp.fx.plan.turn === view.turn)) {
     const f0 = performance.now();
-    // A long barrel may reach onto a slope. Project the muzzle and the hull from the same stone.
-    const above = (foot: Pt, tip: Pt, rise: number, kind?: UnitKind) => {
-      if (!table || !kind || !isGunKind(kind)) return worldToScreen(cam, w, h, tip.x, tip.y, rise);
-      const radius = isArtilleryKind(kind) && kind !== 'RocketArtillery' ? 18 : kind === 'CombatDrone' ? 13 : 20;
-      return table.board.at(cam, w, h, tip.x, tip.y, table.board.under(foot.x, foot.y, radius) + rise);
-    };
     // A volley can outlive its shooter. Keep the last stand, even in a shared hex, only where this seat saw him fall.
     const shooterPlace = (id: number) => {
       const standing = inp.modeledUnits?.get(id);
@@ -1832,20 +1826,18 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           // One who falls later in the turn shoots too: he is among the ghosts, and posed only where this seat may see him.
           if (s.kind === 'stone' || s.kind === 'bombs') return null;
           if (s.shooter === null) return null;
-          posed = shooterPlace(s.shooter);
+          // Where he let go, though he may have moved on since.
+          posed = shooterPlace(s.shooter) && (contactPlace(inp, s) ?? undefined);
           u = posed && (view.units.find((x) => x.id === s.shooter) ?? inp.fx!.plan.ghosts.get(s.shooter));
         }
         if (!u || !posed) return null;
-        const origin = 'attacker' in s ? clashStart : shotStart;
-        const at = table.board.stand(cam, w, h, posed), start = origin(view, u, factionOf.get(u.owner), posed.home, !far), tip = weaponSpot(at, s, start, defender);
-        const groundGun = isGunKind(u.kind) && !isWaterTerrain(view.tiles[posed.home ?? tileIndex(u.pos, W, H)]?.terrain);
-        const position = above(at, tip, start.high, groundGun ? u.kind : undefined);
+        const { at, start, groundGun, position } = weaponOnScreen(cam, w, h, view, u, factionOf.get(u.owner), s, posed, !far, defender);
         const turn = groundGun ? gunTurn(u.kind, factionOf.get(u.owner)) : 0;
         const rear = start.rear && up(weaponSpot(at, s, start.rear), start.rear.high);
         return { ...position, tail: start.tail, strike: start.strike, rear, missile: start.missile, ...(turn && { turn }) };
       },
     };
-    const { plan } = inp.fx, up = (p: Pt, rise: number, kind?: UnitKind) => above(p, p, rise, kind);
+    const { plan } = inp.fx, up = (p: Pt, rise: number, kind?: UnitKind) => overStone(cam, w, h, p, p, rise, kind);
     if (table) fxView.plane = (of, which, t) => {
       const { solid, share, spot } = seenIn(plan, view, inp.flyers, of, which, t);
       return { solid, share, at: solid && spot ? middleOf(cam, w, h, spot) : null };
@@ -2969,7 +2961,7 @@ export function leaving({ unitPos, modeledUnits, paintedUnits, walks, fx }: Pick
 export function struckFrom({ fx, ended, cues }: Pick<RenderInput, 'fx' | 'ended' | 'cues'>, id: number): Point | null {
   if (!cues?.length) return null;
   const plan = fx?.plan ?? ended, t = fx?.t ?? Infinity;
-  const labelled = (unit: number | null) => unit !== null && cues.some((c) => c.unit === unit && (c.fallen ? plan!.deaths.some((d) => d.unit.id === unit && lossAlpha(t - lossLabelAt(d)) > 0) : c.alpha > 0));
+  const labelled = (unit: number | null) => unit !== null && cues.some((c) => c.unit === unit && (c.fallen ? plan!.deaths.some((d) => d.unit.id === unit && lossAlpha(t - lossShownAt(d)) > 0) : c.alpha > 0));
   const blow = plan?.clashes.find((c) => c.attacker === id && c.t <= t && (labelled(id) || labelled(c.defender)));
   return blow && plan!.moves.get(id)?.find((s) => hexEq(pixelToHex(s.from.x, s.from.y, HEX_SIZE), pixelToHex(blow.from.x, blow.from.y, HEX_SIZE)))?.from || null;
 }

@@ -16,4 +16,4 @@
 
 **What waits for the defender's blow.** The attacker's health bar over the unit, his damage number (`30-3d-what-a-blow-cost-follows-it.md`), his health and battle record in the unit panel, and his fall. If another enemy strikes him in the same round, his bar drops with that blow, so that it never rises again.
 
-**What does not wait.** The "Destroyed" label. It shows just after the first blow, up to 0.14 seconds before he is struck, because the length of the queue counts from it.
+The "Destroyed" label waits for it too since #4577 (`31-3d-destroyed-waits-for-the-blow.md`).
