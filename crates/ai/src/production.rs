@@ -4602,7 +4602,8 @@ impl Planner<'_> {
                 .building_stats_for(self.faction, building)
                 .yields,
         );
-        // Printing Press's +1 Gold for a Market rounds away here, as the Market's score omits it.
+        // Without corruption, a Market's 3 Gold and Printing Press's 4 Gold have the same production
+        // worth. Easier-level yield cuts can only lower it.
         let gain = production_worth(after.yields_after.total - now.total);
         market * (gain - plain).max(0) / plain
     }
