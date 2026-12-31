@@ -9,7 +9,7 @@ The prompts of the older paintings are further down under their OLD ids (last co
 | 1-2 | Keep the toll road | OpenAI (#4190) |  |
 | 2-1 | Swear the oath | existing | 3-1 |
 | 2-2 | Take the duke’s treasure | existing |  |
-| 3-1 | Hold the gate to Italy | OpenAI (#4190) |  |
+| 3-1 | Sell back the Vaud | OpenAI (#4507) |  |
 | 3-2 | Hire out the pikes | OpenAI edit | 3-2 |
 | 4-1 | End the civil war | existing | 3-3 |
 | 4-2 | Mint the franc | existing | 2-2 |

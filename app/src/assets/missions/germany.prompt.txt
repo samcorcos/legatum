@@ -13,7 +13,7 @@ The prompts of the older paintings are further down under their OLD ids (last co
 | 3-2 | Print the Bible | existing | 3-1 |
 | 4-1 | Beat Napoleon at Leipzig | OpenAI (#4190) |  |
 | 4-2 | Besiege the capital | OpenAI (#4190) |  |
-| 5-1 | Open the line to Paris | OpenAI (#4190) |  |
+| 5-1 | Stay until they pay | OpenAI (#4507) |  |
 | 5-2 | House the miners | existing | 1-4 |
 | 6-1 | Strike and be gone | existing |  |
 | 6-2 | Make bread from air | existing |  |
