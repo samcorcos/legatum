@@ -74,6 +74,12 @@ impl Planner<'_> {
         })
     }
 
+    /// Percent an easier AI's level takes off its own units' base strength.
+    pub(crate) fn own_strength_cut(&self) -> i32 {
+        let v = self.view();
+        legatum_core::handicap::in_view(v, v.me).strength
+    }
+
     fn build_modernization_front(&self, pos: Hex) -> ModernizationFront {
         let v = self.view();
         let all = self.combat_foes_list();
@@ -93,6 +99,7 @@ impl Planner<'_> {
                     e.ranged,
                     data::UNIT_HP,
                     e.level,
+                    e.handicap,
                 ));
             }
         }
@@ -105,7 +112,11 @@ impl Planner<'_> {
                 .filter(|o| o.resource_blocker.is_none())
                 .filter_map(|o| match o.item {
                     legatum_core::ProductionItem::Unit { unit } if composition::is_combat(unit) => {
-                        Some(army::fresh_value(self.faction, unit))
+                        Some(army::fresh_value(
+                            self.faction,
+                            unit,
+                            self.own_strength_cut(),
+                        ))
                     }
                     _ => None,
                 })
@@ -148,7 +159,8 @@ impl Planner<'_> {
             .view()
             .rule_experiments
             .unit_stats_for(self.faction, kind);
-        let base = army::effective_strength(stats.strength, stats.ranged, level);
+        let base =
+            army::effective_strength(stats.strength, stats.ranged, level, self.own_strength_cut());
         let off = self.view().rule_experiments.faction_rules_off;
         let phalanx = if data::is_hoplite_rules(off, self.faction, kind)
             && self.ctx.own_units.iter().any(|u| {
@@ -203,7 +215,8 @@ impl Planner<'_> {
         let v = self.view();
         let stats = v.rule_experiments.unit_stats_for(self.faction, kind);
         let level = u8::from(self.faction == Faction::Sparta);
-        let base = army::effective_strength(stats.strength, stats.ranged, level);
+        let base =
+            army::effective_strength(stats.strength, stats.ranged, level, self.own_strength_cut());
         let off = v.rule_experiments.faction_rules_off;
         let phalanx = if front.adjacent_hoplite && data::is_hoplite_rules(off, self.faction, kind) {
             data::HOPLITE_PHALANX_STRENGTH
@@ -242,7 +255,10 @@ impl Planner<'_> {
             .view()
             .rule_experiments
             .unit_stats_for(self.faction, kind);
-        let base = stats.strength.max(stats.ranged);
+        let base = legatum_core::handicap::cut_strength(
+            self.own_strength_cut(),
+            stats.strength.max(stats.ranged),
+        );
         let foes = self.modernization_foes(pos);
         if foes.is_empty() {
             return base;
@@ -1162,6 +1178,39 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn easier_ais_know_how_their_units_compare() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        use legatum_core::AiDifficulty::{self, Easy, Hard};
+        let percent_and_score = |mine: AiDifficulty, theirs: AiDifficulty| {
+            let mut view = ViewBuilder::new(20, 12)
+                .city(1, ME, off(4, 5), 3)
+                .unit(20, ENEMY, UnitKind::Spearman, off(12, 5))
+                .build();
+            view.units[0].handicap = legatum_core::handicap::Handicap::of(theirs).strength;
+            let me = view.players.iter_mut().find(|p| p.id == ME).unwrap();
+            (me.is_human, me.difficulty) = (false, mine);
+            let faction = view.faction_of(ME);
+            let mut p = Planner::new(&view, crate::Knobs::for_faction(faction), faction, 1);
+            p.difficulty = Hard;
+            let pos = off(4, 5);
+            (
+                p.modernization_percent(UnitKind::Spearman, pos),
+                p.military_purchase_score(UnitKind::Spearman, 40, pos),
+            )
+        };
+        let (even, even_score) = percent_and_score(Hard, Hard);
+        assert_eq!(even, 100);
+        // 12 army points against 20.
+        let (weak, weak_score) = percent_and_score(Easy, Hard);
+        assert_eq!(weak, 60);
+        assert!(weak_score < even_score);
+        let (strong, strong_score) = percent_and_score(Hard, Easy);
+        assert!(strong > 150);
+        assert!(strong_score > even_score);
+        assert_eq!(percent_and_score(Easy, Easy).0, 100);
+    }
+
+    #[test]
     fn modernization_percent_matches_reference_formula() {
         use crate::fixture::{ENEMY, ME, ViewBuilder, off};
         let view = ViewBuilder::new(20, 12)
@@ -1191,6 +1240,7 @@ pub(crate) mod tests {
                             e.ranged,
                             legatum_core::data::UNIT_HP,
                             e.level,
+                            e.handicap,
                         ))
                     })
                     .sum::<i64>()

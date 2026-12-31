@@ -109,6 +109,14 @@ describe('cities under attack', () => {
     expect(perTurn).toBeLessThan(units.reduce((sum, u) => sum + hit(u, false), 0));
   });
 
+  it('an easier AI hits the city for less', () => {
+    const { view, own, attackers } = setup();
+    const perTurn = (handicap: number) => captureForecast(view, own, view.units.filter((u) => attackers.includes(u.id)).map((u) => ({ ...u, handicap }))).perTurn;
+    expect(perTurn(20)).toBeLessThan(perTurn(0));
+    const archers = (handicap: number) => captureForecast(view, own, view.units.filter((u) => attackers.includes(u.id)).map((u) => ({ ...u, kind: 'Archer', strength: 8, ranged: 15, range: 2, handicap }))).perTurn;
+    expect(archers(20)).toBeLessThan(archers(0));
+  });
+
   it('Siege makes the attackers hit the Walls bar in full, not at half', () => {
     const { view, own, attackers } = setup();
     const plain = captureForecast(view, own, view.units.filter((u) => attackers.includes(u.id)));
@@ -574,6 +582,13 @@ describe('the turn report line', () => {
     expect(unknownLines.find((l) => l.category === 'combat')!.text).toContain('10 damage, the city fell to 0 health');
     expect(unknownLines.find((l) => l.category === 'combat')!.text).not.toContain('−10 health');
   });
+});
+
+it('an alarm on Byzantium’s capital says the empire falls with it', () => {
+  const { view, own } = setup();
+  expect(citiesUnderAttack(view, null)[0].stake).toBeUndefined();
+  const capital = { ...view, byzantine_capitals: [{ player: view.me, capital: own, towns: 2 }] };
+  expect(citiesUnderAttack(capital, null)[0].stake).toBe('Lose this city and your empire falls.');
 });
 
 describe('a threat before any hit lands (#1665)', () => {

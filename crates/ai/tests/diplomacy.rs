@@ -2006,7 +2006,7 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
     );
 }
 
-/// Hard plays through its search wrapper, not `ScriptedBrain::orders`. It too clears its units
+/// Hard plays through its search wrapper. It clears its units
 /// out of the enemy's land and then declares, the one behind mountains included, so none of them
 /// holds the War up for good (#4136).
 #[test]

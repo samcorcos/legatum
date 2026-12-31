@@ -339,6 +339,21 @@ mod purchase_scorer_tests {
                 .any(|f| f.city == city.id && f.arrival <= 1 && f.gap() > 0)
         );
         assert!(p.military_purchase_viable(city, UnitKind::Spearman, spearman_quote));
+
+        // A weaker shield covers only an easier AI's weaker recruit.
+        let mut thin = v.clone();
+        thin.cities[0].strength = 70;
+        let mut viable = |level| {
+            let me = thin.players.iter_mut().find(|p| p.id == ME).unwrap();
+            (me.is_human, me.difficulty) = (false, level);
+            planner(&thin).military_purchase_viable(
+                &thin.cities[0],
+                UnitKind::Spearman,
+                spearman_quote,
+            )
+        };
+        assert!(!viable(AiDifficulty::Hard));
+        assert!(viable(AiDifficulty::Easy));
     }
 
     #[test]
@@ -771,6 +786,8 @@ impl Planner<'_> {
                 projected
             });
         let mut value = 0i64;
+        let own_cut = self.own_strength_cut();
+        let cut = legatum_core::handicap::cut_strength;
         for enemy in &foes {
             let own_bonus =
                 legatum_core::combat::class_bonus_for_rules(off, self.faction, kind, enemy.kind).1;
@@ -805,13 +822,13 @@ impl Planner<'_> {
                 .map(|f| f.expected_damage_to_defender)
                 .unwrap_or_else(|| {
                     legatum_core::combat::base_damage(
-                        attack + own_bonus,
-                        enemy.strength + enemy_bonus,
+                        cut(own_cut, attack) + own_bonus,
+                        cut(enemy.handicap, enemy.strength) + enemy_bonus,
                     )
                 });
             let received = legatum_core::combat::base_damage(
-                enemy.strength.max(enemy.ranged) + enemy_bonus,
-                stats.strength + own_bonus,
+                cut(enemy.handicap, enemy.strength.max(enemy.ranged)) + enemy_bonus,
+                cut(own_cut, stats.strength) + own_bonus,
             );
             // A shooter can fire before the reply, but a unit that dies in its first
             // exchange has little value in a second fight. A city rescue is checked by
@@ -849,11 +866,13 @@ impl Planner<'_> {
         // A strong city shields its garrison through the first exchanges. When a
         // front arrives next turn, an affordable old body can buy time there
         // even if a stronger recruit is several income turns away.
-        let strength = self
-            .view()
-            .rule_experiments
-            .unit_stats_for(self.faction, kind)
-            .strength;
+        let strength = legatum_core::handicap::cut_strength(
+            self.own_strength_cut(),
+            self.view()
+                .rule_experiments
+                .unit_stats_for(self.faction, kind)
+                .strength,
+        );
         if strength > 0
             && city.hp >= city.max_hp / 2
             && city.strength >= strength.saturating_mul(4)
@@ -3247,23 +3266,7 @@ impl Planner<'_> {
                         && o.item != diwan
                         && self.gold_swap_allows(o.item)
                 })
-                .max_by_key(|o| {
-                    let save = if matches!(
-                        o.item,
-                        ProductionItem::Building {
-                            building: BuildingKind::Market
-                        }
-                    ) {
-                        self.india_office_savings(c)
-                    } else {
-                        0
-                    };
-                    (
-                        o.yields.total.gold + save,
-                        -o.turns,
-                        std::cmp::Reverse(o.item),
-                    )
-                })
+                .max_by_key(|o| (o.yields.total.gold, -o.turns, std::cmp::Reverse(o.item)))
                 .map(|o| o.item)
                 .or_else(|| self.idle_project_when_full(detail))
         } else {
@@ -3383,17 +3386,6 @@ impl Planner<'_> {
             }
         }
         chosen
-    }
-
-    fn india_office_savings(&self, c: &CityView) -> i32 {
-        if self.faction == Faction::India
-            && self.difficulty == AiDifficulty::Hard
-            && self.decisions.india_office_savings > 0
-        {
-            c.revenue_office_upkeep_savings.unwrap_or(0).max(0)
-        } else {
-            0
-        }
     }
 
     /// Gene `troop_runway`: training this troop here would leave fewer than the gene's turns of
@@ -3899,7 +3891,7 @@ impl Planner<'_> {
         if let Some(walls) = self.aztec_frontier_walls(c) {
             return self.early_choice(walls, "Aztec frontier Walls");
         }
-        // A safe provincial city starts its Revenue Office (no city upkeep, +3 Gold, a step
+        // A safe provincial city starts its Revenue Office (+3 Gold, a step
         // toward the Imperial Diwan) while the opening still has time to use it. The ordinary
         // opening queue would otherwise postpone the first Office for many turns after Currency.
         if self.faction == Faction::India
@@ -5384,7 +5376,7 @@ impl Planner<'_> {
                         } else {
                             // Prioritize modern defenders (4x) for threatened Constantinople without biasing build turns.
                             let ref_val = self.byz_capital_reference_unit_value(c).max(1);
-                            let unit_val = legatum_core::army::fresh_value(self.faction, unit);
+                            let unit_val = legatum_core::army::fresh_value(self.faction, unit, 0);
                             if unit_val * 100 >= ref_val * 70 {
                                 byz_cap_guard * 4
                             } else {
@@ -5899,10 +5891,7 @@ impl Planner<'_> {
                             {
                                 base /= 3;
                             }
-                            base + toll
-                                + self.swiss_market_priority()
-                                + goal
-                                + self.india_office_savings(c) * 80
+                            base + toll + self.swiss_market_priority() + goal
                         }
                         BuildingKind::Library => 80 + k.science * 4,
                         BuildingKind::YamRelayStation => self.hall_value(c, opt.turns),
@@ -7022,12 +7011,15 @@ impl Planner<'_> {
                 }
             }
             // Buy ranged relief into a free spawn tile when local shooters cannot match bombardment.
+            let shot = |u: &UnitView| {
+                legatum_core::handicap::cut_strength(u.handicap, u.ranged) * u.hp / 100
+            };
             let ranged_pressure: i32 = self
                 .ctx
                 .threat_units
                 .iter()
                 .filter(|u| u.ranged > 0 && u.pos.distance(c.pos) <= u.range + 1)
-                .map(|u| u.ranged * u.hp / 100)
+                .map(|u| shot(u))
                 .sum();
             let ranged_cover: i32 = self
                 .ctx
@@ -7041,7 +7033,7 @@ impl Planner<'_> {
                                 && u.pos.distance(e.pos) <= u.range
                         })
                 })
-                .map(|u| u.ranged * u.hp / 100)
+                .map(|u| shot(u))
                 .sum();
             if ranged_pressure > ranged_cover {
                 let keep = (self.marginal_military_upkeep()
@@ -8600,6 +8592,42 @@ mod bombardment_purchase_tests {
             Some(other),
             "the item under way keeps its stored share"
         );
+    }
+
+    #[test]
+    fn ranged_relief_compares_shooters_after_their_owners_handicap() {
+        let home = Hex::new(8, 8);
+        let archer = ProductionItem::Unit {
+            unit: UnitKind::Archer,
+        };
+        let buys_relief = |own_cut, foe_cut| {
+            let mut view = ViewBuilder::new(24, 16)
+                .city(1, ME, home, 2)
+                .gold(700)
+                .unit(1, ME, UnitKind::Spearman, home)
+                .unit(2, ME, UnitKind::Archer, Hex::new(8, 7))
+                .unit(50, ENEMY, UnitKind::Archer, Hex::new(10, 7))
+                .build();
+            for u in &mut view.units {
+                u.handicap = if u.owner == ME { own_cut } else { foe_cut };
+            }
+            let options = &mut view.cities[0].detail.as_mut().unwrap().options;
+            options.retain(|o| o.item == archer);
+            options[0].buy_cost = Some(100);
+            let mut p = Planner::new(
+                &view,
+                Knobs::for_faction(Faction::Switzerland),
+                Faction::Switzerland,
+                7,
+            );
+            p.buy_emergency_defender();
+            p.orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyItem { item, .. } if *item == archer))
+        };
+        assert!(!buys_relief(0, 0));
+        assert!(buys_relief(20, 0));
+        assert!(!buys_relief(20, 20));
     }
 
     #[test]
@@ -12329,34 +12357,6 @@ mod coastal_fish_tests {
             et_val >= ti_val,
             "Hard EarlyTank item_base_value ({et_val}) should not trail TrenchInfantry ({ti_val}) by -575",
         );
-    }
-
-    #[test]
-    fn hard_india_revenue_office_scores_upkeep_savings_and_ablates() {
-        let mut v = crate::fixture::ViewBuilder::new(8, 8)
-            .faction(Faction::India)
-            .city(0, crate::fixture::ME, crate::fixture::off(3, 3), 4)
-            .build();
-        v.cities[0].revenue_office_upkeep_savings = Some(6);
-        let mut hard = crate::scripted::Planner::new(
-            &v,
-            crate::Knobs::for_faction(Faction::India),
-            Faction::India,
-            1,
-        );
-        hard.difficulty = AiDifficulty::Hard;
-        hard.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::India, AiDifficulty::Hard);
-        assert_eq!(hard.india_office_savings(&v.cities[0]), 6);
-        hard.decisions.india_office_savings = 0;
-        assert_eq!(hard.india_office_savings(&v.cities[0]), 0);
-        let normal = crate::scripted::Planner::new(
-            &v,
-            crate::Knobs::for_faction(Faction::India),
-            Faction::India,
-            1,
-        );
-        assert_eq!(normal.india_office_savings(&v.cities[0]), 0);
     }
 
     #[test]

@@ -189,7 +189,7 @@ impl ViewBuilder {
                 faction: Faction::Switzerland,
                 team: TeamId(team),
                 is_human: false,
-                difficulty: AiDifficulty::Normal,
+                difficulty: AiDifficulty::Hard,
                 search: false,
                 alive: true,
                 vp: 0,
@@ -215,7 +215,6 @@ impl ViewBuilder {
             .collect();
         let mut b = Self {
             view: PlayerView {
-                added_city_upkeep: 0,
                 campaigns: Vec::new(),
                 army_breakdown: Vec::new(),
                 replay_terrain: Vec::new(),
@@ -516,6 +515,7 @@ impl ViewBuilder {
             ranged: s.ranged,
             range: s.range,
             military: s.military,
+            handicap: 0,
             level: 0,
             xp: None,
             xp_next: None,
@@ -588,7 +588,6 @@ impl ViewBuilder {
             star_fort: false,
             has_workshop: false,
             has_air_defence: false,
-            revenue_office_upkeep_savings: None,
             occupation_lock: foreign_team.then_some(owner),
             occupied_from: None,
             last_city: false,

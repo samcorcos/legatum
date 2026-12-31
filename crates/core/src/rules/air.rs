@@ -1372,12 +1372,21 @@ mod tests {
         base_new(&mut s, city, UnitKind::Bomber);
         let plane = &s.aircraft[0];
         let stats = data::unit_stats(plane.kind);
-        let expected = crate::army::combat_value(stats.strength, stats.ranged, plane.hp, 0);
+        let expected = crate::army::combat_value(stats.strength, stats.ranged, plane.hp, 0, 0);
         assert_eq!(crate::army::aircraft_value(&s, plane), expected);
         assert_eq!(crate::scoring::army_strength(&s, P0), before + expected);
         assert_eq!(
             crate::army::breakdown(&s, P0).last().unwrap().value,
             expected
+        );
+        // A veteran's parts add up to its value too.
+        s.aircraft[0].xp = 500;
+        let line = crate::army::breakdown(&s, P0).pop().unwrap();
+        assert!(line.level > 0 && line.promotion_bonus > 0);
+        assert_eq!(line.full_health, line.value);
+        assert_eq!(
+            line.combat_strength,
+            stats.strength.max(stats.ranged) + line.promotion_bonus
         );
     }
 

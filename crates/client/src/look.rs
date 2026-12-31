@@ -185,6 +185,12 @@ fn capital_line(view: &PlayerView, city: &CityView) -> Option<String> {
             "{whose} original capital. Your teammate scores 1 VP while holding it."
         ));
     }
+    // True of Byzantium's capital too, which is yours without a Peace (#4553).
+    if crate::diplomacy::unmet_player(view, founder) {
+        return Some(format!(
+            "{whose} original capital. It scores 1 VP once it is yours."
+        ));
+    }
     Some(format!(
         "{whose} original capital. Keep it at Peace to score 1 VP."
     ))
@@ -223,9 +229,10 @@ pub(crate) fn city_at_floor(view: &PlayerView, city: &CityView) -> bool {
     city.population <= POPULATION_FLOOR && city_exposed(view, city)
 }
 
-/// TS `cityExposedLine`: at 0 health with nobody inside.
+/// TS `cityExposedLine`: at 0 health with nobody inside, another empire's unit included: it may defend the city.
 fn exposed_line(view: &PlayerView, city: &CityView) -> Option<&'static str> {
-    if !city_exposed(view, city) {
+    let guarded = view.units.iter().any(|u| u.military && u.pos == city.pos);
+    if guarded || !city_exposed(view, city) {
         return None;
     }
     let side = team_of(view, city.owner);

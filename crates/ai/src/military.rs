@@ -8,10 +8,10 @@ use crate::analysis::{
 use crate::scripted::Planner;
 use legatum_core::data;
 use legatum_core::path::find_path;
-use legatum_core::view::{CityView, UnitView};
+use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{
-    AttackMode, Faction, Hex, Order, TeamId, Terrain, UnitKind, forecast_attack_mode_quiet,
-    forecast_city_strike_quiet,
+    AttackMode, Faction, Hex, Order, PlayerId, TeamId, Terrain, UnitKind,
+    forecast_attack_mode_quiet, forecast_city_strike_quiet,
 };
 #[cfg(test)]
 use legatum_core::{forecast_attack_mode, forecast_city_strike};
@@ -32,6 +32,18 @@ struct Target {
     their: i32,
     /// A lone civilian: capture it with one melee unit.
     civilian: bool,
+}
+
+/// Melee and ranged strength of a remembered unit, less its owner's easier AI cut.
+fn remembered_strength(view: &PlayerView, owner: PlayerId, kind: UnitKind) -> (i32, i32) {
+    let stats = view
+        .rule_experiments
+        .unit_stats_for(view.faction_of(owner), kind);
+    let cut = legatum_core::handicap::in_view(view, owner).strength;
+    (
+        legatum_core::handicap::cut_strength(cut, stats.strength),
+        legatum_core::handicap::cut_strength(cut, stats.ranged),
+    )
 }
 
 impl Planner<'_> {
@@ -3154,11 +3166,8 @@ impl Planner<'_> {
                     .iter()
                     .filter(|o| o.pos != pos && o.pos.distance(pos) <= 2)
                     .map(|o| {
-                        let stats = self
-                            .view()
-                            .rule_experiments
-                            .unit_stats_for(self.view().faction_of(o.owner), o.kind);
-                        stats.strength.max(stats.ranged) / 2
+                        let (melee, ranged) = remembered_strength(self.view(), o.owner, o.kind);
+                        melee.max(ranged) / 2
                     })
                     .sum::<i32>()
         };
@@ -3223,11 +3232,8 @@ impl Planner<'_> {
         // Sightings contain no HP or fortification. Use nominal public unit stats as
         // a bounded planning allowance, never synthesize units for combat forecasts.
         for o in ctx.remembered_threats.iter().filter(|o| o.pos == c.pos) {
-            let stats = self
-                .view()
-                .rule_experiments
-                .unit_stats_for(self.view().faction_of(o.owner), o.kind);
-            own = own.max(stats.strength + city_power(self.view(), c) / 4);
+            let (melee, _) = remembered_strength(self.view(), o.owner, o.kind);
+            own = own.max(melee + city_power(self.view(), c) / 4);
         }
         let support: i32 = ctx
             .enemy_units
@@ -3240,11 +3246,8 @@ impl Planner<'_> {
                 .iter()
                 .filter(|o| o.pos != c.pos && o.pos.distance(c.pos) <= 2)
                 .map(|o| {
-                    let stats = self
-                        .view()
-                        .rule_experiments
-                        .unit_stats_for(self.view().faction_of(o.owner), o.kind);
-                    stats.strength.max(stats.ranged) / 2
+                    let (melee, ranged) = remembered_strength(self.view(), o.owner, o.kind);
+                    melee.max(ranged) / 2
                 })
                 .sum::<i32>();
         // A remembered garrison may have changed. This is a cautious estimate for marching,
@@ -4479,8 +4482,8 @@ impl Planner<'_> {
                     + self.mission_denial_value(city)
                     + self.greece_captive_tech_value(city)
                     + 100 * (self.capital_capture_vp(city) + self.capital_race_vp(city))
-                // The fall of Constantinople: the capital takes every Byzantine city.
-                + self.byz_collapse_value(city)
+                    - self.byz_scatter_cost(city)
+                    - self.byz_conquest_cost(city)
                     + self.weakness_value(city)
                     + self.flower_wars_campaign_value(city)
                     + 15 * self

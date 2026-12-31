@@ -2,11 +2,12 @@ import { createServer, type Server } from 'node:net';
 import type { Page } from '@playwright/test';
 
 /**
- * One 3D map at a time draws its first frame, across every worker of this run.
+ * One 3D map at a time opens or draws its first frame, across every worker of this run.
  *
- * On GitHub's Macs a first 3D frame keeps the graphics card busy for 2 to 4 seconds. Two at once slow each other past the
- * 5 seconds after which the app, and `holdGpu`, call the card stopped (issue 4487). Only that frame waits here. Opening
- * the map, every later frame and every check still run side by side. This doesn't make the first frame any shorter.
+ * On GitHub's Macs the first use of the ground's shaders keeps the graphics card busy for 2 to 4 seconds. Two at once slow
+ * each other past the 5 seconds after which the app, and `holdGpu`, call the card stopped (issue 4487). The map uses those
+ * shaders as it opens (`Board::warm`), so a page takes one turn to open, until the card is done, and another for its first
+ * frame. Between the two, while it loads models, another page may go. Every later frame and every check run side by side.
  */
 
 // A port has one owner across all processes, and the system frees it if a worker dies.
@@ -21,7 +22,7 @@ const claim = () => new Promise<Server | null>((resolve, reject) => {
   server.listen({ port: PORT, host: '127.0.0.1', exclusive: true }, () => resolve(server));
 });
 
-/** Serve this page's 3D module with a first `draw_view` that waits for its turn. Later routes for the module still win. */
+/** Serve this page's 3D module with an `open_map` and a first `draw_view` that wait for their turns. Later routes for the module still win. */
 export async function takeTurns(page: Page, module: URL) {
   const turns = new Map<number, () => void>();
   const end = (turn: number) => { turns.get(turn)?.(); turns.delete(turn); };
@@ -37,7 +38,7 @@ export async function takeTurns(page: Page, module: URL) {
       turns.set(turn, () => { clearTimeout(timer); held.close(); });
       if (page.isClosed()) end(turn);
     }
-    if (waited > 200) console.log(`first 3D frame waited ${(waited / 1000).toFixed(1)} s for another test's${held ? '' : ', then went ahead'}`);
+    if (waited > 200) console.log(`3D map waited ${(waited / 1000).toFixed(1)} s for another test's${held ? '' : ', then went ahead'}`);
     return turn;
   });
   await page.exposeFunction('endMapTurn', end);
@@ -51,9 +52,13 @@ export async function takeTurns(page: Page, module: URL) {
       import { WebMap, open_map as open } from ${original};
       (${firstFrames.toString()})(WebMap);
       export async function open_map(canvas, ...rest) {
-        const map = await open(canvas, ...rest);
-        window.turnCanvases.set(map, canvas);
-        return map;
+        const turn = await window.takeMapTurn(), end = () => window.endMapTurn(turn);
+        try {
+          const map = await open(canvas, ...rest);
+          window.turnCanvases.set(map, canvas);
+          void window.mapWorkDone(canvas).then(end, end);
+          return map;
+        } catch (error) { end(); throw error; }
       }` });
   });
 }
@@ -62,11 +67,15 @@ export async function takeTurns(page: Page, module: URL) {
 function firstFrames(WebMap: { prototype: { draw_view(...args: unknown[]): boolean; free(): void } }) {
   type Queue = { onSubmittedWorkDone(): Promise<void> };
   const w = window as unknown as { turnCanvases: WeakMap<object, HTMLCanvasElement>; takeMapTurn(): Promise<number>; endMapTurn(turn: number): void;
-    mapTurn(map: object): Promise<void>;
+    mapTurn(map: object): Promise<void>; mapWorkDone(canvas: HTMLCanvasElement): Promise<void>;
     GPUQueue: { prototype: Queue } };
   const proto = WebMap.prototype, draw = proto.draw_view, free = proto.free;
   // Some tests replace this later, to hold the queue.
   const done = w.GPUQueue.prototype.onSubmittedWorkDone;
+  w.mapWorkDone = async canvas => {
+    const context = canvas.getContext('webgpu') as unknown as { getConfiguration(): { device: { queue: Queue } } };
+    await done.call(context.getConfiguration().device.queue);
+  };
   type Turn = { ready: boolean; over: boolean; number?: number; asked: Promise<void> };
   const turns = new WeakMap<object, Turn>();
   w.turnCanvases = new WeakMap();
@@ -94,8 +103,7 @@ function firstFrames(WebMap: { prototype: { draw_view(...args: unknown[]): boole
     const drawn = draw.apply(this, args);
     if (drawn && !turn.over) {
       turn.over = true;
-      const context = w.turnCanvases.get(this)!.getContext('webgpu') as unknown as { getConfiguration(): { device: { queue: Queue } } };
-      void done.call(context.getConfiguration().device.queue).then(() => finish(turn), () => finish(turn));
+      void w.mapWorkDone(w.turnCanvases.get(this)!).then(() => finish(turn), () => finish(turn));
     }
     return drawn;
   };

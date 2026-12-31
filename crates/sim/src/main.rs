@@ -3,6 +3,7 @@
 
 mod barbarian_telemetry;
 mod border_telemetry;
+mod capital_fall;
 mod clock;
 mod goal_city_telemetry;
 mod hold_telemetry;
@@ -165,22 +166,22 @@ struct Cli {
     #[arg(long)]
     barbarians: Option<bool>,
     /// Difficulty of the scripted AI opponents in a Proxy benchmark, or of every seat otherwise.
-    #[arg(long, default_value = "normal", value_parser = parse_difficulty)]
+    #[arg(long, default_value = "hard", conflicts_with = "difficulty_rotation", value_parser = parse_difficulty)]
     difficulty: legatum_core::AiDifficulty,
-    /// Hard+Search: scripted Hard seats decide plan reviews by rollouts. Value: `k=3,h=20,d=2`
+    /// Hard+Search: scripted AI seats decide plan reviews by rollouts. Value: `k=3,h=20,d=2`
     /// (any subset; `omniscient` adds the diagnostic upper bound that reads the true state).
     #[arg(long, value_parser = legatum_ai::search::SearchConfig::parse,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     search: Option<legatum_ai::search::SearchConfig>,
-    /// Non-focal Hard AI search profile (default: `fast_hard()` when omitted). Accepts the same
+    /// Non-focal scripted AI search profile (default: `fast_hard()` when omitted). Accepts the same
     /// spec as `--search` (e.g. `live`, `fast`, `k=0,jt,jtd=3,jta,vf,wp`). With
     /// `--search-rotation`, the focal rotated seat uses `--search` while other eligible scripted
-    /// Hard seats use `--rival-search`.
+    /// seats use `--rival-search`.
     #[arg(long, value_parser = parse_search_spec,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     rival_search: Option<legatum_ai::search::SearchConfig>,
     /// Fitted Phase 2 operation ranker weights JSON (from `fit_op_ranker.py --json-out`,
-    /// `train_op_ranker_nn.py`, or per-family JSON) applied to Hard seats with `--search ...,opr`
+    /// `train_op_ranker_nn.py`, or per-family JSON) applied to scripted seats with `--search ...,opr`
     /// (enables G3 full-game benchmarks without recompiling; accepts a path or inline `{...}` JSON).
     #[arg(long, requires = "search",
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
@@ -207,7 +208,7 @@ struct Cli {
     /// With --training or --retrain: rollouts per battle (deterministic budget; 0 = until converged).
     #[arg(long, default_value_t = 4096)]
     training_budget: u64,
-    /// With --search: one search seat per game (rotating across eligible scripted Hard seats),
+    /// With --search: one search seat per game (rotating across eligible scripted seats),
     /// the rest plain.
     #[arg(long, requires = "search")]
     search_rotation: bool,
@@ -665,9 +666,6 @@ fn build_run_opts(cli: &Cli) -> Result<(RunOpts, usize), String> {
     if cli.proxy.is_some() && cli.brain != BrainMode::Scripted {
         return Err("--proxy requires --brain scripted".into());
     }
-    if cli.difficulty_rotation.is_some() && cli.difficulty != legatum_core::AiDifficulty::Normal {
-        return Err("--difficulty conflicts with --difficulty-rotation".into());
-    }
     let params = cli.ai_params.as_deref().map(load_params).transpose()?;
     let opponent = cli
         .opponent_params
@@ -759,9 +757,7 @@ fn build_run_opts(cli: &Cli) -> Result<(RunOpts, usize), String> {
             legacy_hard: seat_record::legacy_seats(&cli.legacy_hard)?,
             params,
             opponent,
-            difficulty: (cli.proxy.is_none()
-                && cli.difficulty_rotation.is_none()
-                && cli.difficulty != legatum_core::AiDifficulty::Normal)
+            difficulty: (cli.proxy.is_none() && cli.difficulty_rotation.is_none())
                 .then_some(cli.difficulty),
             search: cli.search,
             rival_search: cli.rival_search,
@@ -949,7 +945,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         min_entropy: cli.diversity_min_entropy,
         min_matchup_games: cli.diversity_min_matchup_games,
     });
-    let first_setup = runner::setup_for(cli.seed, &opts);
+    let first_setup = runner::first_setup(cli.seed, &opts);
     let meta = RunMeta {
         label: label.clone(),
         date: clock::date(started_secs),
@@ -2205,7 +2201,7 @@ mod tests {
         assert_eq!(cli.brain, BrainMode::Mixed);
         assert_eq!(cli.players, 8);
         assert_eq!(cli.map_size, lobby::MapSize::Medium);
-        assert_eq!(cli.difficulty, legatum_core::AiDifficulty::Normal);
+        assert_eq!(cli.difficulty, legatum_core::AiDifficulty::Hard);
         assert_eq!(cli.barbarians, Some(true));
         assert!(cli.industry, "repin.sh must pass --industry explicitly");
         assert!(cli.deals, "repin.sh must pass --deals explicitly");

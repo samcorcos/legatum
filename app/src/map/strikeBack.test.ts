@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { hexAt } from '../hex';
 import type { Event, PlayerView, UnitView } from '../types';
-import { buildCombatPlan, fightsOver, FLAT_PACE, fxUnits, hpAt, lossLabelAt, SOLID_FALL, SOLID_PACE, type Pace } from './combatFx';
+import { buildCombatPlan, cueShownAt, fightsOver, FLAT_PACE, fxUnits, hpAt, lossLabelAt, SOLID_FALL, SOLID_PACE, type Pace } from './combatFx';
+import { battleCues, cuesAt } from './cues';
 import { POSE_WIDTH } from './poseWidth';
 import type { RenderInput } from './render';
 import { unitPoser } from './unitPoses';
@@ -75,6 +76,29 @@ it('never lets his bar rise again when another enemy strikes him in the same rou
   const { plan, blow } = played([melee(1, 2, 20), other]);
   expect(plan.answers![0]!.t).toBe(blow + 200);
   expect(plan.hp.get('u1')).toEqual([{ t: -Infinity, hp: 100 }, { t: blow, hp: 80 }, { t: blow, hp: 50 }]);
+});
+
+/** The numbers on the map at `t`. */
+const numbers = (events: Event[], after: PlayerView, plan: ReturnType<typeof played>['plan'], t: number) =>
+  cuesAt(battleCues(events, after, '3d'), t, false, (h, by) => cueShownAt(plan, h, by)).filter(c => c.alpha > 0).map(c => [c.unit, c.text]);
+
+it('shows what a blow cost him as he is struck back for it, even if another enemy strikes him first', () => {
+  const events = [melee(1, 2, 20), melee(4, 1, 0, { on: 50 }, { attacker_owner: 1, attacker_at: hex(32) })];
+  for (const e of [events, events.slice(0, 1)]) {
+    const { plan, blow } = played(e);
+    expect(numbers(e, scene(), plan, blow + 199)).toEqual([[2, '−30']]);
+    expect(numbers(e, scene(), plan, blow + 200)).toEqual([[2, '−30'], [1, '−20']]);
+  }
+  // Struck first by the other, he shows what that cost him, at once.
+  const first = [...events].reverse(), { plan, blow } = played(first);
+  expect(numbers(first, scene(), plan, blow)).toEqual([[1, '−30'], [2, '−30']]);
+});
+
+it('shows it as he is struck back to one who sees him for the first time', () => {
+  const e = [melee(1, 2, 20)], { plan, blow } = played(e, scene(), without(1));
+  expect(plan.hp.has('u1')).toBe(false);
+  expect(numbers(e, scene(), plan, blow + 199)).toEqual([[2, '−30']]);
+  expect(numbers(e, scene(), plan, blow + 200)).toEqual([[2, '−30'], [1, '−20']]);
 });
 
 it('lets a defender strike before he falls to someone out of sight, at the time his own fall already shows', () => {

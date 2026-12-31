@@ -574,20 +574,27 @@ impl Ground {
         ]);
     }
 
-    /// Paint these pages, then tell the shader where every page lies.
-    pub fn paint(
+    /// Paint one page of nothing with every shader that paints pages. A graphics chip may finish a shader only when it is first
+    /// drawn with. On GitHub's Macs that held the first frame up for 2 to 4 seconds (#4487), so it is done before there is a map.
+    pub fn warm(&mut self, d: &Device, q: &Queue, encoder: &mut CommandEncoder, blind: &BindGroup) {
+        self.bind(d);
+        self.fill_sheet(d, q, encoder, blind, &[((0, 0, 0), 0)]);
+        // The map's own textures are still to come.
+        self.groups = None;
+    }
+
+    /// Paint these pages side by side on the sheet.
+    fn fill_sheet(
         &mut self,
         d: &Device,
         q: &Queue,
         encoder: &mut CommandEncoder,
         blind: &BindGroup,
         list: &[(Key, u32)],
-        all: Option<impl Iterator<Item = (Key, u32)>>,
     ) {
         let Some([land, _]) = &self.groups else {
             return;
         };
-        let Some(all) = all else { return };
         let across = (SHEET[0] / PAGE) as usize;
         let spot = |(n, &(k, _)): (usize, &(Key, u32)), mip: u32| {
             let scale = pages::FINEST / (1 << k.0) as f32;
@@ -624,6 +631,24 @@ impl Ground {
                 pass.draw(0..4, mip * count..(mip + 1) * count);
             }
         }
+    }
+
+    /// Paint these pages, then tell the shader where every page lies.
+    pub fn paint(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        encoder: &mut CommandEncoder,
+        blind: &BindGroup,
+        list: &[(Key, u32)],
+        all: Option<impl Iterator<Item = (Key, u32)>>,
+    ) {
+        let Some(all) = all else { return };
+        if self.groups.is_none() {
+            return;
+        }
+        self.fill_sheet(d, q, encoder, blind, list);
+        let across = (SHEET[0] / PAGE) as usize;
         let [gx, gy, _] = pages::GRID;
         let spot = |place: u32| [place % gx, place / gx % gy, place / gx / gy];
         for (n, &(_, place)) in list.iter().enumerate() {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { bearing, describeLocation, empireLocation, empireOfPlayer, empireTitle, placeName, unitsNearOurs } from './empires';
+import { bearing, describeLocation, empireHeadName, empireLocation, empireOfPlayer, empireTitle, placeName, twinHeadName, unitsNearOurs } from './empires';
 
 it('names a tile by the nearest known city, not by coordinates', () => {
   const v = view({ cities: [city(1, 0, 'Brasslock', 5, 5), city(2, 4, 'Cairnhold', 12, 5)] });
@@ -9,7 +9,9 @@ it('names a tile by the nearest known city, not by coordinates', () => {
   expect(placeName(v, fromOffset(30, 30))).toBeNull();
   expect(empireOfPlayer(v, 4)).toBe('Celts');
 });
+import { unseated } from './capitalMark';
 import { fromOffset } from './hex';
+import { buildTracks } from './vp';
 import type { PlayerView } from './types';
 
 const player = (id: number, team: number, name: string, faction: string) => ({ id, team, name, faction, is_human: id === 0, alive: true, vp: 0, vp_sources: [], cities: 1, faction_goal_done: false });
@@ -40,6 +42,35 @@ it('names an empire by its faction, adding the seat name when factions are share
   expect(empireTitle(v, 5)).toBe('Celts · AI 5');
   v.players[1].name = 'Celts';
   expect(empireTitle(v, 4)).toBe('Celts');
+});
+
+it('tells two empires of one people apart only once you know both (#4553)', () => {
+  const twins = (met: number[], extra: Record<string, unknown> = {}) => view({
+    players: [player(0, 0, 'Ada', 'Byzantium'), player(4, 4, 'AI 4', 'Celts'), player(5, 5, 'AI 5', 'Celts')],
+    diplomacy: { met, relations: [], actions: [], proposals: [] }, standings: [], ...extra,
+  });
+  const names = (v: PlayerView) => [empireTitle(v, 4), empireOfPlayer(v, 4), empireHeadName(v, 4), twinHeadName(v, 4)];
+  const plain = ['Celts', 'Celts', 'the Celts', null];
+  const apart = ['Celts · AI 4', 'Celts · AI 4', 'the Celts · AI 4', 'the Celts · AI 4'];
+  // One Celtic empire met: a suffix would say that a second one plays.
+  expect(names(twins([4]))).toEqual(plain);
+  expect(names(twins([4, 5]))).toEqual(apart);
+  // A War you have only queued on the other one teaches nothing; the War itself does.
+  const war = (queued?: true) => ({ diplomacy: { met: [4], relations: [{ a: 0, b: 5, state: 'War', guarantee_until: 0, queued }], actions: [], proposals: [] } });
+  expect(names(twins([4], war(true)))).toEqual(plain);
+  expect(names(twins([4], war()))).toEqual(apart);
+  // A rival of your own people, not met: your own name stays plain.
+  const mine = twins([4]);
+  mine.players[2] = { ...mine.players[2], faction: 'Byzantium' };
+  expect(empireTitle(mine, 0)).toBe('Byzantium');
+  // The finished game, a save from before first contact and someone who only watches know everyone.
+  expect(names(twins([], { finished: true }))).toEqual(apart);
+  expect(names(twins([], { diplomacy: { relations: [], actions: [], proposals: [] } }))).toEqual(apart);
+  expect(names(unseated(twins([])))).toEqual(apart);
+  // Every other screen's name for a team comes from the same rule.
+  const standings = [{ team: 4, members: [4], vp: 1, target: 10, rank: 1 }];
+  expect(buildTracks(twins([4], { standings }))[0].label).toBe('Celts');
+  expect(buildTracks(twins([4, 5], { standings }))[0].label).toBe('Celts · AI 4');
 });
 
 it('gives an 8-point compass bearing with north up', () => {

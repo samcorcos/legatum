@@ -664,8 +664,14 @@ fn small_board(gpu: &Gpu, land: &str, shore: ([u32; 2], Vec<u8>)) -> Board {
 }
 
 /// The same without a single model.
-fn bare_board(gpu: &Gpu, land: &str, (size, texels): ([u32; 2], Vec<u8>)) -> Board {
+fn bare_board(gpu: &Gpu, land: &str, shore: ([u32; 2], Vec<u8>)) -> Board {
     let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    // As the page does.
+    board.warm(&gpu.device, &gpu.queue);
+    lay(gpu, board, land, shore)
+}
+
+fn lay(gpu: &Gpu, mut board: Board, land: &str, (size, texels): ([u32; 2], Vec<u8>)) -> Board {
     gpu.grounds(&mut board);
     board.update(&gpu.device, land).unwrap();
     board
@@ -2135,11 +2141,22 @@ fn giving(
     people: Option<&str>,
     edit: &dyn Fn(&mut serde_json::Value),
 ) -> impl FnMut(f32, f32, f32, f32, f32) -> image::RgbaImage {
+    numbered(gpu, 1, kind, people, edit)
+}
+
+/// The same for the unit of this number.
+fn numbered(
+    gpu: &Gpu,
+    id: u32,
+    kind: &str,
+    people: Option<&str>,
+    edit: &dyn Fn(&mut serde_json::Value),
+) -> impl FnMut(f32, f32, f32, f32, f32) -> image::RgbaImage {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
-    let units = serde_json::json!([0, [{"id": 1, "kind": kind, "faction": people.filter(|p| *p != "Barbarians"),
+    let units = serde_json::json!([0, [{"id": id, "kind": kind, "faction": people.filter(|p| *p != "Barbarians"),
         "raider": people == Some("Barbarians"), "color": [20, 80, 100, 255]}]]);
     board.update_units(&units.to_string()).unwrap();
     let wanted = board.packs_wanted();
@@ -2197,6 +2214,38 @@ fn a_horse_goes_a_whole_round_to_a_hex() {
     };
     let [half, next] = [half, next].map(|b| apart(&b));
     assert!(half > 3000 && next * 20 < half, "{half} {next}");
+}
+
+/// Two of a kind that set off together stand alike at both ends of the way, and lift different feet in between.
+#[test]
+fn two_of_a_kind_never_march_in_step() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    for (kind, people) in [
+        ("Spearman", None),
+        ("Settler", None),
+        ("Horseman", None),
+        ("Cavalry", None),
+        ("Archer", Some("Egypt")),
+        ("Knight", Some("India")),
+        ("FieldCannon", None),
+    ] {
+        let mut two = [1, 2].map(|id| numbered(&gpu, id, kind, people, &|_| {}));
+        // On a stopped clock nobody breathes, which each does in his own time too.
+        let mut apart = |share: f32| {
+            let [a, b] = two.each_mut().map(|draw| draw(0., 1., 2. * share, 0., 2.));
+            a.pixels()
+                .zip(b.pixels())
+                .filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 24))
+                .count()
+        };
+        assert_eq!([0., 1.].map(&mut apart), [0, 0], "{kind}");
+        for share in [0.25, 0.4, 0.5, 0.7] {
+            let off = apart(share);
+            assert!(off > 100, "{kind}: {off} pixels at {share} of the way");
+        }
+    }
 }
 
 /// People, a vehicle and an aircraft go the way they are pushed, and the stone under them stays where it is.
@@ -4345,6 +4394,15 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     for era in [0, 4, 6, 8] {
         let mut board = open(true);
         assert!(!board.packs_wanted().contains(&"caravans".to_string()));
+        let row = serde_json::json!([0, [{"path": path, "load": 40, "era": era}]]);
+        board.update_caravans(&row.to_string()).unwrap();
+        gpu.install(&mut board, &["caravans".to_string()]);
+        assert!(
+            shot(&mut board, 1.) == empty,
+            "no gateways yet, so nobody shows"
+        );
+        assert_eq!(board.ambient(), 0);
+        shot(&mut board, 0.);
         send(&mut board, 40, era);
         let still = shot(&mut board, 0.);
         assert_eq!(board.ambient(), 0, "a stopped clock asks for no frames");
@@ -4376,13 +4434,19 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     // goods come back to a road that had none.
     let mut board = open(true);
     let mut now = 0.;
-    for _ in 0..2 {
+    for again in [false, true] {
         board.update_caravans("[0, []]").unwrap();
         shot(&mut board, now + 0.1);
         assert_eq!(board.ambient(), 0);
-        let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 8}]]);
+        // So short a road is empty for a while between two.
+        let row = serde_json::json!([0, [{"path": path[..2], "load": 1, "era": 8}]]);
         board.update_caravans(&row.to_string()).unwrap();
-        gpu.install(&mut board, &["caravans".to_string()]);
+        let gates = "caravan-gates".to_string();
+        // Once here, they stay.
+        assert_eq!(board.packs_wanted().contains(&gates), !again);
+        if !again {
+            gpu.install(&mut board, &["caravans".to_string(), gates]);
+        }
         let (mut waited, mut came) = (false, false);
         let until = now + 70.;
         while now < until && !(waited && came) {
@@ -4412,6 +4476,57 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         .count();
     assert_eq!(differ, 0, "caravans in the fog");
     assert_eq!(goods.1, bare.1, "frames for caravans nobody sees");
+}
+
+/// A new bridge moves a gateway, and the houses under it, in the frame that first shows the bridge.
+#[test]
+fn a_gateway_gives_way_to_a_bridge_at_once() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let from = 4 * SIZE[0] + 3;
+    let path: Vec<i32> = (from..from + 4).collect();
+    let land = |river: bool| {
+        let edges = |t: i32| u8::from(river && t == from) | u8::from(river && t == from + 1) << 3;
+        let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+            .map(|t| ("Plains", true, edges(t)))
+            .collect();
+        serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles}).to_string()
+    };
+    let size = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let [x, y] = middle(from);
+    let bank = x + 31.176_915;
+    let texel = |i: u32| {
+        let inside = 1.8 - (2. * (i % size[0]) as f32 + 1. - 31.176_915 - bank).abs();
+        [248, (128. + 16. * inside).clamp(0., 255.) as u8, 90, 58]
+    };
+    let texels: Vec<u8> = (0..size[0] * size[1]).flat_map(texel).collect();
+    let mut board = bare_board(&gpu, &land(false), (size, texels));
+    let mut roads = vec![0u8; (SIZE[0] * SIZE[1]) as usize];
+    for &t in &path {
+        roads[t as usize] = u8::from(t < from + 3) | u8::from(t > from) << 3;
+    }
+    board.update_roads(&roads).unwrap();
+    let towns = [from, from + 3].map(|t| serde_json::json!([t, 7, 1, 1, "Rome", 0, 0, 0]));
+    board
+        .update_cities(&serde_json::json!([0, towns]).to_string())
+        .unwrap();
+    let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 3}]]);
+    board.update_caravans(&row.to_string()).unwrap();
+    gpu.packs(&mut board);
+    board
+        .set_view([x + 20., y], 4., 50., 0., [720., 450.])
+        .unwrap();
+    let shot = |board: &mut Board| gpu.picture_at(board, [720, 450], 0.);
+    let before = shot(&mut board);
+    assert!(shot(&mut board) == before);
+    board.update(&gpu.device, &land(true)).unwrap();
+    let bridge = shot(&mut board);
+    assert!(bridge != before, "no bridge");
+    assert!(shot(&mut board) == bridge, "the gateway came a frame late");
 }
 
 #[test]
@@ -5367,7 +5482,10 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
         .unwrap();
     let fast_img = gpu.picture(&mut via_paint_ground, size);
 
-    let mut via_full_draw = small_board(&gpu, &packet, (tile_grid, dry));
+    // Its shaders have not been used ahead of the first frame either.
+    let cold = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    let mut via_full_draw = lay(&gpu, cold, &packet, (tile_grid, dry));
+    gpu.packs(&mut via_full_draw);
     via_full_draw
         .set_view(aim, 1.4, 50., 0., [360., 225.])
         .unwrap();

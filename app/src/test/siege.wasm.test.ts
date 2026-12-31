@@ -37,7 +37,7 @@ it.skipIf(!available)('the AI really attacks an unwalled city, and the report le
   const events = result.events_by_player?.[0] ?? result.events;
   const lines = formatEvents(events, contextFromViews(before, after));
   expect(lines[0], 'the attack leads the report').toMatchObject({ category: 'attack', tone: 'bad' });
-  expect(lines[0].text).toMatch(/^Waypost Seven was attacked: 200 → \d+ health by 3 Spearmen from /);
+  expect(lines[0].text).toMatch(/^Waypost Seven was attacked: 200 → \d+ health by \d Spearmen from /);
   // Only the city's own record is left once the turn report is gone (a loaded game).
   expect(hitsForTurn(events, before, after)[0]).toMatchObject({ before: 200 });
   expect(hitsForTurn(events, before, after)[0].lost).toBeGreaterThan(0);

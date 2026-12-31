@@ -132,7 +132,7 @@ If you have played *Civilization*, *Old World* or *Humankind*, you already know 
 - **The race is always visible.** Victory points (VP) are public from turn 1. Reach the target and hold it for ten turns to win, so everyone can see a leader coming and has time to stop them.
 - **You have to fight for it.** Points come from missions in your people's real history and from rival capitals a Peace gives you. A team that has never fought a rival can't win.
 - **No dice and no hidden maths.** The forecast shows the exact result of an attack. Yields, costs and combat strengths open into a breakdown.
-- **An AI that plays by your rules.** It gets no bonuses on any level and sees only what a player in its seat would see. Harder levels make better decisions. [How the AI works](ARCHITECTURE.md#what-the-ai-can-see-and-do).
+- **An AI that plays by your rules.** It gets no bonuses on any level and sees only what a player in its seat would see. Every level is the same AI. On Very Easy and Easy its cities make less and its units are weaker. [How the AI works](ARCHITECTURE.md#what-the-ai-can-see-and-do).
 - **Thirteen peoples, each with its own way to play.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt, Rome, Russia and the Inca each have a signature strength, a drawback that pays for it, and 16 missions drawn from their real history. <!-- peoples-count -->
 - **No single best plan.** Rushing, expanding and building an economy are each meant to have a counter. Growing, by settling or by conquest, is the heart of the game.
 
@@ -164,8 +164,8 @@ Legatum is in active development and has no stable release yet. Rules and balanc
 
 What we are working on:
 
-- **A stronger AI.** Hard does not yet play as well as a strong human. Fixing that comes first.
-- **Fairer peoples.** We want the best people to win at most 1.5 times as often as the worst. In [2,000 test games on Hard](docs/design/decisions/2026-12/30-missions-need-a-fight.md) in December 2026, it was 2.3 times.
+- **A stronger AI.** The AI does not yet play as well as a strong human. Fixing that comes first.
+- **Fairer peoples.** We want the best people to win at most 1.5 times as often as the worst. In [2,000 test games between AI empires](docs/design/decisions/2026-12/30-missions-need-a-fight.md) in December 2026, it was 2.3 times.
 
 Found a bug, or have an idea? Use Send feedback in the game, or [open an issue](https://github.com/samcorcos/legatum/issues).
 
@@ -173,7 +173,7 @@ Found a bug, or have an idea? Use Send feedback in the game, or [open an issue](
 
 - **What is uploaded:** the hosted game uploads a record of each game (the setup, orders, scores and how smoothly it ran) to improve the AI and fix bugs. Player names are replaced first. It uses no cookies and no tracking.
 - **An account is optional.** It stores your email address and your synced games, and you can delete it at any time.
-- **Questions to Claude are optional.** If you agree, what you type and facts about your game go to Anthropic, which makes Claude.
+- **Questions to Claude are optional.** If you agree, what you type and facts about your game go to Anthropic, which makes Claude. In solo games and games you host, we may save your typed questions and answers to improve the game.
 - **Voice feedback is optional.** Your browser's speech service turns your voice into text, and Legatum uploads the text.
 - **Send feedback is public.** It becomes an issue on this repository.
 

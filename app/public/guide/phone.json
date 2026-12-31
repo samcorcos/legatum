@@ -36,7 +36,7 @@
     },
     {
      "k": "p",
-     "t": "See hosted games by name, including full games and games under way. Choose the game your host named that has an open seat, or open their invite link. If this computer remembers your seat in a game under way, choose Rejoin beside the game, even if it is full. You need no private code to take back that seat. To take a new seat in a Locked game, ask the host for the private code. Choose your faction in your own row, then press Ready. If another player is not connected, the game tells you: the turn can end without them. A Hard AI plays their empire until they rejoin, unless the host has removed them. It builds, researches, moves and defends, but never declares war or makes or answers a treaty offer for them."
+     "t": "See hosted games by name, including full games and games under way. Choose the game your host named that has an open seat, or open their invite link. If this computer remembers your seat in a game under way, choose Rejoin beside the game, even if it is full. You need no private code to take back that seat. To take a new seat in a Locked game, ask the host for the private code. Choose your faction in your own row, then press Ready. If another player is not connected, the game tells you: the turn can end without them. The AI plays their empire until they rejoin, unless the host has removed them. It builds, researches, moves and defends, but never declares war or makes or answers a treaty offer for them."
     },
     {
      "k": "h",
@@ -48,7 +48,7 @@
     },
     {
      "k": "p",
-     "t": "**AI level.** Easy, Normal or Hard: how well the AI empires play. A higher level plans better and never gets extra yields."
+     "t": "**AI level.** Every level uses the same AI. Very Easy and Easy only weaken its cities and units. On Very Easy, AI cities make 25% less Production, Gold and Science. AI units lose 20% of their strength before bonuses. On Easy, AI cities make 10% less Production, Gold and Science. AI units lose 5% of their strength before bonuses. Normal AI empires play by the same rules as you. No level gets a bonus."
     },
     {
      "k": "p",
@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. The AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
     },
     {
      "k": "p",
@@ -170,7 +170,7 @@
     },
     {
      "k": "p",
-     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or resources and goods. Click one to add it, and its × to take it out. Change anything in an offer they made you, and it becomes a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Anything else arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
+     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or resources and goods. Click one to add it, and its × to take it out. An offer they made you shows only its own terms. Press **Change terms** to answer it with a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Anything else arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
     },
     {
      "k": "p",
@@ -439,10 +439,6 @@
      "t": "**Bankruptcy.** If a turn would take your treasury below 0 Gold, it stops at 0 and your most expensive military unit disbands. Scouts and aircraft are safe."
     },
     {
-     "k": "p",
-     "t": "**City upkeep.** Up to 5 cities cost no upkeep. With more, every city you own costs 1 Gold a turn for each city past 5, up to a maximum of 5 Gold per city (at 10 or more cities). At 6 cities, each costs 1 Gold (6 in all). At 7, each costs 2 (14 in all). From 10 cities on, each city costs 5 Gold (50 at 10 cities, +5 for each city after). An Indian city with a Revenue Office pays no city upkeep, but still counts toward the city total. The Settler build card, Found City action and city attack forecast show what another city would add each turn; the Revenue Office card shows what building one would save. Code of Laws makes one more city free."
-    },
-    {
      "k": "h",
      "t": "Borders"
     },
@@ -484,7 +480,19 @@
     },
     {
      "k": "p",
-     "t": "**The fall of Constantinople.** Whoever captures Byzantium’s capital also captures every other Byzantine city at the same moment, each one as an ordinary capture. The capital’s tile card and banner say so."
+     "t": "**The fall of Constantinople.** When a rival captures Byzantium’s capital, what counts is who holds it once all units have moved. If a rival still holds it, that rival is the captor and Byzantium is out of the game that same turn. If you play Byzantium, a unit you or a teammate ordered into the capital can arrive after the rival and win it back that turn. The city also returns if the new garrison dies that turn and no other unit replaces it. Either way it is your capital again and your empire does not fall. An ally can’t order units into your city, so it can only help you defend it beforehand. Each army keeps the Byzantine cities it holds, the captor’s and any other empire’s. Every other Byzantine city becomes a barbarian camp and raids the captor’s nearest city. Units of other empires in the city move out first. To gain more than the capital, take the other cities first."
+    },
+    {
+     "k": "p",
+     "t": "**Camps of the fallen cities.** Each camp raids the captor for up to 36 turns. It sends up to three raiders of its own, and the city’s garrison counts among them. It also has Gold to hire raiders, enough for one for each population the city had, and it replaces the ones you kill while it can pay. It hires up to 6 at once. While its army is large, its own raiders still to come wait, and they never come once the raid is over. The raid ends early if every raider is dead and the camp can’t hire another. If the captor loses the city under attack, the raid moves to the captor’s nearest other city. After the raid it is an ordinary camp and keeps any Gold it has left. Clear the camp to stop it: you get the usual reward, and its Gold is lost."
+    },
+    {
+     "k": "p",
+     "t": "**The anger it causes.** The Byzantine cities you keep, the capital included, count as conquests, as if you had kept them at a Peace. So they can bring a coalition against you. The attack forecast shows your new total and which neighbours may join. Any other empire that keeps a Byzantine city pays for its own. Nobody pays for the cities that turn barbarian."
+    },
+    {
+     "k": "p",
+     "t": "Some cities are exceptions. A rival’s original capital that Byzantium held goes back to its first owner, or to the captor if that empire is gone. Any city Byzantium only occupied goes back to its owner. Barbarians never raid the Celts, so Celtic captors only leave camps behind. With barbarians off, the cities are destroyed and no camps rise. Several Byzantine empires can lose their capitals in one turn. If a captor falls too, whoever took its capital becomes the captor of both. If that is a teammate or ally of the first empire, that empire gets its capital back and does not fall. If Byzantine empires hold each other’s capitals in a circle, every capital goes back and none of them falls. The capital’s tile card and banner say so."
     },
     {
      "k": "h",
@@ -576,7 +584,7 @@
     },
     {
      "k": "p",
-     "t": "You can also sell everything above an amount you choose, every turn. This rule never sells for less than 1 Gold each, and it pauses for a material on any turn you buy it. Your buildings’ own limit, set in the top bar, is separate. The Inca use no Gold, so they can’t use the world market."
+     "t": "You can also sell everything above an amount you choose, every turn. This rule never sells for less than 1 Gold each, and it pauses for a material on any turn you buy it. Your Gold per turn counts what the rule should sell this turn. Your buildings’ own limit, set in the top bar, is separate. The Inca use no Gold, so they can’t use the world market."
     },
     {
      "k": "p",
@@ -724,7 +732,7 @@
     },
     {
      "k": "dd",
-     "t": "Mathematics unlocks Phalangites (from Spearmen) and Siege. Engineering unlocks Composite Archers (from Archers) and Roadworks. Iron Working reveals Iron, unlocks Forges and improves Mines. Horsemanship unlocks Cataphracts (from Horsemen) and adds 1 Production to Pastures and Ranches. Code of Laws claims every city’s best tile 2 tiles out and makes one more city free of upkeep. Philosophy unlocks the Library of Alexandria and adds 1 Science in every city."
+     "t": "Mathematics unlocks Phalangites (from Spearmen) and Siege. Engineering unlocks Composite Archers (from Archers) and Roadworks. Iron Working reveals Iron, unlocks Forges and improves Mines. Horsemanship unlocks Cataphracts (from Horsemen) and adds 1 Production to Pastures and Ranches. Code of Laws claims every city’s best tile 2 tiles out. Philosophy unlocks the Library of Alexandria and adds 1 Science in every city."
     },
     {
      "k": "dt",
@@ -1150,7 +1158,7 @@
     },
     {
      "k": "p",
-     "t": "Send a Settler east across the Ocean and found a city on the new continent. Rome can also use a melee veteran at full health who has reached level 1. A colony starts with 2 population. Its deposits add to your stockpile as usual. Normal city upkeep and Settler costs apply."
+     "t": "Send a Settler east across the Ocean and found a city on the new continent. Rome can also use a melee veteran at full health who has reached level 1. A colony starts with 2 population. Its deposits add to your stockpile as usual. Normal Settler costs apply."
     },
     {
      "k": "p",
@@ -1356,7 +1364,7 @@
     },
     {
      "k": "p",
-     "t": "Open Rivals in the leader ribbon to see teams ranked by how much of its VP target each has. Each row shows the team’s VP, any War or Alliance with you, and its Gold, army points, cities and Science per turn. Army points: each military unit and hangar aircraft adds its strength squared, divided by 20, scaled by its health. Army points at least 1.5 times yours are red. An empire you haven’t met shows only its VP, unless you are at War with it. Unmet teams with 0 VP and the same target share one row, or two if only some of them have fought a rival. Select a rival you’ve met to open Diplomacy. Charts, in Rivals, draws every empire’s VP, cities, Science and more, turn by turn. There too, an empire you haven’t met shows only its VP."
+     "t": "Open Rivals in the leader ribbon to see teams ranked by how much of its VP target each has. Each row shows the team’s VP, any War or Alliance with you, and its Gold, army points, cities and Science per turn. Army points: each military unit and hangar aircraft adds its strength squared, divided by 20, scaled by its health. Army points at least 1.5 times yours are red. An empire you haven’t met shows only its VP, unless you are at War with it. If you queue War on it, its row says so, but not who it is. Unmet teams with 0 VP and the same target share one row, or two if only some of them have fought a rival. Select a rival you’ve met to open Diplomacy. Charts, in Rivals, draws every empire’s VP, cities, Science and more, turn by turn. There too, an empire you haven’t met shows only its VP."
     },
     {
      "k": "p",
@@ -1866,7 +1874,7 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Corruption cuts all four yields by 10% per tile beyond 4 from the capital. At 14 tiles its Food, Gold and Science reach zero, though Production never falls below 3."
+     "t": "**Price:** Corruption cuts all four yields by 10% per tile beyond 4 from the capital. Without a Revenue Office, Food, Gold and Science reach zero at 14 tiles. Production never falls below 3."
     },
     {
      "k": "p",
@@ -1878,7 +1886,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total."
+     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. It halves corruption in its city."
     },
     {
      "k": "p",
@@ -1890,7 +1898,7 @@
     },
     {
      "k": "p",
-     "t": "Revenue Office compared with the Market: its city pays no city upkeep."
+     "t": "Revenue Office compared with the Market: corruption in its city is halved."
     },
     {
      "k": "p",
@@ -1918,7 +1926,7 @@
     },
     {
      "k": "p",
-     "t": "**Price:** If a rival captures your capital, every other Byzantine city falls to it at the same moment, each captured as usual."
+     "t": "**Price:** If a rival captures your capital and you don’t hold it again when that turn’s fighting ends, you are out of the game. Each army keeps the Byzantine cities it holds. Every other Byzantine city becomes a barbarian camp that raids the captor. The bigger the city, the more raiders its camp can hire."
     },
     {
      "k": "p",
@@ -2358,7 +2366,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Mit'a: unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep."
+     "t": "**Strength:** Mit'a: unit upgrades cost 0 Gold, and armies and Alliances pay no Gold upkeep."
     },
     {
      "k": "p",
