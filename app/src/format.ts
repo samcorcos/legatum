@@ -31,7 +31,7 @@ import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
 import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
 import { renameSeats } from './buyCity';
 import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from './plural';
-import { offerAct, type PeaceAct } from './limitedWars';
+import { isOccupied, offerAct, type PeaceAct } from './limitedWars';
 import { missionText, prizeGiven } from './missions/catalog';
 import { COST } from './stockpile';
 
@@ -172,6 +172,8 @@ export interface ReportContext {
   cityPos(id: number): Hex | null;
   /** The empire that founded a known city (`CityView::founder`), when known. */
   cityFounder?(id: number): PlayerId | null;
+  /** Whether an army holds the city without owning it (Limited wars). */
+  cityOccupied?(id: number): boolean;
   /** The name of the viewer's own city on this tile after the turn, or null: a move into it was support. */
   ownCityAt?(hex: Hex): string | null;
   /** A city's HP at the start of the turn that resolved, when the view before it is known. */
@@ -252,6 +254,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     cityName: (id) => cities.get(id)?.name ?? `a city`,
     cityPos: (id) => cities.get(id)?.pos ?? null,
     cityFounder: (id) => (after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id))?.founder ?? null,
+    cityOccupied: (id) => after.cities.some((c) => c.id === id && isOccupied(c)),
     cityHpBefore: (id) => before?.cities.find((c) => c.id === id)?.hp ?? null,
     cityWallsBefore: (id) => {
       const c = before?.cities.find((x) => x.id === id);
@@ -1560,9 +1563,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
         details: [
           ...(assault ?? []).map((b) => `${cap(unitLabel(ctx, b.attacker as number, b.attacker_owner))} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
-          home
-            ? `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`
-            : `Captured cities lose half their population (never below 1) and resist for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
+          ...(home ? [] : ['The first time a city falls in a War it loses half its population, but never drops below 1.']),
+          ctx.cityOccupied?.(e.city) ? 'It makes nothing until Peace.' : `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
         ],
       });
     }
