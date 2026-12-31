@@ -13,3 +13,5 @@
 .empire-panel li small { margin-left: auto; color: var(--ink-2); font-size: 12px; }
 .empire-panel li i { width: 14px; height: 14px; border: 1px solid var(--ink); }
 .empire-pop { min-width: 20px; text-align: center; font-variant-numeric: lining-nums; }
+/* In a short window the turn dock stands where the second list would be. */
+@media (max-height: 700px) { .empire-panel .empire-others { display: none; } }

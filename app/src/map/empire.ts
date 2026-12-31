@@ -39,14 +39,13 @@ export function farZoom(view: PlayerView, { w, h }: Size): number {
 
 /** Where a zoom began: its share, and how far from the Empire map's own place the view stood, across and down, in world px. */
 export interface Began { e: number; x: number; y: number }
-/** `p`, or the nearest place to it from which the way out ends with all the known land in the open. It comes in evenly from where
- *  the zoom began, and only as far as it must, so that the ground stays under the pointer where it can. */
-export function kept(p: Point, home: Point, view: PlayerView, { w, h }: Size, e: number, turn: number, from: Began): Point {
+/** `p`, or the nearest place to it from which the way out ends with the known land in the middle of the open map. It comes in
+ *  evenly from where the zoom began. */
+export function kept(p: Point, home: Point, view: PlayerView, { w, h }: Size, e: number, from: Began): Point {
   if (e <= from.e) return p;
   const land = knownLand(view), far = farZoom(view, { w, h }), left = 1 - stage(e, from.e, 1);
-  // The room to either side of the land, or the land past either side of the room. Turned, its sides are not the screen's.
-  let x = Math.abs((w - PANEL_W - ROOM) / far - land.w) / 2, y = Math.abs((h - TOP - ROOM) / far - land.h) / 2;
-  if (turn % 180) x = y = Math.min(x, y) / 2;
+  // It ends in the middle of the open map, but for land too large for it.
+  const x = Math.max(0, land.w - (w - PANEL_W) / far) / 2, y = Math.max(0, land.h - (h - TOP) / far) / 2;
   const hold = (at: number, middle: number, end: number, began: number) => {
     const most = end + Math.max(0, began - end) * left;
     return Math.max(middle - most, Math.min(middle + most, at));
@@ -56,7 +55,7 @@ export function kept(p: Point, home: Point, view: PlayerView, { w, h }: Size, e:
 
 export { nearZoom, risen, shareAt, stage, STAGES } from './empireStages';
 
-/** Which of the two maps the player is nearer to, for the buttons. `ready`: the 3D map is up. `under`: it has begun to change, and the card on the tile under the pointer goes. */
+/** Which of the two maps the player is nearer to, for the buttons. `ready`: the 3D map is up. `under`: it has begun to change, or the zoom is on its way: no card on the tile under the pointer. */
 export const useEmpire = create<{ ready: boolean; empire: boolean; under: boolean }>(() => ({ ready: false, empire: false, under: false }));
 let go: ((empire: boolean) => void) | null = null;
 export const goTo = (empire: boolean) => go?.(empire);
@@ -70,10 +69,15 @@ export function followShare(fn: (e: number) => void): () => void {
   fn(now);
   return () => { listeners.delete(fn); };
 }
+/** Every frame, drawn or not: whether the zoom is on its way. The card comes back once it is not, and the pointer has `moved` over the map. */
+export function zoomOnItsWay(zooming: boolean, moved: boolean) {
+  const under = zooming || now > 0.01 || useEmpire.getState().under && !moved;
+  if (useEmpire.getState().under !== under) useEmpire.setState({ under });
+}
 export function shareShown(e: number) {
   if (e === now) return;
   now = e;
   for (const fn of listeners) fn(e);
-  const empire = e >= 0.5, under = e > 0.01, was = useEmpire.getState();
-  if (was.empire !== empire || was.under !== under) useEmpire.setState({ empire, under });
+  const empire = e >= 0.5;
+  if (useEmpire.getState().empire !== empire) useEmpire.setState({ empire });
 }

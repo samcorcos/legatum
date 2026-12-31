@@ -36,18 +36,26 @@ describe('the way from the 3D map to the Empire map', () => {
 
   it('brings the land to the open map only on the way out, evenly, and ends where it all shows', () => {
     const home = { x: 1000, y: 800 }, off = { x: 3000, y: 800 }, from = { e: 0.2, x: 2000, y: 0 };
-    expect(kept(off, home, view, size, 0.2, 0, from)).toBe(off);
-    expect(kept(off, home, view, size, 0.1, 0, from)).toBe(off);
+    expect(kept(off, home, view, size, 0.2, from)).toBe(off);
+    expect(kept(off, home, view, size, 0.1, from)).toBe(off);
     let last = off.x, most = 0;
     for (let e = 0.2; e <= 1.0001; e += 0.01) {
-      const { x } = kept(off, home, view, size, Math.min(1, e), 0, from);
+      const { x } = kept(off, home, view, size, Math.min(1, e), from);
       expect(x).toBeLessThanOrEqual(last);
       most = Math.max(most, last - x);
       last = x;
     }
     expect(most).toBeLessThan(45);
     expect(last - home.x).toBeLessThan((size.w - PANEL_W) / FAR / 2);
-    expect(kept(home, home, view, size, 1, 0, from)).toEqual(home);
+    expect(kept(home, home, view, size, 1, from)).toEqual(home);
+  });
+
+  it('takes the press of a button softly at both ends, and can be caught on the way', () => {
+    const way = new Zooming(1, { x: 0, y: 0, z: 0 }, { x: 0, y: 0 }, 0).cross(FAR, 1000), log = (t: number) => Math.log(way.step(t));
+    const first = -log(17), middle = log(500) - log(517), last = log(983) - log(1000);
+    expect(middle).toBeGreaterThan(8 * first);
+    expect(middle).toBeGreaterThan(8 * last);
+    expect(way.step(1000)).toBe(FAR);
   });
 
   it('goes softly to the nearer end from wherever it was let go, and never past it', () => {

@@ -41,8 +41,8 @@ export function EmpireView() {
           const next = c.detail?.production_queue?.[0];
           return <li key={c.id}><b className="empire-pop">{c.population}</b><span>{c.name}</span><small>{next ? itemName(next, view.players.find((p) => p.id === c.owner)?.faction) : 'Choose production'}</small></li>;
         })}</ul>
-        <h2>Other empires</h2>
-        <ul>{others.map((team) => {
+        <h2 className="empire-others">Other empires</h2>
+        <ul className="empire-others">{others.map((team) => {
           const seat = view.players.find((p) => p.team === team)!.id, cities = view.cities.filter((c) => view.players.find((p) => p.id === c.owner)?.team === team).length;
           return <li key={team}><i style={{ background: mapPlayerColor(seat) }} /><span>{empireTitle(view, team)}</span><small>{cities === 1 ? '1 city seen' : `${cities} cities seen`}</small></li>;
         })}</ul>

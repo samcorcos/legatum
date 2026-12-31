@@ -16,6 +16,8 @@ import { symbolInk } from './unitStandard';
 import { worldToScreen, type Point } from './view';
 
 type Drawn = ReturnType<typeof draw>;
+/** Where each city's sign last stood to its town, in px: the signs go before their numbers are down. */
+const signsAt = new Map<number, { x: number; y: number; w: number; h: number }>();
 /** Half the way between two standards on one hex, and how far past the edge of a city's disc the first of them stands, in px. */
 const APART = 8, BESIDE = 4;
 const T = ATLAS.tone;
@@ -27,10 +29,10 @@ interface Named { text: string; owner: number; x: number; y: number; px: number 
 const WIDE = 0.74;
 /** That space: wide in a large name, and closer in a small one, which must fit a small land. */
 const gap = (px: number) => px > 14 ? 0.24 : 0.1;
-/** Units whose standards would touch at the end share one: it stands at `x`, `y` px from the middle of the hex of `lead`, and counts them. */
+/** Units of an empire that stand close together at the end share one standard: it stands at `x`, `y` px from the middle of the hex of `lead`, and counts them. */
 interface Group { lead: UnitView; x: number; y: number; ids: number[] }
-/** Closer than this, across and down, two standards touch, in px. */
-const TOUCH_X = 15.5, TOUCH_Y = 19;
+/** Units of one empire this close to another, across and down, in px, stand under its standard. */
+const NEAR_X = 30, NEAR_Y = 27;
 interface Plan { factions: ReadonlyMap<number, Faction>; groups: Map<number, Group>; towns: Map<string, number>; named: Set<number>; empires: Named[] }
 const plans = new WeakMap<PlayerView, { zoom: number; plan: Plan }>();
 
@@ -44,21 +46,29 @@ function planOf(view: PlayerView, far: number): Plan {
   // The same places as at the zoom `far`, looking straight down.
   const taken: { x: number; y: number; w: number; h: number }[] = [], place = (h: Hex) => { const p = hexToPixel(h, HEX_SIZE); return { x: p.x * far, y: p.y * far }; };
   for (const c of view.cities) { const p = place(c.pos), r = discRadius(c, c.owner === view.me); taken.push({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r }); }
-  const led: { g: Group; x: number; y: number; town: boolean }[] = [];
+  const spread: { u: UnitView; x: number; y: number; dx: number; dy: number; kind: string }[] = [];
   for (const [hex, list] of at) {
     const town = towns.get(hex);
     list.sort((a, b) => Number(b.military) - Number(a.military) || a.id - b.id).forEach((u, i) => {
-      const x = town !== undefined ? town + BESIDE + i * 2 * APART : list.length > 1 ? (2 * i - list.length + 1) * APART : 0, y = town !== undefined ? 5 : 0, p = place(u.pos);
-      const near = led.find((o) => o.g.lead.owner === u.owner && o.town === (town !== undefined) && Math.abs(o.x - p.x - x) < TOUCH_X && Math.abs(o.y - p.y - y) < TOUCH_Y);
-      const g = near?.g ?? { lead: u, x, y, ids: [] };
-      if (!near) led.push({ g, x: p.x + x, y: p.y + y, town: town !== undefined });
-      g.ids.push(u.id);
-      groups.set(u.id, g);
+      const dx = town !== undefined ? town + BESIDE + i * 2 * APART : list.length > 1 ? (2 * i - list.length + 1) * APART : 0, dy = town !== undefined ? 5 : 0, p = place(u.pos);
+      // A garrison stays with its city, and a Settler or worker is not one of the soldiers round it.
+      spread.push({ u, x: p.x + dx, y: p.y + dy, dx, dy, kind: `${u.owner} ${u.military} ${town !== undefined ? hex : ''}` });
     });
+  }
+  // The one with the most others round it first, so that a front becomes a few standards in the middle of their men.
+  const led: typeof spread = [];
+  const round = (a: typeof spread[number], left: typeof spread) => left.filter((b) => b.kind === a.kind && Math.abs(a.x - b.x) < NEAR_X && Math.abs(a.y - b.y) < NEAR_Y);
+  for (let left = spread; left.length;) {
+    let most = left[0]!, with_ = round(most, left);
+    for (const o of left) { const others = round(o, left); if (others.length > with_.length) { most = o; with_ = others; } }
+    const g: Group = { lead: most.u, x: most.dx, y: most.dy, ids: with_.map((o) => o.u.id) };
+    led.push(most);
+    for (const o of with_) groups.set(o.u.id, g);
+    left = left.filter((o) => !with_.includes(o));
   }
   const named: Plan['named'] = new Set();
   for (const c of [...view.cities].sort((a, b) => Number(b.owner === view.me) - Number(a.owner === view.me) || b.population - a.population)) {
-    const p = place(c.pos), { w } = nameSprite('atlas', c.name, 1), box = { x: p.x - w / 2, y: p.y + discRadius(c, c.owner === view.me) - 1, w, h: 14 };
+    const p = place(c.pos), { w } = nameSprite('atlas', c.name, 1), box = { x: p.x - w / 2, y: p.y + discRadius(c, c.owner === view.me) + 0.5, w, h: 12 };
     if (taken.some((t) => t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y)) continue;
     taken.push(box);
     named.add(c.id);
@@ -83,24 +93,23 @@ function planOf(view: PlayerView, far: number): Plan {
     const spots = land.map((i) => ({ x: (i % view.width + 0.5 * (Math.floor(i / view.width) & 1)) * wide, y: Math.floor(i / view.width) * HEX_SIZE * 1.5 * far }));
     const mid = { x: spots.reduce((sum, s) => sum + s.x, 0) / spots.length, y: spots.reduce((sum, s) => sum + s.y, 0) / spots.length };
     const own = (x: number, y: number) => { const i = tileIndex(pixelToHex(x / far, y / far, HEX_SIZE), view.width, view.height); return i >= 0 && owners[i] === owner; };
-    // As large as fits on its own land, clear of the cities and their names, and of the units where it can be.
+    // As large as fits on its own land, clear of the cities, their names and the units. Where nothing does, small, over as little as can be.
     let found = null as (Point & { px: number; cost: number }) | null;
-    for (const px of [30, 26, 23, 20, 17, 15, 13, 11]) {
-      const w = text.length * px * (WIDE + gap(px)), high = px * 0.8, steps = Math.ceil(w / (wide * 0.5));
+    for (const px of [30, 26, 23, 20, 17, 15, 13, 11, 0]) {
+      const last = !px, size = px || 12, w = text.length * size * (WIDE + gap(size)), high = size * 0.8, steps = Math.ceil(w / (wide * 0.5));
       for (const s of spots) for (const dy of [-0.5, 0, 0.5]) {
         const y = s.y + dy * HEX_SIZE * far, x = s.x;
         let out = 0;
         for (let i = 0; i <= steps; i++) if (!own(x - w / 2 + w * i / steps, y)) out++;
-        const last = px === 11;
         if (out > (last ? steps * 0.4 : 0)) continue;
         const box = { x: x - w / 2 - 3, y: y - high / 2 - 2, w: w + 6, h: high + 4 };
-        const over = taken.filter((t) => t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y).length;
+        const over = taken.filter((t) => t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y).length
+          + marks.filter((m) => Math.abs(m.x - x) < w / 2 + 10 && Math.abs(m.y - y) < high / 2 + 12).length;
         if (over && !last) continue;
-        const under = marks.filter((m) => Math.abs(m.x - x) < w / 2 + 6 && Math.abs(m.y - y) < high / 2 + 8).length;
-        const cost = Math.hypot(x - mid.x, y - mid.y) + under * 25 + (over + out) * 60;
-        if (!found || cost < found.cost) found = { x, y, px, cost };
+        const cost = Math.hypot(x - mid.x, y - mid.y) + (over + out) * 60;
+        if (!found || cost < found.cost) found = { x, y, px: size, cost };
       }
-      if (found && (found.cost < 60 || px <= 17)) break;
+      if (found) break;
     }
     if (found) empires.push({ text, owner, x: found.x / far, y: found.y / far, px: found.px });
   }
@@ -108,6 +117,9 @@ function planOf(view: PlayerView, far: number): Plan {
   plans.set(view, { zoom: far, plan });
   return plan;
 }
+
+/** Works that out ahead of the zoom, so that its first frame does not wait for it. */
+export const planAhead = (view: PlayerView, far: number) => { planOf(view, far); };
 
 /** An empire's name in wide capitals across its land, as an atlas sets a country's. It grows with the land. */
 function drawEmpireName(ctx: CanvasRenderingContext2D, name: Named, p: Point, grown: number, alpha: number) {
@@ -121,7 +133,7 @@ function drawEmpireName(ctx: CanvasRenderingContext2D, name: Named, p: Point, gr
   ctx.globalAlpha = alpha * 0.4;
   ctx.strokeStyle = T.light; ctx.lineWidth = 3;
   ctx.strokeText(name.text, p.x + px * gap(name.px) / 2, p.y);
-  ctx.globalAlpha = alpha * 0.9;
+  ctx.globalAlpha = alpha * 0.72;
   ctx.fillStyle = `color-mix(in srgb, ${mapBorderColor(name.owner)} 50%, ${T.ink})`;
   ctx.fillText(name.text, p.x + px * gap(name.px) / 2, p.y);
   ctx.restore();
@@ -204,14 +216,18 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
   for (const c of mineLast) {
     const mine = c.owner === view.me, end = spot(c.pos);
     if (off(end, 160)) continue;
-    const s = down < 1 ? sign.get(c.id)?.parts[0] : undefined, r1 = discRadius(c, mine);
+    const live = down < 1 ? sign.get(c.id)?.parts[0] : undefined, r1 = discRadius(c, mine), counted = c.visible;
+    if (live) signsAt.set(c.id, { x: live.x - end.x, y: live.y - end.y, w: live.w, h: live.h });
+    const kept = down < 1 ? signsAt.get(c.id) : undefined, s = kept && { ...kept, x: kept.x + end.x, y: kept.y + end.y };
     // On the sign the number stands in a square after the three heads (`atlasBanner`).
-    const high = s ? s.h - 2 : 2 * r1, r0 = Math.min(r1, high * 0.345), from = s ? { x: s.x + 21 + r0, y: s.y + s.h / 2 } : end;
+    const high = s ? s.h - 2 : 2 * r1, r0 = Math.min(r1, high * 0.345), from = s && counted ? { x: s.x + 21 + r0, y: s.y + s.h / 2 } : end;
     const x = mix(from.x, end.x, down), y = mix(from.y, end.y, down), r = mix(r0, r1, down), corner = mix(1, r, stage(e, 0.08, 0.32));
     const color = mapPlayerColor(c.owner);
-    ctx.globalAlpha = here;
+    // A sign of a city out of sight has no number, so its disc comes up where it will stay.
+    const shown = counted ? here : stage(e, 0.12, 0.4);
+    ctx.globalAlpha = shown;
     const level = inp.siege?.get(c.id);
-    if (level && down > 0.6) { drawSiegeSealRing(ctx, x, y, r, level, inp.pulseTime ?? inp.time, !!inp.reducedMotion); ctx.globalAlpha = here; }
+    if (level && down > 0.6) { drawSiegeSealRing(ctx, x, y, r, level, inp.pulseTime ?? inp.time, !!inp.reducedMotion); ctx.globalAlpha = shown; }
     ctx.beginPath(); ctx.roundRect(x - r - 1.6, y - r - 1.6, 2 * r + 3.2, 2 * r + 3.2, corner + 1.6);
     ctx.fillStyle = T.ink; ctx.fill();
     ctx.beginPath(); ctx.roundRect(x - r - 0.8, y - r - 0.8, 2 * r + 1.6, 2 * r + 1.6, corner + 0.8);
@@ -225,9 +241,9 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
     const name = nameSprite('atlas', c.name, dpr), stays = plan.named.has(c.id) ? 1 : 1 - stage(e, 0.16, 0.36);
     if (stays > 0) {
       // On the sign it stands after the number and the people's glyph, in the sign's own size.
-      const type = high / 1.73, size = mix(s ? type / 11 : 1, 1, down), start = from.x + r0 + 8 + type * 0.95 + (name.w / 2 - 4) * size;
+      const type = high / 1.73, size = mix(s ? type / 11 : 1, 1, down), start = (s ? s.x + 10 + (counted ? 19 + 2 * r0 : 0) + type * 0.95 + 4 : end.x) + (name.w / 2 - 4) * size;
       ctx.save();
-      ctx.translate(mix(start, end.x, down), mix(from.y, end.y + r1 + 6, down));
+      ctx.translate(mix(start, end.x, down), mix(s ? s.y + s.h / 2 : end.y, end.y + r1 + 6, down));
       ctx.scale(size, size);
       drawSprite(ctx, name, 0, 0, here * stays);
       ctx.restore();

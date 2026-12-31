@@ -1,6 +1,7 @@
 // The flat marks of the 3D table (borders, tints, ranges, the selection): one picture of the land in view and a
 // little round it, laid on the ground by the renderer. Painted again only when a mark changes or the view leaves it.
 import { tileIndex } from '../hex';
+import { farZoom, nearZoom } from './empire';
 import { HEX_SIZE, isFar } from './grid';
 import { iconEpoch } from '../icons';
 import { drawTablePage, worldBounds, type RenderInput } from './render';
@@ -47,19 +48,24 @@ export class TablePage {
   private marks: unknown[] = [];
   private box: Box | null = null;
   private zoom = 0;
+  /** The page has the whole map on it, for the way to the Empire map. */
+  private whole = false;
   /** Pages painted, for tests and timing. */
   painted = 0;
 
   /** Paints and hands over the page if the last one no longer serves. Returns whether it did. */
   update(input: RenderInput, host: PageHost): boolean {
-    const { zoom } = input.cam, marks = marksOf(input), need = landInView(input), box = this.box;
-    if (box && zoom <= this.zoom * STRETCH && zoom >= this.zoom / STRETCH && isFar(HEX_SIZE * zoom) === isFar(HEX_SIZE * this.zoom) &&
+    // On its way to the Empire map one page serves from end to end, so that no line changes its width and no frame waits for a page.
+    const far = input.cam.table?.empire ? farZoom(input.view, { w: input.width, h: input.height }) : 0;
+    const zoom = far ? Math.sqrt(far * nearZoom(far)) : input.cam.zoom, marks = marksOf(input), need = landInView(input), box = this.box;
+    if (far && box && this.zoom === zoom && this.whole && marks.every((v, i) => v === this.marks[i])) return false;
+    if (!far && box && zoom <= this.zoom * STRETCH && zoom >= this.zoom / STRETCH && isFar(HEX_SIZE * zoom) === isFar(HEX_SIZE * this.zoom) &&
         need.left >= box.left && need.top >= box.top && need.right <= box.right && need.bottom <= box.bottom &&
         marks.every((v, i) => v === this.marks[i])) return false;
-    const land = landInView(input, MARGIN), width = land.right - land.left, height = land.bottom - land.top;
+    const b = worldBounds(input.view), land = far ? { left: b.minX - HEX_SIZE, top: b.minY - HEX_SIZE, right: b.maxX + HEX_SIZE, bottom: b.maxY + HEX_SIZE } : landInView(input, MARGIN), width = land.right - land.left, height = land.bottom - land.top;
     if (!(width > 0 && height > 0)) return false;
     const w = width * zoom, h = height * zoom;
-    const dpr = Math.min(input.dpr, Math.sqrt(MOST_PX / (w * h)), MOST_SIDE / w, MOST_SIDE / h);
+    const dpr = Math.min(input.dpr * (far ? 1.27 : 1), Math.sqrt(MOST_PX / (w * h)), MOST_SIDE / w, MOST_SIDE / h);
     this.canvas.width = Math.max(1, Math.round(w * dpr));
     this.canvas.height = Math.max(1, Math.round(h * dpr));
     const ctx = this.canvas.getContext('2d');
@@ -70,6 +76,7 @@ export class TablePage {
     this.marks = marks;
     this.box = land;
     this.zoom = zoom;
+    this.whole = !!far;
     this.painted++;
     return true;
   }

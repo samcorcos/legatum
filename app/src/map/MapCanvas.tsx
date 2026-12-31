@@ -83,9 +83,9 @@ import { clearArea, forgetWholeMap, leaveWholeMap, movedFromWholeMap, useWholeMa
 import { createCameraDriver, notifyMapCamera, onMapCamera, registerMapCamera, type CameraDriverController } from './camera';
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
-import { Drifting, glidePlace, glideShare, type Pull, pulled, CROSS_RATE, SETTLE_RATE, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
-import { empireZoomOn, farZoom, kept, nearZoom, onGo, openMiddle, risen, shareAt, shareShown, stage, STAGES, useEmpire, knownLand } from './empire';
-import { drawEmpire } from './empireMap';
+import { Drifting, glidePlace, glideShare, type Pull, pulled, CROSS_MS, SETTLE_RATE, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
+import { empireZoomOn, farZoom, kept, nearZoom, onGo, openMiddle, risen, shareAt, shareShown, stage, STAGES, useEmpire, knownLand, zoomOnItsWay } from './empire';
+import { drawEmpire, planAhead } from './empireMap';
 import { setOneTier } from './grid';
 import { followQueue } from './queueCamera';
 import { alarmedCities } from '../siege';
@@ -281,6 +281,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return { e: c.table.empire ?? 0, x: Math.abs(c.x - home.x), y: Math.abs(c.y - home.y) };
   };
   const crossNow = useRef<(empire: boolean) => void>(() => {});
+  /** When the pointer last moved over the map. */
+  const pointerMoved = useRef(-Infinity), pointerAt = useRef<Point>({ x: 0, y: 0 });
   /** When and where the player last zoomed. */
   const zoomedAt = useRef<{ at: number; point: Point | null }>({ at: -Infinity, point: null });
   /** With animations off, or reduced motion, the 3D table jumps to where it goes. */
@@ -1536,7 +1538,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       frameAt.current = t;
       turnTable.current?.step(t);
       zoomTable(t);
-      if (empireZoomOn()) { settleEmpire(t); relean(); }
+      if (empireZoomOn()) { settleEmpire(t); relean(); zoomOnItsWay(!!cam.current.table && (!!zooming.current || t - zoomedAt.current.at < 2 * SETTLE_AFTER_MS), pointerMoved.current > t - 100); }
       const animT = f.anim ? observerAnimElapsedMs(f.anim, t) : -1;
       // Combat playback (combatFx.ts) replaces the plain glide while it runs: it moves units round by round after the volley.
       const still = motionStill(f.reducedMotion, f.combatFx.enabled);
@@ -2216,15 +2218,16 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     Object.assign(c, aimedAt(c, size.current, on.way.path?.(c.zoom) ?? on.way.ground, on.way.at));
     // On the way out the land comes to the middle of the open map. From the zoom alone, so the way back is the same.
     const s = useGame.getState(), v = s.views?.[s.seat];
-    if (v && on.way.from && !on.way.path && c.table!.empire) Object.assign(c, kept(c, empireHome(v, c.table!.board), v, size.current, c.table!.empire, c.table!.turn, on.way.from));
+    if (v && on.way.from && !on.way.path && c.table!.empire) Object.assign(c, kept(c, empireHome(v, c.table!.board), v, size.current, c.table!.empire, on.way.from));
     dirty.current = true;
   };
 
   /** The game's own way to another zoom: `ground` comes, or stays, under `at`. */
-  const easeZoom = (goal: number, rate: number, at: Point, path?: Zooming['path']) => {
+  const easeZoom = (goal: number, pace: number, at: Point, path?: Zooming['path']) => {
     const c = cam.current, board = c.table!.board, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
     if (!on) toStart();
-    const way = new Zooming(c.zoom, groundUnder(c, size.current, at), at, frameAt.current, on).ease(goal, rate);
+    const way = new Zooming(c.zoom, groundUnder(c, size.current, at), at, frameAt.current, on);
+    if (path) way.cross(goal, pace); else way.ease(goal, pace);
     way.path = path;
     way.from = roamsFrom(c);
     const target = { ...c, zoom: goal, table: tableAt(goal, board) };
@@ -2271,11 +2274,18 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     }
     // Straight across and out together, so that the land leaves the middle at the pace it shrinks.
     const done = (zoom: number) => Math.abs(goal / from.zoom - 1) < 0.01 ? 1 : (1 / zoom - 1 / from.zoom) / (1 / goal - 1 / from.zoom);
-    easeZoom(goal, CROSS_RATE, mid, (zoom) => { const k = done(zoom); return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k }; });
+    const change = Math.log(nearZoom(far) / far), took = Math.max(1000, Math.min(1900, CROSS_MS * Math.abs(Math.log(goal / from.zoom)) / change));
+    easeZoom(goal, took, mid, (zoom) => { const k = done(zoom); return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k }; });
   };
   const underEmpire = useEmpire((s) => s.under);
   crossNow.current = cross;
   useEffect(() => { onGo((empire) => crossNow.current(empire)); return () => onGo(null); }, []);
+  const empireReady = useEmpire((s) => s.ready), seen = useGame((s) => s.views?.[s.seat]);
+  useEffect(() => {
+    if (!empireReady || !seen || !window.requestIdleCallback) return;
+    const id = window.requestIdleCallback(() => planAhead(seen, empireFar()), { timeout: 2000 });
+    return () => window.cancelIdleCallback(id);
+  }, [empireReady, seen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false, pinch = false) => {
     zoomedAt.current = { at: performance.now(), point: { x: sx, y: sy } };
@@ -2303,8 +2313,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     movedByHand(target.zoom);
     if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
       cameraDriver.cancel();
+      const under = cam.current.table?.empire ?? 0, v = useGame.getState().views?.[useGame.getState().seat];
       Object.assign(cam.current, target);
       relean({ x: sx, y: sy });
+      if (v && !under && cam.current.table?.empire === 1) Object.assign(cam.current, empireHome(v, cam.current.table.board));
       dirty.current = true;
       return;
     }
@@ -2565,6 +2577,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // The browser also tells of a pointer that stands still over a page that changes.
+    if (pointerAt.current.x !== e.clientX || pointerAt.current.y !== e.clientY) { pointerAt.current = { x: e.clientX, y: e.clientY }; pointerMoved.current = performance.now(); }
     if (leansTable(e)) return;
     const point = local(e);
     stepGesture({ type: 'move', id: e.pointerId, point });
