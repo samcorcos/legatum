@@ -26,7 +26,9 @@ pub struct Finish {
     soft: wgpu::Sampler,
     pipes: [RenderPipeline; 3],
     stretch: RenderPipeline,
-    targets: Option<Targets>,
+    pub targets: Option<Targets>,
+    /// The screen's.
+    pub format: TextureFormat,
     /// High normally applies contact shade. A test can isolate the picture underneath.
     pub contact: bool,
 }
@@ -74,6 +76,7 @@ impl Finish {
             soft: gpu::sampler(d, AddressMode::ClampToEdge, 1),
             layout,
             targets: None,
+            format,
             contact: true,
         }
     }

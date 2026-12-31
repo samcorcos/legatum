@@ -312,13 +312,25 @@ class Man:
             if 0 < i <= go:  # He sinks: what stood on the stone slides up through his hand.
                 rows[i, WEAPON, 2, 3] += max(min(low(rest[WEAPON]), STONE + CLEAR) - low(rows[i, WEAPON]), 0)
         grip = ease[WEAPON][1]
-        start, end = rows[go, WEAPON].astype(float), was[land, WEAPON]
+        rows[land:, WEAPON] = was[land:, WEAPON]
+        rows[land:, WEAPON, :2, 3] += part.get('nearer', (0, 0))
+        start, end = rows[go, WEAPON].astype(float), rows[land, WEAPON].astype(float)
         here, there = at(start, grip), at(end, grip)
+        along = (shaft - self.grips['r']) @ self.bar()
+        line = self.grips['r'] + np.linspace(along.min(), along.max(), 60)[:, None] * self.bar()
         for i in range(go + 1, land):
             t = (i - go) / (land - go)
-            place = here + (there - here) * [t, t, t ** 2] + [part['aside'] * np.sin(np.pi * t), 0, 0]
+            if 'nearer' in part:  # Beside his hand as that goes down.
+                hand, last = (at(rows[k, B['hand_r']], self.grips['r']) for k in (i, land))
+                place = hand + (there - last) * t
+            else:
+                place = here + (there - here) * [t, t, t ** 2]
+            place = place + [part['aside'] * np.sin(np.pi * t), 0, 0]
             m = about(part_way(start[:, :3], end[:, :3], t), grip, place)
             m[2, 3] += max(min(low(start), STONE) * (1 - t) + low(end) * t - low(m), 0)  # Never under the ground it lands on.
+            if 'nearer' in part:  # Nor through the stone while it is over it.
+                p = line @ m[:, :3].T + m[:, 3]
+                m[2, 3] += np.clip((13.6 - np.hypot(p[:, 0], p[:, 1])) / 1.6 * (STONE + .45 - p[:, 2]), 0, np.maximum(STONE + .45 - p[:, 2], 0)).max()
             rows[i, WEAPON] = m
         return rows
 
@@ -366,7 +378,8 @@ HOME = {'body': (.55, .98), 'foot_l': (.62, .78), 'foot_r': (.79, .95), 'hand_l'
 FALL = {'body': 9, 'feet': 8, 'arms': 12}
 
 # `fall` is for who would lift his weapon as he falls: in row `go` his hand opens, by row `land` what
-# it held lies still, and it drops so far `aside`.
+# it held lies still, and it drops so far `aside`. `nearer` moves where it lies, to his left and ahead, and has it
+# fall beside his hand.
 # Where a man at ease has his feet (ankles: aside, ahead, and how many degrees the toes point to his left), his hips over the stone, and how
 # his trunk is turned: yaw to his left, pitch forward, roll to his left. `straight` is how much of its length the straighter leg uses.
 MEN = {
@@ -378,7 +391,7 @@ MEN = {
         'march_r': {'at': (-4.0, 5.0, -5.2), 'pole': (-.25, -1, -.6), 'd': (-.04, 0, 1), 'slide': 3.1},  # At his chest, elbow in.
         'hand_l': {'at': (4.4, 1.6, -11.3), 'pole': (.8, -1, 0), 'turn': (-8, 0, 0)}},
     'gaesatae': {
-        'fall': {'go': 9, 'land': 27, 'aside': -10},
+        'fall': {'go': 11, 'land': 27, 'aside': -6, 'nearer': (0, 0)},
         'go': {'clear': (0, 25, 0)}, 'home': {'clear': (0, 25, 0)},
         'foot_l': (4.6, 2.4, 24), 'foot_r': (-3.2, -1.2, -20), 'over': (-1.0, -.4), 'straight': .985,
         'hips': (8, 0, -5), 'chest': (8, 0, 3), 'head': (0, 0, 0),
@@ -394,7 +407,7 @@ MEN = {
         'hand_r': {'at': (-4.4, 5.0, -8.4), 'pole': (-.7, -1, 0), 'd': (.30, .62, -.72)},
         'hand_l': {'at': (4.2, 4.0, -7.6), 'pole': (.6, -1, -.2), 'turn': (-10, 0, 0)}},
     'tagmatic-soldier': {
-        'fall': {'go': 9, 'land': 27, 'aside': -11},
+        'fall': {'go': 9, 'land': 27, 'aside': -7.2, 'nearer': (1.6, 0)},
         'go': {'clear': (0, 30, -60)}, 'home': {'clear': (0, 30, -60)},
         'foot_l': (3.4, .8, 18), 'foot_r': (-2.6, -.6, -18), 'over': (.2, -.3), 'straight': .985,
         'hips': (0, 0, 0), 'chest': (0, -2, 0), 'head': (0, 0, 0),

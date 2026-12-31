@@ -544,6 +544,13 @@ impl Models {
         self.pipes[way][slot] = Some(built);
     }
 
+    /// Whether a pack is the first whose pieces bend the way its own do, so that no frame has used their shaders yet.
+    pub fn first_of_its_way(&self, pack: usize) -> bool {
+        self.pipes[self.packs[pack].way()]
+            .iter()
+            .any(Option::is_none)
+    }
+
     /// Build only the pipelines actually needed by the current frame's crowds.
     pub fn prepare(&mut self, d: &Device, crowds: &[Crowd; 2]) {
         for (sun_idx, crowd) in crowds.iter().enumerate() {

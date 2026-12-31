@@ -20,7 +20,7 @@ const CLOUD_REVISIONS_STORAGE = 'legatum.revisions.v1';
 const RECORD_REVISIONS_STORAGE = 'legatum.recordRevisions.v1';
 const MAX_TRACKED_OWNERS = 200;
 
-const ENV_ACCOUNTS_URL = String(import.meta.env.VITE_LEGATUM_ACCOUNTS_URL ?? '').replace(/\/+$/, '');
+const ENV_ACCOUNTS_URL = String(import.meta.env?.VITE_LEGATUM_ACCOUNTS_URL ?? '').replace(/\/+$/, '');
 let accountsUrlOverride: string | null = null;
 
 export const accountsUrl = (): string => (accountsUrlOverride !== null ? accountsUrlOverride : ENV_ACCOUNTS_URL);
