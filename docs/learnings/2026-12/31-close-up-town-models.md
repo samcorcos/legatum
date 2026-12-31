@@ -63,6 +63,5 @@
   browser may draw without it, so `tools/perf/close-up-frames.mjs` stops unless the chip is Apple's. But it makes 60 pictures a second
   where the window made 120, and unevenly: an empty page has a p95 of 18.6 ms, so a limit of 17 ms between pictures means nothing there.
   One skipped picture is already 33 ms: master had 6 of them in 10 s of zooming. And master's graphics time in that scene had a p95 of
-  18.4 ms where a window gave about 6. Trust a freeze that stands far out, the page's own time, and the difference between two builds in the same
-  run. Lifting the frame cap (`--disable-frame-rate-limit --disable-gpu-vsync`) gave pictures 4 or 23 ms apart that neither the page nor the
-  chip explains.
+  18.4 ms where a window gave about 6. Trust a freeze that stands far out
+  and the page's own time. What a change costs the chip needs `--flat-out` ([timing the parts of a picture](31-timing-parts-of-a-picture.md)).
