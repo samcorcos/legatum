@@ -22,7 +22,7 @@ const RUN = HEX_SIZE * 5.5, SWING = 0.38, ASIDE = HEX_SIZE * 0.6, BANK = 0.55, D
 /** On the way out a banked biplane reaches 35 above its level line and a propeller reaches 7 below it. */
 const APART = 46;
 /** Bring simultaneous passes down together so the higher wing clears the ledger at play size.
- * The lower one still clears a tower on a hill. Keep the higher route over an interception. */
+ * The lower one clears a tower on a hill. Keep the whole formation high over city signs and interceptions. */
 const LOW_PASS = 84;
 /** Interception heights keep the fighter below the striker even at full bank. */
 const PATROL = 86, APPROACH = 74, STRIKER = 118;
@@ -92,12 +92,13 @@ export function flyersOf(plan: CombatPlan): Flyer[] {
     out.push({ ...flight, id: plane >= 0 ? 0x80000000 + plane : 0xc0000000 + flight.of.seed * 2 + Number(flight.role === 'fighter'), plane, craft, owner });
   const strikes = plan.shots.filter((s) => s.kind === 'bombs' && s.flight > 0);
   const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < HEX_SIZE * 3.5;
+  const canLower = !plan.intercepts.length && !strikes.some(s => s.atCity);
   strikes.forEach((s, i) => {
     const together = (o: FxShot) => Math.abs(o.launch - s.launch) < (o.flight + s.flight) * 1.3 && near(o.to, s.to);
     const rank = strikes.slice(0, i).filter(together).length
       // Those who met there first may still be about.
       + Number(plan.intercepts.some((x) => s.launch - s.flight * 1.3 < x.tOut + TURN_MS + INTERCEPT_LEAVE_MS && s.launch + s.flight * 1.3 > x.t0 && near(x.meet, s.to)));
-    const low = !plan.intercepts.length && strikes.some(o => o !== s && together(o));
+    const low = canLower && strikes.some(o => o !== s && together(o));
     add(s.shooter ?? -1, s.craft ?? 'Bomber', s.owner ?? -1, pass(s, rank, low ? LOW_PASS : CRUISE));
   });
   for (const x of plan.intercepts) {
