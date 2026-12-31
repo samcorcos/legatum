@@ -1,18 +1,27 @@
-# 3D towns show fewer, larger houses that stand for their age (2026-12-31)
+# The small house on the 3D map becomes 1.5 times larger, and towns show fewer of them (2026-12-31)
 
-**Decision (user).** Shown an early town with houses at today's size and at 1.5 times that size, with half as many: "They could be larger. But not
-as many of them. [...] It should be representative of an era. It doesn't necessarily need to be like as many houses as there are in a
-town." A growing town gets "more of them, some of them are bigger". "If we just do little dots, [...] it looks like dirt on the floor.
-It doesn't look like towns. [...] Let's make them a little bit larger. And then we go from there."
+**Decision (user).** Everything in a town keeps one scale, measured from its smallest house. That is what he meant on 28 December, and it
+stands: "everything should be relative to the size of a small house. [...] if we change the scale of things, all of the things should be
+scaled together in an intelligent way." It never meant that the size of that time was the right one.
 
-**What it means (lead).**
+What changes is the unit: "making the smallest house, as the default unit, [1.5] times larger, having fewer buildings that are more easily
+seen that are representative of the era is the right strategy."
 
-- A small town is a few houses along a path, a hall and gardens. You can tell single houses apart at normal zoom (1.25x).
-- Start at 1.5 times today's house, with about half as many. The number is not final.
-- A growing town gets more houses and some larger buildings. Its houses never shrink.
-- The Ancient age comes first, at every town size. Whether later ages need the same is judged from pictures side by side.
+**Why.** "When you're at the normal zoom on the map, [...] you can only tell based on the average color, what era they're in. You can't
+actually see any of the houses or buildings". Little dots look "like dirt on the floor", not like towns.
 
-**Replaces in part** `28-3d-houses-are-one-size.md`: the size of a house and how many there are. What stays from it: a larger city always
-looks larger, and how far a city may reach into the hexes round it.
+**What it means.**
+
+- **Every age gets the new unit,** Ancient towns first, at every size. The rest follow age by age.
+- **Scaled together (lead):** houses, halls, landmarks, Walls, gates and towers keep their proportions to the small house. Land works share the
+  towns' scale (`31-3d-works-share-the-towns-scale.md`), so they are judged beside the new houses too. "In an intelligent way" leaves room
+  where a plain 1.5 would do harm, such as very high towers in front of units.
+- **Fewer buildings, chosen to show their age.** You can make them out at normal zoom (1.25x), not only close up.
+- **Growth:** a town gets more buildings, and some larger ones. Houses never shrink and a town never turns back into dots. The player should
+  feel "wow, these cities are growing".
+- **The mood of each age stays.** He is happy with it: scattered small towns, dark and bleak industry, then modern, then the future.
+- **Room (lead):** a city reaches no further into the hexes round it than before.
+
+**Builds on** `28-3d-houses-are-one-size.md`, which stays in force; its counts of houses go down.
 
 **Issue:** #4781.
