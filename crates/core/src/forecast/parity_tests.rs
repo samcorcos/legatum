@@ -1221,3 +1221,131 @@ fn a_hit_at_the_last_population_leaves_recovered_walls_alone() {
         assert_eq!(pooled.shares[0].population > 0, walls_hit);
     }
 }
+
+/// Every mix of attacks by three units on one city, over many starting states: the combined
+/// forecast must name the city health, Walls, garrison, losses and capture that the turn brings.
+/// City health and Walls are compared while the city holds, an attacker's loss in melee without
+/// Walls. Supporters, aircraft, hidden XP and the defender's own orders are not in the scenes.
+#[test]
+fn every_small_assault_ends_as_forecast() {
+    use crate::Order;
+    use crate::rules::test_support::{city, game, hex, resolve_fights, unit};
+    let to = hex(5, 4);
+    let mut checked = 0;
+    let mut captures = 0;
+    let mut wrong = Vec::new();
+    for kinds in [
+        [Spearman, Archer, Horseman],
+        [Archer, Archer, Spearman],
+        [Horseman, Spearman, FieldCannon],
+    ] {
+        for wounds in [[100, 100, 100], [30, 100, 15], [100, 40, 60]] {
+            for (hp, walls) in [
+                (0, 0),
+                (1, 0),
+                (45, 0),
+                (200, 0),
+                (0, 60),
+                (30, 1),
+                (200, 100),
+            ] {
+                for (guard, guard_hp) in [
+                    (None, 0),
+                    (Some(Spearman), 5),
+                    (Some(Spearman), 60),
+                    (Some(Archer), 100),
+                ] {
+                    let mut s = game(&[0, 1]);
+                    s.players[0].gold = 100;
+                    city(&mut s, 0, hex(1, 1), 2);
+                    let c = city(&mut s, 1, to, 3);
+                    let target = s.cities.get_mut(&c).unwrap();
+                    target.hp = hp;
+                    if walls > 0 {
+                        target.buildings.insert(BuildingKind::Walls);
+                        target.walls_level = 1;
+                        target.walls_damage = 100 - walls;
+                    }
+                    let g = guard.map(|kind| {
+                        let id = unit(&mut s, 1, kind, to);
+                        s.units.get_mut(&id).unwrap().hp = guard_hp;
+                        id
+                    });
+                    let us: Vec<_> = (0..3)
+                        .map(|i| {
+                            let id = unit(&mut s, 0, kinds[i], to.neighbor(i * 2));
+                            s.units.get_mut(&id).unwrap().hp = wounds[i];
+                            id
+                        })
+                        .collect();
+                    visibility::update_explored(&mut s);
+                    let view = player_view(&s, P0);
+                    for mask in 1..8 {
+                        let mut orders = Vec::new();
+                        let mut queue = Vec::new();
+                        for i in (0..3).filter(|i| mask & (1 << i) != 0) {
+                            let unit = us[i];
+                            let mode = if crate::data::attacks_in_melee(kinds[i]) {
+                                orders.push(Order::MoveUnit { unit, to });
+                                AttackMode::Melee
+                            } else {
+                                orders.push(Order::RangedAttack { unit, target: to });
+                                AttackMode::Ranged
+                            };
+                            queue.push(AlongsideAttack { unit, mode });
+                        }
+                        assert!(crate::rules::validate_orders(&s, P0, &orders).is_empty());
+                        let next = resolve_fights(&s, &[(P0, orders)].into());
+                        let after = &next.cities[&c];
+                        let taken = after.owner == P0;
+                        captures += usize::from(taken);
+                        for a in &queue {
+                            let f = forecast_city_assault(&view, a.unit, to, a.mode, &queue)
+                                .expect("an attack on a city has a forecast");
+                            checked += 1;
+                            let mut say = |what: &str, forecast: i32, turn: i32| {
+                                if forecast != turn {
+                                    wrong.push(format!(
+                                        "{what}: forecast {forecast}, turn {turn}: {kinds:?} at {wounds:?}, attacks {mask:03b}, city {hp}, Walls {walls}, garrison {guard:?} {guard_hp}"
+                                    ));
+                                }
+                            };
+                            say(
+                                "capture",
+                                f.capture_chance as i32,
+                                if taken { 100 } else { 0 },
+                            );
+                            if !taken {
+                                say("city health", f.city_hp_after, after.hp);
+                                say("Walls", f.walls_hp_after, after.walls_hp());
+                            }
+                            if let Some(g) = g {
+                                let left = next.units.get(&g).map_or(0, |u| u.hp);
+                                say("garrison", f.garrison.as_ref().unwrap().hp_after, left);
+                            }
+                            if walls == 0 && a.mode == AttackMode::Melee {
+                                let left = next.units.get(&a.unit).map_or(0, |u| u.hp);
+                                let start = s.units[&a.unit].hp;
+                                say("attacker", (start - f.reply).max(0), left);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "{checked} forecasts, {captures} captures, {} wrong",
+        wrong.len()
+    );
+    assert!(
+        checked > 3000 && captures > 200,
+        "{checked} forecasts, {captures} captures"
+    );
+    assert!(
+        wrong.is_empty(),
+        "{} wrong:\n{}",
+        wrong.len(),
+        wrong[..wrong.len().min(400)].join("\n")
+    );
+}

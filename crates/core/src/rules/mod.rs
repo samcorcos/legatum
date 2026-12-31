@@ -1080,13 +1080,11 @@ pub(crate) mod test_support {
         id
     }
 
-    /// Every unit phase of `resolve_turn`, skipping the city/research/border/scoring calls
-    /// (owned by rules-cities) and founding (only conflict filtering runs). Elimination is
-    /// skipped too, so test empires need no cities; it is tested directly.
-    pub fn resolve_units(
+    /// The shots and the movement of one turn, before anyone heals.
+    fn fights(
         state: &GameState,
         orders: &BTreeMap<PlayerId, Vec<Order>>,
-    ) -> (GameState, Vec<Event>) {
+    ) -> (GameState, Vec<Event>, units::UnitPlan) {
         let mut s = state.clone();
         let mut events = Vec::new();
         let turn_start: BTreeMap<UnitId, Hex> =
@@ -1104,6 +1102,22 @@ pub(crate) mod test_support {
             held,
             &mut events,
         );
+        (s, events, plan)
+    }
+
+    /// The turn's fights without its healing: what a forecast of them is about.
+    pub fn resolve_fights(state: &GameState, orders: &BTreeMap<PlayerId, Vec<Order>>) -> GameState {
+        fights(state, orders).0
+    }
+
+    /// Every unit phase of `resolve_turn`, skipping the city/research/border/scoring calls
+    /// (owned by rules-cities) and founding (only conflict filtering runs). Elimination is
+    /// skipped too, so test empires need no cities; it is tested directly.
+    pub fn resolve_units(
+        state: &GameState,
+        orders: &BTreeMap<PlayerId, Vec<Order>>,
+    ) -> (GameState, Vec<Event>) {
+        let (mut s, mut events, plan) = fights(state, orders);
         occupation::return_unrelieved(&mut s, &mut events);
         let _ = units::found_city_candidates(&s, &plan.found, &mut events);
         units::leave_disbanded(&mut s, &plan.disband, &mut events);
