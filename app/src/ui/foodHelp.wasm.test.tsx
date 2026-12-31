@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The Food advice of a starving city far from India's capital (#4755), against the engine: whatever its production, orders,
 // buildings and roads, the card, the growth tooltip and the written answer say the same thing, and it is true.
-import { appendFileSync, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -86,7 +86,6 @@ describe.skipIf(!available)('Food advice where corruption takes a share', () => 
     act(() => root.render(<CityPanel city={city} view={view} />));
     act(() => container.querySelector('[data-testid="city-growth"]')!.closest<HTMLElement>('.tip-trigger')!.click());
     const note = () => document.querySelector('.tip-bubble:not([hidden]) .bd-note')!.textContent!, tooltip = note();
-    if (process.env.FOOD_PRINT) appendFileSync(process.env.FOOD_PRINT, `${JSON.stringify({ ...c, status: help.status, card, tooltip, answer })}\n`);
 
     // The tooltip's limit: two sentences, 25 words.
     // Short of Food but not shrinking yet, the note opens with another sentence.
@@ -130,5 +129,42 @@ describe.skipIf(!available)('Food advice where corruption takes a share', () => 
       if (c.office !== 'locked') expect(text).not.toContain('Currency');
       if (c.road) expect(text).not.toMatch(/\broad\b/);
     }
+  });
+
+  // Razing takes the population itself, and the engine never starves a city it is razing.
+  describe.each([['corrupt', 'Fatehpur Sikri'], ['with no corruption', 'Delhi']])('a city being razed, %s', (_, name) => {
+    /** A captured city short of Food. `razing`: it was being razed before this turn. */
+    const captured = (razing: boolean) => {
+      const { fixture } = structuredClone(eight ??= eightCities());
+      const mine = fixture.cities.find((x) => x.name === name)! as MCity;
+      mine.population = 8; mine.founder = 1; mine.producing = null;
+      const save = JSON.parse(coreFixture(fixture));
+      const saved = Object.values(save.cities as Record<string, { name: string; razing?: boolean }>).find((x) => x.name === name)!;
+      if (razing) saved.razing = true;
+      core.load(JSON.stringify(save));
+      const view = core.view(0), city = view.cities.find((x) => x.id === mine.id)!;
+      expect(!!city.detail!.corruption).toBe(name === 'Fatehpur Sikri');
+      expect(!!city.razing).toBe(razing);
+      expect(city.detail!.yields.total.food).toBeLessThan(2 * city.population);
+      view.turn = 30;
+      for (const x of view.cities) if (x.id !== city.id && x.detail) for (const y of [x.detail.yields, x.detail.idle_yields]) if (y) y.total.food = 99;
+      return { view, city };
+    };
+    it.each([
+      ['Raze ordered', false, true, false], ['razing', true, null, false], ['Stop ordered', true, false, true], ['not razing', false, null, true],
+    ] as const)('%s', (_step, razing, order, advises) => {
+      const { view, city } = captured(razing);
+      const orders: Order[] = order === null ? [] : [{ type: 'Raze', city: city.id, razing: order }];
+      const tip = strategyTip({ ...view, economy: { ...view.economy, gold: 0 } }, {}, false, null, orders);
+      expect(tip?.id === `tip:food:${city.id}`).toBe(advises);
+      const answer = QUESTIONS.find((q) => q.id === 'food')!.answer({ view, orders, errors: [], city }).text;
+      if (advises) expect(answer[0]).toContain('add');
+      else expect(answer).toEqual([`${name} doesn’t grow while you raze it.`]);
+      // The engine: razing alone takes 1 population, however short of Food the city is.
+      if (order === true) {
+        core.endTurn({ 0: orders, 1: [] });
+        expect(core.view(0).cities.find((x) => x.id === city.id)!.population).toBe(7);
+      }
+    });
   });
 });

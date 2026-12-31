@@ -204,9 +204,10 @@ function production(c: AskContext): Answer {
 function food(c: AskContext): Answer {
   const { view: v, orders, city } = c;
   const help = city?.detail && !noBuilds(c, city) ? foodHelp(v, city, orders, c.errors, plannedGrowth(v, city, accepted(c)).planned.total.food) : null;
-  const text = [`Surplus Food grows a city. ${help ? foodHelpFull(help, city!.name) : 'Farms, Pastures and a Granary add Food.'}`];
-  if (city) {
-    const { surplus, growth, taken, razing } = plannedGrowth(v, city, orders);
+  const planned = city && plannedGrowth(v, city, orders);
+  const text = planned?.razing ? [] : [`Surplus Food grows a city. ${help ? foodHelpFull(help, city!.name) : 'Farms, Pastures and a Granary add Food.'}`];
+  if (city && planned) {
+    const { surplus, growth, taken, razing } = planned;
     const turns = growth?.state === 'growing' ? growth.turns : null, grows = turns ? ` It grows in ${counted(turns, 'turn')}.` : '';
     const tomb = tombOnAfterOrders(v, orders);
     text.push(isOccupied(city) ? `${city.name} is occupied. It doesn’t grow until Peace settles who owns it.` : growth?.state === 'resisting' ? `${city.name} doesn’t grow until its resistance ends.`

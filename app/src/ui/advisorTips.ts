@@ -28,6 +28,7 @@ import { goldForCity, queuedBuy } from '../buyCity';
 import { freeGold } from '../deals';
 import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
+import { razeStep } from '../razeOrders';
 import { foodComing, foodHelp, foodHelpFull } from './foodHelp';
 import { isIndustryMode } from '../industry';
 import { thousands } from '../score';
@@ -424,6 +425,9 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   for (const city of buildCities(v)) {
     const detail = city.detail;
     if (!detail || city.occupation_lock != null) continue;
+    // A city being razed can't starve: razing itself takes its population (core `rules/cities.rs`).
+    const raze = razeStep(city, orders);
+    if (raze === 'starting' || raze === 'on') continue;
     const pending = orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
     const producing = effectiveProduction([...orders], city.id, detail.producing);
     const changed = pending && !(sameItem(producing, detail.producing) || (!producing && !detail.producing));
