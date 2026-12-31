@@ -156,6 +156,13 @@ export function ribbonCoversUnit(rect: Rect, own: number, units: readonly DrawnU
 const grow = (r: Rect, m: number): Rect => ({ x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m });
 const rectsMeet = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+// The air wing's disc, count chip and optional order badge, including their outlines.
+function wingCovers(x: number, y: number, order: boolean, flag: Rect): boolean {
+  const touches = (cx: number, cy: number, r: number) =>
+    Math.hypot(Math.max(flag.x - cx, 0, cx - flag.x - flag.w), Math.max(flag.y - cy, 0, cy - flag.y - flag.h)) <= r + 1;
+  return touches(x, y, 12) || touches(x + 9, y + 9, 6) || order && touches(x - 11, y - 9, 7);
+}
+
 /**
  * Opacity multiplier for a zoomed-in city banner when visible units stand behind it.
  * In 2D the garrison sits below its banner. In 3D pass null to include it. Hovering or
@@ -1635,7 +1642,18 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const wing = vc.ownAirByCity.get(b.c.id);
       if (!wing?.length) continue;
       // An original capital's star seal hangs off the banner's right end: the wing badge sits left of it.
-      const x = b.cover.x + b.cover.w - 2 - (b.spec.capital && !b.far ? 2 * capitalSealRadius(b.fs) + 2 : 0), y = b.cover.y - 4;
+      const answer = inp.wingMarks?.get(b.c.id), y = b.cover.y - 4;
+      let x = b.cover.x + b.cover.w - 2 - (b.spec.capital && !b.far ? 2 * capitalSealRadius(b.fs) + 2 : 0);
+      // Only move the disc if it hides the selected aircraft. Try the opposite end first.
+      const flag = table && airUnit && wing.some(a => a.id === selAir) && unitHits.find(u => u.id === selAir)?.rect;
+      if (flag && wingCovers(x, y, !!answer, flag)) {
+        const alarm = siege.has(b.c.id) && siegeBadgeBox(b.cover);
+        const left = b.cover.x + 2 + (b.spec.goal && !b.far ? 2 * capitalSealRadius(b.fs) + 2 : 0);
+        for (let at = left; at < x; at += 2) {
+          if (alarm && wingCovers(at, y, !!answer, alarm)) continue;
+          if (!unitHits.some(u => wingCovers(at, y, !!answer, u.rect))) { x = at; break; }
+        }
+      }
       ctx.save();
       ctx.fillStyle = TOKEN_INK.atlas.paper;
       ctx.strokeStyle = inp.seatColor;
@@ -1651,7 +1669,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       ctx.fillText(String(wing.length), x + 9, y + 9.5);
       ctx.restore();
       // The wing's answer this turn, worn like a land unit's order badge, on the disc's other shoulder.
-      const answer = inp.wingMarks?.get(b.c.id);
       if (answer) drawBadge(ctx, look, x - 11, y - 9, 7, '', true, answer === 'guard' ? 'fortify' : MARK_ICON[answer]);
     }
   }
