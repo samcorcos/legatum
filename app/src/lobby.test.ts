@@ -582,16 +582,16 @@ describe('lobby', () => {
       expect(cleared.search).toBeFalsy();
     });
 
-    it('keeps purchase empire-cap and paid-faction checks intact after Rust map-size and seat edits', () => {
+    it('keeps the empire-cap and locked-faction checks intact after Rust map-size and seat edits', () => {
       profile();
       const large = setMapSize(newLobby('solo', '7'), 'Large');
       expect(large.slots).toHaveLength(8);
       expect(problems(large, STARTERS_ONLY)).toEqual(['Games with more than 6 empires need a free account.', 'Large maps need a free account.']);
       expect(problems(large, EVERYTHING)).toEqual([]);
 
-      const paid = setSlot(setMapSize(newLobby('solo', '7'), 'Small'), 0, { faction: 'Rome' });
-      expect(problems(paid, STARTERS_ONLY)).toEqual(['Playing as Rome needs a free account.']);
-      expect(problems(paid, EVERYTHING)).toEqual([]);
+      const locked = setSlot(setMapSize(newLobby('solo', '7'), 'Small'), 0, { faction: 'Rome' });
+      expect(problems(locked, STARTERS_ONLY)).toEqual(['Playing as Rome needs a free account.']);
+      expect(problems(locked, EVERYTHING)).toEqual([]);
     });
 
     it('aligns seat-name whitespace trimming between JS problems() and Rust buildSetup() for U+0085 and U+FEFF without bridge calls in problems()', () => {
