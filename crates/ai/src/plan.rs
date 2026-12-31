@@ -3714,6 +3714,19 @@ impl Planner<'_> {
         }
         out.extend(self.contain_candidates(&base, c0));
         out.extend(self.snipe_candidates(&base, c0));
+        // A Settler snipe plans an immediate attack, which diplomacy lets through.
+        // Remove blocked wars before pricing the alternatives they would displace.
+        if out.len() > 1
+            && let Some(hook) = self.search.filter(|h| h.config.win_plan)
+        {
+            let veto = crate::search::win_plan::peaceful_war_veto(self.view(), hook.brain.win_plan);
+            out.retain(|c| match c.kind {
+                PlanKind::Campaign { against, .. } | PlanKind::Contain { against } => {
+                    !veto(against)
+                }
+                _ => true,
+            });
+        }
         self.campaign_commitment(&mut out);
         self.leader_peace_forfeit(&base, c0, &mut out);
         // Peace locks both sides out of this war for the whole planning horizon. A
