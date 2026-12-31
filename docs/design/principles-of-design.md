@@ -41,7 +41,7 @@ These are the enduring principles behind how Legatum looks and how it presents i
 
 8. **The 3D map is a real place, not a board game.**
    Things keep their size, move under their own power, face what they are fighting, and never appear, vanish or change shape without a visible cause.
-   - *Settles:* there are two scales on purpose, one for the cities on the map and one for units, because that makes the game easier to understand. Do not resize one to match the other.
+   - *Settles:* cities and units deliberately use different rough scales, so that the game is easier to understand.
 
 ## The screen test
 

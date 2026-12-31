@@ -6,6 +6,6 @@
 
 It is principle 8 of the [Principles of Design](../../principles-of-design.md).
 
-**Why.** Between 27 and 31 December the maintainer corrected this same idea at least nine times, once per feature: round bases under cities, gaps between farms, the scale of buildings, the pace of steps, machines that fell apart without an explosion, swords held up at rest, units not facing their enemy, marble bases, and caravans that shrank at the gate. Each was recorded on its own. The idea behind them was in no principle or reviewer's instructions, and the art skill still said the opposite: "The 3D map is a tabletop" (`24-3d-map-is-a-tabletop.md`, 2026-12-24). This replaces that idea.
+**Why.** In the last days of December the maintainer kept correcting the same idea, one feature at a time: round bases under cities (`27-3d-towns-stand-in-the-land.md`), units that did not face their enemy (`31-3d-units-face-their-enemies.md`) and caravans that shrank at the gate (#4440). Each was recorded on its own, and no principle held the idea behind them. The art skill still said the opposite: "The 3D map is a tabletop" (`24-3d-map-is-a-tabletop.md`). This replaces that idea.
 
 **The two scales.** Houses, walls, land works and wonders share the towns' scale. Units share a larger one. The maintainer may change this later.
