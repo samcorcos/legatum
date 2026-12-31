@@ -91,10 +91,10 @@ it('fades the alarm badge over a unit under it, and only there', () => {
   const o = rome(), siege = new Map([[1, 'now']]), at = o.view.cities[0]!.pos;
   let alpha = 1;
   const ctx = new Proxy(o.ctx, { set: (_, k, v) => { if (k === 'globalAlpha') alpha = v as number; return true; } });
-  const badge = (x: number, y: number) => {
+  const badge = (x: number, y: number, t?: number) => {
     const p = hexToPixel(at, HEX_SIZE), seen: number[] = [];
     vi.mocked(drawSiegeBadge).mockImplementation(() => { seen.push(alpha); });
-    shot({ ...o, ctx, view: { ...o.view, units: [{ id: 8, owner: 0, pos: { q: 3, r: 1 }, kind: 'Archer', military: true, hp: 100, level: 1 }] as unknown as PlayerView['units'] } }, { siege, modeledUnits: new Map([[8, { x: p.x + x, y: p.y + y }]]) });
+    shot({ ...o, ctx, view: { ...o.view, units: [{ id: 8, owner: 0, pos: { q: 3, r: 1 }, kind: 'Archer', military: true, hp: 100, level: 1 }] as unknown as PlayerView['units'] } }, { siege, modeledUnits: new Map([[8, { x: p.x + x, y: p.y + y }]]), ...(t === undefined ? {} : { reducedMotion: false, fx: { plan: queued(), t } }) });
     return seen[0];
   };
   const { bannerRects } = shot(o, { siege }), plate = bannerRects[0]!, w = plate.w / 2 / o.cam.zoom;
@@ -102,6 +102,10 @@ it('fades the alarm badge over a unit under it, and only there', () => {
   // Under the banner but not under its badge, then under the badge but not the banner.
   expect(badge(-w, 0)).toBe(BANNER_HEALTH_MIN_ALPHA);
   expect(badge(w + 18, -30)).toBe(BANNER_OVERLAP_ALPHA);
+  // While that unit fights it nearly clears, and it comes back after.
+  const [before, blow, after] = [0, 1000, 4000].map((t) => badge(w + 18, -30, t));
+  expect(blow).toBeCloseTo(BANNER_FIGHT_ALPHA);
+  expect([before, after]).toEqual([BANNER_OVERLAP_ALPHA, BANNER_OVERLAP_ALPHA]);
   expect(vi.mocked(drawBanner).mock.lastCall![7]).toBe(1);
 });
 
@@ -145,10 +149,9 @@ it.each(['stands', 'falls'])('nearly clears the sign while a unit behind it is i
   // It keeps its place, and the city's health falls in plain sight.
   expect(blow.plate).toEqual(before.plate);
   expect([before.bar[1], ...blow.bar]).toEqual([100, BANNER_HEALTH_MIN_ALPHA, 70]);
-  // The alarm of your city under attack clears with it, ring and badge, and both come back.
+  // The alarm ring of your city under attack clears with it, and ring and badge both come back.
   expect(before.alarm[0]).toBe(1);
   expect(blow.alarm[0]).toBeCloseTo(BANNER_FIGHT_ALPHA);
-  expect(blow.alarm[1]).toBeLessThan(before.alarm[1]!);
   expect(frame(4000).alarm).toEqual(before.alarm);
   // No jump on the way there or back, and nothing for a fight elsewhere.
   const signs = Array.from({ length: 300 }, (_, i) => frame(i * 16).sign);
