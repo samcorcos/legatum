@@ -152,7 +152,7 @@ it('finds Build on the chosen item in a mounted city panel', () => {
 it('keeps the usual gap around the Build ring', () => {
   render(<div className="city-panel"><div className="production-choice" data-item="b:Granary">
     <button className="prod">Build Granary</button>
-    <details className="production-more"><summary>+2 Food · More</summary></details>
+    <div className="production-secondary"><button className="btn-buy">Buy</button></div>
   </div></div>);
   const button = screen.getByText('Build Granary');
   vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 406, 366, 60));

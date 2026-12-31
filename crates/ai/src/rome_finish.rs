@@ -185,7 +185,7 @@ impl Planner<'_> {
         let ranged_garrison = self.faction == Faction::Rome
             && v.units
                 .iter()
-                .any(|u| u.owner == city.owner && u.pos == city.pos && u.military && u.ranged > 0);
+                .any(|u| u.ranged > 0 && crate::analysis::defends_city(v, u, city));
         let rome_matchup = if self.faction == Faction::Rome {
             match v
                 .players
@@ -348,7 +348,7 @@ impl Planner<'_> {
             .view()
             .units
             .iter()
-            .any(|e| e.pos == pos && e.military && e.owner == owner);
+            .any(|e| crate::analysis::defends_city(self.view(), e, city));
         let lone_trickle =
             self.faction == Faction::Rome && hp > 40 && wing.len() == 1 && wing[0].4 > 15;
         let storm = !lone_trickle
