@@ -53,7 +53,7 @@ interface WebMap extends TableRenderer, PageHost {
   get_ready(): boolean;
   draw_view(width: number, height: number, seconds: number): boolean;
   painting(): boolean;
-  /** Something new is still rising into its place: the next frame should follow at once. */
+  /** Dust rises round something just built: the next frame should follow at once. */
   rising(): boolean;
   /** The coming packets are not the next turn, so nothing in them settles into place. */
   look_away(): void;
