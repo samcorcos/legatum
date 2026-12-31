@@ -2,6 +2,7 @@
 // saves, since some never happen in a save. A `case` added to `format.ts` without a builder here fails, and so does a line
 // that speaks to a watcher as if they were playing.
 import { currentGame } from './test/currentSave.mjs';
+import { copyIssuesIn } from './test/textArtifacts';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -376,6 +377,10 @@ function variants(before: PlayerView, after: PlayerView): { before: PlayerView |
 
 describe.skipIf(!available)('the turn report over every event type', () => {
   const views: { before: PlayerView; after: PlayerView }[] = [];
+  /** Every living empire's lines over the saves' next three turns. */
+  const played: string[] = [];
+  /** What each technology's line tells an empire that researched it, by its people. */
+  const researched = new Map<string, Set<string>>();
 
   beforeAll(async () => {
     const path = './wasm-pkg/legatum.js';
@@ -384,10 +389,25 @@ describe.skipIf(!available)('the turn report over every event type', () => {
     client = new WasmClient(mod.Game);
     for (const game of saves()) {
       client.load(currentGame(game));
-      const before = client.view(living(client.view(0))[0]);
+      const start = client.view(living(client.view(0))[0]);
       // A finished game has no turn to play: its view is for the constructed events.
-      if (!before.finished) client.endTurn({});
-      views.push({ before, after: before.finished ? before : client.view(before.me) });
+      if (start.finished) views.push({ before: start, after: start });
+      for (let turn = 0, over = start.finished; turn < 3 && !over; turn++) {
+        const before = living(client.view(0)).map((p) => client.view(p));
+        const result = client.endTurn({});
+        before.forEach((b, i) => {
+          const after = client.view(b.me);
+          if (turn === 0 && i === 0) views.push({ before: b, after });
+          const ctx = contextFromViews(b, after);
+          for (const l of formatEvents(result.events_by_player?.[b.me] ?? [], ctx)) played.push(l.text, ...l.details);
+          if (turn > 0) return;
+          const faction = after.players.find((q) => q.id === b.me)!.faction;
+          const lines = researched.get(faction) ?? new Set();
+          for (const tech of TECHS) for (const l of formatEvents([{ type: 'TechResearched', player: b.me, tech }], ctx)) lines.add(l.text);
+          researched.set(faction, lines);
+        });
+        over = !!result.finished;
+      }
     }
   }, 300_000);
 
@@ -395,6 +415,20 @@ describe.skipIf(!available)('the turn report over every event type', () => {
     const cases = formatCases();
     expect(cases.length).toBeGreaterThan(100);
     expect(cases.filter((t) => !TYPES.includes(t)), 'cases with no builder in this test').toEqual([]);
+  });
+
+  it('reads well on real turns, for every living empire (#4591)', () => {
+    expect(played.length).toBeGreaterThan(1000);
+    expect([...new Set(played.flatMap((text) => copyIssuesIn(text)))]).toEqual([]);
+    expect(played).toContain('You demanded cities from the Celts · they answer by turn 281');
+  });
+
+  it('names what a technology unlocks for the empire that researched it (#4591)', () => {
+    for (const [faction, lines] of researched) {
+      expect(lines.size, faction).toBeGreaterThanOrEqual(TECHS.length);
+      expect([...lines].flatMap((text) => copyIssuesIn(text)), faction).toEqual([]);
+    }
+    expect(researched.get('Byzantium')).toContain('You researched Automobile · unlocks Early Tank');
   });
 
   it('gives a line for some event of every case', () => {
