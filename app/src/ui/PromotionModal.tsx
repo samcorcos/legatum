@@ -21,7 +21,7 @@ import './PromotionModal.css';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const DEFAULT_MODAL_Z = 68;
-/** A window that comes up as a card or an alarm closes takes no key and no perk this long: that press was for them. Later still works: it loses nothing. */
+/** A window that comes up by itself as a card or an alarm closes takes no key and no perk this long: that press was for them. Later still works: it loses nothing. */
 const PROMOTION_ARM_MS = 600;
 
 const HIGHER_OVERLAY_TESTIDS = new Set([
@@ -161,9 +161,12 @@ export function PromotionModal() {
   const waited = useRef(false);
   const armedAt = useRef(0);
   useEffect(() => {
-    if (waits) waited.current = true;
-    else if (up && waited.current) { waited.current = false; armedAt.current = performance.now() + PROMOTION_ARM_MS; }
-  }, [waits, up]);
+    if (waits) { waited.current = true; return; }
+    // Only a window that opens by itself, straight after another screen: one the player asked for answers at once.
+    if (forcedOpen) armedAt.current = 0;
+    else if (up && waited.current) armedAt.current = performance.now() + PROMOTION_ARM_MS;
+    waited.current = false;
+  }, [waits, up, forcedOpen]);
 
   const dismiss = useCallback(() => {
     if (!view) return;

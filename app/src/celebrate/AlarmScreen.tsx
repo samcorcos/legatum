@@ -64,8 +64,9 @@ export function AlarmScreen() {
   const alarmKey = alarms[0] ? `${alarms[0].kind}:${alarms[0].team}:${alarms[0].events[0]}` : '';
 
   // Its sound plays as it comes up (#4451); a hold reopened from the report has none left.
+  const report = useGame((s) => s.report);
   const sound = up && pending[0] ? alarmCard(pending[0]) : null;
-  useEffect(() => { if (sound) playCardSound(useGame.getState().report, sound); }, [sound]);
+  useEffect(() => { if (sound) playCardSound(report, sound); }, [report, sound]);
 
   const close = () => closeAlarm(pending.length);
   // One Escape always returns the player to the turn, even if several stories queued up.

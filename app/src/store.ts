@@ -1640,9 +1640,10 @@ export const useGame = create<State>((set, get) => {
 
   /**
    * Everything a finished turn shows that comes from its two views and its events alone: report, cards and playback.
+   * `submitted`: the orders the turn was resolved with, by seat (none on the retry without orders).
    * It changes nothing, so the frames before a turn is published can work it out early (`applyTurn`'s `early`).
    */
-  const deriveTurn = (prev: PlayerView[], next: PlayerView[], result: TurnResult) => {
+  const deriveTurn = (prev: PlayerView[], next: PlayerView[], result: TurnResult, submitted: Order[][] = get().orders) => {
     const { seat, observer: obs, spectator: spec, eliminationTurns: turnsOut, eliminationRanks: ranksOut, unitIntros: introsBefore } = get();
     const specFor = (i: number) => seatSpectator(spec, i, next.length);
     const isRemote = get().client?.kind === 'remote';
@@ -1656,7 +1657,7 @@ export const useGame = create<State>((set, get) => {
     const seatView = next[seat];
     if (!seatView) return null;
     const readOnly = obs.active || isSeatEliminated(seatView, specFor(seat));
-    const alarms = next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : alarmsForTurn(events[i] ?? [], prev[i] ?? null, v, (get().orders[i] ?? []).flatMap((o) => o.type === 'DeclareWar' ? [o.against] : [])));
+    const alarms = next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : alarmsForTurn(events[i] ?? [], prev[i] ?? null, v, (submitted[i] ?? []).flatMap((o) => o.type === 'DeclareWar' ? [o.against] : [])));
     const lines = next.map((v, i) => {
       const trained = trainedThisTurn ? trainingReportLine(trainedThisTurn, v) : null;
       // A team two VP short of its target leads the report: it is the turn's biggest news.
@@ -1705,9 +1706,9 @@ export const useGame = create<State>((set, get) => {
   };
 
   /** New views after a resolution: report, slide animation, fresh orders. */
-  const applyTurn = (prev: PlayerView[], next: PlayerView[], result: TurnResult, early: ReturnType<typeof deriveTurn> = null) => {
+  const applyTurn = (prev: PlayerView[], next: PlayerView[], result: TurnResult, early: ReturnType<typeof deriveTurn> = null, submitted?: Order[][]) => {
     pendingPurchase = null;
-    const turn = early?.current(prev, next) ? early : deriveTurn(prev, next, result);
+    const turn = early?.current(prev, next) ? early : deriveTurn(prev, next, result, submitted);
     if (!turn) return;
     trainedThisTurn = null;
     const { seat, obs, spec, isRemote, seatView, readOnly, lines, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
@@ -2250,7 +2251,7 @@ export const useGame = create<State>((set, get) => {
       const opts: EndTurnAsyncOptions = {
         viewsFor: humans,
         prepare: [
-          (result, next) => { early = deriveTurn(views, next, result); },
+          (result, next) => { early = deriveTurn(views, next, result, submitted); },
           (_, next) => { const { seat } = get(); if (next[seat] && views[seat]) prepareTurnView(next[seat], views[seat]); },
         ],
         turnTime: !continued && client.recordTurnTime ? { turn: view0.turn, endedAt, activeSeconds, era, sessionId: currentPlaySessionId(),
@@ -2281,7 +2282,7 @@ export const useGame = create<State>((set, get) => {
         if (asyncRes.save !== null) remember(client, asyncRes.save);
         else if (asyncRes.saveError) console.warn('legatum: turn save serialization failed; turn resolved without updated recovery snapshot', asyncRes.saveError);
         const tCommit0 = perfNow();
-        measureTurn('applyTurn', () => applyTurn(views, asyncRes.views, asyncRes.result, early));
+        measureTurn('applyTurn', () => applyTurn(views, asyncRes.views, asyncRes.result, early, submitted));
         const tCommitSync = perfNow();
         const syncCommitMs = tCommit0 !== null && tCommitSync !== null ? tCommitSync - tCommit0 : 0;
         scheduleEndTurnPerf(resolvedTurn, wasmMs, 0, tCommit0, syncCommitMs);
@@ -2359,7 +2360,7 @@ export const useGame = create<State>((set, get) => {
       const tIo1 = perfNow();
       const ioMs = tIo0 !== null && tIo1 !== null ? tIo1 - tIo0 : 0;
       const tCommit0 = perfNow();
-      measureTurn('applyTurn', () => applyTurn(views, nextViews, result));
+      measureTurn('applyTurn', () => applyTurn(views, nextViews, result, null, submitted));
       const tCommitSync = perfNow();
       const syncCommitMs = tCommit0 !== null && tCommitSync !== null ? tCommitSync - tCommit0 : 0;
       scheduleEndTurnPerf(resolvedTurn, wasmMs, ioMs, tCommit0, syncCommitMs);

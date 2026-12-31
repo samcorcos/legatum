@@ -56,14 +56,22 @@ const meet = (...teams: number[]) => { after.diplomacy.met = teams; };
 const fight = (): Event => ({ type: 'Battle', attacker: 990, attacker_owner: 2, defender: { kind: 'City', city: myCity().id, owner: 0 }, at: myCity().pos,
   attacker_at: { q: myCity().pos.q + 1, r: myCity().pos.r }, damage_to_attacker: 0, damage_to_defender: 40, attacker_hp_after: 100, defender_hp_after: 10, ranged: true, meeting: false }) as unknown as Event;
 
+/** The next turn arrives while the screens are up. */
+function nextTurn(events: Event[]) {
+  before = after;
+  after = { ...structuredClone(after), turn: after.turn + 1 };
+  turn(events);
+}
 /** The turn arrives as `applyTurn` gives it, and its sounds start. */
 function turn(events: Event[], { fights = false } = {}) {
   const plan = fights ? buildCombatPlan(events, before, after, { queue: true })! : null;
   const report = { turn: after.turn - 1, hash: 'h', lines: [[]], events: [events], moments: [momentsForTurn(events, 0, before, after)], alarms: [alarmsForTurn(events, before, after)] };
+  window.__feelLog = [];
+  act(() => {
   useGame.setState({ views: [after], humans: [0], screen: 'game', booted: true, seat: 0, orders: [[]], errors: [[]], ready: [false], introSeats: [], selection: null,
     reportOpen: false, report, alarmSeen: [], alarmStep: {}, anim: plan ? { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null } : null });
-  window.__feelLog = [];
   playTurnSounds(report, 0, after, before, () => true);
+  });
   act(() => root.render(<CelebrationProvider><AlarmScreen /><MomentLane /><PromotionModal /></CelebrationProvider>));
 }
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
@@ -131,6 +139,26 @@ describe('the order of a turn’s screens', () => {
     expect(useGame.getState().orders[0]).toMatchObject([{ type: 'PromoteUnit', perk: 'Bulwark' }]);
   });
 
+  it('a window the player asks for during a card answers at once', () => {
+    promotable();
+    turn([ruin()]);
+    act(() => useGame.setState({ promotionModalOpen: true }));
+    expect(screen()).toBe('promotion');
+    press('1');
+    expect(useGame.getState().orders[0]).toMatchObject([{ type: 'PromoteUnit', perk: 'Bulwark' }]);
+  });
+
+  it('cards on a turn with no promotion leave no guard for a later quiet turn', () => {
+    turn([ruin()]);
+    wait(4000);
+    expect(screen()).toBeNull();
+    promotable();
+    nextTurn([]);
+    expect(screen()).toBe('promotion');
+    press('1');
+    expect(useGame.getState().orders[0]).toMatchObject([{ type: 'PromoteUnit', perk: 'Bulwark' }]);
+  });
+
   it('a moment with no card does not hold the promotion window back', () => {
     promotable();
     turn([{ type: 'CityGrew', city: myCity().id, owner: 0, population: 3 }]);
@@ -164,6 +192,14 @@ describe('War you declared yourself', () => {
     expect(alarms[0]!.events).toEqual([1, 2]);
     expect(alarmHeadline(after, alarms)).toMatch(/ and .+ join the war against you$/);
     expect(alarmHeadline(after, alarms)).not.toContain('coalition');
+  });
+
+  it('an empire that joined and was eliminated is left out, not the others with it', () => {
+    meet(1, 2, 3);
+    after.players.filter((p) => p.team === 2).forEach((p) => { p.alive = false; });
+    const alarms = alarmsForTurn([own(1), joins(2, 1), joins(3, 1)], before, after, [1]);
+    expect(alarms).toMatchObject([{ kind: 'war', team: 3, joined: true }]);
+    expect(alarms[0]!.coalition).toBeUndefined();
   });
 
   it('when both declare at once, theirs is still an alarm', () => {
@@ -203,6 +239,50 @@ describe('a big sound plays as its own card or alarm opens, once', () => {
     press('Escape'); wait(200);
     expect(screen()).toBe('alarm');
     expect(heard('warDeclared')).toBe(1);
+  });
+
+  it('an empire that joins a War against you is heard as its alarm opens', () => {
+    turn([{ type: 'WarJoined', team: 2, ally: 1, relation: relation(0, 2, [1]) }]);
+    wait(300);
+    expect(screen()).toBe('alarm');
+    expect(heard('warDeclared')).toBe(1);
+  });
+
+  it('the next turn’s alarm of the same kind is heard too, though the last one is still up', () => {
+    turn([lost()]);
+    wait(300);
+    expect(heard('cityLost')).toBe(1);
+    nextTurn([lost()]);
+    wait(300);
+    expect(screen()).toBe('alarm');
+    expect(heard('cityLost')).toBe(1); // The log starts again with each turn.
+  });
+
+  it('sounds that wait take no place among the four at the start of the turn', () => {
+    const at = myCity().pos;
+    turn([lost(), { type: 'CityFounded', city: myCity().id, owner: 0, name: 'New', at }, { type: 'TechResearched', player: 0, tech: 'BronzeWorking' }, ruin(),
+      { type: 'CityStarved', city: myCity().id, owner: 0, population: 1 }]);
+    wait(600);
+    expect(window.__feelLog!.map((e) => e.name).sort()).toEqual(['cityLost', 'turnResolved', 'warning']);
+  });
+
+  const theirs = () => after.cities.find((c) => c.owner === 0)!.id;
+  const rival = () => after.players.find((p) => p.team === 1)!.id;
+  it.each<[string, () => Event[]]>([
+    ['an original capital', () => [{ type: 'CapitalTaken', captor: 0, capital: theirs(), name: 'Roma' }]],
+    ['Constantinople', () => [{ type: 'CapitalFell', player: rival(), captor: 0, capital: theirs(), cities: [] }]],
+    ['a rival’s last city', () => [{ type: 'PlayerEliminated', player: rival() }]],
+  ])('taking %s is heard with the card that tells it, after the fight', (_, news) => {
+    before.diplomacy.met = [1]; // Met long ago: no first contact in the way.
+    meet(1);
+    const capture = { type: 'CityCaptured', city: theirs(), from: rival(), to: 0, decisive: true } as unknown as Event;
+    turn([fight(), capture, ...news()], { fights: true });
+    expect(useGame.getState().report!.moments![0]!.some((m) => m.eventIndex === 1)).toBe(false);
+    wait(600);
+    expect(heard('cityCaptured')).toBe(0);
+    act(() => useGame.getState().skipFights());
+    wait(300);
+    expect(heard('cityCaptured')).toBe(1);
   });
 
   it('a card behind an alarm plays its sound when the alarm closes', () => {

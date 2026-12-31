@@ -234,6 +234,8 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       out.push(nearAlarm(after, card, victoryNearLine(card, ctx), scoredLines(events, after, s.team, line), before));
     }
   }
+  // An empire eliminated this turn raises no alarm: nothing is left to act on. Its lines stay in the report.
+  out.splice(0, out.length, ...out.filter((a) => isTeamAlive(after, a.team) && (a.enemy === undefined || isTeamAlive(after, a.enemy))));
   // The coalition against you launched: its members' wars are one moment, on one card.
   if (events.some((e) => e.type === 'Coalition' && e.target === me && e.change.kind === 'Launched')) {
     const pact = after.diplomacy?.pact;
@@ -257,8 +259,7 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
     const ended = out.find((a) => a.kind === 'allianceEnded' && a.team === breach.team);
     if (ended) { ended.broke = breach.broke; ended.events.push(...breach.events); out.splice(out.indexOf(breach), 1); }
   }
-  // An empire eliminated this turn raises no alarm: nothing is left to act on. Its lines stay in the report.
-  return out.filter((a) => isTeamAlive(after, a.team) && (a.enemy === undefined || isTeamAlive(after, a.enemy))).sort((a, b) => RANK[a.kind] - RANK[b.kind]);
+  return out.sort((a, b) => RANK[a.kind] - RANK[b.kind]);
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

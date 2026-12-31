@@ -33,6 +33,16 @@ export function soundHooksForMoments(moments: readonly Moment[], events: readonl
 /** What names an alarm's sound; a story card's is its moment's id. */
 export const alarmCard = (a: Alarm): string => `alarm:${a.kind}:${a.team}:${a.events[0]}`;
 
+/** The events a card tells: its own, and the captures whose cards it replaces (a capital, Constantinople, a rival's last city). */
+function eventsTold(m: Moment, events: readonly Event[]): number[] {
+  const e = events[m.eventIndex];
+  const tells = (x: Event) => (x.type === 'CityCaptured' || x.type === 'CityLiberated')
+    && (e?.type === 'CapitalTaken' ? x.city === e.capital
+      : e?.type === 'CapitalFell' ? x.city === e.capital || e.cities.includes(x.city)
+      : e?.type === 'PlayerEliminated' && x.from === e.player);
+  return [m.eventIndex, ...events.flatMap((x, i) => (tells(x) ? [i] : []))];
+}
+
 interface CardCall { name: FeelName; hook?: CelebrationSound }
 /** The latest turn's calls that belong to a card or an alarm, by card, and those not heard yet. */
 let waiting: { report: TurnReport; calls: Map<string, CardCall>; unheard: Set<FeelName> } | null = null;
@@ -54,10 +64,10 @@ export function playTurnSounds(report: TurnReport, seat: number, view: PlayerVie
     if (name && name !== 'warning') calls.set(card, { name, hook: hooks[name] });
   };
   for (const a of alarms) wait(alarmCard(a), a.events);
-  for (const m of cards) wait(m.id, [m.eventIndex], soundHooksForMoments([m], events));
+  for (const m of cards) wait(m.id, eventsTold(m, events), soundHooksForMoments([m], events));
   const unheard = new Set([...calls.values()].map((c) => c.name));
   waiting = { report, calls, unheard };
-  playTurnFeedback(feedbackForTurn(events, view, before).filter((name) => !unheard.has(name)), stillCurrent, soundHooksForMoments(moments, events));
+  playTurnFeedback(feedbackForTurn(events, view, before, unheard), stillCurrent, soundHooksForMoments(moments, events));
 }
 
 /** A card or an alarm has come up: play its sound, the first time only. */
