@@ -474,7 +474,6 @@ decision_params! {
     india_diwan_commit: 0, 0, 1, "Hard India: once every city has an Office, start the Imperial Diwan in a safe productive city, keeping emergency defense and the army minimum first (0: routine production scoring only)";
     india_diwan_defer_turn: 0, 0, 200, "Hard India: defer Imperial Diwan goal routing and slow (>14t) Diwan builds until this turn so economy and Science mature first (0: legacy Turn 55/60)";
     india_early_office_min_gold: 3, 1, 6, "Minimum estimated Gold per turn (half the city's Gold with the Office's +3) for an early provincial Revenue Office";
-    india_office_savings: 0, 0, 1, "Hard India: add visible city upkeep savings when scoring Revenue Offices and picking low-gold fallbacks (0: legacy +3 Gold only)";
     war_siege: 100, 0, 300, "Hard: every war our plan fights (Contain or Campaign) has an active objective: when the force near one of the enemy's cities is at least this percent of its local defence (two thirds of it while another coalition member's army stands at the enemy's cities), shooters take firing positions in range of the city, accepting its strike, and melee screens them; with no city in reach, the army goes for the enemy's field units near it on the same test. A failed campaign's army stays to siege instead of walking home. Per-faction siege_exempt 1 restores a faction's old exclusion (0: off; user 2026-10-18, EU4-style wars: \"they pretty much always attack with whatever they have\")";
     siege_parts: 15, 0, 15, "Hard, with war_siege: which parts run, as a sum: 1 the early pass on the running campaign's city, 2 the late pass for every plan war, 4 the raid on field units when no city qualifies, 8 keeping a failed campaign's army at the front";
     siege_home_radius: 2, 0, 8, "Hard, with war_siege: units within this many hexes of a home under real threat (more than half its strength) stay to defend it instead of besieging";
@@ -1013,7 +1012,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "india_diwan_commit", 1),
     (Faction::India, "india_diwan_defer_turn", 120),
     (Faction::India, "india_last_office_value", 1600),
-    (Faction::India, "india_office_savings", 1),
     (Faction::India, "industry_tech_bonus", 140),
     (Faction::India, "law_tech_bonus", 0),
     (Faction::India, "open_followup", 1),
@@ -2874,7 +2872,6 @@ mod tests {
             assert_eq!(d.currency_bias, 0);
             assert_eq!(d.india_diwan_commit, 0);
             assert_eq!(d.india_last_office_value, 0);
-            assert_eq!(d.india_office_savings, 0);
             assert_eq!(d.walls_near_enemy_bonus, 0);
             assert_eq!(d.settler_max_site_distance, 10);
             assert_eq!(d.campaign_contain_only, 1);
@@ -2888,7 +2885,6 @@ mod tests {
         assert_eq!(hd.currency_bias, 100);
         assert_eq!(hd.india_diwan_commit, 1);
         assert_eq!(hd.india_last_office_value, 1600);
-        assert_eq!(hd.india_office_savings, 1);
         assert_eq!(hd.army_hard_extra, 2);
         assert_eq!(hd.army_war_extra, 2);
         assert_eq!(hd.scribe_bias, 120);

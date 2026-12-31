@@ -183,7 +183,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       { strength: `A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`, price: `Cities lose ${INDIA_YIELD_PERCENT_PER_HEX}% of their yields for every tile beyond ${INDIA_CAPITAL_RADIUS} from your capital.`, priceDetail: `Corruption cuts all four yields by ${INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond ${INDIA_CAPITAL_RADIUS} from the capital. At ${indiaZeroAt} tiles its Food, Gold and Science reach zero, though Production never falls below 3.`, strengthIcon: 'city', priceIcon: 'capital' },
       { strength: 'Your cities can be just 3 tiles apart.', strengthDetail: 'Cities can be founded 3 tiles apart, closer than anyone else.', strengthIcon: 'mark-found' },
       { strength: 'Each of your cities gets +1 Food.', strengthIcon: 'yield-food' },
-      { strength: 'Revenue Office replaces the Market. Build one in every city to unlock the Imperial Diwan.', strengthDetail: `Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total.`, strengthIcon: 'building-market-india', onCard: true },
+      { strength: 'Revenue Office replaces the Market. Build one in every city to unlock the Imperial Diwan.', strengthDetail: 'Revenue Office replaces the Market and keeps +3 Gold.', strengthIcon: 'building-market-india', onCard: true },
       specialRow('India', 'unit-warelephant'),
     ],
     counteredBy: 'Capture the city with the Imperial Diwan to deny India the point for its mission.',

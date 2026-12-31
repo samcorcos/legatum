@@ -124,8 +124,8 @@ faction_rules! {
     // The Chariot Archer (Sam, 2026-11-25): Egypt's Archer, 3 moves, +40% shot against the melee
     // line, and Forest or Hills without a road take its whole turn to enter.
     EgyptChariotArcher => ("egypt_chariot_archer", Egypt, Strength),
-    IndiaOfficeUpkeep => ("india_office_upkeep", India, Strength),
-    // Keep bit 69 vacant: retired India full-remittance Office strength (rules 96).
+    // Keep bits 68 and 69 vacant: India's retired Office upkeep waiver (#4587) and full
+    // remittance (rules 96).
     // Buy a city (rules 66): Byzantium buys a rival's city with Gold, the seller paid, after three
     // turns' public warning (`buy_city`).
     ByzantiumBuyCity = 70 => ("byzantium_buy_city", Byzantium, Strength),
@@ -330,15 +330,6 @@ pub struct RuleExperiments {
     /// +5% research cost per owned city beyond two, rounded up.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub city_research: bool,
-    /// Ablation: no city upkeep (the rule before 63).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub no_city_upkeep: bool,
-    /// City upkeep in percent of the rule (default 100).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub city_upkeep_percent: Option<u16>,
-    /// Cities free of city upkeep (default `data::CITY_UPKEEP_FREE`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub city_upkeep_free: Option<u8>,
     /// A city cannot buy a military unit while an enemy military unit at War stands within two
     /// tiles of it (Sam, 2026-11-22, via the Fable review; judged on his Swiss and Mongol games).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -583,7 +574,6 @@ impl RuleExperiments {
         match flag {
             "settler-escalation" => self.settler_escalation = true,
             "city-research" => self.city_research = true,
-            "no-city-upkeep" => self.no_city_upkeep = true,
             "expansion-coalitions" => self.expansion_coalitions = true,
             "no-purchase-under-threat" => self.no_purchase_under_threat = true,
             "frontier-cities" => self.frontier_cities = true,
@@ -665,33 +655,6 @@ impl RuleExperiments {
 
     pub fn settler_cost_step(self) -> i32 {
         crate::data::SETTLER_COST_STEP + if self.settler_escalation { 100 } else { 0 }
-    }
-
-    /// City upkeep for an empire of `cities` cities: each costs
-    /// `(cities - free).clamp(0, data::CITY_UPKEEP_RATE_CAP)` Gold.
-    pub fn city_upkeep(self, cities: i32) -> i32 {
-        self.city_upkeep_with_liable(cities, cities)
-    }
-
-    /// City upkeep when some cities set the rate but do not owe the bill.
-    pub fn city_upkeep_with_liable(self, cities: i32, liable: i32) -> i32 {
-        self.city_upkeep_with_free(cities, liable, self.city_upkeep_free())
-    }
-
-    /// City upkeep with `free` cities free: an empire that knows Code of Laws has one more
-    /// (`economy::city_upkeep_free`).
-    pub fn city_upkeep_with_free(self, cities: i32, liable: i32, free: i32) -> i32 {
-        if self.no_city_upkeep {
-            return 0;
-        }
-        let percent = i32::from(self.city_upkeep_percent.unwrap_or(100));
-        liable * (cities - free).clamp(0, crate::data::CITY_UPKEEP_RATE_CAP) * percent / 100
-    }
-
-    /// The cities free of city upkeep.
-    pub fn city_upkeep_free(self) -> i32 {
-        self.city_upkeep_free
-            .map_or(crate::data::CITY_UPKEEP_FREE, i32::from)
     }
 }
 

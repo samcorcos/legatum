@@ -16,7 +16,6 @@ import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { RankMark } from './RankMark';
-import { captureUpkeepForecast } from './cityUpkeepForecast';
 import { Amounts } from './Amounts';
 import { forecastLines, fortifyText, type WhyNote, type WhyRule } from '../forecastWhy';
 import { assaultText, capturedNow, combinedSummary, forecastModel, healthSplit, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
@@ -245,7 +244,6 @@ export function ForecastCard({
         <div key={g.key.slice('goal-'.length)} className="forecast-vp" data-testid={`forecast-${g.key}`}><RingMedallion icon={g.icon} tone="gilt" size={22} /><span>{g.text}</span></div>)}
       {n.hold && <div className="forecast-vp" data-testid="forecast-hold">{n.hold.text}</div>}
       {n.homecoming && <div className="forecast-vp" data-testid="forecast-homecoming">{n.homecoming.text}</div>}
-      {n.upkeep && <div className="forecast-risk" data-testid="capture-city-upkeep"><Amounts text={n.upkeep.text} /></div>}
       {n.peak && <div className="forecast-shield" data-testid="forecast-peak">{n.peak.text}</div>}
       {n.outrider && <div className="forecast-risk forecast-outrider" data-testid="forecast-outrider">{n.outrider.text}</div>}
       {m.aftermath?.severe && <AftermathLine m={m} />}
@@ -383,7 +381,6 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
       {m.fortify && <div className="forecast-summary-shield forecast-fortify" data-testid="forecast-fortify">This assumes the {m.defName} stays fortified (+{m.fortify.bonus} strength).</div>}
       {m.city && m.assault && <div className={`forecast-summary-shield forecast-assault-capture ${assaultText(m, view, homecoming(m.city, unit, ranged))!.captureTone}`} data-testid="forecast-assault">{assaultText(m, view, homecoming(m.city, unit, ranged))!.capture}</div>}
       {m.homeLine && !capturedNow(m) && <div className="forecast-vp" data-testid="forecast-homecoming">{m.homeLine}</div>}
-      {m.city && !ranged && attacksInMelee(unit.kind) && m.city.owner !== unit.owner && !m.sacked && captureUpkeepForecast(view, m.city, unit.owner) && <div className="forecast-summary-shield" data-testid="capture-city-upkeep"><Amounts text={captureUpkeepForecast(view, m.city, unit.owner)!} /></div>}
       {!hold && warnings}
       {m.city && !m.assault && f.garrison && <div className="forecast-summary-shield">{garrisonHeadline(f, view, m.city.name, ranged, unitClass(unit.kind as UnitKind) === 'Air', m.sacked)}</div>}
       {/* The touch card has no room to spare: it names the walls only when Siege changes the fight; the numbers above already show the halving. */}

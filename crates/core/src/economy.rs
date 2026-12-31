@@ -1567,7 +1567,7 @@ pub fn warband_feed_label(camps: i32) -> String {
     )
 }
 
-/// Military upkeep, treaty upkeep and city upkeep.
+/// Military upkeep and treaty upkeep.
 pub fn upkeep(state: &GameState, p: PlayerId) -> i32 {
     upkeep_breakdown(state, p).total
 }
@@ -1620,125 +1620,7 @@ pub(crate) fn upkeep_breakdown_with_military(
             camps * data::CELTS_WARBAND_FEED_GOLD,
         );
     }
-    let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
-    if gross > 0 {
-        b.add(city_upkeep_label(state, p), gross);
-    }
-    if !offices.is_empty() {
-        b.parts.push((revenue_offices_label(&offices), -offset));
-        b.total -= offset;
-    }
     b
-}
-
-/// The breakdown line for city upkeep.
-pub fn city_upkeep_label(state: &GameState, p: PlayerId) -> String {
-    format!(
-        "City upkeep (free up to {} cities, max {} Gold/city)",
-        city_upkeep_free(state, p),
-        crate::data::CITY_UPKEEP_RATE_CAP
-    )
-}
-
-/// The cities this empire owns free of city upkeep: the base count, one more with Code of Laws.
-pub fn city_upkeep_free(state: &GameState, p: PlayerId) -> i32 {
-    state.setup.rule_experiments.city_upkeep_free()
-        + if state.player(p).techs.contains(&TechId::CodeOfLaws) {
-            data::CODE_OF_LAWS_FREE_CITIES
-        } else {
-            0
-        }
-}
-
-pub fn city_upkeep(state: &GameState, p: PlayerId) -> i32 {
-    if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
-        return 0;
-    }
-    let cities = state
-        .cities_of(p)
-        .filter(|c| !crate::limited_wars::is_occupied(state, c))
-        .count() as i32;
-    let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, p, cities, liable)
-}
-
-fn city_upkeep_charge_and_offset(state: &GameState, p: PlayerId) -> (i32, i32, Vec<String>) {
-    if data::no_gold_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(p).faction,
-    ) {
-        return (0, 0, Vec::new());
-    }
-    let cities = state
-        .cities_of(p)
-        .filter(|c| !crate::limited_wars::is_occupied(state, c))
-        .count() as i32;
-    let gross = city_upkeep_total(state, p, cities, cities);
-    let net = city_upkeep(state, p);
-    let mut offices: Vec<_> = exempt_india_cities(state, p)
-        .map(|city| city.name.clone())
-        .collect();
-    offices.sort();
-    (gross, gross - net, offices)
-}
-
-fn revenue_offices_label(offices: &[String]) -> String {
-    format!("Revenue Offices ({}): no city upkeep", offices.join(", "))
-}
-
-fn exempt_india_cities(state: &GameState, p: PlayerId) -> impl Iterator<Item = &City> {
-    state.cities_of(p).filter(move |city| {
-        !crate::limited_wars::is_occupied(state, city)
-            && state.player(p).faction == Faction::India
-            && !state
-                .setup
-                .rule_experiments
-                .rule_off(FactionRule::IndiaOfficeUpkeep)
-            && !state.setup.rule_experiments.no_city_upkeep
-            && city.buildings.has_building(BuildingKind::Market)
-    })
-}
-
-fn city_upkeep_total(state: &GameState, p: PlayerId, cities: i32, liable: i32) -> i32 {
-    state
-        .setup
-        .rule_experiments
-        .city_upkeep_with_free(cities, liable, city_upkeep_free(state, p))
-}
-
-/// Extra Gold per turn if this empire gains one city, using the same rounding as its total bill.
-pub fn added_city_upkeep(state: &GameState, p: PlayerId) -> i32 {
-    if state.player(p).faction == Faction::Inca && state.setup.rule_experiments.inca_mita() {
-        return 0;
-    }
-    let cities = state
-        .cities_of(p)
-        .filter(|c| !crate::limited_wars::is_occupied(state, c))
-        .count() as i32;
-    let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, p, cities + 1, liable + 1)
-        - city_upkeep_total(state, p, cities, liable)
-}
-
-/// Gold saved each turn if this owned city builds an Indian Revenue Office now.
-pub fn revenue_office_upkeep_savings(state: &GameState, city: &City) -> i32 {
-    let p = city.owner;
-    if crate::limited_wars::is_occupied(state, city)
-        || state.player(p).faction != Faction::India
-        || state
-            .setup
-            .rule_experiments
-            .rule_off(FactionRule::IndiaOfficeUpkeep)
-        || city.buildings.has_building(BuildingKind::Market)
-    {
-        return 0;
-    }
-    let cities = state
-        .cities_of(p)
-        .filter(|c| !crate::limited_wars::is_occupied(state, c))
-        .count() as i32;
-    let liable = cities - exempt_india_cities(state, p).count() as i32;
-    city_upkeep_total(state, p, cities, liable) - city_upkeep_total(state, p, cities, liable - 1)
 }
 
 /// Food a city needs to grow, less decadence (rounding down once).
@@ -1867,7 +1749,6 @@ fn base_player_income_inner(
         science.add(c.name.clone(), y.science);
     }
     let upkeep = upkeep(state, p);
-    let administration = city_upkeep(state, p);
     if !data::no_gold_rules(
         state.setup.rule_experiments.faction_rules_off,
         state.player(p).faction,
@@ -1906,23 +1787,12 @@ fn base_player_income_inner(
     let treaties = treaty_upkeep(state, p);
     let feed_camps = warband_feed_camps(state, p);
     let feed = feed_camps * data::CELTS_WARBAND_FEED_GOLD;
-    gold.add(
-        "Unit upkeep",
-        administration + treaties.total + feed - upkeep,
-    );
+    gold.add("Unit upkeep", treaties.total + feed - upkeep);
     for (label, amount) in treaties.parts {
         gold.add(format!("Treaty upkeep: {label}"), -amount);
     }
     if feed > 0 {
         gold.add(warband_feed_label(feed_camps), -feed);
-    }
-    let (gross, offset, offices) = city_upkeep_charge_and_offset(state, p);
-    if gross > 0 {
-        gold.add(city_upkeep_label(state, p), -gross);
-    }
-    if !offices.is_empty() {
-        gold.parts.push((revenue_offices_label(&offices), offset));
-        gold.total += offset;
     }
     PlayerIncome {
         cities,
@@ -4048,7 +3918,7 @@ mod tests {
     }
 
     #[test]
-    fn inca_many_cities_never_incur_gold_city_upkeep_or_bankruptcy() {
+    fn inca_many_cities_never_incur_gold_upkeep_or_bankruptcy() {
         let mut setup = GameSetup::all_ai(2);
         setup.players[0].faction = Faction::Inca;
         let mut s = blank_game(&setup, Map::new(24, 24, Terrain::Grassland));
@@ -4066,7 +3936,7 @@ mod tests {
         assert_eq!(income.upkeep, 0);
         assert_eq!(
             income.gold.total, 0,
-            "Inca must never incur negative Gold city upkeep: {:?}",
+            "Inca must never incur negative Gold upkeep: {:?}",
             income.gold.parts
         );
     }

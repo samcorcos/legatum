@@ -9,7 +9,7 @@ import { GUIDE_SECTIONS, guideName, useGuide, type GuideSection } from './guideS
 
 /** Words a player may type for a part of the Guide whose heading uses others. */
 export const GUIDE_ALIASES: Record<string, string> = {
-  'Begin your campaign': 'ruins', 'Growth and production': 'food population yields project', 'City upkeep': 'gold', 'Map key': 'colours symbols',
+  'Begin your campaign': 'ruins', 'Growth and production': 'food population yields project', 'Map key': 'colours symbols',
   Borders: 'territory tiles', 'Improvements: resources and terrain': 'builder builders worker workers', 'Research with a purpose': 'science technology',
   'Eras and prerequisites': 'age diffusion', 'Three classes, one triangle': 'counter counters', 'Sight and terrain': 'vision fog view',
   Veterans: 'experience xp promotion promotions level', 'Rest and make space': 'heal healing stacking', 'Walls levels': 'defence defense',

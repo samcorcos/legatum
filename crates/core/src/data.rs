@@ -187,15 +187,6 @@ pub const SETTLER_BASE_COST: i32 = 70;
 /// discount that kept the first Settler near turn 18 at Standard is no longer needed.
 pub const FIRST_SETTLER_PERCENT: i32 = 100;
 pub const SETTLER_COST_STEP: i32 = 50;
-/// City upkeep (rules 63; rate cap; nudged rules 87): an empire with up to this many cities pays
-/// none; past that, every city it owns costs `(cities - this).min(CITY_UPKEEP_RATE_CAP)` Gold a
-/// turn, scaling quadratically through `CITY_UPKEEP_FREE + CITY_UPKEEP_RATE_CAP` cities and then
-/// linearly at `CITY_UPKEEP_RATE_CAP` Gold per city.
-pub const CITY_UPKEEP_FREE: i32 = 5;
-/// Code of Laws: this many more cities are free of city upkeep.
-pub const CODE_OF_LAWS_FREE_CITIES: i32 = 1;
-/// Maximum Gold per city charged by city upkeep.
-pub const CITY_UPKEEP_RATE_CAP: i32 = 5;
 /// "Most Advanced" compares science generated over this many recent turns.
 pub const SCIENCE_HISTORY_TURNS: usize = 10;
 /// The retired Heir's old Production cost; it stays only so records from before rules 81 load
@@ -1051,10 +1042,7 @@ pub fn tech_card_effect_list(
             ("+1 Food in every city", Other),
             ("Can build Farms on Grassland and Plains (+1 Food)", Other),
         ],
-        CodeOfLaws => &[
-            ("Every city claims its best available ring-2 tile", Other),
-            ("1 more city is free of upkeep", Gold),
-        ],
+        CodeOfLaws => &[("Every city claims its best available ring-2 tile", Other)],
         Mathematics => &[
             ("Spearmen can upgrade to Phalangites", Other),
             ("Units can equip Siege: full damage to Walls level I", Siege),

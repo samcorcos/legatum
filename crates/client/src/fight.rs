@@ -312,28 +312,6 @@ fn eras_newer(them: UnitKind, me: UnitKind) -> String {
     format!("{n} era{} newer", if d == 1 { "" } else { "s" })
 }
 
-/// TS `captureUpkeepForecast`.
-fn upkeep_line(view: &PlayerView, back: bool) -> Option<String> {
-    let added = view.added_city_upkeep;
-    if added <= 0 {
-        return None;
-    }
-    let owned = |c: &&CityView| c.owner == view.me && c.occupied_from.is_none();
-    let n = view.cities.iter().filter(owned).count() + 1;
-    let suffix = match (n % 100, n % 10) {
-        (11..=13, _) => "th",
-        (_, 1) => "st",
-        (_, 2) => "nd",
-        (_, 3) => "rd",
-        _ => "th",
-    };
-    // A rival's city costs nothing until a Peace lets you keep it; your own costs again at once.
-    let start = if back { "U" } else { "If you keep it, u" };
-    Some(format!(
-        "{start}pkeep rises {added} Gold a turn (your {n}{suffix} city)."
-    ))
-}
-
 /// TS `capturePointFor`: capturing this city gives you the point for an original capital.
 fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
     let founder = city.original_capital_of.unwrap_or(city.owner);
@@ -1162,14 +1140,6 @@ pub fn fight_card(
         }
         if let Some(text) = home_line.clone().filter(|_| !captured_now) {
             note("homecoming", text, Tone::Good, "city");
-        }
-        if captures
-            && c.owner != unit.owner
-            && !sacked
-            && !freed
-            && let Some(text) = upkeep_line(view, back)
-        {
-            note("upkeep", text, Tone::Bad, "yield-gold");
         }
         if let Some(gold) = sack_gold.filter(|g| *g > 0) {
             let each = legatum_core::economy::celts_sack_gold(1);

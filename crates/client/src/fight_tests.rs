@@ -220,16 +220,13 @@ fn only_a_sack_of_the_last_city_eliminates_a_people() {
     assert!(vp.starts_with("+1 VP if you keep "), "{vp}");
 }
 
-/// A city you free goes back to its owner: no point and no upkeep for you.
+/// A city you free goes back to its owner: no point for you.
 #[test]
-fn a_city_you_free_for_another_empire_brings_no_point_and_no_upkeep() {
+fn a_city_you_free_for_another_empire_brings_no_point() {
     let lines = |friend: bool| {
         let factions = [Faction::Switzerland, Faction::Mongols, Faction::Rome];
         let mut s = game_with(&[0, 1, 2], &factions, RelationState::War);
-        // Past the free ones, so one more costs Gold.
-        for (col, row) in [(1, 1), (1, 4), (1, 8), (4, 1), (4, 8), (10, 1)] {
-            city(&mut s, 0, hex(col, row));
-        }
+        city(&mut s, 0, hex(1, 1));
         if friend {
             let relations = &mut s.diplomacy.as_mut().unwrap().relations;
             let r = relations
@@ -245,24 +242,18 @@ fn a_city_you_free_for_another_empire_brings_no_point_and_no_upkeep() {
         s.map.get_mut(to.neighbor(3)).unwrap().owner = None;
         let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
         let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
-        ["capital-vp", "upkeep"].map(|key| note(&c, key).is_some())
+        note(&c, "capital-vp").is_some()
     };
-    assert_eq!(
-        lines(false),
-        [true, true],
-        "at War with its owner you may keep it"
-    );
-    assert_eq!(lines(true), [false, false]);
+    assert!(lines(false), "at War with its owner you may keep it");
+    assert!(!lines(true));
 }
 
-/// Retaking a city that is still yours by law brings its point and its upkeep back this turn.
+/// Retaking a city that is still yours by law brings its point back this turn.
 #[test]
-fn a_city_you_retake_brings_its_point_and_upkeep_back_at_once() {
+fn a_city_you_retake_brings_its_point_back_at_once() {
     let factions = [Faction::Switzerland, Faction::Mongols, Faction::Rome];
     let mut s = game_with(&[0, 1, 2], &factions, RelationState::War);
-    for (col, row) in [(1, 1), (1, 4), (1, 8), (4, 1), (4, 8), (10, 1)] {
-        city(&mut s, 0, hex(col, row));
-    }
+    city(&mut s, 0, hex(1, 1));
     let to = hex(7, 5);
     let town = city(&mut s, 1, to);
     let c = s.cities.get_mut(&town).unwrap();
@@ -275,8 +266,6 @@ fn a_city_you_retake_brings_its_point_and_upkeep_back_at_once() {
         note(&c, "capital-vp"),
         Some(format!("+1 VP if you retake {name}"))
     );
-    let upkeep = note(&c, "upkeep").expect("its upkeep");
-    assert!(upkeep.starts_with("Upkeep rises "), "{upkeep}");
     // As the game does.
     let step = legatum_core::Order::MoveUnit { unit: soldier, to };
     let orders = [(PlayerId(0), vec![step])].into_iter().collect();

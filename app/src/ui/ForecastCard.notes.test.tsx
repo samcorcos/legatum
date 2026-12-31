@@ -12,7 +12,7 @@ import type { BattleForecast, CityAssaultForecast, Faction, Hex, PlayerView, Uni
 
 /** Where the card puts each line (the shot alternative and the risk line have their own layout or no testid). */
 const TESTID: Record<string, string> = {
-  'capital-vp': 'forecast-capital-vp', hold: 'forecast-hold', homecoming: 'forecast-homecoming', upkeep: 'capture-city-upkeep', sack: 'forecast-sack',
+  'capital-vp': 'forecast-capital-vp', hold: 'forecast-hold', homecoming: 'forecast-homecoming', sack: 'forecast-sack',
   outrider: 'forecast-outrider', era: 'forecast-era', aftermath: 'forecast-aftermath', lock: 'forecast-occupation-lock', 'last-city': 'forecast-last-city',
   garrison: 'forecast-garrison', spill: 'forecast-spill', walls: 'forecast-walls', 'city-heal': 'forecast-city-heal', counter: 'forecast-counter-split',
   'city-fire': 'forecast-city-fire', 'city-fire-elsewhere': 'forecast-city-fire-elsewhere', 'no-city-fire': 'forecast-no-city-fire', route: 'route-warning',

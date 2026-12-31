@@ -607,35 +607,6 @@ it('previews build-derived yields and explains the Settler population gate', asy
   expect(claimRuleText()).not.toContain('Preview after Ready');
 });
 
-it('shows the next city upkeep on the Settler build card only when it costs Gold', async () => {
-  const { city, view } = await renderCity('Switzerland', undefined, 2);
-  view.added_city_upkeep = 7;
-  view.cities.push(...Array.from({ length: 5 }, (_, i) => ({ ...city, id: 100 + i })));
-  act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(container.querySelector('[data-testid="settler-city-upkeep"]')?.textContent)
-    .toBe('City upkeep: −7 Gold a turn (7th city)');
-  view.added_city_upkeep = 0;
-  act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(container.querySelector('[data-testid="settler-city-upkeep"]')).toBeNull();
-});
-
-it('shows an Indian Revenue Office upkeep saving inside its build card only when positive', async () => {
-  const { client } = await renderCity('India', undefined, 2);
-  client.debugState().players[0].techs.push('Currency');
-  const view = client.view(0);
-  const city = view.cities.find((candidate) => candidate.owner === view.me)!;
-  city.revenue_office_upkeep_savings = 2;
-  act(() => root.render(<CityPanel city={city} view={view} />));
-  const card = container.querySelector('.production-choice[data-item="b:Market"]')!;
-  expect(card.querySelector('[data-testid="office-city-upkeep"]')?.textContent)
-    .toBe('City upkeep: saves 2 Gold a turn');
-  expect(card.querySelector('.prod-upkeep.gain')).not.toBeNull();
-  expect(card.textContent!.match(/saves/g)).toHaveLength(1);
-  city.revenue_office_upkeep_savings = 0;
-  act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(container.querySelector('[data-testid="office-city-upkeep"]')).toBeNull();
-});
-
 it('drops the claim from the territory bar when there is no free tile', async () => {
   const { city, view } = await renderCity();
   city.detail!.next_claim = null;
