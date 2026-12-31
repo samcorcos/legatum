@@ -1,3 +1,4 @@
+CLOSED to new entries since 2026-12-31 (#4557), kept for history. Each AI landing or failed attempt adds its own file: docs/status/ai-landings/<YYYY-MM>/<DD>-<slug>.md
 AI war plan: progress log (newest last). One line per session: date, what moved, what's blocked, next.
 
 2026-10-27  Plan written (plans/ai-war.md, plans/ai-war.prd.json). Nothing started. Blocked: AWS month at its cap until the designer raises it or 11-01; Codex weekly used up until 11-02 (Luna on credits only). Claude weekly reset 10-27. 8.9.13 verified by Codex (gate +1.0 pp noninferior on 4,096 games, release check passed), not yet landed. Next: W0.1 and W0.2 once the designer says go.
