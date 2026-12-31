@@ -211,6 +211,7 @@ const routes: [string, () => Promise<unknown>, () => void][] = [
   ['× on the last city', async () => { await start(gold40); click('settle-13'); }, () => click('settle-13')],
   ['Back to their offer', async () => { await start({ offer: { kind: 'Trade', gold: 60 } }); press('You get', '10 Gold more'); }, () => click('answer-back')],
   ['a counter-offer begun', async () => { await start({ offer: { kind: 'Trade', gold: 60 } }); }, () => press('You get', '10 Gold more')],
+  ['Change terms', async () => { await start({ offer: { kind: 'Trade', gold: 60 } }); }, () => click('answer-change')],
   ['the table opening', async () => { await start({ offer: { kind: 'Alliance' } }); }, () => { again(); act(() => root.render(<PeaceTalks />)); }],
 ];
 it.each(routes)('%s: the second click of a double click sends nothing, and one more click sends one order', async (_, open, change) => {
@@ -414,6 +415,18 @@ it.each([
   // Nothing has changed yet, so their offer can still be accepted.
   expect($('answer-accept')).not.toBeNull();
   expect(shown()).toEqual(theirs);
+});
+
+it('when no treaty can be offered back, Change terms still lets you answer with a Trade', async () => {
+  await start({ offer: { kind: 'Alliance', gold: 25 }, edit: (v) => {
+    for (const a of v.diplomacy.actions) if (a.order.type === 'ProposeTreaty' && a.order.to === 1 && a.order.kind !== 'Trade') a.blocked_reason = 'Not now';
+  } });
+  expect(host.querySelector('.nt-halves button')).toBeNull();
+  openTerms();
+  expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Remove Alliance/);
+  press('You give', 'Remove Alliance');
+  expect($('deal-propose')).not.toBeNull();
+  expect(host.querySelector('.nt-rows .nt-sign')).toBeNull();
 });
 
 it('an Alliance you can only accept or decline has no agreement button', async () => {

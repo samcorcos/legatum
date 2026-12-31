@@ -98,7 +98,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
   // At War a Peace can still ask for one of their cities: the first one opens the terms about cities (PeaceTable).
   const asks = war && kind === 'Peace' ? (askFront(view, team)?.cities ?? []).filter((c) => c.holder === c.legal && !ours(view, c.legal)) : [];
   /** Their offer can be signed, but no such offer of yours can be made now: its terms can only be read. */
-  const readOnly = reading && !!d.engineBlocked, fixed = readOnly || (reading && !changing);
+  const readOnly = reading && !!d.engineBlocked, unopened = reading && !changing, fixed = readOnly || unopened;
   // Who gives their side's Gold: whoever made the offer, else whoever of them accepts yours, which nobody knows on a team.
   const purses = empireMembers(view, team).filter((p) => p.alive && p.gold !== undefined && !isNoGoldPlayer(view, p.id));
   const payer = reading ? purses.find((p) => p.id === offer.proposer) : purses.length === 1 ? purses[0] : undefined;
@@ -116,7 +116,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
     if (!kind || !signs) return undefined;
     const inside = <><span className="nt-pic"><TreatyEmblem kind={kind} size={58} /></span><span className="nt-what"><b>{treatyLabel(kind)}{!i && upkeep > 0 && <em> {waiver ? 'No upkeep for now' : `${upkeep} Gold a turn`}</em>}</b><small>{signs[i]}</small></span></>;
     const off = () => { d.setKind('Trade'); document.querySelector<HTMLElement>(`.nt [data-testid="deal-kind-${kind}"]`)?.focus({ preventScroll: true }); };
-    return <li className="nt-sign">{bare && !fixed && kind !== 'Peace' ? <button type="button" className="nt-row" aria-label={`Remove ${treatyLabel(kind)}. ${signs[i]}`} onClick={off}>{inside}<i className="nt-mark" aria-hidden="true">×</i></button> : <div className="nt-row">{inside}</div>}</li>;
+    return <li className="nt-sign">{bare && !unopened && kind !== 'Peace' ? <button type="button" className="nt-row" aria-label={`Remove ${treatyLabel(kind)}. ${signs[i]}`} onClick={off}>{inside}<i className="nt-mark" aria-hidden="true">×</i></button> : <div className="nt-row">{inside}</div>}</li>;
   };
   const side = (i: 0 | 1) => <Goods fixed={fixed} side={i ? d.sides.theirs : d.sides.ours} title={i ? 'You get' : 'You give'} testId={i ? 'deal-they-give' : 'deal-you-give'} sync={terms.sync} onInvalidChange={terms.onInvalidChange} move={move} tray={i ? 'You could ask for' : 'You could add'} stock={stock(i)}
     sign={sign(i)} />;
@@ -160,7 +160,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
       {d.goldBoth && (payer ? [payer] : purses).map((p) => <GoldStat key={p.id} who={empireMembers(view, team).length > 1 ? empireOfPlayer(view, p.id) : undefined} from={p.gold!} to={payer && spare ? p.gold! + d.gold : undefined} unit="Gold" tip="Every treasury is public." />)}
       <ArmyStat view={view} team={team} /></>}>
     <div className="nt-deal" data-testid={offer && 'answer-table'} data-editing={(offer && !reading) || undefined}>
-      {(!offer ? pacts.length > 0 : otherPact && (!reading || changing)) && <div className="nt-pacts" role="group" aria-label="Agreement">
+      {(!offer ? pacts.length > 0 : otherPact && !unopened) && <div className="nt-pacts" role="group" aria-label="Agreement">
         {pacts.map(({ kind: k, why }) => {
           const on = kind === k;
           return <button key={k} type="button" className={`nt-pact${on ? ' on' : ''}`} aria-pressed={on} disabled={!!why} title={why ?? undefined} data-testid={`deal-kind-${k}`} onClick={() => { if (!on) d.setKind(k); else if (bare) d.setKind('Trade'); }}>
@@ -181,7 +181,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
         {kind && !invalid && turn !== undefined && !d.engineBlocked && <Tip as="div" className="nt-starts-on" content={<>{what && <p>{what}</p>}{kind !== 'Trade' && <Terms items={effects} />}{!offer && <p>{when}</p>}</>}>
           <div className="sr-only">{what && <p>{what}</p>}{kind !== 'Trade' && effects.length > 0 && <Terms items={effects} className="nt-terms-list" />}{!offer && <p data-testid="deal-window">{when}</p>}</div>
           <span aria-hidden="true">{kind === 'Trade' ? 'Deal' : treatyLabel(kind)} {oneOff ? 'on' : 'from'} turn {turn}</span></Tip>}
-        {reading ? <ReplyActs key={offer.id} accept={accept} decline={decline} onAnswer={answer} onLater={close} onChange={open && !changing ? change : undefined} />
+        {reading ? <ReplyActs key={offer.id} accept={accept} decline={decline} onAnswer={answer} onLater={close} onChange={open && unopened ? change : undefined} />
           : <div className="nt-acts">
             {drop && <Act ref={primary} primary data-testid="deal-drop" onClick={() => { next(); d.setKind('Trade'); }}>Drop {treatyLabel(drop)}</Act>}
             {priced && <Act ref={primary} primary data-testid="deal-suggest" onClick={takeIt}>What would it take?</Act>}
