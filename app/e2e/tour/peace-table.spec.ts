@@ -178,7 +178,7 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     // Germany gets the most cities back, so it is asked first.
     await expect(t.id(`pay-between-${loser}-${winner}`)).toHaveAttribute('aria-pressed', 'true');
     await t.id(`pay-between-${ally}-${winner}`).click();
-    await gold.fill('50');
+    await gold.fill('40');
     await gold.blur();
     await t.ready();
     // Byzantium pays, so the answer is its own.
@@ -186,7 +186,7 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     await whole(page);
     await shot(page, size, '13-two-empires');
     await t.id('settlement-propose').click();
-    expect(await t.orders()).toMatchObject([{ type: 'ProposeSettlement', to: loser, concession: { payer: ally, recipient: winner, gold: 50 } }]);
+    expect(await t.orders()).toMatchObject([{ type: 'ProposeSettlement', to: loser, concession: { payer: ally, recipient: winner, gold: 40 } }]);
   });
 
   test('a human opponent', async ({ page }) => {
