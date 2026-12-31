@@ -6,6 +6,9 @@ import { freshPress } from './negotiation/guard';
 import { canResolveToEnd, isSeatEliminated, pendingAlarms, seatSpectator, useGame, type Seat } from './store';
 import { pendingDecisions } from './turnFlow';
 
+const PLAN_CHANGED = 'The turn or orders changed. Review them before ending the turn.';
+const TOO_SOON = 'Turn didn’t end. You pressed too soon after negotiations. Try again.';
+
 /** Mark this browser's seat Ready. */
 export function readyAndPass() {
   requestReady(useGame.getState().seat);
@@ -54,7 +57,7 @@ export function confirmEndTurn() {
   // A seat change, new turn, or edited plan needs its own review.
   if (!review) return;
   if (s.views?.[review.seat] !== review.view || s.orders[review.seat] !== review.orders) {
-    s.set({ error: 'The turn or orders changed. Review them before ending the turn.' });
+    s.set({ error: PLAN_CHANGED });
     return;
   }
   commitReady(review.seat);
@@ -67,7 +70,7 @@ export function commitReady(seat: Seat) {
   if (!view || view.finished || s.busy || s.resolvingToEnd) return;
   // The one thing that can't be taken back: never with the press that has just closed a negotiating table.
   if (!freshPress()) {
-    s.set({ error: 'Turn didn’t end. You pressed too soon after negotiations. Try again.' });
+    s.set({ error: TOO_SOON });
     return;
   }
   if (s.client?.kind === 'remote' && s.net?.conn !== 'open') return;
@@ -76,6 +79,8 @@ export function commitReady(seat: Seat) {
     return;
   }
   if (alarmFirst(seat)) return;
+  // Another seat may still be planning when this one is ready.
+  if (s.error === PLAN_CHANGED || s.error === TOO_SOON) s.set({ error: null });
   if (s.client?.kind === 'remote') {
     readySelected();
     return;
