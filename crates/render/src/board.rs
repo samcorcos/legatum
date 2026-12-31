@@ -815,7 +815,7 @@ impl Board {
             self.pages.change(part);
         }
         for (tile, new) in changed {
-            let reach = if new { 100. } else { 40. };
+            let reach = if new { 100. } else { SIGHT_REACH };
             self.pages.change(land::around(tile, size[0], reach));
             if new {
                 self.replant(tile, forest::REACH);
@@ -3789,6 +3789,8 @@ fn changed<T: PartialEq>(before: &[T], after: &[T], tile: impl Fn(&T) -> u32) ->
 
 /// How far from its middle a town of any size changes the ground.
 const TOWN: f32 = works::TOWN / 2.;
+/// How far from its middle a hex that goes in or out of sight changes the paint round it: `in_sight` in ground.wgsl.
+const SIGHT_REACH: f32 = 62.;
 /// How far a tomb's court reaches from the middle, or a ruin's, or a natural wonder.
 const COURT: f32 = 26.;
 /// The same for a wonder an empire built.
