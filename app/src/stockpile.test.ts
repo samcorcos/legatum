@@ -12,8 +12,8 @@ it('writes a cost as 10 of each material', () => {
 it('says what you have, what is set aside, and when there will be enough', () => {
   const steel = stockRow('Steel', 14, { aside: 10, income: 2 });
   expect(freeStock(steel)).toBe(4);
-  expect(shortageText(steel)).toBe('Needs 10 Steel: you have 4 free. +2 a turn, ready in 3 turns.');
-  expect(shortageText(stockRow('Iron', 9, { income: 3 }))).toBe('Needs 10 Iron: you have 9. +3 a turn, ready in 1 turn.');
+  expect(shortageText(steel)).toBe('Needs 10 Steel: you have 4 free. +2\u00a0a\u00a0turn, ready in 3 turns.');
+  expect(shortageText(stockRow('Iron', 9, { income: 3 }))).toBe('Needs 10 Iron: you have 9. +3\u00a0a\u00a0turn, ready in 1 turn.');
   // Nothing comes in: the core's hint says how to earn it.
   expect(shortageText(stockRow('Coal', 0, { hint: 'Bring a Coal deposit inside your borders.' }))).toBe('Needs 10 Coal: you have 0. Bring a Coal deposit inside your borders.');
 });

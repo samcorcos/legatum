@@ -36,6 +36,12 @@ export function techsOnTheWay(view: PlayerView, tech: TechId): string | null {
 
 const sentence = (why: string) => `${why.replace(/\.$/, '')}.`;
 
+/** What an order leaves of each material it costs, after the orders before it: "Iron: 10 → 0." Nothing for one it is short of, which the refusal names. */
+function MaterialsAfter({ kinds, stock }: { kinds: readonly SupplyKind[]; stock: Stock }) {
+  const paid = kinds.flatMap((k) => stock.filter((s) => s.kind === k && freeStock(s) >= COST));
+  return paid.length ? <p>{paid.map((s) => `${s.kind}: ${freeStock(s)} → ${freeStock(s) - COST}.`).join(' ')}</p> : null;
+}
+
 /** A blocked button's tooltip opens with why, then what the order would give. */
 function BlockedTip({ why, more, effect }: { why: string | null; more?: string | null; effect: string }) {
   if (!why) return <Amounts text={effect} />;
@@ -53,9 +59,11 @@ export function upgradeGain(unit: UnitView, faction: Faction, to: UpgradeCheck['
   return changes.join(' · ');
 }
 
-export function UnitImprovements({ unit, view, check, primary, pending, gold, siegeGold, siegeBlocker, noSiege = false }: {
+export function UnitImprovements({ unit, view, check, primary, pending, gold, siegeGold, stock = view.stockpiles ?? [], siegeStock = stock, siegeBlocker, noSiege = false }: {
   unit: UnitView; view: PlayerView; check: UpgradeCheck | null;
   primary: 'upgrade' | 'siege' | null; pending?: string; gold: number; siegeGold: number; siegeBlocker?: string | null;
+  /** The stockpiles the upgrade and Siege draw on, like `gold` and `siegeGold`. */
+  stock?: Stock; siegeStock?: Stock;
   /** Leave Siege out (a unit city fire destroys this turn: Siege can't save it). */
   noSiege?: boolean;
 }) {
@@ -101,6 +109,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
         {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on.</p>}
         {!isNoGoldPlayer(view, unit.owner) && check.cost !== null && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - check.cost)} Gold`} />.</p>}
+        <MaterialsAfter kinds={upgradeNeeds} stock={stock} />
         {(check.breakdown ?? unit.upgrade_breakdown) && <BreakdownTable b={upgradeStepBreakdown((check.breakdown ?? unit.upgrade_breakdown)!, unit.kind as UnitKind, check.steps ?? (unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to]), faction)} title="Upgrade cost" unit="Gold" plain />}
       </>} />}
     {check && held && <div className="upgrade-line unit-better upgrade-held-back" data-better={held.to}>
@@ -113,11 +122,12 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
       summary={<BlockedTip why={siegeWhy} effect={siegeEffect} />}
       primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeReasonId} onClick={siegeSelected}
       tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and you can remove it later.</p>
+        <MaterialsAfter kinds={siegeNeeds} stock={siegeStock} />
         {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold`} />.</p>
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
-    {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={0}
+    {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={0} givesBack={siegeNeeds}
       primary={false} active={pending === 'RemoveSiege'} blocked={false} onClick={removeSiegeSelected}
-      tip={<><p>Removing Siege uses the unit’s turn and gives back {costText(siegeSupplyKinds(view))}.</p><p>You can equip it again in your own territory.</p></>} />}
+      tip={<><p>Removing Siege uses the unit’s turn and gives back {costText(siegeNeeds)}.</p><p>You can equip it again in your own territory.</p></>} />}
     {upgradeChecklist && check && <p className="act-reason improve-reason" id={upgradeReasonId}>
       <span className="act-needs"><b>Upgrade needs</b>{check.needs.map((n) =>
         <span key={n.label} className={n.met ? 'met' : 'unmet'}>
@@ -151,28 +161,30 @@ function ImproveReason({ text, resource }: { text: string; resource: SupplyKind 
   return <>{subject && <b>{subject}</b>}{resource && rest.includes(resource) ? <ResourceReason text={rest} resource={resource} /> : <Amounts text={rest} />}</>;
 }
 
-export function ImproveRow({ label, effect, icon, cost, supplies = [], closed, primary, active, blocked, reasonId, onClick, tip, hotkey, locked, summary }: {
+export function ImproveRow({ label, effect, icon, cost, supplies = [], givesBack = [], closed, primary, active, blocked, reasonId, onClick, tip, hotkey, locked, summary }: {
   /** `locked`: the technology to research first, on the button in place of the effect. `summary`: the hover text (default: the effect). */
   locked?: string | null; summary?: ReactNode;
-  label: string; effect: string; icon: string; cost: number | null; /** The materials it costs, 10 of each. */ supplies?: readonly SupplyKind[]; closed?: string | null;
+  label: string; effect: string; icon: string; cost: number | null; /** The materials it costs, 10 of each. */ supplies?: readonly SupplyKind[]; /** The materials it returns, 10 of each. */ givesBack?: readonly SupplyKind[]; closed?: string | null;
   primary: boolean; active: boolean; blocked: boolean; reasonId?: string; onClick(): void; tip: ReactNode; hotkey?: string;
 }) {
-  const materials = costText(supplies);
+  const costId = useId();
+  const materials = costText(supplies), returned = costText(givesBack);
   const price = [cost !== null && cost > 0 ? `${thousands(cost)} Gold` : null, materials].filter(Boolean).join(' and ');
-  const costAria = price ? `Costs ${price}` : cost === 0 ? 'Free' : 'Price unavailable';
+  const costAria = price ? `Costs ${price}` : returned ? `Gives back ${returned}` : cost === 0 ? 'Free' : 'Price unavailable';
   return <div className={`improve-row${blocked ? ' blocked' : ''}${primary ? ' chosen-primary' : ''}`}>
     <Tip rich content={tip} summary={summary ?? effect} placement="top">
       <button className={`act${primary ? ' primary' : ''}${active ? ' active' : ''}`} disabled={blocked} data-command={label === 'Siege' ? 'Equip Siege' : label}
-        aria-describedby={reasonId} aria-pressed={active} onClick={onClick}>
+        aria-describedby={[reasonId, closed ? null : costId].filter(Boolean).join(' ') || undefined} aria-pressed={active} onClick={onClick}>
         <RingMedallion icon={icon} tone="neutral" size={26} />
         <span className="improve-copy"><span>{label}</span>{locked ? <small className="improve-locked">{locked}</small> : <small>{effect}</small>}</span>
         {hotkey && <Kbd>{hotkey}</Kbd>}
       </button>
     </Tip>
     {closed ? <div className="improve-cost improve-closed" id={reasonId}>{closed}</div>
-      : <div className="improve-cost" aria-label={costAria}>
+      : <div className="improve-cost" id={costId} role="img" aria-label={costAria}>
         {cost !== null && cost > 0 && <span><Amounts text={`−${thousands(cost)} Gold`} /></span>}
         {materials && <span className="improve-supply"><Amounts text={supplies.map((k) => `−${COST} ${k}`).join(' · ')} /></span>}
+        {returned && <span className="improve-supply improve-gain"><Amounts text={givesBack.map((k) => `+${COST} ${k}`).join(' · ')} /></span>}
       </div>}
   </div>;
 }

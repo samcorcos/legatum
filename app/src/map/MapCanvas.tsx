@@ -742,14 +742,21 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
   const wingMarks = useMemo(() => wingMarksFor(view, orders, orderErrors, view ? airHeld[view.me] : undefined), [orders, orderErrors, view, airHeld]);
   // A mission begun or stopped, a rename or War declaration queued this turn shows on the map at once, as on its cards (#2805).
-  const drawnView = useMemo(() => {
-    if (!view) return view;
-    let next = missionsLaid(hideUnmetLandmarks(withDeclaredWars(view, orders, orderErrors)), orders);
-    if (orders.some((o) => o.type === 'RenameUnit')) {
-      next = { ...next, units: next.units.map((u) => { const r = u.owner === view.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
-    }
-    return next;
-  }, [view, orders, orderErrors]);
+  // So does the board while a turn plays back: the same view gives the same answer until the orders change.
+  const withOrders = useMemo(() => {
+    const made = new WeakMap<PlayerView, PlayerView>();
+    return (from: PlayerView) => {
+      let next = made.get(from);
+      if (next) return next;
+      next = missionsLaid(hideUnmetLandmarks(withDeclaredWars(from, orders, orderErrors)), orders);
+      if (orders.some((o) => o.type === 'RenameUnit')) {
+        next = { ...next, units: next.units.map((u) => { const r = u.owner === from.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
+      }
+      made.set(from, next);
+      return next;
+    };
+  }, [orders, orderErrors]);
+  const drawnView = useMemo(() => view && withOrders(view), [view, withOrders]);
   const bounds = useMemo(() => drawnView && knownBounds(drawnView, readOnly, livePings), [drawnView, readOnly, livePings]);
   const navigation = useRef(bounds);
   navigation.current = bounds;
@@ -852,6 +859,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     anchoringPreview: !!activePreview,
     sourceView: view,
     view,
+    withOrders,
     selUnit,
     selection,
     pathInfo,
@@ -892,7 +900,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, withOrders, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
   // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
@@ -1229,7 +1237,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       get unitBadges() { return unitHits.current; },
       /** The city pins as last drawn. */
       get cityPins() { return pinHits.current; },
-      /** While a turn plays back on the 3D table: this seat's view before it, which the board may still show. */
+      /** While a turn plays back: this seat's view before it, which the board may still show. */
       get playedFrom() { return playedFrom.current; },
       /** Frame timing: { frames, drawMs, maxMs, workMs } since the last reset(). */
       perf,
@@ -1429,9 +1437,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // Map animations Off is the reduced-motion map: units step straight to where they ended.
       // Payoff moments (momentFx.ts) on the same speed-scaled clock as the combat playback.
       const onTable = !!cam.current.table;
-      // The table shows the board as far as the turn has played.
-      const played = onTable && !still && f.anim?.board && hideUnmetLandmarks(f.anim.board.after) === f.view && animT < f.anim.board.total ? f.anim.board : null;
-      const mplan = !still ? (onTable && f.anim?.board?.moments) || f.anim?.moments || null : null;
+      // Both maps show the board as far as the turn has played. Orders given meanwhile, or a new view of the same turn
+      // (a teammate's diplomacy online), don't end it; another turn, seat or watcher's view does.
+      const staged = f.anim?.board, ends = staged?.after;
+      const played = !still && staged && ends!.turn === f.view.turn && ends!.me === f.view.me && !ends!.observer === !f.view.observer && animT < staged.total ? staged : null;
+      const mplan = !still ? f.anim?.board?.moments || f.anim?.moments || null : null;
       const mT = mplan && f.anim ? animT : -1;
       const momentsRunning = !!mplan && momentsLive(mplan, mT);
       const glideRunning = !plan && !still && !!f.anim && f.anim.paths.size > 0 && animT < f.anim.duration + 50;
@@ -1627,7 +1637,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       }
       const input: RenderInput = {
         hostBusy: !!surface.current && useGame.getState().busy !== null,
-        view: played ? hideUnmetLandmarks(played.at(animT)) : f.view,
+        view: played ? f.withOrders(played.at(animT)) : f.view,
         cam: cam.current,
         viewMoves,
         width: size.current.w,
