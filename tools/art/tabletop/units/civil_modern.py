@@ -799,6 +799,19 @@ def scout_cloak(pack):
     pack.v['p'][cloth] = drape(p) + loft[:, None] * n
     pack.v['n'][cloth] = np.rint(127 * n)
 
+    # The detailed tunic ends at the old cloak edge. Carry its cut edge
+    # round the left flank from collar to belt, keeping UV duplicates sewn.
+    tunic = pack.v['p'][16:339]
+    for corner, point in (
+        (34, (2.55, -3.35, 32.5)), (18, (4.15, -1.45, 32.4)),
+        (25, (3.15, -3.15, 28.4)), (206, (3.2, -3.12, 28.6)),
+        (200, (3.4, -2.3, 25.15)), (196, (2.83, -1.98, 24.3)),
+    ):
+        tunic[(tunic == pack.v['p'][corner]).all(1)] = point
+    # The skirt overlaps the shirt even when he bends at the waist.
+    x, y, z = pack.v['p'][651:974].T
+    z[(z > 24.5) & (x > -.5) & (y < 1.)] += 1.6
+
     collar, fold = np.array([.72, 1.13, 33.94]), np.array([2., -5.7, 26.])
     rows = pack.rows('fall')
     for i, row in enumerate(rows):
