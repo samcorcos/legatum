@@ -2612,7 +2612,13 @@ impl Board {
                     let mut stand = stand;
                     if falls {
                         let gone = f32::from(254 - stand.tint[3]) / 127.;
-                        stand.at[2] -= (1. - (1. - gone).powi(3)) * model.high * stand.scale;
+                        // A horse casts a long one, which goes a little slower.
+                        let pace = if stand.tint[2] & 3 == lean::RIDES {
+                            2
+                        } else {
+                            3
+                        };
+                        stand.at[2] -= (1. - (1. - gone).powi(pace)) * model.high * stand.scale;
                     }
                     if stand.fades() {
                         stand.tint[3] = 255;
@@ -2682,16 +2688,16 @@ impl Board {
                     }
                     clip.at(phase)
                 }
-                // A rider has a second fall, to his left. The page says which side the player sees.
-                (Some(key), _) => (loaded.clips.get("fall-left"))
-                    .filter(|_| key == "fall" && p.steps > 0.)
-                    .or(loaded.clips.get(key))
-                    .map_or(([0; 2], 0), |clip| {
-                        if let Some(idle) = loaded.idle {
-                            blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
-                        }
-                        clip.at(p.share)
-                    }),
+                (Some(key), _) => match key {
+                    "fall" => fell(&loaded.clips, p.steps),
+                    _ => loaded.clips.get(key),
+                }
+                .map_or(([0; 2], 0), |clip| {
+                    if let Some(idle) = loaded.idle {
+                        blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
+                    }
+                    clip.at(p.share)
+                }),
                 (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
             };
             let [r, g, b, _] = unit.color;
@@ -2753,6 +2759,11 @@ impl Board {
                     lean::FLIES
                 } else if lean::drives(unit.kind) {
                     lean::ROLLS
+                } else if piece == "horseman" {
+                    match (p.clip, p.steps) {
+                        (Some("fall"), 1.) => lean::RIDES_LEFT,
+                        _ => lean::RIDES,
+                    }
                 } else {
                     lean::STANDS
                 };
@@ -3425,6 +3436,18 @@ const MOST_YARDS: usize = 256 - works::YARDS - 1;
 /// The pack of the siege gear.
 const GEAR: &str = "siege-gear";
 
+/// The fall a rider shows, by which way he faces on the screen: 1 to the left, 2 to the left and up, 0 the rest. The page
+/// says which. A pack without a fall of its own for that way plays the one before it.
+fn fell(clips: &BTreeMap<String, models::Clip>, way: f32) -> Option<&models::Clip> {
+    let falls = ["fall", "fall-left", "fall-up-left"];
+    let own = |name: &&str| clips.get(*name);
+    falls
+        .iter()
+        .take(way.clamp(0., 2.) as usize + 1)
+        .rev()
+        .find_map(own)
+}
+
 fn piece(unit: &Unit, afloat: bool) -> (String, &'static str) {
     let name = cast::piece(unit.kind, unit.faction, unit.raider, afloat);
     (format!("unit-{name}"), name)
@@ -3611,6 +3634,26 @@ mod tests {
             };
             let gun = goes(1., done, k - done, 24.);
             assert!((gun - up(1., k, 24.)).abs() < 1e-3, "{k}");
+        }
+    }
+
+    #[test]
+    fn a_rider_shows_the_fall_his_pack_has_for_the_way_he_faced() {
+        for (piece, falls) in [
+            ("horseman", ["fall", "fall-left", "fall-up-left"]),
+            ("cuirassier", ["fall", "fall-left", "fall-left"]),
+            ("keshig", ["fall", "fall-left", "fall-left"]),
+            ("cataphract", ["fall"; 3]),
+            ("foot", ["fall"; 3]),
+        ] {
+            let pack = pack::Pack::read(&pack::files(&format!("unit-{piece}"))).unwrap();
+            let clips: BTreeMap<String, models::Clip> =
+                serde_json::from_value(pack.manifest["clips"].clone()).unwrap();
+            let shown = [0., 1., 2.].map(|way| fell(&clips, way).unwrap().first);
+            assert_eq!(shown, falls.map(|name| clips[name].first), "{piece}");
+            // A pose may send any number.
+            let far = [-f32::MAX, f32::MAX].map(|way| fell(&clips, way).unwrap().first);
+            assert_eq!(far, [shown[0], shown[2]], "{piece}");
         }
     }
 

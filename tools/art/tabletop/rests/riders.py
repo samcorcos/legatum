@@ -24,6 +24,7 @@ PACKS = HERE.parents[3] / 'assets/tabletop'
 GRIPS = {'cavalry': (-9.9, -7.9, 40.2), 'cuirassier': (-12.5, -4.4, 38.4), 'horseman': (-9.7, .7, 36.4)}  # Where the fist holds the weapon, in the shape as stored.
 HELD = .28, .45
 BUILT = 'be8a55bcc92f327f77628f65c573ec951a64a2cd'  # The packs as their builders left them. A pack that is built anew needs its new commit here.
+MADE = 'horseman',  # Built anew since, in the same change as its rest: no commit on master has it without one. So its own script makes it again.
 STONE = 2.79  # The top of the stone, with the hair's breadth that the hooves keep from it.
 SIDES = {'fl': 3.8, 'fr': -3.54, 'hl': 3.95, 'hr': -4.3}  # How far out a leg's joints are. Its hinges leave that open.
 
@@ -484,11 +485,14 @@ def verify():
     for unit in UNITS:
         with tempfile.TemporaryDirectory() as root:
             folder, now = Path(root) / f'unit-{unit}', PACKS / f'unit-{unit}'
-            folder.mkdir()
-            for file in ('manifest.json', 'poses.f32', 'mesh.v', 'mesh.i', 'skin.v'):
+            if unit in MADE:
+                subprocess.run([sys.executable, HERE.parent / 'units/riders-early.py', unit, '--out', root], check=True, stdout=subprocess.DEVNULL)
+            else:
+                folder.mkdir()
+            for file in () if unit in MADE else ('manifest.json', 'poses.f32', 'mesh.v', 'mesh.i', 'skin.v'):
                 (folder / file).write_bytes(subprocess.check_output(['git', 'show', f'{BUILT}:assets/tabletop/unit-{unit}/{file}'], cwd=HERE))
             p = rested(unit, Path(root))
-            assert p, f'{unit}: the pack in {BUILT} has a rest already'
+            assert p, f'{unit}: the pack it starts from has a rest already'
             told = json.loads((now / 'manifest.json').read_text())
             a, b = (np.frombuffer((d / 'poses.f32').read_bytes(), '<f4') for d in (folder, now))
             assert a.shape == b.shape and np.abs(a - b).max() < 1e-4, f'{unit}: poses.f32 is not what this makes'

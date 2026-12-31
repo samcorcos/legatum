@@ -76,7 +76,7 @@ interface Rolling {
   since: number;
   puffs: Puff[];
 }
-interface Memory { /** The step it was on, of one at the edge of sight. */ edge?: FxStep; /** Which way it faces at rest, if not as its pack has it (`watches`). */ watch?: number; kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; /** How soon a winner begins to turn back (ms on the clock of the replay). */ turnsIn?: number; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
+interface Memory { /** The step it was on, of one at the edge of sight. */ edge?: FxStep; /** Which way it faces at rest, if not as its pack has it (`watches`). */ watch?: number; kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; /** How soon a winner begins to turn back (ms on the clock of the replay). */ turnsIn?: number; gone?: Pt; pace: Pt; usual: Pt; fall?: number }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -1020,9 +1020,9 @@ export function unitPoser() {
           // Leave idle twice as fast and still land at the end of the original fall.
           progress = member.atContact ? k + k * (1 - k) ** 2 : k;
           fade = fallenAway(fx!.plan, t - death!);
-          // A rider and his horse go over toward the player (the board has both falls), and never change sides on the way down.
-          m.left ??= Math.sin((fighting ? beat.heading : m.facing) - (cam.table?.turn ?? 0) * Math.PI / 180) > 0;
-          total = Number(m.left);
+          // Which of his falls a rider shows (`fell` in board.rs): 1 facing left on the screen, 2 facing left and up, 0 the rest. He never changes it on the way down.
+          const seen = (fighting ? beat.heading : m.facing) - (cam.table?.turn ?? 0) * Math.PI / 180;
+          total = m.fall ??= Math.sin(seen) <= 0 ? 0 : Math.cos(seen) > -0.5 ? 1 : 2;
         }
 
         // The board fades nobody on a march, and nobody here fades on one.
