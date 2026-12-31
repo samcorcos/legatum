@@ -19,6 +19,6 @@ Follows `30-mac-ci-time-is-3d-test-work.md` (#4392, #4426). All timings are on o
 
 **On a busy machine, compare best times.** Single runs of one build differed by more than half here. The least of 14 alternating runs told builds apart that differ by 3%.
 
-**Prediction.** About two thirds of the places in `mapSurface.spec.ts` that open the map use a new or small game, the rest a late one. That mix makes openings about 12% faster, or about 20 seconds off each `map-3d` job on top of the first change. Compare the median test time of the first 30 passing jobs after the merge with the 30 before it, on runs with the same tests.
+**No saving was seen on hosted Macs.** The gains above were measured on one local Mac. The prediction was about 20 seconds off each `map-3d` job, on top of 20 from #4466. In the last 30 passing jobs before #4466 and the first 30 after #4494, the median test step went from 343.5 to 352.5 seconds in job 1 and from 338.5 to 369 in job 2. Other changes merged in between, so this doesn't show that the two made the jobs slower. Judge a change to these jobs on hosted runs, not on local timings.
 
-**Undo it if** any shore, river or slope is drawn differently. If the jobs save under 8 seconds, keep the code and correct this entry.
+**Undo it if** any shore, river or slope is drawn differently. The code stays, because it opens the map faster locally with the same output.

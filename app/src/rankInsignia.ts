@@ -4,7 +4,11 @@ import { ATLAS } from './map/style';
 /** The enlisted ladder is visual only: promotion levels and their combat rules do not change. */
 export type RankLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
-export function rankLevel(level: number, faction?: Faction): RankLevel | null {
+/** The level to show and count for a unit. Without its people (an empire you have not met) it stops at 5: only Sparta's units reach 6. */
+export const shownLevel = (level: number, faction?: Faction): number => faction ? level : Math.min(level, 5);
+
+export function rankLevel(rawLevel: number, faction?: Faction): RankLevel | null {
+  const level = shownLevel(rawLevel, faction);
   if (!Number.isInteger(level) || level < 1 || level > 6 || (level === 6 && faction !== 'Sparta')) return null;
   return level as RankLevel;
 }

@@ -1382,6 +1382,16 @@ pub fn dice_reads() -> u64 {
     DICE_READS.with(std::cell::Cell::get)
 }
 
+/// What ground that costs `base` moves costs a unit: 1 for a `light` one, which rough ground does
+/// not slow (`GameState::ignores_rough_terrain`).
+pub(crate) fn over_ground(base: i32, light: bool, terrain: Terrain) -> i32 {
+    let rough = matches!(
+        terrain,
+        Terrain::Hills | Terrain::Forest | Terrain::Mountains
+    );
+    if light && rough { 1 } else { base }
+}
+
 impl GameState {
     /// Dice and stochastic turn resolution use this stream; map and objectives use setup.seed.
     pub fn dice_seed(&self) -> u64 {
@@ -1669,20 +1679,12 @@ impl GameState {
         }
         let river = i32::from(self.map.has_unbridged_river(from, to))
             * crate::rivers::RIVER_CROSSING_MOVE_COST;
-        let step = base + river;
         Some(if self.is_chariot_archer(u) {
             crate::data::chariot_step_cost(base, self.unit_moves_of(u)) + river
-        } else if self.ignores_rough_terrain(u)
-            && self.map.get(to).is_some_and(|t| {
-                matches!(
-                    t.terrain,
-                    Terrain::Hills | Terrain::Forest | Terrain::Mountains
-                )
-            })
-        {
-            1 + river
         } else {
-            step
+            let light = self.ignores_rough_terrain(u);
+            let ground = (self.map.get(to)).map_or(base, |t| over_ground(base, light, t.terrain));
+            ground + river
         })
     }
 

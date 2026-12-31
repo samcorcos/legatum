@@ -68,18 +68,11 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Hold the gate to Italy",
-                why: "Whoever holds this town holds the road south. Take it, hold it, and wall your own side.",
-                history: "Swiss forces took Bellinzona, whose castles close the valley on the road to Milan, in 1500. The king of France accepted this by treaty in 1503. The people of the town became subjects of Uri, Schwyz and Nidwalden.",
-                site: &[Highland],
-                deeds: &[
-                    Take {
-                        aim: Aim::Heights,
-                        cities: 1,
-                        terms: Terms::Hold(3),
-                    },
-                    Fortify(1),
-                ],
+                name: "Sell back the Vaud",
+                why: "Your allies fear what you might do with this land. Sell it back, and wall your own.",
+                history: "In 1475 Bern and Fribourg invaded the Vaud, most of which belonged to Savoy. In 1476 the Swiss cantons gave it back for 50,000 florins. The others did not want Bern to grow too strong. Bern and Fribourg kept a few places.",
+                site: &[Frontier(5)],
+                deeds: &[Concession(Want::Gold), Fortify(1)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {

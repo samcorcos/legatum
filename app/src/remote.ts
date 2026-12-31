@@ -29,7 +29,8 @@ export interface SeatStatus {
   seat: number;
   player: number;
   name: string;
-  faction: Faction;
+  /** Absent in a seated guest's list for an empire it has not met. */
+  faction?: Faction;
   connected: boolean;
   reserved?: boolean;
   ready: boolean;
@@ -42,7 +43,8 @@ export interface ServerStatus {
   mode: 'server';
   has_game: boolean;
   turn: number;
-  seats: SeatStatus[];
+  /** Asked for before anyone has a seat, so every empire is named. */
+  seats: (SeatStatus & { faction: Faction })[];
   /** The host's own connection (relayed guests always see false). */
   is_local: boolean;
   /** Staging room (plans/game-protocol.md); presence of the field advertises support. */

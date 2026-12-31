@@ -275,6 +275,7 @@ mod late_capture_value_tests {
         }
         if held {
             view.missions.push(MissionView {
+                demand: None,
                 targets: Vec::new(),
                 travellers: Default::default(),
                 player: ENEMY,
@@ -3714,6 +3715,30 @@ impl Planner<'_> {
         }
         out.extend(self.contain_candidates(&base, c0));
         out.extend(self.snipe_candidates(&base, c0));
+        // Military orders come later. Keep Snipes, strikes and campaigns already in
+        // reach for diplomacy to check against the attacks we actually order.
+        if out.len() > 1
+            && let Some(hook) = self.search.filter(|h| h.config.win_plan)
+        {
+            let veto = crate::search::win_plan::peaceful_war_veto(self.view(), hook.brain.win_plan);
+            out.retain(|c| match c.kind {
+                PlanKind::Campaign { against, target } if veto(against) => {
+                    self.strike_against(against)
+                        .is_some_and(|s| s.city == target)
+                        || self
+                            .view()
+                            .cities
+                            .iter()
+                            .find(|city| city.id == target)
+                            .and_then(|city| self.campaign_outlook(city))
+                            .is_some_and(|o| o.march == 0)
+                }
+                PlanKind::Contain { against } => {
+                    !veto(against) || self.strike_against(against).is_some()
+                }
+                _ => true,
+            });
+        }
         self.campaign_commitment(&mut out);
         self.leader_peace_forfeit(&base, c0, &mut out);
         // Peace locks both sides out of this war for the whole planning horizon. A

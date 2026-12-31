@@ -6,7 +6,7 @@ import { dealsOn, freeGold, promisedGold, promisedResources } from './deals';
 import { acceptedOrders, effectiveProduction, pendingRecursiveAi } from './orders';
 import { thousands } from './score';
 import { freeStock } from './stockpile';
-import type { Breakdown, MarketView, Order, OrderError, PlayerView, Resource, SupplyKind, UnitKind } from './types';
+import type { Breakdown, MarketView, Order, OrderError, PlayerView, Resource, StockpileView, SupplyKind, UnitKind } from './types';
 import { allResearched } from './ui/eraResearch';
 import { pendingSpend } from './ui/productionPurchases';
 import { clientCall } from './wasmClient';
@@ -158,10 +158,11 @@ export function shrunkPurchase(view: PlayerView, before: { orders: readonly Orde
   return cut.length ? cut.map((f) => `Your order for ${thousands(f.order.amount)} ${f.order.kind} will now get ${f.filled ? `only about ${thousands(f.filled)}` : 'none'}, because less Gold is left.`).join(' ') : null;
 }
 
-/** How much of `row` is left to sell by hand: free stock, less what this turn's other orders use or promise. */
-export function sellable(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], row: MarketView): number {
-  const free = (stock: PlayerView['stockpiles']) => { const s = stock?.find((x) => x.kind === row.kind); return s ? freeStock(s) : 0; };
-  const used = free(view.stockpiles) - free([...pendingSpend(view, orders, errors).stock]);
+/** How much of `row` is left to sell by hand: free stock, less what this turn's other orders use or promise. `after`: the stockpile those orders leave. */
+export function sellable(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], row: MarketView,
+  after = pendingSpend(view, orders, errors).stock.find((s) => s.kind === row.kind)): number {
+  const before = view.stockpiles?.find((s) => s.kind === row.kind);
+  const used = (before ? freeStock(before) : 0) - (after ? freeStock(after) : 0);
   return Math.max(0, row.can_sell - used - promisedResources(view, withoutHandOrder(acceptedOrders(orders, errors), row.kind), row.kind as Resource));
 }
 
@@ -188,6 +189,20 @@ export function standingQuote(row: MarketView, free: number, byHand: number, abo
   return quote && { offered, ...quote };
 }
 
+/** What the rule sells this turn, from the `free` stock and beside any sale by hand; null when no rule is in force. Buying a material pauses its rule. */
+function ruleSale(row: MarketView, orders: readonly Order[], free: () => number): StandingQuote | null {
+  const above = row.blocked ? null : sellAbove(row, orders), hand = handOrder(orders, row.kind);
+  return above === null || hand?.type === 'MarketBuy' ? null : standingQuote(row, free(), hand?.amount ?? 0, above);
+}
+
+/** How much of a material the market takes this turn, by hand and by rule, if nobody else trades. `orders` are the accepted ones, and `after` the stockpile they leave. */
+export function soldAtMarket(view: PlayerView, orders: readonly Order[], after: StockpileView): number {
+  const row = hasMarket(view) && !view.finished ? view.market!.find((m) => m.kind === after.kind) : undefined;
+  if (!row) return 0;
+  const hand = handOrder(orders, row.kind);
+  return (hand?.type === 'MarketSell' ? hand.amount : 0) + (ruleSale(row, orders, () => sellable(view, orders, [], row, after))?.sold ?? 0);
+}
+
 /**
  * The Gold breakdown the player reads: the engine's income, plus what each "sell everything above" rule should sell this
  * turn. Offers and purchases still count only the engine's figure (`gold_per_turn`): a sale can bring less if others sell too.
@@ -197,10 +212,7 @@ export function goldLedger(view: PlayerView, orders: readonly Order[], errors: r
   const valid = acceptedOrders(orders, errors);
   const rows: Breakdown['parts'] = [];
   for (const row of hasMarket(view) && !view.finished ? view.market! : []) {
-    const above = row.blocked ? null : sellAbove(row, valid), hand = handOrder(valid, row.kind);
-    // Buying a material pauses its rule.
-    if (above === null || hand?.type === 'MarketBuy') continue;
-    const gold = standingQuote(row, sellable(view, orders, errors, row), hand?.amount ?? 0, above)?.gold ?? 0;
+    const gold = ruleSale(row, valid, () => sellable(view, orders, errors, row))?.gold ?? 0;
     if (gold > 0) rows.push([`${row.kind} sales`, gold]);
   }
   const sales = rows.reduce((n, [, gold]) => n + gold, 0);
