@@ -10,7 +10,7 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 import { noteMapDraw } from '../frameTelemetry';
 import { noteGameMapDrawn } from '../perfTelemetry';
 import type { CityPlan } from './orderMarks';
-import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerId, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress, type GrowthProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
 import { isWaterTerrain, unitIconName, itemIcon, itemName, sameItem, unitClass } from '../data';
@@ -26,7 +26,7 @@ import type { PathStep } from '../path';
 import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
 import { SELECT_HALO, SELECT_INK, orderConfirmRing, selectionBreath, selectionBurst, selectionOrbit } from './selectionMark';
-import { MAP_STYLES, mapBorderColor, mapPlayerColor, type MapStyle } from './style';
+import { MAP_STYLES, mapBorderColor, mapPlayerColor, markEdge, type MapStyle } from './style';
 import { blockedCityDirs, cityBannerRise, cityDrawDrop, cityDrawScale, cityStem, cityTier, placeCity } from './cityArt';
 import { CITY_DROP, TerrainCache, TOWN_OVAL } from './terrain';
 import { getBorderVariant } from './borderVariant';
@@ -577,7 +577,7 @@ interface ViewRenderCache {
   wonderUnits: UnitView[];
   unworkedClaims: Set<number>;
   /** Limited wars: land held by an army that doesn't own it. */
-  occupied: { legal: PlayerId; tiles: Set<number> }[];
+  occupied: ReturnType<typeof occupiedLand>;
   provinces: ProvinceLand[];
   byTile: Map<string, TileUnitStack>;
   unitsByRow: UnitView[];
@@ -2076,14 +2076,13 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
   }
 
   // Limited wars: occupied land keeps the occupier's tint, under bold stripes in the colour of the empire it belongs to.
+  // Each stripe has a pale or ink edge, so a grey or ground-coloured one never reads as shadow (#4607).
   for (const { legal, tiles } of vc.occupied) {
-    const theirs = mapPlayerColor(legal);
+    const theirs = mapPlayerColor(legal), edge = markEdge(theirs);
     ctx.save();
     ctx.beginPath();
     for (const i of tiles) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE);
     ctx.clip();
-    ctx.strokeStyle = rgba(theirs, 0.55);
-    ctx.lineWidth = HEX_SIZE * 0.16;
     ctx.beginPath();
     // One set of lines for the whole map, so stripes run unbroken from tile to tile.
     const step = HEX_SIZE * 0.5;
@@ -2096,6 +2095,12 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
         ctx.lineTo(sum - (cy - r), cy - r);
       }
     }
+    const wide = HEX_SIZE * 0.16;
+    ctx.strokeStyle = rgba(edge, 0.8);
+    ctx.lineWidth = wide + 2 * Math.max(HEX_SIZE * 0.035, 0.75 * px);
+    ctx.stroke();
+    ctx.strokeStyle = rgba(theirs, 0.9);
+    ctx.lineWidth = wide;
     ctx.stroke();
     ctx.restore();
     ctx.beginPath();
@@ -2370,6 +2375,8 @@ export function drawTablePage(ctx: CanvasRenderingContext2D, inp: RenderInput, s
 
 const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
 
+const OCCUPIED_METER: BannerMeter = { kind: 'production', fraction: 0, text: 'Occupied', paused: true, icon: 'fortify', inkIcon: true };
+
 /** Growth (the territory bar: each growth claims a tile) and production meters for an own city's banner, from the same forecasts as the city panel. */
 export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress, self = false): BannerMeter[] {
   if (c.razing) {
@@ -2382,7 +2389,7 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
     }];
   }
   // An occupied city neither builds nor grows: a quiet word, never a red Build banner.
-  if (isOccupied(c)) return [{ kind: 'production', fraction: 0, text: 'Occupied', paused: true, icon: 'fortify', inkIcon: true }];
+  if (isOccupied(c)) return [OCCUPIED_METER];
   const growth = planned ?? growthProgress(c);
   if (!growth) return [];
   // Egypt's Royal Tomb: the production meter is the tomb's mark and count. Growth keeps its own state, because a city
@@ -2488,7 +2495,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
         ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth, runsItself(view, c))
         : c.razing
           ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
-          : [])
+          : isOccupied(c) ? [OCCUPIED_METER] : [])
       : [];
     const { y, cover } = bannerBlock(c, spec, meters, p, hexPx, fs, look, dpr, siege, townScale);
     return [{ c, spec, x: p.x, y, fs, alpha, meters, cover, far: null as FarCity | null, off: null as Point | null }];
@@ -2614,7 +2621,7 @@ export function referenceBannerCovers(view: PlayerView, look: LookId, siege: Rea
     const world = hexToPixel(c.pos, HEX_SIZE);
     const faction = factions.get(c.owner);
     const spec = bannerSpec(view, c, ownerGlyph(faction), false);
-    const meters = c.owner === view.me && c.visible ? bannerMeters(c, faction) : [];
+    const meters = c.owner === view.me && c.visible ? bannerMeters(c, faction) : c.visible && isOccupied(c) ? [OCCUPIED_METER] : [];
     const at = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
     const tile = tileIndex(c.pos, view.width, view.height);
     const era = Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1);

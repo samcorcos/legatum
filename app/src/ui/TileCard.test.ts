@@ -522,3 +522,21 @@ it('shows the wonder selected on the same turn as its mission instead of the sta
     useGame.setState({ seat: before.seat, orders: before.orders });
   }
 });
+
+it('says who occupies a tile’s city and whose it is, to its owner, its holder and anyone else (#4607)', async () => {
+  const occupied = (me: number, holder: number, legal: number, tile = { q: 2, r: 1 }) => {
+    const v = view('Germany');
+    v.me = me;
+    v.players = (['Germany', 'Athens', 'Mongols'] as const).map((faction, id) => ({ id, team: id, faction, name: faction })) as never;
+    v.tiles.forEach((t) => { t.owner = holder; });
+    // The card reads tile 1,1: the city's centre, or land beside it.
+    v.cities = [{ id: 27, name: 'Munich', owner: holder, occupied_from: legal, pos: tile, population: 1, hp: 20, strength: 9, visible: true } as never];
+    return card(v);
+  };
+  expect(await occupied(0, 1, 0)).toMatch(/Athens.*War.*Munich: occupied by Athens, belongs to you/);
+  expect(await occupied(0, 1, 0, { q: 1, r: 1 })).toContain('Munich: occupied by Athens, belongs to you');
+  const mine = await occupied(0, 0, 1);
+  expect(mine).toContain('Munich: occupied by you, belongs to Athens');
+  expect(mine).not.toContain('Your territory');
+  expect(await occupied(0, 1, 2)).toContain('Munich: occupied by Athens, belongs to the Mongols');
+});
