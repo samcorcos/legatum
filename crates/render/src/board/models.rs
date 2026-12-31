@@ -5,7 +5,7 @@ use super::gpu::{self, Draw, Halver, Into, Picture, Rows};
 use super::idle::{self, Idle};
 use super::march::{self, Gait};
 use super::pack::{Corner, Hold, Level, Model, Pack, Pictures};
-use super::plan::Place;
+use super::plan::{Place, Wings};
 use super::towns::WALLS;
 use super::walls::Walls;
 use std::collections::BTreeMap;
@@ -117,10 +117,62 @@ impl Clip {
 
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 pub struct Base {
+    pub high: f32,
+    #[serde(skip)]
+    pub scale: f32,
     pub radius: f32,
     /// Which way it faces between orders, as a heading: the side its painting shows.
     #[serde(default)]
     pub rest: f32,
+}
+
+pub(super) fn unit_scale(name: &str) -> f32 {
+    static SIZES: std::sync::LazyLock<BTreeMap<String, f32>> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../unitScale.json")).unwrap()
+    });
+    SIZES.get(name).copied().unwrap_or(1.)
+}
+
+/// Keep the salvo and its shadow in view even after the launcher leaves the screen.
+pub(super) fn unit_extent(piece: &str, clip: Option<&str>) -> f32 {
+    if piece == "rockets" && clip == Some("strike") {
+        3.
+    } else {
+        2.
+    }
+}
+
+impl Base {
+    /// Size the whole posed piece with Stand::scale, including any propellers. Narrow the
+    /// stone first so its footprint stays the same. Bone zero also holds some aircraft
+    /// rods and tank fittings above the stone.
+    fn size(&mut self, scale: f32, pack: &mut Pack) {
+        self.scale = scale;
+        if scale == 1. {
+            return;
+        }
+        // Only the stone touches zero. The foot of a rod can start below its top.
+        for level in pack.models.values().flat_map(|m| &m.levels) {
+            let corners =
+                &mut pack.corners[level.corners.start as usize..level.corners.end as usize];
+            let indices = &pack.indices[level.indices.start as usize..level.indices.end as usize];
+            let places: Vec<_> = corners
+                .iter()
+                .map(|c| glam::Vec3::from(c.position))
+                .collect();
+            let parts = flight::parts(&places, indices);
+            let mut stone = vec![false; corners.len()];
+            for (p, &part) in places.iter().zip(&parts) {
+                stone[part] |= p.z == 0.;
+            }
+            for (corner, part) in corners.iter_mut().zip(parts) {
+                if stone[part] {
+                    corner.position[0] /= scale;
+                    corner.position[1] /= scale;
+                }
+            }
+        }
+    }
 }
 
 pub struct Loaded {
@@ -130,6 +182,7 @@ pub struct Loaded {
     pub flight: Option<Flight>,
     /// What of it leaves its stand (`flight::aloft`).
     pub aloft: Option<Model>,
+    pub wings: Option<Wings>,
     pub base: Option<Base>,
     pub gait: Option<Gait>,
     /// How many it bends by, before `Gait::mount`.
@@ -249,6 +302,9 @@ impl Moves {
             (None, None) => None,
         };
         (moves.idle, moves.flight, moves.aloft) = (idle, flight, aloft);
+        if let Some(base) = &mut moves.base {
+            base.size(unit_scale(name), pack);
+        }
         Ok(moves)
     }
 }
@@ -636,6 +692,9 @@ impl Models {
         let [paint, poses] = [paint, poses].map(|t| t.create_view(&Default::default()));
         let (from, out) = self.start(d, name, &pack, &paint, &poses)?;
         let loaded = Loaded {
+            wings: base
+                .filter(|_| aloft.is_some())
+                .map(|b| Wings::of(&pack, b)),
             idle,
             flight,
             aloft,
@@ -767,6 +826,12 @@ impl Models {
         if bend.bones != own.bones || !pack.models.iter().all(same) {
             return Err(format!("{name}: not the outline or the bones of its unit"));
         }
+        if close_units::light(name).is_some_and(|own| unit_scale(own) != 1.) {
+            // Its stone would have to be narrowed as `Base::size` narrows the lighter copy's, and every start on it.
+            return Err(format!(
+                "{name}: a finer copy of an enlarged unit has no stone yet"
+            ));
+        }
         if let Some(gait) = &own.gait {
             // The paint of a track runs by a length on its own sheet.
             if !gait.tracks.is_empty() {
@@ -805,6 +870,7 @@ impl Models {
             flight: None,
             aloft: None,
             base: None,
+            wings: None,
             gait: None,
             bones,
             simple,
@@ -983,6 +1049,7 @@ impl Models {
             idle: Default::default(),
             flight: None,
             aloft: None,
+            wings: None,
             base: None,
             gait: None,
             bones: 0,
@@ -1208,6 +1275,118 @@ mod tests {
         assert!(!apart(&with(clip(149, 25)), 174));
         assert!(!apart(&with(clip(150, 24)), 173));
         assert!(!apart(&with(clip(150, 0)), 174));
+    }
+
+    #[test]
+    fn rockets_stay_in_view_for_the_whole_salvo() {
+        let pack = Pack::read(&crate::board::pack::files("unit-rockets")).unwrap();
+        let model = &pack.models["rockets"];
+        let radius = model.radius.hypot(model.high / 2.);
+        // wheels.py sends each rocket up to 62 pack units before it vanishes.
+        assert!(radius * unit_extent("rockets", Some("strike")) >= 62.);
+        assert_eq!(unit_extent("rockets", None), 2.);
+        assert_eq!(unit_extent("artillery", Some("strike")), 2.);
+    }
+
+    #[test]
+    fn each_scaled_piece_exists_and_keeps_its_stone_radius() {
+        let sizes: BTreeMap<&str, f32> =
+            serde_json::from_str(include_str!("../../unitScale.json")).unwrap();
+        for (name, scale) in sizes {
+            assert!(
+                crate::board::cast::PIECES.contains(&name.strip_prefix("unit-").unwrap()),
+                "{name}"
+            );
+            let mut pack = Pack::read(&crate::board::pack::files(name)).unwrap();
+            let original = pack.corners.clone();
+            let base = Moves::read(name, &mut pack).unwrap().base.unwrap();
+            assert_eq!(base.scale, scale, "{name}");
+            assert!(scale > 1., "{name}");
+            let mut radius = 0_f32;
+            for (corner, before) in pack.corners.iter().zip(&original) {
+                let [x, y, z] = corner.position;
+                if z == 0. {
+                    radius = radius.max(x.hypot(y) * scale);
+                }
+                // Away from the rim the only corners of the stone are its centres.
+                let [a, b, h] = before.position;
+                if h > base.high || a.hypot(b) < base.radius - 2.51 {
+                    assert_eq!(corner, before, "{name}");
+                }
+            }
+            assert!((radius - base.radius).abs() < 0.001, "{name}: {radius}");
+        }
+    }
+
+    /// Measure the width of each contact patch along a radius. A trail or spade may reach
+    /// past the rim, but at least half a planted foot, wheel or track sits on the stone.
+    #[test]
+    fn machines_keep_their_footing() {
+        for piece in [
+            "landship",
+            "tank",
+            "panzer",
+            "main-battle-tank",
+            "autonomous-armour",
+            "carrier",
+            "rockets",
+            "walker",
+            "gun",
+            "artillery",
+            "howitzer",
+        ] {
+            let name = format!("unit-{piece}");
+            let pack = Pack::read(&crate::board::pack::files(&name)).unwrap();
+            let bend = pack.bend.as_ref().unwrap();
+            let level = &pack.models[piece].levels[0];
+            let base: Base = serde_json::from_value(pack.manifest["base"].clone()).unwrap();
+            let scale = unit_scale(&name);
+            for action in ["strike", "march"] {
+                let clip: Clip =
+                    serde_json::from_value(pack.manifest["clips"][action].clone()).unwrap();
+                for row in std::iter::once(0).chain(clip.first..clip.first + clip.count) {
+                    let mut contact = BTreeMap::new();
+                    for i in level.corners.clone().map(|k| k as usize) {
+                        let bone = bend.holds[i].bones[0];
+                        let [x, y, z] = pack.corners[i].position;
+                        let part = match piece {
+                            "walker" if matches!(bone, 6 | 9 | 12 | 15) => bone,
+                            "gun" if matches!(bone, 2 | 14 | 20 | 23) => bone,
+                            "artillery" | "howitzer" if matches!(bone, 4 | 5) => bone,
+                            "carrier" if bone >= 36 => bone,
+                            "rockets" if (13..=19).contains(&bone) => bone,
+                            // Group the links of each continuous track together.
+                            "landship" | "tank" | "panzer" | "main-battle-tank"
+                            | "autonomous-armour"
+                                if bone != 0 =>
+                            {
+                                1 + u8::from(x < 0.)
+                            }
+                            _ => continue,
+                        };
+                        let at = (u32::from(row) * bend.bones + u32::from(bone)) as usize * 12;
+                        let point = |axis: usize| {
+                            let m = &bend.poses[at + axis * 4..];
+                            x * m[0] + y * m[1] + z * m[2] + m[3]
+                        };
+                        if point(2) <= base.high + 0.14 {
+                            let d = point(0).hypot(point(1)) * scale;
+                            let (near, far) = contact.entry(part).or_insert((d, d));
+                            *near = near.min(d);
+                            *far = far.max(d);
+                        }
+                    }
+                    for (part, (near, far)) in contact {
+                        let fits = if action == "march" && row > 0 {
+                            far <= base.radius + 5.
+                        } else {
+                            (near + far) * 0.5 <= base.radius
+                        };
+                        assert!(fits, "{piece} {action} {row}, part {part}: {near} to {far}");
+                    }
+                }
+            }
+        }
     }
 
     /// A pack on the simple way with a wheel, a track or a belt would leave it standing.

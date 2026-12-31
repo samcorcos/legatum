@@ -17,7 +17,8 @@ const PLAYERS = 8;
 /** Every one-time lesson (the source lists import artwork, which the test runner cannot load). */
 const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'warWeariness', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
   'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
-  'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'];
+  'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints',
+  'campaigns', 'provinceFocus', 'tableView', 'foodTrade', 'foodSharing', 'alpinePasses', 'stockpiles', 'worksReserve', 'recursiveAiAgain', 'commandBar'];
 /** The tips that could come before a treaty's, and the turns that must pass between two tips (ui/advisorTips.ts). */
 const OTHER_TIPS = ['mission', 'missionWonder', 'missionRest', 'army', 'war', 'airDefense', 'heal', 'food', 'resource', 'gold', 'buy', 'upgrade',
   'garrison', 'defender', 'siege', 'peace', 'ally', 'aid'];
@@ -44,20 +45,50 @@ function saveFor(name: string, seat: number, { later = 0, deals = false, wonderI
   return JSON.stringify({ ...file, game: game.save(), turn: file.turn + later });
 }
 
-/** The first position, at most 8 turns on, where the Hard plan offers `to` Peace and `to` asks for Gold that `seat` has. An AI change moves these prices, so the engine is asked, never assumed. */
-function pricedPeace(name: string, seat: number, to: number) {
+/** The view and the Hard plan of `seat`, now and on each of the next 8 turns. */
+function* turnsAhead(name: string, seat: number) {
   initSync({ module: readFileSync(fileURLToPath(new URL('../../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
   const game = Game.load((JSON.parse(saveFor(name, seat, { deals: true })) as { game: string }).game);
-  const seen: string[] = [];
   for (let later = 0; later <= 8; later++) {
     if (later) game.end_turn(JSON.stringify({ [seat]: [] }));
-    const view = game.view(seat), { turn } = JSON.parse(view) as PlayerView;
-    const offered = (JSON.parse(advisor_orders(view)) as Order[]).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Peace' && o.to === to);
-    const quote = JSON.parse(game.suggest_deal_gold(seat, to, 'Peace', 0)) as DealSuggestion;
-    if (offered && quote.acceptable && quote.affordable && quote.gold > 0) return { later, turn, gold: quote.gold };
-    seen.push(`turn ${turn}: ${offered ? 'offered' : 'not offered'}, ${quote.acceptable ? `${quote.gold} Gold` : 'refused'}`);
+    const text = game.view(seat);
+    yield { game, later, view: JSON.parse(text) as PlayerView, plan: JSON.parse(advisor_orders(text)) as Order[] };
   }
-  throw new Error(`No priced Peace to tour in ${name}: seat ${to} never asks seat ${seat} for Gold. Stage another position.\n${seen.join('\n')}`);
+}
+
+/** Positions with a War the Hard plan wants to end, the clearest first. */
+const WARS = {
+  free: [['p895-athens-bomber-1916', 3], ['sidebar-mid-t117', 2], ['sidebar-mid-t119', 7], ['p892-fighter-t204-1432', 6]],
+  priced: [['p892-fighter-t204-1432', 3], ['sidebar-mid-t119', 2], ['p892-race-panel-t203', 0], ['p892-race-panel-t203', 5]],
+} as const;
+
+/** The first position where the advisor's Peace tip names an empire that takes Peace as it stands (`free`) or for Gold the seat has (`priced`).
+ * An AI change moves who asks and for how much, so the engine is asked, never assumed. */
+function peacePosition(price: keyof typeof WARS) {
+  const seen: string[] = [];
+  for (const [save, seat] of WARS[price]) for (const { game, later, view, plan } of turnsAhead(save, seat)) {
+    // The tip takes the plan's first offer they would sign (ui/advisorTips.ts). One about occupied cities has its own table.
+    for (const o of plan) {
+      if (o.type === 'ProposeSettlement') break;
+      if (o.type !== 'ProposeTreaty' || o.kind !== 'Peace' || view.diplomacy.proposals.some((p) => p.from === o.to || p.to === o.to)) continue;
+      const quote = JSON.parse(game.suggest_deal_gold(seat, view.players.find((p) => p.team === o.to)!.id, 'Peace', 0)) as DealSuggestion;
+      seen.push(`${save} seat ${seat} turn ${view.turn}: seat ${o.to} ${quote.acceptable ? `asks ${quote.gold} Gold` : 'refuses'}`);
+      if (!quote.acceptable || (quote.gold > 0 && !quote.affordable)) continue;
+      if (price === 'free' ? quote.gold === 0 : quote.gold > 0) return { save, seat, later, turn: view.turn, to: o.to, gold: quote.gold };
+      break;
+    }
+  }
+  throw new Error(`No ${price} Peace to tour. Add another position to WARS.\n${seen.join('\n')}`);
+}
+
+/** The first turn the Hard plan sends Gold to an empire at War with `leader`. */
+function giftPosition(save: string, seat: number, leader: number) {
+  for (const { later, view, plan } of turnsAhead(save, seat)) {
+    const gift = plan.find((o) => o.type === 'GiveGold');
+    const fights = gift && view.diplomacy.relations.some((r) => r.state === 'War' && ((r.a === gift.to && r.b === leader) || (r.a === leader && r.b === gift.to)));
+    if (gift && fights) return { later, turn: view.turn, partner: gift.to, amount: gift.amount };
+  }
+  throw new Error(`The plan in ${save} sends no Gold to an empire at War with seat ${leader}. Stage another position.`);
 }
 
 /** Continue `name` as `seat`, with every lesson learned and every tip but `kind` shown too lately to come up again. */
@@ -113,12 +144,13 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   const picture = (page: Page, name: string) => shot(page, size as unknown as Parameters<typeof shot>[1], name);
 
-  for (const { kind, treaty, save, seat, turn, later, to } of [
-    { kind: 'peace', treaty: 'Peace', save: 'p892-race-panel-t203', seat: 0, turn: 203, later: 0, to: 6 },
-    { kind: 'ally', treaty: 'Alliance', save: 'sidebar-mid-t119', seat: 2, turn: 119, later: 0, to: 5 },
+  for (const { kind, treaty, position } of [
+    { kind: 'peace', treaty: 'Peace', position: () => ({ ...peacePosition('free'), deals: true }) },
+    { kind: 'ally', treaty: 'Alliance', position: () => ({ save: 'sidebar-mid-t119', seat: 2, turn: 119, later: 0, to: 5, deals: false }) },
   ] as const) test(`${treaty}: from the tip to the queued offer`, async ({ page }) => {
     test.setTimeout(180_000);
-    await open(page, save, seat, turn, kind, { later });
+    const { save, seat, turn, later, to, deals } = position();
+    await open(page, save, seat, turn, kind, { later, deals });
     const card = tipCard(page, `${kind}:${to}`);
     // A city under attack comes before any tip: put it off, as a player would.
     const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
@@ -152,28 +184,29 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
 
   test('a Peace they want Gold for: the tip names the price, and What would it take? fills it in', async ({ page }) => {
     test.setTimeout(180_000);
-    const { later, turn, gold } = pricedPeace('p892-race-panel-t203', 0, 6);
-    await open(page, 'p892-race-panel-t203', 0, turn, 'peace', { later, deals: true });
-    const card = tipCard(page, 'peace:6');
+    const { save, seat, later, turn, to, gold } = peacePosition('priced');
+    await open(page, save, seat, turn, 'peace', { later, deals: true });
+    const card = tipCard(page, `peace:${to}`);
     const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
     await expect(card.or(urgent).first()).toBeVisible();
     if (await urgent.count()) await urgent.click();
     // The price is read from the tip; the queued offer must pay it.
-    const priced = /For ([\d,]+) Gold, they stop attacking and you can rebuild\./;
+    const priced = /(?:For|costs) ([\d,]+) Gold/;
     await expect(card).toContainText(priced);
     const price = Number(priced.exec((await card.textContent())!)![1].replace(/,/g, ''));
     expect(price, 'the tip names the engine’s price').toBe(gold);
     await picture(page, 'priced-1-tip');
     await expect(card).toContainText('Make a deal, then click What would it take?');
-    await followRing(page, page.locator('.game .panel.vp [data-rival-team="6"]:visible').first());
+    await followRing(page, page.locator(`.game .panel.vp [data-rival-team="${to}"]:visible`).first());
     const deal = page.getByTestId('make-deal');
     await expect(deal).toBeInViewport({ ratio: 1 });
+    await picture(page, 'priced-2-diplomacy');
     await deal.click();
     await page.getByTestId('deal-suggest').click();
     await expect(page.getByText(/would accept these terms now\./)).toBeVisible();
     await picture(page, 'priced-3-deal');
     await page.getByTestId('deal-propose').click();
-    await expect.poll(async () => (await queued(page)).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Peace' && o.to === 6 && o.gold === price)).toBe(true);
+    await expect.poll(async () => (await queued(page)).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Peace' && o.to === to && o.gold === price)).toBe(true);
   });
 
   test('the coalition: from the tip to War and an Alliance offer', async ({ page }) => {
@@ -213,9 +246,10 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
 
   test('Gold for a partner at War with the race leader: from the tip to the queued gift', async ({ page }) => {
     test.setTimeout(180_000);
-    await open(page, 'p892-race-panel-t203', 0, 205, 'aid', { later: 2, deals: true });
-    // Render only: empire 7 leads the race. Empire 2 really is at War with it, and the seat's Hard plan really sends the Gold.
-    const [leader, partner, amount] = [7, 2, 50];
+    // Render only: empire 7 leads the race. The partner really is at War with it, and the seat's Hard plan really sends the Gold.
+    const [save, seat, leader] = ['p892-race-panel-t203', 0, 7] as const;
+    const { later, turn, partner, amount } = giftPosition(save, seat, leader);
+    await open(page, save, seat, turn, 'aid', { later, deals: true });
     await page.evaluate((leader) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState();
       const v: PlayerView = structuredClone(s.views![s.seat]);

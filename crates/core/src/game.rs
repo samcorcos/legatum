@@ -27,6 +27,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             researching: None,
             research_queue: Vec::new(),
             research_goal: None,
+            recursive_ai: Default::default(),
             // The technologies this mode's tree leaves out (`eras::in_tree`).
             techs: TechId::ALL
                 .into_iter()
@@ -62,6 +63,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             veterans_retired: 0,
             stock: Default::default(),
             reserve: Default::default(),
+            sell_above: Default::default(),
             cities_bought: 0,
             wild_called_turn: None,
         })
@@ -97,6 +99,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
         vp_holds: BTreeMap::new(),
         fought: Default::default(),
         era_firsts: BTreeMap::new(),
+        market: Default::default(),
         world_age: 1,
         aircraft: Vec::new(),
         air_recons: Vec::new(),

@@ -64,6 +64,8 @@ mod hard_defense;
 pub mod hold;
 mod investment;
 mod knobs;
+mod leave_first;
+mod market;
 mod military;
 mod modernization;
 mod movement;
@@ -145,6 +147,8 @@ mod hard_defense_tests;
 mod hollow_tests;
 #[cfg(test)]
 mod intel_tests;
+#[cfg(test)]
+mod market_tests;
 #[cfg(test)]
 mod plan_tests;
 #[cfg(test)]
@@ -820,6 +824,30 @@ mod automatic_garrison_tests {
         assert_eq!(
             planner.best_shot(archer, &std::collections::BTreeMap::new()),
             Some(theirs)
+        );
+        // Not at its last population, which no shot can kill, nor once an ordered shot takes it
+        // there.
+        let mut last = view.clone();
+        last.cities
+            .iter_mut()
+            .find(|c| c.pos == theirs)
+            .unwrap()
+            .population = 1;
+        let at_floor =
+            scripted::Planner::new(&last, knobs::Knobs::for_faction(faction), faction, 0);
+        assert_eq!(
+            at_floor.best_shot(archer, &std::collections::BTreeMap::new()),
+            None
+        );
+        let mut volley =
+            scripted::Planner::new(&view, knobs::Knobs::for_faction(faction), faction, 0);
+        volley.orders.push(legatum_core::Order::RangedAttack {
+            unit: UnitId(11),
+            target: theirs,
+        });
+        assert_eq!(
+            volley.best_shot(archer, &std::collections::BTreeMap::new()),
+            None
         );
         // A real target in reach comes first.
         let mut both = view.clone();

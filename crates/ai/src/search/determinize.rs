@@ -355,8 +355,21 @@ pub(crate) fn determinize_with(
         player.military_purchases = view.economy.military_purchases;
         player.cities_bought = view.cities_bought;
         player.science_stored = view.research.progress;
-        player.researching = view.research.current;
-        player.research_queue = view.research.queue.clone();
+        player.researching = view
+            .research
+            .current
+            .filter(|tech| !view.research.known.contains(tech));
+        // Recursive AI under way again is shown in the queue, but it is a known technology.
+        player.research_queue = (view.research.queue.iter().copied())
+            .filter(|tech| !view.research.known.contains(tech))
+            .collect();
+        player.science_conversion = view.research.science_conversion;
+        if let Some(again) = &view.research.again {
+            player.recursive_ai = legatum_core::recursive_ai::Repeats {
+                done: again.percent / legatum_core::recursive_ai::PERCENT - 1,
+                under_way: again.under_way,
+            };
+        }
         player.techs = my_techs.clone();
         player.failed_city_sites = view.failed_city_sites.clone();
         player.observed_threats = view.observed_threats.clone();
@@ -391,7 +404,7 @@ pub(crate) fn determinize_with(
         player.gold = p.gold.max(0);
         player.techs = my_techs.clone();
         player.settlers_trained = (p.cities as i32 - 1).max(0);
-        // Only what it could sell is public. Its goods and what its builds hold are not.
+        // Only what it could sell, of what both know, is public. What its builds hold is not.
         player.stock = view
             .diplomacy
             .spare_supply
@@ -399,7 +412,7 @@ pub(crate) fn determinize_with(
             .into_iter()
             .flatten()
             .filter(|&(_, &n)| n > 0)
-            .filter_map(|(&r, &n)| Some((legatum_core::SupplyKind::from_resource(r)?, n)))
+            .map(|(&kind, &n)| (kind, n))
             .collect();
     }
     // Teammates share our research view only through what's public: treat like rivals.
@@ -1515,6 +1528,42 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 mod tests {
     use super::*;
     use legatum_core::{GameSetup, Hex, PlayerId, Terrain, view};
+
+    /// The search's own empire finishes Recursive AI again, then converts as the player chose.
+    #[test]
+    fn a_repeat_of_recursive_ai_ends_in_the_conversion_the_player_chose() {
+        let mut real = game::new_game(&GameSetup::all_ai(42));
+        real.setup.rule_experiments.industry = true;
+        let me = PlayerId(0);
+        let cost = legatum_core::recursive_ai::cost(real.setup.rule_experiments);
+        let player = real.player_mut(me);
+        player.techs.extend(legatum_core::TechId::ALL);
+        player.science_conversion = legatum_core::ScienceConversion::Production;
+        player.recursive_ai = legatum_core::recursive_ai::Repeats {
+            done: 1,
+            under_way: true,
+        };
+        player.science_stored = cost;
+        let prior = Prior {
+            map: real.map.clone(),
+            starts: Vec::new(),
+        };
+        let state = determinize(&view::player_view(&real, me), &prior, 1);
+        let mine = state.player(me);
+        assert!(mine.research_queue.is_empty());
+        assert_eq!(mine.recursive_ai, real.player(me).recursive_ai);
+        assert_eq!(legatum_core::validation::check_state(&state), Ok(()));
+        let (next, _) = legatum_core::resolve_turn(&state, &Default::default());
+        let mine = next.player(me);
+        assert_eq!(
+            (mine.recursive_ai.done, mine.recursive_ai.under_way),
+            (2, false)
+        );
+        assert_eq!(
+            mine.science_conversion,
+            legatum_core::ScienceConversion::Production
+        );
+    }
 
     #[test]
     fn determinize_keeps_fog_boundary_river_edges_symmetric_for_wet_and_dry_known_sides() {

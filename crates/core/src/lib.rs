@@ -36,12 +36,14 @@ pub mod landmarks;
 pub mod limited_wars;
 pub mod los;
 pub mod mapgen;
+pub mod market;
 pub mod missions;
 pub mod orders;
 pub mod path;
 pub mod projects;
 pub mod province_names;
 pub mod provinces;
+pub mod recursive_ai;
 pub mod research;
 pub mod resources;
 pub mod rivers;
@@ -261,6 +263,8 @@ mod keshig_tests;
 #[cfg(test)]
 mod limited_wars_tests;
 #[cfg(test)]
+mod market_tests;
+#[cfg(test)]
 mod modern_era_tests;
 #[cfg(test)]
 mod pricing_tests;
@@ -286,6 +290,8 @@ mod aztecs_tests;
 mod industry_tests;
 #[cfg(test)]
 mod pillage_tests;
+#[cfg(test)]
+mod recursive_ai_tests;
 #[cfg(test)]
 mod rome_tests;
 #[cfg(test)]

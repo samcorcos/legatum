@@ -4,7 +4,7 @@
     python3 tools/art/tabletop/units/civil_modern.py [UNIT ...]            write assets/tabletop/unit-<unit>/
     python3 tools/art/tabletop/units/civil_modern.py --check [UNIT ...]    make them again elsewhere and compare every byte
 
-It reads its input from Git at SOURCE, needs NumPy and Pillow (made with 1.26.4 and 10.2.0), and ends with roll.py, walk.py and idle.py.
+It reads its input from Git at SOURCE, needs NumPy and Pillow (made with 1.26.4 and 10.2.0), then runs roll.py, walk.py and idle.py. Infantry and Scout also run steps.py and rests/guns.py.
 kit.py turns the old figure and paints it in space. figure.py takes its hands, arms, feet, clothes and weapons off and makes new ones, and poses the clips.
 Axes: x east, y south, z up. A figure faces +y, so his left is +x."""
 import sys, tempfile
@@ -1143,6 +1143,9 @@ def build(unit, folder):
     data, listed = idle.made(folder, unit)
     (folder / 'poses.f32').write_bytes(data.tobytes())
     (folder / 'manifest.json').write_text(idle.json.dumps(listed, sort_keys=True) + '\n')
+    if unit in ('infantry', 'scout'):
+        from rests import guns
+        guns.from_builder(folder, unit)
 
 
 def main():

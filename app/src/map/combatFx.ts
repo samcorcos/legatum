@@ -20,6 +20,7 @@
 //     sunburst), `flash`, `ring`, `debris`. Reuse them so every effect shares one line language (legatum-art).
 //     The 3D table plays the same plan with solid marks of its own (combatFxTable.ts).
 import type { Event, Hex, PlayerView, UnitKind, UnitView } from '../types';
+import { BLOW_MS, crossingsOf, fighterSteps, lay, overAt, sortOut, type Crossings, type Sorted } from './edgeOfSight';
 import { isDogfight, isFighter } from '../airText';
 import { attackerUnit } from '../types';
 import { distance, hexToPixel, hexEq, neighbors, tileIndex } from '../hex';
@@ -90,8 +91,8 @@ export interface FxClash {
   stepMs?: number;
 }
 
-/** Only the defender killed in 3D melee starts falling at contact, before the loss label. */
-export interface FxDeath { unit: UnitView; t: number; seed: number; atContact?: true }
+/** Only the defender killed in 3D melee starts falling at contact, before the loss label. `late`: how long an attacker's fall there waits for the blow that kills him. */
+export interface FxDeath { unit: UnitView; t: number; seed: number; atContact?: true; late?: number }
 
 /**
  * An air strike met in the air (core `air::resolve_ranged_phase`): the striking aircraft flies in from its base, the
@@ -137,7 +138,13 @@ export interface FxLoot { city: number; at: Pt; to: Pt; t: number; gold: number;
  * even pace, one hex per round), so units still meet where and when the rules had them meet. A unit that waits a
  * round starts a new glide.
  */
-export interface FxStep { t0: number; t1: number; path: Pt[]; from: Pt; to: Pt }
+export interface FxStep {
+  t0: number; t1: number; path: Pt[]; from: Pt; to: Pt;
+  /** At the edge of sight (`edgeOfSight.ts`): it fades in before the step and out after it, and `hexes` are the tiles of its path. */
+  enters?: { from: number; to: number };
+  leaves?: { from: number; to: number };
+  hexes?: Hex[];
+}
 
 export interface CombatPlan {
   /** Whose events and view it was built from. The 3D map casts nobody without both. */
@@ -151,6 +158,8 @@ export interface CombatPlan {
   total: number;
   shots: FxShot[];
   clashes: FxClash[];
+  /** On the 3D map: the blows with which those attacked hand to hand cost their attackers health. The attacker of each is the one who strikes back. */
+  answers?: FxClash[];
   deaths: FxDeath[];
   captures: FxCapture[];
   loots: FxLoot[];
@@ -160,6 +169,8 @@ export interface CombatPlan {
   breaches: { city: number; at: Pt; t: number }[];
   /** Every moving unit's steps, round by round (a unit destroyed this turn too). */
   moves: Map<number, FxStep[]>;
+  /** Rival units that came into sight or went out of it this turn (`edgeOfSight.ts`). */
+  crossings?: Crossings;
   /** Units destroyed this turn, drawn from the view before the turn until they fall. */
   ghosts: Map<number, UnitView>;
   /** Per hex ("q,r"): when its first blow lands, so its damage cue appears then. */
@@ -188,6 +199,9 @@ export const hexMs = (hexes: number, pace: Pace): number => Math.max(pace.least,
 export const DEATH_MS = 700;
 /** Delay from a fatal blow to the loss label and, outside 3D melee, the fall. */
 const LOSS_DELAY_MS = 60;
+/** On the 3D map a defender strikes back this long after the blow: the attacker is still within his reach. A blow takes `WIND_UP_MS` to land. */
+const ANSWER_MS = 200;
+export const WIND_UP_MS = 350;
 /** After its death (ms): when a fallen piece on the 3D map starts to go and is gone, and when the winner sets off onto its hex and is there.
  *  It falls for `DEATH_MS`, lies whole, and fades. The winner of a melee sets off and arrives later (`waitsOf` in unitPoses.ts). A turn runs on for longer than this after its last death. */
 export const SOLID_FALL = { lies: 700, gone: 1050, enter: 600, entered: 1200 } as const;
@@ -296,7 +310,9 @@ export function cityShotKind(era: number): ShotKind {
 export function buildCombatPlan(events: Event[], before: PlayerView | null, after: PlayerView, opts: { queue?: boolean; pace?: Pace } = {}): CombatPlan | null {
   if (!events.some((e) => FOUGHT.has(e.type))) return null;
   const pace = opts.pace ?? FLAT_PACE;
-  return (opts.queue ? queuedPlan(events, before, after, pace) : null) ?? fightPlan(events, before, after, pace, 0).plan;
+  const plan = (opts.queue ? queuedPlan(events, before, after, pace) : null) ?? fightPlan(events, before, after, pace, 0).plan;
+  const crossings = crossingsOf(events, before, after);
+  return crossings.size ? { ...plan, crossings } : plan;
 }
 
 /** The events a fight is made of; everything else (moves aside) is only looked up. */
@@ -332,9 +348,9 @@ function roundsOf(events: Event[], ordered: boolean): Rounds {
 }
 
 /** Every fight and move of `events` on one clock: the ranged phase, then the movement rounds with their clashes. */
-function planFor(events: Event[], before: PlayerView | null, after: PlayerView, pace: Pace, ordered = false, rush = 0): CombatPlan {
+function planFor({ events, walkers, fighters }: Sorted, before: PlayerView | null, after: PlayerView, pace: Pace, ordered = false, rush = 0, wait = 0): CombatPlan {
   // A bombarding hit (rules 141) does no health damage but lands: show its impact like a hit.
-  const bombarded = (at: Hex) => events.some((x) => (x.type === 'CityBombarded' || (x.type === 'CityRazed' && x.bombed) || (x.type === 'BarbarianCampCleared' && x.bombed)) && x.at.q === at.q && x.at.r === at.r);
+  const bombarded = (at: Hex) => events.some((x) => (x.type === 'CityBombarded' || (x.type === 'BarbarianCampCleared' && x.bombed)) && x.at.q === at.q && x.at.r === at.r);
   const unitOf = (id: number | null): UnitView | null => id == null ? null
     : after.units.find((u) => u.id === id) ?? before?.units.find((u) => u.id === id) ?? null;
   const cityOf = (id: number) => after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id) ?? null;
@@ -426,7 +442,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     firstAt(meetHex, tMeet + INTERCEPT_EXCHANGE_MS);
   });
   const volley = Math.max(shots.length ? Math.max(...shots.map((s) => s.launch + s.flight)) + VOLLEY_TAIL_MS : 0, ...intercepts.map((x) => x.tOut + VOLLEY_TAIL_MS));
-  const stepMs = hexMs(rounds, pace), marches = volley - rush;
+  const stepMs = hexMs(rounds, pace), marches = volley - rush + wait;
 
   const moves = new Map<number, FxStep[]>();
   for (const s of steps) {
@@ -444,7 +460,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
   }
 
   // Melee: the clash lands mid-step of its round.
-  const clashes: FxClash[] = [], wet = (h: Hex | null) => !!h && isWaterTerrain(after.tiles?.[tileIndex(h, after.width, after.height)]?.terrain);
+  const clashes: FxClash[] = [], blows = new Map<number, FxClash>(), wet = (h: Hex | null) => !!h && isWaterTerrain(after.tiles?.[tileIndex(h, after.width, after.height)]?.terrain);
   events.forEach((e, i) => {
     if (e.type !== 'Battle' || e.ranged || isInterception(e)) return;
     const r = battleRound.get(i) ?? 0;
@@ -465,20 +481,39 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
       atCity: e.defender.kind === 'City', hit: e.damage_to_defender > 0 || e.damage_to_attacker > 0, seed: 7 + i * 13,
       ...(pace.solid && kind && !isGunKind(kind) && !wet(e.at) && !wet(fromHex) && { walksIn: true as const }),
     });
+    if (fromHex) blows.set(i, clashes.at(-1)!);
     impact.set(i, t);
     firstAt(e.at, t);
     if (fromHex && e.damage_to_attacker > 0) firstAt(fromHex, t);
   });
+
+  // On the 3D map whoever cost his attacker health is seen to strike him: right after the blow, or with it if he falls to it
+  // or has to wind up for an attack of his own.
+  const answers: FxClash[] = [], waits = new Map<number, number>();
+  if (pace.solid) for (const [i, blow] of blows) {
+    const e = events[i]!;
+    if (e.type !== 'Battle' || e.defender.kind !== 'Unit' || e.damage_to_attacker <= 0) continue;
+    const id = e.defender.unit, t = blow.t, kind = (unitOf(id)?.kind ?? e.defender.unit_kind ?? null) as UnitKind | null;
+    const falls = events.flatMap((x, j) => x.type === 'Battle' && !x.ranged && !isInterception(x) && impact.has(j)
+      && (x.defender.kind === 'Unit' && x.defender.unit === id && x.defender_hp_after <= 0 || attackerUnit(x.attacker) === id && x.attacker_hp_after <= 0) ? [impact.get(j)!] : []);
+    const strikes = clashes.filter((c) => c.attacker === id && c.t >= t).map((c) => c.t - WIND_UP_MS);
+    const wait = Math.max(0, Math.min(ANSWER_MS, ...[...falls, ...strikes].map((x) => x - t)));
+    waits.set(i, wait);
+    answers.push({ attacker: id, defender: blow.attacker, from: blow.to, to: blow.from, t: t + wait, lunge: false, mounted: false,
+      guns: !!kind && unitEraTier(kind) >= 3, armour: !!kind && isArmourKind(kind), atCity: false, hit: true, seed: blow.seed + 6 });
+  }
 
   // HP bars: the value before the turn, then each blow's result as it lands.
   const hp = new Map<string, { t: number; hp: number }[]>();
   const wallBars = new Map<number, { max: number }>();
   const wallsLeft = new Map<number, number>();
   const breaches: CombatPlan['breaches'] = [];
-  const hpStep = (k: string, start: number | undefined, t: number, value: number) => {
+  const answered: { list: { t: number; hp: number }[]; at: number; wait: number }[] = [];
+  const hpStep = (k: string, start: number | undefined, t: number, value: number, wait = 0) => {
     let list = hp.get(k);
     if (!list) { if (start == null) return; list = [{ t: -Infinity, hp: start }]; hp.set(k, list); }
     list.push({ t, hp: value });
+    if (wait) answered.unshift({ list, at: list.length - 1, wait });
   };
   events.forEach((e, i) => {
     if (e.type !== 'Battle' || !impact.has(i)) return;
@@ -486,7 +521,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     if (e.defender.kind === 'Unit') { const id = e.defender.unit; hpStep(`u${id}`, before?.units.find((u) => u.id === id)?.hp, t, e.defender_hp_after); }
     else { const id = e.defender.city; hpStep(`c${id}`, before?.cities.find((c) => c.id === id)?.hp, t, e.defender_hp_after); }
     const a = attackerUnit(e.attacker);
-    if (a != null && !e.ranged) hpStep(`u${a}`, before?.units.find((u) => u.id === a)?.hp, t, e.attacker_hp_after);
+    if (a != null && !e.ranged) hpStep(`u${a}`, before?.units.find((u) => u.id === a)?.hp, t, e.attacker_hp_after, waits.get(i));
   });
   // Projectiles can overtake one another: accumulate Walls loss in displayed impact order.
   const cityHits = [...impact].filter(([i]) => {
@@ -511,6 +546,8 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
       }
     }
   }
+  // An attacker's bar drops as he is struck back, but not after the next blow he takes, or it would rise again.
+  for (const { list, at, wait } of answered) list[at]!.t = Math.max(list[at]!.t, Math.min(list[at]!.t + wait, list[at + 1]?.t ?? Infinity));
   for (const list of hp.values()) list.sort((x, y) => x.t - y.t);
 
   // Losses: a unit falls when the blow that killed it lands.
@@ -520,7 +557,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
   events.forEach((e, i) => {
     // An aircraft shot down in the air falls in its interception, not as a figure toppling at its base.
     if (e.type !== 'UnitDestroyed' || inAir.has(e.unit)) return;
-    let t = -1, atContact = false;
+    let t = -1, atContact = false, late = 0;
     for (let j = i - 1; j >= 0; j--) {
       const b = events[j];
       if (b.type !== 'Battle') continue;
@@ -528,6 +565,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
       if (!defending && attackerUnit(b.attacker) !== e.unit) continue;
       t = impact.get(j) ?? -1;
       atContact = !!pace.solid && defending && !b.ranged && t >= 0;
+      if (!defending) late = waits.get(j) ?? 0;
       break;
     }
     const seen = before?.units.find((x) => x.id === e.unit);
@@ -538,7 +576,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
       t = Math.max(volley, endMoves);
     }
     const u = seen ?? { id: e.unit, owner: e.owner, kind: e.unit_kind, pos: e.at, hp: 0, military: true } as UnitView;
-    deaths.push({ unit: u, seed: 3 + i * 17, ...(atContact ? { t, atContact: true } : { t: t + LOSS_DELAY_MS }) });
+    deaths.push({ unit: u, seed: 3 + i * 17, ...(atContact ? { t, atContact: true } : { t: t + LOSS_DELAY_MS + late, ...(late && { late }) }) });
     ghosts.set(e.unit, u);
     firstAt(e.at, t + LOSS_DELAY_MS);
   });
@@ -588,9 +626,22 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     firstAt(e.at, t + 160);
   });
 
+  // Units at the edge of sight. One that only shoots or is shot at shows up for that, and sets off when it is over.
+  const ms = (hexes: number) => hexes * hexMs(hexes, pace);
+  for (const [id, runs] of walkers) {
+    const lands = shots.filter((s) => s.shooter === id || s.target === id).map((s) => s.launch + s.flight + BLOW_MS), start = Math.max(marches, ...lands);
+    moves.set(id, lay(runs, start, ms, lands.length ? 0 : start));
+  }
+  for (const [id, f] of fighters) {
+    const own = moves.get(id) ?? [], at = (e: Event) => impact.get(events.indexOf(e)) ?? own.at(-1)?.t1 ?? marches, blows = (f.blows.size ? [...f.blows] : [f.last]).map(at);
+    const falls = deaths.filter((d) => clashes.some((c) => c.attacker === id && c.defender === d.unit.id && blows.includes(c.t))).map((d) => d.t + fallTimes(pace).entered);
+    const list = fighterSteps(f, own, Math.min(...blows) - WIND_UP_MS, Math.max(...blows.map((t) => t + BLOW_MS), ...falls), ms);
+    if (list.length) moves.set(id, list);
+  }
+
   // A shot-only turn still leaves 600 ms after the volley marker to read the final impact.
-  const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => lossLabelAt(d) + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
-  return { seat: after.me, turn: after.turn, volley, stepMs, ...(pace.solid ? { solid: true } : {}), total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
+  const ends = [volley + 100, endMoves, ...[...moves.values()].map((list) => overAt(list.at(-1)!)), ...clashes.map((c) => c.t + 900), ...deaths.map((d) => lossLabelAt(d) + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
+  return { seat: after.me, turn: after.turn, volley, stepMs, ...(pace.solid ? { solid: true } : {}), total: Math.max(...ends) + TAIL_MS, shots, clashes, ...(answers.length ? { answers } : {}), deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
 }
 
 // The engagement queue (#2097 Part 2; design review 2026-12-16, legatum-ui "Engagement queue"). Moves with no fight
@@ -648,8 +699,8 @@ export interface FxQueue {
   skipped?: boolean;
 }
 
-// The queue and the playback tail still count from the word, even when the fall starts sooner.
-export const lossLabelAt = (d: FxDeath) => d.t + (d.atContact ? LOSS_DELAY_MS : 0);
+// The queue and the playback tail still count from the word, even when the fall starts sooner or waits for the blow.
+export const lossLabelAt = (d: FxDeath) => d.t + (d.atContact ? LOSS_DELAY_MS : 0) - (d.late ?? 0);
 
 /** When an engagement's outcome has been shown: its last blow, fall or capture. */
 function decisiveMs(p: CombatPlan): number {
@@ -682,20 +733,28 @@ const LOOSED_MS = 180;
  * ends later it sets off sooner: while others still shoot, and then up to `spare` ms before the camera is there (`lead` is what
  * remains of that). A fight for which this is not enough keeps the shorter rounds, where the blow lands during the march.
  */
-function fightPlan(events: Event[], before: PlayerView | null, after: PlayerView, pace: Pace, spare: number): { plan: CombatPlan; lead: number; short: CombatPlan } {
-  const short = planFor(events, before, after, pace);
-  const { late, after: approach } = roundsOf(events, true);
+function fightPlan(all: Event[], before: PlayerView | null, after: PlayerView, pace: Pace, spare: number): { plan: CombatPlan; lead: number; short: CombatPlan } {
+  const townOf = (id: number) => (after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id))?.pos;
+  const taken = all.flatMap((e) => e.type === 'CityCaptured' ? townOf(e.city) ?? [] : e.type === 'CityLiberated' || e.type === 'CityRazed' ? e.at : []);
+  const events = sortOut(all, crossingsOf(all, before, after), taken);
+  // A fight in the queue has its lead for a fade. Without one, the rounds wait for it.
+  const plans = (by: Pace, ordered = false, rush = 0) => {
+    const plan = planFor(events, before, after, by, ordered, rush), wait = spare ? 0 : fadesBefore(plan);
+    return wait ? planFor(events, before, after, by, ordered, rush, wait) : plan;
+  };
+  const short = plans(pace);
+  const { late, after: approach } = roundsOf(events.events, true);
   if (!late) return { plan: short, lead: spare, short };
   // Only an approach is quicker, and with it everyone in that fight, who share its clock. Where there is no spare time, or a unit only
   // leaves, the pace stays.
   const ms = spare && pace.solid && approach ? Math.min(APPROACH_MS, short.stepMs) : short.stepMs, own = { ...pace, step: ms, least: ms };
-  let plan = planFor(events, before, after, own, true);
+  let plan = plans(own, true);
   // In a queue a march, such as that of a unit leaving, may go on until the fight's last figure has been seen.
   const marched = Math.max(movesEnd(short), spare ? Math.max(decisiveMs(short), figuresMs(short)) : 0);
   let sooner = Math.max(0, movesEnd(plan) - marched, ...[decisiveMs, figuresMs, (p: CombatPlan) => p.total].map((end) => end(plan) - end(short)));
   if (sooner && plan.volley) {
     const rush = Math.min(sooner, idleMs(plan));
-    plan = planFor(events, before, after, own, true, rush);
+    plan = plans(own, true, rush);
     sooner -= rush;
   }
   // Nothing lands before the camera is there, though a shot may be on its way by then.
@@ -714,7 +773,9 @@ function idleMs(plan: CombatPlan): number {
   return idle;
 }
 /** When the last march ends, and at the least the volley. */
-const movesEnd = (p: CombatPlan) => Math.max(p.volley, ...[...p.moves.values()].flatMap((steps) => steps.map((s) => s.t1)));
+const movesEnd = (p: CombatPlan) => Math.max(p.volley, ...[...p.moves.values()].flatMap((steps) => steps.map(overAt)));
+/** How long before a plan's own beginning its first fade starts. */
+const fadesBefore = (p: CombatPlan) => Math.max(0, ...[...p.moves.values()].flatMap((steps) => steps.flatMap((s) => [s.enters, s.leaves].map((f) => -(f?.from ?? 0)))));
 
 interface Engagement { members: Set<number>; units: Set<number>; hexes: Set<string>; at: Hex; mine: boolean; loss: boolean; first: number }
 
@@ -793,10 +854,11 @@ function queuedPlan(events: Event[], before: PlayerView | null, after: PlayerVie
   const queuedUnits = new Set(mine.flatMap((g) => [...g.units]));
   const rest = new Set(events.flatMap((e, i) => (FOUGHT.has(e.type) && !queuedFights.has(i) ? [i] : [])));
   const background = fightPlan(partOf(events, rest, new Set(events.flatMap((e) => (e.type === 'UnitMoved' && !queuedUnits.has(e.unit) ? [e.unit] : [])))), before, after, pace, 0).plan;
-  const start = movesEnd(background);
   const plans = mine.map((g) => { const part = partOf(events, g.members, g.units); return { g, part, ...fightPlan(part, before, after, pace, BEAT_LEAD_MS) }; });
   // Each fight keeps the slot its shorter rounds would have: time saved in one must not lengthen another.
   const gaps = beatGaps(plans.map((p) => decisiveMs(p.short)), plans.map((p) => figuresMs(p.short)));
+  // The first fight's lead may be too short for one who has to fade out and in before it.
+  const start = Math.max(movesEnd(background), fadesBefore(plans[0]!.plan) - plans[0]!.lead);
   let t = start;
   const beats: FxBeat[] = plans.map(({ g, part, plan, lead }, k) => {
     const beat: FxBeat = { start: t, lead, early: BEAT_LEAD_MS - lead, gap: gaps[k], at: g.at, center: world(g.at), hexes: [...g.hexes], loss: g.loss, events: part, plan };
@@ -809,10 +871,14 @@ function queuedPlan(events: Event[], before: PlayerView | null, after: PlayerVie
 /** When the last beat has played and its last figure has been seen: then the turn's cards may cover the map. */
 const queueEnd = (beats: FxBeat[]) => Math.max(0, ...beats.map((b) => b.start + b.lead + b.early + Math.max(BEAT_FLOOR_MS, Math.min(BEAT_MAX_MS, Math.max(decisiveMs(b.plan), figuresMs(b.plan)) - b.early))));
 
+const laterBy = (s: FxStep, dt: number): FxStep => {
+  const by = (f: FxStep['enters']) => f && { from: f.from + dt, to: f.to + dt };
+  return { ...s, t0: s.t0 + dt, t1: s.t1 + dt, ...(s.enters && { enters: by(s.enters) }), ...(s.leaves && { leaves: by(s.leaves) }) };
+};
 /** The background with each beat's plan shifted to its start, as one plan on one clock. */
 function withQueue(bg: CombatPlan, beats: FxBeat[], q: Omit<FxQueue, 'beats' | 'background'>): CombatPlan {
   const out: CombatPlan = {
-    ...bg, shots: [...bg.shots], clashes: bg.clashes.map((c) => ({ ...c, stepMs: c.stepMs ?? bg.stepMs })), deaths: [...bg.deaths], captures: [...bg.captures],
+    ...bg, shots: [...bg.shots], clashes: bg.clashes.map((c) => ({ ...c, stepMs: c.stepMs ?? bg.stepMs })), answers: [...bg.answers ?? []], deaths: [...bg.deaths], captures: [...bg.captures],
     loots: [...bg.loots], intercepts: [...bg.intercepts], wallBars: new Map(bg.wallBars), breaches: [...bg.breaches], moves: new Map(bg.moves),
     ghosts: new Map(bg.ghosts), cueDelay: new Map(bg.cueDelay), hp: new Map(bg.hp),
   };
@@ -820,6 +886,7 @@ function withQueue(bg: CombatPlan, beats: FxBeat[], q: Omit<FxQueue, 'beats' | '
     const dt = start + lead;
     out.shots.push(...p.shots.map((s) => ({ ...s, launch: s.launch + dt })));
     out.clashes.push(...p.clashes.map((c) => ({ ...c, t: c.t + dt, stepMs: c.stepMs ?? p.stepMs })));
+    out.answers!.push(...(p.answers ?? []).map((c) => ({ ...c, t: c.t + dt })));
     out.deaths.push(...p.deaths.map((d) => ({ ...d, t: d.t + dt })));
     out.captures.push(...p.captures.map((c) => ({ ...c, t: c.t + dt })));
     out.loots.push(...p.loots.map((l) => ({ ...l, t: l.t + dt })));
@@ -827,7 +894,7 @@ function withQueue(bg: CombatPlan, beats: FxBeat[], q: Omit<FxQueue, 'beats' | '
     out.breaches.push(...p.breaches.map((b) => ({ ...b, t: b.t + dt })));
     for (const [id, w] of p.wallBars) out.wallBars.set(id, w);
     for (const [id, u] of p.ghosts) out.ghosts.set(id, u);
-    for (const [id, steps] of p.moves) out.moves.set(id, [...(out.moves.get(id) ?? []), ...steps.map((s) => ({ ...s, t0: s.t0 + dt, t1: s.t1 + dt }))]);
+    for (const [id, steps] of p.moves) out.moves.set(id, [...(out.moves.get(id) ?? []), ...steps.map((s) => laterBy(s, dt))]);
     for (const [k, d] of p.cueDelay) out.cueDelay.set(k, Math.min(out.cueDelay.get(k) ?? Infinity, d + dt));
     for (const [k, list] of p.hp) {
       const shifted = list.map((x) => ({ t: x.t + dt, hp: x.hp }));
@@ -866,7 +933,7 @@ export function skipQueue(plan: CombatPlan, t: number): CombatPlan {
   if (!q || q.skipped || q.replay) return plan;
   // A beat already on stage keeps its start (its fight begins now): the figures it sent off stay gone (`cueLeave`).
   const beats = q.beats.map((b) => (b.start + b.lead > t ? { ...b, start: Math.min(b.start, t), lead: Math.max(0, t - b.start) } : b));
-  return withQueue(q.background, beats, { start: q.start, end: t, skipped: true });
+  return { ...withQueue(q.background, beats, { start: q.start, end: t, skipped: true }), crossings: plan.crossings };
 }
 
 /** One engagement on its own, from its start (a tap on a loss in the Losses card or the turn report). */
@@ -925,21 +992,20 @@ function along(path: Pt[], k: number): Pt {
   return path[path.length - 1];
 }
 
-/** Where a planned unit stands at `t`: before its first glide, between glides, on one, or after its last. */
-export function stepPos(steps: FxStep[], t: number): Pt {
-  if (t <= steps[0].t0) return steps[0].from;
-  for (const s of steps) {
-    if (t < s.t0) return s.from;
-    if (t <= s.t1) return along(s.path, glideEase((t - s.t0) / (s.t1 - s.t0), s.path.length - 1));
-  }
-  return steps[steps.length - 1].to;
+/** The step a planned unit is on at `t`, or waits for, or has made last. One that was out of sight between two is on the second as soon as it begins to show there. */
+export const stepNow = (steps: readonly FxStep[], t: number): FxStep => steps.findLast((s, i) => !i || (s.enters ? t >= s.enters.from : t > steps[i - 1]!.t1))!;
+/** Where it stands then. How much of it is there: `veilAt` in edgeOfSight.ts. */
+export function stepPos(steps: readonly FxStep[], t: number): Pt {
+  const s = stepNow(steps, t);
+  return t <= s.t0 ? s.from : t <= s.t1 ? along(s.path, glideEase((t - s.t0) / (s.t1 - s.t0), s.path.length - 1)) : s.to;
 }
 
 /** A fallen unit as drawn: it topples (`tilt`, radians, about its base), sinks and fades. */
 export interface FxGhost { unit: UnitView; x: number; y: number; alpha: number; sink: number; tilt: number }
 /** Per-unit animation state driven by the combat/movement clock for opt-in animated spritesheets (#1042). */
 export interface FxUnitMotion {
-  kind: 'move' | 'attack';
+  /** `stand`: it has walked out of sight, and keeps its heading while it fades. */
+  kind: 'move' | 'attack' | 'stand';
   facing: 'se' | 'sw';
   elapsedMs: number;
   /** Offset from contact/release moment (t - contactT), for attack-frame synchronization. */
@@ -1003,9 +1069,10 @@ export function fxUnits(plan: CombatPlan, t: number, includeMotion = false): FxU
     pos.set(id, stepPos(steps, t));
     if (motion) {
       for (const s of steps) {
-        if (t >= s.t0 && t <= s.t1) {
+        const fades = s.leaves && s.t1 > s.t0 && t > s.t1 && t < s.leaves.to;
+        if (t >= s.t0 && t <= s.t1 || fades) {
           const dx = s.to.x - s.from.x;
-          motion.set(id, { kind: 'move', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t) });
+          motion.set(id, { kind: fades ? 'stand' : 'move', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t) });
           break;
         }
       }
@@ -1090,7 +1157,7 @@ export function hpAt(plan: CombatPlan, key: string, t: number): number | undefin
 export function fightsOver(plan: CombatPlan, unit: number): number | null {
   const last = plan.moves.get(unit)?.at(-1)?.to;
   const ends = [...plan.shots.filter((s) => s.shooter === unit || s.target === unit).map((s) => s.launch + s.flight),
-    ...plan.clashes.filter((c) => c.attacker === unit || c.defender === unit).map((c) => c.t),
+    ...[...plan.clashes, ...plan.answers ?? []].filter((c) => c.attacker === unit || c.defender === unit).map((c) => c.t),
     ...plan.captures.filter((c) => last && Math.hypot(c.at.x - last.x, c.at.y - last.y) < 1).map((c) => c.t)];
   return ends.length ? Math.max(...ends) : null;
 }

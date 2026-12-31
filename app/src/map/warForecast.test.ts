@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BattleForecast, Order, PlayerView, UnitView } from '../types';
+import { strikeOutcome } from '../forecastModel';
 import { warForecast } from './warForecast';
 
 const hit = (dealt: number, win = 0): BattleForecast => ({
@@ -62,7 +63,7 @@ describe('a forecast for the planned turn', () => {
     expect(warForecast(client, v, [strike(7)]).forecast(8, city, 'Ranged')?.expected_damage_to_defender).toBe(30);
     expect(warForecast(client, v, [strike(7)]).forecast(8, city, 'Ranged')?.air_defence_spent).toBe(true);
     // A stopped strike does nothing to a fallen city's people, whatever the core says one that lands would do.
-    const fallen = { forecast: vi.fn(() => ({ ...hit(0), air_defence: duel, bombard: { population: 3, population_lost: 1, destroys: false, camp: false } })) };
+    const fallen = { forecast: vi.fn(() => ({ ...hit(0), air_defence: duel, bombard: { population: 3, population_lost: 1, camp: false } })) };
     expect(warForecast(fallen, v, []).forecast(8, city, 'Ranged')?.bombard).toBeUndefined();
     // One a teammate's may shield keeps it aside, for the list that says both outcomes (#2539); a certain stop keeps nothing.
     const near = { ...v, cities: [{ id: 1, owner: 1, pos: { q: 5, r: 2 } }] } as unknown as PlayerView;
@@ -75,5 +76,37 @@ describe('a forecast for the planned turn', () => {
     expect(stopped(8, [strike(7, { q: 5, r: 4 })])).toBe(true);
     expect(stopped(8, [strike(3), strike(2)])).toBe(true);
     expect(stopped(8, [strike(7)], [{ index: 0 }])).toBe(true);
+  });
+
+  it('a second hit on an empty city of 2 population is wasted, unless the first order was refused (#4380)', () => {
+    const v = peaceView(), at = { q: 5, r: 3 };
+    const client = { forecast: () => ({ ...hit(0), bombard: { population: 2, population_lost: 1 } }) };
+    const orders: Order[] = [{ type: 'RangedAttack', unit: 9, target: at }];
+    const lost = (errors: { index: number }[] = []) => warForecast(client, v, orders, errors).forecast(1, at, 'Ranged')?.bombard?.population_lost;
+    expect([lost(), lost([{ index: 0 }])]).toEqual([0, 1]);
+  });
+
+  it('a second Bomber over a garrison the first one kills finds an empty city (#4380)', () => {
+    const at = { q: 5, r: 3 };
+    const second = (population: number, ordered: boolean, guardLeft = 0, liberated_to?: number) => {
+      const v = { ...peaceView(), aircraft: [7, 8].map((id) => ({ id, kind: 'Bomber', owner: 0, city: 1, hp: 100 })),
+        cities: [{ id: 2, owner: 1, pos: at, hp: 0, walls_hp: 0, population }],
+        units: liberated_to === undefined ? [] : [{ ...unit(9, 1, 5), pos: at, hp: 1, occupation_lock: 0 }] } as unknown as PlayerView;
+      const client = {
+        forecast: () => ({ ...hit(1, 100), garrison: { shielded: false, hp: 1 }, ...(population > 1 ? { spill: { population, population_lost: 1 } } : {}) }),
+        assault: () => ({ liberated_to, garrison: { hp_after: guardLeft }, shares: [{ unit: 7, population: guardLeft === 0 && population > 1 ? 1 : 0 }] }),
+      } as unknown as Parameters<typeof warForecast>[0];
+      return warForecast(client, v, ordered ? [{ type: 'AirStrike', plane: 7, target: at }] : []).forecast(8, at, 'Ranged');
+    };
+    const shown = (population: number, ordered: boolean, guardLeft = 0) => strikeOutcome(second(population, ordered, guardLeft)!, true);
+    expect(shown(2, false)).toBe('Destroys the garrison · −1 population');
+    expect(shown(2, true)).toBe('No effect: your other attacks already take it to 1 population');
+    expect(shown(3, true)).toBe('−1 population');
+    expect(shown(1, true)).toBe("No effect: a strike can't kill the last population");
+    // A locked garrison: the city still goes home, and the second Bomber promises nothing more.
+    const freed = second(2, true, 0, 0)!;
+    expect([freed.liberated_to, freed.spill, freed.bombard]).toEqual([0, undefined, { population: 2, population_lost: 0, earlier: 1 }]);
+    // The garrison outlives the other strike, so this one still has it to kill.
+    expect(shown(2, true, 40)).toBe('Destroys the garrison · −1 population');
   });
 });

@@ -1,0 +1,12 @@
+/* This Turn's one line of urgent news (#4132), under its heading: what happened, then what a click does. */
+.urgent-news { display: flex; align-items: baseline; gap: 10px; padding: 5px 10px; border-bottom: 1px solid var(--rule-2); font: 600 12px/1.3 var(--sans); }
+.urgent-news button { min-height: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; letter-spacing: 0; text-align: left; text-transform: none; cursor: pointer; }
+.urgent-news .urgent-first { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.urgent-news.bad .urgent-label { color: var(--bad); }
+.urgent-act, .urgent-news .urgent-more { flex: none; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
+@media (hover: hover) { .urgent-news button:hover :is(.urgent-label, .urgent-act), .urgent-news .urgent-more:hover { color: var(--accent); } }
+@media (pointer: coarse) { .urgent-news button { min-height: 44px; align-items: center; } }
+/* The same news in the report: marked, and the line that was asked for stands out. */
+.rline.urgent { border-left: 3px solid var(--ink-2); padding-inline: 6px; }
+.rline.urgent.bad { border-left-color: var(--bad); }
+.rline.asked { outline: 2px solid var(--ink); outline-offset: -2px; }

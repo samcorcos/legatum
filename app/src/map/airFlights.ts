@@ -19,8 +19,10 @@ const STRIKE_MS = 1000;
 const AWAY_MS = 350;
 /** A strike's way over the ground, as long as the sprite's. It comes round onto its target and turns off again, each over this share of it. */
 const RUN = HEX_SIZE * 5.5, SWING = 0.38, ASIDE = HEX_SIZE * 0.6, BANK = 0.55, DIVE = 16;
-/** Aircraft over one place at one time each keep so far above the last. */
-const APART = 30;
+/** On the way out a banked biplane reaches 35 above its level line and a propeller reaches 7 below it. */
+const APART = 46;
+/** Interception heights keep the fighter below the striker even at full bank. */
+const PATROL = 86, APPROACH = 74, STRIKER = 118;
 /** Our own see at least so far around them, wherever somebody attacks them: a hex. */
 const SURE = HEX_SIZE * 1.7;
 
@@ -67,7 +69,10 @@ function met(x: FxIntercept, role: AirRole): Flight {
       const p = interceptPoses(x, t)[role];
       if (!p) return null;
       const falls = down && t > x.tOut, aimed = t > x.tOut && interceptPoses(x, x.tOut)[role];
-      return { x: p.x, y: p.y, height: CRUISE * p.alt, heading: nose(aimed ? turned(aimed.ang, p.ang, smooth((t - x.tOut) / AWAY_MS)) : p.ang), alpha: p.alpha,
+      // Keep the fighter below the striker through its turn, but above roofs as it leaves and returns.
+      // A loss follows the original falling curve all the way to the ground.
+      const height = fighter ? (falls ? PATROL * p.alt : APPROACH + (PATROL - APPROACH) * p.alt) : STRIKER * p.alt;
+      return { x: p.x, y: p.y, height, heading: nose(aimed ? turned(aimed.ang, p.ang, smooth((t - x.tOut) / AWAY_MS)) : p.ang), alpha: p.alpha,
         // Its pack has the whole tumble of a fall.
         roll: falls ? 0 : p.roll, ...falls ? { clip: 'fall', share: (t - x.tOut) / INTERCEPT_FALL_MS } : fighter || x.dogfight ? strikeAt(t, x.tMeet) : { clip: 'cruise', share: 0 } } as AirSpot;
     } };

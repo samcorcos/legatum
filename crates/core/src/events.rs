@@ -511,11 +511,9 @@ pub enum Event {
         player: PlayerId,
         units_healed: u32,
     },
-    /// A Celtic capture sack or an ordered Raze: the city burned. `sack_gold` is the Gold taken
-    /// (60 per population for a sack, 10 for an ordered Raze); `camp` marks a Celtic warband camp.
     /// Ranged fire or air strikes killed population in a hostile city at 0 HP with nobody in it
-    /// (rules 141, `rules::bombard`). At 0 population left the city is destroyed (`CityRazed`
-    /// with `bombed`). Public, like the battles that caused it.
+    /// (rules 141, `rules::bombard`), never its last: `population_lost` is 0 for a shot that found
+    /// only that one left. Public, like the battles that caused it.
     CityBombarded {
         city: CityId,
         owner: PlayerId,
@@ -528,6 +526,8 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "is_zero_i32")]
         overkill: i32,
     },
+    /// A Celtic capture sack or an ordered Raze: the city burned. `sack_gold` is the Gold taken
+    /// (60 per population for a sack, 10 for an ordered Raze); `camp` marks a Celtic warband camp.
     CityRazed {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         food: Option<i32>,
@@ -547,10 +547,6 @@ pub enum Event {
         /// Razed by the army that occupied it (`limited_wars`): `from` still owned it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         occupied: bool,
-        /// Destroyed by bombardment (rules 141, `rules::bombard`): its last population was killed by
-        /// ranged fire or an air strike while it stood at 0 HP with nobody in it. Not a capture.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        bombed: bool,
     },
     /// A city with voluntary razing enabled lost 1 population this turn and still stands
     /// (`rules::cities::process_razing`). Visible to the owner's team, to an occupied
@@ -627,6 +623,11 @@ pub enum Event {
     TechResearched {
         player: PlayerId,
         tech: TechId,
+    },
+    /// Recursive AI was researched again (`recursive_ai`). `percent` is the empire's whole bonus now.
+    RecursiveAiAgain {
+        player: PlayerId,
+        percent: i32,
     },
     /// An empire finished the last technology of its era and entered the next (`eras`). Public.
     /// `era` is the era entered, **1-based** like the VP model (2 Classical .. 9 Future; the
@@ -946,6 +947,42 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         food: Option<FoodReward>,
     },
+    /// An empire's purchase at the world market (`market::settle`), filled or not. Private to its
+    /// team.
+    MarketBought {
+        player: PlayerId,
+        kind: crate::industry::SupplyKind,
+        asked: i32,
+        filled: i32,
+        /// Gold paid, of the `max_gold` allowed.
+        gold: i32,
+        max_gold: i32,
+        /// Why `filled` is less than `asked`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        short: Option<BuyShort>,
+        /// The empires that bought the same material, when more would have been filled without
+        /// them. A report names only those its reader has met.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        rivals: Vec<PlayerId>,
+        /// A report left out rivals the reader has not met.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        unmet_rivals: bool,
+    },
+    /// An empire's sale at the world market, by hand and by its standing rule together. Private to
+    /// its team. Sent when it was ordered by hand or anything sold.
+    MarketSold {
+        player: PlayerId,
+        kind: crate::industry::SupplyKind,
+        /// What was ordered by hand, plus what the standing rule offered.
+        asked: i32,
+        filled: i32,
+        /// The part of `filled` sold by the standing rule (`Order::SetSellAbove`).
+        #[serde(default, skip_serializing_if = "is_zero_i32")]
+        standing: i32,
+        gold: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        short: Option<SellShort>,
+    },
     /// An order that could not be carried out at resolution time.
     OrderFailed {
         player: PlayerId,
@@ -990,6 +1027,26 @@ pub enum Event {
     GameDrawn {
         reason: String,
     },
+}
+
+/// Why a market purchase was cut short.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BuyShort {
+    /// More would have cost more than the order allowed.
+    Limit,
+    /// The treasury held less than the order allowed.
+    Treasury,
+    /// It could pay for more, but the units did not divide evenly between the buyers.
+    Shared,
+}
+
+/// Why a market sale was cut short.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SellShort {
+    /// Less was free than was ordered.
+    Stock,
+    /// More would have paid the standing sale under 1 Gold a unit.
+    Price,
 }
 
 fn is_zero_u32(n: &u32) -> bool {
