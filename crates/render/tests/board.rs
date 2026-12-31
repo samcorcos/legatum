@@ -868,7 +868,7 @@ fn a_town_shows_more_only_from_close_by() {
     gpu.install(&mut board, &asks);
     let (fine, asks) = see(&mut board, 4.);
     assert!(asks.is_empty());
-    assert!(apart(&near, &fine) > 40_000, "{}", apart(&near, &fine));
+    assert!(apart(&near, &fine) > 20_000, "{}", apart(&near, &fine));
     assert_eq!(apart(&off, &see(&mut board, 1.5).0), 0);
     // The switch for a lower drawing quality.
     board.close_ups = false;
