@@ -48,7 +48,7 @@
     },
     {
      "k": "p",
-     "t": "**AI level.** Every level uses the same AI. Very Easy and Easy only weaken its cities and units. On Very Easy, AI cities make 25% less Production, Gold and Science. AI units lose 20% of their strength before bonuses. On Easy, AI cities make 10% less Production, Gold and Science. AI units lose 5% of their strength before bonuses. Normal AI empires play by the same rules as you. No level gets a bonus."
+     "t": "**AI level.** Every level uses the same AI. Very Easy and Easy only weaken its cities and units, and barbarians. On Very Easy, AI cities make 25% less Production, Gold and Science. AI and barbarian units lose 20% of their strength before bonuses. On Easy, AI cities make 10% less Production, Gold and Science. AI and barbarian units lose 5% of their strength before bonuses. If AI empires have different levels, barbarians follow the hardest one. Normal AI empires play by the same rules as you. No level gets a bonus."
     },
     {
      "k": "p",
