@@ -294,6 +294,9 @@ impl Draw<'_> {
             },
             _ => format.into(),
         })];
+        if into == Into::Sun {
+            targets.clear();
+        }
         if let Into::Two([_, second]) = into {
             targets.push(Some(second.into()));
         }
