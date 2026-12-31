@@ -302,7 +302,7 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
   return waits;
 }
 /** Whether a unit's weapon is home long before its strike clip ends (measured on the packs in recovery.test.ts). */
-function homeEarly({ kind, faction, raider }: UnitPiece): boolean {
+export function homeEarly({ kind, faction, raider }: UnitPiece): boolean {
   switch (kind) {
     case 'Spearman': return !raider && faction !== 'Sparta' && faction !== 'Aztecs';
     case 'Cataphract': return faction !== 'Mongols';
