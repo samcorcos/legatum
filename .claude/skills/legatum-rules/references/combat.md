@@ -13,7 +13,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 - **Attacked by an empire it can't fight.** When an empire at Peace with the guard's (or barbarians, for a Celtic guard) actually shoots at or storms the city, the guard steps to the nearest free tile it may stand on (`buy_city::nearest_outside`) before that shot or that round. It may use any tile it could be ordered to: Coast with Sailing, Mountains for the Swiss. Land comes before water at the same distance. If no such tile exists on the map, it disbands, so the city can always fall. An enemy that only stands nearby moves nobody.
 - **The Alliance is over.** At the end of the turn it moves to the nearest free tile outside a city that it can enter. At equal distance it prefers land (`occupation::leave_foreign_cities`).
 
-The map never asks for War on the guard's empire when a soldier is sent into the city (#4590): only the city's owner counts (`diplomacy.ts::peacefulAt`, `guardGivesWay`; Rust `intent.rs::peaceful_at`, `rel.rs::guard_gives_way`). The route, the reach and the cards treat the guard as giving way.
+The map never asks for War on the guard's empire when a soldier is sent into the city (#4590): only the city's owner counts (`diplomacy.ts::peacefulAt`, `guardGivesWay`). The route, the reach and the cards treat the guard as giving way.
 
 A Settler taken with the city always steps out at the end of the turn.
 

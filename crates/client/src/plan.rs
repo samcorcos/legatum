@@ -4682,6 +4682,41 @@ mod tests {
     use legatum_core::industry::SupplyKind;
     use legatum_core::stockpile;
 
+    #[test]
+    fn raze_forecast_pays_for_siege_before_city_builds_even_when_listed_last() {
+        let faction = Faction::Switzerland;
+        let mut s = game_with(&[0, 1], &[faction, Faction::Rome], RelationState::Peace);
+        let home = city(&mut s, 0, hex(2, 2));
+        city(&mut s, 1, hex(10, 8));
+        let me = PlayerId(0);
+        s.player_mut(me).gold = 100_000;
+        s.player_mut(me)
+            .techs
+            .extend([TechId::Mathematics, TechId::IronWorking]);
+        let unit = crate::tests::unit(&mut s, 0, UnitKind::Spearman, hex(2, 2).neighbors()[1]);
+        let item = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        let orders = [
+            Order::SetProduction { city: home, item },
+            Order::UpgradeSiege { unit },
+        ];
+        for iron in [10, 20] {
+            stock(&mut s, 0, &[(SupplyKind::Iron, iron)]);
+            let errors = legatum_core::validate_orders(&s, me, &orders);
+            assert_eq!(
+                errors.iter().map(|e| e.index).collect::<Vec<_>>(),
+                if iron == 10 { vec![0] } else { vec![] },
+                "{errors:?}"
+            );
+            let view = view_of(s.clone(), 0);
+            let mut planned = PlannedStock::from_view(&view);
+            let known = view.research.known.iter().copied().collect();
+            project_pre_city_unit_orders(&view, &orders, faction, &known, &mut planned);
+            assert_eq!(planned.can_start(home, item), errors.is_empty());
+        }
+    }
+
     /// The forecast refuses to start or buy a building for want of materials exactly when the engine does.
     #[test]
     fn builds_are_refused_as_the_engine_refuses_them() {

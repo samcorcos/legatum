@@ -32,7 +32,7 @@ Direct dependencies, from the manifests:
 | `archive` | `wasm` |
 | `analysis` | `core`, `wasm`, `archive` |
 | `sim` | `core`, `ai`, `wasm`, `archive`, `analysis` |
-| `render` | `core`, `client` |
+| `render` | `core` |
 | `map-web` (wasm32 only) | `core`, `render` |
 | `rl` | `core`, `ai` |
 
