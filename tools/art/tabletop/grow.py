@@ -140,12 +140,6 @@ def mixed(level, held, tris, tri, share):
     return out
 
 
-def late(pos):
-    """When in the growth a corner goes, from 0 to 1: a slow wave through the figure, so that it never changes all at once."""
-    x, y, z = pos.T
-    return 0.5 + 0.5 * np.sin(0.31 * z + 1.3 * np.sin(0.23 * x + 0.17 * y)) * np.cos(0.19 * x - 0.27 * y + 0.11 * z)
-
-
 def _few(job):
     p, tris, label, meshes = job
     label, left = label.copy(), np.ones(len(tris), bool)
@@ -297,7 +291,7 @@ def hide(pool, fine, coarse, on, there):
 
 def grow(fine, coarse, bones):
     """The finer mesh and then its underlay as one level, whose last `under` triangles are the underlay, the starts of its corners (another
-    level with as many, and `late`), and what was done. The levels are as pack.py has them."""
+    level with as many, and `late`, 1 for one that starts or ends in a point), and what was done. The levels are as pack.py has them."""
     fine, coarse = ({k: np.asarray(l[k] if k in l else np.zeros((len(l['pos']), 4))) for k in KEYS} | {'tris': np.asarray(l['tris'], int)} for l in (fine, coarse))
     fh, ch = dense(fine, bones), dense(coarse, bones)
     with Pool(4) as pool:
@@ -308,9 +302,10 @@ def grow(fine, coarse, bones):
         hidden['pos'] = hidden['pos'] - UNDER * hidden['normal']
     place, _, _, corner, alone = there
     goal['pos'] = goal['pos'] - np.where(alone, 0., depth[corner])[:, None] * place['normal'][corner]
+    # Such corners take their own time (`growth_of_unit` in models.wgsl).
+    start['late'], under_late = on[4].astype(float), alone.astype(float)
     n = len(own['pos'])
     level = {k: np.concatenate([own[k], goal[k]]) for k in KEYS} | {'tris': np.concatenate([own['tris'], n + under['tris']]), 'under': len(under['tris'])}
-    start = {k: np.concatenate([start[k], under[k]]) for k in KEYS}
-    start['late'] = late(start['pos'])
+    start = {k: np.concatenate([start[k], under[k]]) for k in KEYS} | {'late': np.concatenate([start['late'], under_late])}
     done = {'triangles': [len(fine['tris']), len(under['tris'])], 'corners': [len(fine['pos']), n, len(under['pos'])], 'points': [points, points2], 'over': over}
     return level, start, done

@@ -71,7 +71,8 @@ pub struct Pack {
     pub indices: Vec<u16>,
     pub bend: Option<Bend>,
     /// Where each corner starts from, on the coarser copy that its level grows out of (`growing` in models.wgsl), and in a pack that
-    /// bends, how that place hangs. Empty in a pack that does not grow. The last byte says how late a corner goes.
+    /// bends, how that place hangs. Empty in a pack that does not grow. The last byte says how late a corner of a town goes, and on a unit,
+    /// 255 for one that starts or ends in a point.
     pub from: Vec<Corner>,
     pub from_holds: Vec<Hold>,
     /// The pack with the lighter copy of these models, for one that grows.

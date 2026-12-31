@@ -60,7 +60,8 @@ struct Stand {
     @location(12) tip: vec4f,
 }
 // Where a corner of a finer copy starts, on its coarser one. Both as `Corner` has them, not unpacked, since a device need take no more
-// than 16 inputs. The last byte is not the land's: it says how late in the growth the corner goes.
+// than 16 inputs. The last byte is not the land's: it says how late in the growth a corner of a town goes, and on a unit, whether the corner
+// grows out of a point or shrinks into one.
 struct From { @location(13) p: vec3u, @location(14) look: vec3u }
 // The bones and the shares of that place, as `Hold` has them.
 struct FromHold { @location(15) hold: vec2u }
@@ -219,38 +220,52 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     if s.blend.x != 0u || s.blend.w == 0u || part == 0u { return v.xyz; }
     return v*between(part,s.blend.zw,f32(s.blend.y)/255.);
 }
-// How much of a corner's own growth is done, which begins later for some than for others: of its place, then of its look. The look
-// follows, so that what comes through the coarser surface still looks like it.
-const TAKES: f32 = .4;
-fn growth(late: f32, s: Stand) -> vec2f {
-    let place = smoothstep(0.,1.,(s.tip.z-late*(1.-TAKES))/TAKES);
+// How much of a corner's growth is done: of its place, then of its look. The look follows, so that what comes through the coarser surface
+// still looks like it.
+fn growth(done: f32) -> vec2f {
+    let place = smoothstep(0.,1.,done);
     return vec2(place,smoothstep(.3,1.,place));
 }
+// In a town some corners begin later than others, and each takes this much of the time. A unit grows all at once: where the corners of one
+// large triangle were at different stages, its two copies came apart at a bent elbow or hem.
+const TAKES: f32 = .4;
 // A corner on its way from `f`.
-// `back` is how far it is to hide.
-struct Grown { c: Corner, uv: vec2f, p: vec3f, n: vec3f, share: vec2f, back: f32 }
+struct Grown { c: Corner, uv: vec2f, p: vec3f, n: vec3f, share: vec2f }
 // Of the two copies, one hides behind the other: first the finer, at the end the coarser. Neither lies all under the other, with its
 // thin parts, its dips and its bent limbs, so the one that hides goes back from the eye, each place along its own line of sight. That
-// moves nothing on the screen. At every moment one of the two stays where it is: with both of them behind their places, the back of a
-// shield or the inside of a body would come out in front.
+// moves nothing on the screen. At every moment one of the two stays where it is: with both of them behind their places, the back
+// of a shield or the inside of a body would come out in front.
 const HIDES: f32 = 1.5;
-
-fn grown(c: Corner, f: From, s: Stand) -> Grown {
+// They never lie at one depth, or both would show on somebody who fades.
+const APART: f32 = .05;
+// What faces away from the eye goes back too while the two change places, or the inner side of thin cloth would come through the outer one.
+const LINING: f32 = .6;
+// How far back a place of a unit goes.
+fn hidden(coarser: bool, n: vec3f, p: vec3f, done: f32) -> f32 {
+    let first = done < .5;
+    let back = select(0.,APART+HIDES*abs(1.-2.*done),first != coarser);
+    return back+LINING*4.*done*(1.-done)*smoothstep(0.,.3,dot(n,normalize(p-board.eye)));
+}
+// What grows out of a point has done so by the middle, and what shrinks into one begins there: each while its copy hides. Else there
+// would be a hole in both. The look changes only from the middle on, on the finer copy: the coarser one keeps its own while it shows, since
+// what lies nearest to one of its corners may be the body below the cloth.
+fn growth_of_unit(coarser: bool, alone: bool, done: f32) -> vec2f {
+    let own = select(done,select(min(2.*done,1.),max(2.*done-1.,0.),coarser),alone);
+    return vec2(smoothstep(0.,1.,own),smoothstep(.5,1.,done));
+}
+fn grown(c: Corner, f: From, s: Stand, share: vec2f) -> Grown {
     let n = unpack4x8snorm(f.look.x);
     let extra = unpack4x8unorm(f.look.z);
-    let share = growth(extra.w,s);
-    // The coarser copy's corners start under an open sky of less than nothing.
-    let back = HIDES*max(2.*select(1.-share.x,share.x,n.w < 0.)-1.,0.);
-    var g = Grown(c,unpack2x16unorm(f.look.y),bitcast<vec3f>(f.p),n.xyz,share,back);
+    var g = Grown(c,unpack2x16unorm(f.look.y),bitcast<vec3f>(f.p),n.xyz,share);
     g.c.n.w = mix(abs(n.w),c.n.w,g.share.y);
     g.c.extra = vec4(mix(extra.xyz,c.extra.xyz,g.share.y),c.extra.w);
     return g;
 }
-fn shows_growth(v: Solid, g: Grown) -> Solid {
+fn shows_growth(v: Solid, g: Grown, back: f32) -> Solid {
     var out = v;
     out.p.w = g.share.y;
     out.uv = vec4(v.uv.xy,g.uv);
-    let behind = board.view*vec4(v.p.xyz+normalize(v.p.xyz-board.eye)*g.back,1.);
+    let behind = board.view*vec4(v.p.xyz+normalize(v.p.xyz-board.eye)*back,1.);
     out.clip.z = behind.z/behind.w*v.clip.w;
     return out;
 }
@@ -260,16 +275,16 @@ const DROP: f32 = 10.;
 fn sunk(p: vec3f, n: vec3f, s: Stand) -> vec3f { return p-n*SINK*min(2.*s.tip.w,1.); }
 fn dropped(p: vec3f, s: Stand) -> vec3f { return p-vec3(0.,0.,DROP*max(2.*s.tip.w-1.,0.)); }
 fn growing_corner(c: Corner, f: From, s: Stand) -> Grown {
-    var g = grown(c,f,s);
-    // A town's lighter copy is a pack of its own, which sinks into the ground (`sunk`), so nothing here has to hide.
-    g.back = 0.;
+    let late = unpack4x8unorm(f.look.z).w;
+    var g = grown(c,f,s,growth((s.tip.z-late*(1.-TAKES))/TAKES));
     g.c.p = mix(g.p,c.p,g.share.x);
     g.c.n = vec4(mix(g.n,c.n.xyz,g.share.y),g.c.n.w);
     return g;
 }
 @vertex fn growing_still(c: Corner, s: Stand, f: From) -> Solid {
     let g = growing_corner(c,f,s);
-    return shows_growth(stands(g.c,s),g);
+    // A town's lighter copy is a pack of its own, which sinks into the ground (`sunk`), so nothing here has to hide.
+    return shows_growth(stands(g.c,s),g,0.);
 }
 @vertex fn growing_still_sun(c: Corner, s: Stand, f: From) -> @builtin(position) vec4f {
     return stands_sun(growing_corner(c,f,s).c,s);
@@ -320,7 +335,7 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid { return ridden_at(vec4(c.p,
 const CLEAR: f32 = 1.;
 fn ridden_at(p: vec3f, n: vec3f, c: Corner, s: Stand) -> Solid {
     var v = solid(rides(p,s),n,c,s);
-    v.packed.x |= pack4x8unorm(vec4(0.,0.,0.,s.tip.w));
+    v.packed.x |= pack4x8unorm(vec4(0.,0.,0.,min(4.*s.tip.w,1.)));
     v.n = vec4(tipped(v.n.xyz,s.tip.xy),v.n.w);
     // A lost machine is black (`lean::char`): in patches, and its stone and its ring only a little.
     let way = u32(s.tint.z*255.+.5);
@@ -371,11 +386,15 @@ fn from_hold(f: FromHold) -> Hold {
 }
 // It moves as the place it starts from, then more and more as itself. Most corners hang on the same bones in both.
 fn grown_up(c: Corner, f: From, own: mat3x4f, was: mat3x4f, s: Stand) -> Solid {
-    var g = grown(c,f,s);
+    // The coarser copy's corners start under an open sky of less than nothing.
+    let coarser = unpack4x8snorm(f.look.x).w < 0.;
+    let alone = unpack4x8unorm(f.look.z).w > .5;
+    var g = grown(c,f,s,growth_of_unit(coarser,alone,s.tip.z));
     let p = mix(vec4(g.p,1.)*was,vec4(c.p,1.)*own,g.share.x);
     let n = mix(vec4(g.n,0.)*was,vec4(c.n.xyz,0.)*own,g.share.y);
     g.c.p = mix(g.p,c.p,g.share.x);
-    return shows_growth(ridden_at(p,n,g.c,s),g);
+    let v = ridden_at(p,n,g.c,s);
+    return shows_growth(v,g,hidden(coarser,normalize(v.n.xyz),v.p.xyz,s.tip.z));
 }
 fn same(a: Hold, b: Hold) -> bool { return all(a.bones == b.bones) && all(a.shares == b.shares); }
 @vertex fn growing(c: Corner, h: Hold, s: Stand, f: From, k: FromHold) -> Solid {

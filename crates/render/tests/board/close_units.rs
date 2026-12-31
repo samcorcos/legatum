@@ -111,9 +111,9 @@ fn ways(corners: &[(Corner, Hold)]) -> impl Fn(&Corner) -> glam::Vec3 + use<> {
     move |c| ways[&place(c)].normalize_or_zero()
 }
 
-/// The same corner moved so far that way.
-fn out((mut corner, hold): (Corner, Hold), way: glam::Vec3, by: f32) -> (Corner, Hold) {
-    corner.position = (glam::Vec3::from(corner.position) + way * by).into();
+/// The same corner moved by so much.
+fn out((mut corner, hold): (Corner, Hold), by: glam::Vec3) -> (Corner, Hold) {
+    corner.position = (glam::Vec3::from(corner.position) + by).into();
     (corner, hold)
 }
 
@@ -135,15 +135,16 @@ fn thick(from: &Corner, way: glam::Vec3, corners: &[(Corner, Hold)], sides: &[[u
 /// A level that grows out of this one: finer, with bumps so high. As tools/art/tabletop/grow.py lays them, each copy lies just under the
 /// other where that one shows, and the coarser one goes in as deep as the dips, but not through a thin part.
 fn grow(coarse: &(Vec<(Corner, Hold)>, Vec<[u16; 3]>), triangles: usize, high: f32) -> Grows {
+    // One way for all that lies there, or the inner side of thin cloth would come through the outer one.
     let bump = |c: &Corner| {
-        let wave = c.position.map(|v| (2.5 * v).sin());
-        high * (wave[0] + wave[1] + wave[2]) / 3.
+        let [x, y, z] = c.position.map(|v| (2.5 * v).sin());
+        glam::vec3(y, z, x) * high / 3_f32.sqrt()
     };
     let (mut fine, mut sides) = coarse.clone();
     refine(&mut fine, &mut sides, triangles);
     let way = ways(&fine);
     let mut corners: Vec<_> = (fine.iter())
-        .map(|&c| [bump(&c.0), -0.04].map(|by| out(c, way(&c.0), by)))
+        .map(|&c| [bump(&c.0), way(&c.0) * -0.04].map(|by| out(c, by)))
         .collect();
     let first = corners.len();
     corners.extend((coarse.0.iter()).map(|&c| {
@@ -151,8 +152,8 @@ fn grow(coarse: &(Vec<(Corner, Hold)>, Vec<[u16; 3]>), triangles: usize, high: f
         let mut start = c;
         start.0.normal[3] = -start.0.normal[3].max(1);
         let (way, bump) = (way(&c.0), bump(&c.0));
-        let deep = (high + bump).min(0.4 * thick(&c.0, -way, &fine, &sides));
-        [out(c, way, bump - 0.04 - deep), start]
+        let deep = (high + bump.dot(way)).min(0.4 * thick(&c.0, -way, &fine, &sides));
+        [out(c, bump - way * (0.04 + deep)), start]
     }));
     let under = |side: &[u16; 3]| side.map(|k| u16::try_from(first + usize::from(k)).unwrap());
     sides.extend(coarse.1.iter().map(under));
@@ -206,15 +207,7 @@ fn finer(triangles: [usize; 2], paint: [u32; 2]) -> Files {
         .enumerate()
     {
         let corners: Vec<Corner> = mesh.iter().map(|c| c[k].0).collect();
-        let mut starts = corners.clone();
-        // In a start, the last byte is how late the corner goes: a slow wave through the figure.
-        for c in &mut starts {
-            let [x, y, z] = c.position;
-            let wave = (0.31 * z).sin() * (0.19 * x - 0.27 * y + 0.11 * z).cos();
-            c.extra[3] = (127.5 + 127.5 * wave) as u8;
-        }
         let holds: Vec<Hold> = mesh.iter().map(|c| c[k].1).collect();
-        let corners = if k == 0 { corners } else { starts };
         files.insert(names[0].into(), bytemuck::cast_slice(&corners).to_vec());
         files.insert(names[1].into(), bytemuck::cast_slice(&holds).to_vec());
     }
@@ -239,7 +232,7 @@ fn given(triangles: [usize; 2]) -> (Option<PathBuf>, Files) {
     (Some(folder), files)
 }
 
-/// The finer copy comes. Its sheet is the lighter one's with red and blue changed over, or the one in this folder.
+/// The finer copy comes. Its sheet is the lighter one's, but paler, or the one in this folder.
 fn come_from(
     gpu: &Gpu,
     board: &mut Board,
@@ -254,7 +247,11 @@ fn come_from(
         let picture = picture.resize_exact(w, h, image::imageops::FilterType::Triangle);
         let mut picture = picture.to_rgba8();
         if folder.is_none() {
-            picture.pixels_mut().for_each(|p| p.0.swap(0, 2));
+            let pale = |v: u8| 255 - ((255 - u32::from(v)) * 11 / 20) as u8;
+            picture.pixels_mut().for_each(|p| {
+                let [r, g, b, a] = p.0;
+                p.0 = [pale(r), pale(g), pale(b), a];
+            });
         }
         gpu.send(to, &picture);
         paint.then_some(()).ok_or("no picture".into())
@@ -653,6 +650,13 @@ fn nothing_strange_shows_while_a_unit_grows() {
         };
         let all: Vec<_> = film[1..64].iter().map(strange).collect();
         println!("strange pixels, frame by frame: {all:?}");
+        if let Some(to) = std::env::var_os("LEGATUM_FILM").map(PathBuf::from) {
+            let most = (0..all.len()).max_by_key(|&k| all[k]).unwrap() + 1;
+            for k in [0, most, 30, 70] {
+                let name = format!("strange-{clip}-{turn}-{k:02}.png");
+                film[k].save(to.join(name)).unwrap();
+            }
+        }
         worst.push(all.into_iter().max().unwrap());
     }
     assert!(worst.iter().all(|&n| n <= 40), "{worst:?}");
