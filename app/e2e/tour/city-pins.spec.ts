@@ -118,7 +118,7 @@ for (const size of SIZES) test.describe(`city pins ${size.name}`, () => {
     });
     await page.reload();
     await page.getByRole('button', { name: /^Continue/ }).click();
-    await expect(page.getByTestId('pins-button')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('.city-panel, .unit-panel').first()).toBeVisible({ timeout: 60_000 });
     await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.select(null); s.jumpTo(s.views![0].cities.find((c) => c.owner === s.views![0].me)!.pos); });
     await page.waitForTimeout(500);
     await parkMouse(page);
