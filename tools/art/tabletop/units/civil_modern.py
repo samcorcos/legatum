@@ -764,6 +764,27 @@ def scout_clips(pack):
     p.write(pack)
 
 
+def scout_staff(pack):
+    """In the blow the staff comes down past his right side: its rear end stays outside the cloak, and the fork lands where he looks. This comes
+    after `tuck`, which fits the two coarser copies to rows of the blow: made any earlier, it would move their corners all over."""
+    p, (staff, J), one = Poser(pack, SCOUT_HANDS), (STAFF[0][4], pack.J), np.eye(3)
+    clip = pack.list['clips']['strike']
+    aside = lambda *v: tip(0, 0, -23) @ tip(*v)  # noqa: E731
+    for i, row in enumerate(pack.poses[clip['first']:][:clip['count']]):
+        t = i / (clip['count'] - 1)
+        place = keys([(0, *staff), (.1, -11, -7.5, 30.5), (.21, -10.5, -6, 38.5), (.29, -10.5, 2.5, 38), (.35, -8.8, 9.6, 32), (.45, -8.4, 9, 27.8),
+                      (.6, -9.4, 6.5, 27.8), (.8, -10.8, -4.6, 29.5), (.93, *staff), (1, *staff)], t)
+        turn = turns([(0, one), (.1, tip(4, 4)), (.21, tip(24, 12)), (.35, aside(-92, 6, 4)), (.45, aside(-110, 4, 6)), (.6, aside(-80, 6)), (.9, one), (1, one)], t)
+        p.hold(row, [20], staff, turn, place, [('r', 0)])
+        # Left to itself the elbow would turn over as his hand passes his shoulder. It points out to his right, then down.
+        shoulder, bent, hand = (at(row[B[on]], J[b]) for on, b in (('spine_03', 'upperarm_r'), ('upperarm_r', 'lowerarm_r'), ('hand_r', 'hand_r')))
+        axis, k = unit(hand - shoulder), keys([(0, 0), (.1, 0), (.22, 1), (.72, 1), (.9, 0), (1, 0)], t)[0]
+        off = bent - shoulder - (bent - shoulder) @ axis * axis
+        way = keys([(0, -6, 0, 2), (.22, -6, -1, 1.5), (.35, -5, -3, 1), (.6, -5, -4, -1), (.72, -5, -4, -2.5), (1, -5, -3, -3)], t)
+        way = (1 - k) * unit(off) + k * unit(way - way @ axis * axis)
+        p.hold(row, [20], staff, turn, place, [('r', np.degrees(np.arctan2(np.cross(off, way) @ axis, off @ way)))])
+
+
 def scout_cloak(pack):
     """Fold the cloak over the fallen Scout after fitting the three meshes to one another."""
     cloak, hem = 19, 21
@@ -1211,6 +1232,7 @@ def build(unit, folder):
     tuck(pack, most=(.8, 1.3 if unit == 'scout' else .7))  # The far cloak has long flat sides.
     if unit == 'scout':
         scout_cloak(pack)
+        scout_staff(pack)
     pack.write(folder)
     roll.repair(folder)
     if unit in walk.UNITS:

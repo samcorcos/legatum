@@ -289,7 +289,7 @@ def write(folder, name):
 
 # The original rows bracketing the hit, inclusive of the nearest frames at 28% and 45%.
 HIT = dict(zip(UNITS, ('8bf0d2f0f60e2fa5', '05b4cdb15d604943', 'fbe9ed1eaeef993f',
-                       '6619879a787cc9d1', '1f9189281f72308d', '42f06a135825597c')))
+                       '6619879a787cc9d1', '1f9189281f72308d', 'e66b51576ad173a8')))
 
 
 def verify(folder, name):
