@@ -19,7 +19,7 @@ fn raider_plan(
         home,
         raid,
     };
-    match super::raider_plan(s, &r, claimed) {
+    match super::raider_plan(s, &r, &BTreeSet::new(), claimed) {
         Act::Goto(h) => (Some(h), None),
         Act::Shoot(h) => (None, Some(h)),
         Act::Hold | Act::Pillage => (None, None),
@@ -687,9 +687,18 @@ fn raiders_attack_an_unwalled_city_but_bleed_a_walled_one_from_outside_its_fire(
             home: Some(hex(10, 8)),
             raid: Some(c),
         };
-        super::raider_plan(s, &r, &mut BTreeSet::new())
+        super::raider_plan(s, &r, &BTreeSet::new(), &mut BTreeSet::new())
     };
-    assert_eq!(plan(&s), Act::Goto(hex(5, 5)), "no Walls: strike the city");
+    assert_ne!(
+        plan(&s),
+        Act::Goto(hex(5, 5)),
+        "alone, it waits for the band"
+    );
+    let others = [hex(5, 4), hex(4, 5)].map(|h| spawn(&mut s, UnitKind::Spearman, h));
+    assert_eq!(plan(&s), Act::Goto(hex(5, 5)), "no Walls: strike together");
+    for id in others {
+        s.units.remove(&id);
+    }
     // Walls fire within two tiles: the raider walks to an improvement beyond them.
     s.cities
         .get_mut(&c)
@@ -731,7 +740,7 @@ fn a_ranged_raider_closes_in_until_barbarians_can_see_the_city() {
             home: Some(hex(10, 8)),
             raid: Some(c),
         };
-        super::raider_plan(&s, &r, &mut BTreeSet::new())
+        super::raider_plan(&s, &r, &BTreeSet::new(), &mut BTreeSet::new())
     };
     // Unseen at range 3: no shot that the turn would reject; it closes to the prowl distance.
     match plan(&sight) {
@@ -776,14 +785,14 @@ fn pillage_pays_the_camp_and_a_hurt_raider_falls_back_home() {
         home: Some(hex(9, 2)),
         raid: Some(c),
     };
-    match super::raider_plan(&t, &r, &mut BTreeSet::new()) {
+    match super::raider_plan(&t, &r, &BTreeSet::new(), &mut BTreeSet::new()) {
         Act::Goto(h) => assert_eq!(h.distance(hex(9, 2)), 1),
         other => panic!("expected a retreat, got {other:?}"),
     }
     improved(&mut t, c, hex(2, 5), ImprovementKind::Farm);
     t.map.get_mut(hex(2, 5)).unwrap().pillaged = false;
     assert_eq!(
-        super::raider_plan(&t, &r, &mut BTreeSet::new()),
+        super::raider_plan(&t, &r, &BTreeSet::new(), &mut BTreeSet::new()),
         Act::Pillage
     );
 }
@@ -820,14 +829,15 @@ fn scout_pillage_is_not_planned_on_a_healthy_raid() {
     let mine = hex(1, 5);
     improved(&mut s, c, mine, ImprovementKind::Mine);
     let raider = spawn(&mut s, UnitKind::Scout, hex(9, 5));
+    let sight = BitSet::new(s.map.tiles.len());
     let plan = |s: &GameState| {
-        raid_plan(
-            s,
-            &s.units[&raider],
-            &s.cities[&c],
-            true,
-            &mut BTreeSet::new(),
-        )
+        let r = Raider {
+            sight: &sight,
+            id: raider,
+            home: None,
+            raid: Some(c),
+        };
+        super::raider_plan(s, &r, &BTreeSet::new(), &mut BTreeSet::new())
     };
 
     assert_ne!(plan(&s), Act::Goto(mine));
@@ -1967,4 +1977,104 @@ fn rome_frontier_spawns_two_on_opening_wave_and_refreshes_when_cap_full() {
         .filter(|c| c.rite.is_none() && c.pos.distance(hex(0, 0)) <= ROME_FRONTIER_RANGE)
         .count();
     assert_eq!(near_after, 1);
+}
+
+/// What barbarian `id` chooses with a camp at (10, 2), seeing the whole map.
+fn choice(s: &GameState, id: UnitId) -> Act {
+    let mut sight = BitSet::new(s.map.tiles.len());
+    for i in 0..s.map.tiles.len() {
+        sight.set(i);
+    }
+    let r = Raider {
+        sight: &sight,
+        id,
+        home: Some(hex(10, 2)),
+        raid: None,
+    };
+    super::raider_plan(s, &r, &BTreeSet::new(), &mut BTreeSet::new())
+}
+
+#[test]
+fn a_kill_pays_the_camp_half_the_units_cost_if_the_raider_lives() {
+    let mut s = peaceful();
+    let camp_id = add_camp(&mut s, hex(10, 2));
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+    s.barbarians.as_mut().unwrap().camps[0].raiders.push(raider);
+    let prey = unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    s.units.get_mut(&prey).unwrap().hp = 10;
+    let (next, _) = run(&s, &no_orders());
+    assert!(!next.units.contains_key(&prey));
+    let half = data::unit_stats(UnitKind::Spearman).cost / 2;
+    assert_eq!(camp(&next, camp_id).unwrap().plunder, half);
+    assert_eq!(
+        next.players[0].gold,
+        run(
+            &{
+                let mut t = s.clone();
+                t.units.remove(&prey);
+                t
+            },
+            &no_orders()
+        )
+        .0
+        .players[0]
+            .gold,
+        "the owner loses the unit, not Gold"
+    );
+    // Nobody left to carry it: no Gold.
+    let mut t = s.clone();
+    t.units.remove(&raider);
+    strip_fallen(&mut t, UnitKind::Spearman, hex(5, 5), [raider].into_iter());
+    assert_eq!(camp(&t, camp_id).unwrap().plunder, 0);
+}
+
+#[test]
+fn a_raider_never_dies_for_a_kill() {
+    let mut s = peaceful();
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+    let prey = unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    s.units.get_mut(&prey).unwrap().hp = 10;
+    assert_eq!(choice(&s, raider), Act::Goto(hex(5, 5)));
+    s.units.get_mut(&raider).unwrap().hp = 10;
+    match choice(&s, raider) {
+        Act::Goto(h) => assert_eq!(h.distance(hex(10, 2)), 1, "it goes home"),
+        other => panic!("expected a retreat, got {other:?}"),
+    }
+}
+
+#[test]
+fn raiders_leave_an_even_fight_alone_and_attack_together() {
+    let mut s = peaceful();
+    let a = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+    unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    assert_ne!(choice(&s, a), Act::Goto(hex(5, 5)));
+    let b = spawn(&mut s, UnitKind::Spearman, hex(5, 4));
+    let c = spawn(&mut s, UnitKind::Spearman, hex(4, 5));
+    for id in [a, b, c] {
+        assert_eq!(choice(&s, id), Act::Goto(hex(5, 5)));
+    }
+}
+
+#[test]
+fn a_hurt_archer_stops_shooting_and_goes_home() {
+    let mut s = peaceful();
+    let archer = spawn(&mut s, UnitKind::Archer, hex(6, 5));
+    unit(&mut s, 0, UnitKind::Horseman, hex(4, 5));
+    s.units.get_mut(&archer).unwrap().hp = RETREAT_HP - 1;
+    match choice(&s, archer) {
+        Act::Goto(h) => assert_eq!(h.distance(hex(10, 2)), 1),
+        other => panic!("expected a retreat, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_raider_leaves_a_settler_that_an_army_stands_beside() {
+    let mut s = peaceful();
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+    unit(&mut s, 0, UnitKind::Settler, hex(5, 5));
+    assert_eq!(choice(&s, raider), Act::Goto(hex(5, 5)));
+    for h in [hex(4, 5), hex(4, 4), hex(4, 6), hex(3, 5)] {
+        unit(&mut s, 0, UnitKind::Spearman, h);
+    }
+    assert_ne!(choice(&s, raider), Act::Goto(hex(5, 5)));
 }

@@ -29,11 +29,12 @@
 //!   (melee, ranged, melee) muster at the camp, one per [`RAID_SPAWN_INTERVAL`] turns, and march on it.
 //!   Killing the scout on its way home stops the raid, as in Civ 6. After a raid the camp
 //!   waits [`RAID_COOLDOWN`] turns before its scout reports again (Civ 6's raid throttle).
-//! - **Raiders** want Gold and want to live (rules 99). They capture lone civilians and attack
-//!   empire units in the open for a kill or a clear edge ([`RAID_EDGE`]; ranged raiders shoot
-//!   them). On a raid they attack the city while its Walls can't fire, burn a city they break
+//! - **Raiders** want Gold and want to live. Each turn a raider prices what it could take and
+//!   takes the best prize worth more than the risk to itself (`raider_plan`): killing a unit pays
+//!   half its cost ([`kill_gold`]), and raiders in reach of one target count on each other's
+//!   blows. They also capture lone civilians. On a raid they attack the city while its Walls can't fire, burn a city they break
 //!   into ([`burn_city`]) or loot a capital ([`loot_city`]), and otherwise pillage its improved
-//!   tiles out of its Walls' reach. Pillage, burning and looting fill the camp's plunder, which
+//!   tiles out of its Walls' reach. Kills, pillage, burning and looting fill the camp's plunder, which
 //!   buys more raiders (up to [`MAX_ARMY`]). Below [`RETREAT_HP`] a raider falls back to its camp,
 //!   the only place barbarians heal (besides pillaging a Farm or Pasture). Captured civilians
 //!   become barbarian and walk to a camp; clearing the camp (or catching them on the way)
@@ -86,9 +87,13 @@ pub const RAID_SPAWN_INTERVAL: u32 = 2;
 pub const MAX_RAIDERS: usize = 4;
 pub const SCOUT_RANGE: i32 = 7;
 pub const ROAM_RADIUS: i32 = 3;
-/// Raiders attack a unit in the open only to kill it or when they expect to deal this much
-/// more damage than they take.
-pub const RAID_EDGE: i32 = 10;
+/// Gold a barbarian strips from an empire's unit it kills, in percent of the unit's Production cost.
+pub const KILL_GOLD_PERCENT: i32 = 50;
+/// How much of its own replacement cost a raider counts as lost when it dies, in percent: higher
+/// is more cautious. Set by paired games (docs/learnings/2026-12/31-barbarians-weigh-gold.md).
+const LIFE_PERCENT: i32 = 100;
+/// Raiders this close together share the enemy's attention (`Raider::danger`).
+const BAND_RADIUS: i32 = 2;
 /// Raiders prowl this far from the raided city.
 pub const RAID_PROWL: i32 = 2;
 /// Turns a raid lasts before its raiders go home.
@@ -490,6 +495,7 @@ pub fn plan_turn(state: &mut GameState, events: &mut Vec<Event>) -> BarbarianPla
     let mut claimed = BTreeSet::new();
     let mut acts: BTreeMap<UnitId, Act> = BTreeMap::new();
     let looted = barb.looted.clone();
+    let guards: BTreeSet<UnitId> = barb.camps.iter().filter_map(|c| c.guard).collect();
     for camp in &mut barb.camps {
         if let Some(g) = camp.guard {
             let act = if state.units[&g].pos != camp.pos {
@@ -515,7 +521,7 @@ pub fn plan_turn(state: &mut GameState, events: &mut Vec<Event>) -> BarbarianPla
                 home: Some(camp.pos),
                 raid,
             };
-            acts.insert(r, raider_plan(state, &ctx, &mut claimed));
+            acts.insert(r, raider_plan(state, &ctx, &guards, &mut claimed));
         }
     }
     let homed: BTreeSet<UnitId> = barb
@@ -538,7 +544,7 @@ pub fn plan_turn(state: &mut GameState, events: &mut Vec<Event>) -> BarbarianPla
                 home: None,
                 raid: barb.uprisings.get(&id).copied(),
             };
-            acts.insert(id, raider_plan(state, &ctx, &mut claimed));
+            acts.insert(id, raider_plan(state, &ctx, &guards, &mut claimed));
         } else {
             // A captive walks to the nearest camp and waits there to be freed.
             let camp = barb
@@ -681,40 +687,94 @@ fn scout_goto(
     }
 }
 
-/// Expected damage both ways if barbarian `u` attacks unit `d` in melee (no rolls).
-fn melee_odds(state: &GameState, u: &crate::state::Unit, d: &crate::state::Unit) -> (i32, i32) {
-    // Barbarians never promote (level 0); the defender's promotions count.
-    let atk = combat::unit_attack_total_rules(
-        state.setup.rule_experiments.faction_rules_off,
+/// Strength of empire unit `d` defending where it stands (its promotions, terrain and rest count).
+fn defence_of(state: &GameState, d: &crate::state::Unit) -> i32 {
+    let terrain = state.map.get(d.pos).map_or(Terrain::Plains, |t| t.terrain);
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let faction = state.player(d.owner).faction;
+    let made_by = state.made_by(d);
+    combat::unit_defense_total_rules(
+        off,
+        faction,
+        made_by,
+        d.kind,
+        d.hp,
+        terrain,
+        d.fortify,
+        super::promotion::level_for_rules(off, faction, d.xp),
+    ) + combat::rome_barbarian_bonus_rules(off, faction, made_by, d.kind, false, true)
+        + combat::cossack_homeland_bonus_rules(
+            off,
+            faction,
+            made_by,
+            d.kind,
+            combat::in_or_adjacent_own_territory(state, d.owner, d.pos),
+        )
+}
+
+/// Strength of barbarian `u` attacking (barbarians never promote: level 0).
+fn attack_of(state: &GameState, u: &crate::state::Unit) -> i32 {
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let total = if data::unit_stats(u.kind).ranged > 0 {
+        combat::unit_ranged_total_rules
+    } else {
+        combat::unit_attack_total_rules
+    };
+    total(off, Faction::India, Faction::India, u.kind, u.hp, 0)
+}
+
+/// Expected damage to unit `d` and back to barbarian `u` if `u` attacks it. A shot takes no reply.
+fn unit_odds(state: &GameState, u: &crate::state::Unit, d: &crate::state::Unit) -> (i32, i32) {
+    odds(u, attack_of(state, u), defence_of(state, d))
+}
+
+fn odds(u: &crate::state::Unit, attack: i32, defence: i32) -> (i32, i32) {
+    let reply = if data::unit_stats(u.kind).ranged > 0 {
+        0
+    } else {
+        combat::base_damage(defence, attack)
+    };
+    (combat::base_damage(attack, defence), reply)
+}
+
+/// Expected damage empire unit `v` deals to barbarian `u` standing at `at`.
+fn blow(state: &GameState, v: &crate::state::Unit, u: &crate::state::Unit, at: Hex) -> i32 {
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let faction = state.player(v.owner).faction;
+    let made_by = state.made_by(v);
+    let level = super::promotion::level_for_rules(off, faction, v.xp);
+    let ranged = data::unit_stats(v.kind).ranged > 0;
+    let total = if ranged {
+        combat::unit_ranged_total_rules
+    } else {
+        combat::unit_attack_total_rules
+    };
+    let attack = total(off, faction, made_by, v.kind, v.hp, level)
+        + combat::rome_barbarian_bonus_rules(off, faction, made_by, v.kind, ranged, true);
+    let terrain = state.map.get(at).map_or(Terrain::Plains, |t| t.terrain);
+    let defence = combat::unit_defense_total_rules(
+        off,
         Faction::India,
         Faction::India,
         u.kind,
         u.hp,
+        terrain,
+        0,
         0,
     );
-    let terrain = state.map.get(d.pos).map_or(Terrain::Plains, |t| t.terrain);
-    let off = state.setup.rule_experiments.faction_rules_off;
-    let def_faction = state.player(d.owner).faction;
-    let def_made_by = state.made_by(d);
-    let def =
-        combat::unit_defense_total_rules(
-            off,
-            def_faction,
-            def_made_by,
-            d.kind,
-            d.hp,
-            terrain,
-            d.fortify,
-            super::promotion::level_for_rules(off, def_faction, d.xp),
-        ) + combat::rome_barbarian_bonus_rules(off, def_faction, def_made_by, d.kind, false, true)
-            + combat::cossack_homeland_bonus_rules(
-                off,
-                def_faction,
-                def_made_by,
-                d.kind,
-                combat::in_or_adjacent_own_territory(state, d.owner, d.pos),
-            );
-    (combat::base_damage(atk, def), combat::base_damage(def, atk))
+    combat::base_damage(attack, defence)
+}
+
+/// Gold barbarians strip from an empire's unit of `kind` when they kill it.
+pub fn kill_gold(kind: UnitKind) -> i32 {
+    data::unit_stats(kind).cost * KILL_GOLD_PERCENT / 100
+}
+
+/// `gold` for getting `part` of the way through `whole`. It grows with the square, so a scratch
+/// counts for little and finishing the job counts in full, for a prize and for a raider's life.
+fn progress(gold: i32, part: i32, whole: i32) -> i32 {
+    let (part, whole) = (part.clamp(0, whole.max(1)), whole.max(1));
+    gold * part * part / (whole * whole)
 }
 
 /// What one barbarian military unit plans with: the barbarians' sight, its home camp (None
@@ -724,6 +784,117 @@ struct Raider<'a> {
     id: UnitId,
     home: Option<Hex>,
     raid: Option<CityId>,
+}
+
+impl Raider<'_> {
+    fn sees(&self, state: &GameState, h: Hex) -> bool {
+        state.map.index(h).is_some_and(|i| self.sight.get(i))
+    }
+
+    /// Empire units the barbarians can see and would fight.
+    fn foes<'s>(&'s self, state: &'s GameState) -> impl Iterator<Item = &'s crate::state::Unit> {
+        state.units.values().filter(|v| {
+            !v.owner.is_barbarian() && !spares(state, v.owner) && self.sees(state, v.pos)
+        })
+    }
+
+    /// Expected damage at `at` from every visible empire unit in reach of it, `slain` left out.
+    /// Raiders fighting side by side share it: there is safety in numbers.
+    fn danger(&self, state: &GameState, at: Hex, slain: Option<UnitId>) -> i32 {
+        let u = &state.units[&self.id];
+        let total: i32 = self
+            .foes(state)
+            .filter(|v| is_military(v.kind) && Some(v.id) != slain)
+            .filter(|v| {
+                let stats = data::unit_stats(v.kind);
+                let reach = if stats.ranged > 0 {
+                    stats.range
+                } else {
+                    stats.moves
+                };
+                v.pos.distance(at) <= reach
+            })
+            .map(|v| blow(state, v, u, at))
+            .sum();
+        if total == 0 {
+            return 0;
+        }
+        let friends = state
+            .units
+            .values()
+            .filter(|v| v.id != u.id && in_band(v) && v.pos.distance(at) <= BAND_RADIUS)
+            .count() as i32;
+        total / (1 + friends)
+    }
+
+    /// Gold this raider expects to lose: its own replacement cost, by how near `taken` now and
+    /// the danger at `at` bring it to death.
+    fn risk(&self, state: &GameState, taken: i32, at: Hex, slain: Option<UnitId>) -> i32 {
+        let u = &state.units[&self.id];
+        let life = data::unit_stats(u.kind).cost * LIFE_PERCENT / 100;
+        progress(life, taken + self.danger(state, at, slain), u.hp)
+    }
+
+    /// The net Gold of attacking a target at `at` with `hp` left worth `prize`: `dealt` and
+    /// `taken` are this raider's own blow and the reply, `band` what every raider in reach would
+    /// deal together. None when the reply alone would kill the raider.
+    #[allow(clippy::too_many_arguments)]
+    fn attack(
+        &self,
+        state: &GameState,
+        prize: i32,
+        (dealt, taken): (i32, i32),
+        band: i32,
+        hp: i32,
+        at: Hex,
+        victim: Option<UnitId>,
+    ) -> Option<i32> {
+        let u = &state.units[&self.id];
+        if taken >= u.hp {
+            return None;
+        }
+        // A melee raider that kills steps into its victim's place; any other stays where it is.
+        let ends = if data::unit_stats(u.kind).ranged == 0 && dealt >= hp {
+            at
+        } else {
+            u.pos
+        };
+        let slain = victim.filter(|_| band >= hp);
+        Some(progress(prize, band, hp) - self.risk(state, taken, ends, slain))
+    }
+}
+
+/// Barbarian fighters fit to press an attack. Scouts don't fight.
+fn in_band(v: &crate::state::Unit) -> bool {
+    v.owner.is_barbarian() && is_military(v.kind) && v.kind != UnitKind::Scout && v.hp >= RETREAT_HP
+}
+
+/// Whether barbarian `u` can strike a target at `at` this turn.
+fn in_reach(state: &GameState, u: &crate::state::Unit, at: Hex) -> bool {
+    let stats = data::unit_stats(u.kind);
+    let d = at.distance(u.pos);
+    if stats.ranged > 0 {
+        (1..=stats.range).contains(&d) && clear_shot(state, u, at)
+    } else {
+        d <= stats.moves
+    }
+}
+
+/// The damage every barbarian fit to attack and in reach of `at` would deal together, `me`
+/// always counted. Camp guards never leave their camp, so they don't count.
+fn band_damage(
+    state: &GameState,
+    guards: &BTreeSet<UnitId>,
+    me: UnitId,
+    at: Hex,
+    dealt: impl Fn(&crate::state::Unit) -> i32,
+) -> i32 {
+    state
+        .units
+        .values()
+        .filter(|v| v.id == me || (in_band(v) && !guards.contains(&v.id) && in_reach(state, v, at)))
+        .map(dealt)
+        .sum()
 }
 
 /// Whether a walled city that barbarians would attack can fire at `h` this turn.
@@ -771,16 +942,8 @@ pub fn burns(city: &City) -> bool {
     !city.is_capital && !city.original_capital
 }
 
-/// Expected damage both ways if barbarian `u` attacks `city` in melee (no rolls).
+/// Expected damage to `city` and back to barbarian `u` if `u` attacks it. A shot takes no reply.
 fn city_odds(state: &GameState, u: &crate::state::Unit, city: &City) -> (i32, i32) {
-    let atk = combat::unit_attack_total_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        Faction::India,
-        Faction::India,
-        u.kind,
-        u.hp,
-        0,
-    );
     let def = combat::city_defense_vs(
         state.setup.rule_experiments,
         state.player(city.owner).faction,
@@ -791,86 +954,54 @@ fn city_odds(state: &GameState, u: &crate::state::Unit, city: &City) -> (i32, i3
         state.era_of(city.owner),
     )
     .total;
-    (combat::base_damage(atk, def), combat::base_damage(def, atk))
+    odds(u, attack_of(state, u), def)
 }
 
-/// One raider's choice. In order: shoot or catch something in the open; fall back home when
-/// hurt; on a raid, break into an unwalled city or pillage its land out of its Walls' reach;
-/// otherwise roam near the camp. `claimed` keeps two raiders off one captive or one tile.
-fn raider_plan(state: &GameState, r: &Raider, claimed: &mut BTreeSet<Hex>) -> Act {
-    let u = &state.units[&r.id];
-    let stats = data::unit_stats(u.kind);
-    let seen = |h: Hex| state.map.index(h).is_some_and(|i| r.sight.get(i));
-    let foe =
-        |v: &&crate::state::Unit| !v.owner.is_barbarian() && !spares(state, v.owner) && seen(v.pos);
-    let hurt = u.hp < RETREAT_HP;
-    // Ranged units shoot the weakest visible military unit in the open with a clear shot.
-    if stats.ranged > 0 {
-        let unit = state
-            .units
-            .values()
-            .filter(foe)
-            .filter(|v| is_military(v.kind) && (1..=stats.range).contains(&v.pos.distance(u.pos)))
-            .filter(|v| clear_shot(state, u, v.pos))
-            .filter(|v| state.city_at(v.pos).is_none())
-            .min_by_key(|v| (v.hp, v.id))
-            .map(|v| v.pos);
-        if let Some(t) = unit {
-            return Act::Shoot(t);
-        }
+/// Gold for breaking into `city`: burned, or looted when it is a capital.
+fn sack_prize(state: &GameState, city: &City) -> i32 {
+    if burns(city) {
+        BURN_GOLD_PER_POP * city.population.max(1)
     } else {
-        // Capture a lone civilian within reach.
-        let captive = state
-            .units
-            .values()
-            .filter(foe)
-            .filter(|v| {
-                !is_military(v.kind)
-                    && v.pos.distance(u.pos) <= stats.moves
-                    && state
-                        .map
-                        .get(v.pos)
-                        .is_some_and(|t| t.terrain != crate::Terrain::Mountains)
-            })
-            .filter(|v| !claimed.contains(&v.pos) && state.city_at(v.pos).is_none())
-            .filter(|v| {
-                state
-                    .units_at(v.pos)
-                    .filter(foe)
-                    .all(|w| !is_military(w.kind))
-            })
-            .min_by_key(|v| (v.pos.distance(u.pos), v.id))
-            .map(|v| v.pos);
-        if let Some(t) = captive {
-            claimed.insert(t);
-            return Act::Goto(t);
-        }
-        // Attack a unit in the open when the odds favor it.
-        let prey = state
-            .units
-            .values()
-            .filter(foe)
-            .filter(|v| is_military(v.kind) && v.pos.distance(u.pos) <= stats.moves)
-            .filter(|v| state.city_at(v.pos).is_none())
-            .filter_map(|v| {
-                let (dealt, taken) = melee_odds(state, u, v);
-                (dealt >= v.hp || (dealt >= taken + RAID_EDGE && taken < u.hp - RETREAT_HP / 2))
-                    .then_some((v.pos.distance(u.pos), -dealt, v.id, v.pos))
-            })
-            .min()
-            .map(|t| t.3);
-        if let Some(t) = prey {
-            return Act::Goto(t);
-        }
+        (LOOT_GOLD_PER_POP * city.population.max(1)).min(state.player(city.owner).gold.max(0))
     }
-    // Hurt: a Farm or Pasture underfoot heals; otherwise fall back to the camp and heal there.
-    if hurt {
-        if super::units::pillage_capable(u.kind)
-            && pillageable(state, u.pos)
-            && pillage_heals(state, u.pos)
-        {
-            return Act::Pillage;
-        }
+}
+
+/// One raider's choice. Everything it could take this turn is priced in Gold: what the camp
+/// would gain, less what the raider expects to lose of itself (`Raider::risk`). It takes the best
+/// prize that beats waiting. With none, it falls back to its camp when hurt or about to be
+/// killed; on a raid it closes in and waits for the others; otherwise it roams near the camp.
+/// `claimed` keeps two raiders off one captive or one tile.
+fn raider_plan(
+    state: &GameState,
+    r: &Raider,
+    guards: &BTreeSet<UnitId>,
+    claimed: &mut BTreeSet<Hex>,
+) -> Act {
+    let u = &state.units[&r.id];
+    let raided = r
+        .raid
+        .and_then(|c| state.cities.get(&c))
+        .filter(|c| !spares(state, c.owner));
+    // A raider that must run compares a prize with safety. A healthy one is in the danger where it
+    // stands whether it acts or waits, so only extra danger counts against a prize.
+    let run = u.hp < RETREAT_HP || r.danger(state, u.pos, None) >= u.hp;
+    let wait = if run {
+        0
+    } else {
+        -r.risk(state, 0, u.pos, None)
+    };
+    let (act, takes) = prizes(state, r, raided, guards, claimed)
+        .into_iter()
+        .filter(|(gold, _, _)| *gold > wait)
+        // The richest; ties go to the option listed first.
+        .rev()
+        .max_by_key(|(gold, _, _)| *gold)
+        .map_or((None, None), |(_, act, takes)| (Some(act), takes));
+    if let Some(act) = act {
+        claimed.extend(takes);
+        return act;
+    }
+    if run {
         return match r.home {
             Some(home) if home.distance(u.pos) <= 1 => Act::Hold,
             Some(home) => beside(state, home, u.pos, 1).map_or(Act::Hold, Act::Goto),
@@ -884,12 +1015,8 @@ fn raider_plan(state: &GameState, r: &Raider, claimed: &mut BTreeSet<Hex>) -> Ac
             .map_or(Act::Hold, Act::Goto),
         };
     }
-    if let Some(c) = r
-        .raid
-        .and_then(|c| state.cities.get(&c))
-        .filter(|c| !spares(state, c.owner))
-    {
-        return raid_plan(state, u, c, seen(c.pos), claimed);
+    if let Some(c) = raided {
+        return prowl(state, u, c);
     }
     // Roam near home (or wander if homeless), away from cities.
     let center = r.home.unwrap_or(u.pos);
@@ -935,89 +1062,180 @@ fn clear_shot(state: &GameState, u: &crate::state::Unit, to: Hex) -> bool {
     )
 }
 
-/// A raider on its raid, healthy. A city whose Walls can't fire (none, or breached) is
-/// attacked: melee units break in when the odds allow, ranged units shoot it once barbarians
-/// can see it (`city_seen`; otherwise they close to the prowl distance first). A walled city is
-/// bled instead: raiders pillage its improved tiles, out of its Walls' reach where they can,
-/// and wait just outside that reach otherwise.
-fn raid_plan(
+/// What a raider could take this turn: its net Gold, the act, and the tile it claims if any.
+fn prizes(
     state: &GameState,
-    u: &crate::state::Unit,
-    city: &City,
-    city_seen: bool,
-    claimed: &mut BTreeSet<Hex>,
-) -> Act {
+    r: &Raider,
+    raided: Option<&City>,
+    guards: &BTreeSet<UnitId>,
+    claimed: &BTreeSet<Hex>,
+) -> Vec<(i32, Act, Option<Hex>)> {
+    let u = &state.units[&r.id];
     let stats = data::unit_stats(u.kind);
-    let walled = combat::city_can_fire(
-        data::has_building(&city.buildings, BuildingKind::Walls),
-        city.hp,
-    );
-    if !walled {
-        let d = city.pos.distance(u.pos);
-        if stats.ranged > 0 {
-            if city_seen
-                && city.hp > 0
-                && (1..=stats.range).contains(&d)
-                && clear_shot(state, u, city.pos)
-            {
-                return Act::Shoot(city.pos);
+    let ranged = stats.ranged > 0;
+    let strike = |h: Hex| if ranged { Act::Shoot(h) } else { Act::Goto(h) };
+    let mut out = Vec::new();
+    for v in r.foes(state) {
+        if state.city_at(v.pos).is_some() {
+            continue;
+        }
+        if is_military(v.kind) {
+            if in_reach(state, u, v.pos) {
+                let band = band_damage(state, guards, u.id, v.pos, |b| unit_odds(state, b, v).0);
+                let gold = r.attack(
+                    state,
+                    kill_gold(v.kind),
+                    unit_odds(state, u, v),
+                    band,
+                    v.hp,
+                    v.pos,
+                    Some(v.id),
+                );
+                out.extend(gold.map(|g| (g, strike(v.pos), None)));
             }
-        } else if d <= stats.moves {
-            let garrison = state
-                .units_at(city.pos)
-                .find(|v| is_military(v.kind) && !v.owner.is_barbarian());
-            let go = if city.hp > 0 {
-                // Strike the city while the blow back leaves this raider above its retreat line.
-                let (_, taken) = city_odds(state, u, city);
-                taken + RETREAT_HP < u.hp
-            } else {
-                // At 0 HP: walk in (burn or loot) or beat the garrison that holds it.
-                garrison.is_none_or(|g| {
-                    let (dealt, taken) = melee_odds(state, u, g);
-                    dealt >= g.hp || (dealt >= taken + RAID_EDGE && taken < u.hp - RETREAT_HP / 2)
-                })
-            };
-            if go {
-                return Act::Goto(city.pos);
-            }
+        } else if !ranged
+            && v.pos.distance(u.pos) <= stats.moves
+            && !claimed.contains(&v.pos)
+            && state
+                .map
+                .get(v.pos)
+                .is_some_and(|t| t.terrain != Terrain::Mountains)
+            && !r.foes(state).any(|w| w.pos == v.pos && is_military(w.kind))
+        {
+            // A lone civilian is worth as much alive as a dead unit of the same cost.
+            let gold = kill_gold(v.kind) - r.risk(state, 0, v.pos, None);
+            out.push((gold, Act::Goto(v.pos), Some(v.pos)));
         }
     }
-    if super::units::pillage_capable(u.kind) {
-        // Pillage underfoot when it is safe from the Walls (or it heals).
-        if pillageable(state, u.pos) && (!under_fire(state, u.pos) || pillage_heals(state, u.pos)) {
-            return Act::Pillage;
+    if let Some(c) = raided {
+        out.extend(city_prize(state, r, c, guards).map(|(g, act)| (g, act, None)));
+    }
+    if !super::units::pillage_capable(u.kind) {
+        return out;
+    }
+    let plunder = |h: Hex| {
+        let owner = state.map.get(h).and_then(|t| t.owner);
+        owner.map_or(0, |p| {
+            crate::improvements::PILLAGE_GOLD_PER_ERA * (i32::from(state.era_of(p)) + 1)
+        })
+    };
+    let hurt = u.hp < RETREAT_HP;
+    // Pillage underfoot, out of the Walls' reach. A Farm or Pasture also heals a hurt raider,
+    // which is worth the Walls' fire.
+    let heals = pillage_heals(state, u.pos);
+    if pillageable(state, u.pos)
+        && if hurt {
+            heals
+        } else {
+            raided.is_some() && (heals || !under_fire(state, u.pos))
         }
-        // Walk to the nearest unclaimed improvement of the raided city, out of its Walls' reach.
-        let target = state
+    {
+        let gold = if hurt {
+            plunder(u.pos) + stats.cost
+        } else {
+            plunder(u.pos)
+        };
+        out.push((gold - r.risk(state, 0, u.pos, None), Act::Pillage, None));
+    }
+    // Walk to an unclaimed improvement of the raided city, out of its Walls' reach. Its Gold is
+    // spread over the turns it takes to get there and pillage.
+    if let Some(c) = raided.filter(|_| !hurt) {
+        for (i, _) in state
             .map
             .tiles
             .iter()
             .enumerate()
-            .filter(|(_, t)| t.city == Some(city.id))
-            .map(|(i, _)| state.map.hex_at(i))
-            .filter(|h| {
-                !claimed.contains(h)
-                    && pillageable(state, *h)
-                    && passable(state, *h)
-                    && !under_fire(state, *h)
-                    && state.units_at(*h).next().is_none()
-            })
-            .min_by_key(|h| (h.distance(u.pos), *h));
-        if let Some(t) = target {
-            claimed.insert(t);
-            return Act::Goto(t);
+            .filter(|(_, t)| t.city == Some(c.id))
+        {
+            let h = state.map.hex_at(i);
+            if h == u.pos
+                || claimed.contains(&h)
+                || !pillageable(state, h)
+                || !passable(state, h)
+                || under_fire(state, h)
+                || state.units_at(h).next().is_some()
+            {
+                continue;
+            }
+            let turns = (h.distance(u.pos) + stats.moves - 1) / stats.moves.max(1);
+            let gold = plunder(h) / (1 + turns) - r.risk(state, 0, h, None);
+            out.push((gold, Act::Goto(h), Some(h)));
         }
     }
-    // Nothing left to take: prowl just outside the Walls' reach (or at the old distance).
-    let prowl = if walled {
+    out
+}
+
+/// What attacking the raided city is worth while its Walls can't fire (none, or breached).
+/// Raiders wear it down together, then one walks in (or beats the garrison left at 0 HP).
+fn city_prize(
+    state: &GameState,
+    r: &Raider,
+    city: &City,
+    guards: &BTreeSet<UnitId>,
+) -> Option<(i32, Act)> {
+    let u = &state.units[&r.id];
+    let ranged = data::unit_stats(u.kind).ranged > 0;
+    let walled = combat::city_can_fire(
+        data::has_building(&city.buildings, BuildingKind::Walls),
+        city.hp,
+    );
+    // Ranged raiders shoot only at a city the barbarians can see.
+    if walled
+        || u.hp < RETREAT_HP
+        || !in_reach(state, u, city.pos)
+        || (ranged && (city.hp <= 0 || !r.sees(state, city.pos)))
+    {
+        return None;
+    }
+    let prize = sack_prize(state, city);
+    let gold = if city.hp > 0 {
+        let band = band_damage(state, guards, u.id, city.pos, |b| {
+            city_odds(state, b, city).0
+        });
+        let odds = city_odds(state, u, city);
+        r.attack(state, prize, odds, band, city.hp, u.pos, None)?
+    } else if let Some(g) = state
+        .units_at(city.pos)
+        .find(|v| is_military(v.kind) && !v.owner.is_barbarian())
+    {
+        let band = band_damage(state, guards, u.id, city.pos, |b| unit_odds(state, b, g).0);
+        let prize = prize + kill_gold(g.kind);
+        r.attack(
+            state,
+            prize,
+            unit_odds(state, u, g),
+            band,
+            g.hp,
+            city.pos,
+            Some(g.id),
+        )?
+    } else {
+        prize - r.risk(state, 0, city.pos, None)
+    };
+    let act = if ranged {
+        Act::Shoot(city.pos)
+    } else {
+        Act::Goto(city.pos)
+    };
+    Some((gold, act))
+}
+
+/// Nothing worth taking yet: wait near the raided city for the others, just outside the reach
+/// of Walls that can fire.
+fn prowl(state: &GameState, u: &crate::state::Unit, city: &City) -> Act {
+    let walled = combat::city_can_fire(
+        data::has_building(&city.buildings, BuildingKind::Walls),
+        city.hp,
+    );
+    let distance = if walled {
         CITY_FIRE_RANGE + 1
     } else {
         RAID_PROWL
     };
-    if city.pos.distance(u.pos) == prowl {
+    if city.pos.distance(u.pos) == distance {
         return Act::Hold;
     }
-    beside(state, city.pos, u.pos, prowl).map_or(Act::Hold, Act::Goto)
+    beside(state, city.pos, u.pos, distance).map_or(Act::Hold, Act::Goto)
 }
 
 /// A rite camp never stands on its city's own tile; it takes the farthest free tile of the
@@ -1212,6 +1430,22 @@ fn camp_of(barb: &mut BarbarianState, unit: UnitId, at: Hex) -> Option<&mut Camp
 pub fn add_plunder(state: &mut GameState, unit: UnitId, at: Hex, gold: i32) {
     if let Some(camp) = state.barbarians.as_mut().and_then(|b| camp_of(b, unit, at)) {
         camp.plunder = camp.plunder.saturating_add(gold.max(0));
+    }
+}
+
+/// An empire's unit of `kind` died at `at` to `killers`: a barbarian among them that lived strips
+/// it and carries the Gold to its camp. Called once per dead unit, after the dead are removed.
+pub(super) fn strip_fallen(
+    state: &mut GameState,
+    kind: UnitKind,
+    at: Hex,
+    killers: impl Iterator<Item = UnitId>,
+) {
+    let survivor = killers
+        .filter(|id| alive_barbarian(state, *id))
+        .min_by_key(|id| (state.units[id].pos.distance(at), *id));
+    if let Some(id) = survivor {
+        add_plunder(state, id, at, kill_gold(kind));
     }
 }
 

@@ -8,6 +8,7 @@
   "barbarians": {
     "armyCap": 6,
     "burnGoldPerPop": 30,
+    "killGoldPercent": 50,
     "lootGoldPerPop": 20,
     "lootRespite": 20,
     "retreatHp": 40
