@@ -88,6 +88,8 @@ export function waiverNote(view: PlayerView, offers: readonly { team: TeamId; ac
   const enemies = offers.map(({ team, action }) => ((action.upkeep ?? 0) > 0 ? view.diplomacy.upkeep_waivers?.find(([partner]) => partner === team)?.[1] : undefined));
   const enemy = enemies[0];
   if (enemy === undefined || enemies.some((e) => e !== enemy)) return null;
+  // Two enemies you have not met may be two different ones, so each offer says its own.
+  if (enemy === null && enemies.length > 1) return null;
   const upkeep = offers[0]!.action.upkeep;
   if (offers.some(({ action }) => action.upkeep !== upkeep)) return null;
   return enemies.length > 1

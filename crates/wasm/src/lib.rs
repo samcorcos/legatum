@@ -2855,9 +2855,7 @@ mod tests {
             ai_view.treaty_upkeep(legatum_core::diplomacy::TreatyKind::Alliance, TeamId(0));
         assert!(upkeep > 0, "P2 must have positive Alliance upkeep");
         assert!(
-            ai_view
-                .alliance_upkeep_waived_by(ai_view.team, TeamId(0))
-                .is_none(),
+            !ai_view.alliance_upkeep_waived(TeamId(0)),
             "P2 Alliance upkeep must not be waived"
         );
         assert_eq!(ai_view.economy.gold, 0);

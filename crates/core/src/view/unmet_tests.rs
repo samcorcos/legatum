@@ -369,6 +369,123 @@ fn a_treaty_forecast_does_not_say_which_unmet_empire_it_means() {
     }
 }
 
+/// Seats 2 and 3 are close to winning (4 of 5 VP) and seat 1, the empire we know, fights `enemies`.
+pub(super) fn friend_fights_leaders(enemies: &[u8]) -> GameState {
+    let mut s = game(Faction::Sparta);
+    s.setup.rule_experiments.vp_target = Some(5);
+    for seat in [2, 3] {
+        crate::missions::fixture::score(&mut s, PlayerId(seat), 4);
+    }
+    set_state(&mut s, 0, 1, RelationState::Peace);
+    for enemy in enemies {
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet(TeamId(1), TeamId(*enemy));
+        set_state(&mut s, 1, *enemy, RelationState::War);
+    }
+    s
+}
+
+/// An Alliance is free while our friend fights an empire close to winning (#4775). When we have not met that empire,
+/// every view says that the Alliance is free, and none says who the enemy is.
+#[test]
+fn an_unmet_enemy_waives_the_upkeep_without_a_name() {
+    let friend = TeamId(1);
+    let unnamed = vec![(friend, None)];
+    for enemy in [2, 3] {
+        let s = friend_fights_leaders(&[enemy]);
+        assert_eq!(
+            crate::diplomacy::upkeep_waived_by(&s, TeamId(0), friend),
+            Some(TeamId(enemy)),
+            "the engine charges nothing"
+        );
+        assert_eq!(player_view(&s, ME).diplomacy.upkeep_waivers, unnamed);
+        for v in brain_views(&s) {
+            assert_eq!(v.diplomacy.upkeep_waivers, unnamed);
+            assert!(v.alliance_upkeep_waived(friend));
+            assert!(!v.teams_at_war(friend, TeamId(enemy)));
+        }
+        let mut over = s.clone();
+        set_state(&mut over, 1, enemy, RelationState::Peace);
+        for v in brain_views(&over) {
+            assert!(v.diplomacy.upkeep_waivers.is_empty());
+            assert!(!v.alliance_upkeep_waived(friend), "the War is over");
+        }
+        let mut behind = s.clone();
+        behind.setup.rule_experiments.vp_target = Some(9);
+        assert!(behind.teams_at_war(friend, TeamId(enemy)));
+        for v in brain_views(&behind) {
+            assert!(v.diplomacy.upkeep_waivers.is_empty());
+            assert!(
+                !v.alliance_upkeep_waived(friend),
+                "no longer close to winning"
+            );
+        }
+    }
+    let [a, b] = [2, 3].map(|enemy| brain_views(&friend_fights_leaders(&[enemy])));
+    let sent = |v: &PlayerView| serde_json::to_string(v).unwrap();
+    assert_eq!(a.each_ref().map(sent), b.each_ref().map(sent));
+}
+
+/// Where no screen shows us a price, the War that waives it stays unknown: the Inca use no Gold, and no Alliance can be
+/// made with an empire we fight. Only seat 2 is close to winning, so the list would say whether our friend fights it.
+#[test]
+fn an_unmet_enemy_stays_unknown_where_no_price_is_shown() {
+    let with = |enemy: u8, inca: bool, relation: RelationState| {
+        let mut s = friend_fights_leaders(&[enemy]);
+        s.player_mut(PlayerId(3)).missions.clear();
+        if inca {
+            s.player_mut(ME).faction = Faction::Inca;
+        }
+        set_state(&mut s, 0, 1, relation);
+        s
+    };
+    for (inca, relation) in [
+        (true, RelationState::Peace),
+        (true, RelationState::Alliance),
+        (false, RelationState::War),
+    ] {
+        let [a, b] = [2, 3].map(|enemy| with(enemy, inca, relation));
+        let waived = |s| crate::diplomacy::upkeep_waived_by(s, TeamId(0), TeamId(1)).is_some();
+        assert_eq!((waived(&a), waived(&b)), (true, false));
+        for s in [&a, &b] {
+            assert!(player_view(s, ME).diplomacy.upkeep_waivers.is_empty());
+        }
+        assert_eq!(
+            brain_views(&a),
+            brain_views(&b),
+            "Inca {inca}, {relation:?}"
+        );
+    }
+    // The same War is told where the price is.
+    let told = with(2, false, RelationState::Peace);
+    assert_eq!(ai_view(&told, ME).diplomacy.upkeep_waivers.len(), 1);
+}
+
+/// A view from before #4775 named the enemy, met or not.
+#[test]
+fn an_older_view_that_names_an_unmet_enemy_is_cleaned() {
+    let mut v = player_view(&friend_fights_leaders(&[2]), ME);
+    v.diplomacy.upkeep_waivers = serde_json::from_str("[[1,2]]").unwrap();
+    super::unmet::hide_unmet(&mut v);
+    assert!(v.diplomacy.upkeep_waivers.is_empty());
+}
+
+/// A known enemy is named as before, whichever seat an unknown one beside it has.
+#[test]
+fn a_known_enemy_that_waives_the_upkeep_is_named() {
+    for known in [2, 3] {
+        for enemies in [vec![known], vec![2, 3]] {
+            let mut s = friend_fights_leaders(&enemies);
+            s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(known));
+            for v in brain_views(&s) {
+                let named = vec![(TeamId(1), Some(TeamId(known)))];
+                assert_eq!(v.diplomacy.upkeep_waivers, named, "{enemies:?}");
+                assert!(v.alliance_upkeep_waived(TeamId(1)));
+            }
+        }
+    }
+}
+
 /// With one unknown empire left, a player can work out which it is.
 #[test]
 fn the_last_unmet_empire_is_named_in_a_forecast() {
