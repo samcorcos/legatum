@@ -120,6 +120,7 @@ for (const { size, touch, allRows } of [
   test(`${size.width}×${size.height} with the minimap: your own race row is never clipped${allRows ? ', and all eight rows fit' : ''}`, async ({ browser, baseURL, watchErrors }) => {
     const { context, page } = await start(browser, baseURL, watchErrors, size, touch);
     try {
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null)); // An open city hides the minimap.
       await expectOwnRaceRow(page, { allRows });
       expect(await overlaps(page)).toEqual([]);
     } finally {
@@ -131,6 +132,7 @@ for (const { size, touch, allRows } of [
 test('desktop minimap: the viewport frame follows panning and zooming of the main map', async ({ browser, baseURL, watchErrors }) => {
   const { context, page } = await start(browser, baseURL, watchErrors, { width: 1440, height: 900 });
   try {
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const canvas = page.getByTestId('minimap-canvas');
     await expect(canvas).toBeVisible();
     const pixels = () => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
@@ -154,6 +156,11 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   test(`${size.width}x${size.height}: Whole map shows all the explored land clear of the panels, and a second press goes back`, async ({ browser, baseURL, watchErrors }) => {
     const { context, page } = await start(browser, baseURL, watchErrors, size);
     try {
+      // A new game selects the capital, which hides the minimap and its button. A Scout keeps them.
+      await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+        s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me && u.kind === 'Scout')!.id });
+      });
       const button = page.getByRole('region', { name: 'Minimap' }).getByTestId('whole-map');
       const settled = async () => { let last = ''; await expect.poll(async () => { const now = JSON.stringify(await camera(page)), same = now === last; last = now; return same; }, { intervals: [200] }).toBe(true); };
       await settled();
@@ -315,7 +322,7 @@ for (const size of [
       await page.evaluate(() => {
         const s = (window as unknown as GameWindow).legatum.getState();
         const v = s.views![s.seat];
-        const u = v.units.find((x) => x.owner === v.me)!;
+        const u = v.units.find((x) => x.owner === v.me && x.kind === 'Scout')!; // The one unit whose short card keeps the minimap at 1000x600.
         s.select({ kind: 'unit', id: u.id });
       });
       const unitPanel = page.locator('.unit-panel');

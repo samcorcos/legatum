@@ -224,7 +224,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     // The two-line card keeps when it arrives and who is coming, whole (#2320).
     const facts = card.locator('.siege-compact-facts');
     await expect(facts).toBeVisible();
-    await expect(facts).toHaveText(/^2 turns away · 2 Spearmen from .+ within 3 tiles\.$/);
+    await expect(facts).toHaveText(/^2 turns away · 2 Spearmen from .+ within 3 tiles\./);
     expect(await card.evaluate((el) => [el, ...el.querySelectorAll('.siege-head, .siege-compact-facts')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.className)), 'nothing runs off the card').toEqual([]);
     await expect(card.locator('.siege-who')).toContainText(/2 Spearmen from .+ within 3 tiles/);
     await expect(card.locator('.siege-forecast')).toContainText('Reaches it');

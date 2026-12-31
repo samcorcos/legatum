@@ -77,6 +77,8 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
     await shot(page, size, '02d-second-answer');
     await expectInWindow(page);
     // Escape puts away what is on top, one thing at a time.
+    // An open city hides the missions card.
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     await page.locator('.ms-side').getByText('See all').click();
     await expect(page.getByTestId('objective-sheet')).toBeVisible();
     await page.keyboard.press('Escape');

@@ -1385,6 +1385,19 @@ it('draws one full unclipped settle frame when a unit glide finishes before resu
   expect(clipSpy).toHaveBeenCalledTimes(1);
 });
 
+it('fades the compass while city banners leave it no clear place', () => {
+  const compass = document.querySelector('.map-compass')!, drawn = { pending: false, labelRects: [], ambient: [], idle: false, spriteIdle: false };
+  const start = performance.now() + 2500;
+  vi.mocked(draw).mockReturnValue({ ...drawn, bannerRects: [{ x: 0, y: 0, w: 4000, h: 4000 }] } as never);
+  act(() => useGame.setState({ selection: null }));
+  frame(start);
+  expect(compass.classList).toContain('covered');
+  vi.mocked(draw).mockReturnValue({ ...drawn, bannerRects: [] } as never);
+  act(() => useGame.setState({ selection: { kind: 'unit', id: 1 } }));
+  frame(start + 100);
+  expect(compass.classList).not.toContain('covered');
+});
+
 it('keeps an empty settled viewport asleep instead of scheduling periodic sprite idle paints', () => {
   const drawMock = vi.mocked(draw);
   drawMock.mockReturnValue({ pending: false, labelRects: [], bannerRects: [], ambient: [], idle: false, spriteIdle: false } as never);

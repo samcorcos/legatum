@@ -12,6 +12,8 @@
   - While a lens with a legend is on (Settle, Pins, Air), its bar and legend stay, because the map still wears its colours.
   - The leader ribbon stays: the race is always visible (pillar 4).
   - It is the same for a rival's city and for someone who only watches.
-  - A selected unit keeps the minimap: sending a unit far away is when it is used.
+  - A selected unit keeps the minimap where it fits under the unit's card, since sending a unit far away is when it is used.
+    In a window up to 860 px tall it doesn't fit, except under a Scout's short card. There the minimap hides; it used to
+    slide into the middle of the map.
 - **Keys still work:** Y shows yields, M the whole map, N the pins and L the Turn report.
-- **Replaces:** the rule that the minimap moves right of an open city panel.
+- **Replaces:** the rule that the minimap moves right of an open city or unit panel. Only a lens legend still does.

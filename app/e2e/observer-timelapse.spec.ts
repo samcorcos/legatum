@@ -21,7 +21,10 @@ test('720x600: a spectator\'s bar covers neither the minimap nor the turn dock',
   await page.getByRole('button', { name: /^Single Player/ }).click();
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).click();
-  await expect(page.locator('.minimap')).toBeVisible({ timeout: 60_000 });
+  // A new game selects the capital, and an open city hides the minimap.
+  await expect(page.locator('.city-panel')).toBeVisible({ timeout: 60_000 });
+  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+  await expect(page.locator('.minimap')).toBeVisible();
   // The bar an eliminated player gets, without playing a game to elimination.
   await page.evaluate(() => {
     const store = (window as unknown as GameWindow).legatum;
@@ -30,14 +33,15 @@ test('720x600: a spectator\'s bar covers neither the minimap nor the turn dock',
   await expect(page.getByTestId('spectator-bar')).toBeVisible();
   await expect.poll(async () => rectsOverlap((await page.locator('.minimap').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
   expect(rectsOverlap((await page.getByTestId('turn-action-dock').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
-  // At 1000 px an open unit panel moves the minimap right, over the bar's place: the minimap lifts.
+  // At 1000 px the bar takes the minimap's place under an open unit card: the minimap hides.
   await page.setViewportSize({ width: 1000, height: 600 });
   await page.evaluate(() => {
     const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
     s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me)!.id });
   });
   await expect(page.locator('.unit-panel')).toBeVisible();
-  await expect.poll(async () => rectsOverlap((await page.locator('.minimap').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
+  await expect(page.locator('.minimap')).toBeHidden();
+  expect(rectsOverlap((await page.locator('.unit-panel').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
   await context.close();
 });
 
@@ -94,7 +98,10 @@ for (const touch of [false, true]) test(`${touch ? 'touch' : 'mouse'}: a long re
   await page.getByRole('button', { name: /^Single Player/ }).click();
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).click();
-  await expect(page.locator('.minimap')).toBeVisible({ timeout: 60_000 });
+  // A new game selects the capital, and an open city hides the minimap.
+  await expect(page.locator('.city-panel')).toBeVisible({ timeout: 60_000 });
+  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+  await expect(page.locator('.minimap')).toBeVisible();
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   const clash = () => page.evaluate(() => {
     const box = (q: string) => { const e = document.querySelector(q); return e && getComputedStyle(e).visibility !== 'hidden' ? e.getBoundingClientRect() : null; };
@@ -111,7 +118,7 @@ for (const touch of [false, true]) test(`${touch ? 'touch' : 'mouse'}: a long re
       const line = (i: number) => ({ category: 'cities' as const, text: `City ${i} grew`, details: [], at: null, players: [v.me], weight: 1 as const, tone: 'neutral' as const });
       store.setState({ spectator: { ...s.spectator, unlocked: spectating, perspective: 'god' }, reportOpen: true,
         report: { turn: 1, hash: '', events: s.views!.map(() => []), lines: s.views!.map(() => Array.from({ length: 30 }, (_, i) => line(i))) } });
-      s.select({ kind, id: (kind === 'unit' ? v.units : v.cities).find((o) => o.owner === v.me)!.id });
+      s.select({ kind, id: (kind === 'unit' ? v.units.filter((u) => u.kind === 'Scout') : v.cities).find((o) => o.owner === v.me)!.id });
     }, { spectating, kind });
     for (const [width, height] of touch ? [[768, 1024], [1024, 768]] : [[720, 600], [980, 600], [1000, 600], [1181, 700], [1240, 800], [1280, 800], [1400, 1000], [1411, 800], [1412, 1000], [1440, 900]]) {
       await page.setViewportSize({ width: width!, height: height! });
@@ -130,9 +137,10 @@ for (const touch of [false, true]) test(`${touch ? 'touch' : 'mouse'}: a long re
       await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ reportOpen: false }));
       await page.getByRole('radio', { name: 'Default', exact: true }).click();
     }
-    // With the report closed the minimap is back, clear of the bar.
+    // With the report closed the minimap is back under a Scout's card. The bar and an open city hide it.
+    const { width, height } = page.viewportSize()!;
     await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ reportOpen: false }));
-    await expect(page.locator('.minimap')).toBeVisible();
+    await expect(page.locator('.minimap')).toBeVisible({ visible: kind === 'unit' && (!spectating || height > 860 || width < 961) });
     await expect.poll(clash, { message: `${kind} open, report closed` }).toEqual([]);
   }
   await context.close();
@@ -147,7 +155,10 @@ test('touch tablet: the city numbers, turn buttons, research and unit orders kee
   await page.getByRole('button', { name: /^Single Player/ }).click();
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).click();
-  await expect(page.locator('.minimap')).toBeVisible({ timeout: 60_000 });
+  // A new game selects the capital, and an open city hides the minimap.
+  await expect(page.locator('.city-panel')).toBeVisible({ timeout: 60_000 });
+  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+  await expect(page.locator('.minimap')).toBeVisible();
   await page.evaluate(() => {
     const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
     s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id });

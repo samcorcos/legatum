@@ -191,6 +191,8 @@
   .game .losses-card footer { display: none; }
   /* With a panel open a rival's notice shows at the foot of the map, clear of the panel's title and close button. */
   .game:has(.left-dock :is(.city-panel, .unit-panel)) .toast.era-notice { top: auto; bottom: var(--lens-bottom); }
+  /* A city's panel reaches the foot of the map, so it makes room. */
+  .game:not(.desk-game):has(.toast.era-notice):not(:has(.lens-legend)) .left-dock:has(> .city-panel) { margin-bottom: 72px; }
 }
 /* A greyed-out map action says why on its own line under the buttons (a touch has no hover). */
 .map-context-actions .map-context-why { flex-basis: 100%; margin: 0; }
