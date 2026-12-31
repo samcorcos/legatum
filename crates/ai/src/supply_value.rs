@@ -40,7 +40,7 @@ fn tiers_in(rules: RuleExperiments, resource: Resource) -> impl Iterator<Item = 
 
 /// A yield in Production per turn, priced like the tile score (Food 4, Production 3, Gold 2,
 /// Science 3, over Production's 3).
-fn production_worth(y: Yields) -> i32 {
+pub(crate) fn production_worth(y: Yields) -> i32 {
     ((4 * y.food + 3 * y.production + 2 * y.gold + 3 * y.science) / 3).max(1)
 }
 

@@ -166,9 +166,9 @@ export function playedBoard(events: readonly Event[], before: PlayerView | null,
   }
 
   // An empire's towns take on its new age together, as the wave from its capital sets out.
-  const ages = after.players.some((p) => before.players.some((x) => x.id === p.id && x.era !== p.era));
+  const ages = after.players.some((p) => before.players.some((x) => x.id === p.id && !!x.era && x.era !== p.era));
   const agesAt = Math.min(...(moments?.grows ?? []).filter((g) => g.fromEra !== undefined).map((g) => g.t), econ + 400);
-  const players = ages ? after.players.map((p) => ({ ...p, era: before.players.find((x) => x.id === p.id)?.era ?? p.era })) : after.players;
+  const players = ages ? after.players.map((p) => ({ ...p, era: before.players.find((x) => x.id === p.id)?.era || p.era })) : after.players;
 
   const tracks = [...towns.values(), ...land.values()].flatMap((track) => track.slice(1).map((x) => x.t));
   const times = [...new Set([...tracks, ...camps.map((x) => x.t), ...settlers.map((x) => x.t), ...(ages ? [agesAt] : [])])].sort((a, b) => a - b);

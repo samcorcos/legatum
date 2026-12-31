@@ -2,7 +2,7 @@
 use crate::fixture::planner;
 use crate::payment::{Goods, LockedResource, Locks, choices};
 use crate::{Brain, ScriptedBrain};
-use legatum_core::concessions::Concession;
+use legatum_core::concessions::{Concession, Term};
 use legatum_core::diplomacy::{PeaceProposal, RelationState, ResourceTerm, pair};
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::industry::SupplyKind;
@@ -523,6 +523,237 @@ fn a_brain_neither_spends_nor_promises_what_it_pays() {
     assert_eq!(p.gold_left, before - 200, "what another pays is not ours");
 }
 
+/// Give A a mission for a payment, with its army's part done: it fought B and took every town A
+/// holds of B's.
+fn mission(w: &mut World, resource: Option<Term>) {
+    use legatum_core::missions::{Deed, Demand, MissionRecord, Slot};
+    let faction = if resource.is_some() {
+        Faction::Byzantium
+    } else {
+        Faction::Switzerland
+    };
+    w.s.player_mut(A).faction = faction;
+    let asks = |s: &Slot| {
+        let deeds = s.mission(faction).deeds;
+        deeds.iter().any(|d| matches!(d, Deed::Concession(_)))
+    };
+    let slot = Slot::all().find(asks).unwrap();
+    w.s.world_age = 9;
+    let d = w.s.diplomacy.as_mut().unwrap();
+    let war = d
+        .relations
+        .iter_mut()
+        .find(|r| r.state == RelationState::War);
+    war.unwrap().war_id = Some(1);
+    d.next_war_id = 1;
+    let city = w.s.cities_of(A).next().unwrap().clone();
+    let held = w.b.iter().copied().filter(|c| w.s.cities[c].owner == A);
+    let record = MissionRecord {
+        city: city.id,
+        city_name: city.name.clone(),
+        started: 50,
+        base_population: city.population,
+        base_gold: 0,
+        active: true,
+        done: None,
+        scoring: false,
+        counts: Vec::new(),
+        ran: None,
+        auto: false,
+        cut_off: false,
+        targets: Vec::new(),
+        demand: Some(Demand {
+            payer: B,
+            resource,
+            war: Some(1),
+            fought: true,
+            taken: held.collect(),
+            done: false,
+        }),
+        travellers: Default::default(),
+        gifts: Default::default(),
+        done_in: None,
+    };
+    w.s.player_mut(A).missions.insert(slot.key(), record);
+}
+
+/// What a mission asks for is what the AI asks for, and what the other AI signs.
+#[test]
+fn a_mission_for_a_payment_is_asked_for_exactly_and_signed() {
+    let iron = Term {
+        resource: Resource::Iron,
+        amount: 4,
+    };
+    for resource in [None, Some(iron)] {
+        // With nobody to fear it would keep every town, unless a mission pays more. Iron it has no use
+        // for pays less, so there a neighbour watches.
+        let c = if resource.is_some() { WON.c } else { 0 };
+        let mut w = stage(&War { c, ..WON });
+        iron_at_home(&mut w);
+        mission(&mut w, resource);
+        for level in LEVELS {
+            let (cities, impose, pay) = sent(&w.s, A, level).expect("an offer");
+            let pay = pay.unwrap_or_else(|| panic!("{level:?} asks nothing"));
+            assert!(cities.len() < 3, "{level:?} gives nothing back");
+            match resource {
+                None => assert!(pay.gold >= 100, "{level:?}: {pay:?}"),
+                Some(t) => {
+                    assert!(!pay.at_once, "{level:?}: {pay:?}");
+                    let got = pay.resource.expect("a resource");
+                    assert_eq!(got.resource, t.resource);
+                    assert!(got.amount >= t.amount, "{level:?}: {pay:?}");
+                }
+            }
+            assert!(!impose);
+            // B signs, or offers what it can pay, and A takes that. The mission is done.
+            let mut s = w.s.clone();
+            let paid = (0..5).any(|_| {
+                let orders = [A, B].map(|p| (p, brain(&s, p, level).orders(&player_view(&s, p))));
+                s = resolve_turn(&s, &orders.into()).0;
+                // It may have begun another mission too, and a finished one forgets its payment.
+                let mut all = s.player(A).missions.values();
+                all.any(|r| r.done.is_some() || r.demand.as_ref().is_some_and(|d| d.done))
+            });
+            let ledger = &s.diplomacy.as_ref().unwrap().concessions;
+            assert!(paid, "{level:?} asked {pay:?}, got {ledger:?}");
+        }
+    }
+}
+
+/// A Peace that brings no payment throws the War away, so A doesn't offer one just for its mission.
+#[test]
+fn no_plain_peace_is_offered_for_a_mission_that_wants_a_payment() {
+    let mut w = stage(&War { c: 0, ..WON });
+    w.s.player_mut(B).gold = 0;
+    mission(&mut w, None);
+    for level in LEVELS {
+        let offer = sent(&w.s, A, level);
+        let plain = offer.as_ref().is_some_and(|(_, impose, _)| !impose);
+        assert!(!plain || offer.unwrap().0.len() == 3, "{level:?}");
+    }
+}
+
+/// An older mission waits to give the same towns back, so the Peace counts for that one. The AI
+/// expects exactly what the end of the turn then gives.
+#[test]
+fn the_payment_it_expects_is_the_one_that_is_counted() {
+    use legatum_core::missions::{Deed, Slot, Target, Terms, demand};
+    let returns = |s: &Slot| {
+        let deeds = s.mission(Faction::Switzerland).deeds;
+        deeds.iter().any(|d| {
+            matches!(
+                d,
+                Deed::Take {
+                    terms: Terms::Return,
+                    ..
+                }
+            )
+        })
+    };
+    let other = Slot::all().find(returns).unwrap();
+    for (started, counts) in [(40, false), (55, true)] {
+        let mut w = stage(&War { c: 0, ..WON });
+        mission(&mut w, None);
+        let missions = &mut w.s.player_mut(A).missions;
+        let (key, mut r) = missions
+            .iter()
+            .next()
+            .map(|(k, r)| (*k, r.clone()))
+            .unwrap();
+        let payment = Slot::all().find(|s| s.key() == key).unwrap();
+        let town = |city: &CityId| Target {
+            city: *city,
+            name: String::new(),
+            owner: B,
+            own: false,
+            taken: Some(58),
+            captor: None,
+            ringed: false,
+            done: false,
+        };
+        r.targets = w.b[..3].iter().map(town).collect();
+        (r.demand, r.started) = (None, started);
+        w.s.player_mut(A).missions.insert(other.key(), r);
+        for level in LEVELS {
+            let v = player_view(&w.s, A);
+            let pay = pays(100, None).unwrap();
+            let waits = demand::waits(&v, &pay);
+            let expected = demand::counts_for(&waits, &w.b[..3]);
+            assert_eq!(expected == Some(payment), counts, "{level:?}");
+            let mut p = planner(&v, 7);
+            p.difficulty = level;
+            assert_eq!(
+                p.finishes_mission(&BTreeSet::new(), &pay),
+                counts,
+                "{level:?}"
+            );
+            // What the AI itself offers, played to the end.
+            let Some((kept, _, Some(pay))) = sent(&w.s, A, level) else {
+                assert!(!counts, "{level:?} offers no payment");
+                continue;
+            };
+            let kept: BTreeSet<CityId> = kept.into_iter().collect();
+            let expected = p.finishes_mission(&kept, &pay);
+            assert!(!counts || expected, "{level:?}: {pay:?}");
+            let mut s = w.s.clone();
+            for _ in 0..3 {
+                let orders = [A, B].map(|p| (p, brain(&s, p, level).orders(&player_view(&s, p))));
+                s = resolve_turn(&s, &orders.into()).0;
+                if !s.at_war(A, B) {
+                    break;
+                }
+            }
+            let ledger = &s.diplomacy.as_ref().unwrap().concessions;
+            if ledger.iter().any(|r| r.terms == pay) {
+                let r = s.player(A).missions.get(&key);
+                let done = r.is_some_and(|r| r.done.is_some() || r.demand.as_ref().unwrap().done);
+                assert_eq!(done, expected, "{level:?}: {ledger:?}");
+            }
+        }
+    }
+}
+
+/// A Yam Relay Station opens its holder's land. Of an empire A never met, that changes neither the
+/// missions A is shown nor the one it chooses.
+#[test]
+fn a_strangers_station_changes_no_mission() {
+    let mut w = stage(&War { lost: 0, ..WON });
+    w.s.world_age = 9;
+    w.s.player_mut(A).faction = Faction::Switzerland;
+    // C's land cuts A off from B, and A has not seen the city it belongs to.
+    let town = w.s.cities_of(C).next().unwrap().id;
+    let hidden = w.s.map.index(w.s.cities[&town].pos).unwrap();
+    for y in 0..w.s.map.height {
+        let i = w.s.map.index(Hex::from_offset(10, y)).unwrap();
+        (w.s.map.tiles[i].owner, w.s.map.tiles[i].city) = (Some(C), Some(town));
+    }
+    let seen = &mut w.s.player_mut(A).explored;
+    let mut left = legatum_core::bitset::BitSet::new(seen.len());
+    (0..seen.len())
+        .filter(|i| *i != hidden && seen.get(*i))
+        .for_each(|i| left.set(i));
+    *seen = left;
+    let met = w.s.clone();
+    let contacts = &mut w.s.diplomacy.as_mut().unwrap().contacts;
+    contacts.as_mut().unwrap().remove(&(TeamId(0), TeamId(2)));
+    let with = |s: &GameState| {
+        let mut s = s.clone();
+        let city = s.cities.get_mut(&town).unwrap();
+        city.buildings.insert(BuildingKind::YamRelayStation);
+        s.player_mut(C).hall_city = Some(town);
+        s
+    };
+    let shown = |s: &GameState| format!("{:?}", player_view(s, A).missions);
+    let built = with(&w.s);
+    assert_eq!(shown(&w.s), shown(&built));
+    for level in LEVELS {
+        let chosen = |s: &GameState| brain(s, A, level).orders(&legatum_core::ai_view(s, A));
+        assert_eq!(chosen(&w.s), chosen(&built), "{level:?}");
+    }
+    // Of an empire it has met, the station is no secret.
+    assert_ne!(shown(&met), shown(&with(&met)));
+}
+
 /// The world market comes last in a turn: it sells no Iron and spends no Gold that a Peace takes.
 #[test]
 fn the_market_gets_what_a_payment_leaves() {
@@ -563,11 +794,20 @@ fn the_market_gets_what_a_payment_leaves() {
 /// `best_payment` weighs the Gold at a few amounts only, and must miss nothing by it.
 #[test]
 fn nothing_better_than_what_is_filled_in_can_be_found() {
-    for (points, c) in [(0, 0), (0, 16), (1050, 16), (1150, 16)] {
+    let iron = Term {
+        resource: Resource::Iron,
+        amount: 4,
+    };
+    let wars = [(0, 0), (0, 16), (1050, 16), (1150, 16)];
+    let asks = [None, Some(None), Some(Some(iron))];
+    for ((points, c), asks) in wars.into_iter().flat_map(|w| asks.map(|a| (w, a))) {
         let mut w = stage(&War { points, c, ..WON });
         iron_at_home(&mut w);
         stock(&mut w.s, B, 45);
         stock(&mut w.s, A, 0);
+        if let Some(resource) = asks {
+            mission(&mut w, resource);
+        }
         let terms = offered(&w, &Locks::default(), false);
         assert_eq!(terms.len(), 1 + 4 + 45);
         let limits = {
@@ -591,7 +831,7 @@ fn nothing_better_than_what_is_filled_in_can_be_found() {
                 most = most.max(p.package_value(&o, &none, c.as_ref()));
             }
         }
-        assert_eq!(best, most, "{points} points, {c} neighbours");
+        assert_eq!(best, most, "{points} points, {c} neighbours, {asks:?}");
     }
 }
 

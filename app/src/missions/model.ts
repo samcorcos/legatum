@@ -2,12 +2,16 @@
 // joined to where it stands, with this turn's order laid over it. Pure. The rules are the engine's: what is locked,
 // which cities fit and why not, and how far each deed is all come in the view.
 import { isGreatWork, sameItem } from '../data';
-import type { CityId, CityView, DeedProgress, MissionCity, MissionStatus, MissionTarget, MissionView, Order, PlayerId, PlayerView, ProductionItem, TeamId } from '../types';
+import type { CityId, CityView, DeedProgress, MissionCity, MissionDemand, MissionStatus, MissionTarget, MissionView, Order, PlayerId, PlayerView, ProductionItem, TeamId } from '../types';
 import { productionQueue } from '../orders';
 import { HOLD_TURNS } from '../victoryHold';
 import { isOccupied } from '../limitedWars';
 import { isUnseated } from '../capitalMark';
 import { withThe } from '../resources';
+import { relationWith } from '../diplomacy';
+import { empireIfMet } from '../empires';
+import { RESOURCE_INFO } from '../resources';
+import { andList } from '../rivalWin';
 import { CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
 
 /** The first chapter whose missions score only while their city is held (the tree's `held`, for the map, which draws before the words load). */
@@ -78,7 +82,7 @@ export const percentOf = (deeds: readonly DeedProgress[] | undefined): number =>
 /** A mission of yours as this turn's order leaves it: under way in the city you chose, with what that city already has, or stopped. */
 function laid(view: PlayerView, v: MissionView, order: PursueMission): MissionView {
   const at = v.cities?.find((c) => c.city === order.city);
-  return order.city === null ? { ...v, status: 'available', city: undefined, city_name: undefined, deeds: undefined, next: undefined, targets: undefined, travellers: undefined }
+  return order.city === null ? { ...v, status: 'available', city: undefined, city_name: undefined, deeds: undefined, next: undefined, targets: undefined, demand: undefined, travellers: undefined }
     : { ...v, status: 'active', city: order.city, city_name: view.cities.find((c) => c.id === order.city)?.name, since: view.turn, deeds: at?.deeds, next: at?.next, targets: at?.targets, travellers: undefined };
 }
 
@@ -119,7 +123,9 @@ export function missionNode(view: PlayerView, player: PlayerId, text: MissionTex
   const lost = tomb && (occupied || tomb.holder !== player) ? tomb : undefined;
   const muster = v?.muster;
   const names = orList(v?.targets?.filter((t) => !t.done).map((t) => t.name) ?? []);
-  const say = (words: readonly string[]) => lost || muster || names ? words.map((w, i) => {
+  const asks = v?.status === 'active' ? v.demand : undefined;
+  const say = (words: readonly string[]) => lost || muster || names || asks ? words.map((w, i) => {
+    if (asks && i === text.concession) return `Take a city from ${withThe(empireIfMet(view, asks.payer))}, then give it back in a Peace that pays ${words === text.deeds ? 'you' : 'them'} ${sumWords(asks)}`;
     if (names && i === text.take) return `${w}: ${names}`;
     if (lost && i === at) return occupied ? `Keep ${lost.name} in a Peace for its Royal Tomb` : `Retake ${lost.name} and its Royal Tomb`;
     if (muster && i === muster[0] && !v?.deeds?.[i]?.done) return `${w} (${muster[1]})`;
@@ -190,12 +196,19 @@ export const underWay = (view: PlayerView, orders: readonly Order[]): (Slot & { 
 export function cityChoices(view: PlayerView, node: MissionNode, orders: readonly Order[] = []): CityChoice[] {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const others = underWay(view, orders).filter((m) => !sameSlot(m, node));
+  // One capture never pays for two missions, and the names are the ones shown now (core `targets::stale`).
+  const taken = (view.missions ?? []).flatMap((m) => {
+    const order = m.player === view.me && !sameSlot(m, node) ? missionOrder(orders, m) : undefined;
+    return order && order.city !== null ? laid(view, m, order).targets ?? [] : [];
+  });
+  const clash = (c: MissionCity) => c.targets?.find((t) => taken.some((x) => x.city === t.city));
   const all = (node.view?.cities ?? []).flatMap((c): CityChoice[] => {
     const city = view.cities.find((x) => x.id === c.city);
     if (!city) return [];
     const busy = others.find((m) => m.city === c.city);
     const inTheWay = busy ? `Already has a mission: ${missionText(faction, busy.chapter, busy.route)?.name ?? 'another mission'}`
-      : others.length >= MAX_UNDER_WAY ? HANDS_FULL : undefined;
+      : others.length >= MAX_UNDER_WAY ? HANDS_FULL
+      : clash(c) ? `${clash(c)!.name} is named by a mission you begin this turn. Begin this one next turn` : undefined;
     return [{ ...c, name: city.name, population: city.population, blocker: c.deeds ? inTheWay : c.blocker }];
   });
   // A mission being moved: the city it is in heads the list, not among the ones that can't take it.
@@ -209,7 +222,8 @@ export function cannotBegin(view: PlayerView, node: MissionNode, orders: readonl
   if (cities.some((c) => !c.blocker)) return null;
   // A city that fits but is busy with one of the two counts as well: making room is what helps, not another city.
   const full = underWay(view, orders).filter((m) => !sameSlot(m, node)).length >= MAX_UNDER_WAY;
-  return full && cities.some((c) => c.deeds) ? HANDS_FULL : 'No city of yours fits yet';
+  if (full && cities.some((c) => c.deeds)) return HANDS_FULL;
+  return node.view?.blocker ?? cities.find((c) => c.deeds)?.blocker ?? 'No city of yours fits yet';
 }
 /** The missions under way that leave no room for another, or none when something else is in the way. */
 export function inTheWay(view: PlayerView, node: MissionNode, orders: readonly Order[] = []): MissionNode[] {
@@ -327,15 +341,74 @@ export function targetWords(t: MissionTarget, terms: MissionText['terms'], turn:
   }
 }
 
+/** What a mission asks a rival to pay: "4 Iron a turn", "100 Gold". */
+export const sumWords = (d: Pick<MissionDemand, 'resource' | 'gold'>): string =>
+  d.resource ? `${d.resource.amount} ${RESOURCE_INFO[d.resource.resource].name} a turn` : `${d.gold ?? 0} Gold`;
+
+/** What is left to do for a payment, in one or two sentences. */
+export function demandWords(view: PlayerView, d: MissionDemand): string {
+  const payer = withThe(empireIfMet(view, d.payer)), city = (id: CityId) => view.cities.find((c) => c.id === id)?.name ?? 'a city';
+  if (d.done) return 'Paid';
+  if (d.taken?.length) {
+    const held = `You hold ${andList(d.taken.map(city))}`;
+    return d.fought ? `${held}. Now make a Peace that gives ${d.taken.length > 1 ? 'one or more of them' : 'it'} back for ${sumWords(d)}`
+      : `${held}. Your army must also fight ${payer} in this War`;
+  }
+  if (d.claimed?.length) return `You hold ${andList(d.claimed.map(city))}, which a mission you began earlier waits to give back. ${d.city === undefined ? `No known way to another city of ${payer} now` : `Take another city of ${payer} for this one`}`;
+  if (d.city === undefined) return `No known way to a city of ${payer} now`;
+  return `The nearest city is ${city(d.city)}. ${wayWords(view, { city: d.city, name: '', owner: d.payer, way: d.way })}`;
+}
+
+/** What the player should know of the payment before the peace table: why this resource, or what an imposed Peace can take. */
+export function demandNotes(view: PlayerView, d: MissionDemand): string[] {
+  if (d.done) return [];
+  const both = d.claimed?.length && d.taken?.length
+    ? [`A Peace that also gives back ${andList(d.claimed.map((id) => view.cities.find((c) => c.id === id)?.name ?? 'a city'))} counts for the mission you began earlier, not for this one.`] : [];
+  if (d.resource) {
+    const name = RESOURCE_INFO[d.resource.resource].name;
+    return [...both, ...(d.lacks ? [`You lack ${d.lacks} ${name} for one use. Their known deposits bring ${d.output ?? 0} a turn.`] : []),
+      `The first turn’s ${name} must arrive in full. ${name} paid all at once does not count.`];
+  }
+  const gold = view.players.find((p) => p.id === d.payer)?.gold ?? 0;
+  return [...both, `Their treasury holds ${gold} Gold, but some may be promised to others. A Peace they sign can take all that is free. One you impose takes at most half of it, so ${2 * (d.gold ?? 0)} must be free.`];
+}
+
+/** For the peace table: the terms that finish a mission of yours that asks this team for a payment, once your army did its part. */
+export function peaceTerms(view: PlayerView, team: number): string | null {
+  const m = view.missions?.find((x) => x.player === view.me && x.status === 'active' && x.demand?.fought && !x.demand.done && x.demand.taken?.length
+    && view.players.find((p) => p.id === x.demand!.payer)?.team === team);
+  if (!m) return null;
+  const d = m.demand!, names = (ids: readonly CityId[]) => ids.map((id) => view.cities.find((c) => c.id === id)?.name ?? 'a city');
+  const me = view.players.find((p) => p.id === view.me)!, title = missionText(me.faction, m.chapter, m.route)?.name;
+  return `Mission “${title}”: give back ${orList(names(d.taken!))} for ${sumWords(d)}${d.claimed?.length ? `, but not ${orList(names(d.claimed))}: that would count for an older mission` : ''}.`;
+}
+
+/** How your army gets to a named city, and what War with its owner waits for. */
+export function wayWords(view: PlayerView, t: MissionTarget): string {
+  if (t.done || t.taken !== undefined) return '';
+  if (!t.way) return 'No known way there now';
+  const { water, through = [] } = t.way, team = view.players.find((p) => p.id === t.owner)?.team;
+  const relation = team === undefined ? undefined : relationWith(view, team);
+  const truce = relation && relation.state !== 'War' && relation.guarantee_until > view.turn ? `. Truce through turn ${relation.guarantee_until - 1}` : '';
+  const over = through.map((p) => `${withThe(empireIfMet(view, p))}’s`);
+  return `${water ? 'Across water' : 'By land'}${over.length ? `, through ${andList(over)} land` : ''}${truce}`;
+}
+
+/** The cities a mission not begun yet would name now. They follow the game until it begins. */
+export const previewTargets = (node: MissionNode): MissionTarget[] => node.view?.cities?.find((c) => c.targets?.length)?.targets ?? [];
+
 /** An empire by its people's name. */
 export const empireOf = (view: Pick<PlayerView, 'players'>, p: PlayerId): string => view.players.find((x) => x.id === p)?.faction ?? 'a rival';
 
 /** "Kiev, Oslo or Bern". */
 export const orList = (names: readonly string[]): string => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
 
-/** What beginning in this city would ask for: "Names Sardis (Egypt) or Thebes (Egypt)". */
-export const nameTargets = (view: PlayerView, c: MissionCity): string =>
-  `Names ${orList((c.targets ?? []).map((t) => `${t.name} (${empireOf(view, t.owner)})`))}`;
+/** What beginning now would ask for, whichever city hosts it: "It will name Sardis (Egypt) or Thebes (Egypt)." */
+export const nameTargets = (view: PlayerView, targets: readonly MissionTarget[]): string =>
+  `It will name ${orList(targets.map((t) => `${t.name} (${empireOf(view, t.owner)})`))}.`;
+
+/** The same for a payment: "It will ask Rome for 100 Gold in a Peace." */
+export const nameDemand = (view: PlayerView, d: MissionDemand): string => `It will ask ${withThe(empireIfMet(view, d.payer))} for ${sumWords(d)} in a Peace.`;
 
 /** Missions that name a city: whose, and which. For the city's own panel. */
 export function namedBy(view: PlayerView, city: CityId): { player: PlayerId; text: MissionText }[] {
@@ -381,7 +454,7 @@ export function standWords(view: PlayerView, node: MissionNode, mine: boolean, o
   if (mine && wonderToChoose(view, node, orders) === 'now') return 'Start the wonder';
   const why = mine && !node.order && (node.state === 'available' || node.state === 'lost') ? cannotBegin(view, node, orders) : null;
   if (!why) return stateWords(node, mine);
-  const short = why === HANDS_FULL ? `${MAX_UNDER_WAY} missions already under way` : 'No city fits yet';
+  const short = why === HANDS_FULL ? `${MAX_UNDER_WAY} missions already under way` : node.view?.blocker ? node.text.concession !== undefined ? 'Nobody to ask yet' : 'No city to take yet' : 'No city fits yet';
   return node.state === 'lost' ? `Lost · ${short}` : short;
 }
 /** Yours to act on now: under way, or some city of yours can begin it. The tree lights these and nothing else. */

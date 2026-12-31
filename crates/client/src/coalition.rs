@@ -50,6 +50,7 @@ pub fn head_name(view: &PlayerView, team: TeamId) -> String {
         .iter()
         .filter(|p| p.team == team)
         .map(|p| match twin_seat(view, p) {
+            _ if p.unmet => UNKNOWN_EMPIRE.into(),
             Some(seat) => format!("the {} · {seat}", people_name(p.faction)),
             None => format!("the {}", people_name(p.faction)),
         })
@@ -391,11 +392,15 @@ pub fn join_button_label(
 
 /// "410 of 1,160": the pact's army points near the target against the launch line (TS `pactFigure`).
 pub fn pact_figure(pact: &PactView) -> String {
+    figure_of(pact.strength, pact)
+}
+
+fn figure_of(strength: i32, pact: &PactView) -> String {
     let need = (pact.target_strength as i64 * pact.launch_percent as i64 + 99) / 100;
     // Kept on one line, as the web's (no-break spaces).
     format!(
         "{}\u{a0}of\u{a0}{}",
-        crate::deals::thousands(pact.strength),
+        crate::deals::thousands(strength),
         crate::deals::thousands(need as i32)
     )
 }
@@ -415,6 +420,46 @@ fn pact_two_note(pact: &PactView) -> &'static str {
     } else {
         ""
     }
+}
+
+/// What the pact's army points say when an empire in it is unmet, or none when you know them all (TS
+/// `pactUnknownArmies`, #4644). `strength` includes hidden armies, so only the members you have met are added up.
+fn pact_unknown_armies(view: &PlayerView, pact: &PactView) -> Option<String> {
+    if unmet_team(view, pact.target) {
+        return Some("You haven't met the leader. Its army strength is unknown.".into());
+    }
+    let met = |t: TeamId| !unmet_team(view, t);
+    if pact.members.iter().all(|t| met(*t)) {
+        return None;
+    }
+    let known: Vec<i32> = (pact.parts.iter())
+        .filter(|p| pact.members.contains(&p.team) && met(p.team))
+        .map(|p| p.points)
+        .collect();
+    let figure = if known.is_empty() {
+        "unknown".into()
+    } else {
+        let strength = known.iter().sum();
+        format!("at least {}", figure_of(strength, pact))
+    };
+    Some(format!(
+        "Pledged army points near {}: {figure}. You haven't met {} member.{}",
+        if pact.target == view.team {
+            "you"
+        } else {
+            "them"
+        },
+        if pact.members.iter().any(|t| met(*t)) {
+            "every"
+        } else {
+            "any"
+        },
+        if pact.members.len() < 2 {
+            pact_two_note(pact)
+        } else {
+            ""
+        }
+    ))
 }
 
 /// The coalition's facts in one line, or none before anyone joins (TS `pactLine`).
@@ -455,10 +500,12 @@ pub fn pact_line(view: &PlayerView, pact: &PactView) -> Option<String> {
         }
         return Some(parts.join(" "));
     }
-    Some(format!(
-        "Coalition: {}. Pledged army points near them: {}.{}",
-        list(&pact.members),
-        pact_figure(pact),
-        pact_two_note(pact)
-    ))
+    let armies = pact_unknown_armies(view, pact).unwrap_or_else(|| {
+        format!(
+            "Pledged army points near them: {}.{}",
+            pact_figure(pact),
+            pact_two_note(pact)
+        )
+    });
+    Some(format!("Coalition: {}. {armies}", list(&pact.members)))
 }

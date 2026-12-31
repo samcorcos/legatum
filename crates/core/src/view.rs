@@ -17,6 +17,9 @@ use std::sync::Arc;
 
 #[cfg(test)]
 mod forecast_tests;
+pub mod guest;
+#[cfg(test)]
+mod guest_tests;
 pub mod unmet;
 #[cfg(test)]
 mod unmet_tests;
@@ -1561,10 +1564,14 @@ pub struct PlayerPublic {
     /// next call waits `goals::WILD_COOLDOWN_TURNS` after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wild_called_turn: Option<u32>,
-    /// Only in a view a brain plans from: this seat has not met the empire, so only its VP, seat and
-    /// life are real. Its people is a placeholder and its numbers are guesses (`unmet::hide_unmet`).
+    /// This seat has not met the empire, so its people is a placeholder. Set in a view a brain plans from, where the
+    /// numbers are guesses (`unmet::hide_unmet`), and in one sent to an online guest (`guest::hide_unmet_for_guest`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unmet: bool,
+    /// Only for a met empire in the view of an online guest who has not met every empire, and so cannot work it out
+    /// (`guest::hide_unmet_for_guest`): the people whose colour it wears (`data::colors_worn`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wears: Option<Faction>,
 }
 
 fn capital_stands_default() -> bool {
@@ -2979,6 +2986,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                 decadence_percent: scoring::decadence_percent(state, p.id),
                 wild_called_turn: p.wild_called_turn,
                 unmet: false,
+                wears: None,
             }
         })
         .collect();
@@ -3075,6 +3083,7 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     decadence_percent: 0,
                     wild_called_turn: p.wild_called_turn,
                     unmet: false,
+                    wears: None,
                 }
             })
             .collect(),
@@ -3206,8 +3215,8 @@ pub enum ViewDetail {
     /// - `ProductionOption::yields.worked` and `CityDetail::idle_yields.worked` (only
     ///   `CityDetail::yields.worked` is read by AI);
     /// - `TechUnlock::name`, `cost_breakdown`, `upgrade_from`, `upgrade_cost`, and `cities`
-    ///   (except `Forge`/`Factory` `yields_after` and `food_surplus_after` totals, which the AI
-    ///   prices);
+    ///   (except `yields_after` and `food_surplus_after` totals of `Forge`, `Factory` and India's
+    ///   Revenue Office, which the AI prices);
     /// - `TechOption::cost.parts`, `TechOption::prerequisites`, `TechOption::income_change`,
     ///   `TechOption::effects` (in `research.catalog` and `research.available`), and
     ///   `TechEffects::growth`;

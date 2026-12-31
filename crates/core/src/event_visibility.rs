@@ -2,7 +2,10 @@
 //! cities are deliberately excluded; an empire having a visible unit does not expose its
 //! private research or failed orders.
 
-use crate::{Event, GameState, Hex, PlayerId, PlayerView, UnitId, events::Defender};
+use crate::{
+    Event, GameState, Hex, PlayerId, PlayerView, UnitId,
+    events::{Defender, PursuitOutcome},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -277,6 +280,23 @@ pub fn visible_events(
                     }
                     return Some(VisibleEvent::Complete(told));
                 }
+                // The empire that is to pay learns who wants what.
+                Event::MissionBegun {
+                    player,
+                    name,
+                    asks: Some((payer, _)),
+                    ..
+                } if !teammates.contains(player) && teammates.contains(payer) => {
+                    let known = known_names.contains(name.as_str());
+                    let mut told = event.clone();
+                    if let Event::MissionBegun { city, name, .. } = &mut told
+                        && !known
+                    {
+                        *city = crate::CityId(0);
+                        name.clear();
+                    }
+                    return Some(VisibleEvent::Complete(told));
+                }
                 // The empire whose city is named learns that, not what was named before.
                 Event::MissionTarget {
                     player,
@@ -297,6 +317,50 @@ pub fn visible_events(
                         old: None,
                         why: crate::missions::Retarget::Found,
                     }));
+                }
+                // A target that got away unseen is named as the player last saw it: an upgrade or a
+                // capture out of sight stays hidden. If the player sees it fall, that is the news.
+                // One seen after the turn all the same (its shot reveals it) only wasn't reached.
+                Event::AttackPursuit {
+                    owner,
+                    target,
+                    outcome: PursuitOutcome::LostSight | PursuitOutcome::ChasedOutOfSight,
+                    ..
+                } if teammates.contains(owner) => {
+                    let fell = events.iter().any(|e| {
+                        matches!(e, Event::UnitDestroyed { unit, owner, at: pos, .. }
+                            if unit == target && (teammates.contains(owner) || at(*pos)))
+                    });
+                    if fell {
+                        return None;
+                    }
+                    let mut told = event.clone();
+                    if let Event::AttackPursuit {
+                        target_owner,
+                        target_kind,
+                        target_at,
+                        outcome,
+                        ..
+                    } = &mut told
+                    {
+                        let find = |v: &'_ PlayerView| {
+                            let u = v.units.iter().find(|u| u.id == *target)?;
+                            Some((u.owner, u.kind, u.pos))
+                        };
+                        let (then, now) = (find(before), find(after));
+                        if let Some((seen_owner, kind, pos)) = now {
+                            *outcome = if then.is_some_and(|t| t.2 == pos) {
+                                PursuitOutcome::OutOfReach
+                            } else {
+                                PursuitOutcome::Followed
+                            };
+                            *target_at = Some(pos);
+                            (*target_owner, *target_kind) = (seen_owner, kind);
+                        } else if let Some((seen_owner, kind, _)) = then {
+                            (*target_owner, *target_kind) = (seen_owner, kind);
+                        }
+                    }
+                    return Some(VisibleEvent::Complete(told));
                 }
                 Event::MarketBought { player, rivals, .. }
                     if teammates.contains(player) && !rivals.is_empty() =>
@@ -398,6 +462,8 @@ pub fn visible_events(
                 Event::OrderSuperseded { decision } => decision.team == before.team,
                 Event::MissionBegun { player, .. }
                 | Event::MissionTarget { player, .. }
+                | Event::MissionCancelled { player, .. }
+                | Event::MissionCutOff { player, .. }
                 | Event::MissionLost { player, vp: 0, .. } => teammates.contains(player),
                 Event::AgeBegan { .. }
                 | Event::MissionCompleted { .. }

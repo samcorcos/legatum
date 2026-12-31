@@ -88,6 +88,14 @@ Rules 124 (master `7fc74e5`), shipped Hard in every AI seat, one arm with defaul
 
 Today's Hard survives the human's recorded orders in every run, but the scripted rusher still takes India's city in every run of rome-2, and Hard in the human's seat founds a quarter to a half of the human's cities. The inca-1 row was measured later, on master `d12f137` (rules 137): there the recorded orders take the Celtic capital in every run (the Celts leave one Spearman at home and switch builds while it is bombarded), so `hybrid` conquest on inca-1 can only show gains.
 
+**Storm counter after conquest points changed (2026-12-31)**
+
+The rusher lost a city by turn 60 in **48/256 runs (18.8%)** at `316ac089d1` ([#4660](https://github.com/samcorcos/legatum/pull/4660)), down from 79/256 at `30d34e46b0`. The counter counts each run once. It misses cities a rival takes first and says nothing about who holds them at the end.
+
+On the same 64 salts of `inca-1`, the count fell from 36 to 5 between `e0d58a0216` and `316ac089d1`. In [two matched runs](https://github.com/samcorcos/legatum/issues/4674#issuecomment-8251885539), taking the Celtic capital and one other city used to trigger a coalition against the Inca. Their strength was 96% of average, so the new rules gave those conquests 92% weight. The capital counts twice, so the two cities earned 11.04 points instead of the 12 needed for a coalition. Sparta attacked the Mongols instead. The Inca took Karakorum on turn 59 in one run and turn 42 in the other (previously turn 39 in both) and held it at turn 60.
+
+Timing explains part of the drop. In 9 of the 31 runs that stopped counting, the Inca never took Karakorum. In another 9 they first took it on turns 57–59, leaving little time to lose it. Across the 64 runs the Inca ended with 303 cities in total, up from 254, and founded 75, up from 34. This measures one opening through turn 60.
+
 **Checkpoints** (Hard's win or hold rate)
 
 | category | checkpoint | split | won or held |
@@ -99,6 +107,12 @@ Today's Hard survives the human's recorded orders in every run, but the scripted
 | `timing_push` | all four (`mongols-turn-on-the-banker` held_out) | mixed | 0/16 each |
 
 In this baseline, Hard won or held in 64 of 192 runs (33%). Each checkpoint gave the same outcome in all 16 runs, although scores varied by about 10 to 200 points between p10 and p90. The paired gate uses run-level flips, so a partial regression can fail it. Six losses with zero gains give an exact McNemar p-value of 0.03125. Repeats at the same checkpoint share one starting position. More distinct checkpoints would broaden coverage.
+
+**Checkpoint baseline after city upkeep ended (2026-12-31)**
+
+Across 14 checkpoints with 16 runs each, Hard won or held **101/224** at `30d34e46b0` ([#4601](https://github.com/samcorcos/legatum/pull/4601)) and again at `a40e84d063`, down from **128/224** at `4d75be4daa`. Training wins fell from 96/176 to 85/176. Only one training checkpoint changed, `war-sparta-next-door-t101` (16/16 to 5/16). Held-out wins fell from 32/48 to 16/48.
+
+Hard plays both sides. In [run 0](https://github.com/samcorcos/legatum/issues/4674#issuecomment-8251611623), Sparta went to war on turn 112 in both builds. Athens had founded Sounion, its seventh city, on turn 101. Removing the 7 Gold upkeep raised its income on turn 102 from 13 to 20. Under the old rules the Mongols took Laurion from Athens by turn 112. Athens had 139 Gold on turn 113, bought a Spearman on turn 114 and lost Sounion on turn 115. Under the new rules Athens kept Laurion, had 345 Gold on turn 113 and bought a Musketman that turn. It held Sounion through turn 120. The upkeep saving explains only part of the Gold gap. Athens also spent differently, and we did not trace why the Mongol attack changed. Stronger defence lowered the attacker's score in this run. Whether the same explanation applies to the other losses is unknown. We traced only this training run and counted held-out results in aggregate.
 
 **Six-player random-roster Proxy v7 baseline (`--players 6 --random-all-factions`, #3943, #3949, #4042)**: The first post-#3949 measurement describes [`d5094131e`](https://github.com/samcorcos/legatum/commit/d5094131e2e798ddd900d99f555318315268ea70) only (rules 186; [calibration record](https://github.com/samcorcos/legatum/issues/3943#issuecomment-8179116506)) — it was not measured on later `master` revisions. That revision includes both merged defaults — #3891 (Missions standard: missions and deals on) and #3952 (Industry standard, fixing #3930) — with peace start, barbarians off, default headless Hard opponents, and no search override. A same-build A/A check (`--mode proxy` with one pinned release binary in both arms, SHA-256 `65d1ebc8b898b80823d228c22c66877bbffc576a081fefb13e01e096fd005744`, built from a Git-free source export of `d5094131e` so the raw report leaves the commit field blank) ran 16 valid pairs on seeds 1–16 with 0 panics, matched lineups of six distinct random civilizations within every pair, Proxy rotation across all six seats, all 13 civilizations appearing (9 as the Proxy), 0 flips in either direction (exact two-sided McNemar `p = 1`), and no gameplay differences after excluding timing. At `d5094131e`, Hard stopped the Proxy in 16/16 games (Wilson 95% interval 80.6–100%); the Proxy won 0/16 and survived 4/16, with every game ending on VP (median turn 237). The below-6-of-16 threshold for returning to design review was not reached on `d5094131e`.
 
