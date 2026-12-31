@@ -155,6 +155,20 @@ it('a city at Peace whose guard is at War with you: a move asks for War on the c
   expect(render(<Cards hover={{ hex: at }} />).container.textContent).not.toMatch(/Declare War|at Peace/i);
 });
 
+it("a shot at a city at Peace names its enemy guard; with War queued on the city's owner, the title and the forecast both name the city", () => {
+  const { view, mine } = game(1, 'Peace', 'War', 'Grassland', 'Archer', 200);
+  const ui = render(<Cards hover={null} />);
+  expect(touch(mine, view.turn).querySelector('.map-touch-head')!.textContent).toContain('Spearman');
+  ui.unmount(); clearTouch();
+  orders.push({ type: 'DeclareWar', against: 1, breach: false });
+  try {
+    render(<Cards hover={null} />);
+    const card = touch(mine, view.turn);
+    expect(card.querySelector('.map-touch-head')!.textContent).toMatch(/^Ranged strike Ostia/);
+    expect(card.querySelector('.forecast')!.textContent).toContain('Ostia');
+  } finally { orders.pop(); }
+});
+
 it.each([200, 0])("a shot at an enemy's guard in a city at Peace (%s health) hits the guard, never the city", (health) => {
   const { client, view, unit, mine, guard } = game(1, 'Peace', 'War', 'Grassland', 'Archer', health);
   const f = client.forecast(0, mine, at, 'Ranged')!;

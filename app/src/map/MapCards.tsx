@@ -295,7 +295,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
           {/* Attacks name their target ("Attack Sunken India"), never raw coordinates. */}
           <b>{inspectedSite && !activePreview ? 'Place for a city' : (() => {
             // An order names where it goes: "Attack Sparta's Archer", "Move to Bern", "Move to 3 tiles E of Bern".
-            const target = activePreview && previewPeace?.kind !== 'city' && (aim === 'ranged' || pathAttack || previewPeace) ? forecastTargetName(view, touchInfo.hex) : null;
+            const target = activePreview && previewPeace?.kind !== 'city' && (aim === 'ranged' || pathAttack || previewPeace) ? forecastTargetName(attackView ?? view, touchInfo.hex) : null;
             const place = placeName(view, touchInfo.hex);
             if (!activePreview) return place ?? 'Tile';
             if (aim === 'ranged') return `Ranged strike ${target ?? place ?? 'here'}`;
