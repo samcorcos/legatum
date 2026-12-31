@@ -690,6 +690,32 @@ fn its_shaders_are_ready_before_the_first_zoom() {
     assert!(board.warmed_close() && board.packs_close().is_empty());
 }
 
+/// Without a unit that has a finer copy the map comes to rest, and the shaders are still made once one comes.
+#[test]
+fn a_map_without_such_a_unit_rests_until_one_comes() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = country(&gpu, &[], |_| true);
+    for _ in 0..4 {
+        look(&gpu, &mut board, 1.25, 5.);
+        assert!(!board.rising() && !board.warmed_close());
+    }
+    let spearman = serde_json::json!([0, [{"id": 1, "kind": "Spearman", "faction": null, "raider": false, "color": [20, 80, 100, 255]}]]);
+    board.update_units(&spearman.to_string()).unwrap();
+    gpu.packs(&mut board);
+    stand(&mut board, &[HOME], 0., 0., 0.);
+    // Every frame of it asks for the next, and the last for none.
+    look(&gpu, &mut board, 1.25, 5.);
+    let mut frames = 0;
+    while board.rising() {
+        look(&gpu, &mut board, 1.25, 5.);
+        frames += 1;
+        assert!(frames < 9, "it never comes to rest");
+    }
+    assert!(board.warmed_close());
+}
+
 /// The page asks for packs as soon as one is in, and again for one that failed, before the next picture.
 #[test]
 fn nothing_is_asked_for_twice_nor_for_the_seat_before() {

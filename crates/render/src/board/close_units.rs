@@ -245,8 +245,7 @@ impl Board {
         if self.close_units.warm != Warm::Begins || !self.close_ups {
             return None;
         }
-        let mut offered = self.close_units.offered.iter();
-        let unit = offered.find(|n| self.models.find(n).is_some())?.clone();
+        let unit = self.offered_here()?.clone();
         self.rising = true;
         if !self.models.ready_to_grow(d, &unit) {
             return None;
@@ -255,9 +254,15 @@ impl Board {
         Some(unit)
     }
 
-    /// A picture is done.
+    /// A unit with a finer copy whose own pack is here.
+    fn offered_here(&self) -> Option<&String> {
+        let mut offered = self.close_units.offered.iter();
+        offered.find(|n| self.models.find(n).is_some())
+    }
+
+    /// A picture is done. While no unit has a finer copy there is nothing to get ready, and the map stays at rest.
     pub(super) fn pictured(&mut self) {
-        let waits = self.close_units.warm == Warm::Waits && !self.close_units.offered.is_empty();
+        let waits = self.close_units.warm == Warm::Waits && self.offered_here().is_some();
         if waits && self.close_ups && !self.painting() && self.packs_wanted().is_empty() {
             self.close_units.warm = Warm::Begins;
             self.rising = true;
