@@ -66,6 +66,7 @@ const SCREENS = [
     window.legatum.setState({ diplomacyTakeover: { mode: 'war', team: peace.a === v.team ? peace.b : peace.a } });
   }), ready: '[data-testid="war-takeover"]' },
   { name: 'score_ledger', open: (p) => p.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click(), ready: '[role="dialog"], dialog[open]' },
+  { name: 'advisor_talk', open: (p) => p.locator('.topbar').getByRole('button', { name: /^Ask/ }).click(), ready: '[data-testid="advisor-talk"], dialog.command-bar' },
   { name: 'guide', open: (p) => p.keyboard.press('?'), ready: '[role="dialog"], dialog[open]' },
 ];
 

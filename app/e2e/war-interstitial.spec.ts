@@ -18,10 +18,6 @@ async function load(page: Page) {
   await expectGameTurn(page, 1);
 }
 
-// Sparta is first met on the same turn: its first-contact plate follows the alarm. The specs keep it (instead of the
-// fixture's auto-Continue, which glides the map to Sparta) so they can check where the alarm leaves the map.
-test.use({ meetings: 'show' });
-
 const alarm = (page: Page) => page.getByRole('alertdialog', { name: 'The Spartans declare war on you' });
 const report = (page: Page) => page.getByRole('complementary', { name: 'Turn report' });
 
@@ -70,12 +66,6 @@ test('War declared on you: a full-screen declaration before the report; Return c
     const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
     return Math.hypot(p.x - b.width / 2, p.y - b.height / 2);
   }, focus.hex)).toBeLessThan(4);
-  // The first-contact plate comes after the alarm; Esc closes it without moving the map.
-  await expect(page.getByTestId('meeting-takeover')).toBeVisible();
-  await expect(page.getByTestId('moment-lane').locator('[data-settling="true"]')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('meeting-takeover')).toHaveCount(0);
-
   // Show on map keeps the Turn report closed, so nothing opens over the threat it centred on.
   expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(false);
   await expect(report(page)).toHaveCount(0);

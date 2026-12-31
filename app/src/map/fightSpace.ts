@@ -1,9 +1,10 @@
 // What of a fight on the 3D map its words and numbers must leave in sight: whoever strikes, where he and his flag stand then, whoever is hit or falls, and where the weapon meets.
-import type { Faction, UnitView } from '../types';
+import type { Faction, UnitKind, UnitView } from '../types';
 import { deathPos, LOSS_DELAY_MS, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxShot, type Pt } from './combatFx';
 import { HEX_SIZE } from './grid';
+import { groundScale } from './gunKind';
 import type { RenderInput } from './render';
-import { badgeRadius, badgeRect, clashStart, pieceHeight, pieceSpot, shotStart, weaponSpot } from './tableMarks';
+import { badgeRadius, badgeRect, clashStart, pieceShape, pieceSpot, shotStart, weaponSpot } from './tableMarks';
 import { contactPlace, MACHINES } from './unitPoses';
 import { worldToScreen } from './view';
 
@@ -12,7 +13,7 @@ type Box = { x: number; y: number; w: number; h: number; most?: number };
 /** One blow: when it lands, how long it is worth seeing, who takes part, who falls to it, the front of the attacker's base then, and what to keep in sight. */
 export interface FightSpace { t: number; until: number; attacker: number | null; defender: number | null; falls: number[]; front: Pt | null; boxes: Box[] }
 
-/** Half the width of a figure with its weapon, of a machine, and of a body on the ground, and round the point of the blow (world units). */
+/** Half the width of a figure with its weapon, of a machine before it is sized (`groundScale`), and of a body on the ground, and round the point of the blow (world units). */
 const FIGURE = 15, MACHINE = 20, LYING = 19, POINT = 10;
 /** How high a body on the ground reaches over the front of its base (world units). */
 const LIES = 36;
@@ -27,10 +28,13 @@ const FLAG_SHOWS = 0.05;
 export function fightSpaces(inp: RenderInput, plan: CombatPlan, factionOf: ReadonlyMap<number, Faction>): FightSpace[] {
   const { view, cam, width: w, height: h } = inp, z = cam.zoom, board = cam.table!.board, at = { ...inp, fx: { plan, t: 0 } };
   const unit = (id: number | null) => id === null ? undefined : view.units.find((u) => u.id === id) ?? plan.ghosts.get(id);
-  const spot = (u: UnitView, p: Pt, home?: number) => pieceSpot(cam, w, h, p, pieceHeight(view, u, factionOf.get(u.owner), home));
-  const body = (u: UnitView, p: Pt, half = MACHINES.has(u.kind) ? MACHINE : FIGURE, home?: number, aside = 0): Box => {
+  const spot = (u: UnitView, p: Pt, home?: number) => pieceSpot(cam, w, h, p, pieceShape(view, u, factionOf.get(u.owner), home));
+  /** Half the width of a unit: a ship and an aircraft bring their own. */
+  const wide = (u: UnitView, home?: number) => { const f = factionOf.get(u.owner), shape = pieceShape(view, u, f, home); return typeof shape !== 'number' ? shape.half : MACHINES.has(u.kind) ? MACHINE * groundScale(u.kind as UnitKind, f) : FIGURE; };
+  const body = (u: UnitView, p: Pt, half?: number, home?: number, aside = 0): Box => {
     const s = spot(u, p, home), head = s.badge.y + badgeRadius(HEX_SIZE * z), top = Math.min(s.front.y - 1, half === LYING ? Math.max(head, s.front.y - LIES * z) : head);
-    return { x: s.foot.x + (aside - half) * z, y: top, w: 2 * half * z, h: s.front.y - top };
+    const reach = half ?? wide(u, home);
+    return { x: s.foot.x + (aside - reach) * z, y: top, w: 2 * reach * z, h: s.front.y - top };
   };
   const point = (from: Pt, blow: FxClash | FxShot, start: ReturnType<typeof clashStart>, hit?: Pt): Box => {
     const tip = weaponSpot(board.stand(cam, w, h, from), blow, start, hit && board.stand(cam, w, h, hit)), p = worldToScreen(cam, w, h, tip.x, tip.y, start.high);

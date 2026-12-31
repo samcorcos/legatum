@@ -21,3 +21,5 @@
 - **A mark that moves later moves the label that avoids it.** #4491 gives a resource medallion its place back once the winner has left the hex. The
   labels of his fight still show then, and with a resource on every tile "Destroyed" jumped in 11 of 72 fights. `render.ts::struckFrom` holds the
   medallion until those labels have faded.
+- **A model's size is not in its pack.** Tanks, guns, aircraft and boats are drawn larger (`crates/render/unitScale.json`, #4439). `fightSpace.ts` takes the
+  size from `pieceShape` and `groundScale`, and its test sizes the meshes the same way and checks that each striker fits the room kept for him.
