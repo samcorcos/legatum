@@ -372,10 +372,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await shot(p, size, name);
       } finally { await context.close(); }
     }
-    // An Alliance offer shows its upkeep.
+    // An Alliance offer against the leader is free while the War lasts, and says so.
     await loadFixture(page, leaderAllianceOfferCoreSave(), 16);
     await page.getByRole('button', { name: /Answer offer/ }).first().click();
-    await expect(page.getByTestId('answer-table')).toContainText('Upkeep');
+    await expect(page.getByTestId('answer-table')).toContainText('No upkeep for now');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '87-alliance-offer');
   });

@@ -351,6 +351,7 @@ impl ViewBuilder {
             let def = legatum_core::eras::tech_def(rules, t);
             TechOption {
                 known_by: 0,
+                cheaper_from: Vec::new(),
                 effects: Default::default(),
                 income_change: Vec::new(),
                 tech: t,
@@ -1227,6 +1228,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             Order::SetProvinceFocus { province, .. } => {
                 assert!((view.provinces.provinces.iter()).any(|p| p.id == *province));
             }
+            Order::JoinProvince { .. } => panic!("the AI keeps the cities it runs"),
             Order::RunByHand { city: None } | Order::DeclineForge { .. } => {
                 panic!("the AI turns down no province offer")
             }

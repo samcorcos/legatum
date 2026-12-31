@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
-import type { PlayerView } from '../types';
+import { cityRows } from '../citiesOverview';
+import type { Order, PlayerView } from '../types';
 import { CitiesOverview } from './CitiesOverview';
 import { stockRow } from '../test/stockFixture';
 
@@ -82,6 +83,15 @@ it('groups cities by who runs them, sets a province’s focus, and offers no Aut
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="replacement"] button')!.click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RunByHand', city: second!.id });
   expect(host.querySelector('[data-testid="run-by-hand-chosen"]')!.textContent).toContain('Second city');
+});
+
+it('stops calling an idle city idle once it joins a province this turn', async () => {
+  const view = await citiesView(), city = view.cities.find((c) => c.owner === view.me)!;
+  city.detail!.producing = null;
+  city.detail!.production_queue = [];
+  const idle = (orders: Order[]) => cityRows(view, orders).find((r) => r.id === city.id)!.idle;
+  expect(idle([])).toBe(true);
+  expect(idle([{ type: 'JoinProvince', city: city.id }])).toBe(false);
 });
 
 const rowIds = () => [...host.querySelectorAll<HTMLElement>('[data-testid="city-row"]')].map((row) => Number(row.dataset.city));

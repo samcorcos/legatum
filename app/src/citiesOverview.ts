@@ -9,7 +9,7 @@ import { cityStrengthParts } from './combat';
 import { effectiveProduction, isProductionOrder, productionQueue } from './orders';
 import { cityAutomationFocus } from './automation';
 import { foodTakenBy, tombOnAfterOrders } from './goalCities';
-import { foodEaten, provinceOf, provincesOn, runsItself } from './provinces';
+import { foodEaten, movesThisTurn, provinceOf, provincesOn, runsItself } from './provinces';
 import { razeStep } from './razeOrders';
 import { isOccupied } from './limitedWars';
 import { cityAfterOrders } from './tombForecast';
@@ -126,7 +126,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
   return view.cities.filter((c) => c.owner === view.me && c.detail).map((standing) => {
     const { producing, changed, option, planned, surplus, growth, taken, razing, turns, city } = plannedGrowth(view, standing, orders);
     const d = city.detail!;
-    const occupied = isOccupied(city), self = !occupied && runsItself(view, city);
+    const occupied = isOccupied(city), self = !occupied && (runsItself(view, city) || movesThisTurn(orders, 'JoinProvince', city.id));
     const focus = cityAutomationFocus(city.id, view, orders);
     const faction = view.players.find((p) => p.id === city.owner)?.faction;
     const queue = productionQueue(orders, city.id, d.producing, d.production_queue);

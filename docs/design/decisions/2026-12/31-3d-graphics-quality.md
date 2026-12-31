@@ -2,7 +2,8 @@
 
 The maintainer approved a choice for slower computers in #4455. With the 3D map
 selected, Settings shows Graphics quality just below Map view. High keeps the
-existing picture and is the default. Low draws fewer pixels and simpler shadows.
+existing picture and is the default. Low draws fewer pixels and simpler shadows, and leaves out
+the finer models that units and towns show from close by.
 The game remembers the player's choice on this device and never changes it
 automatically.
 

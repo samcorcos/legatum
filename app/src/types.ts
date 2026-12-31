@@ -592,6 +592,8 @@ export interface ProvincesView {
   replacements: CityId[];
   /** Ask about `replacements` now. After a no they stay available without a prompt. */
   offer: boolean;
+  /** From your Industrial era: any city you run may join a province, and any province city may fill an empty place. */
+  free_choice?: boolean;
 }
 
 /** Where a city founded on a tile would go (core `provinces::Joins`). A null name: the province is named after the city. */
@@ -837,8 +839,10 @@ export interface TechOption {
   /** Unknown technologies in `foundation_era` and earlier that still block this technology. */
   missing_foundations?: TechId[];
   income_change?: YieldSource[];
-  /** Other living empires that know it (its diffusion discount). */
+  /** How many other living empires know it. Public, wherever they are: not the discount (`cheaper_from`). */
   known_by: number;
+  /** Players that know it and are joined to you by an open trade road: each makes it cheaper. Missing when none. */
+  cheaper_from?: number[];
 }
 
 export interface TechUnlock {
@@ -1670,6 +1674,7 @@ export type Order =
   | { type: 'SetProduction'; city: CityId; item: ProductionItem }
   | { type: 'SetCityAutomation'; city: CityId; focus: CityBuildFocus | null; picked?: ProductionItem | null }
   | { type: 'SetProvinceFocus'; province: number; focus: ProvinceFocus }
+  | { type: 'JoinProvince'; city: CityId }
   | { type: 'RunByHand'; city: CityId | null }
   | { type: 'DeclineForge'; city: CityId }
   | { type: 'SetProductionQueue'; city: CityId; queue: ProductionItem[] }

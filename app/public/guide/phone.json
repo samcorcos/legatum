@@ -691,6 +691,10 @@
      "t": "You can start a mission in a province city. The governor then builds what the mission needs first, at normal speed. If you lose a city you run, you may choose a neighbouring province city to run in its place."
     },
     {
+     "k": "p",
+     "t": "From your Industrial era, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. Any build in progress finishes first. A project stops, so the governor can choose. To run any province city yourself, select it and choose Run this city yourself. You can run up to five."
+    },
+    {
      "k": "h",
      "t": "Improvements: resources and terrain"
     },
@@ -736,7 +740,7 @@
     },
     {
      "k": "p",
-     "t": "A technology costs its listed Science, less tech diffusion. Each other empire that already knows it takes 10% off its cost, up to 50%, and the cost breakdown lists the discount. Once you know Education, a technology another empire knows costs a further 5% less. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
+     "t": "A technology costs its listed Science, less tech diffusion. Each empire you have met takes 10% off its cost if it knows the technology and an open trade road joins you, up to 50% in all. An Alliance gives nothing without a road, and War closes the road. Once you know Education, a technology with this discount costs a further 5% less. Research names the empires that make a technology cheaper. A road that opens or closes changes prices from the next turn. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
     },
     {
      "k": "dt",
@@ -760,7 +764,7 @@
     },
     {
      "k": "dd",
-     "t": "Feudalism unlocks Pikemen (from Phalangites) and Mills. Machinery unlocks Crossbowmen and Lumber Mills, and lets Siege do full damage to Walls up to level II. It also reveals Coal. Guilds unlocks the Grand Canal and adds 1 Production for each Workshop, Forge and Factory. Chivalry unlocks Knights and Sparta’s Agoge. Education unlocks Universities and takes a further 5% off technologies another empire knows. Crop Rotation upgrades Farms and Pastures and adds 1 Food per Granary."
+     "t": "Feudalism unlocks Pikemen (from Phalangites) and Mills. Machinery unlocks Crossbowmen and Lumber Mills, and lets Siege do full damage to Walls up to level II. It also reveals Coal. Guilds unlocks the Grand Canal and adds 1 Production for each Workshop, Forge and Factory. Chivalry unlocks Knights and Sparta’s Agoge. Education unlocks Universities and takes a further 5% off technologies that trade roads make cheaper. Crop Rotation upgrades Farms and Pastures and adds 1 Food per Granary."
     },
     {
      "k": "dt",
@@ -780,7 +784,7 @@
     },
     {
      "k": "p",
-     "t": "Stored Science carries over when you switch research. Each other empire that knows a technology makes it 10% cheaper for you, up to an ordinary diffusion cap of 50% (or 55% combined once you know Education). This is tech diffusion. Ruins give the first explorer a one-time reward: Gold, Science, population or a free Scout. Every ruin also gives Athens 20 Science."
+     "t": "Stored Science carries over when you switch research. Ruins give the first explorer a one-time reward: Gold, Science, population or a free Scout. Every ruin also gives Athens 20 Science."
     },
     {
      "k": "p",
@@ -1146,7 +1150,7 @@
     },
     {
      "k": "p",
-     "t": "Food and trade can cross neutral territory without Open Borders. An empire at War with either trading partner cuts every route through its territory, even on empty roads. A hostile unit on a road can also block it. A second route keeps supplies moving."
+     "t": "Technologies spread along open trade roads too: one costs you less if an empire you have met at the other end knows it. Food and trade can cross neutral territory without Open Borders. An empire at War with either trading partner cuts every route through its territory, even on empty roads. A hostile unit on a road can also block it. A second route keeps supplies moving."
     },
     {
      "k": "p",
@@ -2426,7 +2430,7 @@
     },
     {
      "k": "p",
-     "t": "Warak'aq replaces the Archer: +20% ranged strength from Hills. Tambos replaces Roadworks: 70 Production, +1 Food. Needs Engineering. Roads link cities within 10 tiles (14 with Railways) for trade and shared Food. Friendly units resting here heal 10 more health."
+     "t": "Warak'aq replaces the Archer: +20% ranged strength from Hills. Tambos replaces Roadworks: 70 Production, +1 Food. Needs Engineering. Roads link cities within 10 tiles (14 with Railways) for trade, cheaper technologies and shared Food. Friendly units resting here heal 10 more health."
     },
     {
      "k": "p",
@@ -2439,6 +2443,352 @@
     {
      "k": "p",
      "t": "Missions: **Four parts, one road**. An army eats every day it stands. How much land can you hold with storehouses and no coin?"
+    }
+   ]
+  },
+  {
+   "id": "history",
+   "label": "History",
+   "blocks": [
+    {
+     "k": "p",
+     "t": "What the resources and goods in the game were in real history, and what each one does here."
+    },
+    {
+     "k": "h",
+     "t": "History of Iron"
+    },
+    {
+     "k": "p",
+     "t": "Near East · From about 1200 BC"
+    },
+    {
+     "k": "p",
+     "t": "Iron ore is easier to find than the copper and tin that make bronze, but iron is harder to smelt. For most of the Bronze Age it was rare and precious. The Egyptian king Tutankhamun, who died more than 3,300 years ago, was buried with an iron dagger. Its blade was hammered from a meteorite. From about 1200 BC, smiths in the Near East made much more iron from ore. The change took centuries. In time iron became the ordinary metal for tools and weapons."
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Iron Working reveals Iron on the map. Each Iron deposit inside your borders gives 1 Iron a turn once it has a Mine. It is used by your Forges (50 Iron each)."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "Journal of Archaeological Research: the spread of iron in the Near East (https://link.springer.com/article/10.1007/s10814-019-09129-6)"
+    },
+    {
+     "k": "li",
+     "t": "Kiel University: the end of the Bronze Age and the first iron (https://www.tf.uni-kiel.de/matwis/amat/iss/kap\\_a/backbone/ra\\_2\\_1.html)"
+    },
+    {
+     "k": "li",
+     "t": "American Geophysical Union: Tutankhamun’s iron dagger (https://eos.org/articles/pharaohs-iron-dagger-made-from-a-meteorite-study-confirms)"
+    },
+    {
+     "k": "li",
+     "t": "The Irish Times: study of the dagger’s metal (https://www.irishtimes.com/news/world/middle-east/tutankhamun-s-dagger-made-with-iron-from-meteorite-1.2669891)"
+    },
+    {
+     "k": "h",
+     "t": "History of Niter"
+    },
+    {
+     "k": "p",
+     "t": "India, then Chile · 1700s to the First World War"
+    },
+    {
+     "k": "p",
+     "t": "Niter, also called saltpetre, is the main ingredient of gunpowder. The others are charcoal and sulphur. In the 1700s Europe could not find enough of its own, so its trading companies competed to buy it in Bengal and Bihar. Later the largest supply was a similar mineral from the Atacama Desert. Chile won that land in a war, then supplied nitrates for farms and explosives around the world. In 1913 a factory at Oppau in Germany began to make ammonia using nitrogen from the air. After the First World War the new method spread, and Chile’s mines could not compete."
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Gunpowder reveals Niter on the map. Each Niter deposit inside your borders gives 1 Niter a turn once it has Saltpetre Works. It is used by your Munitions Works and Fertilizer Works."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "Banglapedia: saltpetre (https://en.banglapedia.org/index.php/Saltpetre)"
+    },
+    {
+     "k": "li",
+     "t": "Queen’s University: Indian saltpetre, 1700–1850 (https://queensu.scholaris.ca/items/1bced4d8-4dc5-4409-966a-22fb5e353e97)"
+    },
+    {
+     "k": "li",
+     "t": "Stanford University: the history of gunpowder, page 99 (https://ojs.stanford.edu/ojs/index.php/herodotus/article/download/1376/1168/5764#page=105)"
+    },
+    {
+     "k": "li",
+     "t": "Science History Institute: the nitrate trade (https://www.sciencehistory.org/stories/magazine/dirty-business/)"
+    },
+    {
+     "k": "li",
+     "t": "Nobel Prize: Carl Bosch and the Oppau works (https://www.nobelprize.org/prizes/chemistry/1931/bosch/biographical/)"
+    },
+    {
+     "k": "h",
+     "t": "History of Coal"
+    },
+    {
+     "k": "p",
+     "t": "Britain · From the 1700s"
+    },
+    {
+     "k": "p",
+     "t": "For most of history, iron makers burned charcoal, which is made from wood. In 1709 Abraham Darby smelted iron at Coalbrookdale in England with coke, which is made from coal. Deep coal mines had another problem: they filled with water. In 1712 Thomas Newcomen built a steam engine near Dudley Castle that pumped the water out. It burned coal to help miners dig more coal. More than 100 of his engines were built during his lifetime. This was the first practical steam engine, and coal became the fuel of the Industrial Revolution."
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Machinery reveals Coal on the map. Each Coal deposit inside your borders gives 1 Coal a turn once it has a Mine. It is used by your Factories (50 Coal each)."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "Environment & Society Portal: coke in blast furnaces (https://www.environmentandsociety.org/tools/keywords/coke-blast-furnaces)"
+    },
+    {
+     "k": "li",
+     "t": "EBSCO: the invention of coke smelting (https://www.ebsco.com/research-starters/history/invention-coke-smelting)"
+    },
+    {
+     "k": "li",
+     "t": "Institution of Mechanical Engineers: Newcomen’s engines (https://imeche.org/news/news-article/raising-water-by-fire)"
+    },
+    {
+     "k": "li",
+     "t": "Science Museum: the engine of 1712 (https://blog.sciencemuseum.org.uk/a-new-age/)"
+    },
+    {
+     "k": "h",
+     "t": "History of Oil"
+    },
+    {
+     "k": "p",
+     "t": "Pennsylvania and Persia · From 1859"
+    },
+    {
+     "k": "p",
+     "t": "People once skimmed oil from pools on the ground. In 1859 Edwin Drake drilled for it near Titusville in Pennsylvania, and struck oil 69 feet (21 metres) down. In those years oil was wanted mostly for lamps. Later it became a fuel for engines. Before the First World War the British navy began to change its ships from coal to oil. Britain had plenty of coal, but had to bring its oil from abroad. In 1914 its government bought control of the Anglo-Persian Oil Company, to be sure of fuel for the navy."
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Combustion reveals Oil on the map. Each Oil deposit inside your borders gives 1 Oil a turn once it has an Oil Well. It is used by your tanks and aircraft."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "American Society of Mechanical Engineers: Drake’s well (https://www.asme.org/about-asme/engineering-history/landmarks/40-drake-oil-well)"
+    },
+    {
+     "k": "li",
+     "t": "Library of Congress: history of the oil industry (https://guides.loc.gov/oil-and-gas-industry/history)"
+    },
+    {
+     "k": "li",
+     "t": "Encyclopaedia Iranica: Anglo-Persian Oil Company (https://iranicaonline.org/articles/anglo-persian-oil-company)"
+    },
+    {
+     "k": "li",
+     "t": "Encyclopedia.com: British Petroleum Company (https://www.encyclopedia.com/books/politics-and-business-magazines/british-petroleum-company-plc-0)"
+    },
+    {
+     "k": "li",
+     "t": "Penn State: the navy’s change from coal to oil (https://www.e-education.psu.edu/egee120/node/515)"
+    },
+    {
+     "k": "h",
+     "t": "History of Silicon"
+    },
+    {
+     "k": "p",
+     "t": "United States · From 1954"
+    },
+    {
+     "k": "p",
+     "t": "Silicon is the second most common element in the Earth’s crust, after oxygen. Sand and most rocks contain it. Electronics need it extremely pure. The first transistors were made of germanium, which stopped working well when it grew hot. In 1954 Texas Instruments began to sell silicon transistors, which could stand far more heat. Silicon for chips is melted in pots made from very pure quartz. Quartz that pure forms in few places. One of them is Spruce Pine in North Carolina. A Silicon deposit in the game stands for quartz like this."
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Semiconductors reveals Silicon on the map. Each Silicon deposit inside your borders gives 1 Silicon a turn once it has a Quartz Mine. It is used by your Chip Fabs."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "Royal Society of Chemistry: silicon (https://periodic-table.rsc.org/element/14/silicon)"
+    },
+    {
+     "k": "li",
+     "t": "Computer History Museum: silicon transistors, 1954 (https://www.computerhistory.org/siliconengine/silicon-transistors-offer-superior-operating-characteristics/)"
+    },
+    {
+     "k": "li",
+     "t": "IEEE Spectrum: the first silicon transistors (https://spectrum.ieee.org/the-lost-history-of-the-transistor)"
+    },
+    {
+     "k": "li",
+     "t": "North Carolina Geological Survey: high-purity quartz (https://www.deq.nc.gov/about/divisions/energy-mineral-and-land-resources/nc-geological-survey/mineral-resources/high-purity-quartz)"
+    },
+    {
+     "k": "li",
+     "t": "US Geological Survey: high-purity quartz (https://pubs.usgs.gov/periodicals/mcs2025/mcs2025-quartz.pdf)"
+    },
+    {
+     "k": "h",
+     "t": "History of Steel"
+    },
+    {
+     "k": "p",
+     "t": "Britain · From 1856"
+    },
+    {
+     "k": "p",
+     "t": "Steel is iron with a small, controlled amount of carbon in it. For centuries it was slow and costly to make. In the early 1800s it was still used mainly for knives and cutting tools. In 1856 Henry Bessemer described a faster way. He blew air through melted iron, and the air burned off the carbon and other impurities. The burning gave off enough heat to keep the metal liquid, so it needed no extra fuel. Steel became cheap enough for rails, bridges and ships."
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** A Forge costs 50 Iron to build, then makes 1 Steel each turn. A Factory keeps making Steel until you start building a Haber–Bosch Plant. Units that use Steel cost 10 to 20 Steel."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "Smithsonian Institution: The Beginnings of Cheap Steel (https://gutenberg.org/cache/epub/29633/pg29633-images.html)"
+    },
+    {
+     "k": "li",
+     "t": "Linda Hall Library: Henry Bessemer (https://www.lindahall.org/about/news/scientist-of-the-day/henry-bessemer/)"
+    },
+    {
+     "k": "li",
+     "t": "Kiel University: the Bessemer process (https://www.tf.uni-kiel.de/matwis/amat/iss/kap\\_a/backbone/ra\\_5\\_3.html)"
+    },
+    {
+     "k": "h",
+     "t": "History of Munitions"
+    },
+    {
+     "k": "p",
+     "t": "Britain · First World War"
+    },
+    {
+     "k": "p",
+     "t": "Munitions are the shells, cartridges and explosives that an army uses up as it fights. In 1915 British guns in France ran short of shells. The government set up a Ministry of Munitions, which built factories of its own. The largest was at Gretna, on the border of Scotland and England. It made cordite, the explosive that fires a shell from a gun. Almost 12,000 women worked there. Some of them mixed a dangerous paste by hand. The writer Arthur Conan Doyle visited and called it “the devil’s porridge”."
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** A Munitions Works costs 50 Niter to build, then makes 2 Munitions each turn. Units that use Munitions cost 10 to 30 Munitions."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "Scotland’s People: the Gretna factory (https://www.scotlandspeople.gov.uk/article/devils-porridge-and-munitionettes)"
+    },
+    {
+     "k": "li",
+     "t": "Historic UK: the devil’s porridge (https://www.historic-uk.com/HistoryUK/HistoryofBritain/Devils-Porridge/)"
+    },
+    {
+     "k": "li",
+     "t": "National Records of Scotland: women in munitions work (https://www.nrscotland.gov.uk/learning-and-events/first-world-war/the-munitionettes-and-the-work-of-women-in-the-first-world-war/)"
+    },
+    {
+     "k": "h",
+     "t": "History of Machines"
+    },
+    {
+     "k": "p",
+     "t": "Britain and the United States · About 1800 to 1913"
+    },
+    {
+     "k": "p",
+     "t": "Screws were once cut by hand, and each was a little different. A nut made for one bolt would probably not fit another. Around 1800 Henry Maudslay built a lathe that cut the same thread every time. He then built machines for the naval dockyard at Portsmouth. They made pulley blocks for raising sails, and one warship needed almost 1,000 blocks. By 1808 the machines made them all. In 1913 Henry Ford’s factory at Highland Park in Michigan began to build cars on a moving assembly line. Cars became much quicker and cheaper to make."
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** A Factory costs 50 Steel and 50 Coal to build, then makes 1 Machines each turn. Units that use Machines cost 20 to 30 Machines."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "Linda Hall Library: Henry Maudslay (https://www.lindahall.org/about/news/scientist-of-the-day/henry-maudslay/)"
+    },
+    {
+     "k": "li",
+     "t": "Science Museum: Maudslay’s original lathe (https://collection.sciencemuseumgroup.org.uk/objects/co46284/henry-maudslays-original-screw-cutting-lathe-c-1800)"
+    },
+    {
+     "k": "li",
+     "t": "Grace’s Guide: Portsmouth Block Mills (https://www.gracesguide.co.uk/Portsmouth\\_Block\\_Mills)"
+    },
+    {
+     "k": "li",
+     "t": "The Henry Ford: the assembly line (https://www.thehenryford.org/collections/explore/sets/detail/henry-ford-assembly-line)"
+    },
+    {
+     "k": "li",
+     "t": "Ford Motor Company: Highland Park (https://corporate.ford.com/articles/history/highland-park.html)"
+    },
+    {
+     "k": "h",
+     "t": "History of Microchips"
+    },
+    {
+     "k": "p",
+     "t": "United States · From 1958"
+    },
+    {
+     "k": "p",
+     "t": "A microchip is a whole electronic circuit made on one small piece of material, usually silicon. In 1958 Jack Kilby of Texas Instruments built an early one, but its parts were joined by very fine wires. That was too slow for a factory. In 1959 Robert Noyce of Fairchild found a better way: metal lines laid on the chip itself. Chips could then be made in large numbers. In 1971 Intel put the main processor of a computer on one chip, the 4004. It held 2,300 transistors."
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** A Chip Fab costs 50 Silicon and 30 Machines to build, then makes 2 Microchips each turn. Nuclear Fission adds 1 more. Units that use Microchips cost 30 Microchips."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "Computer History Museum: Kilby’s circuit, 1958 (https://www.computerhistory.org/siliconengine/all-semiconductor-solid-circuit-is-demonstrated/)"
+    },
+    {
+     "k": "li",
+     "t": "Computer History Museum: Noyce’s design, 1959 (https://www.computerhistory.org/siliconengine/practical-monolithic-integrated-circuit-concept-patented/)"
+    },
+    {
+     "k": "li",
+     "t": "IEEE Spectrum: Kilby conceives the integrated circuit (https://spectrum.ieee.org/july-1958-kilby-conceives-the-integrated-circuit)"
+    },
+    {
+     "k": "li",
+     "t": "Computer History Museum: the microprocessor, 1971 (https://www.computerhistory.org/siliconengine/microprocessor-integrates-cpu-function-onto-a-single-chip/)"
+    },
+    {
+     "k": "li",
+     "t": "IEEE Spectrum: the Intel 4004 (https://spectrum.ieee.org/chip-hall-of-fame-intel-4004-microprocessor)"
     }
    ]
   },

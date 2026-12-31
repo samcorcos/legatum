@@ -177,6 +177,7 @@ fn every_buildable_buys_at_its_faction_percent_of_the_production_cost() {
 #[test]
 fn research_cost_is_the_discounted_listed_cost_and_the_breakdown_sums_to_it() {
     let mut s = test_game(&[(Faction::Byzantium, 0), (Faction::India, 1)]);
+    crate::rules::test_support::join_by_road(&mut s);
     s.player_mut(P1).techs.extend(TechId::ALL);
     for tech in TechId::ALL
         .into_iter()
@@ -197,6 +198,7 @@ fn research_cost_is_the_discounted_listed_cost_and_the_breakdown_sums_to_it() {
 fn experimental_research_percent_applies_after_diffusion() {
     let mut s = test_game(&[(Faction::India, 0), (Faction::Byzantium, 1)]);
     found(&mut s, P0, at(3, 3));
+    crate::rules::test_support::join_by_road(&mut s);
     s.player_mut(P1).techs.extend(TechId::ALL);
     for tech in TechId::ALL
         .into_iter()

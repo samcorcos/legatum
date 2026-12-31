@@ -9,6 +9,7 @@
 //! moves or removes what stands in its way and nothing else.
 use super::caravans;
 use super::pack::{Corner, Pack};
+use super::relief::smooth;
 use super::towns;
 use super::walls::Walls;
 use crate::geom::HEX_W;
@@ -18,6 +19,7 @@ use std::cell::{Cell, OnceCell};
 use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_3, PI, TAU};
 
+pub mod fill;
 mod grid;
 
 /// What a lot of a late city is to its streets (`grid.rs`).
@@ -360,6 +362,12 @@ pub fn under_gateway([x, y]: [f32; 2], turn: f32) -> [Taken; 4] {
     .map(|[a, b]| Taken::ground([x + a * cos - b * sin, y + a * sin + b * cos], 1.3))
 }
 
+/// The middle of that ground, and how far it goes.
+pub fn gateway([x, y]: [f32; 2], turn: f32) -> [f32; 3] {
+    [x - 1.1 * turn.cos(), y - 1.1 * turn.sin(), 0.]
+}
+pub const GATEWAY: f32 = 2.5;
+
 /// Whether a town of this reach goes so far past the sides of its hex that a garrison outside it would stand in the next. The
 /// corners of a small town's Walls go past them too, but their sides don't.
 pub fn wide(reach: f32) -> bool {
@@ -369,6 +377,8 @@ pub fn wide(reach: f32) -> bool {
 /// Half as wide as a road and its verge.
 const ROAD: f32 = 3.1;
 const LANE: f32 = 1.3;
+/// How far the paving of a town without Walls goes from its middle.
+const OPEN: f32 = 14.;
 /// Room between two houses.
 const APART: f32 = 0.45;
 /// How near to the water a wall may stand.
@@ -1138,6 +1148,26 @@ impl Plan {
         self.places.iter().map(next).collect()
     }
 
+    /// How much of a place is paved, 0 to 1: the open ways between the houses, not up to their doors and never past the Walls. A
+    /// town without Walls is paved about its middle.
+    pub fn paved(&self, at: [f32; 2]) -> f32 {
+        let depth = match &self.walls {
+            Some(walls) => -walls.outside(at),
+            None => OPEN - at[0].hypot(at[1]),
+        };
+        let square = self.parade.then(|| at[0].hypot(at[1]) - PARADE);
+        let ways = self.lanes.iter().map(|way| from_way(at, way) - LANE);
+        // Most places lie outside or off the ways, and need no look at the houses.
+        let mut paved = smooth(0.8, 3., depth);
+        if paved > 0. {
+            paved *= 1. - smooth(0.2, 2.4, ways.chain(square).fold(f32::MAX, f32::min));
+        }
+        if paved > 0. {
+            paved *= smooth(0.2, 1.4, self.houses(at));
+        }
+        paved
+    }
+
     /// How much farther out the gateway of the caravans has to stand than this place on a road out of the town: past the last
     /// house beside the road and out among the outer houses, or in the wall. It is less than 0 where a bridge begins, which
     /// lifts the road this much here. Only a wall close to the water has its gateway on the foot of the bridge.
@@ -1184,8 +1214,8 @@ mod tests {
     use crate::board::bridges::{self, Bridge};
     use crate::board::land::{Land, Yard};
     use crate::board::models::reach_down;
-    use crate::board::{flags, pack, towns};
-    use crate::geom;
+    use crate::board::{flags, pack, scatter, towns};
+    use crate::{geom, noise};
 
     const LOOKS: [(&str, usize, u32); 12] = [
         ("ancient", 0, 1),
@@ -1318,6 +1348,100 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// What fills the gaps, in so many tries at a time.
+    fn gaps(
+        plan: &Plan,
+        small: &[fill::Small],
+        site: &Site,
+        tries: usize,
+        beyond: impl Fn([f32; 2]) -> f32,
+    ) -> Vec<(usize, Place)> {
+        let mut own = fill::Filling::new(plan, small.to_vec(), site.scale);
+        while !own.go_on(plan, site, tries) {}
+        own.standing(plan, beyond)
+    }
+
+    /// What a near view adds stays off everything a player reads: houses, lanes, roads, the wall and the water.
+    #[test]
+    fn what_fills_the_gaps_keeps_clear_of_all_that_stands() {
+        let river = |[_, y]: [f32; 2]| 24. - y;
+        let fine = Pack::read(&pack::files("town-ancient-close")).unwrap();
+        let small = fill::small(&fine).unwrap();
+        let (mut street, mut on_roads) = (0, 0);
+        for look in &LOOKS[..1] {
+            let lots = town(look.0);
+            for people in towns::SIZES {
+                let look = (look.0, look.1, people);
+                for (tile, roads) in [
+                    (3, 0),
+                    (40, 0b1),
+                    (77, 0b1001),
+                    (105, 63),
+                    (512, 0b10110),
+                    (9, 63),
+                ] {
+                    // Each of its roads bends over a hill in the next hex.
+                    let next: Vec<_> = (0..6)
+                        .filter(|e| roads >> e & 1 == 1)
+                        .filter_map(|e| {
+                            let back = (e + 3) % 6;
+                            let bend = 1 << back | 1 << ((back + 4) % 6);
+                            let t = noise::neighbor_index(tile, e, 48, 48)?;
+                            let at = gate(e).map(|v| 2. * v);
+                            Some((at, bend, scatter::strays(t, bend, true)))
+                        })
+                        .collect();
+                    let beyond = |[x, y]: [f32; 2]| {
+                        let far = next
+                            .iter()
+                            .map(|([a, b], road, strays): &([f32; 2], u8, _)| {
+                                scatter::from_road([x - a, y - b], *road, *strays)
+                            });
+                        far.fold(f32::MAX, f32::min)
+                    };
+                    let open = site(&lots, tile, look, roads, &river);
+                    let shut = walled(look, site(&lots, tile, look, roads, &river));
+                    for site in [open, shut] {
+                        let plan = of(&lots, look, &site);
+                        let new = gaps(&plan, &small, &site, usize::MAX, beyond);
+                        // However many tries there are in a part.
+                        assert_eq!(new, gaps(&plan, &small, &site, 700, beyond));
+                        // All keep the number they have where no road is near.
+                        let all = gaps(&plan, &small, &site, usize::MAX, |_| f32::MAX);
+                        assert!(new.iter().all(|own| all.contains(own)));
+                        on_roads += all.len() - new.len();
+                        let new: Vec<Place> = new.into_iter().map(|(_, p)| p).collect();
+                        street += new.iter().filter(|p| small[p.lot].street).count();
+                        assert!(new.len() > plan.places.len() / 3, "{look:?}: {}", new.len());
+                        // Over a side of the hex without Walls, no further than today's houses.
+                        for e in (0..6).filter(|_| plan.walls.is_none()) {
+                            let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+                            let far = |all: &[Place], least: f32| {
+                                let corners = all.iter().flat_map(|p| p.corners(0.));
+                                corners.fold(least, |far, [x, y]| far.max(cos * x + sin * y))
+                            };
+                            let today = far(&plan.places, 0.5 * HEX_W);
+                            assert!(far(&new, 0.) <= today + 0.001, "{look:?}, side {e}");
+                        }
+                        for (n, p) in new.iter().enumerate() {
+                            let others = plan.places.iter().chain(&new[..n]);
+                            assert!(!others.into_iter().any(|o| o.meets(p, 0.)));
+                            for c in p.corners(0.) {
+                                assert!(site.room.inside(c) > EDGE - 0.01 && river(c) > BANK);
+                                assert!(from_roads(c, square(tile), roads) > ROAD - 0.01);
+                                assert!(beyond(c) > ROAD, "{look:?} {tile}");
+                                assert!(plan.walls.as_ref().is_none_or(|w| w.holds(c)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Carts, wells and trees on open ground, in all these towns.
+        eprintln!("{street} on open ground, {on_roads} gone from roads");
+        assert!(street > 80 && on_roads > 0, "{street} {on_roads}");
     }
 
     #[test]

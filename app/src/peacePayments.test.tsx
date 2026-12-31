@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Payments for cities handed back (#4506): every report line for both sides and for others, the This Turn card on the first
-// short payment only, and the Diplomacy row. The headlines are also in crates/client/tests/report_format_parity.rs.
+// short payment only, and the Diplomacy row.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { formatEvents, type ReportContext } from './format';

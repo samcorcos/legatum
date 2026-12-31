@@ -217,7 +217,9 @@ fn check_order(
         Order::SetCityAutomation { city, picked, .. } => {
             owned_city(state, player, city)?;
             if crate::provinces::enabled(state) {
-                return Err("Governors run your later cities; you run the first five".into());
+                return Err(
+                    "Governors run the cities in your provinces; you run the others".into(),
+                );
             }
             // The pick is kept on the city as it is, so a tile off the map would make the next save
             // unloadable (`validation::check_state`). In an online game the order comes from a guest.
@@ -410,7 +412,7 @@ fn apply_order(
     events: &mut Vec<Event>,
 ) {
     if crate::provinces::is_province_order(order) {
-        crate::provinces::apply_order(state, player, order);
+        crate::provinces::apply_order(state, player, order, events);
         return;
     }
     if let Order::PursueMission {
@@ -2410,20 +2412,22 @@ fn heal_cities(state: &mut GameState) {
 }
 
 /// Science accumulation and tech completion. This turn's science is the value `process_cities`
-/// recorded in `science_history`. Costs (with diffusion) are fixed before anyone completes a tech
-/// this turn, so the result doesn't depend on player order.
-pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
+/// recorded in `science_history`. Costs (with diffusion) are those of `start`, the state the turn
+/// starts from: what every player was shown while planning, whatever happened to the roads since.
+pub fn process_research(state: &mut GameState, start: &GameState, events: &mut Vec<Event>) {
     // (player, science this turn, researching tech and its cost)
     type Plan = (PlayerId, i32, Option<(TechId, i32)>);
+    let roads = crate::roads::TradeRoads::of(start);
     let plans: Vec<Plan> = state
         .players
         .iter()
         .filter(|p| p.alive)
         .map(|p| {
             let science = p.science_history.last().copied().unwrap_or(0);
-            let target = p
-                .researching
-                .map(|t| (t, economy::tech_cost(state, p.id, t).total));
+            let target = p.researching.map(|t| {
+                let teachers = economy::tech_teachers(start, &roads, p.id, t).len() as i32;
+                (t, economy::tech_cost_from(start, p.id, t, teachers).total)
+            });
             (p.id, science, target)
         })
         .collect();

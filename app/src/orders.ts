@@ -541,6 +541,8 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
     }
     case 'SetProvinceFocus':
       return `${view.provinces?.provinces.find((p) => p.id === o.province)?.name ?? 'Province'}: focus on ${o.focus === 'Balanced' ? 'everything' : o.focus}`;
+    case 'JoinProvince':
+      return `${city(o.city)}: join a province`;
     case 'RunByHand':
       return o.city === null ? 'Leave every province city to its governor' : `${city(o.city)}: run by hand`;
     case 'DeclineForge':

@@ -6,9 +6,12 @@
 //! No copy is ever swapped for another that looks different. The finer mesh starts as the lighter one and its detail grows out of that as
 //! the view comes nearer, and goes back in as it leaves (`growing` in models.wgsl, tools/art/tabletop/grow.py). How far goes by how large
 //! the unit shows and nothing else, but for a pack that comes late: its detail starts from nothing and catches up.
-use super::models::{GROWN, nobody};
+//!
+//! What fetches, holds and lets go of finer packs, and gets their shaders ready, is one for units and for towns. How a town shows its own
+//! is in `close.rs`.
+use super::models::{self, GROWN, nobody};
 use super::pack::{Pack, Pictures};
-use super::{Board, View, scale};
+use super::{Board, View, close, scale};
 use std::collections::{BTreeMap, BTreeSet};
 use wgpu::{Buffer, Device, Queue};
 
@@ -24,7 +27,7 @@ const GROWS: [f32; 3] = [4.2, 6.4, 9.6];
 /// Seconds that a pack which comes late takes to grow one level, and the most of that in one frame.
 const CATCHES_UP: f32 = 0.5;
 const FRAME: f32 = 1. / 15.;
-/// Seconds that a finer pack stays after the last of its units was near.
+/// Seconds that a finer pack stays after the last unit or town that has it was near.
 const LINGER: f32 = 30.;
 /// The most graphics memory for all finer packs together, and for one of them.
 const MOST: u64 = 128 << 20;
@@ -38,9 +41,9 @@ pub fn light(name: &str) -> Option<&str> {
 
 struct Held {
     bytes: u64,
-    /// Seconds since one of its units was near.
+    /// Seconds since a unit or town that has it was near.
     away: f32,
-    /// How much of it may show, in levels: from nothing as it comes to 2.
+    /// How much of it a unit may show, in levels: from nothing as it comes to 2.
     most: f32,
 }
 
@@ -72,19 +75,12 @@ pub struct CloseUnits {
     wanted: Vec<String>,
     held: BTreeMap<String, Held>,
     clock: f32,
-    warm: Warm,
-    /// While their shaders are used for the first time: the unit by whose lighter copy, and one row of nothing.
+    /// Whether the shaders of the finer copies may be made, one a frame. The first picture comes first, whole.
+    begun: bool,
+    /// The ways to stand (`Loaded::way`) for which that is done.
+    warmed: BTreeSet<usize>,
+    /// While their shaders are used for the first time: the pack by whose lighter copy, and one row of nothing.
     pub warms: Option<(String, Buffer)>,
-}
-
-/// How far the shaders of the finer copies are.
-#[derive(Clone, Copy, PartialEq)]
-enum Warm {
-    /// Not yet, since the first picture comes first.
-    Waits,
-    /// The map is all there, so one is made each frame.
-    Begins,
-    Done,
 }
 
 impl Default for CloseUnits {
@@ -95,7 +91,8 @@ impl Default for CloseUnits {
             wanted: vec![],
             held: BTreeMap::new(),
             clock: 0.,
-            warm: Warm::Waits,
+            begun: false,
+            warmed: BTreeSet::new(),
             warms: None,
         }
     }
@@ -195,8 +192,8 @@ impl Board {
         self.close_units.wanted().to_vec()
     }
 
-    /// Whether any unit may show its finer copy. On Low none does, and no finer pack is fetched.
-    fn shows_close(&self) -> bool {
+    /// Whether any unit or town may show its finer copy. On Low none does, and no finer pack is fetched.
+    pub(super) fn shows_close(&self) -> bool {
         self.close_ups && self.high_quality()
     }
 
@@ -210,7 +207,7 @@ impl Board {
         }
     }
 
-    /// Find the units that are near in this frame.
+    /// Find the units and towns that are near in this frame, and let go of the finer packs of those that have long been away.
     pub(super) fn close_units(
         &mut self,
         d: &Device,
@@ -218,14 +215,11 @@ impl Board {
         density: f32,
         sees: &impl Fn([f32; 3], f32) -> bool,
     ) {
-        if self.close_units.offered.is_empty() && self.close_units.held.is_empty() {
-            return self.close_units.look_away();
-        }
         let size = scale(view, density);
-        let mut near = BTreeMap::new();
+        let mut near = self.towns_close(density);
         let mut shown: BTreeMap<u32, Vec<_>> = BTreeMap::new();
         let on = self.shows_close();
-        let zoomed = on && view.zoom >= ZOOM;
+        let zoomed = on && view.zoom >= ZOOM && !self.close_units.offered.is_empty();
         // One in the air keeps its lighter copy, whose loose parts are told apart (`flight::aloft`).
         let poses = self.poses.iter();
         for p in poses.filter(|p| zoomed && p.fade < 1. && p.air.is_none()) {
@@ -251,52 +245,76 @@ impl Board {
         }
         self.close_units.shown = shown;
         for name in self.close_units.step(&near, self.drawn, on) {
-            self.models.let_go(d, &name);
+            self.let_go(d, &name);
         }
+        // Nothing of a unit's pack shows before its shaders are ready, and they come next, whatever else is still to come.
+        let (own, models) = (&mut self.close_units, &self.models);
+        for (name, held) in &mut own.held {
+            let way = light(name).and_then(|own| models.find(own));
+            if way.is_some_and(|(_, unit)| !own.warmed.contains(&unit.way())) {
+                (held.most, own.begun) = (0., true);
+            }
+        }
+    }
+
+    fn let_go(&mut self, d: &Device, name: &str) {
+        self.leave_towns(d, name);
+        self.models.let_go(d, name);
     }
 
     /// Get the shaders of the finer copies ready, one a frame, once the map is all there: they may not hold up its first picture, nor the
     /// first zoom. The last of these frames also uses them, in a picture nobody sees (`warm.rs`).
     pub(super) fn warm_close(&mut self, d: &Device, q: &Queue) {
-        if self.close_units.warm != Warm::Begins || !self.shows_close() {
+        if !self.close_units.begun || !self.shows_close() {
             return;
         }
-        let Some(unit) = self.offered_here().cloned() else {
+        let Some((way, name)) = self.unwarmed() else {
             return;
         };
+        let name = name.to_string();
         self.rising = true;
-        if self.models.ready_to_grow(d, &unit) {
-            self.close_units.warm = Warm::Done;
-            self.close_units.warms = Some((unit, nobody(d)));
+        if self.models.ready_to_grow(d, way) {
+            self.close_units.warmed.insert(way);
+            self.close_units.warms = Some((name, nobody(d)));
             // The final passes of High and Low were both used as the map opened, and what grows is drawn alike in both.
             self.run_unseen(d, q, Default::default(), Default::default(), false);
             self.close_units.warms = None;
         }
     }
 
-    /// A unit with a finer copy whose own pack is here.
-    fn offered_here(&self) -> Option<&String> {
-        let mut offered = self.close_units.offered.iter();
-        offered.find(|n| self.models.find(n).is_some())
+    /// A pack that is here and has a finer copy, whose shaders no frame has used yet, and its way to stand.
+    fn unwarmed(&self) -> Option<(usize, &str)> {
+        let units = self.close_units.offered.iter().map(|n| &**n);
+        let mut own = units.chain(close::TOWNS.map(|(own, _)| own));
+        own.find_map(|name| {
+            let way = self.models.find(name)?.1.way();
+            (!self.close_units.warmed.contains(&way)).then_some((way, name))
+        })
     }
 
-    /// A picture is done. While no unit has a finer copy there is nothing to get ready, and the map stays at rest.
+    /// Whether towns may show their finer copies without a wait for the shaders. If not, those come next, whatever else is still to come.
+    pub(super) fn towns_warmed(&mut self) -> bool {
+        self.close_units.begun |= self.shows_close();
+        self.close_units.warmed.contains(&0)
+    }
+
+    /// A picture is done. While nothing here has a finer copy there is nothing to get ready, and the map stays at rest.
     pub(super) fn pictured(&mut self) {
-        let waits = self.close_units.warm == Warm::Waits && self.offered_here().is_some();
+        let waits = !self.close_units.begun && self.unwarmed().is_some();
         if waits
             && self.ground.groups.is_some()
             && self.shows_close()
             && !self.painting()
             && self.packs_wanted().is_empty()
         {
-            self.close_units.warm = Warm::Begins;
+            self.close_units.begun = true;
             self.rising = true;
         }
     }
 
     /// Whether the shaders of the finer copies are ready, for a test.
     pub fn warmed_close(&self) -> bool {
-        self.close_units.warm == Warm::Done
+        self.close_units.begun && self.unwarmed().is_none()
     }
 
     /// A finer pack has come. One that is no longer asked for, since the view or the seat has changed or it is already here, is dropped.
@@ -312,12 +330,24 @@ impl Board {
         if !self.shows_close() || !self.close_units.wanted.iter().any(|n| n == name) {
             return Ok(());
         }
-        let bytes = self.models.fits_close(name, &pack)?;
+        let town = close::is(name);
+        let bytes = if town {
+            let lots = pack.grows_from.as_ref().and_then(|own| self.lots.get(own));
+            close::check(&pack, lots).map_err(|e| format!("{name}: {e}"))?;
+            models::weight(&pack)
+        } else {
+            self.models.fits_close(name, &pack)?
+        };
         let gone = (self.close_units.hold(name, bytes)).map_err(|e| format!("{name}: {e}"))?;
         for name in gone {
-            self.models.let_go(d, &name);
+            self.let_go(d, &name);
         }
-        let done = self.models.install_close(d, q, name, pack, pictures);
+        let done = if town {
+            self.models.install(d, q, name, pack, pictures)
+        } else {
+            self.models.install_close(d, q, name, pack, pictures)
+        };
+        self.took_in = true;
         if done.is_err() {
             self.close_units.held.remove(name);
             self.close_units.wanted.push(name.into());

@@ -88,6 +88,12 @@ impl Gpu {
         self.install(board, &board.packs_wanted());
     }
 
+    /// The finer packs that this view asks for. Only a picture finds out which.
+    fn finer(&self, board: &mut Board, size: [u32; 2]) {
+        self.picture(board, size);
+        self.install(board, &board.packs_close());
+    }
+
     fn install(&self, board: &mut Board, names: &[String]) {
         self.install_with(board, names, &|_| {});
     }
@@ -281,7 +287,8 @@ fn screen(other: &str) -> [f32; 3] {
 }
 
 /// Draws the packets in the folder `LEGATUM_BOARD`. `LEGATUM_SCREEN` is its screen: how wide, how high and how
-/// sharp, "1440 900 2" if it doesn't say.
+/// sharp, "1440 900 2" if it doesn't say. With `LEGATUM_LIGHT=1` each view has a
+/// second picture, `-light`, in which towns keep their lighter models from close by.
 #[test]
 #[ignore = "draws pictures to look at"]
 fn pictures() {
@@ -289,14 +296,22 @@ fn pictures() {
     let gpu = gpu().unwrap();
     let [wide, high, density] = screen("1440 900 2");
     let mut board = packets(&gpu, &folder);
+    let ways = match std::env::var("LEGATUM_LIGHT") {
+        Ok(_) => &[(true, ""), (false, "-light")][..],
+        Err(_) => &[(true, "")],
+    };
+    let size = [wide, high].map(|v| (v * density) as u32);
     for (name, [x, y, zoom, lean, turn]) in views(&folder) {
         board
             .set_view([x, y], zoom, lean, turn, [wide, high])
             .unwrap();
-        let size = [wide, high].map(|v| (v * density) as u32);
-        gpu.picture(&mut board, size)
-            .save(folder.join(format!("{name}.png")))
-            .unwrap();
+        for &(close_ups, tail) in ways {
+            board.close_ups = close_ups;
+            gpu.finer(&mut board, size);
+            gpu.picture(&mut board, size)
+                .save(folder.join(format!("{name}{tail}.png")))
+                .unwrap();
+        }
     }
 }
 
@@ -314,6 +329,7 @@ fn film() {
     board
         .set_view([x, y], zoom, lean, turn, [wide, high])
         .unwrap();
+    gpu.finer(&mut board, size);
     let read = |name: &str| -> Vec<f32> {
         bytemuck::pod_collect_to_vec(&std::fs::read(folder.join(name)).unwrap())
     };
@@ -426,6 +442,7 @@ impl Timed {
 /// Times the packets in `LEGATUM_BOARD`, and the same game after a hex and after a turn, at the size of a full screen.
 /// Run it on a quiet machine. `LEGATUM_FRAMES` is how many frames each movement takes, and `LEGATUM_NEXT` holds the
 /// packets of the same game a turn later. With `LEGATUM_ROAM` it only roams, for the pass mark in `plans/tabletop.md`.
+/// With `LEGATUM_NEAR`, a view as "x y zoom lean", it times that one alone, with the towns' lighter and finer models in turn.
 #[test]
 #[ignore = "takes a quiet machine"]
 fn timings() {
@@ -474,6 +491,23 @@ fn timings() {
     board
         .install_page(d, q, [2048; 2], [0.; 2], [3400.; 2], send)
         .unwrap();
+    if let Ok(near) = std::env::var("LEGATUM_NEAR") {
+        let mut near = near.split(' ').map(|n| n.parse::<f32>().unwrap());
+        let view: [f32; 4] = std::array::from_fn(|_| near.next().unwrap());
+        for _ in 0..3 {
+            for (fine, name) in [(false, "light"), (true, "fine")] {
+                board.close_ups = fine;
+                board.set_view([view[0], view[1]], view[2], view[3], 0., [1440., 900.]);
+                gpu.finer(&mut board, size);
+                for moves in ["hold", "pan", "zoom"] {
+                    let name = format!("{name} {moves}");
+                    run(&mut board, moves, view, true, nothing).report(&name);
+                }
+                println!("strokes and triangles {:?}", board.work());
+            }
+        }
+        return;
+    }
     if std::env::var("LEGATUM_ROAM").is_ok() {
         for _ in 0..3 {
             run(&mut board, "roam", [1700., 700., 1.25, 50.], true, nothing).report("roam");
@@ -842,6 +876,291 @@ fn another_player_never_sees_the_ground_of_the_last() {
                 "{view:?}: the players see the same"
             );
         }
+    }
+}
+
+/// The finer models of a town are asked for only by a near view, and change nothing from further off or without them.
+#[test]
+fn a_town_shows_more_only_from_close_by() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (packet, known) = land(|_| true);
+    let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
+    let mut board = small_board(&gpu, &packet, shores(&known, 4., [128, 0, 0, 0]));
+    let city = |walls: u8| serde_json::json!([0, [(tile, 10, 1, 1, "Rome", walls, 1, 0)]]);
+    board.update_cities(&city(1).to_string()).unwrap();
+    let mut roads = vec![0; known.len()];
+    roads[tile as usize] = 1;
+    board.update_roads(&roads).unwrap();
+    gpu.packs(&mut board);
+    let see = |board: &mut Board, zoom: f32| {
+        board
+            .set_view(middle(tile), zoom, 50., 0., [480., 300.])
+            .unwrap();
+        let picture = gpu.picture(board, [960, 600]);
+        (picture, board.packs_close())
+    };
+    let apart = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let far =
+            |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..3).any(|k| a[k].abs_diff(b[k]) > 8);
+        a.pixels().zip(b.pixels()).filter(far).count()
+    };
+    let (off, asks) = see(&mut board, 1.25);
+    assert!(asks.is_empty(), "{asks:?} at play zoom");
+    let (near, asks) = see(&mut board, 4.);
+    assert_eq!(asks, ["town-ancient-close"]);
+    // With the switch for a lower drawing quality the ground stays as it is, too.
+    board.close_ups = false;
+    let (plain, asks_none) = see(&mut board, 4.);
+    assert!(asks_none.is_empty());
+    assert!(apart(&near, &plain) > 5_000);
+    board.close_ups = true;
+    gpu.finer(&mut board, [960, 600]);
+    let (fine, asks) = see(&mut board, 4.);
+    assert!(asks.is_empty());
+    assert!(apart(&near, &fine) > 20_000, "{}", apart(&near, &fine));
+    assert_eq!(apart(&off, &see(&mut board, 1.25).0), 0);
+    // Nor where play zoom leans, and a town stands far nearer than the middle of the view.
+    for lean in [20., 35.] {
+        see(&mut board, 4.);
+        gpu.finer(&mut board, [960, 600]);
+        let pair = [true, false].map(|on| {
+            board.close_ups = on;
+            let [x, y] = middle(tile);
+            (board.set_view([x, y - 150.], 1.25, lean, 0., [480., 300.])).unwrap();
+            gpu.picture(&mut board, [960, 600])
+        });
+        assert_eq!(apart(&pair[0], &pair[1]), 0, "leaning by {lean}");
+    }
+    board.close_ups = false;
+    assert_eq!(apart(&plain, &see(&mut board, 4.).0), 0);
+    board.close_ups = true;
+    gpu.finer(&mut board, [960, 600]);
+    // Walls that come later stand in the near view too.
+    board.update_cities(&city(0).to_string()).unwrap();
+    let open = see(&mut board, 4.).0;
+    assert!(apart(&fine, &open) > 5_000);
+    board.update_cities(&city(1).to_string()).unwrap();
+    assert_eq!(apart(&fine, &see(&mut board, 4.).0), 0);
+}
+
+/// The finer copy of a town starts out of sight behind the lighter one, and comes through it bit by bit as the view nears. A pack
+/// that comes late starts there as well, however near the view is.
+#[test]
+fn a_town_never_changes_all_at_once() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (packet, known) = land(|_| true);
+    let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
+    let mut board = small_board(&gpu, &packet, shores(&known, 4., [128, 0, 0, 0]));
+    let city = serde_json::json!([0, [(tile, 10, 1, 1, "Rome", 1, 1, 0)]]);
+    board.update_cities(&city.to_string()).unwrap();
+    gpu.packs(&mut board);
+    let size = [960, 600];
+    let look = |board: &mut Board, zoom: f32, turn: f32| {
+        (board.set_view(middle(tile), zoom, 50., turn, [480., 300.])).unwrap();
+    };
+    // The share of all pixels that differ, and by how much on the whole.
+    let apart = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let far = a.pixels().zip(b.pixels());
+        let far = far.map(|(a, b)| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap());
+        far.fold((0, 0), |(n, sum), v| {
+            (n + usize::from(v > 12), sum + usize::from(v))
+        })
+    };
+    // Late: the view is near before the pack is here.
+    look(&mut board, 4., 0.);
+    let light = gpu.picture_at(&mut board, size, 1.);
+    let asks = board.packs_close();
+    assert_eq!(asks, ["town-ancient-close"]);
+    gpu.install(&mut board, &asks);
+    let mut last = light.clone();
+    let mut steps = vec![];
+    let folder = std::env::var("LEGATUM_STEPS").map(PathBuf::from);
+    for k in 1..=48 {
+        let now = gpu.picture_at(&mut board, size, 1. + k as f32 / 60.);
+        if let Ok(folder) = &folder {
+            now.save(folder.join(format!("z{k:03}.png"))).unwrap();
+        }
+        steps.push(apart(&last, &now).1);
+        last = now;
+    }
+    let whole = apart(&light, &last).1;
+    let most = *steps.iter().max().unwrap();
+    assert!(
+        most * 5 < whole,
+        "{most} of {whole} in one frame: {steps:?}"
+    );
+    // Nor is there a frame that stands out among its neighbours.
+    for w in steps.windows(5) {
+        let beside = (w[0] + w[4]) / 2;
+        assert!(w[2] < 2 * beside + whole / 50, "{}: {steps:?}", w[2]);
+    }
+    // Only its flags still move.
+    assert!(steps[47] * 4 < most, "it goes on: {steps:?}");
+    // Zoomed in on: nothing shows at the first step, from any side, and no step after it is large.
+    let pair = |board: &mut Board, zoom, turn| {
+        look(board, zoom, turn);
+        // The switch has let go of the pack.
+        gpu.finer(board, size);
+        let fine = gpu.picture(board, size);
+        board.close_ups = false;
+        let light = gpu.picture(board, size);
+        board.close_ups = true;
+        apart(&fine, &light)
+    };
+    for turn in [0., 70., 200.] {
+        let (seen, _) = pair(&mut board, 1.601, turn);
+        assert!(seen < 60, "{seen} pixels at the start, turned by {turn}");
+    }
+    let grown: Vec<_> = (0..=20)
+        .map(|k| pair(&mut board, 1.6 + 0.1 * k as f32, 0.).1)
+        .collect();
+    let whole = *grown.iter().max().unwrap();
+    for (k, w) in grown.windows(2).enumerate() {
+        assert!(w[1].abs_diff(w[0]) * 4 < whole, "step {k}: {grown:?}");
+    }
+}
+
+/// A board draws again only while it says that something still rises. The first frame after a finer pack comes shows nothing of it,
+/// and on remembered land nothing else moves.
+#[test]
+fn a_finer_pack_that_comes_late_is_drawn_to_the_end() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    // On the page a town is laid out a step a frame.
+    for (live, spread) in [(true, true), (false, true), (true, false), (false, false)] {
+        let (packet, known) = land(|_| live);
+        let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
+        let mut board = small_board(&gpu, &packet, shores(&known, 4., [128, 0, 0, 0]));
+        board.spread = spread;
+        let city = serde_json::json!([0, [(tile, 10, 1, 1, "Rome", 1, 1, 0)]]);
+        board.update_cities(&city.to_string()).unwrap();
+        gpu.packs(&mut board);
+        (board.set_view(middle(tile), 4., 50., 0., [480., 300.])).unwrap();
+        let size = [960, 600];
+        // The shaders of the finer copies get ready first, after the first picture.
+        gpu.picture_at(&mut board, size, 1.);
+        assert!(board.rising() && !board.warmed_close());
+        let ready = (0..9).find(|_| {
+            gpu.picture_at(&mut board, size, 1.);
+            !board.rising()
+        });
+        assert!(ready.is_some() && board.warmed_close());
+        let asks = board.packs_close();
+        gpu.install(&mut board, &asks);
+        let mut frames = 0;
+        let last = loop {
+            frames += 1;
+            let now = gpu.picture_at(&mut board, size, 1. + frames as f32 / 60.);
+            if !board.rising() {
+                break now;
+            }
+            assert!(frames < 90, "it never comes to rest");
+        };
+        assert!(frames > 20, "it stopped after {frames}, live: {live}");
+        if !live {
+            let whole = gpu.picture(&mut board, size);
+            let far = (last.pixels().zip(whole.pixels()))
+                .filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 8))
+                .count();
+            assert_eq!(far, 0, "it stopped short");
+        }
+    }
+}
+
+/// In a near view the old houses stay until the dust hides them, finer or not, and the new ones are there once it clears, whether the
+/// town is new, has grown, or grows as its finer pack comes.
+#[test]
+fn new_houses_from_close_by_are_there_when_the_dust_clears() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (packet, known) = land(|_| true);
+    let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
+    let size = [960, 600];
+    let (small, large) = (
+        vec![(tile, 10, 1, 1, "Rome", 0, 1, 0)],
+        vec![(tile, 10, 2, 1, "Rome", 0, 1, 0)],
+    );
+    let send = |board: &mut Board, cities: &Vec<_>| {
+        (board.update_cities(&serde_json::json!([0, cities]).to_string())).unwrap();
+    };
+    for (case, before, late) in [
+        // Nothing asks for the finer pack before the town is there.
+        ("founded", &vec![], true),
+        ("grown", &small, false),
+        ("grown as the pack comes", &small, true),
+    ] {
+        // The same with the finer pack and without.
+        let [fine, light] = [true, false].map(|close_ups| {
+            let mut board = small_board(&gpu, &packet, shores(&known, 4., [128, 0, 0, 0]));
+            board.close_ups = close_ups;
+            for cities in [&large, before] {
+                send(&mut board, cities);
+                gpu.packs(&mut board);
+            }
+            (board.set_view(middle(tile), 4., 50., 0., [480., 300.])).unwrap();
+            let close = ["town-ancient-close".to_string()];
+            gpu.picture(&mut board, size);
+            if !late {
+                gpu.install(&mut board, &close);
+            }
+            // At rest, and seen, before anything comes.
+            while board.rising() {
+                gpu.picture(&mut board, size);
+            }
+            let mut frames = vec![gpu.picture(&mut board, size)];
+            gpu.picture_at(&mut board, size, 1.);
+            let before = board.work()[0];
+            let mut gone = vec![];
+            send(&mut board, &large);
+            for k in 1..=150 {
+                if late && k == 20 {
+                    assert_eq!(board.packs_close().len(), usize::from(close_ups), "{case}");
+                    gpu.install(&mut board, &close);
+                }
+                let now = gpu.picture_at(&mut board, size, 1. + k as f32 / 60.);
+                if k < 8 {
+                    let now = board.work()[0];
+                    gone.push([0, 1].map(|k| before[k] as i32 - now[k] as i32));
+                }
+                if [15, 30, 40, 150].contains(&k) {
+                    frames.push(now);
+                }
+            }
+            assert!(!board.rising(), "{case}: it never comes to rest");
+            (frames, gone)
+        });
+        // As long as the dust is thin the old houses stand there as they were, finer or not. Only trees make way at once.
+        assert_eq!(fine.1, light.1, "{case}");
+        let finer = fine.0[4].pixels().zip(light.0[4].pixels());
+        let finer = finer.filter(|(a, b)| a != b).count();
+        assert!(
+            finer > 20_000,
+            "{case}: {finer} pixels are finer in the end"
+        );
+        let [fine, light] = [fine.0, light.0];
+        // Where the new houses are, and how much of that looks as it did before they came.
+        let apart = |a: &image::Rgba<u8>, b: &image::Rgba<u8>| {
+            (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap()
+        };
+        let new: Vec<_> = (0..size[0] * size[1])
+            .map(|i| (i % size[0], i / size[0]))
+            .filter(|&(x, y)| apart(light[0].get_pixel(x, y), light[4].get_pixel(x, y)) > 40)
+            .collect();
+        assert!(new.len() > 2000, "{case}: {} pixels are new", new.len());
+        let bare = [2, 3, 4].map(|k| {
+            let bare = |&&(x, y): &&(u32, u32)| {
+                apart(fine[k].get_pixel(x, y), fine[0].get_pixel(x, y)) <= 24
+            };
+            new.iter().filter(bare).count() * 100 / new.len()
+        });
+        eprintln!("{case}: {bare:?}% of it still bare");
+        assert!(bare.iter().all(|&v| v < 30), "{case}: {bare:?}");
     }
 }
 
@@ -3838,6 +4157,62 @@ fn a_lone_remembered_hex_is_washed_and_its_neighbours_are_painted_with_it() {
                 "{terrain}: old paint is left"
             );
         }
+    }
+}
+
+/// The trodden ground of a town goes out of sight with the land it lies in, whether it shows its look from close by or not.
+#[test]
+fn a_near_town_goes_out_of_sight_as_its_land_does() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tile = 4 * SIZE[0] + 6;
+    let [x, y] = middle(tile);
+    let city = serde_json::json!([0, [{"tile": tile, "id": 1, "tier": 3, "era": 1, "faction": null, "walls": 0, "approaches": 0, "burnt": 0}]]);
+    // The town alone in sight, and all in sight but the town.
+    for own in [true, false] {
+        let alone = |t: i32| Some((t == tile) == own);
+        let mut boards = [
+            plain(&gpu, "Grassland", |_| Some(true), [0; 4]),
+            plain(&gpu, "Grassland", |_| Some(false), [0; 4]),
+            plain(&gpu, "Grassland", alone, [0; 4]),
+        ];
+        for board in &mut boards {
+            board.update_cities(&city.to_string()).unwrap();
+            gpu.install(board, &["town-ancient".into(), "town-ancient-close".into()]);
+        }
+        let [far, near] = [false, true].map(|close| {
+            let [live, old, alone] = boards.each_mut().map(|board| {
+                board.close_ups = close;
+                see(&gpu, board, [x, y, 4.8, 90., 0.])
+            });
+            // How far the ground has gone from in sight to remembered in the six corners of the hex, where that starts before
+            // the look from close by wears off. The strokes over remembered land are left out.
+            let mut all = vec![];
+            for k in 0..240 {
+                let angle = 30. + 60. * (k % 6) as f32 + 0.4 * (k / 6 - 20) as f32;
+                let (sin, cos) = angle.to_radians().sin_cos();
+                for out in [27., 28., 29., 30., 31.] {
+                    let [a, b] = [out * cos, out * sin];
+                    let stroke = (x + y + a + b) / 8.;
+                    if (stroke - stroke.round()).abs() * 8. < 1. {
+                        continue;
+                    }
+                    let [px, py] = [720. + 9.6 * a, 450. + 9.6 * b].map(|v| v as u32);
+                    let whole = apart(&live, &old, px, py);
+                    if whole > 8. {
+                        all.push(apart(&live, &alone, px, py) / whole);
+                    }
+                }
+            }
+            all.sort_by(f32::total_cmp);
+            assert!(all.len() > 500, "only {} places", all.len());
+            // Houses go with their town, all or nothing, so they stand at one end of the row.
+            all[all.len() * if own { 4 } else { 1 } / 5]
+        });
+        println!("own {own}: remembered {far} from further off, {near} from close by");
+        assert!((0.05..0.95).contains(&far), "own {own}: {far}");
+        assert!((far - near).abs() < 0.1, "own {own}: {far} and {near}");
     }
 }
 

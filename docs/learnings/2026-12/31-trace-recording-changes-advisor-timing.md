@@ -1,0 +1,9 @@
+## 2026-12-31: Playwright's trace recording can change where the advisor stands in a test
+
+- Two browser tests failed on master after the advisor moved to the bottom right (#4359, ticket #4812). Pull request CI runs neither of them.
+- `live-feedback.spec.ts` still expected his card within 120 px of the top. He now speaks from a bubble at the bottom right, so a plain "the card and the pill don't overlap" check would pass even if the advisor ignored the pill. The test now drags the selected city to where he stands, which sends his card to the top, and checks that it sits 8 px under the pill.
+- The turn-117 test in `first-run-advisor.spec.ts` demanded the short strip at 960x600 with a unit selected. His full bubble now fits there and covers no panel, so the test accepts either at 960 and still demands the strip in narrower windows.
+- Which one appears depends on timing. On EC2 with four tests at once, the old test failed 14 of 16 times with `--trace on`. A copy of it that logged every frame failed 11 of 12 times with the config's default tracing, and 0 of 24 with `--trace off`. The likely reason is that he looks for a new bubble only once the map is still, and keeps a strip once he has taken it.
+- Repeat a flaky test with the config's own settings before calling it fixed: `--trace off` hid this one.
+- After a selection the map moves by itself to show what was selected. A test that sets the camera directly competes with that. Pressing the mouse on open map stops it, so press first, then measure how far to drag.
+- Don't wrap a failing drag in a repeat. Doing that here hid a fault in the game: for about a second after a step appears, the advisor could jump the map to a tile hidden behind a panel, even in the middle of the player's drag. Logging every write to the camera with its call stack, together with every change in the game's state, found it in one run.

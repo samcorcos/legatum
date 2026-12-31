@@ -2,7 +2,6 @@
 //! Shared hand-built game and view builders for `legatum-client` parity integration tests.
 
 use legatum_core::diplomacy::{Relation, RelationState, SecurityTreaty};
-use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::state::{Aircraft, City, GameSetup, Map, PlayerSetup};
 use legatum_core::view::{AircraftView, CityView, PlayerView, UnitView, player_view};
 use legatum_core::*;
@@ -181,10 +180,6 @@ pub fn aircraft_view(view: &PlayerView, id: UnitId) -> &AircraftView {
         .iter()
         .find(|a| a.id == id)
         .expect("aircraft in view")
-}
-
-pub fn complete(events: Vec<Event>) -> Vec<VisibleEvent> {
-    events.into_iter().map(VisibleEvent::Complete).collect()
 }
 
 pub fn rel(a: u8, b: u8, state: RelationState, effective_turn: u32) -> Relation {
