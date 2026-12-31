@@ -4000,25 +4000,30 @@ mod bicycle_two_tests {
 
     #[test]
     fn game_set_hard_search_spec_validates_and_replays_deterministically() {
-        let mut setup = legatum_core::GameSetup::all_ai(7_100_005);
-        setup.players.truncate(4);
-        setup.width = 40;
-        setup.height = 26;
+        use legatum_core::{game::blank_game, state::Map};
+
+        // Start in contact. A simulated opening can end the war before the replay starts.
+        let mut setup = GameSetup::all_ai(7_100_005);
+        setup.players.truncate(2);
+        setup.width = 20;
+        setup.height = 14;
+        setup.legacy_all_war = true;
+        setup.barbarians = false;
         for p in &mut setup.players {
             p.difficulty = legatum_core::AiDifficulty::Hard;
         }
-        // Warm up to T60 on `fast_hard()` so the Live Hard replay exercises active combat theaters.
-        let mut warmup = Session::new_with_hard_search(
-            &setup,
-            |_| BrainKind::Scripted,
-            legatum_ai::search::SearchConfig::fast_hard(),
-        );
-        warmup.history = None;
-        for _ in 0..60 {
-            let orders = warmup.ai_orders();
-            warmup.step(&orders);
+        let mut state = blank_game(&setup, Map::new(setup.width, setup.height, Terrain::Plains));
+        for (seat, city_x, front_x) in [(0, 3, 6), (1, 10, 7)] {
+            let owner = PlayerId(seat);
+            let settler = spawn_unit(&mut state, owner, UnitKind::Settler, Hex::new(city_x, 5));
+            found_city(&mut state, settler, &mut Vec::new()).unwrap();
+            spawn_unit(&mut state, owner, UnitKind::Spearman, Hex::new(front_x, 5));
+            spawn_unit(&mut state, owner, UnitKind::Archer, Hex::new(front_x, 6));
         }
-        let mid_war_save = warmup.save_json();
+        legatum_core::visibility::update_explored(&mut state);
+        let mut session = Session::from_state(state, |_| BrainKind::Scripted);
+        session.history = None;
+        let mid_war_save = session.save_json();
 
         let mut g1 = Game::from_save_json(&mid_war_save).unwrap();
         let mut g2 = Game::from_save_json(&mid_war_save).unwrap();
