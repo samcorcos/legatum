@@ -2528,8 +2528,7 @@ fn cut_supporters(
             let o = occ.at(i.to);
             i.step == Step::Move
                 && i.military
-                && o.military
-                    .is_none_or(|g| state.units[&g].owner == i.owner)
+                && o.military.is_none_or(|g| state.units[&g].owner == i.owner)
                 && o.city.is_some_and(|c| state.cities[&c].owner == i.owner)
         })
         .map(|i| i.unit)
