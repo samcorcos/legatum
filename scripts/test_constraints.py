@@ -213,5 +213,41 @@ class Readings(unittest.TestCase):
         self.assertIsNone(c.earlier(rows, at(34)))
 
 
+class OwnMachines(unittest.TestCase):
+    CAUSE = {"why": "uses the setting X", "jobs": 2, "offers": 87, "waited_h": 1.5, "ran_h": 3.0, "example": "npx playwright\ntest"}
+
+    def read(self, **run):
+        with unittest.mock.patch.object(c.shutil, "which", return_value="legatum-run"), \
+                unittest.mock.patch.object(c.subprocess, "run", **run):
+            return c.own_machines(24)
+
+    def test_the_reasons_jobs_stayed_are_listed(self):
+        body = c.json.dumps({"went": 9, "host_missing": True, "causes": [self.CAUSE]})
+        text = "\n".join(c.own_report(self.read(return_value=unittest.mock.Mock(returncode=0, stdout=body))))
+        for part in ("9 jobs moved", "did not answer", "1.5 h waiting", "3.0 h running", "kept back 87 times: uses the setting X", "npx playwright test"):
+            self.assertIn(part, text)
+
+    def test_a_queue_that_cannot_be_read_is_reported(self):
+        good = {"went": 1, "host_missing": False, "causes": [self.CAUSE]}
+        bad = [(1, good), (0, None), (0, {"went": 1}), (0, {**good, "host_missing": "false"}), (0, {**good, "went": "1"}),
+               (0, {**good, "causes": {}}), (0, {**good, "causes": [{"why": "x"}]})]
+        bad += [(0, {**good, "causes": [{**self.CAUSE, k: v}]}) for k, v in
+                (("why", None), ("jobs", 1.5), ("offers", True), ("ran_h", None), ("ran_h", "NaN"), ("waited_h", float("nan")))]
+        bad = [(code, c.json.dumps(body)) for code, body in bad] + [(0, "usage: ...")]
+        runs = [{"return_value": unittest.mock.Mock(returncode=code, stdout=out)} for code, out in bad]
+        for run in runs + [{"side_effect": OSError}, {"side_effect": c.subprocess.TimeoutExpired("waits", 45)}]:
+            self.assertIn("could not be read", c.own_report(self.read(**run))[1], run)
+
+    def test_most_hours_come_first_then_most_refusals(self):
+        causes = [{**self.CAUSE, "why": w, "ran_h": h, "waited_h": 0, "offers": n} for w, h, n in (("few", 0, 1), ("many", 0, 9), ("slow", 5, 0))]
+        body = c.json.dumps({"went": 0, "host_missing": False, "causes": causes})
+        own = self.read(return_value=unittest.mock.Mock(returncode=0, stdout=body))
+        self.assertEqual([x["why"] for x in own["causes"]], ["slow", "many", "few"])
+
+    def test_without_a_queue_nothing_is_said(self):
+        with unittest.mock.patch.object(c.shutil, "which", return_value=None):
+            self.assertEqual(c.own_report(c.own_machines(24)), [])
+
+
 if __name__ == "__main__":
     unittest.main()

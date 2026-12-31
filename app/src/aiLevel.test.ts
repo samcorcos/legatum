@@ -10,6 +10,6 @@ it('names an AI level only when the game mixes levels', () => {
   expect(shownAiLevel(same[1], same)).toBeNull();
   expect(shownAiLevel(human, same)).toBeNull();
   const mixed = [human, ai('Hard'), ai('Normal')];
-  expect(shownAiLevel(mixed[1], mixed)).toBe('Hard');
-  expect(shownAiLevel(mixed[2], mixed)).toBe('Normal');
+  expect(shownAiLevel(mixed[1], mixed)).toBe('Normal');
+  expect(shownAiLevel(mixed[2], mixed)).toBe('Easy');
 });

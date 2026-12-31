@@ -86,7 +86,7 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       await inject(page, { eliminated: 'Byzantium', cascade: true });
       const card = page.locator('.moment-card');
       await expect(card.getByRole('heading', { name: 'You defeated Byzantium' })).toBeVisible();
-      for (const line of [/fell with 2 more cities/, /^Cities taken: .+, 2 you had not seen\.$/, 'Gold taken: 45.', 'A warband camp was raised among the ruins.']) {
+      for (const line of [/ fell · 2 other cities became barbarian camps/, 'Now barbarian camps: 2 you had not seen.']) {
         const row = card.getByText(line);
         await row.scrollIntoViewIfNeeded();
         await expect(row).toBeInViewport({ ratio: 1 });

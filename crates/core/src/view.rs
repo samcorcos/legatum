@@ -620,6 +620,9 @@ pub struct UnitView {
     pub ranged: i32,
     pub range: i32,
     pub military: bool,
+    /// Percent off its base strength because its owner is an easier AI (`handicap`).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero_i32")]
+    pub handicap: i32,
     /// Promotion level (0..=5, or 6 for Sparta), public like Civ 6's promotion pips: every forecast against
     /// this unit includes it.
     #[serde(default)]
@@ -721,6 +724,7 @@ impl UnitView {
             ranged: self.ranged,
             range: self.range,
             military: self.military,
+            handicap: self.handicap,
             level: self.level,
             xp: self.xp,
             xp_next: self.xp_next,
@@ -2551,7 +2555,7 @@ impl PlayerView {
     /// `rules::units::reset_turn` refreshes movement and applies any road/Coast start-of-turn
     /// bonus. (`UnitView::moves_left` reflects what remained after *last* turn's resolution — 0 for
     /// any unit that attacked, fired, or exhausted its moves.)
-    pub(crate) fn next_turn_moves(&self, u: &UnitView, at: Hex) -> i32 {
+    pub fn next_turn_moves(&self, u: &UnitView, at: Hex) -> i32 {
         if u.max_moves <= 0 {
             return 0;
         }
@@ -2885,7 +2889,6 @@ pub struct PublicView {
     colonias: Vec<GoalCityView>,
     royal_tombs: Vec<GoalCityView>,
     tomb_sites: Vec<GoalCityView>,
-    byzantine_capitals: Vec<crate::buy_city::CapitalFallView>,
     /// Per-team `visible_tiles` computed once in a single batched pass and shared across all seats
     /// viewing this fixed state.
     visible_by_team: Arc<std::sync::OnceLock<BTreeMap<TeamId, crate::bitset::BitSet>>>,
@@ -3012,7 +3015,6 @@ pub fn public_view(state: &GameState) -> PublicView {
         colonias: crate::goals::colonias(state),
         royal_tombs: crate::goals::royal_tombs(state),
         tomb_sites: crate::goals::tomb_sites(state),
-        byzantine_capitals: crate::buy_city::capital_views(state),
         visible_by_team: Default::default(),
         traffic: Default::default(),
         diplomacy_shared: Default::default(),
@@ -3082,7 +3084,6 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
         colonias: crate::goals::colonias(state),
         royal_tombs: crate::goals::royal_tombs(state),
         tomb_sites: crate::goals::tomb_sites(state),
-        byzantine_capitals: crate::buy_city::capital_views(state),
         visible_by_team: Default::default(),
         traffic: Default::default(),
         diplomacy_shared: Default::default(),
@@ -3728,6 +3729,7 @@ fn build_player_view(
         })
         .collect();
     cities.sort_by_key(|c| c.id);
+    let byzantine_capitals = crate::buy_city::capital_views(state, me, &cities);
 
     let (Some(income), Some(forecasts)) = (income, forecasts) else {
         return PlayerView {
@@ -3780,7 +3782,7 @@ fn build_player_view(
             air_contacts: Vec::new(),
             city_buys: Vec::new(),
             cities_bought: 0,
-            byzantine_capitals: public.byzantine_capitals.clone(),
+            byzantine_capitals,
             caravans: Vec::new(),
             great_works: Vec::new(),
             standings: Default::default(),
@@ -3802,7 +3804,6 @@ fn build_player_view(
         colonias,
         royal_tombs,
         tomb_sites,
-        byzantine_capitals,
         visible_by_team: _,
         traffic,
         diplomacy_shared,
@@ -4292,6 +4293,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
         })
         .collect();
     cities.sort_by_key(|c| c.id);
+    view.byzantine_capitals = crate::buy_city::capital_views(state, perspective, &cities);
     view.cities = cities.into();
 
     let teams: BTreeSet<TeamId> = state.players.iter().map(|p| p.team).collect();
@@ -4372,6 +4374,7 @@ fn unit_view(
         ranged: stats.ranged,
         range: stats.range,
         military: stats.military,
+        handicap: crate::handicap::of(state, u.owner).strength,
         level: crate::rules::promotion::level_for_rules(
             state.setup.rule_experiments.faction_rules_off,
             state.player(u.owner).faction,

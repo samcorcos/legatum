@@ -29,9 +29,9 @@ import { claimedTile, growthUnlocks } from './milestones';
 import { eventIcon } from './reportIcons';
 import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
 import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
-import { renameSeats } from './buyCity';
+import { othersLost, renameSeats } from './buyCity';
 import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from './plural';
-import { offerAct, type PeaceAct } from './limitedWars';
+import { isOccupied, offerAct, type PeaceAct } from './limitedWars';
 import { missionText, prizeGiven } from './missions/catalog';
 import { COST } from './stockpile';
 
@@ -191,6 +191,8 @@ export interface ReportContext {
   cityPos(id: number): Hex | null;
   /** The empire that founded a known city (`CityView::founder`), when known. */
   cityFounder?(id: number): PlayerId | null;
+  /** Whether an army holds the city without owning it (Limited wars). */
+  cityOccupied?(id: number): boolean;
   /** The name of the viewer's own city on this tile after the turn, or null: a move into it was support. */
   ownCityAt?(hex: Hex): string | null;
   /** A city's HP at the start of the turn that resolved, when the view before it is known. */
@@ -272,6 +274,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     cityName: (id) => cities.get(id)?.name ?? `a city`,
     cityPos: (id) => cities.get(id)?.pos ?? null,
     cityFounder: (id) => (after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id))?.founder ?? null,
+    cityOccupied: (id) => after.cities.some((c) => c.id === id && isOccupied(c)),
     cityHpBefore: (id) => before?.cities.find((c) => c.id === id)?.hp ?? null,
     cityWallsBefore: (id) => {
       const c = before?.cities.find((x) => x.id === id);
@@ -895,12 +898,12 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
     }
     case 'CapitalFell': {
       const n = e.cities.length;
-      const names = e.cities.map(city);
-      return line('combat', `${who(ctx, e.captor)} took ${city(e.capital)} and with it every city of ${whom(ctx, e.player)}${n ? `: ${n} more ${n === 1 ? 'city' : 'cities'}` : ''}`, {
+      const fallen = e.player === ctx.me ? 'your empire' : whom(ctx, e.player);
+      return line('combat', `${who(ctx, e.captor)} took ${city(e.capital)} and ${fallen} fell${n ? `: ${othersLost(n, e.camps)}` : ''}`, {
         at: ctx.cityPos(e.capital), players: [e.player, e.captor], weight: 2, icon: 'emblem-captured',
         tone: mine(e.captor) ? 'good' : mine(e.player) ? 'bad' : 'neutral',
         // The rule names Byzantium, so it waits until this seat has met it (`capitalFallLine`).
-        details: [...(n ? [`Also taken: ${names.join(', ')}.`] : []), ...(ctx.unmetFaction?.('Byzantium') ? [] : ['Taking a Byzantine capital takes every Byzantine city.'])],
+        details: [...(n ? [`${e.camps ? 'Now barbarian camps' : 'Destroyed'}: ${e.cities.map(city).join(', ')}.`] : []), ...(ctx.unmetFaction?.('Byzantium') ? [] : [`When Byzantium’s capital falls, armies keep the Byzantine cities they hold. The rest ${e.camps ? 'become barbarian camps' : 'are destroyed'}.`])],
       });
     }
   }
@@ -955,7 +958,7 @@ export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine 
 }
 
 /** What losing a rival's city does to its VP, on a rival's near-victory card and alarm. */
-const NEAR_RULE = 'Rival capitals and later missions score only while held. Capture a city to take or deny the VP it holds.';
+const NEAR_RULE = 'Capture a city to deny its VP. Keep a rival capital at Peace to score it yourself.';
 
 /** `NEAR_RULE` for a rival; for your own team or an ally, what they stand to lose, since neither is yours to attack. */
 export function nearRule(stance: 'self' | 'ally' | 'rival'): string {
@@ -1271,7 +1274,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const all = [...e.ceded, ...e.returned];
       const won = all.some((r) => mine(r.to));
       const lost = e.ceded.some((r) => mine(r.legal)) || e.returned.some((r) => mine(r.holder));
-      return line('diplomacy', cap(`War settled: ${parts.join(' · ')}`), {
+      return line('diplomacy', `${e.fallen == null ? 'War settled' : e.fallen === ctx.me ? 'After your empire fell' : `After ${whom(ctx, e.fallen)} fell`}: ${parts.join(' · ')}`, {
         at: all[0] ? ctx.cityPos(all[0].city) : null, players: [...new Set(all.flatMap((r) => [r.legal, r.holder, r.to]))],
         weight: 2, tone: won === lost ? 'neutral' : won ? 'good' : 'bad',
       });
@@ -1556,7 +1559,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CityLiberated':
       return line(mine(e.from) ? 'losses' : 'combat', e.by !== undefined
         ? `${who(ctx, e.by)} freed ${ctx.cityName(e.city)} and returned it to ${whom(ctx, e.to)}`
-        : `${ctx.cityName(e.city)} returned to ${whom(ctx, e.to)} after the occupying garrison fell`, {
+        : `${ctx.cityName(e.city)} returned to ${whom(ctx, e.to)}`, {
         at: e.at, players: [e.from, e.to, ...(e.by !== undefined ? [e.by] : [])], weight: 2,
         tone: mine(e.to) || (e.by !== undefined && mine(e.by)) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
       });
@@ -1578,6 +1581,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const bounty = e.food ? ` and gained ${e.food} Food` : e.bounty ? ` and seized ${e.bounty} Gold` : '';
       // A city coming home to its founder keeps all its population (core `battle.rs::capture_city`).
       const home = ctx.cityFounder?.(e.city) === e.to;
+      // Peace or its army's end can send it home the same turn, with no resistance left (core `limited_wars`).
+      const wentBack = (ctx.events ?? []).some((x) => (x.type === 'WarSettled' && x.returned.some((c) => c.city === e.city)) || (x.type === 'CityLiberated' && x.city === e.city));
       const homeText = home ? '. The city came home with its full population' : '';
       const text = assault
         ? `${ctx.cityName(e.city)} fell to a combined assault by ${assaultForce(ctx, assault)}; ${garrisonLost ? 'its garrison was destroyed and the city captured' : 'the city was captured'}${bounty}${homeText}. The attackers shared its counterattack: ${counterSplit(assault)}`
@@ -1591,10 +1596,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
         details: [
           ...(assault ?? []).map((b) => `${cap(unitLabel(ctx, b.attacker as number, b.attacker_owner))} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
-          home
-            ? `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`
-            : `Captured cities lose half their population (never below 1) and resist for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
-        ],
+          // One line, always last: an alarm lists it after the assault's battles.
+          [
+            home ? '' : 'When a city first falls in a War, it loses half its population, never below 1.',
+            wentBack ? '' : ctx.cityOccupied?.(e.city) ? 'It makes nothing until Peace.' : `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
+          ].filter(Boolean).join(' '),
+        ].filter(Boolean),
       });
     }
     case 'WallsBreached': {
@@ -2076,13 +2083,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         ...urgent(e.owner, 'scout', `Barbarian scout spotted ${ctx.cityName(e.city)}`),
       });
     case 'BarbarianRaidLaunched':
-      return line('combat', `Barbarian raiders are gathering to raid ${ctx.cityName(e.city)} from a camp to the ${e.direction}`, {
+      return line('combat', `Barbarians from a camp to the ${e.direction} are set to raid ${ctx.cityName(e.city)}`, {
         at: ctx.cityPos(e.city),
         players: [e.owner],
         weight: 2,
         tone: toneFor(e.owner, false),
         ...urgent(e.owner, 'raid', `Barbarians will raid ${ctx.cityName(e.city)}`),
-        details: ['Three raiders muster at the camp, one per turn, then head for the city. They capture Settlers, attack units in the open and pillage improvements. A city without Walls can be burned, or looted if it is a capital. Clear the camp to stop future raids.'],
+        details: ['Raiders capture Settlers, attack units in the open and pillage improvements. A city without Walls can be burned, or looted if it is a capital. Clear the camp to stop future raids.'],
       });
     case 'BarbarianCampCleared':
       if (e.unit === null) {
@@ -2233,6 +2240,8 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
   for (const e of events) {
     // The Age line tells who entered the era first, so the first empire's own entry line folds into it.
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;
+    // The towns lost with Constantinople are on its line.
+    if (e.type === 'CityRazed' && events.some((x) => x.type === 'CapitalFell' && x.cities.includes(e.city))) continue;
     // A support order that stood by a second quiet turn has one line, its stop.
     if (e.type === 'MoveBlocked' && !e.reason.startsWith(MOVE_STOPPED_PREFIX) // So has any other move that stops.
       && events.some((x) => x.type === 'MoveBlocked' && x.unit === e.unit && x.reason.startsWith(MOVE_STOPPED_PREFIX))) continue;
@@ -2349,7 +2358,7 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       if (group[0] !== e || (d.kind === 'City' && captured.has(d.city))) continue;
       const hpAfter = Math.min(...group.map((b) => b.defender_hp_after));
       const force = assaultForce(ctx, group);
-      const split = `the attackers shared its counterattack: ${counterSplit(group)}`;
+      const split = `The attackers shared its counterattack: ${counterSplit(group)}`;
       const fallen = d.kind === 'Unit' && hpAfter <= 0
         ? events.find((x): x is Extract<Event, { type: 'UnitDestroyed' }> => x.type === 'UnitDestroyed' && x.unit === d.unit)
         : undefined;
@@ -2367,10 +2376,10 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
               : ` (${wallsWord} breached, ${hpAfter} health left)`
           : ` (${hpAfter} health left)`;
       const text = d.kind === 'City'
-        ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : `held${cityLeft} against`} a combined assault by ${force}; ${split}`
+        ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : `held${cityLeft} against`} a combined assault by ${force}. ${split}`
         : fallenName
-          ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) was destroyed ${at(ctx, e.at)} in a combined assault by ${force}; ${split}`
-          : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : `(${hpAfter} health left) against`} a combined assault by ${force}; ${split}`;
+          ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) was destroyed ${at(ctx, e.at)} in a combined assault by ${force}. ${split}`
+          : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : `(${hpAfter} health left) against`} a combined assault by ${force}. ${split}`;
       const assaultLoss = d.kind === 'Unit' && hpAfter <= 0 && mine(d.owner) && group.some((b) => !mine(b.attacker_owner));
       out.push(line(assaultLoss ? 'losses' : 'combat', text, {
         at: e.at, from: e.attacker_at ?? null, players: [e.attacker_owner, d.owner], weight: 2,

@@ -2133,8 +2133,13 @@ it('calls a city held under Limited wars occupied, and offers to impose Peace on
   await client.newGame(await client.standardSetup('42', 'Rome', 'Germany', 'Ada', 'Bo'));
   const view = structuredClone(client.view(0)), city = view.cities.find((c) => c.owner === view.me)!;
   city.detail!.producing = null;
-  city.occupied_from = 1;
+  city.detail!.resistance = 3;
   act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.cp-resist')).not.toBeNull();
+  city.occupied_from = 1;
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  // It makes nothing until Peace, so a bar counting six turns would mislead (#4547).
+  expect(container.querySelector('.cp-resist')).toBeNull();
   expect(container.querySelector('.cp-kicker')!.textContent).toBe('Occupied city');
   expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Settle it at Peace');
   const tired = { total: 0, turns: 0, units: 0, cities: 0 };

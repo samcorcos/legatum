@@ -526,3 +526,36 @@ fn a_rival_sees_the_name_and_nothing_more() {
     assert!(see(&f.s, PlayerId(2)).is_empty());
     assert_eq!(see(&f.s, P1).len(), 1);
 }
+
+/// Taking Constantinople meets a mission that asks to keep it, the same turn.
+/// A named town that turns barbarian is gone.
+#[test]
+fn the_fall_of_constantinople_settles_the_cities_a_mission_names() {
+    let mut f = field();
+    f.s.players[1].faction = Faction::Byzantium;
+    for (id, capital) in [(f.far, true), (f.near, false)] {
+        let c = f.s.cities.get_mut(&id).unwrap();
+        // A later capital: to keep, a first one is named only when asked for.
+        (c.is_capital, c.original_capital) = (capital, false);
+    }
+    // Nobody is left to take it back at Peace, so no mission asks for that.
+    let (r, _) = hand_made(&f.s, f.town, &[take(Aim::Nearest, 1, Terms::Return)]);
+    assert!(!names(&r).contains(&f.far));
+
+    let (mut r, m) = began(&f, &[take(Aim::Nearest, 1, Terms::Keep)]);
+    assert_eq!(names(&r), [f.near, f.far]);
+    f.s.cities.get_mut(&f.far).unwrap().hp = 0;
+    let gate = f.s.cities[&f.far].pos;
+    let unit = crate::game::spawn_unit(&mut f.s, P0, UnitKind::Spearman, gate.neighbor(3));
+    f.s.units.get_mut(&unit).unwrap().goto = Some(gate);
+    let (mut next, events) = crate::resolve_turn(&f.s, &BTreeMap::new());
+    // Missions are judged before the turn number moves on.
+    next.turn = f.s.turn;
+    assert!(!next.player(P1).alive);
+    let news = tend(&next, &mut r, &m, &events);
+    assert_eq!(names(&r), [f.far]);
+    assert!(r.targets[0].done);
+    let gone: Vec<_> = news.into_iter().filter_map(|n| n.old).collect();
+    assert_eq!(gone.len(), 1);
+    assert_eq!(gone[0].1, targets::Retarget::Gone);
+}

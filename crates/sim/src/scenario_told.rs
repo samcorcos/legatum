@@ -134,6 +134,15 @@ impl Brain for SearchParityAdapter<'_> {
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<Order>) {
         self.0.add_air_orders(view, orders);
     }
+
+    fn finish_orders(
+        &mut self,
+        view: &PlayerView,
+        affordable: &PlayerView,
+        orders: &mut Vec<Order>,
+    ) {
+        self.0.finish_orders(view, affordable, orders);
+    }
 }
 
 /// The scenario seat's brain with an optional told objective and an optional order trace.
@@ -226,6 +235,15 @@ impl Brain for SeatBrain {
 
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<Order>) {
         self.inner.add_air_orders(view, orders);
+    }
+
+    fn finish_orders(
+        &mut self,
+        view: &PlayerView,
+        affordable: &PlayerView,
+        orders: &mut Vec<Order>,
+    ) {
+        self.inner.finish_orders(view, affordable, orders);
     }
 }
 

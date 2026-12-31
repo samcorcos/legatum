@@ -69,7 +69,7 @@ pub fn six_player_setup(seed: u64, width: i32, height: i32, turn_limit: Option<u
             faction: pool[(start + i as usize) % pool.len()],
             team: TeamId(i),
             is_human: false,
-            difficulty: AiDifficulty::Normal,
+            difficulty: AiDifficulty::Hard,
             search: false,
             experimental: false,
         })

@@ -37,9 +37,8 @@ export const alarmCard = (a: Alarm): string => `alarm:${a.kind}:${a.team}:${a.ev
 function eventsTold(m: Moment, events: readonly Event[]): number[] {
   const e = events[m.eventIndex];
   const tells = (x: Event) => (x.type === 'CityCaptured' || x.type === 'CityLiberated')
-    && (e?.type === 'CapitalTaken' ? x.city === e.capital
-      : e?.type === 'CapitalFell' ? x.city === e.capital || e.cities.includes(x.city)
-      : e?.type === 'PlayerEliminated' && x.from === e.player);
+    && (e?.type === 'CapitalTaken' || e?.type === 'CapitalFell' ? x.city === e.capital
+      : e?.type === 'PlayerEliminated' && x.type === 'CityCaptured' && !!x.decisive?.includes(e.player));
   return [m.eventIndex, ...events.flatMap((x, i) => (tells(x) ? [i] : []))];
 }
 

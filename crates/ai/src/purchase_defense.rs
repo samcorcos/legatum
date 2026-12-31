@@ -322,6 +322,7 @@ pub(crate) fn purchased_defender(view: &PlayerView, city: &CityView, kind: UnitK
         ranged: stats.ranged,
         range: stats.range,
         military: stats.military,
+        handicap: legatum_core::handicap::in_view(view, city.owner).strength,
         level: 0,
         xp: None,
         xp_next: None,

@@ -584,8 +584,8 @@ export const uniquePieceGain = (faction: Faction, sameAs?: string): string => {
 const BYZANTIUM_LEGIONARY = uniquePieceText(UNIQUE_PIECE.Byzantium);
 /** Byzantium's rule break, Buy a city (core `buy_city`, rules 85): the card's rule; the Guide prints `byzantiumBuyCityDetail`. */
 export const BYZANTIUM_BUY_CITY = 'Buy a bordering rival city with Gold. The Gold goes to its owner.';
-/** Its price, the fall of Constantinople (core `buy_city::capital_fall`). */
-export const BYZANTIUM_COLLAPSE = 'Lose your capital and you lose every city.';
+/** Its price, the fall of Constantinople (core `buy_city::collapse`). */
+export const BYZANTIUM_COLLAPSE = 'Lose your capital and your empire falls. Armies keep the cities they hold; the rest become barbarian camps that raid the conqueror.';
 /** The fine print of Buy a city, from core's constants (the Guide and the faction tooltip). */
 export const byzantiumBuyCityDetail = (): string => {
   const b = RULES.buyCity;
@@ -600,7 +600,7 @@ export const byzantiumBuyCityDetail = (): string => {
     'You can buy one city per turn.',
   ].join(' ');
 };
-export const BYZANTIUM_COLLAPSE_DETAIL = 'If a rival captures your capital, every other Byzantine city falls to it at the same moment, each captured as usual.';
+export const BYZANTIUM_COLLAPSE_DETAIL = 'If a rival captures your capital and you don’t hold it again when that turn’s fighting ends, you are out of the game. Each army keeps the Byzantine cities it holds. Every other Byzantine city becomes a barbarian camp that raids the captor. The bigger the city, the more raiders its camp can hire.';
 export const SWISS_PASSES = 'Swiss units cross Mountains at the same movement cost as Hills.';
 export const SWISS_CHEAP_BUYS = 'You buy buildings and units at 175% of their Production cost in Gold (others pay 200%).';
 export const SWISS_CAPTURE_RULE = 'Lose a city and its captor takes that city’s share of your treasury, by population (twice that for your capital).';

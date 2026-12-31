@@ -236,7 +236,7 @@ fn arena(seed: u64, teams: &[u8]) -> GameState {
                     [((seed % Faction::ALL.len() as u64) as usize + i) % Faction::ALL.len()],
                 team: TeamId(team),
                 is_human: false,
-                difficulty: AiDifficulty::Normal,
+                difficulty: AiDifficulty::Hard,
                 search: false,
                 experimental: false,
             })

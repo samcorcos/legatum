@@ -27,6 +27,13 @@ describe('exposed cities (rules 141)', () => {
     expect(cityExposedLine({ me: 0, units: [], players }, city(0, 1))).toMatch(/can't kill its last population/);
     expect(cityExposedLine({ me: 0, units: [], players }, city(50))).toBeNull();
   });
+  it('is never called undefended with another empire\'s unit inside, which may defend it (#4531)', () => {
+    const three = [...players, { id: 2, team: 2 }] as PlayerView['players'];
+    for (const me of [0, 1]) for (const population of [1, 3]) {
+      expect(cityExposedLine({ me, units: [unit(2)], players: three }, city(0, population))).toBeNull();
+      expect(cityExposedLine({ me, units: [unit(2, false)], players: three }, city(0, population))).toMatch(/^Undefended/);
+    }
+  });
 
   it('counts your other shots and strikes on the city first, so a wasted hit says so (#4380)', () => {
     const at = city(0).pos;

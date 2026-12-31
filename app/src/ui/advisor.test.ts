@@ -1,4 +1,5 @@
 import { withThe } from '../resources';
+import { possessiveName } from '../plural';
 import { describe, expect, it, vi } from 'vitest';
 import * as cityFire from '../cityFire';
 import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngine';
@@ -265,6 +266,15 @@ describe('one decision at a time', () => {
     delete city.detail!.raze_blocker;
     city.detail!.captured = false;
     expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(occupied?.why);
+    // Byzantium's cities are settled by its capital too; the way out it teaches stays the Peace.
+    view.byzantine_capitals = [{ player: rival.id, capital: 990 }];
+    expect(advisorSuggestion(ctx(), seen, [])?.why).toBe(`You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you or ${possessiveName(people)} capital falls. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`);
+    view.cities.push({ ...city, id: 990, name: 'Constantinople', owner: rival.id });
+    const byz = advisorSuggestion(ctx(), seen, []);
+    expect(byz?.why).toContain(`or ${possessiveName(people)} capital, Constantinople, falls. Until then`);
+    expect(byz?.steps).toEqual(occupied?.steps);
+    view.cities.pop();
+    delete view.byzantine_capitals;
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     view.diplomacy.limited.wars = [{ enemy: rival.team, mine: tired, theirs: tired, impose: true }];
     expect(advisorSuggestion(ctx(), seen, [])?.steps[0]!.instruction).toBe(`Impose Peace on ${people} in Diplomacy and choose whether to keep ${city.name}.`);
@@ -840,6 +850,23 @@ describe('one decision at a time', () => {
       .toBe(`After your other attacks, this shot only hits an enemy who moves in. A melee unit captures ${city.name} by walking in.`);
     view.cities[view.cities.length - 1].population = 1;
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`${city.name} is at 1 population, so this shot only hits an enemy who moves in. A melee unit captures it by walking in.`);
+    // A third empire's guard steps aside at Peace, so the shot still reaches only the city; at War it takes the shot itself (#4531).
+    const relation = (state: 'War' | 'Peace') => ({ ...view, players: [...view.players, { ...rival, id: 88, team: 88 }], units: [...view.units, { ...unit, id: 9997, owner: 88, pos: to }],
+      diplomacy: { ...view.diplomacy!, legacy: false, relations: [{ a: view.team, b: 88, state }] } }) as unknown as typeof view;
+    expect(advisorWhy(shot, relation('Peace'), undefined, unit, stub(100))).toBe(`${city.name} is at 1 population, so this shot only hits an enemy who moves in. A melee unit captures it by walking in.`);
+    expect(advisorWhy(order, relation('Peace'), undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
+    expect(advisorWhy(shot, relation('War'), undefined, unit, stub(100))).toBe('This attack destroys the target.');
+    // A War queued this turn opens before the attack, for its target and an ally it draws in; one that starts next turn doesn't.
+    const queued = (against: number, starts: number) => { const v = relation('Peace'); return { ...v, diplomacy: { ...v.diplomacy!, relations: [{ a: view.team, b: 88, state: 'Peace', guarantee_until: 0 }],
+      actions: [{ order: { type: 'DeclareWar', against, breach: false }, effective_turn: starts, cost: 0, blocked_reason: null, new_wars: against === 88 ? [] : [{ team: 88, enemy: view.team }] }] } } as unknown as typeof view; };
+    for (const against of [88, 99]) for (const o of [shot, order]) {
+      const declare: Order = { type: 'DeclareWar', against, breach: false };
+      expect(advisorWhy(o, queued(against, view.turn), undefined, unit, stub(100), [declare])).toBe('This attack destroys the target.');
+      expect(advisorWhy(o, queued(against, view.turn + 1), undefined, unit, stub(100), [declare])).toMatch(/walking in\.$|^Walking in/);
+    }
+    // A civilian inside defends nothing.
+    const civilian = { ...view, units: [...view.units, { ...unit, id: 9997, owner: rival.id, pos: to, military: false }] } as typeof view;
+    expect(advisorWhy(order, civilian, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
     // An ally's city goes home (#4135): walking in frees it, for a charge or a shot's alternative, and for the Celts too.
     const last = view.cities.length - 1;
     const ally = 77;
@@ -892,6 +919,10 @@ describe('one decision at a time', () => {
     expect(advisorWhy(order, view, undefined, unit)).toBe('Each hit on Ostia now kills 1 population, down to 1. A unit inside takes the hits first.');
     view.cities.at(-1)!.population = 1;
     expect(advisorWhy(order, view, undefined, unit)).toBe('Ostia is undefended: an enemy melee unit can capture it. A unit inside defends it.');
+    // An ally that freed the city may still guard it, so it isn't called undefended (#4531).
+    const guarded = { ...view, units: [...view.units, { ...unit, id: 9997, owner: view.players.find((p) => p.team !== view.team)!.id, pos: to }] } as typeof view;
+    guarded.diplomacy = { ...view.diplomacy!, legacy: false, relations: view.players.map((p) => ({ a: view.team, b: p.team, state: 'Alliance' })) } as unknown as typeof view.diplomacy;
+    expect(advisorWhy(order, guarded, undefined, unit)).toBe('Guard Ostia.');
   });
 
   it('the first-run tour seed has a Hard move to teach', async () => {
