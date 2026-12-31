@@ -43,8 +43,8 @@
   darker than its numbers say, and it was liked like that. Square what is read from a page, and take the root of what is laid over it.
 - **A large town reaches into several of the next hexes, and "how far is the road" answers for its own.** `plan::from_roads` ends where
   the hex does, so ground on the road beyond it counted as free, and a well stood behind the gate where the caravans walk. A straight
-  strip in line with the road was not enough either: in the next hex a road strays and bends, by up to five units. Measure from the
-  road that is drawn there (`scatter::from_road` of that hex), and lay the town out again when that road changes. The houses still
+  strip in line with the road was not enough either: in the next hex a road strays and bends. Measure from the road that is
+  drawn there (`scatter::from_road` of that hex), and lay the town out again when that road changes. The houses still
   keep off a straight strip only (`stretches`).
 - **A number that picks a thing's look must not depend on what was left out before it.** Skipping one small piece in a gap renumbered
   the others that fill gaps, and with that their tint and the zoom at which each one rises. (What belongs to a house goes by the

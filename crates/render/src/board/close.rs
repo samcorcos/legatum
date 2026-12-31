@@ -553,7 +553,7 @@ mod tests {
         };
         let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
-        let (town, hill, [w, h]) = (105, 56, [48, 6]);
+        let (town, hill, [w, h]) = (105, 152, [48, 6]);
         let mut tiles = vec![("Grassland", true, 0); w * h];
         tiles[hill].0 = "Hills";
         let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [w, h], "tiles": tiles, "wonders": []});
@@ -571,7 +571,7 @@ mod tests {
                 1 << ((e + 3) % 6);
         }
         let mut bent = roads.clone();
-        bent[hill] = 0b100010;
+        (bent[hill], bent[200]) = (0b100100, 0b100000);
         board.update_roads(&roads).unwrap();
         let look = super::town(&board.cities[0]);
         let fine = super::pack(&look).unwrap();

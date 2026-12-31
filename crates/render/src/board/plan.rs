@@ -1425,7 +1425,7 @@ mod tests {
                 }
             }
         }
-        // Carts, wells and trees on open ground, in forty towns.
+        // Carts, wells and trees on open ground, in all these towns.
         eprintln!("{street} on open ground, {on_roads} gone from roads");
         assert!(street > 80 && on_roads > 0, "{street} {on_roads}");
     }
