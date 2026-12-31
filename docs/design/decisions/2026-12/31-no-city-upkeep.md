@@ -14,6 +14,6 @@
 
 - The Principles of Economy no longer say that a larger empire may cost more to govern. An agent added that sentence on 2026-12-29 (#4176).
 - Code of Laws loses "1 more city is free of upkeep". It still claims a second-ring tile for every city.
-- India's Revenue Office loses its waiver, because there is no charge left to waive. For now it has the Market's numbers, and the Imperial Diwan still needs one in every city. Giving it an effect of its own is a separate question.
+- India's Revenue Office loses its waiver, because there is no charge left to waive. **It now halves corruption in its own city** (chosen by the agent). Without an effect of its own it would only be a renamed Market, which the maintainer ruled out on 2026-10-17. Halving corruption was the option discussed in [#1824](https://github.com/samcorcos/legatum/issues/1824), and it follows from the same history: a court audits a distant province. Corruption stays India's drawback. A city without an Office pays it in full, and one with an Office still pays half.
 
 **Known cost:** the rule was added to slow runaway conquerors, and it did ([measurements](../../../learnings/2026-11/26-city-upkeep-catch-up.md)). Expect a large empire to be harder to stop until rivals unite against it reliably (#3937, #4278). No balance simulation was run for this change.

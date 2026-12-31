@@ -95,7 +95,7 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     const setup = eightCities();
     await loadFixture(page, coreFixture(setup.fixture), 2);
     await page.locator('.gold-stat').click();
-    const tip = page.locator('.tip-bubble').filter({ hasText: 'Unit upkeep' }).first();
+    const tip = page.locator('.tip-bubble').filter({ hasText: 'Gold per turn' }).first();
     await expect(tip).toBeVisible();
     await page.waitForTimeout(450);
     await shot(page, size, '08-gold-breakdown');

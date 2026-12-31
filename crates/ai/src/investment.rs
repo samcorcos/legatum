@@ -272,7 +272,13 @@ pub(crate) fn commissioned_plan(
                         .map_or(0, |c| {
                             (c.pos.distance(city.pos) - data::INDIA_CAPITAL_RADIUS).max(0)
                         });
-                    network * (100 - data::india_distance_loss_percent(beyond)) / 100
+                    network
+                        * (100
+                            - data::india_city_loss_percent(
+                                beyond,
+                                city.buildings.has_building(BuildingKind::Market),
+                            ))
+                        / 100
                 } else {
                     stats.yields.production
                 };

@@ -4927,6 +4927,33 @@ fn research_goal_fills_an_empty_queue_across_eras_and_clears_once_known() {
 }
 
 #[test]
+fn india_revenue_office_halves_corruption_in_its_own_city() {
+    let corruption = |s: &GameState, id| {
+        economy::city_yields(s, city(s, id))
+            .sources
+            .iter()
+            .find(|x| x.label.starts_with("Corruption:"))
+            .map(|x| x.label.clone())
+    };
+    let mut s = test_game(&[(Faction::India, 0)]);
+    let capital = found(&mut s, P0, at(5, 2));
+    let far = found(&mut s, P0, at(5, 12));
+    let other = found(&mut s, P0, at(14, 12));
+    let before = corruption(&s, other);
+    assert!(corruption(&s, far).unwrap().ends_with("(−60%)"));
+    for building in [BuildingKind::Market, BuildingKind::Bank] {
+        city_mut(&mut s, far).buildings = [building].into_iter().collect();
+        assert!(
+            corruption(&s, far)
+                .unwrap()
+                .ends_with("(−30%, halved by the Revenue Office)")
+        );
+    }
+    assert_eq!(corruption(&s, other), before);
+    assert_eq!(corruption(&s, capital), None);
+}
+
+#[test]
 fn india_provincial_city_sends_its_gold_before_a_revenue_office() {
     let mut s = test_game(&[(Faction::India, 0)]);
     found(&mut s, P0, at(5, 5));

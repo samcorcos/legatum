@@ -139,7 +139,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
 const PICKER_SAYS: Record<(typeof FACTIONS)[number], string[]> = {
   Aztecs: ['Eagle Warrior replaces Spearman', '(Spearman: 20)'],
   Switzerland: ['(Walls: 100)', '(Walls: +10)', '+50% of its strength against mounted units'],
-  India: ['Revenue Office replaces Market', '+3 Gold', 'War Elephant replaces Knight', '(Knight: 38)'],
+  India: ['Revenue Office replaces Market', '+3 Gold', 'Corruption in its city is halved.', 'War Elephant replaces Knight', '(Knight: 38)'],
   Rome: ['50 health'],
   Byzantium: ['(Pikeman: 152)', '(Pikeman: 29)'],
   Germany: ['Ruhr Foundry replaces Forge', '(Forge: +3)', 'Panzer replaces Tank', '(Tank: 5)'],
