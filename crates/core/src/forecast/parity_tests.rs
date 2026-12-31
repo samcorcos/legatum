@@ -1224,7 +1224,8 @@ fn a_hit_at_the_last_population_leaves_recovered_walls_alone() {
 
 /// Every mix of attacks by three units on one city, over many starting states: the combined
 /// forecast must name the city health, Walls, garrison, losses and capture that the turn brings.
-/// Known gaps the player is told about elsewhere (hidden orders, hidden XP) are not in the scene.
+/// City health and Walls are compared while the city holds, an attacker's loss in melee without
+/// Walls. Supporters, aircraft, hidden XP and the defender's own orders are not in the scenes.
 #[test]
 fn every_small_assault_ends_as_forecast() {
     use crate::Order;
@@ -1293,9 +1294,7 @@ fn every_small_assault_ends_as_forecast() {
                             };
                             queue.push(AlongsideAttack { unit, mode });
                         }
-                        if !crate::rules::validate_orders(&s, P0, &orders).is_empty() {
-                            continue;
-                        }
+                        assert!(crate::rules::validate_orders(&s, P0, &orders).is_empty());
                         let next = resolve_fights(&s, &[(P0, orders)].into());
                         let after = &next.cities[&c];
                         let taken = after.owner == P0;
