@@ -1034,7 +1034,7 @@ fn a_teammates_falling_town_and_its_defenders_count_as_ours() {
 
 #[test]
 fn a_teammates_constantinople_counts_as_ours() {
-    // Its capital takes the empire's own cities with it, never one it only occupies.
+    // Its fall costs the empire's own cities, never one it only occupies.
     for (byzantine, second, peace) in [
         (B, None, true),
         (D, None, false),
@@ -1062,8 +1062,8 @@ fn a_teammates_constantinople_counts_as_ours() {
         let quote = signs(&s, B, C, &[]);
         assert_eq!(quote, Some(peace), "{byzantine:?}, {second:?}");
         // The capital's fall in the engine agrees.
-        let fall = legatum_core::buy_city::capital_fall(&s, seat, C).unwrap();
-        assert_eq!(!fall.cities.is_empty(), peace, "{byzantine:?}, {second:?}");
+        let lost = legatum_core::buy_city::doomed_towns(&s, byzantine).count();
+        assert_eq!(lost > 0, peace, "{byzantine:?}, {second:?}");
     }
 }
 

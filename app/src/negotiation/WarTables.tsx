@@ -24,7 +24,7 @@ function Muster({ view, team, extras }: { view: PlayerView; team: TeamId; extras
   const rows = armyRows(view, team, [...extras]);
   if (!rows) return null;
   return <div className="nt-muster" aria-label="Army points" role="group">{rows.map((r, i) => <span key={r.team} className={i ? '' : 'you'}>
-    {i > 0 ? <Face view={view} team={r.team} size={34} /> : <Icon name="ui-tally-battle" size={20} />}<span><b>{r.name}</b><small>{thousands(r.points)} army points</small></span></span>)}</div>;
+    {i > 0 ? <Face view={view} team={r.team} size={34} /> : <Icon name="ui-tally-battle" size={20} />}<span><b>{r.name}</b><small>{r.points === null ? 'Army strength unknown' : `${thousands(r.points)} army points`}</small></span></span>)}</div>;
 }
 
 const Happens = ({ title, children }: { title: string; children: ReactNode }) => <section className="nt-happens" aria-label={title}><h2>{title}</h2><div className="nt-lines">{children}</div></section>;

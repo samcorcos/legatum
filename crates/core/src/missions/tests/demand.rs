@@ -708,6 +708,56 @@ fn it_ends_only_when_that_empire_can_never_pay() {
     assert_eq!(fallen, Some((P1, Retarget::Fallen)));
 }
 
+/// Whoever takes Constantinople ends Byzantium, so its capital is no city to give back for a payment.
+#[test]
+fn byzantium_pays_for_a_town_but_never_for_its_capital() {
+    let mut f = arena();
+    f.s.players[1].faction = Faction::Byzantium;
+    f.s.player_mut(P1).gold = 400;
+    for (id, capital) in [(f.near, true), (f.far, false)] {
+        f.s.cities.get_mut(&id).unwrap().is_capital = capital;
+    }
+    let q = quote(&f.s, Want::Gold).unwrap();
+    assert_eq!(
+        (q.demand.payer, q.city),
+        (P1, f.far),
+        "the town farther off"
+    );
+    let reach = Reach::new(&f.s, P0);
+    assert_eq!(demand::approaches(&f.s, P0, &reach, P1), [f.far]);
+    // With nothing else to give back it is not asked at all.
+    let mut alone = f.s.clone();
+    alone.cities.remove(&f.far);
+    assert!(quote(&alone, Want::Gold).is_err());
+    // Another people's capital can go home.
+    alone.players[1].faction = Faction::Rome;
+    assert_eq!(quote(&alone, Want::Gold).unwrap().city, f.near);
+}
+
+/// The fall ends the empire that was to pay, the same turn, and Byzantium's own missions with it.
+#[test]
+fn the_fall_of_constantinople_ends_a_payment_and_byzantiums_own_missions() {
+    let mut a = attempt(Faction::Germany);
+    a.s.players[1].faction = Faction::Byzantium;
+    let towns: Vec<CityId> = a.s.cities_of(P1).map(|c| c.id).collect();
+    let capital = *towns.iter().find(|c| **c != a.taken).unwrap();
+    for id in towns {
+        a.s.cities.get_mut(&id).unwrap().is_capital = id == capital;
+    }
+    let theirs = Slot::all().next().unwrap();
+    let mut r = record(&a.s, P0, a.slot).unwrap().clone();
+    (r.city, r.demand) = (a.taken, None);
+    a.s.player_mut(P1).missions.insert(theirs.key(), r);
+    a.s.cities.get_mut(&capital).unwrap().hp = 0;
+    let gate = a.s.cities[&capital].pos;
+    let unit = spawn_unit(&mut a.s, P0, UnitKind::Spearman, gate.neighbor(3));
+    a.s.units.get_mut(&unit).unwrap().goto = Some(gate);
+    let events = a.turn(&[]);
+    assert!(!a.s.player(P1).alive);
+    assert_eq!(cancelled(&events), Some((P1, Retarget::Fallen)));
+    assert!(!record(&a.s, P1, theirs).is_some_and(|r| r.active));
+}
+
 #[test]
 fn a_resource_mission_ends_when_the_deposits_are_gone_for_good() {
     let end = |change: &dyn Fn(&mut GameState, &[Hex])| {

@@ -1,5 +1,5 @@
 // Victory-point race math for the always-visible VP track.
-import { empireNameOf } from './empires';
+import { empireNameOf, knownPlayers } from './empires';
 import type { PlayerPublic, PlayerView, TeamId, TeamStanding } from './types';
 
 export interface TeamTrack {
@@ -38,17 +38,18 @@ export function vpProgress(vp: number, target: number): number {
  * different targets, so raw VP isn't comparable), then raw VP, then team id.
  */
 export function buildTracks(
-  view: Pick<PlayerView, 'standings' | 'players' | 'team'>,
+  view: Pick<PlayerView, 'standings' | 'players' | 'team'> & Partial<Pick<PlayerView, 'diplomacy' | 'finished'>>,
   { aliveOnly = false, neutral = false }: { aliveOnly?: boolean; neutral?: boolean } = {},
 ): TeamTrack[] {
   const byId = new Map(view.players.map((p) => [p.id, p]));
+  const known = knownPlayers(view);
   const rows = view.standings.map((s: TeamStanding) => {
     const members = s.members.map((m) => byId.get(m)).filter((p): p is PlayerPublic => !!p);
     return {
       team: s.team,
       members,
       // The same empire name as everywhere else (faction first; `empireNameOf`).
-      label: empireNameOf(members, view.players) || `Team ${s.team}`,
+      label: empireNameOf(members, known) || `Team ${s.team}`,
       vp: s.vp,
       target: s.target,
       progress: vpProgress(s.vp, s.target),

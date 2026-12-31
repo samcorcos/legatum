@@ -158,7 +158,8 @@ fn the_fixture_is_the_users_game_and_its_orders_still_resolve() {
     assert!(!state.player(BYZANTIUM).alive);
     assert_eq!(
         state.cities.values().filter(|c| c.owner == HUMAN).count(),
-        5
+        // Athens's cities. Byzantium's towns turned barbarian when its capital fell (#4123).
+        3
     );
 }
 
@@ -193,8 +194,10 @@ fn watching_ais_mark_the_conqueror_within_a_few_turns() {
     assert_eq!(
         first,
         BTreeMap::from([
-            (PlayerId(1), 38),
-            (PlayerId(2), 38),
+            // Constantinople falls on turn 35 and brings no towns with it (#4123), so the human is
+            // smaller and these two take longer to name them.
+            (PlayerId(1), 52),
+            (PlayerId(2), 40),
             (SPARTA, 36),
             (ATHENS, 35),
             (SWITZERLAND, 36),

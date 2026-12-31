@@ -8,7 +8,7 @@ use legatum_core::missions::{
 use legatum_core::roads;
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{
-    BuildingKind as B, CityId, Hex, ImprovementKind, IndustryProject, Order, PlayerId,
+    BuildingKind as B, CityId, FactionRule, Hex, ImprovementKind, IndustryProject, Order, PlayerId,
     ProductionItem as Item, Terrain, UnitKind, data,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -569,6 +569,16 @@ impl Planner<'_> {
         })
     }
 
+    /// Whether our army can get to `city` and give it back for the payment `d`. Whoever takes
+    /// Constantinople ends the empire that was to pay (`targets::returnable`).
+    fn pays_back(&self, d: &DemandView, city: CityId) -> bool {
+        let v = self.view();
+        let ends_payer = v.faction_of(d.payer) == Faction::Byzantium
+            && self.rule_on(FactionRule::ByzantiumCollapse)
+            && v.cities.iter().any(|c| c.id == city && c.is_capital);
+        !ends_payer && self.mission_way(d.reach.contains(&city), city)
+    }
+
     /// The payments our missions under way still ask for.
     fn demands(&self) -> impl Iterator<Item = (&MissionView, &DemandView)> {
         let v = self.view();
@@ -592,7 +602,7 @@ impl Planner<'_> {
             let v = self.view();
             v.cities.iter().any(|c| c.id == id && c.owner == d.payer)
         };
-        let near = siege.is_some_and(|c| owned(c) && self.mission_way(d.reach.contains(&c), c));
+        let near = siege.is_some_and(|c| owned(c) && self.pays_back(d, c));
         let take = if near {
             SIEGE_TURNS
         } else {
@@ -2204,7 +2214,7 @@ impl Planner<'_> {
         let pays: i32 = self
             .demands()
             .filter(|(_, d)| d.payer == c.owner && !self.wins_payment(d))
-            .filter(|(_, d)| self.mission_way(d.reach.contains(&c.id), c.id))
+            .filter(|(_, d)| self.pays_back(d, c.id))
             .map(|(m, _)| slot(m).vp() as i32)
             .sum();
         let names: i32 = named(self.view())

@@ -75,7 +75,7 @@ pub(super) fn preview(reach: &Reach, mission: &Mission) -> Option<Result<Quote, 
     }))
 }
 
-/// A rival that could be asked, and the nearest of its cities the army can get to.
+/// A rival that could be asked, and the nearest of its cities the army can get to and give back.
 #[derive(Clone, Copy)]
 struct Payer {
     id: PlayerId,
@@ -95,6 +95,7 @@ fn choose(reach: &Reach, want: Want) -> Result<Quote, String> {
         let id = c.owner;
         if crate::limited_wars::legal_owner(state, c) != id
             || !targets::nameable(state, p, c, Aim::Nearest)
+            || !targets::returnable(state, c)
         {
             continue;
         }
@@ -304,11 +305,17 @@ fn approach(state: &GameState, p: PlayerId, reach: &Reach, payer: PlayerId) -> O
     approaches(state, p, reach, payer).first().copied()
 }
 
-/// Every known city of `payer`'s the army can get to, the nearest first.
-fn approaches(state: &GameState, p: PlayerId, reach: &Reach, payer: PlayerId) -> Vec<CityId> {
+/// Every known city of `payer`'s the army can get to and give back, the nearest first.
+pub(super) fn approaches(
+    state: &GameState,
+    p: PlayerId,
+    reach: &Reach,
+    payer: PlayerId,
+) -> Vec<CityId> {
     let mut found: Vec<_> = (state.cities.values())
         .filter(|c| c.owner == payer && crate::limited_wars::legal_owner(state, c) == payer)
         .filter(|c| targets::rival_city(state, p, c, Aim::Nearest))
+        .filter(|c| targets::returnable(state, c))
         .filter_map(|c| Some((targets::distance(reach, c)?, c.id)))
         .collect();
     found.sort_unstable();

@@ -27,9 +27,8 @@ function firstSlot(view: PlayerView, rows: MissionNode[][], orders: Order[]): Sl
 function useMissionPage(view: PlayerView) {
   const ui = useMissionsUi();
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
-  const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const readOnly = useGame(isReadOnlyObserver);
-  const owners = treeOwners(view, (team) => hiddenEmpire(view, team, orders, errors));
+  const owners = treeOwners(view, (team) => hiddenEmpire(view, team));
   const player: PlayerId = ui.player !== null && owners.includes(ui.player) ? ui.player : view.me;
   const faction = view.players.find((p) => p.id === player)!.faction;
   const tree = useMissionTree(faction);

@@ -47,7 +47,7 @@ it.each([[undefined, 20.2], [29, 21.46], [60, 44.4]])('runs the light of new Wal
 });
 
 it('clips a promotion glint on the 3D badge when unitGlint is provided, and keeps 2D ground-counter geometry otherwise', () => {
-  const emptyPlan = { total: 3000, founds: [], builds: [], tiles: [], flips: [], grows: [], roads: [], improves: [], reveals: [], seals: [], walls: [], capitals: [], glints: [{ unit: 7, t: 1000, seed: 1 }] } satisfies MomentPlan;
+  const emptyPlan = { total: 3000, shown: Infinity, founds: [], builds: [], tiles: [], flips: [], grows: [], roads: [], improves: [], reveals: [], seals: [], walls: [], capitals: [], glints: [{ unit: 7, t: 1000, seed: 1 }] } satisfies MomentPlan;
   const run = (unitGlint?: MomentView['unitGlint']) => {
     const arcs: [number, number, number][] = [];
     const ctx = new Proxy(
@@ -126,7 +126,7 @@ it('draw() sweeps a promotion glint over the 3D badge (posed and far-city), leav
       barbarian_camps: [],
     } as unknown as PlayerView;
     const plan: MomentPlan = {
-      total: 3000, founds: [], builds: [], tiles: [], flips: [], grows: [], roads: [], improves: [],
+      total: 3000, shown: Infinity, founds: [], builds: [], tiles: [], flips: [], grows: [], roads: [], improves: [],
       reveals: [], seals: [], walls: [], capitals: [], glints: [{ unit: 7, t: 1000, seed: 1 }],
     };
     const center = hexToPixel(unit.pos, HEX_SIZE);

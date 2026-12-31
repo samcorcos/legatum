@@ -2814,6 +2814,7 @@ fn city_sacks_and_gradual_razing() {
                 camp: Some(hex(3, 2)),
                 ordered: false,
                 occupied: false,
+                legal: None,
             }
         )
         .text,
@@ -2833,6 +2834,7 @@ fn city_sacks_and_gradual_razing() {
                 camp: None,
                 ordered: true,
                 occupied: false,
+                legal: None,
             }
         )
         .text,
@@ -2853,6 +2855,7 @@ fn city_sacks_and_gradual_razing() {
         ),
         (
             Event::CityRazed {
+                legal: None,
                 city,
                 from: PlayerId(2),
                 by: PlayerId(0),
@@ -2895,6 +2898,7 @@ fn city_sacks_and_gradual_razing() {
                 ordered: true,
                 occupied: true,
                 food: None,
+                legal: None,
             }
         )
         .text,
@@ -3289,6 +3293,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 camp: None,
                 ordered: false,
                 occupied: false,
+                legal: None,
             },
         ]),
     );

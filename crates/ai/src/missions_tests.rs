@@ -1441,6 +1441,26 @@ fn a_payment_is_a_reason_for_a_war_until_a_town_is_taken() {
         .reach
         .push(CityId(9));
     assert!(hard(&two).mission_conquest(&oslo) > 0);
+    // Taking Constantinople would end the empire that is to pay, even with the army before it.
+    let mut fall = v.clone();
+    let payer = fall.missions[0].demand.as_ref().unwrap().payer;
+    let they = fall.players.iter_mut().find(|p| p.id == payer).unwrap();
+    they.faction = Faction::Byzantium;
+    let mut capital = kiev(&fall);
+    capital.is_capital = false;
+    fall.cities
+        .iter_mut()
+        .find(|c| c.id == capital.id)
+        .unwrap()
+        .is_capital = false;
+    assert!(hard(&fall).mission_conquest(&capital) > 0);
+    capital.is_capital = true;
+    fall.cities
+        .iter_mut()
+        .find(|c| c.id == capital.id)
+        .unwrap()
+        .is_capital = true;
+    assert_eq!(hard(&fall).mission_conquest(&capital), 0);
     // An older mission takes the credit for a Peace now, so it no longer waits for a payment.
     let mut back = naming(|t| t == Terms::Return, Some(20));
     back.missions.push(won.missions[0].clone());

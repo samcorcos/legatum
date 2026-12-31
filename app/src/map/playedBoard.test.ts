@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildCombatPlan, skipQueue, type CombatPlan } from './combatFx';
+import { buildCombatPlan, type CombatPlan } from './combatFx';
 import { cityRow } from './cityOrigin';
 import { improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
-import { buildMomentPlan, movesEnd } from './momentFx';
+import { buildMomentPlan, ECON_MS, movesEnd } from './momentFx';
+import { observerStepDelayMs } from '../observer';
 import { playedBoard } from './playedBoard';
 import { leaks } from '../test/surfaceAudit';
 import { hexToPixel, tileIndex } from '../hex';
@@ -40,10 +41,6 @@ describe('the board as far as the turn has played', () => {
     // The same object until something changes, so nothing is worked out twice.
     expect(board.at(10)).toBe(board.at(600));
     expect(board.at(10).tiles).toBe(after.tiles);
-    // Its fight skipped: the town falls when the plan now says so, and the land with it.
-    const sooner = board.again({ ...plan, captures: [{ ...plan.captures[0]!, t: 1200 }] });
-    expect(sooner.moments!.flips[0]!.t).toBe(1200);
-    expect(sooner.total).toBeLessThan(board.total);
   });
 
   it('burns a town further only as the blows land', () => {
@@ -83,6 +80,35 @@ describe('the board as far as the turn has played', () => {
     const early = board.at(1400);
     expect([town(early)!.population, town(early)!.walls, early.players[0]!.era, improvementPacket(early), early.tiles[at(FIELD)]!.road]).toEqual([5, false, 2, [], undefined]);
     expect(improvementPacket(board.at(board.total))).toHaveLength(1);
+  });
+
+  describe('what the turn built, and the fights (#4467)', () => {
+    const blow = { type: 'Battle', attacker: 11, attacker_owner: 1, attacker_at: { q: 12, r: 3 }, defender: { kind: 'Unit', unit: 12, owner: 2 }, at: { q: 13, r: 3 }, damage_to_attacker: 5, damage_to_defender: 20, attacker_hp_after: 95, defender_hp_after: 80, ranged: false };
+    const events = [blow, { type: 'CityFounded', city: 4, owner: 0, name: 'Bern', at: TOWN }] as unknown as Event[];
+    const units = [{ id: 11, owner: 1, kind: 'Spearman', pos: blow.attacker_at, hp: 100, military: true }, { id: 12, owner: 2, kind: 'Spearman', pos: blow.at, hp: 100, military: true }];
+    const farm = { improvement: { kind: 'Farm' }, road: 65 };
+    const before = view({ town: null, units: [...units, { id: 9, owner: 0, kind: 'Settler', pos: TOWN }] }), after = view({ town: { owner: 0 }, tiles: [[FAR, farm]], units });
+    const shown = (v: PlayerView) => [v.cities.length, improvementPacket(v).length, v.tiles[at(FAR)]!.road ?? 0, v.units.length - units.length];
+    const stage = (plan: CombatPlan, watched = false) => playedBoard(events, before, after, movesEnd(plan, 0), plan, watched ? null : buildMomentPlan(events, before, after, movesEnd(plan, 0), undefined, plan.queue?.end))!;
+
+    it('holds it all until your own fights end, and shows it all from that moment', () => {
+      const ours = [{ ...blow, attacker_owner: 0 }, events[1]] as Event[], plan = buildCombatPlan(ours, before, after, { queue: true })!, end = plan.queue!.end, board = stage(plan);
+      expect(shown(board.at(end - 1))).toEqual([0, 0, 0, 1]);
+      expect(board.at(end)).toBe(after);
+      expect(board.total).toBe(end);
+    });
+
+    it('waits for no fight of others, however long: you have control from the start', () => {
+      expect(buildCombatPlan(events, before, after, { queue: true })!.queue).toBeUndefined();
+      const plan = fight({ volley: 0, clashes: [{ t: 6000 }] as CombatPlan['clashes'], shots: [], loots: [], intercepts: [] }), start = movesEnd(plan, 0);
+      expect(start).toBeLessThan(1000);
+      for (const watched of [false, true]) expect(shown(stage(plan, watched).at(start + ECON_MS + 150))).toMatchObject({ 0: 1, 1: 1, 3: 0 });
+    });
+
+    it('is all there before an observer\'s autoplay moves on from a fight', () => {
+      const plan = buildCombatPlan(events, before, after)!, board = stage(plan, true);
+      for (const speed of [0.5, 1, 2, 4] as const) expect(observerStepDelayMs(speed, { start: 0, duration: 0, rate: 1, plan, moments: null }, 0, false)).toBeGreaterThanOrEqual(board.total);
+    });
   });
 
   it.each([true, false])('keeps a wonder\'s works until it is finished, with its town in sight: %s', (visible) => {
@@ -134,11 +160,7 @@ describe('the board as far as the turn has played', () => {
     for (const m of [moments, null]) {
       const board = playedBoard(events, before, after, 1000, plan, m)!;
       expect([1999, 3000, 6999, 8000].map((t) => owners(board.at(t)))).toEqual([[0, 0, 0, 0], [2, 2, 0, 0], [2, 2, 0, 0], [2, 2, 2, 2]]);
-      expect(owners(board.again(falls(100, 1200)).at(1500))).toEqual([2, 2, 2, 2]);
     }
-    // Skipped, the land's own colouring moves with it.
-    const late = playedBoard(events, before, after, 1000, plan, moments)!.again(falls(100, 1200)).moments!.tiles.map((x) => x.t);
-    expect([Math.min(...late) < 1200, Math.max(...late) < 3000]).toEqual([true, true]);
   });
 
   it('passes the upload check only while it plays', () => {
@@ -181,14 +203,14 @@ describe('the board as far as the turn has played', () => {
     expect(sent(land(9, { owner: 0, explored: false }, { owner: 0 }), before)).toHaveLength(1);
   });
 
-  it('moves with a real queue when it is skipped', () => {
+  it('gives a town to its taker by the end of a real queue', () => {
     const unit = (id: number, owner: number, pos: Hex) => ({ id, owner, pos, kind: 'Swordsman', hp: 100, military: true, visible: true });
     const before = view({ town: { walls: false }, units: [unit(1, 0, FIELD)] }), after = view({ town: { owner: 0, walls: false }, units: [unit(1, 0, TOWN)] });
     const events = [{ type: 'UnitMoved', unit: 1, from: FIELD, to: TOWN, round: 0 }, { type: 'CityCaptured', city: 4, from: 2, to: 0 }] as unknown as Event[];
     const plan = buildCombatPlan(events, before, after, { queue: true })!;
     const board = playedBoard(events, before, after, movesEnd(plan, 490), plan, null)!;
     expect(town(board.at(0))!.owner).toBe(2);
-    expect(plan.queue ? board.again(skipQueue(plan, 0)).total : 0).toBeLessThanOrEqual(board.total);
+    expect(board.at(plan.queue?.end ?? board.total)).toBe(after);
     expect(board.at(board.total)).toBe(after);
   });
 });

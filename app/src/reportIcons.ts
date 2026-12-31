@@ -59,7 +59,9 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'CityBought': return 'emblem-captured';
     case 'CapitalFell': return 'emblem-captured';
     case 'WarDeclared': case 'WarJoined': case 'CallToArms': case 'CallAnswered': case 'CallLapsed': return 'unit-spearman';
-    case 'PeaceEstablished': case 'TreatyActivated': case 'WarSettled': case 'WarWearied': case 'ConquestsCounted': return 'treaty-peace';
+    case 'PeaceEstablished': case 'TreatyActivated': case 'WarWearied': case 'ConquestsCounted': return 'treaty-peace';
+    // After an empire falls its cities change hands with no Peace signed.
+    case 'WarSettled': return e.fallen == null ? 'treaty-peace' : 'emblem-captured';
     case 'TreatyEnded': case 'TreatyBreached': case 'AllianceBetrayed': case 'Coalition': return 'ui-alert';
     case 'ProposalCreated': case 'ProposalAccepted': case 'ProposalRejected': case 'ProposalWithdrawn': case 'ProposalExpired': case 'ProposalInvalidated':
       return 'treaty-offer';

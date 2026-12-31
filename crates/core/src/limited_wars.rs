@@ -16,7 +16,9 @@
 //! others and less for one behind (`position`), for `CONQUEST_TURNS` turns. At `CONQUEST_TARGET`
 //! points a team is the coalition pact's target (`diplomacy::pact::pact_target`).
 
+use crate::buy_city::Fate;
 use crate::concessions::{self, Books, Concession};
+use crate::conquest_charge::{self, Gain};
 use crate::diplomacy::{DiplomacyState, PeaceProposal, TreatyKind, pair};
 use crate::events::Event;
 use crate::hex::Hex;
@@ -65,6 +67,10 @@ pub struct LimitedWars {
     /// This turn's cities sacked or razed away, until its end counts them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub destroyed: Vec<Destroyed>,
+    /// The usual points of the cities each team's armies kept as Constantinople fell this turn
+    /// (`annex_fallen`), until its end counts them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub annexed: BTreeMap<TeamId, i32>,
 }
 
 /// A city destroyed in a War: its legal owner's team bears the loss, not its occupier's.
@@ -88,6 +94,7 @@ impl LimitedWars {
             && self.stormed.is_empty()
             && self.fallen.is_empty()
             && self.destroyed.is_empty()
+            && self.annexed.is_empty()
     }
 
     fn toll(&self, a: TeamId, b: TeamId) -> Option<&WarToll> {
@@ -222,6 +229,11 @@ pub fn legal_owner(state: &GameState, city: &City) -> PlayerId {
     city.occupied_from
         .filter(|_| !state.setup.legacy_all_war)
         .unwrap_or(city.owner)
+}
+
+/// Whose `city` is by law, when its holder only occupies it (`Event::CityRazed::legal`).
+pub(crate) fn legal_if_occupied(state: &GameState, city: &City) -> Option<PlayerId> {
+    Some(legal_owner(state, city)).filter(|p| *p != city.owner)
 }
 
 /// Whether `city` is `p`'s both on the map and by law: what a mission or a great deed counts.
@@ -681,7 +693,7 @@ pub(crate) fn send_home(
     freed: bool,
     events: &mut Vec<Event>,
 ) -> Option<SettledCity> {
-    let c = state.cities.get(&city).filter(|c| is_occupied(state, c))?;
+    let c = state.cities.get(&city)?;
     let row = SettledCity {
         city,
         name: c.name.clone(),
@@ -715,6 +727,45 @@ pub(crate) fn release_occupations(state: &mut GameState, p: PlayerId, events: &m
             ceded: Vec::new(),
             returned,
             forced: false,
+            fallen: Some(p),
+        });
+    }
+}
+
+/// The fall of Constantinople: nobody is left to sign a Peace with, so each army that occupies one
+/// of `fallen`'s cities owns it at once. The turn's end counts them as a Peace would (`count_gains`).
+pub(crate) fn annex_fallen(state: &mut GameState, fallen: PlayerId, events: &mut Vec<Event>) {
+    let mut ceded = Vec::new();
+    for c in state.cities.values_mut() {
+        if c.occupied_from != Some(fallen) {
+            continue;
+        }
+        let points = city_points(c);
+        c.occupied_from = None;
+        c.razing = false;
+        ceded.push((
+            SettledCity {
+                city: c.id,
+                name: c.name.clone(),
+                legal: fallen,
+                holder: c.owner,
+                to: c.owner,
+            },
+            points,
+        ));
+    }
+    for (row, points) in &ceded {
+        let team = state.team_of(row.to);
+        if let Some(d) = state.diplomacy.as_mut() {
+            *d.limited.annexed.entry(team).or_default() += points;
+        }
+    }
+    if !ceded.is_empty() {
+        events.push(Event::WarSettled {
+            ceded: ceded.into_iter().map(|(row, _)| row).collect(),
+            returned: Vec::new(),
+            forced: false,
+            fallen: Some(fallen),
         });
     }
 }
@@ -738,8 +789,16 @@ fn count_gains(
         for r in &mut rows {
             r.cities = position::legal_cities(state, r.player);
         }
-        let position = position::position(&rows, team);
-        let conquest = Conquest::new(team, turn, cities, payments, position.weight);
+        let charge = conquest_charge::charge(&rows, team, cities, payments);
+        let position = charge.position;
+        let conquest = Conquest {
+            team,
+            turn,
+            points: charge.points,
+            cities,
+            payments,
+            weight: position.weight,
+        };
         d.limited.conquests.push(conquest.clone());
         events.push(Event::ConquestsCounted {
             team,
@@ -777,11 +836,16 @@ pub(crate) fn note_hangar(state: &mut GameState, city: CityId, by: PlayerId) {
     }
 }
 
+/// The usual conquest points for destroying `city`.
+fn destroyed_points(city: &City) -> i32 {
+    CITY_POINTS * (1 + i32::from(city.original_capital))
+}
+
 /// `by` sacks or razes `city` away; call before it goes. Razing a city your own team already owns is
 /// no conquest.
 pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) {
     let c = &state.cities[&city];
-    let points = CITY_POINTS * (1 + i32::from(c.original_capital));
+    let points = destroyed_points(c);
     let legal = legal_owner(state, c);
     if legal.is_barbarian() || by.is_barbarian() {
         return;
@@ -794,7 +858,8 @@ pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) 
     }
 }
 
-/// Count the units each side lost to the other this turn, and the cities it destroyed.
+/// Count the units each side lost to the other this turn, the cities it destroyed, and those it kept
+/// as Constantinople fell.
 fn record_losses(d: &mut DiplomacyState, gains: &mut Gains) {
     let dead = std::mem::take(&mut d.limited.fallen);
     let destroyed = std::mem::take(&mut d.limited.destroyed);
@@ -812,6 +877,9 @@ fn record_losses(d: &mut DiplomacyState, gains: &mut Gains) {
     }
     for c in destroyed {
         gains.entry(c.by).or_default().0 += c.points;
+    }
+    for (team, points) in std::mem::take(&mut d.limited.annexed) {
+        gains.entry(team).or_default().0 += points;
     }
 }
 
@@ -904,6 +972,47 @@ fn kept_at_expiry(state: &GameState, d: &DiplomacyState, toll: &WarToll) -> Vec<
     kept.into_iter().map(|c| c.city).collect()
 }
 
+/// The Wars whose countdown runs out at the end of `turn`.
+fn ending<'a>(
+    state: &'a GameState,
+    d: &'a DiplomacyState,
+    turn: u32,
+) -> impl Iterator<Item = &'a WarToll> {
+    d.limited.tolls.iter().filter(move |t| {
+        t.countdown.as_ref().is_some_and(|c| c.ends_turn <= turn)
+            && !waits(state, t)
+            && d.at_war(t.a, t.b)
+    })
+}
+
+/// What `team` knows this turn's end will change, whatever anyone orders: the cities each side
+/// keeps in its Wars that run out, and those its own armies finish burning down.
+pub(crate) fn certain_gains(state: &GameState, team: TeamId) -> Vec<Gain> {
+    let Some(d) = &state.diplomacy else {
+        return Vec::new();
+    };
+    let burning = |c: &&City| {
+        c.razing && c.population <= 1 && is_occupied(state, c) && state.team_of(c.owner) == team
+    };
+    let gone = state.cities.values().filter(burning).map(|c| (c, None));
+    let wars = ending(state, d, state.turn).filter(|t| t.a == team || t.b == team);
+    let kept = wars.flat_map(|t| kept_at_expiry(state, d, t));
+    let kept = kept.map(|id| &state.cities[&id]);
+    gone.chain(kept.map(|c| (c, Some(c.owner))))
+        .map(|(c, to)| Gain::City {
+            city: c.id,
+            legal: legal_owner(state, c),
+            holder: c.owner,
+            to,
+            by: state.team_of(c.owner),
+            points: match to {
+                Some(_) => city_points(c),
+                None => destroyed_points(c),
+            },
+        })
+        .collect()
+}
+
 /// The turn boundary, straight after `diplomacy::resolve_boundary` and before scoring: weary Wars end, settlements
 /// move and return cities, and the tolls and countdowns are brought up to date. Returns whether
 /// any city moved.
@@ -941,17 +1050,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
     }
 
     // Wars whose countdown ran out.
-    let due: Vec<WarToll> = d
-        .limited
-        .tolls
-        .iter()
-        .filter(|t| {
-            t.countdown.as_ref().is_some_and(|c| c.ends_turn <= turn)
-                && !waits(state, t)
-                && d.at_war(t.a, t.b)
-        })
-        .cloned()
-        .collect();
+    let due: Vec<WarToll> = ending(state, &d, turn).cloned().collect();
     for toll in &due {
         for id in kept_at_expiry(state, &d, toll) {
             ceded.push((id, state.cities[&id].owner));
@@ -1033,6 +1132,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
                 ceded,
                 returned,
                 forced: due.iter().any(|t| (t.a, t.b) == war),
+                fallen: None,
             });
         }
         crate::rules::units::check_elimination(state, events);
@@ -1297,6 +1397,118 @@ pub struct ClaimView {
     pub waived: bool,
 }
 
+/// What taking a Byzantium's capital this turn would count against the viewer's team
+/// (`fall_forecast`).
+pub(crate) struct FallForecast {
+    /// The usual points of the cities it gets.
+    pub points: i32,
+    /// Every empire it knows, once Byzantium is gone and each city is where the fall leaves it.
+    pub standings: Vec<Standing>,
+    pub joiners: Vec<TeamId>,
+    /// Teams missing from `joiners` may be in reach, by cities the viewer has not seen.
+    pub others: bool,
+}
+
+/// The points the fall of Byzantium's `capital` charges `me`'s team (`annex_fallen`), and who could
+/// then unite against it, from the cities each holds after the fall. Byzantium signs no truce, so a
+/// teammate that outlives it may join too. Built only from the cities in `known` (`me`'s view) and
+/// public facts: the neighbours the Peace table already names, who holds a rival's first capital,
+/// and city counts. None for Byzantium's own team.
+pub(crate) fn fall_forecast(
+    state: &GameState,
+    me: PlayerId,
+    byz: PlayerId,
+    capital: CityId,
+    known: &[crate::view::CityView],
+) -> Option<FallForecast> {
+    let d = state.diplomacy.as_ref()?;
+    let (team, theirs) = (state.team_of(me), state.team_of(byz));
+    if team == theirs {
+        return None;
+    }
+    let taken = state.cities.get(&capital)?;
+    let known: BTreeSet<CityId> = known.iter().map(|c| c.id).collect();
+    let sees = |c: &City| known.contains(&c.id);
+    let fate = |c: &City| crate::buy_city::fate(state, c, false, |p| p == byz);
+    // By then an army holds the capital, so it no longer counts as one nobody took.
+    let annexed = |c: &City| CITY_POINTS * (1 + i32::from(c.original_capital));
+    let sacked = crate::rules::battle::celts_sack(state, me, taken);
+    let mut points = annexed(taken);
+    // Whose each city is by law afterwards: Byzantium itself is out of the comparison.
+    let mut owners = vec![me; usize::from(!sacked)];
+    for c in state.cities.values().filter(|c| c.id != capital) {
+        // Who holds a rival's first capital is public (`scoring::capitals_held`).
+        let public = c.original_capital && state.team_of(c.founder) != theirs;
+        if !sees(c) && !public {
+            continue;
+        }
+        if c.occupied_from == Some(byz) {
+            points += i32::from(state.team_of(c.owner) == team) * city_points(c);
+            owners.push(c.owner);
+        } else if c.owner == byz && c.occupied_from.is_none() {
+            match fate(c) {
+                Fate::Taken => {
+                    points += annexed(c);
+                    owners.push(me);
+                }
+                Fate::Home(p) => owners.push(p),
+                Fate::Lost => {}
+            }
+        }
+    }
+    let mut rows = position::known(state, team);
+    rows.retain(|r| r.player != byz);
+    for r in &mut rows {
+        r.cities += owners.iter().filter(|p| **p == r.player).count() as i32;
+    }
+    let after = |c: &City| {
+        if c.id == capital {
+            return (!sacked).then_some(team);
+        }
+        if !sees(c) {
+            return None;
+        }
+        if c.owner != byz {
+            return Some(state.team_of(c.owner));
+        }
+        match fate(c) {
+            Fate::Taken => Some(team),
+            Fate::Home(p) => Some(state.team_of(p)),
+            Fate::Lost => None,
+        }
+    };
+    // Those the viewer's Peace table with Byzantium already names stay in reach: neither side of
+    // the pair loses a city.
+    let at_table = (d.limited.tolls.iter()).any(|t| pair(t.a, t.b) == pair(team, theirs));
+    let named = if at_table {
+        joiners(state, d, team, theirs, team)
+    } else {
+        Vec::new()
+    };
+    let unseen = |t: TeamId| {
+        (state.cities.values()).any(|c| !sees(c) && (c.owner == byz || state.team_of(c.owner) == t))
+    };
+    let mut out = FallForecast {
+        points,
+        standings: rows,
+        joiners: Vec::new(),
+        others: false,
+    };
+    for t in state.teams() {
+        let survives = (state.players.iter()).any(|p| p.team == t && p.id != byz && p.alive);
+        if t == team || !survives || !could_join(d, t, team) {
+            continue;
+        }
+        if named.contains(&t) || crate::diplomacy::pact::reach_with(state, t, team, after) > 0 {
+            out.joiners.push(t);
+        } else {
+            out.others |= unseen(t);
+        }
+    }
+    Some(out)
+}
+
+/// The third teams, neither `viewer` nor `enemy`, that could unite against `target`.
 fn joiners(
     state: &GameState,
     d: &DiplomacyState,
@@ -1312,11 +1524,17 @@ fn joiners(
                 && *t != enemy
                 && state.team_alive(*t)
                 && d.met(viewer, *t)
-                && d.relation(*t, target)
-                    .is_none_or(|r| r.state != crate::diplomacy::RelationState::Alliance)
+                && could_join(d, *t, target)
                 && within_reach(state, *t, target)
         })
         .collect()
+}
+
+/// Whether `team` has met `target` and is not its ally.
+fn could_join(d: &DiplomacyState, team: TeamId, target: TeamId) -> bool {
+    d.met(team, target)
+        && d.relation(team, target)
+            .is_none_or(|r| r.state != crate::diplomacy::RelationState::Alliance)
 }
 
 pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {

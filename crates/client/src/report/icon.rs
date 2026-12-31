@@ -31,7 +31,10 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::CityCaptured { .. }
         | E::CityLiberated { .. }
         | E::CityBought { .. }
-        | E::CapitalFell { .. } => "emblem-captured",
+        | E::CapitalFell { .. }
+        | E::WarSettled {
+            fallen: Some(_), ..
+        } => "emblem-captured",
         E::CityRazed { by, .. } if ctx.mine(*by) => "emblem-captured",
         E::CityRazed { .. } => "ui-alert",
         E::CityRazeTick { .. } => "goal-new-fire",
@@ -124,8 +127,8 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::CallLapsed { .. } => "unit-spearman",
         E::PeaceEstablished { .. }
         | E::TreatyActivated { .. }
-        | E::WarSettled { .. }
         | E::ConquestsCounted { .. }
+        | E::WarSettled { fallen: None, .. }
         | E::WarWearied { .. } => "treaty-peace",
         E::TreatyEnded { .. }
         | E::TreatyBreached { .. }

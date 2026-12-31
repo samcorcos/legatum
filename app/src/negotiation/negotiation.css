@@ -33,6 +33,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-plate .medallion { background: var(--tip-bg); text-shadow: none; }
 .nt-allies { display: flex; gap: 6px; }
 .nt-stat { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
+.nt-stat.unknown { text-wrap: balance; } .nt-lead.them .nt-stat.unknown { text-align: right; }
 .nt-stat .cost { color: #ff9d83; } .nt-stat .gain { color: #a9d98c; }
 .nt-soldiers { display: inline-flex; gap: 1px; }
 .nt-soldiers .down { color: #f08a70; }

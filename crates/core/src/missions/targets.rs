@@ -177,6 +177,12 @@ pub(super) fn way(reach: &Reach, c: &City) -> Option<Way> {
     reach.way(c, against(reach.state, reach.p, c))
 }
 
+/// Whether a Peace could still give `c` back. Taking Constantinople ends Byzantium, so
+/// nobody is left to have it (`buy_city::collapse`).
+pub(super) fn returnable(state: &GameState, c: &City) -> bool {
+    !crate::buy_city::falls_with(state, c)
+}
+
 /// Whether a finished `Take` was already credited with `city` in the War `p` fights with `of` now.
 /// Otherwise losing a city and taking it again would pay every time.
 fn credited_now(state: &GameState, p: PlayerId, city: CityId, of: PlayerId) -> bool {
@@ -316,6 +322,7 @@ pub fn choose(reach: &Reach, aim: Aim, terms: Terms, n: usize, not: &[CityId]) -
     let (state, p) = (reach.state, reach.p);
     let known: Vec<(&City, (u32, u32))> = (state.cities.values())
         .filter(|c| nameable(state, p, c, aim))
+        .filter(|c| terms != Terms::Return || returnable(state, c))
         .filter_map(|c| Some((c, distance(reach, c)?)))
         .collect();
     let largest = (aim == Aim::Largest)

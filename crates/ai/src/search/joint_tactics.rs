@@ -6274,7 +6274,7 @@ mod tests {
                 SearchConfig::experimental_full(),
             );
             b.observe_true_state(Arc::new(state));
-            (b.plan(view), b.log)
+            (b.plan(view), b.search_events().to_vec())
         };
         let (orders_a, log_a) = run(state_added, &view_added);
         let (orders_b, log_b) = run(state_moved, &view_moved);

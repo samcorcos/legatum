@@ -17,7 +17,9 @@ use crate::analysis::{attack_power, defense_power};
 use crate::diplomacy::strength;
 use crate::payment::GOLD_PER_VALUE;
 use crate::scripted::Planner;
+use legatum_core::buy_city::CapitalFallView;
 use legatum_core::concessions::Concession;
+use legatum_core::conquest_charge::{self, Fall, Gain};
 use legatum_core::diplomacy::pact::{LAUNCH_PERCENT, reach_at, vp_leader};
 use legatum_core::diplomacy::{PeaceProposal, TreatyKind};
 use legatum_core::experiments::FactionRule;
@@ -254,7 +256,7 @@ impl Planner<'_> {
         };
         let without = earned(&mut burning.iter());
         let with = earned(&mut burning.iter().chain([&burnt]));
-        let feared = self.feared(front, v.team, destroyed);
+        let feared = self.feared(&front.joiners, v.team, destroyed);
         Some(PeacePlan {
             kept: gained.iter().any(|c| c.city == city),
             last_turn: end.map(|t| t as i32),
@@ -286,9 +288,9 @@ impl Planner<'_> {
         [now].into_iter().chain(later).collect()
     }
 
-    /// Who else the neighbours could unite against when `team`, a side of `front`, gets what it is
-    /// due on `turn`.
-    fn feared(&self, front: &WarFront, team: TeamId, turn: u32) -> Feared {
+    /// Whom the neighbours, `joiners` among them, could unite against when `team` gets what it is due
+    /// on `turn`.
+    fn feared(&self, joiners: &[TeamId], team: TeamId, turn: u32) -> Feared {
         let v = self.view();
         let limited = v.diplomacy.limited.as_ref();
         let others = limited.iter().flat_map(|l| &l.conquests);
@@ -298,7 +300,7 @@ impl Planner<'_> {
             .collect();
         Feared {
             team,
-            danger: self.danger(front, team),
+            danger: self.danger(joiners, team),
             near_victory: limited.is_some_and(|l| l.first_target.is_some()),
             others: others
                 .filter(|c| c.team != team)
@@ -403,13 +405,18 @@ impl Planner<'_> {
             later[0] = if mine { ours } else { theirs };
             later
         });
+        let joiners = if mine {
+            &front.joiners
+        } else {
+            &front.enemy_joiners
+        };
         Outlook {
             front,
             team,
             points,
             waited_points,
             pending,
-            feared: self.feared(front, team, at + 1),
+            feared: self.feared(joiners, team, at + 1),
             weariness,
             default_cities,
             at,
@@ -418,16 +425,61 @@ impl Planner<'_> {
         }
     }
 
-    /// How strong the neighbours are who could unite against `team`, a side of `front`, once it
-    /// conquers too much: their armies, as far as they reach it, as a percent of its own.
-    fn danger(&self, front: &WarFront, team: TeamId) -> i32 {
+    /// What the conquest points of taking `city`, a Byzantium's capital, cost us, in keep value:
+    /// the same points and weights as a Peace that kept the same cities, for no more than the city
+    /// is worth, so its VP and a beaten enemy still count. 0 for any other city.
+    pub(crate) fn byz_conquest_cost(&self, city: &CityView) -> i32 {
+        let v = self.view();
+        let mut falls = v.byzantine_capitals.iter();
+        let fall = falls.find(|f| f.player == city.owner && f.capital == Some(city.id));
+        let Some(fall) = fall.filter(|f| f.conquests > 0) else {
+            return 0;
+        };
+        let next = v.turn + 1;
+        let [without, with] = self.points_with_fall(fall);
+        let feared = self.feared(&fall.joiners, v.team, next);
+        let cost = feared.cost(&self.remembered(v.team, next), without, with);
+        let keep = crate::production::city_keep_value(city);
+        (keep * cost / self.settled_value(city.id).max(1)).min(keep)
+    }
+
+    /// The conquest points our gains bring us, turn by turn: without the `fall` this turn, and with
+    /// it (`conquest_charge`, which the attack forecast and the engine use too).
+    pub(crate) fn points_with_fall(&self, fall: &CapitalFallView) -> [i32; 2] {
+        let v = self.view();
+        let mut turns = BTreeMap::from([(v.turn, Vec::new())]);
+        for c in (v.cities.iter()).filter(|c| c.razing && v.team_of(c.owner) == v.team) {
+            let Some(b) = Burnt::of(c, v.turn).filter(|b| b.turn == v.turn + 1) else {
+                continue;
+            };
+            turns.entry(v.turn).or_default().push(Gain::City {
+                city: c.id,
+                legal: b.legal,
+                holder: c.owner,
+                to: None,
+                by: v.team,
+                points: b.points,
+            });
+        }
+        for (turn, gains) in self.peaces(None) {
+            turns.entry(turn).or_default().extend(gains);
+        }
+        let total = |rows: &[Standing], fall| -> i32 {
+            let charges = conquest_charge::charges(rows, fall, v.team, &turns);
+            charges.iter().map(|c| c.points).sum()
+        };
+        let (player, points) = (fall.player, fall.conquests);
+        [
+            total(&self.standings(), None),
+            total(&fall.standings, Some(Fall { player, points })),
+        ]
+    }
+
+    /// How strong the neighbours are who could unite against `team` once it conquers too much: the
+    /// armies of the `joiners`, as far as they reach it, as a percent of its own.
+    fn danger(&self, joiners: &[TeamId], team: TeamId) -> i32 {
         let v = self.view();
         let held = |t: TeamId| v.cities.iter().filter(move |c| v.team_of(c.owner) == t);
-        let joiners = if team == v.team {
-            &front.joiners
-        } else {
-            &front.enemy_joiners
-        };
         let army: i32 = joiners
             .iter()
             .filter(|t| !v.teams_at_war(**t, team))
@@ -721,30 +773,71 @@ impl Planner<'_> {
         let v = self.view();
         let mut points = 0;
         let mut moves = Vec::new();
-        for w in self.other_wars(enemy) {
-            let gain = |path: &Path| {
-                let moved = |c: &ClaimView| {
-                    let to = path.iter().find_map(|(_, titles)| titles.get(&c.city))?;
-                    Some((c.points, c.legal, *to))
-                };
-                let moved: Vec<_> = w.cities.iter().filter_map(moved).collect();
-                let ours = |(_, legal, to): &&(i32, PlayerId, PlayerId)| {
-                    v.team_of(*legal) != v.team && v.team_of(*to) == v.team
-                };
-                let points: i32 = moved.iter().filter(ours).map(|(n, ..)| n).sum();
-                (points, moved)
-            };
-            let endings = self.endings(w, v.turn);
-            // The first of those worth as much, so the order of the list decides.
-            let most = endings.iter().map(gain).rev().max_by_key(|(n, _)| *n);
-            let (cities, moved) = most.unwrap_or_default();
-            points += cities + self.paid_points(w.enemy);
-            moves.extend(moved.into_iter().map(|(_, legal, to)| (legal, Some(to))));
+        for gain in self.peaces(Some(enemy)).into_iter().flat_map(|p| p.1) {
+            match gain {
+                Gain::City {
+                    legal,
+                    to,
+                    by,
+                    points: usual,
+                    ..
+                } => {
+                    points += usual * i32::from(by == v.team && v.team_of(legal) != v.team);
+                    moves.push((legal, to));
+                }
+                Gain::Payment {
+                    to, points: usual, ..
+                } => points += usual * i32::from(to == v.team),
+            }
         }
         Pending {
             points,
             standings: position::after(&self.standings(), moves),
         }
+    }
+
+    /// The Peace that brings us the most points in each of our Wars but the one with `except`: the
+    /// turn at whose end it comes, and what changes hands.
+    fn peaces(&self, except: Option<TeamId>) -> Vec<(u32, Vec<Gain>)> {
+        let v = self.view();
+        let mut peaces = Vec::new();
+        let wars = v.diplomacy.limited.iter().flat_map(|l| &l.wars);
+        for w in wars.filter(|w| Some(w.enemy) != except) {
+            let gain = |path: &Path| {
+                let to = |c: CityId| path.iter().find_map(|(_, titles)| titles.get(&c));
+                let moved = w.cities.iter().filter_map(|c| Some((c, *to(c.city)?)));
+                let moved: Vec<(&ClaimView, PlayerId)> = moved.collect();
+                let ours = |(c, to): &&(&ClaimView, PlayerId)| {
+                    v.team_of(c.legal) != v.team && v.team_of(*to) == v.team
+                };
+                let points: i32 = moved.iter().filter(ours).map(|(c, _)| c.points).sum();
+                let end = path.iter().map(|(turn, _)| *turn).max();
+                (points, end.unwrap_or(v.turn), moved)
+            };
+            let endings = self.endings(w, v.turn);
+            // The first of those worth as much, so the order of the list decides.
+            let most = endings.iter().map(gain).rev().max_by_key(|(n, ..)| *n);
+            let (_, turn, moved) = most.unwrap_or((0, v.turn, Vec::new()));
+            let gains = moved.into_iter().map(|(c, to)| Gain::City {
+                city: c.city,
+                legal: c.legal,
+                holder: c.holder,
+                to: Some(to),
+                by: v.team_of(to),
+                points: c.points,
+            });
+            peaces.push((turn, gains.collect()));
+            // A payment is agreed when the Peace is signed: this turn.
+            if let Some(c) = self.agreed_payment(w.enemy) {
+                let paid = Gain::Payment {
+                    payer: c.payer,
+                    to: v.team_of(c.recipient),
+                    points: c.points(),
+                };
+                peaces.push((v.turn, vec![paid]));
+            }
+        }
+        peaces
     }
 
     /// Every city that has changed owner by the end of `turn`.
@@ -964,7 +1057,7 @@ impl Planner<'_> {
     pub(crate) fn team_collapsing(&self) -> bool {
         let v = self.view();
         let ours = |p: PlayerId| v.team_of(p) == v.team;
-        // An occupied city is not its holder's to lose, and stays put when a capital falls.
+        // An occupied city is not its holder's to lose, and outlives its capital.
         let owned = || v.cities.iter().filter(|c| c.occupied_from.is_none());
         owned().filter(|c| ours(c.owner)).any(|c| {
             // The fall of Constantinople, for whichever empire is Byzantium.

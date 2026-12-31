@@ -40,6 +40,15 @@
 - Goods an empire receives and sells on in the same turn don't count against what it owes: its own stock from before still pays. Goods it buys that turn keep their room in the store ahead of a payment.
 - The AI weighs a payment by what it would use the goods for, not by the market's price. That price holds for one turn's trade, and a payment can run for 30.
 
+**Reading their offer.** [An incoming offer shows only its own terms](31-offer-shows-only-its-terms.md) (#4611) applies here too. Before **Change terms**, each occupied city shows its outcome as text ("Comes home", "They keep it") and only the payment they ask for is listed. The switches, the resources to choose from and the free cities you could ask for appear after it. Decided by the agents while merging the two.
+
+**When Constantinople falls** ([decision](30-constantinople-is-no-free-lunch.md)), which landed while this was being built. Decided by the agents, to keep its rule that the fall costs what a Peace would:
+
+- Constantinople brings 8 points and each other Byzantine city an army keeps brings 4. The line is 12 and points last 20 turns, as after a Peace. Towns that turn barbarian bring none.
+- They are weighed once, at the end of the turn, by where the fall leaves the conqueror, together with anything else it gained that turn. The attack card, the AI and the end of the turn all use one calculation in core (`conquest_charge`), so they can't disagree. The card and the AI count the gains already certain for that turn: a Peace whose last turn it is, and an occupied city that burns down. A Peace signed or a city taken that same turn can still change the total.
+- The weight needs every known empire's lawful number of cities, so that number is public. Beside the cities an empire holds, it can tell that some city is only occupied, but not which.
+- Nobody is left to pay or be paid. A payment Byzantium still owed or was owed ends, and the other side is told.
+
 **What this changes in older decisions.** [Limited wars](29-limited-wars.md) left out "Gold in a settlement". That is reversed for a Peace that hands cities back. It left out a war score as "hidden arithmetic"; there is still none in the rules. In the War's last turns an offer that returns cities normally lets go of them even if nobody signs. An offer that asks for a payment does not, because nobody agreed to pay ([imposed Peace](29-imposed-peace.md) is unchanged).
 
 The table for trades and treaties in [the negotiating table](29-negotiating-table.md) is unchanged.

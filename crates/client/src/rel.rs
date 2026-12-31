@@ -61,8 +61,17 @@ pub fn can_enter(view: &PlayerView, kind: UnitKind, owner: Option<PlayerId>, cit
     view.courier_halls.iter().any(|h| h.holder == o)
 }
 
+/// TS `guardGivesWay`: another empire's guard in the city at `at` does not stop the viewer's soldiers
+/// (core `occupation::make_way`): it steps aside for an enemy of the city it isn't at War with, and changes places with the
+/// city's own side.
+pub fn guard_gives_way(view: &PlayerView, at: Hex) -> bool {
+    view.cities.iter().any(|c| {
+        c.pos == at && (at_war(view, c.owner) || team_of(view, c.owner) == Some(view.team))
+    })
+}
+
 /// TS `neutralBlocker`, for every tile at once: a unit of another team that is neither allied
-/// nor at War stands there. Moves never enter such a tile.
+/// nor at War stands there, and is no guard that gives way. Moves never enter such a tile.
 pub fn neutral_tiles(view: &PlayerView) -> Vec<bool> {
     let mut out = vec![false; view.tiles.len()];
     for u in view.units.iter() {
@@ -70,6 +79,7 @@ pub fn neutral_tiles(view: &PlayerView) -> Vec<bool> {
         if team != Some(view.team)
             && !allied_owner(view, u.owner)
             && !at_war(view, u.owner)
+            && !guard_gives_way(view, u.pos)
             && let Some(i) = view.index(u.pos)
         {
             out[i] = true;
