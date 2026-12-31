@@ -200,6 +200,7 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     await followRing(page, page.locator(`.game .panel.vp [data-rival-team="${to}"]:visible`).first());
     const deal = page.getByTestId('make-deal');
     await expect(deal).toBeInViewport({ ratio: 1 });
+    await picture(page, 'priced-2-diplomacy');
     await deal.click();
     await page.getByTestId('deal-suggest').click();
     await expect(page.getByText(/would accept these terms now\./)).toBeVisible();
