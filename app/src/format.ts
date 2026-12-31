@@ -2215,8 +2215,8 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;
     // When bombardment destroys a city, CityRazed carries the loss in one line.
     if (e.type === 'CityBombarded' && events.some((x) => x.type === 'CityRazed' && x.bombed && x.city === e.city)) continue;
-    // A move that stops after a second blocked turn has one line, its stop.
-    if (e.type === 'MoveBlocked' && !e.reason.startsWith(MOVE_STOPPED_PREFIX)
+    // A support order that stood by a second quiet turn has one line, its stop.
+    if (e.type === 'MoveBlocked' && !e.reason.startsWith(MOVE_STOPPED_PREFIX) // So has any other move that stops.
       && events.some((x) => x.type === 'MoveBlocked' && x.unit === e.unit && x.reason.startsWith(MOVE_STOPPED_PREFIX))) continue;
     if (e.type === 'UnitDestroyed') {
       const unitKey = assaultKey({ kind: 'Unit', unit: e.unit, owner: e.owner, unit_kind: e.unit_kind });
