@@ -72,11 +72,15 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) test(`deals s
   const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
   await panel.getByTestId('trade-res-machines').click();
   await expect(panel.getByTestId('trade-market')).toContainText('World market price for');
+  // An AI empire with plenty to spare names its price.
+  await expect(panel.getByTestId('trade-res-row').first()).toContainText('Rome');
+  await expect(panel.getByTestId('trade-res-row').first()).not.toContainText('Not interested');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/quick-deals-${width}x${height}.png`, animations: 'disabled' });
   await set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Trade', gold: 0, resources: [{ resource: 'Machines', amount: -30 }, { resource: 'Iron', amount: 20 }] } });
   const table = page.locator('dialog.nt');
   await expect(table.getByTestId('term-market')).toHaveCount(2);
   await expect(table.getByTestId('term-market').first()).toBeInViewport({ ratio: 1 });
+  await expect(table).not.toContainText('at any price');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/deal-table-${width}x${height}.png`, animations: 'disabled' });
 });
 
@@ -89,4 +93,30 @@ test('the Inca have no world market', async ({ page }) => {
   await page.evaluate(() => (window as unknown as { legatum: { getState(): { set(s: object): void } } }).legatum.getState().set({ diplomacyOpen: true, diplomacyTab: 'market' }));
   await expect(page.getByText('You use no Gold, so you can’t use the world market.')).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/inca-1000x600.png`, animations: 'disabled' });
+});
+
+type Store = { legatum: { getState(): { views: { cities: { id: number; owner: number; detail?: { options: { item: { kind: string }; buy_cost: number | null; buy_blocker?: string | null }[] } }[] }[]; orders: object[][]; editOrders(f: (o: object[]) => object[]): void; set(s: object): void } } };
+for (const [width, height] of [[1440, 900], [1000, 600]] as const) test(`a purchase that another order shrinks says so at once and before the turn ends (${width}×${height})`, async ({ page }) => {
+  const shot = async (name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' }); };
+  await page.setViewportSize({ width, height });
+  await openGame(page, coreFixture(marketState({ change: (s) => { s.players[0]!.gold = 3_700; } })), { turn: 120, waitTurn: false });
+  await page.evaluate(() => (window as unknown as Store).legatum.getState().set({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind: 'Machines' } }));
+  const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
+  await panel.getByRole('spinbutton', { name: 'Machines to buy' }).fill('100');
+  await panel.getByRole('button', { name: 'Get all 100' }).click();
+  await panel.getByRole('button', { name: 'Buy 100 Machines' }).click();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await page.evaluate(() => {
+    const s = (window as unknown as Store).legatum.getState();
+    const item = s.views[0]!.cities.find((c) => c.owner === 0)!.detail!.options.filter((o) => o.item.kind === 'Building' && !o.buy_blocker && (o.buy_cost ?? 0) > 300)
+      .sort((a, b) => a.buy_cost! - b.buy_cost!)[0]!.item;
+    s.editOrders((os) => [...os, { type: 'BuyItem', city: 0, item }]);
+  });
+  await expect(page.locator('.decision-notice')).toContainText('Your order for 100 Machines will now get only about');
+  await expect(page.locator('[data-testid=market-alerts], [data-testid=desk-market-alert]').first()).toBeVisible();
+  await shot('shrunk-notice');
+  await page.evaluate(() => { const s = (window as unknown as Store).legatum.getState(); s.set({ notice: null, endTurnConfirmation: { seat: 0, view: s.views[0], orders: s.orders[0] } }); });
+  await expect(page.getByTestId('end-turn-market')).toContainText('of the 100 Machines');
+  await shot('end-turn-check');
 });

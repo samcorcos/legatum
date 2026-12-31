@@ -548,15 +548,15 @@
     },
     {
      "k": "p",
-     "t": "**The world market.** Open Diplomacy, then World market, or click a resource’s chip in the top bar and choose Buy or sell. You can trade any resource or good whose technology you know, at any time. You need no road and no Peace. Goods and Gold arrive next turn."
+     "t": "**The world market.** Open Diplomacy, then World market, or click a resource’s chip in the top bar and choose Buy or sell. You can trade any resource or good whose technology you know, at any time. You need no road and no Peace. What you buy, and the Gold for what you sell, arrive next turn."
     },
     {
      "k": "p",
-     "t": "Prices move only when someone trades. Buying raises the price, and it doubles for every 60 bought. Selling lowers it, and it halves for every 60 sold. You buy at 120% of the middle price and sell at 80%. There is no highest or lowest price."
+     "t": "Prices move only when someone trades. Buying raises the price, and it doubles for every 60 bought. Selling lowers it, and it halves for every 60 sold. You pay 20% more than the market price, and get 20% less when you sell. There is no highest or lowest price."
     },
     {
      "k": "p",
-     "t": "Everyone’s orders for a resource settle together when the turn ends, all at one average price. You choose the most Gold you’ll pay. If other empires’ orders push the cost above that, you get only part of what you ordered, and the turn report says why. “Get all” sets your limit to all the Gold you have free. Buildings, upgrades and gifts are paid first."
+     "t": "Everyone’s orders for a resource are filled together when the turn ends, all at one average price. You choose the most Gold you’ll pay. If your order costs more than that, on its own or because other empires bought too, you get only what your Gold buys, and the turn report says why. You also get only part if upkeep or your other orders leave you less Gold than your limit. “Get all” sets your limit to all the Gold you have free. Buildings, upgrades, gifts and upkeep are paid first."
     },
     {
      "k": "p",
