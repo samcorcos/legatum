@@ -1672,6 +1672,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: mine(e.player) ? 1 : 0,
         tone: toneFor(e.player),
       });
+    case 'RecursiveAiAgain':
+      return line('science', `${who(ctx, e.player)} researched Recursive AI again: ${ctx.playerFaction?.(e.player) === 'Egypt' ? `Food that builds now makes ${e.percent}% more progress` : `cities now make ${e.percent}% more Production`}`, {
+        players: [e.player],
+        weight: mine(e.player) ? 2 : 0,
+        tone: toneFor(e.player),
+      });
     case 'ResearchQueueAdvanced':
       return line('science', e.next ? (e.player === ctx.me ? `Next research: ${techName(e.next, ctx.industry)}` : `${who(ctx, e.player)}: next research is ${techName(e.next, ctx.industry)}`) : `${mine(e.player) ? '' : `${who(ctx, e.player)}: `}Research queue finished: choose next`, {
         players: [e.player],
@@ -2108,6 +2114,9 @@ const plainBlocker = (reason: string) => reason
 function failedOrderLabel(reason: string, unit: (id: number) => string): string {
   const what = /^(City not bought|Gold gift not given)\b/.exec(reason);
   if (what) return what[1]!;
+  // Units inside a rival's land hold up a War or an Alliance (core `diplomacy::held_up`).
+  const held = /^You can't (declare War|join this War|sign this Alliance) while /.exec(reason)?.[1];
+  if (held) return held === 'declare War' ? 'War not declared' : held === 'join this War' ? 'War not joined' : 'Alliance not signed';
   const id = /\b(?:Settler|unit|aircraft) (\d+)\b/i.exec(reason);
   return id ? `${unit(Number(id[1]))}’s order failed` : 'An order failed';
 }

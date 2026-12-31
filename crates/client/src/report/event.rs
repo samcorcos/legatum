@@ -1300,6 +1300,20 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             .weight(u8::from(mine(*player)))
             .tone(ctx.tone_for(*player, true))
         }
+        Event::RecursiveAiAgain { player, percent } => {
+            let bonus = if ctx.faction(*player) == Some(Faction::Egypt) {
+                format!("Food that builds now makes {percent}% more progress")
+            } else {
+                format!("cities now make {percent}% more Production")
+            };
+            line(
+                Science,
+                format!("{} researched Recursive AI again: {bonus}", who(*player)),
+            )
+            .players([*player])
+            .weight(if mine(*player) { 2 } else { 0 })
+            .tone(ctx.tone_for(*player, true))
+        }
         Event::ResearchQueueAdvanced { player, next } => {
             let text = match next {
                 Some(t) if is_me(*player) => {

@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { acknowledgeWarDeclaredByYou, endPlanning, shownReport } from './turnActions';
+import { endPlanning, shownReport } from './turnActions';
 import { PURSUIT, WAR_PROMPT, warPromptCoreSave } from '../src/test/warPromptFixture';
 
 // Playtest G2: ordering a Spearman onto a unit of a team at Peace used to be a silent bounce.
@@ -88,8 +88,7 @@ async function afterConfirm(page: Page, spearman: number) {
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await acknowledgeWarDeclaredByYou(page);
-  // Show on map dismisses the alarm straight to the map with the report shut (#3263); reopen it to verify what the Spearman did.
+  // The report says the War began; a War you declared yourself raises no alarm (#4450).
   const report = await shownReport(page);
   // War started this turn and the attack resolved now: the Scout was hit (standing or pulling
   // back), or it slipped out of reach or sight. The report says which.
@@ -100,6 +99,7 @@ async function afterConfirm(page: Page, spearman: number) {
     const u = view.units.find((u) => u.id === id)!;
     return { goto: u.goto, attack: u.attack_target ?? null };
   }, spearman);
+  await expect(page.getByTestId('alarm-screen')).toHaveCount(0);
   // One attack, this turn only: nothing is left standing for next turn.
   expect(aim).toEqual({ goto: null, attack: null });
   if (shots) await page.screenshot({ path: `${shots}/report-${page.viewportSize()!.width}.png` });

@@ -330,6 +330,14 @@ describe('urgent news in This Turn (#4132)', () => {
     expect(turnLines([{ ...ends, a: 90, b: 91, tired: 90 }], at_war, at_war, false).every((l) => !l.urgent)).toBe(true);
   });
 
+  it.each([
+    ["You can't declare War while you have units in their territory", 'War not declared'],
+    ["You can't join this War while your teammate has units in Rome's territory: Rome would defend them", 'War not joined'],
+    ["You can't sign this Alliance while you have units in Rome's territory: Rome would be your enemy", 'Alliance not signed'],
+  ])('names a War or an Alliance held up by units inside (#4137): %s', (reason, label) => {
+    expect(turnLines([{ type: 'OrderFailed', player: view.me, reason }], view, view, false)[0].urgent?.label).toBe(label);
+  });
+
   it("leaves out another empire's news", () => {
     render(); news([{ ...failed, player: 1 }, { ...taken, from: 1, to: 0 }]);
     expect($('.urgent-news')).toBeNull();

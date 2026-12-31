@@ -50,15 +50,17 @@ export async function dismissInterstitials(page: Page) {
   const screen = page.getByTestId('alarm-screen');
   // An alarm waits for your fights to play, then ignores keys for a moment so the Esc that skipped them can't close it.
   await expect(page.getByTestId('fight-strip')).toHaveCount(0, { timeout: 15_000 });
-  if (await screen.isVisible()) {
-    await expect(screen).toHaveAttribute('data-armed', '');
-    await page.keyboard.press('Escape');
-    await expect(screen).toHaveCount(0);
-  }
   // A new Age opens with its takeover; first contact opens meeting-takeover.
   const cards = page.locator('[data-testid="era-takeover"], [data-testid="meeting-takeover"]');
   for (let i = 0; i < 12; i++) {
     await skipCardFilm(page);
+    // First contact with an empire an alarm names plays before it, the other cards after it.
+    if (await screen.isVisible()) {
+      await expect(screen).toHaveAttribute('data-armed', '');
+      await page.keyboard.press('Escape');
+      await expect(screen).toHaveCount(0);
+      continue;
+    }
     const card = cards.first();
     if (!(await card.isVisible())) break;
     const node = await card.elementHandle();
@@ -93,18 +95,6 @@ export async function dismissInterstitials(page: Page) {
     }
   }
   await expect(cards).toHaveCount(0);
-}
-
-/** A declared war is part of the turn's story; acknowledge it before using the report or dock. */
-export async function acknowledgeWarDeclaredByYou(page: Page) {
-  const screen = page.getByTestId('alarm-screen');
-  await expect(screen).toHaveAttribute('data-alarm', 'warByYou');
-  const show = screen.locator('.alarm-diplomacy', { hasText: 'Show on map' });
-  await expect(screen.locator('.alarm-primary')).toHaveAccessibleName(/^Continue/);
-  await expect(show).not.toHaveClass(/primary/);
-  await expect(show).toBeVisible();
-  await show.click();
-  await expect(screen).toHaveCount(0);
 }
 
 /** Explicitly accept any pending decisions through the same desktop/touch flow as a player. */

@@ -653,6 +653,24 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(upgradeCheck(second, view, left.gold, left.stock)?.blocker).toContain('Needs 10 Munitions: you have 0');
   });
 
+  it('Recursive AI again pays its Microchips once however often it is ordered', () => {
+    const { s, ids } = world({ Microchips: 20, Machines: 10 }, { industry: true, units: [{ kind: 'Cavalry', pos: fromOffset(4, 5) }] });
+    s.players[0].techs = treeTechs(true);
+    const core = makeCore();
+    core.load(coreFixture(s));
+    const again: Order = { type: 'SetResearch', tech: 'RecursiveAi' };
+    const orders: Order[] = [again, again, { type: 'UpgradeUnit', unit: ids[0] }];
+    const free = (view = core.view(0), list = orders) => freeStock(pendingSpend(view, list).stock.find((r) => r.kind === 'Microchips')!);
+    expect(core.validate(0, orders)).toEqual([{ index: 1, message: expect.stringContaining('already researching') }]);
+    expect(free()).toBe(0);
+    expect(free(core.view(0), [again, again])).toBe(10);
+    core.endTurn({ 0: orders });
+    const after = core.view(0);
+    expect(after.research.again?.under_way).toBe(true);
+    expect(after.units.find((u) => u.id === ids[0])!.kind).toBe('AutonomousArmour');
+    expect(freeStock(after.stockpiles!.find((r) => r.kind === 'Microchips')!)).toBe(0);
+  });
+
   it('an upgrade held back by a material stops at the last step it can pay for, at that step’s price', () => {
     const { s, ids } = world({ Microchips: 10, Machines: 10 }, { industry: true, units: [{ kind: 'Cavalry', pos: fromOffset(4, 5) }, { kind: 'Cavalry', pos: fromOffset(4, 3) }] });
     const core = makeCore();

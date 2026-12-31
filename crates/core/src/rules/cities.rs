@@ -334,6 +334,13 @@ fn check_order(
                 return Err(reason);
             }
         }
+        Order::SetResearch {
+            tech: TechId::RecursiveAi,
+        } if p.techs.contains(&TechId::RecursiveAi) => {
+            if let Some(reason) = crate::recursive_ai::blocker(state, player) {
+                return Err(reason);
+            }
+        }
         Order::SetResearch { tech } if !economy::tech_available(state, player, tech) => {
             let rules = state.setup.rule_experiments;
             return Err(if p.techs.contains(&tech) {
@@ -584,6 +591,11 @@ fn apply_order(
                 tile,
                 gold,
             });
+        }
+        Order::SetResearch {
+            tech: TechId::RecursiveAi,
+        } if state.player(player).techs.contains(&TechId::RecursiveAi) => {
+            crate::recursive_ai::start(state, player);
         }
         Order::SetResearch { tech } => {
             // Stored science is one pool, so switching keeps it.
@@ -1394,6 +1406,7 @@ pub(crate) fn found_city_at(
         other.tiles_claimed = (other.tiles_claimed - 1).max(0);
     }
     for h in pos.within(1) {
+        crate::diplomacy::grow_over(state, h, owner);
         if let Some(t) = state.map.get_mut(h)
             && (h == pos || t.owner.is_none())
         {
@@ -2389,6 +2402,7 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
     for (id, science, target) in plans {
         let player = state.player_mut(id);
         if crate::eras::all_researched(&player.techs) {
+            crate::recursive_ai::progress(state, id, science, events);
             continue;
         }
         player.science_stored = crate::validation::add_stored(player.science_stored, science);
@@ -2643,6 +2657,7 @@ pub(crate) fn claim_code_of_laws_tile(state: &mut GameState, id: CityId, events:
         return;
     };
     let owner = city.owner;
+    crate::diplomacy::grow_over(state, tile, owner);
     let t = state.map.get_mut(tile).expect("on map");
     t.owner = Some(owner);
     t.city = Some(id);
@@ -2778,6 +2793,7 @@ pub fn buy_tile_check_among<R: crate::economy::Reason>(
 /// a growth claim in `grown_tiles`; a bought tile is never one.
 fn claim_tile(state: &mut GameState, id: CityId, tile: Hex) {
     let owner = state.cities[&id].owner;
+    crate::diplomacy::grow_over(state, tile, owner);
     crate::landmarks::attach_city(state, tile, id);
     let c = state.cities.get_mut(&id).expect("city exists");
     c.tiles_claimed += 1;
