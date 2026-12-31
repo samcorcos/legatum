@@ -3704,12 +3704,18 @@ fn a_road_goes_softly_out_of_sight() {
             b.update_roads(&roads).unwrap();
             see(&gpu, b, [side, y, 4.8, 90., 0.])
         });
-        // How far the road has gone from in sight to remembered, in a strip a unit wide, so many units past the side.
+        // How far the road has gone from in sight to remembered, in a strip a unit wide, so many units past the side. The
+        // strokes over remembered land are left out (`hatched` in ground.wgsl): they come in sooner than the wash, and one
+        // strip has more of them than the next.
         let at = |past: f32| {
             let [mut on, mut all] = [0.; 2];
             for i in 0..9 {
                 for j in -10..=10 {
                     let [px, py] = [720. + past * 9.6 + i as f32 - 4., 450. + j as f32];
+                    let stroke = (side + y + (px - 720. + py - 450.) / 9.6) / 8.;
+                    if (stroke - stroke.round()).abs() * 8. < 1. {
+                        continue;
+                    }
                     on += apart(&live, &both, px as u32, py as u32);
                     all += apart(&live, &old, px as u32, py as u32);
                 }
@@ -3806,20 +3812,53 @@ fn a_lone_remembered_hex_is_washed_and_its_neighbours_are_painted_with_it() {
         assert!(steps.fold(0., f32::max) < 0.5, "{terrain}: {rings:?}");
         assert!((0.2..0.8).contains(&rings[4]), "{terrain}: {rings:?}");
         // The board that saw it go shows what a new one does, and so does it when the hex comes back.
-        let differ = |a: &image::RgbaImage, b: &image::RgbaImage| {
-            let far = |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| {
-                (0..3).any(|k| a[k].abs_diff(b[k]) > 1)
-            };
-            a.pixels().zip(b.pixels()).filter(far).count()
-        };
         for (sight, as_new) in [(&gone as &dyn Fn(i32) -> _, &alone), (&seen, &live)] {
             boards[0]
                 .update(&gpu.device, &one_terrain(terrain, sight))
                 .unwrap();
             let picture = see(&gpu, &mut boards[0], view);
-            assert_eq!(differ(&picture, as_new), 0, "{terrain}: old paint is left");
+            assert_eq!(
+                differ(&picture, as_new, 0),
+                0,
+                "{terrain}: old paint is left"
+            );
         }
     }
+}
+
+/// How many pixels differ by more than rounding, from this row of the picture down.
+fn differ(a: &image::RgbaImage, b: &image::RgbaImage, from: u32) -> usize {
+    a.enumerate_pixels()
+        .zip(b.pixels())
+        .filter(|((_, y, a), b)| *y >= from && (0..3).any(|k| a[k].abs_diff(b[k]) > 1))
+        .count()
+}
+
+/// Where land in sight meets remembered land, a hex that goes out of sight changes the paint far beyond its own sides. All of it
+/// is painted anew (`SIGHT_REACH` in board.rs).
+#[test]
+fn no_old_paint_is_left_far_from_a_hex_that_goes_out_of_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    // The finest pages are 24 units wide. Here one begins 44 units below the middle of the hex.
+    let tile = 6 * SIZE[0] + 6;
+    let [x, y] = middle(tile);
+    let before = |t: i32| Some(t == tile || middle(t)[0] > x + 1.);
+    let after = |t: i32| Some(middle(t)[0] > x + 1.);
+    let mut boards =
+        [&before as &dyn Fn(i32) -> _, &after].map(|sight| plain(&gpu, "Grassland", sight, [0; 4]));
+    let view = [x, y + 40., 4.8, 90., 0.];
+    let [old, new] = boards.each_mut().map(|b| see(&gpu, b, view));
+    // From 45 units below the middle of the hex.
+    let far = differ(&old, &new, 450 + 48);
+    println!("{far} pixels change more than 45 units away");
+    assert!(far > 1000, "only {far} pixels change that far away");
+    boards[0]
+        .update(&gpu.device, &one_terrain("Grassland", after))
+        .unwrap();
+    let picture = see(&gpu, &mut boards[0], view);
+    assert_eq!(differ(&picture, &new, 0), 0, "old paint is left");
 }
 
 /// Remembered land looks plainly different from the same land in sight.
