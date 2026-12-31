@@ -364,7 +364,7 @@ describe('urgent news in This Turn (#4132)', () => {
     expect(host.querySelectorAll('.rline.urgent')).toHaveLength(3);
     click('.urgent-more');
     expect(host.querySelectorAll('.rline.asked')).toHaveLength(1);
-    expect($('.rline.asked')?.textContent).toContain('Barbarian raiders are gathering');
+    expect($('.rline.asked')?.textContent).toContain('Barbarians from a camp to the north are set to raid');
     expect($('.rline.asked .rline-details')?.hidden).toBe(false);
   });
 
