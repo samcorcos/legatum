@@ -60,6 +60,16 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await shot(page, 'sell-and-rule');
     await page.keyboard.press('Escape');
 
+    // The material's chip names both sales, and only the one by hand comes off what is free.
+    await page.locator('.supply-iron').first().click();
+    const tip = page.getByTestId('stockpile-tip-Iron');
+    await expect(tip.getByTestId('stockpile-rule-sale')).toBeInViewport({ ratio: 1 });
+    await expect(tip.getByTestId('stockpile-rule-sale')).toHaveText(/^Your market rule will sellabout \d+$/);
+    await expect(tip).toContainText('Selling this turn−30');
+    await shot(page, 'chip-with-rule');
+    await page.locator('.supply-iron').first().click();
+    await expect(tip).toHaveCount(0);
+
     // The Gold breakdown counts what the rule sells, but not the sale by hand.
     await page.locator('.gold-stat').click();
     await expect(page.locator('.bd-row', { hasText: 'Iron sales' })).toBeInViewport({ ratio: 1 });
@@ -237,6 +247,14 @@ for (const [name, two, trade, unpaid, quiet] of [['three alerts and no news', fa
   await expect(page.getByTestId('ping-button')).toBeInViewport({ ratio: 1 });
   await shot('ping-');
   expect(await clashes()).toEqual([]);
+  /** The room between the last chip and the links and Ping, and how far any of those (or a key hint) sticks out of their column. */
+  const [gap, past] = await page.evaluate(() => {
+    const tools = document.querySelector('.d-tools')!.getBoundingClientRect(), parts = [...document.querySelectorAll('.d-tools button, .d-tools .kbd')].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+    return [Math.min(...parts.map((r) => r.left)) - document.querySelector('.d-chips > .d-more')!.getBoundingClientRect().right, Math.max(...parts.map((r) => Math.max(tools.left - r.left, r.right - tools.right)))];
+  });
+  expect(gap, 'room beside the last chip').toBeGreaterThanOrEqual(4);
+  expect(past, 'nothing sticks out of the column').toBeLessThanOrEqual(0.5);
+  expect(await page.getByTestId('ping-go').locator('span').last().evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)), 'lines on the ping button').toBeLessThan(2.5);
   // In a wide window the links are there too.
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.getByTestId('desk-this-turn')).toBeVisible();

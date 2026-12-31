@@ -1355,7 +1355,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const wrap = wrapRef.current;
     if (!wrap) return;
     // The seat bar by its two groups, as in `hudObstacles`.
-    const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome';
+    const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .conn-banner';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
       const elements = [...document.querySelectorAll(selector)];
@@ -1369,7 +1369,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         // Above the bar along the top there is no screen: a notice is no better off there than under it.
         .map((r) => ({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }))
         .map((r) => r.y > 0 ? r : { ...r, y: r.y - 200, h: r.h + 200 });
-      if (cam.current.table) dirty.current = true;
+      if (cam.current.table || frame.current.airOverlay?.rings.length) dirty.current = true;
       // The "Starting the 3D map" sign stands in a row of its own under the top bar.
       const middle = `${Math.round(clearMiddle(panelFaces.current, o.width, 72, 106, 176))}px`;
       if (wrap.style.getPropertyValue('--sign') !== middle) wrap.style.setProperty('--sign', middle);

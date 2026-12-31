@@ -29,13 +29,13 @@ export function PingControl() {
       {mode && <span className="ping-hint" data-testid="ping-hint" role="status">{touch ? 'Tap a tile to ping it' : 'Click a tile to ping it'}</span>}
       {theirs.map((p) => {
         const from = view.players.find((x) => x.id === p.from);
-        const name = from?.name ?? 'Your teammate';
+        const name = from?.name ?? 'your teammate';
         return (
           <button key={p.from} type="button" className="btn ping-go" data-testid="ping-go"
-            title={`${name} pinged a tile. Go there.`}
+            title={`${from?.name ?? 'Your teammate'} pinged a tile. Go there.`}
             onClick={() => useGame.getState().jumpTo(p.hex)}>
             {from && <CrestMedallion faction={from.faction} color={playerColor(from.id)} size={18} />}
-            <span>{name} pinged · Go to ping</span>
+            <span>Go to {name}’s ping</span>
           </button>
         );
       })}

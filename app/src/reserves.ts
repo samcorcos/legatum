@@ -46,7 +46,10 @@ export function setReserve(orders: readonly Order[], row: Pick<StockpileView, 'k
 export function withWorksIncome(view: PlayerView, orders: readonly Order[], stock: readonly StockpileView[]): readonly StockpileView[] {
   if (!view.industry) return stock;
   const promised = (kind: SupplyKind) => pendingOutgoingResources(view, kind) + promisedResources(view, withoutHandOrder(orders, kind), kind);
-  const rows = stock.map((s) => ({ kind: s.kind, keep: s.keep, income: s.income, left: looseStock(s) - promised(s.kind) - soldAtMarket(view, orders, s) }));
+  const rows = stock.map((s) => {
+    const { byHand, byRule } = soldAtMarket(view, orders, s);
+    return { kind: s.kind, keep: s.keep, income: s.income, left: looseStock(s) - promised(s.kind) - byHand - byRule };
+  });
   const before = new Map(view.stockpiles?.map((s) => [s.kind, s]));
   if (rows.every((r) => { const s = before.get(r.kind)!; return r.keep === s.keep && r.left === looseStock(s) - pendingOutgoingResources(view, r.kind); })) return stock;
 

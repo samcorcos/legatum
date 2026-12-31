@@ -328,6 +328,13 @@ class Arquebusier(Shooter):
                  half=[(0, .62), (3, .52), (6, .42), (8.5, .52), (14, .46), (26, .36)],
                  barrel=[(7.9, .5), (12, .42), (20, .35), (26.8, .33), (27.0, .43), (27.6, .43)])
     pouch = [-4.6, 1.6, 23.2], [-.8, .5, -.35], [.1, .75, -.65]
+    # Which moment of `plan` he is at. The caliver turned by up to 28 degrees in a thirtieth of a second on its way up and down. So he goes
+    # through the same poses at a more even pace. From .28 to .78, where he aims, fires and lowers it, nothing moves.
+    PACE = staticmethod(curve([0, .047, .093, .14, .187, .233, .28, .78, .817, .853, .89, .927, .963, 1],
+                              [0, .036, .089, .145, .181, .215, .28, .78, .830, .855, .902, .949, .979, 1]))
+
+    def strike(self, t, i):
+        return super().strike(t if .28 <= t <= .78 else float(self.PACE(t)), i)
 
     def march(self, t, i):
         """After the drill book: the gun slopes over his shoulder, that hand is at its butt, and the other arm swings."""

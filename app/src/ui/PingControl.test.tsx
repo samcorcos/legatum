@@ -56,7 +56,7 @@ it('with a teammate: Ping starts ping mode, and a teammate\'s live ping gets a w
   const view = useGame.getState().views![0];
   act(() => useGame.setState({ pings: [{ from: 1, team: view.team, hex: { q: 2, r: 2 }, turn: view.turn, seq: 1 }] }));
   const go = host.querySelector<HTMLElement>('[data-testid=ping-go]')!;
-  expect(go.textContent).toBe('Bo pinged · Go to ping');
+  expect(go.textContent).toBe('Go to Bo’s ping');
   expect(go.querySelector('.medallion')).not.toBeNull(); // the sender's crest
   expect(go.title).toBe('Bo pinged a tile. Go there.');
 });

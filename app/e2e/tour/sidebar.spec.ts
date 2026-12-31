@@ -1,5 +1,5 @@
 // One set of states for both sides of the design review. Render staging never resolves a turn.
-import { expectSidebarGlance, expectSidebarReachable, expectSlimRail } from '../sidebarAssertions';
+import { expectSidebarGlance, expectSidebarReachable, expectSidebarScrollbarDrags, expectSlimRail } from '../sidebarAssertions';
 import { openGame, openSave, readSaveFile } from '../autosave';
 import { test, expect } from '../fixtures';
 import { SIZES, shot, type GameWindow } from './helpers';
@@ -82,6 +82,8 @@ for (const size of SIZES) for (const state of ['early', 'mid', 'holding', 'rival
     if (phase === 'before') return;
     await expectSidebarGlance(page);
     await expectSidebarReachable(page);
+    // The two states whose sidebar overflows, at the size where it does.
+    if (size.name === '1000x600' && (state === 'holding' || state === 'rival')) await expectSidebarScrollbarDrags(page);
     await page.locator('.sidebar-scroll').evaluate(el => el.focus({ preventScroll: true }));
     await page.waitForTimeout(250);
     await page.mouse.move(size.width - 1, 1);
