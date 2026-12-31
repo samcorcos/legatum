@@ -80,3 +80,10 @@ it('says a thing once, not every turn', () => {
 it('offers only questions there are', () => {
   for (const m of [bigMoment(siege(10), {}, []), bigMoment(score(calm(), 0, 9), {}, [])]) for (const id of m!.next!) expect(QUESTIONS.some((q) => q.id === id)).toBe(true);
 });
+it('stays back while every city you own is occupied, however close a rival is (#4448)', () => {
+  const v = calm(), r = rivalOf(v);
+  score(v, r.team, 9);
+  expect(bigMoment(v, {}, [])).toMatchObject({ id: `moment:rival:${r.team}` });
+  for (const c of v.cities.filter((c) => c.owner === v.me)) Object.assign(c, { owner: r.id, occupied_from: v.me });
+  expect(bigMoment(v, {}, [])).toBeNull();
+});

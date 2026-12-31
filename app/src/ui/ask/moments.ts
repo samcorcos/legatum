@@ -4,6 +4,7 @@ import { atWarLine, NEAR_VP, nearestRival, rivalLine } from '../../rivalWin';
 import { citiesUnderAttack } from '../../siege';
 import type { Event, PlayerView } from '../../types';
 import { HOLD_TURNS } from '../../victoryHold';
+import { lastCitiesOccupied } from '../../limitedWars';
 import { FIGHT_TO_WIN, hasFought } from '../../vp';
 import type { Suggestion } from '../advisorModel';
 import { effectiveTipLog, warDeclared, type TipLog } from '../advisorTips';
@@ -19,6 +20,8 @@ const moment = (key: string, title: string, why: string, detail: string | undefi
 /** What he steps forward for now, most urgent first, or null. `events`: the turn that just ended. */
 export function bigMoment(v: PlayerView, saved: TipLog, events: readonly Event[]): Suggestion | null {
   if (v.finished || v.continued_after_victory) return null;
+  // This Turn says what threatens your last city: he would stand over it (#4448).
+  if (lastCitiesOccupied(v).length) return null;
   const log = effectiveTipLog(saved, v.turn);
   // One a turn: the next one waits.
   if (Object.entries(log).some(([key, turn]) => key.startsWith('moment:') && turn === v.turn)) return null;
