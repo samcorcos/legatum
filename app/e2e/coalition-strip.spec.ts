@@ -99,7 +99,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`the pac
   }, { leader, enemy, unmetLeader });
   await openRivals(page);
   const line = page.getByTestId('coalition-pact');
-  const tip = page.locator('[role="tooltip"]').filter({ hasText: 'army points' });
+  const tip = page.locator('.tip-bubble:visible');
   for (const unmetLeader of [false, true]) {
     await page.mouse.move(5, height / 2);
     await pledge(unmetLeader);
@@ -107,6 +107,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`the pac
     await line.locator('.rv-coalition-tip').hover();
     await expect(tip).toContainText(unmetLeader ? "You haven't met the leader, so its army strength is unknown." : "Only army points from members you've met are shown.");
     await expect(tip).not.toContainText(unmetLeader ? /8,888|Total|tiles/ : /7,776|3,888|4,708|Total/);
+    // Every row has its value, so no name is drawn as one.
+    await expect(tip.locator('.bd-row > span:last-child')).toHaveText(unmetLeader ? ['520', '600'] : ['520', '300', '?']);
     const box = (await tip.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.y).toBeGreaterThanOrEqual(0);

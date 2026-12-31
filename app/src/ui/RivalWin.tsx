@@ -25,7 +25,7 @@ export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView
       : <div className="bd">
         <div className="bd-title">{title}</div>
         {b.rows.map(([label, points]) => <div className={`bd-row${points ? '' : ' muted'}`} key={label}>
-          <span>{label}</span>{points !== null && <span>{points.toLocaleString('en-US')}</span>}
+          <span>{label}</span><span>{points === null ? '?' : points.toLocaleString('en-US')}</span>
         </div>)}
       </div>}
     {!againstYou && b.need !== null && <div className="bd-note">Needed to declare War together: {b.need.toLocaleString('en-US')} army points, as many as they have.</div>}
