@@ -137,11 +137,13 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     await parkMouse(page);
     await shot(page, size, '12-corruption-line');
     await panel.getByTestId('city-corruption').hover();
-    await expect(page.locator('.tip-bubble:visible')).toContainText('A Revenue Office halves that.');
+    await expect(page.locator('.tip-bubble:visible')).toContainText('A Revenue Office halves that rate.');
     await shot(page, size, '13-corruption-tip');
     await parkMouse(page);
     await office.scrollIntoViewIfNeeded();
     await expect(office.locator('.prod-effect')).toContainText('wins back');
+    // Every other building that makes yields says what it adds here, too.
+    for (const item of ['b:Workshop', 'b:Granary']) await expect(panel.locator(`.production-choice[data-item="${item}"] .prod-effect`)).toContainText(/ here\b/);
     await shot(page, size, '14-office-wins-back');
   });
 

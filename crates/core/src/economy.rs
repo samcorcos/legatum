@@ -48,7 +48,7 @@ impl CityYields {
         // Only kept sources need an owned label.
         if yields != Yields::ZERO
             || label.as_ref().starts_with("India: local network")
-            || label.as_ref().starts_with("Corruption:")
+            || label.as_ref().starts_with(CORRUPTION_LABEL)
         {
             self.total += yields;
             self.sources.push(YieldSource {
@@ -487,26 +487,30 @@ pub(crate) fn city_totals_with_wonders_denials_and_export(
     yields_for_item::<false>(state, city, city.producing, base, corridor_export, None).total
 }
 
-/// Runs the ordinary yield rules on one city as it stands and with changes, so a forecast is
-/// always a real before and after.
-pub(crate) struct YieldForecast<'a> {
-    pub state: &'a GameState,
-    /// What the city works on in both halves of a comparison.
-    pub item: Option<ProductionItem>,
-    pub wonders: Vec<(usize, crate::wonders::Wonder)>,
-    pub denials: Vec<Hex>,
-    pub corridor_export: i32,
+const MIN_PRODUCTION_LABEL: &str = "Minimum city production";
+const CORRUPTION_LABEL: &str = "Corruption:";
+
+/// How far an Indian city is from its capital, where that costs it yields.
+pub(crate) fn corrupt_distance(state: &GameState, city: &City) -> Option<i32> {
+    if state.player(city.owner).faction != Faction::India
+        || (state.setup.rule_experiments).rule_off(FactionRule::IndiaCorruption)
+    {
+        return None;
+    }
+    let distance = state.capital_of(city.owner)?.pos.distance(city.pos);
+    (distance > INDIA_CAPITAL_RADIUS).then_some(distance)
 }
 
-/// What a finished building changes in its city, each turn.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// What a finished building changes each turn in a city that loses yields to corruption.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingGain {
-    /// The city's yields with it, less its yields now. Food it then shares by road is not counted.
+    /// The city's yields with it, less its yields now.
     pub total: Yields,
     /// The part of `total` that is corruption no longer taken. Negative where corruption takes a
     /// share of what the building makes.
-    #[serde(default, skip_serializing_if = "is_no_yield")]
     pub won_back: Yields,
+    /// The city's yields with it, before Food is shared by road.
+    pub after: CityYields,
 }
 
 /// What corruption costs an Indian city each turn, and why.
@@ -516,66 +520,78 @@ pub struct CityCorruption {
     pub distance: i32,
     /// The city's yields without corruption, less its yields now.
     pub lost: Yields,
+    /// The minimum city Production gives some of it back.
+    pub at_minimum: bool,
+    /// The city is so far away that the loss would pass 100%.
+    pub at_limit: bool,
+    /// The city pools Food by road with others of its empire, after these numbers.
+    pub shares_food: bool,
 }
 
-fn is_no_yield(y: &Yields) -> bool {
-    *y == Yields::ZERO
+/// Runs the ordinary yield rules on a city that loses yields to corruption: with and without a
+/// building, and with and without the corruption.
+pub(crate) struct CorruptCity<'a> {
+    state: &'a GameState,
+    city: &'a City,
+    wonders: Vec<(usize, crate::wonders::Wonder)>,
+    denials: Vec<Hex>,
+    corridor_export: i32,
+    now: Yields,
+    pub corruption: CityCorruption,
 }
 
-impl YieldForecast<'_> {
-    fn totals(&self, city: &City, corrupt: bool) -> Yields {
-        let base = yields_base::<false, false>(
-            self.state,
+impl<'a> CorruptCity<'a> {
+    /// `now`: the city's full yields for its build, before Food is shared. None where corruption
+    /// takes nothing.
+    pub fn new(
+        state: &'a GameState,
+        city: &'a City,
+        wonders_and_denials: impl FnOnce() -> (Vec<(usize, crate::wonders::Wonder)>, Vec<Hex>),
+        corridor_export: i32,
+        now: &CityYields,
+        shares_food: bool,
+    ) -> Option<Self> {
+        let distance = corrupt_distance(state, city)?;
+        let beyond = distance - INDIA_CAPITAL_RADIUS;
+        let (wonders, denials) = wonders_and_denials();
+        let mut after_corruption =
+            (now.sources.iter()).skip_while(|s| !s.label.starts_with(CORRUPTION_LABEL));
+        let mut this = Self {
+            state,
             city,
-            None,
-            &self.denials,
-            Some(&self.wonders),
-            corrupt,
-        );
-        yields_for_item::<false>(
-            self.state,
-            city,
-            self.item,
-            base,
-            self.corridor_export,
-            None,
-        )
-        .total
-    }
-
-    fn lost(&self, city: &City) -> Yields {
-        self.totals(city, false) - self.totals(city, true)
-    }
-
-    pub fn corruption(&self, city: &City) -> Option<CityCorruption> {
-        let distance = self.corrupt_distance(city)?;
-        Some(CityCorruption {
-            distance,
-            lost: self.lost(city),
-        })
-    }
-
-    fn corrupt_distance(&self, city: &City) -> Option<i32> {
-        let rules = self.state.setup.rule_experiments;
-        if self.state.player(city.owner).faction != Faction::India
-            || rules.rule_off(FactionRule::IndiaCorruption)
-        {
-            return None;
-        }
-        let distance = self.state.capital_of(city.owner)?.pos.distance(city.pos);
-        (distance > INDIA_CAPITAL_RADIUS).then_some(distance)
-    }
-
-    pub fn building(&self, city: &City, building: BuildingKind) -> BuildingGain {
-        let mut built = city.clone();
-        install_building(&mut built, building);
-        BuildingGain {
-            total: self.totals(&built, true) - self.totals(city, true),
-            won_back: if self.corrupt_distance(city).is_some() {
-                self.lost(city) - self.lost(&built)
-            } else {
-                Yields::ZERO
+            wonders,
+            denials,
+            corridor_export,
+            now: now.total,
+            corruption: CityCorruption {
+                distance,
+                lost: Yields::ZERO,
+                at_minimum: after_corruption.any(|s| s.label == MIN_PRODUCTION_LABEL),
+                at_limit: data::india_distance_loss_percent(beyond)
+                    < data::INDIA_YIELD_PERCENT_PER_HEX * beyond,
+                shares_food,
             },
+        };
+        this.corruption.lost = this.yields::<false>(city, false).total - now.total;
+        (this.corruption.lost != Yields::ZERO).then_some(this)
+    }
+
+    fn yields<const FULL: bool>(&self, city: &City, corrupt: bool) -> CityYields {
+        let (state, wonders) = (self.state, Some(&self.wonders[..]));
+        let base = yields_base::<FULL, FULL>(state, city, None, &self.denials, wonders, corrupt);
+        let export = self.corridor_export;
+        yields_for_item::<FULL>(state, city, city.producing, base, export, None)
+    }
+
+    pub fn building(&self, building: BuildingKind) -> BuildingGain {
+        let mut built = self.city.clone();
+        install_building(&mut built, building);
+        let after = self.yields::<true>(&built, true);
+        let lost = self.yields::<false>(&built, false).total - after.total;
+        BuildingGain {
+            total: after.total - self.now,
+            won_back: self.corruption.lost - lost,
+            after,
         }
     }
 }
@@ -1333,10 +1349,7 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     // Keep low-production starts moving without accelerating already productive cities.
     // Buildings still add their full output; the final floor survives India modifiers.
     let production_floor = (CITY_MIN_PRODUCTION - y.y.total.production).max(0);
-    y.add(
-        "Minimum city production",
-        Yields::new(0, production_floor, 0, 0),
-    );
+    y.add(MIN_PRODUCTION_LABEL, Yields::new(0, production_floor, 0, 0));
 
     y.add("Citizens", Yields::new(0, 0, 0, population / 2));
     if is_capital {
@@ -1474,14 +1487,14 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
                             } else {
                                 ""
                             };
-                            format!("Corruption: {dist} tiles from the capital (−{loss}%{halved})")
+                            format!("{CORRUPTION_LABEL} {dist} tiles from the capital (−{loss}%{halved})")
                         },
                         penalty,
                     );
                 }
             }
             y.add(
-                "Minimum city production",
+                MIN_PRODUCTION_LABEL,
                 Yields::new(0, (CITY_MIN_PRODUCTION - y.y.total.production).max(0), 0, 0),
             );
         }

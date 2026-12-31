@@ -430,7 +430,9 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     const yields = changed ? producing ? selected?.yields ?? detail.yields : detail.idle_yields ?? detail.yields : detail.yields;
     if (yields.total.food - foodEaten(city) >= 0) continue;
     const faction = v.players.find((p) => p.id === v.me)?.faction;
-    const option = detail.options.find((o) => o.item.kind === 'Building' && faction && (buildingStatsFor(faction, o.item.building).yields.food ?? 0) > 0)
+    const option = detail.options.find((o) => o.item.kind === 'Building' && faction && (buildingStatsFor(faction, o.item.building).yields.food ?? 0) > 0
+        // A Granary far from India's capital can add nothing (#4755).
+        && (!o.gain || o.gain.total.food > 0))
       // A project never finishes, so a mission here would wait behind it.
       ?? detail.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Food' && !missionAt(v, city.id, orders) && o.yields.total.food > yields.total.food)
       ?? detail.options.find((o) => o.item.kind === 'Improvement' && (o.improvement?.gain.food ?? 0) > 0);

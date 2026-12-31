@@ -73,7 +73,7 @@ export function unlockSentence(item: ProductionItem, faction: Faction, industry 
   if (!c) return sentence;
   // A unique piece's own line already states its rules. When every rule the comparison adds is one of those (Rome's Castrum),
   // the card says once that its numbers match instead of repeating the rule. A comparison rule the line lacks (India's
-  // Revenue Office wins back half of what corruption takes) keeps the full comparison, so the card never drops a benefit.
+  // Revenue Office halves corruption) keeps the full comparison, so the card never drops a benefit.
   const unique = FACTION_PIECES[faction];
   if (onlyAddsRules(c) && unique && sameItem(item, unique.item) && c.rules.every((r) => statesRule(sentence, r.text))) {
     return plainSentence(item, faction, `same as ${theName(c.against)}`, industry);

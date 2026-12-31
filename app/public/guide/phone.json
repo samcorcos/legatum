@@ -1918,7 +1918,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. It wins back half of what corruption takes from its city. The city panel shows what corruption takes, and the build list shows what the Office would win back."
+     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. It halves the corruption rate in its city. The city panel shows what corruption takes, and the build list shows what the Office would win back."
     },
     {
      "k": "p",
@@ -1930,7 +1930,7 @@
     },
     {
      "k": "p",
-     "t": "Revenue Office compared with the Market: it wins back half of what a city far from the capital loses to corruption."
+     "t": "Revenue Office compared with the Market: it halves the corruption rate in its city."
     },
     {
      "k": "p",

@@ -10,11 +10,18 @@
      yields, because an idle city opens scrolled to its build list.
   2. The Revenue Office's build row shows its own Gold and what it wins back in this city. Close to the capital it says there
      is no corruption to halve.
-  3. The row of any building that makes yields shows this city's number, marked "here", when it differs from the listed one.
-     Corruption, natural wonders and technologies can all change it.
-- **Where the numbers come from:** the engine works out the city's yields twice, with and without the building, or with and
-  without corruption (`economy.rs::YieldForecast`). The app never repeats a formula. The two parts of the Office's gain
-  always add up to the change in the city's yields. Food that roads then share between cities is a separate line.
-- **What the number assumes:** the city as it is today. If it grows, starves or works other tiles that turn, the gain can
-  differ slightly.
+  3. In a city that loses yields to corruption, the row of every building that makes yields shows what it really adds there,
+     marked "here". When that is nothing the row says so ("No extra Production here") and still says what else the building
+     is for, such as linking cities or being needed for the next building.
+- **Only where corruption takes something (same day, after review).** Every other city and people keeps
+  the listed yields, and the engine does no extra work there. Showing real gains everywhere is #4777.
+- **Where the numbers come from:** the engine works out the city's yields with and without the building, and with and
+  without corruption (`economy.rs::CorruptCity`). The app never repeats a formula. The two parts of the Office's gain
+  always add up to the change in the city's yields.
+- **What the number leaves out:**
+  - Food is counted before cities on the same roads share it, and the row says so in a city that shares.
+  - A road the building would lay can start new Food sharing. That Food is not in the number; the row says the building links
+    cities.
+  - It is for the city as it is today. If the city grows, starves or works other tiles that turn, the gain can differ.
+  - World wonders keep their listed yields.
 - **No rule changed.**

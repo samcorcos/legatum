@@ -819,8 +819,8 @@ pub struct ProductionOption {
     pub buy_quote: Option<economy::BuyQuote>,
     /// Income with this item's automatic tile priorities, at the current population.
     pub yields: CityYields,
-    /// What this building changes in the city's yields once it stands. Full views only; None for
-    /// other items and in a city that pays nothing now (occupied or resisting).
+    /// What this building changes in a city that loses yields to corruption. Full views only; None
+    /// for other items and everywhere else, where the listed yields stand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gain: Option<economy::BuildingGain>,
     /// Turns at this item's production rate, including transferable stored progress and purchases of
@@ -4586,20 +4586,6 @@ fn city_detail(
     let full = detail == ViewDetail::Full;
     let mut cached = cache.take(state, c);
     let base = cached.base(state, c, full);
-    let pays = c.resistance == 0 && !crate::limited_wars::is_occupied(state, c);
-    let forecast = (full && pays).then(|| economy::YieldForecast {
-        state,
-        // Egypt's surplus Food goes into whatever it builds, so a building's gain there is the Food
-        // it makes, not the progress that Food becomes.
-        item: c.producing.filter(|item| {
-            state.player(c.owner).faction != Faction::Egypt
-                || matches!(item, ProductionItem::Project { .. })
-        }),
-        wonders: cached.wonders(state),
-        denials: cached.squatted().to_vec(),
-        corridor_export: corridor_out,
-    });
-    cache.put(c.id, cached);
     // In decision views (`!full`), `city_yields_for_item` has no per-item label strings and
     // depends on `item` only through: None, Project variant (4), or non-Project auto_focus (3).
     // Only `CityDetail::yields.worked` is read by AI; cached preview slots omit `worked` when
@@ -4622,6 +4608,15 @@ fn city_detail(
     };
     let mut yields =
         economy::city_yields_for_item_with_export(state, c, c.producing, &base, full, corridor_out);
+    let pays = c.resistance == 0 && !crate::limited_wars::is_occupied(state, c);
+    let corrupt = (full && pays)
+        .then(|| {
+            let inputs = || (cached.wonders(state), cached.squatted().to_vec());
+            let shares = road_food.shares;
+            economy::CorruptCity::new(state, c, inputs, corridor_out, &yields, shares)
+        })
+        .flatten();
+    cache.put(c.id, cached);
     let apply_food = |y: &mut economy::CityYields, item: Option<ProductionItem>| {
         // A switch away from Grow must not turn imports into build progress.
         if item.is_some_and(|i| {
@@ -4862,7 +4857,7 @@ fn city_detail(
             yields: preview,
             gain: match item {
                 ProductionItem::Building { building } => {
-                    forecast.as_ref().map(|f| f.building(c, building))
+                    corrupt.as_ref().map(|city| city.building(building))
                 }
                 _ => None,
             },
@@ -5043,7 +5038,7 @@ fn city_detail(
             .then(|| crate::rules::cities::raze_blocker(state, c.owner, c.id))
             .flatten(),
         idle_yields,
-        corruption: forecast.as_ref().and_then(|f| f.corruption(c)),
+        corruption: corrupt.map(|city| city.corruption),
         food_stored: c.food_stored,
         growth_threshold,
         growth_breakdown,

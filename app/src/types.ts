@@ -518,14 +518,25 @@ export interface UpkeepPreview {
 /** Core `economy::BuyBlock`, serialized snake_case. */
 export type BuyBlock = 'already_bought' | 'resistance' | 'settler_population' | 'not_buyable' | 'walls_need_production' | 'no_spawn_tile' | 'resource' | 'not_enough_gold' | 'egypt_buildings_need_food' | 'under_threat';
 
-/** Core `economy::BuildingGain`: the city's yields with the building, less its yields now. */
+/** Core `economy::BuildingGain`: what a building changes in a city that loses yields to corruption. */
 export interface BuildingGain {
   total: Yields;
   /** The part of `total` that is corruption no longer taken; negative where corruption takes a share of what it makes. */
-  won_back?: Yields;
+  won_back: Yields;
+  /** The city's yields with the building, before Food is shared by road. */
+  after: CityYields;
 }
 /** Core `economy::CityCorruption`: what corruption takes from an Indian city each turn. */
-export interface CityCorruption { distance: number; lost: Yields }
+export interface CityCorruption {
+  distance: number;
+  lost: Yields;
+  /** The 3 Production minimum gives some of it back. */
+  at_minimum: boolean;
+  /** Farther than the distance at which the loss reaches 100%. */
+  at_limit: boolean;
+  /** The city pools Food by road with others of its empire, after these numbers. */
+  shares_food: boolean;
+}
 
 export interface ProductionOption {
   /** Strategic Industry forecasts supplied by the engine for these two buildings only. */
@@ -544,7 +555,7 @@ export interface ProductionOption {
   buy_block?: BuyBlock;
   buy_quote?: { production: Breakdown; gold_percent: number; discount_percent?: number; additional_settler_production: number } | null;
   yields: CityYields;
-  /** What a building changes in this city's yields once it stands (core `economy::BuildingGain`); absent for other items. */
+  /** What a building changes once it stands: only in a city with `corruption`, where the listed yields are wrong. */
   gain?: BuildingGain;
   turns: number;
   /** The strategic resource the item costs. */
