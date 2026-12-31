@@ -159,7 +159,7 @@ describe('named cities', () => {
     expect(demandWords(v, { ...gold, city: undefined, way: undefined })).toBe(`No known way to a city of ${name} now`);
     expect(demandWords(v, { ...gold, taken: [home] })).toContain('Your army must also fight');
     expect(demandWords(v, { ...gold, taken: [home], fought: true })).toBe(`You hold ${town.name}. Now make a Peace that gives it back for 100 Gold`);
-    expect(demandNotes(v, gold).join()).toContain('has 140 Gold. An imposed Peace takes at most half, so it needs 200');
+    expect(demandNotes(v, gold).join()).toContain('They have 140 Gold. A Peace they sign can take all of it. One you impose takes at most half, so they need 200');
     expect(demandNotes(v, iron)[0]).toContain('You lack 7 Iron for one use');
     expect(demandNotes(v, { ...iron, lacks: undefined })).toHaveLength(1);
     // Before it begins the card shows what it would ask; then the deed itself names the payer.

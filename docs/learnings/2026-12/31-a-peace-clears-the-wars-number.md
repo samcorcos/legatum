@@ -1,0 +1,4 @@
+## 2026-12-31: A Peace clears the War's number, and a mission edition is stored in more places than the saves
+
+- `Relation::war_id` is gone by the time missions are judged at the end of a turn that brought Peace. Anything judged at that point must keep its own copy (`missions::demand::follow` keeps `Demand::war`), or what was done in the War no longer counts for the Peace that ended it.
+- Raising `missions::EDITION` refuses every position of the older edition. They are in five places: plain JSON fixtures, `app/e2e/saves/**/*.legatum.gz`, `scenarios/**/*.json` (packed state and hash), the order tapes in `crates/sim/tests/fixtures/` (hashes only) and any fixture that lands on `master` while the branch is open. The core tests pass while the last three are still wrong; the app and `legatum-sim` tests find them.

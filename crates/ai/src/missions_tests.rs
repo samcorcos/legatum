@@ -1311,19 +1311,35 @@ fn a_city_no_way_leads_to_is_no_reason_for_a_war() {
     assert!(worth(&v) > 0);
 }
 
-/// The orders follow: when the only way closes, the campaign for the city is off the list, and the
-/// mission makes room for one that can be done.
+/// The orders follow: when the only way closes, the campaign for the city loses what the mission
+/// added, and the mission makes room for one that can be done.
 #[test]
-fn a_closed_way_ends_the_campaign_and_then_the_mission() {
+fn a_closed_way_lowers_the_campaign_and_then_ends_the_mission() {
     let mut v = naming(|t| t == Terms::Taken, None);
     v.turn = 40;
     v.missions[0].since = Some(20);
-    let other = Slot::all()
-        .find(|s| s.chapter != v.missions[0].chapter)
-        .unwrap();
-    offer(&mut v, other.chapter, other.route, 9);
-    let orders = |v: &PlayerView| {
-        let mut p = hard(v);
+    let army = (0..6).fold(ViewBuilder::new(18, 10), |b, i| {
+        b.unit(
+            910 + i,
+            ME,
+            UnitKind::Knight,
+            off(12 + i as i32 / 3, 2 + i as i32 % 3),
+        )
+    });
+    v.units.extend(army.build().units);
+    v.diplomacy.relations = vec![legatum_core::diplomacy::Relation {
+        a: v.team,
+        b: v.team_of(ENEMY),
+        state: legatum_core::diplomacy::RelationState::War,
+        effective_turn: 1,
+        guarantee_until: 0,
+        version: 1,
+        security: None,
+        war_id: Some(1),
+        declarers: Vec::new(),
+    }];
+    let campaign = |v: &PlayerView| {
+        let p = hard(v);
         let target = |k: &PlanKind| {
             matches!(
                 k,
@@ -1333,16 +1349,33 @@ fn a_closed_way_ends_the_campaign_and_then_the_mission() {
                 }
             )
         };
-        let marches = p.plan_candidates().iter().any(|c| target(&c.kind));
-        p.choose_missions();
-        let stops = |o: &Order| matches!(o, Order::PursueMission { city: None, .. });
-        (marches, p.orders.iter().any(stops))
+        let found = p.plan_candidates().into_iter().find(|c| target(&c.kind));
+        found.map(|c| c.value)
     };
-    assert_eq!(orders(&v), (true, false));
-    v.missions[0].targets[0].way = None;
-    v.units
-        .retain(|u| u.owner != ME || u.pos.distance(off(15, 3)) > 2);
-    assert_eq!(orders(&v), (false, true));
+    let stops = |v: &PlayerView| {
+        let mut p = hard(v);
+        p.choose_missions();
+        let stop = |o: &Order| matches!(o, Order::PursueMission { city: None, .. });
+        p.orders.iter().any(stop)
+    };
+    let mut shut = v.clone();
+    shut.missions[0].targets[0].way = None;
+    let (open, closed) = (campaign(&v), campaign(&shut));
+    assert!(open.is_some());
+    assert!(closed < open, "{closed:?} {open:?}");
+    // Beside each other mission it could begin: does it give this one up, before and after?
+    let chapter = v.missions[0].chapter;
+    let others = Slot::all().filter(|s| s.chapter != chapter);
+    let gives_up = others.map(|o| {
+        [&v, &shut].map(|v| {
+            let mut v = v.clone();
+            offer(&mut v, o.chapter, o.route, 9);
+            stops(&v)
+        })
+    });
+    let gives_up: Vec<[bool; 2]> = gives_up.collect();
+    assert!(gives_up.contains(&[false, true]), "{gives_up:?}");
+    assert!(!gives_up.contains(&[true, false]), "{gives_up:?}");
 }
 
 /// Our mission asks the enemy for 100 Gold.

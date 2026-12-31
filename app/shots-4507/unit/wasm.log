@@ -1,0 +1,56 @@
+[INFO]: Checking for the Wasm target...
+[INFO]: Compiling to Wasm...
+   Compiling unicode-ident v1.0.26
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling wasm-bindgen-shared v0.2.130
+   Compiling typenum v1.20.1
+   Compiling serde_core v1.0.230
+   Compiling rustversion v1.0.23
+   Compiling zmij v1.0.23
+   Compiling cfg-if v1.0.5
+   Compiling serde_json v1.0.157
+   Compiling serde v1.0.230
+   Compiling syn v3.0.10
+   Compiling hybrid-array v0.4.15
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling bumpalo v3.20.3
+   Compiling const-oid v0.10.3
+   Compiling memchr v2.8.3
+   Compiling crc32fast v1.5.2
+   Compiling itoa v1.0.18
+   Compiling legatum-core v0.1.0 (/home/node/checkout/crates/core)
+   Compiling digest v0.11.3
+   Compiling wasm-bindgen v0.2.130
+   Compiling simd-adler32 v0.3.10
+   Compiling adler2 v2.0.1
+   Compiling cpufeatures v0.3.1
+   Compiling sha2 v0.11.3
+   Compiling miniz_oxide v0.9.1
+   Compiling slab v0.4.12
+   Compiling wasm-bindgen-macro-support v0.2.130
+   Compiling pin-project-lite v0.2.17
+   Compiling futures-task v0.3.34
+   Compiling futures-core v0.3.34
+   Compiling futures-util v0.3.34
+   Compiling flate2 v1.1.11
+   Compiling legatum-wasm v0.1.0 (/home/node/checkout/crates/wasm)
+   Compiling deranged v0.5.8
+   Compiling serde_derive v1.0.230
+   Compiling num-conv v0.2.2
+   Compiling time-core v0.1.9
+   Compiling base64 v0.23.1
+   Compiling powerfmt v0.2.0
+   Compiling time v0.3.55
+   Compiling wasm-bindgen-macro v0.2.130
+   Compiling js-sys v0.3.107
+   Compiling legatum-ai v0.1.0 (/home/node/checkout/crates/ai)
+   Compiling legatum-client v0.1.0 (/home/node/checkout/crates/client)
+    Finished `wasm-release` profile [optimized] target(s) in 2m 41s
+[INFO]: Installing wasm-bindgen...
+[INFO]: Optimizing wasm binaries with `wasm-opt`...
+[INFO]: License key is set in Cargo.toml but no LICENSE file(s) were found; Please add the LICENSE file(s) to your project directory
+[INFO]: :-) Done in 3m 13s
+[INFO]: :-) Your wasm pkg is ready to publish at app/src/wasm-pkg.
+built app/src/wasm-pkg (import init, { Game } from './wasm-pkg/legatum.js')

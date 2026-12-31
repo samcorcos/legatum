@@ -580,12 +580,10 @@ fn a_mission_for_a_payment_is_asked_for_exactly_and_signed() {
             let mut s = w.s.clone();
             let paid = (0..5).any(|_| {
                 let orders = [A, B].map(|p| (p, brain(&s, p, level).orders(&player_view(&s, p))));
-                let shown = format!("{:?}", orders.iter().map(|(p, o)| (*p, o.iter().filter(|o| matches!(o, Order::PursueMission { .. } | Order::ProposeSettlement { .. } | Order::RespondToProposal { .. })).cloned().collect::<Vec<_>>())).collect::<Vec<_>>());
-                let (n, events) = resolve_turn(&s, &orders.into());
-                s = n;
-                if s.player(A).missions.is_empty() { eprintln!("DBG {shown} {:?}", events.iter().filter(|e| matches!(e, Event::MissionCancelled { .. } | Event::MissionBegun { .. })).collect::<Vec<_>>()); }
-                let r = s.player(A).missions.values().next().unwrap();
-                r.demand.as_ref().unwrap().done
+                s = resolve_turn(&s, &orders.into()).0;
+                // It may have begun another mission too, and a finished one forgets its payment.
+                let mut all = s.player(A).missions.values();
+                all.any(|r| r.done.is_some() || r.demand.as_ref().is_some_and(|d| d.done))
             });
             let ledger = &s.diplomacy.as_ref().unwrap().concessions;
             assert!(paid, "{level:?} asked {pay:?}, got {ledger:?}");
@@ -604,4 +602,50 @@ fn no_plain_peace_is_offered_for_a_mission_that_wants_a_payment() {
         let plain = offer.as_ref().is_some_and(|(_, impose, _)| !impose);
         assert!(!plain || offer.unwrap().0.len() == 3, "{level:?}");
     }
+}
+
+/// A Yam Relay Station opens its holder's land. Of an empire A never met, that changes neither the
+/// missions A is shown nor the one it chooses.
+#[test]
+fn a_strangers_station_changes_no_mission() {
+    let mut w = stage(&War { lost: 0, ..WON });
+    w.s.world_age = 9;
+    w.s.player_mut(A).faction = Faction::Switzerland;
+    // C's land cuts A off from B, and A has not seen the city it belongs to.
+    let town = w.s.cities_of(C).next().unwrap().id;
+    let hidden = w.s.map.index(w.s.cities[&town].pos).unwrap();
+    for y in 0..w.s.map.height {
+        let i = w.s.map.index(Hex::from_offset(10, y)).unwrap();
+        (w.s.map.tiles[i].owner, w.s.map.tiles[i].city) = (Some(C), Some(town));
+    }
+    let seen = &mut w.s.player_mut(A).explored;
+    let mut left = legatum_core::bitset::BitSet::new(seen.len());
+    (0..seen.len())
+        .filter(|i| *i != hidden && seen.get(*i))
+        .for_each(|i| left.set(i));
+    *seen = left;
+    let met = w.s.clone();
+    let contacts = &mut w.s.diplomacy.as_mut().unwrap().contacts;
+    contacts.as_mut().unwrap().remove(&(TeamId(0), TeamId(2)));
+    let with = |s: &GameState| {
+        let mut s = s.clone();
+        let city = s.cities.get_mut(&town).unwrap();
+        city.buildings.insert(BuildingKind::YamRelayStation);
+        s.player_mut(C).hall_city = Some(town);
+        s
+    };
+    let shown = |s: &GameState| format!("{:?}", player_view(s, A).missions);
+    let built = with(&w.s);
+    assert_eq!(shown(&w.s), shown(&built));
+    for level in LEVELS {
+        // Units may walk there all the same: the land is open, met or not.
+        let chosen = |s: &GameState| {
+            let mut orders = brain(s, A, level).orders(&player_view(s, A));
+            orders.retain(|o| matches!(o, Order::PursueMission { .. }));
+            orders
+        };
+        assert_eq!(chosen(&w.s), chosen(&built), "{level:?}");
+    }
+    // Of an empire it has met, the station is no secret.
+    assert_ne!(shown(&met), shown(&with(&met)));
 }

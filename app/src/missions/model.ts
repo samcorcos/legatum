@@ -12,7 +12,6 @@ import { relationWith } from '../diplomacy';
 import { empireIfMet } from '../empires';
 import { RESOURCE_INFO } from '../resources';
 import { andList } from '../rivalWin';
-import { upperFirst } from '../plural';
 import { CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
 
 /** The first chapter whose missions score only while their city is held (the tree's `held`, for the map, which draws before the words load). */
@@ -362,14 +361,13 @@ export function demandWords(view: PlayerView, d: MissionDemand): string {
 /** What the player should know of the payment before the peace table: why this resource, or what an imposed Peace can take. */
 export function demandNotes(view: PlayerView, d: MissionDemand): string[] {
   if (d.done) return [];
-  const payer = upperFirst(withThe(empireIfMet(view, d.payer)));
   if (d.resource) {
     const name = RESOURCE_INFO[d.resource.resource].name;
-    return [...(d.lacks ? [`You lack ${d.lacks} ${name} for one use. Known deposits bring ${payer} ${d.output ?? 0} a turn.`] : []),
+    return [...(d.lacks ? [`You lack ${d.lacks} ${name} for one use. Their known deposits bring ${d.output ?? 0} a turn.`] : []),
       `The first turn’s ${name} must arrive in full. ${name} paid all at once does not count.`];
   }
   const gold = view.players.find((p) => p.id === d.payer)?.gold ?? 0;
-  return [`${payer} has ${gold} Gold. An imposed Peace takes at most half, so it needs ${2 * (d.gold ?? 0)}. A signed one can take it all.`];
+  return [`They have ${gold} Gold. A Peace they sign can take all of it. One you impose takes at most half, so they need ${2 * (d.gold ?? 0)}.`];
 }
 
 /** How your army gets to a named city, and what War with its owner waits for. */
