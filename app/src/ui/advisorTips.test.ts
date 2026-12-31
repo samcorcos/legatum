@@ -415,6 +415,7 @@ describe('situational tips', () => {
   it('warns that a much stronger neighbour may attack, with the numbers', async () => {
     const v = await game();
     const r = rival(v);
+    v.diplomacy = { ...v.diplomacy, met: [r.team] };
     // Team totals: your ally has no army here.
     v.players = v.players.map((p) => p.id === v.me ? { ...p, army: 12 } : p.team === v.team ? { ...p, army: 0 } : p.id === r.id ? { ...p, army: 40 } : p);
     const city = mine(v);
@@ -423,6 +424,11 @@ describe('situational tips', () => {
     expect(tip).toMatchObject({ id: 'tip:army', title: 'Build up your army', acknowledge: true, tip: true });
     expect(tip!.why).toContain(`Army points: 40 for ${headNameIfMet(v, r.team)}, 12 for you.`);
     expect(tip!.why).not.toContain('AI ');
+    // The strength of an empire you have not met is unknown.
+    const { diplomacy } = v;
+    v.diplomacy = { ...diplomacy, met: [], relations: [] };
+    expect(strategyTip(v, {})?.id).not.toBe('tip:army');
+    v.diplomacy = diplomacy;
     // An ally's army counts as yours, so a strong team gets no warning.
     const ally = v.players.find((p) => p.id !== v.me && p.team === v.team);
     expect(ally).toBeTruthy();

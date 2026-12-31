@@ -59,6 +59,9 @@ pub fn verb_for(name: &str, verb: &str) -> String {
 /// One empire's name (TS `empireOfPlayer`): its people, with the player's own name when another team plays the
 /// same people.
 pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {
+    if p.unmet {
+        return crate::coalition::UNKNOWN_EMPIRE.into();
+    }
     let people = legatum_core::data::faction_name(p.faction);
     match twin_seat(view, p) {
         Some(seat) => format!("{people} · {seat}"),

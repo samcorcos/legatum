@@ -1049,10 +1049,23 @@ describe('research queue advice', () => {
     expect(s?.steps[1]).toEqual({ instruction: 'Click Mathematics.', target: { kind: 'control', name: 'tech', value: 'Mathematics' } });
   });
 
+  it('does not compare your army with that of an empire you have not met', async () => {
+    const { view, city, unit } = await opening();
+    const [me, rival] = [view.players.find((p) => p.id === view.me)!, view.players.find((p) => p.team !== view.team)!];
+    view.players = [{ ...me, army: 50 }, { ...rival, army: 90 }];
+    view.units.push({ ...unit, id: 9001, owner: rival.id, pos: city.pos, military: true });
+    const near = /^A foreign military unit is near one of your cities/;
+    view.diplomacy = { ...view.diplomacy, met: [rival.team] };
+    expect(advisorWhy({ type: 'SetResearch', tech: 'Masonry' }, view)).toMatch(near);
+    view.diplomacy = { ...view.diplomacy, met: [], legacy: false, relations: [] };
+    expect(advisorWhy({ type: 'SetResearch', tech: 'Masonry' }, view)).not.toMatch(near);
+  });
+
   it('uses visible threat or a resource reveal only when the technology provides it', async () => {
     const { view, city, unit } = await opening();
     const rival = view.players.find((p) => p.team !== view.team)!;
     view.players = view.players.map((p) => p.id === rival.id ? { ...p, army: 100 } : p);
+    view.diplomacy = { ...view.diplomacy, met: [rival.team] };
     view.units.push({ ...unit, id: 9001, owner: rival.id, pos: city.pos, military: true });
     expect(advisorWhy({ type: 'SetResearch', tech: 'Masonry' }, view)).toBe('A foreign military unit is near one of your cities: Masonry unlocks Walls.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'IronWorking' }, view)).toBe('Iron Working shows Iron on the map.');
