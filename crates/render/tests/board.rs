@@ -2214,8 +2214,8 @@ fn two_of_a_kind_never_march_in_step() {
     ] {
         let mut two = [1, 2].map(|id| numbered(&gpu, id, kind, people, &|_| {}));
         // On a stopped clock nobody breathes, which each does in his own time too.
-        let mut apart = |share| {
-            let [a, b] = two.each_mut().map(|draw| draw(0., 1., share, 0., 2.));
+        let mut apart = |share: f32| {
+            let [a, b] = two.each_mut().map(|draw| draw(0., 1., 2. * share, 0., 2.));
             a.pixels()
                 .zip(b.pixels())
                 .filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 24))
