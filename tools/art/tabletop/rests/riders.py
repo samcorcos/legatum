@@ -98,9 +98,9 @@ def step(m, pack, leg, place, tip, up=0.):
 # When each hoof leaves its place for the blow, and when it is back on it, in shares of the strike.
 OFF = {'fl': (.03, .17), 'fr': (.02, .22), 'hl': (.04, .22), 'hr': (.08, .25)}
 BACK = {'fl': (.62, .84), 'fr': (.66, .88), 'hl': (.6, .82), 'hr': (.7, .92)}
-# How much of a fall it takes to come out of the rest, and how much of that is a soft start and a soft end. The fist of these two comes a long
+# How much of a fall it takes to come out of the rest, and how much of that is a soft start and a soft end. The hands of these three come a long
 # way, and nothing may start with a jerk (`riderFall.test.ts`).
-SINKS = {'cavalry': (.42, .5, .5), 'cuirassier': (.247, .6, .4)}
+SINKS = {'cavalry': (.42, .5, .5), 'cuirassier': (.247, .6, .4), 'keshig': (.32, .3, .3)}
 
 
 # Where the hooves stand at rest: how far ahead of its place in the stored shape each is, and how far its heel is off the stone, in degrees.
