@@ -656,7 +656,7 @@ it('knows the 3D map is learned once its view was moved and put back, or moved u
 });
 
 it('lays the ring along the tile on the 3D table, and leaves it upright in 2D', async () => {
-  document.body.insertAdjacentHTML('afterbegin', '<canvas data-game-map></canvas>');
+  document.body.insertAdjacentHTML('afterbegin', '<canvas class="map-canvas" data-game-map></canvas>');
   const map = document.querySelector('[data-game-map]')!;
   vi.spyOn(map, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 600));
   vi.spyOn(document, 'elementFromPoint').mockReturnValue(map);
