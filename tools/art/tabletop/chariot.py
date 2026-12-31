@@ -2,6 +2,9 @@
 
     blender -b --factory-startup --python-exit-code 1 -P tools/art/tabletop/chariot.py [-- <folder>]
 
+Then run `python3 tools/art/tabletop/rests/beasts.py` on the checked-in packs to set the resting pose, idle,
+march carry, start and end of the shot, and start of the fall. Check with `python3 tools/art/tabletop/rests/beasts.py --verify`.
+
 Blender 4.0.2 with its NumPy and Pillow. The horses come from the Horseman pack, the two faces from the Archer, and the stone and the
 fall from the first Elephant, all read from Git at the commits in PINNED: this needs a clone whose history reaches them, not a shallow
 one. Everything else is made here, and every movement but the fall. Sizes are those of surviving chariots: chariot-parts.json.
@@ -17,11 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import bpy
 import numpy as np
-from mathutils import Matrix, Vector
-from mathutils.bvhtree import BVHTree
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[3]
 PACKS = ROOT / "assets/tabletop"
@@ -1940,4 +1939,10 @@ def main():
         raise SystemExit("over the limits in chariot-parts.json: " + "; ".join(over))
 
 
-main()
+if __name__ == "__main__":
+    import bpy
+    from mathutils import Matrix, Vector
+    from mathutils.bvhtree import BVHTree
+    from PIL import Image
+
+    main()
