@@ -4720,7 +4720,14 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     for again in [false, true] {
         board.update_caravans("[0, []]").unwrap();
         shot(&mut board, now + 0.1);
-        assert_eq!(board.ambient(), 0);
+        // Whoever is still on the road arrives first, and then the board asks for no more frames.
+        assert_eq!(board.ambient() > 0, again);
+        let until = now + 70.;
+        while board.ambient() > 0 {
+            assert!(now < until, "the last one never arrives");
+            now += 1. / f32::from(board.ambient());
+            gpu.picture_at(&mut board, [72, 45], now + 0.1);
+        }
         // So short a road is empty for a while between two.
         let row = serde_json::json!([0, [{"path": path[..2], "load": 1, "era": 8}]]);
         board.update_caravans(&row.to_string()).unwrap();
