@@ -674,10 +674,12 @@ mod tests {
             };
             assert_eq!(wars(&orders), [declare()]);
             leave_first(&view, None, &mut orders);
-            let moves = orders.iter().any(|o| order_unit(o) == Some(unit));
             let expected = if turn == 0 { vec![] } else { vec![declare()] };
-            assert_eq!((wars(&orders), moves), (expected, turn == 0));
-            s.units.get_mut(&unit).unwrap().pos = h(16, 5);
+            assert_eq!(wars(&orders), expected);
+            orders.retain(|o| order_unit(o) == Some(unit));
+            s = resolve_turn(&s, &BTreeMap::from([(ME, orders)])).0;
+            let land = s.map.get(s.units[&unit].pos).unwrap().owner;
+            assert!(turn == 1 || land != Some(RIVAL), "it walked out");
         }
     }
 
@@ -928,6 +930,32 @@ mod tests {
         }
     }
 
+    /// Starting on a road, the extra moves pay for passing a friendly unit too (#4376).
+    #[test]
+    fn a_way_out_passes_an_ally_on_a_roads_extra_moves() {
+        for road in [false, true] {
+            let (mut s, unit) = defended();
+            s.players[0].faction = legatum_core::Faction::India;
+            wall_in(&mut s, &[h(8, 5), h(7, 5), h(6, 5)]);
+            for at in [h(7, 5), h(6, 5)] {
+                s.map.get_mut(at).unwrap().owner = None;
+            }
+            s.map.get_mut(h(6, 5)).unwrap().terrain = Terrain::Hills;
+            // It can't end on the friend's tile, so it needs three moves in one turn.
+            spawn_unit(&mut s, ME, UnitKind::Spearman, h(7, 5));
+            if road {
+                legatum_core::roads::connect(&mut s.map, h(8, 5), &[h(9, 5)]);
+            }
+            legatum_core::rules::units::reset_turn(&mut s);
+            let view = player_view(&s, ME);
+            let u = view.units.iter().find(|u| u.id == unit).unwrap();
+            let teams = BTreeSet::from([TeamId(1), TeamId(2)]);
+            let way = way_out(&view, u, &teams, &BTreeSet::new()).filter(|w| !w.needs_room);
+            assert_eq!(way.is_some(), road);
+            assert_eq!(engine_turns_out(&s, unit, &[1, 2]), road.then_some(1));
+        }
+    }
+
     /// The fewest turns after which the engine has `unit` outside the land of `enemies`, over every
     /// row of legal confirmed routes that attacks nobody, while everyone else stands still.
     fn engine_turns_out(s: &GameState, unit: UnitId, enemies: &[u8]) -> Option<usize> {
@@ -991,6 +1019,35 @@ mod tests {
         None
     }
 
+    /// Whether `path` passes friendly units from a road at more than the unit's own moves (#4376).
+    fn crosses_on_road_moves(s: &GameState, unit: UnitId, path: &[Hex]) -> bool {
+        let u = &s.units[&unit];
+        let military = legatum_core::rules::is_military(u.kind);
+        let friend = |h: Hex| {
+            s.units.values().any(|o| {
+                o.pos == h
+                    && [ME, PlayerId(3)].contains(&o.owner)
+                    && legatum_core::rules::is_military(o.kind) == military
+            })
+        };
+        let (mut from, mut price, mut on_road) = (u.pos, 0, false);
+        for (i, &h) in path.iter().enumerate() {
+            if price == 0 {
+                on_road = s.map.is_road(from);
+            }
+            price += s.unit_edge_cost(u, from, h).unwrap();
+            if !friend(h) {
+                let crossed = i > 0 && friend(from);
+                if crossed && on_road && price > s.unit_moves_of(u) {
+                    return true;
+                }
+                price = 0;
+            }
+            from = h;
+        }
+        false
+    }
+
     fn outside(s: &GameState, at: Hex, enemies: &[u8]) -> bool {
         (s.map.get(at).unwrap().owner).is_none_or(|o| !enemies.contains(&o.0))
     }
@@ -1002,6 +1059,7 @@ mod tests {
     #[test]
     fn the_way_out_is_the_engines_own() {
         let (mut given_up, mut walked, mut timed, mut slow) = (0, 0, 0, 0);
+        let mut road_crossings = 0;
         for seed in 0..2_000u64 {
             let mut rng = legatum_core::rng::Rng::new(seed);
             let mut roll = |n: i64| rng.range(0, n - 1);
@@ -1097,6 +1155,28 @@ mod tests {
                     s.units.get_mut(&id).unwrap().promotions.extend(perk);
                 }
             }
+            // A unit on a road whose only way on is past a friend on hills, which only the road's
+            // extra moves pay for (#4376).
+            let inside = |u: &&legatum_core::state::Unit| {
+                u.owner == ME && s.map.get(u.pos).unwrap().owner == Some(RIVAL)
+            };
+            if let Some((from, kind)) = (s.units.values().find(inside))
+                .map(|u| (u.pos, u.kind))
+                .filter(|_| seed % 16 == 0)
+            {
+                let free = |at: &Hex| s.map.get(*at).is_some_and(|t| t.city.is_none());
+                let beside: Vec<Hex> = from.neighbors().into_iter().filter(free).collect();
+                let friend = beside[roll(beside.len() as i64) as usize];
+                s.units.retain(|_, u| !beside.contains(&u.pos));
+                for at in beside {
+                    let t = s.map.get_mut(at).unwrap();
+                    (t.terrain, t.road) = (Terrain::Mountains, 0);
+                }
+                s.map.get_mut(friend).unwrap().terrain = Terrain::Hills;
+                spawn_unit(&mut s, ME, kind, friend);
+                s.map.get_mut(from).unwrap().road = 1;
+                s.map.roaded = true;
+            }
             let blocked = player_view(&s, ME)
                 .diplomacy
                 .units_inside
@@ -1128,6 +1208,7 @@ mod tests {
                     assert!(engine.is_none_or(|e| turns.len() <= e), "{what}");
                     let mut walk = known.clone();
                     for path in &turns {
+                        road_crossings += usize::from(crosses_on_road_moves(&walk, u.id, path));
                         let order = [Order::MoveUnitPath {
                             unit: u.id,
                             to: path[path.len() - 1],
@@ -1160,8 +1241,9 @@ mod tests {
             }
         }
         assert!(
-            given_up > 50 && walked > 200 && timed > 100 && slow > 20,
-            "{given_up} given up, {walked} walked, {timed} timed, {slow} over a turn"
+            given_up > 50 && walked > 200 && timed > 100 && slow > 20 && road_crossings > 5,
+            "{given_up} given up, {walked} walked, {timed} timed, {slow} over a turn, \
+             {road_crossings} crossings on a road's extra moves"
         );
     }
 }

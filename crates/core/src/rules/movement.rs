@@ -1819,6 +1819,7 @@ fn next_step(
             }
         }
     }
+    let railways = state.knows_railways(owner);
     let max_moves = state.unit_moves_of(u);
     let moves_left = if harrying {
         u.moves_left.max(max_moves)
@@ -1994,14 +1995,7 @@ fn next_step(
                 |h| state.map.index(h).is_some_and(avoid),
                 |h| state.map.index(h).is_some_and(passable),
                 max_moves,
-                |h| {
-                    i32::from(
-                        state
-                            .map
-                            .index(h)
-                            .is_some_and(|i| (tile_info[i] & TILE_COAST) != 0),
-                    ) * crate::data::COAST_MOVES
-                },
+                |h| state.map.turn_start_bonus(h, &state.setup.rule_experiments, railways),
             )
             .is_empty())
     {
@@ -2052,7 +2046,8 @@ fn next_step(
         let unit_bits = u64::from(can_embark)
             | (u64::from(is_chariot) << 1)
             | (u64::from(ignores_rough) << 2)
-            | (u64::from(state.can_cross_ocean(owner)) << 3);
+            | (u64::from(state.can_cross_ocean(owner)) << 3)
+            | (u64::from(railways) << 4);
         let cache_key = (start_idx as u64)
             | ((goto_idx as u64) << 8)
             | ((moves_left as u64) << 16)
@@ -2076,6 +2071,7 @@ fn next_step(
                     state.map.width,
                     state.map.height,
                     state.map.has_roads(),
+                    railways,
                     pos,
                     goto,
                     &step_cost,
@@ -2119,6 +2115,7 @@ fn next_step(
                 state.map.width,
                 state.map.height,
                 state.map.has_roads(),
+                railways,
                 pos,
                 goto,
                 &tracked,
@@ -2159,6 +2156,7 @@ fn next_step(
             state.map.width,
             state.map.height,
             state.map.has_roads(),
+            railways,
             pos,
             goto,
             &step_cost,
@@ -2255,12 +2253,8 @@ pub fn quickest_way(
     // may pass but not stop on: the moves it had over the most a crossing from its first tile may
     // cost (`path::crossing_faults_with_bonus`), which are back once it lands.
     type At = (Hex, i32, Option<i32>);
-    let fresh = |h: Hex| (h, view.next_turn_moves(u, h), None);
-    let most = |h: Hex| {
-        let coast = (view.tile(h).and_then(|t| t.terrain))
-            .is_some_and(|t| view.rule_experiments.embarked_on(t));
-        u.max_moves + i32::from(coast) * data::COAST_MOVES
-    };
+    let most = |h: Hex| view.next_turn_moves(u, h);
+    let fresh = |h: Hex| (h, most(h), None);
     let start: At = fresh(u.pos);
     let mut best: BTreeMap<At, ((i32, i32), At)> = BTreeMap::from([(start, ((0, 0), start))]);
     let mut queue = BinaryHeap::from([Reverse(((0, 0), start))]);
@@ -2910,7 +2904,15 @@ fn movement_round_cached(
                 if !foe && (total <= u.moves_left || (harrying && total <= max_moves)) {
                     to = landing;
                     hop_cost = Some(total);
-                } else if !foe && total <= max_moves {
+                } else if !foe
+                    && total
+                        <= max_moves
+                            + state.map.turn_start_bonus(
+                                u.pos,
+                                &state.setup.rule_experiments,
+                                state.knows_railways(u.owner),
+                            )
+                {
                     stopped.insert(id);
                     continue;
                 }
