@@ -31,6 +31,8 @@ Issue [#4507](https://github.com/samcorcos/legatum/issues/4507). The payment its
 
 **What an AI rival will pay.** A payer gives at most 75% of what the cities it gets back are worth, at 20 Gold for a point (`payment.rs`). One small town just stormed is worth about 11 points, or 165 Gold, so 100 Gold is within reach with one town. Four of a resource each turn costs the payer about 240 Gold between equals and 420 when the rival it pays is much stronger. That takes two or three towns given back, or an imposed Peace. The rate stays at 4, because it is what one city can bring under the rules of Peace. The AI on the mission keeps taking the rival's cities until they are worth it.
 
+*(Edited 31 December 2026: Rome and the Aztecs now ask for 5 Gold a turn, Germany and Switzerland for either form, and Byzantium and Russia for 5 Gold a turn when nobody has a resource: [reparations](31-reparations.md).)*
+
 **Left out:** Athens and Egypt (the changes cost more than they brought), a payment in chapter 7 (one of that pair must stay open to everyone), and a lump of a resource.
 
 **Not measured:** balance. No simulations were run (maintainer, 2026-12-30: too much is changing at once).

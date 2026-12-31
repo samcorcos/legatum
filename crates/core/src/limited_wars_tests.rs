@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 mod concessions;
 mod impose;
+mod reparations;
 
 const A: PlayerId = PlayerId(0);
 const B: PlayerId = PlayerId(1);

@@ -1760,7 +1760,7 @@ fn base_player_income_inner(
     ) {
         let cut = crate::limited_wars::gold_cut(state, p, cities.gold);
         if cut > 0 {
-            gold.add("War weariness", -cut);
+            gold.add(crate::limited_wars::WEARINESS_ROW, -cut);
         }
     }
     let treaties = treaty_upkeep(state, p);
@@ -1781,26 +1781,49 @@ fn base_player_income_inner(
     }
 }
 
-/// Actual Gold transferred this turn for each active GPT deal in `state.diplomacy.gpt_deals`.
-/// Each payer's outgoing payments are capped by `available(payer).max(0)` in deal order, so no
-/// Gold is ever created from nothing when a payer is insolvent.
+/// The Gold that changes hands each turn under signed terms, as paid in one turn.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct GoldPaid {
+    /// One amount for each of `DiplomacyState::concessions`.
+    pub peace: Vec<i32>,
+    /// One amount for each of `DiplomacyState::gpt_deals`.
+    pub deals: Vec<i32>,
+}
+
+/// What each of `state.diplomacy.gpt_deals` pays this turn: see [`gold_transfers`].
+#[cfg(test)]
 pub(crate) fn effective_gpt_transfers(
     state: &GameState,
     available: impl Fn(crate::types::PlayerId) -> i64,
 ) -> Vec<i32> {
-    gpt_transfers(state, None, available)
+    gold_transfers(state, None, available).deals
 }
 
-fn gpt_transfers(
+/// Actual Gold transferred this turn under each Peace that asked for Gold each turn, and then under
+/// each active GPT deal. Each payer's payments are capped by `available(payer).max(0)`, its treasury
+/// and income after upkeep: Peace terms first, the oldest first, then deals in their order. So no
+/// Gold is ever created from nothing when a payer is insolvent, no payment bankrupts it, and nothing
+/// received this turn pays anyone.
+pub(crate) fn gold_transfers(
     state: &GameState,
     viewer: Option<crate::types::PlayerId>,
     available: impl Fn(crate::types::PlayerId) -> i64,
-) -> Vec<i32> {
+) -> GoldPaid {
     let Some(d) = state.diplomacy.as_ref() else {
-        return Vec::new();
+        return GoldPaid::default();
     };
     let mut remaining: std::collections::BTreeMap<crate::types::PlayerId, i64> =
         std::collections::BTreeMap::new();
+    let mut peace = vec![0; d.concessions.len()];
+    for (i, due) in crate::concessions::gold_due(state, d) {
+        let payer = d.concessions[i].terms.payer;
+        let avail = remaining
+            .entry(payer)
+            .or_insert_with(|| available(payer).max(0));
+        let paid = i64::from(due).min(*avail) as i32;
+        *avail -= i64::from(paid);
+        peace[i] = paid;
+    }
     let mut out = Vec::with_capacity(d.gpt_deals.len());
     for deal in &d.gpt_deals {
         if deal.turns_left == 0
@@ -1819,7 +1842,15 @@ fn gpt_transfers(
         *avail -= i64::from(paid);
         out.push(paid);
     }
-    out
+    GoldPaid { peace, deals: out }
+}
+
+/// Whether Gold is due each turn under any signed terms, to or from `p` if it is given.
+fn gold_flows(d: &crate::diplomacy::DiplomacyState, p: Option<crate::types::PlayerId>) -> bool {
+    let party = |a, b| p.is_none_or(|p| a == p || b == p);
+    (d.gpt_deals.iter()).any(|g| g.turns_left > 0 && g.gold_per_turn > 0 && party(g.from, g.to))
+        || (d.concessions.iter())
+            .any(|r| r.gold_stream().is_some() && party(r.terms.payer, r.terms.recipient))
 }
 
 pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
@@ -1833,14 +1864,33 @@ pub fn player_income_visible(state: &GameState, p: crate::types::PlayerId) -> Pl
     player_income_with_wonders_and_yields(state, p, &map_wonders(state), None, Some(p))
 }
 
-fn apply_gpt_deals(
+/// The rows of `p`'s Gold income for what it pays and gets under signed terms. What a Peace brings in
+/// is only what `p` can expect (`Record::gold_expected`): the payer's income is private.
+fn apply_gold_paid(
     state: &GameState,
     p: crate::types::PlayerId,
     d: &crate::diplomacy::DiplomacyState,
-    transfers: &[i32],
+    transfers: &GoldPaid,
     income: &mut PlayerIncome,
 ) {
-    for (deal, &paid) in d.gpt_deals.iter().zip(transfers) {
+    for (i, due) in crate::concessions::gold_due(state, d) {
+        let r = &d.concessions[i];
+        let (other, amount) = if r.terms.payer == p {
+            (r.terms.recipient, -transfers.peace[i])
+        } else if r.terms.recipient == p {
+            (r.terms.payer, r.gold_expected())
+        } else {
+            continue;
+        };
+        let people = data::faction_name(state.player(other).faction);
+        let mut label = format!("Peace terms with {people}");
+        if amount.abs() < due {
+            label += &format!(" ({due} agreed)");
+        }
+        // A payment that comes to nothing still says so.
+        income.gold.add_shown(label, amount);
+    }
+    for (deal, &paid) in d.gpt_deals.iter().zip(&transfers.deals) {
         if paid <= 0 {
             continue;
         }
@@ -1892,18 +1942,18 @@ pub(crate) fn player_income_with_exports(
     player_income_with_wonders_and_yields(state, p, wonders, Some(&city_yields), None)
 }
 
-/// The same with the Gold deals pay as measured, one amount for each of `gpt_deals`.
+/// The same with the Gold paid under signed terms as measured.
 pub(crate) fn player_income_with_payments(
     state: &GameState,
     p: crate::types::PlayerId,
     corridor_out: &std::collections::BTreeMap<crate::types::CityId, i32>,
-    paid: &[i32],
+    paid: &GoldPaid,
 ) -> PlayerIncome {
     let wonders = map_wonders(state);
     let yields = yields_with_exports(state, p, &wonders, corridor_out);
     let mut income = base_player_income_inner(state, p, Some(&yields), &wonders);
     if let Some(d) = state.diplomacy.as_ref() {
-        apply_gpt_deals(state, p, d, paid, &mut income);
+        apply_gold_paid(state, p, d, paid, &mut income);
     }
     income
 }
@@ -1917,11 +1967,11 @@ pub(crate) fn may_export_a_project(state: &GameState, p: crate::types::PlayerId)
         })
 }
 
-/// What each of `gpt_deals` pays when the turn resolves with no orders: a payer's project earns
+/// What signed terms pay when the turn resolves with no orders: a payer's project earns
 /// nothing on the Production its corridors really carry off. For `deal_start` only.
-pub(crate) fn settled_gpt_transfers(state: &GameState) -> Vec<i32> {
+pub(crate) fn settled_gold_transfers(state: &GameState) -> GoldPaid {
     let wonders = map_wonders(state);
-    effective_gpt_transfers(state, |payer| {
+    gold_transfers(state, None, |payer| {
         let none = Default::default();
         let mut yields = yields_with_exports(state, payer, &wonders, &none);
         if may_export_a_project(state, payer) {
@@ -1962,11 +2012,9 @@ fn player_income_with_wonders_and_yields(
 ) -> PlayerIncome {
     let mut income = base_player_income_inner(state, p, city_yields, wonders);
     if let Some(d) = state.diplomacy.as_ref()
-        && d.gpt_deals.iter().any(|deal| {
-            deal.turns_left > 0 && deal.gold_per_turn > 0 && (deal.from == p || deal.to == p)
-        })
+        && gold_flows(d, Some(p))
     {
-        let transfers = gpt_transfers(state, viewer, |payer| {
+        let transfers = gold_transfers(state, viewer, |payer| {
             let base = if payer == p {
                 income.gold.total
             } else {
@@ -1976,7 +2024,7 @@ fn player_income_with_wonders_and_yields(
             };
             i64::from(state.player(payer).gold) + i64::from(base)
         });
-        apply_gpt_deals(state, p, d, &transfers, &mut income);
+        apply_gold_paid(state, p, d, &transfers, &mut income);
     }
     income
 }
@@ -1997,11 +2045,9 @@ pub(crate) fn player_incomes_all(
         })
         .collect();
     if let Some(d) = state.diplomacy.as_ref()
-        && d.gpt_deals
-            .iter()
-            .any(|deal| deal.turns_left > 0 && deal.gold_per_turn > 0)
+        && gold_flows(d, None)
     {
-        let transfers = effective_gpt_transfers(state, |payer| {
+        let transfers = gold_transfers(state, None, |payer| {
             let base = incomes
                 .get(payer.0 as usize)
                 .and_then(Option::as_ref)
@@ -2017,7 +2063,7 @@ pub(crate) fn player_incomes_all(
         });
         for (p, slot) in state.players.iter().zip(incomes.iter_mut()) {
             if let Some(income) = slot.as_mut() {
-                apply_gpt_deals(state, p.id, d, &transfers, income);
+                apply_gold_paid(state, p.id, d, &transfers, income);
             }
         }
     }
@@ -3024,18 +3070,6 @@ pub(crate) fn buy_check_cached<R: Reason>(
     None
 }
 
-/// The empire has completed its one Great Work.
-pub fn great_work_done(state: &GameState, owner: PlayerId) -> bool {
-    state.player(owner).great_work_completed.is_some()
-}
-
-/// Why `owner` can never build another world wonder: it already completed its one. `None` while one
-/// is still open to it (it may be blocked for now).
-pub fn great_work_closed<R: Reason>(state: &GameState, owner: PlayerId) -> Option<R> {
-    great_work_done(state, owner)
-        .then(|| R::word(|| "This empire has already completed its world wonder".into()))
-}
-
 /// City requirements independent of research, also used by unlock forecasts.
 pub fn building_blocker(
     state: &GameState,
@@ -3160,9 +3194,6 @@ impl ProductionCheckEnv for CoreProductionEnv<'_> {
         fertilizer_food(self.state, self.city) != 0
     }
     fn great_work_blocker<R: Reason>(&self, building: BuildingKind) -> Option<R> {
-        if let Some(closed) = great_work_closed::<R>(self.state, self.city.owner) {
-            return Some(closed);
-        }
         if let Some(reason) = match self.mission {
             Some((slot, _)) => crate::missions::wonder_verdict(
                 self.state.player(self.city.owner).faction,
@@ -3175,20 +3206,9 @@ impl ProductionCheckEnv for CoreProductionEnv<'_> {
         } {
             return Some(R::word(|| reason));
         }
-        if let Some(other) =
-            building_limit_holder(self.state, self.city.owner, self.city.id, building)
-            && self.mission.and_then(|(_, from)| from) != Some(other.id)
-        {
-            let status = if other.producing.is_some_and(data::is_great_work_item) {
-                "under construction"
-            } else {
-                "queued"
-            };
+        if crate::landmarks::built(self.state, self.city.owner, building) {
             return Some(R::word(|| {
-                format!(
-                    "World wonder {status} in {}; only one per empire",
-                    other.name
-                )
+                "This empire has already built this wonder".into()
             }));
         }
         if let Some((required, count)) = data::great_work_requirement(building) {
@@ -3454,29 +3474,6 @@ fn yam_relay_station_blocker(state: &GameState, city: &City) -> Option<String> {
         "The Yam Relay Station is already being built in {}",
         elsewhere.name
     ))
-}
-
-/// A city holding the last shared empire slot for `building`, if the limit is reached
-/// elsewhere. Built copies (when the limit keeps them), active builds and queued builds count.
-fn building_limit_holder(
-    state: &GameState,
-    owner: PlayerId,
-    city: CityId,
-    building: BuildingKind,
-) -> Option<&City> {
-    let limit = data::building_empire_limit(building)?;
-    let limited = |item: &ProductionItem| matches!(item, ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } if limit.buildings.contains(building));
-    let holders: Vec<&City> = crate::limited_wars::owned_cities(state, owner)
-        .filter(|other| other.id != city)
-        .filter(|other| {
-            (limit.includes_built && other.buildings.iter().any(|b| limit.buildings.contains(b)))
-                || other.producing.as_ref().is_some_and(limited)
-                || other.production_queue.iter().any(limited)
-        })
-        .collect();
-    (holders.len() >= limit.max)
-        .then(|| holders.first().copied())
-        .flatten()
 }
 
 /// Population gates apply when starting or buying, not after a construction commitment.

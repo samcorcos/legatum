@@ -12,7 +12,7 @@ import { contextFromViews, formatEvents, turnLines, type ReportLine } from './fo
 import { distance, hexAt } from './hex';
 import { CATEGORY_ICON } from './reportIcons';
 import { RESOURCE_INFO } from './resources';
-import type { BuildingKind, Event, Faction, Hex, MissionDrop, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, Wonder } from './types';
+import type { BuildingKind, Event, Faction, Hex, MissionDemand, MissionDrop, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, Wonder } from './types';
 import { WasmClient } from './wasmClient';
 import { WONDER_INFO } from './wonders';
 
@@ -198,7 +198,7 @@ const ORDER_REASONS = (p: Chooser): string[] => {
 const DROPS = ['gone', 'changed', 'yours', 'allied', 'missed', 'victor', 'fallen', 'barren'] as const satisfies readonly MissionDrop[];
 /** One builder per event type: a type the app learns does not compile until it has one. */
 const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
-  MissionBegun: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), city: p.city(), name: 'Tver', ...(p.chance() ? { asks: [p.player(), p.chance() ? { resource: 'Iron' as const, amount: 4 } : null] as [PlayerId, { resource: 'Iron'; amount: number } | null] } : {}) }),
+  MissionBegun: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), city: p.city(), name: 'Tver', ...(p.chance() ? { asks: [p.player(), p.of([{ resource: { resource: 'Iron' as const, amount: 4 } }, { gold: 100, gold_per_turn: 5 }, { gold_per_turn: 5 }])] as [PlayerId, Pick<MissionDemand, 'resource' | 'gold' | 'gold_per_turn'>] } : {}) }),
   MissionCompleted: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), city: p.city(), name: p.chance() ? 'Tver' : '', vp: p.of([1, 2, 3]), ...(p.chance() ? { again: true } : { prize: p.of([{ kind: 'Gold', amount: 1300 }, undefined]) }) }),
   MissionTarget: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), ...(p.chance() ? { city: p.city(), name: 'Tver', owner: p.player(), why: 'found' as const } : { old: 'Kiev', why: p.of(DROPS) }) }),
   MissionCancelled: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), lost: p.of<[string, MissionDrop][]>([[['Kiev', p.of(DROPS)]], [['Kiev', p.of(DROPS)], ['Tver', p.of(DROPS)]], []]), ...(p.chance() ? { payer: [p.player(), p.of(['fallen', 'barren', 'allied'] as const)] as [PlayerId, MissionDrop] } : {}) }),
@@ -217,9 +217,11 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
     return p.of([
       { ...who, ...coins, ...goods, at_once: true }, { ...who, gold: 180, at_once: true }, { ...who, ...coins, ...goods, first: true, through: 148 },
       { ...who, ...goods, through: 148 }, { ...who, ...goods, through: 148, total: p.int(118) },
+      // Gold a turn names no resource.
+      { ...who, due, paid, first: true, through: 148 }, { ...who, due, paid, through: 148 }, { ...who, due, paid, through: 148, total: p.int(118) },
     ]);
   },
-  ConcessionCancelled: (p) => { const from = p.player(false), to = p.player(false); return { proposal: p.int(4), from, to, resource: p.of(['Iron', 'Coal'] as const), left: p.of([1, 2, 19, 30]), ...p.of([{}, { fallen: from }, { fallen: to }]) }; },
+  ConcessionCancelled: (p) => { const from = p.player(false), to = p.player(false); return { proposal: p.int(4), from, to, ...p.of([{ resource: 'Iron' as const }, { resource: 'Coal' as const }, {}]), left: p.of([1, 2, 19, 30]), ...p.of([{}, { fallen: from }, { fallen: to }]) }; },
   ConquestsCounted: (p) => { const weight = p.of([25, 81, 100, 140]); return { team: p.view.team, conquest: { team: p.view.team, turn: p.turn(), points: 5 * weight, cities: 400, payments: 100, weight }, position: { power: 90, army: 120, cities: 100, average: 103, weight }, total: p.of([500, 1205, 560]) }; },
   TreatyActivated: (p) => ({ relation: p.relation('Alliance') }),
   TreatyEnded: (p) => {

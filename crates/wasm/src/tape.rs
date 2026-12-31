@@ -399,6 +399,12 @@ mod tests {
     /// save and load after every turn.
     #[test]
     fn a_payment_replays_to_the_same_hashes() {
+        for (gold, gold_per_turn) in [(30, 0), (0, 5)] {
+            a_payment_replays(gold, gold_per_turn);
+        }
+    }
+
+    fn a_payment_replays(gold: i32, gold_per_turn: i32) {
         let (game, _) = crate::tests::won_war(legatum_core::AiDifficulty::Normal);
         let start = game.session.state.clone();
         let (me, foe) = (PlayerId(0), PlayerId(1));
@@ -407,9 +413,10 @@ mod tests {
             cities: vec![],
             impose: false,
             concession: Some(Concession {
+                gold_per_turn,
                 payer: foe,
                 recipient: me,
-                gold: 30,
+                gold,
                 resource: Some(legatum_core::concessions::Term {
                     resource: legatum_core::Resource::Iron,
                     amount: 2,
@@ -441,7 +448,13 @@ mod tests {
         let record = &state.diplomacy.as_ref().unwrap().concessions[0];
         assert_eq!(
             (record.gold_paid, &record.paid[..]),
-            (30, &[2, 2, 2, 2][..])
+            (gold, &[2, 2, 2, 2][..])
+        );
+        // Gold is counted before a turn's treaties, so it starts a turn later.
+        let each = [gold_per_turn; 3];
+        assert_eq!(
+            record.gold_each,
+            each[..if gold_per_turn > 0 { 3 } else { 0 }]
         );
         let tape = Tape {
             version: TAPE_VERSION,
@@ -764,6 +777,7 @@ mod tests {
                 cities: vec![CityId(36)],
                 impose: false,
                 concession: Some(Concession {
+                    gold_per_turn: 0,
                     payer: PlayerId(1),
                     recipient: PlayerId(0),
                     gold: 200,

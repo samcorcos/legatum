@@ -2261,25 +2261,29 @@ mod tests {
             let any = ask(serde_json::json!([]), serde_json::json!({}), false);
             assert_eq!(any["kind"], "filled", "{level:?}: {any}");
             let pay = &any["concession"];
-            assert!(pay["gold"].as_i64().unwrap() > 0, "{any}");
+            assert!(!pay.is_null(), "{any}");
             let answer = |pay: &Value| game.settlement_answer_json(0, 1, "[]", &pay.to_string());
             assert_eq!(answer(pay).unwrap(), "true");
-            let mut more = pay.clone();
-            more["gold"] = 400.into();
+            let more = serde_json::json!({ "payer": 1, "recipient": 0, "gold": 400 });
             assert_eq!(answer(&more).unwrap(), "false");
             // Locks hold, or it says that they can't.
             let ten = ask(
                 serde_json::json!([]),
-                serde_json::json!({ "gold": 10, "resource": "none" }),
+                serde_json::json!({ "gold": { "amount": 10 }, "resource": "none" }),
                 false,
             );
             assert_eq!(ten["concession"]["gold"], 10);
             let lots = ask(
                 serde_json::json!([]),
-                serde_json::json!({ "gold": 400 }),
+                serde_json::json!({ "gold": { "amount": 400 } }),
                 false,
             );
             assert_eq!(lots["kind"], "too_much");
+            // Gold each turn: up to 5 for the one town.
+            for (n, kind) in [(1, "filled"), (6, "too_much")] {
+                let locks = serde_json::json!({ "gold": { "amount": n, "each_turn": true } });
+                assert_eq!(ask(serde_json::json!([]), locks, false)["kind"], kind);
+            }
             // Nothing goes home, so nothing can be asked for.
             let kept = ask(serde_json::json!([town]), serde_json::json!({}), false);
             assert_eq!(
@@ -2380,14 +2384,18 @@ mod tests {
             assert!(!free["concession"].is_null(), "{turns} turns: {free}");
             let iron = |n: i32| serde_json::json!({ "resource": "Iron", "amount": n });
             let mut pays = vec![free["concession"].clone()];
-            for (gold, goods) in [
-                (50, None),
-                (300, None),
-                (999, None),
-                (0, Some(4)),
-                (200, Some(4)),
+            for (form, gold, goods) in [
+                ("gold", 50, None),
+                ("gold", 300, None),
+                ("gold", 999, None),
+                ("gold", 0, Some(4)),
+                ("gold", 200, Some(4)),
+                ("gold_per_turn", 5, None),
+                ("gold_per_turn", 35, None),
+                ("gold_per_turn", 35, Some(4)),
             ] {
-                let mut pay = serde_json::json!({ "payer": 1, "recipient": 0, "gold": gold });
+                let mut pay = serde_json::json!({ "payer": 1, "recipient": 0 });
+                pay[form] = gold.into();
                 if let Some(n) = goods {
                     pay["resource"] = iron(n);
                 }
@@ -2404,7 +2412,10 @@ mod tests {
                         serde_json::json!({ "term": term })
                     }
                 };
-                let gold = pay["gold"].as_i64().unwrap_or(0);
+                let gold = match pay["gold_per_turn"].as_i64() {
+                    Some(n) => serde_json::json!({ "amount": n, "each_turn": true }),
+                    None => serde_json::json!({ "amount": pay["gold"].as_i64().unwrap_or(0) }),
+                };
                 let locked = ask(serde_json::json!({ "gold": gold, "resource": goods }));
                 let filled = locked["kind"] == "filled" && !locked["concession"].is_null();
                 assert_eq!(filled, quoted, "{turns} turns, {pay}: {locked}");
@@ -2473,8 +2484,8 @@ mod tests {
         assert!(state.cities.contains_key(&CityId(town as u32)));
         let said = ask(&game, true);
         assert_eq!(said["kind"], "filled", "{said}");
-        let gold = said["concession"]["gold"].as_i64().unwrap();
-        assert!((1..=200).contains(&gold), "{said}");
+        // Two cities go back: 10 a turn is worth more than the 200 it could take at once.
+        assert_eq!(said["concession"]["gold_per_turn"], 10, "{said}");
     }
 
     #[test]
@@ -2948,13 +2959,13 @@ mod tests {
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
-                6_204_840_197_336_337_064u64,
-                3_197_200_913_618_383_838u64,
+                6_204_000_170_452_573_085u64,
+                3_196_352_090_641_594_171u64,
             ),
             (
                 true,
-                18_360_491_375_825_229_060u64,
-                13_732_666_150_887_553_506u64,
+                18_359_369_873_964_643_065u64,
+                13_731_817_327_910_763_839u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
@@ -4243,7 +4254,7 @@ mod bicycle_two_tests {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(&loaded.view_json(0).unwrap()).unwrap();
             assert!(view.development.is_some());
-            assert_eq!(view.great_works[0].completed, Some(building));
+            assert_eq!(view.great_works[0].built, [building]);
             assert_eq!(
                 loaded
                     .session
@@ -4256,7 +4267,14 @@ mod bicycle_two_tests {
                     .building,
                 building
             );
-            assert!(!view.cities.iter().filter_map(|c|c.detail.as_ref()).flat_map(|d|&d.options).any(|o|matches!(o.item,ProductionItem::Wonder{building:b,..} if data::is_great_work(b))));
+            assert!(
+                !view
+                    .cities
+                    .iter()
+                    .filter_map(|c| c.detail.as_ref())
+                    .flat_map(|d| &d.options)
+                    .any(|o| matches!(o.item,ProductionItem::Wonder{building:b,..} if b==building))
+            );
         }
     }
 

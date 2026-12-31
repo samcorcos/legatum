@@ -25,7 +25,9 @@ pub struct DevelopmentForecast {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GreatWorkView {
     pub player: PlayerId,
-    pub completed: Option<BuildingKind>,
+    /// The world wonders this empire built that still stand, whoever holds them now.
+    #[serde(default)]
+    pub built: Vec<BuildingKind>,
     /// Public construction commitment, even outside sight. Never includes coordinates.
     pub building: Option<BuildingKind>,
     pub city: Option<CityId>,
@@ -223,6 +225,7 @@ pub fn development_forecast(state: &GameState, player: PlayerId) -> DevelopmentF
 }
 
 pub fn great_work_views(state: &GameState, viewer: PlayerId) -> Vec<GreatWorkView> {
+    let wonders = crate::landmarks::world_wonders(state);
     state
         .players
         .iter()
@@ -273,7 +276,10 @@ pub fn great_work_views(state: &GameState, viewer: PlayerId) -> Vec<GreatWorkVie
                 });
             GreatWorkView {
                 player: p.id,
-                completed: p.great_work_completed,
+                built: (wonders.keys())
+                    .filter(|(of, _)| *of == p.id)
+                    .map(|(_, b)| *b)
+                    .collect(),
                 building,
                 city: city.map(|c| c.id),
                 progress,

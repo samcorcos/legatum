@@ -1,6 +1,6 @@
 //! What a beaten empire pays for its cities (issue 4506). A Peace that returns occupied cities may
-//! also name one payer and one recipient: Gold, one strategic resource, or both. Gold is paid at
-//! once; the resource either at once or a turn at a time.
+//! also name one payer and one recipient: Gold, one strategic resource, or both, each either at once
+//! or a turn at a time.
 //!
 //! - The recipient returns at least one city it occupies to the payer in the same Peace.
 //! - At once: from the payer's free stock. An imposed Peace takes at most [`IMPOSED_LUMP_PER_CITY`]
@@ -12,12 +12,19 @@
 //!   empire, ends it.
 //! - What is due comes before everything started later: [`reserve`] keeps the stock it needs from
 //!   new builds, purchases, upgrades and deals.
+//! - Gold a turn at a time (issue 4758): at most [`GOLD_RATE_PER_CITY`] for each city handed back,
+//!   which says nothing of the payer's income. It is paid with the other Gold of the turn
+//!   (`economy::gold_transfers`): after upkeep and before ordinary deals. Gold is counted before a
+//!   turn's treaties, so the first payment comes the turn after the Peace. An empire can offer only
+//!   what its own income covers. It may accept or be given terms beyond that: nobody else is told what
+//!   it earns, and what it can't pay is not owed later.
 //! - No road is needed. It costs the recipient's team [`points`], far fewer than a city does.
 //!
 //! `DiplomacyState::concessions` keeps what was promised and what arrived ([`Record`]).
 
 use crate::diplomacy::{
-    DiplomacyState, MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, ProposalId, ResourceTerm as DealTerm,
+    DiplomacyState, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, ProposalId,
+    ResourceTerm as DealTerm,
 };
 use crate::events::Event;
 use crate::industry::SupplyKind;
@@ -39,12 +46,14 @@ pub const IMPOSED_GOLD_DIVISOR: i32 = 2;
 pub const IMPOSED_GOLD_PER_CITY: i32 = 100;
 /// The most of a resource a turn for each city handed back.
 pub const RATE_PER_CITY: i32 = 4;
+/// The most Gold a turn for each city handed back.
+pub const GOLD_RATE_PER_CITY: i32 = 5;
 /// The most of a resource an imposed Peace takes at once for each city handed back: what
 /// [`RATE_PER_CITY`] brings while the truce lasts.
 pub const IMPOSED_LUMP_PER_CITY: i32 = 40;
 /// Conquest points (hundredths, before `position::Position::weight`) for a payment, and for a harsh
 /// one: more than [`HARSH_GOLD`], [`HARSH_RATE`] or more a turn, more than [`HARSH_LUMP`] at once,
-/// or Gold and a resource together.
+/// or Gold and a resource together. Gold each turn counts as all of its [`TURNS`] payments.
 pub const POINTS: i32 = 100;
 pub const HARSH_POINTS: i32 = 200;
 pub const HARSH_GOLD: i32 = 200;
@@ -80,6 +89,9 @@ pub struct Concession {
     /// Paid once. Exact in a signed Peace, the most that can be taken in an imposed one.
     #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
     pub gold: i32,
+    /// Paid each turn for [`TURNS`] turns, in place of `gold`.
+    #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+    pub gold_per_turn: i32,
     /// Paid each turn for [`TURNS`] turns, or once (`at_once`); the amount is positive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<Term>,
@@ -110,6 +122,9 @@ pub struct Record {
     /// What arrived at each collection so far. A resource paid at once has one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paid: Vec<i32>,
+    /// The Gold that arrived at each collection so far, of `terms.gold_per_turn`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gold_each: Vec<i32>,
     /// The turn it ended: paid out, or cancelled with collections left.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<u32>,
@@ -117,21 +132,35 @@ pub struct Record {
 
 impl Record {
     /// The resource still being paid, a turn.
-    fn stream(&self) -> Option<Term> {
-        self.terms
-            .resource
-            .filter(|_| !self.terms.at_once && self.ended.is_none())
+    pub fn stream(&self) -> Option<Term> {
+        self.terms.resource.filter(|_| self.goods_left() > 0)
+    }
+
+    /// The Gold still being paid, a turn.
+    pub fn gold_stream(&self) -> Option<i32> {
+        (self.gold_left() > 0).then_some(self.terms.gold_per_turn)
+    }
+
+    /// The Gold the recipient can count on this turn: what came last, or what was agreed. What the
+    /// payer earns is private, so it says no more than both know.
+    pub(crate) fn gold_expected(&self) -> i32 {
+        self.gold_stream()
+            .map_or(0, |n| self.gold_each.last().copied().unwrap_or(n))
     }
 
     /// The conquest points it brings its recipient's team before their weight: what was paid at
-    /// once, and the agreed rate.
+    /// once, and the agreed rates.
     pub(crate) fn points(&self) -> i32 {
         let lump = if self.terms.at_once {
             self.received()
         } else {
             0
         };
-        points(self.gold_paid, self.terms.rate(), lump)
+        Concession {
+            gold: self.gold_paid,
+            ..self.terms
+        }
+        .points_for(lump)
     }
 
     pub fn received(&self) -> i32 {
@@ -147,11 +176,24 @@ impl Record {
         }
     }
 
+    fn to_come(&self, rate: i32, so_far: &[i32]) -> u32 {
+        if rate == 0 || self.ended.is_some() {
+            return 0;
+        }
+        TURNS.saturating_sub(u32::try_from(so_far.len()).unwrap_or(TURNS))
+    }
+
+    fn goods_left(&self) -> u32 {
+        self.to_come(self.terms.rate(), &self.paid)
+    }
+
+    fn gold_left(&self) -> u32 {
+        self.to_come(self.terms.gold_per_turn, &self.gold_each)
+    }
+
     /// Collections still to come.
     pub fn left(&self) -> u32 {
-        self.stream().map_or(0, |_| {
-            TURNS.saturating_sub(u32::try_from(self.paid.len()).unwrap_or(TURNS))
-        })
+        self.goods_left().max(self.gold_left())
     }
 }
 
@@ -165,8 +207,8 @@ pub fn returned(s: &Settlement, c: &Concession) -> Vec<CityId> {
         .collect()
 }
 
-/// The conquest points the recipient's team gets, before their weight, for `gold`, and a resource at
-/// `rate` a turn or a `lump` of it.
+/// The conquest points the recipient's team gets, before their weight, for `gold` in all, and a
+/// resource at `rate` a turn or a `lump` of it.
 pub fn points(gold: i32, rate: i32, lump: i32) -> i32 {
     let goods = rate > 0 || lump > 0;
     if gold <= 0 && !goods {
@@ -193,9 +235,21 @@ impl Concession {
             .map_or(0, |t| t.amount)
     }
 
-    /// Its conquest points before their weight, if it is paid in full.
+    /// All the Gold it promises: at once, or over its [`TURNS`] turns.
+    pub fn all_gold(&self) -> i32 {
+        self.gold
+            .saturating_add(self.gold_per_turn.saturating_mul(TURNS as i32))
+    }
+
+    /// Its conquest points before their weight, if it is paid in full. The AI, the forecast and the
+    /// end of the turn all ask this.
     pub fn points(&self) -> i32 {
-        points(self.gold, self.rate(), self.lump())
+        self.points_for(self.lump())
+    }
+
+    /// The same if `lump` of the resource is what came at once.
+    fn points_for(&self, lump: i32) -> i32 {
+        points(self.all_gold(), self.rate(), lump)
     }
 }
 
@@ -260,6 +314,13 @@ impl Allowance {
             .min(self.returned.saturating_mul(RATE_PER_CITY))
             .clamp(0, MAX_DEAL_RESOURCE)
     }
+}
+
+/// The most Gold a turn a Peace may ask for `returned` cities, signed or imposed.
+pub fn gold_rate_cap(returned: i32) -> i32 {
+    returned
+        .saturating_mul(GOLD_RATE_PER_CITY)
+        .clamp(0, MAX_DEAL_GPT)
 }
 
 /// The most Gold an imposed Peace may ask for `returned` cities.
@@ -399,10 +460,19 @@ pub(crate) fn check(
     if !(0..=MAX_DEAL_GOLD).contains(&c.gold) {
         return Err(format!("A Peace can ask for at most {MAX_DEAL_GOLD} Gold"));
     }
-    if c.resource.is_none() && (c.gold == 0 || c.at_once) {
+    let most = gold_rate_cap(i32::try_from(cities.len()).unwrap_or(i32::MAX));
+    if !(0..=most).contains(&c.gold_per_turn) {
+        return Err(format!(
+            "At most {most} Gold a turn: {GOLD_RATE_PER_CITY} for each city handed back"
+        ));
+    }
+    if c.gold > 0 && c.gold_per_turn > 0 {
+        return Err("A Peace asks for Gold at once or each turn, not both".into());
+    }
+    if c.resource.is_none() && (c.all_gold() == 0 || c.at_once) {
         return Err("Name the Gold or the resource to be paid".into());
     }
-    if c.gold > 0 && (no_gold(state, c.payer) || no_gold(state, c.recipient)) {
+    if c.all_gold() > 0 && (no_gold(state, c.payer) || no_gold(state, c.recipient)) {
         return Err(crate::data::INCA_NO_GOLD_REASON.into());
     }
     if let Some(term) = c.resource {
@@ -461,9 +531,11 @@ pub(crate) fn imposed(
         let amount = t.amount.min(cap);
         (amount > 0).then_some(Term { amount, ..t })
     });
+    let returned = i32::try_from(returned(s, &c).len()).unwrap_or(i32::MAX);
     let c = Concession {
         resource,
         at_once: c.at_once && resource.is_some(),
+        gold_per_turn: c.gold_per_turn.min(gold_rate_cap(returned)),
         ..c
     };
     check(state, proposer, to, s, &c, books).ok().map(|()| c)
@@ -776,6 +848,9 @@ pub struct PaymentView {
     /// What the payer owes others a turn already.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub owed: BTreeMap<Resource, i32>,
+    /// The most Gold a turn you can offer ([`gold_rate_free`]). Told to the payer alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gold_free: Option<i32>,
 }
 
 impl PaymentView {
@@ -875,6 +950,8 @@ pub(crate) fn payment_views(
                 cities,
                 elsewhere,
                 owed,
+                gold_free: (payer == viewer && !no_gold(state, payer))
+                    .then(|| gold_rate_free(state, payer, state.team_of(recipient))),
             }
         })
         .collect()
@@ -889,14 +966,12 @@ pub(crate) fn record(state: &mut GameState, paid: &[i32], events: &mut Vec<Event
         return;
     };
     for (r, &paid) in d.concessions.iter_mut().zip(paid) {
-        if r.left() == 0 {
-            continue;
-        }
-        let term = r.stream().expect("collections are left");
+        let Some(term) = r.stream() else { continue };
         let first = r.paid.is_empty();
         let was_short = r.paid.last().is_some_and(|last| *last < term.amount);
         r.paid.push(paid);
-        let last = r.left() == 0;
+        let left = r.goods_left();
+        let last = left == 0;
         if first || last || was_short != (paid < term.amount) {
             events.push(Event::ConcessionDelivered {
                 proposal: r.proposal,
@@ -909,17 +984,77 @@ pub(crate) fn record(state: &mut GameState, paid: &[i32], events: &mut Vec<Event
                 paid,
                 at_once: false,
                 first,
-                through: Some(turn + r.left()),
+                through: Some(turn + left),
                 total: last.then(|| r.received()),
             });
         }
-        if last {
+        if r.left() == 0 {
             r.ended = Some(turn);
         }
     }
     d.concessions
         .retain(|r| r.ended.is_none_or(|end| turn < end + REMEMBERED));
     state.diplomacy = Some(d);
+}
+
+/// End of turn, as the Gold is paid: the same for Gold each turn, with one amount for each agreement
+/// (`economy::gold_transfers`). A payer that has fallen, or is at War with the recipient, paid
+/// nothing, and [`cancel_lapsed`] ends the agreement later this turn.
+pub(crate) fn record_gold(state: &mut GameState, paid: &[i32], events: &mut Vec<Event>) {
+    let turn = state.turn;
+    let Some(mut d) = state.diplomacy.take() else {
+        return;
+    };
+    let running: Vec<bool> = d.concessions.iter().map(|r| live(state, &d, r)).collect();
+    for ((r, &paid), running) in d.concessions.iter_mut().zip(paid).zip(running) {
+        let Some(due) = r.gold_stream().filter(|_| running) else {
+            continue;
+        };
+        let first = r.gold_each.is_empty();
+        let was_short = r.gold_each.last().is_some_and(|last| *last < due);
+        r.gold_each.push(paid);
+        let left = r.gold_left();
+        let last = left == 0;
+        if first || last || was_short != (paid < due) {
+            events.push(Event::ConcessionDelivered {
+                proposal: r.proposal,
+                from: r.terms.payer,
+                to: r.terms.recipient,
+                gold: 0,
+                gold_due: 0,
+                resource: None,
+                due,
+                paid,
+                at_once: false,
+                first,
+                through: Some(turn + left),
+                total: last.then(|| r.gold_each.iter().sum()),
+            });
+        }
+        if r.left() == 0 {
+            r.ended = Some(turn);
+        }
+    }
+    state.diplomacy = Some(d);
+}
+
+/// The agreements that pay Gold this turn, the oldest first, by their place in
+/// `DiplomacyState::concessions`.
+pub(crate) fn gold_due(state: &GameState, d: &DiplomacyState) -> Vec<(usize, i32)> {
+    let mut due: Vec<(usize, i32)> = (d.concessions.iter().enumerate())
+        .filter(|(_, r)| live(state, d, r))
+        .filter_map(|(i, r)| Some((i, r.gold_stream()?)))
+        .collect();
+    due.sort_by_key(|&(i, _)| (d.concessions[i].signed_turn, d.concessions[i].proposal));
+    due
+}
+
+/// The Gold a turn `payer` can offer `enemy` in a Peace: its income once that War's weariness is
+/// over, less what it promises already. Only the payer may be told.
+pub(crate) fn gold_rate_free(state: &GameState, payer: PlayerId, enemy: TeamId) -> i32 {
+    crate::diplomacy::gpt_capacity(state, payer, true, |income| {
+        crate::limited_wars::relief(state, payer, enemy, income)
+    })
 }
 
 /// Before anything is collected: War between the two teams or the fall of either empire ends an
@@ -933,20 +1068,27 @@ pub(crate) fn cancel_lapsed(state: &mut GameState, events: &mut Vec<Event>) {
         .collect();
     for i in dead {
         let r = &mut d.concessions[i];
-        let left = r.left();
-        let resource = r.stream().expect("collections are left").resource;
+        let ended: Vec<(Option<Resource>, u32)> = [
+            r.gold_stream().map(|_| (None, r.gold_left())),
+            r.stream().map(|t| (Some(t.resource), r.goods_left())),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         r.ended = Some(state.turn);
         let fallen = [r.terms.payer, r.terms.recipient]
             .into_iter()
             .find(|p| !state.player(*p).alive);
-        events.push(Event::ConcessionCancelled {
-            proposal: r.proposal,
-            from: r.terms.payer,
-            to: r.terms.recipient,
-            resource,
-            left,
-            fallen,
-        });
+        for (resource, left) in ended {
+            events.push(Event::ConcessionCancelled {
+                proposal: r.proposal,
+                from: r.terms.payer,
+                to: r.terms.recipient,
+                resource,
+                left,
+                fallen,
+            });
+        }
     }
     state.diplomacy = Some(d);
 }

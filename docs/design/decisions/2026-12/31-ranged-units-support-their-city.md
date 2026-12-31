@@ -8,4 +8,4 @@
 
 **Unchanged.** A ranged unit bought beside a garrisoned city doesn't support it without an order. The AI still prefers to shoot with its ranged units.
 
-**Not settled.** When a garrison attacks out of a fallen city, the city can end the turn empty beside an enemy that was ordered in. This change leaves that as it was.
+**Settled later the same day.** What happens when a garrison attacks out of a fallen city: `31-an-undefended-fallen-city-is-taken.md`.
