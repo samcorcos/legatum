@@ -193,6 +193,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const col = playerInk(city.owner);
   const d = city.detail;
   const ledger = useMemo(() => (d ? goldLedger(view, orders, errors) : { total: 0, sales: 0 }), [d, view, orders, errors]);
+  // This turn's sale may not repeat, so a forecast for later leaves it out and says so.
+  const beforeSales = ledger.sales > 0 ? ' before market sales' : '';
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
   // A refused build shows under Now producing, where the pick was made; other refusals stay at the foot.
   const productionErrs = errorsWhere(orders, errors, (o: Order) => isProductionOrder(o, city.id));
@@ -767,7 +769,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     // G53: every build card shows its ongoing cost. Gold/turn after sits in the tooltip, not the
     // card, to keep the card's fixed set of rows from growing per item (legatum-ui: must fit at
     // 1000x600).
-    const upkeepLine = !noGold && o.upkeep ? `${upkeepText(o.upkeep)}. Gold/turn ${signed(ledger.total)} → ${signed(o.upkeep.gold_per_turn_after + ledger.sales)} after building.` : null;
+    const upkeepLine = !noGold && o.upkeep ? `${upkeepText(o.upkeep)}. Gold/turn${beforeSales} ${signed(view.economy.gold_per_turn.total)} → ${signed(o.upkeep.gold_per_turn_after)} after building.` : null;
     // A tile-chosen build (Yam Relay Station, world wonders) opens the map placement picker; terrain improvements auto-pick.
     const unplaced = !!site && !siteChosen(o);
     const placingHere = !!site && placing(site.building);
@@ -886,7 +888,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {(materialCost || (o.item.kind === 'Unit' && classWord(o.item.unit))) && <span className="prod-unit-facts">{o.item.kind === 'Unit' && <ClassLabel kind={o.item.unit} />}{materialCost}</span>}
         {rowLine && <span className="prod-effect"><Amounts text={rowLine} /></span>}
         {!noGold && o.item.kind === 'Unit' && o.item.unit === 'Settler' && cityUpkeepForecast(view) ? <span className="prod-upkeep paid" data-testid="settler-city-upkeep"><Amounts text={cityUpkeepForecast(view)!} /></span>
-          : o.item.kind === 'Unit' && ((!noGold && o.upkeep) || (o.consumes_population && o.item.unit !== 'Settler')) && <span className={`prod-upkeep ${!noGold && o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}>{!noGold && o.upkeep && <Amounts text={upkeepText(o.upkeep)} />}{o.consumes_population && o.item.unit !== 'Settler' && <span className="prod-upkeep-after" data-testid="conscription-pop-cost">{noGold || !o.upkeep ? '−1 pop' : ' · −1 pop'}</span>}{!noGold && o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after + ledger.sales)} Gold/turn`} /></span>}</span>}
+          : o.item.kind === 'Unit' && ((!noGold && o.upkeep) || (o.consumes_population && o.item.unit !== 'Settler')) && <span className={`prod-upkeep ${!noGold && o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}>{!noGold && o.upkeep && <Amounts text={upkeepText(o.upkeep)} />}{o.consumes_population && o.item.unit !== 'Settler' && <span className="prod-upkeep-after" data-testid="conscription-pop-cost">{noGold || !o.upkeep ? '−1 pop' : ' · −1 pop'}</span>}{!noGold && o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after)} Gold/turn${beforeSales}`} /></span>}</span>}
         {o.item.kind === 'Building' && o.item.building === 'Market' && owner?.faction === 'India' && !!city.revenue_office_upkeep_savings && <span className="prod-upkeep gain" data-testid="office-city-upkeep">City upkeep: saves {city.revenue_office_upkeep_savings} Gold a turn</span>}
         {repair && <span className="prod-upkeep none">Repair · half cost</span>}
         </span>

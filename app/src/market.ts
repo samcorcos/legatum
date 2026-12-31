@@ -3,7 +3,7 @@
 import { isNoGoldPlayer, sameItem } from './data';
 import { diplomaticCost } from './diplomacy';
 import { dealsOn, freeGold, promisedGold, promisedResources } from './deals';
-import { effectiveProduction, pendingRecursiveAi } from './orders';
+import { acceptedOrders, effectiveProduction, pendingRecursiveAi } from './orders';
 import { thousands } from './score';
 import { freeStock } from './stockpile';
 import type { Breakdown, MarketView, Order, OrderError, PlayerView, ProductionItem, Resource, SupplyKind } from './types';
@@ -163,7 +163,7 @@ export function shrunkPurchase(view: PlayerView, before: { orders: readonly Orde
 export function sellable(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], row: MarketView): number {
   const free = (stock: PlayerView['stockpiles']) => { const s = stock?.find((x) => x.kind === row.kind); return s ? freeStock(s) : 0; };
   const used = free(view.stockpiles) - free([...pendingSpend(view, orders, errors).stock]);
-  return Math.max(0, row.can_sell - used - promisedResources(view, withoutHandOrder(orders, row.kind), row.kind as Resource));
+  return Math.max(0, row.can_sell - used - promisedResources(view, withoutHandOrder(acceptedOrders(orders, errors), row.kind), row.kind as Resource));
 }
 
 /** A new order's limit: a quarter over the price, for what other empires buy, and never more than you have. */
@@ -195,7 +195,7 @@ export function standingQuote(row: MarketView, free: number, byHand: number, abo
  */
 export function goldLedger(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): Breakdown & { sales: number } {
   const { total, parts } = view.economy.gold_per_turn;
-  const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
+  const valid = acceptedOrders(orders, errors);
   const rows: Breakdown['parts'] = [];
   for (const row of hasMarket(view) && !view.finished ? view.market! : []) {
     const above = row.blocked ? null : sellAbove(row, valid), hand = handOrder(valid, row.kind);
@@ -207,7 +207,7 @@ export function goldLedger(view: PlayerView, orders: readonly Order[], errors: r
   const sales = rows.reduce((n, [, gold]) => n + gold, 0);
   return { total: total + sales, parts: [...parts, ...rows], sales };
 }
-export const SALES_NOTE = 'Sales bring less if other empires sell too.';
+export const SALES_NOTE = 'Sales may bring less if other empires sell too.';
 
 /** A price in hundredths of Gold, as short as it stays useful: "0.64", "19.2", "1,240". */
 export function priceText(hundredths: number): string {

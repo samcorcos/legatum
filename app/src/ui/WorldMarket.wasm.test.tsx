@@ -11,11 +11,13 @@ import { buyForecasts, goldFor, goldLedger, handOrder, howToGet, marketPrice, pr
 import { answerDecision } from '../notice';
 import { requestReady } from '../turnReady';
 import { useGame } from '../store';
+import { fromOffset } from '../hex';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import type { MState } from '../test/fixtureState';
 import { marketState } from '../test/marketState';
 import type { Order, PlayerView } from '../types';
+import { CityPanel } from './CityPanel';
 import { DecisionNotice } from './DecisionNotice';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
@@ -408,6 +410,23 @@ describe('selling', () => {
     expect(sellable(view, [], [], row)).toBe(row.can_sell);
     const offer: Order = { type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 25 }] };
     expect(sellable(view, [offer], [], row)).toBe(row.can_sell - 25);
+    // A refused offer promises nothing.
+    const refused = [{ index: 0, message: 'No.' }], rule: Order = { type: 'SetSellAbove', kind: 'Iron', above: 100 };
+    expect(sellable(view, [offer], refused, row)).toBe(row.can_sell);
+    expect(goldLedger(view, [offer, rule], []).sales).toBeLessThan(goldLedger(view, [rule], []).sales);
+    expect(goldLedger(view, [offer, rule], refused).sales).toBe(goldLedger(view, [rule], []).sales);
+  });
+
+  it('a unit’s upkeep forecast leaves out a sale that may not repeat', () => {
+    const view = open({ change: (s) => { for (const c of [3, 4, 6, 7, 8]) spawnUnit(s, 0, 'Spearman', fromOffset(c, 8), false); } });
+    const rule: Order = { type: 'SetSellAbove', kind: 'Iron', above: 50 };
+    expect(view.economy.gold_per_turn.total).toBeLessThan(0);
+    expect(goldLedger(view, [rule], []).total).toBeGreaterThan(0);
+    act(() => useGame.setState({ orders: [[rule]] }));
+    act(() => root.render(<CityPanel city={view.cities.find((c) => c.owner === 0)!} view={view} />));
+    const after = [...host.querySelectorAll('[title="Your total Gold/turn once this unit exists"]')].map((e) => e.textContent!.replace(/\u00a0/g, ' '));
+    expect(after.length).toBeGreaterThan(0);
+    for (const t of after) expect(t).toMatch(/→ −\d+ Gold\/turn before market sales/);
   });
 });
 
