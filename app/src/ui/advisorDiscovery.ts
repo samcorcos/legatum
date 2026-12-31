@@ -2,7 +2,7 @@
 import { canTrade, handOrder, howToGet, sellable } from '../market';
 import { isExploring } from '../automation';
 import { missionAt, orList } from '../missions/model';
-import { provinceFocuses } from '../provinces';
+import { mayJoinProvince, movesThisTurn, provinceFocuses } from '../provinces';
 import { RECURSIVE_AI_PERCENT, canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../deals';
@@ -26,7 +26,7 @@ import type { Order, PlayerView, TeamId } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['campaigns', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'recursiveAiAgain', 'market', 'peacePayment'] as const;
+export const DISCOVERY_IDS = ['campaigns', 'provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'recursiveAiAgain', 'market', 'peacePayment'] as const;
 /** How much of a resource or good lies unused before the advisor says it can be sold. */
 const SPARE = 3 * SMALL_COST;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
@@ -37,6 +37,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
   for (const order of orders) {
     if (order.type === 'SetCampaign') used.add('campaigns');
     if (order.type === 'SetProvinceFocus') used.add('provinceFocus');
+    if (order.type === 'JoinProvince') used.add('joinProvince');
     if (order.type === 'SetAutomation' && order.automation === 'Explore') used.add('autoExplore');
     if (order.type === 'UpgradeSiege') used.add('siege');
     if (order.type === 'MarketSell' || order.type === 'SetSellAbove') used.add('market');
@@ -211,6 +212,16 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       { instruction: `${click} what comes first.`, target: control('provinceFocus') },
     ],
     ctx.selection?.kind === 'city' && ctx.selection.id === governed.id ? 1 : 0);
+  // The Industrial era: the cities the player has run since the start may join provinces too.
+  const giving = !ctx.placingBuild && available('joinProvince') && cities.find((c) => mayJoinProvince(v, c.id) && c.detail?.resistance === 0 && c.occupation_lock == null && !isOccupied(c)
+    && !movesThisTurn(ctx.orders, 'JoinProvince', c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
+  if (giving) return lesson('joinProvince', 'Your own cities can join provinces',
+    'A governor then chooses what the city builds. You can take the city back later.',
+    [
+      { instruction: `${click} ${giving.name}.`, target: { kind: 'tile', hex: giving.pos } },
+      { instruction: `${click} the button that names its province, if you want a governor there.`, target: control('joinProvince') },
+    ],
+    ctx.selection?.kind === 'city' && ctx.selection.id === giving.id ? 1 : 0);
   // The first shortage: an idle city's next build waits for a material, or the open city can't start a build for want of one.
   // An open city with nothing in production still needs its build chosen first.
   const openCity = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;

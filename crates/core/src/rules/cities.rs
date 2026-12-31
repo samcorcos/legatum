@@ -394,7 +394,7 @@ fn apply_order(
     events: &mut Vec<Event>,
 ) {
     if crate::provinces::is_province_order(order) {
-        crate::provinces::apply_order(state, player, order);
+        crate::provinces::apply_order(state, player, order, events);
         return;
     }
     if let Order::PursueMission {

@@ -111,7 +111,8 @@ export function CitiesOverview() {
   const effectiveSort = noGold && sort.key === 'gold' ? DEFAULT_CITY_SORT : sort;
   const rows = useMemo(() => (view ? sortRows(cityRows(view, orders ?? []), effectiveSort) : []), [view, orders, effectiveSort]);
   const groups = view ? cityGroups(view, rows) : [];
-  const replacements = view ? replacementRows(view, rows) : [];
+  // From the Industrial era any province city may take the place, so each city's own panel has the choice.
+  const replacements = view && !view.provinces?.free_choice ? replacementRows(view, rows) : [];
   const close = () => set({ citiesOpen: false });
   const { dialogProps } = useModalDialog({
     open: shown, onClose: close, initialFocus: closeButton, backdrop: 'pointerdown',

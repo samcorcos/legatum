@@ -315,8 +315,14 @@ pub enum Order {
         province: u32,
         focus: crate::provinces::ProvinceFocus,
     },
-    /// Provinces: answer the offer to fill an empty hand-run place with a bordering province city,
-    /// or turn it down (`city: None`). The choice stays open after a no.
+    /// Provinces, from the player's Industrial era: a hand-run city joins the nearest province
+    /// with room, or a new one.
+    JoinProvince {
+        city: CityId,
+    },
+    /// Provinces: fill an empty hand-run place with a province city, or turn the offer down
+    /// (`city: None`). Before the Industrial era the city must border one you run. The choice
+    /// stays open after a no.
     RunByHand {
         #[serde(default)]
         city: Option<CityId>,

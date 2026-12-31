@@ -1,5 +1,6 @@
 //! Provinces (#4107): an empire runs its first five cities by hand. Every later city joins a
 //! province, a group of up to five neighbouring cities whose governor develops them (`governor`).
+//! From its Industrial era the player may also give those five to provinces, and take cities back (#4846).
 //!
 //! Each empire's hand-run cities and provinces are two lists on `Player`. `reconcile` brings them
 //! up to date with who holds which city, so founding, capture, purchase, settlement, Peace and
@@ -14,12 +15,14 @@ use crate::types::*;
 use crate::{governor, limited_wars};
 use serde::{Deserialize, Serialize};
 
-/// Cities an empire always runs by hand.
+/// The most cities an empire runs by hand: its first five, until it gives one away.
 pub const HAND_RUN_CITIES: usize = 5;
 /// The most cities one province holds.
 pub const PROVINCE_CITIES: usize = 5;
 /// A new city joins a province with a city this near, in hexes.
 pub const JOIN_RANGE: i32 = 6;
+/// The era (0-based, Industrial) from which the player moves cities between their own hands and provinces.
+pub const FREE_CHOICE_ERA: u8 = 4;
 /// What the governor picks is built this much faster, in percent.
 pub const GOVERNOR_BOOST_PERCENT: i32 = 10;
 
@@ -113,12 +116,21 @@ pub struct ProvincesView {
     pub replacements: Vec<CityId>,
     /// Ask the player about `replacements` now. After a no they stay available without a prompt.
     pub offer: bool,
+    /// From the Industrial era: any hand-run city may join a province, and any province city may
+    /// fill an empty hand-run place, bordering or not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub free_choice: bool,
 }
 
 impl ProvincesView {
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
+}
+
+/// Whether `player` may move cities between their own hands and provinces.
+fn free_choice(state: &GameState, player: PlayerId) -> bool {
+    crate::eras::era_of(state, player) >= FREE_CHOICE_ERA
 }
 
 /// The province `city` belongs to, if a governor runs it for its present owner.
@@ -155,6 +167,32 @@ fn next_name(faction: Faction, own: &Provinces) -> Option<String> {
         .map(|n| n.to_string())
 }
 
+/// Put `city` in the nearest province with room, or in a new one.
+fn join(state: &GameState, own: &mut Provinces, city: &City, events: &mut Vec<Event>) {
+    if let Some(found) = own.joining(city.pos, |c| state.cities.get(&c).map(|c| c.pos)) {
+        let p = own.provinces.iter_mut().find(|p| p.id == found);
+        let p = p.expect("found above");
+        p.cities.push(city.id);
+        p.cities.sort();
+        return;
+    }
+    let name = next_name(state.player(city.owner).faction, own)
+        .unwrap_or_else(|| format!("Province of {}", city.name));
+    events.push(Event::ProvinceFormed {
+        owner: city.owner,
+        city: city.id,
+        name: name.clone(),
+        at: city.pos,
+    });
+    own.provinces.push(Province {
+        id: own.next_id,
+        name,
+        focus: ProvinceFocus::Balanced,
+        cities: vec![city.id],
+    });
+    own.next_id += 1;
+}
+
 /// Bring every empire's lists up to date with the cities it owns.
 pub(crate) fn reconcile(state: &mut GameState, events: &mut Vec<Event>) {
     for i in 0..state.players.len() {
@@ -176,7 +214,8 @@ pub(crate) fn reconcile(state: &mut GameState, events: &mut Vec<Event>) {
                         limited_wars::legal_owner(state, city) == me || state.at_war(me, city.owner)
                     }))
         });
-        if own.hand_run.len() < before {
+        // Once cities may be given away, only a player still running all five is asked.
+        if own.hand_run.len() < before && (before == HAND_RUN_CITIES || !free_choice(state, me)) {
             own.offer = true;
         }
         for p in &mut own.provinces {
@@ -184,40 +223,18 @@ pub(crate) fn reconcile(state: &mut GameState, events: &mut Vec<Event>) {
         }
         own.provinces.retain(|p| !p.cities.is_empty());
 
-        let unplaced: Vec<(CityId, Hex, String)> = state
+        let unplaced: Vec<&City> = state
             .cities
             .values()
             .filter(|c| owns(c.id).is_some())
             .filter(|c| !own.hand_run.contains(&c.id) && own.of(c.id).is_none())
-            .map(|c| (c.id, c.pos, c.name.clone()))
             .collect();
-        for (id, pos, city_name) in unplaced {
+        for city in unplaced {
             if own.provinces.is_empty() && own.hand_run.len() < HAND_RUN_CITIES {
-                own.hand_run.push(id);
+                own.hand_run.push(city.id);
                 continue;
             }
-            if let Some(found) = own.joining(pos, |c| state.cities.get(&c).map(|c| c.pos)) {
-                let p = own.provinces.iter_mut().find(|p| p.id == found);
-                let p = p.expect("found above");
-                p.cities.push(id);
-                p.cities.sort();
-                continue;
-            }
-            let name = next_name(state.players[i].faction, &own)
-                .unwrap_or_else(|| format!("Province of {city_name}"));
-            events.push(Event::ProvinceFormed {
-                owner: me,
-                city: id,
-                name: name.clone(),
-                at: pos,
-            });
-            own.provinces.push(Province {
-                id: own.next_id,
-                name,
-                focus: ProvinceFocus::Balanced,
-                cities: vec![id],
-            });
-            own.next_id += 1;
+            join(state, &mut own, city, events);
         }
         if own.provinces.is_empty() || own.hand_run.len() >= HAND_RUN_CITIES {
             own.offer = false;
@@ -278,12 +295,13 @@ pub fn view(state: &GameState, player: PlayerId) -> ProvincesView {
         provinces: own.provinces.clone(),
         next_name: next_name(state.player(player).faction, own),
         offer: own.offer && !replacements.is_empty(),
+        free_choice: free_choice(state, player),
         replacements,
     }
 }
 
-/// Where a city the viewer founds at `pos` would go, for the Settler's preview. None
-/// overseas, where colonies run themselves.
+/// Where a city the viewer founds at `pos` would go, for the Settler's preview, or where the
+/// hand-run city standing there would if it joined a province. None overseas, where colonies run themselves.
 pub fn joins(view: &crate::view::PlayerView, pos: Hex) -> Option<Joins> {
     if view.overseas(pos) {
         return None;
@@ -293,7 +311,8 @@ pub fn joins(view: &crate::view::PlayerView, pos: Hex) -> Option<Joins> {
         provinces: view.provinces.provinces.clone(),
         ..Default::default()
     };
-    if own.provinces.is_empty() && own.hand_run.len() < HAND_RUN_CITIES {
+    let standing = (view.cities.iter()).any(|c| c.pos == pos && own.hand_run.contains(&c.id));
+    if !standing && own.provinces.is_empty() && own.hand_run.len() < HAND_RUN_CITIES {
         return Some(Joins::HandRun);
     }
     let at = |c: CityId| view.cities.iter().find(|v| v.id == c).map(|v| v.pos);
@@ -315,7 +334,10 @@ pub fn joins(view: &crate::view::PlayerView, pos: Hex) -> Option<Joins> {
 pub fn is_province_order(order: &Order) -> bool {
     matches!(
         order,
-        Order::SetProvinceFocus { .. } | Order::RunByHand { .. } | Order::DeclineForge { .. }
+        Order::SetProvinceFocus { .. }
+            | Order::JoinProvince { .. }
+            | Order::RunByHand { .. }
+            | Order::DeclineForge { .. }
     )
 }
 
@@ -327,11 +349,24 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                 return Err("No such province of yours".into());
             }
         }
+        Order::JoinProvince { city } => {
+            if !free_choice(state, player) {
+                return Err("Your own cities may join provinces from your Industrial era".into());
+            }
+            let held = |c: &City| limited_wars::owns(state, player, c);
+            if !own.hand_run.contains(&city) || !state.cities.get(&city).is_some_and(held) {
+                return Err("You do not run that city yourself".into());
+            }
+        }
         Order::RunByHand { city: Some(city) } => {
             if own.hand_run.len() >= HAND_RUN_CITIES {
                 return Err(format!("You already run {HAND_RUN_CITIES} cities yourself"));
             }
-            if !replacements(state, player).contains(&city) {
+            if free_choice(state, player) {
+                if own.of(city).is_none() {
+                    return Err("That city is not in one of your provinces".into());
+                }
+            } else if !replacements(state, player).contains(&city) {
                 return Err("That city does not border a city you run yourself".into());
             }
         }
@@ -344,12 +379,30 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
 }
 
 /// Apply an already-checked province order.
-pub fn apply_order(state: &mut GameState, player: PlayerId, order: &Order) {
+pub fn apply_order(
+    state: &mut GameState,
+    player: PlayerId,
+    order: &Order,
+    events: &mut Vec<Event>,
+) {
     let own = &mut state.player_mut(player).provinces;
     match *order {
         Order::SetProvinceFocus { province, focus } => {
             if let Some(p) = own.provinces.iter_mut().find(|p| p.id == province) {
                 p.focus = focus;
+            }
+        }
+        Order::JoinProvince { city } => {
+            let mut own = std::mem::take(own);
+            own.offer = false;
+            own.hand_run.retain(|c| *c != city);
+            join(state, &mut own, &state.cities[&city], events);
+            state.player_mut(player).provinces = own;
+            // The build under way and the queue go on. A project would never end, so it stops
+            // and the governor takes over.
+            let c = state.cities.get_mut(&city).expect("checked");
+            if matches!(c.producing, Some(ProductionItem::Project { .. })) {
+                c.switch_production(None);
             }
         }
         Order::RunByHand { city } => {

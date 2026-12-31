@@ -590,6 +590,8 @@ export interface ProvincesView {
   replacements: CityId[];
   /** Ask about `replacements` now. After a no they stay available without a prompt. */
   offer: boolean;
+  /** From your Industrial era: any city you run may join a province, and any province city may fill an empty place. */
+  free_choice?: boolean;
 }
 
 /** Where a city founded on a tile would go (core `provinces::Joins`). A null name: the province is named after the city. */
@@ -1668,6 +1670,7 @@ export type Order =
   | { type: 'Raze'; city: CityId; razing?: boolean }
   | { type: 'SetProduction'; city: CityId; item: ProductionItem }
   | { type: 'SetProvinceFocus'; province: number; focus: ProvinceFocus }
+  | { type: 'JoinProvince'; city: CityId }
   | { type: 'RunByHand'; city: CityId | null }
   | { type: 'DeclineForge'; city: CityId }
   | { type: 'SetProductionQueue'; city: CityId; queue: ProductionItem[] }

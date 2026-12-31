@@ -138,6 +138,7 @@ fn encode(order: &Order) -> Vec<i32> {
         }
         Order::PursueMission { .. }
         | Order::SetProvinceFocus { .. }
+        | Order::JoinProvince { .. }
         | Order::RunByHand { .. }
         | Order::DeclineForge { .. } => {
             panic!("numeric profiling tape does not encode province orders")

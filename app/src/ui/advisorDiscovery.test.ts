@@ -1457,6 +1457,15 @@ describe('feature discovery', () => {
     me.faction = people;
     expect(discoveriesUsed([{ type: 'SetProvinceFocus', province: 0, focus: 'Industry' }])).toContain('provinceFocus');
     expect(discoverySuggestion(ctx, left, ['provinceFocus'], {})?.id).not.toBe('provinceFocus');
+    // The Industrial era: a city you run may join a province.
+    const later = seen.filter((id) => id !== 'joinProvince');
+    view.provinces = { ...view.provinces, hand_run: [city.id], provinces: [] };
+    expect(discoverySuggestion(ctx, later, [], {})?.id).not.toBe('joinProvince');
+    view.provinces.free_choice = true;
+    expect(discoverySuggestion(ctx, later, [], {})).toMatchObject({ id: 'joinProvince', current: 1,
+      steps: [{ target: { kind: 'tile', hex: city.pos } }, { target: { kind: 'control', name: 'joinProvince' } }] });
+    expect(discoveriesUsed([{ type: 'JoinProvince', city: city.id }])).toContain('joinProvince');
+    expect(discoverySuggestion(ctx, later, ['joinProvince'], {})?.id).not.toBe('joinProvince');
     view.turn = 120;
   });
 });

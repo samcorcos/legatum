@@ -24,7 +24,7 @@ const DECISION_KIND: Record<Order['type'], DecisionKind> = {
   RespondToProposal: 'diplomacy', WithdrawProposal: 'diplomacy', Coalition: 'diplomacy', GiveGold: 'diplomacy',
   MarketBuy: 'diplomacy', MarketSell: 'diplomacy', SetSellAbove: 'diplomacy',
   PursueMission: 'missions', Action: 'missions',
-  SetCampaign: 'strategy', CampaignReport: 'strategy', SetProvinceFocus: 'strategy', RunByHand: 'strategy', DeclineForge: 'strategy',
+  SetCampaign: 'strategy', CampaignReport: 'strategy', SetProvinceFocus: 'strategy', JoinProvince: 'strategy', RunByHand: 'strategy', DeclineForge: 'strategy',
 };
 
 function decisionKind(order: Order, view: PlayerView): DecisionKind {

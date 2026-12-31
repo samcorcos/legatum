@@ -144,6 +144,7 @@ impl Tape {
                                     | "Coalition"
                                     | "PursueMission"
                                     | "SetProvinceFocus"
+                                    | "JoinProvince"
                                     | "RunByHand"
                                     | "DeclineForge"
                             )
@@ -761,6 +762,7 @@ mod tests {
                 province: 1,
                 focus: legatum_core::ProvinceFocus::Industry,
             },
+            Order::JoinProvince { city: CityId(35) },
             Order::RunByHand {
                 city: Some(CityId(35)),
             },
@@ -789,7 +791,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 48;
+    const ORDER_VARIANTS: usize = 49;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -831,6 +833,7 @@ mod tests {
             Order::PromoteUnit { .. } => 35,
             Order::RenameUnit { .. } => 36,
             Order::SetProvinceFocus { .. } => 37,
+            Order::JoinProvince { .. } => 48,
             Order::RunByHand { .. } => 38,
             Order::DeclineForge { .. } => 39,
             Order::PursueMission { .. } => 42,

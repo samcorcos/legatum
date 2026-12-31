@@ -69,9 +69,9 @@ import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, factoryNote, industryBuildingRecipe, isIndustryMode } from '../industry';
-import { FocusPicker } from './ProvinceControls';
+import { CityRunner, FocusPicker } from './ProvinceControls';
 import { isOccupied, occupiedLine, settleButton } from '../limitedWars';
-import { foodEaten, governedNote, governorNext, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runByHandAnswer, runsItself } from '../provinces';
+import { foodEaten, governedNote, governorNext, mayJoinProvince, movesThisTurn, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runsItself } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -1181,7 +1181,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   </div>;
   const enemy = view.players.find((p) => p.id === city.occupied_from)?.team;
   const held = isOccupied(city) && city.owner === view.me;
-  const province = held || city.owner !== view.me || runByHandAnswer(orders) === city.id ? undefined : provinceOf(view, city.id);
+  const province = held || city.owner !== view.me || movesThisTurn(orders, 'RunByHand', city.id) ? undefined : provinceOf(view, city.id);
   const next = province ? governorNext(view, city, orders, queue) : null;
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;
   // Nothing chosen and nothing queued: the heading below asks for the choice, so the empty bar and queue line would only
@@ -1356,6 +1356,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {province && <section className="cp-block pv-card" data-testid="city-province" aria-label={province.name}>
         <div className="pv-card-head"><b>{province.name}</b><small>Its governor puts first:</small></div>
         <FocusPicker province={province} faction={faction} orders={orders} disabled={observerActive || view.finished} />
+        {!observerActive && <CityRunner view={view} city={city} orders={orders} disabled={view.finished} />}
+      </section>}
+      {!observerActive && !held && city.owner === view.me && (mayJoinProvince(view, city.id) || movesThisTurn(orders, 'RunByHand', city.id)) && <section className="cp-block" aria-label="Who runs this city">
+        <CityRunner view={view} city={city} orders={orders} disabled={view.finished} />
       </section>}
       {!held && nowBlock}
 

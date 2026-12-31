@@ -16,12 +16,12 @@ import type { GameWindow } from './tour/helpers';
 const SHOTS = process.env.PROVINCES_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const TURN = 60;
-const HAND: [number, number][] = [[3, 4], [3, 9], [3, 14], [8, 4], [8, 14]];
+const HAND: [number, number][] = [[3, 4], [3, 9], [3, 14], [9, 4], [8, 14]];
 const GOVERNED: [number, number][] = [[14, 6], [14, 11]];
 const TAKEN: [number, number] = [28, 9];
 
 /** Rome with five cities of its own, two governed ones (each on Iron, ready for a Forge) and one it occupies. */
-function provincesSave() {
+function provincesSave(era = 2) {
   const setup = makeStandardSetup('99123', 'Rome', 'Byzantium', 'Ada', 'Rival');
   setup.width = 40; setup.height = 20;
   setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: (['Rome', 'Byzantium'] as const)[i]! }));
@@ -30,7 +30,7 @@ function provincesSave() {
   s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 1; row <= 18; row++) for (let col = 1; col <= 38; col++) s.terrain[row * s.width + col] = 'Plains';
   s.resource = s.terrain.map(() => null);
-  for (const p of s.players) { p.explored.fill(1); p.gold = 500; p.techs = TECHS.filter((t) => TECH_ERA[t] <= 2); }
+  for (const p of s.players) { p.explored.fill(1); p.gold = 500; p.techs = TECHS.filter((t) => TECH_ERA[t] <= era); }
   for (const [col, row] of [...HAND, ...GOVERNED]) spawnUnit(s, 0, 'Settler', fromOffset(col, row), false);
   // The first city founded is the capital, which nobody can raze.
   for (const [col, row] of [[35, 9], TAKEN] as const) spawnUnit(s, 1, 'Settler', fromOffset(col, row), false);
@@ -73,7 +73,7 @@ function provincesSave() {
   };
 }
 
-const fix = provincesSave();
+const fix = provincesSave(), industrial = provincesSave(3);
 const select = (page: Page, kind: 'city' | 'unit', id: number) => page.evaluate(({ kind, id }) => (window as unknown as GameWindow).legatum.getState().select({ kind, id }, true), { kind, id });
 const orders = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat] ?? []; });
 const detail = (page: Page, id: number) => page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.cities.find((c) => c.id === id)!.detail!; }, id);
@@ -156,6 +156,41 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(page.getByTestId('occupied-city-card')).toBeVisible();
     await expect(page.getByTestId('city-raze')).toBeVisible();
     await shot(page, info, `occupied-${tag}`);
+  });
+
+  test(`from the Industrial era a city you run joins a province and comes back (${tag})`, async ({ page }, info) => {
+    await page.setViewportSize(size);
+    await openGame(page, industrial.game, { turn: TURN });
+    const asks = page.getByRole('button', { name: /^No Forge in/ });
+    for (let n = await page.getByTestId('forge-ask').count(); n > 0; n--) await asks.first().click();
+    const id = industrial.hand[3]!, panel = page.locator('.city-panel');
+    // A city too far from the province names the new one it would start, inside the panel.
+    await select(page, 'city', industrial.hand[2]!);
+    const join = panel.getByTestId('join-province');
+    await expect(join).toContainText('Start a new province, ');
+    for (const name of [null, 'Lower Rhenish–Westphalian Circle']) {
+      if (name) await join.evaluate((el, n) => { el.textContent = `Start a new province, ${n}`; }, name);
+      expect(await join.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1)).toBe(true);
+      await shot(page, info, `${name ? 'long-name' : 'new-province'}-${tag}`);
+    }
+    await select(page, 'city', id);
+    await expect(panel.getByTestId('city-give')).toContainText('Join Gallia Narbonensis');
+    await shot(page, info, `give-${tag}`);
+    await panel.getByTestId('join-province').click();
+    await expect(panel.getByTestId('city-runner-chosen')).toBeVisible();
+    expect(await orders(page)).toContainEqual({ type: 'JoinProvince', city: id });
+    await shot(page, info, `given-${tag}`);
+    await page.keyboard.press('Escape');
+    await endTurn(page, TURN + 1);
+    expect((await detail(page, id)).province).toBe(0);
+    await select(page, 'city', id);
+    await expect(panel.getByTestId('run-city-yourself')).toBeVisible();
+    await shot(page, info, `take-back-${tag}`);
+    await panel.getByTestId('run-city-yourself').click();
+    expect(await orders(page)).toContainEqual({ type: 'RunByHand', city: id });
+    await page.keyboard.press('Escape');
+    await endTurn(page, TURN + 2);
+    expect((await detail(page, id)).province).toBeUndefined();
   });
 
   test(`a lost place is offered to a neighbouring province city (${tag})`, async ({ page }, info) => {

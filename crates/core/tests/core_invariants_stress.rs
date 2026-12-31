@@ -89,6 +89,7 @@ fn order_tag(order: &Order) -> &'static str {
         Order::BuyCity { .. } => "BuyCity",
         Order::PursueMission { .. } => "PursueMission",
         Order::SetProvinceFocus { .. } => "SetProvinceFocus",
+        Order::JoinProvince { .. } => "JoinProvince",
         Order::RunByHand { .. } => "RunByHand",
         Order::DeclineForge { .. } => "DeclineForge",
     }
@@ -145,6 +146,7 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "BuyCity",
     "PursueMission",
     "SetProvinceFocus",
+    "JoinProvince",
     "RunByHand",
     "DeclineForge",
 ];
@@ -1360,6 +1362,7 @@ fn generate_exhaustive_fuzz_orders(
                 ],
             ),
         });
+        list.push(Order::JoinProvince { city: sample_city });
         list.push(Order::RunByHand {
             city: rng.chance(70).then_some(sample_city),
         });
