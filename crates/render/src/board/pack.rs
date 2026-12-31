@@ -39,6 +39,10 @@ pub struct Hold {
 pub struct Level {
     pub corners: Range<u32>,
     pub indices: Range<u32>,
+    /// How many of the last indices are only drawn while it grows: its coarser copy, on the way to it (`Pack::from`).
+    pub under: u32,
+    /// Whether what it grows out of is in the other pack (`Pack::grows_from`), and not the next level of this one.
+    pub out: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -56,6 +60,7 @@ pub struct Bend {
     pub bones: u32,
     /// None in a pack with a `round`, whose corners name their own part.
     pub holds: Vec<Hold>,
+    /// None in a finer copy of a unit, which bends by the poses of the unit's own pack.
     pub poses: Vec<f32>,
 }
 
@@ -65,9 +70,11 @@ pub struct Pack {
     pub corners: Vec<Corner>,
     pub indices: Vec<u16>,
     pub bend: Option<Bend>,
-    /// Where each corner starts from as it grows out of its lighter copy (`growing_still` in models.wgsl). Empty in a pack that does
-    /// not grow. The last byte says how late a corner goes.
+    /// Where each corner starts from, on the coarser copy that its level grows out of (`growing` in models.wgsl), and in a pack that
+    /// bends, how that place hangs. Empty in a pack that does not grow. The last byte says how late a corner of a town goes, and on a unit,
+    /// 255 for one that starts or ends in a point.
     pub from: Vec<Corner>,
+    pub from_holds: Vec<Hold>,
     /// The pack with the lighter copy of these models, for one that grows.
     pub grows_from: Option<String>,
     /// How its parts move, where it has any: the seconds in which they all come round, and the steps those take. The poses
@@ -90,6 +97,9 @@ struct Listed {
     poses: usize,
     #[serde(default)]
     round: Option<f32>,
+    /// The pack by whose poses this one bends, for a finer copy of a unit (`close_units.rs`).
+    #[serde(default)]
+    poses_of: Option<String>,
     /// The pack out of which the models of this one grow, in format 2.
     #[serde(default)]
     grows_from: Option<String>,
@@ -104,6 +114,8 @@ struct ListedModel {
 struct ListedLevel {
     corners: [u32; 2],
     indices: [u32; 2],
+    #[serde(default)]
+    under: u32,
 }
 #[derive(Deserialize)]
 struct ListedPaint {
@@ -133,12 +145,51 @@ impl Pack {
     /// that bends may go without its skin.
     pub fn named(name: &str, files: &BTreeMap<String, Vec<u8>>) -> Result<Self, String> {
         let pack = Self::read(files)?;
+        let of = pack.manifest.get("poses_of").and_then(|v| v.as_str());
+        let light = super::close_units::light(name);
+        if of != light {
+            return Err("Poses of another pack".into());
+        }
+        if light.is_some() {
+            pack.grows_as_a_unit(light)?;
+        }
         match pack.round {
             Some(_) if name != "works" && !name.starts_with("landmark-") => {
                 Err("Parts that move, outside the land works and built wonders".into())
             }
             _ => Ok(pack),
         }
+    }
+
+    /// Whether each model of a unit's finer copy can grow out of its lighter one: in two levels, each with the coarser copy below it.
+    fn grows_as_a_unit(&self, light: Option<&str>) -> Result<(), String> {
+        if self.grows_from.as_deref() != light {
+            return Err("It does not grow out of its own unit".into());
+        }
+        for (name, model) in &self.models {
+            let sound = |l: &Level| {
+                let from = &self.from[l.corners.start as usize..l.corners.end as usize];
+                let named = &self.indices[l.indices.start as usize..l.indices.end as usize];
+                let (own, below) = named.split_at(named.len() - l.under as usize);
+                // The coarser copy's corners start under an open sky of less than nothing (`grown` in models.wgsl).
+                let coarser = |&i: &u16| from[usize::from(i)].normal[3] < 0;
+                from.len() <= 1 << 16
+                    && !below.is_empty()
+                    && below.iter().all(coarser)
+                    && !own.iter().any(coarser)
+            };
+            if model.levels.len() != 2 || !model.levels.iter().all(sound) {
+                return Err(format!("{name} has no two levels that grow"));
+            }
+        }
+        Ok(())
+    }
+
+    fn sized(size: [u32; 2]) -> Result<[u32; 2], String> {
+        if size.iter().any(|s| !(1..=SHEET).contains(s)) {
+            return Err(format!("A sheet of {size:?}"));
+        }
+        Ok(size)
     }
 
     pub fn read(files: &BTreeMap<String, Vec<u8>>) -> Result<Self, String> {
@@ -172,13 +223,20 @@ impl Pack {
                 let own = Level {
                     corners: within(l.corners, corners.len())?,
                     indices: within(l.indices, indices.len())?,
+                    under: l.under,
+                    out: false,
                 };
                 let named = &indices[own.indices.start as usize..own.indices.end as usize];
                 let whole = named.len().is_multiple_of(3)
+                    && l.under.is_multiple_of(3)
+                    && l.under < l.indices[1]
                     && named.iter().all(|&i| u32::from(i) < l.corners[1]);
                 whole.then_some(own)
             };
-            let levels: Option<Vec<_>> = m.levels.into_iter().map(level).collect();
+            let mut levels: Option<Vec<_>> = m.levels.into_iter().map(level).collect();
+            if let Some(last) = levels.as_mut().and_then(|l| l.last_mut()) {
+                last.out = true;
+            }
             let levels = levels
                 .filter(|l| !l.is_empty() && m.radius > 0. && m.high > 0.)
                 .ok_or_else(|| format!("{name} is damaged"))?;
@@ -195,14 +253,49 @@ impl Pack {
         if models.is_empty() {
             return Err("An empty pack".into());
         }
-        if grows && list.bones > 0 {
-            return Err("Only what stands stiff can grow".into());
+        if grows && list.bones > 0 && list.poses_of.is_none() {
+            return Err("Only a copy that bends by another pack's poses can grow".into());
         }
         let bend = match (list.bones, list.round) {
             (0, None) => None,
             (0, Some(_)) => return Err("A round without parts".into()),
             (bones, None) => {
                 let holds = rows(files, "skin.v")?;
+                if list.poses_of.is_some() {
+                    let bend = Bend {
+                        bones,
+                        holds,
+                        poses: vec![],
+                    };
+                    let from_holds = if grows {
+                        rows(files, "from.s")?
+                    } else {
+                        vec![]
+                    };
+                    let was = Bend {
+                        bones,
+                        holds: from_holds,
+                        poses: vec![],
+                    };
+                    if bones > BONES
+                        || !bend.holds(corners.len())
+                        || !was.holds(if grows { corners.len() } else { 0 })
+                    {
+                        return Err("skin.v or from.s is damaged".into());
+                    }
+                    return Self::sized(list.paint.size).map(|size| Self {
+                        models,
+                        corners,
+                        indices,
+                        bend: Some(bend),
+                        from,
+                        from_holds: was.holds,
+                        grows_from: list.grows_from,
+                        round: None,
+                        size,
+                        manifest,
+                    });
+                }
                 Some(Bend::read(files, bones, list.poses, holds, corners.len())?)
             }
             (bones, Some(_)) => {
@@ -226,16 +319,14 @@ impl Pack {
         {
             return Err("Parts that do not come round".into());
         }
-        let size = list.paint.size;
-        if size.iter().any(|s| !(1..=SHEET).contains(s)) {
-            return Err(format!("A sheet of {size:?}"));
-        }
+        let size = Self::sized(list.paint.size)?;
         Ok(Self {
             models,
             corners,
             indices,
             bend,
             from,
+            from_holds: vec![],
             grows_from: list.grows_from,
             round: list.round.map(|seconds| (seconds, steps)),
             size,
@@ -245,6 +336,15 @@ impl Pack {
 }
 
 impl Bend {
+    /// Whether each of so many corners hangs whole on bones that are there.
+    fn holds(&self, corners: usize) -> bool {
+        let held = |h: &Hold| {
+            h.bones.iter().all(|&b| u32::from(b) < self.bones)
+                && h.shares.iter().map(|&s| u32::from(s)).sum::<u32>() == 255
+        };
+        self.holds.len() == corners && self.holds.iter().all(held)
+    }
+
     fn read(
         files: &BTreeMap<String, Vec<u8>>,
         bones: u32,
@@ -252,26 +352,22 @@ impl Bend {
         holds: Vec<Hold>,
         corners: usize,
     ) -> Result<Self, String> {
-        let poses: Vec<f32> = rows(files, "poses.f32")?;
-        let held = |h: &Hold| {
-            h.bones.iter().all(|&b| u32::from(b) < bones)
-                && h.shares.iter().map(|&s| u32::from(s)).sum::<u32>() == 255
+        let own = Self {
+            bones,
+            holds,
+            poses: rows(files, "poses.f32")?,
         };
-        if holds.len() != corners || !holds.iter().all(held) {
+        if !own.holds(corners) {
             return Err("skin.v is damaged".into());
         }
         let whole = count.checked_mul(bones as usize * 12);
-        if bones > BONES || count == 0 || whole != Some(poses.len()) {
+        if bones > BONES || count == 0 || whole != Some(own.poses.len()) {
             return Err("poses.f32 does not match its list".into());
         }
-        if !poses.iter().all(|v| v.is_finite()) {
+        if !own.poses.iter().all(|v| v.is_finite()) {
             return Err("A bone lies nowhere".into());
         }
-        Ok(Self {
-            bones,
-            holds,
-            poses,
-        })
+        Ok(own)
     }
 }
 

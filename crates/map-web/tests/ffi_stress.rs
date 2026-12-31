@@ -351,23 +351,39 @@ fn pack_derived_texture_dimensions_are_validated_before_upload() {
     let poses_8193_bytes = 8193 * POSE_BYTES_PER_BONE; // 393,264 bytes
     assert!(check_pack_budget(0, manifest_8193.len(), poses_8193_bytes).is_ok());
     assert!(
-        validate_pack_manifest(manifest_8193, Some(poses_8193_bytes), 8192).is_err(),
+        validate_pack_manifest("unit-foot", manifest_8193, Some(poses_8193_bytes), 8192).is_err(),
         "1-bone 8193-pose pack must be rejected before GPU upload"
     );
 
     // Boundary: 1 bone with 8,192 poses fits an 8192-limit device but is rejected on a 4096-limit device.
     let manifest_8192 = br#"{"format":1,"paint":{"size":[256,256]},"bones":1,"poses":8192}"#;
     let poses_8192_bytes = 8192 * POSE_BYTES_PER_BONE;
-    assert!(validate_pack_manifest(manifest_8192, Some(poses_8192_bytes), 8192).is_ok());
-    assert!(validate_pack_manifest(manifest_8192, Some(poses_8192_bytes), 4096).is_err());
+    assert!(
+        validate_pack_manifest("unit-foot", manifest_8192, Some(poses_8192_bytes), 8192).is_ok()
+    );
+    assert!(
+        validate_pack_manifest("unit-foot", manifest_8192, Some(poses_8192_bytes), 4096).is_err()
+    );
 
     // Derived pose texture width (`bones * 3`) also obeys device limit and MAX_PACK_BONES.
     let manifest_128_bones = br#"{"format":1,"paint":{"size":[64,64]},"bones":128,"poses":1}"#;
     assert!(
-        validate_pack_manifest(manifest_128_bones, Some(128 * POSE_BYTES_PER_BONE), 8192).is_ok()
+        validate_pack_manifest(
+            "unit-foot",
+            manifest_128_bones,
+            Some(128 * POSE_BYTES_PER_BONE),
+            8192
+        )
+        .is_ok()
     );
     assert!(
-        validate_pack_manifest(manifest_128_bones, Some(128 * POSE_BYTES_PER_BONE), 256).is_err()
+        validate_pack_manifest(
+            "unit-foot",
+            manifest_128_bones,
+            Some(128 * POSE_BYTES_PER_BONE),
+            256
+        )
+        .is_err()
     );
     let manifest_too_many_bones = format!(
         r#"{{"format":1,"paint":{{"size":[64,64]}},"bones":{},"poses":1}}"#,
@@ -375,6 +391,7 @@ fn pack_derived_texture_dimensions_are_validated_before_upload() {
     );
     assert!(
         validate_pack_manifest(
+            "unit-foot",
             manifest_too_many_bones.as_bytes(),
             Some((MAX_PACK_BONES as usize + 1) * POSE_BYTES_PER_BONE),
             8192
@@ -388,8 +405,13 @@ fn pack_derived_texture_dimensions_are_validated_before_upload() {
     assert!(validate_pack_picture_size(4096, 1024, 2048).is_err());
     assert!(validate_pack_picture_size(8192, 8192, 8192).is_err());
     assert!(
-        validate_pack_manifest(br#"{"format":1,"paint":{"size":[8192,8192]}}"#, None, 8192)
-            .is_err()
+        validate_pack_manifest(
+            "unit-foot",
+            br#"{"format":1,"paint":{"size":[8192,8192]}}"#,
+            None,
+            8192
+        )
+        .is_err()
     );
 
     // Every shipped tabletop pack under assets/tabletop/ must pass validation cleanly.
@@ -397,6 +419,7 @@ fn pack_derived_texture_dimensions_are_validated_before_upload() {
     let mut checked = 0usize;
     for entry in std::fs::read_dir(&packs_dir).expect("read assets/tabletop") {
         let dir = entry.expect("dir entry").path();
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
         let manifest_path = dir.join("manifest.json");
         if !manifest_path.is_file() {
             continue;
@@ -409,9 +432,8 @@ fn pack_derived_texture_dimensions_are_validated_before_upload() {
                 .len() as usize
         });
         assert!(
-            validate_pack_manifest(&manifest, poses_len, 8192).is_ok(),
-            "shipped pack {:?} failed validation",
-            dir.file_name()
+            validate_pack_manifest(&name, &manifest, poses_len, 8192).is_ok(),
+            "shipped pack {name} failed validation"
         );
         checked += 1;
     }
@@ -419,6 +441,56 @@ fn pack_derived_texture_dimensions_are_validated_before_upload() {
         checked >= 80,
         "expected at least 80 shipped tabletop packs, found {checked}"
     );
+}
+
+/// It bends by the poses of the pack it is a finer copy of. No other pack may come without its own.
+#[test]
+fn only_a_finer_copy_of_a_unit_may_come_without_poses() {
+    let list = |bones: u32, more: &str| {
+        format!(r#"{{"format":2,"paint":{{"size":[64,64]}},"bones":{bones}{more}}}"#).into_bytes()
+    };
+    let check = |name: &str, more: &str, poses| {
+        validate_pack_manifest(name, &list(24, more), poses, 8192).is_ok()
+    };
+    let of_foot = r#","poses_of":"unit-foot""#;
+    assert!(check("unit-foot-close", of_foot, None));
+    // Named wrongly, or not at all.
+    assert!(!check("unit-foot-close", "", None));
+    assert!(!check(
+        "unit-foot-close",
+        r#","poses_of":"unit-settler""#,
+        None
+    ));
+    assert!(!check(
+        "unit-foot-close",
+        r#","poses_of":"unit-foot-close""#,
+        None
+    ));
+    assert!(!check("unit-foot-close", r#","poses_of":7"#, None));
+    // Any other pack.
+    for name in [
+        "unit-foot",
+        "unit-settler-close",
+        "town-foot-close",
+        "works",
+    ] {
+        assert!(!check(name, of_foot, None), "{name}");
+    }
+    assert!(!check(
+        "town-ancient-close",
+        r#","poses_of":"town-ancient""#,
+        None
+    ));
+    // Poses it says nothing of, or says it has and lacks.
+    assert!(!check("unit-foot-close", of_foot, Some(48)));
+    assert!(!check(
+        "unit-foot-close",
+        r#","poses_of":"unit-foot","poses":4"#,
+        None
+    ));
+    // Its bones still have to fit.
+    let bones = |n| validate_pack_manifest("unit-foot-close", &list(n, of_foot), None, 256).is_ok();
+    assert!(bones(85) && !bones(86) && !bones(129));
 }
 
 #[test]

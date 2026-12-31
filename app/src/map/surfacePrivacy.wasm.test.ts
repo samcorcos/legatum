@@ -31,18 +31,21 @@ beforeAll(() => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-/** The real packet builders in front of a renderer that places everything, so nothing is hidden by a refusal. */
-async function recorder() {
-  const uploads: Upload[] = [];
+/** The real packet builders in front of a renderer that places everything, so nothing is hidden by a refusal. It asks for the finer pack of
+    every kind of unit in its last picture, and forgets them as another seat's land comes, as the real one does
+    (`nothing_is_asked_for_twice_nor_for_the_seat_before` in crates/render/tests/board/close_units.rs), unless it `remembers`. */
+async function recorder({ remembers = false } = {}) {
+  const uploads: Upload[] = [], asked: string[] = [];
+  let near: string[] = [], seat: number | undefined, ready = true;
   const accept: Record<string, (...args: never[]) => unknown> = {
-    update: () => undefined, update_shores: () => undefined, update_cities: () => undefined, update_improvements: () => undefined, update_sites: () => undefined, update_landmarks: () => undefined, update_fish: () => undefined, update_caravans: () => undefined, update_roads: () => undefined, update_borders: () => undefined,
+    update: (packet: string) => { const next = (JSON.parse(packet) as { seat: number }).seat; if (next !== seat && !remembers) near = []; seat = next; }, update_shores: () => undefined, update_cities: () => undefined, update_improvements: () => undefined, update_sites: () => undefined, update_landmarks: () => undefined, update_fish: () => undefined, update_caravans: () => undefined, update_roads: () => undefined, update_borders: () => undefined,
     update_units: () => undefined,
     pose_units: (rows: Float32Array) => {
       const units = placed(uploads, 'update_units') as { id: number }[];
       return Uint32Array.from({ length: rows.length / POSE_WIDTH }, (_, i) => units[rows[i * POSE_WIDTH]!]!.id);
     },
-    install_ground: () => undefined, packs_wanted: () => [], packs_ahead: () => [], packs_close: () => [], wonders: () => new Uint32Array(), landmarks: () => Uint32Array.from(placed(uploads, 'update_landmarks') as number[][], (r) => r[0]!), get_ready: () => true, works: () => Uint32Array.from([...placed(uploads, 'update_improvements'), ...placed(uploads, 'update_sites')] as { tile: number }[], (r) => r.tile), towns: () => Uint32Array.from(placed(uploads, 'update_cities') as number[][], (r) => r[0]!), install_pack: () => undefined, install_page: () => undefined,
-    draw_view: () => true, painting: () => false, ambient: () => 0, rising: () => false, look_away: () => undefined, busy: () => false, free: () => undefined,
+    install_ground: () => undefined, packs_wanted: () => [], packs_ahead: () => [], packs_close: () => near, wonders: () => new Uint32Array(), landmarks: () => Uint32Array.from(placed(uploads, 'update_landmarks') as number[][], (r) => r[0]!), get_ready: () => ready, works: () => Uint32Array.from([...placed(uploads, 'update_improvements'), ...placed(uploads, 'update_sites')] as { tile: number }[], (r) => r.tile), towns: () => Uint32Array.from(placed(uploads, 'update_cities') as number[][], (r) => r[0]!), install_pack: () => undefined, install_page: () => undefined,
+    draw_view: () => { near = closeKinds(placed(uploads, 'update_units') as { kind: string }[]); return true; }, painting: () => false, ambient: () => 0, rising: () => false, look_away: () => undefined, busy: () => false, free: () => undefined,
   };
   const map = Object.assign(tableStandIn(48, 32), Object.fromEntries(Object.entries(accept).map(([method, run]) => [method, (...args: never[]) => {
     // A packet stands until the next of its kind. The shores come in patches.
@@ -53,20 +56,24 @@ async function recorder() {
     return run(...args);
   }])));
   const renderer = { default: async () => undefined, open_map: async () => map };
-  const surface = await createMapSurface({} as HTMLCanvasElement, () => { throw new Error('lost'); }, new AbortController().signal, { runtime: { load: async () => renderer as never, wasm: './legatum_map_bg.wasm' } });
+  const surface = await createMapSurface({} as HTMLCanvasElement, () => { throw new Error('lost'); }, new AbortController().signal, { pack: async (name) => { asked.push(name); throw new Error('offline'); }, runtime: { load: async () => renderer as never, wasm: './legatum_map_bg.wasm' } });
+  const frame = (view: PlayerView) => ({
+    view, cam: { ...hexToPixel(view.cities[0]?.pos ?? view.units[0]!.pos, HEX_SIZE), zoom: 1.25, table: { ...NORMAL, board: surface.board } }, width: 1440, height: 900, dpr: 1, time: 0,
+    hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [],
+    pendingMarks: new Map(), rangedTiles: null, unitPos: new Map(), unitShift: new Map(), unitMotion: new Map(), ghosts: [],
+  }) as unknown as RenderInput;
+  /** One frame, for which the board needs longer than there is. The last picture stays up. */
+  const begin = (view: PlayerView) => { ready = false; surface.draw(frame(view)); ready = true; };
   const draw = (view: PlayerView) => {
     uploads.splice(0, uploads.length, ...uploads.filter((u) => u.method !== 'update_shores'));
-    const input = {
-      view, cam: { ...hexToPixel(view.cities[0]?.pos ?? view.units[0]!.pos, HEX_SIZE), zoom: 1.25, table: { ...NORMAL, board: surface.board } }, width: 1440, height: 900, dpr: 1, time: 0,
-      hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [],
-      pendingMarks: new Map(), rangedTiles: null, unitPos: new Map(), unitShift: new Map(), unitMotion: new Map(), ghosts: [],
-    } as unknown as RenderInput;
+    const input = frame(view);
     // On a busy machine the picture comes the frame after the work.
     expect(surface.draw(input) === 'defer' ? surface.draw(input) : true).toBe(true);
     return { input, uploads: [...uploads] };
   };
-  return { draw, dispose: () => surface.dispose() };
+  return { draw, begin, asked, dispose: () => surface.dispose() };
 }
+const closeKinds = (units: { kind: string }[]) => [...new Set(units.map((u) => `unit-${u.kind}-close`))].sort();
 const audit = (view: PlayerView, uploads: Upload[]) => uploads.flatMap((u) => leaks(view, u.method, u.args, undefined, undefined, POSE_WIDTH));
 const placed = (uploads: Upload[], method: string) => {
   const last = uploads.filter((u) => u.method === method).at(-1);
@@ -132,6 +139,34 @@ describe.each(['p892-race-panel-t203', 'sidebar-mid-t117', 'p892-fighter-t204-14
     }
     expect(Math.min(named, untold), 'the save has wonders found and not found').toBeGreaterThan(0);
     map.dispose();
+  });
+
+  it("asks for finer models only of units the seat sees, also as a failed download is tried again between two seats", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let others = 0;
+    // The page asks for nothing before the new seat's first picture, even if the renderer still named what the last seat saw.
+    for (const remembers of [false, true]) {
+      const map = await recorder({ remembers });
+      let last: string[] = [];
+      for (const view of views) {
+        const own = closeKinds(view.units.filter((u) => view.tiles[tileIndex(u.pos, view.width, view.height)]!.visible));
+        // The next seat's land is in and its picture is not, and the network comes back.
+        map.begin(view);
+        map.asked.length = 0;
+        window.dispatchEvent(new Event('online'));
+        expect(map.asked, `player ${view.me}, before its picture`).toEqual([]);
+        map.draw(view);
+        window.dispatchEvent(new Event('online'));
+        expect(map.asked.filter((name) => !own.includes(name)), `player ${view.me}`).toEqual([]);
+        if (own.length) expect(map.asked.length, `player ${view.me}`).toBeGreaterThan(0);
+        others += last.filter((name) => !own.includes(name)).length;
+        last = own;
+        // It fails.
+        await new Promise<void>((done) => { setImmediate(done); });
+      }
+      map.dispose();
+    }
+    expect(others, 'one seat sees units that the next does not').toBeGreaterThan(0);
   });
 
   it('sends mineral deposits only on explored tiles, never leaking unexplored ores', async () => {

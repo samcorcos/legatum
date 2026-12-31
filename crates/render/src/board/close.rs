@@ -19,7 +19,8 @@ use super::settling::Came;
 use super::windows;
 use super::{Board, Stand, View, built_town, geom, reach, scale, town, towns};
 use crate::noise::rnd;
-use wgpu::{Device, Queue};
+use std::collections::BTreeMap;
+use wgpu::Device;
 
 /// Page pixels to a map unit from which a town grows finer, and device pixels below which nobody could tell: on a screen with
 /// fewer to a page pixel it all comes later.
@@ -41,14 +42,17 @@ const DOWN: f32 = 0.4;
 /// Over so many map units a small thing makes way for whoever comes to stand there.
 const YIELD: f32 = 3.;
 
+/// The looks that have a finer pack, and that pack.
+pub const TOWNS: [(&str, &str); 1] = [("town-ancient", "town-ancient-close")];
+
 /// The finer pack of a look, if it has one.
 pub fn pack(town: &str) -> Option<&'static str> {
-    (town == "town-ancient").then_some("town-ancient-close")
+    TOWNS.iter().find(|own| own.0 == town).map(|own| own.1)
 }
 
 /// Whether a pack is one of those.
 pub fn is(name: &str) -> bool {
-    name.ends_with("-close")
+    name.starts_with("town-") && name.ends_with("-close")
 }
 
 /// Whether a finer pack has all that a town needs of it. Else it is no pack, and the town stays as it is.
@@ -155,37 +159,48 @@ pub fn built_ring(tile: u32) -> String {
 }
 
 impl Board {
-    /// The finer packs that the view asks for now. They come after everything a first picture needs.
-    pub fn packs_close(&self) -> Vec<String> {
-        let mut names: Vec<_> = (self.near_towns(ASK))
+    /// The finer packs of the towns that the view comes near, and how large those show, in device pixels to a map unit.
+    pub(super) fn towns_close(&self, density: f32) -> BTreeMap<String, f32> {
+        let mut near = BTreeMap::new();
+        for (_, look, page) in self.near_towns(ASK) {
             // It grows out of the lighter pack, which has to be here first.
-            .filter(|(_, look)| self.models.find(look).is_some())
-            .filter_map(|(_, look)| pack(&look))
-            .filter(|name| self.models.find(name).is_none())
-            .map(String::from)
-            .collect();
-        names.sort();
-        names.dedup();
-        names
+            let fine = pack(&look).filter(|_| self.models.find(&look).is_some());
+            if let Some(fine) = fine {
+                let most = near.entry(fine.to_string()).or_insert(0f32);
+                *most = most.max(page * density);
+            }
+        }
+        near
     }
 
-    /// The towns nearer than so many page pixels to a unit, by tile, and the look of each.
-    fn near_towns(&self, from: f32) -> impl Iterator<Item = (u32, String)> + '_ {
+    /// Forget the towns that are laid out from a finer pack that goes.
+    pub(super) fn leave_towns(&mut self, d: &Device, fine: &str) {
+        self.coming.take_if(|own| own.made.pack == fine);
+        let own = self.closeups.extract_if(.., |_, own| own.pack == fine);
+        let gone: Vec<_> = own.map(|(tile, _)| tile).collect();
+        for tile in gone {
+            self.models.raze(d, &built_ring(tile));
+        }
+    }
+
+    /// The towns nearer than so many page pixels to a unit, by tile, the look of each, and how many it shows.
+    fn near_towns(&self, from: f32) -> impl Iterator<Item = (u32, String, f32)> + '_ {
         let view = self.view.as_ref().filter(|_| self.close_ups);
         view.into_iter().flat_map(move |view: &View| {
             let (near, sees, w) = (scale(view, 1.), view.sees(), self.size()[0]);
             self.cities.iter().filter_map(move |c| {
                 let [x, y] = geom::center(c.tile as i32 % w, c.tile as i32 / w);
                 let at = [x, y, self.land.at(x, y)];
-                (near(at).min(view.zoom) > from && sees(at, towns::MOST)).then(|| (c.tile, town(c)))
+                let near = near(at).min(view.zoom);
+                (near > from && sees(at, towns::MOST)).then(|| (c.tile, town(c), near))
             })
         })
     }
 
     /// Lay out the towns that have come near. A town that changed in view is laid out at once, or it would fall back to its lighter
     /// look. Where `spread` asks for it the new ones, and those that changed while they were away, come a step a frame, the nearest
-    /// first, and none in a frame that took in a pack or first used their shaders.
-    pub(super) fn close_up(&mut self, d: &Device, q: &Queue) {
+    /// first, and none in a frame that took in a pack, nor before their shaders are ready.
+    pub(super) fn close_up(&mut self, d: &Device) {
         let near: Vec<_> = self.near_towns(FROM).collect();
         let mut back = vec![];
         for (&tile, own) in &mut self.closeups {
@@ -199,7 +214,7 @@ impl Board {
             self.closeups.remove(&tile);
             self.models.raze(d, &built_ring(tile));
         }
-        for (tile, _) in &near {
+        for (tile, ..) in &near {
             if let Some(own) = self.closeups.get_mut(tile) {
                 own.rise(self.drawn, self.settling.moves(*tile));
             }
@@ -207,8 +222,8 @@ impl Board {
         self.close_work = Work::default();
         let took = std::mem::take(&mut self.took_in);
         let (mut new, mut stale) = (vec![], vec![]);
-        for (tile, look) in near {
-            let Some(fine) = pack(&look).filter(|fine| self.models.find(fine).is_some()) else {
+        for (tile, look, _) in near {
+            let Some(fine) = pack(&look).filter(|fine| self.models.here(fine).is_some()) else {
                 continue;
             };
             match self.closeups.get(&tile) {
@@ -238,8 +253,7 @@ impl Board {
             (true, false) => 1,
             (true, true) => 0,
         };
-        let first = new.first().filter(|_| self.spread && !took);
-        if first.is_some_and(|&(_, _, fine)| self.warm_growth(d, q, fine)) {
+        if steps == 1 && !new.is_empty() && !self.towns_warmed() {
             steps = 0;
         }
         while steps > 0 {
@@ -562,7 +576,7 @@ mod tests {
     use crate::board::pack::{self, Pack};
     use crate::board::{packets, scatter::strays};
     use crate::noise;
-    use wgpu::TextureFormat;
+    use wgpu::{Queue, TextureFormat};
 
     const LOOKS: [&str; 1] = ["town-ancient"];
 
@@ -707,6 +721,14 @@ mod tests {
         (board.install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))).unwrap();
     }
 
+    /// What a picture does for all that is near, as `Board::draw` has it.
+    fn frame(board: &mut Board, d: &Device, q: &Queue) {
+        let view = *board.view.as_ref().unwrap();
+        board.close_units(d, &view, 2., &view.sees());
+        board.close_up(d);
+        board.warm_close(d, q);
+    }
+
     /// Several towns that come near at once, with their pack or later, never fill one frame. What a frame does for them is counted.
     #[test]
     fn towns_that_come_near_are_laid_out_bit_by_bit() {
@@ -719,7 +741,7 @@ mod tests {
             let mut frames = vec![];
             while frames.is_empty() || board.more_to_come {
                 board.drawn += 1. / 60.;
-                board.close_up(d, q);
+                frame(board, d, q);
                 let there: Vec<u32> = board.closeups.keys().copied().collect();
                 frames.push((board.close_work, there));
                 assert!(frames.len() < 99, "it never ends: {frames:?}");
@@ -732,9 +754,12 @@ mod tests {
             install(&mut board, d, q, PACKS[0]);
             board.set_view(aim, 1.7, 50., 0., [1440., 900.]).unwrap();
             board.prepare(d, q);
+            assert!(board.packs_close().is_empty());
+            frame(&mut board, d, q);
+            assert_eq!(board.packs_close(), [PACKS[1]]);
             install(&mut board, d, q, PACKS[1]);
+            assert!(board.packs_close().is_empty() && !board.warmed_close());
             board.prepare(d, q);
-            assert!(!board.models.has_grown());
             let frames = to_the_end(&mut board);
             (board, frames)
         });
@@ -746,8 +771,10 @@ mod tests {
         let side = side("wall").max(side("gate"));
         eprintln!("{} frames, up to {side} corners a step", frames.len());
         assert_eq!(frames[0].0, Work::default(), "with the pack itself");
-        assert_eq!(frames[1].0, Work::default(), "with its shaders");
-        assert!(frames[2].0.towns == 1 && board.models.has_grown());
+        // Then a shader a frame, for the picture and for the shadows.
+        assert_eq!(frames[1].0, Work::default(), "with its first shader");
+        assert_eq!(frames[2].0, Work::default(), "with its second one");
+        assert!(frames[3].0.towns == 1 && board.warmed_close());
         let small_steps = |frames: &[(Work, Vec<u32>)]| {
             for (did, _) in frames {
                 let one = [did.towns > 0, did.corners > 0, did.sent > 0];
@@ -792,6 +819,25 @@ mod tests {
         small_steps(&frames);
         assert_eq!(frames.last().unwrap().1.len(), towns.len());
         assert!(board.closeups.values().all(|c| !c.stale));
+        // Long out of sight the pack goes, and every town that was laid out from it. It comes back as it came first.
+        board.set_view(aim, 1.25, 50., 0., [1440., 900.]).unwrap();
+        for _ in 0..32 {
+            assert_eq!(board.closeups.len(), towns.len());
+            board.drawn += 1.;
+            frame(&mut board, d, q);
+        }
+        assert!(board.closeups.is_empty() && board.models.here(PACKS[1]).is_none());
+        for (tile, _) in towns {
+            let ring = board.models.find(&built_ring(tile as u32));
+            assert!(ring.is_none_or(|own| own.1.pack.models.is_empty()));
+        }
+        board.set_view(aim, 1.7, 50., 0., [1440., 900.]).unwrap();
+        frame(&mut board, d, q);
+        assert_eq!(board.packs_close(), [PACKS[1]]);
+        install(&mut board, d, q, PACKS[1]);
+        let frames = to_the_end(&mut board);
+        small_steps(&frames);
+        assert_eq!(frames.last().unwrap().1.len(), towns.len());
     }
 
     /// A large town reaches into the next hexes. When a road there takes a new bend, what fills the town's gaps gets off it, and
@@ -813,16 +859,16 @@ mod tests {
         let mut bent = roads.clone();
         (bent[hill], bent[200]) = (0b100100, 0b100000);
         board.update_roads(&roads).unwrap();
-        for name in PACKS {
-            install(&mut board, d, q, name);
-        }
+        install(&mut board, d, q, PACKS[0]);
         let [x, y] = geom::center(town as i32 % w as i32, town as i32 / w as i32);
         board.set_view([x, y], 4.8, 50., 0., [1440., 900.]);
+        frame(&mut board, d, q);
+        install(&mut board, d, q, PACKS[1]);
         // The small things, each with its place and its tint.
         let mut stand = |roads: &[u8]| -> Vec<(String, [f32; 3], [u8; 3])> {
             board.update_roads(roads).unwrap();
             board.prepare(d, q);
-            board.close_up(d, q);
+            board.close_up(d);
             let own = &board.closeups[&(town as u32)];
             assert!(!own.stale);
             let small = own.pieces.iter().filter(|p| p.yields);

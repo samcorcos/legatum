@@ -24,7 +24,7 @@ const ROUND: u32 = 64;
 const ACROSS: u32 = 6;
 
 /// Leave out the stone, and the rod that holds an aircraft up. Each of their triangles becomes a point, which draws nothing,
-/// so every level keeps its place in the pack.
+/// so every level keeps its place in the pack. In a finer copy both the stone that grows and the coarser one below it go.
 pub fn without_stone(name: &str, pack: &mut Pack) {
     // Land works and wonders have parts that move, but neither a stone nor a skin.
     let Some(bend) = pack.bend.as_ref().filter(|_| name.starts_with("unit-")) else {
@@ -157,8 +157,12 @@ mod tests {
         let mut seen = 0;
         for name in names.filter(|n| n.starts_with("unit-")) {
             let mut pack = Pack::read(&pack::files(&name)).unwrap();
-            let high = pack.manifest["base"]["high"].as_f64().unwrap() as f32;
-            assert!((high - STONE).abs() < 1e-4, "{name}: {high}");
+            // A finer copy leaves its stone to the lighter one's list.
+            let finer = super::super::close_units::light(&name).is_some();
+            if !finer {
+                let high = pack.manifest["base"]["high"].as_f64().unwrap() as f32;
+                assert!((high - STONE).abs() < 1e-4, "{name}: {high}");
+            }
             let before = pack.indices.clone();
             without_stone(&name, &mut pack);
             for level in pack.models.values().flat_map(|m| &m.levels) {
@@ -167,12 +171,18 @@ mod tests {
                 let now = pack.indices[own].as_chunks::<3>().0;
                 let gone = sides.iter().zip(now).filter(|(a, b)| a != b).count();
                 // The stone is 528 triangles, and 264 or 132 in the lighter levels. A rod adds some.
-                assert!((132..800).contains(&gone), "{name}: {gone}");
-                let high = |k: &u16| {
-                    pack.corners[level.corners.start as usize + usize::from(*k)].position[2]
+                // A finer copy has that of the coarser one it grows out of too.
+                let most = if finer { 1600 } else { 800 };
+                assert!((132..most).contains(&gone), "{name}: {gone}");
+                // And it stands as high when it starts to grow as when it is done.
+                let own = level.corners.start as usize..level.corners.end as usize;
+                let starts = pack.from.get(own.clone()).unwrap_or_default();
+                let left = || now.iter().filter(|s| s[0] != s[1]).flatten();
+                let lowest = |corners: &[pack::Corner]| {
+                    let high = |&k: &u16| corners.get(usize::from(k)).map(|c| c.position[2]);
+                    left().filter_map(high).fold(f32::MAX, f32::min)
                 };
-                let left = now.iter().filter(|s| s[0] != s[1]).flatten().map(high);
-                let low = left.fold(f32::MAX, f32::min);
+                let low = lowest(&pack.corners[own]).min(lowest(starts));
                 // An aircraft hangs well over its stone, and its rod is gone.
                 let least = if flight::flies(&name) {
                     15.

@@ -1892,7 +1892,9 @@ mod tests {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/tabletop");
         let names = std::fs::read_dir(folder).unwrap();
         let names = names.map(|f| f.unwrap().file_name().into_string().unwrap());
-        let widest = (names.filter(|n| n.starts_with("unit-"))).map(|n| base(&n));
+        // A finer copy stands on the base of its unit.
+        let own = names.filter(|n| n.starts_with("unit-") && !n.ends_with("-close"));
+        let widest = own.map(|n| base(&n));
         assert_eq!(widest.fold(0., f32::max), WIDEST);
         for name in [
             "unit-biplane",

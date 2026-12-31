@@ -29,7 +29,8 @@ function snaps(poses: Float32Array, name: string, bones: number, first: number, 
 }
 
 describe('people and riders on the 3D map', () => {
-  const units = readdirSync(packs).filter((n) => n.startsWith('unit-')).map((name) => {
+  // A finer copy moves by the poses of its unit.
+  const units = readdirSync(packs).filter((n) => n.startsWith('unit-') && !n.endsWith('-close')).map((name) => {
     const list = JSON.parse(readFileSync(join(packs, name, 'manifest.json'), 'utf8'));
     return { name, bones: list.bones as number, clips: list.clips as Record<string, { first: number; count: number }> };
   }).filter((u) => body(u.bones, u.name).length > 0);

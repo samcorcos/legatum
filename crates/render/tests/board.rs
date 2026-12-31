@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use wgpu::{Device, Extent3d, Queue, TexelCopyTextureInfo, Texture, TextureFormat, TextureUsages};
 
+#[path = "board/close_units.rs"]
+mod close_units;
 #[path = "board/settling.rs"]
 mod settling;
 #[path = "board/skyline.rs"]
@@ -84,6 +86,12 @@ impl Gpu {
 
     fn packs(&self, board: &mut Board) {
         self.install(board, &board.packs_wanted());
+    }
+
+    /// The finer packs that this view asks for. Only a picture finds out which.
+    fn finer(&self, board: &mut Board, size: [u32; 2]) {
+        self.picture(board, size);
+        self.install(board, &board.packs_close());
     }
 
     fn install(&self, board: &mut Board, names: &[String]) {
@@ -299,8 +307,7 @@ fn pictures() {
             .unwrap();
         for &(close_ups, tail) in ways {
             board.close_ups = close_ups;
-            let close = board.packs_close();
-            gpu.install(&mut board, &close);
+            gpu.finer(&mut board, size);
             gpu.picture(&mut board, size)
                 .save(folder.join(format!("{name}{tail}.png")))
                 .unwrap();
@@ -322,8 +329,7 @@ fn film() {
     board
         .set_view([x, y], zoom, lean, turn, [wide, high])
         .unwrap();
-    let close = board.packs_close();
-    gpu.install(&mut board, &close);
+    gpu.finer(&mut board, size);
     let read = |name: &str| -> Vec<f32> {
         bytemuck::pod_collect_to_vec(&std::fs::read(folder.join(name)).unwrap())
     };
@@ -488,12 +494,11 @@ fn timings() {
     if let Ok(near) = std::env::var("LEGATUM_NEAR") {
         let mut near = near.split(' ').map(|n| n.parse::<f32>().unwrap());
         let view: [f32; 4] = std::array::from_fn(|_| near.next().unwrap());
-        board.set_view([view[0], view[1]], view[2], view[3], 0., [1440., 900.]);
-        let close = board.packs_close();
-        gpu.install(&mut board, &close);
         for _ in 0..3 {
             for (fine, name) in [(false, "light"), (true, "fine")] {
                 board.close_ups = fine;
+                board.set_view([view[0], view[1]], view[2], view[3], 0., [1440., 900.]);
+                gpu.finer(&mut board, size);
                 for moves in ["hold", "pan", "zoom"] {
                     let name = format!("{name} {moves}");
                     run(&mut board, moves, view, true, nothing).report(&name);
@@ -869,8 +874,8 @@ fn a_town_shows_more_only_from_close_by() {
         board
             .set_view(middle(tile), zoom, 50., 0., [480., 300.])
             .unwrap();
-        let asks = board.packs_close();
-        (gpu.picture(board, [960, 600]), asks)
+        let picture = gpu.picture(board, [960, 600]);
+        (picture, board.packs_close())
     };
     let apart = |a: &image::RgbaImage, b: &image::RgbaImage| {
         let far =
@@ -887,13 +892,15 @@ fn a_town_shows_more_only_from_close_by() {
     assert!(asks_none.is_empty());
     assert!(apart(&near, &plain) > 5_000);
     board.close_ups = true;
-    gpu.install(&mut board, &asks);
+    gpu.finer(&mut board, [960, 600]);
     let (fine, asks) = see(&mut board, 4.);
     assert!(asks.is_empty());
     assert!(apart(&near, &fine) > 20_000, "{}", apart(&near, &fine));
     assert_eq!(apart(&off, &see(&mut board, 1.25).0), 0);
     // Nor where play zoom leans, and a town stands far nearer than the middle of the view.
     for lean in [20., 35.] {
+        see(&mut board, 4.);
+        gpu.finer(&mut board, [960, 600]);
         let pair = [true, false].map(|on| {
             board.close_ups = on;
             let [x, y] = middle(tile);
@@ -905,6 +912,7 @@ fn a_town_shows_more_only_from_close_by() {
     board.close_ups = false;
     assert_eq!(apart(&plain, &see(&mut board, 4.).0), 0);
     board.close_ups = true;
+    gpu.finer(&mut board, [960, 600]);
     // Walls that come later stand in the near view too.
     board.update_cities(&city(0).to_string()).unwrap();
     let open = see(&mut board, 4.).0;
@@ -971,6 +979,8 @@ fn a_town_never_changes_all_at_once() {
     // Zoomed in on: nothing shows at the first step, from any side, and no step after it is large.
     let pair = |board: &mut Board, zoom, turn| {
         look(board, zoom, turn);
+        // The switch has let go of the pack.
+        gpu.finer(board, size);
         let fine = gpu.picture(board, size);
         board.close_ups = false;
         let light = gpu.picture(board, size);
@@ -1008,8 +1018,14 @@ fn a_finer_pack_that_comes_late_is_drawn_to_the_end() {
         gpu.packs(&mut board);
         (board.set_view(middle(tile), 4., 50., 0., [480., 300.])).unwrap();
         let size = [960, 600];
+        // The shaders of the finer copies get ready first, after the first picture.
         gpu.picture_at(&mut board, size, 1.);
-        assert!(!board.rising());
+        assert!(board.rising() && !board.warmed_close());
+        let ready = (0..9).find(|_| {
+            gpu.picture_at(&mut board, size, 1.);
+            !board.rising()
+        });
+        assert!(ready.is_some() && board.warmed_close());
         let asks = board.packs_close();
         gpu.install(&mut board, &asks);
         let mut frames = 0;
@@ -1064,6 +1080,7 @@ fn new_houses_show_at_once_from_close_by() {
             }
             (board.set_view(middle(tile), 4., 50., 0., [480., 300.])).unwrap();
             let close = ["town-ancient-close".to_string()];
+            gpu.picture(&mut board, size);
             if !late {
                 gpu.install(&mut board, &close);
             }
