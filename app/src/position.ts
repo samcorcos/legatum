@@ -29,10 +29,12 @@ export function positionOf(rows: readonly Standing[], team: TeamId): Position {
   return { power, army, cities, average, weight };
 }
 
-/** Why conquests count more or less for you: "You are ahead of the empires you know, so this counts 40% more." Empty at 100%. */
-export function weightReason(p: Position, who = 'You are'): string {
-  if (p.weight === 100) return '';
-  return `${who} ${p.weight > 100 ? 'ahead of' : 'behind'} the average, so this counts ${Math.abs(p.weight - 100)}% ${p.weight > 100 ? 'more' : 'less'}.`;
+/** Why conquests count more or less for you: "You are well ahead of the empires you know, so this counts 1.40 times." Empty at 100%. */
+export function weightReason(p: Position, what = 'this counts'): string {
+  const w = p.weight;
+  if (w === 100) return '';
+  const place = w > 120 ? 'well ahead of' : w > 100 ? 'ahead of' : w >= 80 ? 'behind' : 'far behind';
+  return `You are ${place} the empires you know, so ${what} ${w < 100 ? 'only ' : ''}${(w / 100).toFixed(2)} times.`;
 }
 /** The three comparisons behind it. */
 export const positionParts = (p: Position): string => `Compared with the average of the empires you know: Power ${p.power}%, army ${p.army}%, cities ${p.cities}%.`;

@@ -984,7 +984,7 @@ export interface Goods { resource: Resource; amount: number; at_once?: boolean }
 export interface PaymentLocks { gold?: number | null; resource?: 'none' | { term: Goods } | null }
 export interface SettlementFillRequest { cities: readonly CityId[]; payer: PlayerId; recipient: PlayerId; impose?: boolean; locks?: PaymentLocks }
 /** `cities_refused`: no payment makes the payer sign these cities. `too_much`: what is locked is more than it can or will pay. */
-export type SettlementFill = { kind: 'filled'; concession: Concession | null } | { kind: 'cities_refused' } | { kind: 'too_much' };
+export type SettlementFill = { kind: 'filled'; concession: Concession | null; /** More would have taken you over the coalition's line. */ below_line?: boolean } | { kind: 'cities_refused' } | { kind: 'too_much' };
 /** One such payment as it is carried out (core `concessions::Record`). */
 export interface ConcessionRecord extends Concession {
   proposal: number; war?: number | null; signed_turn: number;

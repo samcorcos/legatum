@@ -50,8 +50,8 @@ async function start({ offer, war, edit, answer = () => true }: { offer?: Partia
   now += 1000;
 }
 const $ = (id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
-/** A click made on purpose: well after the last change. */
-const click = (id: string) => { now += 1000; act(() => $(id)!.click()); };
+/** A click made on purpose: well after the last change. On a city with a switch, its other side is pressed. */
+const click = (id: string) => { now += 1000; act(() => ($(id)!.querySelector<HTMLButtonElement>('[aria-pressed=false]') ?? $(id)!).click()); };
 const half = (title: string) => host.querySelector<HTMLElement>(`[aria-label="${title}"]`)!;
 const press = (title: string, label: string) => { now += 1000; act(() => half(title).querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`)!.click()); };
 const type = (title: string, label: string, text: string) => {
@@ -65,9 +65,9 @@ const orders = () => useGame.getState().orders[0]!;
 function shown() {
   const goods: Record<string, number> = {}, cities: number[] = [];
   for (const [title, sign] of [['You give', 1], ['You get', -1]] as const) {
-    for (const li of half(title).querySelectorAll<HTMLElement>('.nt-rows [data-testid="deal-term"]')) goods[li.dataset.term!.split(':')[1]!] = sign * Number(li.querySelector('input')!.value);
-    for (const el of half(title).querySelectorAll<HTMLElement>('.nt-rows [data-testid^="settle-"]')) cities.push(Number(el.dataset.testid!.slice(7)));
+    for (const li of half(title)?.querySelectorAll<HTMLElement>('.nt-rows [data-testid="deal-term"]') ?? []) goods[li.dataset.term!.split(':')[1]!] = sign * Number(li.querySelector('input')!.value);
   }
+  for (const el of host.querySelectorAll<HTMLElement>('.pt-city[data-on]')) cities.push(Number(el.dataset.testid!.slice(7)));
   return { goods, cities: cities.sort((a, b) => a - b) };
 }
 const goodsOf = (t: { gold?: number; gpt?: number; food?: number; resources?: { resource: string; amount: number }[] }) =>
@@ -92,17 +92,14 @@ const front = { cities: [city(10, 2, 0), city(11, 0, 2), city(13, 2, 2)] };
 it('Peace: a city of yours they ask for is on the board before Accept, and after Back', async () => {
   await start({ offer: demand, war: front });
   expect(shown().cities).toEqual([9, 11]);
-  expect(half('You give').querySelector('[data-testid=settle-9]')!.textContent).toContain('They get it');
+  expect($('settle-9')!.querySelector('[aria-pressed=true]')!.textContent).toMatch(/’s?$/);
   expect([$('answer-accept'), $('answer-decline')].every(Boolean)).toBe(true);
-  // None of the ready-made treaties is this offer.
-  expect(host.querySelector('.nt-pact.on')).toBeNull();
   // Asking for a city of theirs is a counter-offer: core never lets you offer Sendai yourself, so it leaves the deal.
   click('settle-13');
   expect($('answer-accept')).toBeNull();
   expect(shown().cities).toEqual([11, 13]);
-  // It isn't yours to offer, so it isn't among what you could give.
-  expect($('settle-9')).toBeNull();
-  expect(half('You give').querySelector('.nt-in')!.textContent).toContain('You keep A city.');
+  // Nor can you put it back.
+  expect($('settle-9-yes')!.disabled).toBe(true);
   now += 1000;
   click('answer-back');
   expect(shown().cities).toEqual([9, 11]);
@@ -124,7 +121,7 @@ it('Peace: every settlement you send is the board', async () => {
   await start({ war: front });
   for (const id of ['settle-13', 'settle-10', 'settle-11', 'settle-11']) click(id);
   const board = shown().cities;
-  expect(board).toEqual([11, 13]);
+  expect(board).toEqual([10, 13]);
   click('settlement-propose');
   expect(orders()).toEqual([{ type: 'ProposeSettlement', to: 1, cities: board }]);
 });
@@ -202,7 +199,7 @@ const gold40 = { offer: { kind: 'Peace' as const, gold: -40 }, war: { cities: [c
 const routes: [string, () => Promise<unknown>, () => void][] = [
   ['Drop a treaty', async () => { quote = (k) => ({ acceptable: k === 'Trade', gold: -50, affordable: true }); await start({}); click('deal-they-give-add-gold'); }, () => click('deal-drop')],
   ['What would it take?', async () => { quote = () => ({ acceptable: true, gold: 20, affordable: true }); await start({}); }, () => click('deal-suggest')],
-  ['Drop a city', async () => { await start({ war: { cities: [city(10, 2, 0), city(13, 2, 2)] }, answer: (cs) => cs.length < 2 }); click('settle-13'); }, fix],
+  ['Drop a city', async () => { await start({ war: { cities: [city(10, 2, 0), city(13, 2, 2)] }, answer: (cs) => cs.length < 2 }); click('settle-10'); click('settle-13'); }, fix],
   ['Drop the last city', async () => { await start({ ...gold40, answer: (cs) => !cs.length }); click('settle-13'); }, fix],
   ['× on the last city', async () => { await start(gold40); click('settle-13'); }, () => click('settle-13')],
   ['Back to their offer', async () => { await start({ offer: { kind: 'Trade', gold: 60 } }); press('You get', '10 Gold more'); }, () => click('answer-back')],
@@ -354,10 +351,9 @@ it('says a counter-offer is possible only when something can change', async () =
     again();
     await start({ offer, war: offer === demand ? front : { cities: [city(13, 2, 2)] }, edit: shut });
     expect(says()).not.toMatch(/Move a city|Change anything/);
-    expect(host.querySelectorAll('.nt-halves :is(button, input)')).toHaveLength(0);
-    expect(half('You give').textContent).toContain(offer === demand ? 'A city' : '40');
-    // (The deal's empty trays hide their headings.)
-    if (offer === demand) expect(host.querySelector('.nt-halves')!.textContent).not.toContain('You could');
+    expect(host.querySelectorAll(':is(.nt-halves, .pt-terms) :is(button, input):not(:disabled)')).toHaveLength(0);
+    if (offer === demand) expect(shown().cities).toEqual([9, 11]);
+    else expect(half('You give').textContent).toContain('40');
     expect($('answer-accept')!.disabled).toBe(false);
   }
 });
@@ -378,9 +374,9 @@ it('a changed Peace still says Offer Peace, and warns that it ends their offer',
   // Every city goes home: a counter to their demands that asks for nothing.
   await start({ offer: demand, war: front });
   click('settle-9'); click('settle-11');
-  expect($('settlement-propose')!.textContent).toBe('Offer Peace');
+  expect($('settlement-propose')!.textContent).toBe('Send counter-offer');
   expect(host.querySelector('#answer-headline')!.textContent).toContain('Your counter-offer');
-  expect($('deal-window')!.textContent).toBe('Sending a counter-offer ends their offer.');
+  expect($('deal-window')!.textContent).toMatch(/^Sent when you end the turn\. It replaces .+ offer\./);
 });
 
 it.each([false, true])('the buttons are on again after a moment (mounted twice: %s)', async (twice) => {

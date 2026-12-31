@@ -1,0 +1,167 @@
+// The parts of the peace table, from top to bottom: one list of cities with a switch each, what is paid, and the coalition risk.
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { DEAL_GOLD_STEP } from '../deals';
+import { ours, riskDetails, uniteText, type Risk } from '../limitedWars';
+import { possessiveName } from '../plural';
+import { weightReason } from '../position';
+import { STRATEGIC_RESOURCES } from '../resources';
+import { thousands } from '../score';
+import type { SettlementDraft } from '../settlementDraft';
+import { capOf, choose, PAYMENT_TURNS, TRUCE_TURNS, type Payment } from '../settlementPayment';
+import type { ClaimView, Concession, PlayerView, Resource } from '../types';
+import { resourceArtUrl } from '../icons';
+import { Icon } from '../ui/bits';
+import { Tip } from '../ui/Tip';
+import { TradeIcon } from '../ui/TradeIcon';
+import { CityFacts, cityColors, CityMarks } from './parts';
+import type { QuickTreaty } from './settlementFixes';
+import { Face } from './Table';
+import { AmountBox } from './terms';
+
+type Invalid = (key: string, error: string | null) => void;
+
+/* ---- Cities ---- */
+
+/** What can happen to a city: you hold it, they hold yours, a free one of theirs, or a free one of yours that they ask for. */
+type Kind = 'held' | 'lost' | 'free' | 'asked';
+const kindOf = (view: PlayerView, c: ClaimView): Kind => (c.holder !== c.legal ? (ours(view, c.holder) ? 'held' : 'lost') : ours(view, c.legal) ? 'asked' : 'free');
+/** The two sides of the switch: the city changes hands, or it stays its owner's. */
+function choices(kind: Kind, mixed: boolean, theirs: string): [string, string] {
+  if (kind === 'held') return ['Keep', 'Give back'];
+  if (kind === 'free') return ['Ask for it', 'Leave it'];
+  return kind === 'lost' && mixed ? ['Leave it', 'Take back'] : [theirs, 'Yours'];
+}
+const WHERE: Record<Kind, string> = { held: 'You hold it', lost: 'Your city', free: 'Not occupied', asked: 'Your city, not occupied' };
+
+function countText(kinds: readonly { kind: Kind; on: boolean }[], mixed: boolean): string {
+  const n = (kind: Kind, on: boolean) => kinds.filter((k) => k.kind === kind && k.on === on).length;
+  const lost = n('lost', true) + n('asked', true), home = n('lost', false) + (mixed ? 0 : n('asked', false));
+  const parts: [number, string][] = kinds.every((k) => k.kind === 'held') ? [[n('held', true), 'kept'], [n('held', false), n('held', false) === 1 ? 'goes back' : 'go back']]
+    : !mixed ? [[home, home === 1 ? 'comes home' : 'come home'], [lost, 'lost']]
+      : [[n('held', true), 'kept'], [n('held', false), n('held', false) === 1 ? 'goes back' : 'go back'], [home, home === 1 ? 'comes home' : 'come home'], [lost, 'lost'], [n('free', true), 'asked for']];
+  return parts.filter(([k]) => k > 0 || !mixed).map(([k, text]) => `${k} ${text}`).join(', ');
+}
+
+/** A list too long for its room ends in the middle of a row, so it is plain that it goes on. */
+function useHalfRow(key: number) {
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = list.current, box = el?.parentElement;
+    if (!el || !box || typeof ResizeObserver === 'undefined') return;
+    const fit = () => {
+      el.style.maxHeight = '';
+      const row = el.firstElementChild?.getBoundingClientRect().height ?? 0;
+      if (row > 0 && el.scrollHeight > el.clientHeight + 1) el.style.maxHeight = `${Math.max(1.5, Math.floor(el.clientHeight / row - 0.5) + 0.5) * row}px`;
+    };
+    const seen = new ResizeObserver(fit);
+    seen.observe(box);
+    return () => seen.disconnect();
+  }, [key]);
+  return list;
+}
+
+export function CityList({ view, d, cities, name, fixed, quick, onSwitch, onQuick }: { view: PlayerView; d: SettlementDraft; /** In the order they are listed. */ cities: readonly ClaimView[]; name: string;
+  /** These terms can only be read. */ fixed: boolean; quick: readonly QuickTreaty[]; onSwitch(c: ClaimView, on: boolean): void; onQuick(t: QuickTreaty): void }) {
+  const list = useHalfRow(cities.length);
+  if (!cities.length) return null;
+  const rows = cities.map((c) => ({ c, kind: kindOf(view, c), on: d.cities.includes(c.city) && !(d.impose && !ours(view, c.holder)) }));
+  const own = rows.every((r) => r.kind === 'lost' || r.kind === 'asked'), mixed = !own && rows.some((r) => r.kind !== 'held');
+  return <>
+    <h2>{mixed ? 'Cities' : own ? 'Your cities' : 'Cities you hold'}<small data-testid="settle-count">{countText(rows, mixed)}</small>
+      {!fixed && quick.length > 0 && <span className="pt-all">{quick.map((t) => <button key={t.label} type="button" disabled={t.on} onClick={() => onQuick(t)}>{t.label}</button>)}</span>}</h2>
+    <div ref={list} className={`pt-cities${cities.length > 8 ? ' more' : ''}`}>{rows.map(({ c, kind, on }) => {
+      const [yes, no] = choices(kind, mixed, possessiveName(name)), home = d.impose && kind === 'lost';
+      // You can't offer them a free city yourself: once the terms are yours it stays with you.
+      const gone = kind === 'asked' && !on ? 'Only they can ask for a city nobody has occupied.' : undefined;
+      const side = (value: boolean, text: string, why?: string) => <button type="button" aria-pressed={on === value} disabled={fixed || !!why} title={why} data-testid={`settle-${c.city}-${value ? 'yes' : 'no'}`} onClick={() => { if (on !== value) onSwitch(c, value); }}>{text}</button>;
+      return <div key={c.city} className={`nt-row pt-city${on ? ' kept' : ''}`} style={cityColors(c)} data-testid={`settle-${c.city}`} data-on={on || undefined}>
+        <Tip as="div" className="pt-place" content={<CityFacts view={view} c={c} />}><span className={`nt-pic nt-land${c.holder !== c.legal ? ' occupied' : ''}`}><CityMarks view={view} c={c} /></span>
+          <span className="nt-what"><b>{c.name}</b>{mixed && <small>{WHERE[kind]}</small>}</span></Tip>
+        {home ? <span className="pt-home">Comes home</span> : <span className="pt-seg pt-keep" role="group" aria-label={c.name}>{side(true, yes, gone)}{side(false, no)}</span>}
+      </div>;
+    })}</div>
+  </>;
+}
+
+/* ---- Payment ---- */
+
+const LOCK_HINT = { on: 'Asking won’t change this', off: 'Asking can change this' };
+function Lock({ on, name, empty, testId, onClick }: { on: boolean; name: string; /** What locking an empty row means. */ empty?: string; testId: string; onClick(): void }) {
+  return <button type="button" className={`pt-lock${on ? ' on' : ''}`} aria-pressed={on} aria-label={`Lock ${name}`} title={on ? LOCK_HINT.on : empty ?? LOCK_HINT.off} data-testid={testId} onClick={onClick}>
+    <Icon name={on ? 'mark-lock' : 'mark-unlock'} size={12} />{on ? 'Locked' : 'Lock'}</button>;
+}
+const Added = () => <em className="pt-added">Added for you</em>;
+
+/** "4 Coal a turn for 30 turns, up to 120 Coal." */
+function termsText(p: Payment, imposed: boolean): ReactNode {
+  const rest = <> The truce lasts {TRUCE_TURNS} turns.</>;
+  const goods = p.resource && p.amount > 0, stream = goods && !p.atOnce;
+  const once = imposed ? [p.gold > 0 && `${thousands(p.gold)} Gold`, goods && p.atOnce && `${thousands(p.amount)} ${p.resource}`].filter(Boolean).join(' and ') : '';
+  const bold = [once && `Up to ${once} at once.`, stream && `${thousands(p.amount)} ${p.resource} a turn for ${PAYMENT_TURNS} turns, up to ${thousands(p.amount * PAYMENT_TURNS)} ${p.resource}.`].filter(Boolean).join(' ');
+  return <>{bold && <b>{bold}</b>} {stream ? 'It stops if War returns.' : `Payments per turn last ${PAYMENT_TURNS} turns and stop if War returns.`}{rest}</>;
+}
+
+export function PaymentRows({ d, theirs, They, fixed, sync, onInvalidChange }: { d: SettlementDraft; /** What their offer asks, while yours differs from it. */ theirs?: Concession | null; They: string; fixed: boolean; sync: number; onInvalidChange: Invalid }) {
+  const { payment: p, limits: l, side, impose } = d, pays = side === 'pay', none = l.returned < 1 && !d.unchanged, off = fixed || none, locks = d.canFill && !fixed;
+  const set = (over: Partial<Payment>) => d.pay({ ...p, ...over });
+  const goldChanged = !!theirs && (theirs.gold ?? 0) !== p.gold;
+  const goodsChanged = !!theirs && (theirs.resource?.resource !== (p.resource ?? undefined) || (theirs.resource?.amount ?? 0) !== p.amount || !!theirs.at_once !== (p.atOnce && !!p.resource));
+  const once = `at once, up to ${thousands(l.gold)}`;
+  const goldNote = l.noGold ? `${l.noGold === 'you' ? 'You use' : `${They} ${/^The /.test(They) ? 'use' : 'uses'}`} no Gold`
+    : none ? 'at once' : pays ? `${goldChanged ? `${They} asked for ${thousands(theirs.gold ?? 0)}.` : 'at once.'} You have ${thousands(l.gold)}`
+      : p.goldLock && !p.gold ? 'You won’t ask for Gold' : once;
+  const cap = capOf(l, p.resource, p.atOnce), makes = p.resource ? l.goods[p.resource] : undefined;
+  const have = makes && (p.atOnce ? `You have ${thousands(makes.once)}` : `You make ${thousands(makes.makes)} a turn`);
+  const asked = goodsChanged && theirs.resource && theirs.resource.resource === p.resource && !!theirs.at_once === p.atOnce ? `${They} asked for ${thousands(theirs.resource.amount)}. ` : '';
+  const goodsNote = !p.resource ? (p.resourceLock ? 'You won’t ask for one' : 'Choose one below') : pays ? `${asked}${have}` : `up to ${thousands(cap)}${p.atOnce ? '' : ' a turn'}`;
+  const form = (atOnce: boolean, text: string) => {
+    const empty = !off && !capOf(l, p.resource, atOnce);
+    return <button type="button" aria-pressed={p.atOnce === atOnce} disabled={off || empty} title={empty ? (atOnce ? `No spare ${p.resource} in stock` : `No ${p.resource} deposit you both know`) : undefined} data-testid={atOnce ? 'pay-once' : 'pay-turn'}
+      onClick={() => { if (p.atOnce !== atOnce) d.pay(choose(p, l, p.resource!, atOnce)); }}>{text}</button>;
+  };
+  const pick = (r: Resource) => {
+    const g = l.goods[r], on = p.resource === r, some = !!g && (g.rate > 0 || g.once > 0), art = resourceArtUrl(r, 64);
+    const whole = p.atOnce ? g?.once ? 'once' : 'rate' : g?.rate ? 'rate' : 'once';
+    const have = g && [g.rate > 0 && `${thousands(g.rate)} a turn`, g.once > 0 && `${thousands(g.once)} at once`].filter(Boolean).join(', or ');
+    const why = on ? `Remove ${r}` : some ? `Choose ${r}: up to ${have}` : none ? undefined : g && !g.known ? `You must both have revealed ${r}` : `${pays ? 'You have' : 'They have'} no ${r}`;
+    return <button key={r} type="button" role="radio" aria-checked={on} disabled={off || (!some && !on)} title={why} data-testid={`pay-${r.toLowerCase()}`}
+      onClick={() => d.pay(on ? { ...p, resource: null, amount: 0, resourceLock: false, resourceAdded: false } : choose(p, l, r))}>
+      {art && <img src={art} alt="" />}<span>{r}<small>{!some ? (g && !g.known ? 'Unknown' : 'None') : `${thousands(g[whole])} ${whole === 'once' ? 'at once' : 'a turn'}`}</small></span></button>;
+  };
+  return <>
+    <h2>{pays ? 'You pay' : 'Payment'}{!pays && <small>Gold and one resource.{locks && ' Lock what must not change.'}</small>}</h2>
+    <div className={`nt-row nt-term pt-pay${p.goldAdded ? ' added' : ''}${goldChanged ? ' changed' : ''}${off || l.noGold ? ' off' : ''}`} data-testid="pay-gold" data-changed={goldChanged || undefined}>
+      <span className="nt-pic"><TradeIcon item="Gold" size={52} /></span>
+      <span className="nt-what"><b>Gold {p.goldAdded && <Added />}</b><small>{goldNote}</small></span>
+      <AmountBox termKey="gold" label="Gold" value={p.gold} min={0} max={fixed ? p.gold : l.gold} step={DEAL_GOLD_STEP} disabled={off || !!l.noGold} syncVersion={sync} onInvalidChange={onInvalidChange} onChange={(gold) => { if (gold !== p.gold) set({ gold, goldLock: true, goldAdded: false }); }} />
+      {locks && <Lock on={p.goldLock} name="Gold" testId="lock-gold" empty={p.gold ? undefined : 'Lock to ask for no Gold'} onClick={() => set({ goldLock: !p.goldLock, goldAdded: false })} />}
+    </div>
+    <div className={`nt-row nt-term pt-pay pt-res${p.resourceAdded ? ' added' : ''}${goodsChanged ? ' changed' : ''}${off ? ' off' : ''}`} data-testid="pay-resource" data-changed={goodsChanged || undefined}>
+      <span className={`nt-pic${p.resource ? '' : ' pt-empty'}`}>{p.resource && <TradeIcon item={p.resource} size={52} />}</span>
+      <span className="nt-what"><b>{p.resource ?? 'No resource'} {p.resourceAdded && <Added />}</b><small>{none ? 'Choose one below' : goodsNote}</small></span>
+      {p.resource && <span className="pt-seg pt-form" role="group" aria-label="How it is paid">{form(false, 'Per turn')}{form(true, 'At once')}</span>}
+      {p.resource && <AmountBox termKey="resource" label={p.resource} resource={p.resource} value={p.amount} max={fixed ? p.amount : Math.max(1, cap)} step={1} disabled={off} syncVersion={sync} onInvalidChange={onInvalidChange} onChange={(amount) => { if (amount !== p.amount) set({ amount, resourceLock: true, resourceAdded: false }); }} />}
+      {locks && <Lock on={p.resourceLock} name={p.resource ?? 'no resource'} testId="lock-resource" empty={p.resource ? undefined : 'Lock to ask for no resource'} onClick={() => set({ resourceLock: !p.resourceLock, resourceAdded: false })} />}
+    </div>
+    <div className={`pt-pick${goodsChanged ? ' changed' : ''}`} role="radiogroup" aria-label="Resource">{STRATEGIC_RESOURCES.map(pick)}</div>
+    <p className="pt-note" data-testid="pay-terms">{none ? (pays ? 'You can pay only for a city that comes home.' : 'Give back at least one city to ask for payment.') : termsText(p, impose)}</p>
+  </>;
+}
+
+/* ---- Coalition risk ---- */
+
+const tenth = (n: number) => String(n / 10);
+/** The bar runs from 0 to 20 points. */
+const width = (tenths: number) => `${Math.min(100, tenths / 2)}%`;
+
+export function RiskBand({ view, r, name, them }: { view: PlayerView; r: Risk; name: string; them: string }) {
+  const mine = r.team === view.team, line = tenth(r.line), over = r.over && mine, added = r.cities + r.payment > 0 || r.backlash.cities + r.backlash.payment > 0;
+  const parts: [string, string, number][] = [['had', r.fades ? 'By then ' : 'Now ', r.now], ['land', 'Cities +', r.cities], ['pay', 'Payment +', r.payment]];
+  return <Tip as="div" className={`pt-risk${over ? ' over' : ''}`} content={<>{riskDetails(view, r).map((t) => <p key={t}>{t}</p>)}</>}>
+    <div className="pt-rhead"><b>{mine ? 'Your' : possessiveName(name)} coalition risk</b>
+      <span className="pt-sum">{parts.map(([key, text, n]) => <span key={key}><i className={key} />{text}{tenth(n)}</span>)}</span><b className="pt-total" data-testid="risk-total">{tenth(r.total)} of {line}</b></div>
+    <div className="pt-bar" aria-hidden="true">{parts.map(([key, , n]) => <i key={key} className={key} style={{ width: width(n) }} />)}<u style={{ left: width(r.line) }}><em>{line}</em></u></div>
+    <div className="pt-why">{over && r.backlash.joiners.length > 0 && <span className="nt-faces" aria-hidden="true">{r.backlash.joiners.slice(0, 3).map((t) => <Face key={t} view={view} team={t} size={28} />)}</span>}
+      <p data-testid="settle-backlash">{r.over ? <><b>Over the line of {line}.</b> {uniteText(view, r.backlash)}</> : `At ${line}, neighbours may unite against ${mine ? 'you' : them}.`}{mine && added && ` ${weightReason(r.backlash.position, 'this deal’s points count')}`}</p></div>
+  </Tip>;
+}

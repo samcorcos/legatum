@@ -1,54 +1,81 @@
-// The peace table's one-click answers: what would make them sign, and the treaties worth starting from. Both are found by
-// asking the same question the table asks of the terms on it.
-import { backlash } from '../limitedWars';
-import type { SettlementAnswer, SettlementDraft } from '../settlementDraft';
-import type { CityId, ClaimView, PlayerView } from '../types';
+// The peace table's one-click answers: the smallest change that would make them sign, and the buttons beside the list of cities.
+// The first is found by asking the same question the table asks of the terms on it.
+import type { AskTerms, SettlementDraft } from '../settlementDraft';
+import { capOf, concessionOf, type Payment } from '../settlementPayment';
+import { DEAL_GOLD_STEP } from '../deals';
+import type { CityId, ClaimView } from '../types';
 
-type Ask = (cities: CityId[]) => SettlementAnswer;
-export interface Fix { cities: CityId[]; label: string; reason: string }
+export interface Fix { cities: CityId[]; payment: Payment; label: string; reason: string }
+type Draft = Pick<SettlementDraft, 'held' | 'lost' | 'others' | 'cities' | 'payment' | 'pair' | 'limits' | 'side'>;
 
 const names = (cs: readonly ClaimView[]) => cs.map((c) => c.name).join(' and ');
-const key = (cities: readonly CityId[]) => [...cities].sort((a, b) => a - b).join(',');
 
-/** The smallest changes in their favour that they would sign: up to two single cities, else the shortest list found. */
-export function settlementFixes(d: Pick<SettlementDraft, 'held' | 'lost' | 'others' | 'cities'>, ask: Ask): Fix[] {
+/** The first number of `from..=to`, counted in steps towards `to`, that `ok` accepts, if it accepts everything after it. */
+function nearest(from: number, to: number, step: number, ok: (n: number) => boolean): number | null {
+  const way = to < from ? -1 : 1, at = (i: number) => (way > 0 ? Math.min(to, from + i * step) : Math.max(to, from - i * step));
+  let low = 0, high = Math.ceil(Math.abs(to - from) / step);
+  if (high < 1 || !ok(to)) return null;
+  while (high - low > 1) { const mid = (low + high) >> 1; if (ok(at(mid))) high = mid; else low = mid; }
+  return at(high);
+}
+
+/** One amount changed: less asked for, or more offered. Taking a part off is the last resort. */
+function paymentFix(d: Draft, ask: AskTerms): Fix | null {
+  const { payment: p, cities, pair, limits, side } = d;
+  if (!pair || !side) return null;
+  const signed = (next: Payment) => ask(cities, concessionOf(next, pair)) === 'yes';
+  const fix = (payment: Payment, label: string): Fix => ({ cities: [...cities], payment, label, reason: side === 'get' ? 'You ask for too much.' : 'They want more.' });
+  const word = (locked: boolean) => (locked ? 'locked ' : ''), form = p.atOnce ? 'at once' : 'a turn';
+  // Amounts of Gold stay in tens, as the buttons set them.
+  const tens = Math.ceil(p.gold / DEAL_GOLD_STEP) * DEAL_GOLD_STEP;
+  const gold = side === 'pay' ? nearest(p.gold, limits.gold, DEAL_GOLD_STEP, (n) => signed({ ...p, gold: n }))
+    : p.gold > 0 ? nearest(tens, DEAL_GOLD_STEP, DEAL_GOLD_STEP, (n) => n < p.gold && signed({ ...p, gold: n })) : null;
+  if (gold !== null) return fix({ ...p, gold }, `Change ${word(p.goldLock)}Gold to ${gold}`);
+  const amount = !p.resource ? null : nearest(p.amount, side === 'pay' ? capOf(limits, p.resource, p.atOnce) : 1, 1, (n) => signed({ ...p, amount: n }));
+  if (amount !== null) return fix({ ...p, amount }, `Change ${word(p.resourceLock)}${p.resource} to ${amount} ${form}`);
+  if (side === 'pay') return null;
+  const less = { ...p, resource: null, amount: 0, resourceLock: false, resourceAdded: false }, none = { ...p, gold: 0, goldLock: false, goldAdded: false };
+  if (p.gold > 0 && signed(none)) return fix(none, 'Ask for no Gold');
+  if (p.resource && signed(less)) return fix(less, `Ask for no ${p.resource}`);
+  return null;
+}
+
+/** The smallest change they would sign: a payment first, then one city, else the shortest list of cities found. */
+export function settlementFix(d: Draft, ask: AskTerms): Fix | null {
   const on = (c: ClaimView) => d.cities.includes(c.city);
+  const paid = paymentFix(d, ask);
+  if (paid) return paid;
   const flips = [
     ...d.others.filter(on).map((c) => ({ c, verb: 'Drop' })),
     ...d.held.filter(on).sort((a, b) => a.points - b.points).map((c) => ({ c, verb: 'Give back' })),
     ...d.lost.filter((c) => !on(c)).map((c) => ({ c, verb: 'Let them keep' })),
   ];
   type Flip = (typeof flips)[number];
-  const after = (fs: readonly Flip[]) => fs.reduce<CityId[]>((now, { c, verb }) => (verb === 'Let them keep' ? [...now, c.city] : now.filter((id) => id !== c.city)), d.cities);
-  const signed = (fs: readonly Flip[]) => ask(after(fs)) === 'yes';
-  const singles: Flip[] = [];
-  for (const f of flips) if (singles.length < 2 && signed([f])) singles.push(f);
-  if (singles.length) return singles.map((f) => ({ cities: after([f]), label: `${f.verb} ${f.c.name}`,
-    reason: singles.length > 1 ? 'You ask for one city too many.' : f.verb === 'Let them keep' ? `They won’t give ${f.c.name} back.` : `They won’t give up ${f.c.name}.` }));
+  const after = (fs: readonly Flip[]) => fs.reduce<CityId[]>((now, { c, verb }) => (verb === 'Let them keep' ? [...now, c.city] : now.filter((id) => id !== c.city)), [...d.cities]);
+  // A city that stays with them is no longer handed back, so it can't be paid for: `ask` answers for the terms as they would be sent.
+  const signed = (fs: readonly Flip[]) => ask(after(fs), concessionOf(d.payment, d.pair)) === 'yes';
+  const fix = (fs: readonly Flip[], label: string, reason: string): Fix => ({ cities: after(fs), payment: d.payment, label, reason });
+  const one = flips.find((f) => signed([f]));
+  if (one) return fix([one], `${one.verb} ${one.c.name}`, one.verb === 'Let them keep' ? `They won’t give ${one.c.name} back.` : `They won’t give up ${one.c.name}.`);
   const most: Flip[] = [];
   while (most.length < flips.length && !(most.length > 1 && signed(most))) most.push(flips[most.length]!);
-  if (most.length < 2 || !signed(most)) return [];
+  if (most.length < 2 || !signed(most)) return null;
   // Leave out any change the answer doesn't need.
   const need = most.reduce((kept, f) => { const less = kept.filter((x) => x !== f); return signed(less) ? less : kept; }, most);
   const verbs = [...new Set(need.map((f) => f.verb))];
-  return [{ cities: after(need), reason: 'You ask for too much.',
-    label: verbs.length > 1 ? `Change ${need.length} cities` : need.length > 2 ? `${verbs[0]} ${need.length} cities` : `${verbs[0]} ${names(need.map((f) => f.c))}` }];
+  return fix(need, verbs.length > 1 ? `Change ${need.length} cities` : need.length > 2 ? `${verbs[0]} ${need.length} cities` : `${verbs[0]} ${names(need.map((f) => f.c))}`, 'You ask for too much.');
 }
 
-export interface QuickTreaty { label: string; cities: CityId[]; answer: SettlementAnswer; conquests: number }
-/** Up to three whole treaties for a War with occupied cities, never the same one twice. */
-export function quickTreaties(view: PlayerView, d: Pick<SettlementDraft, 'held' | 'lost' | 'front' | 'cities' | 'impose'>, ask: Ask): QuickTreaty[] {
-  // An imposed Peace brings every city of yours home, and needs no answer.
-  const lost = d.impose ? [] : d.lost;
-  if (d.held.length + lost.length < 2) return [];
-  const ids = (cs: readonly ClaimView[]) => cs.map((c) => c.city);
-  const all = [
-    { label: !lost.length ? 'Keep what you hold' : d.held.length ? 'Each keeps its gains' : 'They keep what they hold', cities: ids([...d.held, ...lost]) },
-    ...d.held.length && lost.length ? [{ label: 'Get yours back', cities: ids(d.held) }] : [],
-    { label: d.held.length ? 'Return every city' : 'Get every city back', cities: [] as CityId[] },
+export interface QuickTreaty { label: string; cities: CityId[]; /** The cities are so already. */ on: boolean }
+/** The buttons beside the list, for two or more cities you hold: they change nothing else, except that "Get yours back" also takes yours. */
+export function quickTreaties(d: Pick<SettlementDraft, 'held' | 'lost' | 'others' | 'cities' | 'impose'>): QuickTreaty[] {
+  if (d.held.length < 2) return [];
+  const held = d.held.map((c) => c.city), rest = d.cities.filter((id) => !held.includes(id)), lost = d.impose ? [] : d.lost;
+  const mixed = lost.length > 0 || (!d.impose && d.others.length > 0), n = held.length;
+  const treaty = (label: string, cities: CityId[]) => ({ label, cities, on: cities.length === d.cities.length && cities.every((id) => d.cities.includes(id)) });
+  return [
+    ...(lost.length ? [treaty('Get yours back', held)] : []),
+    treaty(mixed ? `Keep all ${n} you hold` : 'Keep all', [...held, ...rest]),
+    treaty(mixed ? `Give all ${n} back` : 'Give all back', rest),
   ];
-  return all.filter((t, i) => all.findIndex((o) => key(o.cities) === key(t.cities)) === i).map((t) => ({
-    ...t, answer: d.impose ? 'unknown' : ask(t.cities),
-    conquests: backlash(view, d.front, t.cities, d.impose ? 'at_signing' : 'at_answer').find((b) => b.team === view.team)?.after ?? 0,
-  }));
 }
