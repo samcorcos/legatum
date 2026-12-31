@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { groundFeature, GROUND_KINDS } from './groundTerrain';
+import { bannerShift, millTreePick, millTreeRole } from './millPieces';
 import { buildForest } from './forest';
 import { centerX, centerY } from './grid';
 
@@ -84,8 +86,24 @@ describe('the 3D map\'s copy of this scatter (crates/render/src/forest.rs)', () 
     const lines = maps.flatMap(([w, h, letters, cities]) => {
       const land = Array.from({ length: w * h }, (_, i) => letters[(i * 7 + Math.floor(i / w) * 3) % letters.length]).join('');
       const { trees } = buildForest({ w, h, terrainAt: (i) => kinds[land[i] as keyof typeof kinds], isCity: (i) => cities.includes(i) });
-      return [`map ${w} ${h} ${land} ${cities.join()}`, ...trees.map((t) => [t.x.toFixed(3), t.y.toFixed(3), t.tile, t.group, t.sprite, t.scale.toFixed(3), +t.flip, t.rank.toFixed(3)].join(' '))];
+      const treeRows = trees.map((t) => {
+        const row = [t.x.toFixed(3), t.y.toFixed(3), t.tile, t.group, t.sprite, t.scale.toFixed(3), +t.flip, t.rank.toFixed(3)];
+        // Mills with no city below, a city to the right and a city to the left.
+        if (w === 4 && t.tile <= 2) {
+          const shift = bannerShift(t.tile, w, h, (i) => cities.includes(i));
+          const { pick, log } = millTreePick(t.x, t.y);
+          const role = millTreeRole(t.x - centerX(t.tile, w), t.y - centerY(t.tile, w), pick, shift);
+          row.push(shift.toFixed(3), ['clear', 'logs', 'tree'].indexOf(role), log);
+        }
+        return row.join(' ');
+      });
+      return [`map ${w} ${h} ${land} ${cities.join()}`, ...treeRows];
     });
+    const accents = GROUND_KINDS.flatMap((kind) => Array.from({ length: 64 }, (_, i) => {
+      const f = groundFeature(kind, i % 8, Math.floor(i / 8));
+      return f && [kind, i, f.x.toFixed(3), f.y.toFixed(3), f.size, f.image].join(' ');
+    }).filter(Boolean));
+    lines.unshift(...accents.map(String));
     await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot('../../../crates/render/tests/fixtures/forest-web.txt');
   });
 });
