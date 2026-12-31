@@ -108,13 +108,10 @@ async function shotGraph(board, i, size) {
 
 function endGraph(board, size, plates) {
   const shape = size.h > size.w ? "tall" : "wide", { art: name, focus } = endCard[shape];
-  // The same places as banner.mjs: a path given by hand, then beside the masters, then where fetch-sources.py puts it.
-  const given = process.env[`LEGATUM_ART_${shape.toUpperCase()}`], places = given ? [given] : [join(masters, "../art", name), join(root, "app/src/assets/art", name)];
-  const art = places.find(existsSync);
-  if (!art) throw new Error(`end card painting not found: ${places.join(" or ")}. Fetch it: python3 tools/art/fetch-sources.py app/src/assets/art/${name}`);
+  const art = join(root, "app/src/assets/art", name);
   const n = fr(board.end.for), len = board.end.for;
   // The words arrive one after another on the ring-out of the last drum, and the picture goes dark with the music.
-  const words = [["end-scrim", 0, 0], ["end-logo", 0.1, 0.5], ["end-tagline", 0.9, 0.6], ["end-foot", 1.7, 0.6]].map(([f, at, d]) => ({ file: join(plates, `${f}.png`), at: Math.min(at, len / 3), d }));
+  const words = [["end-logo", 0.1, 0.5], ["end-tagline", 0.9, 0.6], ["end-foot", 1.7, 0.6]].map(([f, at, d]) => ({ file: join(plates, `${f}.png`), at: Math.min(at, len / 3), d }));
   const graph = [`[0:v]${still(n, `scale=${size.w}:${size.h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${size.w}:${size.h}:(iw-ow)*${focus[0]}:(ih-oh)*${focus[1]},`, "yuv420p")},${push({ zoom: endCard.zoom, focus }, n)}[b0]`];
   words.forEach((w, i) => graph.push(`[${i + 1}:v]${still(n, "", "yuva420p")}${w.d ? `,fade=t=in:st=${w.at}:d=${w.d}:alpha=1` : ""}[w${i}];[b${i}][w${i}]overlay[b${i + 1}]`));
   graph.push(`[b${words.length}]fade=t=out:st=${len - 0.6}:d=0.6[pic]`);
