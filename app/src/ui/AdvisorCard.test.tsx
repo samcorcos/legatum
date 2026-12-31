@@ -787,6 +787,75 @@ it('never stands on the minimap and its map buttons, though the card then hides 
   } finally { setMapProjector(null); delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations; }
 });
 
+it.each([
+  ['recording state', new DOMRect(328, 58, 150, 32)],
+  ['question', new DOMRect(347, 58, 90, 338)],
+])('keeps the welcome card off the Live game feedback %s in a narrow window with no clear place (#4822)', (_, pill) => {
+  vi.stubGlobal('innerWidth', 720);
+  vi.stubGlobal('innerHeight', 600);
+  // Measured on turn 1 at 720x600 with the capital open.
+  const layout: Record<string, DOMRect> = {
+    'lf-pill': pill, 'leader-ribbon': new DOMRect(528, 62, 176, 64), 'ms-side': new DOMRect(392, 132, 312, 74), 'turn-action-dock': new DOMRect(480, 496, 224, 94),
+    'city-panel': new DOMRect(16, 72, 320, 337), minimap: new DOMRect(16, 421, 285, 163), 'map-lenses': new DOMRect(22, 426, 241, 26),
+  };
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  const capital = view.cities.find((c) => c.owner === view.me)!;
+  setMapProjector(({ q, r }) => q === capital.pos.q && r === capital.pos.r ? { x: 420, y: 310, radius: 32 } : null);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const name = Object.keys(layout).find((k) => this.classList.contains(k));
+    if (name) return layout[name];
+    if (!this.matches('.advisor-card')) return new DOMRect();
+    return new DOMRect((parseFloat(this.style.left) || 360) - 140, parseFloat(this.style.top) || 76, 280, 252);
+  });
+  try {
+    act(() => useGame.setState({ selection: { kind: 'city', id: capital.id } }));
+    render(<div className="game">
+      <div className="lf-pill" /><div className="leader-ribbon" /><div className="ms-side" /><div className="left-dock"><div className="city-panel" /></div>
+      <div className="minimap"><div className="map-lenses" /></div><div className="turn-action-dock" /><Advisor />
+    </div>);
+    const card = screen.getByTestId('advisor');
+    expect(card.dataset.advisorId).toBe('welcome');
+    for (let i = 0; i < 5; i++) {
+      expect(cardCovers([pill], card.getBoundingClientRect())).toBe(false);
+      act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
+    }
+  } finally { setMapProjector(null); }
+});
+
+it('never clears an open map legend by covering the tile the step is about (#4822)', () => {
+  vi.stubGlobal('innerWidth', 720);
+  vi.stubGlobal('innerHeight', 600);
+  const layout: Record<string, DOMRect> = {
+    'lens-legend': new DOMRect(16, 232, 336, 184), 'map-lenses': new DOMRect(22, 426, 241, 26), minimap: new DOMRect(16, 421, 285, 163),
+    'leader-ribbon': new DOMRect(528, 62, 176, 64), 'ms-side': new DOMRect(392, 132, 312, 74), 'turn-action-dock': new DOMRect(480, 496, 224, 94),
+  };
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  setMapProjector(() => ({ x: 560, y: 310, radius: 32 }));
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const name = Object.keys(layout).find((k) => this.classList.contains(k));
+    if (name) return layout[name];
+    if (!this.matches('.advisor-card')) return new DOMRect();
+    return new DOMRect((parseFloat(this.style.left) || 360) - 140, parseFloat(this.style.top) || 76, 280, 252);
+  });
+  try {
+    const scout = view.units.find((u) => u.owner === view.me && u.kind === 'Scout')!;
+    act(() => useAdvisor.setState({ seen: ['welcome'] }));
+    act(() => useGame.setState({ selection: { kind: 'unit', id: scout.id } }));
+    render(<div className="game">
+      <div className="leader-ribbon" /><div className="ms-side" /><div className="minimap"><div className="map-lenses" data-docked="true"><div className="lens-legend" /></div></div>
+      <div className="turn-action-dock" /><Advisor />
+    </div>);
+    const card = screen.getByTestId('advisor');
+    expect(useAdvisor.getState().tileTarget).toBe(true);
+    for (let i = 0; i < 5; i++) {
+      expect(cardCovers([new DOMRect(528, 278, 64, 64)], card.getBoundingClientRect())).toBe(false);
+      act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
+    }
+  } finally { setMapProjector(null); }
+});
+
 it('dodges on desktop without restarting the RAF loop', () => {
   vi.stubGlobal('innerWidth', 1000);
   vi.stubGlobal('innerHeight', 600);
