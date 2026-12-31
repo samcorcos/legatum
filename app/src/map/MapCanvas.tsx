@@ -331,13 +331,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // A held playback is waiting for its sprite sheets: the sounds start with its first frame.
     if (!anim?.plan || still || anim.hold) return;
     playBattleSounds(
-      battleSoundCues(anim.plan),
+      battleSoundCues(anim.plan, views?.[seat]),
       observerAnimElapsedMs(anim, performance.now()),
       anim.rate ?? 1,
       anim.offset !== undefined,
     );
     return cancelBattleSounds;
-  }, [anim, still]);
+    // The view is the one the fight came with: a later one must not start its sounds again.
+  }, [anim, still]); // eslint-disable-line react-hooks/exhaustive-deps
   const focus = useGame((s) => s.focus);
   const fitWorldSeq = useGame((s) => s.observer.fitWorldSeq);
   const client = useGame((s) => s.client);
