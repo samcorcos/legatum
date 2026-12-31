@@ -1694,9 +1694,11 @@ export type Event =
   /** Cities annexed and sent home by a Peace; `forced` when a weary War ran out. */
   | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[]; forced: boolean }
   | { type: 'WarWearied'; a: TeamId; b: TeamId; tired: TeamId; ends_turn: number }
-  /** A resource promised in a Peace: at once, or a payment each turn that first falls short or is full again. */
-  | { type: 'ConcessionDelivered'; proposal: number; from: PlayerId; to: PlayerId; resource: Resource; due: number; paid: number; at_once?: boolean }
-  | { type: 'ConcessionCancelled'; proposal: number; from: PlayerId; to: PlayerId; resource: Resource; left: number }
+  /** What a Peace promised: `paid` of `due` at once, or a payment each turn: the first, a short one, the first full one after it, or the last (`total` is all that arrived). `gold` came with the first. */
+  | { type: 'ConcessionDelivered'; proposal: number; from: PlayerId; to: PlayerId; gold?: number; /** What an imposed Peace asked for, when there was less. */ gold_due?: number;
+      resource?: Resource | null; due?: number; paid?: number; at_once?: boolean; first?: boolean; /** The turn of the last payment. */ through?: number | null; total?: number | null }
+  /** `fallen`: the empire whose fall ended the payments. Omitted when War did. */
+  | { type: 'ConcessionCancelled'; proposal: number; from: PlayerId; to: PlayerId; resource: Resource; left: number; fallen?: PlayerId | null }
   /** The conquest points your team got this turn. */
   | { type: 'ConquestsCounted'; team: TeamId; conquest: Conquest; position: Position; total: number }
   /** An Alliance carried `team` into `ally`'s war: `relation` is `team`'s war with the enemy. */

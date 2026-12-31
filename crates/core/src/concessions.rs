@@ -121,6 +121,15 @@ impl Record {
         self.paid.iter().sum()
     }
 
+    /// The Gold that was asked for, if an imposed Peace found less.
+    pub(crate) fn gold_due_if_short(&self) -> i32 {
+        if self.gold_paid < self.terms.gold {
+            self.terms.gold
+        } else {
+            0
+        }
+    }
+
     /// Collections still to come.
     pub fn left(&self) -> u32 {
         self.stream().map_or(0, |_| {
@@ -722,7 +731,8 @@ pub(crate) fn payment_views(
 }
 
 /// End of turn: write down what [`transfers`] measured, after `stockpile::collect` moved it. Both
-/// sides are told on the first short turn, and on the first full one after it.
+/// sides are told of the first payment and the last, and between them when one falls short and when
+/// it is full again.
 pub(crate) fn record(state: &mut GameState, paid: &[i32], events: &mut Vec<Event>) {
     let turn = state.turn;
     let Some(mut d) = state.diplomacy.take() else {
@@ -733,20 +743,27 @@ pub(crate) fn record(state: &mut GameState, paid: &[i32], events: &mut Vec<Event
             continue;
         }
         let term = r.stream().expect("collections are left");
+        let first = r.paid.is_empty();
         let was_short = r.paid.last().is_some_and(|last| *last < term.amount);
         r.paid.push(paid);
-        if was_short != (paid < term.amount) {
+        let last = r.left() == 0;
+        if first || last || was_short != (paid < term.amount) {
             events.push(Event::ConcessionDelivered {
                 proposal: r.proposal,
                 from: r.terms.payer,
                 to: r.terms.recipient,
-                resource: term.resource,
+                gold: if first { r.gold_paid } else { 0 },
+                gold_due: if first { r.gold_due_if_short() } else { 0 },
+                resource: Some(term.resource),
                 due: term.amount,
                 paid,
                 at_once: false,
+                first,
+                through: Some(turn + r.left()),
+                total: last.then(|| r.received()),
             });
         }
-        if r.left() == 0 {
+        if last {
             r.ended = Some(turn);
         }
     }
@@ -769,12 +786,16 @@ pub(crate) fn cancel_lapsed(state: &mut GameState, events: &mut Vec<Event>) {
         let left = r.left();
         let resource = r.stream().expect("collections are left").resource;
         r.ended = Some(state.turn);
+        let fallen = [r.terms.payer, r.terms.recipient]
+            .into_iter()
+            .find(|p| !state.player(*p).alive);
         events.push(Event::ConcessionCancelled {
             proposal: r.proposal,
             from: r.terms.payer,
             to: r.terms.recipient,
             resource,
             left,
+            fallen,
         });
     }
     state.diplomacy = Some(d);

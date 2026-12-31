@@ -43,7 +43,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'MissionTarget': return 'emblem-captured';
     case 'CapitalTaken': return 'vp';
     case 'GoldGiven': return 'yield-gold';
-    case 'ConcessionDelivered': case 'ConcessionCancelled': return `resource-${e.resource.toLowerCase()}`;
+    case 'ConcessionDelivered': case 'ConcessionCancelled': return e.resource ? `resource-${e.resource.toLowerCase()}` : 'yield-gold';
     case 'CapitalLost': return 'vp';
     case 'TombStarted': case 'TombPaused': case 'TombRaised': return 'goal-royal-tomb';
     case 'SignalBroadcast': return 'building-lyceum';

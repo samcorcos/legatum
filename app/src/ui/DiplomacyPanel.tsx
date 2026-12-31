@@ -37,6 +37,7 @@ import { actHeadline, demandName, imposable, ourAct, queuedOffer } from '../limi
 import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
 import { QuickTradeView, TradeCell, useTradeRows } from './QuickTradeView';
 import { VpPips } from './vpParts';
+import { PaymentRows } from './PeacePayments';
 
 export { actionLines, goldTerm, offerForecast, offerHeadline, peaceBorders, respondToOffer, warLines, type ForYou };
 
@@ -408,6 +409,7 @@ export function DiplomacyPanel() {
                 <p key={`gpt-${i}`} className={`diplomacy-gpt-deal ${sending ? 'cost' : 'gain'}`} data-testid="active-gpt-deal">
                   <span className="for-you-mark" aria-hidden="true">{sending ? '−' : '+'}</span>{' '}<Amounts text={text} />
                 </p>)}
+              <PaymentRows view={view} team={team} />
               {/* An empire you haven't met: say so once; its Alliance offer shows disabled. */}
               {unmet && <p className="diplomacy-blocked-reason">{notMetText(unmet.blocked_reason!, withThe(empireTitle(view, team)))}</p>}
             </div>

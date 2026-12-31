@@ -36,6 +36,7 @@ import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from '.
 import { offerAct, type PeaceAct } from './limitedWars';
 import { missionText, prizeGiven } from './missions/catalog';
 import { COST } from './stockpile';
+import { endedNote, endedText, isShort, paidGoods, paymentNote, paymentText, type PaidGood } from './peacePayments';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
 export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
@@ -106,6 +107,11 @@ export interface ReportLine {
   literalPrefix?: string;
   /** The line's own medallion icon; the report falls back to its category's. */
   icon?: string;
+  /** A second line that always shows, under the first. */
+  note?: string;
+  /** Peace payments: the painted goods paid, or the leader whose War or fall ended them, in place of the medallion. */
+  goods?: readonly PaidGood[];
+  face?: Faction;
   /** A treaty line wears that treaty's emblem in place of the medallion (Open Borders, deals). */
   treaty?: 'OpenBorders';
   /** A newly earned promotion, shown with the same insignia as its unit. */
@@ -1736,16 +1742,19 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'ConcessionDelivered': {
-      const giver = e.from === ctx.me ? 'You' : cap(who(ctx, e.from)), taker = whom(ctx, e.to), name = RESOURCE_INFO[e.resource].name;
-      const text = e.at_once ? `${giver} gave ${taker} ${e.paid < e.due ? `${e.paid} of the ${e.due} ${name} asked` : `${e.paid} ${name}`} for Peace`
-        : e.paid < e.due ? `${giver} paid ${taker} ${e.paid} of the ${e.due} ${name} due this turn. The rest is not owed later`
-        : `${giver} paid ${taker} the full ${e.due} ${name} again`;
-      return line('economy', text, { players: [e.from, e.to], weight: 2, tone: e.to !== ctx.me ? 'neutral' : e.paid < e.due ? 'bad' : 'good' });
-    }
-    case 'ConcessionCancelled':
-      return line('economy', `${cap(possessive(ctx, e.from))} ${RESOURCE_INFO[e.resource].name} payments to ${whom(ctx, e.to)} have ended with ${e.left} ${e.left === 1 ? 'turn' : 'turns'} left`, {
-        players: [e.from, e.to], weight: 2, tone: e.to === ctx.me ? 'bad' : 'neutral',
+      const names = { me: ctx.me, who: (id: PlayerId) => who(ctx, id) }, short = isShort(e);
+      return line('economy', paymentText(e, names), {
+        players: [e.from, e.to], weight: 2, note: paymentNote(e, names), goods: paidGoods(e),
+        tone: e.to === ctx.me ? (short ? 'bad' : 'good') : short && e.from === ctx.me ? 'bad' : 'neutral',
       });
+    }
+    case 'ConcessionCancelled': {
+      const names = { me: ctx.me, who: (id: PlayerId) => who(ctx, id) };
+      return line('economy', endedText(e, names), {
+        players: [e.from, e.to], weight: 2, tone: e.to === ctx.me ? 'bad' : 'neutral', note: endedNote(e),
+        face: ctx.playerFaction?.(e.fallen ?? (e.from === ctx.me ? e.to : e.from)),
+      });
+    }
     case 'ConquestsCounted':
       return line('diplomacy', `${e.team === ctx.teamId ? 'Your conquests' : `Conquests of ${empire(e.team)}`}: +${pointsText(e.conquest.points)} points, now ${pointsText(e.total)} of 12`, {
         weight: 1, details: e.team === ctx.teamId ? [weightReason(e.position), positionParts(e.position)].filter(Boolean) : [],
@@ -2171,6 +2180,8 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
   for (const e of events) {
     // The Age line tells who entered the era first, so the first empire's own entry line folds into it.
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;
+    // The Gold of a Peace is told with the payment it belongs to.
+    if (e.type === 'GoldGiven' && events.some((x) => x.type === 'ConcessionDelivered' && x.from === e.from && x.to === e.to && x.gold === e.amount)) continue;
     // When bombardment destroys a city, CityRazed carries the loss in one line.
     if (e.type === 'CityBombarded' && events.some((x) => x.type === 'CityRazed' && x.bombed && x.city === e.city)) continue;
     // A support order that stood by a second quiet turn has one line, its stop.

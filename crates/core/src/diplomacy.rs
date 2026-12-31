@@ -3756,17 +3756,8 @@ fn begin_concession(
         let moved = [ResourceTerm { amount, ..term }];
         move_deal_resources(after, funding, terms.payer, terms.recipient, &moved);
         paid.push(amount);
-        events.push(Event::ConcessionDelivered {
-            proposal: p.id,
-            from: terms.payer,
-            to: terms.recipient,
-            resource: term.resource,
-            due: term.amount,
-            paid: amount,
-            at_once: true,
-        });
     }
-    d.concessions.push(crate::concessions::Record {
+    let record = crate::concessions::Record {
         proposal: p.id,
         war,
         signed_turn: turn,
@@ -3776,7 +3767,25 @@ fn begin_concession(
         gold_paid,
         paid,
         ended: (terms.rate() == 0).then_some(turn),
-    });
+    };
+    // A payment each turn is told with its first delivery (`concessions::record`).
+    if record.ended.is_some() {
+        events.push(Event::ConcessionDelivered {
+            proposal: p.id,
+            from: terms.payer,
+            to: terms.recipient,
+            gold: gold_paid,
+            gold_due: record.gold_due_if_short(),
+            resource: terms.resource.map(|t| t.resource),
+            due: terms.lump(),
+            paid: record.received(),
+            at_once: true,
+            first: false,
+            through: None,
+            total: None,
+        });
+    }
+    d.concessions.push(record);
 }
 
 /// Deals: who pays whom how much Gold when `p` takes effect, accepted by `accepter` (payer,

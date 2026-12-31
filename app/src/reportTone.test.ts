@@ -75,7 +75,9 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   ConcessionDelivered: [
     ['they pay you in full', ev({ type: 'ConcessionDelivered', proposal: 4, from: 2, to: 0, resource: 'Iron', due: 40, paid: 40, at_once: true }), 'good'],
     ['they fall short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 2, to: 0, resource: 'Iron', due: 3, paid: 1 }), 'bad'],
-    ['you pay', ev({ type: 'ConcessionDelivered', proposal: 4, from: 0, to: 2, resource: 'Iron', due: 3, paid: 1 }), 'neutral'],
+    ['you fall short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 0, to: 2, resource: 'Iron', due: 3, paid: 1 }), 'bad'],
+    ['you pay in full', ev({ type: 'ConcessionDelivered', proposal: 4, from: 0, to: 2, resource: 'Iron', due: 3, paid: 3, first: true }), 'neutral'],
+    ['a teammate falls short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 1, to: 2, resource: 'Iron', due: 3, paid: 1 }), 'neutral'],
   ],
   ConcessionCancelled: [
     ['theirs to you end', ev({ type: 'ConcessionCancelled', proposal: 4, from: 2, to: 0, resource: 'Iron', left: 12 }), 'bad'],
