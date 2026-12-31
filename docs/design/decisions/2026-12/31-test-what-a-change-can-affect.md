@@ -18,5 +18,6 @@ rule for other jobs yet.
 
 - `map-3d` is skipped when every changed file is harmless to the site and its 3D tests, or unlikely to change what the 3D map draws. Changes
   to rules, diplomacy or the interface still run it.
-- `rust-test` is skipped when a pull request changes only notes and the app's own code.
+- `rust-test` is skipped when every changed file is on its own list: notes, and most TypeScript and CSS under `app/src`, `app/e2e` and
+  `app/e2e-hosted`. Rust tests read a number in `app/src/map/mapSurface.ts`, so a change there still runs them.
 - Every push to `master` that changes code runs both.
