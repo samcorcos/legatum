@@ -40,6 +40,22 @@ class Points(unittest.TestCase):
         self.assertEqual(points, 1)
         np.testing.assert_allclose(start['uv'][:, 0], FRONT)
 
+    def test_a_point_that_two_bones_share_does_not_depend_on_the_order_of_its_triangles(self):
+        flat = lambda a, b, z: [[a, 0, z], [b, 0, z], [b, 1, z], [a, 1, z]]
+        ends = [(0, 1), (1.6, 2.6)]
+        coarse = mesh([(flat(*end, z), 1, across) for z, across in [(0, FRONT), (-.05, BACK)] for end in ends])
+        fine = mesh([([[.8, .4, -.01], [1.8, .4, -.01], [1.8, .6, -.01], [.8, .6, -.01]], 1, FRONT)])
+        held = np.array([[.55, .45], [1, 0], [.55, .45], [0, 1]])
+        starts = []
+        with Pool(1) as pool:
+            for tris in (fine['tris'], fine['tris'][::-1]):
+                _, start, points, _ = lay(pool, {**fine, 'tris': tris}, held, coarse, np.repeat(np.eye(2), 8, axis=0))
+                self.assertEqual(points, 2)
+                # By place, since the corners may come in another order.
+                rows = np.column_stack([np.reshape(start[k], (len(start['uv']), -1)) for k in ('pos', 'uv', 'bones')])
+                starts.append(rows[np.lexsort(rows.T)])
+        np.testing.assert_allclose(starts[0], starts[1])
+
 
 if __name__ == '__main__':
     unittest.main()
