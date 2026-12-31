@@ -861,7 +861,7 @@ fn a_town_shows_more_only_from_close_by() {
             |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..3).any(|k| a[k].abs_diff(b[k]) > 8);
         a.pixels().zip(b.pixels()).filter(far).count()
     };
-    let (off, asks) = see(&mut board, 1.5);
+    let (off, asks) = see(&mut board, 1.25);
     assert!(asks.is_empty(), "{asks:?} at play zoom");
     let (near, asks) = see(&mut board, 4.);
     assert_eq!(asks, ["town-ancient-close"]);
@@ -869,7 +869,7 @@ fn a_town_shows_more_only_from_close_by() {
     let (fine, asks) = see(&mut board, 4.);
     assert!(asks.is_empty());
     assert!(apart(&near, &fine) > 20_000, "{}", apart(&near, &fine));
-    assert_eq!(apart(&off, &see(&mut board, 1.5).0), 0);
+    assert_eq!(apart(&off, &see(&mut board, 1.25).0), 0);
     // The switch for a lower drawing quality.
     board.close_ups = false;
     assert_eq!(apart(&near, &see(&mut board, 4.).0), 0);

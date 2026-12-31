@@ -65,6 +65,11 @@ pub struct Pack {
     pub corners: Vec<Corner>,
     pub indices: Vec<u16>,
     pub bend: Option<Bend>,
+    /// Where each corner starts from as it grows out of its lighter copy (`growing_still` in models.wgsl). Empty in a pack that does
+    /// not grow. The last byte says how late a corner goes.
+    pub from: Vec<Corner>,
+    /// The pack with the lighter copy of these models, for one that grows.
+    pub grows_from: Option<String>,
     /// How its parts move, where it has any: the seconds in which they all come round, and the steps those take. The poses
     /// have a row more than that, the first one again.
     pub round: Option<(f32, u8)>,
@@ -85,6 +90,9 @@ struct Listed {
     poses: usize,
     #[serde(default)]
     round: Option<f32>,
+    /// The pack out of which the models of this one grow, in format 2.
+    #[serde(default)]
+    grows_from: Option<String>,
 }
 #[derive(Deserialize)]
 struct ListedModel {
@@ -138,13 +146,25 @@ impl Pack {
         let manifest: serde_json::Value =
             serde_json::from_slice(list).map_err(|e| format!("manifest.json: {e}"))?;
         let list = Listed::deserialize(&manifest).map_err(|e| format!("manifest.json: {e}"))?;
-        if list.format != 1 {
+        if !matches!(list.format, 1 | 2) || (list.format == 2) != list.grows_from.is_some() {
             return Err(format!("Pack format {} is not known", list.format));
         }
         let corners: Vec<Corner> = rows(files, "mesh.v")?;
         let indices: Vec<u16> = rows(files, "mesh.i")?;
         if !corners.iter().flat_map(|c| c.position).all(f32::is_finite) {
             return Err("A corner lies nowhere".into());
+        }
+        let grows = list.grows_from.is_some();
+        let from: Vec<Corner> = if grows {
+            rows(files, "from.v")?
+        } else {
+            vec![]
+        };
+        if grows
+            && (from.len() != corners.len()
+                || !from.iter().flat_map(|c| c.position).all(f32::is_finite))
+        {
+            return Err("from.v is damaged".into());
         }
         let mut models = BTreeMap::new();
         for (name, m) in list.models {
@@ -174,6 +194,9 @@ impl Pack {
         }
         if models.is_empty() {
             return Err("An empty pack".into());
+        }
+        if grows && list.bones > 0 {
+            return Err("Only what stands stiff can grow".into());
         }
         let bend = match (list.bones, list.round) {
             (0, None) => None,
@@ -212,6 +235,8 @@ impl Pack {
             corners,
             indices,
             bend,
+            from,
+            grows_from: list.grows_from,
             round: list.round.map(|seconds| (seconds, steps)),
             size,
             manifest,

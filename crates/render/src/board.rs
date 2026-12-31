@@ -2931,7 +2931,6 @@ impl Board {
                 }
             }
             let windows = self.windows.of(city.tile).map(|n| n as i16);
-            let mut whole = built_town(city.tile);
             let close = close::nearness(
                 view.depth() / glam::Vec3::from(view.eye_at()).distance(at.into()),
                 near(at),

@@ -741,6 +741,8 @@ fn meshes() -> Pack {
         corners,
         indices,
         bend: None,
+        from: vec![],
+        grows_from: None,
         round: None,
         size: [TEX_W, TEX_H],
         manifest: serde_json::json!({ "format": 1 }),

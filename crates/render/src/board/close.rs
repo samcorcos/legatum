@@ -22,6 +22,8 @@ use wgpu::Device;
 /// fewer to a page pixel it all comes later.
 const FROM: f32 = 1.6;
 const SHARP: f32 = 1.8;
+/// From where the finer pack is fetched, so that it is there before anything grows. Play zoom is 1.25.
+const ASK: f32 = 1.35;
 /// Where the houses and Walls have their whole shape.
 const HOUSES: f32 = 2.5;
 /// What stands on and beside the houses: the first of it starts to come up here, the last there, and each takes so long.
@@ -102,7 +104,7 @@ pub fn built_ring(tile: u32) -> String {
 impl Board {
     /// The finer packs that the view asks for now. They come after everything a first picture needs.
     pub fn packs_close(&self) -> Vec<String> {
-        let mut names: Vec<_> = (self.near_towns())
+        let mut names: Vec<_> = (self.near_towns(ASK))
             // It grows out of the lighter pack, which has to be here first.
             .filter(|(_, look)| self.models.find(look).is_some())
             .filter_map(|(_, look)| pack(&look))
@@ -114,22 +116,22 @@ impl Board {
         names
     }
 
-    /// The towns near enough to show more, by tile, and the look of each.
-    fn near_towns(&self) -> impl Iterator<Item = (u32, String)> + '_ {
+    /// The towns nearer than so many page pixels to a unit, by tile, and the look of each.
+    fn near_towns(&self, from: f32) -> impl Iterator<Item = (u32, String)> + '_ {
         let view = self.view.as_ref().filter(|_| self.close_ups);
         view.into_iter().flat_map(move |view: &View| {
             let (near, sees, w) = (scale(view, 1.), view.sees(), self.size()[0]);
             self.cities.iter().filter_map(move |c| {
                 let [x, y] = geom::center(c.tile as i32 % w, c.tile as i32 / w);
                 let at = [x, y, self.land.at(x, y)];
-                (near(at) > FROM && sees(at, towns::MOST)).then(|| (c.tile, town(c)))
+                (near(at) > from && sees(at, towns::MOST)).then(|| (c.tile, town(c)))
             })
         })
     }
 
     /// Lay out the towns that have come near.
     pub(super) fn close_up(&mut self, d: &Device) {
-        let near: Vec<_> = self.near_towns().collect();
+        let near: Vec<_> = self.near_towns(FROM).collect();
         for (tile, _) in &near {
             if let Some(own) = self.closeups.get_mut(tile) {
                 own.rise(self.drawn, self.settling.moves(*tile));

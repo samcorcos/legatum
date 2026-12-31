@@ -277,6 +277,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       const modelBind = bgl([
         f2d,
         { texture: { sampleType: 'unfilterable-float', viewDimension: '2d', multisampled: false } },
+        f2d,
       ]);
       const castersBind = bgl([
         { texture: { sampleType: 'depth', viewDimension: '2d', multisampled: false } },
@@ -330,7 +331,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
         ],
       };
       const standBuf = {
-        arrayStride: 40,
+        arrayStride: 44,
         stepMode: 'instance',
         attributes: [
           { shaderLocation: 6, offset: 0, format: 'float32x4' },
@@ -339,7 +340,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           { shaderLocation: 9, offset: 24, format: 'unorm8x4' },
           { shaderLocation: 10, offset: 28, format: 'unorm8x4' },
           { shaderLocation: 11, offset: 32, format: 'uint8x4' },
-          { shaderLocation: 12, offset: 36, format: 'snorm16x2' },
+          { shaderLocation: 12, offset: 36, format: 'snorm16x4' },
         ],
       };
       const holdBuf = {

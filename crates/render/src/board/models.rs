@@ -43,7 +43,13 @@ pub struct Stand {
     /// aircraft that banks (`flight::Air`) and for what leans (`lean::give`). A town of tall buildings has its windows here
     /// instead (`windows::Windows::of`).
     pub tip: [i16; 2],
+    /// How far it has grown out of its coarser copy (`growing` in models.wgsl), [`GROWN`] for all the way. Then, for a coarser copy that stands
+    /// below one that grows, how far it has sunk into itself and into the ground.
+    pub grow: [i16; 2],
 }
+
+/// All the way, in [`Stand::grow`].
+pub const GROWN: i16 = i16::MAX;
 
 impl Stand {
     pub fn new(at: [f32; 3], turn: f32, seen: bool) -> Self {
@@ -54,6 +60,7 @@ impl Stand {
             rows: [0; 2],
             blend: [0; 4],
             tip: [0; 2],
+            grow: [GROWN, 0],
             owner: [128, 128, 128, 0],
             tint: [128, 128, 128, if seen { 255 } else { 0 }],
         }
@@ -131,7 +138,11 @@ pub struct Loaded {
     corners: Buffer,
     order: Buffer,
     holds: Option<Buffer>,
+    sheet: wgpu::TextureView,
     group: BindGroup,
+    /// Where its corners start from, if it grows, and its group with the sheet of the pack it grows out of.
+    from: Option<Buffer>,
+    out: Option<BindGroup>,
 }
 
 impl Loaded {
@@ -144,6 +155,9 @@ impl Loaded {
         }
     }
 }
+
+/// The place in [`Models::pipes`] of what stands still and is on its way out of its lighter copy.
+const GROWING: usize = 3;
 
 /// What a pack's manifest says of its movements, and what is made of it once, as the pack arrives.
 #[derive(serde::Deserialize)]
@@ -238,8 +252,8 @@ pub struct Models {
     halver: Option<Halver>,
     halve: Option<RenderPipeline>,
     module: Option<wgpu::ShaderModule>,
-    /// Still, bending, then bending by its poses alone, each for the eye and for the sun.
-    pipes: [[Option<RenderPipeline>; 2]; 3],
+    /// Still, bending, bending by its poses alone, then still and growing, each for the eye and for the sun.
+    pipes: [[Option<RenderPipeline>; 2]; GROWING + 1],
     /// Still, for the eye, with windows.
     town: Option<RenderPipeline>,
     /// Bending and half there, for the eye: the depth of what is nearest, then its colour.
@@ -248,15 +262,18 @@ pub struct Models {
     names: BTreeMap<String, usize>,
 }
 
+type Bucket = (bool, usize, Level, Vec<Stand>, bool);
+type Stroke = (bool, usize, Level, std::ops::Range<u32>, bool, bool);
+
 /// One frame's rows, for the eye or for the sun: for each pack, model level and all that take it. Those half there are apart.
 #[derive(Default)]
 pub struct Crowd {
-    index: BTreeMap<(bool, usize, u32), usize>,
-    /// `(fades, pack, level, stands, has_windows)` for each `(fades, pack, indices.start)` key.
-    buckets: Vec<(bool, usize, Level, Vec<Stand>, bool)>,
+    index: BTreeMap<(bool, usize, u32, bool), usize>,
+    /// `(fades, pack, level, stands, has_windows)` for each `(fades, pack, indices.start, grows)` key.
+    buckets: Vec<Bucket>,
     scratch: Vec<Stand>,
-    /// And whether it has windows.
-    draws: Vec<(bool, usize, Level, std::ops::Range<u32>, bool)>,
+    /// And whether it has windows, and whether it grows.
+    draws: Vec<Stroke>,
     rows: Rows,
 }
 
@@ -276,9 +293,7 @@ impl Crowd {
 
     /// How many strokes it takes to draw, and how many triangles.
     pub fn work(&self) -> [usize; 2] {
-        let triangles = |d: &(bool, usize, Level, std::ops::Range<u32>, bool)| {
-            d.2.indices.len() / 3 * d.3.len()
-        };
+        let triangles = |d: &Stroke| d.2.indices.len() / 3 * d.3.len();
         [self.draws.len(), self.draws.iter().map(triangles).sum()]
     }
 
@@ -289,9 +304,14 @@ impl Crowd {
         }
     }
 
-    /// Resolve a reusable bucket index for `(fades, pack, level)` so tight loops avoid repeated map lookups.
+    /// Resolve a reusable bucket index for `(fades, pack, level)` so tight loops avoid repeated map lookups. It is for what has
+    /// grown all the way.
     pub fn slot(&mut self, fades: bool, pack: usize, level: &Level) -> usize {
-        let key = (fades, pack, level.indices.start);
+        self.slot_for(fades, pack, level, false)
+    }
+
+    fn slot_for(&mut self, fades: bool, pack: usize, level: &Level, grows: bool) -> usize {
+        let key = (fades, pack, level.indices.start, grows);
         if let Some(&slot) = self.index.get(&key) {
             let bucket = &mut self.buckets[slot];
             // A town built anew has other levels under the same number.
@@ -316,14 +336,18 @@ impl Crowd {
 
     /// `pack` is its number in [`Models::find`].
     pub fn add(&mut self, pack: usize, level: &Level, stand: Stand) {
-        let slot = self.slot(stand.fades(), pack, level);
+        let slot = if stand.grow[0] < GROWN {
+            self.slot_for(stand.fades(), pack, level, true)
+        } else {
+            self.slot(stand.fades(), pack, level)
+        };
         self.push(slot, stand);
     }
 
     pub fn send(&mut self, d: &Device, q: &Queue) {
         self.draws.clear();
         self.scratch.clear();
-        for &slot in self.index.values() {
+        for (&(.., grows), &slot) in &self.index {
             let (fades, pack, level, list, windows) = &self.buckets[slot];
             if !list.is_empty() {
                 let from = self.scratch.len() as u32;
@@ -334,6 +358,7 @@ impl Crowd {
                     level.clone(),
                     from..self.scratch.len() as u32,
                     *windows,
+                    grows,
                 ));
             }
         }
@@ -378,6 +403,7 @@ impl Models {
             &[
                 gpu::float(TextureViewDimension::D2),
                 gpu::texture(numbers, TextureViewDimension::D2, false),
+                gpu::float(TextureViewDimension::D2),
             ],
         );
         Self {
@@ -419,7 +445,8 @@ impl Models {
         let corner =
             vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Unorm16x2, 3 => Unorm8x4];
         let hold = vertex_attr_array![4 => Uint8x4, 5 => Unorm8x4];
-        let stand = vertex_attr_array![6 => Float32x4, 7 => Float32, 8 => Uint16x2, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Uint8x4, 12 => Snorm16x2];
+        let stand = vertex_attr_array![6 => Float32x4, 7 => Float32, 8 => Uint16x2, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Uint8x4, 12 => Snorm16x4];
+        let from = vertex_attr_array![13 => Uint32x3, 14 => Uint32x3];
         let row = |array_stride, step_mode, attributes| wgpu::VertexBufferLayout {
             array_stride,
             step_mode,
@@ -436,9 +463,16 @@ impl Models {
             VertexStepMode::Instance,
             &stand[..],
         );
-        let still = [corners.clone(), stands.clone()];
-        let bent = [corners, stands, holds];
-        let buffers: &[wgpu::VertexBufferLayout] = if bending { &bent } else { &still };
+        let from = row(
+            size_of::<Corner>() as u64,
+            VertexStepMode::Vertex,
+            &from[..],
+        );
+        let mut buffers = vec![corners, stands];
+        let grows = vertex.starts_with("growing");
+        buffers.extend(bending.then_some(holds));
+        buffers.extend(grows.then_some(from));
+        let buffers = &buffers[..];
         let sun = into == Into::Sun;
         let draw = Draw {
             module,
@@ -466,6 +500,8 @@ impl Models {
             (0, true) => ("still_sun", "", Into::Sun, false),
             (1, false) => ("bending", "solid_color", Into::Picture, true),
             (1, true) => ("bending_sun", "", Into::Sun, true),
+            (GROWING, false) => ("growing_still", "growing_color", Into::Picture, false),
+            (GROWING, true) => ("growing_still_sun", "", Into::Sun, false),
             (_, false) => ("bending_simply", "solid_color", Into::Picture, true),
             (_, true) => ("bending_simply_sun", "", Into::Sun, true),
         };
@@ -477,7 +513,7 @@ impl Models {
     pub fn prepare(&mut self, d: &Device, crowds: &[Crowd; 2]) {
         for (sun_idx, crowd) in crowds.iter().enumerate() {
             let sun = sun_idx == 1;
-            for &(fading, pack, _, _, windows) in &crowd.draws {
+            for &(fading, pack, _, _, windows, grows) in &crowd.draws {
                 if fading {
                     if !sun && self.fading.is_none() {
                         self.fading =
@@ -487,7 +523,11 @@ impl Models {
                     }
                     continue;
                 }
-                let way = self.packs[pack].way();
+                let way = if grows {
+                    GROWING
+                } else {
+                    self.packs[pack].way()
+                };
                 if windows && !sun && way == 0 {
                     if self.town.is_none() {
                         let built = self.build_pipe(d, "still", "town_color", Into::Picture, false);
@@ -565,6 +605,7 @@ impl Models {
         );
         let make = |contents: &[u8], usage| buffer(d, name, contents, usage);
         let [paint, poses] = [paint, poses].map(|t| t.create_view(&Default::default()));
+        let (from, out) = self.start(d, name, &pack, &paint, &poses)?;
         let loaded = Loaded {
             idle,
             flight,
@@ -587,17 +628,57 @@ impl Models {
                 &[
                     BindingResource::TextureView(&paint),
                     BindingResource::TextureView(&poses),
+                    BindingResource::TextureView(&paint),
                 ],
             ),
+            sheet: paint,
+            from,
+            out,
             pack: Pack { bend: None, ..pack },
         };
         let mut loaded = loaded;
         // The graphics chip has the rest. A town's lots and Walls are still to be put together.
         if !name.starts_with("town-") {
             (loaded.pack.corners, loaded.pack.indices) = Default::default();
+            loaded.pack.from = vec![];
         }
+        let grows = loaded.from.is_some();
         self.put(name, loaded);
+        if grows {
+            // Now, and not in the first frame in which it grows.
+            for sun in [false, true] {
+                self.ensure_pipe(d, GROWING, sun);
+            }
+        }
         Ok(())
+    }
+
+    /// The starts of a pack that grows, and its group with the sheet of the pack it grows out of.
+    fn start(
+        &self,
+        d: &Device,
+        name: &str,
+        pack: &Pack,
+        paint: &wgpu::TextureView,
+        poses: &wgpu::TextureView,
+    ) -> Result<(Option<Buffer>, Option<BindGroup>), String> {
+        let Some(light) = &pack.grows_from else {
+            return Ok((None, None));
+        };
+        let (_, light) =
+            (self.find(light)).ok_or_else(|| format!("{name}: nothing to grow out of"))?;
+        let out = gpu::bind(
+            d,
+            &self.layout,
+            &[
+                BindingResource::TextureView(paint),
+                BindingResource::TextureView(poses),
+                BindingResource::TextureView(&light.sheet),
+            ],
+        );
+        let from = bytemuck::cast_slice(&pack.from);
+        let from = buffer(d, name, from, BufferUsages::VERTEX);
+        Ok((Some(from), Some(out)))
     }
 
     fn put(&mut self, name: &str, loaded: Loaded) {
@@ -632,6 +713,8 @@ impl Models {
         };
         let pack = &source.pack;
         let (mut corners, mut indices): (Vec<Corner>, Vec<u16>) = Default::default();
+        // Where they grow from, if that pack does.
+        let mut starting: Vec<Corner> = vec![];
         let mut levels = vec![];
         let mut parts: [Vec<Level>; 2] = Default::default();
         for level in 0..2 {
@@ -650,6 +733,11 @@ impl Models {
                 let mut stood = stand(&pack.corners[part(&own.corners)]);
                 reach_down(&mut stood, large, ground, foot);
                 corners.extend(stood);
+                if !pack.from.is_empty() {
+                    let mut stood = stand(&pack.from[part(&own.corners)]);
+                    reach_down(&mut stood, large, ground, foot);
+                    starting.extend(stood);
+                }
                 indices.extend(pack.indices[part(&own.indices)].iter().map(|&i| i + base));
                 start
             };
@@ -711,6 +799,8 @@ impl Models {
                 corners: vec![],
                 indices: vec![],
                 bend: None,
+                from: vec![],
+                grows_from: None,
                 round: None,
                 size: pack.size,
                 manifest: Default::default(),
@@ -731,6 +821,12 @@ impl Models {
             ),
             order: buffer(d, name, bytemuck::cast_slice(&indices), BufferUsages::INDEX),
             holds: None,
+            sheet: source.sheet.clone(),
+            from: (!starting.is_empty()).then(|| {
+                let own = bytemuck::cast_slice(&starting);
+                buffer(d, name, own, BufferUsages::VERTEX)
+            }),
+            out: source.out.clone(),
             group: source.group.clone(),
         };
         self.put(name, loaded);
@@ -795,14 +891,17 @@ impl Models {
         pass.set_bind_group(1, &ground[0], &[]);
         pass.set_bind_group(2, &ground[1], &[]);
         pass.set_vertex_buffer(1, rows.slice(..));
-        for (_, pack, level, stands, windows) in crowd.draws.iter().filter(|d| d.0 == fading) {
+        for (_, pack, level, stands, windows, grows) in crowd.draws.iter().filter(|d| d.0 == fading)
+        {
             let p = &self.packs[*pack];
             // A boat tips by the numbers that are a town's windows.
-            pass.set_pipeline(pipe(p.way(), *windows));
-            pass.set_bind_group(3, &p.group, &[]);
+            pass.set_pipeline(pipe(if *grows { GROWING } else { p.way() }, *windows));
+            let out = p.out.as_ref().filter(|_| *grows);
+            pass.set_bind_group(3, out.unwrap_or(&p.group), &[]);
             pass.set_vertex_buffer(0, p.corners.slice(..));
-            if let Some(holds) = &p.holds {
-                pass.set_vertex_buffer(2, holds.slice(..));
+            let from = p.from.iter().filter(|_| *grows);
+            for (slot, own) in (2..).zip(p.holds.iter().chain(from)) {
+                pass.set_vertex_buffer(slot, own.slice(..));
             }
             pass.set_index_buffer(p.order.slice(..), IndexFormat::Uint16);
             pass.draw_indexed(
@@ -876,7 +975,7 @@ mod tests {
         for _ in 0..2 {
             crowd.add(7, &level(600), Stand::new([0.; 3], 0., true));
         }
-        let (_, _, drawn, stands, _) = &crowd.buckets[crowd.index[&(false, 7, 0)]];
+        let (_, _, drawn, stands, _) = &crowd.buckets[crowd.index[&(false, 7, 0, false)]];
         assert_eq!((drawn, stands.len()), (&level(600), 2));
     }
 
@@ -895,7 +994,7 @@ mod tests {
         crowd.push(b, windowed);
         assert_eq!(
             crowd.index.keys().copied().collect::<Vec<_>>(),
-            vec![(false, 1, 0), (false, 2, 0)]
+            vec![(false, 1, 0, false), (false, 2, 0, false)]
         );
         assert!(crowd.buckets[b].4);
         assert!(!crowd.buckets[a].4);

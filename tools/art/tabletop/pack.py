@@ -89,29 +89,18 @@ def skin(name, level, bones):
     return out.tobytes()
 
 
-def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=None, poses_of=None, light=None, **more):
+def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=None, **more):
     """Write one pack. `lossy` is a WebP quality, for a sheet too large to keep exact. `beside` is more files, bytes by
-    name, and `more` joins the manifest. `poses_of` names the unit whose finer copy this is: it brings the same poses, which are
-    checked and left to that pack. Its levels grow out of each other, and the last out of that unit's finest one, which this works out
-    (grow.py). `light` is that unit's folder. Test the pack with close_check.py."""
+    name, and `more` joins the manifest. `grows_from` there names the pack with the lighter copies of these models. Each level then has
+    a `start`: another level with as many corners, where they lie as the growth begins (`growing_still` in models.wgsl), and `late`, when each
+    sets off, from 0 to 1."""
     out = Path(out_dir)
     clear = {'exact': True} if paint.mode == 'RGBA' else {}
     paint = paint if clear else paint.convert('RGB')
     files, listed = {'mesh.v': bytearray(), 'mesh.i': bytearray(), **(beside or {})}, {}
-    begun, grows = {}, {}
-    if poses_of:
-        from grow import grow
-        light = Path(light or Path(__file__).parents[3] / 'assets/tabletop' / poses_of)
-        for name, levels in models.items():
-            chain = [*levels, level_of(light, name, 0)]
-            made = [grow(fine, coarse, np.shape(poses)[1]) for fine, coarse in zip(chain, chain[1:])]
-            print(name, [done for _, _, done in made])
-            grows[name], begun[name] = [m[0] for m in made], [m[1] for m in made]
-        models = grows
-        files |= {'from.v': bytearray(), 'from.s': bytearray()}
-        more['grows_from'] = poses_of
-    elif 'grows_from' in more:
-        check(poses is None, 'what bends grows by poses_of')
+    begun = {}
+    if 'grows_from' in more:
+        check(poses is None, 'only what stands stiff can grow')
         begun = {name: [level['start'] for level in levels] for name, levels in models.items()}
         files['from.v'] = bytearray()
     kept = {}  # Models that are the same to the last byte share one mesh.
@@ -119,35 +108,32 @@ def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=Non
         poses = np.asarray(poses, '<f4')
         check(poses.ndim == 4 and poses.shape[2:] == (3, 4) and np.isfinite(poses).all(), 'poses are not rows of 3 by 4')
         check(len(poses) > 0, 'missing resting pose')
-        files |= ({} if poses_of else {'poses.f32': poses.tobytes()}) | ({} if round_ else {'skin.v': bytearray()})
+        files |= {'poses.f32': poses.tobytes()} | ({} if round_ else {'skin.v': bytearray()})
         if round_:
             check(abs(poses[0] - np.eye(3, 4)).max() < 1e-4, 'parts must start in the mesh pose')
             check(abs(poses[-1] - poses[0]).max() < 1e-4 and 2 < len(poses) <= 256, 'the parts do not come round')
             more['round'] = round_
-        more |= {'bones': poses.shape[1], **({'poses_of': poses_of} if poses_of else {'poses': poses.shape[0]})}
+        more |= {'bones': poses.shape[1], 'poses': poses.shape[0]}
     for name, levels in models.items():
         rows = []
         for k, level in enumerate(levels):
             v, i, corner_count, index_count = corners(name, level)
             held = skin(name, level, poses.shape[1]) if 'skin.v' in files else b''
             first = begun[name][k] if begun else None
-            was = (starts(first, first['late']), skin(name, first, poses.shape[1]) if poses_of else b'') if begun else ()
-            check(not begun or len(was[0]) == len(v), f'{name}: a start for each corner')
-            if (v, i, held, *was) not in kept:
-                kept[v, i, held, *was] = {'corners': [len(files['mesh.v']) // 24, corner_count],
-                                    'indices': [len(files['mesh.i']) // 2, index_count]}
+            was = starts(first, first['late']) if begun else b''
+            check(not begun or len(was) == len(v), f'{name}: a start for each corner')
+            if (v, i, held, was) not in kept:
+                kept[v, i, held, was] = {'corners': [len(files['mesh.v']) // 24, corner_count],
+                                              'indices': [len(files['mesh.i']) // 2, index_count]}
                 files['mesh.v'] += v
                 files['mesh.i'] += i
                 if held:
                     files['skin.v'] += held
                 if was:
-                    kept[v, i, held, *was]['under'] = 3 * level.get('under', 0)
-                    files['from.v'] += was[0]
-                    if poses_of:
-                        files['from.s'] += was[1]
-            rows.append(dict(kept[v, i, held, *was]))
+                    files['from.v'] += was
+            rows.append(dict(kept[v, i, held, was]))
         check(all(a['indices'][1] > b['indices'][1] for a, b in zip(rows, rows[1:])), f'{name}: finest level first')
-        every = np.concatenate([np.asarray(level['pos'], float)[np.unique(level['tris'][:len(level['tris']) - level.get('under', 0)])] for level in levels])
+        every = np.concatenate([np.asarray(level['pos'], float) for level in levels])
         listed[name] = {
             'radius': round(float(np.hypot(every[:, 0], every[:, 1]).max()), 3),
             'high': round(float(every[:, 2].max()), 3),
