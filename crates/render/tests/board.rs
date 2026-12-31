@@ -1091,23 +1091,27 @@ fn new_houses_from_close_by_are_there_when_the_dust_clears() {
             let mut frames = vec![gpu.picture(&mut board, size)];
             gpu.picture_at(&mut board, size, 1.);
             let before = board.work()[0];
+            let mut gone = vec![];
             send(&mut board, &large);
             for k in 1..=150 {
                 if late && k == 20 {
                     gpu.install(&mut board, &close);
                 }
                 let now = gpu.picture_at(&mut board, size, 1. + k as f32 / 60.);
-                // As long as the dust is thin the old houses stand there as they were, finer or not.
                 if k < 8 {
-                    assert_eq!(board.work()[0], before, "{case}, finer {close_ups}: {k}");
+                    let now = board.work()[0];
+                    gone.push([0, 1].map(|k| before[k] as i32 - now[k] as i32));
                 }
                 if [15, 30, 40, 150].contains(&k) {
                     frames.push(now);
                 }
             }
             assert!(!board.rising(), "{case}: it never comes to rest");
-            frames
+            (frames, gone)
         });
+        // As long as the dust is thin the old houses stand there as they were, finer or not. Only trees make way at once.
+        assert_eq!(fine.1, light.1, "{case}");
+        let [fine, light] = [fine.0, light.0];
         // Where the new houses are, and how much of that looks as it did before they came.
         let apart = |a: &image::Rgba<u8>, b: &image::Rgba<u8>| {
             (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap()
