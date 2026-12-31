@@ -174,6 +174,8 @@ faction_rules! {
     // Granary or a Scout on turn 1 (`game::try_new_game`). Later cities still found at 1.
     RussiaStartPopulation => ("russia_start_population", Russia, Strength),
     SwissAlpinePasses => ("swiss_alpine_passes", Switzerland, Strength),
+    // India's Revenue Office halves corruption in its own city (#4587).
+    IndiaOfficeCorruption => ("india_office_corruption", India, Strength),
 }
 
 impl FactionRule {

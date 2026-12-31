@@ -677,7 +677,7 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         "Lugano is captured this turn, with its full population."
     );
 
-    // A friend's city goes back to them: no upkeep, VP or homecoming.
+    // A friend's city goes back to them: no VP or homecoming.
     let mut s3 = game_with(
         &[0, 1, 2],
         &[Faction::India, Faction::Rome, Faction::Switzerland],
@@ -700,7 +700,7 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         card_freed.why.block.as_ref().unwrap().result.text,
         "You free Lugano. It returns to Switzerland."
     );
-    assert!(note(&card_freed, "upkeep").is_none() && note(&card_freed, "capital-vp").is_none());
+    assert!(note(&card_freed, "capital-vp").is_none());
 
     // Celtic sack.
     vl.cities.iter_mut().find(|x| x.id == cl).unwrap().founder = Some(PlayerId(1));
@@ -743,7 +743,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         note(&card_sack_held, "sack"),
         Some("If you take the city, it burns for +120 Gold (60 per population).")
     );
-    assert!(note(&card_sack_held, "upkeep").is_none());
     // The shot has no individual reward. The assault supplies it for both selections.
     vl.players
         .iter_mut()

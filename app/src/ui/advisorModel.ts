@@ -220,6 +220,10 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       if (item.building === 'MunitionsWorks') return `It makes Munitions from your ${inputs('MunitionsWorks')}. ${leaves('MunitionsWorks')}`;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
+      // India's Revenue Office wins back more than its Gold in a city that loses yields to distance (#4587).
+      if (faction === 'India' && item.building === 'Market' && city.detail?.yields.sources.some((s) => s.label.startsWith('Corruption:'))) {
+        return `${itemName(item, faction)} adds ${yields.gold} Gold and halves corruption in ${city.name}.`;
+      }
       if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
       return cardReason(item, faction);
     }

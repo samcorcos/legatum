@@ -273,11 +273,13 @@ pub(crate) fn commissioned_plan(
                             (c.pos.distance(city.pos) - data::INDIA_CAPITAL_RADIUS).max(0)
                         });
                     network
-                        * (100
-                            - data::india_city_loss_percent(
-                                beyond,
-                                city.buildings.has_building(BuildingKind::Market),
-                            ))
+                        * (100 - data::india_city_loss_percent(
+                            beyond,
+                            data::has_building(&d.buildings, BuildingKind::Market)
+                                && !off.rule_off(
+                                    legatum_core::experiments::FactionRule::IndiaOfficeCorruption,
+                                ),
+                        ))
                         / 100
                 } else {
                     stats.yields.production

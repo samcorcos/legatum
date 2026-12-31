@@ -1361,7 +1361,8 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
             {
                 let beyond = (dist - INDIA_CAPITAL_RADIUS).max(0);
                 if beyond > 0 {
-                    let office = has_building(BuildingKind::Market);
+                    let office = has_building(BuildingKind::Market)
+                        && !rules.rule_off(FactionRule::IndiaOfficeCorruption);
                     let loss = data::india_city_loss_percent(beyond, office);
                     let penalty = y.y.total.percent(100 - loss) - y.y.total;
                     y.add(

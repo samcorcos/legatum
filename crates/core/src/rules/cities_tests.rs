@@ -1,4 +1,5 @@
 use super::*;
+use crate::experiments::FactionRule;
 use crate::game::spawn_unit;
 use crate::state::Map;
 
@@ -4951,6 +4952,30 @@ fn india_revenue_office_halves_corruption_in_its_own_city() {
     }
     assert_eq!(corruption(&s, other), before);
     assert_eq!(corruption(&s, capital), None);
+
+    // Fourteen tiles out, corruption alone leaves nothing but the 3 Production floor.
+    let mut s = test_game(&[(Faction::India, 0)]);
+    found(&mut s, P0, at(5, 2));
+    let edge = found(&mut s, P0, at(5, 16));
+    let total = |s: &GameState| economy::city_yields(s, city(s, edge)).total;
+    assert_eq!(total(&s), crate::Yields::new(0, 3, 0, 0));
+    city_mut(&mut s, edge).buildings = [BuildingKind::Market].into_iter().collect();
+    let with_office = total(&s);
+    assert!(with_office.food > 0 && with_office.gold > 0);
+
+    // Switched off, the Office is a Market: it still makes its 3 Gold, and corruption takes it all.
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(FactionRule::IndiaOfficeCorruption);
+    assert_eq!(total(&s), crate::Yields::new(0, 3, 0, 0));
+    assert!(corruption(&s, edge).unwrap().ends_with("(−100%)"));
+    let gold: i32 = economy::city_yields(&s, city(&s, edge))
+        .sources
+        .iter()
+        .map(|x| x.yields.gold.max(0))
+        .sum();
+    assert!(gold >= 3);
 }
 
 #[test]

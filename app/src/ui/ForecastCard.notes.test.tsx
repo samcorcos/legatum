@@ -126,8 +126,7 @@ describe('the desktop forecast card shows the shared lines (issue 2142)', () => 
         if (!id) continue;
         const el = card.querySelector(`[data-testid="${id}"]`);
         expect(el, n.key).not.toBeNull();
-        // The upkeep line draws its amounts as icons and numbers (Amounts), so only its place is checked.
-        if (n.key !== 'upkeep') expect(el!.textContent, n.key).toContain(n.text);
+        expect(el!.textContent, n.key).toContain(n.text);
       }
       // Every card line with a testid from TESTID is one forecastLines gave: the card adds none of its own.
       const keys = new Set(lines.notes.map((n) => n.key));

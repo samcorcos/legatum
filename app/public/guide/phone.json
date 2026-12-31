@@ -439,10 +439,6 @@
      "t": "**Bankruptcy.** If a turn would take your treasury below 0 Gold, it stops at 0 and your most expensive military unit disbands. Scouts and aircraft are safe."
     },
     {
-     "k": "p",
-     "t": "**City upkeep.** Up to 5 cities cost no upkeep. With more, every city you own costs 1 Gold a turn for each city past 5, up to a maximum of 5 Gold per city (at 10 or more cities). At 6 cities, each costs 1 Gold (6 in all). At 7, each costs 2 (14 in all). From 10 cities on, each city costs 5 Gold (50 at 10 cities, +5 for each city after). An Indian city with a Revenue Office pays no city upkeep, but still counts toward the city total. The Settler build card, Found City action and city attack forecast show what another city would add each turn; the Revenue Office card shows what building one would save. Code of Laws makes one more city free."
-    },
-    {
      "k": "h",
      "t": "Borders"
     },
@@ -724,7 +720,7 @@
     },
     {
      "k": "dd",
-     "t": "Mathematics unlocks Phalangites (from Spearmen) and Siege. Engineering unlocks Composite Archers (from Archers) and Roadworks. Iron Working reveals Iron, unlocks Forges and improves Mines. Horsemanship unlocks Cataphracts (from Horsemen) and adds 1 Production to Pastures and Ranches. Code of Laws claims every city’s best tile 2 tiles out and makes one more city free of upkeep. Philosophy unlocks the Library of Alexandria and adds 1 Science in every city."
+     "t": "Mathematics unlocks Phalangites (from Spearmen) and Siege. Engineering unlocks Composite Archers (from Archers) and Roadworks. Iron Working reveals Iron, unlocks Forges and improves Mines. Horsemanship unlocks Cataphracts (from Horsemen) and adds 1 Production to Pastures and Ranches. Code of Laws claims every city’s best tile 2 tiles out. Philosophy unlocks the Library of Alexandria and adds 1 Science in every city."
     },
     {
      "k": "dt",
@@ -1150,7 +1146,7 @@
     },
     {
      "k": "p",
-     "t": "Send a Settler east across the Ocean and found a city on the new continent. Rome can also use a melee veteran at full health who has reached level 1. A colony starts with 2 population. Its deposits add to your stockpile as usual. Normal city upkeep and Settler costs apply."
+     "t": "Send a Settler east across the Ocean and found a city on the new continent. Rome can also use a melee veteran at full health who has reached level 1. A colony starts with 2 population. Its deposits add to your stockpile as usual. Normal Settler costs apply."
     },
     {
      "k": "p",
@@ -1866,7 +1862,7 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Corruption cuts all four yields by 10% per tile beyond 4 from the capital. At 14 tiles its Food, Gold and Science reach zero, though Production never falls below 3."
+     "t": "**Price:** Corruption cuts all four yields by 10% per tile beyond 4 from the capital. Without a Revenue Office, Food, Gold and Science reach zero at 14 tiles. Production never falls below 3."
     },
     {
      "k": "p",
@@ -1878,7 +1874,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total."
+     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. It halves corruption in its city."
     },
     {
      "k": "p",
@@ -1890,7 +1886,7 @@
     },
     {
      "k": "p",
-     "t": "Revenue Office compared with the Market: its city pays no city upkeep."
+     "t": "Revenue Office compared with the Market: corruption in its city is halved."
     },
     {
      "k": "p",
@@ -2358,7 +2354,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Mit'a: unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep."
+     "t": "**Strength:** Mit'a: unit upgrades cost 0 Gold, and armies and Alliances pay no Gold upkeep."
     },
     {
      "k": "p",
