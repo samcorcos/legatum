@@ -359,7 +359,7 @@ pub fn plan_with_orders(
             }
         }
     }
-    // Normal's normal approach can find a better crossing than the fast continuation.
+    // Normal's usual approach can find a better crossing than the fast continuation.
     // Ask only about the local battle, without any unrelated friendly army.
     let mut squad_view = local.clone();
     squad_view

@@ -474,7 +474,7 @@ fn difficulty_rotation_reaches_brains_tapes_and_report_denominators() {
                 let difficulty = ["Easy", "Normal", "Hard"][(seat + offset) % 3];
                 assert_eq!(player["difficulty"], difficulty);
                 assert_eq!(
-                    format!("{:?}", tape.setup.players[seat].difficulty),
+                    serde_json::to_value(tape.setup.players[seat].difficulty).unwrap(),
                     difficulty
                 );
                 let won = u64::from(player["team"] == game["winner_team"]);
@@ -679,7 +679,7 @@ fn industry_runner_records_both_selectors_and_replays_each_tree() {
                 "--threads",
                 "1",
                 "--difficulty",
-                "hard",
+                "normal",
                 "--turn-limit",
                 "2",
                 "--tape-out",

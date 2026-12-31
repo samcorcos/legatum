@@ -1,5 +1,7 @@
 # Engineering notes
 
+> **Old level names:** entries written before 2026-12-31 use the old AI level names: Hard is today's Normal, Normal is Easy, and Easy is Very Easy ([decision](design/decisions/2026-12/31-the-ai-level-is-normal-not-hard.md)).
+
 Lessons from the development of a deterministic Rust strategy game, selected from the private engineering log. Each dated note records the observation, the evidence that made it credible, and the resulting code, test, or measurement change. Dates describe when the finding was recorded; measured outcomes belong to that version of the game.
 
 ## 2026-10-23: Alliances cost Gold again, and an ally's own war is a call to arms

@@ -1941,8 +1941,8 @@ fn next_step(
 
     // Pre-extract lower-id friend reservations on the 6 adjacent tiles (avoiding BTreeMap lookups
     // inside A*). `false` = hard wall, `true` = soft pass-through wait.
-    let mut normal_buf = [usize::MAX; 6];
-    let mut normal_len = 0usize;
+    let mut hard_buf = [usize::MAX; 6];
+    let mut hard_len = 0usize;
     let mut soft_buf = [usize::MAX; 6];
     let mut soft_len = 0usize;
     if !reserved.is_empty() {
@@ -1961,13 +1961,13 @@ fn next_step(
                     soft_buf[soft_len] = ti;
                     soft_len += 1;
                 } else {
-                    normal_buf[normal_len] = ti;
-                    normal_len += 1;
+                    hard_buf[hard_len] = ti;
+                    hard_len += 1;
                 }
             }
         }
     }
-    let reserved_normal = &normal_buf[..normal_len];
+    let reserved_hard = &hard_buf[..hard_len];
     let reserved_soft = &soft_buf[..soft_len];
 
     borders.ensure_tile_info(state);
@@ -1979,7 +1979,7 @@ fn next_step(
     let exits = in_closed.then(|| borders.exits[&owner].as_slice());
     let tile_info = borders.tile_info.as_slice();
 
-    let avoid = |i: usize| -> bool { (flags[i] & BIT_AVOID) != 0 || reserved_normal.contains(&i) };
+    let avoid = |i: usize| -> bool { (flags[i] & BIT_AVOID) != 0 || reserved_hard.contains(&i) };
     let passable = |i: usize| -> bool {
         (flags[i] & BIT_PASSABLE_CITY) != 0
             || (i != start_idx && (flags[i] & BIT_PASSABLE_FRIEND) != 0)
@@ -2147,7 +2147,7 @@ fn next_step(
         for (dst, &f) in dyn_flags[..n].iter_mut().zip(flags) {
             *dst = f & ROUTE_FLAG_MASK;
         }
-        for &hi in reserved_normal {
+        for &hi in reserved_hard {
             dyn_flags[hi] |= BIT_AVOID;
         }
         for &si in reserved_soft {

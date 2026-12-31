@@ -3992,7 +3992,7 @@ impl Planner<'_> {
     }
 
     /// Normal+Search: hold the most threatened city (visible enemy pressure within the threat
-    /// radius, after hard defence), priced like the quiet plan; rollouts decide its worth.
+    /// radius, after Normal defence), priced like the quiet plan; rollouts decide its worth.
     fn hold_candidate(&self, quiet: &Candidate) -> Option<Candidate> {
         let (i, _) = self
             .ctx

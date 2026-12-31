@@ -52,11 +52,14 @@ pub struct DecisionGene {
 macro_rules! decision_params {
     ($($(#[$field_attr:meta])* $field:ident: $default:expr, $min:expr, $max:expr, $description:expr;)*
      @retired [$($(#[$retired_attr:meta])* $retired:ident),* $(,)?]
-     @retired_on [$($(#[$retired_on_attr:meta])* $retired_on:ident),* $(,)?]) => {
+     @retired_on [$($(#[$retired_on_attr:meta])* $retired_on:ident),* $(,)?]
+     @retired_at [$($retired_at:ident: $retired_value:expr),* $(,)?]) => {
         /// Always-off genes removed with their code (#961), still accepted as 0 in saved parameter files.
         pub const RETIRED_GENES: &[&str] = &[$(stringify!($retired)),*];
         /// Always-on genes promoted into permanent behavior (#3162), still accepted as 1 in saved parameter files.
         pub const RETIRED_ON_GENES: &[&str] = &[$(stringify!($retired_on)),*];
+        /// Genes removed with the rule they read (#4754), still accepted at their last stock value in saved parameter files.
+        pub const RETIRED_AT_GENES: &[(&str, i32)] = &[$((stringify!($retired_at), $retired_value)),*];
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
         #[serde(default, deny_unknown_fields)]
         pub struct DecisionParams { $($(#[$field_attr])* pub $field: i32,)* }
@@ -74,6 +77,8 @@ macro_rules! decision_params {
             // Retired always-on Class A genes (#3162): accepted only when 1 so pre-removal
             // schema-1 `--print-ai-params` stock dumps stay readable; never serialized out.
             $($(#[$retired_on_attr])* #[serde(skip_serializing)] pub $retired_on: Option<i32>,)*
+            // Genes removed with their rule (#4754): accepted only at their last stock value; never serialized out.
+            $(#[serde(skip_serializing)] pub $retired_at: Option<i32>,)*
         }
 
         impl DecisionParams {
@@ -130,6 +135,17 @@ macro_rules! decision_params {
                         ));
                     }
                 }
+                for (name, value, stock) in
+                    [$((stringify!($retired_at), self.$retired_at, $retired_value)),*]
+                {
+                    if let Some(v) = value
+                        && v != stock
+                    {
+                        return Err(format!(
+                            "{scope}.{name} is retired and only {stock} is accepted (got {v})"
+                        ));
+                    }
+                }
                 Ok(())
             }
 
@@ -171,11 +187,12 @@ macro_rules! decision_params {
                 Ok(())
             }
 
-            const RETIRED_FIELD_COUNT: usize = RETIRED_GENES.len() + RETIRED_ON_GENES.len();
+            const RETIRED_FIELD_COUNT: usize = RETIRED_GENES.len() + RETIRED_ON_GENES.len() + RETIRED_AT_GENES.len();
 
             fn retired_present_count(&self) -> usize {
                 0 $(+ usize::from(self.$retired.is_some()))*
                     $(+ usize::from(self.$retired_on.is_some()))*
+                    $(+ usize::from(self.$retired_at.is_some()))*
             }
 
             fn present_count(&self) -> usize {
@@ -409,9 +426,6 @@ decision_params! {
     fog_army_forward_percent: 70, 0, 100, "Share of unseen public army strength sampled toward the active front of a wartime rival or the top threat (0: all unseen units at home)";
     #[serde(alias = "tollkeeper_market_priority")]
     swiss_market_priority: 300, 0, 600, "Normal Switzerland: add this production value to Markets while the treasury goal is pending (0: off)";
-    strain_percent: 20, 0, 100, "A rival whose weighted decadence reaches this percent is straining: its cities rank higher as campaign targets and are worth a slightly riskier siege (0: off)";
-    strain_priority: 400, 0, 2000, "Campaign priority added per hundred percent of a straining rival's weighted decadence";
-    decadence_weight: 200, 0, 1000, "Percent of a rival's decadence counted as burden (200 means 10% decadence counts as 20% burden; with decadence off, burden is zero)";
     greece_captive_attack: 100, 0, 300, "Normal: percent of the research value of the free technology gained by capturing an Athenian city in city target and campaign scores";
     greece_captive_defend: 100, 0, 300, "Normal Athens: percent of the free technology a rival gains in the value of holding a threatened Athenian city";
     era_entry_percent: 25, 0, 100, "Added to a technology's value when it opens the next era (and so may begin the next Age)";
@@ -568,6 +582,8 @@ decision_params! {
         rome_colonia, vow_hold,
         // Retired always-off Class B genes (#961/#1160/#1351/#1287/#3163).
         walls_garrison_value, early_settler_escort, raze_save_veteran,
+        // Removed with the Gold cost for owning more cities (#4601).
+        india_office_savings,
     ]
     @retired_on [
         // Retired always-on Class A genes, batch 1 (#3162).
@@ -600,6 +616,10 @@ decision_params! {
         rome_walled_peace, runaway_read, split_counterattack, stale_nominee,
         // Batch 6 (#3162).
         goal_open_end, hollow_read,
+    ]
+    @retired_at [
+        // Removed with decadence (#4754).
+        strain_percent: 20, strain_priority: 400, decadence_weight: 200,
     ]
 }
 
@@ -2721,6 +2741,9 @@ mod tests {
         for &name in RETIRED_ON_GENES {
             stock_map.insert(name.into(), serde_json::json!(1));
         }
+        for &(name, stock) in RETIRED_AT_GENES {
+            stock_map.insert(name.into(), serde_json::json!(stock));
+        }
         assert_eq!(stock_map.len(), legacy_half);
         let stock_params: AiParams = serde_json::from_value(serde_json::json!({
             "schema": 1,
@@ -2782,6 +2805,108 @@ mod tests {
                 .to_string();
                 assert!(ferr.contains("retired"), "faction {name}={bad}: {ferr}");
             }
+        }
+    }
+
+    /// The settings removed by #4754 and #4601, at the values `--print-ai-params` last wrote.
+    const REMOVED_AT_STOCK: [(&str, i32); 4] = [
+        ("strain_percent", 20),
+        ("strain_priority", 400),
+        ("decadence_weight", 200),
+        ("india_office_savings", 0),
+    ];
+
+    #[test]
+    fn stock_exports_from_before_decadence_was_deleted_still_load() {
+        let mut export = serde_json::to_value(AiParams::builtin()).unwrap();
+        let decisions = export["decisions"].as_object_mut().unwrap();
+        for (name, stock) in REMOVED_AT_STOCK {
+            assert!(
+                decisions.insert(name.into(), stock.into()).is_none(),
+                "{name} is still an active gene"
+            );
+        }
+        let mut without_mode = export.clone();
+        without_mode
+            .as_object_mut()
+            .unwrap()
+            .remove("decisions_mode")
+            .unwrap();
+        for old in [export, without_mode] {
+            let parsed: AiParams = serde_json::from_value(old).unwrap();
+            parsed.validate().unwrap();
+            // Equal to today's stock parameters, so the old names are not written out again.
+            assert_eq!(
+                serde_json::to_value(&parsed).unwrap(),
+                serde_json::to_value(AiParams::builtin()).unwrap()
+            );
+            for f in Faction::ALL {
+                for d in [
+                    AiDifficulty::VeryEasy,
+                    AiDifficulty::Easy,
+                    AiDifficulty::Normal,
+                ] {
+                    assert_eq!(
+                        parsed.decisions_for(f, d),
+                        AiParams::builtin().decisions_for(f, d),
+                        "{f:?} {d:?}"
+                    );
+                }
+            }
+        }
+
+        for (name, stock) in REMOVED_AT_STOCK {
+            let gene = format!("decision.{name}");
+            assert!(DecisionParams::genes().iter().all(|g| g.name != gene));
+            let load = |value: i32, faction: bool| {
+                let genes = serde_json::json!({ name: value });
+                serde_json::from_value::<AiParams>(if faction {
+                    serde_json::json!({"schema": 1, "name": "t", "faction_overrides": {"Rome": genes}})
+                } else {
+                    serde_json::json!({"schema": 1, "name": "t", "decisions": genes})
+                })
+            };
+            for faction in [false, true] {
+                let kept = serde_json::to_string(&load(stock, faction).unwrap()).unwrap();
+                assert!(!kept.contains(name), "re-serialized {name}: {kept}");
+                for bad in [stock - 1, stock + 1] {
+                    let err = load(bad, faction).unwrap_err().to_string();
+                    assert!(err.contains("retired"), "{name}={bad}: {err}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn removing_a_gene_never_lowers_the_legacy_stock_export_boundary() {
+        // Fixed on purpose: before #4754 a file without `decisions_mode` needed 241 fields to
+        // count as a stock export. A new gene may raise that; removing one must not lower it,
+        // or a file that sets this many values explicitly silently loses its overrides.
+        for fields in [239, 240] {
+            let mut decisions = serde_json::Map::new();
+            decisions.insert("walls_near_enemy_bonus".into(), 0.into());
+            for gene in DecisionParams::genes() {
+                let name = gene.name.strip_prefix("decision.").unwrap();
+                if decisions.len() < fields {
+                    decisions.entry(name).or_insert_with(|| {
+                        DecisionParams::default().get_named(name).unwrap().into()
+                    });
+                }
+            }
+            assert_eq!(decisions.len(), fields);
+            let params: AiParams = serde_json::from_value(serde_json::json!({
+                "schema": 1,
+                "name": "explicit",
+                "decisions": decisions,
+            }))
+            .unwrap();
+            assert_eq!(
+                params
+                    .decisions_for(Faction::Rome, AiDifficulty::Normal)
+                    .walls_near_enemy_bonus,
+                0,
+                "{fields} explicit fields"
+            );
         }
     }
 

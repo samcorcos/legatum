@@ -1,4 +1,4 @@
-//! What an easier AI level costs an AI empire. Every level plays the Normal AI (`crates/ai`); Very Easy
+//! What an easier AI level costs an AI empire. Every level plays the same AI (`crates/ai`); Very Easy
 //! and Easy only make less in their cities and field weaker units. Normal plays by exactly the
 //! rules a human does, and no level ever gets a bonus (Principles of AI Empires, principle 2).
 //! Barbarians fight with the strength cut of the game's hardest AI empire.
@@ -129,6 +129,18 @@ mod tests {
         new_game(&setup)
     }
 
+    /// Saves, tapes and online rooms from before the levels were renamed say these words.
+    #[test]
+    fn levels_are_stored_under_their_old_names() {
+        for (level, stored) in [
+            (AiDifficulty::VeryEasy, "\"Easy\""),
+            (AiDifficulty::Easy, "\"Normal\""),
+            (AiDifficulty::Normal, "\"Hard\""),
+        ] {
+            assert_eq!(serde_json::to_string(&level).unwrap(), stored);
+        }
+    }
+
     #[test]
     fn normal_and_humans_pay_nothing_and_very_easy_pays_more_than_easy() {
         assert_eq!(Handicap::of(AiDifficulty::Normal), Handicap::NONE);
@@ -205,7 +217,7 @@ mod tests {
         for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy] {
             let y = city(level);
             let pct = Handicap::of(level).yields;
-            let cut = economy::decadence_cut(normal.total, pct);
+            let cut = economy::handicap_cut(normal.total, pct);
             assert!(cut.production > 0);
             assert_eq!(y.total, normal.total - cut, "{level:?}");
             assert_eq!(y.total.food, normal.total.food);

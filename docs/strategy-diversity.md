@@ -76,7 +76,7 @@ an observed advantage, but this is a multiplayer association, not a causal duel 
 ## Forced scripted policies
 
 `--brain scripted --strategies rush,science` alternates two biases across all eight seats.
-Accepts 1, 2, 4 or 8 comma-separated values. Biases run at Normal difficulty and cannot be
+Accepts 1, 2, 4 or 8 comma-separated values. Biases run at Easy difficulty and cannot be
 combined with difficulty rotation or another brain mode. Each uses the same fogged view,
 legal options, prices, tactical planner, emergency defense, and immediate-victory logic.
 They change only preferences; they do not guarantee a particular outcome or observed label.

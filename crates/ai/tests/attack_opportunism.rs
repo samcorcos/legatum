@@ -189,8 +189,7 @@ fn mongols_stops_its_settler_build_while_hymnal_is_under_siege() {
 
 #[test]
 fn mongols_keep_the_population_one_capture_before_the_india_counterattacks_with_raze_value() {
-    // Before the full Power window, decadence cannot reduce this city's future output. The
-    // value decision keeps the T24 capture even though India may counterattack later.
+    // The value decision keeps the T24 capture even though India may counterattack later.
     let state = after_the_capture();
     let orders = brain_orders(&state, MONGOLS);
     let hymnal = state.cities.values().find(|c| c.pos == HYMNAL).unwrap().id;

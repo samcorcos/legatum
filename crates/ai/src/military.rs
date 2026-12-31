@@ -4423,12 +4423,10 @@ impl Planner<'_> {
                 // stopping a runaway empire is worth more than an even trade elsewhere.
                 // A team counting down to victory: its titled cities first (`hold.rs`).
                 let denial = self.hold_denial_city(city);
-                let strain = crate::threat::strain_value(self.view(), city.owner, &self.decisions);
                 // Gene `hollow_read`: the rich, empty empire near the top of the race is the
                 // best target on the map, VP tie or not (8.9.15 Swiss review rec 2).
                 let hollow = hollow_leader.filter(|t| *t == self.view().team_of(city.owner));
                 let contained = denial > 0
-                    || strain > 0
                     || hollow.is_some()
                     || self.top_threat_team() == Some(self.view().team_of(city.owner));
                 let winnable = winnable
@@ -4474,7 +4472,6 @@ impl Planner<'_> {
                             + i32::from(threatens_home))
                     + 400 * self.conquest_victory_value(city)
                     + 4 * denial
-                    + strain
                     + city.capture_bounty.unwrap_or(0) / 4
                     + hollow.map_or(0, |t| {
                         4 * crate::threat::hollow_bonus_from(self.view(), t, self.hollow_floor(t))

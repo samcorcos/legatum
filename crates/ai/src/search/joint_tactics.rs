@@ -2916,7 +2916,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             military_purchases,
             science_history,
             power_history,
-            decadence_percent,
             provinces,
             missions,
             great_work_completed,
@@ -2952,7 +2951,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.ruins_explored = *ruins_explored;
         dp.settlers_trained = *settlers_trained;
         dp.military_purchases = *military_purchases;
-        dp.decadence_percent = *decadence_percent;
         dp.provinces.clone_from(provinces);
         dp.great_work_completed = *great_work_completed;
         dp.great_work_holder = *great_work_holder;
@@ -10422,7 +10420,7 @@ mod tests {
 
         // Save/reload round-trip: fresh brain with restored opponent_memory produces identical
         // orders on the same turn (no stale `jta_held_planes` leakage across reload/replan).
-        let saved_mem = live.opponent_memory().expect("hard opponent memory");
+        let saved_mem = live.opponent_memory().expect("opponent memory");
         let mut reloaded =
             ScriptedBrain::with_difficulty(Faction::India, 91, p0, AiDifficulty::Normal)
                 .with_search(cfg);

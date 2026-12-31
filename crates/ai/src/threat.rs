@@ -138,7 +138,7 @@ pub struct ThreatTracker {
 
 /// Public signs that the strict VP leader `team` is running away economically (gene
 /// `runaway_read`; playtest 8.9.2 Switzerland: 4 VP to 2 from T78, the 1,000-Gold goal live and
-/// a Power lead that set decadence at 12 to 18%, yet no AI named him a threat until T132).
+/// a large Power lead, yet no AI named him a threat until T132).
 /// A live faction goal and the public Power lead over the average empire; 0 for anyone who is
 /// not the strict leader.
 ///
@@ -171,41 +171,6 @@ pub(crate) fn runaway_signs(view: &PlayerView, team: TeamId, hollow_floor: i32) 
         return 0;
     }
     economic_signs(view, team) + hollow
-}
-
-/// How heavy a rival's lead penalty is: its decadence (the cut from every yield)
-/// weighted by `decadence_weight`.
-fn burden(view: &PlayerView, rival: PlayerId, genes: &crate::DecisionParams) -> i32 {
-    if view.rule_experiments.decadence_slope() == 0 {
-        return 0;
-    }
-    view.players
-        .iter()
-        .find(|p| p.id == rival)
-        .map_or(0, |p| p.decadence_percent * genes.decadence_weight / 100)
-}
-
-/// Whether an opted-in decadence rule cuts a rival's yields enough to meet the strain threshold.
-fn strained(view: &PlayerView, rival: PlayerId, genes: &crate::DecisionParams) -> bool {
-    genes.strain_percent > 0
-        && view
-            .players
-            .iter()
-            .any(|p| p.id == rival && p.team != view.team && p.alive)
-        && burden(view, rival, genes) >= genes.strain_percent
-}
-
-/// How hard a rival's strain pulls a campaign towards its cities: its burden percent times
-/// `strain_priority` per hundred.
-pub(crate) fn strain_value(
-    view: &PlayerView,
-    rival: PlayerId,
-    genes: &crate::DecisionParams,
-) -> i32 {
-    if !strained(view, rival, genes) {
-        return 0;
-    }
-    burden(view, rival, genes) * genes.strain_priority / 100
 }
 
 /// A held mission and a quarter of the public Power lead.
@@ -2008,30 +1973,6 @@ mod tests {
             }
         }
         v.turn += 1;
-    }
-
-    #[test]
-    fn a_rival_with_heavy_decadence_is_strained_too() {
-        let genes = crate::DecisionParams::default();
-        let mut v = ViewBuilder::new(6, 6).view;
-        v.rule_experiments.decadence_slope = Some(45);
-        let mut players = v.players.to_vec();
-        let enemy = players.iter().position(|p| p.id == ENEMY).unwrap();
-        // Decadence is weighted: 9% reads as an 18% burden, 10% as 20%.
-        players[enemy].decadence_percent = 9;
-        v.players = players.clone().into();
-        assert!(!strained(&v, ENEMY, &genes));
-        v.rule_experiments.decadence_slope = None;
-        assert_eq!(burden(&v, ENEMY, &genes), 0);
-        v.rule_experiments.decadence_slope = Some(45);
-        players[enemy].decadence_percent = 10;
-        v.players = players.clone().into();
-        assert!(strained(&v, ENEMY, &genes));
-        assert_eq!(burden(&v, ENEMY, &genes), 20);
-        assert_eq!(
-            strain_value(&v, ENEMY, &genes),
-            20 * genes.strain_priority / 100
-        );
     }
 
     #[test]

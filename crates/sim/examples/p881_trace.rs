@@ -45,7 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tape = Tape::from_json(&std::fs::read_to_string(&positional[0])?)?;
     let threat = PlayerId(positional[1].parse()?);
     let mut state = tape.initial_state();
-    println!("hard search profile: {}", normal_search.label());
+    println!("Normal search profile: {}", normal_search.label());
     println!("initial hash ok: {}", state.hash() == tape.initial_hash);
     let mut brains: Vec<_> = state
         .players
