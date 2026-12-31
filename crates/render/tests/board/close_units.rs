@@ -933,7 +933,6 @@ fn a_unit_and_a_town_grow_in_one_view() {
     assert!(ready.is_some());
     // By now the dust of the new town is gone. The clock goes on by the frame, as on the page.
     let mut now = 9.;
-    let play = look(&gpu, &mut board, 1.25, now);
     let mut next = |board: &mut Board| {
         now += 1. / 60.;
         look(&gpu, board, 4., now)
@@ -971,10 +970,13 @@ fn a_unit_and_a_town_grow_in_one_view() {
     let town = apart(&film[0], &town_alone);
     assert!(town > 5_000, "{town} pixels of the town");
     // Far off nothing of either shows, and after a while both packs have gone.
-    assert_eq!(apart(&play, &look(&gpu, &mut board, 1.25, 12.)), 0);
+    let far = look(&gpu, &mut board, 1.25, 12.);
     (13..47).for_each(|n| drop(look(&gpu, &mut board, 1.25, n as f32)));
     look(&gpu, &mut board, 4., 47.);
     assert_eq!(board.packs_close().len(), 2, "both are asked for again");
+    // A map that never had them looks the same from there.
+    board.close_ups = false;
+    assert_eq!(apart(&far, &look(&gpu, &mut board, 1.25, 12.)), 0);
 }
 
 /// The Low setting for slower computers has no finer copies. The page asks what to fetch before the next picture.
