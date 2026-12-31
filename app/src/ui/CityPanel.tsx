@@ -47,7 +47,8 @@ import { andList } from '../rivalWin';
 import { costText, shortKind } from '../stockpile';
 import { shortReason } from '../whereToBuild';
 import { cityAfterOrders, yieldsAfterTombOrder } from '../tombForecast';
-import { beforeCorruption, corruptionRule, corruptionText, foodHelp, officeNearCapital, rowHere } from '../buildingGain';
+import { beforeCorruption, corruptionRule, corruptionText, officeNearCapital, rowHere } from '../buildingGain';
+import { foodHelp, foodHelpShort } from './foodHelp';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
 import { fertilizerFarms, industryForecast, isPermanentlyUnavailable, missingForQueue, heldProgress, nestBuildingUpgrades, progressText, queueEditBlocker, siteOption, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
@@ -510,13 +511,13 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     : growth?.state === 'shortage' ? 'Short of Food' : 'Not growing';
   // Egypt builds with surplus Food, so a city without any can only buy what adds Food.
   const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
-  const corruptHelp = foodHelp(d, view.research.known);
-  const foodAdvice = corruptHelp ? ` ${corruptHelp.text}`
+  const corruptHelp = foodHelp(view, city, orders, errors, yields.total.food);
+  const foodAdvice = corruptHelp ? ` ${foodHelpShort(corruptHelp)}`
     : owner?.faction !== 'Egypt' ? ' Build a Farm or a Granary to add Food.'
     : d.options.some((o) => sameItem(o.item, granary) && o.buy_cost !== null) ? ` Buy a ${itemName(granary, 'Egypt')} to add Food.` : '';
   // Why the city isn't growing, or null while it grows: the breakdown's note and the bar's hover line.
   const growthHeld = effectiveRazing && d.resistance === 0 ? `Growth is paused while ${city.name} is being razed.`
-    : growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}.${foodAdvice}`
+    : growth?.state === 'starving' ? `${corruptHelp ? '' : 'Stored Food runs out and '}${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}.${foodAdvice}`
     : growth?.state === 'resisting' ? (d.resistance === 1 ? 'No growth during resistance (1 turn).' : `No growth during resistance (${d.resistance} turns).`)
     : growth?.state === 'growing' ? null
     : foodTaken ? foodTaken.why

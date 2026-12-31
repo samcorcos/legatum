@@ -183,6 +183,10 @@ export function productionQueue(orders: readonly Order[], city: CityId, current:
   return [...(current ? [current] : []), ...tail];
 }
 
+/** `item` is in the city's `queue`, or an accepted order buys it this turn. */
+export const onTheWay = (accepted: readonly Order[], city: CityId, queue: readonly ProductionItem[], item: ProductionItem): boolean =>
+  queue.some((q) => sameItem(q, item)) || accepted.some((o) => o.type === 'BuyItem' && o.city === city && sameItem(o.item, item));
+
 /**
  * The queue after "Build": the item goes first and replaces the current build (whose progress stays banked with it). A
  * waiting queue behind an idle city keeps its other items. A building is never queued twice.

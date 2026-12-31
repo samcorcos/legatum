@@ -4,7 +4,7 @@
 import { BUILDING_KINDS, BUILDING_STATS, RULES, buildingStatsFor, itemName, itemSummary } from './data';
 import { withArticle } from './resources';
 import { andList } from './rivalWin';
-import type { BuildingGain, BuildingKind, CityCorruption, CityDetail, ProductionOption, TechId, Yields } from './types';
+import type { BuildingGain, BuildingKind, CityCorruption, Yields } from './types';
 import { YIELD_KEYS, YIELD_LABEL } from './ui/yieldKeys';
 
 const nonzero = (y: Partial<Yields>) => YIELD_KEYS.filter((k) => y[k]);
@@ -96,21 +96,3 @@ export const corruptionText = (city: string, corruption: CityCorruption | null |
 /** What corruption is, for the line's tip: the limits on it only where they change this city's loss. */
 export const corruptionRule = (corruption: CityCorruption, office: boolean): string =>
   `Corruption takes ${RULES.indiaYieldPercentPerHex}% per tile beyond ${RULES.indiaCapitalRadius} from the capital${corruption.at_limit ? ', up to 100%' : ''}${corruption.at_minimum ? ', leaving at least 3 Production' : ''}. ${office ? 'The Revenue Office here' : 'A Revenue Office'} halves that rate.`;
-
-/**
- * How a city that loses yields to corruption can get more Food, for the advisor and the growth tooltip alike: the building
- * with the largest real gain, else a Food project, else what would help later. An improvement is never named, since its
- * gain here isn't known. Null in every other city. `food` and `project`: the Food of the build now planned, and whether a
- * project may replace it.
- */
-export function foodHelp(d: CityDetail, known: readonly TechId[], food = d.yields.total.food, project = true): { build: ProductionOption | null; text: string } | null {
-  if (!d.corruption) return null;
-  const added = (o: ProductionOption) => o.gain?.total.food ?? 0;
-  const best = d.options.filter((o) => added(o) > 0 && !o.resource_blocker).sort((a, b) => added(b) - added(a))[0];
-  if (best) return { build: best, text: `Build ${withArticle(itemName(best.item, 'India'))} to add Food.` };
-  const run = project && d.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Food' && o.yields.total.food > food);
-  if (run) return { build: run, text: `Choose the ${itemName(run.item, 'India')} to add Food.` };
-  const later = d.corruption.lost.food > 1 && !known.includes('Currency') ? ' Research Currency for a Revenue Office, which halves the corruption rate here.'
-    : d.corruption.shares_food ? '' : ' If a road links it to your other cities, they can share Food with it.';
-  return { build: null, text: `No building it can make now adds Food.${later}` };
-}
