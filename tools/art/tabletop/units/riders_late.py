@@ -1,7 +1,7 @@
 """Repaint, reshape and re-pose the 3D map's Cuirassier and Cavalry, starting from the packs at a pinned commit.
 
     python3 tools/art/tabletop/units/riders_late.py [cuirassier] [cavalry]
-    python3 tools/art/tabletop/idle.py cuirassier cavalry       afterwards: a new stance needs a new standing clip
+    python3 tools/art/tabletop/rests/riders.py cuirassier cavalry       afterwards: how they rest, and their standing clips
 
 It needs NumPy and Pillow. The same versions give the same bytes twice. Units are map units: x to the rider's left, y ahead, z up.
 Every texel of the old sheet is told where on the figure it lies, so paint can be a rule about places, across the seams of the sheet.

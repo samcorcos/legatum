@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 // The top-bar chips (pillar 5: no hidden math): what is free now, what comes in, and where from.
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { eraResource } from '../resources';
 import { stockRow } from '../test/stockFixture';
-import type { CityView, Order, PlayerView, ProductionOption, StockpileView } from '../types';
+import type { CityView, Order, OrderError, PlayerView, ProductionOption, StockpileView } from '../types';
 import { StockpileTip, SupplyChips, SupplyIcon, chipStockpiles, stockpileChips } from './SupplyChips';
 
 const pikeman = { kind: 'Unit', unit: 'Pikeman' } as const;
@@ -53,6 +53,18 @@ it('all nine materials have a chip, and more than five close up', () => {
   expect(root.querySelector('.supplies')!.classList.contains('many')).toBe(true);
 });
 
+it('on touch, more than five chips also come as one button, which says when one is short', () => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('coarse') }));
+  try {
+    const kinds = ['Iron', 'Niter', 'Coal', 'Oil', 'Silicon', 'Steel'] as const, rows = kinds.map((k) => stockRow(k, 4));
+    const render = (n: number, errors: OrderError[] = []) => dom(renderToStaticMarkup(<SupplyChips view={view(7, rows.slice(0, n))} errors={errors} />)).querySelector('.materials-button');
+    expect(render(5)).toBeNull();
+    expect(render(6)!.textContent).toBe('Materials');
+    expect(render(6)!.querySelector('.supply-alert')).toBeNull();
+    expect(render(6, [{ index: 0, message: 'Needs 10 Iron: you have 4.' } as OrderError])!.querySelector('.supply-alert')).not.toBeNull();
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it('the tooltip says what you have, what is set aside and one line per source', () => {
   const s = stockRow('Iron', 26, { aside: 10, income: [['Iron near Lugano, with a Mine', 3], ['Made into Steel', -1]], hint: 'Bring an Iron deposit inside your borders.' });
   const lines = [...dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} />)).querySelectorAll('.bd-title, .bd-row, .bd-note')].map((e) => e.textContent);
@@ -72,6 +84,11 @@ it('a tip offers to save a material only for materials the working works use', (
   expect(keeps({})).toEqual([]);
   expect(keeps({ forge_cities: [1] })).toEqual(['Iron']);
   expect(keeps({ forge_cities: [1], factory_cities: [1], munitions_cities: [1] })).toEqual(['Iron', 'Niter', 'Steel']);
+});
+
+it('keeps the setting accessible after losing the last Factory', () => {
+  const v = view(4, [stockRow('Steel', 50, { keep: 100 })], {}, { industry: {} });
+  expect(renderToStaticMarkup(stockpileChips(v)[0]!.tip)).toContain('stockpile-keep-Steel');
 });
 
 it('the tooltip gives the hint only when nothing comes in', () => {

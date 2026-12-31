@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createCameraDriver } from './camera';
+import { centerOnWorld, createCameraDriver, registerMapCamera, slideMap } from './camera';
 
 let frames: Map<number, FrameRequestCallback>;
 let nextFrameId: number;
@@ -148,4 +148,13 @@ describe('CameraDriver arbitration', () => {
     driver.cancel();
     expect(driver.generation).toBe(g0 + 3);
   });
+});
+
+it('tells the advisor making room from a move of the player\'s (#4452)', () => {
+  const center = vi.fn(), unregister = registerMapCamera({ viewport: () => ({ x: 0, y: 0, zoom: 1, w: 100, h: 100 }), center });
+  slideMap({ x: 50, y: 50 }, { x: 70, y: 50 });
+  expect(center.mock.lastCall![3]).toBe(true);
+  centerOnWorld(5, 5, true);
+  expect(center.mock.lastCall![3]).toBeFalsy();
+  unregister();
 });

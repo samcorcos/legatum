@@ -161,7 +161,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const card = page.locator('.city-panel .production-choice[data-item^="w:YamRelayStation:"]').first();
     await card.scrollIntoViewIfNeeded();
     await expect(card.locator('.prod-cost')).toContainText(/\d{3}/);
-    await expect(card).toContainText('It lays roads to every city on the map, and it can count toward a mission.');
+    await expect(card).toContainText('Links cities by road');
     await expect(card.locator('.btn-buy')).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '95t-hall-build-card-available');
@@ -169,6 +169,22 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const yam = page.locator('.city-panel [aria-label="Yam Relay Station"]');
     await expect(yam.locator('.production-choice')).toHaveCount(1);
     await expect(card.locator('.prod-where')).toHaveText('Choose its tile on the map');
+    // Progress kept on a tile names that tile: the line wraps, and never runs under Build.
+    await page.evaluate((cityId) => {
+      const game = (window as unknown as GameWindow).legatum, state = game.getState();
+      const views = structuredClone(state.views!);
+      const option = views[state.seat].cities.find((c) => c.id === cityId)!.detail!.options.filter((o) => o.item.kind === 'Wonder').at(-1)!;
+      Object.assign(option, { production_banked: 60, production_stored: 80 });
+      game.setState({ views });
+    }, f.a);
+    await expect(card.locator('.prod-cost')).toContainText('kept on');
+    const kept = await card.evaluate((el) => {
+      const words = document.createRange();
+      words.selectNodeContents(el.querySelector('.prod-cost')!);
+      return { words: Math.max(...[...words.getClientRects()].map((r) => r.right)), column: el.querySelector('.prod-text')!.getBoundingClientRect().right };
+    });
+    expect(kept.words, 'the kept progress stays in its column').toBeLessThanOrEqual(kept.column + 1);
+    await shot(page, size, '95t1-hall-progress-kept');
     await card.locator('button.prod').click();
     await expect(page.getByTestId('city-placement')).toBeVisible();
     // Escape cancels the placement; Build opens it again.
@@ -204,8 +220,16 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     // The placed tile stays marked on the map.
     expect(await page.evaluate((hex) => (window as unknown as { legatumMap: { improve?: { sites: { q: number; r: number }[] } | null } }).legatumMap.improve?.sites.some((h) => h.q === hex.q && h.r === hex.r), pick)).toBe(true);
     for (const line of await yam.locator('.prod-where').all()) expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'a card line is whole').toBe(true);
-    const title = await yam.locator('button.prod').getAttribute('title');
-    expect(title!.split('Each Mongol empire gets one').length - 1, `the card copy appears once in the tooltip: ${title}`).toBe(1);
+    // The full rule is in the row's details, once.
+    const info = yam.getByRole('button', { name: /^Details of / });
+    const details = page.locator('.tip-bubble:not([hidden])');
+    await info.click();
+    await expect(details).toContainText('Each Mongol empire gets one');
+    await expect(details).toContainText('It lays roads to every city on the map, and it can count toward a mission.');
+    const copy = await details.innerText();
+    expect(copy.split('Each Mongol empire gets one').length - 1, `the card copy appears once in the details: ${copy}`).toBe(1);
+    await info.click();
+    await expect(details).toHaveCount(0);
     await yam.scrollIntoViewIfNeeded();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '95t3-hall-placed');

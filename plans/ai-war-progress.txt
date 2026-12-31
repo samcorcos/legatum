@@ -535,3 +535,7 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 2026-12-30 (Claude, #4284 / PR #4312): Easy and Normal Rome found cities with veterans; mission units abroad are assigned before scouting and ordinary military planning, and stay. Give land to the poor 13% to 42% on Normal, 18% to 38% on Easy (400 paired games each, 274f5e9680, before the roadless-offer fix). Paid Open Borders only work along a road; completion of missions abroad did not measurably improve because partners are scarce.
 
 2026-12-30 (Claude, #4273): Sparta prices its great deed by missing experience and retires veterans one at a time. 64 Hard games of an earlier variant that also sorted archers differently: mission begun 33 to 16, veterans retired 7 to 15, deed finished 2 to 3. Training soldiers for it made things worse and was dropped. Balance unmeasured.
+
+2026-12-31 (ChatGPT, #4423): Battle search now measures map-unit losses in public army points. Fast Hard won 49 to 52 of 300 paired games (25 gained, 22 lost, p = 0.77). No measured loss. The full human gate passed. Live Hard was not benchmarked.
+
+2026-12-31 (Claude, #4387): Estimates of who defends a city count an ally's guard at War with the attacker: the city-risk forecast behind buying defence, Rome's garrison checks and city softness. No new parameters. `human_bench.py` Gate: PASS on 3f27cb9ae9 against 46bbb3f590; 1 of 1,008 paired runs changed. 1,000 hosted Hard games: 4 changed winner. Real games rarely reach it (3 city-turns in 48 Hard games).

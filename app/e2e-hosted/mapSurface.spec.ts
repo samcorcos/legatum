@@ -23,7 +23,7 @@ import { refsIn, resolveRef } from '../../tools/release/check-dist-refs-lib.mjs'
 import { clearOverlays } from './clearOverlays';
 import { hasLinuxHardwareGpu, LINUX_HARDWARE_GPU_ARGS, mergeChromiumArgs } from '../e2e/chromiumGpu';
 import { planTurn } from './soloMatch';
-import { guestConnection, hostLastStand } from './onlineViews';
+import { guestConnection, hostLastStand, lawfulCities } from './onlineViews';
 import { monitorSurface } from './surfaceMonitor';
 // @ts-expect-error plain .mjs helper without types
 import { startStaticServer } from './serve.mjs';
@@ -886,22 +886,30 @@ test.describe('optional Rust map surface', () => {
         s.editOrders(() => attackers.map(unit => ({ type: 'MoveUnit' as const, unit, to: cityPos })));
         s.select({ kind: 'unit', id: rightmost }, true);
       }, { attackers, cityPos, rightmost });
-      const point = () => page.evaluate(h => {
-        const p = (window as unknown as Host).legatumMap.toScreen(h);
+      // Where the city shows, once the picture has caught up with the camera. The 3D map can hold its last picture while
+      // the camera glides to the selected unit, so a picture that stands still is not enough.
+      const point = () => page.evaluate(async h => {
+        for (let i = 0; i < 2; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+        const m = (window as unknown as Host).legatumMap, { x, y, zoom } = m.visibleCamera;
+        if (m.camera.x !== x || m.camera.y !== y || m.camera.zoom !== zoom) return null;
+        const p = m.toScreen(h);
         const box = document.querySelector('[data-game-map]')!.getBoundingClientRect();
         return { x: box.left + p.x, y: box.top + p.y };
       }, cityPos);
+      let at = { x: 0, y: 0 };
       await expect.poll(async () => {
-        const { x, y } = await point();
+        const aim = await point();
+        if (!aim) return false;
+        // More than 8 pixels of mouse movement also calls off the glide that clears the unit of the panels.
+        await page.mouse.move(aim.x + 12, aim.y + 12);
+        await page.mouse.move(aim.x, aim.y);
         await page.waitForTimeout(100);
         const next = await point();
-        if (next.x !== x || next.y !== y) return false;
-        await page.mouse.move(x + 3, y + 3);
-        await page.mouse.move(x, y);
+        if (next?.x !== aim.x || next.y !== aim.y) return false;
+        at = aim;
         return page.locator('.forecast').isVisible();
       }).toBe(true);
       await expect(page.getByTestId('route-warning')).toHaveCount(0);
-      const at = await point();
       await page.mouse.click(at.x, at.y, { button: 'right' });
       await expect.poll(async () => (await snapshot(page)).orders[0]).toContainEqual(
         { type: 'MoveUnitPath', unit: rightmost, to: cityPos, path: [free, cityPos] });
@@ -1684,9 +1692,12 @@ test.describe('optional Rust map surface', () => {
         const alive = await connection.check(host, 'playing');
         expect(alive.players[1].alive).toBe(true);
         // An army already holds the guest's last city. It stays the guest's by law until this turn's Peace gives it away.
-        const lawful = (view: typeof alive) => view.cities.filter(c => (c.occupied_from ?? c.owner) === 1);
-        expect(lawful(alive)).toHaveLength(1);
-        expect(lawful(alive)[0].owner).toBe(2);
+        const lawful = lawfulCities(alive, 1);
+        expect(lawful).toHaveLength(1);
+        expect(lawful[0].owner).not.toBe(1);
+        // It joins on the city it stands to lose, with the way out in words (#4422).
+        await expect(guest.getByTestId('last-city-alert')).toContainText(`keep ${lawful[0].name}`);
+        expect(await guest.evaluate(() => (window as unknown as Host).legatum.getState().focus?.hex)).toEqual(lawful[0].pos);
         await requestMode(guest, '3d');
         await mode(guest, '3d');
         await guest.evaluate(() => (window as unknown as Host).legatum.getState().toggleReady());
@@ -1702,7 +1713,7 @@ test.describe('optional Rust map surface', () => {
         expect(hostView.fog).toContain(0);
         expect(god.turn).toBe(alive.turn + 1);
         expect(god.players[1].alive).toBe(false);
-        expect(lawful(god)).toEqual([]);
+        expect(lawfulCities(god, 1)).toEqual([]);
         expect(god.finished).toBe(false);
         await audit.verdict(freeze === 'elimination');
         expect(errors).toEqual([]);

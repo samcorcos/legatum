@@ -12,3 +12,6 @@ The two maps should read the same way, and the player's unit must never be hidde
 
 **Replaced in part (2026-12-24)** by `24-3d-map-is-a-tabletop.md`: solid units have their own size, pose and facing. The player's
 unit must still never be hidden.
+
+**The resting pose is replaced (2026-12-31)** by `31-3d-units-rest-naturally.md`: units stand naturally at rest, and the painting's pose
+belongs to the attack.

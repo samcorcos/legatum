@@ -4,7 +4,7 @@ import { setReserve, withReserves } from './reserves';
 import { stockRow } from './test/stockFixture';
 import type { Order, PlayerView } from './types';
 
-const reserve = (kind: 'Steel' | 'Iron', keep: number): Order => ({ type: 'SetReserve', kind, keep });
+const reserve = (kind: 'Steel' | 'Iron' | 'Coal', keep: number): Order => ({ type: 'SetReserve', kind, keep });
 /** Two Forges and a Factory: 2 Iron make 2 Steel, and 1 Steel and 1 Oil make 1 Machines. */
 const view = (over: Partial<PlayerView> = {}) => ({
   me: 0, players: [{ id: 0, faction: 'India' }], research: { known: ['Combustion'] }, cities: [],
@@ -25,6 +25,7 @@ it('replaces the queued setting for a material, and drops one that changes nothi
   const queued = setReserve([reserve('Iron', 0)], row, 20, 10);
   expect(queued).toEqual([reserve('Iron', 0), reserve('Steel', 20)]);
   expect(setReserve(queued, row, 30, 10)).toEqual([reserve('Iron', 0), reserve('Steel', 30)]);
+  expect(setReserve([...queued, reserve('Coal', 20)], row, 30, 10)).toEqual([reserve('Iron', 0), reserve('Steel', 30), reserve('Coal', 20)]);
   expect(setReserve(queued, row, 10, 10)).toEqual([reserve('Iron', 0)]);
 });
 

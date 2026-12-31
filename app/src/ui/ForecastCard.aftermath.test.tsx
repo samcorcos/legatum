@@ -178,7 +178,7 @@ describe('ForecastCard', () => {
     expect(line.getAttribute('data-risk')).toBe('Likely lost');
     expect(line.textContent).toMatch(/Nara's walls \(−\d+\) and 2 Spearmen \(−\d+ each, \+\d+ vs mounted\) can reach it\. Likely lost\.$/);
     expect(line.textContent).toContain(`+${classBonusStrength(unitStatsFor('India', 'Spearman').strength)} vs mounted`);
-    const card = container.querySelector('.forecast')!;
+    const card = container.querySelector('.forecast-result')!;
     // Header, then the aftermath, before the sides.
     expect(card.children[0].className).toContain('forecast-head');
     expect(card.children[1]).toBe(line);
@@ -193,7 +193,7 @@ describe('ForecastCard', () => {
     const line = byTestId('forecast-aftermath');
     expect(line.getAttribute('data-risk')).toBe('Safe');
     expect(line.className).not.toContain('severe');
-    expect(container.querySelector('.forecast')!.children[1]).not.toBe(line);
+    expect(container.querySelector('.forecast-figures .forecast-sides ~ .forecast-aftermath')).toBe(line);
   });
 
   it('the touch summary carries both lines too', async () => {

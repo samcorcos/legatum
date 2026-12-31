@@ -73,6 +73,7 @@ export const OWN_PICK_NOTE = 'Your choice builds at normal speed. Then the gover
 export function governorNext(view: PlayerView, city: CityView, orders: readonly Order[], queue: readonly ProductionItem[]): string | null {
   const d = city.detail, province = provinceOf(view, city.id);
   if (!d?.governor_next || !province || queue.length > 1 || !sameItem(queue[0] ?? null, d.producing) || effectiveFocus(province, orders) !== province.focus) return null;
+  if (orders.some((o) => o.type === 'SetReserve' && o.kind === 'Steel')) return null;
   return itemName(d.governor_next, view.players.find((p) => p.id === city.owner)?.faction);
 }
 

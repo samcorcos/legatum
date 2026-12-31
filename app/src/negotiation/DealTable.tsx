@@ -16,7 +16,7 @@ import { thousands } from '../score';
 import { useGame } from '../store';
 import { treatyDefinition } from '../treaties';
 import type { DiplomaticAction, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind } from '../types';
-import { PEACE_OFFER } from '../celebrate/greetings';
+import { peaceOfferLine } from '../celebrate/greetings';
 import { Amounts } from '../ui/Amounts';
 import { Icon } from '../ui/bits';
 import { Terms } from '../ui/DiplomacyPanel';
@@ -146,7 +146,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
 
   return <Table view={view} team={team} label={!offer ? `Deal with ${them}` : war ? `Peace talks with ${them}` : `Offer from ${them}`} testId={offer ? 'peace-talks' : 'deal-table'} tone={war ? 'peace' : 'deal'} onClose={close}
     title={headline} titleId="answer-headline"
-    facts={<>{reading && war && lead && <blockquote>“{PEACE_OFFER[lead.faction]}”</blockquote>}
+    facts={<>{reading && war && lead && <blockquote>“{peaceOfferLine(lead.faction, front)}”</blockquote>}
       {(war ? warFacts(view, team) : []).map((f) => <span key={f} className="nt-fact">{f}</span>)}
       {reading && !war && <span className="nt-fact">{describeLocation(empireLocation(view, team), true)}</span>}
       {offer && !reading && <span className="nt-fact" data-testid="answer-theirs">Their offer: {treatyLabel(offer.kind)}. {given.map((t) => t.text).join(' ')}</span>}</>}
