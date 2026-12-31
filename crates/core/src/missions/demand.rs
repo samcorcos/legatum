@@ -3,14 +3,15 @@
 //! - **Before the mission begins** the choice follows the game: each turn the view shows the rival
 //!   and the payment it would ask for (`preview`), from what the empire can see.
 //! - **Once begun** both are fixed ([`Demand`]). The empire's own army must fight that rival, take one
-//!   of its cities, and give that city back in the Peace that ends the War and brings the payment:
-//!   100 Gold, or the first turn's resource in full.
+//!   of its cities, and give that city back in the Peace that ends the War and brings the payment
+//!   ([`Ask`]). Gold counts when the Peace is made: 100 paid at once, or 5 a turn promised. A resource
+//!   counts when the first turn's delivery arrives in full, on the turn of the Peace.
 //! - A Peace that falls short ends the attempt, not the mission: another War can still do it. The
 //!   mission is cancelled only when that rival falls, becomes an ally, or has lost for good the
 //!   deposits it was to pay from ([`impossible`]).
 
 use super::*;
-use crate::concessions::{self, Concession, RATE_PER_CITY, Record, Term};
+use crate::concessions::{self, Concession, GOLD_RATE_PER_CITY, RATE_PER_CITY, Record, Term};
 use crate::industry::{self, Cost, SupplyKind};
 use crate::resources::{self, Resource};
 use crate::stockpile;
@@ -18,16 +19,56 @@ use std::cmp::Reverse;
 
 /// The Gold a mission asks for at once.
 pub const GOLD: i32 = concessions::IMPOSED_GOLD_PER_CITY;
-/// The Gold a rival needs for an imposed Peace to bring `GOLD` for one city.
-pub const IMPOSED_NEEDS: i32 = GOLD * concessions::IMPOSED_GOLD_DIVISOR;
+/// The Gold a mission asks for each turn: what a Peace can take for one city, whatever the rival has.
+pub const GOLD_RATE: i32 = GOLD_RATE_PER_CITY;
+
+/// What a mission asks a rival to pay: a resource each turn, or Gold in one of the ways named.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ask {
+    /// This much each turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<Term>,
+    /// This much Gold at once will do.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub gold: i32,
+    /// This much Gold each turn will do.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub gold_per_turn: i32,
+}
+
+impl Ask {
+    fn gold(want: Want) -> Ask {
+        Ask {
+            resource: None,
+            gold: if want == Want::Gold { GOLD } else { 0 },
+            gold_per_turn: GOLD_RATE,
+        }
+    }
+
+    fn goods(term: Term) -> Ask {
+        Ask {
+            resource: Some(term),
+            ..Ask::default()
+        }
+    }
+
+    /// Whether `gold` at once and the terms of a Peace are at least this.
+    pub fn met(&self, gold: i32, terms: &Concession) -> bool {
+        if let Some(t) = self.resource {
+            return terms.resource.is_some_and(|c| c.resource == t.resource)
+                && terms.rate() >= t.amount;
+        }
+        (self.gold > 0 && gold >= self.gold)
+            || (self.gold_per_turn > 0 && terms.gold_per_turn >= self.gold_per_turn)
+    }
+}
 
 /// Who has to pay what, and how far the War has come.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Demand {
     pub payer: PlayerId,
-    /// This much each turn, or `GOLD` at once if None.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resource: Option<Term>,
+    #[serde(flatten)]
+    pub ask: Ask,
     /// The War the next two belong to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub war: Option<u32>,
@@ -116,10 +157,10 @@ fn choose(reach: &Reach, want: Want) -> Result<Quote, String> {
             "Needs a rival city you have found. Explore to find one".into()
         });
     }
-    let quote = |payer: Payer, resource, lacks, output| Quote {
+    let quote = |payer: Payer, ask, lacks, output| Quote {
         demand: Demand {
             payer: payer.id,
-            resource,
+            ask,
             war: None,
             fought: false,
             taken: BTreeSet::new(),
@@ -143,7 +184,7 @@ fn choose(reach: &Reach, want: Want) -> Result<Quote, String> {
                 let nearest = (payers.values().filter_map(supply))
                     .min_by_key(|(payer, amount, _)| (payer.far, Reverse(*amount), payer.id));
                 nearest.map(|(payer, amount, output)| {
-                    quote(payer, Some(Term { resource, amount }), lacks, output)
+                    quote(payer, Ask::goods(Term { resource, amount }), lacks, output)
                 })
             });
         if let Some(supplier) = supplier {
@@ -154,17 +195,13 @@ fn choose(reach: &Reach, want: Want) -> Result<Quote, String> {
     let uses_gold = |q: PlayerId| !data::no_gold_rules(off, state.player(q).faction);
     let with_gold = payers.values().filter(|q| uses_gold(p) && uses_gold(q.id));
     let found = match want {
-        Want::Resource | Want::Gold => with_gold.min_by_key(|q| (q.far, q.id)),
-        // Every treasury is public.
-        Want::Richest => with_gold
-            .filter(|q| state.player(q.id).gold >= GOLD)
-            .min_by_key(|q| (Reverse(state.player(q.id).gold), q.far, q.id)),
+        Want::Resource | Want::Gold | Want::Tribute => with_gold.min_by_key(|q| (q.far, q.id)),
+        // Every treasury is public, and what a rival earns is not.
+        Want::Richest => with_gold.min_by_key(|q| (Reverse(state.player(q.id).gold), q.far, q.id)),
     };
-    match (found, want) {
-        (Some(payer), _) => Ok(quote(*payer, None, 0, 0)),
-        (None, Want::Richest) => Err(format!("No rival you can reach has {GOLD} Gold")),
-        (None, _) => Err("No rival you can reach could pay you".into()),
-    }
+    found
+        .map(|payer| quote(*payer, Ask::gold(want), 0, 0))
+        .ok_or_else(|| "No rival you can reach could pay you".into())
 }
 
 /// Whether both have revealed `resource`, which a payment needs and every trade offer shows.
@@ -221,8 +258,8 @@ fn output(
 fn owed(state: &GameState, p: PlayerId, payer: PlayerId, resource: Resource) -> i32 {
     let ledger = state.diplomacy.iter().flat_map(|d| &d.concessions);
     ledger
-        .filter(|r| r.terms.payer == payer && state.same_team(r.terms.recipient, p) && r.left() > 0)
-        .filter_map(|r| r.terms.resource)
+        .filter(|r| r.terms.payer == payer && state.same_team(r.terms.recipient, p))
+        .filter_map(Record::stream)
         .filter(|t| t.resource == resource)
         .map(|t| t.amount)
         .sum()
@@ -279,8 +316,7 @@ pub(super) fn impossible(state: &GameState, p: PlayerId, d: &Demand) -> Option<R
         Some(Retarget::Fallen)
     } else if state.allied(p, d.payer) {
         Some(Retarget::Allied)
-    } else if d
-        .resource
+    } else if (d.ask.resource)
         .is_some_and(|t| output(state, p, d.payer, t.resource, true) < t.amount)
     {
         Some(Retarget::Barren)
@@ -369,16 +405,6 @@ pub fn counts_for(waits: &[Waits], returned: &[CityId]) -> Option<Slot> {
         .map(|w| w.slot)
 }
 
-/// Whether `gold` at once and the terms of a Peace are at least what a mission wants.
-pub fn enough(want: Option<Term>, gold: i32, terms: &Concession) -> bool {
-    match want {
-        None => gold >= GOLD,
-        Some(t) => {
-            terms.resource.is_some_and(|c| c.resource == t.resource) && terms.rate() >= t.amount
-        }
-    }
-}
-
 /// What the missions of `view.me` wait for from a Peace with these terms.
 pub fn waits(view: &crate::view::PlayerView, terms: &Concession) -> Vec<Waits> {
     let faction = view.faction_of(view.me);
@@ -392,7 +418,7 @@ pub fn waits(view: &crate::view::PlayerView, terms: &Concession) -> Vec<Waits> {
             Some(d) if d.payer != terms.payer || d.done => return None,
             Some(d) => (
                 d.taken.iter().copied().collect(),
-                Some(d.fought && enough(d.resource, terms.gold, terms)),
+                Some(d.fought && d.ask.met(terms.gold, terms)),
             ),
             None if targets::settled_by_peace(slot.mission(faction)) => {
                 let triumph = targets::triumph(slot.mission(faction));
@@ -555,13 +581,13 @@ fn waiting(
         Some(d) => {
             let used = &state.player(p).mission_cities;
             let fresh = |c: &CityId| used.get(c) != d.war.as_ref();
-            let arrived = d.resource.is_none_or(|t| {
+            let arrived = d.ask.resource.is_none_or(|t| {
                 let first = peace.paid.first();
                 first.is_some_and(|first| *first >= t.amount)
             });
             (
                 d.taken.iter().copied().filter(fresh).collect(),
-                Some(d.fought && arrived && enough(d.resource, peace.gold_paid, &peace.terms)),
+                Some(d.fought && arrived && d.ask.met(peace.gold_paid, &peace.terms)),
             )
         }
         None => (
@@ -581,12 +607,8 @@ fn waiting(
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DemandView {
     pub payer: PlayerId,
-    /// The resource it has to pay each turn.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resource: Option<Term>,
-    /// The Gold it has to pay at once.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub gold: i32,
+    #[serde(flatten)]
+    pub ask: Ask,
     /// Before the mission begins, and only for a resource: what you lack of it for one use, and
     /// what the payer's deposits bring a turn as far as you know.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -660,8 +682,7 @@ pub(super) fn view(
         .unwrap_or_default();
     Some(DemandView {
         payer: d.payer,
-        resource: d.resource,
-        gold: if d.resource.is_some() { 0 } else { GOLD },
+        ask: d.ask,
         lacks: 0,
         output: 0,
         city,

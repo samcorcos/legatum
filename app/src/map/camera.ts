@@ -6,7 +6,7 @@ import { panned, type Camera, type Point, type Size } from './view';
 /** What the main map shows: camera center and zoom (world px) and canvas size (CSS px). */
 export interface MapViewport extends Camera, Size {}
 
-export type GlideSource = 'focus' | 'center' | 'queue' | 'reveal' | 'celebration';
+export type GlideSource = 'focus' | 'center' | 'whole' | 'queue' | 'reveal' | 'celebration';
 
 /**
  * Exclusive owner of MapCanvas camera motion. Entering any driver cancels the previous driver's
@@ -174,6 +174,8 @@ interface Host {
   viewport(): MapViewport;
   /** Move the camera center to a world point (`smooth`: brief ease-out glide when motion is on; false snaps 1:1. `byGame`: not a move of the player's). */
   center(x: number, y: number, smooth?: boolean, byGame?: boolean): void;
+  /** Show the whole known map, or go back from it. */
+  wholeMap(): void;
 }
 
 let host: Host | null = null;
@@ -205,6 +207,9 @@ export function onMapCamera(fn: () => void): () => void {
 export function centerOnWorld(x: number, y: number, smooth = false): void {
   host?.center(x, y, smooth);
 }
+
+/** The button beside the minimap: the whole known map, then back to the place the player left. */
+export const toggleWholeMap = () => host?.wholeMap();
 
 /** Slide the main map so that what is at `from` on it comes to `to` (screen px). The advisor makes room this way, so it does not count as a move of the player's. */
 export function slideMap(from: Point, to: Point): void {

@@ -155,9 +155,11 @@ export function fallenLines(view: PlayerView, enemy: TeamId, t: Terms): ForYou[]
   });
 }
 
-/** The usual conquest points of a payment (core `concessions::points`). */
+/** Core `concessions::TURNS`. */
+export const CONCESSION_TURNS = 30;
+/** The usual conquest points of a payment (core `concessions::points`). Gold each turn counts as all of it at once. */
 export function paymentPoints(c: Concession | null | undefined): number {
-  const gold = c?.gold ?? 0, amount = c?.resource?.amount ?? 0;
+  const gold = (c?.gold ?? 0) + (c?.gold_per_turn ?? 0) * CONCESSION_TURNS, amount = c?.resource?.amount ?? 0;
   if (gold <= 0 && amount <= 0) return 0;
   return gold > 200 || (gold > 0 && amount > 0) || amount > (c?.at_once ? 20 : 2) ? 200 : 100;
 }
@@ -290,15 +292,18 @@ export function offerBacklash(view: PlayerView, p: Pick<PeaceProposal, 'settleme
   return front && s ? forecast(view, front, { cities: s.cities, claims: offerClaims(view, p), proposer: p.proposer }, 'at_signing', s.concession) : [];
 }
 
-/** "200 Gold", "40 Iron at once", "3 Iron a turn for 30 turns", and both joined. */
+/** What is paid once, and what is paid each turn. */
+const lumpSum = (c: Concession) => !!(c.gold || (c.resource && c.at_once)), eachTurn = (c: Concession) => !!(c.gold_per_turn || (c.resource && !c.at_once));
+/** "200 Gold", "40 Iron at once", "3 Iron a turn for 30 turns", and both joined: "5 Gold and 3 Iron a turn for 30 turns". */
 export function concessionText(c: Concession): string {
-  const goods = c.resource && `${c.resource.amount} ${RESOURCE_INFO[c.resource.resource].name} ${c.at_once ? 'at once' : 'a turn for 30 turns'}`;
-  return [c.gold ? `${c.gold} Gold` : '', goods || ''].filter(Boolean).join(' and ');
+  const coins = c.gold_per_turn ? `${c.gold_per_turn} Gold${c.resource && !c.at_once ? '' : ` a turn for ${CONCESSION_TURNS} turns`}` : c.gold ? `${c.gold} Gold` : '';
+  const goods = c.resource && `${c.resource.amount} ${RESOURCE_INFO[c.resource.resource].name} ${c.at_once ? 'at once' : `a turn for ${CONCESSION_TURNS} turns`}`;
+  return [coins, goods || ''].filter(Boolean).join(' and ');
 }
 /** Who pays it, as the viewer's gain or cost. */
 export function concessionTerm(view: PlayerView, c: Concession, imposed = false): ForYou {
-  const most = imposed && (c.gold || c.at_once) ? 'up to ' : '';
-  const text = `${most}${concessionText(c)}`, cut = c.resource && !c.at_once ? ' War between the two sides ends it.' : '';
+  const most = imposed && lumpSum(c) ? 'up to ' : '';
+  const text = `${most}${concessionText(c)}`, cut = eachTurn(c) ? ' War between the two sides ends it.' : '';
   if (c.payer === view.me) return { tone: 'cost', text: `You pay ${text}.${cut}` };
   if (c.recipient === view.me) return { tone: 'gain', text: `They pay you ${text}.${cut}` };
   const name = (id: PlayerId) => withThe(empireOfPlayer(view, id));
@@ -433,5 +438,5 @@ export function lastCityWarning(view: PlayerView, held: readonly CityView[]): { 
 /** A queued settlement in a line: what it does to the occupied cities. */
 /** The payment in a queued Peace: "200 Gold and 3 Iron a turn for 30 turns from Germany". */
 export const paidText = (view: PlayerView, c: Concession, imposed = false) =>
-  `${imposed && (c.gold || c.at_once) ? 'up to ' : ''}${concessionText(c)} from ${c.payer === view.me ? 'you' : withThe(empireOfPlayer(view, c.payer))}`;
+  `${imposed && lumpSum(c) ? 'up to ' : ''}${concessionText(c)} from ${c.payer === view.me ? 'you' : withThe(empireOfPlayer(view, c.payer))}`;
 export const settledCount = (n: number) => (n === 0 ? 'no city changes hands' : `${n === 1 ? '1 city changes' : `${n} cities change`} hands`);

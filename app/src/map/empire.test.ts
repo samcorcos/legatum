@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kept, NEAR, PANEL_W, risen, shareAt, STAGES } from './empire';
+import { kept, nearZoom, PANEL_W, risen, shareAt, STAGES } from './empire';
 import { at, boardStages } from './empireStages';
 import { SETTLE_RATE, Zooming } from './tableMotion';
 import type { PlayerView } from '../types';
@@ -12,8 +12,11 @@ describe('the way from the 3D map to the Empire map', () => {
   it('is the 3D map as the player keeps it until it begins, and straight down at the end', () => {
     const base = { lean: 50, turn: 30 };
     expect(shareAt(1, FAR)).toBe(0);
-    expect(shareAt(NEAR, FAR)).toBe(0);
+    expect(shareAt(nearZoom(FAR), FAR)).toBe(0);
     expect(shareAt(FAR, FAR)).toBe(1);
+    // In a small window the same land fits farther out, and the change begins farther out with it.
+    expect(shareAt(0.4, 0.2)).toBe(0);
+    expect(shareAt(0.2, 0.2)).toBe(1);
     expect(shareAt(FAR / 2, FAR)).toBe(1);
     expect(risen(base, 0)).toBe(base);
     expect(risen(base, 1)).toEqual({ lean: 90, turn: 30 });

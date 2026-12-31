@@ -3,6 +3,7 @@
 // goes by the clock, so that it is as fast on any screen and after a slow frame.
 import type { Began } from './empire';
 import type { Point, Stance } from './view';
+import type { Place } from './wholeMap';
 
 /** A number on its way, and how fast it goes, per second. */
 export interface Mover { at: number; speed: number }
@@ -29,6 +30,14 @@ export function glideShare(k: number, table: boolean): number {
   if (!table) return 1 - (1 - k) ** 3;
   const done = (t: number) => 1 - (1 + 6.5 * t) * Math.exp(-6.5 * t);
   return done(k) / done(1);
+}
+
+/** A glide to another place and zoom, at a share `e` of its way. It zooms about one fixed point, so the ground never swings aside. */
+export function glidePlace(from: Place, to: Place, e: number): Place {
+  if (e >= 1) return { x: to.x, y: to.y, zoom: to.zoom };
+  const zoom = from.zoom * (to.zoom / from.zoom) ** e;
+  const way = Math.abs(to.zoom / from.zoom - 1) < 1e-3 ? e : (1 / from.zoom - 1 / zoom) / (1 / from.zoom - 1 / to.zoom);
+  return { x: from.x + (to.x - from.x) * way, y: from.y + (to.y - from.y) * way, zoom };
 }
 
 /** Behind an Option drag the view stays this close; a button takes it there in half a second. */

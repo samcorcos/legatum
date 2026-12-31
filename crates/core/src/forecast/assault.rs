@@ -3,7 +3,8 @@
 //! "was only showing me taking down the city/walls not the unit under it"). The same stage rules
 //! as resolution (`rules::battle::carried_damage`, `rules::movement`): ranged fire is one stage and
 //! the melee round the next; inside a stage the hits go one by one: the city's HP absorbs first,
-//! and what gets past it is shared among the garrison and the city's supporters, each share
+//! and only the garrison is there for the ranged stage. In movement, incoming defenders
+//! share held shots and melee hits with the garrison, each share
 //! judged against the unit that takes it (`combat::carried_share`). Every defender adds its own
 //! counterattack to the melee stage's pooled reply (supported defence, designer 2026-11-15).
 
@@ -315,17 +316,26 @@ struct Outcome {
 
 /// Movement admits the relief unit that survives the most hits from its worst matchup
 /// (battle::soak), breaking ties by lowest unit id. Keep the card in id order.
-fn entering_guard(stage: &[(usize, &Hit)], hp: &[i32]) -> Option<usize> {
+fn entering_guard(
+    view: &PlayerView,
+    city: &CityView,
+    stage: &[(usize, &Hit)],
+    supporters: &[&UnitView],
+    hp: &[i32],
+) -> Option<usize> {
     (0..hp.len()).filter(|&s| hp[s] > 0).max_by_key(|&s| {
-        let worst = stage
-            .iter()
-            .map(|(_, h)| h.supporter_damage(s))
-            .max()
-            .unwrap_or(1);
-        (
-            i64::from(hp[s]) * 1000 / i64::from(worst),
-            std::cmp::Reverse(s),
-        )
+        let hp = i64::from(hp[s]);
+        let soak = match stage.iter().map(|(_, h)| h.supporter_damage(s)).max() {
+            Some(worst) => hp * 1000 / i64::from(worst),
+            None => {
+                // A held shot alone also calls in relief. With no melee matchup,
+                // battle::soak ranks guards by HP times their unopposed defence.
+                let guard = fighter(view, supporters[s], city.pos);
+                let terrain = known_terrain(view, city.pos);
+                hp * i64::from(guard.defend::<false>(terrain, true, 0, None).total)
+            }
+        };
+        (soak, std::cmp::Reverse(s))
     })
 }
 
@@ -355,7 +365,7 @@ fn run(
             .enumerate()
             .filter(|(_, h)| h.ranged == ranged)
             .collect();
-        if stage.is_empty() {
+        if stage.is_empty() && (held.is_empty() || sup.is_empty()) {
             continue;
         }
         if ranged {
@@ -384,7 +394,7 @@ fn run(
         // Walls of Constantinople have recovered while the city stayed at zero.
         // Movement fills an empty garrison slot before melee, even in a standing city.
         let entering = if !ranged && !garrison_alive_before {
-            entering_guard(&stage, &sup)
+            entering_guard(view, target, &stage, defenders.supporters, &sup)
         } else {
             None
         };
@@ -395,16 +405,27 @@ fn run(
         // Hit by hit, in order: the city's HP absorbs first; what gets past it (all of a hit on
         // the garrison or on an emptied city) is shared evenly among the living defenders, the
         // remainder to the garrison, each share judged against the unit that takes it.
-        for (i, h) in &stage {
-            // As in battle::apply, a garrison shields for the whole volley. Ground shots
-            // at a city already empty before the stage are held until after melee.
+        // Held shots lead the movement round on the same snapshot as melee.
+        // Keep them out of the melee list that chooses the guard and splits the reply.
+        let fired = if entering.is_some() {
+            std::mem::take(&mut held)
+        } else {
+            Vec::new()
+        };
+        for (i, h) in fired
+            .iter()
+            .map(|&i| (i, &hits[i]))
+            .chain(stage.iter().copied())
+        {
+            // A garrison shields for the whole volley. Only ground shots at a city
+            // already empty before the stage wait for movement.
             if ranged && city == 0 && !garrison_alive_before {
                 if city_before > 0 || h.air {
-                    if !shares[*i].bombard(&mut population) {
+                    if !shares[i].bombard(&mut population) {
                         continue;
                     }
                 } else {
-                    held.push(*i);
+                    held.push(i);
                     continue;
                 }
             }
@@ -424,8 +445,8 @@ fn run(
                 let hit = combat::city_hit(walls, city, d, h.percent);
                 walls -= hit.walls;
                 city -= hit.hp;
-                shares[*i].walls += hit.walls;
-                shares[*i].city_hp += hit.hp;
+                shares[i].walls += hit.walls;
+                shares[i].city_hp += hit.hp;
                 (d, hit.past, absorbs)
             } else {
                 let d = direct_g.expect("a hit on a fallen city's guard");
@@ -440,12 +461,14 @@ fn run(
                 living.push(None);
             }
             // The guard takes the remainder while alive. Remaining supporters stay in id order.
-            living.extend(entering.filter(|&s| sup[s] > 0).map(Some));
-            living.extend(
-                (0..sup.len())
-                    .filter(|&s| sup[s] > 0 && Some(s) != entering)
-                    .map(Some),
-            );
+            if !ranged {
+                living.extend(entering.filter(|&s| sup[s] > 0).map(Some));
+                living.extend(
+                    (0..sup.len())
+                        .filter(|&s| sup[s] > 0 && Some(s) != entering)
+                        .map(Some),
+                );
+            }
             let n = living.len() as i32;
             let mut overkill = living.is_empty();
             for (k, who) in living.into_iter().enumerate() {
@@ -477,11 +500,10 @@ fn run(
                 && walls <= 0
                 && overkill
                 && g.is_some_and(|hp| hp <= 0)
-                && sup.iter().all(|hp| *hp <= 0)
             {
-                shares[*i].bombard(&mut population);
+                shares[i].bombard(&mut population);
             }
-            shares[*i].defenders += dealt_past;
+            shares[i].defenders += dealt_past;
         }
         if ranged {
             // Melee and any held shots use the city left by the volley. A bomber
@@ -622,8 +644,8 @@ pub fn forecast_city_assault(
 }
 
 /// [`forecast_city_assault`] assuming the city's owner orders `supporters` (its visible
-/// military units next to the city) into it this turn: they share what gets past
-/// the city's HP and each adds its own counterattack, as in resolution. Others are ignored.
+/// military units next to the city) into it this turn. They arrive after
+/// the opening volley and share held shots and melee damage. Others are ignored.
 pub fn forecast_city_assault_supported(
     view: &PlayerView,
     attacker: UnitId,

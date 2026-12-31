@@ -1,7 +1,8 @@
 // The Empire map (an experiment, off unless the page is opened with `?empirezoom=1`): the 3D map, zoomed out far enough, turns
-// into a flat map of empires. One number drives all of it, how far the zoom has gone from `NEAR` to `far`, so that it follows the
+// into a flat map of empires. One number drives all of it, how far the zoom has gone from `nearZoom` to `farZoom`, so that it follows the
 // player's fingers, stops where they stop and looks the same both ways. Every stage is a part of that number, and all are here.
 import { create } from 'zustand';
+import { FIT_MIN_ZOOM } from './gestures';
 import { knownBounds } from './knownBounds';
 import type { PlayerView } from '../types';
 import { stage } from './empireStages';
@@ -30,10 +31,10 @@ export function knownLand(view: PlayerView) {
 }
 /** The middle of the map that the side panel and the resource bar leave open. */
 export const openMiddle = ({ w, h }: Size) => ({ x: (w - PANEL_W) / 2, y: (h + TOP) / 2 });
-/** The zoom at which the change is complete: all known land fits beside the panel. A very large map stops where its marks still read. */
+/** The zoom at which the change is complete: all known land fits beside the panel. Never closer than its marks need to be small, and never past the smallest zoom of the map. */
 export function farZoom(view: PlayerView, { w, h }: Size): number {
   const land = knownLand(view);
-  return Math.max(0.25, Math.min(0.45, (w - PANEL_W - 2 * ROOM) / land.w, (h - TOP - 2 * ROOM) / land.h));
+  return Math.max(FIT_MIN_ZOOM, Math.min(0.45, (w - PANEL_W - 2 * ROOM) / land.w, (h - TOP - 2 * ROOM) / land.h));
 }
 
 /** Where a zoom began: its share, and how far from the Empire map's own place the view stood, across and down, in world px. */
@@ -53,7 +54,7 @@ export function kept(p: Point, home: Point, view: PlayerView, { w, h }: Size, e:
   return { x: hold(p.x, home.x, x, from.x), y: hold(p.y, home.y, y, from.y) };
 }
 
-export { NEAR, risen, shareAt, stage, STAGES } from './empireStages';
+export { nearZoom, risen, shareAt, stage, STAGES } from './empireStages';
 
 /** Which of the two maps the player is nearer to, for the buttons. `ready`: the 3D map is up. `under`: it has begun to change, and the card on the tile under the pointer goes. */
 export const useEmpire = create<{ ready: boolean; empire: boolean; under: boolean }>(() => ({ ready: false, empire: false, under: false }));

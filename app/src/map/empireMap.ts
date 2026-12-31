@@ -27,24 +27,39 @@ interface Named { text: string; owner: number; x: number; y: number; px: number 
 const WIDE = 0.74;
 /** That space: wide in a large name, and closer in a small one, which must fit a small land. */
 const gap = (px: number) => px > 14 ? 0.24 : 0.1;
-interface Plan { factions: ReadonlyMap<number, Faction>; stacks: Map<number, { i: number; n: number }>; towns: Map<string, number>; named: Set<number>; empires: Named[] }
+/** Units whose standards would touch at the end share one: it stands at `x`, `y` px from the middle of the hex of `lead`, and counts them. */
+interface Group { lead: UnitView; x: number; y: number; ids: number[] }
+/** Closer than this, across and down, two standards touch, in px. */
+const TOUCH_X = 15.5, TOUCH_Y = 19;
+interface Plan { factions: ReadonlyMap<number, Faction>; groups: Map<number, Group>; towns: Map<string, number>; named: Set<number>; empires: Named[] }
 const plans = new WeakMap<PlayerView, { zoom: number; plan: Plan }>();
 
 /** What does not change while the view moves, so that no name comes or goes under way: which cities have room for a name at the zoom `far`, and where each empire's own name lies. */
 function planOf(view: PlayerView, far: number): Plan {
   const known = plans.get(view);
   if (known?.zoom === far) return known.plan;
-  const factions = factionsOnMap(view), key = (h: Hex) => `${h.q},${h.r}`, towns = new Map(view.cities.map((c) => [key(c.pos), discRadius(c, c.owner === view.me)]));
-  const stacks: Plan['stacks'] = new Map(), at = new Map<string, UnitView[]>();
+  const factions = factionsOnMap(view), groups: Plan['groups'] = new Map(), key = (h: Hex) => `${h.q},${h.r}`, towns = new Map(view.cities.map((c) => [key(c.pos), discRadius(c, c.owner === view.me)]));
+  const at = new Map<string, UnitView[]>();
   for (const u of view.units) { const k = key(u.pos); const list = at.get(k); if (list) list.push(u); else at.set(k, [u]); }
-  for (const list of at.values()) list.sort((a, b) => Number(b.military) - Number(a.military) || a.id - b.id).forEach((u, i) => stacks.set(u.id, { i, n: list.length }));
   // The same places as at the zoom `far`, looking straight down.
   const taken: { x: number; y: number; w: number; h: number }[] = [], place = (h: Hex) => { const p = hexToPixel(h, HEX_SIZE); return { x: p.x * far, y: p.y * far }; };
   for (const c of view.cities) { const p = place(c.pos), r = discRadius(c, c.owner === view.me); taken.push({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r }); }
+  const led: { g: Group; x: number; y: number; town: boolean }[] = [];
+  for (const [hex, list] of at) {
+    const town = towns.get(hex);
+    list.sort((a, b) => Number(b.military) - Number(a.military) || a.id - b.id).forEach((u, i) => {
+      const x = town !== undefined ? town + BESIDE + i * 2 * APART : list.length > 1 ? (2 * i - list.length + 1) * APART : 0, y = town !== undefined ? 5 : 0, p = place(u.pos);
+      const near = led.find((o) => o.g.lead.owner === u.owner && o.town === (town !== undefined) && Math.abs(o.x - p.x - x) < TOUCH_X && Math.abs(o.y - p.y - y) < TOUCH_Y);
+      const g = near?.g ?? { lead: u, x, y, ids: [] };
+      if (!near) led.push({ g, x: p.x + x, y: p.y + y, town: town !== undefined });
+      g.ids.push(u.id);
+      groups.set(u.id, g);
+    });
+  }
   const named: Plan['named'] = new Set();
   for (const c of [...view.cities].sort((a, b) => Number(b.owner === view.me) - Number(a.owner === view.me) || b.population - a.population)) {
     const p = place(c.pos), { w } = nameSprite('atlas', c.name, 1), box = { x: p.x - w / 2, y: p.y + discRadius(c, c.owner === view.me) - 1, w, h: 14 };
-    if (c.owner !== view.me && taken.some((t) => t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y)) continue;
+    if (taken.some((t) => t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y)) continue;
     taken.push(box);
     named.add(c.id);
   }
@@ -60,7 +75,7 @@ function planOf(view: PlayerView, far: number): Plan {
     }
     if (land.length > (best.get(owner)?.length ?? 0)) best.set(owner, land);
   });
-  const empires: Named[] = [], marks = view.units.map((u) => place(u.pos)), wide = HEX_SIZE * Math.sqrt(3) * far;
+  const empires: Named[] = [], marks = led, wide = HEX_SIZE * Math.sqrt(3) * far;
   for (const [owner, land] of best) {
     const p = view.players.find((x) => x.id === owner), faction = factions.get(owner);
     if (!p || !faction || p.unmet || land.length < 5) continue;
@@ -89,7 +104,7 @@ function planOf(view: PlayerView, far: number): Plan {
     }
     if (found) empires.push({ text, owner, x: found.x / far, y: found.y / far, px: found.px });
   }
-  const plan = { factions, stacks, towns, named, empires };
+  const plan = { factions, groups, towns, named, empires };
   plans.set(view, { zoom: far, plan });
   return plan;
 }
@@ -146,17 +161,19 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
   const veil = (id: number) => edged?.get(id)?.veil ?? 0;
   const units = [...view.units.filter((u) => !edged?.has(u.id)), ...[...edged?.values() ?? []].filter((x) => x.veil < 1 && x.lit).map((x) => x.unit)];
   const chosen = (u: UnitView) => u.id === inp.selectedUnit;
+  const joined = stage(k, 0.55, 1);
   const placed = units.flatMap((u) => {
-    const solid = inp.modeledUnits?.get(u.id), moving = inp.unitPos.get(u.id), town = plan.towns.get(`${u.pos.q},${u.pos.r}`), { i, n } = plan.stacks.get(u.id) ?? { i: 0, n: 1 };
-    const mid = on(moving ?? hexToPixel(u.pos, HEX_SIZE));
-    if (off(mid, 90)) return [];
-    const end = town ? { x: mid.x + town + BESIDE + i * 2 * APART, y: mid.y + 5 } : { x: mid.x + (n > 1 ? (2 * i - n + 1) * APART : 0), y: mid.y };
-    if (k >= 1) return [{ u, p: end }];
+    const solid = inp.modeledUnits?.get(u.id), moving = inp.unitPos.get(u.id), g = moving || chosen(u) ? undefined : plan.groups.get(u.id), leads = !g || g.lead.id === u.id;
+    if (!leads && k >= 1) return [];
+    const mid = on(moving ?? hexToPixel((g?.lead ?? u).pos, HEX_SIZE));
+    if (off(mid, 120)) return [];
+    const end = { x: mid.x + (g?.x ?? 0), y: mid.y + (g?.y ?? 0) }, count = leads && g ? g.ids.filter((id) => id !== inp.selectedUnit).length : 1, alpha = leads ? 1 : 1 - joined;
+    if (k >= 1) return [{ u, p: end, count, alpha }];
     const { badge } = pieceSpot(cam, w, h, solid ?? inp.paintedUnits?.get(u.id) ?? moving ?? hexToPixel(u.pos, HEX_SIZE), pieceShape(view, u, factions.get(u.owner), solid?.home, solid?.boarding));
-    return [{ u, p: { x: mix(badge.x, end.x, k), y: mix(badge.y, end.y, k) } }];
+    return [{ u, p: { x: mix(badge.x, end.x, k), y: mix(badge.y, end.y, k) }, count, alpha }];
   });
   placed.sort((a, b) => Number(chosen(a.u)) - Number(chosen(b.u)) || Number(a.u.owner === view.me) - Number(b.u.owner === view.me) || a.p.y - b.p.y);
-  for (const { u, p } of placed) {
+  for (const { u, p, count, alpha } of placed) {
     const faction = factions.get(u.owner), mine = u.owner === view.me, mark = inp.pendingMarks.get(u.id), left = leftMark(view, u), doomed = mine && !!inp.doomedUnits?.has(u.id);
     const order = mark ? { icon: MARK_ICON[mark], alarm: mark === 'invalid' || mark === 'disband' }
       : doomed ? { icon: 'ui-alert', alarm: true }
@@ -164,11 +181,21 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
       : mine && u.goto ? { icon: 'mark-move', alarm: false }
       : mine && u.fortify > 0 ? { icon: 'fortify', alarm: false } : null;
     ctx.save();
-    ctx.globalAlpha = 1 - veil(u.id);
+    ctx.globalAlpha = (1 - veil(u.id)) * alpha;
     if (chosen(u)) drawBadgePulse(ctx, p, r, pieceRank(u, faction), selectionBreath(inp.pulseTime ?? inp.time, !!inp.reducedMotion), !!left, !!order);
     drawPieceBadge(ctx, u, p, r, dpr, faction, { doomed, order, left });
+    if (count > 1 && joined) {
+      ctx.globalAlpha *= joined;
+      ctx.font = `700 9px ${FONTS.atlas.sans}`;
+      const wide = Math.max(11, ctx.measureText(String(count)).width + 6), x = p.x + r - 1, y = p.y - r - 3;
+      ctx.beginPath(); ctx.roundRect(x - wide / 2, y - 5.5, wide, 11, 5.5);
+      ctx.fillStyle = T.light; ctx.fill();
+      ctx.strokeStyle = T.ink; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = T.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(count), x, y + 0.5);
+    }
     ctx.restore();
-    if (!edged?.get(u.id)?.gone && !veil(u.id)) hits.push({ id: u.id, hex: u.pos, rect: badgeRect(p, r, u, faction, !!order, !!left) });
+    if (alpha === 1 && !edged?.get(u.id)?.gone && !veil(u.id)) hits.push({ id: u.id, hex: u.pos, rect: badgeRect(p, r, u, faction, !!order, !!left) });
   }
 
   // Cities: the number comes off the sign and goes to the middle of the town, and its square rounds into a disc.

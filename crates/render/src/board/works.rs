@@ -47,9 +47,10 @@ pub fn moved((round, steps): (f32, u8), tile: u32, seconds: f32) -> [u8; 4] {
 }
 
 /// The model of the pack `works` for an improvement, as the 2D map picks its painting. A pillaged one keeps it.
-pub fn model(kind: ImprovementKind, upgraded: bool) -> &'static str {
+pub fn model(kind: ImprovementKind, upgraded: bool, rivers: u8) -> &'static str {
     match (kind, upgraded) {
         (ImprovementKind::Farm, false) => "farm",
+        (ImprovementKind::Farm, true) if rivers == 0 => "well-farm",
         (ImprovementKind::Farm, true) => "irrigated-farm",
         (ImprovementKind::Pasture, false) => "pasture",
         (ImprovementKind::Pasture, true) => "ranch",
@@ -83,7 +84,7 @@ pub fn site(kind: SiteKind) -> Option<&'static str> {
 
 /// The works whose ground is worn, in the order of ground.wgsl's `yards`, and how dark the earth is there: from pale stone
 /// dust to coal and oil.
-const WORN: [(&str, u8); 30] = [
+const WORN: [(&str, u8); 31] = [
     ("farm", 110),
     ("irrigated-farm", 110),
     ("irrigated-farm-close", 110),
@@ -114,6 +115,7 @@ const WORN: [(&str, u8); 30] = [
     ("deep-quartz-mine", 15),
     ("deep-quartz-mine-close", 15),
     ("camp", 105),
+    ("well-farm", 110),
 ];
 
 /// The same work with fewer loose pieces round it, its buildings as large as ever, for a hex where roads and rivers leave no
@@ -353,6 +355,16 @@ mod tests {
     }
 
     #[test]
+    fn only_a_riverside_irrigated_farm_has_a_wheel() {
+        use ImprovementKind::Farm;
+        assert_eq!(model(Farm, true, 0), "well-farm");
+        for edge in 0..6 {
+            assert_eq!(model(Farm, true, 1 << edge), "irrigated-farm");
+            assert_eq!(model(Farm, false, 1 << edge), "farm");
+        }
+    }
+
+    #[test]
     fn the_shader_reads_a_towns_map_as_wide_as_it_is_and_after_the_works() {
         let shader = include_str!("ground.wgsl");
         assert!(
@@ -484,7 +496,8 @@ mod tests {
         ];
         let works = kinds
             .into_iter()
-            .flat_map(|k| [model(k, false), model(k, true)]);
+            .flat_map(|k| [model(k, false, 0), model(k, true, 1)])
+            .chain([model(Farm, true, 0)]);
         let sites = [Camp, Ruin, TombStage1, TombStage2, TombStage3, Tomb]
             .into_iter()
             .filter_map(site);
@@ -517,9 +530,10 @@ mod tests {
         ];
         let works: std::collections::BTreeSet<_> = kinds
             .into_iter()
-            .flat_map(|k| [model(k, false), model(k, true)])
+            .flat_map(|k| [model(k, false, 0), model(k, true, 1)])
+            .chain([model(Farm, true, 0)])
             .collect();
-        assert_eq!(works.len(), 15);
+        assert_eq!(works.len(), 16);
         // The water along so many of the hex's sides, from the first on.
         let river = |sides: usize, [x, y]: [f32; 2]| {
             let side = |k: usize| {

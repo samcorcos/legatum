@@ -6,9 +6,9 @@ Generated paintings (see `../PROVENANCE.md` for how each class of art was made).
 
 The title screen and Guide use `title-keyart-c-road-at-dawn-1600.jpg`, direction C from the historical title exploration. Its quiet dawn sky supports the wordmark; the road carries the eye into the landscape. The prompt sits beside the JPEG; the full-resolution PNG master is archived outside git (see "Where the masters live" below). The title line is “From the first city to the age to come.” The two directions that were not chosen and the layout studies are described in `docs/design/title-keyart/README.md`.
 
-## Marketing key art (2026-12-30)
+## Marketing images (2026-12-31)
 
-The README banner (`docs/media/banner.jpg`, 3200 × 1120), link-preview card (`app/public/og.jpg`, 1200 × 630), and the Steam, social, avatar, and video end-card kit (`docs/media/src/banner.mjs all`) are built from the marketing key-art masters ("The March Through Fallen Stone"): `marketing-keyart-wide.png` (3840 × 2160), the model-recomposed 2:3 vertical master `marketing-keyart-tall.png` (1600 × 2400), and the upward-outpainted YouTube sky master `marketing-keyart-youtube.png` (2560 × 1440). All three masters live outside git (registered in `tools/art/sources-manifest.json`); their prompts, including all four concept explorations and iterative edit steps, sit beside them in `marketing-keyart-{wide,tall,youtube}.prompt.txt`. The in-game title screen art above is unchanged.
+The README banner, link card, store and social images and the video end card are cropped from the title painting above by `docs/media/src/banner.mjs` and `video.mjs`. The rules are in `docs/design/brand-guide.md`. A separate marketing painting with a mounted commander was used for one day and removed (`docs/design/decisions/2026-12/31-brand-guide.md`).
 
 ## Active camp and ruin map art (2026-10-10)
 

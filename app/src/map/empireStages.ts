@@ -2,8 +2,9 @@
 // and that from the zoom alone.
 import type { Stance } from './view';
 
-/** The zoom at which the 3D map begins to change. */
-export const NEAR = 0.7;
+/** The zoom at which the 3D map begins to change, for a map that is complete at the zoom `far`. That one fits the land to the window, so the
+ *  beginning goes with it: in a small window the player plays from farther off. Closer than the first number it never begins. */
+export const nearZoom = (far: number) => Math.min(0.7, far * 1.6);
 /** The part of the way from `from` to `to`, starting and ending softly. */
 export function stage(e: number, from: number, to: number): number {
   const k = Math.max(0, Math.min(1, (e - from) / (to - from)));
@@ -12,7 +13,7 @@ export function stage(e: number, from: number, to: number): number {
 
 /** How far the map has gone over at this zoom: 0 the 3D map, 1 the Empire map. By the logarithm, as zooming feels. */
 export function shareAt(zoom: number, far: number): number {
-  return Math.max(0, Math.min(1, Math.log(NEAR / zoom) / Math.log(NEAR / far)));
+  return Math.max(0, Math.min(1, Math.log(nearZoom(far) / zoom) / Math.log(nearZoom(far) / far)));
 }
 
 /** The stages, each a part of the one share. They overlap, so that something is always under way and never everything. */

@@ -560,21 +560,48 @@ fn weariness_at(
     }
 }
 
+/// The row of an empire's Gold income that weariness takes.
+pub(crate) const WEARINESS_ROW: &str = "War weariness";
+
 /// The weariness that sets an empire's bill: its team's highest, over all its Wars.
 pub fn highest_weariness(state: &GameState, player: PlayerId) -> i32 {
+    highest_weariness_but(state, player, None)
+}
+
+fn highest_weariness_but(state: &GameState, player: PlayerId, peace: Option<TeamId>) -> i32 {
     let team = state.team_of(player);
     state.diplomacy.as_ref().map_or(0, |d| {
         d.limited
             .tolls
             .iter()
             .filter(|t| t.a == team || t.b == team)
-            .map(|t| {
-                let enemy = if t.a == team { t.b } else { t.a };
-                weariness_of(state, t, team, enemy).total
-            })
+            .map(|t| (t, if t.a == team { t.b } else { t.a }))
+            .filter(|(_, enemy)| peace != Some(*enemy))
+            .map(|(t, enemy)| weariness_of(state, t, team, enemy).total)
             .max()
             .unwrap_or(0)
     })
+}
+
+/// The least Gold a turn that `player`'s `income` gains when its War with `enemy` ends: its next
+/// weariest War sets the bill then.
+pub(crate) fn relief(
+    state: &GameState,
+    player: PlayerId,
+    enemy: TeamId,
+    income: &crate::economy::PlayerIncome,
+) -> i32 {
+    let rows = &income.gold.parts;
+    let cut: i32 = (rows.iter())
+        .filter(|(label, _)| label == WEARINESS_ROW)
+        .map(|(_, amount)| -amount)
+        .sum();
+    let now = highest_weariness(state, player);
+    if cut <= 0 || now <= 0 {
+        return 0;
+    }
+    let then = highest_weariness_but(state, player, Some(enemy));
+    cut - (cut * then + now - 1) / now
 }
 
 /// What weariness takes from `gross` city Gold a turn.

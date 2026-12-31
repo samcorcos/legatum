@@ -189,6 +189,18 @@ def sweep(w, foot, tub):
         w.hull([end + [r * a, r * b, z] for a in (-1, 1) for b in (-1, 1) for r, z in ((.55, -5.4), (.8, -4))], 'board', None, .85)
 
 
+def well_farm(w, _):
+    """The same barn and hay, with a well in front of them. The bucket clears the stone rim on the way down."""
+    farm(w, False)
+    well = np.array([3., -15.6, 0.])
+    w.round(well, [(-1., 2.8), (.7, 2.8)], 'drystone', 12)
+    w.round(well, [(.7, 2.), (.8, 2.)], 'iron', 12, [.25, .48, .55])
+    for angle in np.arange(10) * np.pi / 5:
+        at = well + [2.4 * np.cos(angle), 2.4 * np.sin(angle), .6]
+        w.box(at, (1.1, 1.5, 1.4), 'ashlar', angle, 1.12)
+    sweep(w, np.array([-5.8, -15.6, 0.]), well)
+
+
 def pan(w, at, turn, long, wide):
     """A shallow tray of boards where the lye dries, white with crystals."""
     c, sn = np.cos(turn), np.sin(turn)
@@ -362,6 +374,7 @@ WORKS = {
     'quartz-mine': (quartz, False), 'deep-quartz-mine': (quartz, True),
     'fishing-boats': (fishing_boats, False), 'aquaculture': (aquaculture, False), 'camp': (camp, False), 'ruin': (ruins.ruin, False),
     **tomb.TOMBS,
+    'well-farm': (well_farm, False),
 }
 
 # All of a land work or a fishing place is this much smaller than it is written above, so that its sheds are of a size with a
@@ -372,7 +385,7 @@ SITES = ('camp', 'ruin', *tomb.TOMBS)
 CLOSE = 24.9
 STEP = 2.
 # These need no close layout: a farm's few buildings fit anywhere, and no road runs over water.
-ALONE = ('farm', 'fishing-boats', 'aquaculture')
+ALONE = ('farm', 'well-farm', 'fishing-boats', 'aquaculture')
 
 
 def build(name):

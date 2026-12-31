@@ -53,6 +53,8 @@
 
 The table for trades and treaties in [the negotiating table](29-negotiating-table.md) is unchanged.
 
+*(Edited 31 December 2026: Gold can also be paid each turn for 30 turns: [reparations](31-reparations.md).)*
+
 **Considered and left out.** Weighing the loser's position too (Sam: "probably not"). Repricing old conquests as a team grows. Making up missed payments, interest, or a War for not paying. Payments without a city handed back, and between more than two empires: ordinary deals cover the first.
 
 **Not measured.** No balance simulations were run, on Sam's instruction of 30 December: too much is changing at once.

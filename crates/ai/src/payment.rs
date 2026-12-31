@@ -14,13 +14,17 @@
 //! Both sides price what the payer gives by one rule ([`Planner::giving_cost`]), so a winner asks for
 //! what the loser would sign.
 //!
+//! Gold each turn follows the same two rules. What a rival earns is private, so nobody counts on
+//! knowing it: a payer that is asked judges the terms by what the cities are worth, never by its
+//! income, or its answer would tell. Only what it offers by itself stays within its income.
+//!
 //! One test says what a payer can and should pay ([`Purse`]): for an offer on the table, the quote of
 //! one, a counter-offer and what the peace table fills in.
 use crate::scripted::Planner;
 use crate::settlement::{Outlook, occupied};
 use legatum_core::concessions::{
-    Concession, HARSH_GOLD, HARSH_POINTS, POINTS, PaymentView, TURNS, Term, imposed_gold_cap,
-    imposed_lump_request,
+    Concession, HARSH_GOLD, HARSH_POINTS, POINTS, PaymentView, TURNS, Term, gold_rate_cap,
+    imposed_gold_cap, imposed_lump_request,
 };
 use legatum_core::diplomacy::{MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, PEACE_TRUCE_TURNS, PeaceProposal};
 use legatum_core::industry::{SMALL_COST, SupplyKind};
@@ -58,11 +62,65 @@ const THEIR_BID_GOLD: i32 = 40;
 /// The parts of a payment that are already settled; the rest may be filled in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Locks {
-    /// Exactly this much Gold, none included.
+    /// Exactly this Gold, none included.
     #[serde(default)]
-    pub gold: Option<i32>,
+    pub gold: Option<Gold>,
     #[serde(default)]
     pub resource: Option<LockedResource>,
+}
+
+/// Gold to be paid: once, or each turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gold {
+    pub amount: i32,
+    #[serde(default)]
+    pub each_turn: bool,
+}
+
+impl Gold {
+    pub(crate) fn once(amount: i32) -> Gold {
+        Gold {
+            amount,
+            each_turn: false,
+        }
+    }
+
+    pub(crate) fn each_turn(amount: i32) -> Gold {
+        Gold {
+            amount,
+            each_turn: true,
+        }
+    }
+
+    pub(crate) fn of(c: &Concession) -> Gold {
+        if c.gold_per_turn > 0 {
+            Gold::each_turn(c.gold_per_turn)
+        } else {
+            Gold::once(c.gold)
+        }
+    }
+}
+
+/// The most Gold that can be paid, in each of the two ways. A payment has only one of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Most {
+    pub once: i32,
+    pub each_turn: i32,
+}
+
+impl Most {
+    pub(crate) fn any(self) -> bool {
+        self.once > 0 || self.each_turn > 0
+    }
+
+    pub(crate) fn allows(self, g: Gold) -> bool {
+        g.amount
+            <= if g.each_turn {
+                self.each_turn
+            } else {
+                self.once
+            }
+    }
 }
 
 /// A resource to be paid: once, or each turn.
@@ -86,13 +144,19 @@ impl Goods {
     /// The payment of `gold` with `goods`, if it is one.
     fn with(
         goods: Option<Goods>,
-        gold: i32,
+        gold: Gold,
         [payer, recipient]: [PlayerId; 2],
     ) -> Option<Concession> {
-        (gold > 0 || goods.is_some()).then_some(Concession {
+        let (once, each_turn) = if gold.each_turn {
+            (0, gold.amount)
+        } else {
+            (gold.amount, 0)
+        };
+        (gold.amount > 0 || goods.is_some()).then_some(Concession {
             payer,
             recipient,
-            gold,
+            gold: once,
+            gold_per_turn: each_turn,
             resource: goods.map(|g| Term {
                 resource: g.resource,
                 amount: g.amount,
@@ -120,9 +184,9 @@ impl Locks {
     }
 }
 
-/// A choice of resource, and the most Gold that can go with it. `(None, 0)` is no payment at all, and
-/// `(None, most)` some Gold alone.
-pub type GoldLimit = (Option<Goods>, i32);
+/// A choice of resource, and the most Gold that can go with it. `None` with no Gold is no payment at
+/// all, and `None` with some is Gold alone.
+pub type GoldLimit = (Option<Goods>, Most);
 
 /// The resources that can be asked for: none, then every amount of each kind both know, a turn up to
 /// what the deposits allow, and at once up to what the payer has (`stock`), or to what an imposed Peace
@@ -167,8 +231,8 @@ pub(crate) struct Purse {
     pair: [PlayerId; 2],
     /// The most to pay, in Gold and goods together (`Planner::payment_budget`).
     budget: i32,
-    /// The Gold at hand for it.
-    gold: i32,
+    /// The Gold at hand for it, and the most to promise each turn.
+    gold: Most,
     /// The most of each resource a turn, and at once, less what is promised already.
     pub(crate) rates: BTreeMap<Resource, i32>,
     lumps: BTreeMap<SupplyKind, i32>,
@@ -182,6 +246,11 @@ pub(crate) fn ours(s: Option<&Settlement>, me: PlayerId) -> Option<Concession> {
 /// `n`, or the largest there is.
 fn to_i32(n: i64) -> i32 {
     n.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+}
+
+/// `percent` of `amount` a turn for `turns` (in hundredths).
+fn later(amount: i32, turns: i32, percent: i32) -> i32 {
+    to_i32(i64::from(amount) * i64::from(turns) * i64::from(percent) / (100 * 100))
 }
 
 impl Planner<'_> {
@@ -242,12 +311,12 @@ impl Planner<'_> {
             r.terms.payer == v.me && v.team_of(r.terms.recipient) == other && r.left() > 0
         });
         let cost: i64 = owed
-            .filter_map(|r| {
-                let t = r.terms.resource?;
+            .map(|r| {
                 let left = 100 * r.left() as i32;
-                Some(i64::from(
-                    self.stream_cost(v.me, t.resource, t.amount, left),
-                ))
+                let goods = r.stream();
+                let goods = goods.map_or(0, |t| self.stream_cost(v.me, t.resource, t.amount, left));
+                let gold = r.gold_stream().unwrap_or(0);
+                i64::from(goods) + i64::from(later(gold, left, LATER_PERCENT))
             })
             .sum();
         if cost == 0 || self.war_balance(other) < 100 {
@@ -263,6 +332,7 @@ impl Planner<'_> {
             return;
         };
         self.gold_left -= c.gold;
+        self.gpt_committed += c.gold_per_turn;
         if let Some(t) = c.resource {
             let promised = if c.at_once {
                 SupplyKind::from_resource(t.resource)
@@ -307,6 +377,25 @@ impl Planner<'_> {
         }
     }
 
+    /// What `g` costs its payer: Gold of later turns less than Gold in hand, as for goods.
+    fn gold_cost(&self, payer: PlayerId, recipient: PlayerId, g: Gold) -> i32 {
+        if g.each_turn {
+            later(g.amount, self.turns_paid(payer, recipient), LATER_PERCENT)
+        } else {
+            g.amount
+        }
+    }
+
+    /// What `g` is worth to its recipient: each turn less than the same at once, since a War ends it
+    /// and it may fall short.
+    fn gold_receipt(&self, payer: PlayerId, recipient: PlayerId, g: Gold) -> i32 {
+        if g.each_turn {
+            later(g.amount, self.turns_paid(payer, recipient), RECEIPT_PERCENT)
+        } else {
+            g.amount
+        }
+    }
+
     /// The least Gold each 10 of a resource costs its payer: goods to spare, or, for a rival that
     /// shows it has none, goods it needs. What we need ourselves is counted from our own plans.
     fn goods_price(&self, payer: PlayerId, resource: Resource) -> i32 {
@@ -344,7 +433,7 @@ impl Planner<'_> {
         let v = self.view();
         if v.team_of(c.payer) == team {
             let goods = Goods::of(c).map_or(0, |t| self.giving_cost(c.payer, c.recipient, t));
-            return -(c.gold + goods);
+            return -(self.gold_cost(c.payer, c.recipient, Gold::of(c)) + goods);
         }
         let goods = Goods::of(c).map_or(0, |t| {
             let all = self.amount_paid(c.payer, c.recipient, t);
@@ -361,7 +450,7 @@ impl Planner<'_> {
                 worth * i64::from(RECEIPT_PERCENT) / 100
             })
         });
-        c.gold + goods
+        self.gold_receipt(c.payer, c.recipient, Gold::of(c)) + goods
     }
 
     /// The most the outlook's side should pay for these terms, in Gold and goods together. It would
@@ -388,12 +477,18 @@ impl Planner<'_> {
     /// most `BUDGET_PERCENT` of their worth.
     pub(crate) fn worth_the_payment(&self, d: &DemandView) -> bool {
         let home: i32 = d.taken.iter().map(|c| self.settled_value(*c)).sum();
-        let goods = d.resource.map(|t| Goods {
-            resource: t.resource,
-            amount: t.amount,
-            at_once: false,
-        });
-        let asked = d.gold + goods.map_or(0, |g| self.giving_cost(d.payer, self.view().me, g));
+        let me = self.view().me;
+        let gold = [Gold::once(d.ask.gold), Gold::each_turn(d.ask.gold_per_turn)];
+        let asked = match d.ask.resource {
+            Some(t) => {
+                self.stream_cost(d.payer, t.resource, t.amount, self.turns_paid(d.payer, me))
+            }
+            // Either will do.
+            None => (gold.into_iter().filter(|g| g.amount > 0))
+                .map(|g| self.gold_cost(d.payer, me, g))
+                .min()
+                .unwrap_or(0),
+        };
         home * GOLD_PER_VALUE * BUDGET_PERCENT / 100 >= asked
     }
 
@@ -448,9 +543,19 @@ impl Planner<'_> {
             pair,
             budget: self.payment_budget(o, cities, payer, recipient),
             gold: if self.uses_gold(payer) && self.uses_gold(recipient) {
-                self.payable_gold(payer)
+                let cap = gold_rate_cap(row.returned(claims, cities));
+                // Its own offer must be within its income, less what it has promised or offered.
+                let free = if ours && o.asker == v.me {
+                    row.gold_free.unwrap_or(0) - self.gpt_pending() - self.gpt_committed
+                } else {
+                    cap
+                };
+                Most {
+                    once: self.payable_gold(payer),
+                    each_turn: cap.min(free).max(0),
+                }
             } else {
-                0
+                Most::default()
             },
             rates: rates.collect(),
             lumps: self.stock_of(payer),
@@ -459,7 +564,8 @@ impl Planner<'_> {
 
     /// The most Gold the payer would add to deliveries of `term`, `None` if those alone are more than
     /// it can or should pay.
-    pub(crate) fn gold_on_top(&self, purse: &Purse, term: Option<Goods>) -> Option<i32> {
+    pub(crate) fn gold_on_top(&self, purse: &Purse, term: Option<Goods>) -> Option<Most> {
+        let [payer, recipient] = purse.pair;
         let goods = match term {
             None => 0,
             Some(t) => {
@@ -472,19 +578,22 @@ impl Planner<'_> {
                 if most.is_none_or(|most| t.amount > *most) {
                     return None;
                 }
-                let [payer, recipient] = purse.pair;
                 self.giving_cost(payer, recipient, t)
             }
         };
         let left = purse.budget - goods;
-        (left >= 0).then(|| left.min(purse.gold))
+        let fits = |n: &i32| self.gold_cost(payer, recipient, Gold::each_turn(*n)) <= left;
+        (left >= 0).then(|| Most {
+            once: left.min(purse.gold.once),
+            each_turn: (1..=purse.gold.each_turn).rev().find(fits).unwrap_or(0),
+        })
     }
 
     /// Whether the outlook's side can and should pay `c`.
     pub(crate) fn can_pay(&self, o: &Outlook, cities: &BTreeSet<CityId>, c: &Concession) -> bool {
         self.peace_purse(o, cities, [c.payer, c.recipient])
             .and_then(|purse| self.gold_on_top(&purse, Goods::of(c)))
-            .is_some_and(|most| c.gold <= most)
+            .is_some_and(|most| most.allows(Gold::of(c)))
     }
 
     /// Whether our team would help `other` win by paying it, however good the terms.
@@ -545,11 +654,17 @@ impl Planner<'_> {
                 Some(gold) => vec![gold],
                 // More Gold is worth more, until it costs more points: at the first, and past
                 // `HARSH_GOLD`.
-                None => vec![0, HARSH_GOLD.min(*most), *most],
+                None => vec![
+                    Gold::once(0),
+                    Gold::once(HARSH_GOLD.min(most.once)),
+                    Gold::once(most.once),
+                    Gold::each_turn((HARSH_GOLD / TURNS as i32).min(most.each_turn)),
+                    Gold::each_turn(most.each_turn),
+                ],
             };
-            for gold in amounts.into_iter().filter(|g| g <= most) {
+            for gold in amounts.into_iter().filter(|g| most.allows(*g)) {
                 // No payment at all has a row of its own.
-                if gold == 0 && resource.is_none() && *most > 0 {
+                if gold.amount == 0 && resource.is_none() && most.any() {
                     continue;
                 }
                 let c = Goods::with(*resource, gold, pair);
@@ -558,7 +673,8 @@ impl Planner<'_> {
                     continue;
                 }
                 let worth = worth(c.as_ref(), points);
-                let key = (worth, Reverse(points), gold, Reverse(order));
+                let in_hand = (!gold.each_turn, gold.amount);
+                let key = (worth, Reverse(points), in_hand, Reverse(order));
                 if best.as_ref().is_none_or(|(old, _)| key > *old) {
                     best = Some((key, c));
                 }
@@ -682,13 +798,16 @@ impl Planner<'_> {
         terms: Vec<Option<Goods>>,
     ) -> Vec<GoldLimit> {
         let most = if self.uses_gold(payer) && self.uses_gold(recipient) {
-            imposed_gold_cap(self.treasury(payer), returned)
+            Most {
+                once: imposed_gold_cap(self.treasury(payer), returned),
+                each_turn: gold_rate_cap(returned),
+            }
         } else {
-            0
+            Most::default()
         };
-        let nothing = terms.contains(&None).then_some((None, 0));
+        let nothing = terms.contains(&None).then_some((None, Most::default()));
         let mut limits: Vec<GoldLimit> = terms.into_iter().map(|t| (t, most)).collect();
-        limits.extend(nothing.filter(|_| most > 0));
+        limits.extend(nothing.filter(|_| most.any()));
         limits
     }
 
@@ -708,22 +827,30 @@ impl Planner<'_> {
         let purse = self.peace_purse(us, cities, pair)?;
         let least = self.waiting(them, cities);
         let value = [POINTS, HARSH_POINTS].map(|points| self.value_at(them, cities, points));
+        let missing = |c: &Concession| {
+            let value = value[(c.points() / POINTS - 1) as usize];
+            least - value - self.payment_worth(them.team, c)
+        };
         let with = |t: Option<Goods>| {
-            let most = self.gold_on_top(&purse, t)?;
+            let most = self.gold_on_top(&purse, t).unwrap_or_default();
             // The least Gold in each step of points that makes up what is missing.
-            [(0, 0), (1, HARSH_GOLD), (HARSH_GOLD + 1, MAX_DEAL_GOLD)]
+            let once = [(0, 0), (1, HARSH_GOLD), (HARSH_GOLD + 1, MAX_DEAL_GOLD)]
                 .into_iter()
                 .find_map(|(from, to)| {
-                    let c = Goods::with(t, from, pair)?;
-                    let value = value[(c.points() / POINTS - 1) as usize];
-                    let missing = least - value - self.payment_worth(them.team, &c);
-                    let gold = from + missing.max(0);
-                    (gold <= to.min(most)).then_some(Concession { gold, ..c })
-                })
+                    let c = Goods::with(t, Gold::once(from), pair)?;
+                    let gold = from + missing(&c).max(0);
+                    (gold <= to.min(most.once)).then_some(Concession { gold, ..c })
+                });
+            let each_turn = (1..=most.each_turn)
+                .filter_map(|n| Goods::with(t, Gold::each_turn(n), pair))
+                .find(|c| missing(c) <= 0);
+            [once, each_turn]
         };
         terms
             .into_iter()
-            .filter_map(with)
+            .filter(|t| self.gold_on_top(&purse, *t).is_some())
+            .flat_map(with)
+            .flatten()
             .max_by_key(|c| (self.payment_worth(us.team, c), c.resource.is_none()))
     }
 
@@ -752,14 +879,14 @@ impl Planner<'_> {
                 return None;
             }
             if pay.is_none() {
-                return Some(vec![(None, 0)]);
+                return Some(vec![(None, Most::default())]);
             }
             let purse = self.peace_purse(&o, &cities, pair)?;
             let most = |t: &Option<Goods>| Some((*t, self.gold_on_top(&purse, *t)?));
-            let some = |(t, most): &GoldLimit| t.is_some() || *most > 0;
+            let some = |(t, most): &GoldLimit| t.is_some() || most.any();
             Some(terms.iter().filter_map(most).filter(some).collect())
         };
-        let mut out = limits(Goods::with(None, 1, pair)).unwrap_or_default();
+        let mut out = limits(Goods::with(None, Gold::once(1), pair)).unwrap_or_default();
         if terms.contains(&None) {
             out.extend(limits(None).unwrap_or_default());
         }
@@ -809,7 +936,23 @@ impl Planner<'_> {
         let (resource, most) = less
             .chain([None])
             .find_map(|t| Some((t, self.gold_on_top(&purse, t)?)))?;
-        let c = Goods::with(resource, asked.gold.min(most), pair)?;
+        let wanted = Gold::of(&asked);
+        let gold = if most.allows(wanted) {
+            wanted
+        } else {
+            // The way to pay that brings them more, and no more Gold than they asked for.
+            let all = asked.all_gold();
+            let each_turn = if wanted.each_turn {
+                wanted.amount
+            } else {
+                all / TURNS as i32
+            };
+            let once = Gold::once(all.min(most.once));
+            let each_turn = Gold::each_turn(each_turn.min(most.each_turn));
+            let worth = |g: &Gold| self.gold_receipt(pair[0], pair[1], *g);
+            [once, each_turn].into_iter().max_by_key(worth)?
+        };
+        let c = Goods::with(resource, gold, pair)?;
         Some(Order::ProposeSettlement {
             to: other,
             cities: s.cities.clone(),

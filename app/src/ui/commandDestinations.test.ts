@@ -1,4 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { registerMapCamera } from '../map/camera';
+import { forgetWholeMap, useWholeMap } from '../map/wholeMap';
 import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
@@ -53,4 +55,17 @@ it('limits names to known cities and met empires and ranks exact names before pa
 it('falls back to diplomacy when the game has no Quick deals tab', () => {
   useGame.getState().views![0].diplomacy.deals = false;
   expect(find('trade')[0].label).toBe('Diplomacy');
+});
+
+it('shows the whole map, then offers the way back, and leaves it to Fit in an AI vs AI match', () => {
+  const wholeMap = vi.fn();
+  const unregister = registerMapCamera({ viewport: () => ({ x: 0, y: 0, zoom: 1, w: 0, h: 0 }), center: () => {}, wholeMap });
+  try {
+    find('whole map')[0].go();
+    expect(wholeMap).toHaveBeenCalledOnce();
+    useWholeMap.setState({ on: true });
+    expect(find('whole map').map((r) => r.label)).toContain('Go back on the map');
+    useGame.setState({ observer: { ...useGame.getState().observer, active: true } });
+    expect(find('whole map').map((r) => r.label)).not.toContain('Go back on the map');
+  } finally { unregister(); forgetWholeMap(); }
 });
