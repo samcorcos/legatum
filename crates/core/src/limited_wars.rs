@@ -886,9 +886,6 @@ fn sync_tolls(state: &GameState, d: &mut DiplomacyState, next_turn: u32) {
 /// What `team` knows this turn's end will change, whatever anyone orders: the cities its own
 /// armies finish burning down.
 pub(crate) fn certain_gains(state: &GameState, team: TeamId) -> Vec<Gain> {
-    let Some(d) = &state.diplomacy else {
-        return Vec::new();
-    };
     let burning = |c: &&City| {
         c.razing && c.population <= 1 && is_occupied(state, c) && state.team_of(c.owner) == team
     };

@@ -1421,6 +1421,7 @@ fn a_dead_empires_alliance_ends_with_it() {
                 to: teams.0,
                 cities: b.clone(),
                 impose: true,
+                concession: None,
             };
             turn(&s, &[(A, impose)]).0
         };

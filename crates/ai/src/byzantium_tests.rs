@@ -328,7 +328,7 @@ fn rivals_want_the_byzantine_towns_before_the_capital() {
 /// over the coalition's line, though neither does alone.
 #[test]
 fn the_fall_is_weighed_with_a_peace_offered_the_same_turn() {
-    use legatum_core::diplomacy::{PeaceProposal, TreatyKind};
+    use legatum_core::diplomacy::{PeaceProposal, ProposalId, TreatyKind};
     use legatum_core::limited_wars::{
         Claim, ClaimView, LimitedWarsView, Settlement, WarFront, Weariness,
     };
@@ -410,7 +410,7 @@ fn the_fall_is_weighed_with_a_peace_offered_the_same_turn() {
     let city = CityId(20);
     v.diplomacy.proposals.push(PeaceProposal {
         explanation: None,
-        id: 7,
+        id: ProposalId(7),
         kind: TreatyKind::Peace,
         from: v.team,
         to: v.team_of(c),

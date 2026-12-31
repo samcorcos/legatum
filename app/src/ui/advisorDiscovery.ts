@@ -73,7 +73,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
 }
 
 /** The first empire you could ask for a payment now: you hold a city of theirs, they have something to pay with, and your terms
- *  can be sent, as an offer, an answer to theirs or an imposed Peace. The War's last turn leaves only the last of these. */
+ *  can be sent, as an offer, an answer to theirs or an imposed Peace. */
 export function paymentFrom(v: PlayerView, orders: readonly Order[]): TeamId | undefined {
   if (!dealsOn(v)) return undefined;
   return v.diplomacy.met?.find((team) => {
