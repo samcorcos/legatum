@@ -341,17 +341,23 @@ pub fn hide_unmet(view: &mut PlayerView) {
             }
         }
     }
+    // A handicap is on screen only where it takes a point off; elsewhere it would tell the AI level. Barbarians
+    // take theirs from the hardest AI empire, met or not.
+    for u in &mut view.units {
+        let cut = |base| strength_change(u.handicap, base);
+        if (of_unmet(u.owner) || u.owner.is_barbarian())
+            && cut(u.strength) == 0
+            && cut(u.ranged) == 0
+        {
+            u.handicap = 0;
+        }
+    }
     let named = |u: &UnitView| of_unmet(u.owner) || u.occupation_lock.is_some_and(of_unmet);
     if view.units.iter().any(named) {
         for u in view.units.iter_mut().filter(|u| named(u)) {
             if of_unmet(u.owner) {
                 // A unit's card shows the moves it will have next turn, not what it had left.
                 u.moves_left = u.max_moves;
-                // Its handicap is on screen only where it takes a point off; elsewhere it would tell the AI level.
-                let cut = |base| strength_change(u.handicap, base);
-                if cut(u.strength) == 0 && cut(u.ranged) == 0 {
-                    u.handicap = 0;
-                }
             }
             u.owner = seats.of(u.owner);
             u.occupation_lock = u.occupation_lock.map(|p| unnamed(p, Some(u.owner)));
