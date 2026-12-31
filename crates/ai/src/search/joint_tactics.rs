@@ -1185,6 +1185,35 @@ fn fast_tactical_orders_inner(
     tactical_orders_for_roster(state, me, target_city, deep, focus_threats, None)
 }
 
+/// Reserve one free step toward the goal. Only melee advances exclude enemy cities.
+fn advance_order(
+    state: &GameState,
+    u: &legatum_core::state::Unit,
+    goal: Hex,
+    occupied: &[Hex],
+    claimed: &mut Vec<Hex>,
+    excluded: impl Fn(Hex) -> bool,
+) -> Option<Order> {
+    let cur_d = u.pos.distance(goal);
+    let step = u
+        .pos
+        .neighbors()
+        .into_iter()
+        .filter(|n| {
+            arena_land_passable(state, u.owner, *n)
+                && !occupied.contains(n)
+                && !claimed.contains(n)
+                && !excluded(*n)
+                && n.distance(goal) < cur_d
+        })
+        .min_by_key(|n| (n.distance(goal), *n))?;
+    claimed.push(step);
+    Some(Order::MoveUnit {
+        unit: u.id,
+        to: step,
+    })
+}
+
 fn tactical_orders_for_roster(
     state: &GameState,
     me: PlayerId,
@@ -1347,25 +1376,14 @@ fn tactical_orders_for_roster(
             && let Some((cpos, _, _, _, _)) = enemy_city
             && u.pos.distance(cpos) > stats.range
         {
-            let cur_d = u.pos.distance(cpos);
-            if let Some(step) = u
-                .pos
-                .neighbors()
-                .into_iter()
-                .filter(|n| {
-                    arena_land_passable(state, me, *n)
-                        && !occupied.contains(n)
-                        && !claimed.contains(n)
-                        && n.distance(cpos) < cur_d
-                })
-                .min_by_key(|n| (n.distance(cpos), *n))
-            {
-                claimed.push(step);
-                out.push(Order::MoveUnit {
-                    unit: u.id,
-                    to: step,
-                });
-            }
+            out.extend(advance_order(
+                state,
+                u,
+                cpos,
+                &occupied,
+                &mut claimed,
+                |_| false,
+            ));
         }
     }
 
@@ -1551,26 +1569,14 @@ fn tactical_orders_for_roster(
             && u.hp >= 45
             && (!deep || u.pos.distance(goal) > 1)
         {
-            let cur_d = u.pos.distance(goal);
-            if let Some(step) = u
-                .pos
-                .neighbors()
-                .into_iter()
-                .filter(|n| {
-                    arena_land_passable(state, me, *n)
-                        && !occupied.contains(n)
-                        && !claimed.contains(n)
-                        && !is_enemy_city_tile(*n)
-                        && n.distance(goal) < cur_d
-                })
-                .min_by_key(|n| (n.distance(goal), *n))
-            {
-                claimed.push(step);
-                out.push(Order::MoveUnit {
-                    unit: u.id,
-                    to: step,
-                });
-            }
+            out.extend(advance_order(
+                state,
+                u,
+                goal,
+                &occupied,
+                &mut claimed,
+                is_enemy_city_tile,
+            ));
         }
     }
     out
@@ -1902,25 +1908,14 @@ fn fast_tactical_orders_state_v2(
             && let Some((cpos, _, _, _, _)) = enemy_city
             && u.pos.distance(cpos) > stats.range
         {
-            let cur_d = u.pos.distance(cpos);
-            if let Some(step) = u
-                .pos
-                .neighbors()
-                .into_iter()
-                .filter(|n| {
-                    arena_land_passable(state, me, *n)
-                        && !occupied.contains(n)
-                        && !claimed.contains(n)
-                        && n.distance(cpos) < cur_d
-                })
-                .min_by_key(|n| (n.distance(cpos), *n))
-            {
-                claimed.push(step);
-                out.push(Order::MoveUnit {
-                    unit: u.id,
-                    to: step,
-                });
-            }
+            out.extend(advance_order(
+                state,
+                u,
+                cpos,
+                &occupied,
+                &mut claimed,
+                |_| false,
+            ));
         }
     }
 
@@ -2206,26 +2201,14 @@ fn fast_tactical_orders_state_v2(
             && u.hp >= 45
             && u.pos.distance(goal) > 1
         {
-            let cur_d = u.pos.distance(goal);
-            if let Some(step) = u
-                .pos
-                .neighbors()
-                .into_iter()
-                .filter(|n| {
-                    arena_land_passable(state, me, *n)
-                        && !occupied.contains(n)
-                        && !claimed.contains(n)
-                        && !is_enemy_city_tile(*n)
-                        && n.distance(goal) < cur_d
-                })
-                .min_by_key(|n| (n.distance(goal), *n))
-            {
-                claimed.push(step);
-                out.push(Order::MoveUnit {
-                    unit: u.id,
-                    to: step,
-                });
-            }
+            out.extend(advance_order(
+                state,
+                u,
+                goal,
+                &occupied,
+                &mut claimed,
+                is_enemy_city_tile,
+            ));
         }
     }
     out
