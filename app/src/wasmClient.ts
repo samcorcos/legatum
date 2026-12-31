@@ -19,7 +19,7 @@ import {
   type LiveViewEngine,
 } from './settlement';
 import type { TrainingEngine, TrainingFinish, TrainingProgress } from './training';
-import type { SettlementScore, SettlementSite, SiteBlocker } from './types';
+import type { Concession, SettlementFill, SettlementFillRequest, SettlementScore, SettlementSite, SiteBlocker } from './types';
 import type {
   AttackMode,
   AlongsideAttack,
@@ -80,7 +80,8 @@ interface WasmGame {
   training_game_id?(): string;
   suggest_deal_gold?(from: number, to: number, kind: string, goldPerTurn?: number): string;
   suggest_trade_gold?(from: number, to: number, kind: string, goldPerTurn?: number, resourcesJson?: string, foodPerTurn?: number): string;
-  settlement_answer?(from: number, to: number, citiesJson: string): string;
+  settlement_answer?(from: number, to: number, citiesJson: string, concessionJson?: string): string;
+  settlement_fill?(from: number, requestJson: string): string;
   free?(): void;
 }
 
@@ -661,8 +662,12 @@ export class WasmClient implements GameClient, TrainingEngine {
     return JSON.parse(this.g.suggest_deal_gold(from, to, kind, goldPerTurn)) as DealSuggestion;
   }
 
-  settlementAnswer(from: number, to: number, cities: readonly number[]): boolean | null {
-    return JSON.parse(this.g.settlement_answer?.(from, to, JSON.stringify(cities)) ?? 'null') as boolean | null;
+  settlementAnswer(from: number, to: number, cities: readonly number[], concession: Concession | null = null): boolean | null {
+    return JSON.parse(this.g.settlement_answer?.(from, to, JSON.stringify(cities), JSON.stringify(concession)) ?? 'null') as boolean | null;
+  }
+
+  settlementFill(from: number, request: SettlementFillRequest): SettlementFill | null {
+    return JSON.parse(this.g.settlement_fill?.(from, JSON.stringify(request)) ?? 'null') as SettlementFill | null;
   }
 
   suggestTradeGold(

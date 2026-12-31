@@ -32,7 +32,7 @@ export function diplomaticCost(view: PlayerView, order: Order): number | null {
 /** Team IDs and player IDs differ in team games. Public does not mean personal. */
 export function diplomaticTeams(event: Event): TeamId[] {
   if ('relation' in event) return [event.relation.a, event.relation.b];
-  if ('proposal' in event) return event.proposal.required_teams?.length
+  if ('proposal' in event && typeof event.proposal === 'object') return event.proposal.required_teams?.length
     ? event.proposal.required_teams : [event.proposal.from, event.proposal.to];
   if ('call' in event) return [event.call.ally, event.call.team];
   switch (event.type) {
@@ -391,12 +391,12 @@ export function queuedWarTeams(v: PlayerView, orders: readonly Order[]): TeamId[
   return out;
 }
 
-/** `v` with the queued surprise wars on `teams` in force, for the battle preview's hostility checks (`atWar`). */
+/** `v` with the queued surprise wars on `teams` in force, for the battle preview's hostility checks (`atWar`). Marked `queued`: it names nobody. */
 export function withQueuedWars(v: PlayerView, teams: readonly TeamId[]): PlayerView {
   if (teams.length === 0 || !v.diplomacy) return v;
   const relations = v.diplomacy.relations.map((r) => {
     const other = r.a === v.team ? r.b : r.b === v.team ? r.a : null;
-    return other !== null && teams.includes(other) && r.state === 'Peace' && v.turn >= r.guarantee_until ? { ...r, state: 'War' as const } : r;
+    return other !== null && teams.includes(other) && r.state === 'Peace' && v.turn >= r.guarantee_until ? { ...r, state: 'War' as const, queued: true as const } : r;
   });
   return { ...v, diplomacy: { ...v.diplomacy, relations } };
 }
