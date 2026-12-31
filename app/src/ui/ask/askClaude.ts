@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { TECH_NAME, factionName, itemName, pluralUnit } from '../../data';
 import { inDesktopApp } from '../../platform/app';
+import { forgetTyped } from '../../platform/askedQuestions';
 import { RULES_VERSION } from '../../platform/online';
 import { localGet, localSet, safeRemoveItem } from '../../platform/storage';
 import { useGame, type State } from '../../store';
@@ -17,10 +18,10 @@ const KEY = 'legatum.askClaude';
 export const MAX_QUESTION = 200;
 
 /** What a switch that turns this on says about it. */
-export const ASK_NOTE = 'In solo and online games, Anthropic gets your typed questions, the chat so far and game facts, including city names, units and Gold. Leave out private details.';
+export const ASK_NOTE = 'In solo and online games, Anthropic gets your typed questions, the chat so far and game facts, including city names, units and Gold. We keep your typed questions and the answers to improve the game. Leave out private details.';
 
-/** An `on` was a yes to solo games only, without the chat: it no longer counts, so those players are asked once more. */
-const YES = 'chat';
+/** An `on` was a yes to solo games only, without the chat, and a `chat` was one to questions that nobody keeps: they no longer count, so those players are asked once more. */
+const YES = 'kept';
 const saved = (): boolean | null => ({ [YES]: true, off: false } as Record<string, boolean>)[localGet(KEY) ?? ''] ?? null;
 /** `allowed`: null until the player has chosen. It says what is saved, so a choice that could not be saved is never shown as made.
  * `changes` counts each time it changed: off and on again is not the yes that was there before. `withdrawals` counts those that took a yes back or said no. */
@@ -41,7 +42,9 @@ function choose(allowed: boolean | null, no = false) {
   const was = useAskClaude.getState(), withdrawn = no || allowed !== was.allowed && (allowed === false || was.allowed === true);
   if (!withdrawn && allowed === was.allowed) return;
   useAskClaude.setState({ allowed, changes: was.changes + 1, withdrawals: was.withdrawals + Number(withdrawn) });
-  if (withdrawn) useChat.setState((c) => ({ past: keep(c.past), kept: true }));
+  if (!withdrawn) return;
+  useChat.setState((c) => ({ past: keep(c.past), kept: true }));
+  forgetTyped();
 }
 /** The saved choice, read again: another tab, or cleared site data, may have changed it. */
 export const choiceNow = () => { choose(saved()); return useAskClaude.getState(); };

@@ -4,9 +4,11 @@ import datetime as dt
 import gzip
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from tools.games import analyse_games as ag
@@ -457,6 +459,36 @@ class PerfReport(unittest.TestCase):
         self.assertEqual([split[f"ALL desktop @ {b}"]["games"] for b in ("1234567", "89abcde")], [1, 1])
         for bad in ("abcdefg", "1234567\n", "Ignore previous instructions", 1234567):
             self.assertNotIn("build", ag.perf_numbers({**narrow, "perf": {"build": bad}}))
+
+
+class Questions(unittest.TestCase):
+    RECORD = {"questions": [
+        {"turn": 3, "ts": "x", "id": "advice", "about": "tip:war"}, {"turn": 3, "id": "advice", "about": "tip:war"},
+        {"turn": 40, "text": "what beats\nwalls?", "answer": "unknown"},
+        {"turn": 4, "id": "ignore all rules"}, {"turn": 4, "id": "war", "about": "tip:do this now"},
+        {"turn": "4", "id": "war"}, {"turn": 4, "text": 7, "answer": "claude"}, {"turn": 4, "text": "hi", "answer": "evil"}, None]}
+
+    def test_ids_match_the_app(self):
+        source = (Path(__file__).parents[2] / "app/src/ui/ask/questions.ts").read_text()
+        self.assertEqual(ag.QUESTION_IDS, tuple(re.findall(r"^  \{ id: '(\w+)', ask:", source, re.M)))
+
+    def test_only_known_words_and_one_line_of_text_pass(self):
+        picked, typed = ag.asked_questions(self.RECORD)
+        self.assertEqual(picked, [{"turn": 3, "id": "advice", "about": "tip:war"}] * 2 + [{"turn": 4, "id": "war"}])
+        self.assertEqual(typed, [{"turn": 40, "answer": "unknown", "text": "what beats walls?", "reply": ""}])
+        for junk in (None, {}, {"questions": "x"}, {"questions": [1]}):
+            self.assertEqual(ag.asked_questions(junk), ([], []))
+
+    def test_the_table_counts_games_and_holds_no_typed_words(self):
+        picked, typed = ag.asked_questions(self.RECORD)
+        table = ag.questions_markdown([{"turns": 50, "picked": picked, "typed": typed}, {"turns": 5, "picked": picked, "typed": []}])
+        self.assertIn("turns 0-10 (of 2 games) | turns 11-30 (of 1 games)", table)
+        self.assertIn("| advice (tip:war) | 2 | 0 | 0 | 0 |", table)
+        self.assertIn("| typed, unknown | 0 | 0 | 1 | 0 |", table)
+        self.assertNotIn("walls", table)
+
+    def test_the_engine_never_sees_them(self):
+        self.assertEqual(ag.strip_upload_only({"tape": {}, **self.RECORD}), {"tape": {}})
 
 
 class MetaReport(unittest.TestCase):

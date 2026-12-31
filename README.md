@@ -173,7 +173,7 @@ Found a bug, or have an idea? Use Send feedback in the game, or [open an issue](
 
 - **What is uploaded:** the hosted game uploads a record of each game (the setup, orders, scores and how smoothly it ran) to improve the AI and fix bugs. Player names are replaced first. It uses no cookies and no tracking.
 - **An account is optional.** It stores your email address and your synced games, and you can delete it at any time.
-- **Questions to Claude are optional.** If you agree, what you type and facts about your game go to Anthropic, which makes Claude.
+- **Questions to Claude are optional.** If you agree, what you type and facts about your game go to Anthropic, which makes Claude. We keep the questions you type and the answers, to improve the game.
 - **Voice feedback is optional.** Your browser's speech service turns your voice into text, and Legatum uploads the text.
 - **Send feedback is public.** It becomes an issue on this repository.
 

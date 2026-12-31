@@ -1,6 +1,9 @@
 import { useMemo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys';
+import { noteAsked } from '../platform/askedQuestions';
+import { uploadsGames } from '../platform/gameUpload';
+import { gameId } from '../sendFeedback';
 import { isReadOnlyObserver, useGame } from '../store';
 import { useAdvisor, type Suggestion } from './advisorModel';
 import { actions, type MenuAction } from './commandActions';
@@ -186,10 +189,19 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
   /** The thing a question asks about by name, in its card's own words. */
   const things = useMemo(() => all.filter((r) => r.topic), [all]);
   const cardOf = (words: string) => searchDestinations(things, words).find((r) => asksWhatIs(words, r));
+  /** The game whose uploaded record the player's questions join, if it has one. */
+  const recorded = () => uploadsGames() ? gameId(state.client) : null;
+  const notePicked = (id: string) => noteAsked(recorded(), { turn: context!.view.turn, id,
+    // What kind of advice, without the unit or city it was about.
+    ...(id === 'advice' && context!.advice && { about: /^((tip|moment):)?[a-z]+/i.exec(context!.advice.id)?.[0] }) });
+  /** Typed words are kept only under the yes that says so. */
+  const noteTyped = (game: string | null, text: string, answer: 'claude' | 'unknown' | 'failed' | 'card', reply: string | null) =>
+    noteAsked(game, { turn: context!.view.turn, text: withoutNames(text.trim(), context!.view), answer, ...(reply && { reply: withoutNames(reply, context!.view).slice(0, 1000) }) });
   const questions = (ids: string[]): Destination[] => ids.flatMap((id) => QUESTIONS.filter((q) => q.id === id)).map((q) => ({
     label: q.ask(context!), detail: beside ? '' : 'Ask', aliases: '', stays: true, go: () => {
       // The city's own panel holds the forecast this answer reads.
       if (q.id === 'production' && context!.city && !context!.production) state.select({ kind: 'city', id: context!.city.id }, true);
+      notePicked(q.id);
       next({ asked: q.id });
     },
   }));
@@ -216,7 +228,12 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
   const send = async (text: string) => {
     if (!current(turnOf(state))) return leave();
     const typed = { text }, { past, of } = next({ typed, kept: false });
+    const game = recorded(), { changes } = choiceNow();
     const reply = await askClaude(text, context!, past);
+    if (reply && choiceNow().changes === changes) {
+      if ('trouble' in reply) noteTyped(game, text, 'failed', reply.trouble);
+      else noteTyped(game, text, reply.answer === null ? 'unknown' : 'claude', reply.answer);
+    }
     // Another question, game or player has taken its place.
     if (useChat.getState().typed !== typed || chatOf(useGame.getState()) !== of) return;
     useChat.setState((c) => ({ typed: reply && 'trouble' in reply ? { text, reply: null, trouble: reply.trouble } : { text, reply }, kept: c.kept || !reply }));
@@ -234,7 +251,7 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
   // A Guide paragraph that only mentions the words comes after everything named by them.
   // Asked in a question, a thing is explained here, and the chat can go on from it. By its name alone it is a place to go.
   const named = found.filter((r) => !r.mention).map((r) => r.topic && r.text && isQuestion(query) && asksWhatIs(query, r)
-    ? { ...r, stays: true, go: () => { next({ typed: { text: query, reply: null } }); } } : r), mentions = found.filter((r) => r.mention);
+    ? { ...r, stays: true, go: () => { if (choiceNow().allowed) noteTyped(recorded(), query, 'card', r.text!.join(' ')); next({ typed: { text: query, reply: null } }); } } : r), mentions = found.filter((r) => r.mention);
   const typed = context && query.trim() ? questions(matchQuestions(query)) : [];
   /** Claude can follow on from what is on show, so typing leaves it there. */
   const canFollow = claude.allowed !== false && canAskClaude(state);
@@ -277,7 +294,10 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
   useLayoutEffect(() => {
     document.getElementById('destination-' + active)?.scrollIntoView?.({ block: 'nearest' });
   }, [active, query, asked, typedAsk, consent]);
-  useLayoutEffect(() => { if (ask) next({ past: [], asked: ask, ...(beside?.moment && { advice: beside.moment }) });
+  useLayoutEffect(() => {
+    // A big moment is his to bring up: the player asked nothing.
+    if (ask && !beside?.moment) notePicked(ask);
+    if (ask) next({ past: [], asked: ask, ...(beside?.moment && { advice: beside.moment }) });
     if (beside?.moment) useAdvisor.getState().noteTip(beside.moment.id, context!.view.turn); }, []);
   // The newest question at the top of what shows, with its answer under it.
   const talk = useRef<HTMLDivElement>(null), newest = useRef<HTMLDivElement>(null);
@@ -329,7 +349,7 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
         {!(i === 0 && isTitle(p.question)) && <h3 className="command-typed">{p.question}</h3>}<p><Amounts text={p.answer} /></p>{p.claude && BY_CLAUDE}</div>)}</div>}
       {consent ? <><h3 className="command-typed">{consent.text.trim()}</h3>
         <p>Send this and future typed questions to Claude, an AI made by Anthropic, in solo and online games? They include the chat so far and facts from your game, such as city names, units and Gold.</p>
-        <p>Leave out private details. You can change this in Settings.</p></>
+        <p>We keep your typed questions and the answers to improve the game. Leave out private details. You can change this in Settings.</p></>
         : (chatting || unanswered) && <div ref={newest} key={`${past.length} ${asked} ${waits}`} className="command-new">
           {typedAsk && <h3 className="command-typed">{typedAsk.text.trim()}</h3>}
           {waits && <p className="command-waits">Thinking…</p>}

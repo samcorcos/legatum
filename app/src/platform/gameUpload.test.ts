@@ -234,3 +234,37 @@ it('historyToRecord gives earlier unfinished loads to one game and keeps them in
   const other = { archive: () => recording('web-1795310626070-619872b4c1b6c000-89f1f0f11637b001'), publicArchive: () => recording('web-1795310626070-619872b4c1b6c000-89f1f0f11637b001') };
   expect(JSON.parse(historyToRecord(other, [], [], perf)).perf).not.toHaveProperty('prior');
 });
+
+const browserStorage = () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } });
+};
+
+it('sends the questions asked in this game with its record, and keeps none of them in the local copy', async () => {
+  browserStorage();
+  const fetch = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockImplementation(async () => new Response('{}', { status: 200 }));
+  vi.stubGlobal('fetch', fetch);
+  const { noteAsked, forgetTyped } = await import('./askedQuestions');
+  noteAsked(ID, { turn: 3, id: 'advice', about: 'tip:war' });
+  noteAsked(ID, { turn: 4, text: 'what beats walls?', answer: 'unknown' });
+  noteAsked('web-another', { turn: 9, id: 'gold' });
+  const archive = await import('./archive');
+  const sent = async (call: number) => JSON.parse(await gunzip((fetch.mock.calls[call] as [string, RequestInit])[1].body as Blob));
+  await archive.recordGameHistory(recording());
+  expect((await sent(0)).questions).toEqual([
+    { turn: 3, id: 'advice', about: 'tip:war', ts: expect.any(String) }, { turn: 4, text: 'what beats walls?', answer: 'unknown', ts: expect.any(String) }]);
+  // Taken back while the record waits to be sent again: the words are not in it.
+  forgetTyped();
+  await archive.retryGameHistory();
+  expect((await sent(1)).questions).toEqual([{ turn: 3, id: 'advice', about: 'tip:war', ts: expect.any(String) }]);
+});
+
+it('keeps at most 200 questions a game, for the 10 games asked in last', async () => {
+  browserStorage();
+  const { askedIn, noteAsked } = await import('./askedQuestions');
+  for (let n = 0; n < 205; n++) noteAsked('long', { turn: n, id: 'gold' });
+  expect(askedIn('long')).toHaveLength(200);
+  for (let n = 0; n < 10; n++) noteAsked(`g${n}`, { turn: 1, id: 'gold' });
+  expect(askedIn('long')).toEqual([]);
+  expect(askedIn('g0')).toHaveLength(1);
+});

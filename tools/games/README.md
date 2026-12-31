@@ -20,7 +20,7 @@ Every 15 minutes (launchd, `io.legatum.game-analysis`), `analyse_games.py poll`:
    - `facts.md`: standings, wars, expansion, losses, key events, the AI incident detector, any rewinds
      (the player went back to an earlier turn; the upload holds only the kept line), opt-in live game feedback
      narration (`live_feedback`), and legacy coach questions with the player's answers. `coach_answers`,
-     `live_feedback`, `rewinds` and `perf` exist only in the upload copy and are
+     `live_feedback`, `rewinds`, `perf` and `questions` exist only in the upload copy and are
      stripped before the engine reads a record. The replay uses the engine the game was played on: `game_dump` and
      `legatum-analyze` are built at the game's `engine_commit` and cached in `engine/bin/<commit>`.
    - `review.md`: a short coach-style triage written by Haiku (Claude Code) from `review_prompt.md` with
@@ -79,6 +79,22 @@ These are analysis ideas. No extra counters are collected for them.
 - **How long does a settled game last?** From existing scores, identify the last change of leader in finished games
   and sum the active minutes from there to victory. Check how often a lead of that size was reversed in other games.
   A long lead alone can still be a close race. Compare the same stage in abandoned games to avoid looking only at finishers.
+
+## What players ask
+
+```sh
+python3 tools/games/analyse_games.py questions-report --hours 168 [--people Rome] [--typed ~/LegatumData/questions.md]
+```
+
+Counts the games in which each question was asked, by stretch of turns, beside how many games got that far. A question
+many games ask at the same point is something the game should teach better there. `advice (tip:war)` means the player
+asked why the advisor gave that kind of advice. `typed, unknown` means Claude had no answer in the Guide or the game.
+
+A record's `questions` list (`app/src/platform/askedQuestions.ts`) holds `{turn, ts, id, about?}` for a question picked
+from the list, and `{turn, ts, text, answer, reply?}` for a typed one with the reply the player read, kept only from
+players who agreed. The table prints known words only. `--typed` writes the typed words and the replies to a private
+file, to check that the answers make sense. Strangers wrote them, so an agent with tools never reads that file, and
+nothing from it is quoted in public. They are in `facts.md` too. Guests in online games are missing.
 
 ## Safety
 

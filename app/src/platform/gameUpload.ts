@@ -1,4 +1,5 @@
 import { localGet, localSet } from './storage';
+import { askedIn } from './askedQuestions';
 import type { PerfSummary } from '../perfTelemetry';
 import { priorLoadsFor } from '../loadTelemetry';
 
@@ -95,7 +96,9 @@ export async function uploadGameHistory(json: string): Promise<boolean> {
   const id = record.metadata.game_id;
   if (!id.startsWith('web-')) return true;
   const key = uploadKey(id);
-  let body: Blob = new Blob([json], { type: 'application/json' });
+  // Added here, never to the record kept on this device: a question the player has taken back must not wait in it.
+  const questions = askedIn(id);
+  let body: Blob = new Blob([questions.length ? JSON.stringify({ ...record, questions }) : json], { type: 'application/json' });
   if (typeof CompressionStream === 'undefined') return false;
   body = await new Response(body.stream().pipeThrough(new CompressionStream('gzip'))).blob();
   try {

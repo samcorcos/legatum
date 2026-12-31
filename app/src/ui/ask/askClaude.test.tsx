@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_ASK_URL', 'https://ask.example/'); });
+vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_ASK_URL', 'https://ask.example/'); vi.stubEnv('VITE_LEGATUM_GAMES_URL', 'https://games.example'); });
 import { RULES as rules } from '../../data';
+import { askedIn } from '../../platform/askedQuestions';
 import { resetSessionUi, useGame } from '../../store';
 import { citiesFixture } from '../../test/citiesFixture';
 import { viewFromFixture } from '../../test/fixtureEngine';
+import type { Suggestion } from '../advisorModel';
 import { CommandBar, useCommandBar } from '../CommandBar';
 import { MAX_BYTES, requestFor, useAskClaude } from './askClaude';
 import { chatOf, NO_CHAT, useChat } from './askState';
@@ -25,7 +27,7 @@ const start = (change = {}) => {
 };
 /** The choice as saved by an earlier visit. */
 const choose = (allowed: boolean | null) => {
-  if (allowed === null) localStorage.removeItem('legatum.askClaude'); else localStorage.setItem('legatum.askClaude', allowed ? 'chat' : 'off');
+  if (allowed === null) localStorage.removeItem('legatum.askClaude'); else localStorage.setItem('legatum.askClaude', allowed ? 'kept' : 'off');
   useAskClaude.setState({ allowed });
 };
 const type = (text: string) => userEvent.type(screen.getByRole('combobox'), text);
@@ -50,7 +52,7 @@ it('asks before anything is sent, and Enter alone is not a yes', async () => {
   await userEvent.click(screen.getByRole('option', { name: /Yes/ }));
   await waitFor(() => expect(status()).toContain('Units with Siege.'));
   expect(status()).toContain('Answered by Claude');
-  expect(localStorage.getItem('legatum.askClaude')).toBe('chat');
+  expect(localStorage.getItem('legatum.askClaude')).toBe('kept');
   expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Show me the Victory race', 'How do I get more Gold?Ask']);
 });
 
@@ -430,7 +432,7 @@ it.each([
   ['a second player shares the screen', () => useGame.setState({ humans: [0, 1] })],
   ['the player has said no', () => localStorage.setItem('legatum.askClaude', 'off')],
   ['the player has said no and yes again', () => { useAskClaude.getState().allow(false); useAskClaude.getState().allow(true); }],
-  ['the choice was cleared and made again in another tab', () => { for (const newValue of [null, 'chat']) window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude', newValue })); }],
+  ['the choice was cleared and made again in another tab', () => { for (const newValue of [null, 'kept']) window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude', newValue })); }],
   ['a no and a yes came from another tab', () => window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude', newValue: 'off' }))],
 ])('does not try again once %s', async (_, change) => {
   let answer!: (r: Response) => void;
@@ -483,7 +485,7 @@ it('follows a choice made in another tab', () => {
 });
 
 it('a no that full storage refuses still ends the saved yes', () => {
-  let kept: string | null = 'chat';
+  let kept: string | null = 'kept';
   vi.stubGlobal('localStorage', { getItem: () => kept, setItem: () => { throw new DOMException('', 'QuotaExceededError'); }, removeItem: () => { kept = null; } });
   useAskClaude.getState().allow(false);
   vi.unstubAllGlobals();
@@ -535,7 +537,7 @@ it('never sends what was asked while Claude was off, or refused in another tab',
 });
 
 /** The saved choice as another tab leaves it, before this one hears of it. */
-const elsewhere = (choice: 'chat' | 'off') => localStorage.setItem('legatum.askClaude', choice);
+const elsewhere = (choice: 'kept' | 'off') => localStorage.setItem('legatum.askClaude', choice);
 const heard = (newValue: string) => act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude', newValue: newValue || null })); });
 
 it('keeps a card’s answer private when another tab turned Claude off just before', async () => {
@@ -558,8 +560,8 @@ it.each([['is heard at once', true], ['is not heard yet', false]])('does not sen
   choose(false);
   start();
   await type('how do my private units heal?');
-  elsewhere('chat');
-  if (known) heard('chat');
+  elsewhere('kept');
+  if (known) heard('kept');
   await userEvent.keyboard('{Enter}');
   expect(fetched).not.toHaveBeenCalled();
   if (!known) {
@@ -578,13 +580,13 @@ it.each([['is heard at once', true], ['is not heard yet', false]])('does not sen
 });
 
 it.each([
-  ['a yes heard, then one more key', null, [['chat', true]], '?'],
-  ['a yes not heard, then one more key', null, [['chat', false]], '?'],
-  ['off then on', true, [['off', true], ['chat', true]], ''],
-  ['off then on, then one more key', true, [['off', true], ['chat', true]], '?'],
-  ['off then on, heard only once on', true, [['off', false], ['chat', false], ['off', 'late']], ''],
-  ['cleared then on, heard only once on', true, [['', false], ['chat', false], ['', 'late'], ['chat', 'late']], ''],
-  ['off, cleared, then on', true, [['off', true], ['', true], ['chat', true]], '?'],
+  ['a yes heard, then one more key', null, [['kept', true]], '?'],
+  ['a yes not heard, then one more key', null, [['kept', false]], '?'],
+  ['off then on', true, [['off', true], ['kept', true]], ''],
+  ['off then on, then one more key', true, [['off', true], ['kept', true]], '?'],
+  ['off then on, heard only once on', true, [['off', false], ['kept', false], ['off', 'late']], ''],
+  ['cleared then on, heard only once on', true, [['', false], ['kept', false], ['', 'late'], ['kept', 'late']], ''],
+  ['off, cleared, then on', true, [['off', true], ['', true], ['kept', true]], '?'],
 ] as const)('sends no words on Enter after %s', async (_, first, steps, more) => {
   choose(first);
   start();
@@ -641,7 +643,7 @@ it('answers here when another tab said no before the prompt could open', async (
 it('keeps the chat private after a no that full storage refused', async () => {
   start();
   await type('what is a granary?{Enter}');
-  let kept: string | null = 'chat', full = true;
+  let kept: string | null = 'kept', full = true;
   vi.stubGlobal('localStorage', { getItem: () => kept, removeItem: () => { kept = null; },
     setItem: (_: string, value: string) => { if (full) throw new DOMException('', 'QuotaExceededError'); kept = value; } });
   act(() => useAskClaude.getState().allow(false));
@@ -686,7 +688,7 @@ it('takes Enter as usual for words begun after the change', async () => {
 });
 
 it('keeps what was asked under no choice yet once Claude is turned off, however that is done', async () => {
-  for (const turnOff of [() => { useAskClaude.getState().allow(false); }, () => { elsewhere('off'); heard('off'); }, () => { elsewhere('chat'); heard('off'); }]) {
+  for (const turnOff of [() => { useAskClaude.getState().allow(false); }, () => { elsewhere('off'); heard('off'); }, () => { elsewhere('kept'); heard('off'); }]) {
     choose(null);
     fetched.mockClear();
     useChat.setState(NO_CHAT, true);
@@ -811,4 +813,73 @@ it('tells Claude what a city builds after this turn’s orders', async () => {
   start({ views: [view], orders: [[order]] });
   await type('why am I poor?{Enter}');
   expect(fact(0, 'empire')).toMatch(/Bern \(population \d+, building Spearman|building Spearmen/);
+});
+
+describe('the questions kept for the game’s record', () => {
+  const recorded = { client: { kind: 'wasm', archive: () => '{"metadata":{"game_id":"web-1"}}' } as never };
+  const kept = () => askedIn('web-1').map(({ ts, ...asked }) => { expect(Date.parse(ts)).toBeGreaterThan(0); return asked; });
+
+  it('keeps a typed one with what became of it, without a player’s name, and a picked one by its id', async () => {
+    const view = start(recorded), rival = view.players.find((p) => p.id !== view.me)!;
+    rival.name = 'Joan Smith';
+    await type('will joan ask Joan Smith for peace?{Enter}');
+    await waitFor(() => expect(status()).toContain('Units with Siege.'));
+    await userEvent.click(screen.getByRole('option', { name: /How do I get more Gold/ }));
+    reply({ answer: null, show: null, next: [] });
+    await type('who are you?{Enter}');
+    await waitFor(() => expect(kept()).toHaveLength(3));
+    reply({ error: 'busy' }, 503);
+    await type('and now?{Enter}');
+    await waitFor(() => expect(kept()).toHaveLength(4));
+    expect(kept()).toEqual([
+      { turn: view.turn, text: `will joan ask Player ${rival.id + 1} for peace?`, answer: 'claude', reply: 'Units with Siege.' }, { turn: view.turn, id: 'gold' },
+      { turn: view.turn, text: 'who are you?', answer: 'unknown' }, { turn: view.turn, text: 'and now?', answer: 'failed', reply: expect.stringContaining('Claude is busy') }]);
+  });
+
+  it('keeps no typed words without the yes that says so, and drops them when it is taken back', async () => {
+    choose(null);
+    start(recorded);
+    await type('what is a granary?{Enter}');
+    expect(kept()).toEqual([]);
+    cleanup();
+    choose(true);
+    start(recorded);
+    await type('what is a granary?{Enter}');
+    expect(kept()).toMatchObject([{ text: 'what is a granary?', answer: 'card', reply: expect.stringContaining('Food') }]);
+    act(() => useAskClaude.getState().allow(false));
+    expect(kept()).toEqual([]);
+    await type('how do my units heal?{Enter}');
+    expect(kept().some((q) => 'text' in q)).toBe(false);
+  });
+
+  it('keeps nothing if the yes was taken back while Claude was thinking', async () => {
+    let answer = (_: Response) => {};
+    fetched.mockImplementation(() => new Promise<Response>((r) => { answer = r; }));
+    start(recorded);
+    await type('why am I poor?{Enter}');
+    act(() => { useAskClaude.getState().allow(false); useAskClaude.getState().allow(true); });
+    await act(async () => answer(Response.json({ answer: 'Because.', show: null, next: [] })));
+    expect(kept()).toEqual([]);
+  });
+
+  it('asks a player again whose yes was to questions that nobody kept', async () => {
+    localStorage.setItem('legatum.askClaude', 'chat');
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude' })); });
+    start(recorded);
+    await type('why am I poor?{Enter}');
+    expect(status()).toContain('We keep your typed questions and the answers to improve the game.');
+    expect(fetched).not.toHaveBeenCalled();
+    expect(kept()).toEqual([]);
+  });
+
+  it('counts the advisor’s link as a question, but not what he brings up himself', () => {
+    const view = viewFromFixture(citiesFixture(), 0);
+    useGame.setState({ ...useGame.getInitialState(), views: [view], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false], ...recorded });
+    const bar = (beside: { stage: 'audience'; moment: Suggestion } | null) => render(<CommandBar close={vi.fn()} ask="war" beside={beside} places={{ menu: openMenu, sidebar: vi.fn() }} />);
+    bar({ stage: 'audience', moment: { id: 'moment:war:1', title: 'War', why: 'War.', steps: [], current: 0 } });
+    expect(kept()).toEqual([]);
+    cleanup();
+    bar(null);
+    expect(kept()).toEqual([{ turn: view.turn, id: 'war' }]);
+  });
 });
