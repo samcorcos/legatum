@@ -8,8 +8,11 @@ use std::f32::consts::TAU;
 
 /// How a pack says it walks and rolls: `gait` in its manifest, beside `clips`. Without one its legs are looked for by the
 /// number of its bones ([`prepare`]), and it has no wheels.
+///
+/// Fields it does not know are let through, as in the rest of a manifest: a page from an older build reads today's packs. In our own
+/// packs a test finds them (`unknown_gait_fields_are_let_through_but_not_in_our_own_packs` in models.rs).
 #[derive(Clone, Debug, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+#[cfg_attr(test, derive(serde::Serialize))]
 pub struct Gait {
     /// Rounds of the `march` clip per hex. A half means the clip spans two hexes. The chariot team takes one full round per hex.
     #[serde(default = "once")]
@@ -27,7 +30,7 @@ pub struct Gait {
 
 /// One leg. It stands as in pose zero, except for the part of the round in which the clip lifts it.
 #[derive(Clone, Debug, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+#[cfg_attr(test, derive(serde::Serialize))]
 pub struct Foot {
     /// From the hip or shoulder down. The last is the foot.
     pub bones: Vec<usize>,
@@ -42,7 +45,7 @@ pub struct Foot {
 /// One that turns by the ground it covers, on the march and as the piece turns on its spot. Every other movement of its bone
 /// comes on top, so no clip turns it.
 #[derive(Clone, Debug, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+#[cfg_attr(test, derive(serde::Serialize))]
 pub struct Wheel {
     pub bone: u32,
     /// Its middle, in the measures of `mesh.v`. The axle lies across the piece, along x.
@@ -55,7 +58,7 @@ pub struct Wheel {
 
 /// A belt whose paint runs along it by the ground covered, as a wheel turns. It keeps its shape.
 #[derive(Clone, Debug, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+#[cfg_attr(test, derive(serde::Serialize))]
 pub struct Track {
     pub bone: u32,
     /// How far right of the middle it runs.
@@ -816,7 +819,7 @@ mod tests {
     #[test]
     fn a_gait_nothing_could_walk_with_is_refused() {
         type Harm = fn(&mut serde_json::Value);
-        let harms: [(&str, Harm); 17] = [
+        let harms: [(&str, Harm); 16] = [
             ("nothing", |g| g["feet"] = serde_json::json!([])),
             ("a walk without feet", |g| {
                 (g["passes"], g["feet"]) = (true.into(), serde_json::json!([]));
@@ -869,7 +872,6 @@ mod tests {
                         serde_json::json!([{"bone": 4, "x": 9, "link": 2, "ahead": [0, 0.01]}])
                 },
             ),
-            ("a misspelt word", |g| g["feets"] = 4.into()),
             (
                 "a wheel without a rim",
                 |g| g["wheels"] = serde_json::json!([{"bone": 1, "axle": [0, 0, 5], "radius": 0}]),
