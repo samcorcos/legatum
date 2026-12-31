@@ -800,12 +800,27 @@ fn defence_of(state: &GameState, d: &crate::state::Unit) -> i32 {
 /// Strength of barbarian `u` attacking (barbarians never promote: level 0).
 fn attack_of(state: &GameState, u: &crate::state::Unit) -> i32 {
     let off = state.setup.rule_experiments.faction_rules_off;
-    let total = if data::unit_stats(u.kind).ranged > 0 {
+    let stats = data::unit_stats(u.kind);
+    let total = if stats.ranged > 0 {
         combat::unit_ranged_total_rules
     } else {
         combat::unit_attack_total_rules
     };
     total(off, Faction::India, Faction::India, u.kind, u.hp, 0)
+        + level_cut(
+            state,
+            if stats.ranged > 0 {
+                stats.ranged
+            } else {
+                stats.strength
+            },
+        )
+}
+
+/// What an easier game takes from a barbarian's `base` strength (zero or negative).
+fn level_cut(state: &GameState, base: i32) -> i32 {
+    let cut = crate::handicap::of(state, PlayerId::BARBARIAN).strength;
+    crate::handicap::strength_change(cut, base)
 }
 
 /// Expected damage to unit `d` and back to barbarian `u` if `u` attacks it. A shot takes no reply.
@@ -874,7 +889,7 @@ fn stand(state: &GameState, u: &crate::state::Unit, at: Hex) -> i32 {
         state.map.get(at).map_or(Terrain::Plains, |t| t.terrain),
         0,
         0,
-    )
+    ) + level_cut(state, data::unit_stats(u.kind).strength)
 }
 
 /// Strength of `city`, defending or firing.

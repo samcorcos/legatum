@@ -98,6 +98,31 @@ fn a_unit_tells_the_level_of_an_unmet_empire_only_where_its_strength_does() {
     assert_eq!((handicaps(Easy), handicaps(Hard)), (20, 0), "on its card");
 }
 
+/// Barbarians take the cut of the hardest AI empire, which can be one we have not met.
+#[test]
+fn a_barbarian_tells_the_level_of_an_unmet_empire_only_where_its_strength_does() {
+    use crate::AiDifficulty::{Easy, Hard, Normal};
+    use crate::{Hex, UnitKind};
+    let handicaps = |level, kind| {
+        let mut s = two_grey_cities(2, 3);
+        for p in &mut s.setup.players {
+            p.difficulty = level;
+        }
+        let at = Hex::from_offset(28, 5);
+        s.units.retain(|_, u| u.pos != at);
+        crate::game::spawn_unit(&mut s, PlayerId::BARBARIAN, kind, at);
+        brain_views(&s).map(|v| {
+            let unit = v.units.iter().find(|u| u.owner.is_barbarian());
+            unit.expect("in sight").handicap
+        })
+    };
+    assert_eq!(handicaps(Easy, UnitKind::Settler), [0, 0]);
+    // 5% off 5 strength rounds to nothing.
+    assert_eq!(handicaps(Normal, UnitKind::Scout), [0, 0]);
+    assert_eq!(handicaps(Easy, UnitKind::Spearman), [20, 20], "on its card");
+    assert_eq!(handicaps(Hard, UnitKind::Spearman), [0, 0]);
+}
+
 #[test]
 fn an_unmet_empire_is_not_the_only_one_with_a_capital_in_an_old_save() {
     let mut s = game(Faction::Sparta);

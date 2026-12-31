@@ -454,7 +454,7 @@ export interface UnitView {
   ranged: number;
   range: number;
   military: boolean;
-  /** Percent off its base strength because its owner is an Easy or Normal AI (core `handicap`). */
+  /** Percent off its base strength on an easier level, for AI empires and barbarians (core `handicap`). */
   handicap?: number;
   /** Promotion level (0..5, or 6 for Sparta), public and shown as enlisted insignia. */
   level?: number;
