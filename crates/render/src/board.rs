@@ -911,7 +911,12 @@ impl Board {
                             let [c, d] = geom::center(t as i32 % w, t as i32 / w);
                             (x + a - c).hypot(y + b - d) - most
                         });
-                        far.fold(self.land.river_from(x + a, y + b), f32::min)
+                        // What works the sea stands in it.
+                        let water = match terrain {
+                            Terrain::Ocean | Terrain::Coast => self.land.river_from(x + a, y + b),
+                            _ => self.land.dry(x + a, y + b),
+                        };
+                        far.fold(water, f32::min)
                     };
                     let turn = feet.turn(model, tile as usize, way, taken);
                     self.turns.insert(tile, (model, way, towns, turn));
@@ -2176,6 +2181,7 @@ impl Board {
                 .map_or(own, |far| own.min(far([x + at[0], y + at[1]])))
         };
         let river = |[x, y]: [f32; 2]| self.land.river_from(x, y);
+        let water = |[x, y]: [f32; 2]| self.land.dry(x, y);
         let tile_outcrops: BTreeMap<usize, Vec<deposits::Outcrop>> = known
             .iter()
             .filter_map(|&i| {
@@ -2186,7 +2192,7 @@ impl Board {
                     wonder(i),
                     (self.roads[i], self.strays(i)),
                     |at| from_work(i, at),
-                    river,
+                    water,
                 );
                 (!list.is_empty()).then_some((i, list))
             })
@@ -2234,7 +2240,7 @@ impl Board {
                 }
             },
             mill: &|i| kinds.get(&i) == Some(&ImprovementKind::LumberMill),
-            river: &river,
+            water: &water,
         };
         let foot = |at: [f32; 2]| self.land.at(at[0], at[1]);
         let mut out: BTreeMap<u32, Growth> =
@@ -2265,6 +2271,7 @@ impl Board {
                         && scatter::from_road(own, self.roads[i], strays) > scatter::ROAD + 1.5
                         && scatter::from_border(own, self.borders[i]) > 1.
                         && self.land.river_from(at[0], at[1]) > 2.5
+                        && self.land.inland(at[0], at[1]) > 4.
                 };
                 let beside = |e: &usize| {
                     noise::neighbor_index(i, *e, sight.size[0], sight.size[1]).is_some_and(farm)
@@ -2296,7 +2303,11 @@ impl Board {
             };
             let tufts = growth::tufts(sight, i as u32, clear).into_iter();
             let reeds = growth::reeds(sight, i as u32, river).into_iter();
-            let open = |t: &growth::Tuft| road([t.at[0] - mx, t.at[1] - my]) > scatter::ROAD + 1.;
+            // A river runs on into the sea, and its reeds do not.
+            let open = |t: &growth::Tuft| {
+                road([t.at[0] - mx, t.at[1] - my]) > scatter::ROAD + 1.
+                    && self.land.inland(t.at[0], t.at[1]) > 4.
+            };
             own.tufts
                 .extend(tufts.chain(reeds.filter(open)).map(|t| (foot(t.at), t)));
             let ores = tile_outcrops.contains_key(&i);

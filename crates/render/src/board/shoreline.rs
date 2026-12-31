@@ -20,6 +20,56 @@ const WATER: f32 = 21.;
 const FULL: f32 = 15.5;
 /// Where less than this share of the land round a place is known, it has no line.
 const FEW: f32 = 0.02;
+/// How many texels past known land its own shores run on, for whatever reads them between two texels or looks a little about
+/// itself.
+const MARGIN: usize = 4;
+/// What lies past that: land far from any water.
+const NOTHING: [u8; 4] = [255, 0, 0, 0];
+
+/// Put something in the texels that are not `seen`, `wide` to a row, from those that are and from nothing else.
+fn run_on(texels: &mut [[u8; 4]], seen: &[bool], wide: usize) {
+    const ROUND: [[isize; 2]; 8] = [
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1],
+        [1, 1],
+        [-1, 1],
+        [-1, -1],
+        [1, -1],
+    ];
+    let high = seen.len() / wide;
+    let beside = |n: usize| {
+        ROUND.into_iter().filter_map(move |[i, j]| {
+            let i = (n % wide).checked_add_signed(i).filter(|i| *i < wide)?;
+            let j = (n / wide).checked_add_signed(j).filter(|j| *j < high)?;
+            Some(j * wide + i)
+        })
+    };
+    let mut full = seen.to_vec();
+    for (texel, seen) in texels.iter_mut().zip(seen) {
+        if !seen {
+            *texel = NOTHING;
+        }
+    }
+    let edge = |n: &usize| seen[*n] && beside(*n).any(|m| !seen[m]);
+    let mut last: Vec<usize> = (0..seen.len()).filter(edge).collect();
+    for _ in 0..MARGIN {
+        let mut next: Vec<usize> = last.iter().flat_map(|&n| beside(n)).collect();
+        next.retain(|&n| !full[n]);
+        next.sort_unstable();
+        next.dedup();
+        // Each takes the first full one round it, in an order that is the same wherever the part begins.
+        let new: Vec<_> = (next.iter())
+            .filter_map(|&n| beside(n).find(|&m| full[m]).map(|m| texels[m]))
+            .collect();
+        for (&n, texel) in next.iter().zip(new) {
+            texels[n] = texel;
+            full[n] = true;
+        }
+        last = next;
+    }
+}
 
 /// The greater of two, passing from one to the other on a curve, so that a hex's guard leaves no arc of its own in the line.
 fn over(a: f32, b: f32) -> f32 {
@@ -55,10 +105,6 @@ pub fn run(
     let [x0, y0] = [x.saturating_sub(REACH), y.saturating_sub(REACH)];
     let [x1, y1] = [(x + w + REACH).min(size[0]), (y + h + REACH).min(size[1])];
     let [wide, high] = [x1 - x0, y1 - y0];
-    let told = |i: usize, j: usize| page[j * size[0] + i];
-    let mut out: Vec<_> = (y..y + h)
-        .flat_map(|j| page[j * size[0] + x..j * size[0] + x + w].iter().copied())
-        .collect();
     let inland = |t: [u8; 4]| (f32::from(t[0]) - 128.) / 8.;
     let every = || (y0..y1).flat_map(|j| (x0..x1).map(move |i| (i, j)));
     let at = |i: usize, j: usize| {
@@ -73,6 +119,15 @@ pub fn run(
             let (col, row) = geom::tile_at(px, py);
             known(col, row)
         })
+        .collect();
+    let mut page: Vec<_> = every().map(|(i, j)| page[j * size[0] + i]).collect();
+    if seen.iter().any(|seen| !seen) {
+        run_on(&mut page, &seen, wide);
+    }
+    let told = |i: usize, j: usize| page[(j - y0) * wide + i - x0];
+    let mut out: Vec<_> = (y..y + h)
+        .flat_map(|j| (x..x + w).map(move |i| (i, j)))
+        .map(|(i, j)| told(i, j))
         .collect();
     let told_of = |of: &dyn Fn([u8; 4]) -> i64| -> Vec<i64> {
         let texels = every().zip(&seen);
@@ -144,7 +199,7 @@ pub fn run(
                 ((cx + geom::HEX_W / 2.) / PITCH) as usize,
                 ((cy + geom::HEX_SIZE) / PITCH) as usize,
             ];
-            if u >= size[0] || v >= size[1] {
+            if !(x0..x1).contains(&u) || !(y0..y1).contains(&v) {
                 continue;
             }
             let off = (px - cx).hypot(py - cy);
@@ -174,13 +229,13 @@ pub fn run(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
-    const HEXES: [i32; 2] = [12, 10];
+    pub const HEXES: [i32; 2] = [12, 10];
 
     /// What a page would tell of this land: how far each texel lies from the nearest hex of the other kind.
-    fn told(land: impl Fn(i32, i32) -> bool) -> (Vec<[u8; 4]>, [usize; 2]) {
+    pub fn told(land: impl Fn(i32, i32) -> bool) -> (Vec<[u8; 4]>, [usize; 2]) {
         let size = [390, 290];
         let hexes: Vec<_> = (0..HEXES[1])
             .flat_map(|r| (0..HEXES[0]).map(move |c| [c, r]))
@@ -273,16 +328,15 @@ mod tests {
                     *t = under;
                 }
             }
-            let mut new = run(&page, size, whole, known);
-            let mut n = 0;
-            new.retain(|_| {
-                n += 1;
-                let (c, r) = hex(n - 1);
-                known(c, r)
-            });
-            new
+            run(&page, size, whole, known)
         });
         assert!(lines[0] == lines[1] && lines[0] == lines[2]);
+        // A part done alone has the same past the edge, too.
+        let part = [150, 60, 90, 120];
+        for (n, t) in run(&page, size, part, known).iter().enumerate() {
+            let [i, j] = [part[0] + n % part[2], part[1] + n / part[2]];
+            assert_eq!(*t, lines[0][j * size[0] + i], "{i} {j}");
+        }
     }
 
     #[test]

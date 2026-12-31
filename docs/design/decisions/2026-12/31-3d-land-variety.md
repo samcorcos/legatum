@@ -12,7 +12,7 @@ feel like they're repeats, way more texture.").** Issue #4468.
   where they are steepest. A large rock
   still means a deposit.
 - **Woods are mixed and open up.** Thirteen kinds of tree, small clearings, taller groups and a thin low edge. Every tree is still one
-  of the 2D map's, on its spot, but up to a fifth are left out.
+  of the 2D map's, on its spot, but some are left out: about a fifth in the woods we measured. No rule caps it.
 - **Open land carries small things in groups:** lone trees, thickets of shrubs, dry grass and low stones, with empty ground between.
   None stands on a road, a river, a work, a town or a border line.
 - **The shore runs on over the hexes** in headlands and bays, with sand of varying width and rocky stretches. Every hex keeps its land or

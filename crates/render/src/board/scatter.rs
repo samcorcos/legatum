@@ -68,7 +68,7 @@ pub struct Land<'a> {
     pub works: &'a dyn Fn(usize, [f32; 2]) -> f32,
     pub mill: &'a dyn Fn(usize) -> bool,
     /// How far a place lies from the nearest river, less than 0 in the water.
-    pub river: &'a dyn Fn([f32; 2]) -> f32,
+    pub water: &'a dyn Fn([f32; 2]) -> f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -289,7 +289,7 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
                 return None;
             }
         }
-        if (land.river)(at) < clear {
+        if (land.water)(at) < clear {
             return None;
         }
         let key = [at[0] * 4., at[1] * 4.].map(|v| v.round() as i64);
@@ -497,7 +497,7 @@ mod tests {
             border: &|_| 0,
             works: &|_, _| f32::MAX,
             mill: &none,
-            river: &|_| f32::MAX,
+            water: &|_| f32::MAX,
         }
     }
     fn wood(_: usize) -> Option<Terrain> {
@@ -614,7 +614,7 @@ mod tests {
         let land = Land {
             road: &road,
             strays: &|i| strays(i, road(i), i % 2 == 0),
-            river: &river,
+            water: &river,
             works: &works,
             ..bare(&wood)
         };
@@ -630,6 +630,53 @@ mod tests {
             assert!(river(t.at) >= crown);
             let [x, y] = middle(80);
             assert!((t.at[0] - x).hypot(t.at[1] - y) >= 18. + crown || t.tile != 80);
+        }
+    }
+
+    #[test]
+    fn no_tree_stands_in_the_sea_round_an_island() {
+        use super::super::{land, packets::Sight, shoreline::tests as shoreline};
+        let [w, h] = shoreline::HEXES;
+        // Islands of one hex each, whose coast bends into them.
+        let isle = |c: i32, r: i32| c % 3 == 0 && r % 3 == 0;
+        let terrain = |i: usize| {
+            let on = isle(i as i32 % w, i as i32 / w);
+            Some(if on {
+                Terrain::Grassland
+            } else {
+                Terrain::Coast
+            })
+        };
+        let mut map = land::Land::default();
+        let tiles: Vec<_> = (0..(w * h) as usize)
+            .map(|i| {
+                let on = terrain(i) == Some(Terrain::Grassland);
+                (if on { "Grassland" } else { "Coast" }, true, 0)
+            })
+            .collect();
+        let format = super::super::packets::FORMAT;
+        let told = serde_json::json!({"format": format, "seat": 0, "size": [w, h], "tiles": tiles, "wonders": []});
+        map.see(Sight::read(&told.to_string()).unwrap());
+        let (page, size) = shoreline::told(isle);
+        let whole = [0, 0, size[0] as u32, size[1] as u32];
+        (map.shores(size.map(|v| v as u32), whole, page.as_flattened())).unwrap();
+        let all: Vec<usize> = (0..(w * h) as usize).collect();
+        let grown = |water: &dyn Fn([f32; 2]) -> f32| {
+            let land = Land {
+                size: [w, h],
+                water,
+                ..bare(&terrain)
+            };
+            trees(&all, &land)
+        };
+        let wet = |t: &Tree| map.dry(t.at[0], t.at[1]) < 0.;
+        // Some would stand in it if only rivers counted.
+        assert!(grown(&|[x, y]| map.river_from(x, y)).iter().any(wet));
+        let own = grown(&|[x, y]| map.dry(x, y));
+        assert!(!own.is_empty());
+        for t in &own {
+            let crown = 0.6 * REACH[t.model as usize] * t.scale;
+            assert!(map.dry(t.at[0], t.at[1]) >= crown, "{:?}", t.at);
         }
     }
 

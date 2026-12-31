@@ -995,6 +995,11 @@ impl Land {
         inland.min(river)
     }
 
+    /// How far inland a place lies, less than 0 in the sea.
+    pub fn inland(&self, x: f32, y: f32) -> f32 {
+        self.shores.at(x, y)[0]
+    }
+
     /// Whether grass grows here: dry land, clear of the water, and no bare rock.
     pub fn grassy(&self, x: f32, y: f32) -> bool {
         let [inland, river, _] = self.shores.at(x, y);
@@ -1605,6 +1610,38 @@ mod tests {
         fresh.see(plain);
         fresh.shores(size, whole, texels.as_flattened()).unwrap();
         assert!(land.shores.texels == fresh.shores.texels);
+    }
+
+    #[test]
+    fn what_is_told_of_an_unknown_hex_reaches_nothing_beside_it() {
+        // An oak on (7, 3) grows close to (8, 3), which the seat has not found.
+        const SIZE: [i32; 2] = [12, 8];
+        let oak = [498.8288, 171.35922];
+        let size = [390u32, 234];
+        let hex = |n: u32| {
+            let x = 2. * (n % size[0]) as f32 + 1. - geom::HEX_W / 2.;
+            let y = 2. * (n / size[0]) as f32 + 1. - geom::HEX_SIZE;
+            geom::tile_at(x, y)
+        };
+        let all = [[255, 0, 0, 0], [255; 4], [0; 4], [128, 200, 30, 90]].map(|under| {
+            let mut land = Land::default();
+            land.see(sight(SIZE, |c, r| {
+                ((c, r) != (8, 3)).then_some(Terrain::Grassland)
+            }));
+            let texel = |n| {
+                if hex(n) == (8, 3) {
+                    under
+                } else {
+                    [255, 0, 0, 0]
+                }
+            };
+            let texels: Vec<[u8; 4]> = (0..size[0] * size[1]).map(texel).collect();
+            let whole = [0, 0, size[0], size[1]];
+            let sent = land.shores(size, whole, texels.as_flattened()).unwrap().2;
+            assert_eq!(land.river_from(oak[0], oak[1]), DRY[1]);
+            (sent, land.shores.texels)
+        });
+        assert!(all.iter().all(|own| *own == all[0]));
     }
 
     #[test]
