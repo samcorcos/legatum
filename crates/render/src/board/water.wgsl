@@ -18,8 +18,9 @@ fn along_shore(p: vec2f) -> vec2f {
 }
 // The beach: dry sand out of the grass, wide in one bay and narrow in the next, then wet sand down to the water. Hills and
 // mountains meet the sea in dark shingle and boulders.
-fn beached(ground: vec3f, p: vec2f, here: Shore, land: Grounds, clear: f32, scale: f32) -> vec3f {
+fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, scale: f32) -> vec3f {
     if here.inland > 13. || clear <= 0. { return ground; }
+    let land = grounds_at(p,scale);
     // Low land has rocky stretches too. The sand narrows into them slowly, or it would end as if cut off.
     let rocky = smoothstep(.08,.34,grain(p.yx+vec2(3.,151.),.011,scale)+.08*grain(p,.06,scale))*(1.-land.biome.z);
     let high = smoothstep(.3,.6,land.hills+land.peaks);
@@ -50,11 +51,12 @@ fn beached(ground: vec3f, p: vec2f, here: Shore, land: Grounds, clear: f32, scal
     return mix(mix(ground,ground*vec3(1.12,1.06,.86),.6*edge),sand,cover);
 }
 // The sea: sand that shows through at the edge, clear green water over it, the shelf, then the deep.
-fn sea_at(p: vec2f, here: Shore, land: Grounds, scale: f32) -> vec3f {
+fn sea_at(p: vec2f, here: Shore, scale: f32) -> vec3f {
     let large = grain(p,.065,scale);
     let mid = grain(p.yx+vec2(13.,9.),.26,scale);
     let far = grain(p+vec2(17.,53.),.011,scale);
     let broad = grain(p.yx+vec2(5.,91.),.027,scale);
+    let land = grounds_at(p,scale);
     let crag = smoothstep(.3,.6,land.hills+land.peaks);
     // The swell runs one way over the open sea and turns in along the shore.
     let wind = vec2(.966,-.259);

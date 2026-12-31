@@ -67,14 +67,12 @@ fn seeds(q: vec2f) -> vec4f {
 }
 // Smooth noise that fades out before it is finer than a texel. `scale` is texels to a map unit.
 fn grain(p: vec2f, frequency: f32, scale: f32) -> f32 {
-    let shows = smoothstep(.58,1.85,scale/frequency);
-    if shows <= 0. { return 0.; }
     let q = p*frequency;
     let c = seeds(q);
     let f = fract(q);
     let t = f*f*(3.-2.*f);
     let n = mix(c.xz,c.yw,t.x);
-    return mix(n.x,n.y,t.y)*shows;
+    return mix(n.x,n.y,t.y)*smoothstep(.58,1.85,scale/frequency);
 }
 // Its height and its two slopes.
 fn raw_swell(q: vec2f) -> vec3f {

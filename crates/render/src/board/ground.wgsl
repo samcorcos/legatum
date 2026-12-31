@@ -446,10 +446,7 @@ fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
     }
     // Where two grounds meet they lie in patches and tongues, snow in the hollows and sand in drifts, rather than fade evenly.
     // At the middle of a hex its own ground outweighs any other a hundred times, so no patch reaches there.
-    // Where one ground lies alone there is nothing to work out.
-    let most = max(max(out.biome.x,out.biome.y),max(out.biome.z,out.biome.w));
-    var ragged = 0.;
-    if most < all_ { ragged = clamp(2.6*grain(p0+vec2(57.,31.),.017,scale)+2.2*grain(p0+vec2(17.,203.),.045,scale)+1.4*grain(p0.yx+vec2(91.,5.),.13,scale),-1.3,1.3); }
+    let ragged = clamp(2.6*grain(p0+vec2(57.,31.),.017,scale)+2.2*grain(p0+vec2(17.,203.),.045,scale)+1.4*grain(p0.yx+vec2(91.,5.),.13,scale),-1.3,1.3);
     let w = pow(out.biome/max(all_,1e-9)*exp(ragged*vec4(-.6,-.6,.9,1.)),vec4(1.4,1.9,1.4,1.9));
     // A spit of land in the sea, with no known land near it, is dry plains. Without a ground it would be black.
     out.biome = select(w/max(dot(w,vec4(1.)),1e-9),vec4(1.,0.,0.,0.),all_ == 0.);
@@ -639,14 +636,13 @@ fn stony(p: vec2f, risen: f32, scale: f32) -> f32 {
 }
 
 // Dry land, in the screen's own colours. The last value is how much of a gust its crops show.
-// `here` is `grounds_at` this place.
-fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, here: Grounds, scale: f32) -> vec4f {
+fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
+    let here = grounds_at(p,scale);
     let steep = length(lie.xy)/max(lie.z,.05);
     let rock = stony(p,lie.w,scale);
     // Neighbouring strokes follow each other: one slow bend for the whole country, and straight down any slope.
     let angle = -.75-2.6*(grain(p,.021,scale)+.45*grain(p.yx,.045,scale));
-    var lumps: Lumps;
-    if rock < 1. { lumps = lumps_at(p,scale); }
+    let lumps = lumps_at(p,scale);
     let dunes = vec2(.40776,.91309);
     var way = double(vec2(cos(angle),sin(angle)));
     // In grass they turn from patch to patch, down the lumps of the ground.
@@ -684,9 +680,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, here: Grounds, scale: f32
     if rock < 1. { g = grounds_at(q+4.5*vec2(over.shade,under.shade),scale); }
     // Bare rock covers it all.
     var c = vec3f(0.);
-    // Nor does the grass under a crop that covers it whole.
-    let hidden = rock >= 1. || farm.cover >= 1.;
-    if !hidden {
+    if rock < 1. {
         let near_water = shore_at(q);
         let wet = max(select(0.,1.-smoothstep(1.,9.,from_river(near_water,half_river(near_water))),near_water.half_width > 0.),
             .35*(1.-smoothstep(9.,15.5,near_water.inland)));
@@ -713,14 +707,11 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, here: Grounds, scale: f32
             let lee = smoothstep(.66,.78,phase)*(1.-smoothstep(.80,1.,phase));
             let frozen = mix(mix(cold,vec3(204.,211.,205.)/255.,.40*frost),vec3(158.,164.,142.)/255.,.38*moss);
             let snow = mix(mix(frozen,vec3(224.,228.,222.)/255.,some*crest),vec3(146.,160.,168.)/255.,some*lee);
-            c += g.biome.w*snow;
             // Round its edge the snow thins to brown and green heath, so that one cold hex lies in the land and not on it.
-            let thin = 1.-smoothstep(.75,.9995,g.biome.w-.10*frost*(1.-g.biome.w));
-            if max(thin,moss) > 0. {
             let heath = mix(vec3(150.,148.,112.),vec3(130.,140.,108.),smoothstep(-.2,.2,grain(q,.05,scale)))/255.*(1.+.2*lumps.fine);
+            let thin = 1.-smoothstep(.75,.9995,g.biome.w-.10*frost*(1.-g.biome.w));
             let bared = max(thin*smoothstep(-.30,.12,grain(q,.09,scale)+.5*grain(q,.24,scale)+.55*(thin-.4)),.5*moss*smoothstep(.0,.3,grain(q,.03,scale)));
-            c += g.biome.w*bared*(heath-snow);
-            }
+            c += g.biome.w*mix(snow,heath,bared);
         }
     }
     let facing = dot(lie.xyz,board.sun);
@@ -731,7 +722,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, here: Grounds, scale: f32
     let foot = smoothstep(.4,4.,-over_)*g.hills;
     let crown = smoothstep(.6,5.,over_)*max(g.hills,g.peaks);
     let rise = smoothstep(.03,.22,steep)*g.hills*bare;
-    if rise > 0. && !hidden {
+    if rise > 0. {
         // Sand slips to a sharp edge on the side away from the wind and the sun, as its dunes do.
         let lit_ = facing+mix(.2,.07,b.z)*grain(q,.13,scale);
         let away = 1.-mix(smoothstep(.36,.52,lit_),smoothstep(.43,.48,lit_),b.z);
@@ -823,8 +814,7 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     let sea = smoothstep(.62,.9,wet)*(1.-bare);
     // Open sea covers its bed whole, so nothing is painted on that.
     var dry = vec4f(0.);
-    let grounds_ = grounds_at(p,scale);
-    if sea < 1. { dry = land(p,hex,n.hex,lie,grounds_,scale); }
+    if sea < 1. { dry = land(p,hex,n.hex,lie,scale); }
     var base = pow(dry.rgb,vec3(2.2));
     var held = 0.;
     if wonder != 0u && wonder != BAY && wonder != REEF && wonder != BUILT {
@@ -858,12 +848,12 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     }
     var water = sea;
     // A wonder's own ground is no beach.
-    if sea < 1. { base = beached(base,p,here,grounds_,(1.-river.wet)*(1.-bare)*(1.-held),scale); }
+    if sea < 1. { base = beached(base,p,here,(1.-river.wet)*(1.-bare)*(1.-held),scale); }
     if sea > 0. {
         // A river runs on past the shore and spreads out thin.
         let out = max(-here.inland,0.);
         let mouth = (1.-smoothstep(-.3-1.6*out,.3+.4*out,river.far))*(1.-smoothstep(.5,8.,out));
-        base = mix(base,mix(sea_at(p,here,grounds_,scale),pow(river.water,vec3(2.2)),mouth),sea);
+        base = mix(base,mix(sea_at(p,here,scale),pow(river.water,vec3(2.2)),mouth),sea);
         if wonder == REEF || wonder == BAY || wonder == CAUSEWAY {
             base = mix(base,wondered(base,p-middle(hex),wonder,scale),sea);
             // An isle or a headland in it is no water.
@@ -873,10 +863,8 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     // Round a rock in the surf the water is dark, then breaks white a little further out.
     if sea > 0. && bare < 1. && here.inland > -9. && wonder == 0u && scale > 1. {
         let by = textureSampleLevel(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)),1.6).w;
-        if by > .015 {
         let foam = smoothstep(.015,.05,by)*(1.-smoothstep(.07,.13,by))*smoothstep(-.12,.10,grain(p,.7,scale)+.5*grain(p,1.7,scale));
         base = mix(base*(1.-.5*sea*smoothstep(.05,.16,by)),vec3(.72,.78,.76),.6*foam*sea*(1.-bare));
-        }
     }
     // A rock in the surf is wet and dark at its foot.
     if bare > 0. && wet > .5 && wonder == 0u { base *= 1.-.5*bare*smoothstep(.5,.7,wet)*(1.-smoothstep(-1.2,.2,height_at(p))); }
