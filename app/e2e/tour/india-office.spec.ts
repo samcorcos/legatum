@@ -137,7 +137,7 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     await parkMouse(page);
     await shot(page, size, '12-corruption-line');
     await panel.getByTestId('city-corruption').hover();
-    await expect(page.locator('.tip-bubble:visible')).toContainText('A Revenue Office halves that rate.');
+    await expect(page.locator('.tip-bubble:visible')).toContainText('Corruption takes 10% per tile beyond 4 from the capital, leaving at least 3 Production. A Revenue Office halves that rate.');
     await shot(page, size, '13-corruption-tip');
     await parkMouse(page);
     await office.scrollIntoViewIfNeeded();
@@ -145,6 +145,11 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     // Every other building that makes yields says what it adds here, too.
     for (const item of ['b:Workshop', 'b:Granary']) await expect(panel.locator(`.production-choice[data-item="${item}"] .prod-effect`)).toContainText(/ here\b/);
     await shot(page, size, '14-office-wins-back');
+    // The city starves: the growth tooltip and the advisor name the Office, never a Farm or a Granary that adds nothing.
+    await panel.locator('.cp-growth, [data-testid="city-growth"]').first().scrollIntoViewIfNeeded();
+    await panel.getByText('Starving', { exact: true }).first().hover();
+    await expect(page.locator('.tip-bubble:visible')).toContainText('Build a Revenue Office to add Food.');
+    await shot(page, size, '16-starving-tooltip');
   });
 
   test('an Office close to the capital has no corruption to halve', async ({ page }) => {

@@ -52,7 +52,7 @@ describe('what a building gives a city that loses yields to corruption', () => {
   it('says what corruption takes, why, and which limits apply here', () => {
     expect(corruptionText('Agra', far)).toBe('Agra is 12 tiles from the capital, so corruption takes 2 Food, 1 Production and 4 Gold a turn.');
     expect(corruptionText('Agra', null)).toBeNull();
-    expect(corruptionRule(far, false)).toBe('A city loses 10% of its yields for every tile beyond 4 from the capital. A Revenue Office halves that rate.');
-    expect(corruptionRule({ ...far, at_minimum: true, at_limit: true }, true)).toBe('A city loses 10% of its yields for every tile beyond 4 from the capital, up to 100%. The Revenue Office here halves that rate. Production never falls below 3.');
+    expect(corruptionRule(far, false)).toBe('Corruption takes 10% per tile beyond 4 from the capital. A Revenue Office halves that rate.');
+    expect(corruptionRule({ ...far, at_minimum: true, at_limit: true }, true)).toBe('Corruption takes 10% per tile beyond 4 from the capital, up to 100%, leaving at least 3 Production. The Revenue Office here halves that rate.');
   });
 });

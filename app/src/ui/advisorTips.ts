@@ -28,6 +28,7 @@ import { goldForCity, queuedBuy } from '../buyCity';
 import { freeGold } from '../deals';
 import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
+import { foodHelp } from '../buildingGain';
 import { isIndustryMode } from '../industry';
 import { thousands } from '../score';
 import { imposeButtons, isOccupied, settlementFront } from '../limitedWars';
@@ -430,18 +431,20 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     const yields = changed ? producing ? selected?.yields ?? detail.yields : detail.idle_yields ?? detail.yields : detail.yields;
     if (yields.total.food - foodEaten(city) >= 0) continue;
     const faction = v.players.find((p) => p.id === v.me)?.faction;
-    const option = detail.options.find((o) => o.item.kind === 'Building' && faction && (buildingStatsFor(faction, o.item.building).yields.food ?? 0) > 0
-        // A Granary far from India's capital can add nothing (#4755).
-        && (!o.gain || o.gain.total.food > 0))
+    const why = city.population > 1
+      ? `${city.name} loses ${2 * city.population - yields.total.food} Food a turn${!changed && detail.turns_to_starve ? ` and shrinks in ${detail.turns_to_starve} turn${detail.turns_to_starve === 1 ? '' : 's'}` : ''}.`
+      : `${city.name} uses more Food than it makes.`;
+    // Far from India's capital the listed Food is wrong, so what helps goes by the real gain (#4755).
+    const help = foodHelp(detail, v.research.known, yields.total.food, !missionAt(v, city.id, orders));
+    if (help?.build && sameItem(help.build.item, producing)) continue;
+    if (help && !help.build) return { key: `food:${city.id}`, kind: 'food', title: `${city.name} is starving`, why, steps: [{ instruction: help.text, target: null }] };
+    const option = help?.build ?? detail.options.find((o) => o.item.kind === 'Building' && faction && (buildingStatsFor(faction, o.item.building).yields.food ?? 0) > 0)
       // A project never finishes, so a mission here would wait behind it.
       ?? detail.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Food' && !missionAt(v, city.id, orders) && o.yields.total.food > yields.total.food)
       ?? detail.options.find((o) => o.item.kind === 'Improvement' && (o.improvement?.gain.food ?? 0) > 0);
     if (!option) continue;
     const name = itemName(option.item, v.players.find((p) => p.id === v.me)?.faction);
-    return { key: `food:${city.id}`, kind: 'food', title: `${city.name} is starving`,
-      why: city.population > 1
-        ? `${city.name} loses ${2 * city.population - yields.total.food} Food a turn${!changed && detail.turns_to_starve ? ` and shrinks in ${detail.turns_to_starve} turn${detail.turns_to_starve === 1 ? '' : 's'}` : ''}.`
-        : `${city.name} uses more Food than it makes.`,
+    return { key: `food:${city.id}`, kind: 'food', title: `${city.name} is starving`, why,
       ...cityBuildSteps(selection, city, { instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
         { instruction: `${option.item.kind === 'Project' ? 'Choose' : 'Build'} ${name}.`, target: { kind: 'control', name: 'build', value: itemKey(option.item) } }) };
   }

@@ -1,4 +1,5 @@
 // The questions the command bar answers, each from the player's own view. No JSX, no order: an answer may only point at a control.
+import { foodHelp } from '../../buildingGain';
 import { dealsOn } from '../../deals';
 import { canTrade, goldLedger, howToGet, sellingNow } from '../../market';
 import { isExploring } from '../../automation';
@@ -202,7 +203,8 @@ function production(c: AskContext): Answer {
 }
 
 function food({ view: v, orders, city }: AskContext): Answer {
-  const text = ['Surplus Food grows a city. Farms, Pastures and a Granary add Food.'];
+  const help = city?.detail && foodHelp(city.detail, v.research.known);
+  const text = [`Surplus Food grows a city. ${help ? help.text.replace(/^No building it/, `No building ${city!.name}`) : 'Farms, Pastures and a Granary add Food.'}`];
   if (city) {
     const { surplus, growth, taken, razing } = plannedGrowth(v, city, orders);
     const turns = growth?.state === 'growing' ? growth.turns : null, grows = turns ? ` It grows in ${counted(turns, 'turn')}.` : '';

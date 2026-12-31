@@ -47,7 +47,7 @@ import { andList } from '../rivalWin';
 import { costText, shortKind } from '../stockpile';
 import { shortReason } from '../whereToBuild';
 import { cityAfterOrders, yieldsAfterTombOrder } from '../tombForecast';
-import { beforeCorruption, corruptionRule, corruptionText, officeNearCapital, rowHere } from '../buildingGain';
+import { beforeCorruption, corruptionRule, corruptionText, foodHelp, officeNearCapital, rowHere } from '../buildingGain';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
 import { fertilizerFarms, industryForecast, isPermanentlyUnavailable, missingForQueue, heldProgress, nestBuildingUpgrades, progressText, queueEditBlocker, siteOption, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
@@ -510,7 +510,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     : growth?.state === 'shortage' ? 'Short of Food' : 'Not growing';
   // Egypt builds with surplus Food, so a city without any can only buy what adds Food.
   const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
-  const foodAdvice = owner?.faction !== 'Egypt' ? ' Build a Farm or a Granary to add Food.'
+  const corruptHelp = foodHelp(d, view.research.known);
+  const foodAdvice = corruptHelp ? ` ${corruptHelp.text}`
+    : owner?.faction !== 'Egypt' ? ' Build a Farm or a Granary to add Food.'
     : d.options.some((o) => sameItem(o.item, granary) && o.buy_cost !== null) ? ` Buy a ${itemName(granary, 'Egypt')} to add Food.` : '';
   // Why the city isn't growing, or null while it grows: the breakdown's note and the bar's hover line.
   const growthHeld = effectiveRazing && d.resistance === 0 ? `Growth is paused while ${city.name} is being razed.`
