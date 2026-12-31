@@ -5081,6 +5081,191 @@ fn r4_1b_asymmetric_sight_collapsing_recruiter_counteroffers_peace_and_preserves
 }
 
 #[test]
+fn r4_1b_asymmetric_sight_emergency_counteroffer_bypasses_peace_cooldown() {
+    // Astra's paired regression: same Hills + 6-Forests asymmetric-sight collapsing recruiter
+    // fixture, with `settlement: Some(Default::default())` (as `core` attaches to ordinary Peace)
+    // and an active `PeaceCooldown` (`retry_turn: 61`) on Rome -> Egypt.
+    // 1. Incoming ordinary Peace `#777` + active `PeaceCooldown`: Hard MUST counter-offer Peace,
+    //    `resolve_turn` must have zero `OrderFailed` and replace `#777` cleanly, and deal quotes
+    //    must stay Pillar-5-invariant.
+    // 2. Paired control without `#777`: the active `PeaceCooldown` MUST still block unsolicited
+    //    outgoing Peace.
+    let build_state = |extra_hidden_enemy: bool, hidden_hp: i32, with_incoming: bool| {
+        let mut s = common::flat_game_with(
+            31,
+            24,
+            16,
+            legatum_core::state::Map::new(24, 16, Terrain::Plains),
+            &[Faction::Rome, Faction::Athens, Faction::Egypt],
+            |setup| {
+                setup.deals = true;
+            },
+        );
+        s.turn = 55;
+        let teams = s.teams();
+        if let Some(d) = s.diplomacy.as_mut() {
+            d.meet_all(&teams);
+        }
+        let rome_pos = h(4, 8);
+        s.map.get_mut(rome_pos).unwrap().terrain = Terrain::Hills;
+        for nb in rome_pos.neighbors() {
+            if let Some(t) = s.map.get_mut(nb) {
+                t.terrain = Terrain::Forest;
+            }
+        }
+        let rome_c = found_city_at(&mut s, PlayerId(0), rome_pos);
+        found_city_at(&mut s, PlayerId(1), h(4, 13));
+        found_city_at(&mut s, PlayerId(2), h(18, 8));
+        s.cities.get_mut(&rome_c).unwrap().hp = hidden_hp;
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(6, 8));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(6, 7));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(6, 9));
+        if extra_hidden_enemy {
+            spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(16, 2));
+        }
+        set_relation(&mut s, 0, 1, RelationState::Alliance, 35);
+        relation_mut(&mut s, 0, 1).security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 35,
+            protected_until: 45,
+            coalition_target: None,
+        });
+        set_relation(&mut s, 0, 2, RelationState::War, 40);
+        {
+            let r = relation_mut(&mut s, 0, 2);
+            r.war_id = Some(11);
+            r.declarers = vec![TeamId(0)];
+        }
+        set_relation(&mut s, 1, 2, RelationState::War, 55);
+        {
+            let r = relation_mut(&mut s, 1, 2);
+            r.war_id = Some(11);
+            r.declarers = vec![TeamId(1)];
+        }
+        let ver = relation_mut(&mut s, 0, 2).version;
+        let d = s.diplomacy.as_mut().unwrap();
+        d.peace_cooldowns.push(diplomacy::PeaceCooldown {
+            from: TeamId(0),
+            to: TeamId(2),
+            kind: TreatyKind::Peace,
+            retry_turn: 61,
+        });
+        if with_incoming {
+            d.proposals.push(diplomacy::PeaceProposal {
+                settlement: Some(Default::default()),
+                explanation: None,
+                id: ProposalId(777),
+                kind: TreatyKind::Peace,
+                from: TeamId(2),
+                to: TeamId(0),
+                proposer: PlayerId(2),
+                created_turn: 53,
+                respond_by: 59,
+                relation_version: ver,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![TeamId(2)],
+                needs: vec![TeamId(0)],
+                required_teams: vec![TeamId(2), TeamId(0)],
+            });
+        }
+        visibility::update_explored(&mut s);
+        s
+    };
+
+    let fixed_armies = [(PlayerId(0), 100), (PlayerId(1), 100), (PlayerId(2), 120)];
+    let s1 = build_state(false, 20, true);
+    let s2 = build_state(true, 180, true);
+    let mut v1 = player_view(&s1, PlayerId(0));
+    let mut v2 = player_view(&s2, PlayerId(0));
+    set_armies(&mut v1, &fixed_armies);
+    set_armies(&mut v2, &fixed_armies);
+
+    let make_hard =
+        || ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Hard);
+
+    // 1. Quotes stay Pillar-5-invariant even with PeaceCooldown + settlement: Some(Default).
+    let q1 = make_hard().suggest_deal_gold(&v1, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    let q2 = make_hard().suggest_deal_gold(&v2, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    assert!(
+        matches!(q1, legatum_ai::DealSuggestion::Accepted { gold, affordable: true } if gold >= 150),
+        "asymmetric-sight quote with PeaceCooldown must keep -15 cap (>=150g), got {q1:?}"
+    );
+    assert_eq!(
+        q1, q2,
+        "hidden HP and fogged enemy must not alter quote under PeaceCooldown (Pillar 5)"
+    );
+
+    // 2. Emergency counter-offer bypasses unsolicited PeaceCooldown and replaces #777 cleanly.
+    let orders = make_hard().orders(&v1);
+    let egypt_diplo: Vec<&Order> = orders
+        .iter()
+        .filter(|o| match o {
+            Order::ProposeTreaty { to, .. } | Order::ProposeSettlement { to, .. } => {
+                *to == TeamId(2)
+            }
+            Order::RespondToProposal { proposal, .. } => *proposal == ProposalId(777),
+            _ => false,
+        })
+        .collect();
+    assert_eq!(
+        egypt_diplo.len(),
+        1,
+        "must emit exactly one diplomatic order to Egypt under PeaceCooldown: {orders:?}"
+    );
+    assert!(
+        matches!(
+            egypt_diplo[0],
+            Order::ProposeTreaty {
+                to: TeamId(2),
+                kind: TreatyKind::Peace,
+                ..
+            }
+        ),
+        "collapsing recruiter must counter-offer free Peace despite PeaceCooldown: {orders:?}"
+    );
+
+    let (after, events) = resolve_player(&s1, PlayerId(0), orders);
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == PlayerId(0))),
+        "emergency Peace counter-offer under PeaceCooldown must have zero OrderFailed: {events:?}"
+    );
+    let after_props = &after.diplomacy.as_ref().unwrap().proposals;
+    assert!(
+        !after_props.iter().any(|p| p.id == ProposalId(777)),
+        "Egypt's #777 must be replaced by Rome's counter-offer: {after_props:?}"
+    );
+    assert!(
+        after_props
+            .iter()
+            .any(|p| p.from == TeamId(0) && p.to == TeamId(2) && p.kind == TreatyKind::Peace),
+        "Rome's Peace counter-offer must stand open to Egypt: {after_props:?}"
+    );
+
+    // 3. Control: without an incoming Peace proposal, the active PeaceCooldown still blocks
+    //    unsolicited outgoing Peace even when collapsing.
+    let s_ctrl = build_state(false, 20, false);
+    let mut v_ctrl = player_view(&s_ctrl, PlayerId(0));
+    set_armies(&mut v_ctrl, &fixed_armies);
+    let ctrl_orders = make_hard().orders(&v_ctrl);
+    assert!(
+        !ctrl_orders.iter().any(|o| matches!(
+            o,
+            Order::ProposeTreaty {
+                to: TeamId(2),
+                kind: TreatyKind::Peace,
+                ..
+            }
+        )),
+        "ordinary PeaceCooldown must still block unsolicited Peace without an incoming offer: {ctrl_orders:?}"
+    );
+}
+
+#[test]
 fn r4_1b_tired_zero_city_settlement_preserved_during_recruiter_window() {
     // Reproduces Astra's Blocker 1: war since T40 with 15 lost units -> weariness 72 (>= TIRED_AT 60),
     // zero occupied cities, no imposition, and a newly recruited ally in the same war_id.

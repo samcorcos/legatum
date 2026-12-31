@@ -2977,7 +2977,7 @@ impl Planner<'_> {
                     {
                         continue;
                     }
-                    if recently_refused(v, to, kind) {
+                    if !is_emergency_counter && recently_refused(v, to, kind) {
                         continue;
                     }
                     if kind == TreatyKind::Peace && !self.wants_peace(to) {
