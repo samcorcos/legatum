@@ -3935,6 +3935,32 @@ fn a_unit_with_no_way_out_can_be_disbanded_even_in_an_allied_city() {
     }
 }
 
+/// The unit still stands inside when the turn starts, so the War or betrayal has to wait a turn,
+/// even with the Disband ordered beside it.
+#[test]
+fn disbanding_the_unit_inside_lets_the_war_start_next_turn() {
+    for breach in [false, true] {
+        let mut s = rich(game(&[0, 1]));
+        if breach {
+            s = alliance(&s, 0, 1);
+        }
+        let declare = if breach { betray(1) } else { war(1) };
+        hold_land(&mut s, 1, h(6, 5));
+        let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+        let both = vec![Order::DisbandUnit { unit }, declare.clone()];
+        let errors = validate_orders(&s, PlayerId(0), &both);
+        assert!(
+            errors.len() == 1 && errors[0].message == INSIDE,
+            "{errors:?}"
+        );
+        let (s, _) = step(&s, &[(0, both)]);
+        assert!(!s.units.contains_key(&unit) && !s.at_war(PlayerId(0), PlayerId(1)));
+        assert_eq!(blocked(&s, 0, &declare), None);
+        let (s, _) = step(&s, &[(0, vec![declare])]);
+        assert!(s.at_war(PlayerId(0), PlayerId(1)));
+    }
+}
+
 #[test]
 fn land_of_a_defender_who_would_join_counts_and_an_existing_enemys_does_not() {
     let mut s = alliance(&rich(game(&[0, 1, 2])), 1, 2);
