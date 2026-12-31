@@ -33,6 +33,18 @@ async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
   return { view, city, unit, build, tech, plan, ctx };
 }
 
+describe("India's Revenue Office", () => {
+  it('names the corruption it halves only in a city that suffers it', async () => {
+    const { view, city } = await opening();
+    view.players.find((p) => p.id === view.me)!.faction = 'India';
+    const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Market' } };
+    expect(advisorWhy(order, view, city)).toBe(`Revenue Office adds 3 Gold in ${city.name}.`);
+    const yields = city.detail!.yields;
+    const distant = { ...city, detail: { ...city.detail!, yields: { ...yields, sources: [...yields.sources, { label: 'Corruption: 9 tiles from the capital (−50%)', yields: { food: -2, production: -1, gold: -1, science: 0 } }] } } };
+    expect(advisorWhy(order, view, distant)).toBe(`Revenue Office adds 3 Gold and halves corruption in ${city.name}.`);
+  });
+});
+
 describe('welcome', () => {
   it('teaches how to move the map before anything else on desktop, and drops straight into the first live step on touch', async () => {
     const { view, city, ctx } = await opening();

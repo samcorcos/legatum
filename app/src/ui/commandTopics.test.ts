@@ -111,7 +111,7 @@ it('explains what the unit needs before opening Research', () => {
   // This fixture already knows Nuclear Fission.
   expect(says('Chip Fab')).toContain('Makes 3 Microchips each turn');
   expect(says('Spearman')).not.toContain('Costs 10');
-  expect(says('which units use Oil?')).toMatch(/Tanks.*use Machines made with Oil/);
+  expect(says('which units use Oil?')).toMatch(/Each of these costs Oil: 10 for Tanks/);
   expect(says('what units need Niter?')).toMatch(/Musketmen, Arquebusiers, Riflemen.*use Munitions made with Niter/);
   load(true, 'Germany');
   expect(says('Knight')).toMatch(/Costs 10 Steel\./);

@@ -31,7 +31,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Granary | 50 | +2 Food (Egypt Royal Granary +3 Food) | — (turn 1) |
 | Workshop | 60 | +2 Production | Bronze Working |
 | Market | 60 | +3 Gold (Athens +1 Gold) | Currency |
-| Revenue Office (India's Market) | 60 | +3 Gold; waives its city's upkeep (rules 65) | Currency |
+| Revenue Office (India's Market) | 60 | +3 Gold; halves corruption in its city (#4587) | Currency |
 | Imperial Diwan (India) | 300 | India's great deed; build once every owned city has a Revenue Office | Currency |
 | Walls | 100 (rule experiment `walls-cost=N` overrides this base price; the Swiss Alpine Redoubt adds 20, so it costs 120 by default) | +10 city strength (+15 Swiss; scaled by era); **the city fires** (only walled cities do, §4) | Masonry |
 | Library | 80 | +3 Science (Athens Lyceum 70 Prod, +5 Science) | Writing |

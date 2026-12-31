@@ -32,7 +32,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Classical | Engineering | 48 | Roadworks (every faction, enables trade and sharing surplus Food with a +10% bonus); Composite Archer (Archers upgrade to it) |
 | Classical | Iron Working | 56 | Reveals Iron; Forge; Mine upgrade (Deep Mine) |
 | Classical | Horsemanship (needs Bronze Working and Iron Working) | 58 | Cataphract (Horsemen upgrade to it; the Mongol Keshig); **Pastures and Ranches +1 Production** (rules 120, `improvements::production_bonus_tech`), which is why the Aztecs research it since rules 120 |
-| Classical | Code of Laws (`CodeOfLaws`) | 62 | **Every existing city claims its best available ring-2 tile on research; later cities do so on founding**; **1 more city is free of city upkeep** (rules 120, `data::CODE_OF_LAWS_FREE_CITIES`, `economy::city_upkeep_free`) |
+| Classical | Code of Laws (`CodeOfLaws`) | 62 | **Every existing city claims its best available ring-2 tile on research; later cities do so on founding** |
 | Classical | Philosophy | 68 | Library of Alexandria (`GreatLibrary`, world wonder); +1 Science in every city |
 | Medieval | Feudalism | 120 | Pikeman (`Pikeman`; Phalangites upgrade to it); Mill |
 | Medieval | Machinery | 126 | Crossbowman (`Crossbowman`; Composite Archers upgrade to it); Siege reaches Walls level II; Lumber Mills on Forest |

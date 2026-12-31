@@ -1285,9 +1285,6 @@ pub struct CityView {
     /// An own Athenian city's remaining free-technology liability to at least one rival.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub greece_captive_at_risk: bool,
-    /// Gold per turn this viewer saves by building a Revenue Office in their own city.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub revenue_office_upkeep_savings: Option<i32>,
     pub walls: bool,
     /// The viewer's team breached this city's Walls during the ongoing war (last observed;
     /// third-party breaches and unseen fog changes are never exposed).
@@ -1370,7 +1367,6 @@ impl CityView {
             capture_bounty: self.capture_bounty,
             greece_captive_tech: self.greece_captive_tech,
             greece_captive_at_risk: self.greece_captive_at_risk,
-            revenue_office_upkeep_savings: self.revenue_office_upkeep_savings,
             walls: self.walls,
             walls_breached: self.walls_breached,
             walls_level: self.walls_level,
@@ -1437,7 +1433,6 @@ impl CityView {
             capture_bounty: None,
             greece_captive_tech: false,
             greece_captive_at_risk: false,
-            revenue_office_upkeep_savings: None,
             walls: city.walls,
             walls_breached: false,
             walls_level: city.walls_level,
@@ -1744,9 +1739,6 @@ pub struct GoalCityView {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerView {
-    /// Added Gold per turn if this empire gains one city; zero while the next city is free.
-    #[serde(default)]
-    pub added_city_upkeep: i32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub campaigns: Vec<crate::campaigns::Campaign>,
     #[serde(
@@ -2061,7 +2053,6 @@ impl PlayerView {
             .collect();
         let cities: Vec<CityView> = self.cities.iter().map(CityView::slim_for_combat).collect();
         Self {
-            added_city_upkeep: self.added_city_upkeep,
             campaigns: Vec::new(),
             rule_experiments: self.rule_experiments,
             ai_alliances: self.ai_alliances,
@@ -3732,9 +3723,6 @@ fn build_player_view(
                 && state.players.iter().any(|r| {
                     r.alive && crate::rules::battle::greece_captive_available(state, c.id, r.id)
                 });
-            observed.revenue_office_upkeep_savings = (c.owner == me)
-                .then(|| economy::revenue_office_upkeep_savings(state, c))
-                .filter(|savings| *savings > 0);
             add_city_facts(state, me, c, vis, &mut observed);
             observed
         })
@@ -3744,7 +3732,6 @@ fn build_player_view(
 
     let (Some(income), Some(forecasts)) = (income, forecasts) else {
         return PlayerView {
-            added_city_upkeep: crate::economy::added_city_upkeep(state, me),
             campaigns: state.player(me).campaigns.clone(),
             rule_experiments: state.setup.rule_experiments,
             ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
@@ -4004,7 +3991,6 @@ fn build_player_view(
         Vec::new()
     };
     PlayerView {
-        added_city_upkeep: crate::economy::added_city_upkeep(state, me),
         campaigns: state.player(me).campaigns.clone(),
         rule_experiments: state.setup.rule_experiments,
         ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
@@ -5222,33 +5208,6 @@ pub(crate) mod tests {
         // Never shown on another empire's units.
         let foreign = spawn_unit(&mut s, P1, UnitKind::Spearman, at(10, 6));
         assert_eq!(saves(&s, foreign), None);
-    }
-
-    #[test]
-    fn added_city_upkeep_is_in_player_view_json() {
-        let mut s = test_state(40, 24);
-        for i in 0..4 {
-            add_city(&mut s, P0, at(2 + i * 5, 3), 1);
-        }
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 0);
-        add_city(&mut s, P0, at(22, 3), 1);
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 6);
-        let json = serde_json::to_value(player_view(&s, P0)).unwrap();
-        assert_eq!(json["added_city_upkeep"], 6);
-
-        add_city(&mut s, P0, at(2, 10), 1);
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 8);
-        s.setup.rule_experiments.city_upkeep_percent = Some(50);
-        // Rounding applies to each total (6*1/2 = 3, 7*2/2 = 7).
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 4);
-        s.setup.rule_experiments.city_upkeep_free = Some(8);
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 0);
-        s.setup.rule_experiments.no_city_upkeep = true;
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 0);
-        assert_eq!(
-            serde_json::to_value(player_view(&s, P0)).unwrap()["added_city_upkeep"],
-            0
-        );
     }
 
     #[test]

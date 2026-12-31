@@ -381,10 +381,11 @@ describe('Industry (Beta) Web UI', () => {
     // The build in progress has the 10 Munitions, so a second Musketman can't be bought.
     const buy = purchasePreviews({ kind: 'remote' } as never, city, view, [{ type: 'SetProduction', city: 1, item: musketman }], []);
     expect(buy.options.get('u:Musketman')?.reason).toBe('Needs 10 Munitions: you have 0 free. +2\u00a0a\u00a0turn, ready in 5 turns.');
-    // The city may still switch it to a Rifleman once the stock covers the higher cost.
-    const switching = (held: number) => { const v = { ...view, stockpiles: [stockRow('Munitions', held)] }; return liveResourceBlocker(v, city, opt(rifleman), pendingSpend(v, [{ type: 'SetProduction', city: 1, item: musketman }])); };
-    expect(switching(20)).toBeNull();
-    expect(switching(19)).toMatch(/^Needs 20 Munitions/);
+    // The city may still switch it to a Rifleman: its own 10 come back, so the engine's answer stands.
+    const needs = 'Needs 20 Munitions: you have 19. How to earn Munitions.';
+    const switching = (held: number, blocker: string | null) => { const v = { ...view, stockpiles: [stockRow('Munitions', held)] }; return liveResourceBlocker(v, city, { ...opt(rifleman), resource_blocker: blocker }, pendingSpend(v, [{ type: 'SetProduction', city: 1, item: musketman }])); };
+    expect(switching(20, null)).toBeNull();
+    expect(switching(19, needs)).toBe(needs);
 
     const cataphract: UnitView = {
       id: 51, owner: 0, kind: 'Cataphract', pos: { q: 1, r: 1 }, hp: 100, moves_left: 3, max_moves: 3,
