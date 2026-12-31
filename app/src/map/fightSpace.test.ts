@@ -71,9 +71,9 @@ function load(name: string) {
   return { rest: m.base.rest as number, tris, clip, idle: m.clips.idle ? 'idle' : 'march' };
 }
 const packs: Record<string, ReturnType<typeof load>> = {};
-/** The screen pixels of a posed figure: one row of the poser. A winner who steps in, or closes a stride, marches (`Pose::read` in board.rs). */
+/** The screen pixels of a posed figure: one row of the poser. A winner who steps in, closes a stride or fades on his way marches (`Pose::read` in board.rs). */
 function pixels(name: string, r: Float32Array | number[], o: number, cam: Camera): Mask {
-  const size = (sizes as Record<string, number>)[`unit-${name}`] ?? 1, p = packs[name] ??= load(name), clip = ['idle', 'march', 'strike', 'hit', 'fall', 'strike', 'march', 'march'][r[o + 6]!]!, done = clip === 'march' ? r[o + 7]! / r[o + 8]! : r[o + 7]!, still = clip === 'idle' || clip === 'hit';
+  const size = (sizes as Record<string, number>)[`unit-${name}`] ?? 1, p = packs[name] ??= load(name), clip = ['idle', 'march', 'strike', 'hit', 'fall', 'strike', 'march', 'march'][Math.abs(r[o + 6]!)]!, done = clip === 'march' ? r[o + 7]! / r[o + 8]! : r[o + 7]!, still = clip === 'idle' || clip === 'hit';
   const verts = p.clip(still ? p.idle : clip, clip === 'march' && p.idle !== 'march' ? 0.0625 + 0.5 * done : still ? 0 : done), turn = p.rest + Math.atan2(Math.sin(r[o + 4]! - p.rest), Math.cos(r[o + 4]! - p.rest)) * r[o + 5]!, c = Math.cos(turn), s = Math.sin(turn), at: { x: number; y: number }[] = [], mask: Mask = new Set();
   for (let i = 0; i < verts.length; i += 3) { const x = verts[i]! * size, y = verts[i + 1]! * size, z = verts[i + 2]!; at.push(worldToScreen(cam, W, H, r[o + 2]! + x * c - y * s + r[o + 15]! * z * size, r[o + 3]! + x * s + y * c + r[o + 16]! * z * size, onStone(z, size))); }
   for (let i = 0; i < p.tris.length; i += 3) {
@@ -87,7 +87,7 @@ const disc = (p: { x: number; y: number }, r: number): Mask => { const s: Mask =
 const covered = (mask: Mask, by: Box[]) => { let n = 0; for (const k of mask) { const x = k % 4096 + 0.5, y = Math.floor(k / 4096) + 0.5; if (by.some((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) n++; } return mask.size ? n / mask.size : 0; };
 
 interface Case { kind: string; what: 'kill' | 'hurt' | 'city' | 'dies'; scene?: string; loss: number; dir: Dir; zoom: number }
-/** A unit strikes a Spearman or a city to its `dir`. In the scene `iron` every tile has a resource. It `slips`: whoever is struck then goes out of sight. It `raids`: a rival strikes, and then goes out of sight. A Settler stands `beside us` or `beside them`. The attacker `marched` there first. Without `figures`, only the labels and the medallions. At `times` (ms) after the blow: the labels as drawn, and how much of each part of the fight they cover. */
+/** A unit strikes a Spearman or a city to its `dir`. In the scene `iron` every tile has a resource. It `slips`: whoever is struck then goes out of sight. It `raids`: a rival strikes, and then goes out of sight. A Settler stands `beside us` or `beside them`. The attacker `marched` there first, or strikes from the sea: `lands`. Without `figures`, only the labels and the medallions. At `times` (ms) after the blow: the labels as drawn, and how much of each part of the fight they cover. */
 function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[], figures = true) {
   const kills = what === 'kill', town = what === 'city', di = NAMES.indexOf(dir), turned = (n: number) => DIRS[NAMES[(di + n) % 6]!], side = turned(2), ranged = kind === 'Archer' || kind === 'Artillery', far = ranged ? 2 : 1, back = ranged ? 0 : what === 'dies' ? 100 : loss;
   const iron = scene.startsWith('iron'), marched = scene.endsWith('marched'), slips = scene.endsWith('slips'), raids = scene.endsWith('raids'), hills = scene.startsWith('hills'), me = scene.includes('raid') ? 1 : 0;
@@ -96,7 +96,7 @@ function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[
   const crowd = scene === 'crowd' ? NAMES.flatMap((n, i) => n === NAMES[(di + 3) % 6] ? [] : [unit(20 + i, i % 2, 'Spearman', by(AT, DIRS[n], 1))]) : [];
   const view = (units: object[]) => ({
     me, team: me, turn: 5, width: SIZE, height: SIZE, finished: false, diplomacy: { met: [0, 1], strangers: [], relations: [] },
-    tiles: Array.from({ length: SIZE * SIZE }, () => ({ explored: true, visible: true, terrain: hills ? 'Hills' : scene === 'sea' ? 'Ocean' : 'Plains', owner: null, resource: iron ? 'Iron' : null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
+    tiles: Array.from({ length: SIZE * SIZE }, (_, i) => ({ explored: true, visible: true, terrain: hills ? 'Hills' : scene === 'sea' || scene === 'lands' && i === home.r * SIZE + home.q + (home.r >> 1) ? 'Ocean' : 'Plains', owner: null, resource: iron ? 'Iron' : null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
     players: [{ id: 0, name: 'Russia', faction: 'Russia', era: 3, team: 0, alive: true }, { id: 1, name: 'Byzantium', faction: 'Byzantium', era: 3, team: 1, alive: true }], units: [...units, ...crowd, ...scene.endsWith('beside us') ? [{ ...unit(30, 0, 'Settler', home), military: false }] : scene.endsWith('beside them') ? [{ ...unit(31, 1, 'Settler', AT), military: false }] : []],
     cities: town ? [{ id: 50, owner: 1, name: 'Nicaea', pos: AT, hp: 160, max_hp: 200, population: 5, visible: true, capital: false, buildings: [], tiles: [], walls: 0, walls_hp: 0, strength: 20 }] : [], barbarian_camps: [], research: { known: [] }, aircraft: [],
   }) as unknown as PlayerView;
@@ -122,7 +122,7 @@ function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[
     input = { view: after, cam, width: W, height: H, dpr: 1, time: t, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null,
       seatColor: '#8c3a32', reducedMotion: false, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, edge, edgeUnits: edge && edgeNow(edge, after, t), fx: on ? { plan, t } : null, ended: on ? null : plan, panelFaces: scene === 'panel' ? [{ x: W / 2 + 45, y: 0, w: W, h: H }] : [], cues: cuesAt(cues, t, false, (h, blow) => without.fight ? plan.cueDelay.get(`${h.q},${h.r}`) ?? 0 : cueShownAt(plan, h, blow)) } as unknown as RenderInput;
     list = poser.cast(input) as typeof list | undefined ?? list;
-    const posed = poser.pose(input, t), r = posed.rows, parts: Record<string, Mask[]> = { body: [], attacker: [], weapon: [] };
+    const posed = poser.pose(input, t), r = posed.rows, parts: Record<string, Mask[]> = { body: [], attacker: [], weapon: [], boat: [] };
     input.modeledUnits = posed.places;
     const ctx: CanvasRenderingContext2D = paper({ globalAlpha: 1, font: '', drawImage: (image: unknown, x: number, y: number) => { if (image === ironArt) medallions.push(`${x.toFixed(1)},${y.toFixed(1)}`); }, fillText: (text: string, x: number, y: number) => {
       // A word is centred to the right of its unit's symbol.
@@ -130,7 +130,7 @@ function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[
     } });
     vi.mocked(drawTableFx).mockClear();
     const flags = draw(ctx, input).unitHits.map((h) => ({ ...h.rect })), look = vi.mocked(drawTableFx).mock.calls[0]?.[3];
-    for (let o = 0; figures && o < r.length; o += 17) { const id = list[r[o]!]!.id; if (id > 12 || id % 2 === 0 && r[o + 10]! >= 0.9) continue; parts[id % 2 ? 'attacker' : 'body']!.push(pixels(scene === 'sea' ? 'ship' : id % 2 ? PACKS[kind] ?? SIZED[kind] ?? AIR[kind]! : 'foot', r as Float32Array, o, cam)); }
+    for (let o = 0; figures && o < r.length; o += 17) { const id = list[r[o]!]!.id; if (id > 12 || id % 2 === 0 && r[o + 10]! >= 0.9) continue; const lets = scene === 'lands' && after.tiles[r[o + 1]!]!.terrain === 'Ocean'; if (lets && r[o + 10]! >= 0.9) continue; parts[lets ? 'boat' : id % 2 ? 'attacker' : 'body']!.push(pixels(scene === 'sea' || lets ? 'ship' : id % 2 ? PACKS[kind] ?? SIZED[kind] ?? AIR[kind]! : 'foot', r as Float32Array, o, cam)); }
     // Where the blows land and the shots leave: the same places for the whole fight.
     const now = [...plan.clashes.flatMap((c) => look?.muzzle?.(c, look.defender?.(c) ?? undefined) ?? []), ...plan.shots.flatMap((s) => s.shooter === 7 ? look?.muzzle?.(s) ?? [] : [])];
     if (now.length > points.length) points = now;
@@ -140,7 +140,7 @@ function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[
   const weapon = [...points, ...shotAt].map((p) => disc(p, Math.round(10 * zoom)));
   return { plan, input, points, targets, frames: frames.map(({ dt, labels, medallions, flags, parts }) => {
     const on = labels.filter((l) => l.alpha > 0.3), most = (m: Mask[]) => Math.max(0, ...m.map((k) => covered(k, on)));
-    return { dt, labels, medallions, parts, shares: { body: most(parts.body!), attacker: most(parts.attacker!), weapon: most(weapon), flag: Math.max(0, ...flags.flatMap((f) => on.map((l) => cut(l, f) / (f.w * f.h)))) } };
+    return { dt, labels, medallions, parts, shares: { body: most(parts.body!), attacker: most(parts.attacker!), boat: most(parts.boat!), weapon: most(weapon), flag: Math.max(0, ...flags.flatMap((f) => on.map((l) => cut(l, f) / (f.w * f.h)))) } };
   }) };
 }
 
@@ -171,6 +171,19 @@ it('knows how wide a boat is as a foot unit goes down with it', () => {
     const { frames, input, plan } = fight({ kind: 'Spearman', what: 'kill', scene: 'sea', loss: 12, dir, zoom }, [100, 300, 500]), [space] = fightSpaces(input, plan, new Map([[0, 'Russia'], [1, 'Byzantium']]));
     // Up and down the screen it is pushed as far as a boat that stays afloat.
     for (const { dt, parts } of frames) expect(covered(parts.body![0]!, [{ ...space!.boxes[0]!, y: 0, h: H }]), `${dir} ${zoom} at ${dt}`).toBeGreaterThan(0.95);
+  }
+});
+
+it.each(NAMES)('keeps the labels off the boat that let a winner off to strike %s', (dir) => {
+  for (const kind of ['Spearman', 'Cuirassier']) for (const loss of [0, 12]) for (const zoom of [1, 1.25]) {
+    const name = `${kind} ${loss} ${zoom}`, { frames, input, plan } = fight({ kind, what: 'kill', scene: 'lands', loss, dir, zoom }, [0, 100, 300, 500, 700]), [space] = fightSpaces(input, plan, new Map([[0, 'Russia'], [1, 'Byzantium']]));
+    for (const { dt, parts, labels, shares } of frames) {
+      expect(parts.boat, `${name} at ${dt}`).toHaveLength(1);
+      // The tips of its oars, its bow and its stern reach a little out of it. A winner who is struck back pushes his boat a little after the blow, so only the blow counts here.
+      if (!dt) expect(covered(parts.boat![0]!, [space!.boxes[4]!]), name).toBeGreaterThan(0.85);
+      if (dt) expect(labels.length, `${name} at ${dt}`).toBe(loss ? 2 : 1);
+      for (const [part, share] of Object.entries(shares)) expect(share, `${name} at ${dt}: ${part}`).toBeLessThan(0.1);
+    }
   }
 });
 

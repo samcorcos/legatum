@@ -51,6 +51,8 @@ export function fightSpaces(inp: RenderInput, plan: CombatPlan, factionOf: Reado
     const lies = u && death && !MACHINES.has(u.kind) && typeof pieceShape(view, u, factionOf.get(u.owner), home) === 'number';
     return { place, box: u && place ? [lies ? body(u, place, LYING, home, THROWN * (place.x - from.x) / (Math.hypot(place.x - from.x, place.y - from.y) || 1)) : body(u, place, undefined, home)] : [] };
   };
+  /** The boat that has let him off, or waits for him. */
+  const boat = (u: UnitView, stand: NonNullable<ReturnType<typeof contactPlace>>): Box[] => stand.boat ? [body(u, stand.boat, undefined, stand.boat.home)] : [];
   const flag = (u: UnitView, p: Pt, home?: number): Box => ({ ...badgeRect(spot(u, p, home).badge, badgeRadius(HEX_SIZE * z), u, factionOf.get(u.owner), u.owner === view.me, false), most: FLAG_SHOWS });
   // Only what is on the screen can be hidden.
   const seen = (boxes: Box[]) => boxes.flatMap((b) => {
@@ -60,7 +62,7 @@ export function fightSpaces(inp: RenderInput, plan: CombatPlan, factionOf: Reado
   const out: FightSpace[] = [];
   for (const c of plan.clashes) {
     const u = unit(c.attacker), stand = u ? contactPlace(at, c) : null, hit = struck(c, c.from, c.defender, c.t), boxes = hit.box;
-    if (u && stand) boxes.push(body(u, stand, undefined, stand.home), point(u, stand, c, hit.place ?? undefined), flag(u, stand, stand.home));
+    if (u && stand) boxes.push(body(u, stand, undefined, stand.home), point(u, stand, c, hit.place ?? undefined), flag(u, stand, stand.home), ...boat(u, stand));
     out.push({ t: c.t, until: c.t + FALL_MS, attacker: c.attacker, defender: c.defender, falls: falls(c.t, [c.attacker, c.defender]), late: late(c.t, c.attacker), front: u && stand ? spot(u, stand, stand.home).front : null, boxes: seen(boxes) });
   }
   for (const s of plan.shots) {

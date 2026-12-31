@@ -30,8 +30,10 @@ pub struct Stand {
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     /// What bends is always in sight and in its own colours. It has the ground it has covered in the first two
     /// (`march::rolled`), for its wheels, and in the third the way it leans (`lean::give`) and
-    /// how burnt it is (`lean::char`). The last says from 128 up to
-    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`) or of one who fell ([`shows`]).
+    /// how burnt it is (`lean::char`). From 128 up the third names what does not lean: 128 an aircraft in the air, 129
+    /// (`lean::WHOLE`) a boat, or siege gear while it fades, and 254 a caravan. The last says from 128 up to
+    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`), of one who fell or goes out of sight, and of a
+    /// unit, its gear and its boat as it goes aboard or ashore ([`shows`]).
     pub tint: [u8; 4],
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
@@ -317,9 +319,10 @@ pub struct Models {
     pipes: [[Option<RenderPipeline>; 2]; 3],
     /// Still, for the eye, with windows.
     town: Option<RenderPipeline>,
-    /// Bending and half there, for the eye: the depth of what is nearest, then its colour.
-    fading: Option<[RenderPipeline; 2]>,
-    paling: Option<RenderPipeline>,
+    /// Half there, for the eye: still, then bending. Each draws the depth of what is nearest, then its colour.
+    fading: [Option<[RenderPipeline; 2]>; 2],
+    /// The same for the sun.
+    paling: [Option<RenderPipeline>; 2],
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
@@ -458,8 +461,8 @@ impl Models {
             module: None,
             pipes: Default::default(),
             town: None,
-            fading: None,
-            paling: None,
+            fading: Default::default(),
+            paling: Default::default(),
             packs: Vec::new(),
             names: BTreeMap::new(),
         }
@@ -555,15 +558,22 @@ impl Models {
             let sun = sun_idx == 1;
             for &(fading, pack, _, _, windows) in &crowd.draws {
                 if fading {
-                    if sun && self.paling.is_none() {
-                        let built = self.build_pipe(d, "paling_sun", "half_there", Into::Sun, true);
-                        self.paling = Some(built);
+                    let bends = self.packs[pack].holds.is_some();
+                    let way = usize::from(bends);
+                    if sun && self.paling[way].is_none() {
+                        let vertex = if bends {
+                            "paling_sun"
+                        } else {
+                            "still_paling_sun"
+                        };
+                        let built = self.build_pipe(d, vertex, "half_there", Into::Sun, bends);
+                        self.paling[way] = Some(built);
                     }
-                    if !sun && self.fading.is_none() {
-                        self.fading =
-                            Some([Into::Depth, Into::Fading].map(|into| {
-                                self.build_pipe(d, "bending", "solid_color", into, true)
-                            }));
+                    if !sun && self.fading[way].is_none() {
+                        let vertex = if bends { "bending" } else { "still_fading" };
+                        let pipes = [Into::Depth, Into::Fading]
+                            .map(|into| self.build_pipe(d, vertex, "solid_color", into, bends));
+                        self.fading[way] = Some(pipes);
                     }
                     continue;
                 }
@@ -833,8 +843,10 @@ impl Models {
             }
         });
         if sun {
-            self.draw_those(pass, crowd, ground, true, |_, _| {
-                self.paling.as_ref().expect("Models::prepare before draw")
+            self.draw_those(pass, crowd, ground, true, |way, _| {
+                self.paling[usize::from(way > 0)]
+                    .as_ref()
+                    .expect("Models::prepare before draw")
             });
         }
     }
@@ -843,8 +855,10 @@ impl Models {
     /// laid over one another, a figure, its shield and its stand would add up to nearly solid.
     pub fn draw_fading(&self, pass: &mut RenderPass, crowd: &Crowd, ground: &[BindGroup; 2]) {
         for step in 0..2 {
-            self.draw_those(pass, crowd, ground, true, |_, _| {
-                &self.fading.as_ref().expect("Models::prepare before draw")[step]
+            self.draw_those(pass, crowd, ground, true, |way, _| {
+                &self.fading[usize::from(way > 0)]
+                    .as_ref()
+                    .expect("Models::prepare before draw")[step]
             });
         }
     }

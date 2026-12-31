@@ -209,7 +209,7 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     if s.blend.x != 0u || s.blend.w == 0u || part == 0u { return v.xyz; }
     return v*between(part,s.blend.zw,f32(s.blend.y)/255.);
 }
-@vertex fn still(c: Corner, s: Stand) -> Solid {
+fn stood(c: Corner, s: Stand) -> Solid {
     let p = worked(vec4(c.p,1.),c,s);
     var v = solid(blown(placed(p,s),s.at.xyz,s.blend),worked(vec4(c.n.xyz,0.),c,s),c,s);
     v.foot.w = ruffled(s.at.xy,s.blend);
@@ -226,6 +226,7 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     }
     return v;
 }
+@vertex fn still(c: Corner, s: Stand) -> Solid { return stood(c,s); }
 // A place or a direction, counted from its foot, as the swell tips it. So small a turn needs no sines.
 // A true turn, but for its size: that grows evenly, by the length of (tip, 1).
 fn tipped(p: vec3f, tip: vec2f) -> vec3f {
@@ -269,37 +270,53 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     v.packed.y = pack4x8unorm(vec4(vec3(128./255.*(1.-burnt)),s.tint.w));
     return v;
 }
+// `lean::WHOLE`.
+const WHOLE = 129u;
+// How deep a corner of what is half there lies in the picture. The ground is at the height `sole`.
+fn sunk_back(v: Solid, s: Stand, shown: f32, sole: f32) -> f32 {
+    let way = u32(s.tint.z*255.+.5);
+    // An aircraft in the air shades no ground.
+    if way > 127u && way != WHOLE { return v.clip.z; }
+    // Contact shade goes by depth alone (finish.wgsl), and would keep the print of one who is gone. So as he fades he goes back
+    // from the eye, each place along its own line of sight, till he is all but flat on the ground, half gone. Nothing moves
+    // on the screen. He may not go slower: the shade under a leg is as dark over a small gap as over a wide one. He keeps a
+    // little of it, or no part of him would hide the parts behind it, and they would be laid over one another.
+    let ground = board.eye+(v.p-board.eye)*max((sole+.5-board.eye.z)/(v.p.z-board.eye.z),1.);
+    let up = max(2.*shown-1.,0.);
+    // That brings all of him down at once, and what was too high to shade the ground comes within reach of it. A fallen horse is
+    // so big that the ground beside it would darken. So a rider sinks into the ground instead, evenly, the low parts first.
+    // In the fall to his left that shade would lie on the ground as one dark patch beside him. There all that is higher than about a unit
+    // and a half comes down to that at once, so that the shade goes first.
+    let high = max(v.p.z-sole,.1);
+    let sunk = select(1.-40.*(1.-shown)/high,min(1.,1.6*up/high),way == 4u);
+    let left = select(up*up,sunk,(way&3u) == 0u);
+    let flat_on = board.view*vec4(ground,1.);
+    return mix(flat_on.z/flat_on.w*v.clip.w,v.clip.z,max(left,.03));
+}
 @vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
     var v = ridden(bent(h,s),c,s);
     v.uv -= run(h,s);
     let shown = (s.tint.w*255.-128.)/127.;
-    if shown >= 0. && shown < 1. && s.tint.z < .5 {
-        // Contact shade goes by depth alone (finish.wgsl), and would keep the print of one who is gone. So as he fades he goes back
-        // from the eye, each place along its own line of sight, till he is all but flat on the ground, half gone. Nothing moves
-        // on the screen. He may not go slower: the shade under a leg is as dark over a small gap as over a wide one. He keeps a
-        // little of it, or no part of him would hide the parts behind it, and they would be laid over one another.
-        // The ground is at the height of his soles (`rings::STONE`).
-        let sole = s.at.z+2.772*s.at.w;
-        let ground = board.eye+(v.p-board.eye)*max((sole+.5-board.eye.z)/(v.p.z-board.eye.z),1.);
-        let up = max(2.*shown-1.,0.);
-        // That brings all of him down at once, and what was too high to shade the ground comes within reach of it. A fallen horse is
-        // so big that the ground beside it would darken. So a rider sinks into the ground instead, evenly, the low parts first.
-        // In the fall to his left that shade would lie on the ground as one dark patch beside him. There all that is higher than about a unit
-        // and a half comes down to that at once, so that the shade goes first.
-        let way = u32(s.tint.z*255.+.5);
-        let high = max(v.p.z-sole,.1);
-        let sunk = select(1.-40.*(1.-shown)/high,min(1.,1.6*up/high),way == 4u);
-        let left = select(up*up,sunk,(way&3u) == 0u);
-        let flat_on = board.view*vec4(ground,1.);
-        v.clip.z = mix(flat_on.z/flat_on.w*v.clip.w,v.clip.z,max(left,.03));
+    if shown >= 0. && shown < 1. {
+        // The ground is at the height of his soles (`rings::STONE`), and the water above the keel (`afloat::DRAFT`).
+        let sole = s.at.z+select(2.772,4.072,u32(s.tint.z*255.+.5) == WHOLE)*s.at.w;
+        v.clip.z = sunk_back(v,s,shown,sole);
     }
     return v;
 }
+// Whatever has no bones, half there: siege gear beside whoever goes aboard or out of sight. The third of its tint is no colour here.
+@vertex fn still_fading(c: Corner, s: Stand) -> Solid {
+    var v = stood(c,s);
+    v.packed.y = pack4x8unorm(vec4(vec3(128./255.),s.tint.w));
+    v.clip.z = sunk_back(v,s,(s.tint.w*255.-128.)/127.,s.at.z);
+    return v;
+}
 @vertex fn bending_simply(c: Corner, h: Hold, s: Stand) -> Solid { return ridden(bent_simply(h,s),c,s); }
-@vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f {
+fn stood_to_sun(c: Corner, s: Stand) -> vec4f {
     if driven_off(c,s) { return vec4(0.,0.,2.,1.); }
     return board.sun_view*vec4(blown(placed(worked(vec4(c.p,1.),c,s),s),s.at.xyz,s.blend),1.);
 }
+@vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f { return stood_to_sun(c,s); }
 fn bent_to_sun(c: Corner, h: Hold, s: Stand) -> vec4f { return board.sun_view*vec4(rides(vec4(c.p,1.)*bent(h,s),s),1.); }
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f { return bent_to_sun(c,h,s); }
 // The sun's picture knows nothing half there, so what fades leaves out more and more of its texels, in a fixed grain. A place reads
@@ -311,6 +328,9 @@ struct Paling {
 }
 @vertex fn paling_sun(c: Corner, h: Hold, s: Stand) -> Paling {
     return Paling(bent_to_sun(c,h,s),(s.tint.w*255.-128.)/127.);
+}
+@vertex fn still_paling_sun(c: Corner, s: Stand) -> Paling {
+    return Paling(stood_to_sun(c,s),(s.tint.w*255.-128.)/127.);
 }
 @fragment fn half_there(v: Paling) { if pow(max(v.shown,0.),6.) <= dither(v.clip.xy) { discard; } }
 @vertex fn bending_simply_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {

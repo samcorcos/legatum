@@ -12,7 +12,7 @@ import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './u
 import { watches } from './watch';
 
 // Solid pieces for the painted tokens' own clock and places. Every unit in sight gets one row on every frame, whatever
-// else is going on and however far away the view is.
+// else is going on and however far away the view is. One who goes aboard or ashore gets a second for the boat (`shoreOf`).
 
 /** A unit on its way: the hexes it walks, and the eased share behind the base and the linear share for the feet. */
 export interface Walk { path: readonly Hex[]; share: number; elapsed: number }
@@ -76,7 +76,7 @@ interface Rolling {
   since: number;
   puffs: Puff[];
 }
-interface Memory { /** The step it was on, of one at the edge of sight. */ edge?: FxStep; /** Which way it faces at rest, if not as its pack has it (`watches`). */ watch?: number; kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; /** How soon a winner begins to turn back (ms on the clock of the replay). */ turnsIn?: number; gone?: Pt; pace: Pt; usual: Pt; fall?: number }
+interface Memory { /** The step it was on, of one at the edge of sight. */ edge?: FxStep; /** Which way it faces at rest, if not as its pack has it (`watches`). */ watch?: number; kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; /** How soon a winner begins to turn back (ms on the clock of the replay). */ turnsIn?: number; gone?: Pt; pace: Pt; usual: Pt; fall?: number; /** Which way the boat points that lets him off, and how far it has turned there. */ bow?: { facing: number; turn: number } }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -219,6 +219,7 @@ const DIPS: Partial<Record<UnitKind, number>> = {
 };
 /** Which way they rest (`base.rest` in their packs). */
 const restsAt = (kind: UnitKind) => kind === 'MechanisedInfantry' ? 2.6 : kind === 'Artillery' ? -0.55 : -0.8;
+const BOAT_RESTS = -0.8;
 /** The short way round. */
 const short = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 /** The most of that, for a quick march. */
@@ -371,6 +372,49 @@ function legOf(path: readonly Pt[], share: number) {
 }
 
 const hexKey = (h: Hex) => `${h.q},${h.r}`;
+
+/** Going aboard or ashore. A boat waits this far from the middle of its hex, in hexes, where its stone is just clear of the beach. Whoever goes
+ *  aboard walks on to it over the water's edge, halfway between the two hexes, and is gone by `ABOARD` of the way from land to sea. Coming ashore
+ *  is the same the other way. All of it follows from the place he has reached, so it takes no time of its own. */
+const WAITS_OFF = 0.22, ABOARD = 0.72, BOAT_COMES = 0.3, STEPS_OFF = 0.5;
+/** Where an enemy's boat still goes down, his own comes only as he goes on from the water's edge, and is there by now. Then he steps aboard. */
+const BOAT_THERE = 0.6;
+/** How many hexes' worth of rowing brings a boat from where it waits to the middle of its hex. */
+const OARS = 0.5;
+interface Shore { land: number; sea: number; boards: boolean; /** From the middle of the land hex (0) to the middle of the sea hex (1). */ out: number; /** How far the boat is from the middle of its hex. */ off: number }
+function shoreOf(view: PlayerView, kind: UnitKind, a: Pt, b: Pt, share: number): Shore | undefined {
+  if (unitClass(kind) === 'Air' || span(a, b) > 2 * HEX_SIZE) return;
+  const [from, to] = [a, b].map(p => footing(view, pixelToHex(p.x, p.y, HEX_SIZE))) as [number, number], wet = [from, to].map(i => isWaterTerrain(view.tiles[i]?.terrain));
+  // At the edge of sight he keeps to the one tile that is seen.
+  if (wet[0] === wet[1] || !view.tiles[from]?.visible || !view.tiles[to]?.visible) return;
+  const boards = wet[1]!, out = boards ? share : 1 - share, k = Math.min(1, (1 - out) / (2 * WAITS_OFF));
+  return { land: boards ? from : to, sea: boards ? to : from, boards, out, off: WAITS_OFF * k * (2 - k) };
+}
+/** Where the boat stands, for one whose place on his way is `p`: ahead of whoever comes to it, and behind one who leaves it. */
+function boatAt({ shore, leg }: Pick<Located, 'shore' | 'leg'>, p: Pt): Pt {
+  if (!shore || !leg) return { x: p.x, y: p.y };
+  const by = (1 - shore.off - shore.out) * (shore.boards ? 1 : -1);
+  return { x: p.x + (leg.b.x - leg.a.x) * by, y: p.y + (leg.b.y - leg.a.y) * by };
+}
+/** How much of whoever goes aboard is gone, and how much of the boat has come. */
+function changing({ shore, wait, step, leg }: Pick<Located, 'shore' | 'wait' | 'step' | 'leg'>): { aboard: number; comes: number } {
+  if (!shore) return { aboard: 0, comes: 0 };
+  const over = (from: number, to: number) => smooth((shore.out - from) / (to - from));
+  const held = shore.boards && wait && !wait.drive && span(leg!.b, step!.to) < 1;
+  return held ? { aboard: over(BOAT_THERE, ABOARD), comes: over(STEPS_OFF, BOAT_THERE) } : { aboard: over(STEPS_OFF, ABOARD), comes: over(BOAT_COMES, STEPS_OFF) };
+}
+/** How far a boat has rowed on this road, and how far it rows in all, if it is boarded or left on the way. Its oars rest while it waits. */
+function rowing(view: PlayerView, kind: UnitKind, road: readonly Pt[], across: number, shore: Shore | undefined): { done: number; total: number } | undefined {
+  const legs = road.length - 1, i = Math.min(legs - 1, Math.floor(across)), crosses = (k: number) => k >= 0 && k < legs && !!shoreOf(view, kind, road[k]!, road[k + 1]!, 0);
+  const boards = !!shore?.boards, lands = !!shore && !boards;
+  let first = boards ? i + 1 : i, end = lands ? i : i + 1;
+  while (first > 0 && !crosses(first - 1)) first--;
+  while (end < legs && !crosses(end)) end++;
+  if (!first && end === legs) return;
+  const from = OARS * Number(first > 0), to = OARS * Number(end < legs), waits = (shore?.off ?? 0) / WAITS_OFF;
+  const done = boards ? from * (1 - waits) : from + (lands ? i + OARS * waits : across) - first;
+  return { done, total: from + end - first + to };
+}
 /** Whether a point is properly in its hex. A hop round a corner runs right along an edge, where rounding would put it in and out from frame to frame. */
 const within = (p: Pt) => span(p, world(pixelToHex(p.x, p.y, HEX_SIZE))) < HEX_SIZE * 0.85;
 /** Who has a place beside another at `t`, and which: 0 on the right, any other on the left. An aircraft over its city has one at the back. The rest stand in the middle, or are on their way.
@@ -649,7 +693,8 @@ const slotOffset = (m: Member, plan: CombatPlan, t: number, slot: number | undef
   slot === undefined ? { x: 0, y: 0 } : (towns.has(hexKey(whereabouts(m, plan, t))) ? townStack : pieceOffset)(slot);
 
 type Side = 'attacker' | 'defender';
-type Contact = Pt & { home: number; kind: UnitKind; owner: number };
+/** Where a unit is drawn, and the boat that waits for him or has let him off, if it shows too. */
+type Contact = Pt & { home: number; kind: UnitKind; owner: number; boat?: Pt & { home: number } };
 type ContactCache = Map<FxClash | FxShot | FxDeath, Partial<Record<Side, Contact | null>>>;
 interface FightContext { all: Member[]; allied: Allied; towns: Set<string>; small: Set<string>; giving: ReturnType<typeof givingWay>; rooms: Map<Beat, number>; places: Map<number | null, [ContactCache, ContactCache]> }
 const fightCache = new WeakMap<PlayerView, WeakMap<CombatPlan, Map<number | null, FightContext>>>();
@@ -684,7 +729,8 @@ function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undef
   if (stacked) { const o = (town ? townStack : pieceOffset)(slot); at.x += o.x; at.y += o.y; }
   // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
   const under = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)
-    : moved ? pixelToHex(at.x, at.y, HEX_SIZE) : u.pos), home = under >= 0 ? under : member.ground ?? footing(view, u.pos);
+    : moved ? pixelToHex(at.x, at.y, HEX_SIZE) : u.pos), shore = leg && shoreOf(view, u.kind as UnitKind, leg.a, leg.b, leg.share);
+  const home = shore ? shore.out < ABOARD ? shore.land : shore.sea : under >= 0 ? under : member.ground ?? footing(view, u.pos);
   const elephant = !stacked && elephantWithGear(view, piece, home);
   if (elephant) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
   const still = { ...at }, shift = ghost ? undefined : opts.unitShift;
@@ -695,11 +741,19 @@ function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undef
     const back = Math.max(0, (ELEPHANT_ASIDE.x * dx + ELEPHANT_ASIDE.y * dy) / far) * lungeAmount(t - c.t, timesOf(c, plan!), c.mounted) / lungeReach(c.mounted);
     at.x -= dx / far * back; at.y -= dy / far * back;
   }
-  return { at, middle, still, here, town, slot, stacked, home, elephant, step, wait, road, leg, moved, fallen, piece };
+  // A boat that attacks the land stops short of the beach.
+  const wet = (tile: number) => isWaterTerrain(view.tiles[tile]?.terrain);
+  if (!leg && wet(home)) for (const c of plan?.clashes ?? []) if (c.lunge && c.attacker === u.id && !wet(footing(view, pixelToHex(c.to.x, c.to.y, HEX_SIZE)))) {
+    const back = lungeAmount(t - c.t, timesOf(c, plan!), c.mounted) * (1 - WAITS_OFF / lungeReach(c.mounted));
+    at.x -= (c.to.x - c.from.x) * back; at.y -= (c.to.y - c.from.y) * back;
+  }
+  return { at, middle, still, here, town, slot, stacked, home, shore, elephant, step, wait, road, leg, moved, fallen, piece };
 }
 
+type Located = ReturnType<typeof locateMember>;
+
 /** Final world coordinates of a located member after its slide-into-place, shoves and giving-way. */
-function finishPlace(base: ReturnType<typeof locateMember>, slip: Pt, member: Member, view: PlayerView, plan: CombatPlan | undefined, t: number, all: readonly Member[], allied: Allied, small: ReadonlySet<string>, giving: ReturnType<typeof givingWay> | undefined, rooms: Map<Beat, number>, own: readonly Beat[]) {
+function finishPlace(base: Located, slip: Pt, member: Member, view: PlayerView, plan: CombatPlan | undefined, t: number, all: readonly Member[], allied: Allied, small: ReadonlySet<string>, giving: ReturnType<typeof givingWay> | undefined, rooms: Map<Beat, number>, own: readonly Beat[]) {
   const { unit: u, death } = member;
   // Every unit on water is drawn as a ship, even a rider with a distinctive mount.
   const give = !own.length ? 0 : isWaterTerrain(view.tiles[base.home]?.terrain) ? 0.65 : giveOf(base.piece);
@@ -761,15 +815,19 @@ export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedA
   });
   const slip = input.reducedMotion ? { x: 0, y: 0 } : slipAt(member, view, plan, t, ctx.all, ctx.allied, ctx.towns, airUnit);
   const { x, y, home } = finishPlace(base, slip, member, view, plan, t, ctx.all, ctx.allied, ctx.small, ctx.giving, ctx.rooms, beatsOf(plan).get(member.unit.id) ?? []);
-  const place = { x, y, home, kind: member.unit.kind as UnitKind, owner: member.unit.owner };
+  const boat = boatAt(base, { x, y }), afloat = isWaterTerrain(view.tiles[home]?.terrain), waits = !afloat && changing(base).comes > 0;
+  const place: Contact = { ...(afloat ? boat : { x, y }), home, kind: member.unit.kind as UnitKind, owner: member.unit.owner, ...(waits && { boat: { ...boat, home: base.shore!.sea } }) };
   places[role] = place;
   return place;
 }
 
+/** The land tile of one who goes aboard or ashore, and how far his marks have gone from their place over him to that over the boat (0 to 1). */
+export interface Boarding { land: number; share: number }
+
 export interface Poses {
   rows: Float32Array;
   /** Where each body stands, in map pixels, and the tile it is drawn on. Its marks go there too. */
-  places: Map<number, Pt & { home: number }>;
+  places: Map<number, Pt & { home: number; boarding?: Boarding }>;
   /** The aircraft in the air now, by number: the tile each is drawn on, and how much of it this seat sees. */
   air: Map<number, { home: number; share: number }>;
   /** What the machines raise behind them: and how far gone each puff is (0 to 1). */
@@ -804,6 +862,7 @@ export function unitPoser() {
       giving = ctx?.giving;
       return shown.pieces;
     },
+    /** One row for each unit in sight, and a second for the boat of one who goes aboard or ashore, while both show. */
     pose(input: RenderInput, now: number): Poses {
       const { view, fx, cam } = input;
       const rows: number[] = [], places: Poses['places'] = new Map(), air: Poses['air'] = new Map(), dust: Poses['dust'] = [];
@@ -835,7 +894,7 @@ export function unitPoser() {
         const base = locateMember(member, view, fx?.plan, t, slots, towns, shown!.pieces[index]!, waits, {
           walk, ghost, unitPos: input.unitPos.get(u.id), unitShift: input.unitShift?.get(u.id),
         });
-        const { middle, still, town, slot, stacked, home, elephant, step, wait, road, leg, moved, fallen } = base;
+        const { middle, still, town, slot, stacked, home, shore, elephant, step, wait, road, leg, moved, fallen } = base;
 
         // Another model in its place starts afresh.
         // So does one that comes back into sight. Until one that leaves is gone, it keeps the way it last walked, or stood.
@@ -886,9 +945,10 @@ export function unitPoser() {
           if (m.rolling && (m.turn > 0 || was?.watch !== undefined)) { m.facing = m.rolling.way; m.turn = 1; }
           m.rolling = undefined;
         } else if (!m.rolling) {
-          const out = m.turn > 0, way = out ? packs + short(m.facing - packs) * smooth(m.turn) : m.watch ?? packs;
-          m.rolling = { way, from: way, out, since: DUST_APART, puffs: [] };
-          if (out) { m.facing = way; m.turn = 1; }
+          const out = m.turn > 0, way = out ? BOAT_RESTS + short(m.facing - BOAT_RESTS) * smooth(m.turn) : m.watch ?? packs;
+          m.rolling = { way, from: out ? BOAT_RESTS : way, out, since: DUST_APART, puffs: [] };
+          // He may still be turning to the shore as the boat lets him off.
+          if (out) m.facing = BOAT_RESTS + short(m.facing - BOAT_RESTS);
         }
         const heavy = m.rolling && { ...m.rolling };
         m.rolling = heavy;
@@ -996,7 +1056,8 @@ export function unitPoser() {
           if (Math.hypot(x, y) >= 0.0005) { sway.x = x; sway.y = y; }
         }
         m.road = road;
-        if (turning && !leg && !fighting && !veil && t < turning.end + STEPS_ON_MS) {
+        const lastLeg = latest?.path.slice(-2);
+        if (turning && !leg && !fighting && !veil && t < turning.end + STEPS_ON_MS && !(water && shoreOf(view, u.kind as UnitKind, lastLeg![0]!, lastLeg![1]!, 1))) {
           // He goes on stepping where he stands while he turns.
           const steps = giveOf(base.piece) === 1 ? 2 : 1;
           clip = Clip.Walk; total = steps * 1.5; progress = steps * (1 + (t - turning.end) / STEPS_ON_MS / 2);
@@ -1032,7 +1093,7 @@ export function unitPoser() {
           total = m.fall ??= Math.sin(seen) <= 0 ? 0 : Math.cos(seen) > -0.5 ? 1 : 2;
         }
 
-        // The board fades nobody on a march, and nobody here fades on one.
+        // A march has another number in the place of the fade, so whoever comes into sight or leaves it doesn't fade on one. Going aboard is sent apart, below.
         if (veil > 0 && clip !== Clip.Walk) fade = Math.max(fade, veil);
 
         // A winning tank straightens its gun before it starts driving into the hex.
@@ -1115,9 +1176,25 @@ export function unitPoser() {
             if (stop < ends && stop - t <= 210) { sent = Clip.Close; rolled = stop - t; }
           }
         }
-        rows.push(index, home, x, y, heavy ? short(heavy.way) : m.facing, heavy ? Number(m.turn > 0 || m.watch !== undefined) : smooth(m.turn),
-          sent, clip === Clip.Walk ? progress : clamp(progress), total, rolled, clip === Clip.Walk ? ahead : fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
-        places.set(u.id, { x, y, home });
+        // His boat keeps to the way over the shore, whatever he does on the beach.
+        if (shore) {
+          const over = heading(leg!.a, leg!.b), bow = shore.boards || !was?.bow && !water ? { facing: over, turn: 1 } : water ? { facing: m.facing, turn: m.turn }
+            : { facing: was!.bow!.facing + short(over - was!.bow!.facing) * (1 - Math.exp(-spent / CORNER_MS)), turn: clamp(was!.bow!.turn + spent / TURN_MS) };
+          m.bow = bow;
+          if (water) { m.facing = bow.facing; m.turn = bow.turn; }
+        } else m.bow = undefined;
+        const boat = boatAt(base, { x, y }), turned = heavy ? Number(m.turn > 0 || m.watch !== undefined) : smooth(m.turn), faces = heavy ? short(heavy.way) : m.facing;
+        const oars = leg && (water || shore) && rowing(view, u.kind as UnitKind, step ? step.path : walk!.path.map(world), leg.across, shore);
+        const change = changing(base), aboard = shore && water ? 1 : change.aboard, comes = water ? 0 : change.comes;
+        const drawn = water ? boat : { x, y }, walks = clip === Clip.Walk, fades = !water && aboard > 0;
+        if (walks && water && oars) { progress = oars.done; total = oars.total; }
+        // A walk fades only with its number below zero: `ahead` has the place of the fade.
+        rows.push(index, home, drawn.x, drawn.y, faces, turned, walks && fades ? -sent : sent, walks ? progress : clamp(progress), total, rolled,
+          fades ? Math.max(fade, aboard) : walks ? ahead : fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x + drawn.x - x, m.at.y + way.y + drawn.y - y, lean.x, lean.y);
+        if (comes && oars) {
+          rows.push(index, shore!.sea, boat.x, boat.y, m.bow!.facing, smooth(m.bow!.turn), -Clip.Walk, oars.done, oars.total, 0, 1 - comes, boat.x, boat.y, boat.x, boat.y, 0, 0);
+        }
+        places.set(u.id, { x: x + (boat.x - x) * aboard, y: y + (boat.y - y) * aboard, home, ...(shore && { boarding: { land: shore.land, share: smooth((shore.out - STEPS_OFF) / (1 - STEPS_OFF)) } }) });
       });
       memory = next;
       if (fx) shown.flyers.forEach((f, i) => {
