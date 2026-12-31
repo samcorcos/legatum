@@ -41,6 +41,7 @@ import { buyIsPrimary } from './CityBuy';
 import { Amounts } from './Amounts';
 import { OrderText } from './OrderText';
 import { SiegeAlerts } from './SiegeAlerts';
+import { WearyAlerts } from './WearyAlerts';
 import { MarketAlerts, TradeAlerts } from './TradeAlerts';
 import { PaymentAlerts } from './PeacePayments';
 import { useCityAlarms } from './useCityAlarms';
@@ -276,6 +277,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
       {railList && <UrgentNews />}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
+      {!eliminated && <WearyAlerts />}
       <TradeAlerts view={view} />
       <PaymentAlerts view={view} />
       {!eliminated && <MarketAlerts view={view} orders={orders[seat] ?? []} errors={seatErrors} />}

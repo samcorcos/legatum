@@ -780,7 +780,6 @@ fn hide_in_event(
             ceded,
             returned,
             fallen,
-            ..
         } => {
             for row in ceded.iter_mut().chain(returned) {
                 if Some(row.legal) == *fallen {
@@ -830,10 +829,8 @@ fn hide_in_event(
         Event::Coalition {
             team: Some(team), ..
         } => seats.team(team),
-        Event::WarWearied { a, b, tired, .. } => {
-            seats.team(tired);
-            seats.pair(a, b);
-        }
+        // Told to `team` alone, the reader's own.
+        Event::WarWearied { enemy, .. } => seats.team(enemy),
         Event::OrderFailed { reason, .. }
         | Event::MoveBlocked { reason, .. }
         | Event::UnitDisbanded { reason, .. }

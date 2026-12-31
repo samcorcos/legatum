@@ -7,11 +7,11 @@ import { create } from 'zustand';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
 import { DISCOVERY_IDS, discoverySuggestion, paymentFrom } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
+import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isNoGoldPlayer, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
 import { placeName, unmetPlayer } from '../empires';
 import { atWar, isThreat, peacefulAt, queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
-import { canImpose, lastCitiesOccupied, warFront } from '../limitedWars';
+import { canImpose, lastCitiesOccupied, wearinessPercent } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { afterOrderedHits, cityExposed } from '../bombard';
@@ -35,8 +35,8 @@ import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
-/** The share of city Gold lost to war weariness that is worth a first explanation. */
-const WEARY_GOLD_PERCENT = 15;
+/** The percent war weariness costs (`wearinessPercent`) that is worth a first explanation. */
+const WEARY_PERCENT = 15;
 /** What a province puts first, which city you run by hand, a Forge and what you buy or sell at the world market are your choices: the advisor never makes them for you. */
 export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove']);
 export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'automate' | 'provinceFocus' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'stockpileKeep' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
@@ -608,19 +608,17 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const capital = seat == null ? null : `${possessiveName(people)} capital${seatName ? `, ${seatName},` : ''}`;
     const held = v.cities.find((c) => c.pos.q === garrison.pos.q && c.pos.r === garrison.pos.r);
     const canRaze = held?.detail?.captured && !held.original_capital && !held.detail.raze_blocker;
-    const enemy = v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1, front = warFront(v, enemy);
-    // On a War's last turn nobody can answer an offer: the Peace that comes anyway settles the city.
-    const lastTurn = !!front && !front.waits && front.ends_turn != null && front.ends_turn <= v.turn;
+    const enemy = v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1;
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
       why: `You occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you${capital ? ` or ${capital} falls` : ''}. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.${canRaze ? ` Or select ${city} and raze it: your army is free once the city is destroyed.` : ''}`,
-      steps: [{ instruction: canImpose(v, enemy) ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : lastTurn ? `Open Diplomacy to see who keeps ${city}. Peace comes at the end of this turn.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy') }],
+      steps: [{ instruction: canImpose(v, enemy) ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }
-  // Weariness is a cost no other rule explains, so say it once, when it first takes a noticeable share of the Gold.
-  const tired = v.diplomacy.limited?.gold_percent ?? 0;
-  if (tired >= WEARY_GOLD_PERCENT && !seen.includes('warWeariness') && !ctx.techOpen && !ctx.selection) {
+  // Weariness is a cost no other rule explains, so say it once, when it first costs a noticeable amount.
+  const tired = wearinessPercent(v);
+  if (tired >= WEARY_PERCENT && !seen.includes('warWeariness') && !ctx.techOpen && !ctx.selection) {
     return { id: 'warWeariness', title: 'Your people are tired of War',
-      why: `War weariness takes ${tired}% of your cities’ Gold. It grows each turn and with every unit or city you lose. If either side reaches 100, the War ends two turns later, unless a side is holding its victory target.`,
+      why: `War weariness ${isNoGoldPlayer(v) ? `makes your army eat ${tired}% more Food` : `takes ${tired}% of your cities’ Gold`}. It rises with turns, lost units and lost cities, and stops at Peace.`,
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Diplomacy to see how tired each side is.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }

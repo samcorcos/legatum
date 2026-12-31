@@ -307,25 +307,6 @@ fn an_ordinary_offer_still_waits_for_an_answer() {
     assert!(at_war(&s, A, B) && imposed(&events) == 0);
 }
 
-#[test]
-fn the_last_turn_is_not_too_late_and_the_clock_adds_nothing() {
-    let w = beaten();
-    let (s, _) = turn(&w.s, &[]);
-    let (s, _) = turn(&s, &[]);
-    assert_eq!(front(&s, A, B).ends_turn, Some(s.turn));
-    refused(&s, A, proposes(&s, B, &[]));
-    let (s, events) = turn(&s, &[(A, impose(&s, B, &w.b[1..2]))]);
-    assert_eq!(usual(&s, s.team_of(A)), 400);
-    assert_eq!(owner(&s, w.b[0]), (B, None));
-    assert_eq!(
-        events
-            .iter()
-            .filter(|e| matches!(e, Event::PeaceEstablished { .. }))
-            .count(),
-        1
-    );
-}
-
 /// A garrison killed and not replaced frees its city before the terms are read (rules 198).
 #[test]
 fn a_slain_garrison_stops_it() {
@@ -343,26 +324,6 @@ fn a_slain_garrison_stops_it() {
     let (s, events) = turn(&w.s, &[(A, impose(&w.s, B, &w.b[2..3])), (B, shot)]);
     assert_eq!(owner(&s, w.b[1]), (B, None));
     assert!(at_war(&s, A, B) && lapsed(&events, A) && imposed(&events) == 0);
-}
-
-/// Terms stopped on the War's last turn leave the deadline to end it, with the deadline's own terms.
-#[test]
-fn stopped_on_the_last_turn_the_deadline_still_brings_peace() {
-    let w = beaten();
-    let (s, _) = turn(&w.s, &[]);
-    let (s, _) = turn(&s, &[]);
-    assert_eq!(front(&s, A, B).ends_turn, Some(s.turn));
-    let back = w.b[1];
-    let order = [(A, impose(&s, B, &w.b[2..3]))];
-    let (s, events) = after(&s, &order, |s| {
-        battle::capture_city(s, back, B, &mut Vec::new());
-    });
-    assert!(lapsed(&events, A) && imposed(&events) == 0);
-    assert!(!at_war(&s, A, B));
-    assert_eq!(
-        w.b.iter().map(|c| owner(&s, *c).0).collect::<Vec<_>>(),
-        [A, B, A, A]
-    );
 }
 
 #[test]
@@ -479,26 +440,6 @@ fn an_ally_that_frees_a_city_stops_the_terms() {
         }
         assert!(!front(&s, A, B).impose);
     }
-}
-
-/// On the War's last turn the freed city is B's, and only the others are kept and counted.
-#[test]
-fn a_city_freed_on_the_last_turn_is_not_kept() {
-    let w = beaten();
-    let (s, _) = turn(&w.s, &[]);
-    let (mut s, _) = turn(&s, &[]);
-    assert_eq!(front(&s, A, B).ends_turn, Some(s.turn));
-    let walk = relief(&mut s, w.b[1]);
-    let (s, events) = turn(&s, &[(A, impose(&s, B, &w.b)), (C, walk)]);
-    assert!(lapsed(&events, A) && !at_war(&s, A, B) && s.player(B).alive);
-    assert_eq!(
-        w.b.iter().map(|c| owner(&s, *c)).collect::<Vec<_>>(),
-        [(A, None), (B, None), (A, None), (A, None)]
-    );
-    assert_eq!(usual(&s, s.team_of(A)), 1600);
-    assert_eq!(usual(&s, s.team_of(C)), 0);
-    let at = s.cities[&w.b[1]].pos;
-    assert!(s.units_at(at).any(|u| u.owner == C), "the guard stays");
 }
 
 /// An ally's guns neither free an occupied city nor destroy it: they stop at its last population.

@@ -17,7 +17,7 @@ import { PeaceTalks } from './PeaceTalks';
 
 let container: HTMLDivElement, root: Root, view: PlayerView;
 const tired = { total: 40, turns: 40, units: 0, cities: 0 };
-const city = (id: number, legal: number, holder: number): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points: 1, kept: legal !== holder });
+const city = (id: number, legal: number, holder: number): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points: 1 });
 const war = (front: Partial<WarFront>) => {
   view.diplomacy.relations = [{ a: 0, b: 1, state: 'War', effective_turn: 1, guarantee_until: 0, version: 0, war_id: 1, declarers: [0] }];
   view.diplomacy.actions = [{ order: { type: 'ProposeTreaty', to: 1, kind: 'Peace' }, effective_turn: 3, blocked_reason: null } as never];
@@ -103,12 +103,12 @@ const empirePage = () => act(() => {
   root.render(<><DiplomacyPanel /><PeaceTalks /></>);
 });
 const onScreen = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
-const deadline = 'Peace comes at the end of this turn: it’s too late for an offer';
+const outstanding = 'An offer is already outstanding.';
 const sent = { id: 9, from: 0, to: 1, proposer: 0, kind: 'Peace', created_turn: 1, respond_by: 4, relation_version: 0 } as PeaceProposal;
 it.each([
-  ['on the War’s last turn', deadline, [], 0], ['over your own open offer', 'An offer is already outstanding.', [sent], 0],
+  ['over your own open offer', outstanding, [sent], 0],
   // Player 1 is your teammate.
-  ['for the cities a teammate holds', deadline, [], 1],
+  ['for the cities a teammate holds', outstanding, [sent], 1],
 ] as const)('imposes Peace %s', (_, blocked, proposals, holder) => {
   war({ impose: true, cities: [city(10, 2, holder), city(11, 2, holder)] });
   view.diplomacy.actions[0]!.blocked_reason = blocked;
@@ -171,7 +171,7 @@ it('a refused demand for their last city still sends, and a title names it', () 
 });
 
 // Quick deals: the same table, whatever closes the ordinary offer.
-it.each([[deadline, []], ['You already have an open offer with them', [sent]]] as const)('Quick deals imposes Peace though "%s"', (blocked, proposals) => {
+it.each([[outstanding, []], ['You already have an open offer with them', [sent]]] as const)('Quick deals imposes Peace though "%s"', (blocked, proposals) => {
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0)] });
   view.diplomacy.actions[0]!.blocked_reason = blocked;
   view.diplomacy.proposals = [...proposals];
@@ -184,7 +184,7 @@ it.each([[deadline, []], ['You already have an open offer with them', [sent]]] a
 });
 it('Quick deals keeps an ordinary blocked Peace blocked', () => {
   war({ cities: [city(10, 2, 0)] });
-  view.diplomacy.actions[0]!.blocked_reason = deadline;
+  view.diplomacy.actions[0]!.blocked_reason = outstanding;
   dealsPage();
   expect(document.querySelector('button[data-testid="trade-cell"]')).toBeNull();
 });

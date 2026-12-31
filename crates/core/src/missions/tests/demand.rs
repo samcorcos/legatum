@@ -318,7 +318,6 @@ fn attempt(faction: Faction) -> Attempt {
         since: 1,
         units_lost: [0; 2],
         cities_destroyed: [0; 2],
-        countdown: None,
     }];
     open_age(&mut s, 9);
     let slot = concession_slot(faction).unwrap();

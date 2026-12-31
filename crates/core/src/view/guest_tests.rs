@@ -1027,7 +1027,6 @@ fn the_fall_of_constantinople_does_not_say_which_unmet_empires_it_was() {
             Event::WarSettled {
                 ceded: vec![row],
                 returned: Vec::new(),
-                forced: false,
                 fallen: Some(fallen),
             },
         ];
