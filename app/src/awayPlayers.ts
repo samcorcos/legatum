@@ -1,5 +1,5 @@
 // Online: the other human players whose computers are not connected right now. Their seats do not hold
-// up the turn (the host ends it without them: a Hard AI plays an absent player's empire, and an empire
+// up the turn (the host ends it without them: an AI plays an absent player's empire, and an empire
 // with nobody to come back, or with orders already queued, gets no new orders), so the game says who is
 // away and asks before a Ready that would end the turn without them.
 import type { State } from './store';
@@ -11,7 +11,7 @@ export interface AwayPlayer {
   name: string;
   /** The empire, named by its faction, e.g. "India"; "Alice's empire" before this seat has met it. */
   empire: string;
-  /** A Hard AI plays this empire's turn until the player rejoins. */
+  /** An AI plays this empire's turn until the player rejoins. */
   standIn: boolean;
 }
 

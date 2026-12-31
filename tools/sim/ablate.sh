@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Faction-rule ablation census: for one faction, a paired census of "control" against each of the
-# faction's rules switched off (legatum-sim --rule-off), using six-player random full-roster Hard
+# faction's rules switched off (legatum-sim --rule-off), using six-player random full-roster Normal
 # games (`--players 6 --random-all-factions --difficulty hard`, no forced or excluded civilizations)
 # with the same seeds and seat assignments in every arm, then a report.
 #

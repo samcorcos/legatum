@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The live AI speed budget (plans/ai-war.md W0.3): 8-empire Standard games, every seat AI, per-seat
-# planning and whole-lobby turn times, native (one thread) and WASM (Node/V8), Hard and Hard+Search.
+# planning and whole-lobby turn times, native (one thread) and WASM (Node/V8), Normal and Normal+Search.
 #   tools/perf/ai-budget.sh                       # build both, 6 seeds x hard,search x native,wasm
 #   SEEDS="7000001 7000002" TURNS=100 MODES=hard tools/perf/ai-budget.sh
 # CSVs land in ~/LegatumRuns/ai-war-w0/budget/ (OUT=...); summarize with tools/perf/budget_summary.py. Runs JOBS (default 2)

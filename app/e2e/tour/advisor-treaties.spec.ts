@@ -1,5 +1,5 @@
 // The advisor's treaty tips walked live (#2131): Peace, an Alliance, the coalition, Gold for a partner, and the wonders a mission asks for.
-// Peace and Alliance override nothing: each checked-in save is played from the seat whose Hard plan really makes that
+// Peace and Alliance override nothing: each checked-in save is played from the seat whose AI plan really makes that
 // offer, so those walks also prove the plan reaches the card. The coalition walk stages a runaway leader in the on-screen
 // view. Each step's ring is on the control it names, and following the ring ends in the queued order.
 import { readFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ function saveFor(name: string, seat: number, { later = 0, deals = false, wonderI
   return JSON.stringify({ ...file, game: game.save(), turn: file.turn + later });
 }
 
-/** The view and the Hard plan of `seat`, now and on each of the next 8 turns. */
+/** The view and the AI's plan of `seat`, now and on each of the next 8 turns. */
 function* turnsAhead(name: string, seat: number) {
   initSync({ module: readFileSync(fileURLToPath(new URL('../../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
   const game = Game.load((JSON.parse(saveFor(name, seat, { deals: true })) as { game: string }).game);
@@ -56,7 +56,7 @@ function* turnsAhead(name: string, seat: number) {
   }
 }
 
-/** Positions with a War the Hard plan wants to end, the clearest first. */
+/** Positions with a War the AI's plan wants to end, the clearest first. */
 const WARS = {
   free: [['p895-athens-bomber-1916', 3], ['sidebar-mid-t117', 2], ['sidebar-mid-t119', 7], ['p892-fighter-t204-1432', 6]],
   priced: [['p892-fighter-t204-1432', 3], ['sidebar-mid-t119', 2], ['p892-race-panel-t203', 0], ['p892-race-panel-t203', 5]],
@@ -81,7 +81,7 @@ function peacePosition(price: keyof typeof WARS) {
   throw new Error(`No ${price} Peace to tour. Add another position to WARS.\n${seen.join('\n')}`);
 }
 
-/** The first turn the Hard plan sends Gold to an empire at War with `leader`. */
+/** The first turn the AI's plan sends Gold to an empire at War with `leader`. */
 function giftPosition(save: string, seat: number, leader: number) {
   for (const { later, view, plan } of turnsAhead(save, seat)) {
     const gift = plan.find((o) => o.type === 'GiveGold');
@@ -257,7 +257,7 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
 
   test('Gold for a partner at War with the race leader: from the tip to the queued gift', async ({ page }) => {
     test.setTimeout(180_000);
-    // Render only: empire 7 leads the race. The partner really is at War with it, and the seat's Hard plan really sends the Gold.
+    // Render only: empire 7 leads the race. The partner really is at War with it, and the seat's AI plan really sends the Gold.
     const [save, seat, leader] = ['p892-race-panel-t203', 0, 7] as const;
     const { later, turn, partner, amount } = giftPosition(save, seat, leader);
     await open(page, save, seat, turn, 'aid', { later, deals: true });

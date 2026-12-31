@@ -32,7 +32,7 @@ pub struct ScorePrediction {
 pub struct Predictions {
     /// What good play looks like, recorded before measuring the AI.
     pub good_play: String,
-    /// What the Hard AI is expected to do from this position.
+    /// What the Normal AI is expected to do from this position.
     pub ai_play: String,
     pub ai_score: ScorePrediction,
 }
@@ -160,7 +160,7 @@ pub struct ScenarioFile {
     /// The human player's own result from this position (war scenarios only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub human: Option<HumanResult>,
-    /// An AI empire that rushes on a script instead of the Hard AI's own play.
+    /// An AI empire that rushes on a script instead of the Normal AI's own play.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rusher: Option<Rusher>,
     /// What each AI seat remembered at the start (war scenarios cut from a playtest: the brains'
@@ -419,7 +419,7 @@ mod tests {
             title: "Sample".into(),
             faction: state.players[2].faction,
             seat: PlayerId(2),
-            difficulty: AiDifficulty::Hard,
+            difficulty: AiDifficulty::Normal,
             minutes: 5,
             briefing: "Found a second city.".into(),
             tests: String::new(),
@@ -535,7 +535,7 @@ mod tests {
             if p.id != PlayerId(2) {
                 assert_eq!(
                     prepared.setup.players[p.id.0 as usize].difficulty,
-                    AiDifficulty::Hard
+                    AiDifficulty::Normal
                 );
             }
         }

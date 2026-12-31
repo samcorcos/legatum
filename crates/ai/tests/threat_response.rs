@@ -134,8 +134,8 @@ fn resolve_archived(state: &GameState, orders: &BTreeMap<PlayerId, Vec<Order>>) 
     next
 }
 
-fn hard(state: &GameState, p: PlayerId) -> ScriptedBrain {
-    brain(state, p, AiDifficulty::Hard)
+fn normal(state: &GameState, p: PlayerId) -> ScriptedBrain {
+    brain(state, p, AiDifficulty::Normal)
 }
 
 fn top_threat(brain: &ScriptedBrain) -> Option<PlayerId> {
@@ -176,7 +176,7 @@ fn watching_ais_mark_the_conqueror_within_a_few_turns() {
         .map(|p| p.id)
         .collect();
     let mut brains: BTreeMap<PlayerId, ScriptedBrain> =
-        ais.iter().map(|p| (*p, hard(&state, *p))).collect();
+        ais.iter().map(|p| (*p, normal(&state, *p))).collect();
     let mut first: BTreeMap<PlayerId, u32> = BTreeMap::new();
     for (turn, orders) in recorded() {
         for (p, brain) in brains.iter_mut() {
@@ -217,7 +217,7 @@ fn fresh_brains_on_the_turn_45_save_respond_immediately() {
     let state = at(45);
     let mut prepared = 0;
     for p in [SPARTA, ATHENS, SWITZERLAND, INDIA] {
-        let mut brain = hard(&state, p);
+        let mut brain = normal(&state, p);
         let view = player_view(&state, p);
         let orders = brain.orders(&view);
         assert_valid(&state, p, &orders);
@@ -264,7 +264,7 @@ fn resumed_ais_do_not_sign_with_the_conqueror() {
         .players
         .iter()
         .filter(|p| !p.is_human)
-        .map(|p| (p.id, hard(&state, p.id)))
+        .map(|p| (p.id, normal(&state, p.id)))
         .collect();
     for _ in 0..10 {
         let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
@@ -310,7 +310,7 @@ fn hidden_human_units_cannot_change_threat_decisions() {
         serde_json::to_value(player_view(&changed, INDIA)).unwrap(),
         "hidden relocation must leave India's information unchanged"
     );
-    let (mut a, mut b) = (hard(&state, INDIA), hard(&state, INDIA));
+    let (mut a, mut b) = (normal(&state, INDIA), normal(&state, INDIA));
     assert_eq!(a.orders(&view), b.orders(&player_view(&changed, INDIA)));
     assert_eq!(a.opponents, b.opponents);
 }

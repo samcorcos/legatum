@@ -11,7 +11,7 @@ fn campaign_gate() {
     let a = PlayerId(0);
     let d = PlayerId(1);
     let seed = 4171;
-    let hard = |p| ScriptedBrain::with_difficulty(Faction::India, seed, p, AiDifficulty::Hard);
+    let normal = |p| ScriptedBrain::with_difficulty(Faction::India, seed, p, AiDifficulty::Normal);
     let mut failures = vec![];
     for (name, n, garrison, ground) in [
         ("clear", 8, 1, Ground::Flat),
@@ -175,7 +175,7 @@ fn campaign_gate() {
                         );
                         plan.orders
                     }
-                    "hard" => hard(side)
+                    "hard" => normal(side)
                         .tactical_orders(&view, (side == a).then_some(id))
                         .into_iter()
                         .filter(|o| order_unit(o).is_some_and(|u| members.contains(&u)))
@@ -202,7 +202,7 @@ fn campaign_gate() {
                         })
                         .collect(),
                 };
-                let enemy = hard(other)
+                let enemy = normal(other)
                     .tactical_orders(&player_view(&s, other), (other == a).then_some(id));
                 (s, _) = resolve_tactical_turn(&s, &BTreeMap::from([(side, own), (other, enemy)]));
                 elapsed = step;

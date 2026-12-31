@@ -255,7 +255,7 @@ describe.each(clients)('store on the %s client', (_name, available, load) => {
     expect(after.cities.some((c) => c.owner === after.me)).toBe(true);
   });
 
-  it.skipIf(!available)('plays a lobby game: small map, teams with an AI ally, easy and hard AIs', async () => {
+  it.skipIf(!available)('plays a lobby game: small map, teams with an AI ally, Very Easy and Normal AIs', async () => {
     // Five seats, you allied with seat 4: teams 0, 1, 2, 3, 0.
     let l = addSlot(addSlot(newLobby('solo', '31337')));
     for (const i of [7, 6, 5]) l = removeSlot(l, i);

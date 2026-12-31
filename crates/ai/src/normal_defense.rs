@@ -487,7 +487,7 @@ impl Planner<'_> {
 
     /// Forecast the visible melee assault from our fogged view, with the opponent temporarily
     /// selected as the forecasting side. This changes no information in the view: the only
-    /// units present are still the ones Hard can see. A distant reserve is placed at its last
+    /// units present are still the ones Normal can see. A distant reserve is placed at its last
     /// step before the city so the engine's adjacent-support forecast can price its arrival.
     pub(crate) fn supported_forecast(
         &self,
@@ -547,7 +547,7 @@ impl Planner<'_> {
     /// exchange places. Add up to two supporters only when the engine's shared-damage and pooled
     /// reply forecast gains more than the unit loses by leaving its field position.
     pub(crate) fn supported_defence_orders(&mut self) {
-        if !self.hard_defense() || self.decisions.supported_defence == 0 {
+        if !self.normal_defense() || self.decisions.supported_defence == 0 {
             return;
         }
         let mut staging = Vec::new();
@@ -857,7 +857,7 @@ impl Planner<'_> {
     /// The melee support pass misses a lone Archer. Give a doomed garrison
     /// one reachable replacement, keeping other city guards and commitments in place.
     pub(crate) fn protect_occupations(&mut self) {
-        if !self.hard_defense() {
+        if !self.normal_defense() {
             return;
         }
         let v = self.view();
@@ -984,12 +984,12 @@ impl Planner<'_> {
         }
     }
 
-    pub(crate) fn hard_defense(&self) -> bool {
-        self.difficulty == AiDifficulty::Hard
+    pub(crate) fn normal_defense(&self) -> bool {
+        self.difficulty == AiDifficulty::Normal
     }
 
-    pub(crate) fn prepare_hard_defense(&mut self) {
-        if !self.hard_defense() {
+    pub(crate) fn prepare_normal_defense(&mut self) {
+        if !self.normal_defense() {
             return;
         }
         let v = self.view();
@@ -1130,7 +1130,7 @@ impl Planner<'_> {
     /// Do not send the city's only healthy melee guard chasing a shooter while a
     /// second attacker can take the vacated city. Other units still counterattack.
     pub(crate) fn reserve_front_guards(&mut self, army: &[&UnitView]) {
-        if !self.hard_defense() {
+        if !self.normal_defense() {
             return;
         }
         for c in self.ctx.own_cities.clone() {
@@ -1305,7 +1305,7 @@ impl Planner<'_> {
     /// Keep a local escort beside its civilian through the next movement phase.
     /// A distant founding destination is not the settler's actual position this turn.
     pub(crate) fn guard_exposed_settlers(&mut self, army: &[&UnitView]) {
-        if self.hard_defense() {
+        if self.normal_defense() {
             self.guard_exposed_settlers_duel(army);
         }
     }
@@ -1529,7 +1529,7 @@ impl Planner<'_> {
     pub(crate) fn second_troop_buy(
         &self,
     ) -> Option<Result<(legatum_core::CityId, legatum_core::ProductionItem, i32), i32>> {
-        if self.decisions.escort_buy == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.decisions.escort_buy == 0 || self.difficulty != AiDifficulty::Normal {
             return None;
         }
         let v = self.view();
@@ -1650,7 +1650,7 @@ impl Planner<'_> {
         (income > 0 && gap <= income * SECOND_TROOP_SAVE_TURNS).then_some(Err(keep + cost))
     }
 
-    /// A troop that may walk with Settler `s` on plain Hard's escort path.
+    /// A troop that may walk with Settler `s` on plain Normal's escort path.
     fn duel_can_escort(&self, u: &UnitView, s: &UnitView, held_home: Option<&UnitView>) -> bool {
         crate::composition::charges(u.kind)
             && held_home.is_none_or(|g| g.id != u.id)
@@ -2058,7 +2058,7 @@ mod tests {
 
     fn planner(v: &PlayerView) -> Planner<'_> {
         let mut p = Planner::new(v, Knobs::for_faction(v.faction_of(ME)), v.faction_of(ME), 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p
     }
 
@@ -2468,7 +2468,7 @@ mod tests {
                 declaration_arrival_turns(&v, e, city, 3).is_some(),
                 faction == Faction::Switzerland
             );
-            p.prepare_hard_defense();
+            p.prepare_normal_defense();
             assert_eq!(p.ctx.threat[0] > 0, faction == Faction::Switzerland);
         }
     }
@@ -2481,9 +2481,9 @@ mod tests {
             .build();
         let mut p = planner(&v);
         assert_eq!(p.ctx.threat[0], 0);
-        p.prepare_hard_defense();
+        p.prepare_normal_defense();
         assert!(p.ctx.threat[0] > 0);
-        // The shared context does not gain this Hard-only policy.
+        // The shared context does not gain this Normal-only policy.
         assert_eq!(crate::analysis::Ctx::new(&v).threat[0], 0);
     }
 
@@ -2589,7 +2589,7 @@ mod tests {
                     .unit(3, ENEMY, UnitKind::Spearman, Hex::new(7, 8))
                     .build();
                 allow_declaration(&mut v);
-                let orders = crate::fixture::brain(&v, 7, AiDifficulty::Hard).plan(&v);
+                let orders = crate::fixture::brain(&v, 7, AiDifficulty::Normal).plan(&v);
                 crate::fixture::assert_valid(&v, &orders);
                 for (id, dest) in [(first, west), (second, east)] {
                     assert!(
@@ -2618,7 +2618,7 @@ mod tests {
                     .unit(3, ENEMY, UnitKind::Spearman, Hex::new(8, 8))
                     .build();
                 allow_declaration(&mut v);
-                let orders = crate::fixture::brain(&v, 7, AiDifficulty::Hard).plan(&v);
+                let orders = crate::fixture::brain(&v, 7, AiDifficulty::Normal).plan(&v);
                 crate::fixture::assert_valid(&v, &orders);
                 assert!(orders.iter().any(|o| matches!(o,
                     Order::MoveUnit { unit: UnitId(2), to } | Order::MoveUnitPath { unit: UnitId(2), to, .. } if *to == east)), "{orders:?}");
@@ -2784,7 +2784,7 @@ mod tests {
         let at = v.index(Hex::new(9, 6)).unwrap();
         let mut p = planner(&v);
         assert!(!p.ctx.settler_danger[at]);
-        p.prepare_hard_defense();
+        p.prepare_normal_defense();
         assert!(p.ctx.settler_danger[at]);
         assert!(
             p.ctx.enemy_units.is_empty(),
@@ -2793,7 +2793,7 @@ mod tests {
         assert_eq!(p.ctx.threat[0], 0, "a soldier at Peace is no city threat");
         v.diplomacy.actions[0].blocked_reason = Some("Protected treaty".into());
         let mut p = planner(&v);
-        p.prepare_hard_defense();
+        p.prepare_normal_defense();
         assert!(!p.ctx.settler_danger[at]);
     }
 
@@ -2824,7 +2824,7 @@ mod tests {
         });
         let danger = |v: &PlayerView| {
             let mut p = planner(v);
-            p.prepare_hard_defense();
+            p.prepare_normal_defense();
             p.ctx.settler_danger[at]
         };
         assert!(!danger(&v), "an unarmed Scout at Peace is no danger");
@@ -2847,7 +2847,7 @@ mod tests {
         let threat = |slack: i32, city: Hex| {
             let mut p = planner(&v);
             p.decisions.threat_aim_slack = slack;
-            p.prepare_hard_defense();
+            p.prepare_normal_defense();
             let i = p.ctx.own_cities.iter().position(|c| c.pos == city).unwrap();
             p.ctx.threat[i]
         };
@@ -2871,7 +2871,7 @@ mod tests {
         let order = |radius: i32| {
             let mut p = planner(&v);
             p.decisions.relieve_radius = radius;
-            p.prepare_hard_defense();
+            p.prepare_normal_defense();
             p.plan_military();
             p.orders
                 .iter()
@@ -2906,7 +2906,7 @@ mod tests {
         let closes_in = |radius: i32| {
             let mut p = planner(&v);
             p.decisions.open_city_radius = radius;
-            p.prepare_hard_defense();
+            p.prepare_normal_defense();
             let army = p.ctx.own_units.clone();
             p.seize_open_city(&army);
             p.orders.iter().any(|o| {
@@ -2934,7 +2934,7 @@ mod tests {
             !p.defending(Hex::new(14, 6)),
             "too far from the attacked city"
         );
-        p.difficulty = legatum_core::AiDifficulty::Normal;
+        p.difficulty = legatum_core::AiDifficulty::Easy;
         assert!(!p.defending(Hex::new(10, 6)));
     }
 
@@ -2986,14 +2986,14 @@ mod tests {
             p.difficulty = difficulty;
             p.rush_walls_threat(off(2, 3))
         };
-        use legatum_core::AiDifficulty::{Hard, Normal};
-        assert!(threat(legatum_core::Faction::Mongols, Hard, false));
-        assert!(!threat(legatum_core::Faction::Mongols, Normal, false));
+        use legatum_core::AiDifficulty::{Easy, Normal};
+        assert!(threat(legatum_core::Faction::Mongols, Normal, false));
+        assert!(!threat(legatum_core::Faction::Mongols, Easy, false));
         assert!(
-            !threat(legatum_core::Faction::Mongols, Hard, true),
+            !threat(legatum_core::Faction::Mongols, Normal, true),
             "beyond 12 hexes"
         );
-        assert!(!threat(legatum_core::Faction::Germany, Hard, false));
+        assert!(!threat(legatum_core::Faction::Germany, Normal, false));
     }
 
     #[test]

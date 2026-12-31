@@ -4,7 +4,7 @@
 //!
 //! Own capital: its fall ends our chance of winning that way and, when only one other team
 //! still holds one, hands it the game, so a known rival army in reach makes it a stake
-//! (`capital_pressed`: garrison, Walls and a ranged garrison come first, `hard_defense.rs`,
+//! (`capital_pressed`: garrison, Walls and a ranged garrison come first, `normal_defense.rs`,
 //! `military.rs`, `production.rs`). Rival capitals: `capital_race_vp` raises the worth of a
 //! capital as fewer rivals still hold one, and the last one wins the game.
 
@@ -246,12 +246,12 @@ impl Planner<'_> {
                 }
             }
         }
-        // Hard Byzantium wartime tactical rally: when an at-War enemy is within 10 hexes of
+        // Normal Byzantium wartime tactical rally: when an at-War enemy is within 10 hexes of
         // Constantinople (even before CAPITAL_REACH=6 or after reaching the door) and fewer than
         // 4 friendly combat units defend within 2 hexes, call nearby free combat units to screen
         // Constantinople without freezing empire economy/BuyCity/Settlers.
         if self.faction == legatum_core::Faction::Byzantium
-            && self.difficulty == AiDifficulty::Hard
+            && self.difficulty == AiDifficulty::Normal
             && let Some(capital) = self
                 .ctx
                 .own_cities
@@ -388,7 +388,7 @@ impl Planner<'_> {
     /// capital is held if it is the last one inside, and an empty capital calls the nearest
     /// free unit. Shots do not move a unit, so a shooter inside may still fire.
     pub(crate) fn guard_capital(&mut self) {
-        if self.decisions.capital_keep == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.decisions.capital_keep == 0 || self.difficulty != AiDifficulty::Normal {
             return;
         }
         let v = self.view();
@@ -608,7 +608,7 @@ mod tests {
         v.cities[3].strength = 10;
         let target = |v: &PlayerView| {
             let mut p = planner(v, 1);
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             p.conquest_city().map(|c| c.id)
         };
         assert_eq!(target(&v), Some(CityId(4)), "the easier, richer city first");

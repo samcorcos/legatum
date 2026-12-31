@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Human-Playtest Checkpoint & Proxy-vs-Hard Benchmark Runner and Reporter (#1104).
+"""Human-Playtest Checkpoint & Proxy-vs-Normal Benchmark Runner and Reporter (#1104).
 
-Complements 6p Hard FFA benchmarks by evaluating Hard AI against:
-  1. Proxy-vs-Hard lobbies (`legatum-sim --proxy ... --difficulty hard`), reporting
-     Proxy win rate, Hard stop rate, Proxy survival rate, median win turns, and
+Complements 6p Normal FFA benchmarks by evaluating Normal AI against:
+  1. Proxy-vs-Normal lobbies (`legatum-sim --proxy ... --difficulty hard`), reporting
+     Proxy win rate, Normal stop rate, Proxy survival rate, median win turns, and
      paired baseline-vs-candidate deltas with exact two-sided McNemar p-values.
   2. Curated checkpoint scenarios cut from recorded games
      (`tools/sim/fixtures/human-checkpoints.json`) via `legatum-sim scenario`,
-     reporting per-checkpoint and per-category Hard hold/win rates and paired deltas.
-     Hard plays the scenario's seat, which in most checkpoints is the side the human played.
+     reporting per-checkpoint and per-category Normal hold/win rates and paired deltas.
+     Normal plays the scenario's seat, which in most checkpoints is the side the human played.
   3. Recorded human games (`tools/sim/fixtures/human-games/`, `human_replay.py`): the human's
      recorded orders, and a scripted stand-in for them, against the AI under test from turn 1,
-     plus Hard in the human's seat racing the human's city count.
+     plus Normal in the human's seat racing the human's city count.
 
 A paired run ends with `Gate: PASS` or `Gate: FAIL` (exit code 1) by the rule in `gate()`.
 
@@ -50,11 +50,11 @@ ALPHA = 0.05  # McNemar significance for a checkpoint or proxy regression
 def gate(report: dict[str, Any]) -> list[str]:
     """Reasons a paired run fails; empty means PASS.
 
-    - proxy: the candidate panics, or Hard stops the proxy less often with McNemar p < ALPHA;
+    - proxy: the candidate panics, or Normal stops the proxy less often with McNemar p < ALPHA;
     - checkpoints: pooled, or any category (`defense` included), loses more runs than it gains
       with McNemar p < ALPHA;
     - replay: `human_replay.verdict` (a recorded conquest lands more often, the human seat is
-      countered less often, or Hard in the human seat founds fewer cities, beyond the margins).
+      countered less often, or Normal in the human seat founds fewer cities, beyond the margins).
     """
     fails = []
     proxy = report.get("proxy")
@@ -64,7 +64,7 @@ def gate(report: dict[str, Any]) -> list[str]:
         flips = proxy["hard_stop_flips"]
         if flips["lost"] > flips["gained"] and flips["mcnemar_p"] < ALPHA:
             fails.append(
-                f"proxy: Hard stop rate {proxy['hard_stop_delta_pp']:+.1f} points "
+                f"proxy: Normal stop rate {proxy['hard_stop_delta_pp']:+.1f} points "
                 f"(McNemar p = {flips['mcnemar_p']:.3f})"
             )
     cps = report.get("checkpoints")
@@ -473,8 +473,8 @@ def _validate_hard_opponents(game: dict[str, Any], proxy_seat: int) -> None:
     ]
     if non_hard:
         raise ValueError(
-            f"Seed {game.get('seed')}: Proxy-vs-Hard benchmark requires Hard opponents "
-            f"(found non-Hard seat(s): {non_hard})"
+            f"Seed {game.get('seed')}: Proxy-vs-Normal benchmark requires Normal opponents "
+            f"(found non-Normal seat(s): {non_hard})"
         )
 
 
@@ -788,7 +788,7 @@ def _index_checkpoint_runs(data: dict[str, Any], checkpoint_id: str, arm_label: 
     if _has_assisted_told(data.get("told")):
         raise ValueError(
             f"Checkpoint {checkpoint_id!r} ({arm_label}): assisted 'told' scenario run "
-            f"({data.get('told')!r}) is not allowed in unassisted Hard checkpoint reports"
+            f"({data.get('told')!r}) is not allowed in unassisted Normal checkpoint reports"
         )
     by_run: dict[int, dict[str, Any]] = {}
     for row in results:
@@ -800,7 +800,7 @@ def _index_checkpoint_runs(data: dict[str, Any], checkpoint_id: str, arm_label: 
         if _has_assisted_told(row.get("told")):
             raise ValueError(
                 f"Checkpoint {checkpoint_id!r} ({arm_label}) run {run_id}: assisted 'told' run "
-                f"({row.get('told')!r}) is not allowed in unassisted Hard checkpoint reports"
+                f"({row.get('told')!r}) is not allowed in unassisted Normal checkpoint reports"
             )
         by_run[run_id] = row
     return by_run
@@ -818,7 +818,7 @@ def _checkpoint_protocol(data: dict[str, Any], checkpoint_id: str, arm_label: st
     difficulty = data.get("difficulty")
     if not isinstance(difficulty, str) or difficulty.lower() != "hard":
         raise ValueError(
-            f"Checkpoint {checkpoint_id!r} ({arm_label}): Hard checkpoint report requires Hard "
+            f"Checkpoint {checkpoint_id!r} ({arm_label}): Normal checkpoint report requires Normal "
             f"difficulty, found {difficulty!r}"
         )
     return {
@@ -1242,7 +1242,7 @@ def render_markdown(
     baseline_label: str = "baseline",
     candidate_label: str | None = None,
 ) -> str:
-    lines = ["# Human-Playtest & Proxy-vs-Hard Benchmark Report", ""]
+    lines = ["# Human-Playtest & Proxy-vs-Normal Benchmark Report", ""]
     if candidate_label:
         lines.append(f"- **Baseline:** `{baseline_label}`")
         lines.append(f"- **Candidate:** `{candidate_label}`")
@@ -1253,7 +1253,7 @@ def render_markdown(
     proxy = report.get("proxy")
     if proxy:
         lines.extend([
-            "## 1. Proxy-vs-Hard Benchmark",
+            "## 1. Proxy-vs-Normal Benchmark",
             "",
             f"**Protocol:** `{_format_proxy_protocol(proxy)}`.",
             "",
@@ -1292,21 +1292,21 @@ def render_markdown(
                 f"(seeds `{proxy['seeds'][0]}..{proxy['seeds'][1]}`, "
                 f"panics: base `{proxy['base_panics']}`, cand `{proxy['cand_panics']}`). "
                 "Paired counts and deltas below use only the identical non-panic pair set; "
-                "higher **Hard stop rate** and lower **Proxy win rate** favor Hard AI.",
+                "higher **Normal stop rate** and lower **Proxy win rate** favor Normal AI.",
                 "",
                 "| Metric (paired valid set) | Baseline | Candidate | Delta |",
                 "|---|---:|---:|---:|",
-                f"| **Hard stop rate** | {b['hard_stops']}/{b['scored']} ({_fmt_pct_ci(b['hard_stop_rate'], b['hard_stop_ci95'])}) | "
+                f"| **Normal stop rate** | {b['hard_stops']}/{b['scored']} ({_fmt_pct_ci(b['hard_stop_rate'], b['hard_stop_ci95'])}) | "
                 f"{c['hard_stops']}/{c['scored']} ({_fmt_pct_ci(c['hard_stop_rate'], c['hard_stop_ci95'])}) | "
                 f"**{proxy['hard_stop_delta_pp']:+.1f} pp** |",
                 f"| **Proxy win rate** | {b['proxy_wins']}/{b['scored']} ({_fmt_pct_ci(b['proxy_win_rate'], b['proxy_win_ci95'])}) | "
                 f"{c['proxy_wins']}/{c['scored']} ({_fmt_pct_ci(c['proxy_win_rate'], c['proxy_win_ci95'])}) | "
                 f"{proxy['proxy_wr_delta_pp']:+.1f} pp |",
-                f"| **Hard stop flips (McNemar)** | — | +{hf['gained']} / -{hf['lost']} | `p = {hf['mcnemar_p']:.4f}` |",
+                f"| **Normal stop flips (McNemar)** | — | +{hf['gained']} / -{hf['lost']} | `p = {hf['mcnemar_p']:.4f}` |",
                 f"| **Proxy survival rate** | {b['proxy_survived']}/{b['scored']} ({b['proxy_survival_rate'] * 100:.1f}%) | "
                 f"{c['proxy_survived']}/{c['scored']} ({c['proxy_survival_rate'] * 100:.1f}%) | "
                 f"{proxy['proxy_survival_delta_pp']:+.1f} pp |",
-                f"| **Median win turn (Proxy / Hard)** | {_fmt_turn(b['proxy_median_win_turn'])} / {_fmt_turn(b['hard_median_win_turn'])} | "
+                f"| **Median win turn (Proxy / Normal)** | {_fmt_turn(b['proxy_median_win_turn'])} / {_fmt_turn(b['hard_median_win_turn'])} | "
                 f"{_fmt_turn(c['proxy_median_win_turn'])} / {_fmt_turn(c['hard_median_win_turn'])} | — |",
                 f"| **Stalls / Draws** | {b['stalls']} / {b['draws']} | {c['stalls']} / {c['draws']} | — |",
                 "",
@@ -1316,8 +1316,8 @@ def render_markdown(
                 cd = proxy["candidate_descriptive"]
                 lines.extend([
                     f"_Descriptive per-arm rates (all non-panic games in each arm): "
-                    f"baseline Hard stop {bd['hard_stops']}/{bd['scored']} ({bd['hard_stop_rate'] * 100:.1f}%), "
-                    f"candidate Hard stop {cd['hard_stops']}/{cd['scored']} ({cd['hard_stop_rate'] * 100:.1f}%)._",
+                    f"baseline Normal stop {bd['hard_stops']}/{bd['scored']} ({bd['hard_stop_rate'] * 100:.1f}%), "
+                    f"candidate Normal stop {cd['hard_stops']}/{cd['scored']} ({cd['hard_stop_rate'] * 100:.1f}%)._",
                     "",
                 ])
         else:
@@ -1333,10 +1333,10 @@ def render_markdown(
                 "",
                 "| Metric | Value |",
                 "|---|---:|",
-                f"| **Hard stop rate** | {proxy['hard_stops']}/{proxy['scored']} ({_fmt_pct_ci(proxy['hard_stop_rate'], proxy['hard_stop_ci95'])}) |",
+                f"| **Normal stop rate** | {proxy['hard_stops']}/{proxy['scored']} ({_fmt_pct_ci(proxy['hard_stop_rate'], proxy['hard_stop_ci95'])}) |",
                 f"| **Proxy win rate** | {proxy['proxy_wins']}/{proxy['scored']} ({_fmt_pct_ci(proxy['proxy_win_rate'], proxy['proxy_win_ci95'])}) |",
                 f"| **Proxy survival rate** | {proxy['proxy_survived']}/{proxy['scored']} ({proxy['proxy_survival_rate'] * 100:.1f}%) |",
-                f"| **Median win turn (Proxy / Hard)** | {_fmt_turn(proxy['proxy_median_win_turn'])} / {_fmt_turn(proxy['hard_median_win_turn'])} |",
+                f"| **Median win turn (Proxy / Normal)** | {_fmt_turn(proxy['proxy_median_win_turn'])} / {_fmt_turn(proxy['hard_median_win_turn'])} |",
                 f"| **Stalls / Draws** | {proxy['stalls']} / {proxy['draws']} |",
                 "",
             ])
@@ -1786,9 +1786,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--base-params", default=None, help="Optional --ai-params JSON for baseline arm")
     p_run.add_argument("--cand-params", default=None, help="Optional --ai-params JSON for candidate arm (enables paired mode)")
     p_run.add_argument("--proxy-version", type=int, default=7, choices=[6, 7])
-    p_run.add_argument("--proxy-games", type=int, default=None, help="Proxy-vs-Hard games (default 16, or 2 with --smoke)")
+    p_run.add_argument("--proxy-games", type=int, default=None, help="Proxy-vs-Normal games (default 16, or 2 with --smoke)")
     p_run.add_argument("--runs", type=int, default=None, help="Runs per checkpoint scenario (default 16, or 2 with --smoke)")
-    p_run.add_argument("--seed", type=int, default=1, help="Starting seed for Proxy-vs-Hard games")
+    p_run.add_argument("--seed", type=int, default=1, help="Starting seed for Proxy-vs-Normal games")
     p_run.add_argument("--threads", type=int, default=None, help="Worker threads passed to legatum-sim")
     p_run.add_argument("--games", default=str(DEFAULT_GAMES), help="Recorded human games manifest")
     p_run.add_argument("--replay-salts", type=int, default=None, help="Runs per recorded game and mode (default 64, or 4 with --smoke)")
