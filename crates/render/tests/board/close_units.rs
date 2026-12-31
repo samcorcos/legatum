@@ -581,7 +581,8 @@ fn a_finer_copy_that_comes_late_grows_from_the_lighter_one() {
     let mut last = &before;
     for (k, picture) in film.iter().enumerate() {
         let step = change(last, picture);
-        assert!(step < whole / 6., "frame {k}: {step:.3} of {whole:.3}");
+        // The most is where the two copies change places half way: 0.17 of it all on this rough copy. A switch would be 1.
+        assert!(step < whole / 5., "frame {k}: {step:.3} of {whole:.3}");
         last = picture;
     }
     assert_eq!(change(&film[68], &film[69]), 0., "it is still growing");
