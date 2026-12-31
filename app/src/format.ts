@@ -1567,7 +1567,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           ...(assault ?? []).map((b) => `${cap(unitLabel(ctx, b.attacker as number, b.attacker_owner))} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
           // One line, always last: an alarm lists it after the assault's battles.
           [
-            home ? '' : 'The first time a city falls in a War it loses half its population, but never drops below 1.',
+            home ? '' : 'When a city first falls in a War, it loses half its population, never below 1.',
             wentBack ? '' : ctx.cityOccupied?.(e.city) ? 'It makes nothing until Peace.' : `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
           ].filter(Boolean).join(' '),
         ].filter(Boolean),
