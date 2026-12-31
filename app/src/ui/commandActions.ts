@@ -50,7 +50,7 @@ function cardActions(current: () => boolean): (Destination & { command?: string 
     if (button.matches('.ask-link') || button.closest('[role="alertdialog"]') || !/\p{L}{2}/u.test(label) || !pressable(button)) return [];
     const on = isOn(button);
     const off = on || isOff(button);
-    const why = on ? 'Already chosen. To change it, use the button on the card.' : off ? button.getAttribute('aria-description') || text(document.getElementById(button.getAttribute('aria-describedby') ?? '')) || "You can't do this now." : '';
+    const why = on ? 'Already chosen. To change it, use the button on the card.' : off ? button.getAttribute('aria-description') || text(document.getElementById(button.getAttribute('aria-describedby')?.split(' ')[0] ?? '')) || "You can't do this now." : '';
     const detail = button.closest('.goal-action') ? 'Mission' : button.closest('.city-panel') ? SELECTED_CITY : 'Selected unit';
     const choice = CHOICES.some(([selector]) => button.matches(selector));
     // A mission's line only opens its page, whatever its name: "Buy back the oil" is no purchase.

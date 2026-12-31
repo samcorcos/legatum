@@ -11,7 +11,7 @@ import { andList } from '../rivalWin';
 import { withThe } from '../resources';
 import { useGame } from '../store';
 import type { CityId, ClaimView, DiplomaticAction, PeaceProposal, PlayerView, WarFront } from '../types';
-import { PEACE_OFFER } from '../celebrate/greetings';
+import { peaceOfferLine } from '../celebrate/greetings';
 import { Icon } from '../ui/bits';
 import { Terms } from '../ui/DiplomacyPanel';
 import { keepNameTogether } from '../ui/nameWrap';
@@ -116,7 +116,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
 
   return <Table view={view} team={team} tone="peace" label={offer ? `Peace talks with ${them}` : `Peace with ${them}`} testId={offer ? 'peace-talks' : 'deal-table'} onClose={close}
     titleId="answer-headline" title={reading ? offerHeadline(offer, view) : at < 0 ? d.title : <>{d.title.slice(0, at)}{keepNameTogether(them)}{d.title.slice(at + them.length)}</>}
-    facts={<>{reading && lead && <blockquote>“{PEACE_OFFER[lead.faction]}”</blockquote>}{facts.map((f) => <span key={f} className="nt-fact">{f}</span>)}<NoDealFact view={view} front={front} draft={d.blocked || reading || d.impose ? undefined : d.cities} />
+    facts={<>{reading && lead && <blockquote>“{peaceOfferLine(lead.faction, front)}”</blockquote>}{facts.map((f) => <span key={f} className="nt-fact">{f}</span>)}<NoDealFact view={view} front={front} draft={d.blocked || reading || d.impose ? undefined : d.cities} />
       {reading && <Tip className="nt-fact" content={<Terms items={effects} />}><span>What Peace does</span></Tip>}
       {!reading && gold.length > 0 && <span className="nt-fact" data-testid="answer-theirs">Their offer: Peace. {gold.map((t) => t.text).join(' ')}</span>}</>}
     us={<><WearinessStat who="You" w={front.mine} /><ArmyStat view={view} team={view.team} /><ConquestStat view={view} team={view.team} b={mine} /></>}

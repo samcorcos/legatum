@@ -13,12 +13,12 @@ import { fromOffset } from '../hex';
 import { FixtureClient, beginGreatDeed, beginWonder, keepAliveCity } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { neighbors, tileIndex } from '../hex';
-import { FIRST_GROWTH, TECHS, upgradeWallsCost } from '../data';
+import { FIRST_GROWTH, TECHS, sameItem, upgradeWallsCost } from '../data';
 import { projectRate } from '../cityProgress';
 import { WALLS_UNDER_ATTACK_NOTE } from '../format';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { pickerClick } from '../map/tilePickers';
-import type { CityView, Faction, Order, PlayerView } from '../types';
+import type { CityView, Faction, Order, PlayerView, ProductionItem } from '../types';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -834,6 +834,34 @@ it('a queued Buy is named under Now producing with its price and when it arrives
   act(() => line.querySelector('button')!.click());
   expect(useGame.getState().orders[0].some((o) => o.type === 'BuyItem' && o.city === city.id)).toBe(false);
   expect(container.querySelector('[data-testid="pending-purchase"]')).toBeNull();
+});
+
+it('a Buy names every material it takes, but not those the build in progress already set aside', async () => {
+  const { client, city, view } = await renderCity('Switzerland', 5000);
+  // As an online guest, whose prices come from the view: this engine would refuse the staged builds.
+  useGame.setState({ client: Object.create(client, { kind: { value: 'remote' } }) });
+  const spearman = city.detail!.options.find((o) => sameItem(o.item, { kind: 'Unit', unit: 'Spearman' }))!;
+  const show = (item: ProductionItem, producing = false) => {
+    useGame.setState({ notice: null });
+    const next = structuredClone(view), c = next.cities.find((x) => x.id === city.id)!;
+    next.rule_experiments = { ...next.rule_experiments, industry: true };
+    next.stockpiles = [stockRow('Microchips', 20), stockRow('Munitions', 20), stockRow('Iron', 20)];
+    c.detail!.options = [{ ...spearman, item }];
+    c.detail!.unavailable = [];
+    if (producing) c.detail!.producing = item;
+    useGame.setState({ views: [next], orders: [[]] });
+    act(() => root.render(<CityPanel city={c} view={next} />));
+    act(() => container.querySelector<HTMLButtonElement>('.production-choice .btn-buy')!.click());
+    return useGame.getState().notice?.text;
+  };
+  expect(show({ kind: 'Unit', unit: 'JetBomber' })).toMatch(/ for \d+ Gold, 10 Microchips and 10 Munitions\.$/);
+  expect(container.querySelector('[data-testid="pending-purchase"]')!.textContent).toMatch(/ Gold, 10 Microchips and 10 Munitions\. It arrives when the turn ends\./);
+  const forge: ProductionItem = { kind: 'Building', building: 'Forge' };
+  expect(show(forge)).toMatch(/ for \d+ Gold and 10 Iron\.$/);
+  expect(show(forge, true)).toMatch(/ for \d+ Gold\.$/);
+  show({ kind: 'Unit', unit: 'JetBomber' });
+  // The materials stand side by side with no dot, which would end a line when they wrap.
+  expect(container.querySelector('.prod-supply-need')!.textContent).toBe('10 Microchips 10 Munitions');
 });
 
 it('a Buy names the city in a notice with Undo, and Undo takes the purchase back (misclick guard)', async () => {
