@@ -33,25 +33,3 @@ The renderer draws the land and everything solid on it. Flat marks (borders, rou
 Two submitted frames may be outstanding. A busy queue holds the last matched terrain and overlay together until the next available animation frame. The hosted suite delays completion notifications and checks both recovery and a stalled queue.
 
 For observer recording, a pulse during capture also redraws the GPU ground. A previously presented WebGPU texture can be empty on the following tick. On perspective changes the recorder repaints the new authorized view before capture. Check the downloaded video when testing changes to these paths.
-
-## The painted map behind `?rustmap=1`
-
-`crates/painted-map-web` draws the 2D map with `crates/render` on an `OffscreenCanvas`, in a worker (`app/src/rustmap/`) that takes the place of `MapCanvas` (issue 2375). It is a test. Its goal is to replace the TypeScript map (`app/src/map/`), with the same look and frame times no worse.
-
-- **Build:** `scripts/build-rustmap.sh` makes the package (`app/src/rustmap-pkg`, git-ignored). CI and the deploy do not build it, and without it the flag shows the ordinary map. Without the flag the page downloads nothing of it.
-- **Backends:** WebGPU, or WebGL2 where there is none; `?rustmap=webgl2` forces WebGL2. Checked on WebGL2 only.
-- **Fallback to the ordinary map:** its files do not arrive (two minutes), its worker is silent for 20 seconds before the first whole picture, the canvas keeps refusing frames, or the browser takes the graphics device away.
-- **One seat's view:** the worker gets the seat's filtered `PlayerView`. A new seat, game or observer perspective gets a new worker, so nothing painted for one player can show to the next.
-- **Input and marks:** what a tap does and the marks drawn come from `legatum_client` (`map_tap`, `marks`, `air`, `lens`, `route`), so the route drawn is the route ordered. The page carries out the answer with the ordinary map's commands, works out the tile pickers and Settle sites, and draws the shared cards (`app/src/map/MapCards.tsx`), minimap, lens bar and compass.
-- **Checks:** `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, run by hand; `crates/render/tests/` holds the painting to the web's own (`tools/render-golden/`); `tools/perf/rustmap-frames.cjs` times it against the TypeScript map. There are no valid frame times yet.
-
-Not yet:
-
-- Marks: the pips at a route's Shift stops, ranged mode's wash, the mark on a tile no route reaches, a route's risk mark, the faded route and red cue of a unit city fire will destroy, the armed Ping's ghost ring and the siege ring's breathing.
-- Animation: the last turn's fights are not played.
-- Lenses: Settle and Yields do not fade the terrain art, and their badges and icons do not keep clear of panels, units, towns or medallions.
-- Input: a Safari trackpad pinch.
-- Camera: the opening view ignores the panels around the map. Names and medallions shrink a little between chunk levels.
-- Forecast cards plan with `path.ts`, so a card can disagree with the drawn route after a War declared this turn or a queued promotion's extra move.
-- Painting on a second worker, so a chunk painted while the map moves does not hold up a frame.
-- Building it in CI and the deploy, with its crates in the third-party notices.

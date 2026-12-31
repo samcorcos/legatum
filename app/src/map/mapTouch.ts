@@ -1,6 +1,5 @@
-// The map's open preview: a tap waiting for its second tap, and the tile card a tap or a long press opened. Both maps
-// (MapCanvas and the Rust map, app/src/rustmap/) keep it here, so the touch card (MapCards.tsx) reads one place
-// whichever map is drawn.
+// The map's open preview: a tap waiting for its second tap, and the tile card a tap or a long press opened.
+// MapCanvas and MapCards read the same preview.
 import { create } from 'zustand';
 import type { Hex } from '../types';
 import type { TapOrder } from './tapOrders';

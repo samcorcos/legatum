@@ -255,7 +255,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 - The map never moves under a mouse that is aiming (user, 2026-11-11). Clicks never shift content under the pointer (user, 2026-10-06).
 - Judge map effects at the zoom the game opens at (UI review, PR 2381: the fights passed zoomed in, and drew only as dots at the opening zoom).
 - A map zoom limit counts points, not device pixels, and is pictured at both ends. Anything dropped by a fixed margin is checked at the closest zoom (UI review of #2573).
-- An overlay that finds map tiles through `[data-game-map]` (the advisor's ring, focus calls, key handling) must find it on every map renderer. A new map surface carries `data-game-map` on its wrapper and `map-canvas` on its canvas (`Advisor.tsx` `onMapSurface`) and is checked with a guided step that rings a tile (UI review of PR 2558: the Rust map behind `?rustmap=1` showed no advisor ring).
+- Keep `data-game-map` on the map canvas for the advisor ring, focus and key handling. Check a guided step that rings a tile in both views. A card covering the tile must hide the ring (`Advisor.tsx`, `onMapSurface`).
 - Map-parity shots (UI review of #2685): wait for the terrain's final paint (the chunk cache settled, or at least 3 s)
   before shooting MapCanvas, and start both maps from the same explicit camera (`jumpTo` a fixed hex) before paired
   Default shots, so the pair differs only in what is under review.
@@ -409,7 +409,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
   - A label built from a table of words ("19 population") is player text: test the built strings against the glossary, not only the literals.
 - **A disclosure looks like a control, not a field label** (UI review, 2026-11-26): sentence case, accent colour, a drawn chevron that turns when open, a hover state. A section that opens itself for an error stays open until the error is fixed; then only the player closes it. A fold whose contents are all read-only for the viewer (a guest) is hidden.
 - **Guide text describes the game as it is, never its history** (plain-language review, 2026-11-26): no "this change" or "before this update"; say "games saved earlier" when an old save behaves differently.
-- **A road never crosses a resource medallion, a yield icon, a built wonder or its site, or a badge** (UI review, PRs 2321 and 2385): roads draw right after the improvements (and the web's Settle tint) and before all of these, on the web map (`render.ts`) and the shared Rust map (`terrain/overlay/mod.rs`) alike. Keep the two orders the same.
+- **A road never crosses a resource medallion, a yield icon, a built wonder or its site, or a badge** (UI review, PRs 2321 and 2385): roads draw right after the improvements (and the web's Settle tint) and before all of these, on the web map (`render.ts`) and the native picture tests (`terrain/overlay/mod.rs`) alike. Keep the two orders the same.
 - **A road is one unbroken line** (issue 2322): where seen land meets remembered land only its tone changes, with no
   cap, ring or gap. Flat ends and round junction centres, on both maps alike.
 - **Moments that hold the screen** (UI review of #2716):
