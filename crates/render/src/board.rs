@@ -1355,7 +1355,9 @@ impl Board {
         for (tile, [x, y], turn) in self.caravans.gates() {
             let width = self.land.width();
             let [a, b] = geom::center(tile as i32 % width, tile as i32 / width);
-            let under = plan::under_gateway([x - a, y - b], turn);
+            let city = self.cities.iter().find(|c| c.tile == tile);
+            let large = city.map_or(1., houses);
+            let under = plan::under_gateway([x - a, y - b], turn, large);
             all.entry(tile).or_default().extend(under);
         }
         all
@@ -2337,16 +2339,17 @@ impl Board {
             },
             |tile, at| {
                 let city = self.cities.iter().find(|c| c.tile == tile)?;
+                let large = houses(city);
                 let lift = bridges::lift(&self.bridges, at, 1.);
                 let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
                 let at = [at[0] - x, at[1] - y];
                 let Some(town) = self.towns.get(&tile) else {
                     if lift > 0. {
-                        return Some(-1.);
+                        return Some([-1., large]);
                     }
-                    return Some((reach(city) - at[0].hypot(at[1])).max(0.));
+                    return Some([(reach(city) - at[0].hypot(at[1])).max(0.), large]);
                 };
-                Some(town.plan.edge(at, lift))
+                Some([town.plan.edge(at, lift, large), large])
             },
             // Nobody is seen in the fog, nor on a natural wonder, where the road has a way of its own.
             |tile| {
@@ -3238,12 +3241,14 @@ impl Board {
                     continue;
                 };
                 let model = &loaded.pack.models[caravans::gateway(age(city))];
-                let body = Stand::new(
+                let mut body = Stand::new(
                     [x, y, land.under(x, y, 2.).max(over([x, y]))],
                     turn,
                     live(tile),
                 );
-                stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
+                body.scale = houses(city);
+                let fine = PIECES_FINE.map(|k| k * model.high * body.scale);
+                stand(pack, model, body, fine, 1.);
             }
         }
         // Without the gateways one would end in a flat cut in the open, so nobody shows before they are here.
@@ -3366,8 +3371,8 @@ impl Board {
                 // Its small pieces also make way for a gateway of the caravans.
                 let gates = self.caravans.gates().filter(|g| g.0 == city.tile);
                 let gates = gates.map(|(_, at, turn)| windows::Piece {
-                    at: plan::gateway(at, turn),
-                    base: plan::GATEWAY,
+                    at: plan::gateway(at, turn, houses(city)),
+                    base: plan::GATEWAY * houses(city),
                     high: 0.,
                 });
                 let others: Vec<_> = shown.iter().copied().chain(gates).collect();
@@ -4025,6 +4030,11 @@ fn village(city: &City) -> Option<u8> {
         people => people.clamp(from, last),
     };
     plan::village::people(age(city), people, city.walls > 0)
+}
+
+/// How large its houses stand, and all that keeps their scale.
+fn houses(city: &City) -> f32 {
+    towns::houses(towns::look(age(city), population(city)))
 }
 
 fn reach(city: &City) -> f32 {

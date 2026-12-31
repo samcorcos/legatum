@@ -125,7 +125,7 @@ fn streets(lots: &[Lot]) -> bool {
 /// (`towns::houses`). Each look was made to fill the same circle, so the more houses it has, the smaller they were made.
 pub fn scale(lots: &[Lot], houses: f32) -> f32 {
     if streets(lots) {
-        return houses;
+        return 1.;
     }
     let bulk = |l: &Lot| (4. * l.half[0] * l.half[1] * l.high).cbrt();
     let mut all: Vec<f32> = lots.iter().filter(|l| l.house).map(bulk).collect();
@@ -357,8 +357,8 @@ impl Taken {
 /// How high on the ramp of a bridge the gateway of a walled town may stand.
 const FOOT_OF_BRIDGE: f32 = 2.;
 
-/// The ground under a gateway of the caravans, from the middle of its front and the way out of the town there.
-pub fn under_gateway([x, y]: [f32; 2], turn: f32) -> [Taken; 4] {
+/// The ground under a gateway of the caravans so large, from the middle of its front and the way out of the town there.
+pub fn under_gateway([x, y]: [f32; 2], turn: f32, large: f32) -> [Taken; 4] {
     let (sin, cos) = turn.sin_cos();
     [
         [-0.57f32, -1.13],
@@ -366,12 +366,14 @@ pub fn under_gateway([x, y]: [f32; 2], turn: f32) -> [Taken; 4] {
         [-1.7, -1.13],
         [-1.7, 1.13],
     ]
-    .map(|[a, b]| Taken::ground([x + a * cos - b * sin, y + a * sin + b * cos], 1.3))
+    .map(|at| at.map(|v| v * large))
+    .map(|[a, b]| Taken::ground([x + a * cos - b * sin, y + a * sin + b * cos], 1.3 * large))
 }
 
 /// The middle of that ground, and how far it goes.
-pub fn gateway([x, y]: [f32; 2], turn: f32) -> [f32; 3] {
-    [x - 1.1 * turn.cos(), y - 1.1 * turn.sin(), 0.]
+pub fn gateway([x, y]: [f32; 2], turn: f32, large: f32) -> [f32; 3] {
+    let far = 1.1 * large;
+    [x - far * turn.cos(), y - far * turn.sin(), 0.]
 }
 pub const GATEWAY: f32 = 2.5;
 
@@ -1183,12 +1185,12 @@ impl Plan {
     /// How much farther out the gateway of the caravans has to stand than this place on a road out of the town: past the last
     /// house beside the road and out among the outer houses, or in the wall. It is less than 0 where a bridge begins, which
     /// lifts the road this much here. Only a wall close to the water has its gateway on the foot of the bridge.
-    pub fn edge(&self, at: [f32; 2], lift: f32) -> f32 {
+    pub fn edge(&self, at: [f32; 2], lift: f32, large: f32) -> f32 {
         match &self.walls {
             None if lift > 0. => -1.,
             Some(_) if lift > FOOT_OF_BRIDGE => -1.,
-            Some(walls) => (caravans::WALL - walls.outside(at)).max(0.),
-            None if self.houses(at) < caravans::WIDE => caravans::DEEP,
+            Some(walls) => (caravans::WALL * large - walls.outside(at)).max(0.),
+            None if self.houses(at) < caravans::WIDE * large => caravans::DEEP * large,
             None => {
                 let far = self.places.iter().map(|p| p.at[0].hypot(p.at[1]));
                 (0.85 * far.fold(0., f32::max) - at[0].hypot(at[1])).max(0.)
@@ -2043,6 +2045,7 @@ mod tests {
                 s.spawn(move || {
                     let pack = Pack::read(&pack::files(&towns::pack(look.0))).unwrap();
                     let lots = lots(&pack).unwrap();
+                    let large = towns::houses(look.0);
                     let each = (0..12).flat_map(|t| (0..6).map(move |e| (t, e)));
                     // On open ground, and with a river under a bridge on the next side, so wide from its middle.
                     for ((tile, e), (ring, river)) in each.flat_map(|at| {
@@ -2082,7 +2085,7 @@ mod tests {
                                 _ => bridges::lift(&[bridge], at, 1.),
                             }
                         };
-                        let own = |t, at| (t == 0).then(|| plan.edge(at, ramp(at)));
+                        let own = |t, at| (t == 0).then(|| [plan.edge(at, ramp(at), large), large]);
                         c.lay(|t, _, _| vec![far(t)], own, |_| true);
                         let (_, front, turn) = c.gates().next().unwrap();
                         let named = format!("{look:?} {tile} {ring} {river} {e}: {front:?}");
@@ -2090,11 +2093,11 @@ mod tests {
                             let [x, y] = turned([x, y], turn);
                             [front[0] + x, front[1] + y]
                         };
-                        let takes = under_gateway(front, turn);
+                        let takes = under_gateway(front, turn, large);
                         let (gone, left): (Vec<&Place>, Vec<&Place>) =
                             (plan.places.iter()).partition(|p| takes.iter().any(|t| p.under(t)));
                         for (x, y) in (0..=9).flat_map(|x| (-9..=9).map(move |y| (x, y))) {
-                            let at = place(-0.25 * x as f32, 0.25 * y as f32);
+                            let at = place(-0.25 * large * x as f32, 0.25 * large * y as f32);
                             assert!(left.iter().all(|p| p.distance(at) > 0.), "{named}");
                         }
                         // The open side of a town loses nothing. By a river a few small houses go.

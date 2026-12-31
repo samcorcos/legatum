@@ -580,6 +580,143 @@ mod tests {
     use super::*;
     use crate::board::{pack, towns};
 
+    const OPEN: &dyn Fn([f32; 2]) -> f32 = &|_| f32::MAX;
+
+    fn ancient() -> Vec<Lot> {
+        lots(&Pack::read(&pack::files("town-ancient")).unwrap()).unwrap()
+    }
+
+    fn town(
+        lots: &[Lot],
+        (tile, people): (usize, u8),
+        (roads, shut): (u8, u8),
+        dry: &dyn Fn([f32; 2]) -> f32,
+    ) -> Plan {
+        let site = Site {
+            tile,
+            scale: scale(lots, towns::houses("ancient")),
+            roads,
+            walls: None,
+            room: Room {
+                reach: towns::reach(0, people.into(), false),
+                shut,
+                dry,
+            },
+        };
+        plan(lots, people, 105, &site)
+    }
+
+    fn count(lots: &[Lot], plan: &Plan) -> usize {
+        plan.places.iter().filter(|p| lots[p.lot].house).count()
+    }
+
+    /// A town that grows keeps every house, garden and tree it has, and each of its people brings more houses.
+    #[test]
+    fn a_town_that_grows_only_adds() {
+        let lots = ancient();
+        for (tile, roads) in (0..40).flat_map(|t| [(t, 0), (t, 0b1001), (t, 0b10110)]) {
+            let mut last: Option<Plan> = None;
+            for people in 1..=20 {
+                let new = town(&lots, (tile, people), (roads, 0), OPEN);
+                if let Some(old) = &last {
+                    let named = format!("{tile} {roads:b} {people}");
+                    assert!(old.places.iter().all(|p| new.places.contains(p)), "{named}");
+                    let gardens = |p: &Plan| p.village.clone().unwrap().gardens;
+                    let new_ = gardens(&new);
+                    assert!(gardens(old).iter().all(|g| new_.contains(g)), "{named}");
+                    assert!(count(&lots, &new) >= count(&lots, old), "{named}");
+                    assert_eq!(old.lanes, new.lanes);
+                }
+                last = Some(new);
+            }
+        }
+    }
+
+    /// Every size has about its number of houses, a hall, and from the size of a city on a temple, whatever roads there are.
+    #[test]
+    fn a_town_has_what_its_size_has() {
+        let lots = ancient();
+        let named = |plan: &Plan, name| plan.places.iter().any(|p| lots[p.lot].model == name);
+        let mut without = [0; 2];
+        for (tile, roads) in (0..60).flat_map(|t| [(t, 0), (t, 0b1001)]) {
+            for people in [1u8, 3, 5, 7, 8, 12, 13, 20] {
+                let plan = town(&lots, (tile, people), (roads, 0), OPEN);
+                let (many, want) = (count(&lots, &plan), homes(people));
+                assert!(
+                    many * 10 >= want * 7 && many <= want + 2,
+                    "{tile} {roads:b} {people}: {many}"
+                );
+                without[0] += usize::from(!named(&plan, "hall"));
+                let temple = named(&plan, "temple");
+                assert!(!temple || people >= 8);
+                without[1] += usize::from(people >= 8 && !temple);
+                let corners: usize = plan.places.iter().map(|p| lots[p.lot].corners).sum();
+                assert!(corners < CORNERS);
+            }
+        }
+        // Of 960 and 480.
+        assert!(without[0] <= 40 && without[1] <= 24, "{without:?}");
+    }
+
+    /// Nothing stands in the water, past the land a town may take, on a road, on a path or where a small town's garrison stands.
+    #[test]
+    fn a_town_keeps_to_its_land() {
+        let lots = ancient();
+        let river = |[x, _]: [f32; 2]| 24. - x;
+        for (tile, people) in (0..40).flat_map(|t| [2u8, 6, 10, 20].map(|p| (t, p))) {
+            for (roads, shut, dry) in [
+                (0, 0, OPEN),
+                (0b1001, 0b10010, OPEN),
+                (0b111010, 0b1, &river as &dyn Fn([f32; 2]) -> f32),
+            ] {
+                let plan = town(&lots, (tile, people), (roads, shut), dry);
+                let named = format!("{tile} {people} {roads:b}");
+                let far = towns::reach(0, people.into(), false);
+                let small = people < 8;
+                for (k, p) in plan.places.iter().enumerate() {
+                    for [x, y] in p.corners(0.) {
+                        assert!(x.hypot(y) < far && dry([x, y]) > BANK, "{named}");
+                        for e in (0..6).filter(|e| small || shut >> e & 1 == 1) {
+                            let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+                            assert!(x * cos + y * sin < 0.5 * HEX_W, "{named}");
+                        }
+                    }
+                    assert!(plan.places[..k].iter().all(|o| !o.meets(p, 0.)), "{named}");
+                    if lots[p.lot].house {
+                        assert!(from_roads(p.at, square(tile), roads) > ROAD, "{named}");
+                        assert!(
+                            plan.lanes.iter().all(|l| from_way(p.at, l) > PATH),
+                            "{named}"
+                        );
+                        assert!(
+                            !small || GUARDS.iter().all(|&g| p.distance(g) > GUARD),
+                            "{named}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// A road that comes later takes only the houses in its way.
+    #[test]
+    fn a_road_moves_no_house() {
+        let lots = ancient();
+        for (tile, people) in (0..40).flat_map(|t| [2u8, 6, 10, 20].map(|p| (t, p))) {
+            let old = town(&lots, (tile, people), (0, 0), OPEN);
+            for e in 0..6 {
+                let new = town(&lots, (tile, people), (1 << e, 0), OPEN);
+                let way = stretches(square(tile), e);
+                let free = |p: &&Place| !way.iter().any(|w| w.meets(p, 0.));
+                let houses = old.places.iter().filter(|p| lots[p.lot].house);
+                assert!(
+                    houses.filter(free).all(|p| new.places.contains(p)),
+                    "{tile} {people} {e}"
+                );
+            }
+        }
+    }
+
     /// Writes the plans of some villages to the file `LEGATUM_VILLAGES`, to look at them.
     #[test]
     #[ignore = "writes plans to look at"]

@@ -46,9 +46,7 @@ pub fn look(age: usize, population: u32) -> &'static str {
 /// age, not a map of all it had (`docs/design/decisions/2026-12/31-3d-ancient-houses-are-larger.md`). One number for villages and
 /// cities, so that no house shrinks as its town grows.
 pub fn houses(look: &str) -> f32 {
-    if look.trim_start_matches("town-") == "ancient" || std::env::var("LEGATUM_ROUGH").is_ok()
-    /* NOT TO KEEP */
-    {
+    if look.trim_start_matches("town-") == "ancient" {
         1.5
     } else {
         1.
