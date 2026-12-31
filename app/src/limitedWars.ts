@@ -1,6 +1,7 @@
 // Limited wars (core `limited_wars`): what a Peace settles, in words. Shared by the
 // peace table and every surface that reads an offer. Pure: the browser tests import it without a bundler.
 import type { ForYou } from './diplomacyTerms';
+import { capitalFallOf } from './buyCity';
 import { relationWith, treatyLabel } from './diplomacy';
 import { itemName } from './data';
 import { empireMembers, empireOfPlayer, empireTitle, headNameIfMet, headNamesIfMet, unmetTeam } from './empires';
@@ -153,7 +154,7 @@ export function backlash(view: PlayerView, front: WarFront, cities: readonly Cit
 
 /** What taking Byzantium's capital now does to your conquest points: no Peace is signed, so the attack is where you learn it. */
 export function fallBacklash(view: PlayerView, city: CityId): Backlash | null {
-  const fall = view.byzantine_capitals?.find((f) => f.capital === city), limited = limitedWars(view);
+  const fall = capitalFallOf(view, city), limited = limitedWars(view);
   if (!fall?.conquests || !limited) return null;
   return { team: view.team, before: conquestPoints(view, view.team), after: pointsThen(view, view.team, 'at_signing') + fall.conquests, target: limited.target, joiners: fall.joiners ?? [], others: fall.others };
 }

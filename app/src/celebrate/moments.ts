@@ -9,7 +9,7 @@ import { isIndustryMode } from '../industry';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
 import { yieldsText } from '../cityProgress';
-import { empireLocation, empireNameOf, empireOfPlayer, empireTitle, placeName, UNKNOWN_EMPIRE, unmetTeam, upkeepWaiver, type EmpireLocation } from '../empires';
+import { empireLocation, empireNameOf, empireOfPlayer, empireTitle, knownPlayers, placeName, UNKNOWN_EMPIRE, unmetTeam, upkeepWaiver, type EmpireLocation } from '../empires';
 import { isBarbarian } from '../barbarians';
 import { distance, fromOffset, hexAt, hexEq } from '../hex';
 import { turnsWord } from '../victoryHold';
@@ -131,7 +131,7 @@ export function treatyMoment(events: readonly Event[], index: number, viewer: Pl
   const us = leader(after.team), them = leader(other);
   if (!us || !them) return null;
   const kind: TreatyKind = p.kind ?? 'Peace';
-  const name = withThe(empireNameOf(after.players.filter((x) => x.team === other), after.players));
+  const name = withThe(empireNameOf(after.players.filter((x) => x.team === other), knownPlayers(after)));
   const next = events[index + 1];
   const paid = next?.type === 'GoldGiven' ? next : null;
   const mine = new Set(after.players.filter((x) => x.team === after.team).map((x) => x.id));
@@ -237,7 +237,7 @@ export function meetingsForTurn(before: PlayerView | null, after: PlayerView, ba
     if (!lead) return [];
     const where = empireLocation(after, team);
     return [{ id: `${after.turn}:meet:${team}`, eventIndex: base + i, tier: 'major' as const, owner: lead.id, faction: lead.faction, partner: false,
-      at: where?.at ?? null, title: `You meet ${empireNameOf(members, after.players)}`, effect: '', lore: '', details: [], deltas: [],
+      at: where?.at ?? null, title: `You meet ${empireNameOf(members, knownPlayers(after))}`, effect: '', lore: '', details: [], deltas: [],
       meeting: { team, members: members.map((p) => ({ id: p.id, faction: p.faction })), where } }];
   });
 }
