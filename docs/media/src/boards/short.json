@@ -6,7 +6,7 @@
   ],
   "music": { "parts": [{ "file": "music/atlas.m4a", "from": 120, "to": 125 }, { "file": "music/atlas.m4a", "from": 195, "to": 205 }], "fadeOut": 1.5 },
   "shots": [
-    { "at": 0, "clip": "siege", "from": 5.3, "x": 0.56 },
+    { "at": 0, "clip": "siege", "from": 5.5, "x": 0.56 },
     { "at": 2, "clip": "battle-cavalry", "from": 2.4, "x": 0.6 },
     { "at": 4, "clip": "growth-a", "from": 1.5, "x": 0.42 },
     { "at": 5, "clip": "growth-b", "from": 3.05, "fade": 0.2, "x": 0.44 },
