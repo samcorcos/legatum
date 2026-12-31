@@ -117,7 +117,7 @@ export function airLabelLayout(ov: AirOverlay, toScreen: (x: number, y: number) 
         if (!reserve) {
           reserve = candidate;
           // Between side panels only one bearing may fit. Try just to either side of it last.
-          angles.push(angle + 10, angle - 10);
+          angles.push(angle + 10, angle - 10, angle + 7.5, angle - 7.5);
         }
       }
       if (reserve) return reserve;
