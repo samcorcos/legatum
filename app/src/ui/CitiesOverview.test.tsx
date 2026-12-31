@@ -68,7 +68,6 @@ it('labels an idle colony and keeps its development automatic', async () => {
 it('groups cities by who runs them, sets a province’s focus, and offers no Automate', async () => {
   const view = await citiesView(), [first, second, third] = view.cities.filter((c) => c.owner === view.me);
   second!.detail!.province = 3;
-  view.rule_experiments = { ...view.rule_experiments, provinces: true };
   view.provinces = { hand_run: [first!.id, third!.id], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [second!.id] }], next_name: null, replacements: [second!.id], offer: false };
   await openOverview(view);
   const text = host.textContent!;
@@ -118,21 +117,6 @@ it('keeps the other rows in order after a production choice', async () => {
   const after = rowIds();
   expect(after).toContain(targetId);
   expect(after.filter((id) => id !== targetId)).toEqual(idsBefore.filter((id) => id !== targetId));
-});
-
-it('automates economic investment in bulk and stops without changing production', async () => {
-  const view = await openOverview();
-  const ids = rowIds().slice(0, 2);
-  for (const id of ids) act(() => host.querySelector<HTMLInputElement>(`[data-city="${id}"] input[type=checkbox]`)!.click());
-  expect(host.querySelector('select[aria-label="Building focus for selected cities"]')).toBeNull();
-  act(() => [...host.querySelectorAll<HTMLButtonElement>('.co-automation button')].find((b) => b.textContent === 'Automate')!.click());
-  for (const id of ids) expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityAutomation', city: id, focus: 'Economy' });
-  expect(host.querySelectorAll('.co-auto-badge')).toHaveLength(2);
-  expect(host.querySelectorAll('[data-testid="city-auto-wait"]')).toHaveLength(2);
-  act(() => [...host.querySelectorAll<HTMLButtonElement>('.co-automation button')].find((b) => b.textContent === 'Stop automating')!.click());
-  for (const id of ids) expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityAutomation', city: id, focus: null });
-  expect(useGame.getState().orders[0].every((o) => o.type !== 'SetProductionQueue' && o.type !== 'SetProduction')).toBe(true);
-  expect(view.cities).toHaveLength(4);
 });
 
 it('shows only owned ground units and aircraft, sorts health and centers the chosen unit', async () => {

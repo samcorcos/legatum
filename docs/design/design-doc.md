@@ -133,9 +133,8 @@ Full order vocabulary and phase details live in [`.claude/skills/legatum-rules/r
 
 Enduring philosophy for scaling decisions, automation, and advice lives in [Principles of Empire Management](principles-of-empire-management.md). The late game should feel like a growing company's CEO handing off routine work one piece at a time, so the job scales without turning into a jarring phase change.
 
-- **City automation (`SetCityAutomation`):** any city can be handed to an economic planner (`crates/ai/src/economic_automation.rs::choose`, separate from the AI's war and victory priorities) that picks its buildings, tile improvements and projects. It never trains units, places World Wonders or spends Gold; it is off by default, overridable at any time, and leaves a city alone while the city is working on a mission.
 - **Auto-explore (`Automation::Explore`):** Scouts and land military units can explore automatically, routing around visible or remembered armies and barbarian camps and resting to heal when hurt.
-- **Optional Provinces (Beta):** opt-in rule (`RuleExperiments::provinces`, #4107) where you run your first five cities and governors develop the rest, in provinces of up to five cities. Decisions: [30-provinces-beta-build-answers.md](decisions/2026-12/30-provinces-beta-build-answers.md).
+- **Provinces:** in every game you run your first five cities and governors develop the rest, in provinces of up to five cities (`crates/core/src/provinces.rs`, `governor.rs`). A governor never trains units, builds Walls or wonders, or spends Gold, and you can order anything in its cities. Decisions: [29-provinces-after-five-cities.md](decisions/2026-12/29-provinces-after-five-cities.md), [31-provinces-standard.md](decisions/2026-12/31-provinces-standard.md).
 - **Player Campaigns removed (2026-12-28):** the previous player-campaign iteration was removed because it did not work in play ([decision](decisions/2026-12/28-player-campaigns-removed.md)), though military delegation remains open in principle under [Principles of Empire Management](principles-of-empire-management.md) ([decision](decisions/2026-12/29-principles-of-empire-management.md)). The optional [Campaigns (Beta)](decisions/2026-12/30-campaigns-beta.md) rule now lets players assign units to take or defend one named city ([#4171](https://github.com/samcorcos/legatum/issues/4171), [decision](decisions/2026-12/30-principles-follow-up.md)).
 
 **Success measure:** in playtests, the number of actions a human takes per turn at turn 150 is at most 1.5× the number at turn 20.
@@ -209,7 +208,7 @@ The heart of the game is a deterministic Rust simulation core (`crates/core`, in
 
 ## Open design tracks
 
-Live design decisions are recorded under `decisions/`, and active experimental work (such as the opt-in Provinces and Colonies betas, faction balance toward the 1.5× target, and mission-tree polish) is tracked on GitHub issues rather than a static checklist here.
+Live design decisions are recorded under `decisions/`, and active experimental work (such as the opt-in Campaigns and Colonies betas, faction balance toward the 1.5× target, and mission-tree polish) is tracked on GitHub issues rather than a static checklist here.
 
 ## Economy, resources and eras
 

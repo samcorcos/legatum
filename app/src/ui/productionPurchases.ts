@@ -251,8 +251,6 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   // immediately and advances the queue to the first startable item.
   const effectiveProducing = new Map<number, ProductionItem | null>();
   const effectiveQueue = new Map<number, ProductionItem[]>();
-  const effectiveAutomation = new Map<number, string | null>();
-  const effectiveAutoQueued = new Map<number, ProductionItem | null>();
   const cityById = new Map<number, CityView>();
   const runningBuildings = new Map<number, Set<BuildingKind>>();
   const runningFactories = new Set(view.industry?.factory_cities ?? []);
@@ -262,8 +260,6 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     cityById.set(c.id, c);
     effectiveProducing.set(c.id, c.detail.producing ?? null);
     effectiveQueue.set(c.id, [...(c.detail.production_queue ?? [])]);
-    effectiveAutomation.set(c.id, c.detail.build_automation ?? null);
-    effectiveAutoQueued.set(c.id, c.detail.auto_queued ?? null);
     runningBuildings.set(c.id, new Set(c.detail.buildings ?? []));
   }
   const buildingSatisfies = (built: BuildingKind, required: BuildingKind): boolean => {
@@ -346,24 +342,10 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     if (!('city' in o) || typeof o.city !== 'number' || !effectiveProducing.has(o.city)) return;
     if (o.type === 'SetProduction') {
       if (!switchCityBuild(o.city, o.item, i)) return;
-      effectiveAutoQueued.set(o.city, null);
       effectiveQueue.set(o.city, []);
     } else if (o.type === 'SetProductionQueue') {
       if (!switchCityBuild(o.city, o.queue[0] ?? null, i)) return;
-      effectiveAutoQueued.set(o.city, null);
       effectiveQueue.set(o.city, o.queue.slice(1));
-    } else if (o.type === 'SetCityAutomation') {
-      const nextFocus = o.focus ?? null;
-      const tail = effectiveQueue.get(o.city) ?? [];
-      if ((effectiveAutomation.get(o.city) ?? null) !== nextFocus) {
-        const aq = effectiveAutoQueued.get(o.city) ?? null;
-        if (aq && tail.length > 0 && sameItem(tail[tail.length - 1]!, aq)) tail.pop();
-        effectiveAutoQueued.set(o.city, null);
-      }
-      effectiveAutomation.set(o.city, nextFocus);
-      if (nextFocus && o.picked) {
-        effectiveAutoQueued.set(o.city, tail.length > 0 && sameItem(tail[tail.length - 1]!, o.picked) ? o.picked : null);
-      }
     } else if (o.type === 'BuyItem' && affordableSpend.has(i)) {
       const c = cityById.get(o.city)!;
       if (o.item.kind === 'Building' || o.item.kind === 'Wonder') installBuilding(c.id, o.item.building);
@@ -385,7 +367,6 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
       const nextIdx = tail.findIndex((q) => canStartQueued(c, q, i));
       if (nextIdx < 0) return;
       const [nextItem] = tail.splice(nextIdx, 1);
-      if (sameItem(effectiveAutoQueued.get(o.city) ?? null, nextItem!)) effectiveAutoQueued.set(o.city, null);
       switchCityBuild(o.city, nextItem!, i);
     }
   });

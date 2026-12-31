@@ -30,7 +30,7 @@ import type {
   TurnResult,
   UnitKind,
 } from './types';
-import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
+import { addAutomatedOrders, automatedUnits } from './automation';
 import { airOrderPlane, extendsQueue, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
@@ -3265,21 +3265,15 @@ export const useGame = create<State>((set, get) => {
       const client = get().client;
       let submitted = orders;
       const seatOrders = orders[s] ?? [];
-      if (!ready[s] && !observer && (automatedUnits(seatView, seatOrders).length || hasAutomatedCities(seatView, seatOrders))) {
+      if (!ready[s] && !observer && automatedUnits(seatView, seatOrders).length) {
         set({ busy: 'Planning automation…' });
         try {
-          const plan = await addCityAutomatedOrders(seatView, await addAutomatedOrders(seatView, seatOrders));
+          const planned = await addAutomatedOrders(seatView, seatOrders);
           // A load, disconnect, or order edit while WASM initializes invalidates this plan.
           if (get().client !== client || get().views !== views || get().orders !== orders || get().screen !== 'game') return;
-          workloadFor(get())?.planned(seatOrders, plan.orders);
-          submitted = orders.map((list, i) => i === s ? plan.orders : list);
+          workloadFor(get())?.planned(seatOrders, planned);
+          submitted = orders.map((list, i) => i === s ? planned : list);
           set({ orders: submitted });
-          const firstUnchosen = plan.unchosen_cities[0];
-          if (firstUnchosen !== undefined) {
-            // The same loaded WASM chooser now exposes these cities to pendingDecisions.
-            get().select({ kind: 'city', id: firstUnchosen });
-            return;
-          }
         } catch (error) {
           if (get().client === client) set({ error: `Could not plan automation: ${String(error)}` });
           return;

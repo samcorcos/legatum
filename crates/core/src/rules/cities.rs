@@ -110,7 +110,6 @@ fn is_city_order(order: &Order) -> bool {
     matches!(
         order,
         Order::SetProduction { .. }
-            | Order::SetCityAutomation { .. }
             | Order::Raze { .. }
             | Order::SetProductionQueue { .. }
             | Order::BuyItem { .. }
@@ -214,21 +213,6 @@ fn check_order(
         return crate::missions::check_order(state, seen, player, chapter, route, city);
     }
     match *order {
-        Order::SetCityAutomation { city, picked, .. } => {
-            owned_city(state, player, city)?;
-            if crate::provinces::enabled(state) {
-                return Err("Governors run your later cities; you run the first five".into());
-            }
-            // The pick is kept on the city as it is, so a tile off the map would make the next save
-            // unloadable (`validation::check_state`). In an online game the order comes from a guest.
-            if let Some(
-                ProductionItem::Wonder { tile, .. } | ProductionItem::Improvement { tile, .. },
-            ) = picked
-                && !state.map.contains(tile)
-            {
-                return Err("that tile is off the map".to_string());
-            }
-        }
         Order::Raze { city, razing } => {
             let c = owned_city(state, player, city)?;
             if razing {
@@ -439,8 +423,6 @@ fn apply_order(
         Order::SetProduction { city, item } => {
             let egypt = egypt_building(state, &state.cities[&city], item);
             let c = state.cities.get_mut(&city).expect("checked");
-            c.auto_queued = None;
-            c.last_auto_pick = None;
             // The player's own choice, even of what the governor was building.
             c.governor_pick = None;
             c.production_queue.clear();
@@ -460,35 +442,11 @@ fn apply_order(
                 }
             }
         }
-        Order::SetCityAutomation {
-            city,
-            focus,
-            picked,
-        } => {
-            let c = state.cities.get_mut(&city).expect("checked");
-            if c.build_automation != focus {
-                if c.auto_queued.is_some() && c.production_queue.last().copied() == c.auto_queued {
-                    c.production_queue.pop();
-                }
-                c.auto_queued = None;
-                c.last_auto_pick = None;
-            }
-            c.build_automation = focus;
-            if focus.is_none() {
-                c.last_auto_pick = None;
-            }
-            if let Some(item) = picked.filter(|_| focus.is_some()) {
-                c.last_auto_pick = Some(item);
-                c.auto_queued = (c.production_queue.last() == Some(&item)).then_some(item);
-            }
-        }
         Order::SetProductionQueue { city, ref queue } => {
             let egypt = queue
                 .first()
                 .is_some_and(|item| egypt_building(state, &state.cities[&city], *item));
             let c = state.cities.get_mut(&city).expect("checked");
-            c.auto_queued = None;
-            c.last_auto_pick = None;
             let next = queue.first().copied();
             let started = c.producing != next;
             c.switch_production_for(next, egypt);
@@ -1381,9 +1339,6 @@ pub(crate) fn found_city_at(
             producing: None,
             bought: None,
             production_queue: Vec::new(),
-            build_automation: None,
-            last_auto_pick: None,
-            auto_queued: None,
             production_banked: Vec::new(),
             production_queue_notified: Default::default(),
             last_purchase_turn: None,
@@ -2003,7 +1958,6 @@ pub(crate) fn advance_queue_with_planning(
             .expect("city exists")
             .production_queue
             .remove(0);
-        let automated = state.cities[&id].auto_queued == Some(item);
         let c = &state.cities[&id];
         let invalid = economy::production_blocker(state, c, item, true);
         let temporary = economy::placement_blocker(state, c, item)
@@ -2033,15 +1987,10 @@ pub(crate) fn advance_queue_with_planning(
                     .expect("city exists")
                     .production_queue_notified
                     .insert(item);
-            } else if automated {
-                state.cities.get_mut(&id).expect("city exists").auto_queued = None;
             }
         } else {
             let egypt = egypt_building(state, c, item);
             announce_start(id, c.owner, Some(item), events);
-            if automated {
-                state.cities.get_mut(&id).expect("city exists").auto_queued = None;
-            }
             // Unassigned Production (overflow) joins the item's own banked progress.
             state
                 .cities

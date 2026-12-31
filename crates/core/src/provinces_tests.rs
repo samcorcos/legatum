@@ -1,4 +1,4 @@
-//! Provinces (Beta, #4107): who runs which city, what a governor picks, and its boost.
+//! Provinces (#4107): who runs which city, what a governor picks, and its boost.
 
 use crate::events::Event;
 use crate::game::blank_game;
@@ -18,7 +18,6 @@ fn world(faction: Faction) -> GameState {
     let mut setup = GameSetup::all_ai(7);
     (setup.width, setup.height) = (48, 30);
     setup.barbarians = false;
-    setup.rule_experiments.provinces = true;
     setup.rule_experiments.start_met = true;
     setup.players.truncate(2);
     setup.players[0].faction = faction;
@@ -488,25 +487,6 @@ fn the_forge_is_asked_for_once() {
         item: FORGE,
     };
     assert_eq!(validate_orders(&s, ME, &[order]), Vec::new());
-}
-
-#[test]
-fn a_standard_game_has_no_provinces() {
-    let (mut s, ..) = empire(&[(5, 9)]);
-    s.setup.rule_experiments.provinces = false;
-    for p in &mut s.players {
-        p.provinces = Provinces::default();
-    }
-    let (s, _) = resolve_turn(&s, &BTreeMap::new());
-    assert!(s.players.iter().all(|p| p.provinces.is_empty()));
-    assert!(s.cities.values().all(|c| c.producing.is_none()));
-    let view = serde_json::to_value(player_view(&s, ME)).unwrap();
-    assert!(view.get("provinces").is_none());
-    let focus = Order::SetProvinceFocus {
-        province: 0,
-        focus: ProvinceFocus::Gold,
-    };
-    assert_eq!(validate_orders(&s, ME, &[focus]).len(), 1);
 }
 
 #[test]

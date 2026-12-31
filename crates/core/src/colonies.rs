@@ -305,45 +305,42 @@ mod tests {
 
     #[test]
     fn colonies_are_managed_even_after_capture() {
-        for provinces in [false, true] {
-            let mut setup = setup(5);
-            setup.rule_experiments.provinces = provinces;
-            let mut s = new_game(&setup);
-            let p = PlayerId(0);
-            let pos = Hex::from_offset(s.map.width - 10, 12);
-            let u = game::spawn_unit(&mut s, p, UnitKind::Settler, pos);
-            let id = cities::found_city(&mut s, u, &mut vec![]).unwrap();
-            for who in [p, PlayerId(2)] {
-                if who != p {
-                    crate::rules::test_support::annex(&mut s, id, who);
-                    s.cities.get_mut(&id).unwrap().resistance = 0;
-                }
-                assert_eq!(s.cities[&id].owner, who);
-                assert!(
-                    cities::validate_city_order(
-                        &s,
-                        who,
-                        &Order::SetProductionQueue {
-                            city: id,
-                            queue: vec![]
-                        }
-                    )
-                    .is_err()
-                );
-                schedule(&mut s, None);
-                assert!(s.cities[&id].producing.is_some());
-                assert!(
-                    player_view(&s, who)
-                        .cities
-                        .iter()
-                        .find(|c| c.id == id)
-                        .unwrap()
-                        .detail
-                        .as_ref()
-                        .unwrap()
-                        .colony
-                );
+        let setup = setup(5);
+        let mut s = new_game(&setup);
+        let p = PlayerId(0);
+        let pos = Hex::from_offset(s.map.width - 10, 12);
+        let u = game::spawn_unit(&mut s, p, UnitKind::Settler, pos);
+        let id = cities::found_city(&mut s, u, &mut vec![]).unwrap();
+        for who in [p, PlayerId(2)] {
+            if who != p {
+                crate::rules::test_support::annex(&mut s, id, who);
+                s.cities.get_mut(&id).unwrap().resistance = 0;
             }
+            assert_eq!(s.cities[&id].owner, who);
+            assert!(
+                cities::validate_city_order(
+                    &s,
+                    who,
+                    &Order::SetProductionQueue {
+                        city: id,
+                        queue: vec![]
+                    }
+                )
+                .is_err()
+            );
+            schedule(&mut s, None);
+            assert!(s.cities[&id].producing.is_some());
+            assert!(
+                player_view(&s, who)
+                    .cities
+                    .iter()
+                    .find(|c| c.id == id)
+                    .unwrap()
+                    .detail
+                    .as_ref()
+                    .unwrap()
+                    .colony
+            );
         }
     }
 }

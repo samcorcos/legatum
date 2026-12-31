@@ -1,4 +1,4 @@
-// Provinces (Beta): what a province puts first, the province card in one of its cities, and the choice of a city to run
+// Provinces: what a province puts first, the province card in one of its cities, and the choice of a city to run
 // by hand. The Cities screen, the city panel and the questions on the map share them, so each says and orders the same thing.
 import { feel } from '../feel';
 import { effectiveFocus, FOCUS_RULE, PROVINCE_FOCUSES, withoutRunByHand, withProvinceFocus, withRunByHand } from '../provinces';

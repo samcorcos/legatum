@@ -392,7 +392,7 @@ it('shows reachable What would it take? deals guidance when mounted with a quote
       actions: [{ order: { type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }, effective_turn: 9, cost: 0, blocked_reason: null }],
     },
   };
-  const seenBeforeDeals = ['welcome', 'report', 'howToWin', 'cities', 'mapYields', 'diplomacy', 'cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue'];
+  const seenBeforeDeals = ['welcome', 'report', 'howToWin', 'cities', 'mapYields', 'diplomacy', 'autoExplore', 'tileImprovements', 'productionQueue'];
   const quoteClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
     suggestDealGold: vi.fn(),
   });
@@ -434,7 +434,7 @@ it('names Offer Peace in mounted deals guidance for a wartime Peace-only rival',
       actions: [{ order: { type: 'ProposeTreaty', to: rival.team, kind: 'Peace' }, effective_turn: 9, cost: 0, blocked_reason: null }],
     },
   };
-  const seenBeforeDeals = ['welcome', 'report', 'howToWin', 'cities', 'mapYields', 'diplomacy', 'cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue'];
+  const seenBeforeDeals = ['welcome', 'report', 'howToWin', 'cities', 'mapYields', 'diplomacy', 'autoExplore', 'tileImprovements', 'productionQueue'];
   const quoteClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
     suggestDealGold: vi.fn(),
   });
@@ -1022,7 +1022,7 @@ it('establishes the new game scope before recording restored orders so same-turn
   // Switch to game B on the same turn with restored orders containing a routine move and a newly discovered action.
   const restoredOrders = [
     { type: 'MoveUnit' as const, unit: mover.id, to: stepA! },
-    { type: 'SetCityAutomation' as const, city: city.id, focus: 'Economy' as const },
+    { type: 'SetProvinceFocus' as const, province: 0, focus: 'Gold' as const },
   ];
   act(() => {
     useGame.setState({
@@ -1037,7 +1037,7 @@ it('establishes the new game scope before recording restored orders so same-turn
 
   expect(useAdvisor.getState().gameKey).toBe('online:restore-b');
   expect(useAdvisor.getState().practice.move).toBe(1);
-  expect(useAdvisor.getState().seen).toContain('cityAutomation');
+  expect(useAdvisor.getState().seen).toContain('provinceFocus');
   expect(useAdvisor.getState().discoveryTurn).toBe(12);
   expect(itemsForTurn(useAdvisor.getState().turnPractised, 12)).toContain('move');
   expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('mapYields');
@@ -1048,7 +1048,7 @@ it('establishes the new game scope before recording restored orders so same-turn
     useGame.setState({
       orders: [[
         { type: 'MoveUnit' as const, unit: mover.id, to: stepB! },
-        { type: 'SetCityAutomation' as const, city: city.id, focus: 'Economy' as const },
+        { type: 'SetProvinceFocus' as const, province: 0, focus: 'Gold' as const },
       ]],
     });
   });

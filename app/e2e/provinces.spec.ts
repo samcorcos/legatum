@@ -59,7 +59,6 @@ function provincesSave() {
   spawnUnit(f, 0, 'Spearman', taken.pos, false);
   const near = spawnUnit(f, 0, 'Settler', fromOffset(19, 8), false), far = spawnUnit(f, 0, 'Settler', fromOffset(22, 16), false);
   for (const r of f.diplomacy!.relations) r.state = 'War';
-  f.setup.rule_experiments = { ...f.setup.rule_experiments, provinces: true };
   refreshVision(f);
   const save = (own: object) => coreFixture(f)
     .replace(new RegExp(`("id":${taken.id},"owner":0,"founder":1)`), '$1,"occupied_from":1')

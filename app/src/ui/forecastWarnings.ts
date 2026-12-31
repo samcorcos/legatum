@@ -14,7 +14,6 @@ import { withThe } from '../resources';
 import { empireIfMet, factionIfMet, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
 import { returnsHome } from '../foreignCity';
 import { productionStallText } from '../cityProgress';
-import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { isOccupied } from '../limitedWars';
 import { runsItself } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
@@ -500,26 +499,23 @@ export function cityProductionWarning(city: CityView, orders: Order[] = [], fact
   if (city.occupation_lock != null || isOccupied(city)) return null;
   const producing = effectiveProduction(orders, city.id, detail.producing);
   if (!sameItem(producing, detail.producing) && (producing || detail.producing)) return null;
-  if (view && cityAutomationPreview(view, orders)?.unchosen_cities.includes(city.id)) return AUTOMATION_NO_CHOICE;
   if (!producing && detail.production_queue?.length && !orders.some((o) => o.type === 'SetProductionQueue' && o.city === city.id)) {
     return waitingQueueText(detail, city.name, faction);
   }
-  // A delegated city with a real choice picks at Ready, so its empty slot is not waste.
-  const focus = view ? cityAutomationFocus(city.id, view, orders) : detail.build_automation;
   const stall = productionStallText(detail.production_stall, producing, faction);
   if (stall) return stall;
-  return focus || (view && runsItself(view, city)) ? null : idleProductionWarning(detail);
+  // A governor or a colony picks at the end of the turn, so its empty slot is not waste.
+  return view && runsItself(view, city) ? null : idleProductionWarning(detail);
 }
 
 /** Bring the city wasting the most production to the front of the Choose production CTA. */
 export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): CityView[] {
   // While Egypt works on the Royal Tomb no city builds, so none asks for a build.
   if (tombOnAfterOrders(view, orders)) return [];
-  const unchosen = new Set(cityAutomationPreview(view, orders)?.unchosen_cities ?? []);
   // A city on its final raze turn burns at the turn boundary: it has nothing to build (8.9.29, turn 102 loop).
   // Multi-turn razes and cities with a queued Stop still produce, so only skip final-turn razes.
-  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isOccupied(c) && !runsItself(view, c) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
-    || (!cityAutomationFocus(c.id, view, orders) && !effectiveProduction(orders, c.id, c.detail.producing))))
+  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isOccupied(c) && !runsItself(view, c) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view)
+    && !effectiveProduction(orders, c.id, c.detail.producing))
     .sort((a, b) => (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);
 }
 

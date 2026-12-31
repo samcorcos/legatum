@@ -2060,7 +2060,7 @@ describe('a province city', () => {
     const pick = { kind: 'Building', building: 'Granary' } as const;
     const detail = { ...made.city.detail!, producing: pick, production_queue: [], province: 4, governed: true, governor_next: { kind: 'Building', building: 'Library' } as const };
     const city = { ...made.city, detail };
-    const view = { ...made.view, cities: made.view.cities.map((c) => (c.id === city.id ? city : c)), rule_experiments: { provinces: true },
+    const view = { ...made.view, cities: made.view.cities.map((c) => (c.id === city.id ? city : c)),
       provinces: { hand_run: [], provinces: [{ id: 4, name: 'Raetia', focus: 'Balanced' as const, cities: [city.id] }], next_name: null, replacements: [], offer: false } };
     useGame.setState({ views: [view], orders: [[]] });
     act(() => root.render(<CityPanel city={city} view={view} />));

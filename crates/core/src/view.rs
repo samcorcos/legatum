@@ -960,12 +960,6 @@ pub struct CityDetail {
     pub producing: Option<ProductionItem>,
     #[serde(default)]
     pub production_queue: Vec<ProductionItem>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub build_automation: Option<crate::types::CityBuildFocus>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_auto_pick: Option<ProductionItem>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub auto_queued: Option<ProductionItem>,
     pub production_stored: i32,
     pub production_cost: Option<i32>,
     pub turns_to_complete: Option<i32>,
@@ -1778,7 +1772,7 @@ pub struct PlayerView {
     /// Only this player's failed founding locations; no enemy city or rejection reason.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub failed_city_sites: BTreeSet<Hex>,
-    /// Provinces (Beta): the viewer's own hand-run cities and provinces.
+    /// The viewer's own hand-run cities and provinces.
     #[serde(
         default,
         skip_serializing_if = "crate::provinces::ProvincesView::is_empty"
@@ -3146,9 +3140,6 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         turns_to_grow: None,
         producing: c.producing,
         production_queue: Vec::new(),
-        build_automation: c.build_automation,
-        last_auto_pick: c.last_auto_pick,
-        auto_queued: c.auto_queued,
         production_stored: c.production_stored,
         production_cost: None,
         turns_to_complete: None,
@@ -3241,8 +3232,7 @@ pub enum ViewDetail {
     ///   and `SiegeOffer::blocker`): set
     ///   exactly when a full view sets them, but empty, so nothing is formatted;
     /// - `CityDetail::next_claim`, `CityDetail::buyable_tiles`, and `buy_tile_blocker` (the AI
-    ///   never buys tiles; `economic_automation::choose` reads `next_claim`, which runs only on
-    ///   `Full` human views);
+    ///   never buys tiles);
     /// - `PlayerView::history`.
     ///
     /// Adding a field to this list needs proof that no brain reads it (`legatum_ai`, the
@@ -5052,9 +5042,6 @@ fn city_detail(
         },
         producing: c.producing,
         production_queue: c.production_queue.clone(),
-        build_automation: c.build_automation,
-        last_auto_pick: c.last_auto_pick,
-        auto_queued: c.auto_queued,
         production_stored: c.production_stored,
         production_cost,
         turns_to_complete: production_cost

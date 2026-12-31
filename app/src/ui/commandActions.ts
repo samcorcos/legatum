@@ -14,10 +14,10 @@ const WORDS: [start: string, words: string][] = [
   ['Auto-explore', 'explore scout automatic'], ['Found city', 'settle colony'], ['Ranged Attack', 'shoot fire bombard'], ['Upgrade', 'improve modernise'],
   ['Auto-fire', 'shoot automatic'], ['Pillage', 'raid burn'], ['Disband', 'delete remove dismiss'], ['Move', 'go walk attack charge'], ['Equip Siege', 'walls'], ['Remove Siege', 'free iron unequip'],
   ['Cancel order', 'undo'], ['Strike', 'attack bomb'], ['Rebase', 'move base'], ['Build', 'produce train make'], ['Buy a tile', 'purchase land border'], ['Buy', 'purchase'], ['Cancel buying', 'undo refund'],
-  ['Automate', 'automatic governor'], ['Raze city', 'destroy burn'],
+  ['Raze city', 'destroy burn'],
 ];
 /** The rest are a unit's: "Move Archer up" in a city's queue is no attack. */
-const CITY = new Set(['Build', 'Buy a tile', 'Buy', 'Cancel buying', 'Automate', 'Raze city']);
+const CITY = new Set(['Build', 'Buy a tile', 'Buy', 'Cancel buying', 'Raze city']);
 const starts = (label: string, start: string) => label.toLowerCase().startsWith(start.toLowerCase());
 const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 

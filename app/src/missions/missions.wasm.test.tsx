@@ -23,7 +23,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import type { DeedProgress, Event, Faction, ProductionItem, MissionDemand, MissionStatus, MissionTarget, MissionView, Order, PlayerView } from '../types';
 import { stepInstruction, targetElement } from '../ui/Advisor';
 import { advisorSuggestion, howToWin } from '../ui/advisorModel';
-import { DISCOVERY_IDS, discoverySuggestion } from '../ui/advisorDiscovery';
+import { DISCOVERY_IDS } from '../ui/advisorDiscovery';
 import { strategyTip } from '../ui/advisorTips';
 import { CityPanel } from '../ui/CityPanel';
 import { QUESTIONS } from '../ui/ask/questions';
@@ -235,7 +235,7 @@ describe('the model', () => {
     expect(missionThen(v, home, orders, granary)).toBeNull();
     expect(missionThen(v, home, orders, warrior)).toEqual({ name: text(1, 1).name, next: granary });
     expect(cityMissionLines(v, home, orders)).toEqual([{ text: `Mission: ${text(1, 1).name}, 0 of 1 done`, slot: one }]);
-    // A project never finishes, so nothing promises to go back after one; Automate's own gives way when the turn ends.
+    // A project never finishes, so nothing promises to go back after one.
     const gold: ProductionItem = { kind: 'Project', project: 'Gold' }, name = text(1, 1).name;
     expect(handPickNote(v, home, orders, warrior)).toBe(` Then it goes back to “${name}”.`);
     expect(handPickNote(v, home, orders, gold)).toBe(` “${name}” waits until you change the project.`);
@@ -666,14 +666,11 @@ describe('the advisor', () => {
     expect(strategyTip(buys(rich(90)), log)).toMatchObject({ id: 'tip:buy', detail: savingWarning(rich(90)) });
     expect(strategyTip(buys(rich(150)), log)).toMatchObject({ id: 'tip:buy', detail: undefined });
   });
-  it('leaves a mission’s city out of the lessons on Automate and of a new era’s builds', () => {
+  it('leaves a mission’s city out of a new era’s builds', () => {
     const base: PlayerView = { ...view, turn: 100, units: [], research: { ...view.research, era: 4 },
-      cities: view.cities.map((c) => (c.id === home ? { ...c, population: 6, detail: { ...c.detail!, producing: warrior, resistance: 0, build_automation: null } } : c)) };
+      cities: view.cities.map((c) => (c.id === home ? { ...c, population: 6, detail: { ...c.detail!, producing: warrior, resistance: 0 } } : c)) };
     const working = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], next: granary }] }, base);
     const ctx = (v: PlayerView, more: object = {}) => ({ view: v, orders: [], selection: null, humans: 1, touch: false, plan: [], ...more }) as Parameters<typeof advisorSuggestion>[0];
-    const offer = (v: PlayerView) => discoverySuggestion(ctx(v), DISCOVERY_IDS.filter((id) => id !== 'cityAutomation'), [], {})?.id;
-    expect(offer(base)).toBe('cityAutomation');
-    expect(offer(working)).toBeUndefined();
     const tech = view.research.catalog.find((t) => t.era === 4)!.tech;
     const era = (v: PlayerView) => { const r = { ...v.research, known: [...v.research.known, tech], unlocks: [{ tech, name: 'Granary', item: granary } as never] };
       return JSON.stringify(advisorSuggestion(ctx({ ...v, research: r }, { eraUp: { era: 5, hash: 'x' }, plan: [{ type: 'SetProduction', city: home, item: granary }] }), ['welcome', 'report', 'howToWin'], [], {})); };

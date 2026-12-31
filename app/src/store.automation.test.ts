@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { activeMapTool, useGame } from './store';
+import { useGame } from './store';
 import { urgentNews } from './urgentNews';
 import { FixtureClient } from './test/fixtureEngine';
 import { explorationFixture } from './test/explorationFixture';
@@ -10,9 +10,6 @@ import { explore_step } from './wasm-pkg/legatum.js';
 import { FakeSocket } from './test/fakeSocket';
 import { toggleAutoExploreSelected } from './commands';
 import { feel } from './feel';
-import { coreFixture } from './test/coreFixture';
-import { wallsFixture } from './test/wallsFixture';
-import { pendingDecisions } from './turnFlow';
 import type { Order, PlayerView } from './types';
 
 vi.mock('./client', async (original) => ({ ...await original<typeof import('./client')>(), createClient: async () => new FixtureClient() }));
@@ -98,41 +95,3 @@ it('excludes persisted automation from the idle cycle and rejects planning for t
   expect(JSON.parse(explore_step(JSON.stringify(teammate), 0))).toBeNull();
 });
 
-it('stops Ready for an automated city with no build and accepts a manual order without turning automation off', async () => {
-  const setup = wallsFixture();
-  for (const p of setup.fixture.players.slice(1)) { p.isHuman = false; setup.fixture.setup.players[p.id].is_human = false; }
-  const city = setup.fixture.cities.find((c) => c.id === setup.own)!;
-  city.producing = null;
-  city.productionQueue = [];
-  const client = new FixtureClient();
-  client.load(coreFixture(setup.fixture));
-  const before = client.view(0);
-  const blocked = { ...before, cities: before.cities.map((c) => c.id === city.id
-    ? { ...c, detail: { ...c.detail!, options: c.detail!.options.filter((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman') } } : c) };
-  useGame.setState({ client, screen: 'game', humans: [0], views: [blocked],
-    orders: [[{ type: 'SetCityAutomation', city: city.id, focus: 'Science' }]], errors: [[]], ready: [false] });
-  // Arm a ranged tool before Ready: automatic selection of the unchosen city must clear it so clicks act normally.
-  useGame.getState().setMode('ranged');
-  expect(useGame.getState().mode).toBe('ranged');
-  await useGame.getState().toggleReady();
-  let s = useGame.getState();
-  expect(s.views![0].turn).toBe(before.turn);
-  expect(s.ready[0]).toBe(false);
-  expect(s.selection).toEqual({ kind: 'city', id: city.id });
-  expect(s.mode).toBe('normal');
-  expect(s.pingMode).toBe(false);
-  expect(activeMapTool(s)).toEqual({ kind: 'idle' });
-  // Subsequent normal click selection (e.g. clicking away from the city) works without being consumed as a ranged order.
-  const orderCountBeforeClick = s.orders[0].length;
-  s.select(null);
-  expect(useGame.getState().selection).toBeNull();
-  expect(useGame.getState().orders[0]).toHaveLength(orderCountBeforeClick);
-  s.select({ kind: 'city', id: city.id });
-  expect(pendingDecisions(blocked, s.orders[0], s.errors[0], s).find((d) => d.kind === 'city' && d.id === city.id)?.label).toContain('No economic build is available');
-  expect(s.orders[0]).toContainEqual({ type: 'SetCityAutomation', city: city.id, focus: 'Science' });
-  s.editOrders((orders) => [...orders, { type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Spearman' } }]);
-  await useGame.getState().toggleReady();
-  await vi.waitFor(() => expect(useGame.getState().views![0].turn).toBe(before.turn + 1));
-  s = useGame.getState();
-  expect(s.views![0].cities.find((c) => c.id === city.id)?.detail?.build_automation).toBe('Science');
-});

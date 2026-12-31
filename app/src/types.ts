@@ -424,8 +424,6 @@ export interface MarketView {
 }
 
 export type Automation = 'Explore';
-/** Saved legacy focuses remain readable; the Automate control always delegates Economy. */
-export type CityBuildFocus = 'Military' | 'Economy' | 'Gold' | 'Science' | 'Food';
 export type StandingOrder = 'Sleep' | 'Heal' | 'AutoFire';
 export type ExploreStopReason = 'Complete' | 'Threatened' | 'Damaged' | 'Blocked';
 
@@ -614,9 +612,6 @@ export interface CityDetail {
   turns_to_grow: number | null;
   producing: ProductionItem | null;
   production_queue?: ProductionItem[];
-  build_automation?: CityBuildFocus | null;
-  last_auto_pick?: ProductionItem | null;
-  auto_queued?: ProductionItem | null;
   production_stored: number;
   production_cost: number | null;
   turns_to_complete: number | null;
@@ -666,7 +661,7 @@ export interface CityDetail {
   /** Held in a limited war, not owned. */
   occupied?: boolean;
   colony?: boolean;
-  /** Provinces (Beta): the province this city is in; absent in a city run by hand. */
+  /** The province this city is in; absent in a city run by hand. */
   province?: number;
   /** The governor picked the current build, so it gets +10% Production. */
   governed?: boolean;
@@ -1460,7 +1455,7 @@ export interface PlayerView {
   observer?: boolean;
   /** Missions (#3430): absent or empty in a game saved before they were the standard. */
   missions?: MissionView[];
-  /** Provinces (Beta): your hand-run cities and provinces. Absent when off. */
+  /** Your hand-run cities and provinces. */
   provinces?: ProvincesView;
   army_breakdown?: ArmyContribution[];
   rule_experiments?: RuleSwitches;
@@ -1668,7 +1663,6 @@ export type Order =
   | { type: 'DisbandUnit'; unit: UnitId }
   | { type: 'Raze'; city: CityId; razing?: boolean }
   | { type: 'SetProduction'; city: CityId; item: ProductionItem }
-  | { type: 'SetCityAutomation'; city: CityId; focus: CityBuildFocus | null; picked?: ProductionItem | null }
   | { type: 'SetProvinceFocus'; province: number; focus: ProvinceFocus }
   | { type: 'RunByHand'; city: CityId | null }
   | { type: 'DeclineForge'; city: CityId }
@@ -2086,8 +2080,6 @@ export interface RuleSwitches {
   no_purchase_under_threat?: boolean;
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
   industry?: boolean;
-  /** Beta: Provinces (#4107). */
-  provinces?: boolean;
   campaigns?: boolean;
   colonies?: boolean;
 }

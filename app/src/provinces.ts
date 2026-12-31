@@ -1,4 +1,4 @@
-// Provinces (Beta, core `provinces`): which cities you run by hand, what each province's governor puts first, and the
+// Provinces (core `provinces`): which cities you run by hand, what each province's governor puts first, and the
 // orders that change either. The view is the whole truth: a client never picks for a governor. No JSX.
 import { itemName, sameItem } from './data';
 import { isOccupied } from './limitedWars';
@@ -12,7 +12,6 @@ export const PROVINCE_FOCUSES: readonly ProvinceFocus[] = ['Balanced', 'Food', '
 /** The rule behind the five choices, once for them all. */
 export const FOCUS_RULE = 'The governor puts this first, but still builds the rest.';
 
-export const provincesOn = (view: Pick<PlayerView, 'rule_experiments'>): boolean => !!view.rule_experiments?.provinces;
 export const provinceOf = (view: Pick<PlayerView, 'provinces'>, city: CityId): Province | undefined =>
   view.provinces?.provinces.find((p) => p.cities.includes(city));
 
@@ -94,9 +93,9 @@ export function withForge(orders: readonly Order[], city: CityView): Order[] {
 }
 
 const joins = new WeakMap<PlayerView, { json: string; at: Map<string, ProvinceJoins | null> }>();
-/** Where a city founded at `hex` would go; null without provinces and overseas. */
+/** Where a city founded at `hex` would go; null overseas. */
 export function provinceJoins(view: PlayerView, hex: Hex): ProvinceJoins | null {
-  const wasm = provincesOn(view) ? loadedWasmModule() : null;
+  const wasm = loadedWasmModule();
   if (!wasm?.province_joins) return null;
   const known = joins.get(view) ?? { json: JSON.stringify(view), at: new Map<string, ProvinceJoins | null>() };
   joins.set(view, known);
@@ -113,7 +112,7 @@ export function joinsText(j: ProvinceJoins): string {
     : 'Starts a new province. Its governor will choose what to build.';
 }
 
-/** That line for a tile; undefined without provinces. */
+/** That line for a tile; undefined overseas. */
 export function joinsNote(view: PlayerView, hex: Hex): string | undefined {
   const j = provinceJoins(view, hex);
   return j ? joinsText(j) : undefined;

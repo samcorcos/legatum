@@ -1,4 +1,4 @@
-// Provinces (Beta): the two questions a governor's land asks, in one card over the map that never blocks the turn:
+// Provinces: the two questions a governor's land asks, in one card over the map that never blocks the turn:
 // whether to build a Forge (each asking city has its own Build and No), and which city takes an empty hand-run place.
 // The card waits for a full-screen moment. Its × puts it away until next turn.
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';

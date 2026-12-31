@@ -139,7 +139,6 @@ impl Tape {
                                     | "MarketBuy"
                                     | "MarketSell"
                                     | "SetSellAbove"
-                                    | "SetCityAutomation"
                                     | "GiveGold"
                                     | "BuyCity"
                                     | "Coalition"
@@ -155,7 +154,7 @@ impl Tape {
                                 kind.as_deref().unwrap_or("<missing>")
                             );
                         }
-                        known && !removed_action(order) && !contains_removed_building_item(order)
+                        known && !removed_order(order) && !contains_removed_building_item(order)
                     });
                 }
             }
@@ -171,15 +170,18 @@ impl Tape {
     }
 }
 
-/// Whether an order takes an action that left the game: it cannot be decoded and has no equivalent
-/// in the current rules, so a reader of an older recording drops it.
-pub fn removed_action(order: &Value) -> bool {
+/// Whether an order left the game (Automate, or an action): it cannot be decoded and has no
+/// equivalent in the current rules, so a reader of an older recording drops it.
+pub fn removed_order(order: &Value) -> bool {
     let action = order.pointer("/action/action").and_then(Value::as_str);
-    order.get("type").and_then(Value::as_str) == Some("Action")
-        && matches!(
+    match order.get("type").and_then(Value::as_str) {
+        Some("SetCityAutomation") => true,
+        Some("Action") => matches!(
             action,
             Some("ClaimObjective" | "PayAgeCard" | "Swarm" | "ScorchedEarth" | "Sakoku")
-        )
+        ),
+        _ => false,
+    }
 }
 
 fn contains_removed_building_item(value: &Value) -> bool {
@@ -510,6 +512,7 @@ mod tests {
         json["turns"][0]["orders"]["0"] = serde_json::json!([
             { "type": "HealUnit", "unit": 3 },
             { "type": "HoldUnit", "unit": 4 },
+            { "type": "SetCityAutomation", "city": 1, "focus": "Economy" },
             { "type": "FutureOrder", "unit": 5 }
         ]);
         let tape = Tape::from_json(&json.to_string()).unwrap();
@@ -600,7 +603,7 @@ mod tests {
     fn one_order_of_every_kind() -> Vec<Order> {
         use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
         use legatum_core::orders::Action;
-        use legatum_core::{Automation, CityBuildFocus, ScienceConversion, TeamId, TechId};
+        use legatum_core::{Automation, ScienceConversion, TeamId, TechId};
         let settler = ProductionItem::Unit {
             unit: UnitKind::Settler,
         };
@@ -667,11 +670,6 @@ mod tests {
             Order::SetProduction {
                 city: CityId(15),
                 item: settler,
-            },
-            Order::SetCityAutomation {
-                city: CityId(16),
-                focus: Some(CityBuildFocus::Military),
-                picked: Some(settler),
             },
             Order::SetProductionQueue {
                 city: CityId(17),
@@ -791,7 +789,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 49;
+    const ORDER_VARIANTS: usize = 48;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -810,7 +808,6 @@ mod tests {
             Order::DisbandUnit { .. } => 12,
             Order::Raze { .. } => 13,
             Order::SetProduction { .. } => 14,
-            Order::SetCityAutomation { .. } => 15,
             Order::SetProductionQueue { .. } => 16,
             Order::BuyItem { .. } => 17,
             Order::SetResearch { .. } => 18,
@@ -841,14 +838,14 @@ mod tests {
             Order::ProposeSettlement { .. } => 40,
             Order::SetSellAbove { .. } => 46,
             Order::MarketBuy { .. } => 47,
-            Order::MarketSell { .. } => 48,
+            Order::MarketSell { .. } => 15,
             Order::SetCampaign { .. } => 44,
             Order::CampaignReport { .. } => 45,
         }
     }
 
-    /// 2026-11-02: `from_json` dropped `UpgradeAircraft`, `SetScienceConversion` and
-    /// `SetCityAutomation` as unknown, so late-game tapes replayed as a different game.
+    /// 2026-11-02: `from_json` dropped `UpgradeAircraft` and `SetScienceConversion` as unknown, so
+    /// late-game tapes replayed as a different game.
     #[test]
     fn every_order_kind_survives_a_tape_round_trip() {
         let orders = one_order_of_every_kind();

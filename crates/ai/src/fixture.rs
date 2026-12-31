@@ -699,9 +699,6 @@ impl ViewBuilder {
             food_construction_paused: None,
             producing: None,
             production_queue: Vec::new(),
-            build_automation: None,
-            last_auto_pick: None,
-            auto_queued: None,
             production_stored: 0,
             production_cost: None,
             turns_to_complete: None,
@@ -905,7 +902,6 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 panic!("AI seats do not submit player campaigns")
             }
             Order::SetAutoFire { .. } => panic!("AI seats do not set human garrison automation"),
-            Order::SetCityAutomation { .. } => panic!("AI seats do not delegate city production"),
             Order::BuyTile { city, tile } => {
                 let c = own_city(*city);
                 assert!(

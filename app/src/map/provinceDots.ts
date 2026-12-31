@@ -1,4 +1,4 @@
-// Provinces (Beta): each province of yours is marked on the map by dots just inside its outer border, in its own pattern.
+// Provinces: each province of yours is marked on the map by dots just inside its outer border, in its own pattern.
 import { tileIndex } from '../hex';
 import type { PlayerView } from '../types';
 import { boundary, HEX_SIZE, tracePolylines } from './grid';

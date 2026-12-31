@@ -81,11 +81,6 @@ fn foreign_orders(s: &GameState, victim: PlayerId) -> Vec<Order> {
                 city,
                 queue: vec![item, item],
             },
-            Order::SetCityAutomation {
-                city,
-                focus: Some(CityBuildFocus::Military),
-                picked: None,
-            },
             Order::BuyItem { city, item },
             Order::BuyTile {
                 city,

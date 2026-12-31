@@ -291,7 +291,6 @@ pub(crate) mod tests {
             | Order::DisbandUnit { .. }
             | Order::Raze { .. }
             | Order::SetProduction { .. }
-            | Order::SetCityAutomation { .. }
             | Order::SetProductionQueue { .. }
             | Order::BuyItem { .. }
             | Order::BuyTile { .. }

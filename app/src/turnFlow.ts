@@ -14,11 +14,9 @@ import { citiesUnderAttack } from './siege';
 import { aircraftNeedingOrders, type Hold } from './airWing';
 import { hasUnlimitedAirRange, isFighter, strikeRange } from './airText';
 import { missionWork, wonderWaits } from './missions/model';
-import { AUTOMATION_NO_CHOICE, cityAutomationPreview } from './automation';
-import { tombOnAfterOrders } from './goalCities';
 import { pluralName, verbFor } from './plural';
 import { withThe } from './resources';
-import { isOccupied, lastCitiesOccupied, lastCityWarning, warFront } from './limitedWars';
+import { lastCitiesOccupied, lastCityWarning, warFront } from './limitedWars';
 import { empireMembers } from './empires';
 import { foundCityUnitBlocker } from './settlement';
 
@@ -158,9 +156,8 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
   const healed = healedUnits(view, local);
   if (view.finished || view.players.find((p) => p.id === view.me)?.alive === false) return [];
   const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
-  const unchosen = new Set(cityAutomationPreview(view, valid)?.unchosen_cities ?? []);
   const idleCityDecisions: PendingDecision[] = idleCitiesNeedingProduction(view, valid)
-    .filter((c) => !unchosen.has(c.id)).sort((a, b) => a.id - b.id)
+    .sort((a, b) => a.id - b.id)
     .flatMap((c): PendingDecision[] => {
       // A build the engine refused leaves the city idle: say why, or the player sees their pick and a prompt that ignores it.
       const refusal = productionRefusal(orders, errors, c.id);
@@ -199,8 +196,6 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
         return { kind: 'promotion', id: a.id, label: `Promote ${name}: choose an air specialization` };
       }),
     ...[treasuryDecision(view, valid)].filter((d): d is PendingDecision => d !== null),
-    ...view.cities.filter((c) => c.owner === view.me && unchosen.has(c.id) && !isOccupied(c) && !tombOnAfterOrders(view, valid)).sort((a, b) => a.id - b.id)
-      .map((c): PendingDecision => ({ kind: 'city', id: c.id, label: `Choose what ${c.name} builds · ${AUTOMATION_NO_CHOICE}` })),
     // The founding decision is already made: the first playable choice is the capital's build.
     ...(view.turn === 1 ? idleCityDecisions : []),
     ...unitsNeedingOrders(view, valid).map((u): PendingDecision => {

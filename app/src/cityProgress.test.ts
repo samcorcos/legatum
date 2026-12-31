@@ -82,15 +82,15 @@ it('a city told what to build this turn shows that item on its banner at once, n
   const idle = { ...capital, detail: { ...capital.detail!, producing: null, production_queue: [] } };
   expect(bannerMeters(idle).find((m) => m.kind === 'production')).toMatchObject({ text: 'Build', bad: true });
   const option = idle.detail.options[0];
-  const chosen = bannerMeters(idle, undefined, null, option.item).find((m) => m.kind === 'production')!;
+  const chosen = bannerMeters(idle, undefined, option.item).find((m) => m.kind === 'production')!;
   expect(chosen.text).toBe(String(option.turns));
   expect(chosen.bad).toBeUndefined();
   expect(chosen.icon).toBeTruthy();
   // An option with no turn count (Egypt's Grow, or no output) shows a dash, never "-1".
   const noForecast = { ...idle, detail: { ...idle.detail, options: [{ ...option, turns: -1 }] } };
-  expect(bannerMeters(noForecast, undefined, null, option.item).find((m) => m.kind === 'production')!.text).toBe('–');
+  expect(bannerMeters(noForecast, undefined, option.item).find((m) => m.kind === 'production')!.text).toBe('–');
   // Re-choosing what the city already builds keeps the live meter.
-  expect(bannerMeters(capital, undefined, null, capital.detail!.producing)).toEqual(bannerMeters(capital));
+  expect(bannerMeters(capital, undefined, capital.detail!.producing)).toEqual(bannerMeters(capital));
 });
 
 it('a city frozen by the occupation lock shows Held on its banner, not the red Build prompt', () => {
@@ -104,15 +104,15 @@ it('while the Royal Tomb is built, every banner shows the tomb count in place of
   const { capital, second } = fixtureView();
   const tomb = { working: true, turns: 6, target: 15, left: 9 };
   for (const c of [capital, second]) {
-    const [growth, production] = bannerMeters(c, 'Egypt', null, null, tomb);
+    const [growth, production] = bannerMeters(c, 'Egypt', null, tomb);
     // The city still grows on Food it stored, and still starves, as its panel says.
     expect(growth).toEqual(bannerMeters(c, 'Egypt')[0]);
     expect(production).toMatchObject({ kind: 'production', text: '6/15', paused: true, icon: 'goal-royal-tomb', inkIcon: true });
   }
   const held = { ...capital, detail: { ...capital.detail!, turns_to_grow: null, turns_to_starve: null } };
-  expect(bannerMeters(held, 'Egypt', null, null, tomb)[0]).toMatchObject({ text: '–', paused: true, bad: false });
+  expect(bannerMeters(held, 'Egypt', null, tomb)[0]).toMatchObject({ text: '–', paused: true, bad: false });
   // Paused work leaves the city's own meters.
-  expect(bannerMeters(capital, undefined, null, null, { ...tomb, working: false })[1]).toMatchObject({ icon: 'building-granary' });
+  expect(bannerMeters(capital, undefined, null, { ...tomb, working: false })[1]).toMatchObject({ icon: 'building-granary' });
 });
 
 /** A minimal own city with detail, for production-meter states the fixture doesn't cover. */
@@ -134,20 +134,6 @@ it('production meter shows a distinct "choose" state for an idle city', () => {
   const { city } = cityWithDetail({ producing: null, production_queue: [] });
   expect(productionProgress(city)).toMatchObject({ item: null, state: 'idle' });
   expect(bannerMeters(city).find((m) => m.kind === 'production')).toEqual({ kind: 'production', fraction: 0, text: 'Build', bad: true, icon: null });
-});
-
-it('an automated idle city shows the economic automation mark for current and saved focuses', () => {
-  const { city } = cityWithDetail({ producing: null, production_queue: [] });
-  for (const focus of ['Economy', 'Science', 'Military', 'Gold', 'Food'] as const) {
-    expect(bannerMeters(city, undefined, focus).find((m) => m.kind === 'production'))
-      .toEqual({ kind: 'production', fraction: 0, text: 'Auto', paused: true, icon: 'building-workshop', inkIcon: true });
-  }
-});
-
-it('an automated city that is building carries the Auto mark inside its meter strip', () => {
-  const { city } = cityWithDetail({ producing: { kind: 'Unit', unit: 'Scout' }, production_cost: 60, production_stored: 10, turns_to_complete: 3 });
-  expect(bannerMeters(city, undefined, 'Gold').find((m) => m.kind === 'production')).toMatchObject({ icon: 'unit-scout', auto: { label: 'Auto', icon: 'building-workshop' } });
-  expect(bannerMeters(city).find((m) => m.kind === 'production')!.auto).toBeUndefined();
 });
 
 it('production meter shows a paused, grey state while waiting on a queued item', () => {
@@ -202,7 +188,7 @@ it('a build chosen this turn moves the banner growth number with it, as the city
   option.yields = { ...option.yields, total: { ...option.yields.total, food: 0 } };
   capital.detail!.food_stored = 0;
   const growth = cityPlansFor(view, [{ type: 'SetProduction', city: capital.id, item: option.item }]).get(capital.id)?.growth;
-  const meter = bannerMeters(capital, undefined, null, option.item, null, growth)[0];
+  const meter = bannerMeters(capital, undefined, option.item, null, growth)[0];
   expect(growth?.state).not.toBe('growing');
   expect(meter.text).toBe(growth!.turns === null ? '–' : String(growth!.turns));
   expect(bannerMeters(capital)[0]).toMatchObject({ text: '1', bad: false });
@@ -212,8 +198,8 @@ it('the banner follows a Raze ordered or stopped this turn', () => {
   const { view, capital } = fixtureView();
   const raze = (razing: boolean) => cityPlansFor(view, [{ type: 'Raze', city: capital.id, razing }]).get(capital.id)!;
   const starting = raze(true);
-  expect(bannerMeters(starting.city, undefined, null, null, null, starting.growth)[0].text).toBe(`Raze ${capital.population}t`);
+  expect(bannerMeters(starting.city, undefined, null, null, starting.growth)[0].text).toBe(`Raze ${capital.population}t`);
   capital.razing = true;
   const stopping = raze(false);
-  expect(bannerMeters(stopping.city, undefined, null, null, null, stopping.growth)[0].kind).toBe('growth');
+  expect(bannerMeters(stopping.city, undefined, null, null, stopping.growth)[0].kind).toBe('growth');
 });

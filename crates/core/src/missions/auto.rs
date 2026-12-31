@@ -187,9 +187,6 @@ fn start(state: &mut GameState, city: CityId, item: ProductionItem, events: &mut
         && let Some(i) = c.production_queue.iter().position(|queued| *queued == item)
     {
         c.production_queue.remove(i);
-        if c.auto_queued == Some(item) && !c.production_queue.contains(&item) {
-            c.auto_queued = None;
-        }
     }
     c.switch_production_for(Some(item), egypt);
 }
