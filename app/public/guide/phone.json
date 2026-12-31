@@ -548,7 +548,7 @@
     },
     {
      "k": "p",
-     "t": "The top bar shows a chip for each resource: what you can spend now, and what the next turn adds. Click it to see where it comes from. An alert on it means something you chose is waiting for it. The Research screen shows which technology reveals your era’s resource."
+     "t": "The top bar shows a chip for each resource: what you can spend now, and what the next turn adds. Click it to see where it comes from. An alert on it means something you chose is waiting for it. If the top bar shows Materials, open it and choose a resource. The Research screen shows which technology reveals your era’s resource."
     },
     {
      "k": "p",
@@ -564,7 +564,7 @@
     },
     {
      "k": "p",
-     "t": "Some buildings turn resources into goods at the end of every turn. They only use what you have above 10 of each resource or good, and never what you have offered in a deal. To change the 10, open its chip in the top bar. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
+     "t": "Some buildings turn resources into goods at the end of every turn. They only use what you have above 10 of each resource or good, and never what you have offered in a deal. To change the 10, open that resource or good in the top bar. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
     },
     {
      "k": "p",

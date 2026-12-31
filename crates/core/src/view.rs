@@ -17,6 +17,9 @@ use std::sync::Arc;
 
 #[cfg(test)]
 mod forecast_tests;
+pub mod unmet;
+#[cfg(test)]
+mod unmet_tests;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TileView {
@@ -1559,6 +1562,10 @@ pub struct PlayerPublic {
     /// next call waits `goals::WILD_COOLDOWN_TURNS` after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wild_called_turn: Option<u32>,
+    /// Only in a view a brain plans from: this seat has not met the empire, so only its VP, seat and
+    /// life are real. Its people is a placeholder and its numbers are guesses (`unmet::hide_unmet`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unmet: bool,
 }
 
 fn capital_stands_default() -> bool {
@@ -2943,6 +2950,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                 lead_percent: scoring::lead_percent(state, p.id),
                 decadence_percent: scoring::decadence_percent(state, p.id),
                 wild_called_turn: p.wild_called_turn,
+                unmet: false,
             }
         })
         .collect();
@@ -3039,6 +3047,7 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     lead_percent: 0,
                     decadence_percent: 0,
                     wild_called_turn: p.wild_called_turn,
+                    unmet: false,
                 }
             })
             .collect(),
@@ -3149,10 +3158,12 @@ pub fn player_view_with(state: &GameState, me: PlayerId, public: &PublicView) ->
 }
 
 /// `player_view` for a brain (a deal quote, a stand-in, a rollout): the same view without the charts'
-/// record, `PlayerView::history`. An AI seat's own turn uses `ViewDetail::Decisions`, which has none either.
+/// record, `PlayerView::history`, and without what no screen shows of an unmet empire (`unmet::hide_unmet`).
+/// An AI seat's own turn uses `ViewDetail::Decisions`, which has neither.
 pub fn ai_view(state: &GameState, me: PlayerId) -> PlayerView {
     let mut view = player_view(state, me);
     view.history = None;
+    unmet::hide_unmet(&mut view);
     view
 }
 
@@ -3161,8 +3172,9 @@ pub fn ai_view(state: &GameState, me: PlayerId) -> PlayerView {
 pub enum ViewDetail {
     /// Everything a human sees: labelled breakdowns, previews and forecasts.
     Full,
-    /// Only what AI decisions read (the AI seats of a game, simulations). Every field the AI
-    /// reads is identical to `Full`; the rest is left empty:
+    /// Only what AI decisions read (the AI seats of a game, simulations). An empire this seat has
+    /// not met shows only its VP (`unmet::hide_unmet`). Every other field the AI reads is identical
+    /// to `Full`; the rest is left empty:
     /// - `CityYields::sources` and `focus_reason` (labels) in city details, build previews
     ///   and tech unlocks (totals, worked tiles on `CityDetail::yields`, and focus are kept);
     /// - `ProductionOption::yields.worked` and `CityDetail::idle_yields.worked` (only
@@ -3227,7 +3239,11 @@ pub fn player_view_cached(
         ViewDetail::Decisions => BuildMode::Decisions,
         ViewDetail::Map => BuildMode::Map,
     };
-    build_player_view(state, me, public, mode, Some(cache))
+    let mut view = build_player_view(state, me, public, mode, Some(cache));
+    if detail == ViewDetail::Decisions {
+        unmet::hide_unmet(&mut view);
+    }
+    view
 }
 
 fn build_player_view(
