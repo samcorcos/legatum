@@ -156,13 +156,6 @@ impl Brain for SeatBrain {
         self.inner.search_events()
     }
 
-    fn protected_units(
-        &self,
-        view: &PlayerView,
-    ) -> std::collections::BTreeSet<legatum_core::UnitId> {
-        self.inner.protected_units(view)
-    }
-
     fn plan(&mut self, view: &PlayerView) -> Vec<Order> {
         self.inner.plan(view)
     }
@@ -179,19 +172,6 @@ impl Brain for SeatBrain {
         }
         self.seen = events.len();
         orders
-    }
-
-    fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<Order>) {
-        self.inner.add_air_orders(view, orders);
-    }
-
-    fn finish_orders(
-        &mut self,
-        view: &PlayerView,
-        affordable: &PlayerView,
-        orders: &mut Vec<Order>,
-    ) {
-        self.inner.finish_orders(view, affordable, orders);
     }
 }
 
