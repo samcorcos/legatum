@@ -20,4 +20,4 @@ On technology:
 
 He approved the change to the charter: "yes, go ahead and feel free to change that in principles of victory somehow, find a concise way of describing that."
 
-**Not changed:** each city still adds 50 Production to the price of the next Settler. It slows the rate of expansion, and the maintainer said the same day that it is fine as it is.
+**Not changed:** each additional city or living Settler still adds 50 Production to the price of the next Settler. The maintainer, the same day: "It's really a break on rate of expansion. [...] I think it's probably fine the way it is."
