@@ -195,6 +195,7 @@ impl ViewBuilder {
                 capitals_taken: Vec::new(),
                 capital_stands: true,
                 cities: 0,
+                occupied_cities: 0,
                 faction_goal_done: true,
                 tomb_work: false,
                 tomb_turns: 0,

@@ -979,36 +979,19 @@ fn alliance_upkeep_is_a_gold_cost_in_income_and_bankruptcy_forecasts() {
     assert_eq!(upkeep.1, -TreatyKind::Alliance.upkeep());
     assert_eq!(economy::upkeep(&s, PlayerId(0)), 1);
     assert_eq!(economy::upkeep(&s, PlayerId(2)), 0);
-    // The fixture city plus one more: an Alliance costs 1 Gold per city.
+    // One more city for one side changes nothing: both pay for the smaller empire. Once the
+    // ally has two as well, both pay 2.
     let mut grown = s.clone();
     city(&mut grown, 0, h(4, 4));
-    let larger_income = economy::player_income(&grown, PlayerId(0));
-    assert!(
-        larger_income.gold.parts.iter().any(|(label, amount)| label
-            .starts_with("Treaty upkeep: Alliance with")
-            && *amount == -2)
-    );
-    assert_eq!(economy::upkeep(&grown, PlayerId(0)), 2);
-    let quote = player_view(&grown, PlayerId(0))
-        .diplomacy
-        .actions
-        .clone()
-        .into_iter()
-        .find(|a| {
-            matches!(
-                a.order,
-                Order::ProposeTreaty {
-                    to: TeamId(2),
-                    kind: TreatyKind::Alliance,
-                    ..
-                }
-            )
-        })
-        .unwrap();
-    assert_eq!(
-        quote.upkeep, 2,
-        "the offer quotes this empire's current city count"
-    );
+    assert_eq!(economy::upkeep(&grown, PlayerId(0)), 1);
+    city(&mut grown, 1, h(4, 8));
+    for p in [0, 1] {
+        assert_eq!(economy::upkeep(&grown, PlayerId(p)), 2);
+        let gold = economy::player_income(&grown, PlayerId(p)).gold;
+        assert!(gold.parts.iter().any(|(label, amount)| {
+            label.starts_with("Treaty upkeep: Alliance with") && *amount == -2
+        }));
+    }
     let gold = s.player(PlayerId(0)).gold;
     let (mut s, _) = step(&s, &[]);
     assert_eq!(s.player(PlayerId(0)).gold, gold - 1 + CITY_GOLD);
@@ -1031,6 +1014,78 @@ fn alliance_upkeep_is_a_gold_cost_in_income_and_bankruptcy_forecasts() {
             .iter()
             .any(|(label, n)| label.starts_with("Treaty upkeep") && *n == -1)
     );
+}
+
+/// Sam, 2026-12-31 (#4752): "if it's like an 8 city allying with the 4 city, they both only pay
+/// four." The offer, the AI's price and the charge all give that number.
+#[test]
+fn both_allies_pay_for_the_cities_of_the_smaller_empire() {
+    // Team 0 has two empires, team 1 and team 2 one each.
+    let mut s = rich(game(&[0, 0, 1, 2]));
+    let own = |s: &GameState, p| legatum_core::limited_wars::owned_cities(s, PlayerId(p)).count();
+    // Each fixture empire starts with one city; the rest stand in rows of their own.
+    let grow = |s: &mut GameState, p: u8, to: i32| {
+        for col in 1..to {
+            city(s, p, h(col * 2, i32::from(p) * 3));
+        }
+    };
+    for (p, cities) in [(0, 8), (1, 6), (2, 4)] {
+        grow(&mut s, p, cities);
+        assert_eq!(own(&s, p), cities as usize);
+    }
+    let quote = |s: &GameState, me, to| {
+        let v = player_view(s, PlayerId(me));
+        let action = v.diplomacy.actions.iter().find(|a| {
+            matches!(a.order, Order::ProposeTreaty { to: t, kind: TreatyKind::Alliance, .. } if t == TeamId(to))
+        });
+        let upkeep = action.unwrap().upkeep;
+        assert_eq!(v.treaty_upkeep(TreatyKind::Alliance, TeamId(to)), upkeep);
+        upkeep
+    };
+    assert_eq!(
+        (quote(&s, 0, 1), quote(&s, 1, 1), quote(&s, 2, 0)),
+        (4, 4, 4)
+    );
+    assert_eq!(quote(&s, 0, 2), 1, "the other neighbour has one city");
+    let (offered, _) = step(&s, &[(0, vec![ally_offer(1)])]);
+    let id = offered.diplomacy.as_ref().unwrap().proposals[0].id.0;
+    let (mut allied, _) = step(&offered, &[(2, vec![response(id, true)])]);
+    for p in 0..3 {
+        assert_eq!(economy::upkeep(&allied, PlayerId(p)), 4, "empire {p}");
+    }
+    assert_eq!(economy::upkeep(&allied, PlayerId(3)), 0);
+    // An eliminated teammate has no cities, and is not the smallest empire.
+    allied.players[1].alive = false;
+    allied.cities.retain(|_, c| c.owner != PlayerId(1));
+    assert_eq!(economy::upkeep(&allied, PlayerId(0)), 4);
+    // A city the ally only occupies is not one of its own.
+    let held = allied.cities.values_mut().find(|c| c.owner == PlayerId(2));
+    held.unwrap().occupied_from = Some(PlayerId(3));
+    assert_eq!(economy::upkeep(&allied, PlayerId(0)), 3);
+    let v = player_view(&allied, PlayerId(0));
+    assert_eq!(v.treaty_upkeep(TreatyKind::Alliance, TeamId(1)), 3);
+}
+
+/// The price follows the smaller empire, so for an empire not met it would tell how many cities it has.
+#[test]
+fn no_alliance_price_is_quoted_for_an_empire_not_met() {
+    let mut s = game(&[0, 1]);
+    city(&mut s, 0, h(4, 2));
+    city(&mut s, 1, h(4, 7));
+    s.diplomacy.as_mut().unwrap().contacts = Some(Default::default());
+    let price = |s: &GameState| {
+        let v = player_view(s, PlayerId(0));
+        let offer = v
+            .diplomacy
+            .actions
+            .iter()
+            .find(|a| a.order == ally_offer(1));
+        offer.map(|a| (a.upkeep, a.blocked_reason.is_some()))
+    };
+    assert_eq!(price(&s), Some((0, true)));
+    let d = s.diplomacy.as_mut().unwrap();
+    d.meet(TeamId(0), TeamId(1));
+    assert_eq!(price(&s), Some((2, false)));
 }
 
 #[test]

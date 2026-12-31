@@ -349,9 +349,7 @@ impl Fish {
             let work = work(tile);
             let same = last.remove(&tile).filter(|home| home.0 == work);
             let home = same.unwrap_or_else(|| {
-                let clear = work
-                    .zip(feet)
-                    .map(|((model, turn), f)| f.clear(model, turn, 1.));
+                let clear = work.zip(feet).map(|(placed, f)| f.clear(placed, 1.));
                 let free = |at| clear.as_ref().is_none_or(|clear| clear(at));
                 (work, Haunt::find(tile, land, free))
             });

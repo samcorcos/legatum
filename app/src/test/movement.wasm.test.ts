@@ -157,8 +157,8 @@ describe.skipIf(!available)('movement WASM behavior', () => {
   it.each([
     ['Spearman', true, 'stopped supporting Redoubt', ' stayed beside Redoubt: nobody attacked it. Needs orders'],
     ['Spearman', false, null, ' stayed beside Redoubt: nobody attacked it'],
-    ['Archer', true, 'stopped moving', /and needs orders: blocked by .*Archer, which did not move$/],
-    ['Archer', false, null, /was blocked .* by .*Archer, which did not move$/],
+    ['Archer', true, 'stopped supporting Redoubt', ' stayed beside Redoubt: nobody attacked it. Needs orders'],
+    ['Archer', false, null, ' stayed beside Redoubt: nobody attacked it'],
     ['Settler', true, 'stopped moving', /and needs orders: blocked by .*Settler, which did not move$/],
     ['Settler', false, null, /was blocked .* by .*Settler, which did not move$/],
   ] as const)('a %s sent into its own held city, stop on block %s, is news only when it needs orders (#4132)', (kind, stop, label, text) => {
@@ -178,7 +178,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
     expect(lines[0].urgent?.label ?? null).toBe(label && `${kind} ${label}`);
     if (stop) expect(lines[0]).toMatchObject({ category: 'orders', tone: 'neutral' });
   });
-  it.each([['Spearman', 'stopped supporting Redoubt'], ['Archer', 'stopped moving']] as const)('a %s blocked two turns by its own held city is news on the second turn (#4132)', (kind, label) => {
+  it.each([['Spearman', 'stopped supporting Redoubt'], ['Archer', 'stopped supporting Redoubt']] as const)('a %s blocked two turns by its own held city is news on the second turn (#4132)', (kind, label) => {
     const s = fixture([0, 1]);
     for (const p of s.players) p.explored.fill(1);
     addCity(s, 0, 200);
@@ -187,7 +187,6 @@ describe.skipIf(!available)('movement WASM behavior', () => {
     const { core, reports } = play(s, [{ 0: [{ type: 'MoveUnitPath', unit: u.id, to: middle, path: [middle], stop_on_block: false }] }, {}]);
     const news = formatEvents(reports[1], contextFromViews(null, core.view(0))).filter((l) => l.urgent);
     expect(news.map((l) => l.urgent!.label)).toEqual([`${kind} ${label}`]);
-    if (kind === 'Archer') expect(JSON.stringify(news)).not.toMatch(/support/i);
   });
   it('a follower whose friend stayed to attack is named once as stopped (#4132)', () => {
     const s = fixture([0, 1]);

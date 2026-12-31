@@ -9,7 +9,6 @@ import { empireMembers, empireTitle, headNameIfMet, isTeamAlive, titleIfMet, unm
 import { distance, hexEq } from './hex';
 import { pluralPeople } from './plural';
 import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar, waiverNote } from './rivalWin';
-import { ownedCityCount } from './limitedWars';
 import { withThe } from './resources';
 import type { useGame } from './store';
 import { allianceTerms } from './treaties';
@@ -97,7 +96,7 @@ export function warPlateTerms(view: PlayerView, team: TeamId, { attackText, alli
     ...warLines(action, view).map((line) => line.text),
     ...(action.cost > 0 ? [`Breaking the Alliance costs ${action.cost} Gold.`] : []),
     ...(action.cost === 0 ? [allies.length ? 'The war costs no Gold.' : 'Costs no Gold.'] : []),
-    ...(action.betrayal ? [`Betrayal: ${withThe(empireTitle(view, team))} will refuse an Alliance for ${allianceTerms(ownedCityCount(view)).betrayalTurns} turns.`] : []),
+    ...(action.betrayal ? [`Betrayal: ${withThe(empireTitle(view, team))} will refuse an Alliance for ${allianceTerms().betrayalTurns} turns.`] : []),
     ...(thirdPartyBetrayal ? [thirdPartyBetrayal] : []),
     ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
   ] : [];

@@ -189,6 +189,25 @@ describe('alarmsForTurn', () => {
     expect(alarmsForTurn([war(0, 1, [1])], prev, { ...view, finished: true })).toEqual([]);
   });
 
+  it('an Alliance alarm names the upkeep as a cost only while it is due', () => {
+    const signed: Event = { type: 'TreatyActivated', relation: relation(0, 2, [], view.turn, 'Alliance') };
+    const facts = (waivers: [number, number][], me = view.team) => {
+      const after = structuredClone(view);
+      const partner = me === 0 ? 2 : 0;
+      after.team = me;
+      after.diplomacy.actions = [{ order: { type: 'ProposeTreaty', to: partner, kind: 'Alliance' }, cost: 0, upkeep: 4, effective_turn: after.turn + 1, blocked_reason: 'Already allied' }];
+      after.diplomacy.upkeep_waivers = waivers;
+      expect(formatEvent(signed, contextFromViews(prev, after)).details.join(' ')).toContain(waivers.some(([t]) => t === partner) ? 'No upkeep for now.' : 'You pay 4 Gold a turn.');
+      return alarmFacts(after, alarmsForTurn([signed], prev, after)[0]!).filter((f) => /4 Gold/.test(f.text));
+    };
+    expect(facts([])).toMatchObject([{ tone: 'bad', text: 'You pay 4 Gold a turn.' }]);
+    // Waived for this ally, on either side of the Alliance: nothing is due now.
+    for (const [me, partner] of [[0, 2], [2, 0]] as const)
+      expect(facts([[partner, 3]], me)).toMatchObject([{ tone: 'neutral', text: 'No upkeep for now. Later, you pay 4 Gold a turn.' }]);
+    // Another ally's waiver changes nothing here.
+    expect(facts([[1, 3]])).toMatchObject([{ tone: 'bad' }]);
+  });
+
   it('queues peace, Alliance changes, and call answers by importance', () => {
     const peace: Event = { type: 'PeaceEstablished', relation: relation(0, 1, [], view.turn, 'Peace') };
     const alliance: Event = { type: 'TreatyActivated', relation: relation(0, 2, [], view.turn, 'Alliance') };

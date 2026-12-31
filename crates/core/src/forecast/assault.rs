@@ -622,7 +622,7 @@ pub fn forecast_city_assault(
 }
 
 /// [`forecast_city_assault`] assuming the city's owner orders `supporters` (its visible
-/// non-ranged military units next to the city) into it this turn: they share what gets past
+/// military units next to the city) into it this turn: they share what gets past
 /// the city's HP and each adds its own counterattack, as in resolution. Others are ignored.
 pub fn forecast_city_assault_supported(
     view: &PlayerView,
@@ -727,7 +727,6 @@ pub(super) fn project(
                 && u.military
                 && u.hp > 0
                 && u.pos.distance(city.pos) == 1
-                && crate::data::attacks_in_melee(u.kind)
         })
         .collect();
     backers.sort_by_key(|u| u.id);

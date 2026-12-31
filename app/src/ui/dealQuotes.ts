@@ -365,6 +365,7 @@ export const acceptsAt = (quote: DealSuggestion, gold: number): boolean =>
 export function priceSummary(row: TradeRow): { tone: 'gain' | 'cost' | 'free' | 'muted'; headline: string; detail?: string } {
   if (row.status === 'willing' && row.gold !== null) {
     if (row.gold < 0) return { tone: 'gain', headline: `+${thousands(-row.gold)} Gold`, detail: 'They pay you' };
+    if (row.gold === 0 && row.upkeep && row.waiver) return { tone: 'free', headline: 'No upkeep for now', detail: `Later, ${row.upkeep} Gold a turn` };
     if (row.gold === 0 && row.upkeep) return { tone: 'cost', headline: `−${row.upkeep} Gold a turn`, detail: 'Upkeep while allied' };
     if (row.gold === 0) return { tone: 'free', headline: 'Free', detail: 'No Gold either way' };
     return { tone: 'cost', headline: `−${thousands(row.gold)} Gold`, detail: row.upkeep ? 'You pay when they accept' : 'You pay' };

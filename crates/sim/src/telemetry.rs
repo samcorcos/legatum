@@ -889,6 +889,12 @@ impl Collector {
         }
     }
 
+    /// The Gold each empire was charged for its Alliances in the turn just resolved
+    /// (`Session::last_alliance_upkeep`). Call before `observe_resolved_turn`.
+    pub fn observe_alliance_upkeep(&mut self, charged: &BTreeMap<PlayerId, i32>) {
+        self.borders.observe_alliance_upkeep(charged);
+    }
+
     /// Call once after Session::step, using the turn number from BEFORE that step.
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
         self.observe_mission_sites(state);

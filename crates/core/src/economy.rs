@@ -1513,7 +1513,7 @@ pub fn city_totals_from_tiles(
 }
 
 /// Gold paid each turn by this empire for its team's active Alliances, by partner. Every empire
-/// on both teams pays until the Alliance ends, except on a turn its members are at War with a
+/// on both teams pays the same, one for each city of the smallest of them, until the Alliance ends, except on a turn its members are at War with a
 /// team close to winning (`diplomacy::upkeep_waived_by`): the waiver is its own line.
 pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     let mut b = Breakdown::default();
@@ -1531,7 +1531,7 @@ pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     {
         let other = if r.a == team { r.b } else { r.a };
         let kind = crate::diplomacy::TreatyKind::Alliance;
-        let upkeep = kind.upkeep_for_cities(crate::limited_wars::owned_cities(state, p).count());
+        let upkeep = crate::diplomacy::upkeep_between(state, kind, team, other);
         let partner = crate::diplomacy::empire_label(state, d, &[team], other);
         b.add(format!("{kind:?} with {partner}"), upkeep);
         if let Some(winner) = crate::diplomacy::upkeep_waived_by(state, team, other) {

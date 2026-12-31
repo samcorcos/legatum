@@ -585,6 +585,13 @@ fn alliance_reasons(v: &PlayerView) -> Vec<String> {
     e.reasons
 }
 
+/// The number of cities every screen shows for the two sides of the offer: it sets the upkeep.
+fn both_own(v: &mut PlayerView, cities: u32) {
+    for p in v.players.iter_mut().take(2) {
+        p.cities = cities;
+    }
+}
+
 #[test]
 fn two_city_alliance_explains_shared_vision() {
     let mut v = alliance_view();
@@ -593,6 +600,7 @@ fn two_city_alliance_explains_shared_vision() {
     second.id = CityId(4);
     second.pos = h(4, 12);
     v.cities.push(second);
+    both_own(&mut v, 2);
     let reasons = alliance_reasons(&v);
     assert!(reasons.iter().any(|r| r == "Shared vision: -10"));
     assert!(reasons.last().unwrap().starts_with("Final score -22;"));
@@ -607,13 +615,14 @@ fn forced_alliance_refusal_is_not_a_deal_bonus() {
     // Both payment cases require a route. Keep the refusal about affordability.
     let proposer = v.diplomacy.proposals[0].proposer;
     v.diplomacy.commercial_partners.push(proposer);
-    // Twenty cities make the neutral offer worth -130, below the refusal score.
+    // Twenty cities each make the neutral offer worth -130, below the refusal score.
     for i in 1..20 {
         let mut extra = city.clone();
         extra.id = CityId(3 + i);
         extra.pos = h((i % 5) as i32 * 3, (i / 5) as i32 * 4);
         v.cities.push(extra);
     }
+    both_own(&mut v, 20);
     let reasons = alliance_reasons(&v);
     assert!(
         reasons.last().unwrap().starts_with("Final score -130;"),
@@ -4065,4 +4074,1325 @@ fn d2_pre_hold_9vp_leader_peace_premium_blocks_free_peace_and_clears_monotonical
         Some(quoted_gold),
         "live non-fresh deal_response threshold must match suggest_deal_gold identically"
     );
+}
+
+#[test]
+fn r4_1b_recruiter_peace_cap_pillar5_fog_invariance_and_gold_monotonicity() {
+    use legatum_ai::DealSuggestion;
+
+    // 4-player flat game with deals enabled:
+    // Team 0 (AI Normal, Rome) at War with Team 2 (Proposer, Egypt) since T50 (war_id=10).
+    // Team 1 (Sparta) allied with Team 0 since T40, joined war_id=10 on T54 (join_age=0 at T54).
+    let build_state = |hidden_own_unit_col: i32, hidden_city_hp: i32| {
+        let mut s = common::flat_game_with(
+            17,
+            36,
+            20,
+            legatum_core::state::Map::new(36, 20, Terrain::Plains),
+            &[
+                Faction::Rome,
+                Faction::Sparta,
+                Faction::Egypt,
+                Faction::Athens,
+            ],
+            |setup| {
+                setup.deals = true;
+            },
+        );
+        s.turn = 54;
+        let teams = s.teams();
+        if let Some(d) = s.diplomacy.as_mut() {
+            d.meet_all(&teams);
+        }
+        for p in &mut s.players {
+            p.gold = 1200;
+        }
+        found_city_at(&mut s, PlayerId(0), h(4, 10));
+        let capua_id = found_city_at(&mut s, PlayerId(0), h(10, 10));
+        found_city_at(&mut s, PlayerId(1), h(8, 4));
+        found_city_at(&mut s, PlayerId(2), h(24, 10));
+        found_city_at(&mut s, PlayerId(3), h(30, 4));
+
+        // Hidden own defender far from Egypt's vision: must not affect Egypt's quote.
+        spawn_unit(
+            &mut s,
+            PlayerId(0),
+            UnitKind::Pikeman,
+            h(hidden_own_unit_col, 10),
+        );
+        // Egypt units at distance 4 from Capua (inside 5-hex endangered_by, NOT adjacent -> no mutual sight of Capua's HP).
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(14, 10));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(14, 11));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(14, 9));
+
+        // Set Capua's HP (unseen by Egypt at dist 4 > UNIT_SIGHT=2).
+        s.cities.get_mut(&capua_id).unwrap().hp = hidden_city_hp;
+
+        // Set relations: Team 0 & Team 1 allied since T30; Team 0 vs Team 2 war_id=10 since T40;
+        // Team 1 joined war_id=10 on T54 (strictly later, age 0).
+        set_relation(&mut s, 0, 1, RelationState::Alliance, 35);
+        relation_mut(&mut s, 0, 1).security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 35,
+            protected_until: 45,
+            coalition_target: None,
+        });
+        set_relation(&mut s, 0, 2, RelationState::War, 40);
+        {
+            let r = relation_mut(&mut s, 0, 2);
+            r.war_id = Some(10);
+            r.declarers = vec![TeamId(0)];
+        }
+        set_relation(&mut s, 1, 2, RelationState::War, 54);
+        {
+            let r = relation_mut(&mut s, 1, 2);
+            r.war_id = Some(10);
+            r.declarers = vec![TeamId(1)];
+        }
+        visibility::update_explored(&mut s);
+        s
+    };
+
+    let make_normal =
+        || ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+    let fixed_armies = [
+        (PlayerId(0), 100),
+        (PlayerId(1), 100),
+        (PlayerId(2), 120),
+        (PlayerId(3), 100),
+    ];
+
+    // 1. Pillar 5 fog invariance: changing hidden own unit position AND unseen Capua HP (200 vs 80)
+    //    must yield the EXACT SAME Peace quote for Egypt (Team 2) because Egypt has no adjacent unit.
+    let s_a = build_state(3, 200);
+    let s_b = build_state(5, 80);
+    let mut v_a = player_view(&s_a, PlayerId(0));
+    let mut v_b = player_view(&s_b, PlayerId(0));
+    set_armies(&mut v_a, &fixed_armies);
+    set_armies(&mut v_b, &fixed_armies);
+    let q_a = make_normal().suggest_deal_gold(&v_a, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    let q_b = make_normal().suggest_deal_gold(&v_b, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    assert_eq!(
+        q_a, q_b,
+        "hidden own defenders and unseen city HP must not alter recruiter Peace quote (Pillar 5): {q_a:?} vs {q_b:?}"
+    );
+    let DealSuggestion::Accepted {
+        gold: quoted_gold,
+        affordable: true,
+    } = q_a
+    else {
+        panic!("expected substantial tribute (>=150g) to clear -15 recruiter cap, got {q_a:?}");
+    };
+    assert!(
+        quoted_gold >= 150,
+        "recruiter cap (-15) without fresh grace must require >= 150g, got {quoted_gold}g"
+    );
+
+    // 1b. Explored private-route obstruction (full-height Mountain wall at col 17 explored by Rome
+    //     so `reachable_war_target` flips true -> false while public armies & mutually visible
+    //     tiles stay identical; kills `1B_private_route_waiver_in_cap` mutation) plus competing
+    //     offers, GPT, and strategic goods must preserve exact Pillar 5 quote invariance.
+    let mut s_a_expl = s_a.clone();
+    let mut s_route = s_a.clone();
+    for row in 0..20 {
+        if let Some(tile) = s_route.map.get_mut(h(17, row)) {
+            tile.terrain = Terrain::Mountains;
+        }
+    }
+    for st in [&mut s_a_expl, &mut s_route] {
+        for idx in 0..st.map.len() {
+            st.players[0].explored.set(idx);
+        }
+        visibility::update_explored(st);
+    }
+    let mut v_a_expl = player_view(&s_a_expl, PlayerId(0));
+    let mut v_route = player_view(&s_route, PlayerId(0));
+    set_armies(&mut v_a_expl, &fixed_armies);
+    set_armies(&mut v_route, &fixed_armies);
+    let mountain_count = v_route
+        .tiles
+        .iter()
+        .filter(|t| t.explored && t.terrain == Some(Terrain::Mountains))
+        .count();
+    assert_eq!(
+        mountain_count, 20,
+        "precondition: Rome must see all 20 full-height Mountain wall tiles"
+    );
+    assert_ne!(
+        v_a_expl.tiles, v_route.tiles,
+        "precondition: open vs Mountain-walled views must actually differ"
+    );
+    assert!(
+        v_a_expl
+            .movement_path(PlayerId(0), UnitKind::Pikeman, h(3, 10), h(24, 10))
+            .is_some(),
+        "precondition: open map must have a legal path from Rome to Egypt's city"
+    );
+    assert!(
+        v_route
+            .movement_path(PlayerId(0), UnitKind::Pikeman, h(3, 10), h(24, 10))
+            .is_none(),
+        "precondition: full-height Mountain wall must block Rome's private path to Egypt's city"
+    );
+    let q_a_expl =
+        make_normal().suggest_deal_gold(&v_a_expl, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    let q_route =
+        make_normal().suggest_deal_gold(&v_route, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    assert!(
+        matches!(q_a_expl, DealSuggestion::Accepted { gold, affordable: true } if gold >= 150),
+        "expected genuine Accepted quote on open explored map, got {q_a_expl:?}"
+    );
+    assert_eq!(
+        q_a_expl, q_route,
+        "explored private-route Mountain wall must not alter recruiter Peace quote (Pillar 5)"
+    );
+
+    // Competing incoming offer (from Team 3), active GPT, and strategic goods: lay roads between
+    // cities clear of war units so `commercial_partners` is populated (`requires_route` passes
+    // for GPT deals), verify genuine `DealSuggestion::Accepted` (NOT `Refused`), and verify exact
+    // Pillar 5 invariance.
+    let mut s_deals_a = s_a.clone();
+    let mut s_deals_b = s_b.clone();
+    for st in [&mut s_deals_a, &mut s_deals_b] {
+        // Connect Rome (4,10) -> (4,14) -> (24,14) -> Egypt (24,10) and (24,14) -> (30,14) ->
+        // Athens (30,4) by road well clear of Egypt's Pikemen at (14, 9..=11).
+        for row in 10..=14 {
+            if let Some(t) = st.map.get_mut(h(4, row)) {
+                t.road = 0x3f;
+            }
+            if let Some(t) = st.map.get_mut(h(24, row)) {
+                t.road = 0x3f;
+            }
+        }
+        for col in 4..=30 {
+            if let Some(t) = st.map.get_mut(h(col, 14)) {
+                t.road = 0x3f;
+            }
+        }
+        for row in 4..=14 {
+            if let Some(t) = st.map.get_mut(h(30, row)) {
+                t.road = 0x3f;
+            }
+        }
+        st.map.roaded = true;
+        for p in &mut st.players {
+            for idx in 0..st.map.len() {
+                p.explored.set(idx);
+            }
+        }
+        visibility::update_explored(st);
+        let ver3 = relation_mut(st, 0, 3).version;
+        st.diplomacy
+            .as_mut()
+            .unwrap()
+            .proposals
+            .push(diplomacy::PeaceProposal {
+                settlement: None,
+                explanation: None,
+                id: ProposalId(701),
+                kind: TreatyKind::OpenBorders,
+                from: TeamId(3),
+                to: TeamId(0),
+                proposer: PlayerId(3),
+                created_turn: st.turn - 1,
+                respond_by: st.turn + 5,
+                relation_version: ver3,
+                gold: 40,
+                gold_per_turn: 2,
+                food_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![TeamId(3)],
+                needs: vec![TeamId(0)],
+                required_teams: vec![TeamId(3), TeamId(0)],
+            });
+    }
+    let mut v_da = player_view(&s_deals_a, PlayerId(0));
+    let mut v_db = player_view(&s_deals_b, PlayerId(0));
+    set_armies(&mut v_da, &fixed_armies);
+    set_armies(&mut v_db, &fixed_armies);
+    assert!(
+        v_da.diplomacy.commercial_partners.contains(&PlayerId(2)),
+        "precondition: road must connect Rome and Egypt for GPT deal quote: {:?}",
+        v_da.diplomacy.commercial_partners
+    );
+    let q_da = make_normal().suggest_deal_gold(&v_da, TeamId(2), TreatyKind::Peace, 2, 999, 999);
+    let q_db = make_normal().suggest_deal_gold(&v_db, TeamId(2), TreatyKind::Peace, 2, 999, 999);
+    assert!(
+        matches!(q_da, DealSuggestion::Accepted { .. }),
+        "expected genuine Accepted quote with competing offer + GPT, got {q_da:?}"
+    );
+    assert_eq!(
+        q_da, q_db,
+        "recruiter Peace quote with competing offer + GPT must remain Pillar 5 invariant"
+    );
+
+    // 2. Exact monotonicity across -999..=999 Gold and exact frontier match with live non-fresh reply.
+    let mut prev_accepted = false;
+    let mut first_accept = None;
+    for gold in -999..=999 {
+        let probe = gold == -999
+            || gold == 0
+            || gold == 999
+            || gold % 50 == 0
+            || (gold - quoted_gold).abs() <= 5
+            || (gold - (quoted_gold - 50)).abs() <= 5;
+        if !probe {
+            continue;
+        }
+        let mut s_probe = s_a.clone();
+        let pid = ProposalId(700);
+        let ver = relation_mut(&mut s_probe, 0, 2).version;
+        s_probe
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .proposals
+            .push(diplomacy::PeaceProposal {
+                settlement: None,
+                explanation: None,
+                id: pid,
+                kind: TreatyKind::Peace,
+                from: TeamId(2),
+                to: TeamId(0),
+                proposer: PlayerId(2),
+                created_turn: s_a.turn - 2, // non-fresh -> exact 0-grace parity with quote
+                respond_by: s_a.turn + 5,
+                relation_version: ver,
+                gold,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![TeamId(2)],
+                needs: vec![TeamId(0)],
+                required_teams: vec![TeamId(2), TeamId(0)],
+            });
+        let mut vp = player_view(&s_probe, PlayerId(0));
+        set_armies(&mut vp, &fixed_armies);
+        let accepted = make_normal().orders(&vp).iter().any(|o| {
+            matches!(
+                o,
+                Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid
+            )
+        });
+        assert!(
+            !prev_accepted || accepted,
+            "recruiter Peace cap violated Gold monotonicity at gold={gold} (quote={quoted_gold}g)"
+        );
+        if accepted && first_accept.is_none() {
+            first_accept = Some(gold);
+        }
+        prev_accepted = accepted;
+    }
+    assert_eq!(
+        first_accept,
+        Some(quoted_gold),
+        "live non-fresh reply threshold must match suggest_deal_gold identically"
+    );
+
+    // 3. Outgoing discretionary Peace is suppressed during the 2-decision recruit window.
+    let out = make_normal().orders(&v_a);
+    assert!(
+        !out.iter().any(|o| matches!(
+            o,
+            Order::ProposeTreaty { to, kind: TreatyKind::Peace, .. } if *to == TeamId(2)
+        )),
+        "recruiter must not send outgoing ordinary Peace while recruit join_age <= 1: {out:?}"
+    );
+}
+
+#[test]
+fn r4_1a_resolve_turn_lapses_superseded_call_without_contradiction() {
+    let mut s = flat_game(
+        19,
+        24,
+        16,
+        Terrain::Plains,
+        &[Faction::Rome, Faction::Athens, Faction::Sparta],
+    );
+    s.turn = 40;
+    let teams = s.teams();
+    if let Some(d) = s.diplomacy.as_mut() {
+        d.meet_all(&teams);
+    }
+    found_city_at(&mut s, PlayerId(0), h(4, 8));
+    found_city_at(&mut s, PlayerId(1), h(10, 13));
+    found_city_at(&mut s, PlayerId(2), h(9, 8));
+    // Stage overwhelming Roman army at Sparta's door so REAL ScriptedBrain::orders() emits
+    // DeclareWar(TeamId(2)) naturally (NOT a manually-supplied DeclareWar!).
+    for pos in [h(7, 8), h(7, 7), h(7, 9), h(6, 8), h(6, 7), h(6, 9)] {
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Pikeman, pos);
+    }
+    set_relation(&mut s, 0, 1, RelationState::Alliance, 35);
+    relation_mut(&mut s, 0, 1).security = Some(diplomacy::SecurityTreaty {
+        id: 1,
+        started_turn: 35,
+        protected_until: 45,
+        coalition_target: None,
+    });
+    set_relation(&mut s, 1, 2, RelationState::War, 39);
+    relation_mut(&mut s, 1, 2).war_id = Some(5);
+    relation_mut(&mut s, 1, 2).declarers = vec![TeamId(1)];
+    let ally_ver = relation_mut(&mut s, 0, 1).version;
+    let war_ver = relation_mut(&mut s, 1, 2).version;
+    s.diplomacy
+        .as_mut()
+        .unwrap()
+        .calls
+        .push(diplomacy::WarCall {
+            id: ProposalId(99),
+            team: TeamId(0),
+            ally: TeamId(1),
+            target: TeamId(2),
+            created_turn: 40,
+            respond_by: 41,
+            alliance_version: ally_ver,
+            war_version: war_ver,
+        });
+    visibility::update_explored(&mut s);
+
+    let view = player_view(&s, PlayerId(0));
+    let mut brain =
+        ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+    let orders = brain.orders(&view);
+    assert!(
+        orders.iter().any(|o| matches!(
+            o,
+            Order::DeclareWar {
+                against: TeamId(2),
+                breach: false
+            }
+        )),
+        "precondition: real Normal ScriptedBrain must emit DeclareWar(TeamId(2)), got: {orders:?}"
+    );
+    assert!(
+        !orders.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, .. } if *proposal == ProposalId(99)
+        )),
+        "reconcile_call_orders must suppress call #99 alongside real DeclareWar: {orders:?}"
+    );
+
+    // Feed real AI orders through resolve_turn: resolves cleanly as WarDeclared + CallLapsed.
+    let (after, events) = resolve_player(&s, PlayerId(0), orders);
+    assert!(after.teams_at_war(TeamId(0), TeamId(2)));
+    assert!(events.iter().any(
+        |e| matches!(e, Event::WarDeclared { relation } if relation.between(TeamId(0), TeamId(2)))
+    ));
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            Event::CallLapsed { call, reason, .. }
+                if call.id == ProposalId(99) && reason.starts_with("Already at War")
+        )),
+        "expected CallLapsed Already at War, got: {events:?}"
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::CallAnswered { call, .. } if call.id == ProposalId(99))),
+        "must not emit contradictory CallAnswered alongside DeclareWar"
+    );
+}
+
+#[test]
+fn r4_1a_own_hold_bomber_win_plan_veto_restores_final_turn_call_reply() {
+    // Reproduces Astra's Finding 1: Rome on own Victory Hold with an in-range Bomber that does NOT
+    // emit an air strike against Sparta (acted = true) and a final-turn incoming Call #180.
+    // `plan_diplomacy` emits DeclareWar (displacing #180), `win_plan::refine_turn` vetoes DeclareWar
+    // because my_hold == true and there is no same-turn attack, and `reconcile_final_call_replies`
+    // restores #180 so the final-turn call is answered instead of lapsing TimedOut.
+    let mut s = flat_game(
+        23,
+        24,
+        16,
+        Terrain::Plains,
+        &[Faction::Rome, Faction::Athens, Faction::Sparta],
+    );
+    s.turn = 41;
+    s.players[0].gold = 500;
+    let teams = s.teams();
+    if let Some(d) = s.diplomacy.as_mut() {
+        d.meet_all(&teams);
+    }
+    let rome_city = found_city_at(&mut s, PlayerId(0), h(4, 8));
+    found_city_at(&mut s, PlayerId(1), h(10, 13));
+    found_city_at(&mut s, PlayerId(2), h(9, 8));
+    // Stage Roman units at distance 2 on Plains (Pikemen have 1 move, so dist 2 has NO same-turn
+    // ground attack) while `plan_diplomacy` emits `DeclareWar` and a wounded Bomber at Rome (in
+    // range) rests instead of striking. Under Byzantium's threatened capital (Walls at 50% < 80%)
+    // or own Victory Hold, `win_plan::refine_turn` vetoes `DeclareWar` and
+    // `reconcile_final_call_replies` restores final-turn call reply #180.
+    for pos in [h(7, 8), h(7, 7), h(7, 9), h(6, 8), h(6, 7), h(6, 9)] {
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Pikeman, pos);
+    }
+    let bomber_id = legatum_core::UnitId(500);
+    s.aircraft.push(legatum_core::state::Aircraft {
+        id: bomber_id,
+        kind: UnitKind::Bomber,
+        city: rome_city,
+        hp: 25, // wounded bomber rests to heal -> no ordered air strike!
+        xp: 0,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
+    });
+    // Put Rome on its own Victory Hold so `win_plan::refine_turn` vetoes non-attack DeclareWar.
+    s.vp_holds.insert(TeamId(0), 2);
+    set_relation(&mut s, 0, 1, RelationState::Alliance, 35);
+    relation_mut(&mut s, 0, 1).security = Some(diplomacy::SecurityTreaty {
+        id: 1,
+        started_turn: 35,
+        protected_until: 45,
+        coalition_target: None,
+    });
+    set_relation(&mut s, 1, 2, RelationState::War, 39);
+    relation_mut(&mut s, 1, 2).war_id = Some(5);
+    relation_mut(&mut s, 1, 2).declarers = vec![TeamId(1)];
+    let ally_ver = relation_mut(&mut s, 0, 1).version;
+    let war_ver = relation_mut(&mut s, 1, 2).version;
+    s.diplomacy
+        .as_mut()
+        .unwrap()
+        .calls
+        .push(diplomacy::WarCall {
+            id: ProposalId(180),
+            team: TeamId(0),
+            ally: TeamId(1),
+            target: TeamId(2),
+            created_turn: 40,
+            respond_by: 41, // final turn of call window!
+            alliance_version: ally_ver,
+            war_version: war_ver,
+        });
+    visibility::update_explored(&mut s);
+
+    let view = player_view(&s, PlayerId(0));
+
+    // Precondition: without `win_plan` search, `plan_diplomacy` MUST emit `DeclareWar(TeamId(2))`
+    // and `reconcile_call_orders` MUST displace call reply #180.
+    let mut plain_brain =
+        ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+    let plain_orders = plain_brain.orders(&view);
+    let plain_decl = plain_orders.iter().any(|o| {
+        matches!(
+            o,
+            Order::DeclareWar {
+                against: TeamId(2),
+                ..
+            }
+        )
+    });
+    let plain_reply = plain_orders.iter().any(|o| {
+        matches!(
+            o,
+            Order::RespondToProposal { proposal, .. } if *proposal == ProposalId(180)
+        )
+    });
+    assert!(
+        plain_decl && !plain_reply,
+        "precondition: plain ScriptedBrain (no win_plan) must emit DeclareWar and displace #180: {plain_orders:?}"
+    );
+
+    // With `fast_normal()` (`win_plan::refine_turn` enabled): `win_plan` ACTUALLY vetoes `DeclareWar`
+    // (own Victory Hold, wounded Bomber emits no strike, Pikemen not adjacent), and
+    // `reconcile_final_call_replies` MUST restore #180 so the final-turn call is answered.
+    let mut brain =
+        ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal)
+            .with_search(legatum_ai::search::SearchConfig::fast_normal());
+    let orders = brain.orders(&view);
+    let has_decl = orders.iter().any(|o| {
+        matches!(
+            o,
+            Order::DeclareWar {
+                against: TeamId(2),
+                ..
+            }
+        )
+    });
+    let has_reply = orders.iter().any(|o| {
+        matches!(
+            o,
+            Order::RespondToProposal { proposal, .. } if *proposal == ProposalId(180)
+        )
+    });
+    assert!(
+        !has_decl,
+        "win_plan::refine_turn must veto DeclareWar on own Victory Hold without same-turn attack: {orders:?}"
+    );
+    assert!(
+        has_reply,
+        "reconcile_final_call_replies must restore displaced final-turn call reply #180 after win_plan veto: {orders:?}"
+    );
+    let (_, events) = resolve_player(&s, PlayerId(0), orders);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::CallAnswered { call, .. } if call.id == ProposalId(180))),
+        "restored final-turn call #180 must resolve as CallAnswered (not Timeout): {events:?}"
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::CallLapsed { call, .. } if call.id == ProposalId(180))),
+        "final-turn call #180 must never lapse after win_plan veto: {events:?}"
+    );
+}
+
+#[test]
+fn r4_1a_contingent_strength_pact_does_not_strand_final_turn_call() {
+    // Reproduces Astra's Blocker 1 (both probes): an unlaunched 2-member Strength pact must NOT
+    // strip a final-turn call reply because (a) another member may be truce-excluded
+    // (`parts.counted == [true, false]`) or (b) the other member may legally withdraw
+    // (`Order::Coalition { join: false }`) on the same turn. In both cases, `ScriptedBrain::orders`
+    // must keep the call reply and `resolve_turn` must emit `CallAnswered` (zero `No answer` lapse).
+    let build_base = |member2_truce_until: u32| {
+        let mut s = flat_game(
+            29,
+            24,
+            16,
+            Terrain::Plains,
+            &[
+                Faction::Rome,
+                Faction::Athens,
+                Faction::Sparta,
+                Faction::Germany,
+            ],
+        );
+        s.turn = 41;
+        let teams = s.teams();
+        if let Some(d) = s.diplomacy.as_mut() {
+            d.meet_all(&teams);
+        }
+        found_city_at(&mut s, PlayerId(0), h(4, 8));
+        found_city_at(&mut s, PlayerId(1), h(4, 13));
+        found_city_at(&mut s, PlayerId(2), h(10, 8));
+        found_city_at(&mut s, PlayerId(3), h(16, 8));
+        // Give Team 0 and Team 3 strong armies near Sparta so reach-weighted pact strength >= 100%,
+        // while keeping Team 0 units outside immediate attack range so Team 0 doesn't emit its own
+        // direct DeclareWar on Sparta.
+        for pos in [h(2, 8), h(2, 7), h(2, 9)] {
+            spawn_unit(&mut s, PlayerId(0), UnitKind::Pikeman, pos);
+        }
+        for pos in [h(14, 8), h(14, 7), h(14, 9)] {
+            spawn_unit(&mut s, PlayerId(3), UnitKind::Pikeman, pos);
+        }
+        // Make Sparta (Team 2) the coalition pact target via a 3-VP lead (no VictoryHold!).
+        s.cities.values_mut().for_each(|c| {
+            if c.owner == PlayerId(2) {
+                c.population = 8;
+            }
+        });
+        set_relation(&mut s, 0, 1, RelationState::Alliance, 35);
+        relation_mut(&mut s, 0, 1).security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 35,
+            protected_until: 45,
+            coalition_target: None,
+        });
+        set_relation(&mut s, 1, 2, RelationState::War, 39);
+        relation_mut(&mut s, 1, 2).war_id = Some(5);
+        relation_mut(&mut s, 1, 2).declarers = vec![TeamId(1)];
+        if member2_truce_until > 0 {
+            relation_mut(&mut s, 3, 2).guarantee_until = member2_truce_until;
+        }
+        s.diplomacy.as_mut().unwrap().pact = Some(diplomacy::pact::CoalitionPact {
+            target: TeamId(2),
+            members: [(TeamId(0), 39), (TeamId(3), 39)].into_iter().collect(),
+            formed_turn: 39,
+            launched: None,
+        });
+        let ally_ver = relation_mut(&mut s, 0, 1).version;
+        let war_ver = relation_mut(&mut s, 1, 2).version;
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .calls
+            .push(diplomacy::WarCall {
+                id: ProposalId(181),
+                team: TeamId(0),
+                ally: TeamId(1),
+                target: TeamId(2),
+                created_turn: 40,
+                respond_by: 41, // final turn of call window!
+                alliance_version: ally_ver,
+                war_version: war_ver,
+            });
+        visibility::update_explored(&mut s);
+        s
+    };
+
+    // Probe A: Member 2 (Team 3) is under truce (`parts.counted == [true, false]`).
+    let s_truce = build_base(48);
+    let v_truce = player_view(&s_truce, PlayerId(0));
+    if let Some(pact) = v_truce.diplomacy.pact.as_ref() {
+        assert!(pact.launched.is_none());
+        assert!(pact.parts.iter().any(|p| p.team == TeamId(0) && p.counted));
+        assert!(pact.parts.iter().any(|p| p.team == TeamId(3) && !p.counted));
+    }
+    let mut brain_a =
+        ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal)
+            .with_search(legatum_ai::search::SearchConfig::fast_normal());
+    let orders_a = brain_a.orders(&v_truce);
+    assert!(
+        orders_a.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, .. } if *proposal == ProposalId(181)
+        )) || orders_a.iter().any(|o| matches!(
+            o,
+            Order::DeclareWar {
+                against: TeamId(2),
+                ..
+            }
+        )),
+        "truce-excluded 2nd pact member must not strand call #181: {orders_a:?}"
+    );
+    let (_, events_a) = resolve_player(&s_truce, PlayerId(0), orders_a);
+    assert!(
+        !events_a.iter().any(|e| matches!(
+            e,
+            Event::CallLapsed { call, reason, .. }
+                if call.id == ProposalId(181) && !reason.starts_with("Already at War")
+        )),
+        "Probe A (truce-excluded pact member) must not emit No answer / Timeout lapse: {events_a:?}"
+    );
+
+    // Probe B: Both members qualify (`parts.counted == [true, true]`, Strength >= 100%), and
+    // Member 2 (Player 3 / Team 3) submits a legal simultaneous withdrawal (`join: false`).
+    let s_withdraw = build_base(0);
+    let v_withdraw = player_view(&s_withdraw, PlayerId(0));
+    if let Some(pact) = v_withdraw.diplomacy.pact.as_ref() {
+        assert!(pact.launched.is_none());
+        assert!(pact.parts.iter().any(|p| p.team == TeamId(0) && p.counted));
+        assert!(pact.parts.iter().any(|p| p.team == TeamId(3) && p.counted));
+        assert!(
+            i64::from(pact.strength) * 100
+                >= i64::from(pact.target_strength) * i64::from(pact.launch_percent),
+            "precondition: pact must meet Strength launch threshold before withdrawal"
+        );
+    }
+    let mut brain_b =
+        ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal)
+            .with_search(legatum_ai::search::SearchConfig::fast_normal());
+    let orders_b = brain_b.orders(&v_withdraw);
+    assert!(
+        orders_b.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, .. } if *proposal == ProposalId(181)
+        )) || orders_b.iter().any(|o| matches!(
+            o,
+            Order::DeclareWar {
+                against: TeamId(2),
+                ..
+            }
+        )),
+        "contingent Strength pact must not strip call #181 before resolution: {orders_b:?}"
+    );
+    let mut all_orders = std::collections::BTreeMap::new();
+    all_orders.insert(PlayerId(0), orders_b);
+    all_orders.insert(
+        PlayerId(3),
+        vec![Order::Coalition {
+            against: TeamId(2),
+            join: false,
+        }],
+    );
+    let (_, events_b) = resolve_turn(&s_withdraw, &all_orders);
+    assert!(
+        !events_b.iter().any(|e| matches!(
+            e,
+            Event::CallLapsed { call, reason, .. }
+                if call.id == ProposalId(181) && !reason.starts_with("Already at War")
+        )),
+        "Probe B (simultaneous 2nd-member withdrawal) must not emit No answer / Timeout lapse: {events_b:?}"
+    );
+}
+
+#[test]
+fn r4_1b_collapsing_recruiter_accepts_free_peace_and_preserves_pillar5() {
+    // Reproduces Astra's Finding 2: collapsing recruiter (20-HP city, 3 enemy Pikemen at dist 2
+    // on Plains, no local defenders, 1 war, newly recruited ally join_age = 0) MUST accept an
+    // incoming free Peace offer while preserving Pillar 5 fog invariance.
+    let build_state = |extra_hidden_enemy: bool| {
+        let mut s = common::flat_game_with(
+            31,
+            24,
+            16,
+            legatum_core::state::Map::new(24, 16, Terrain::Plains),
+            &[Faction::Rome, Faction::Athens, Faction::Egypt],
+            |setup| {
+                setup.deals = true;
+            },
+        );
+        s.turn = 55;
+        let teams = s.teams();
+        if let Some(d) = s.diplomacy.as_mut() {
+            d.meet_all(&teams);
+        }
+        let rome_c = found_city_at(&mut s, PlayerId(0), h(4, 8));
+        found_city_at(&mut s, PlayerId(1), h(4, 13));
+        found_city_at(&mut s, PlayerId(2), h(18, 8));
+        // Damaged Roman city (20 HP <= 50%) with 3 Egyptian Pikemen at distance 2 on clear Plains.
+        s.cities.get_mut(&rome_c).unwrap().hp = 20;
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(6, 8));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(6, 7));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(6, 9));
+        if extra_hidden_enemy {
+            // Hidden unit behind fog (dist 12 from Rome, unseen) must not alter quote/reply.
+            spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(16, 2));
+        }
+        set_relation(&mut s, 0, 1, RelationState::Alliance, 35);
+        relation_mut(&mut s, 0, 1).security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 35,
+            protected_until: 45,
+            coalition_target: None,
+        });
+        set_relation(&mut s, 0, 2, RelationState::War, 40);
+        {
+            let r = relation_mut(&mut s, 0, 2);
+            r.war_id = Some(11);
+            r.declarers = vec![TeamId(0)];
+        }
+        set_relation(&mut s, 1, 2, RelationState::War, 55); // newly recruited ally, join_age = 0
+        {
+            let r = relation_mut(&mut s, 1, 2);
+            r.war_id = Some(11);
+            r.declarers = vec![TeamId(1)];
+        }
+        let ver = relation_mut(&mut s, 0, 2).version;
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .proposals
+            .push(diplomacy::PeaceProposal {
+                settlement: None,
+                explanation: None,
+                id: ProposalId(777),
+                kind: TreatyKind::Peace,
+                from: TeamId(2),
+                to: TeamId(0),
+                proposer: PlayerId(2),
+                created_turn: 53,
+                respond_by: 59,
+                relation_version: ver,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![TeamId(2)],
+                needs: vec![TeamId(0)],
+                required_teams: vec![TeamId(2), TeamId(0)],
+            });
+        visibility::update_explored(&mut s);
+        s
+    };
+
+    let fixed_armies = [(PlayerId(0), 100), (PlayerId(1), 100), (PlayerId(2), 120)];
+    let mut v1 = player_view(&build_state(false), PlayerId(0));
+    let mut v2 = player_view(&build_state(true), PlayerId(0));
+    set_armies(&mut v1, &fixed_armies);
+    set_armies(&mut v2, &fixed_armies);
+    let make_normal =
+        || ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+    let orders1 = make_normal().orders(&v1);
+    assert!(
+        orders1.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal {
+                proposal: ProposalId(777),
+                accept: true,
+                ..
+            }
+        )),
+        "collapsing recruiter with 20-HP city and 3 Pikemen at dist 2 must accept free Peace: {orders1:?}"
+    );
+    let q1 = make_normal().suggest_deal_gold(&v1, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    let q2 = make_normal().suggest_deal_gold(&v2, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    assert_eq!(
+        q1, q2,
+        "hidden fogged enemy units must not alter collapsing-recruiter Peace quote (Pillar 5)"
+    );
+}
+
+#[test]
+fn r4_1b_asymmetric_sight_collapsing_recruiter_counteroffers_peace_and_preserves_pillar5() {
+    // Reproduces Astra's Blocker 2: Rome on Hills surrounded by 6 Forests (20 HP, no defenders,
+    // newly recruited ally join_age = 0) with 3 Egyptian Pikemen at distance 2 on Plains.
+    // Rome sees the Pikemen from Hills (`team_collapsing() == true`), while Egypt cannot see Rome
+    // through the Forest ring (`los::sees(pikeman, rome) == false`).
+    // 1. `suggest_deal_gold` must stay 100% Pillar-5-invariant (cap applies; hidden changes don't leak).
+    // 2. Live `ScriptedBrain::orders()` must emit a legal `Order::ProposeTreaty(Peace)` counter-offer
+    //    with zero duplicate diplomatic orders targeting Egypt.
+    // 3. `resolve_turn` must legally replace Egypt's `#777` with Rome's survival Peace counter-offer.
+    let build_state = |extra_hidden_enemy: bool, hidden_hp: i32| {
+        let mut s = common::flat_game_with(
+            31,
+            24,
+            16,
+            legatum_core::state::Map::new(24, 16, Terrain::Plains),
+            &[Faction::Rome, Faction::Athens, Faction::Egypt],
+            |setup| {
+                setup.deals = true;
+            },
+        );
+        s.turn = 55;
+        let teams = s.teams();
+        if let Some(d) = s.diplomacy.as_mut() {
+            d.meet_all(&teams);
+        }
+        let rome_pos = h(4, 8);
+        s.map.get_mut(rome_pos).unwrap().terrain = Terrain::Hills;
+        for nb in rome_pos.neighbors() {
+            if let Some(t) = s.map.get_mut(nb) {
+                t.terrain = Terrain::Forest;
+            }
+        }
+        let rome_c = found_city_at(&mut s, PlayerId(0), rome_pos);
+        found_city_at(&mut s, PlayerId(1), h(4, 13));
+        found_city_at(&mut s, PlayerId(2), h(18, 8));
+        s.cities.get_mut(&rome_c).unwrap().hp = hidden_hp;
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(6, 8));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(6, 7));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(6, 9));
+        if extra_hidden_enemy {
+            spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(16, 2));
+        }
+        set_relation(&mut s, 0, 1, RelationState::Alliance, 35);
+        relation_mut(&mut s, 0, 1).security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 35,
+            protected_until: 45,
+            coalition_target: None,
+        });
+        set_relation(&mut s, 0, 2, RelationState::War, 40);
+        {
+            let r = relation_mut(&mut s, 0, 2);
+            r.war_id = Some(11);
+            r.declarers = vec![TeamId(0)];
+        }
+        set_relation(&mut s, 1, 2, RelationState::War, 55);
+        {
+            let r = relation_mut(&mut s, 1, 2);
+            r.war_id = Some(11);
+            r.declarers = vec![TeamId(1)];
+        }
+        let ver = relation_mut(&mut s, 0, 2).version;
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .proposals
+            .push(diplomacy::PeaceProposal {
+                settlement: None,
+                explanation: None,
+                id: ProposalId(777),
+                kind: TreatyKind::Peace,
+                from: TeamId(2),
+                to: TeamId(0),
+                proposer: PlayerId(2),
+                created_turn: 53,
+                respond_by: 59,
+                relation_version: ver,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![TeamId(2)],
+                needs: vec![TeamId(0)],
+                required_teams: vec![TeamId(2), TeamId(0)],
+            });
+        visibility::update_explored(&mut s);
+        s
+    };
+
+    let s1 = build_state(false, 20);
+    let s2 = build_state(true, 180);
+    let fixed_armies = [(PlayerId(0), 100), (PlayerId(1), 100), (PlayerId(2), 120)];
+    let mut v1 = player_view(&s1, PlayerId(0));
+    let mut v2 = player_view(&s2, PlayerId(0));
+    set_armies(&mut v1, &fixed_armies);
+    set_armies(&mut v2, &fixed_armies);
+
+    // Precondition: asymmetric sight (Rome sees Egypt's Pikemen; Egypt cannot see Rome).
+    assert!(
+        v1.units
+            .iter()
+            .any(|u| u.owner == PlayerId(2) && u.pos == h(6, 8)),
+        "precondition: Rome on Hills must see Egyptian Pikeman at (6, 8)"
+    );
+    assert!(
+        !legatum_core::los::sees(h(6, 8), h(4, 8), |p| v1.tile(p).and_then(|t| t.terrain)),
+        "precondition: Egyptian Pikeman on Plains must NOT see Rome through the Forest ring"
+    );
+
+    let make_normal =
+        || ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+
+    // 1. Pillar 5 quote invariance: hidden HP (20 vs 180) and hidden enemy units must not leak.
+    let q1 = make_normal().suggest_deal_gold(&v1, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    let q2 = make_normal().suggest_deal_gold(&v2, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    assert!(
+        matches!(q1, legatum_ai::DealSuggestion::Accepted { gold, affordable: true } if gold >= 150),
+        "asymmetric-sight quote must keep -15 recruiter cap (>=150g), got {q1:?}"
+    );
+    assert_eq!(
+        q1, q2,
+        "hidden city HP and fogged enemy units must not alter asymmetric-sight Peace quote (Pillar 5)"
+    );
+
+    // 2. Live turn emits a legal Peace counter-offer and ZERO duplicate orders to Egypt.
+    let orders = make_normal().orders(&v1);
+    let egypt_diplo: Vec<&Order> = orders
+        .iter()
+        .filter(|o| match o {
+            Order::ProposeTreaty { to, .. } | Order::ProposeSettlement { to, .. } => {
+                *to == TeamId(2)
+            }
+            Order::RespondToProposal { proposal, .. } => *proposal == ProposalId(777),
+            _ => false,
+        })
+        .collect();
+    assert_eq!(
+        egypt_diplo.len(),
+        1,
+        "must emit exactly one diplomatic order to Egypt (no duplicate decline + counter-offer): {orders:?}"
+    );
+    assert!(
+        matches!(
+            egypt_diplo[0],
+            Order::ProposeTreaty {
+                to: TeamId(2),
+                kind: TreatyKind::Peace,
+                ..
+            }
+        ),
+        "asymmetric-sight collapsing recruiter must counter-offer Peace to Egypt: {orders:?}"
+    );
+
+    // 3. `resolve_turn` legally replaces #777 with Rome's survival Peace counter-offer.
+    let (after, events) = resolve_player(&s1, PlayerId(0), orders);
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == PlayerId(0))),
+        "Rome's Peace counter-offer must resolve without OrderFailed: {events:?}"
+    );
+    let after_props = &after.diplomacy.as_ref().unwrap().proposals;
+    assert!(
+        !after_props.iter().any(|p| p.id == ProposalId(777)),
+        "Egypt's #777 must be replaced by Rome's counter-offer: {after_props:?}"
+    );
+    assert!(
+        after_props
+            .iter()
+            .any(|p| { p.from == TeamId(0) && p.to == TeamId(2) && p.kind == TreatyKind::Peace }),
+        "Rome's survival Peace counter-offer must stand open to Egypt: {after_props:?}"
+    );
+}
+
+#[test]
+fn r4_1b_asymmetric_sight_emergency_counteroffer_bypasses_peace_cooldown() {
+    // Astra's paired regression: same Hills + 6-Forests asymmetric-sight collapsing recruiter
+    // fixture, with `settlement: Some(Default::default())` (as `core` attaches to ordinary Peace)
+    // and an active `PeaceCooldown` (`retry_turn: 61`) on Rome -> Egypt.
+    // 1. Incoming ordinary Peace `#777` + active `PeaceCooldown`: Normal MUST counter-offer Peace,
+    //    `resolve_turn` must have zero `OrderFailed` and replace `#777` cleanly, and deal quotes
+    //    must stay Pillar-5-invariant.
+    // 2. Paired control without `#777`: the active `PeaceCooldown` MUST still block unsolicited
+    //    outgoing Peace.
+    let build_state = |extra_hidden_enemy: bool, hidden_hp: i32, with_incoming: bool| {
+        let mut s = common::flat_game_with(
+            31,
+            24,
+            16,
+            legatum_core::state::Map::new(24, 16, Terrain::Plains),
+            &[Faction::Rome, Faction::Athens, Faction::Egypt],
+            |setup| {
+                setup.deals = true;
+            },
+        );
+        s.turn = 55;
+        let teams = s.teams();
+        if let Some(d) = s.diplomacy.as_mut() {
+            d.meet_all(&teams);
+        }
+        let rome_pos = h(4, 8);
+        s.map.get_mut(rome_pos).unwrap().terrain = Terrain::Hills;
+        for nb in rome_pos.neighbors() {
+            if let Some(t) = s.map.get_mut(nb) {
+                t.terrain = Terrain::Forest;
+            }
+        }
+        let rome_c = found_city_at(&mut s, PlayerId(0), rome_pos);
+        found_city_at(&mut s, PlayerId(1), h(4, 13));
+        found_city_at(&mut s, PlayerId(2), h(18, 8));
+        s.cities.get_mut(&rome_c).unwrap().hp = hidden_hp;
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(6, 8));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(6, 7));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(6, 9));
+        if extra_hidden_enemy {
+            spawn_unit(&mut s, PlayerId(2), UnitKind::Pikeman, h(16, 2));
+        }
+        set_relation(&mut s, 0, 1, RelationState::Alliance, 35);
+        relation_mut(&mut s, 0, 1).security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 35,
+            protected_until: 45,
+            coalition_target: None,
+        });
+        set_relation(&mut s, 0, 2, RelationState::War, 40);
+        {
+            let r = relation_mut(&mut s, 0, 2);
+            r.war_id = Some(11);
+            r.declarers = vec![TeamId(0)];
+        }
+        set_relation(&mut s, 1, 2, RelationState::War, 55);
+        {
+            let r = relation_mut(&mut s, 1, 2);
+            r.war_id = Some(11);
+            r.declarers = vec![TeamId(1)];
+        }
+        let ver = relation_mut(&mut s, 0, 2).version;
+        let d = s.diplomacy.as_mut().unwrap();
+        d.peace_cooldowns.push(diplomacy::PeaceCooldown {
+            from: TeamId(0),
+            to: TeamId(2),
+            kind: TreatyKind::Peace,
+            retry_turn: 61,
+        });
+        if with_incoming {
+            d.proposals.push(diplomacy::PeaceProposal {
+                settlement: Some(Default::default()),
+                explanation: None,
+                id: ProposalId(777),
+                kind: TreatyKind::Peace,
+                from: TeamId(2),
+                to: TeamId(0),
+                proposer: PlayerId(2),
+                created_turn: 53,
+                respond_by: 59,
+                relation_version: ver,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![TeamId(2)],
+                needs: vec![TeamId(0)],
+                required_teams: vec![TeamId(2), TeamId(0)],
+            });
+        }
+        visibility::update_explored(&mut s);
+        s
+    };
+
+    let fixed_armies = [(PlayerId(0), 100), (PlayerId(1), 100), (PlayerId(2), 120)];
+    let s1 = build_state(false, 20, true);
+    let s2 = build_state(true, 180, true);
+    let mut v1 = player_view(&s1, PlayerId(0));
+    let mut v2 = player_view(&s2, PlayerId(0));
+    set_armies(&mut v1, &fixed_armies);
+    set_armies(&mut v2, &fixed_armies);
+
+    let make_normal =
+        || ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+
+    // 1. Quotes stay Pillar-5-invariant even with PeaceCooldown + settlement: Some(Default).
+    let q1 = make_normal().suggest_deal_gold(&v1, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    let q2 = make_normal().suggest_deal_gold(&v2, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    assert!(
+        matches!(q1, legatum_ai::DealSuggestion::Accepted { gold, affordable: true } if gold >= 150),
+        "asymmetric-sight quote with PeaceCooldown must keep -15 cap (>=150g), got {q1:?}"
+    );
+    assert_eq!(
+        q1, q2,
+        "hidden HP and fogged enemy must not alter quote under PeaceCooldown (Pillar 5)"
+    );
+
+    // 2. Emergency counter-offer bypasses unsolicited PeaceCooldown and replaces #777 cleanly.
+    let orders = make_normal().orders(&v1);
+    let egypt_diplo: Vec<&Order> = orders
+        .iter()
+        .filter(|o| match o {
+            Order::ProposeTreaty { to, .. } | Order::ProposeSettlement { to, .. } => {
+                *to == TeamId(2)
+            }
+            Order::RespondToProposal { proposal, .. } => *proposal == ProposalId(777),
+            _ => false,
+        })
+        .collect();
+    assert_eq!(
+        egypt_diplo.len(),
+        1,
+        "must emit exactly one diplomatic order to Egypt under PeaceCooldown: {orders:?}"
+    );
+    assert!(
+        matches!(
+            egypt_diplo[0],
+            Order::ProposeTreaty {
+                to: TeamId(2),
+                kind: TreatyKind::Peace,
+                ..
+            }
+        ),
+        "collapsing recruiter must counter-offer free Peace despite PeaceCooldown: {orders:?}"
+    );
+
+    let (after, events) = resolve_player(&s1, PlayerId(0), orders);
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { player, .. } if *player == PlayerId(0))),
+        "emergency Peace counter-offer under PeaceCooldown must have zero OrderFailed: {events:?}"
+    );
+    let after_props = &after.diplomacy.as_ref().unwrap().proposals;
+    assert!(
+        !after_props.iter().any(|p| p.id == ProposalId(777)),
+        "Egypt's #777 must be replaced by Rome's counter-offer: {after_props:?}"
+    );
+    assert!(
+        after_props
+            .iter()
+            .any(|p| p.from == TeamId(0) && p.to == TeamId(2) && p.kind == TreatyKind::Peace),
+        "Rome's Peace counter-offer must stand open to Egypt: {after_props:?}"
+    );
+
+    // 3. Control: without an incoming Peace proposal, the active PeaceCooldown still blocks
+    //    unsolicited outgoing Peace even when collapsing.
+    let s_ctrl = build_state(false, 20, false);
+    let mut v_ctrl = player_view(&s_ctrl, PlayerId(0));
+    set_armies(&mut v_ctrl, &fixed_armies);
+    let ctrl_orders = make_normal().orders(&v_ctrl);
+    assert!(
+        !ctrl_orders.iter().any(|o| matches!(
+            o,
+            Order::ProposeTreaty {
+                to: TeamId(2),
+                kind: TreatyKind::Peace,
+                ..
+            }
+        )),
+        "ordinary PeaceCooldown must still block unsolicited Peace without an incoming offer: {ctrl_orders:?}"
+    );
+}
+
+#[test]
+fn r4_1b_tired_zero_city_settlement_preserved_during_recruiter_window() {
+    // Reproduces Astra's Blocker 1: war since T40 with 15 lost units -> weariness 72 (>= TIRED_AT 60),
+    // zero occupied cities, no imposition, and a newly recruited ally in the same war_id.
+    // Normal MUST emit `Order::ProposeSettlement { to: enemy, cities: [], impose: false, .. }`
+    // at recruit join ages 0, 1, AND 2 (never suppressed by the recruiter ordinary-Peace window).
+    for join_age in 0..=2u32 {
+        let mut s = common::flat_game_with(
+            11,
+            36,
+            24,
+            legatum_core::state::Map::new(36, 24, Terrain::Grassland),
+            &[Faction::Rome, Faction::Germany, Faction::Athens],
+            |setup| {
+                setup.deals = true;
+            },
+        );
+        s.turn = 44;
+        let teams = s.teams();
+        if let Some(d) = s.diplomacy.as_mut() {
+            d.meet_all(&teams);
+        }
+        for &(x, y) in &[(6, 6), (6, 12)] {
+            let id = found_city_at(&mut s, PlayerId(0), h(x, y));
+            s.cities.get_mut(&id).unwrap().population = 5;
+        }
+        for &(x, y) in &[(14, 6), (14, 11), (14, 16), (20, 11)] {
+            let id = found_city_at(&mut s, PlayerId(1), h(x, y));
+            s.cities.get_mut(&id).unwrap().population = 5;
+        }
+        let c_ally = found_city_at(&mut s, PlayerId(2), h(27, 11));
+        s.cities.get_mut(&c_ally).unwrap().population = 5;
+        for p in &mut s.players {
+            for i in 0..s.map.tiles.len() {
+                p.explored.set(i);
+            }
+        }
+        // Balanced forces far from cities (no city falling, no collapsing, no occupied cities).
+        for y in 7..12 {
+            spawn_unit(&mut s, PlayerId(0), UnitKind::Horseman, h(9, y));
+            spawn_unit(&mut s, PlayerId(1), UnitKind::Horseman, h(17, y));
+        }
+        for y in 9..13 {
+            spawn_unit(&mut s, PlayerId(2), UnitKind::Horseman, h(25, y));
+        }
+        // Rome (Team 0) allied with Athens (Team 2) since T20; war with Germany (Team 1) since T40,
+        // war_id = 7. Athens joined war_id = 7 at `44 - join_age` (strictly after T40).
+        set_relation(&mut s, 0, 2, RelationState::Alliance, 20);
+        relation_mut(&mut s, 0, 2).security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 20,
+            protected_until: 30,
+            coalition_target: None,
+        });
+        set_relation(&mut s, 0, 1, RelationState::War, 40);
+        {
+            let r = relation_mut(&mut s, 0, 1);
+            r.war_id = Some(7);
+            r.declarers = vec![TeamId(0)];
+        }
+        let ally_join_turn = s.turn - join_age;
+        set_relation(&mut s, 2, 1, RelationState::War, ally_join_turn);
+        {
+            let r = relation_mut(&mut s, 2, 1);
+            r.war_id = Some(7);
+            r.declarers = vec![TeamId(2)];
+        }
+        // WarToll: since T40, Rome lost 15 units -> weariness = 4*3 + 15*4 = 72 (>= TIRED_AT 60).
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .limited
+            .tolls
+            .push(legatum_core::limited_wars::WarToll {
+                a: TeamId(0),
+                b: TeamId(1),
+                since: 40,
+                units_lost: [15, 0],
+                cities_destroyed: [0; 2],
+            });
+        visibility::update_explored(&mut s);
+
+        let v = player_view(&s, PlayerId(0));
+        let front = v
+            .diplomacy
+            .limited
+            .as_ref()
+            .expect("limited wars view")
+            .wars
+            .iter()
+            .find(|f| f.enemy == TeamId(1))
+            .expect("precondition: active war front with Germany");
+        assert_eq!(
+            front.mine.total, 72,
+            "precondition: Rome weariness must be 72 (>= TIRED_AT 60) at join_age={join_age}"
+        );
+        assert!(
+            !front.imposed_on,
+            "precondition: war must not be imposed at join_age={join_age}"
+        );
+        assert!(
+            !v.cities.iter().any(|c| c.occupied_from.is_some()),
+            "precondition: zero occupied cities at join_age={join_age}"
+        );
+
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::Rome, 17, PlayerId(0), AiDifficulty::Normal);
+        let orders = brain.orders(&v);
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::ProposeSettlement {
+                    to: TeamId(1),
+                    cities,
+                    impose: false,
+                    ..
+                } if cities.is_empty()
+            )),
+            "genuinely tired (weariness 72) 0-city ProposeSettlement must be preserved at join_age={join_age}: {orders:?}"
+        );
+    }
 }

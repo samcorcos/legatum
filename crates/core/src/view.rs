@@ -1523,6 +1523,10 @@ pub struct PlayerPublic {
     #[serde(default = "capital_stands_default")]
     pub capital_stands: bool,
     pub cities: u32,
+    /// How many of `cities` it only occupies: no price counts them (`limited_wars::owned_cities`).
+    /// `GameHistory` shows the cities each empire you know owns, so this tells nothing new.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero_u32")]
+    pub occupied_cities: u32,
     pub faction_goal_done: bool,
     /// This empire is building its royal tomb (public): none of its cities builds or grows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1960,6 +1964,16 @@ impl PlayerView {
             return true;
         }
         self.teams_at_war(self.team_of(a), self.team_of(b))
+    }
+
+    /// Gold per turn each empire pays for a treaty between our team and `partner`, before any
+    /// waiver. Mirrors `diplomacy::upkeep_between`.
+    pub fn treaty_upkeep(&self, kind: crate::diplomacy::TreatyKind, partner: TeamId) -> i32 {
+        kind.upkeep_for(
+            (self.players.iter())
+                .filter(|p| p.alive && (p.team == self.team || p.team == partner))
+                .map(|p| p.cities - p.occupied_cities),
+        )
     }
 
     /// The team that would waive an Alliance's upkeep between `a` and `b` this turn, from public
@@ -2921,6 +2935,12 @@ pub struct PublicView {
 
 type GapTilesCache = (i32, Vec<(Hex, usize)>);
 
+fn occupied_cities(state: &GameState, p: PlayerId) -> u32 {
+    (state.cities_of(p))
+        .filter(|c| crate::limited_wars::is_occupied(state, c))
+        .count() as u32
+}
+
 pub fn public_view(state: &GameState) -> PublicView {
     let wonders = economy::map_wonders(state);
     let incomes = economy::player_incomes_all(state, &wonders);
@@ -2967,6 +2987,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                 capitals_taken: scoring::capitals_held(state, p.id),
                 capital_stands: scoring::capital_stands(state, p.id),
                 cities: state.cities_of(p.id).count() as u32,
+                occupied_cities: occupied_cities(state, p.id),
                 faction_goal_done: p.faction_goal_done,
                 tomb_work: p.tomb_work,
                 tomb_turns: p.tomb_turns,
@@ -3072,6 +3093,7 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     capitals_taken: Vec::new(),
                     capital_stands,
                     cities,
+                    occupied_cities: occupied_cities(state, p.id),
                     faction_goal_done: p.faction_goal_done,
                     tomb_work: p.tomb_work,
                     tomb_turns: p.tomb_turns,

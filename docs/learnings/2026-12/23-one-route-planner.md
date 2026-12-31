@@ -45,3 +45,5 @@ Issue 2687. `legatum_client::route` now takes every option of `path.ts::previewR
   route ending in an attack, fell through to the plain hover preview and drew a normal route the Shift+right-click
   then refused. `MapCards.tsx` now keeps `previewTarget` on the queued destination there, and `marks.rs::unit_route`
   previews the queued order; the reach stays the unit's own on both.
+
+#4747 retired the Rust client planner. The browser now checks previewed routes against the engine in `app/src/routeOrders.wasm.test.ts`.
