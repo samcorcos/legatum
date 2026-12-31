@@ -31,6 +31,16 @@ You lead. Inspect the work, set priorities, and keep one ledger per active track
 
 On the first run, record the starting `master` 40-char SHA, release build settings, dense late-game replay, camera path, hardware, frame times, unit GPU time, draw calls, and total download. Preserve the baseline across wakes and merges. Keep one row per unit pack (5A), readability area (5B) or fixed view (5C) with blind-preference outcomes, both judges' scores by round, worst remaining fault and timestamp, triangles at each detail level, bytes, owner, PR, evidence links, and date of last visible improvement. Update before sleeping.
 
+### How to spend the effort (all tracks)
+
+From the maintainer's verdict of 2026-12-31 ([decision](../../design/decisions/2026-12/31-3d-loop-raises-its-bar.md)). Where a step below asks for more rounds, these come first.
+
+- **Aim for a finished game.** At least 8 out of 10 beside Civilization VII from both judges. "Better than today" is not enough to roll something out.
+- **Show one rough example first.** A new approach starts with one example shown to the maintainer, before tests, reviews or more pieces. Other work goes on while waiting.
+- **One blind panel for each subject,** and only for a big change of look. Don't polish faults that nobody sees at normal zoom.
+- **Let whole screens pick the next subject.** After each batch of merges, score the same 12 views beside Civilization VII.
+- **Change the method** when a subject gains less than one point in a round.
+
 ### Track 5A — 3D units (repeat until verified or paused)
 
 1. **Film current master.** Pin the SHA. Enumerate every unit pack from the tree. Film idle, march, strike, hit, and fall at game speed with the bench. Inspect the films yourself, close and at play zoom. Match the previous camera and lighting. Check foot contact from the side. Verify interactions on the running board, including opposing bodies, boats on water, and aircraft in flight. A stand pose cannot demonstrate a bombing run.
@@ -44,7 +54,7 @@ On the first run, record the starting `master` 40-char SHA, release build settin
 4. **Ship each improvement promptly.** Follow the [claim, review and merge rules](../multi-agent.md) and `.claude/skills/legatum-art/SKILL.md`. Check the running game at `1000×600` and `1440×900` and relevant zooms. Get the commit through [review before the pull request](../multi-agent.md#review-before-the-pull-request), then open the PR and post upfront `legatum-art-reviewer: PASS` (plus any other reviewer `check.py` requires). Respect CI and human-only paths, and verify the merged version on the live site. Keep the matched films and remove disposable builds and jobs you started.
 5. **Retime every merge batch.** Repeat the baseline replay on the same idle hardware GPU (coordinating exclusive timing windows with Loop 6). Reverse test order to check drift. Pair a crowded stress case with the ordinary unit mix. Separate submission and synchronization from GPU timestamps. Compare actual transfer bytes as well as pack sizes. A broken [speed limit](#speed-limits) takes priority over all new polish. A slowdown inside the limits is recorded, not reverted. Coordinate shared frame problems with [#2820](https://github.com/samcorcos/legatum/issues/2820) and Loop 6.
 
-6. **Give units much more detail close up** ([decision](../../design/decisions/2026-12/31-3d-detail-grows-with-zoom.md), [#4543](https://github.com/samcorcos/legatum/issues/4543)). Keep the light copies for play zoom. Build the detail as a separate close-up pack that loads when the player zooms in. It refines the existing model and [grows in gradually, with no visible change of model](../../design/decisions/2026-12/31-3d-detail-grows-without-a-jump.md); prove that with a slow-zoom film, standing and marching. Take large steps, one finished unit at a time, starting with those seen most in the first eras. For close-up work only, the blind comparison in step 2 is decided at 2.4x and 4.8x instead of play size. Both families must prefer the new version at each close zoom, and neither may find it worse at 1.25x.
+6. **Give units much more detail close up.** Stopped on 2026-12-31: scripted close-up models were "just ok". The Spearman and Settler keep theirs. Resume only with a new method whose one example the maintainer has seen. What still applies then ([decision](../../design/decisions/2026-12/31-3d-detail-grows-with-zoom.md), [#4543](https://github.com/samcorcos/legatum/issues/4543)). Keep the light copies for play zoom. Build the detail as a separate close-up pack that loads when the player zooms in. It refines the existing model and [grows in gradually, with no visible change of model](../../design/decisions/2026-12/31-3d-detail-grows-without-a-jump.md); prove that with a slow-zoom film, standing and marching. Take large steps, one finished unit at a time, starting with those seen most in the first eras. For close-up work only, the blind comparison in step 2 is decided at 2.4x and 4.8x instead of play size. Both families must prefer the new version at each close zoom, and neither may find it worse at 1.25x.
 
 ### Track 5B — Map readability at normal zoom
 
@@ -108,7 +118,7 @@ The 60 frames a second is the maintainer's. The lead chose the 14 ms and the Int
 Write five lines in the ledger every hour during active work:
 
 1. Which units, views or map elements visibly improved? Link before and after. Stop support work unless it unblocks a named improvement this hour.
-2. Which lanes have shown no gain for two checks? End or redirect them. After three failed rounds on one unit, map subject or readability fix, change the model source, tool, or technique.
+2. Which lanes have shown no gain for two checks? End or redirect them. After one round that gains less than a point, or after a failed round, change the model source, tool, or technique.
 3. What is the largest remaining gap, and is most work addressing it?
 4. What would we change starting today? Every third check give another model family the ledger and pictures. Record its strongest objection and answer it.
 5. Given usage, CI queues, and machine load, should work accelerate, hold, or slow down?
