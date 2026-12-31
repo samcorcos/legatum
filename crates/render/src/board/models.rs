@@ -125,6 +125,15 @@ pub(super) fn unit_scale(name: &str) -> f32 {
     SIZES.get(name).copied().unwrap_or(1.)
 }
 
+/// Keep the salvo and its shadow in view even after the launcher leaves the screen.
+pub(super) fn unit_extent(piece: &str, clip: Option<&str>) -> f32 {
+    if piece == "rockets" && clip == Some("strike") {
+        3.
+    } else {
+        2.
+    }
+}
+
 impl Base {
     /// Size the whole posed piece with Stand::scale, including any propellers. Narrow the
     /// stone first so its footprint stays the same. Bone zero also holds some aircraft
@@ -973,6 +982,17 @@ mod tests {
         assert!(!apart(&with(clip(149, 25)), 174));
         assert!(!apart(&with(clip(150, 24)), 173));
         assert!(!apart(&with(clip(150, 0)), 174));
+    }
+
+    #[test]
+    fn rockets_stay_in_view_for_the_whole_salvo() {
+        let pack = Pack::read(&crate::board::pack::files("unit-rockets")).unwrap();
+        let model = &pack.models["rockets"];
+        let radius = model.radius.hypot(model.high / 2.);
+        // wheels.py sends each rocket up to 62 pack units before it vanishes.
+        assert!(radius * unit_extent("rockets", Some("strike")) >= 62.);
+        assert_eq!(unit_extent("rockets", None), 2.);
+        assert_eq!(unit_extent("artillery", Some("strike")), 2.);
     }
 
     #[test]

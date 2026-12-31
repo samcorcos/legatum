@@ -2807,13 +2807,7 @@ impl Board {
                         lean::char(&mut body, p.share);
                     }
                 }
-                // A rocket travels up to 62 pack units from its tube before it vanishes (wheels.py).
-                // Keep the salvo and its shadow in view even after the truck has left the screen.
-                let wide = if piece == "rockets" && p.clip == Some("strike") {
-                    3.
-                } else {
-                    2.
-                };
+                let wide = models::unit_extent(piece, p.clip);
                 let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), wide);
                 if let Some(lap) = lap.filter(|_| visible) {
                     self.afloat.laps.push(lap);
