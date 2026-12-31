@@ -394,6 +394,7 @@ pub fn aloft(name: &str, pack: &mut Pack, clips: &BTreeMap<String, Clip>) -> Opt
         *level = Level {
             corners: level.corners.clone(),
             indices: first..level.indices.end,
+            ..level.clone()
         };
     }
     let whole = model.levels.iter().all(|l| !l.indices.is_empty());

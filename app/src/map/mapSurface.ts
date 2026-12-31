@@ -50,6 +50,8 @@ interface WebMap extends TableRenderer, PageHost {
   packs_wanted(): string[];
   /** The packs this seat will probably need next, by what it knows. */
   packs_ahead(): string[];
+  /** The finer packs for what the view is near. */
+  packs_close(): string[];
   install_pack(name: string, files: PackFiles): void;
   /** Does a small part of the work a new map brings, and says whether all of it is done. */
   get_ready(): boolean;
@@ -147,9 +149,12 @@ async function askFor(name: string, path: string, signal: AbortSignal, sum = '',
 }
 const filesOf = (manifest: Uint8Array) => Object.entries((JSON.parse(new TextDecoder().decode(manifest)) as { sha256: Record<string, string> }).sha256);
 
+/** A finer pack for what the view is near. The map plays without it, so it never comes before anything else. */
+const isCloseUp = (name: string) => name.endsWith('-close');
+
 async function fetchPack(name: string, signal: AbortSignal): Promise<PackFiles> {
   const file = async (path: string, sum?: string): Promise<PackFiles[string]> => {
-    const res = await askFor(name, path, signal, sum);
+    const res = await askFor(name, path, signal, sum, isCloseUp(name) ? 'low' : 'auto');
     // The browser unpacks a picture away from the page's own thread, and leaves its numbers as they are.
     if (path.endsWith('.webp')) return createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     return new Uint8Array(await res.arrayBuffer());
@@ -279,6 +284,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       const modelBind = bgl([
         f2d,
         { texture: { sampleType: 'unfilterable-float', viewDimension: '2d', multisampled: false } },
+        f2d,
       ]);
       const castersBind = bgl([
         { texture: { sampleType: 'depth', viewDimension: '2d', multisampled: false } },
@@ -332,7 +338,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
         ],
       };
       const standBuf = {
-        arrayStride: 40,
+        arrayStride: 44,
         stepMode: 'instance',
         attributes: [
           { shaderLocation: 6, offset: 0, format: 'float32x4' },
@@ -341,7 +347,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           { shaderLocation: 9, offset: 24, format: 'unorm8x4' },
           { shaderLocation: 10, offset: 28, format: 'unorm8x4' },
           { shaderLocation: 11, offset: 32, format: 'uint8x4' },
-          { shaderLocation: 12, offset: 36, format: 'snorm16x2' },
+          { shaderLocation: 12, offset: 36, format: 'snorm16x4' },
         ],
       };
       const holdBuf = {
@@ -608,7 +614,10 @@ export async function createMapSurface(
   const onItsWay = (name: string) => { const state = packs.get(name); return state === 'asked' || typeof state === 'object'; };
   let ruinsWait: ReturnType<typeof setTimeout> | undefined;
   const gather = () => {
-    for (const name of map.packs_wanted()) {
+    const close = shown ? map.packs_close() : [];
+    // One that came and is asked for again was let go of meanwhile.
+    for (const name of close) if (packs.get(name) === 'here') packs.delete(name);
+    for (const name of [...map.packs_wanted(), ...close]) {
       if (packs.has(name)) continue;
       packs.set(name, 'asked');
       if (name === 'works' && !fails.has(name)) ruinsWait = setTimeout(() => { ruinsWait = undefined; redraw(); }, RUINS_MS);
@@ -619,7 +628,7 @@ export async function createMapSurface(
   const held = new Set<string>();
   let holding = false;
   const lookAhead = () => {
-    if (disposed || owner.aborted || holding || [...packs.keys()].some(onItsWay)) return;
+    if (disposed || owner.aborted || holding || [...packs.keys()].some((name) => !isCloseUp(name) && onItsWay(name))) return;
     const name = [...map.packs_ahead(), ...uploaded ? airPacks(uploaded) : []].find((n) => !packs.has(n) && !held.has(n));
     if (!name) return;
     held.add(name);
@@ -629,7 +638,7 @@ export async function createMapSurface(
   };
   /** Takes in one pack a frame: each is a good part of a frame's work. What shapes the land comes first. */
   const unpack = () => {
-    const come = [...packs].filter(([, files]) => typeof files !== 'string').sort(([a], [b]) => +SHAPES.has(b) - +SHAPES.has(a));
+    const come = [...packs].filter(([, files]) => typeof files !== 'string').sort(([a], [b]) => +SHAPES.has(b) - +SHAPES.has(a) || +isCloseUp(a) - +isCloseUp(b));
     if (!come.length) return false;
     const [name, files] = come[0];
     if (come.length > 1) redraw();
@@ -770,6 +779,8 @@ export async function createMapSurface(
       last = input.reducedMotion ? undefined : time;
       board.ambient = input.reducedMotion ? 0 : map.ambient();
       shown = true;
+      // Only a view that is already drawn asks for more detail.
+      if (map.packs_close().some((name) => !packs.has(name) || packs.get(name) === 'here')) gather();
       if (settling || map.painting() || map.rising()) redraw();
       if (whole || !map.painting() && map.packs_wanted().every((name) => fails.has(name))) whole++;
       input.modeledCities = towns;
