@@ -1554,8 +1554,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // (steady under reduced motion) and a siege badge, on top of the banner or seal at both zoom levels.
   const route = table ? routeBoxes(inp, S2) : [];
   const touchBanners = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
-  // On the 3D map a sign nearly clears over whoever fights behind it, the fallen too (signFade.ts).
-  const fighters = table && !far && fxNow && banners.length ? [...drawnUnits, ...[...losses].map(([id, { rect }]) => ({ id, rect }))].map(({ id, rect }) => ({ rect, share: fightShare(fxNow.plan, id, fxNow.t) })) : [];
+  // On the 3D map a sign nearly clears over whoever fights behind it, the fallen too (signFade.ts): only for this view's own fights.
+  const fighters = table && !far && fxNow && fxNow.plan.seat === view.me && fxNow.plan.turn === view.turn && banners.length ? [...drawnUnits, ...[...losses].map(([id, { rect }]) => ({ id, rect }))].map(({ id, rect }) => ({ rect, share: fightShare(fxNow.plan, id, fxNow.t) })) : [];
   const overFight = (box: Rect, alpha: number) => alpha + Math.min(0, BANNER_FIGHT_ALPHA - alpha) * Math.max(0, ...fighters.filter((f) => rectsMeet(box, f.rect)).map((f) => f.share));
   for (const { c, spec, x, y, fs, alpha, meters, cover, far: city, off } of banners) {
     const level = siege.get(c.id);

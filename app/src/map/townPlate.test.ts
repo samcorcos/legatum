@@ -6,7 +6,7 @@ import { HEX_SIZE } from './grid';
 import { drawBanner } from './sprites';
 import { BANNER_FOCUS_ALPHA, BANNER_HEALTH_MIN_ALPHA, BANNER_OVERLAP_ALPHA, bannerReach, cityBanners, draw, type RenderInput } from './render';
 import type { CombatPlan } from './combatFx';
-import { drawSiegeBadge, drawSiegeBar, siegeRingBox } from './siegeMark';
+import { drawSiegeBadge, drawSiegeBar, drawSiegeRing, siegeRingBox } from './siegeMark';
 import { BANNER_FIGHT_ALPHA } from './signFade';
 import { tableStandIn } from './tableStandIn';
 import { Board, type Camera } from './view';
@@ -14,7 +14,7 @@ import { drawWonderBadges } from './wonderArt';
 
 vi.mock('./sprites', async (original) => { const real = await original<typeof import('./sprites')>(); return { ...real, drawBanner: vi.fn(real.drawBanner) }; });
 vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
-vi.mock('./siegeMark', async (original) => ({ ...await original<object>(), drawSiegeBadge: vi.fn(), drawSiegeBar: vi.fn() }));
+vi.mock('./siegeMark', async (original) => ({ ...await original<object>(), drawSiegeBadge: vi.fn(), drawSiegeBar: vi.fn(), drawSiegeRing: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const some = { addColorStop() {}, setTransform() {} }, pixels = () => ({ data: new Uint8ClampedArray(16) });
@@ -131,11 +131,13 @@ it.each(['stands', 'falls'])('nearly clears the sign while a unit behind it is i
   let alpha = 1;
   const ctx = new Proxy(o.ctx, { set: (_, k, v) => { if (k === 'globalAlpha') alpha = v as number; return true; } });
   const frame = (t: number) => {
-    const bar: number[] = [];
+    const bar: number[] = [], alarm: number[] = [];
     vi.mocked(drawBanner).mockClear();
     vi.mocked(drawSiegeBar).mockImplementation((_c, _x, _y, _w, hp) => { bar.push(alpha, hp); });
+    vi.mocked(drawSiegeRing).mockImplementation((...a) => { alarm.push(a[5]!); });
+    vi.mocked(drawSiegeBadge).mockImplementation(() => { alarm.push(alpha); });
     const { bannerRects } = shot({ ...o, ctx, view: { ...o.view, units: end === 'stands' ? archer : [] } as unknown as PlayerView }, { siege, reducedMotion: false, fx: { plan, t }, modeledUnits: new Map() });
-    return { plate: bannerRects[0]!, sign: vi.mocked(drawBanner).mock.lastCall![7]!, bar };
+    return { plate: bannerRects[0]!, sign: vi.mocked(drawBanner).mock.lastCall![7]!, bar, alarm };
   };
   const rest = end === 'stands' ? BANNER_OVERLAP_ALPHA : 1, before = frame(0), blow = frame(1000);
   expect(before.sign).toBeCloseTo(rest);
@@ -143,6 +145,11 @@ it.each(['stands', 'falls'])('nearly clears the sign while a unit behind it is i
   // It keeps its place, and the city's health falls in plain sight.
   expect(blow.plate).toEqual(before.plate);
   expect([before.bar[1], ...blow.bar]).toEqual([100, BANNER_HEALTH_MIN_ALPHA, 70]);
+  // The alarm of your city under attack clears with it, ring and badge, and both come back.
+  expect(before.alarm[0]).toBe(1);
+  expect(blow.alarm[0]).toBeCloseTo(BANNER_FIGHT_ALPHA);
+  expect(blow.alarm[1]).toBeLessThan(before.alarm[1]!);
+  expect(frame(4000).alarm).toEqual(before.alarm);
   // No jump on the way there or back, and nothing for a fight elsewhere.
   const signs = Array.from({ length: 300 }, (_, i) => frame(i * 16).sign);
   expect(Math.max(...signs.slice(1).map((s, i) => Math.abs(s - signs[i]!)))).toBeLessThan(0.1);
@@ -152,5 +159,11 @@ it.each(['stands', 'falls'])('nearly clears the sign while a unit behind it is i
 it('leaves the sign alone while the units behind it only watch', () => {
   const o = rome(), units = [{ id: 7, owner: 0, pos: { q: 3, r: 1 }, kind: 'Archer', military: true, hp: 100, level: 1 }];
   shot({ ...o, view: { ...o.view, units } as unknown as PlayerView }, { reducedMotion: false, fx: { plan: queued(), t: 1000 }, modeledUnits: new Map() });
+  expect(vi.mocked(drawBanner).mock.lastCall![7]).toBe(BANNER_OVERLAP_ALPHA);
+});
+
+it.each([{ seat: 1 }, { turn: 4 }])('a sign does not give away a fight this view may not know of (plan of %o)', (whose) => {
+  const o = rome(), units = [{ id: 8, owner: 0, pos: { q: 3, r: 1 }, kind: 'Archer', military: true, hp: 100, level: 1 }];
+  shot({ ...o, view: { ...o.view, units } as unknown as PlayerView }, { reducedMotion: false, fx: { plan: { ...queued(), ...whose }, t: 1000 }, modeledUnits: new Map() });
   expect(vi.mocked(drawBanner).mock.lastCall![7]).toBe(BANNER_OVERLAP_ALPHA);
 });

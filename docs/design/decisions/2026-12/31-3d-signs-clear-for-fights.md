@@ -12,3 +12,5 @@
 The 2D map is unchanged: it draws covered units above the sign. With map animations off or reduced motion no fight plays, so the sign keeps its usual fade.
 
 **Why.** The fight is what the player is watching, and the city's name can wait a second. Its health can't, because that is what the fight changes.
+
+A sign clears only for the turn and the empire on screen. After a spectator changes whose view they watch, it does not react to a fight that empire may not know of.
