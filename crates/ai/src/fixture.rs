@@ -28,9 +28,6 @@ pub fn stockpile(
         held,
         set_aside: 0,
         set_aside_by: Vec::new(),
-        keep: legatum_core::stockpile::KEPT,
-        works_take: 0,
-        comes_in: income.max(0),
         income: per_turn,
         hint: String::new(),
         deposits: Vec::new(),
@@ -1212,7 +1209,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             Order::SetScienceConversion { .. } => {
                 assert_eq!(view.research.known.len(), legatum_core::TechId::ALL.len());
             }
-            Order::PursueMission { city: None, .. } | Order::SetReserve { .. } => {}
+            Order::PursueMission { city: None, .. } => {}
             Order::MarketBuy { .. } | Order::MarketSell { .. } | Order::SetSellAbove { .. } => {}
             Order::SetResearchGoal { .. } => panic!("the AI never sets a research goal"),
             Order::PursueMission {

@@ -376,12 +376,6 @@ pub(crate) fn determinize_with(
             .filter(|s| s.held > 0)
             .map(|s| (s.kind, s.held))
             .collect();
-        player.reserve = view
-            .stockpiles
-            .iter()
-            .filter(|s| s.keep != legatum_core::stockpile::KEPT)
-            .map(|s| (s.kind, s.keep))
-            .collect();
         player.provinces = legatum_core::provinces::Provinces {
             hand_run: view.provinces.hand_run.clone(),
             provinces: view.provinces.provinces.clone(),

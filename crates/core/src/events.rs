@@ -957,41 +957,26 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         food: Option<FoodReward>,
     },
-    /// An empire's purchase at the world market (`market::settle`), filled or not. Private to its
-    /// team.
+    /// An empire's purchase at the world market (`Order::MarketBuy`). Private to its team.
     MarketBought {
         player: PlayerId,
         kind: crate::industry::SupplyKind,
-        asked: i32,
-        filled: i32,
-        /// Gold paid, of the `max_gold` allowed.
+        amount: i32,
         gold: i32,
-        max_gold: i32,
-        /// Why `filled` is less than `asked`.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        short: Option<BuyShort>,
-        /// The empires that bought the same material, when more would have been filled without
-        /// them. A report names only those its reader has met.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        rivals: Vec<PlayerId>,
-        /// A report left out rivals the reader has not met.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        unmet_rivals: bool,
     },
     /// An empire's sale at the world market, by hand and by its standing rule together. Private to
     /// its team. Sent when it was ordered by hand or anything sold.
     MarketSold {
         player: PlayerId,
         kind: crate::industry::SupplyKind,
-        /// What was ordered by hand, plus what the standing rule offered.
-        asked: i32,
-        filled: i32,
-        /// The part of `filled` sold by the standing rule (`Order::SetSellAbove`).
+        amount: i32,
+        /// The part of `amount` sold by the standing rule (`Order::SetSellAbove`).
         #[serde(default, skip_serializing_if = "is_zero_i32")]
         standing: i32,
         gold: i32,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        short: Option<SellShort>,
+        /// Ordered by hand, but no longer in stock when the turn ended.
+        #[serde(default, skip_serializing_if = "is_zero_i32")]
+        missing: i32,
     },
     /// An order that could not be carried out at resolution time.
     OrderFailed {
@@ -1037,26 +1022,6 @@ pub enum Event {
     GameDrawn {
         reason: String,
     },
-}
-
-/// Why a market purchase was cut short.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum BuyShort {
-    /// More would have cost more than the order allowed.
-    Limit,
-    /// The treasury held less than the order allowed.
-    Treasury,
-    /// It could pay for more, but the units did not divide evenly between the buyers.
-    Shared,
-}
-
-/// Why a market sale was cut short.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SellShort {
-    /// Less was free than was ordered.
-    Stock,
-    /// More would have paid the standing sale under 1 Gold a unit.
-    Price,
 }
 
 fn is_zero_u32(n: &u32) -> bool {

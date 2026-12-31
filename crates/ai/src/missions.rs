@@ -366,7 +366,7 @@ impl Planner<'_> {
                 && missions::qualifies_for_muster(u, class, v.era_of(v.me))
                 && crate::supply::item_needs(v, Item::Unit { unit: u })
                     .into_iter()
-                    .all(|kind| stock.uses_soon(kind) > 0)
+                    .all(|cost| stock.free_soon(cost.kind) >= cost.amount)
         })
     }
 

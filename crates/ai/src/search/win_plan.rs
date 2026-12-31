@@ -1098,7 +1098,7 @@ fn refine_gold_spending(
             SupplyKind::Oil
         };
 
-        let mut candidates: Vec<(i64, i32, UnitId, Vec<SupplyKind>)> = Vec::new();
+        let mut candidates: Vec<(i64, i32, UnitId, Vec<legatum_core::industry::Cost>)> = Vec::new();
         for u in view.units.iter().filter(|u| u.owner == me) {
             if !is_military(u.kind) || u.kind == UnitKind::Scout || u.hp < 40 {
                 continue;
@@ -1127,11 +1127,8 @@ fn refine_gold_spending(
             {
                 score = score * 135 / 100;
             }
-            let needs = legatum_core::industry::upgrade_supply_needs(
-                view.rule_experiments,
-                u.kind,
-                new_kind,
-            );
+            let needs =
+                legatum_core::industry::upgrade_costs(view.rule_experiments, u.kind, new_kind);
             candidates.push((score, cost, u.id, needs));
         }
 
@@ -1144,7 +1141,8 @@ fn refine_gold_spending(
             {
                 continue;
             }
-            if (needs.contains(&bomber_kind) && stock.uses_soon(bomber_kind) <= bombers)
+            if (legatum_core::stockpile::amount_of(&needs, bomber_kind) > 0
+                && stock.uses_soon(bomber_kind) <= bombers)
                 || !stock.pay(&needs)
             {
                 continue;

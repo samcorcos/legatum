@@ -415,7 +415,7 @@ pub fn gold_for_viewer(view: &PlayerView, p: &PeaceProposal) -> i32 {
 }
 
 /// Gold that queued orders already promise (TS `promisedGold`): gifts, offers you pay for, accepting an offer
-/// that asks you for Gold, and Byzantium's city purchase. Not market purchases: they are paid last, from what is left.
+/// that asks you for Gold, and Byzantium's city purchase.
 pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
     orders
         .iter()

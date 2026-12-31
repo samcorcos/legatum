@@ -1530,8 +1530,7 @@ fn city_reveal_reachable_builds(
                     ));
             // An earlier city can still spend the same materials first.
             let definitely_paid = !unpaid
-                && industry::item_supply_kinds(view.rule_experiments, known_techs, q_item)
-                    .is_empty();
+                && industry::item_costs(view.rule_experiments, known_techs, q_item).is_empty();
             if !possibly_invalid && definitely_paid && !placement_risk {
                 return;
             }
@@ -2567,7 +2566,6 @@ fn raze_forecast_internal(
                     sim_mission_city_eligible(view, &sim_cities, me_team, faction, slot, cid)
                 });
             }
-            Order::SetReserve { kind, keep } => stock.set_reserve(*kind, *keep),
             Order::SetProduction { city: cid, item } => {
                 if !sim_cities.contains_key(cid) {
                     continue;
@@ -3425,7 +3423,9 @@ fn raze_forecast_internal(
             .map(|iv| industry::transfers_from_corridors(&iv.active_corridors))
             .unwrap_or_default()
     } else {
-        let max_donors = stock.affordable(industry::SupplyKind::Steel) as usize;
+        let max_donors = (stock.free(industry::SupplyKind::Steel, None)
+            / industry::STEEL_PER_CORRIDOR)
+            .max(0) as usize;
         let has_roads = max_donors > 0 && view.tiles.iter().any(|t| t.road != 0);
         if !has_roads {
             (BTreeMap::new(), BTreeMap::new())

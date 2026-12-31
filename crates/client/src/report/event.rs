@@ -16,8 +16,7 @@ use legatum_core::diplomacy::pact::PactChange;
 use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{
-    BuyShort, Defender, FoodReward, GuardExit, PursuitOutcome, RuinReward, SellShort,
-    TileContestRule,
+    Defender, FoodReward, GuardExit, PursuitOutcome, RuinReward, TileContestRule,
 };
 use legatum_core::goals::TOMB_TURNS;
 use legatum_core::industry;
@@ -27,7 +26,6 @@ use legatum_core::rules::movement::{
     PEACE_BLOCK_PREFIX,
 };
 use legatum_core::rules::promotion::{perk_name, perk_summary};
-use legatum_core::stockpile::COST;
 use legatum_core::types::ExploreStopReason;
 use legatum_core::{
     BuildingKind, CityId, Event, Faction, Hex, PlayerId, ProductionItem, TeamId, TechId, UnitKind,
@@ -423,141 +421,59 @@ fn signed_yields(y: Yields) -> String {
     parts.join(", ")
 }
 
-/// A trade at the world market. An order that was not filled comes first among its kind, with the reason and the next
-/// step; the others are one quiet line.
+/// A trade at the world market.
 fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
-    let quiet = |p: &PlayerId, text| line(Category::Economy, text).players([*p]);
-    let short = |p: &PlayerId, text| {
-        quiet(p, text)
-            .weight(if ctx.mine(*p) { 2 } else { 0 })
-            .tone(ctx.tone_for(*p, false))
-    };
     Some(match e {
         Event::MarketBought {
             player,
             kind,
-            asked,
-            filled,
+            amount,
             gold,
-            max_gold,
-            short: why,
-            rivals,
-            unmet_rivals,
         } => {
-            let (name, who, me) = (kind.name(), ctx.who(*player), ctx.is_me(*player));
-            let Some(why) = why else {
-                return Some(quiet(
-                    player,
-                    format!("{who} bought {asked} {name} for {gold} Gold"),
-                ));
-            };
-            let got = if *filled > 0 {
-                format!("only {filled} of {asked} {name} for {gold} Gold")
-            } else if *asked == 1 {
-                format!("no {name}")
-            } else {
-                format!("none of the {asked} {name}")
-            };
-            let (met, unmet): (Vec<&PlayerId>, Vec<&PlayerId>) = rivals
-                .iter()
-                .partition(|p| ctx.empire_of(**p) != crate::report::UNKNOWN_EMPIRE);
-            let mut others: Vec<String> = met.iter().map(|p| ctx.whom(**p)).collect();
-            // Units that did not divide evenly always went to another buyer.
-            let unnamed = others.is_empty() && matches!(why, BuyShort::Shared);
-            if *unmet_rivals || !unmet.is_empty() || unnamed {
-                others.push(if others.is_empty() {
-                    "other empires".into()
-                } else {
-                    "others".into()
-                });
-            }
-            // More than two names make the sentence too long to read.
-            if others.len() > 2 {
-                others.truncate(1);
-                others.push("others".into());
-            }
-            let (joined, reason) = match why {
-                BuyShort::Limit => {
-                    let all = if *asked == 1 { "" } else { "all " };
-                    let whose = if me { "your" } else { "the" };
-                    let reason =
-                        format!("{all}{asked} cost more than {whose} limit of {max_gold} Gold");
-                    ("so", reason)
-                }
-                BuyShort::Treasury => ("and", format!("{} ran out of Gold", ctx.whom(*player))),
-                BuyShort::Shared => ("and", "the last ones went to them".into()),
-            };
-            let reason = if others.is_empty() {
-                reason
-            } else {
-                format!("{} bought too, {joined} {reason}", list(&others))
-            };
-            short(player, format!("{who} got {got}: {reason}."))
+            let (name, who) = (kind.name(), ctx.who(*player));
+            line(
+                Category::Economy,
+                format!("{who} bought {amount} {name} for {gold} Gold"),
+            )
+            .players([*player])
         }
         Event::MarketSold {
             player,
             kind,
-            asked,
-            filled,
+            amount,
             standing,
             gold,
-            short: why,
+            missing,
         } => {
             let (name, who) = (kind.name(), ctx.who(*player));
-            let sold = match (filled, why) {
-                (0, _) if *asked == 1 => format!("no {name}"),
-                (0, _) => format!("none of the {asked} {name}"),
-                (_, None) => format!("{filled} {name} for {gold} Gold"),
-                _ => format!("{filled} of {asked} {name} for {gold} Gold"),
-            };
-            let seller = if standing == filled && *filled > 0 {
+            let seller = if standing == amount && *amount > 0 {
                 format!("{} every-turn sale", ctx.possessive(*player))
             } else {
                 who.clone()
             };
-            let part = if *standing > 0 && standing < filled {
-                format!(
-                    ". {} every-turn sale made up {standing} of them",
-                    ctx.possessive(*player)
-                )
+            let mut text = if *amount > 0 {
+                format!("{seller} sold {amount} {name} for {gold} Gold")
             } else {
-                String::new()
+                format!("{seller} sold no {name}")
             };
-            let text = format!("{seller} sold {sold}");
-            match why {
-                None if part.is_empty() => quiet(player, text),
-                None => quiet(player, format!("{text}{part}.")),
-                Some(SellShort::Stock) => {
-                    let free = if *filled > 0 {
-                        format!("only {filled}")
-                    } else {
-                        "none".into()
-                    };
-                    short(
-                        player,
-                        format!("{text}{part}. {who} had {free} free to sell."),
-                    )
-                }
-                Some(SellShort::Price) => {
-                    let left = asked - filled;
-                    let price = if left == 1 {
-                        "because it would have sold for less than 1 Gold"
-                    } else {
-                        "because they would have sold for less than 1 Gold each"
-                    };
-                    let each = if left == 1 { "" } else { " each" };
-                    quiet(
-                        player,
-                        if *filled == 0 {
-                            format!("{text}, {price}.")
-                        } else {
-                            format!(
-                                "{text}. {who} kept {left}, which would have sold for less than 1 Gold{each}."
-                            )
-                        },
-                    )
-                }
+            let mixed = *standing > 0 && standing < amount;
+            if mixed {
+                let whose = ctx.possessive(*player);
+                text += &format!(". {whose} every-turn sale made up {standing} of them");
             }
+            if *missing > 0 {
+                text += &format!(". {who} no longer had the other {missing}.");
+                return Some(
+                    line(Category::Economy, text)
+                        .players([*player])
+                        .weight(if ctx.mine(*player) { 2 } else { 0 })
+                        .tone(ctx.tone_for(*player, false)),
+                );
+            }
+            if mixed {
+                text.push('.');
+            }
+            line(Category::Economy, text).players([*player])
         }
         _ => return None,
     })
@@ -2080,7 +1996,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                         && *resource == resources::Resource::Oil
                     {
                         format!(
-                            "{tech} reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit."
+                            "{tech} reveals Oil: you have no Oil deposit inside your borders yet. Tanks and aircraft cost Oil. Buy some at the World Market or claim a deposit."
                         )
                     } else {
                         format!(
@@ -2088,6 +2004,15 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                         )
                     };
                     line(Discoveries, text).weight(u8::from(mine(*player)))
+                }
+                Some(c) if *supply == 0 => {
+                    let works = crate::supply::a_works(*resource);
+                    let near = ctx.city(*c);
+                    line(
+                        Economy,
+                        format!("{name} found near {near}. Build {works} on it to get {name}."),
+                    )
+                    .weight(if mine(*player) { 2 } else { 0 })
                 }
                 Some(c) => line(
                     Economy,
@@ -2112,8 +2037,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         }
         Event::SiegeRemoved { unit, owner } => {
             let unit = ctx.unit(*unit, *owner, None);
-            let back = industry::siege_supply_kind(ctx.after.rule_experiments)
-                .map(|kind| format!(": +{COST} {}", kind.name()))
+            let back = industry::siege_cost(ctx.after.rule_experiments)
+                .map(|cost| format!(": +{} {}", cost.amount, cost.kind.name()))
                 .unwrap_or_default();
             line(Economy, format!("{unit} removed Siege{back}")).players([*owner])
         }

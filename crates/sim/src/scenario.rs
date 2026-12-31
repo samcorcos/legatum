@@ -757,17 +757,9 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
         Order::SetScienceConversion { to } => {
             ("Research".into(), format!("convert Science to {to:?}"))
         }
-        Order::SetReserve { kind, keep } => {
-            ("Works".into(), format!("leave {keep} {}", kind.name()))
+        Order::MarketBuy { kind, amount } => {
+            ("Market".into(), format!("buy {amount} {}", kind.name()))
         }
-        Order::MarketBuy {
-            kind,
-            amount,
-            max_gold,
-        } => (
-            "Market".into(),
-            format!("buy {amount} {} for at most {max_gold} Gold", kind.name()),
-        ),
         Order::MarketSell { kind, amount } => {
             ("Market".into(), format!("sell {amount} {}", kind.name()))
         }

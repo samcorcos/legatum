@@ -136,7 +136,6 @@ impl Tape {
                                     | "Action"
                                     | "UpgradeAircraft"
                                     | "SetScienceConversion"
-                                    | "SetReserve"
                                     | "MarketBuy"
                                     | "MarketSell"
                                     | "SetSellAbove"
@@ -626,14 +625,9 @@ mod tests {
             Order::SetScienceConversion {
                 to: ScienceConversion::Production,
             },
-            Order::SetReserve {
-                kind: legatum_core::industry::SupplyKind::Steel,
-                keep: 40,
-            },
             Order::MarketBuy {
                 kind: legatum_core::SupplyKind::Machines,
-                amount: 100,
-                max_gold: 4_500,
+                amount: 40,
             },
             Order::MarketSell {
                 kind: legatum_core::SupplyKind::Niter,
@@ -762,10 +756,9 @@ mod tests {
             Order::PursueMission { .. } => 42,
             Order::RemoveSiege { .. } => 43,
             Order::ProposeSettlement { .. } => 40,
-            Order::SetReserve { .. } => 46,
+            Order::SetSellAbove { .. } => 46,
             Order::MarketBuy { .. } => 47,
             Order::MarketSell { .. } => 48,
-            Order::SetSellAbove { .. } => 49,
             Order::SetCampaign { .. } => 44,
             Order::CampaignReport { .. } => 45,
         }

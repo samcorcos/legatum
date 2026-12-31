@@ -10,7 +10,7 @@ use legatum_core::diplomacy::{self, TreatyKind};
 use legatum_core::economy;
 use legatum_core::eras;
 use legatum_core::hex::Hex;
-use legatum_core::industry::{self, SupplyKind};
+use legatum_core::industry::{self, Cost, SupplyKind};
 use legatum_core::orders::Order;
 use legatum_core::rules;
 use legatum_core::state::{City, GameState, Unit};
@@ -209,21 +209,18 @@ impl StockTracker {
         item: ProductionItem,
         replaced: Option<ProductionItem>,
     ) -> bool {
-        let returned = replaced.map_or_else(Vec::new, |old| item_kinds(state, player, old));
-        item_kinds(state, player, item).into_iter().all(|kind| {
-            let back = if returned.contains(&kind) {
-                stockpile::COST
-            } else {
-                0
-            };
-            self.free(state, player, kind) + back >= stockpile::COST
+        let returned = replaced.map_or_else(Vec::new, |old| item_costs(state, player, old));
+        item_costs(state, player, item).into_iter().all(|cost| {
+            let back = stockpile::amount_of(&returned, cost.kind);
+            self.free(state, player, cost.kind) + back >= cost.amount
         })
     }
 
-    fn move_item(&mut self, state: &GameState, player: PlayerId, item: ProductionItem, by: i32) {
-        for kind in item_kinds(state, player, item) {
-            let free = self.free(state, player, kind);
-            self.free.insert(kind, free + by);
+    /// Set aside what `item` costs (`sign` -1), or give it back (1).
+    fn move_item(&mut self, state: &GameState, player: PlayerId, item: ProductionItem, sign: i32) {
+        for cost in item_costs(state, player, item) {
+            let free = self.free(state, player, cost.kind);
+            self.free.insert(cost.kind, free + sign * cost.amount);
             self.moved = true;
         }
     }
@@ -233,21 +230,21 @@ impl StockTracker {
             return;
         }
         if let Some(old) = city.producing {
-            self.move_item(state, city.owner, old, stockpile::COST);
+            self.move_item(state, city.owner, old, 1);
         }
-        self.move_item(state, city.owner, item, -stockpile::COST);
+        self.move_item(state, city.owner, item, -1);
     }
 
     /// Buying the building in progress pays with what it had set aside, so nothing else moves.
     fn record_buy(&mut self, state: &GameState, city: &City, item: ProductionItem) {
         if stockpile::bought_build(city.id, city.producing, item).is_none() {
-            self.move_item(state, city.owner, item, -stockpile::COST);
+            self.move_item(state, city.owner, item, -1);
         }
     }
 }
 
-fn item_kinds(state: &GameState, player: PlayerId, item: ProductionItem) -> Vec<SupplyKind> {
-    industry::item_supply_kinds(
+fn item_costs(state: &GameState, player: PlayerId, item: ProductionItem) -> Vec<Cost> {
+    industry::item_costs(
         state.setup.rule_experiments,
         &state.player(player).techs,
         item,

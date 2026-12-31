@@ -212,7 +212,8 @@ impl PositionFeatures {
         let (mut known, mut covered) = (0i32, 0i32);
         for s in revealed {
             known += 1;
-            covered += i32::from(s.affordable() > 0 || s.income.total > 0);
+            covered +=
+                i32::from(s.free() >= legatum_core::industry::SMALL_COST || s.income.total > 0);
         }
         let strategic_supply = if known > 0 { covered * 1000 / known } else { 0 };
 

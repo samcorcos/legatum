@@ -65,10 +65,6 @@ fn germany(faction: Option<Faction>) -> i32 {
     }
 }
 
-pub fn supply_per_deposit(faction: Option<Faction>) -> i32 {
-    resources::SUPPLY_PER_DEPOSIT * germany(faction)
-}
-
 pub fn supply_per_mine(faction: Option<Faction>) -> i32 {
     resources::SUPPLY_PER_MINE * germany(faction)
 }

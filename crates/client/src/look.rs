@@ -8,7 +8,7 @@ use crate::founding::empire_if_met as empire;
 use crate::pickers::{item_name, unit_name};
 use crate::rel::{at_war, relation_with, team_of};
 use crate::report::cap;
-use crate::supply::{a_works, resource_users, supply_per_deposit, supply_per_mine};
+use crate::supply::{a_works, resource_users, supply_per_mine};
 use legatum_core::diplomacy::{RelationState, possessive_of};
 use legatum_core::resources::{self, Resource};
 use legatum_core::rules::bombard::POPULATION_FLOOR;
@@ -97,11 +97,10 @@ pub fn resource_benefit_lines(view: &PlayerView, r: Resource) -> Vec<String> {
         });
     }
     if strategic {
-        let each = supply_per_deposit(me);
         lines.push(format!(
-            "+{each} {} a turn inside your borders, +{} with {}",
+            "+{} {} a turn with {}",
+            supply_per_mine(me),
             resources::name(r),
-            each + supply_per_mine(me),
             a_works(r)
         ));
         if let Some(users) = resource_users(r, me) {

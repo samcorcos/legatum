@@ -1731,13 +1731,14 @@ fn a_rollout_pays_the_deposits_of_settled_cities_as_the_game_does() {
         player.techs.insert(TechId::BronzeWorking);
         player.techs.insert(TechId::IronWorking);
         player.stock = [(Iron, 23)].into();
-        player.reserve = [(Iron, 15)].into();
     }
     for id in [kept, home, theirs] {
         let c = w.s.cities.get_mut(&id).unwrap();
         c.resistance = 0;
         let at = c.pos.neighbor(0);
-        w.s.map.get_mut(at).unwrap().resource = Some(legatum_core::resources::Resource::Iron);
+        let tile = w.s.map.get_mut(at).unwrap();
+        tile.resource = Some(legatum_core::resources::Resource::Iron);
+        tile.improved = true;
     }
     let iron = |s: &GameState, p| s.player(p).stock.get(&Iron).copied().unwrap_or(0);
     let (real, _) = resolve_turn(&w.s, &BTreeMap::new());
@@ -1748,7 +1749,6 @@ fn a_rollout_pays_the_deposits_of_settled_cities_as_the_game_does() {
     for me in [A, B] {
         let copy = rollout(&w.s, me);
         assert_eq!(copy.player(me).stock, w.s.player(me).stock, "{me:?}");
-        assert_eq!(copy.player(me).reserve, w.s.player(me).reserve, "{me:?}");
         let (after, _) = resolve_turn(&copy, &BTreeMap::new());
         assert_eq!(owner(&after), owner(&real), "{me:?}");
         // A rival's private stock is unknown; what comes in is not.

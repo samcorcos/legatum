@@ -14,7 +14,6 @@ use legatum_core::data::{
 };
 use legatum_core::industry;
 use legatum_core::kind_set::KindSet;
-use legatum_core::stockpile::COST;
 use legatum_core::view::{AircraftView, CityView, PlayerView};
 use legatum_core::{CityId, Hex, Order, PlayerId, TeamId, UnitId, UnitKind};
 use serde::{Deserialize, Serialize};
@@ -836,7 +835,7 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
         .upgrade_options
         .iter()
         .map(|option| {
-            let costs = industry::upgrade_supply_needs(rules, plane.kind, option.to);
+            let costs = industry::upgrade_costs(rules, plane.kind, option.to);
             let blocker = if gold < option.cost {
                 Some(format!(
                     "Not enough Gold: the upgrade costs {} and you have {}.",
@@ -855,7 +854,7 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
                 uses: (!costs.is_empty()).then(|| {
                     let each: Vec<_> = costs
                         .iter()
-                        .map(|k| format!("{COST} {}", k.name()))
+                        .map(|c| format!("{} {}", c.amount, c.kind.name()))
                         .collect();
                     format!("Costs {}", each.join(" · "))
                 }),

@@ -83,12 +83,12 @@ fn each_step_adds_ten_points_of_production_on_the_same_base() {
 
 #[test]
 fn a_step_pays_its_chips_once_and_carries_spare_science() {
-    let (mut s, _, _) = done(Faction::Switzerland, 25);
+    let (mut s, _, _) = done(Faction::Switzerland, 75);
     let science = economy::player_income(&s, P0).science.total;
     assert!(science > 0);
     s.player_mut(P0).science_stored = cost(&s) - 2 * science + 1;
     let (first, events) = play(&s, &[AGAIN]);
-    assert_eq!(chips(&first), 15);
+    assert_eq!(chips(&first), 45);
     assert!(first.player(P0).recursive_ai.under_way);
     assert!(
         !events
@@ -116,7 +116,7 @@ fn a_step_pays_its_chips_once_and_carries_spare_science() {
         }
     );
     assert_eq!(second.player(P0).science_stored, 1);
-    assert_eq!(chips(&second), 15);
+    assert_eq!(chips(&second), 45);
     // Nothing is stored once it is done, and the next step costs the same.
     let (third, _) = play(&second, &[]);
     assert_eq!(third.player(P0).science_stored, 1);
@@ -126,8 +126,8 @@ fn a_step_pays_its_chips_once_and_carries_spare_science() {
 }
 
 #[test]
-fn ten_chips_pay_for_a_step_or_a_weapon_but_not_both() {
-    let (mut s, a, _) = done(Faction::Switzerland, 10);
+fn thirty_chips_pay_for_a_step_or_a_weapon_but_not_both() {
+    let (mut s, a, _) = done(Faction::Switzerland, 30);
     let drone = Order::SetProduction {
         city: a,
         item: DRONE,
@@ -138,7 +138,7 @@ fn ten_chips_pay_for_a_step_or_a_weapon_but_not_both() {
         let (after, _) = play(&s, &orders);
         let builds = after.cities[&a].producing == Some(DRONE);
         assert_ne!(after.player(P0).recursive_ai.under_way, builds);
-        assert_eq!(chips(&after), if builds { 10 } else { 0 });
+        assert_eq!(chips(&after), if builds { 30 } else { 0 });
     }
     // Chips set aside for a build are not free, until the city builds something else.
     s.cities.get_mut(&a).unwrap().producing = Some(DRONE);
@@ -164,7 +164,7 @@ fn no_science_is_converted_from_the_start_through_the_turn_it_is_done() {
         (Faction::Inca, ScienceConversion::Food),
         (Faction::Inca, ScienceConversion::Production),
     ] {
-        let (mut s, _, _) = done(faction, 10);
+        let (mut s, _, _) = done(faction, 30);
         s.player_mut(P0).science_conversion = to;
         assert!(converts(&s), "{faction:?} {to:?}");
         // One turn is enough, so it starts and is done in the same turn.
@@ -190,7 +190,7 @@ fn no_science_is_converted_from_the_start_through_the_turn_it_is_done() {
         assert_eq!(after.player(P0).science_conversion, to);
         assert!(converts(&after), "{faction:?} {to:?}");
     }
-    let (s, _, _) = done(Faction::Inca, 10);
+    let (s, _, _) = done(Faction::Inca, 30);
     let gold = Order::SetScienceConversion {
         to: ScienceConversion::Gold,
     };
@@ -242,7 +242,7 @@ fn an_empire_without_chips_finishes_the_tree_and_converts_its_science() {
 
 #[test]
 fn the_first_research_is_discounted_and_a_repeat_is_not() {
-    let (mut s, _, _) = done(Faction::Switzerland, 10);
+    let (mut s, _, _) = done(Faction::Switzerland, 30);
     s.player_mut(PlayerId(1)).techs.insert(TechId::RecursiveAi);
     assert_eq!(
         player_view(&s, P0).research.again.clone().unwrap().cost,
@@ -255,7 +255,7 @@ fn the_first_research_is_discounted_and_a_repeat_is_not() {
 
 #[test]
 fn the_older_rules_have_no_repeat() {
-    let (mut s, a, _) = done(Faction::Switzerland, 10);
+    let (mut s, a, _) = done(Faction::Switzerland, 30);
     s.setup.rule_experiments.industry = false;
     assert_eq!(player_view(&s, P0).research.again, None);
     assert_eq!(refused(&s, &[AGAIN]), [0]);
@@ -268,7 +268,7 @@ fn the_older_rules_have_no_repeat() {
 
 #[test]
 fn the_view_forecasts_the_real_gain_and_the_turn_it_is_done() {
-    let (mut s, _, _) = done(Faction::Switzerland, 10);
+    let (mut s, _, _) = done(Faction::Switzerland, 30);
     let production = |s: &GameState| -> i32 {
         s.cities_of(P0)
             .map(|c| economy::city_yields(s, c).total.production)
@@ -295,7 +295,7 @@ fn the_view_forecasts_the_real_gain_and_the_turn_it_is_done() {
 
 #[test]
 fn a_saved_game_keeps_the_steps_and_an_unused_one_adds_nothing() {
-    let (s, _, _) = done(Faction::Switzerland, 10);
+    let (s, _, _) = done(Faction::Switzerland, 30);
     assert!(
         !serde_json::to_string(&s)
             .unwrap()

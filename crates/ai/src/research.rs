@@ -20,7 +20,6 @@
 
 use crate::scripted::Planner;
 use legatum_core::data;
-use legatum_core::industry::SupplyKind;
 use legatum_core::{Faction, Order, ScienceConversion, TechId};
 
 /// Value every technology has for opening the next era, so no technology is worth nothing.
@@ -165,7 +164,7 @@ impl Planner<'_> {
         if signals.urgent || signals.arms_race || signals.war_plan {
             return false;
         }
-        let chips = self.stock_left().uses(SupplyKind::Microchips);
+        let chips = self.stock_left().times(legatum_core::recursive_ai::COST);
         let forgone = turns * converted;
         let payback = turns + (forgone + again.gain - 1) / again.gain;
         let expected = legatum_core::data::EXPECTED_GAME_TURNS as i32 - v.turn as i32;
@@ -334,9 +333,11 @@ impl Planner<'_> {
         let proactive = (self.decisions.air_offense & 1) != 0;
         if proactive {
             let has = |kind| {
-                v.stockpiles
-                    .iter()
-                    .any(|s| s.kind == kind && (s.affordable() > 0 || !s.deposits.is_empty()))
+                v.stockpiles.iter().any(|s| {
+                    s.kind == kind
+                        && (s.free() >= legatum_core::industry::SMALL_COST
+                            || !s.deposits.is_empty())
+                })
             };
             let has_oil = has(legatum_core::SupplyKind::Oil);
             let has_silicon = has(legatum_core::SupplyKind::Silicon);
@@ -1323,7 +1324,12 @@ mod tests {
         view.diplomacy.legacy = false;
         view.rule_experiments.industry = true;
         view.economy.science_per_turn.total = 300;
-        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, chips, 0)].into();
+        view.stockpiles = vec![crate::fixture::stockpile(
+            legatum_core::SupplyKind::Microchips,
+            chips,
+            0,
+        )]
+        .into();
         view.research.again = Some(legatum_core::recursive_ai::AgainView {
             percent: 10,
             cost: 1510,

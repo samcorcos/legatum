@@ -200,7 +200,10 @@ fn panzer_moves_one_more_and_costs_oil() {
     // A Panzer costs 10 Oil, like a Tank: what a unit costs doesn't depend on the faction.
     assert_eq!(oil, resources::Resource::Oil);
     assert_eq!(
-        industry::unit_supply_kinds(Default::default(), kind),
-        [industry::SupplyKind::Oil]
+        industry::unit_costs(Default::default(), kind),
+        [industry::Cost {
+            kind: industry::SupplyKind::Oil,
+            amount: 10
+        }]
     );
 }

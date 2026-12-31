@@ -1211,10 +1211,7 @@ fn industry_card_effects(tech: TechId) -> Option<&'static [(&'static str, CardEf
             ("Upgrade Gold costs −50%", Gold),
         ],
         ScientificMethod => &[("+10% Science in cities with a University", CityScience)],
-        NuclearFission => &[(
-            "Chip Fabs no longer need extra Oil. Machines still need Oil.",
-            Other,
-        )],
+        NuclearFission => &[("+1 Microchips a turn from each Chip Fab", Other)],
         ReplaceableParts => &[("Riflemen can upgrade to Trench Infantry", Other)],
         RecursiveAi => &[
             (

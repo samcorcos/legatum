@@ -661,13 +661,13 @@ pub struct UnitView {
     pub upgrade_steps: Vec<UnitKind>,
     #[serde(default)]
     pub upgrade_breakdown: Option<Shared<Breakdown>>,
-    /// Own units: the strategic resource the upgrade costs (Spearman→Phalangite: 10 Iron).
+    /// Own units: the strategic resource the upgrade costs in the rules without Industry (Spearman→Phalangite: Iron).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrade_need: Option<crate::resources::Resource>,
-    /// Industry (Beta) (#3691): the materials this upgrade costs
-    /// (e.g. `[Machines]` for Cavalry → Early Tank, `[Munitions]` for Musketman → Rifleman).
+    /// The materials this upgrade costs, beyond what the unit cost already
+    /// (`industry::upgrade_costs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub upgrade_supply_needs: Vec<crate::industry::SupplyKind>,
+    pub upgrade_supply_needs: Vec<crate::industry::Cost>,
     /// Own units: why the stockpiles can't pay for the upgrade now (the build card's sentence).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrade_supply_blocker: Option<String>,
@@ -820,13 +820,12 @@ pub struct ProductionOption {
     /// this item. Assumes sufficient population and space to spawn a completed unit.
     /// -1 during resistance or when more production is needed and none accumulates.
     pub turns: i32,
-    /// The strategic resource this item costs (`stockpile::COST` of it, once).
+    /// The strategic resource this item costs in the rules without Industry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_need: Option<crate::resources::Resource>,
-    /// Industry (Beta) (#3691): the materials this item costs (`[Steel]`,
-    /// `[Munitions]`, `[Machines]`, `[Microchips, Munitions]`, etc.). Omitted outside Industry mode.
+    /// The materials this item costs, once (`industry::item_costs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub supply_needs: Vec<crate::industry::SupplyKind>,
+    pub supply_needs: Vec<crate::industry::Cost>,
     /// Why this item can't start now for lack of materials, with how to get more. It can
     /// still be queued behind other work; the queue starts it once there is enough.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4441,19 +4440,9 @@ fn unit_view(
         upgrade_need: plan.as_ref().and_then(|plan| {
             crate::resources::unit_upgrade_need_to_in(state.setup.rule_experiments, u, plan.0)
         }),
-        upgrade_supply_needs: if state.setup.rule_experiments.industry {
-            plan.as_ref()
-                .map(|plan| {
-                    crate::industry::upgrade_supply_needs(
-                        state.setup.rule_experiments,
-                        u.kind,
-                        plan.0,
-                    )
-                })
-                .unwrap_or_default()
-        } else {
-            Vec::new()
-        },
+        upgrade_supply_needs: plan.as_ref().map_or_else(Vec::new, |plan| {
+            crate::industry::upgrade_costs(state.setup.rule_experiments, u.kind, plan.0)
+        }),
         upgrade_held_back: (full && own)
             .then(|| {
                 // Held back is about an upgrade that can go ahead; a blocked one has its own reason.
@@ -4816,15 +4805,8 @@ fn city_detail(
         let preview = yields_for(Some(item));
         let supply_need =
             crate::resources::item_need_in(state.setup.rule_experiments, owner_player, item);
-        let supply_needs = if state.setup.rule_experiments.industry {
-            crate::industry::item_supply_kinds(
-                state.setup.rule_experiments,
-                &owner_player.techs,
-                item,
-            )
-        } else {
-            Vec::new()
-        };
+        let supply_needs =
+            crate::industry::item_costs(state.setup.rule_experiments, &owner_player.techs, item);
         let works = matches!(
             item,
             ProductionItem::Building {

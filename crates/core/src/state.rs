@@ -1272,9 +1272,10 @@ pub struct Player {
     /// Strategic resources and goods saved up (`stockpile`). Kinds with none are left out.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub stock: crate::stockpile::Stock,
-    /// What the works leave of a material, where the player changed it (`Order::SetReserve`).
+    /// Bought at the world market this turn and paid for (`Order::MarketBuy`). It joins `stock` at
+    /// the end of the turn, so between turns this is empty.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub reserve: crate::stockpile::Stock,
+    pub arriving: crate::stockpile::Stock,
     /// Standing sales: the market sells free stock above this each turn (`Order::SetSellAbove`).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub sell_above: crate::stockpile::Stock,
@@ -1557,7 +1558,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     veterans_retired: 0,
     // Barbarians have no economy: no stockpiles.
     stock: std::collections::BTreeMap::new(),
-    reserve: std::collections::BTreeMap::new(),
+    arriving: std::collections::BTreeMap::new(),
     sell_above: std::collections::BTreeMap::new(),
     cities_bought: 0,
     wild_called_turn: None,

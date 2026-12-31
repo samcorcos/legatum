@@ -621,14 +621,10 @@ pub fn resolve_turn(
     let sight_before = sight_shares(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
-    // After the deals, so an empire can sell all it saw in stock before its works use any, and after
-    // the settlements, so a city that changes hands pays its new owner. Goods bought at the market
-    // are stored last: they are there next turn, untouched by the works.
-    let arriving = crate::market::settle(state, &mut s, &orders, &mut events);
+    // After the deals, so an empire can sell all it saw in stock, and after the settlements, so a
+    // city that changes hands pays its new owner.
+    crate::market::settle(state, &mut s, &orders, &mut events);
     crate::stockpile::collect(&mut s);
-    for (p, kind, amount) in arriving {
-        crate::stockpile::add(&mut s, p, kind, amount);
-    }
     scoring::update(&mut s, &mut events, &capitals);
     crate::diplomacy::pact::finalize(&mut s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers

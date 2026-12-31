@@ -4,10 +4,10 @@
 //! once. Refusals use the engine's own wording (`stockpile::shortage_text`).
 
 use legatum_core::experiments::RuleExperiments;
-use legatum_core::industry::{self, SupplyKind};
+use legatum_core::industry::{self, Cost, SupplyKind};
 use legatum_core::kind_set::KindSet;
 use legatum_core::orders::{Order, OrderError};
-use legatum_core::stockpile::{self, COST, Stock, StockpileView};
+use legatum_core::stockpile::{self, Stock, StockpileView, amount_of};
 use legatum_core::types::{BuildingKind, ProductionItem};
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Faction, TechId, UnitId, UnitKind};
@@ -19,14 +19,12 @@ pub struct PlannedStock<'v> {
     techs: KindSet<TechId>,
     /// The viewer's stockpiles as the turn began: their income and hint word the refusals. Empty in a view built
     /// without them, where nothing is refused.
-    rows: std::borrow::Cow<'v, [StockpileView]>,
+    rows: &'v [StockpileView],
     held: Stock,
     /// The treasury left. An order the Gold can't pay for spends no materials either.
     gold: i32,
     /// What each of the viewer's cities is building. Their materials are set aside.
     builds: BTreeMap<CityId, ProductionItem>,
-    /// Bought this turn. New works stand at once and take their inputs.
-    bought: Vec<ProductionItem>,
 }
 
 /// An order the stockpiles can't pay for (one the Gold can't pay for is not listed): its place in the list, and why.
@@ -42,19 +40,12 @@ impl<'v> PlannedStock<'v> {
         Self {
             rules: view.rule_experiments,
             techs: view.research.known.iter().copied().collect(),
-            rows: std::borrow::Cow::Borrowed(&view.stockpiles),
+            rows: &view.stockpiles,
             held: view.stockpiles.iter().map(|s| (s.kind, s.held)).collect(),
             gold: view.economy.gold,
             builds: own
                 .filter_map(|c| Some((c.id, c.detail.as_ref()?.producing?)))
                 .collect(),
-            bought: Vec::new(),
-        }
-    }
-
-    pub(crate) fn set_reserve(&mut self, kind: SupplyKind, keep: i32) {
-        if let Some(row) = self.rows.to_mut().iter_mut().find(|r| r.kind == kind) {
-            row.keep = keep;
         }
     }
 
@@ -62,24 +53,24 @@ impl<'v> PlannedStock<'v> {
         self.held.get(&kind).copied().unwrap_or(0)
     }
 
-    fn kinds(&self, item: ProductionItem) -> Vec<SupplyKind> {
-        industry::item_supply_kinds(self.rules, &self.techs, item)
+    fn costs(&self, item: ProductionItem) -> Vec<Cost> {
+        industry::item_costs(self.rules, &self.techs, item)
     }
 
     /// Set aside for builds in progress, outside `except` (a city whose build is replaced).
     pub fn set_aside(&self, kind: SupplyKind, except: Option<CityId>) -> i32 {
-        let holding = self
-            .builds
-            .iter()
-            .filter(|&(&city, &item)| Some(city) != except && self.kinds(item).contains(&kind));
-        holding.count() as i32 * COST
+        let builds = self.builds.iter();
+        builds
+            .filter(|&(&city, _)| Some(city) != except)
+            .map(|(_, &item)| amount_of(&self.costs(item), kind))
+            .sum()
     }
 
     /// The builds in progress that have set `kind` aside.
     pub fn builds_holding(&self, kind: SupplyKind) -> Vec<(CityId, ProductionItem)> {
         self.builds
             .iter()
-            .filter(|&(_, &item)| self.kinds(item).contains(&kind))
+            .filter(|&(_, &item)| amount_of(&self.costs(item), kind) > 0)
             .map(|(&city, &item)| (city, item))
             .collect()
     }
@@ -88,88 +79,32 @@ impl<'v> PlannedStock<'v> {
         self.held(kind) - self.set_aside(kind, except)
     }
 
-    /// How many more things that need `kind` can start now.
-    pub fn affordable(&self, kind: SupplyKind) -> i32 {
-        (self.free(kind, None) / COST).max(0)
-    }
-
-    fn short_kind(&self, kinds: &[SupplyKind], except: Option<CityId>) -> Option<SupplyKind> {
+    fn short(&self, costs: &[Cost], except: Option<CityId>) -> Option<Cost> {
         if self.rows.is_empty() {
             return None;
         }
-        let mut kinds = kinds.iter().copied();
-        kinds.find(|&kind| self.free(kind, except) < COST)
+        let mut costs = costs.iter().copied();
+        costs.find(|cost| self.free(cost.kind, except) < cost.amount)
     }
 
-    fn shortage(&self, kinds: &[SupplyKind], except: Option<CityId>) -> Option<String> {
-        let kind = self.short_kind(kinds, except)?;
-        let row = self.rows.iter().find(|row| row.kind == kind);
+    fn shortage(&self, costs: &[Cost], except: Option<CityId>) -> Option<String> {
+        let cost = self.short(costs, except)?;
+        let row = self.rows.iter().find(|row| row.kind == cost.kind);
         Some(stockpile::shortage_text(
-            kind,
-            self.held(kind),
-            self.set_aside(kind, except),
+            cost,
+            self.held(cost.kind),
+            self.set_aside(cost.kind, except),
             row.map_or(0, |row| row.income.total),
             row.map_or("", |row| &row.hint),
         ))
     }
 
-    /// What works take of the row's material in a turn: those that stand, were bought this turn, or are being built
-    /// outside `except`.
-    fn claimed(&self, row: &StockpileView, except: Option<CityId>) -> i32 {
-        let builds = self.builds.iter();
-        let builds = builds.filter(|&(&city, _)| Some(city) != except);
-        let new: i32 = builds
-            .map(|(_, item)| item)
-            .chain(&self.bought)
-            .flat_map(|&item| stockpile::works_take(self.rules, &self.techs, item))
-            .filter(|&(kind, _)| kind == row.kind)
-            .map(|(_, n)| n)
-            .sum();
-        row.works_take + new
-    }
-
-    /// The Haber–Bosch Plants being built outside `except` or bought this turn.
-    fn plants(&self, except: Option<CityId>) -> i32 {
-        let builds = self.builds.iter();
-        let builds = builds.filter(|&(&city, _)| Some(city) != except);
-        let items = builds.map(|(_, item)| item).chain(&self.bought);
-        items.filter(|&&item| item == industry::PLANT).count() as i32
-    }
-
-    /// The first input a new Factory, Munitions Works or Chip Fab would lack (`stockpile::works_inputs`).
-    fn short_input(&self, item: ProductionItem, except: Option<CityId>) -> Option<&StockpileView> {
-        let inputs = stockpile::works_inputs(self.rules, &self.techs, item);
-        let steel = self.rows.iter().find(|row| row.kind == SupplyKind::Steel);
-        let steel = steel.map_or(0, |row| row.comes_in);
-        let plants = self.plants(except);
-        // In the engine's order, so both name the same material.
-        self.rows.iter().find(|row| {
-            inputs.contains(&row.kind)
-                && !stockpile::has_input(
-                    self.free(row.kind, except),
-                    row.keep,
-                    stockpile::comes_in_beside(row.kind, row.comes_in, steel, plants),
-                    self.claimed(row, except),
-                )
-        })
-    }
-
     fn item_blocker(&self, item: ProductionItem, except: Option<CityId>) -> Option<String> {
-        self.shortage(&self.kinds(item), except).or_else(|| {
-            let row = self.short_input(item, except)?;
-            Some(stockpile::input_text(
-                row.kind,
-                self.free(row.kind, except),
-                row.keep,
-                self.claimed(row, except),
-                &row.hint,
-            ))
-        })
+        self.shortage(&self.costs(item), except)
     }
 
     fn can_pay(&self, item: ProductionItem, except: Option<CityId>) -> bool {
-        self.short_kind(&self.kinds(item), except).is_none()
-            && self.short_input(item, except).is_none()
+        self.short(&self.costs(item), except).is_none()
     }
 
     /// Why `city` can't start `item`. The build it replaces gives its own materials back.
@@ -195,26 +130,26 @@ impl<'v> PlannedStock<'v> {
     }
 
     pub fn upgrade_blocker(&self, from: UnitKind, to: UnitKind) -> Option<String> {
-        self.shortage(&industry::upgrade_supply_needs(self.rules, from, to), None)
+        self.shortage(&industry::upgrade_costs(self.rules, from, to), None)
     }
 
     pub(crate) fn can_upgrade(&self, from: UnitKind, to: UnitKind) -> bool {
-        self.short_kind(&industry::upgrade_supply_needs(self.rules, from, to), None)
+        self.short(&industry::upgrade_costs(self.rules, from, to), None)
             .is_none()
     }
 
     pub fn siege_blocker(&self) -> Option<String> {
-        let kind = industry::siege_supply_kind(self.rules)?;
-        self.shortage(&[kind], None)
+        let cost = industry::siege_cost(self.rules)?;
+        self.shortage(&[cost], None)
     }
 
     /// Why Recursive AI can't be researched again for want of Microchips.
     pub(crate) fn microchips_blocker(&self) -> Option<String> {
-        self.shortage(&[SupplyKind::Microchips], None)
+        self.shortage(&[legatum_core::recursive_ai::COST], None)
     }
 
     pub(crate) fn pay_microchips(&mut self) {
-        self.pay(&[SupplyKind::Microchips]);
+        self.pay(&[legatum_core::recursive_ai::COST]);
     }
 
     /// What `city` builds from now on. The old build's materials are free again.
@@ -225,25 +160,24 @@ impl<'v> PlannedStock<'v> {
         };
     }
 
-    fn pay(&mut self, kinds: &[SupplyKind]) {
-        for &kind in kinds {
-            let held = self.held.entry(kind).or_default();
-            *held = (*held - COST).max(0);
+    fn pay(&mut self, costs: &[Cost]) {
+        for cost in costs {
+            let held = self.held.entry(cost.kind).or_default();
+            *held = (*held - cost.amount).max(0);
         }
     }
 
     pub(crate) fn pay_item(&mut self, item: ProductionItem) {
-        self.pay(&self.kinds(item));
-        self.bought.push(item);
+        self.pay(&self.costs(item));
     }
 
     pub(crate) fn pay_upgrade(&mut self, from: UnitKind, to: UnitKind) {
-        self.pay(&industry::upgrade_supply_needs(self.rules, from, to));
+        self.pay(&industry::upgrade_costs(self.rules, from, to));
     }
 
     pub(crate) fn pay_siege(&mut self) {
-        if let Some(kind) = industry::siege_supply_kind(self.rules) {
-            self.pay(&[kind]);
+        if let Some(cost) = industry::siege_cost(self.rules) {
+            self.pay(&[cost]);
         }
     }
 
@@ -257,8 +191,8 @@ impl<'v> PlannedStock<'v> {
     }
 
     fn return_siege(&mut self) {
-        if let Some(kind) = industry::siege_supply_kind(self.rules) {
-            *self.held.entry(kind).or_default() += COST;
+        if let Some(cost) = industry::siege_cost(self.rules) {
+            *self.held.entry(cost.kind).or_default() += cost.amount;
         }
     }
 
@@ -376,7 +310,10 @@ impl<'v> PlannedStock<'v> {
                 continue;
             }
             match order {
-                Order::SetReserve { kind, keep } => self.set_reserve(*kind, *keep),
+                Order::MarketBuy { kind, amount } => {
+                    let price = crate::market::purchase_price(view, *kind, *amount);
+                    self.pay_gold(price.unwrap_or(0));
+                }
                 Order::SetResearch {
                     tech: TechId::RecursiveAi,
                 } if view.research.again.is_some() && !repeating => match self.microchips_blocker()
@@ -734,162 +671,6 @@ mod tests {
         }
     }
 
-    /// Keeping Steel affects a Factory start in order. Keeping Iron affects only this turn’s output.
-    #[test]
-    fn a_changed_reserve_never_makes_the_plan_disagree_with_the_engine_about_a_factory() {
-        let (mut s, [a, _], _) = fixture();
-        s.setup.industry = true;
-        s.setup = industry::apply(&s.setup);
-        s.player_mut(ME).techs.extend(TechId::ALL);
-        let city = s.cities.get_mut(&a).unwrap();
-        city.population = 10;
-        legatum_core::economy::install_building(city, BuildingKind::Forge);
-        let item = ProductionItem::Building {
-            building: BuildingKind::Factory,
-        };
-        let factory = Order::SetProduction { city: a, item };
-        stock(&mut s, 0, &[(SupplyKind::Steel, 50)]);
-        let save = Order::SetReserve {
-            kind: SupplyKind::Steel,
-            keep: 100,
-        };
-        assert_as_the_engine(&s, &[save.clone(), factory.clone()], &[1], "keep first");
-        assert_as_the_engine(&s, &[factory.clone(), save], &[], "start first");
-        for before in [10, 20] {
-            s.player_mut(ME).reserve = [(SupplyKind::Iron, before)].into();
-            for (steel, refused) in [(0, vec![1]), (11, vec![])] {
-                stock(
-                    &mut s,
-                    0,
-                    &[(SupplyKind::Iron, 11), (SupplyKind::Steel, steel)],
-                );
-                let keep = Order::SetReserve {
-                    kind: SupplyKind::Iron,
-                    keep: 30 - before,
-                };
-                let case = format!("{steel} Steel, {before} Iron kept before");
-                assert_as_the_engine(&s, &[keep, factory.clone()], &refused, &case);
-            }
-        }
-    }
-
-    /// A Haber–Bosch Plant stops its Factory's Steel from the start, and gives it back when given up.
-    #[test]
-    fn a_plant_started_or_given_up_counts_for_a_new_factory_as_in_the_engine() {
-        let (mut s, [a, b], _) = fixture();
-        s.setup.industry = true;
-        s.setup = industry::apply(&s.setup);
-        s.player_mut(ME).techs.extend(TechId::ALL);
-        for (city, works, near) in [
-            (a, BuildingKind::Factory, hex(2, 2).neighbors()[0]),
-            (b, BuildingKind::Forge, hex(7, 4).neighbors()[0]),
-        ] {
-            let c = s.cities.get_mut(&city).unwrap();
-            c.population = 20;
-            legatum_core::economy::install_building(c, works);
-            let tile = s.map.get_mut(near).unwrap();
-            tile.resource = Some(legatum_core::resources::Resource::Iron);
-            tile.owner = Some(ME);
-            tile.city = Some(city);
-        }
-        stock(&mut s, 0, &[]);
-        let steel = |s: &GameState| {
-            let rows = stockpile::views(s, ME);
-            let row = rows.iter().find(|r| r.kind == SupplyKind::Steel).unwrap();
-            (row.comes_in, row.works_take)
-        };
-        assert_eq!(steel(&s), (2, 1));
-        let build = |city, item| Order::SetProduction { city, item };
-        let factory = build(
-            b,
-            ProductionItem::Building {
-                building: BuildingKind::Factory,
-            },
-        );
-        assert_as_the_engine(&s, std::slice::from_ref(&factory), &[], "no Plant");
-        let plant = build(a, industry::PLANT);
-        assert_as_the_engine(&s, &[plant, factory.clone()], &[1], "a Plant first");
-        s.cities.get_mut(&a).unwrap().producing = Some(industry::PLANT);
-        assert_eq!(steel(&s), (2, 1));
-        assert_as_the_engine(&s, std::slice::from_ref(&factory), &[0], "a Plant going");
-        let settler = build(
-            a,
-            ProductionItem::Unit {
-                unit: UnitKind::Settler,
-            },
-        );
-        let late = [factory.clone(), settler.clone()];
-        assert_as_the_engine(&s, &late, &[0], "given up after");
-        assert_as_the_engine(&s, &[settler, factory], &[], "given up first");
-    }
-
-    /// Machines are made of the Steel a Haber–Bosch Plant stops, so a new Chip Fab can't count on them.
-    #[test]
-    fn a_plant_started_or_bought_counts_for_a_new_chip_fab_as_in_the_engine() {
-        let (mut s, [a, b], _) = fixture();
-        s.setup.industry = true;
-        s.setup = industry::apply(&s.setup);
-        s.player_mut(ME).techs.extend(TechId::ALL);
-        let around = hex(2, 2).neighbors();
-        for (tile, resource) in [
-            (around[0], legatum_core::resources::Resource::Iron),
-            (around[1], legatum_core::resources::Resource::Oil),
-        ] {
-            let tile = s.map.get_mut(tile).unwrap();
-            tile.resource = Some(resource);
-            tile.owner = Some(ME);
-            tile.city = Some(a);
-        }
-        for city in [a, b] {
-            s.cities.get_mut(&city).unwrap().population = 20;
-        }
-        legatum_core::economy::install_building(
-            s.cities.get_mut(&a).unwrap(),
-            BuildingKind::Factory,
-        );
-        let build = |city, item| Order::SetProduction { city, item };
-        let fab = build(
-            b,
-            ProductionItem::Building {
-                building: BuildingKind::ChipFab,
-            },
-        );
-        let plant = build(a, industry::PLANT);
-        let bought = Order::BuyItem {
-            city: a,
-            item: industry::PLANT,
-        };
-        stock(&mut s, 0, &[(SupplyKind::Silicon, 50)]);
-        let machines = |s: &GameState| {
-            let rows = stockpile::views(s, ME);
-            let row = rows.iter().find(|r| r.kind == SupplyKind::Machines);
-            row.unwrap().comes_in
-        };
-        assert_eq!(machines(&s), 1);
-        assert_as_the_engine(&s, std::slice::from_ref(&fab), &[], "no Plant");
-        let first = [plant.clone(), fab.clone()];
-        assert_as_the_engine(&s, &first, &[1], "a Plant first");
-        assert_as_the_engine(&s, &[bought, fab.clone()], &[1], "a Plant bought first");
-        assert_as_the_engine(&s, &[fab.clone(), plant], &[], "a Plant after");
-        s.cities.get_mut(&a).unwrap().producing = Some(industry::PLANT);
-        assert_eq!(machines(&s), 1);
-        assert_as_the_engine(&s, std::slice::from_ref(&fab), &[0], "a Plant going");
-        let settler = build(
-            a,
-            ProductionItem::Unit {
-                unit: UnitKind::Settler,
-            },
-        );
-        assert_as_the_engine(&s, &[settler, fab.clone()], &[], "given up first");
-        // Machines in stock are enough, whatever the Plant stops.
-        stock(
-            &mut s,
-            0,
-            &[(SupplyKind::Silicon, 50), (SupplyKind::Machines, 11)],
-        );
-        assert_as_the_engine(&s, &[fab], &[], "Machines in stock");
-    }
-
     #[test]
     fn a_switched_build_and_removed_siege_return_their_materials() {
         let (mut s, [a, b], [u, v]) = fixture();
@@ -956,7 +737,7 @@ mod tests {
         let own = &view.aircraft[0];
         let plane = own.id;
         let to = own.upgrade_options[0].to;
-        let kind = industry::upgrade_supply_needs(view.rule_experiments, own.kind, to)[0];
+        let Cost { kind, amount } = industry::upgrade_costs(view.rule_experiments, own.kind, to)[0];
         let orders = [
             Order::UpgradeAircraft { plane, to: None },
             Order::BuyItem {
@@ -964,7 +745,7 @@ mod tests {
                 item: ProductionItem::Unit { unit: to },
             },
         ];
-        for (held, refused) in [(20, vec![]), (10, vec![0])] {
+        for (held, refused) in [(2 * amount, vec![]), (amount, vec![0])] {
             let mut s = s.clone();
             stock(&mut s, 0, &[(kind, held)]);
             assert_as_the_engine(&s, &orders, &refused, &format!("{held} {}", kind.name()));

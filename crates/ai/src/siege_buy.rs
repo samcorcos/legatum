@@ -77,8 +77,8 @@ impl<'a> Planner<'a> {
 
     /// How many more units the materials left can equip with Siege.
     fn siege_uses(&self) -> i32 {
-        legatum_core::industry::siege_supply_kind(self.view().rule_experiments)
-            .map_or(i32::MAX, |kind| self.stock_left().uses(kind))
+        legatum_core::industry::siege_cost(self.view().rule_experiments)
+            .map_or(i32::MAX, |cost| self.stock_left().times(cost))
     }
 
     /// Whether Walls are a price this AI can pay rather than a reason to look elsewhere: it reads

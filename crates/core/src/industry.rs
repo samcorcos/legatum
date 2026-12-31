@@ -4,17 +4,16 @@
 //! all new setup/save/view fields are omitted when off).
 //!
 //! Core mechanics when `industry` is enabled:
-//! - `University`, `Bank`, `StockExchange`, `ResearchLab` and `Factory` need no resource; `Forge`
-//!   costs Iron and `FertilizerWorks` Niter.
-//! - Four works turn materials into goods every turn (recipes and rates in `stockpile`):
-//!   1. **Forge / Ruhr Foundry**: 1 Iron → 1 Steel (kept when upgraded to a `Factory`).
-//!   2. **Munitions Works**: 1 Niter + 1 Coal → 1 Munitions, up to 2 a turn.
-//!   3. **Factory**: 1 Steel + 1 Oil → 1 Machines.
-//!   4. **Chip Fab**: 1 Machines, 1 Silicon and (until Nuclear Fission) 1 Oil → 2 Microchips.
+//! - Four works cost materials once ([`building_costs`]), then make a good every turn from nothing
+//!   (`stockpile::made_by_one`; maintainer, 2026-12-31, #4641):
+//!   1. **Forge / Ruhr Foundry**: 1 Steel (kept when upgraded to a `Factory`).
+//!   2. **Munitions Works**: 2 Munitions.
+//!   3. **Factory**: 1 Machines.
+//!   4. **Chip Fab**: 2 Microchips, 3 after Nuclear Fission.
 //!   - **Haber–Bosch Plant** (`MassMobilisation`, at a working Factory): that city makes `2` Niter
 //!     a turn instead of Steel, for good.
-//!   - **Steam Power**: improved Iron deposits pay `+2` extra Iron (`+4` for Germany).
-//! - What each era's units cost:
+//!   - **Steam Power**: improved Iron deposits pay `+1` extra Iron (`+2` for Germany).
+//! - What each era's units cost, [`unit_amount`] of each good:
 //!   - Ancient & Classical units are free; pre-Industrial `Siege` costs Steel.
 //!   - Medieval: `Pikeman` free; `Crossbowman` & `Knight` cost Steel.
 //!   - Renaissance through World War: gunpowder infantry and guns cost Munitions, mounted units
@@ -22,6 +21,7 @@
 //!   - Armour through Main Battle Tank, Mechanised Infantry and Hunter-Killers cost Machines.
 //!   - Jets, stealth aircraft, Combat Drone, Autonomous Armour and Rocket Artillery cost
 //!     Microchips. Rocket Artillery and every bomber also cost Munitions.
+//!   - Tanks, motor vehicles and crewed aircraft also cost [`OIL_PER_ENGINE`] Oil.
 //!   - Training or buying a Machines unit requires a working `Factory` in that city.
 //! - Egypt (`EgyptNile`) may build `Workshop`, `Forge`, `Factory` (and `HighlandParkFordPlant`)
 //!   with stripped 0 Production yield for their strategic industrial utility, and does not skip
@@ -50,24 +50,44 @@ pub const INDUSTRY_FORGE_COST: i32 = 180;
 /// Steel output of a working Forge (retained beneath a Factory unless diverted to ammonia).
 pub const STEEL_PER_FORGE: i32 = 1;
 
-/// Munitions output capacity per working Munitions Works.
+/// Munitions a working Munitions Works makes a turn.
 pub const MUNITIONS_PER_WORKS: i32 = 2;
 
-/// Machines output capacity per working Factory once Combustion is known.
+/// Machines a working Factory makes a turn.
 pub const MACHINES_PER_FACTORY: i32 = 1;
 
-/// Microchips one Chip Fab makes from one set of inputs.
+/// Microchips one Chip Fab makes a turn.
 pub const MICROCHIPS_PER_FAB: i32 = 2;
+
+/// Extra Microchips each Chip Fab makes a turn once `NuclearFission` is known.
+pub const NUCLEAR_FISSION_MICROCHIPS: i32 = 1;
+
+/// The Oil a tank, motor vehicle or crewed aircraft costs beside its goods.
+pub const OIL_PER_ENGINE: i32 = 10;
+
+/// Free Steel for each road corridor. It is not spent.
+pub const STEEL_PER_CORRIDOR: i32 = 10;
+
+/// What a unit, Siege or a building costs of its one resource in the rules without Industry, and
+/// what the first units cost with it.
+pub const SMALL_COST: i32 = 10;
 
 /// Ammonia from one specialized Factory, in Niter a turn.
 pub const NITER_PER_PLANT: i32 = 2;
 
 /// Extra Iron a turn per improved Iron deposit once `SteamPower` is known in Industry mode.
-pub const STEAM_POWER_IRON_MINE_BONUS: i32 = 2;
+pub const STEAM_POWER_IRON_MINE_BONUS: i32 = 1;
 
 pub const PLANT: ProductionItem = ProductionItem::Building {
     building: BuildingKind::HaberBoschPlant,
 };
+
+/// An amount of one material, paid once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cost {
+    pub kind: SupplyKind,
+    pub amount: i32,
+}
 
 /// One manufactured strategic material in Industry (Beta).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -305,30 +325,85 @@ pub fn unit_manufactured_need(unit: UnitKind) -> Option<ManufacturedGood> {
     unit_manufactured_needs(unit).next()
 }
 
-/// Every material `unit` costs under `rules`.
-pub fn unit_supply_kinds(rules: RuleExperiments, unit: UnitKind) -> Vec<SupplyKind> {
+/// How much of each good a unit costs: more for later units (maintainer, 2026-12-31, #4641).
+fn unit_amount(unit: UnitKind) -> i32 {
+    match crate::data::unit_era_tier(unit) {
+        // Ancient to Renaissance.
+        0..=3 => SMALL_COST,
+        // Industrial and Machine Age.
+        4..=5 => 20,
+        _ => 30,
+    }
+}
+
+/// Whether `unit` has an engine that burns Oil: every Machines unit, and the crewed jets.
+fn unit_oil_need(unit: UnitKind) -> bool {
+    unit_machines_need(unit)
+        || matches!(
+            unit,
+            UnitKind::JetFighter
+                | UnitKind::JetBomber
+                | UnitKind::StealthFighter
+                | UnitKind::StealthBomber
+        )
+}
+
+fn small(resource: Resource) -> Option<Cost> {
+    let kind = SupplyKind::from_resource(resource)?;
+    Some(Cost {
+        kind,
+        amount: SMALL_COST,
+    })
+}
+
+/// What `unit` costs under `rules`.
+pub fn unit_costs(rules: RuleExperiments, unit: UnitKind) -> Vec<Cost> {
     if !rules.industry {
         return resources::unit_need(unit)
-            .and_then(SupplyKind::from_resource)
+            .and_then(small)
             .into_iter()
             .collect();
     }
-    unit_manufactured_needs(unit)
-        .map(SupplyKind::from_manufactured)
+    let goods = unit_manufactured_needs(unit).map(|good| Cost {
+        kind: SupplyKind::from_manufactured(good),
+        amount: unit_amount(unit),
+    });
+    let oil = unit_oil_need(unit).then_some(Cost {
+        kind: SupplyKind::Oil,
+        amount: OIL_PER_ENGINE,
+    });
+    goods.chain(oil).collect()
+}
+
+/// What `building` costs in Industry.
+pub(crate) fn building_costs(building: BuildingKind) -> Vec<Cost> {
+    use SupplyKind as S;
+    let costs: &[(SupplyKind, i32)] = match building {
+        BuildingKind::Forge => &[(S::Iron, 50)],
+        BuildingKind::MunitionsWorks => &[(S::Niter, 50), (S::Coal, 50)],
+        BuildingKind::Factory => &[(S::Steel, 50)],
+        BuildingKind::ChipFab => &[(S::Silicon, 50), (S::Machines, 30)],
+        BuildingKind::FertilizerWorks => &[(S::Niter, 30)],
+        _ => &[],
+    };
+    costs
+        .iter()
+        .map(|&(kind, amount)| Cost { kind, amount })
         .collect()
 }
 
-/// Every material `item` costs under `rules` given known `techs`.
-pub fn item_supply_kinds(
+/// What `item` costs under `rules` given known `techs`.
+pub fn item_costs(
     rules: RuleExperiments,
     techs: &KindSet<TechId>,
     item: ProductionItem,
-) -> Vec<SupplyKind> {
+) -> Vec<Cost> {
     match item {
-        ProductionItem::Unit { unit } => unit_supply_kinds(rules, unit),
+        ProductionItem::Unit { unit } => unit_costs(rules, unit),
+        ProductionItem::Building { building } if rules.industry => building_costs(building),
         ProductionItem::Building { building } => {
             resources::building_need_with(rules, techs, building)
-                .and_then(SupplyKind::from_resource)
+                .and_then(small)
                 .into_iter()
                 .collect()
         }
@@ -336,28 +411,28 @@ pub fn item_supply_kinds(
     }
 }
 
-/// The materials newly needed when upgrading from `from` to `to`.
-pub fn upgrade_supply_needs(
-    rules: RuleExperiments,
-    from: UnitKind,
-    to: UnitKind,
-) -> Vec<SupplyKind> {
-    let have = unit_supply_kinds(rules, from);
-    unit_supply_kinds(rules, to)
+/// What upgrading from `from` to `to` costs: what the new unit costs beyond the old one.
+pub fn upgrade_costs(rules: RuleExperiments, from: UnitKind, to: UnitKind) -> Vec<Cost> {
+    let had = unit_costs(rules, from);
+    unit_costs(rules, to)
         .into_iter()
-        .filter(|k| !have.contains(k))
+        .map(|cost| Cost {
+            amount: cost.amount - stockpile::amount_of(&had, cost.kind),
+            ..cost
+        })
+        .filter(|cost| cost.amount > 0)
         .collect()
 }
 
-/// The material that pays for optional pre-Industrial Siege under `rules`.
-pub fn siege_supply_kind(rules: RuleExperiments) -> Option<SupplyKind> {
-    if !crate::data::SIEGE_USES_IRON {
-        return None;
-    }
-    Some(if rules.industry {
-        SupplyKind::Steel
-    } else {
-        SupplyKind::Iron
+/// What optional pre-Industrial Siege costs under `rules`.
+pub fn siege_cost(rules: RuleExperiments) -> Option<Cost> {
+    crate::data::SIEGE_USES_IRON.then_some(Cost {
+        kind: if rules.industry {
+            SupplyKind::Steel
+        } else {
+            SupplyKind::Iron
+        },
+        amount: SMALL_COST,
     })
 }
 
@@ -535,10 +610,10 @@ fn corridors_for_player_with(
     match_corridors(max_donors, donors, recipients, link_fn)
 }
 
-/// One road corridor for each unit's worth of Steel the empire has free
-/// (`stockpile::COST`). The Steel is not spent.
+/// One road corridor for each [`STEEL_PER_CORRIDOR`] the empire has free. The Steel is not spent.
 fn max_corridors(state: &GameState, player: PlayerId) -> usize {
-    stockpile::affordable(state, player, SupplyKind::Steel, None) as usize
+    let free = stockpile::free(state, player, SupplyKind::Steel, None);
+    (free / STEEL_PER_CORRIDOR).max(0) as usize
 }
 
 /// Pure Factory-to-Factory road-corridor matcher shared by [`corridors_for_player`],
