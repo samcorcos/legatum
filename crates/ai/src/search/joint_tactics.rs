@@ -2401,20 +2401,28 @@ fn score_arena(
             u.xp,
         );
         let cost = preservation.effective_cost(stats.cost, u_level);
-        let army_val = stats.strength.max(stats.ranged) * 10;
         let end_u = end.units.get(&u.id).filter(|e| e.owner == u.owner);
+        if value_ctx.is_some() {
+            // PositionFeatures starts from the public army score. Subtract the same
+            // rounded contributions, including remaining HP and promotions.
+            let delta = end_u.map_or(0, |e| legatum_core::army::unit_value(end, e))
+                - legatum_core::army::unit_value(start, u);
+            if u.owner == me {
+                d_own_army += delta;
+            } else {
+                d_enemy_army += delta;
+            }
+        }
         if u.owner == me {
             match end_u {
                 None => {
                     total -= (cost + 25) * preservation.own_loss_pct / 100;
-                    d_own_army -= army_val;
                 }
                 Some(e) => {
                     let hp_lost = i64::from(u.hp - e.hp);
                     total -= (cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100))
                         * preservation.own_loss_pct
                         / 100;
-                    d_own_army -= army_val * (u.hp - e.hp) / data::UNIT_HP;
                     // Small positional progress incentive on Attack so units don't stall.
                     if theater.kind == TheaterKind::Attack && attack_siege_live {
                         let progress =
@@ -2427,12 +2435,10 @@ fn score_arena(
             match end_u {
                 None => {
                     total += cost + 25;
-                    d_enemy_army -= army_val;
                 }
                 Some(e) => {
                     let hp_lost = i64::from(u.hp - e.hp);
                     total += cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100);
-                    d_enemy_army -= army_val * (u.hp - e.hp) / data::UNIT_HP;
                 }
             }
         }
@@ -2878,6 +2884,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             researching,
             research_queue,
             research_goal,
+            recursive_ai,
             techs,
             explored,
             tile_memory,
@@ -2919,6 +2926,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.science_conversion = *science_conversion;
         dp.researching = *researching;
         dp.research_goal = *research_goal;
+        dp.recursive_ai = *recursive_ai;
         dp.techs = techs.clone();
         dp.ruins_explored = *ruins_explored;
         dp.settlers_trained = *settlers_trained;
@@ -6240,6 +6248,56 @@ mod tests {
             log_a, log_b,
             "hidden true-state unit position must not alter search log"
         );
+    }
+
+    #[test]
+    fn score_arena_uses_public_army_points_for_losses_and_damage() {
+        use crate::search::value_fn::{PositionFeatures, tactical_calibration_bonus};
+        use legatum_core::{GameSetup, game::spawn_unit, scoring::army_strength};
+
+        let foe = PlayerId(1);
+        let mut setup = GameSetup::all_ai(11);
+        setup.players.truncate(2);
+        setup.legacy_all_war = true;
+        let mut start = legatum_core::new_game(&setup);
+        assert!(start.at_war(ME, foe));
+        start.units.clear();
+        let center = start.cities.values().next().unwrap().pos;
+        let own = spawn_unit(&mut start, ME, UnitKind::Knight, center);
+        spawn_unit(&mut start, ME, UnitKind::Spearman, center.neighbors()[1]);
+        let enemy = spawn_unit(&mut start, foe, UnitKind::Archer, center.neighbors()[0]);
+        start.units.get_mut(&own).unwrap().hp = 47;
+        start.units.get_mut(&enemy).unwrap().xp = 50;
+        let mut end = start.clone();
+        end.units.remove(&own);
+        end.units.get_mut(&enemy).unwrap().hp = 61;
+
+        let theater = Theater {
+            kind: TheaterKind::Field,
+            center,
+            city: None,
+            enemy: foe,
+            units: vec![own],
+        };
+        let score = |features| {
+            score_arena(
+                &start,
+                &end,
+                ME,
+                &theater,
+                center,
+                None,
+                features,
+                PreservationWeights::from_decisions(&crate::DecisionParams::default()),
+                TacticsProfile::from_depth(0),
+                &BTreeSet::new(),
+            )
+        };
+        let base = PositionFeatures::extract(&legatum_core::player_view(&start, ME));
+        let delta = |p| army_strength(&end, p) - army_strength(&start, p);
+        let expected = tactical_calibration_bonus(&base, 0, 0, delta(ME), 0, delta(foe), 0);
+        assert_ne!(expected, 0);
+        assert_eq!(score(Some(&base)) - score(None), expected);
     }
 
     #[test]

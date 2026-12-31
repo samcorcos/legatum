@@ -283,6 +283,14 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
     let needs =
         |item: Option<ProductionItem>| item.map_or_else(Vec::new, |item| item_needs(view, item));
     for (order, keep) in orders.iter().zip(&mut keep) {
+        if let Order::SetResearch {
+            tech: legatum_core::TechId::RecursiveAi,
+        } = order
+            && view.research.again.is_some()
+        {
+            *keep = stock.pay(&[SupplyKind::Microchips]);
+            continue;
+        }
         let (id, item, buy) = match order {
             Order::SetReserve { kind, keep } => {
                 if let Some(row) = stock.rows.as_mut().and_then(|rows| rows.get_mut(kind)) {

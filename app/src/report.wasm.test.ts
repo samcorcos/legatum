@@ -294,6 +294,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   MegaprojectStarted: (p) => ({ city: p.city(), owner: p.player(false), building: p.building() }),
   TechResearched: (p) => ({ player: p.player(false), tech: p.tech() }),
   EraEntered: (p) => ({ player: p.player(false), era: 1 + p.int(9), first: p.chance() }),
+  RecursiveAiAgain: (p) => ({ player: p.player(), percent: 20 + 10 * p.int(9) }),
   ResearchQueueAdvanced: (p) => ({ player: p.player(false), next: p.chance() ? p.tech() : null }),
   TileClaimed: (p) => ({ city: p.city(), owner: p.player(false), tile: p.tile() }),
   TileBought: (p) => ({ city: p.city(), owner: p.player(false), tile: p.tile(), gold: 55 }),

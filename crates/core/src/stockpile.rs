@@ -484,6 +484,11 @@ pub(crate) fn upgrade_shortage<R: Reason>(
     shortage(state, p, &kinds, None, rows)
 }
 
+/// Why the empire can't pay for one use of Microchips (`recursive_ai`).
+pub(crate) fn microchips_shortage(state: &GameState, p: PlayerId) -> Option<String> {
+    shortage(state, p, &[SupplyKind::Microchips], None, None)
+}
+
 pub(crate) fn siege_shortage<R: Reason>(
     state: &GameState,
     p: PlayerId,

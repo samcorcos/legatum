@@ -27,6 +27,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             researching: None,
             research_queue: Vec::new(),
             research_goal: None,
+            recursive_ai: Default::default(),
             // The technologies this mode's tree leaves out (`eras::in_tree`).
             techs: TechId::ALL
                 .into_iter()

@@ -4,10 +4,10 @@ import { FixtureClient } from './test/fixtureEngine';
 import { coopVsAiSetup } from './gameSetup';
 import { FakeSocket } from './test/fakeSocket';
 import { feel, playTurnFeedback } from './feel';
-import { cancelSelected, disbandSelected, foundCitySelected, moveSelected, readySelected, toggleMoveSelected } from './commands';
+import { addWaypointSelected, cancelSelected, disbandSelected, foundCitySelected, issueMapMove, moveSelected, rangedSelected, readySelected, toggleMoveSelected } from './commands';
 import { setProductionQueue, toggleBuy } from './orders';
 import type { PlayerView, ProductionItem } from './types';
-import { hexAt } from './hex';
+import { hexAt, neighbors, tileIndex } from './hex';
 import { knownLegalSite } from './settlement';
 
 vi.mock('./client', async (original) => ({
@@ -82,7 +82,7 @@ it('pairs invalid orders with the visible validation reason instead of commit fe
   const unit = client.view(0).units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
   useGame.getState().select({ kind: 'unit', id: unit.id });
   vi.spyOn(client, 'validate').mockReturnValue([{ index: 0, message: 'That tile cannot be reached.' }]);
-  moveSelected({ q: 1000, r: 1000 });
+  moveSelected({ q: 0, r: 0 });
   expect(feel.invalid).toHaveBeenCalledTimes(1);
   expect(feel.commit).not.toHaveBeenCalled();
   expect(useGame.getState().error).toBe('That tile cannot be reached.');
@@ -98,7 +98,7 @@ it('clears a stale validation banner on cancel, advances to any remaining invali
   // 1. Canceling a single invalid order (e.g. closed-border move) clears the stale warning banner.
   useGame.getState().select({ kind: 'unit', id: firstUnit!.id });
   const validateSpy = vi.spyOn(client, 'validate').mockReturnValue([{ index: 0, message: 'Cannot enter closed borders.' }]);
-  moveSelected({ q: 1000, r: 1000 });
+  moveSelected({ q: 0, r: 0 });
   expect(useGame.getState().error).toBe('Cannot enter closed borders.');
 
   validateSpy.mockReturnValue([]);
@@ -115,9 +115,9 @@ it('clears a stale validation banner on cancel, advances to any remaining invali
       : 'That tile cannot be reached.',
   })));
   useGame.getState().select({ kind: 'unit', id: secondUnit!.id });
-  moveSelected({ q: 1000, r: 1000 });
+  moveSelected({ q: 0, r: 0 });
   useGame.getState().select({ kind: 'unit', id: firstUnit!.id });
-  moveSelected({ q: 1000, r: 1000 });
+  moveSelected({ q: 0, r: 0 });
   expect(useGame.getState().error).toBe('Cannot enter closed borders.');
 
   cancelSelected();
@@ -300,4 +300,25 @@ it('says a refusal again when an edit brings up a different build with the same 
   queue([farm(2)]);
   expect(useGame.getState().error).toBe(message);
   expect(feel.invalid).toHaveBeenCalledTimes(2);
+});
+
+// #4442: a right-click beside the 3D board queued a move to the hex that stands for "nowhere". On the flat map the same
+// click names a hex past the edge.
+it.each([{ q: -9999, r: -9999 }, { q: -1, r: 0 }, { q: 0, r: -1 }])('a click off the map at $q,$r never gives an order or drops one', async (off) => {
+  const client = await localGame();
+  const { view, settler } = selectFutureSettler(client);
+  settler.ranged = 1; settler.range = 2;
+  useGame.setState({ views: [view] });
+  const to = neighbors(settler.pos).find((h) => tileIndex(h, view.width, view.height) >= 0)!;
+  for (const before of [[], [{ type: 'MoveUnit' as const, unit: settler.id, to }]]) {
+    useGame.setState({ orders: [before] });
+    moveSelected(off);
+    moveSelected(off, true);
+    addWaypointSelected(off);
+    rangedSelected(off);
+    issueMapMove({ type: 'MoveUnit', unit: settler.id, to: off });
+    expect(useGame.getState().orders[0]).toEqual(before);
+  }
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: settler.id });
+  expect(feel.commit).not.toHaveBeenCalled();
 });
