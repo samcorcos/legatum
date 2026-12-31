@@ -347,6 +347,28 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await shot(page, size, `80k-race-${name}-orders-given`);
   });
 
+  // A Byzantine capital under attack adds a line to the alert (#4129). The second hold is staged: none holds beside Byzantium that early.
+  test('a Byzantine capital under attack: its warning, two countdowns and the missions are whole', async ({ page }) => {
+    const missions = { [key(2, 1)]: { ...active(...ATHENS, 2, [0, 0, 0]), started: 270 }, [key(2, 2)]: { ...active(...ELEUSIS, 2, [0, 0, 0]), started: 270 },
+      [key(1, 1)]: { city: ATHENS[0], city_name: ATHENS[1], started: 40, base_population: 2, done: 65, scoring: true as const, counts: [] } };
+    await openRace(page, 283, SEAT.athens, { faction: 'Byzantium', missions });
+    await page.evaluate((team) => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
+      v.standings = v.standings.map((r) => r.team === team ? { ...r, vp: r.target, victory_hold: { turns_held: 1, turns_needed: 10 } } : r);
+      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
+    }, SEAT.mongols);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(2);
+    await expect(page.locator('.lr-coalition-card')).toBeVisible();
+    await expect(page.getByTestId('siege-stake')).toHaveText('Lose this city and your empire falls.');
+    await wholeBesideAlert(page, 'two, a Byzantine capital in danger,');
+    const given = await actOnCoalition(page);
+    expect(given).toBeGreaterThan(1);
+    await setWarnings(page, true);
+    await wholeBesideAlert(page, `two, a Byzantine capital in danger, with ${given} orders given,`);
+    await shot(page, size, '80n-race-byzantine-capital');
+  });
+
   test('a hold in progress: turns left under the holder VP', async ({ page }) => {
     await loadFixture(page, coreFixture(progressFixture().fixture), 2);
     const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
