@@ -454,6 +454,8 @@ export interface UnitView {
   ranged: number;
   range: number;
   military: boolean;
+  /** Percent off its base strength because its owner is an Easy or Normal AI (core `handicap`). */
+  handicap?: number;
   /** Promotion level (0..5, or 6 for Sparta), public and shown as enlisted insignia. */
   level?: number;
   /** Own military units only: cumulative combat experience. */
@@ -1252,6 +1254,8 @@ export interface ArmyContribution {
   ranged: number;
   level: number;
   promotion_bonus: number;
+  /** Lost to an easier AI's cut (zero or negative); omitted when zero. */
+  handicap?: number;
   combat_strength: number;
   full_health: number;
   hp: number;

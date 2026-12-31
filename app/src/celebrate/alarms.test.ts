@@ -372,7 +372,7 @@ describe('near-victory alarm', () => {
     expect(alarms.map((a) => a.kind)).toEqual(['victoryHold', 'victoryNear']);
     const facts = nearFacts(alarms[1], hold).map((f) => f.text);
     expect(facts.some((t) => /completed a mission/.test(t))).toBe(true);
-    expect(facts.at(-1)).toBe('Rival capitals and later missions score only while held. Capture a city to take or deny the VP it holds.');
+    expect(facts.at(-1)).toBe('Capture a city to deny its VP. Keep a rival capital at Peace to score it yourself.');
   });
 
   it('lists VP as yours on your own alarm and as theirs on a rival\'s, when nothing scored this turn', () => {

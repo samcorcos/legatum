@@ -207,7 +207,7 @@ it('answers the words players bring from other games', () => {
   }
   // What is shown answers the question, not only the heading.
   for (const word of ['debt', 'deficit', 'bankrupt', 'bankruptcy']) expect(find(word)[0]!.text!.join(' '), word).toContain('military unit disbands');
-  expect(find('difficulty')[0]!.text!.join(' ')).toContain('how well the AI empires play');
+  expect(find('difficulty')[0]!.text!.join(' ')).toContain('Very Easy and Easy only weaken its cities and units');
   expect(find('religion')[0]!.text!.join(' ')).toContain('no religion');
   find('bankruptcy')[0]!.go();
   expect(useGuide.getState()).toMatchObject({ section: 'cities', heading: 'Bankruptcy' });
