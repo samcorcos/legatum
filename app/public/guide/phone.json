@@ -588,7 +588,7 @@
     },
     {
      "k": "p",
-     "t": "You can also sell everything above an amount you choose, every turn. This rule never sells for less than 1 Gold each, and it pauses for a material on any turn you buy it. Your buildings’ own limit, set in the top bar, is separate. The Inca use no Gold, so they can’t use the world market."
+     "t": "You can also sell everything above an amount you choose, every turn. This rule never sells for less than 1 Gold each, and it pauses for a material on any turn you buy it. Your Gold per turn counts what the rule should sell this turn. Your buildings’ own limit, set in the top bar, is separate. The Inca use no Gold, so they can’t use the world market."
     },
     {
      "k": "p",
