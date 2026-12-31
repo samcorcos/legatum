@@ -1,6 +1,6 @@
 // How a city that loses yields to corruption can get more Food (#4755). The advisor's card, its written answer and the
 // growth tooltip all take the choice from here.
-import { itemName, sameItem } from '../data';
+import { buildingFamily, itemName, sameItem } from '../data';
 import { missionAt } from '../missions/model';
 import { acceptedOrders, effectiveProduction, effectiveResearchQueue, onTheWay, productionQueue } from '../orders';
 import { withArticle } from '../resources';
@@ -29,8 +29,8 @@ export function foodHelp(v: PlayerView, city: CityView, orders: readonly Order[]
   const d = city.detail;
   if (!d?.corruption) return null;
   const given = acceptedOrders(orders, errors), queue = productionQueue(given, city.id, d.producing, d.production_queue);
-  const known = v.research.known.includes('Currency');
-  const later = d.corruption.lost.food > 1 && !known ? effectiveResearchQueue(given, v.research).includes('Currency') ? 'researching' : 'research'
+  const office = d.buildings.some((b) => buildingFamily(b) === 'Market') || v.research.known.includes('Currency');
+  const later = d.corruption.lost.food > 1 && !office ? effectiveResearchQueue(given, v.research).includes('Currency') ? 'researching' : 'research'
     : d.corruption.shares_food ? null : 'road';
   // The Food a building adds by itself: what it adds through a running Food project goes when the build interrupts it.
   const added = (o: ProductionOption) => o.gain ? o.gain.total.food - projectFood(o.gain.after) + projectFood(d.yields) : 0;

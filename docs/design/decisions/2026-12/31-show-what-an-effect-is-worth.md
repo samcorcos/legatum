@@ -24,4 +24,7 @@
     cities.
   - It is for the city as it is today. If the city grows, starves or works other tiles that turn, the gain can differ.
   - World wonders keep their listed yields.
+  - It assumes the city goes on with what it makes now. A building that adds Production adds Food through a running Food
+    project, but building it stops that project. So the advice for a starving city counts only the Food a building adds by
+    itself, and names no build while the project runs (`foodHelp.ts`).
 - **No rule changed.**

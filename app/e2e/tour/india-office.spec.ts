@@ -4,9 +4,8 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { INDIA_NETWORK_PERCENT_PER_CITY, INDIA_NETWORK_RADIUS } from '../../src/data';
-import { fromOffset } from '../../src/hex';
 import { coreFixture } from '../../src/test/coreFixture';
-import { FixtureClient, createState, makeStandardSetup, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
+import { eightCities } from '../../src/test/revenueOfficeFixture';
 import { openGame } from '../autosave';
 import { SIZES, loadFixture, selectThing, shot, type GameWindow } from './helpers';
 
@@ -17,35 +16,6 @@ async function parkMouse(page: Page) {
 }
 
 test.describe.configure({ mode: 'parallel' });
-
-/** Eight Indian cities, three of them with a Revenue Office, and one Byzantine rival far away. */
-function eightCities() {
-  const setup = makeStandardSetup('99327', 'India', 'Byzantium', 'Explorer', 'Rival');
-  setup.width = 30; setup.height = 14;
-  setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: (['India', 'Byzantium'] as const)[i] }));
-  const s = createState(setup);
-  s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
-  for (let row = 1; row <= 12; row++) for (let col = 1; col <= 28; col++) s.terrain[row * s.width + col] = 'Plains';
-  for (const p of s.players) { p.explored.fill(1); p.gold = 300; }
-  const sites: [number, number, number][] = [[0, 3, 3], [0, 7, 3], [0, 11, 3], [0, 15, 3], [0, 3, 8], [0, 7, 8], [0, 11, 8], [0, 15, 8], [1, 25, 5]];
-  for (const [owner, col, row] of sites) spawnUnit(s, owner, 'Settler', fromOffset(col, row), false);
-  refreshVision(s);
-  const client = new FixtureClient();
-  client.load(JSON.stringify(s));
-  client.endTurn(Object.fromEntries([0, 1].map((p) => [p, s.units.filter((u) => u.owner === p).map((u) => ({ type: 'FoundCity' as const, unit: u.id }))])));
-  const f = client.debugState();
-  for (const c of f.cities) c.population = 4;
-  f.players[0].techs = [...new Set([...(f.players[0].techs ?? []), 'BronzeWorking', 'Currency'])] as typeof f.players[0]['techs'];
-  const mine = f.cities.filter((c) => c.owner === 0);
-  const capital = mine.find((c) => c.isCapital) ?? mine[0];
-  const others = mine.filter((c) => c !== capital);
-  for (const c of [capital, others[0], others[1]]) c.buildings = [...(c.buildings ?? []), 'Market'];
-  const noOffice = others[2];
-  noOffice.producing = null; noOffice.productionQueue = [];
-  refreshVision(f);
-  return { fixture: f, noOffice: noOffice.id };
-}
 
 for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
@@ -155,6 +125,7 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
 
   test('the advisor helps a starving city far from the capital', async ({ page }) => {
     const { fixture, noOffice } = eightCities();
+    fixture.cities.find((c) => c.id === noOffice)!.population = 8;
     const hints = { enabled: true, seen: ['welcome', 'report', 'howToWin'], practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 } };
     await openGame(page, coreFixture(fixture), { turn: 2, hints });
     // Only this city starves, on a turn when tips may show. `office` false: the city can't build one yet.
@@ -183,6 +154,24 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     await expect(card).toContainText('No building it can make now adds Food. Research Currency for a Revenue Office');
     await parkMouse(page);
     await shot(page, size, '18-advisor-nothing-helps');
+    const panel = page.locator('.city-panel');
+    const growthTip = async (text: string, name: string) => {
+      await panel.getByTestId('city-growth').scrollIntoViewIfNeeded();
+      await panel.getByTestId('city-growth').hover();
+      await expect(page.locator('.tip-bubble:visible')).toContainText(text);
+      await shot(page, size, name);
+      await parkMouse(page);
+    };
+    await growthTip('Research Currency to unlock the Revenue Office.', '19-starving-tooltip-locked');
+    // It runs the Food project: no build is named, since a build would stop it.
+    const project = panel.locator('.production-choice[data-item="p:Food"] button').first();
+    await project.scrollIntoViewIfNeeded();
+    await project.click();
+    await selectThing(page, 'city', noOffice);
+    await expect(card).toContainText('It is already running the Food project.');
+    await parkMouse(page);
+    await shot(page, size, '20-advisor-food-project');
+    await growthTip('It is already running the Food project.', '21-starving-tooltip-food-project');
   });
 
   test('an Office close to the capital has no corruption to halve', async ({ page }) => {
