@@ -47,11 +47,11 @@ function turn(dark: number[], to = B) {
   const after = view([unit(1, 0, MINE)], dark), plan = buildCombatPlan(events, view([unit(1, 0, MINE), { ...unit(9, 1, A), name: 'Shield of Athens' }]), after, { queue: true })!;
   const edge = edgeOfPlan(plan)!, { leaves } = edge.units.get(9)!.steps[0]!;
   return (table: boolean, share: number) => {
-    const t = leaves!.from + (leaves!.to - leaves!.from) * share, u = fxUnits(plan, t, true), board = new Board(tableStandIn(6, 6, 0, undefined, true));
+    const t = leaves!.from + (leaves!.to - leaves!.from) * share, u = fxUnits(plan, t), board = new Board(tableStandIn(6, 6, 0, undefined, true));
     const cam = { x: u.pos.get(9)!.x, y: u.pos.get(9)!.y, zoom: 1.25, ...(table && { table: { board, lean: 50, turn: 0 } }) };
     if (table) board.look(cam as Parameters<Board['look']>[0], 1000, 600);
     const input = { view: after, cam, width: 1000, height: 600, dpr: 1, time: 0, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(),
-      rangedTiles: null, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, unitMotion: u.motion, spriteMode: 'painterly', seatColor: '#8c3a32', reducedMotion: false, fx: { plan, t }, edge, edgeUnits: edgeNow(edge, after, t) } as unknown as RenderInput;
+      rangedTiles: null, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, seatColor: '#8c3a32', reducedMotion: false, fx: { plan, t }, edge, edgeUnits: edgeNow(edge, after, t) } as unknown as RenderInput;
     const alphas: number[] = [], rec = (ctx: CanvasRenderingContext2D) => { alphas.push(ctx.globalAlpha); };
     vi.mocked(drawTokenHealth).mockImplementation(rec);
     return { ...draw(paper(), input), alphas };

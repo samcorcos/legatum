@@ -590,27 +590,6 @@ export function drawMomentFx(ctx: CanvasRenderingContext2D, plan: MomentPlan, t:
   ctx.restore();
 }
 
-/** Dust off a marching unit's heels: a few engraved-wash tufts along where it just was, fading behind it. */
-export function drawMarchDust(ctx: CanvasRenderingContext2D, march: ReadonlyMap<number, { trail: Pt[] }>, toScreen: (p: Pt) => Pt, tw: number, zoom: number, dpr: number) {
-  ctx.save();
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.lineWidth = Math.max(0.8, zoom * 0.5);
-  for (const m of march.values()) {
-    m.trail.forEach((w, i) => {
-      const p = toScreen(w);
-      const r = tw * (0.2 + i * 0.09);
-      const y = p.y + tw * 0.78 - i * tw * 0.06;
-      ctx.globalAlpha = 0.34 * (1 - i / 3.4);
-      ctx.fillStyle = 'rgb(214,196,160)';
-      ctx.beginPath(); ctx.ellipse(p.x, y, r * 1.3, r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha *= 0.8;
-      ctx.strokeStyle = 'rgb(128,100,66)';
-      ctx.beginPath(); ctx.ellipse(p.x, y, r * 1.3, r * 0.62, 0, Math.PI * 0.05, Math.PI * 0.95); ctx.stroke();
-    });
-  }
-  ctx.restore();
-}
-
 // ---- roads and improvements drawing themselves in ----
 
 const beforeViews = new WeakMap<MomentPlan, { view: PlayerView; roads: PlayerView | null; improves: PlayerView | null }>();

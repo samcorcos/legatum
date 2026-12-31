@@ -89,10 +89,7 @@ function makeInput(view: RenderInput['view'], selectedUnit: number, cam: { x: nu
     improve: null,
     place: null,
     unitPos: new Map(),
-    spriteMode: 'off',
-    spriteIdle: false,
     idle: false,
-    idleT: 1000,
     reducedMotion: true,
   };
 }

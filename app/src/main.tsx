@@ -19,6 +19,7 @@ import { installBrowserMenuGuard } from './platform/browserMenu';
 import { setMusicForView } from './feel/sound';
 import { startArtClock } from './map/artWait';
 import { terrainSpritesReady } from './map/terrainVariant';
+import { useMapDisplay } from './platform/mapDisplay';
 import { loadWasmModule, wasmAvailable } from './wasmClient';
 import { CrashCard, RootErrorBoundary, installGlobalErrorHandlers } from './ui/CrashScreen';
 
@@ -53,7 +54,8 @@ useGame.subscribe((state) => {
 // engine keeps its own "missing from this build" screen).
 let engineFailure: unknown = null;
 const terrainStart = perfNow();
-void terrainSpritesReady().finally(() => {
+// The flat map has no paintings, so App.tsx asks for them only when something else needs them.
+if (useMapDisplay.getState().enabled) void terrainSpritesReady().finally(() => {
   const end = perfNow();
   if (terrainStart !== null && end !== null) recordTerrainMs(end - terrainStart);
 });

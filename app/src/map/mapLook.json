@@ -1,0 +1,18 @@
+{
+  "about": "The one look of the flat map: colours, symbols and sizes shared by the 2D map (app/src/map/plainMap.ts) and the Empire view. Lengths are in shares of a hex's radius unless they end in Px. An empire's own colour is not here: it comes from FACTION_PALETTE (theme.ts) and seat.border (style.ts).",
+  "ground": {
+    "unexplored": "#dccfb1",
+    "land": { "Grassland": "#c3cd97", "Plains": "#e2d5a2", "Forest": "#a3b886", "Hills": "#d6bf94", "Desert": "#efdfb2", "Tundra": "#e2e4dc", "Mountains": "#c9bba2" },
+    "water": { "Coast": "#c3d8d8", "Ocean": "#a3c0c7" },
+    "paper": "#efe6d0",
+    "grid": "#46341c", "gridAlpha": 0.13, "gridPx": 1,
+    "coast": "#5f7472", "coastPx": 1.4
+  },
+  "fog": { "wash": "#e6dcc4", "alpha": 0.5 },
+  "terrain": { "tree": "#64804f", "hill": "#8f7650", "peak": "#7b6a50", "snow": "#fbf8ef", "river": "#5d93a8", "riverWidth": 0.13, "linePx": 1.4 },
+  "empire": { "wash": 0.28, "ownWash": 0.3, "waterWash": 0.6, "line": 0.1, "ownLine": 0.14, "linePx": 2.2 },
+  "road": { "ink": "#6b5a40", "width": 0.085, "widthPx": 1.5, "edge": "#f7f1e3" },
+  "mark": { "disc": "#f7f1e3", "ink": "#2b2419", "gilt": "#a67c12", "harm": "#c02a16", "radius": 0.34, "radiusPx": 7 },
+  "city": { "radius": 0.58, "small": 0.44, "edge": "#fffaf0", "ink": "#2b2419", "walls": "#6f6a60" },
+  "unit": { "wide": 1.12, "high": 0.94, "corner": 0.24, "edge": "#fffaf0", "ink": "#2b2419", "symbol": 1.55 }
+}
