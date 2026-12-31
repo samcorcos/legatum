@@ -4528,10 +4528,10 @@ fn siege_gear_fades_with_whoever_goes_aboard() {
         board.without_contact_shade();
         let [bare, last, late, half, whole] =
             [1., 0.95, 0.8, 0.5, 0.].map(|gone| shot(&mut board, &[him(gone)]));
-        // The contact shade that the last of it leaves. The grass that made way for it is not back yet, so that is set apart.
+        // The contact shade that the last of it leaves. The grass that made way for it is not back yet, so its own shade is missing: only darker counts.
         let [none, some] = [(&bare, &shaded[0]), (&last, &shaded[1])].map(|(a, b)| left(a, b));
         let print = (none.iter().zip(&some))
-            .filter(|(a, b)| (**b - **a).abs() > 25.)
+            .filter(|(a, b)| **b - **a < -25.)
             .count();
         let [late, half, whole] = [&late, &half, &whole].map(|b| left(&bare, b));
         // Its shadow goes sooner than it does, so only what still shows late counts.
