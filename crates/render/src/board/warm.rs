@@ -1,7 +1,8 @@
 //! Using a frame's shaders before the first frame. A graphics chip may finish a shader only when it is first drawn with, and on
 //! GitHub's Macs that held the first frame up for seconds (#4487). There is no list of shaders here: what runs is a frame's own passes
-//! ([`Board::run_passes`]) into a tiny picture nobody sees, so a pass added there is covered. Each kind of model is used once as the first pack
-//! that has it arrives, and never in a game without one. The small things that only some views show, such as fish, are left out.
+//! ([`Board::run_passes`]) into a tiny picture nobody sees, so a pass added there is covered. Each kind of model is used once as the
+//! first pack that has it arrives, if that is before the first frame, and never in a game without one. The small things that only some
+//! views show, such as fish, are left out.
 use super::gpu::Picture;
 use super::ground::Shown;
 use super::models::{Crowd, Stand};
@@ -33,8 +34,12 @@ impl Board {
         self.ground.groups = None;
     }
 
-    /// Use the shaders of a pack that has just come, if it is the first to need them.
+    /// Use the shaders of a pack that has just come, if it is the first to need them and no frame has been drawn yet.
     pub(super) fn warm_pack(&mut self, d: &Device, q: &Queue, name: &str) {
+        // The first frame leaves its pictures here.
+        if self.finish.targets.is_some() {
+            return;
+        }
         let Some((pack, own)) = self.models.find(name) else {
             return;
         };
