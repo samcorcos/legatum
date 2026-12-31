@@ -32,8 +32,9 @@ const DRESSING: [f32; 3] = [1.7, 2.3, 0.9];
 const GAPS: [f32; 3] = [1.8, 2.8, 0.9];
 /// Seconds that something takes to catch up if the view is near before it is there.
 const RISE: f32 = 0.6;
-/// How far growth has come when the lighter town starts to go down into the ground. Up to then it hides what is unfinished.
-const DOWN: f32 = 0.7;
+/// How far growth has come when the lighter town starts to go down into the ground. An awning may stand where the lighter house is
+/// solid, so it goes down slowly at first, or all of them would come into sight at once.
+const DOWN: f32 = 0.4;
 /// Over so many map units a small thing makes way for whoever comes to stand there.
 const YIELD: f32 = 3.;
 
@@ -55,8 +56,8 @@ pub fn nearness(page: f32, device: f32) -> Option<f32> {
 
 /// How far the lighter town has sunk (`sunk` in models.wgsl) once the finer one has grown so far, or none if it is not needed.
 fn sunk(grown: f32) -> Option<f32> {
-    let [into, down] = [smooth(0., 0.5, grown), smooth(DOWN, 1., grown)];
-    (grown < 1.).then_some(0.5 * (into + down))
+    let down = ((grown - DOWN) / (1. - DOWN)).max(0.);
+    (grown < 1.).then_some(0.5 * (smooth(0., DOWN, grown) + down * down))
 }
 
 /// One model as it stands in a town, counted from its middle.
@@ -419,7 +420,7 @@ mod tests {
         assert!(nearness(1.85, 1.85).unwrap() < 1.7);
         // The lighter town starts as it is and goes in before it goes down. Nothing jumps on the way.
         assert_eq!(sunk(0.), Some(0.));
-        assert_eq!(sunk(0.6), Some(0.5));
+        assert_eq!(sunk(DOWN), Some(0.5));
         assert_eq!(sunk(1.), None);
         let steps: Vec<_> = (0..100).map(|k| sunk(k as f32 / 100.).unwrap()).collect();
         assert!(
@@ -427,6 +428,6 @@ mod tests {
                 .windows(2)
                 .all(|w| (0. ..0.04).contains(&(w[1] - w[0])))
         );
-        assert!(steps[99] > 0.99);
+        assert!(steps[99] > 0.98);
     }
 }

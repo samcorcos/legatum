@@ -921,17 +921,26 @@ fn a_town_never_changes_all_at_once() {
     gpu.install(&mut board, &asks);
     let mut last = light.clone();
     let mut steps = vec![];
+    let folder = std::env::var("LEGATUM_STEPS").map(PathBuf::from);
     for k in 1..=48 {
         let now = gpu.picture_at(&mut board, size, 1. + k as f32 / 60.);
+        if let Ok(folder) = &folder {
+            now.save(folder.join(format!("z{k:03}.png"))).unwrap();
+        }
         steps.push(apart(&last, &now).1);
         last = now;
     }
     let whole = apart(&light, &last).1;
     let most = *steps.iter().max().unwrap();
     assert!(
-        most * 6 < whole,
+        most * 5 < whole,
         "{most} of {whole} in one frame: {steps:?}"
     );
+    // Nor is there a frame that stands out among its neighbours.
+    for w in steps.windows(5) {
+        let beside = (w[0] + w[4]) / 2;
+        assert!(w[2] < 2 * beside + whole / 50, "{}: {steps:?}", w[2]);
+    }
     // Only its flags still move.
     assert!(steps[47] * 4 < most, "it goes on: {steps:?}");
     // Zoomed in on: nothing shows at the first step, from any side, and no step after it is large.

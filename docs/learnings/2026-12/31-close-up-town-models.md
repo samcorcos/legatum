@@ -21,3 +21,12 @@
   under the coarse surface shows nothing, whatever its shape (`out_of_light.py`). Its paint and light must follow later than its place, or
   a wall in the same plane as the old one changes shade in the one frame in which it comes through.
 - **The owner's colour lies over the ground of a town too.** Close up it turned trodden earth back into something like grass.
+- **The coarse copy hides more than its own finer twin.** An awning may stand where the coarse house is solid. When the coarse copy then
+  goes down into the ground, every such thing comes into sight in the same moment. It has to start down early and go slowly at first. A
+  slow zoom does not show this well. The late arrival does, since there everything grows at once: compare each frame's change with the
+  frames beside it (`a_town_never_changes_all_at_once`).
+- **Fine stairs turn into a grid from further off.** Steps under about two pixels, light on top and dark in front, run together into a
+  lattice. Fewer, larger steps with softer fronts hold at every zoom.
+- **The page has its own copy of the renderer's vertex layouts.** `precompileHeavyShaders` in `app/src/map/mapSurface.ts` warms the
+  pipelines before the renderer asks for them. If a layout in `gpu.rs` changes and that one does not, nothing breaks, but the browser
+  reports a pipeline error and the warm-up is lost.
