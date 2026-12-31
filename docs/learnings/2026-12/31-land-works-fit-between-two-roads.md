@@ -4,8 +4,8 @@
   neighbouring roads is clear for all 64 sets of roads by turning alone. There is no need to search for places or to store an offset.
 - That room is about 14 units wide at 25 units from the hex's middle, with the bends a road takes. `CLOSE` in
   `tools/art/tabletop/works.py` puts a compact layout there.
-- The ground shader reads a work's place in `WORN` from 5 bits, so there is room for 31 entries. 30 are used. One more kind of work
-  with a compact layout needs another bit.
+- The ground shader reads a work's place in `WORN` from 5 bits, so there is room for 32 entries. 30 are used. One more kind of work
+  with a compact layout still fits; the one after it needs another bit.
 - `YARDS` in `ground.wgsl` must be as many as `WORN` has. While it was too low, towns read the worn ground of a work, and some had a
   brown ring round their Walls. A test compares the two now.
 - `legatum-run` sends a render test to this machine's own queue as graphics work. For the tests that draw nothing, use
