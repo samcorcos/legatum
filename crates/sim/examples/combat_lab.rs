@@ -853,12 +853,12 @@ fn params_compare(args: &[String], path: &str, out: &str, static_defender: bool)
     let mean = |pick: &dyn Fn(&(Fight, Fight)) -> f64| all.iter().map(|f| pick(f)).sum::<f64>() / n;
     let summary = serde_json::json!({
         "params": path, "cells": cells.len(), "repeats": repeats, "fights": all.len(),
-        "normal_capture": rate(&|f| &f.0), "training_capture": rate(&|f| &f.1),
+        "hard_capture": rate(&|f| &f.0), "training_capture": rate(&|f| &f.1),
         "both_captured": all.iter().filter(|f| f.0.captured && f.1.captured).count(),
-        "only_normal": all.iter().filter(|f| f.0.captured && !f.1.captured).count(),
+        "only_hard": all.iter().filter(|f| f.0.captured && !f.1.captured).count(),
         "only_training": all.iter().filter(|f| !f.0.captured && f.1.captured).count(),
-        "normal_loss_cost": mean(&|f| f.0.loss_cost), "training_loss_cost": mean(&|f| f.1.loss_cost),
-        "normal_turns": mean(&|f| f64::from(f.0.turns)), "training_turns": mean(&|f| f64::from(f.1.turns)),
+        "hard_loss_cost": mean(&|f| f.0.loss_cost), "training_loss_cost": mean(&|f| f.1.loss_cost),
+        "hard_turns": mean(&|f| f64::from(f.0.turns)), "training_turns": mean(&|f| f64::from(f.1.turns)),
         "per_cell": rows.iter().map(|(id, f)| serde_json::json!({
             "cell": id,
             "hard": f.iter().filter(|x| x.0.captured).count(),
@@ -927,10 +927,10 @@ fn training_compare(args: &[String], out: &str, static_defender: bool) {
     let only_training = all.iter().filter(|f| !f.0.captured && f.1.captured).count();
     let summary = serde_json::json!({
         "cells": cells.len(), "repeats": repeats, "fights": all.len(), "budget": budget,
-        "normal_capture": rate(&|f| &f.0), "training_capture": rate(&|f| &f.1),
-        "both_captured": both, "only_normal": only_normal, "only_training": only_training,
-        "normal_loss_cost": mean(&|f| f.0.loss_cost), "training_loss_cost": mean(&|f| f.1.loss_cost),
-        "normal_turns": mean(&|f| f64::from(f.0.turns)), "training_turns": mean(&|f| f64::from(f.1.turns)),
+        "hard_capture": rate(&|f| &f.0), "training_capture": rate(&|f| &f.1),
+        "both_captured": both, "only_hard": only_normal, "only_training": only_training,
+        "hard_loss_cost": mean(&|f| f.0.loss_cost), "training_loss_cost": mean(&|f| f.1.loss_cost),
+        "hard_turns": mean(&|f| f64::from(f.0.turns)), "training_turns": mean(&|f| f64::from(f.1.turns)),
         "per_cell": rows.iter().map(|(id, f)| serde_json::json!({
             "cell": id,
             "hard": f.iter().filter(|x| x.0.captured).count(),

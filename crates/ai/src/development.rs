@@ -402,7 +402,10 @@ mod tests {
         // worth nothing; uncapped games have no deadline.
         v.turn_limit = Some(v.turn + 10);
         let late = gates(&v, legatum_core::AiDifficulty::Normal);
-        assert!(late.value == 0 && normal.value > 0, "{late:?} vs {normal:?}");
+        assert!(
+            late.value == 0 && normal.value > 0,
+            "{late:?} vs {normal:?}"
+        );
     }
 
     #[test]

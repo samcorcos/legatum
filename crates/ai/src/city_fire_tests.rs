@@ -22,7 +22,11 @@ fn planner(view: &PlayerView) -> Planner<'_> {
 #[test]
 fn default_and_every_difficulty_retreat_before_city_fire_makes_escape_fatal() {
     let view = view(55);
-    for difficulty in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+    for difficulty in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
         let mut brain = crate::fixture::brain(&view, 7, difficulty);
         let orders = brain.orders(&view);
         assert!(orders.iter().any(|o| matches!(o,

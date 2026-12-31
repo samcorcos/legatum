@@ -2289,11 +2289,13 @@ mod tests {
                 .build(),
         );
         // Normal auto-triggers Defend on a committed rush even with `operations == 0`.
-        let mut normal = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
+        let mut normal =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
         let orders_a = normal.orders(&rush);
         assert!(
             matches!(
-                normal.campaigns
+                normal
+                    .campaigns
                     .operation
                     .as_ref()
                     .map(|op| (&op.kind, op.auto, op.running())),
@@ -2311,7 +2313,8 @@ mod tests {
         );
 
         // Determinism: identical view + seed produces bit-identical orders.
-        let mut hard2 = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
+        let mut hard2 =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
         let orders_b = hard2.orders(&rush);
         assert_eq!(
             orders_a, orders_b,
@@ -2487,7 +2490,8 @@ mod tests {
                 }
             }
         }
-        let mut brain = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
         let orders = brain.orders(&v);
         assert!(
             matches!(
@@ -2553,7 +2557,8 @@ mod tests {
                 .build(),
         );
         siege_view.turn = 20;
-        let mut brain = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
         brain.campaigns.active = Some(crate::campaign::Campaign {
             target: CityId(2),
             start_turn: 18,
@@ -2683,7 +2688,8 @@ mod tests {
         v.turn = 20;
         v.cities.iter_mut().find(|c| c.id == CityId(2)).unwrap().hp = 5;
 
-        let mut brain = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Normal);
         for turn in 20..=22 {
             v.turn = turn;
             let _ = brain.orders(&v);
@@ -3632,8 +3638,10 @@ mod tests {
             let mut p = Planner::new(v, Knobs::for_faction(Faction::Mongols), Faction::Mongols, 7);
             p.difficulty = AiDifficulty::Normal;
             p.plan_routing = true;
-            p.decisions =
-                crate::DecisionParams::builtin_for_difficulty(Faction::Mongols, AiDifficulty::Normal);
+            p.decisions = crate::DecisionParams::builtin_for_difficulty(
+                Faction::Mongols,
+                AiDifficulty::Normal,
+            );
             p.decisions.operations = 1;
             p.campaigns.operation = Some(Operation::new(
                 OperationKind::Defend {

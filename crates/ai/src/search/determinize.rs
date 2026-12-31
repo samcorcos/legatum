@@ -1508,7 +1508,11 @@ mod tests {
     #[test]
     fn determinize_keeps_every_seats_handicap() {
         let mut setup = GameSetup::all_ai(42);
-        let levels = [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal];
+        let levels = [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ];
         for (p, level) in setup.players.iter_mut().zip(levels.into_iter().cycle()) {
             p.difficulty = level;
         }

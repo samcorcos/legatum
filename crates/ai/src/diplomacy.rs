@@ -8850,7 +8850,8 @@ mod multifront_tests {
         );
         let (v_8vp, enemy_t, _) = build_view(8, off(12, 8));
         assert_eq!(
-            make_planner(&v_8vp, legatum_core::AiDifficulty::Normal).pre_hold_peace_premium(enemy_t),
+            make_planner(&v_8vp, legatum_core::AiDifficulty::Normal)
+                .pre_hold_peace_premium(enemy_t),
             0
         );
 

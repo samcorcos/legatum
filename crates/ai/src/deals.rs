@@ -3504,12 +3504,8 @@ mod tests {
         ] {
             let mut state = s.clone();
             let proposal = push_incoming(&mut state, 2, TeamId(1), TreatyKind::Peace, amount);
-            let mut brain = ScriptedBrain::with_difficulty(
-                Faction::Sparta,
-                1,
-                PlayerId(0),
-                AiDifficulty::Easy,
-            );
+            let mut brain =
+                ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Easy);
             let orders = brain.orders(&player_view(&state, PlayerId(0)));
             assert_eq!(response_accept(&orders, p_team2), Some(true));
             assert_eq!(
@@ -7256,7 +7252,11 @@ mod tests {
         );
 
         // 6. Works across Very Easy, Easy, and Normal difficulties.
-        for diff in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+        for diff in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let mut v_diff = base_view.clone();
             v_diff.economy.gold = 5;
             v_diff.economy.gold_per_turn.total = 0;

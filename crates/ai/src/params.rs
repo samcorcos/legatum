@@ -1495,7 +1495,11 @@ impl AiParams {
     /// defaults live only in `Knobs::for_faction` / `builtin_base`.
     pub fn builtin() -> Self {
         let mut difficulty = BTreeMap::<AiDifficulty, BTreeMap<Faction, KnobValues>>::new();
-        for d in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+        for d in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             for f in Faction::ALL {
                 let base = builtin_base(f, d);
                 if base != Knobs::for_faction(f) {
@@ -1830,7 +1834,11 @@ mod tests {
                 .is_none()
         );
         let state = new_game(&GameSetup::all_ai(99));
-        for d in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+        for d in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             for f in Faction::ALL {
                 assert_eq!(
                     p.knobs(f, d),
@@ -2014,7 +2022,10 @@ mod tests {
                 AiDifficulty::Normal,
                 cfg,
             );
-            assert_eq!(b.knobs, difficulty::scale_knobs(legacy, AiDifficulty::Normal));
+            assert_eq!(
+                b.knobs,
+                difficulty::scale_knobs(legacy, AiDifficulty::Normal)
+            );
             assert_eq!(b.decisions.mongol_horde, 3);
             assert_eq!(
                 b.decisions
@@ -2189,7 +2200,11 @@ mod tests {
         let expected_normal =
             ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), AiDifficulty::Normal);
         for params in [&blank, &builtin, &round_trip] {
-            for d in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+            for d in [
+                AiDifficulty::VeryEasy,
+                AiDifficulty::Easy,
+                AiDifficulty::Normal,
+            ] {
                 let stock = ScriptedBrain::with_difficulty(Faction::Rome, 1, PlayerId(0), d);
                 let via_params =
                     ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), d, params);
@@ -2596,9 +2611,14 @@ mod tests {
         assert_eq!(sd.sparta_march_min_hp, 50);
         assert_eq!(sd.recover_hp, 50);
         assert_eq!(sd.army_hard_extra, 2);
-        let rd =
-            ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), AiDifficulty::Normal, &legacy)
-                .planner_decisions();
+        let rd = ScriptedBrain::with_params(
+            Faction::Rome,
+            1,
+            PlayerId(0),
+            AiDifficulty::Normal,
+            &legacy,
+        )
+        .planner_decisions();
         assert_eq!(rd.walls_near_enemy_bonus, 200);
     }
 
@@ -2614,7 +2634,11 @@ mod tests {
         let parsed: AiParams = serde_json::from_value(stock_json).unwrap();
         parsed.validate().unwrap();
         for f in Faction::ALL {
-            for d in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+            for d in [
+                AiDifficulty::VeryEasy,
+                AiDifficulty::Easy,
+                AiDifficulty::Normal,
+            ] {
                 assert_eq!(
                     parsed.decisions_for(f, d),
                     AiParams::builtin().decisions_for(f, d),
@@ -2746,7 +2770,11 @@ mod tests {
         let parsed: AiParams = serde_json::from_value(stock_json).unwrap();
         parsed.validate().unwrap();
         for f in Faction::ALL {
-            for d in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+            for d in [
+                AiDifficulty::VeryEasy,
+                AiDifficulty::Easy,
+                AiDifficulty::Normal,
+            ] {
                 assert_eq!(
                     parsed.decisions_for(f, d),
                     AiParams::builtin().decisions_for(f, d),
@@ -2813,7 +2841,11 @@ mod tests {
                 serde_json::to_value(AiParams::builtin()).unwrap()
             );
             for f in Faction::ALL {
-                for d in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+                for d in [
+                    AiDifficulty::VeryEasy,
+                    AiDifficulty::Easy,
+                    AiDifficulty::Normal,
+                ] {
                     assert_eq!(
                         parsed.decisions_for(f, d),
                         AiParams::builtin().decisions_for(f, d),
@@ -2942,8 +2974,12 @@ mod tests {
         let builtin = AiParams::builtin();
         let round_trip: AiParams =
             serde_json::from_str(&serde_json::to_string(&builtin).unwrap()).unwrap();
-        let stock_normal =
-            ScriptedBrain::with_difficulty(Faction::Byzantium, 1, PlayerId(0), AiDifficulty::Normal);
+        let stock_normal = ScriptedBrain::with_difficulty(
+            Faction::Byzantium,
+            1,
+            PlayerId(0),
+            AiDifficulty::Normal,
+        );
         assert_eq!(stock_normal.base, Knobs::new(70, 65, 95, 100, 45));
         assert_eq!(stock_normal.decisions.army_hard_extra, 2);
         assert_eq!(stock_normal.decisions.army_rush_extra, 2);
@@ -3030,7 +3066,8 @@ mod tests {
     fn normal_inca_closeout_and_science_genes_leave_very_easy_and_easy_unchanged() {
         let normal = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::Normal);
         let easy = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::Easy);
-        let very_easy = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::VeryEasy);
+        let very_easy =
+            DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::VeryEasy);
 
         assert_eq!(normal.unit_preservation, 135);
         assert_eq!(normal.walls_near_enemy_bonus, 150);

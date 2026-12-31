@@ -1,6 +1,7 @@
 # Rules history
 
 Part of the Legatum rules reference (index: `index.md`). Answers: How did save compatibility and the rules version evolve? (version log, old compatibility notes)
+Entries written before 2026-12-31 use the old AI level names: Hard is today's Normal, Normal is Easy, and Easy is Very Easy.
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
 **Technologies by trade road (2026-12-31, #4756).** Only an empire joined to you by an open trade road makes a technology it knows cheaper for you. The save format is unchanged. See `research-and-eras.md`.

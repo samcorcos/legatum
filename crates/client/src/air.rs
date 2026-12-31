@@ -1274,10 +1274,17 @@ mod tests {
         assert!(upgrade_effect(UnitKind::Bomber).starts_with("Strikes 8 tiles away, +"));
     }
 
-    /// `rebase_options` excludes final-turn razing destinations, respecting queued `Order::Raze`
+    use crate::plan::{RazeForecast, raze_forecast_with_rebase};
+
+    fn forecast(view: &PlayerView, from: CityId, orders: &[Order], dest: CityId) -> RazeForecast {
+        let city = view.cities.iter().find(|c| c.id == dest).unwrap();
+        raze_forecast_with_rebase(view, city, orders, Some((from, dest)))
+    }
+
+    /// The forecast includes queued `Order::Raze`
     /// start/stop orders and queued Settler purchases (TS `airWing.ts::rebaseOptions`, `airWing.test.ts`).
     #[test]
-    fn rebase_options_respects_queued_raze_and_settler_buys() {
+    fn raze_forecast_respects_queued_raze_and_settler_buys() {
         use crate::tests::{city, game_with, hex, view_of};
         use legatum_core::Faction;
         use legatum_core::diplomacy::RelationState;
@@ -1296,28 +1303,19 @@ mod tests {
         d.population = 1;
         d.razing = false;
 
-        let opt = |v: &PlayerView, orders: &[Order]| {
-            rebase_options(v, home, orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap()
-        };
+        let outcome = |v: &PlayerView, orders: &[Order]| forecast(v, home, orders, dest);
 
         // Free hangar normally available.
-        assert!(opt(&view, &[]).available);
+        assert_eq!(outcome(&view, &[]), RazeForecast::Survives);
         // Queued Raze start at pop 1 makes it unavailable.
-        let started = opt(
+        let started = outcome(
             &view,
             &[Order::Raze {
                 city: dest,
                 razing: true,
             }],
         );
-        assert!(!started.available);
-        assert_eq!(
-            started.blocker.as_deref(),
-            Some("Emain Macha is razed this turn")
-        );
+        assert_eq!(started, RazeForecast::Razed);
 
         // Ongoing raze at pop 1 is unavailable unless a Stop raze order is queued.
         view.cities
@@ -1325,16 +1323,15 @@ mod tests {
             .find(|c| c.id == dest)
             .unwrap()
             .razing = true;
-        assert!(!opt(&view, &[]).available);
+        assert_eq!(outcome(&view, &[]), RazeForecast::Razed);
         assert!(
-            opt(
+            outcome(
                 &view,
                 &[Order::Raze {
                     city: dest,
                     razing: false,
                 }]
-            )
-            .available
+            ) == RazeForecast::Survives
         );
 
         // Multi-turn raze (pop 2) stays available unless a queued Settler buy drops pop to 1.
@@ -1343,8 +1340,8 @@ mod tests {
             .find(|c| c.id == dest)
             .unwrap()
             .population = 2;
-        assert!(opt(&view, &[]).available);
-        let bought = opt(
+        assert_eq!(outcome(&view, &[]), RazeForecast::Survives);
+        let bought = outcome(
             &view,
             &[Order::BuyItem {
                 city: dest,
@@ -1353,21 +1350,17 @@ mod tests {
                 },
             }],
         );
-        assert!(!bought.available);
-        assert_eq!(
-            bought.blocker.as_deref(),
-            Some("Emain Macha is razed this turn")
-        );
+        assert_eq!(bought, RazeForecast::Razed);
     }
 
     /// Two German cities at pop 2 building Settlers 1 Production short: when the earlier city
     /// has `no_room = true` its Settler does not complete, so the destination's price does not
-    /// rise, the destination finishes its Settler and razes away, and `rebase_options` blocks the
+    /// rise, the destination finishes its Settler and razes away, and `raze_forecast_with_rebase` blocks the
     /// rebase — matching `projected_raze_lost_aircraft` and `resolve_turn`. When the earlier city
     /// has spawn room (or the destination itself has `no_room = true`), the destination survives
-    /// and `rebase_options` allows the rebase.
+    /// and `raze_forecast_with_rebase` allows the rebase.
     #[test]
-    fn rebase_options_respects_settler_no_room_and_matches_core() {
+    fn raze_forecast_respects_settler_no_room_and_matches_core() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::state::Aircraft;
@@ -1472,10 +1465,7 @@ mod tests {
             assert_eq!(earlier_no_room, block_earlier, "{label}");
             assert_eq!(dest_no_room, block_dest, "{label}");
 
-            let opt = rebase_options(&view, home, &[])
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &[], dest);
             let rebase = vec![Order::Rebase { plane, to: dest }];
             let projected_lost =
                 legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &rebase);
@@ -1483,7 +1473,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
         }
@@ -1492,9 +1486,9 @@ mod tests {
     /// With `rule_experiments.settler_escalation`, an earlier Settler completion raises the
     /// destination's Settler cost to 370 (instead of standard 170): a destination with 222 stored
     /// Production cannot finish this turn, so both city and incoming Fighter survive and
-    /// `rebase_options` agrees with `projected_raze_lost_aircraft` and `resolve_turn`.
+    /// `raze_forecast_with_rebase` agrees with `projected_raze_lost_aircraft` and `resolve_turn`.
     #[test]
-    fn rebase_options_respects_settler_escalation_rule_experiment() {
+    fn raze_forecast_respects_settler_escalation_rule_experiment() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::state::Aircraft;
@@ -1557,26 +1551,23 @@ mod tests {
         legatum_core::visibility::update_explored(&mut s);
 
         let view = player_view(&s, p0);
-        let opt = rebase_options(&view, earlier, &[])
-            .into_iter()
-            .find(|o| o.city == dest)
-            .unwrap();
+        let outcome = forecast(&view, earlier, &[], dest);
         let rebase = vec![Order::Rebase { plane, to: dest }];
         let projected_lost =
             legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &rebase);
         let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, rebase)]));
 
-        assert!(opt.available);
+        assert!(outcome == RazeForecast::Survives);
         assert!(projected_lost.is_empty());
         assert!(next.cities.contains_key(&dest));
         assert!(next.aircraft.iter().any(|a| a.id == plane));
     }
 
     /// Egypt's queued Royal Tomb Build/Pause toggle flips whether a size-2 razing city finishes
-    /// its Settler this turn, and `rebase_options` matches `projected_raze_lost_aircraft` and
+    /// its Settler this turn, and `raze_forecast_with_rebase` matches `projected_raze_lost_aircraft` and
     /// `resolve_turn` in both directions.
     #[test]
-    fn rebase_options_respects_royal_tomb_build_and_pause_toggle() {
+    fn raze_forecast_respects_royal_tomb_build_and_pause_toggle() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::state::Aircraft;
@@ -1635,10 +1626,7 @@ mod tests {
                 },
             ];
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
 
             let mut turn_orders = plan_orders.clone();
             turn_orders.push(Order::Rebase { plane, to: dest });
@@ -1655,7 +1643,8 @@ mod tests {
             // Tomb Build pauses production -> Settler waits -> city & Fighter survive.
             // Tomb Pause restores production -> Settler finishes -> pop 2->1 -> city & Fighter razed.
             assert_eq!(
-                opt.available, order_build,
+                outcome == RazeForecast::Survives,
+                order_build,
                 "start_working={start_working}, order_build={order_build}"
             );
             assert_eq!(
@@ -1672,10 +1661,10 @@ mod tests {
 
     /// Disbanding a friendly unit standing on a surrounded razing city frees a spawn tile before
     /// city production runs: with the disband, the Settler completes (pop 2 -> 1) and both city
-    /// and rebased Fighter are destroyed; without it, both survive. `rebase_options` must agree
+    /// and rebased Fighter are destroyed; without it, both survive. `raze_forecast_with_rebase` must agree
     /// with `validate_orders`, `projected_raze_lost_aircraft`, and `resolve_turn`.
     #[test]
-    fn rebase_options_accounts_for_disband_freeing_spawn_space() {
+    fn raze_forecast_accounts_for_disband_freeing_spawn_space() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::state::Aircraft;
@@ -1755,10 +1744,7 @@ mod tests {
             ),
             ("1b: without disband, spawn room stays full", vec![], true),
         ] {
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let mut turn_orders = plan_orders.clone();
             turn_orders.push(Order::Rebase { plane, to: dest });
             assert!(
@@ -1775,7 +1761,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
         }
@@ -1786,7 +1776,7 @@ mod tests {
     /// Fighter; pairing that disband with a Settler purchase elsewhere (or omitting the disband)
     /// keeps the cost at 170 so both survive.
     #[test]
-    fn rebase_options_accounts_for_disband_lowering_settler_escalation_cost() {
+    fn raze_forecast_accounts_for_disband_lowering_settler_escalation_cost() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::state::Aircraft;
@@ -1863,10 +1853,7 @@ mod tests {
             ),
             ("3c: without disband, cost stays 170", vec![], true),
         ] {
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let mut turn_orders = plan_orders.clone();
             turn_orders.push(Order::Rebase { plane, to: dest });
             assert!(
@@ -1883,7 +1870,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
         }
@@ -1896,7 +1887,7 @@ mod tests {
     /// nor a bought Oil tile adds any this turn. Also verifies the `#3297` idle production prompt
     /// (`pending_decisions`).
     #[test]
-    fn rebase_options_and_idle_prompt_account_for_the_stockpile() {
+    fn raze_forecast_and_idle_prompt_account_for_the_stockpile() {
         use crate::plan::{Decision, pending_decisions};
         use crate::tests::{city, game_with, hex, stock};
         use legatum_core::diplomacy::RelationState;
@@ -2035,10 +2026,7 @@ mod tests {
             ),
         ] {
             let (s, view) = with_oil(oil);
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let mut turn_orders = plan_orders.clone();
             turn_orders.push(Order::Rebase { plane, to: dest });
             let errs = validate_orders(&s, p0, &turn_orders);
@@ -2057,7 +2045,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
         }
@@ -2107,12 +2099,10 @@ mod tests {
                 expect_dest_survives,
                 "{label}: idle city prompt"
             );
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             assert_eq!(
-                opt.available, expect_dest_survives,
+                outcome == RazeForecast::Survives,
+                expect_dest_survives,
                 "{label}: rebase availability"
             );
         }
@@ -2121,11 +2111,11 @@ mod tests {
     /// Purchasing a Workshop in a razing pop-2 German city can push a Settler over the finish
     /// line this turn via (a) Workshop's +2 Production bonus, (b) banked Workshop progress
     /// transferring to the active Settler, or (c) clearing an active Workshop and advancing the
-    /// queue to a banked Settler. Verifies `rebase_options` against `validate_orders`,
+    /// queue to a banked Settler. Verifies `raze_forecast_with_rebase` against `validate_orders`,
     /// `projected_raze_lost_aircraft`, and `resolve_turn` with and without `BuyItem(Workshop)`,
     /// plus an insufficient-gold control.
     #[test]
-    fn rebase_options_accounts_for_buy_item_building_bonus_bank_and_queue_advance() {
+    fn raze_forecast_accounts_for_buy_item_building_bonus_bank_and_queue_advance() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::state::{Aircraft, BankedProduction};
@@ -2277,10 +2267,7 @@ mod tests {
             } else {
                 Vec::new()
             };
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let mut turn_orders = plan_orders.clone();
             turn_orders.push(Order::Rebase { plane, to: dest });
             let errs = validate_orders(&s, p0, &turn_orders);
@@ -2299,7 +2286,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
         }
@@ -2313,7 +2304,7 @@ mod tests {
     /// purchase, or swapping which of (4,2) and (2,0) was purchased so Desert is released
     /// instead, lets home complete its Settler and spares both city and Fighter.
     #[test]
-    fn rebase_options_accounts_for_mass_conscription_releasing_worked_tile() {
+    fn raze_forecast_accounts_for_mass_conscription_releasing_worked_tile() {
         use crate::plan::{Decision, pending_decisions};
         use crate::tests::{city, game_with, hex, stock};
         use legatum_core::diplomacy::RelationState;
@@ -2521,10 +2512,7 @@ mod tests {
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
 
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -2538,7 +2526,11 @@ mod tests {
                 .iter()
                 .any(|d| matches!(d, Decision::City { id, .. } if *id == dest));
 
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
             assert!(!has_dest_prompt, "{label}: dest is actively producing");
@@ -2552,9 +2544,9 @@ mod tests {
     /// (restoring its 107 banked progress), completing it, burning the city, and destroying the
     /// incoming Fighter. Reversing `grown_tiles` order (so Desert is released instead) or
     /// omitting the purchase keeps the Mine valid and saves both. Matches `check_state`,
-    /// `validate_orders`, `rebase_options`, `projected_raze_lost_aircraft`, and `resolve_turn`.
+    /// `validate_orders`, `raze_forecast_with_rebase`, `projected_raze_lost_aircraft`, and `resolve_turn`.
     #[test]
-    fn rebase_options_accounts_for_conscription_releasing_active_mine_site() {
+    fn raze_forecast_accounts_for_conscription_releasing_active_mine_site() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::resources::Resource;
@@ -2725,10 +2717,7 @@ mod tests {
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
 
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -2739,7 +2728,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
         }
@@ -2751,10 +2744,10 @@ mod tests {
     /// (9 Production on Gold conversion, 10 on Production conversion), switching Gold ->
     /// Production completes the Settler and destroys the incoming Fighter, while switching
     /// Production -> Gold drops Production from 10 to 9 and makes the rebase safe. Matches
-    /// `check_state`, `validate_orders`, `rebase_options`, `projected_raze_lost_aircraft`, and
+    /// `check_state`, `validate_orders`, `raze_forecast_with_rebase`, `projected_raze_lost_aircraft`, and
     /// `resolve_turn`.
     #[test]
-    fn rebase_options_accounts_for_queued_science_conversion() {
+    fn raze_forecast_accounts_for_queued_science_conversion() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::resources::Resource;
@@ -2866,10 +2859,7 @@ mod tests {
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
 
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -2880,7 +2870,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
         }
@@ -2896,7 +2890,7 @@ mod tests {
     /// polluted by a hypothetical candidate rebase, while already-queued `Order::Rebase` orders
     /// ARE projected.
     #[test]
-    fn rebase_options_accounts_for_incoming_plane_filling_hangar() {
+    fn raze_forecast_accounts_for_incoming_plane_filling_hangar() {
         use crate::tests::{city, game_with, hex, stock};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::industry::SupplyKind;
@@ -3051,10 +3045,7 @@ mod tests {
                 "{label}: queued rebase must update is_razing_final_turn"
             );
 
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -3065,7 +3056,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == incoming);
 
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             if !expect_available {
                 let mut expected_lost = vec![incoming, resident.unwrap()];
@@ -3126,9 +3121,9 @@ mod tests {
     /// skips its queued `EarlyTank` (0 Oil left), restores 107 banked progress on `Settler`,
     /// completes it, razes `dest`, and destroys the incoming Fighter. Setting `home`'s Workshop
     /// progress to 0 or holding 20 Oil saves the city and plane. Matches `check_state`,
-    /// `validate_orders`, `rebase_options`, `projected_raze_lost_aircraft`, and `resolve_turn`.
+    /// `validate_orders`, `raze_forecast_with_rebase`, `projected_raze_lost_aircraft`, and `resolve_turn`.
     #[test]
-    fn rebase_options_accounts_for_earlier_workshop_completion_reserving_last_oil() {
+    fn raze_forecast_accounts_for_earlier_workshop_completion_reserving_last_oil() {
         use crate::tests::{city, game_with, hex, stock};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::industry::SupplyKind;
@@ -3263,10 +3258,7 @@ mod tests {
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
 
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -3277,7 +3269,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
         }
@@ -3290,9 +3286,9 @@ mod tests {
     /// `Rifleman` (0 Coal left), restores 107 banked progress on `Settler`, completes it, razes
     /// `dest`, and destroys the incoming Fighter. Omitting the third upgrade or disbanding that
     /// Spearman instead leaves 10 Coal for `dest` and saves both. Matches `check_state`,
-    /// `validate_orders`, `rebase_options`, `projected_raze_lost_aircraft`, and `resolve_turn`.
+    /// `validate_orders`, `raze_forecast_with_rebase`, `projected_raze_lost_aircraft`, and `resolve_turn`.
     #[test]
-    fn rebase_options_accounts_for_competing_upgrades_falling_back_to_coal() {
+    fn raze_forecast_accounts_for_competing_upgrades_falling_back_to_coal() {
         use crate::tests::{city, game_with, hex, stock};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::industry::SupplyKind;
@@ -3421,10 +3417,7 @@ mod tests {
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
 
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -3440,7 +3433,11 @@ mod tests {
             if matches!(third_order, ThirdUnitOrder::Upgrade) {
                 assert_eq!(next.units[&s3].kind, UnitKind::Rifleman, "{label}");
             }
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
         }
@@ -3454,7 +3451,7 @@ mod tests {
     /// queued `EarlyTank`, finish its banked Settler, raze, and destroy the incoming Fighter.
     /// At 49 Food (`49 + 15 < 65`), with Workshop at 0, or with 20 Oil, both survive.
     #[test]
-    fn rebase_options_accounts_for_growth_unlocking_queued_early_tank() {
+    fn raze_forecast_accounts_for_growth_unlocking_queued_early_tank() {
         use crate::tests::{city, game_with, hex, stock};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::industry::SupplyKind;
@@ -3608,10 +3605,7 @@ mod tests {
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
 
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -3622,7 +3616,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
         }
@@ -3637,7 +3635,7 @@ mod tests {
     /// `home` at 31–45 Food. Omitting the purchase or reaching 50 Food (65 total)
     /// matches core.
     #[test]
-    fn rebase_options_accounts_for_post_purchase_growth_threshold() {
+    fn raze_forecast_accounts_for_post_purchase_growth_threshold() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::state::Aircraft;
@@ -3752,10 +3750,7 @@ mod tests {
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
 
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -3766,7 +3761,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
         }
@@ -3776,7 +3775,7 @@ mod tests {
     /// population (Inca choosing Fusion Power / Recursive AI / Stealth Technology as the final
     /// tech, and Russia switching Gold -> Production, plus stored-Production & Food=0 controls).
     #[test]
-    fn rebase_options_uses_pre_growth_production_snapshot() {
+    fn raze_forecast_uses_pre_growth_production_snapshot() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::orders::Action;
@@ -3919,10 +3918,7 @@ mod tests {
 
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -3933,7 +3929,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}: rebase_options");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}: raze_forecast"
+            );
             assert_eq!(
                 projected_lost.is_empty(),
                 expect_available,
@@ -3985,10 +3985,7 @@ mod tests {
 
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -3999,7 +3996,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}: rebase_options");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}: raze_forecast"
+            );
             assert_eq!(
                 projected_lost.is_empty(),
                 expect_available,
@@ -4014,7 +4015,7 @@ mod tests {
     /// (tested with Fusion Power and Autonomous Systems, plus
     /// omit-choice and disband-Spearman controls).
     #[test]
-    fn rebase_options_accounts_for_inca_army_food_upkeep() {
+    fn raze_forecast_accounts_for_inca_army_food_upkeep() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::orders::Action;
@@ -4152,10 +4153,7 @@ mod tests {
 
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -4166,7 +4164,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}: rebase_options");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}: raze_forecast"
+            );
             assert_eq!(
                 projected_lost.is_empty(),
                 expect_available,
@@ -4180,7 +4182,7 @@ mod tests {
     /// starts Early Tank and reserves the last Oil, causing dest to skip Early Tank and complete
     /// its banked Settler (plus 48/50 Food, keeping Gold, and improved-Oil controls).
     #[test]
-    fn rebase_options_accounts_for_science_conversion_to_food() {
+    fn raze_forecast_accounts_for_science_conversion_to_food() {
         use crate::tests::{city, game_with, hex, stock};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::industry::SupplyKind;
@@ -4354,10 +4356,7 @@ mod tests {
 
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -4368,7 +4367,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_available, "{label}: rebase_options");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_available,
+                "{label}: raze_forecast"
+            );
             assert_eq!(
                 projected_lost.is_empty(),
                 expect_available,
@@ -4379,13 +4382,13 @@ mod tests {
     }
 
     /// R10 Blocker 4: Autonomous Systems revealing Silicon on a masked center tile raises
-    /// Production from 9 to 12. `rebase_options` preserves fog
+    /// Production from 9 to 12. `raze_forecast_with_rebase` preserves fog
     /// (returning identical output whether Silicon is hidden on the tile or absent), flags
     /// uncertainty instead of offering a misleading safe destination in the ambiguous range
     /// 10..=12, proves survival above it (>= 13), and agrees exactly when
     /// Autonomous Systems is not chosen or already researched.
     #[test]
-    fn rebase_options_flags_fog_safe_uncertainty_for_autonomous_systems_silicon_reveal() {
+    fn raze_forecast_flags_fog_safe_uncertainty_for_autonomous_systems_silicon_reveal() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::orders::Action;
@@ -4512,17 +4515,11 @@ mod tests {
 
             let v_si = player_view(&s_si, p0);
             let v_no = player_view(&s_no, p0);
-            let opt_si = rebase_options(&v_si, base, &choose_auto)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
-            let opt_no = rebase_options(&v_no, base, &choose_auto)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome_si = forecast(&v_si, base, &choose_auto, dest);
+            let outcome_no = forecast(&v_no, base, &choose_auto, dest);
 
-            // Strict Pillar 6 fog preservation: identical RebaseOption with or without hidden Silicon.
-            assert_eq!(opt_si, opt_no, "remaining={remaining}: fog leak!");
+            // Strict Pillar 6 fog preservation: identical forecast with or without hidden Silicon.
+            assert_eq!(outcome_si, outcome_no, "remaining={remaining}: fog leak!");
 
             let mut turn_orders = choose_auto.clone();
             turn_orders.push(Order::Rebase { plane, to: dest });
@@ -4543,14 +4540,10 @@ mod tests {
             );
 
             if remaining <= 9 {
-                assert!(!opt_si.available, "remaining={remaining}: definitely razed");
-                assert!(
-                    opt_si
-                        .blocker
-                        .as_deref()
-                        .is_some_and(|b| b.contains("is razed this turn")),
-                    "remaining={remaining}: expected definite raze blocker, got {:?}",
-                    opt_si.blocker
+                assert_eq!(
+                    outcome_si,
+                    RazeForecast::Razed,
+                    "remaining={remaining}: expected definite raze"
                 );
             } else if remaining <= 12 {
                 // Ambiguous range 10..=12: core destroys Fighter when Silicon is present; client
@@ -4559,32 +4552,25 @@ mod tests {
                     !survived_si,
                     "remaining={remaining}: Silicon finishes Settler in core"
                 );
-                assert!(
-                    !opt_si.available,
-                    "remaining={remaining}: must not offer unsafe rebase"
-                );
-                assert!(
-                    opt_si
-                        .blocker
-                        .as_deref()
-                        .is_some_and(|b| b.contains("may be razed")),
-                    "remaining={remaining}: expected uncertainty blocker, got {:?}",
-                    opt_si.blocker
+                assert_eq!(
+                    outcome_si,
+                    RazeForecast::Uncertain,
+                    "remaining={remaining}: expected uncertainty"
                 );
             } else {
                 // remaining >= 13: provably survives even with hidden Silicon (+3 -> 12 < 13).
                 assert!(survived_si);
-                assert!(opt_si.available, "remaining={remaining}: provably safe");
+                assert!(
+                    outcome_si == RazeForecast::Survives,
+                    "remaining={remaining}: provably safe"
+                );
             }
         }
 
         // Control: omit AutonomousSystems -> no reveal -> exact agreement at remaining 10.
-        let opt_no_reveal = rebase_options(&view_with_si, base, &[])
-            .into_iter()
-            .find(|o| o.city == dest)
-            .unwrap();
+        let outcome_no_reveal = forecast(&view_with_si, base, &[], dest);
         assert!(
-            opt_no_reveal.available,
+            outcome_no_reveal == RazeForecast::Survives,
             "without reveal, remaining 10 survives"
         );
 
@@ -4611,22 +4597,17 @@ mod tests {
                 validate_orders(&s_known, p0, &rebase).is_empty(),
                 "known Silicon remaining={remaining}: rebase must be legal"
             );
-            let opt_known = rebase_options(&v_known, k_base, &[])
-                .into_iter()
-                .find(|o| o.city == k_dest)
-                .unwrap();
+            let outcome_known = forecast(&v_known, k_base, &[], k_dest);
             assert_eq!(
-                opt_known.available, expect_survives,
+                outcome_known == RazeForecast::Survives,
+                expect_survives,
                 "known Silicon remaining={remaining}"
             );
             if !expect_survives {
-                assert!(
-                    opt_known
-                        .blocker
-                        .as_deref()
-                        .is_some_and(|b| b.contains("is razed this turn")),
-                    "known Silicon remaining={remaining}: got {:?}",
-                    opt_known.blocker
+                assert_eq!(
+                    outcome_known,
+                    RazeForecast::Razed,
+                    "known Silicon remaining={remaining}"
                 );
             }
             let (next_known, _) = resolve_turn(&s_known, &BTreeMap::from([(p0, rebase)]));
@@ -4646,7 +4627,7 @@ mod tests {
     /// must flag fog-safe uncertainty identically with or without
     /// hidden Silicon, while omitting the reveal survives.
     #[test]
-    fn rebase_options_flags_uncertainty_when_reveal_can_invalidate_front_improvement() {
+    fn raze_forecast_flags_uncertainty_when_reveal_can_invalidate_front_improvement() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::orders::Action;
@@ -4769,23 +4750,13 @@ mod tests {
             assert_eq!(v_si.tile(hex(9, 2)).unwrap().resource, None);
             assert_eq!(v_no.tile(hex(9, 2)).unwrap().resource, None);
 
-            let opt_si = rebase_options(&v_si, base, &active_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
-            let opt_no = rebase_options(&v_no, base, &active_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
-            assert_eq!(opt_si, opt_no, "{label} active: fog leak!");
-            assert!(!opt_si.available, "{label} active: must warn");
-            assert!(
-                opt_si
-                    .blocker
-                    .as_deref()
-                    .is_some_and(|b| b.contains("may be razed")),
-                "{label} active: expected uncertainty blocker, got {:?}",
-                opt_si.blocker
+            let outcome_si = forecast(&v_si, base, &active_orders, dest);
+            let outcome_no = forecast(&v_no, base, &active_orders, dest);
+            assert_eq!(outcome_si, outcome_no, "{label} active: fog leak!");
+            assert_eq!(
+                outcome_si,
+                RazeForecast::Uncertain,
+                "{label} active: expected uncertainty"
             );
 
             let mut full_active = active_orders.clone();
@@ -4814,14 +4785,11 @@ mod tests {
                 city: dest,
                 queue: vec![mine_9_2, settler],
             }];
-            let opt_safe = rebase_options(&v_si, base, &no_reveal_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome_safe = forecast(&v_si, base, &no_reveal_orders, dest);
             assert!(
-                opt_safe.available,
+                outcome_safe == RazeForecast::Survives,
                 "{label} active no-reveal control must survive, got {:?}",
-                opt_safe.blocker
+                outcome_safe
             );
 
             // 2. Idle queue with banked Settler: producing = None, queue = [Mine at (9,2), Settler].
@@ -4836,23 +4804,13 @@ mod tests {
             let idle_si = make_idle(&with_si);
             let idle_no = make_idle(&no_si);
             let idle_orders = vec![choose];
-            let opt_idle_si = rebase_options(&player_view(&idle_si, p0), base, &idle_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
-            let opt_idle_no = rebase_options(&player_view(&idle_no, p0), base, &idle_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
-            assert_eq!(opt_idle_si, opt_idle_no, "{label} idle: fog leak!");
-            assert!(!opt_idle_si.available, "{label} idle: must warn");
-            assert!(
-                opt_idle_si
-                    .blocker
-                    .as_deref()
-                    .is_some_and(|b| b.contains("may be razed")),
-                "{label} idle: expected uncertainty blocker, got {:?}",
-                opt_idle_si.blocker
+            let outcome_idle_si = forecast(&player_view(&idle_si, p0), base, &idle_orders, dest);
+            let outcome_idle_no = forecast(&player_view(&idle_no, p0), base, &idle_orders, dest);
+            assert_eq!(outcome_idle_si, outcome_idle_no, "{label} idle: fog leak!");
+            assert_eq!(
+                outcome_idle_si,
+                RazeForecast::Uncertain,
+                "{label} idle: expected uncertainty"
             );
 
             let mut full_idle = idle_orders.clone();
@@ -4865,14 +4823,11 @@ mod tests {
             assert!(next_idle_no.cities.contains_key(&dest));
 
             // Control: omitting ChooseFreeTechs on idle queue -> Mine starts -> survives.
-            let opt_idle_safe = rebase_options(&player_view(&idle_si, p0), base, &[])
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome_idle_safe = forecast(&player_view(&idle_si, p0), base, &[], dest);
             assert!(
-                opt_idle_safe.available,
+                outcome_idle_safe == RazeForecast::Survives,
                 "{label} idle no-reveal control must survive, got {:?}",
-                opt_idle_safe.blocker
+                outcome_idle_safe
             );
         }
     }
@@ -4882,7 +4837,7 @@ mod tests {
     /// Settler cost and saving `dest` (and the plane). Both fog-equivalent views must report
     /// uncertainty (`"may be razed"`) instead of definite razing (`"is razed this turn"`).
     #[test]
-    fn rebase_options_flags_uncertainty_when_earlier_city_reveal_can_save_dest() {
+    fn raze_forecast_flags_uncertainty_when_earlier_city_reveal_can_save_dest() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::orders::Action;
@@ -5011,23 +4966,13 @@ mod tests {
             assert_eq!(v_si.tile(hex(2, 8)).unwrap().resource, None);
             assert_eq!(v_no.tile(hex(2, 8)).unwrap().resource, None);
 
-            let opt_si = rebase_options(&v_si, home, &choose)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
-            let opt_no = rebase_options(&v_no, home, &choose)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
-            assert_eq!(opt_si, opt_no, "{label}: fog leak!");
-            assert!(!opt_si.available, "{label}: must warn");
-            assert!(
-                opt_si
-                    .blocker
-                    .as_deref()
-                    .is_some_and(|b| b.contains("may be razed")),
-                "{label}: expected uncertainty blocker ('may be razed'), got {:?}",
-                opt_si.blocker
+            let outcome_si = forecast(&v_si, home, &choose, dest);
+            let outcome_no = forecast(&v_no, home, &choose, dest);
+            assert_eq!(outcome_si, outcome_no, "{label}: fog leak!");
+            assert_eq!(
+                outcome_si,
+                RazeForecast::Uncertain,
+                "{label}: expected uncertainty ('may be razed')"
             );
 
             let mut full = choose.clone();
@@ -5053,18 +4998,11 @@ mod tests {
 
             // Control: without ChooseFreeTechs (no reveal), it is definitely razed.
             {
-                let opt_no_reveal = rebase_options(&v_si, home, &[])
-                    .into_iter()
-                    .find(|o| o.city == dest)
-                    .unwrap();
-                assert!(!opt_no_reveal.available);
-                assert!(
-                    opt_no_reveal
-                        .blocker
-                        .as_deref()
-                        .is_some_and(|b| b.contains("is razed this turn")),
-                    "without reveal, dest is definitely razed; got {:?}",
-                    opt_no_reveal.blocker
+                let outcome_no_reveal = forecast(&v_si, home, &[], dest);
+                assert_eq!(
+                    outcome_no_reveal,
+                    RazeForecast::Razed,
+                    "without reveal, dest is definitely razed"
                 );
             }
         }
@@ -5075,7 +5013,7 @@ mod tests {
     /// Settler completes, and the incoming Fighter dies. Enough goods save it, unless a `Cavalry`
     /// upgrade pays with them first.
     #[test]
-    fn rebase_options_accounts_for_industry_machines_and_upgrade_supply_r15() {
+    fn raze_forecast_accounts_for_industry_machines_and_upgrade_supply_r15() {
         use crate::tests::{city, game_with, hex, stock, unit};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::industry::SupplyKind;
@@ -5247,10 +5185,7 @@ mod tests {
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
 
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -5261,7 +5196,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_safe, "{label}: picker={opt:?}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_safe,
+                "{label}: forecast={outcome:?}"
+            );
             assert_eq!(
                 projected_lost.is_empty(),
                 expect_safe,
@@ -5278,7 +5217,7 @@ mod tests {
     /// removing the road destroys it. Also covers the resolved-turn Granary + disbanded blocking
     /// Settler path.
     #[test]
-    fn rebase_options_accounts_for_industry_road_corridor_net_production_r15() {
+    fn raze_forecast_accounts_for_industry_road_corridor_net_production_r15() {
         use crate::tests::{city, game_with, hex, stock, unit};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::industry::SupplyKind;
@@ -5402,10 +5341,7 @@ mod tests {
             check_state(&s).expect("R15 Finding 3 direct fixture must satisfy check_state");
 
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, home, &[])
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &[], dest);
             let turn_orders = vec![Order::Rebase { plane, to: dest }];
             assert!(validate_orders(&s, p0, &turn_orders).is_empty(), "{label}");
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
@@ -5418,15 +5354,13 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_safe, "{label}: picker={opt:?}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_safe,
+                "{label}: forecast={outcome:?}"
+            );
             if !expect_safe {
-                assert!(
-                    opt.blocker
-                        .as_deref()
-                        .is_some_and(|b| b.contains("is razed this turn")),
-                    "{label}: expected raze blocker, got {:?}",
-                    opt.blocker
-                );
+                assert_eq!(outcome, RazeForecast::Razed, "{label}: expected raze");
             }
             assert_eq!(projected_lost.is_empty(), expect_safe, "{label}");
             assert_eq!(survived, expect_safe, "{label}");
@@ -5497,10 +5431,7 @@ mod tests {
             );
 
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -5511,7 +5442,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_safe, "{label}: picker={opt:?}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_safe,
+                "{label}: forecast={outcome:?}"
+            );
             assert_eq!(projected_lost.is_empty(), expect_safe, "{label}");
             assert_eq!(survived, expect_safe, "{label}");
         }
@@ -5519,10 +5454,10 @@ mod tests {
 
     /// An occupied city (Limited wars) bases no aircraft, as the core has it.
     #[test]
-    fn rebase_options_refuse_an_occupied_city_as_the_core_does() {
+    fn an_occupied_city_refuses_an_incoming_aircraft() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
-        use legatum_core::{Faction, TechId, player_view, validate_orders};
+        use legatum_core::{Faction, TechId, validate_orders};
 
         let p0 = PlayerId(0);
         let mut s = game_with(
@@ -5542,17 +5477,6 @@ mod tests {
         legatum_core::rules::air::base_new(&mut s, home, UnitKind::Fighter);
         let plane = s.aircraft[0].id;
         legatum_core::visibility::update_explored(&mut s);
-        let view = player_view(&s, p0);
-        let options = rebase_options(&view, home, &[]);
-        let option = options.iter().find(|o| o.city == dest).unwrap();
-        assert_eq!(
-            option
-                .blocker
-                .as_deref()
-                .map(|b| b.ends_with("cannot base incoming aircraft")),
-            Some(true),
-            "{option:?}"
-        );
         let turn = [Order::Rebase { plane, to: dest }];
         assert_eq!(validate_orders(&s, p0, &turn).len(), 1);
     }
@@ -5562,7 +5486,7 @@ mod tests {
     /// Production, so `dest` can't finish its Settler and survives. Without the road, or with the
     /// player's own project there, nothing is drawn: `dest` and the Fighter are lost.
     #[test]
-    fn rebase_options_accounts_for_a_governors_corridor_recipient() {
+    fn raze_forecast_accounts_for_a_governors_corridor_recipient() {
         use crate::tests::{city, game_with, hex, stock};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::industry::SupplyKind;
@@ -5698,10 +5622,7 @@ mod tests {
             let errs = validate_orders(&s, p0, &turn_orders);
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
 
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -5712,7 +5633,11 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_safe, "{label}: picker={opt:?}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_safe,
+                "{label}: forecast={outcome:?}"
+            );
             assert_eq!(
                 projected_lost.is_empty(),
                 expect_safe,
@@ -5729,7 +5654,7 @@ mod tests {
     /// rejects the rebase. Covers both the direct 152/153 Settler case and the post-Granary
     /// disbanded-Settler case.
     #[test]
-    fn rebase_options_rejects_captured_swiss_mountain_road_for_non_alpine_r17() {
+    fn raze_forecast_rejects_captured_swiss_mountain_road_for_non_alpine_r17() {
         use crate::tests::{city, game_with, hex, stock, unit};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::industry::SupplyKind;
@@ -5911,10 +5836,7 @@ mod tests {
             check_state(&s).expect("R17 Finding 1 direct fixture must satisfy check_state");
 
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, home, &[])
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &[], dest);
             let turn_orders = vec![Order::Rebase { plane, to: dest }];
             assert!(validate_orders(&s, p0, &turn_orders).is_empty(), "{label}");
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
@@ -5927,15 +5849,17 @@ mod tests {
             let survived =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_safe, "direct {label}: picker={opt:?}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_safe,
+                "direct {label}: forecast={outcome:?}"
+            );
             if !expect_safe {
                 assert_eq!(projected_lost, vec![plane], "direct {label}");
-                assert!(
-                    opt.blocker
-                        .as_deref()
-                        .is_some_and(|b| b.contains("is razed this turn")),
-                    "direct {label}: expected raze blocker, got {:?}",
-                    opt.blocker
+                assert_eq!(
+                    outcome,
+                    RazeForecast::Razed,
+                    "direct {label}: expected raze"
                 );
             } else {
                 assert!(projected_lost.is_empty(), "direct {label}");
@@ -5996,10 +5920,7 @@ mod tests {
             );
 
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -6011,17 +5932,16 @@ mod tests {
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
             assert_eq!(
-                opt.available, expect_safe,
-                "post-Granary {label}: picker={opt:?}"
+                outcome == RazeForecast::Survives,
+                expect_safe,
+                "post-Granary {label}: forecast={outcome:?}"
             );
             if !expect_safe {
                 assert_eq!(projected_lost, vec![plane], "post-Granary {label}");
-                assert!(
-                    opt.blocker
-                        .as_deref()
-                        .is_some_and(|b| b.contains("is razed this turn")),
-                    "post-Granary {label}: expected raze blocker, got {:?}",
-                    opt.blocker
+                assert_eq!(
+                    outcome,
+                    RazeForecast::Razed,
+                    "post-Granary {label}: expected raze"
                 );
             } else {
                 assert!(projected_lost.is_empty(), "post-Granary {label}");
@@ -6040,14 +5960,14 @@ mod tests {
     ///   base_cost - 1) and the rebased Fighter.
     /// - When a hostile P1 military unit stands on a fogged road tile between `feeder` and
     ///   `earlier` (even when P0 queues `BuyItem` for a Scout near the road!), neither
-    ///   `rebase_options`, `projected_raze_lost_aircraft_view`, nor core's
+    ///   `raze_forecast_with_rebase`, `projected_raze_lost_aircraft_view`, nor core's
     ///   `projected_raze_lost_aircraft` leaks the hidden blocker: all three agree `dest` survives
     ///   under planning visibility.
     /// - When a start-of-turn P0 Scout reveals that hostile blocker, the road is visibly severed:
     ///   `earlier` receives no shared Food and stays pop 1, `dest` completes its Settler and razes,
     ///   and client forecast, core `projected_raze_lost_aircraft`, and `resolve_turn` all agree.
     #[test]
-    fn rebase_options_and_projected_raze_account_for_shared_food_and_fog_3378() {
+    fn raze_forecast_and_projected_raze_account_for_shared_food_and_fog_3378() {
         use crate::tests::{city, game_with, hex, unit};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::state::{Aircraft, BankedProduction};
@@ -6224,10 +6144,7 @@ mod tests {
             assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
 
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, earlier, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, earlier, &plan_orders, dest);
             let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
             let client_safe = !crate::plan::is_razing_final_turn(&view, dest_view, &turn_orders);
             let core_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
@@ -6241,8 +6158,9 @@ mod tests {
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
             assert_eq!(
-                opt.available, expect_client_safe,
-                "{label}: rebase_options={opt:?}"
+                outcome == RazeForecast::Survives,
+                expect_client_safe,
+                "{label}: raze_forecast={outcome:?}"
             );
             assert_eq!(
                 client_safe, expect_client_safe,
@@ -6264,7 +6182,7 @@ mod tests {
     /// road-connected `earlier` city, pushing `earlier` from pop 1 -> 2 so `earlier` completes its
     /// Settler, escalates Settler cost, and saves `dest` (and the rebased Fighter).
     #[test]
-    fn rebase_options_and_projected_raze_account_for_active_food_deal_3378() {
+    fn raze_forecast_and_projected_raze_account_for_active_food_deal_3378() {
         use crate::tests::{city, game_with, hex, unit};
         use legatum_core::diplomacy::{ActiveFoodDeal, RelationState};
         use legatum_core::state::Aircraft;
@@ -6500,10 +6418,7 @@ mod tests {
                 let open = view.diplomacy.commercial_partners.contains(&p1);
                 assert_eq!(open, !unseen_road, "{label}");
             }
-            let opt = rebase_options(&view, earlier, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, earlier, &plan_orders, dest);
             let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
             let client_safe = !crate::plan::is_razing_final_turn(&view, dest_view, &turn_orders);
             if label == SOLD {
@@ -6531,7 +6446,11 @@ mod tests {
             let resolved_safe =
                 next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
 
-            assert_eq!(opt.available, expect_safe, "{label}: picker={opt:?}");
+            assert_eq!(
+                outcome == RazeForecast::Survives,
+                expect_safe,
+                "{label}: forecast={outcome:?}"
+            );
             assert_eq!(
                 client_safe, expect_safe,
                 "{label}: is_razing_final_turn mismatch"
@@ -6548,11 +6467,11 @@ mod tests {
     /// R20 regression: stopping (or stop-then-restarting) Egypt's Great Deed mission
     /// ("The hidden kings", chapter 3 route 2) drops Royal Tomb work and progress in core,
     /// resuming city production so a size-2 razing city finishes its Settler (119/120) and
-    /// destroys the city and rebased Fighter. `rebase_options` must agree with
+    /// destroys the city and rebased Fighter. `raze_forecast_with_rebase` must agree with
     /// `projected_raze_lost_aircraft` and `resolve_turn` across stop, keep-working,
     /// stop-then-restart, stop+Tomb, start+Tomb, and invalid-PursueMission controls.
     #[test]
-    fn rebase_options_respects_egypt_great_deed_mission_stop_and_transitions() {
+    fn raze_forecast_respects_egypt_great_deed_mission_stop_and_transitions() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::missions::{MissionRecord, Slot};
@@ -6696,10 +6615,7 @@ mod tests {
             );
 
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -6709,8 +6625,8 @@ mod tests {
             let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
 
             assert!(
-                !opt.available && opt.blocker.is_some(),
-                "stop must block rebase: {opt:?}"
+                outcome != RazeForecast::Survives,
+                "stop must block rebase: {outcome:?}"
             );
             assert_eq!(projected_lost, vec![plane]);
             assert!(!next.cities.contains_key(&dest));
@@ -6733,10 +6649,7 @@ mod tests {
             );
 
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -6746,8 +6659,8 @@ mod tests {
             let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
 
             assert!(
-                opt.available && opt.blocker.is_none(),
-                "keep-working must allow rebase: {opt:?}"
+                outcome == RazeForecast::Survives,
+                "keep-working must allow rebase: {outcome:?}"
             );
             assert!(projected_lost.is_empty());
             assert!(next.cities.contains_key(&dest));
@@ -6782,10 +6695,7 @@ mod tests {
             );
 
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -6794,7 +6704,10 @@ mod tests {
             );
             let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
 
-            assert!(!opt.available, "stop-then-restart drops Tomb work: {opt:?}");
+            assert!(
+                outcome != RazeForecast::Survives,
+                "stop-then-restart drops Tomb work: {outcome:?}"
+            );
             assert_eq!(projected_lost, vec![plane]);
             assert!(!next.cities.contains_key(&dest));
             assert!(!next.aircraft.iter().any(|a| a.id == plane));
@@ -6822,10 +6735,7 @@ mod tests {
             turn_orders.push(Order::Rebase { plane, to: dest });
 
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -6834,7 +6744,10 @@ mod tests {
             );
             let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
 
-            assert!(!opt.available, "stop + Tomb build must still raze: {opt:?}");
+            assert!(
+                outcome != RazeForecast::Survives,
+                "stop + Tomb build must still raze: {outcome:?}"
+            );
             assert_eq!(projected_lost, vec![plane]);
             assert!(!next.cities.contains_key(&dest));
             assert!(!next.aircraft.iter().any(|a| a.id == plane));
@@ -6871,10 +6784,7 @@ mod tests {
             let mut turn_orders = plan_orders.clone();
             turn_orders.push(Order::Rebase { plane, to: dest });
 
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -6884,8 +6794,8 @@ mod tests {
             let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
 
             assert!(
-                opt.available,
-                "start + Tomb build pauses production: {opt:?}"
+                outcome == RazeForecast::Survives,
+                "start + Tomb build pauses production: {outcome:?}"
             );
             assert!(projected_lost.is_empty());
             assert!(next.cities.contains_key(&dest));
@@ -6911,10 +6821,7 @@ mod tests {
             turn_orders.push(Order::Rebase { plane, to: dest });
 
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -6924,8 +6831,8 @@ mod tests {
             let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
 
             assert!(
-                opt.available,
-                "invalid PursueMission must not drop Tomb work: {opt:?}"
+                outcome == RazeForecast::Survives,
+                "invalid PursueMission must not drop Tomb work: {outcome:?}"
             );
             assert!(projected_lost.is_empty());
             assert!(next.cities.contains_key(&dest));
@@ -6939,7 +6846,7 @@ mod tests {
     /// and rebased Fighter, whereas omitting the stop order lets Imperial Diwan switch production
     /// off the Settler and saves both.
     #[test]
-    fn rebase_options_respects_india_great_deed_mission_stop_for_diwan() {
+    fn raze_forecast_respects_india_great_deed_mission_stop_for_diwan() {
         use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
         use legatum_core::missions::{MissionRecord, Slot};
@@ -7061,10 +6968,7 @@ mod tests {
             turn_orders.push(Order::Rebase { plane, to: dest });
 
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -7074,8 +6978,8 @@ mod tests {
             let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
 
             assert!(
-                !opt.available,
-                "stopping India mission blocks Diwan switch: {opt:?}"
+                outcome != RazeForecast::Survives,
+                "stopping India mission blocks Diwan switch: {outcome:?}"
             );
             assert_eq!(projected_lost, vec![plane]);
             assert!(!next.cities.contains_key(&dest));
@@ -7102,10 +7006,7 @@ mod tests {
             );
 
             let view = player_view(&s, p0);
-            let opt = rebase_options(&view, home, &plan_orders)
-                .into_iter()
-                .find(|o| o.city == dest)
-                .unwrap();
+            let outcome = forecast(&view, home, &plan_orders, dest);
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,
@@ -7115,8 +7016,8 @@ mod tests {
             let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
 
             assert!(
-                opt.available,
-                "open India mission allows Diwan switch: {opt:?}"
+                outcome == RazeForecast::Survives,
+                "open India mission allows Diwan switch: {outcome:?}"
             );
             assert!(projected_lost.is_empty());
             assert!(next.cities.contains_key(&dest));

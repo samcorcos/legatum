@@ -112,7 +112,7 @@ Network play works like a Civ 6 multiplayer staging room. The host opens a room 
 ### Game setup
 
 - Both the room and direct `POST /api/game` accept **1-8 human players in the first seats** (humans first, then AIs), with 2-8 total players. The room always produces setups in that order.
-- `PlayerSetup.difficulty` (`"Easy" | "Normal" | "Hard"`, omitted = Normal) passes through unchanged; the server's `Session` already hands it to the AI.
+- `PlayerSetup.difficulty` (`"Easy" | "Normal" | "Hard"`, omitted = `"Normal"`; stored names, one step off the screen: `"Hard"` is Normal, `"Normal"` is Easy, `"Easy"` is Very Easy) passes through unchanged; the server's `Session` already hands it to the AI.
 
 ### Types
 

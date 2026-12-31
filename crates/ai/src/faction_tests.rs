@@ -21,7 +21,11 @@ fn all_eight_personalities_are_distinct_and_difficulty_preserves_determinism() {
             .city(1, ME, off(4, 4), 3)
             .unit(1, ME, UnitKind::Spearman, off(4, 4))
             .build();
-        for d in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
+        for d in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             let a = ScriptedBrain::with_difficulty(f, 3, ME, d).orders(&v);
             assert_eq!(a, ScriptedBrain::with_difficulty(f, 3, ME, d).orders(&v));
             assert_valid(&v, &a);

@@ -4922,7 +4922,8 @@ impl Planner<'_> {
                             && !self.view().same_team(self.view().me, p.id)
                             && self.view().at_war(self.view().me, p.id)
                     });
-                    let value = if value > 0 && normal && at_peace && !self.first_settler_pending(c) {
+                    let value = if value > 0 && normal && at_peace && !self.first_settler_pending(c)
+                    {
                         value + self.decisions.settler_priority
                     } else {
                         value
@@ -5338,7 +5339,8 @@ impl Planner<'_> {
                     } else {
                         guarded
                             + i32::from(
-                                self.difficulty == legatum_core::AiDifficulty::Normal && cities >= 3,
+                                self.difficulty == legatum_core::AiDifficulty::Normal
+                                    && cities >= 3,
                             )
                     };
                     if k.military > 0
@@ -5518,15 +5520,16 @@ impl Planner<'_> {
                     | B::ResearchLab => core_factions || (normal && self.faction == Faction::Inca),
                     B::Market | B::Bank => core_factions,
                     B::Granary | B::Mill | B::Supermarket => {
-                        normal && matches!(
-                            self.faction,
-                            Faction::Inca
-                                | Faction::Sparta
-                                | Faction::Aztecs
-                                | Faction::Switzerland
-                                | Faction::Russia
-                                | Faction::Germany
-                        )
+                        normal
+                            && matches!(
+                                self.faction,
+                                Faction::Inca
+                                    | Faction::Sparta
+                                    | Faction::Aztecs
+                                    | Faction::Switzerland
+                                    | Faction::Russia
+                                    | Faction::Germany
+                            )
                     }
                     B::Roadworks => normal && self.faction == Faction::Inca,
                     _ => false,
@@ -9797,7 +9800,8 @@ mod aztecs_tests {
             .city(2, ENEMY, off(16, 5), 3)
             .unit(10, ENEMY, UnitKind::Horseman, off(7, 5))
             .build();
-        let mut brain = ScriptedBrain::with_difficulty(Faction::Aztecs, 42, ME, AiDifficulty::Normal);
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::Aztecs, 42, ME, AiDifficulty::Normal);
         let orders = brain.orders(&v);
         assert!(
             orders.iter().any(|o| matches!(o,
@@ -9843,7 +9847,9 @@ mod aztecs_tests {
                 Some(p) => {
                     ScriptedBrain::with_params(Faction::Aztecs, 42, ME, AiDifficulty::Normal, p)
                 }
-                None => ScriptedBrain::with_difficulty(Faction::Aztecs, 42, ME, AiDifficulty::Normal),
+                None => {
+                    ScriptedBrain::with_difficulty(Faction::Aztecs, 42, ME, AiDifficulty::Normal)
+                }
             };
             brain
                 .orders(v)
@@ -11743,8 +11749,12 @@ mod coastal_fish_tests {
             "Normal planner must give positive improvement_value to FishingBoats on Fish, got {value}"
         );
 
-        let mut brain =
-            crate::ScriptedBrain::with_difficulty(Faction::Athens, 932, owner, AiDifficulty::Normal);
+        let mut brain = crate::ScriptedBrain::with_difficulty(
+            Faction::Athens,
+            932,
+            owner,
+            AiDifficulty::Normal,
+        );
         let orders = brain.plan(&view);
         let picked_boats = orders.iter().any(|o| match *o {
             Order::SetProduction { city, item } | Order::BuyItem { city, item } => {
@@ -11959,7 +11969,7 @@ mod coastal_fish_tests {
         assert_eq!(
             normal_on - easy_on,
             1200,
-            "Normal Sparta should get +1200 strategic Mine bonus over Easy (hard={normal_on}, normal={easy_on}, imp={:?}, stockpiles={:?})",
+            "Normal Sparta should get +1200 strategic Mine bonus over Easy (normal={normal_on}, easy={easy_on}, imp={:?}, stockpiles={:?})",
             mine_opt.improvement,
             view.stockpiles
         );
@@ -12434,7 +12444,10 @@ mod coastal_fish_tests {
         };
         work_opt.cost = 200;
         work_opt.turns = 20;
-        assert_eq!(normal.item_base_value(0, &v.cities[0], &work_opt, &tally), 0);
+        assert_eq!(
+            normal.item_base_value(0, &v.cities[0], &work_opt, &tally),
+            0
+        );
         assert!(easy.item_base_value(0, &v.cities[0], &work_opt, &tally) > 0);
     }
 
@@ -12496,12 +12509,14 @@ mod coastal_fish_tests {
             o
         };
         let tank_val = normal.item_base_value(0, &v.cities[0], &make_opt(UnitKind::Tank), &tally);
-        let inf_val = normal.item_base_value(0, &v.cities[0], &make_opt(UnitKind::Infantry), &tally);
+        let inf_val =
+            normal.item_base_value(0, &v.cities[0], &make_opt(UnitKind::Infantry), &tally);
         assert!(
             tank_val > inf_val,
             "Normal Tank item_base_value ({tank_val}) must outscore Infantry ({inf_val})",
         );
-        let et_val = normal.item_base_value(0, &v.cities[0], &make_opt(UnitKind::EarlyTank), &tally);
+        let et_val =
+            normal.item_base_value(0, &v.cities[0], &make_opt(UnitKind::EarlyTank), &tally);
         let ti_val =
             normal.item_base_value(0, &v.cities[0], &make_opt(UnitKind::TrenchInfantry), &tally);
         assert!(
@@ -12569,10 +12584,7 @@ mod coastal_fish_tests {
             !run(AiDifficulty::Normal),
             "Normal Germany must not buy Ancient Spearman in Medieval era"
         );
-        assert!(
-            run(AiDifficulty::Easy),
-            "Easy difficulty remains unchanged"
-        );
+        assert!(run(AiDifficulty::Easy), "Easy difficulty remains unchanged");
     }
 
     #[test]

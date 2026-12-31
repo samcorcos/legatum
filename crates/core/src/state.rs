@@ -7,14 +7,22 @@ use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The level of an AI empire. Every level plays the same AI; Very Easy and Easy handicap its empire
-/// and weaken barbarians (`handicap`), and none gets a bonus (pillar 6). On screen they read Very Easy, Easy and Normal
-/// (`app/src/lobby.ts::LEVEL_LABEL`). Ignored for human players.
+/// The level of an AI empire, by its name on screen. Every level plays the same AI; Very Easy and
+/// Easy handicap its empire and weaken barbarians (`handicap`), and none gets a bonus (pillar 6).
+/// Ignored for human players.
+///
+/// Saves, tapes, online rooms and the app store the names from before 2026-12-31, each one step
+/// harder: "Easy" is Very Easy, "Normal" is Easy, "Hard" is Normal. Changing that text would change
+/// every state hash.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum AiDifficulty {
+    #[serde(rename = "Easy")]
     VeryEasy,
+    /// The default only because an old save without a level means this one. New games start at Normal.
     #[default]
+    #[serde(rename = "Normal")]
     Easy,
+    #[serde(rename = "Hard")]
     Normal,
 }
 
@@ -32,7 +40,7 @@ pub struct PlayerSetup {
     pub is_human: bool,
     /// Omitted when Easy, so saves, tapes and state hashes from before difficulty existed are
     /// unchanged.
-    #[serde(default, skip_serializing_if = "AiDifficulty::is_normal")]
+    #[serde(default, skip_serializing_if = "AiDifficulty::is_easy")]
     pub difficulty: AiDifficulty,
     /// Normal+Search: this Normal AI decides its plans by rollouts on the engine (`legatum_ai::search`).
     /// An AI choice, not a rule: it changes only which orders the seat submits, never a resource

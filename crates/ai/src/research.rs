@@ -1474,7 +1474,7 @@ mod tests {
 
     #[test]
     fn normal_mongols_skips_masonry_under_threat_and_pushes_horsemanship_after_iron_working() {
-        use legatum_core::AiDifficulty::{Normal, Easy};
+        use legatum_core::AiDifficulty::{Easy, Normal};
         let mk = |f: Faction, known: &[TechId], diff| {
             let mut v = ViewBuilder::new(24, 16)
                 .faction(f)
@@ -1596,7 +1596,7 @@ mod tests {
 
     #[test]
     fn normal_inca_receives_education_science_line_bonus_while_easy_unchanged() {
-        use legatum_core::AiDifficulty::{Normal, Easy};
+        use legatum_core::AiDifficulty::{Easy, Normal};
 
         let known: Vec<TechId> = TechId::ALL
             .into_iter()
@@ -1630,7 +1630,7 @@ mod tests {
 
     #[test]
     fn normal_athens_receives_education_to_flight_bonus_while_easy_unchanged() {
-        use legatum_core::AiDifficulty::{Normal, Easy};
+        use legatum_core::AiDifficulty::{Easy, Normal};
 
         let known: Vec<TechId> = TechId::ALL
             .into_iter()

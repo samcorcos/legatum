@@ -249,7 +249,7 @@ fn veterans_gather_at_an_agoge_city_in_the_window() {
 
 #[test]
 fn gather_veterans_sort_and_limit_are_normal_only() {
-    use legatum_core::AiDifficulty::{VeryEasy, Normal, Easy};
+    use legatum_core::AiDifficulty::{Easy, Normal, VeryEasy};
     let mut v = sparta(70, 15, 17, 0, &[4, 4, 4, 4]);
     for (i, u) in v.units.iter_mut().filter(|u| u.level >= 4).enumerate() {
         u.pos = off(3, 10 - i as i32);

@@ -61,7 +61,7 @@ describe('welcome', () => {
 });
 
 describe('one decision at a time', () => {
-  it('teaches a new era from the Hard plan once, with its exact build and research unlocks', async () => {
+  it('teaches a new era from the AI\'s plan once, with its exact build and research unlocks', async () => {
     const { view, city, ctx } = await opening();
     view.turn = 8;
     view.research.era = 1;
@@ -157,7 +157,7 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])?.why).toBe('Choose a Classical era technology.');
   });
 
-  it('points at Research when the Hard plan starts with a new-era technology', async () => {
+  it('points at Research when the AI\'s plan starts with a new-era technology', async () => {
     const { view, ctx } = await opening();
     view.turn = 8;
     view.research.era = 1;
@@ -459,7 +459,7 @@ describe('one decision at a time', () => {
     expect(s!.steps[1].instruction).toBe('Choose a unit or building to build.');
   });
 
-  it.each(['SetAutoFire', 'UpgradeUnit'] as const)('keeps guiding a unit when Hard chooses %s', async (type) => {
+  it.each(['SetAutoFire', 'UpgradeUnit'] as const)('keeps guiding a unit when the AI chooses %s', async (type) => {
     const { unit, plan, ctx } = await opening();
     unit.kind = 'Spearman';
     unit.military = true;
@@ -928,7 +928,7 @@ describe('one decision at a time', () => {
     expect(advisorWhy(order, guarded, undefined, unit)).toBe('Guard Ostia.');
   });
 
-  it('the first-run tour seed has a Hard move to teach', async () => {
+  it('the first-run tour seed has a move in the AI\'s plan to teach', async () => {
     const client = new FixtureClient();
     await client.newGame(await client.standardSetup('424242', 'Athens', 'India', 'Ada', 'Bo'));
     const plan = JSON.parse(advisor_orders(JSON.stringify(client.view(0)))) as Order[];
@@ -1122,7 +1122,7 @@ describe('only new things once the basics are known', () => {
   });
 });
 
-describe('deals in the Hard plan', () => {
+describe('deals in the AI\'s plan', () => {
   // Deals are optional (advisor review of PR 184): the advisor teaches no deal, so Gold in an offer, a
   // gift to another empire or closing borders in the plan changes nothing it suggests.
   it('makes no suggestion for Gold offers, gifts to a rival or closing borders', async () => {

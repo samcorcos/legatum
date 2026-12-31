@@ -24,7 +24,7 @@
 //! on guard at the front. Off unless named. `NAME=CAP:LETTERS` keeps only the listed behaviours
 //! (`r` research, `u` upgrades, `b` Gold buys, `p` production, `g` hold on guard, `m` rebase to
 //! the front, `o` Oil held back), to measure which of them does the work.
-//! `--rival-difficulty easy|normal|hard` (default hard) sets the difficulty of every seat but the
+//! `--rival-difficulty very-easy|easy|normal` (default normal; `hard` is its old name) sets the difficulty of every seat but the
 //! recorded one, to measure what a player meets below Normal.
 //! `--seat-no-strike NAME,...` drops the seat's `AirStrike` orders in the named arms (hybrid mode), to
 //! measure what the seat wins without its Bombers: the floor under any air defence (#2219).
@@ -213,10 +213,10 @@ fn parse_args() -> Args {
             "--hybrid-defend" => a.hybrid_defend = v == "on",
             "--rival-difficulty" => {
                 a.rival_difficulty = match v.as_str() {
-                    "easy" => AiDifficulty::VeryEasy,
-                    "normal" => AiDifficulty::Easy,
-                    "hard" => AiDifficulty::Normal,
-                    other => panic!("--rival-difficulty easy|normal|hard, not {other}"),
+                    "very-easy" => AiDifficulty::VeryEasy,
+                    "easy" => AiDifficulty::Easy,
+                    "normal" | "hard" => AiDifficulty::Normal,
+                    other => panic!("--rival-difficulty very-easy|easy|normal, not {other}"),
                 }
             }
             "--science-trace" => {
@@ -1476,7 +1476,7 @@ impl Hybrid {
             "dropped_invalid": self.dropped_invalid, "dropped_then": self.dropped_then,
             "rerouted": self.rerouted, "salvaged": self.salvaged,
             "research_steered": self.research_steered,
-            "defence_turns": self.defence_turns, "defence_overrides": self.defence_overrides, "normal_orders": self.normal_orders,
+            "defence_turns": self.defence_turns, "defence_overrides": self.defence_overrides, "hard_orders": self.normal_orders,
             "steered": self.steered, "handed_unit_turns": self.handed_unit_turns,
             "handed_city_turns": self.handed_city_turns, "handed_units": self.handed_units.len(),
             "handed_cities": self.handed_cities.len(),

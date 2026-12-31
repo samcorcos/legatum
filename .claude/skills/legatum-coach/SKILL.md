@@ -5,10 +5,10 @@ description: The post-game coach's playbook for Legatum. Holds the review checkl
 
 # Legatum coach playbook
 
-The goal is that on Hard the user usually doesn't win, through better AI decisions and never by cheating (pillar 6). Each playtest review checks the patterns below, adds evidence, and records a verdict. Keep this file under about 250 lines: merge evidence into existing rows rather than appending.
+The goal is that on Normal the user usually doesn't win, through better AI decisions and never by cheating (pillar 6). Each playtest review checks the patterns below, adds evidence, and records a verdict. Keep this file under about 250 lines: merge evidence into existing rows rather than appending.
 
 ## Review checklist
-- **Training games are training data, not verdicts (lead, 2026-11-07).** A game whose archive metadata has `mode: training` (an AI at the Training level, its battles searched) or `mode: experimental` (an AI at Hard (experimental), not shipped Hard) stays out of the "Hard in his seat" comparisons and the verdict table. Its log (`<app data>/training/<game id>.jsonl`) holds his battle positions and the AI's searched battles for offline labelling.
+- **Training games are training data, not verdicts (lead, 2026-11-07).** A game whose archive metadata has `mode: training` (an AI at the Training level, its battles searched) or `mode: experimental` (the retired experimental level, not the shipped AI) stays out of the "AI in his seat" comparisons and the verdict table. Its log (`<app data>/training/<game id>.jsonl`) holds his battle positions and the AI's searched battles for offline labelling.
 - **When was the game decided?** The VP lead's turn and its size. Did any AI threaten after T100 (pillar 11)?
 - **Every AI's strategy, across the whole game** (user, 2026-10-31): name each AI's effective strategy per phase from the catalogue (`docs/design/research/4x-winning-strategies-2026-10-31.md`). Grade its coherence and commitment, fit to faction and map, power-spike timing, army-follows-intent (idle-army upkeep), expansion and economy, reactions to threats, opportunities and the leader, and diplomacy. Then grade its tactics in battle: exchange ratio, focus fire, lone attacks, stragglers, sieges. Strategy first, tactics second; both are mandatory (agent sections 4 and 4b).
 - **Expansion:** the user's city count at T50, T100 and T150 against the best AI's. Settlers he stole and lost.
@@ -20,14 +20,14 @@ The goal is that on Hard the user usually doesn't win, through better AI decisio
 - **The hold:** once he started the 10-turn hold, what would have broken it (a held rival capital, or the city of a mission from the Industrial Age on) and did any AI try? Count rival units within 3 tiles of each removable VP source per hold turn (`py/camps.py` in coach-8925-celts).
 - **Diplomacy coherence:** peace and war flips, alliances that did nothing, wars declared without an army, peace signed with the leader.
 - **Decision comparison and takeover analysis (updated 2026-12-25, #3161):** the legacy decision-audit/takeover-gap runner stack (decision_audit, seat_run, and tools/decision-audit/) was retired on 2026-12-25 and superseded by `tools/sim/human_bench.py` (backed by `crates/sim/examples/audit_states.rs`), `crates/sim/examples/p881_trace.rs`, and hosted `.github/workflows/ai-bench.yml` runs. Historical decision-diff records remain in `docs/playtests/diffs/` (`docs/playtests/diffs/README.md`). Across 23 historical games (`patterns-2026-11.md`) his edge was founding sooner, army routes and targets, garrisons and escorts, and spending the hoard decisively (not waiting instead of declaring, or more Settlers alone). Report the gates, final unit orders, and Peace desire/score diagnostics that explain any gap; a selected Peace plan is not a signed treaty, and a frequent gate alone is not causal proof. Keep raw saves and tapes outside Git.
-- **The counter and the playbook, every win (user, 2026-11-05):** after his easy 8.9.25 Celts win every fix taught rivals to counter him and none taught AI Celts to play his plan (AI Celts stayed 5.9%). Every review of a win ends with both: rival counters and his faction's playbook for Hard (agent §4d).
-- **Shipping a fix the benchmark can't see** (lead, 2026-11-03: `decisive_buy`, `contest_hold`, `snipe_read`): the benchmark's Hard seat rarely snipes Settlers, buys a decisive Bomber or holds a Celtic goal, so a fix against his tactic reads identical or within noise there. Ship it on when it changes his recorded decisive turn and the benchmark shows no significant harm (rivals-only CI includes zero); say so in the gene's string. Keep it off when the benchmark is significantly worse (the old `settler_safety` pair: +3.12 pp [+0.83, +5.42]).
+- **The counter and the playbook, every win (user, 2026-11-05):** after his easy 8.9.25 Celts win every fix taught rivals to counter him and none taught AI Celts to play his plan (AI Celts stayed 5.9%). Every review of a win ends with both: rival counters and his faction's playbook for the AI (agent §4d).
+- **Shipping a fix the benchmark can't see** (lead, 2026-11-03: `decisive_buy`, `contest_hold`, `snipe_read`): the benchmark's AI seat rarely snipes Settlers, buys a decisive Bomber or holds a Celtic goal, so a fix against his tactic reads identical or within noise there. Ship it on when it changes his recorded decisive turn and the benchmark shows no significant harm (rivals-only CI includes zero); say so in the gene's string. Keep it off when the benchmark is significantly worse (the old `settler_safety` pair: +3.12 pp [+0.83, +5.42]).
 - **Blind spots:** undefended cities, Settlers without escorts, armies that never arrived, sieges abandoned.
 - **His defence, counted** (canary miss, 8.9.25 Celts: he said "my cities were basically undefended almost the entire game"): per turn, his military units in or next to each city and the strongest rival army within 6 hexes. Name the turns he was exposed and unpunished, and which AI could have punished it. Report his garrison plainly; don't let Walls hits make it read as a defence.
 - **His timing and his reasoning** (canary miss, 8.9.25 Celts: he delayed Call the Wild so early VP wouldn't draw a coalition, and used camps as a shield): for each faction trigger or goal he controls, say when he pulled it, the earliest he could have, and what holding back bought him. Look for faction mechanics he used defensively.
 - **Smarter AI or a weaker leader?** (user, 2026-10-17; every review) Split the competitiveness into rubber bands and AI decisions, with numbers (method below). The bands are deliberate (pillar 11); report the balance, never "remove them".
 - **What would have beaten him?** (user, 2026-10-17; every review) Counterfactual branches from the turning points, ranked by how much they cut his seat's win rate (method below).
-- **"Is it the faction?"** (2026-11-01, Aztecs game 2): switch the signature off from the deciding turn with a throwaway core flag gated on `state.turn >= T` (his tape seat and Hard seat), let Hard play his faction from T1 on his map, and run AI-only games with and without the signature (historical `aztecs_smoke` method: a small throwaway paired AI-only harness over 192 games). Report the faction's AI win rate against the even share before naming any balance option, and name only drawback-side options (pillar 8).
+- **"Is it the faction?"** (2026-11-01, Aztecs game 2): switch the signature off from the deciding turn with a throwaway core flag gated on `state.turn >= T` (his tape seat and AI seat), let the AI play his faction from T1 on his map, and run AI-only games with and without the signature (historical `aztecs_smoke` method: a small throwaway paired AI-only harness over 192 games). Report the faction's AI win rate against the even share before naming any balance option, and name only drawback-side options (pillar 8).
 - **Rank fixes across factions** (user, 2026-10-28: "i win whether I play a defensive faction playing defense or ... sparta and just go offense all game"): rank recommendations by how much they'd cut his win rate with any faction, citing the same pattern in earlier games; faction balance gets one line unless he asks.
 
 - **Questions for the designer are only about intent (user, 2026-11-07): "Only ask me questions that you cannot automatically definitively know from the game logs."** Settle what he saw, knew, placed or ordered, and when, from the tape: per-seat visibility, reveal turns, orders. Ask him only about plans and reasons. Drop any question the tape answers, and state the answer in the review instead.
@@ -65,7 +65,7 @@ Check each review against these, add evidence to the reference table, and update
 - One VP short with no two-step plan: Open.
 - AI Sparta can't convert a rush into cities: Fixed for the chain.
 - The AI pays for an army it never uses (the economy gap): Open.
-- Money: Hard spends to a floor, he banks for a moment (user, 2026-11-15: "the AI is basically flat all game"): Open.
+- Money: the AI spends to a floor, he banks for a moment (user, 2026-11-15: "the AI is basically flat all game"): Open.
 - Walls swapped for a shooter mid-build: Fixed by `walls_under_way`.
 - AI defence is tuned against AI attackers: Open.
 - Walls fall in three turns to phalanx Hoplites (a rules gap in the opening): Rule question for the user.
@@ -79,11 +79,11 @@ Check each review against these, add evidence to the reference table, and update
 - The vow can't close a game against several wars: Resolved 2026-10-22.
 - The air stage is uncontested: Open.
 - Obsolete armies (army quality before operations): Open.
-- Hard stops expanding at War; he keeps settling behind Walls: Open.
+- The AI stops expanding at War; he keeps settling behind Walls: Open.
 - Blind to the leader: no known city, no war: Open.
 - His closing VP is a rival's public VP object (a held mission's city, a rival's first capital): Open.
 - The faction kit is a multiplier the AI never gets to use: Open.
-- His veteran army of the faction's unique unit; Hard never fields it: Open.
+- His veteran army of the faction's unique unit; the AI never fields it: Open.
 
 ## References (open only when needed)
 

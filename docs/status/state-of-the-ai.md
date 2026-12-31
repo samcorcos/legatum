@@ -10,6 +10,8 @@ Each landing has its own file in [`ai-landings/`](ai-landings/), named `<YYYY-MM
 
 ## Historical snapshot (retired designer-seat headline, 2026-11-07 to 2026-11-28)
 
+> **Old level names:** entries written before 2026-12-31 use the old AI level names: Hard is today's Normal, Normal is Easy, and Easy is Very Easy ([decision](../design/decisions/2026-12/31-the-ai-level-is-normal-not-hard.md)).
+
 - **Designer vs Hard, last 10 finished games (retired 2026-11-09 snapshot):** 10/10 (100% as of 2026-11-09; historical local archive `~/LegatumData/archive/index.jsonl`; `tools/decision-audit/designer_win_rate.py` was retired and removed in #3161).
 
 Written 2026-11-07 from master `03ba80c64` (`RULES_VERSION` 14; master reached 21 after two-party Peace and 24 after balanced starts, so rows older than that are stale). Historical entries below are preserved as an index; every number names its source file.

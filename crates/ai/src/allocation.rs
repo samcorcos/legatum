@@ -1357,7 +1357,8 @@ pub(crate) mod tests {
 
         // 1. When an unprotected unit is available (UnitId(17)), protected units (10..17)
         //    must be spared while the unprotected unit covers the deficit.
-        let mut b_mixed = ScriptedBrain::with_difficulty(Faction::India, 1, ME, AiDifficulty::Normal);
+        let mut b_mixed =
+            ScriptedBrain::with_difficulty(Faction::India, 1, ME, AiDifficulty::Normal);
         let mut mixed_alloc = OperationAllocation::default();
         for id in 10..17 {
             mixed_alloc.protected_units.insert(UnitId(id));

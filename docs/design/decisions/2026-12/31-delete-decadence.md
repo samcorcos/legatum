@@ -11,5 +11,5 @@
 **What follows from it:**
 
 - A standard game plays exactly as before: decadence has been off in every game since 2026-10-31.
-- An empire's Power and its lead over the average empire stay in the engine, because the Hard AI uses them to judge who is running away with the game.
+- An empire's Power and its lead over the average empire stay in the engine, because the AI uses them to judge who is running away with the game.
 - Dated records (learnings, playtest reviews, older decisions, research notes) keep their mentions of decadence as a record of what was tried.
