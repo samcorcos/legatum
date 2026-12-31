@@ -304,8 +304,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await guide.getByRole('heading', { name: 'Resources: strategic resources begin with Iron' }).evaluate(scrollPaneTo);
     await page.mouse.move(5, 5);
     await shot(page, size, 'e15-guide-era-resources');
-    await guide.locator('.guide-era-table').evaluate(scrollPaneTo);
+    await guide.getByRole('table', { name: 'What uses each era’s resource' }).evaluate(scrollPaneTo);
     await shot(page, size, 'e16-guide-era-table');
+    await guide.getByRole('table', { name: 'What makes each good' }).evaluate(scrollPaneTo);
+    await shot(page, size, 'e16b-guide-goods-table');
     await guide.getByRole('heading', { name: /Improvements: resources and terrain/ }).evaluate(scrollPaneTo);
     await shot(page, size, 'e17-guide-improvements');
   });

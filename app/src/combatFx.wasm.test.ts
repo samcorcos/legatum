@@ -31,8 +31,8 @@ function web(events: Event[], before: PlayerView | null, after: PlayerView, queu
     cues: cueOut(cues),
     plan: {
       volley: p.volley, stepMs: p.stepMs, total: p.total,
-      // Only the web's 3D map asks whose aircraft it is, and whom it strikes.
-      shots: p.shots.map(({ atCity, craft, owner: _o, struck: _s, ...s }) => ({ ...s, at_city: atCity, craft: craft ?? null })),
+      // Only the web's 3D map asks whose aircraft it is, and whom it strikes, and only the web draws no shot whose shooter is out of sight.
+      shots: p.shots.map(({ atCity, craft, owner: _o, struck: _s, unseen: _u, ...s }) => ({ ...s, at_city: atCity, craft: craft ?? null })),
       clashes: p.clashes.map((c) => ({ attacker: c.attacker, defender: c.defender, from: c.from, to: c.to, t: c.t, lunge: c.lunge, mounted: c.mounted, guns: c.guns, rifles: c.rifles, armour: c.armour, at_city: c.atCity, hit: c.hit, seed: c.seed, step_ms: c.stepMs ?? p.stepMs })),
       deaths: p.deaths.map((d) => ({ ...d, unit: fallen(d.unit) })),
       captures: p.captures.map(({ orderedRaze, ...c }) => ({ ...c, ordered_raze: orderedRaze })),

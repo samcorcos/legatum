@@ -1525,7 +1525,7 @@ mod tests {
         });
         connect(&mut s.map, at(4, 6), &[at(10, 6), at(18, 6)]);
         let steel = crate::industry::SupplyKind::Steel;
-        crate::rules::test_support::stock(&mut s, P0, &[(steel, 20)]);
+        crate::rules::test_support::stock(&mut s, P0, &[(steel, 70)]);
         for i in 0..s.map.len() {
             s.player_mut(P0).explored.set(i);
             if i != s.map.index(at(14, 6)).unwrap() {

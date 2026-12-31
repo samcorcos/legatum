@@ -217,9 +217,9 @@ pub(super) fn muster(state: &GameState, p: PlayerId, mission: &Mission) -> Optio
         needs.push(data::tech_name_in(rules, tech));
     }
     needs.extend(
-        crate::industry::unit_supply_kinds(rules, unit)
+        crate::industry::unit_costs(rules, unit)
             .into_iter()
-            .map(|k| k.name()),
+            .map(|cost| cost.kind.name()),
     );
     let hint = if needs.is_empty() {
         name.to_owned()

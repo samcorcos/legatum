@@ -196,27 +196,21 @@ pub enum Order {
     SetScienceConversion {
         to: ScienceConversion,
     },
-    /// How much of a material the works leave alone each turn (`stockpile::reserve`); persists.
-    SetReserve {
-        kind: crate::industry::SupplyKind,
-        keep: i32,
-    },
-    /// Buy from the world market at the end of the turn (`market::settle`), for at most `max_gold`.
-    /// If the price rises too far, fewer are bought. One hand order per material a turn, to buy or
-    /// to sell. Pauses the material's `SetSellAbove` rule this turn.
+    /// Buy from the world market (`market`), at a price fixed for the turn. The Gold is paid with the
+    /// turn's other purchases, in list order, and the materials arrive at the end of the turn. At
+    /// most `market::MOST_A_TURN`, and one hand order per material a turn, to buy or to sell.
+    /// Pauses the material's `SetSellAbove` rule this turn.
     MarketBuy {
         kind: crate::industry::SupplyKind,
         amount: i32,
-        max_gold: i32,
     },
-    /// Sell free stock to the world market at the end of the turn, at whatever price it makes.
+    /// Sell free stock to the world market at the end of the turn, at a price fixed for the turn.
     MarketSell {
         kind: crate::industry::SupplyKind,
         amount: i32,
     },
     /// Standing rule: at the end of every turn, from this one on, sell free stock above this amount
-    /// while the market pays at least 1 Gold a unit. None clears it. Separate from `SetReserve`,
-    /// which only limits the empire's own works.
+    /// while the market pays at least 1 Gold a unit, up to `market::MOST_A_TURN`. None clears it.
     SetSellAbove {
         kind: crate::industry::SupplyKind,
         #[serde(default, skip_serializing_if = "Option::is_none")]

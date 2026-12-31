@@ -156,8 +156,6 @@ export interface MPlayer {
   citiesNamed: number;
   /** What it has saved up of each strategic resource and good (core `Player::stock`). */
   stock?: Partial<Record<SupplyKind, number>>;
-  /** What its works leave of a material, where changed (core `Player::reserve`). */
-  reserve?: Partial<Record<SupplyKind, number>>;
 }
 
 export interface MState {

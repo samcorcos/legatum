@@ -182,7 +182,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
       {resource && !t.wonder && !t.landmark && (
         <div className={`resource-line ${isStrategic(resource) ? 'strategic' : 'bonus'}`}>
           <ul className="tilecard-benefits">
-            {resourceBenefitLines(resource, view.research.known, watching ? ownerFaction : faction, watching, owner ? empireIfMet(view, owner.id) : undefined, isIndustryMode(view)).map((line) => <li key={line}><Amounts text={line} /></li>)}
+            {resourceBenefitLines(resource, view.research.known, watching ? ownerFaction : faction, watching, isIndustryMode(view)).map((line) => <li key={line}><Amounts text={line} /></li>)}
           </ul>
           {resourceStatus && <div className={`tilecard-status ${(t.improvement?.pillaged || (isDormant(t, view.me, faction, view.research?.known) && !isStrategic(resource))) ? 'bad' : ''}`} data-testid="tile-improvement"><Amounts text={resourceStatus} /></div>}
         </div>

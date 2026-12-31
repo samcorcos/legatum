@@ -23,11 +23,10 @@ use legatum_core::concessions::{
     imposed_lump_request,
 };
 use legatum_core::diplomacy::{MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, PEACE_TRUCE_TURNS, PeaceProposal};
-use legatum_core::industry::SupplyKind;
+use legatum_core::industry::{SMALL_COST, SupplyKind};
 use legatum_core::limited_wars::{CONQUEST_TARGET, Settlement};
 use legatum_core::missions::DemandView;
 use legatum_core::resources::Resource;
-use legatum_core::stockpile::COST;
 use legatum_core::{CityId, Order, PlayerId, TeamId};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -49,7 +48,7 @@ const KEPT_BY_THE_STRONGER: i32 = 10;
 /// stands for: as for a bounty.
 const RELIEF_MOST: i32 = 40;
 const RELIEF_GOLD: i32 = 20;
-/// What each `COST` of a resource its payer has to spare is worth at the peace table, to either side.
+/// What each 10 of a resource its payer has to spare is worth at the peace table, to either side.
 const SPARE_GOLD: i32 = 40;
 /// What we take it to be worth to a rival that runs short, whose own needs are hidden, and what we
 /// take one to pay for it.
@@ -304,11 +303,11 @@ impl Planner<'_> {
         if payer == self.view().me {
             self.resource_give_gold(t.resource, t.amount, price)
         } else {
-            (t.amount * price + COST - 1) / COST
+            (t.amount * price + SMALL_COST - 1) / SMALL_COST
         }
     }
 
-    /// The least Gold each `COST` of a resource costs its payer: goods to spare, or, for a rival that
+    /// The least Gold each 10 of a resource costs its payer: goods to spare, or, for a rival that
     /// shows it has none, goods it needs. What we need ourselves is counted from our own plans.
     fn goods_price(&self, payer: PlayerId, resource: Resource) -> i32 {
         let v = self.view();
@@ -319,7 +318,7 @@ impl Planner<'_> {
             .and_then(|(s, k)| s.get(&k))
             .copied()
             .unwrap_or(0);
-        if payer != v.me && spare < COST {
+        if payer != v.me && spare < SMALL_COST {
             THEIR_ASK_GOLD
         } else {
             SPARE_GOLD
@@ -331,7 +330,7 @@ impl Planner<'_> {
     fn stream_cost(&self, payer: PlayerId, resource: Resource, rate: i32, turns: i32) -> i32 {
         let price = i64::from(self.goods_price(payer, resource) * LATER_PERCENT);
         let turns = i64::from(turns);
-        let spare = i64::from(rate) * turns * price / i64::from(100 * 100 * COST);
+        let spare = i64::from(rate) * turns * price / i64::from(100 * 100 * SMALL_COST);
         let used = if payer == self.view().me {
             i64::from(self.resource_income_gold(resource, rate)) * turns / i64::from(100 * TURNS)
         } else {
@@ -352,7 +351,7 @@ impl Planner<'_> {
             let worth = if c.recipient == v.me {
                 i64::from(self.resource_want_gold(t.resource, all))
             } else if self.short_of(team, t.resource) {
-                i64::from(all) * i64::from(THEIR_BID_GOLD) / i64::from(COST)
+                i64::from(all) * i64::from(THEIR_BID_GOLD) / i64::from(SMALL_COST)
             } else {
                 0
             };

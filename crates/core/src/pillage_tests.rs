@@ -59,7 +59,7 @@ fn enemy_military_unit_denies_tile_yields_and_strategic_supply() {
         t.improved = true;
     }
     let yields_before = economy::city_totals(&s, &s.cities[&cid]);
-    assert_eq!(income(&s, PlayerId(0), SupplyKind::Iron), 3);
+    assert_eq!(income(&s, PlayerId(0), SupplyKind::Iron), 1);
 
     // Enemy military unit sits on the Iron deposit.
     let raider = spawn_unit(&mut s, PlayerId(1), UnitKind::Horseman, iron);
@@ -87,9 +87,9 @@ fn enemy_military_unit_denies_tile_yields_and_strategic_supply() {
     // Removing the enemy restores yields and the full Iron income.
     let mut restored = next;
     restored.units.remove(&raider);
-    assert_eq!(income(&restored, PlayerId(0), SupplyKind::Iron), 3);
+    assert_eq!(income(&restored, PlayerId(0), SupplyKind::Iron), 1);
     let (after_clear, _) = resolve_turn(&restored, &BTreeMap::new());
-    assert_eq!(held(after_clear.player(PlayerId(0)), SupplyKind::Iron), 3);
+    assert_eq!(held(after_clear.player(PlayerId(0)), SupplyKind::Iron), 1);
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn peaceful_or_civilian_unit_does_not_deny_yields_or_supply() {
     // Enemy Settler (non-military) does not deny yields or supply.
     let settler = spawn_unit(&mut s, PlayerId(1), UnitKind::Settler, iron);
     assert!(economy::worked_tiles(&s, &s.cities[&cid]).contains(&iron));
-    assert_eq!(income(&s, PlayerId(0), SupplyKind::Iron), 3);
+    assert_eq!(income(&s, PlayerId(0), SupplyKind::Iron), 1);
     s.units.remove(&settler);
 
     // Peaceful military unit does not deny yields or supply.
@@ -119,7 +119,7 @@ fn peaceful_or_civilian_unit_does_not_deny_yields_or_supply() {
     }
     spawn_unit(&mut s, PlayerId(1), UnitKind::Horseman, iron);
     assert!(economy::worked_tiles(&s, &s.cities[&cid]).contains(&iron));
-    assert_eq!(income(&s, PlayerId(0), SupplyKind::Iron), 3);
+    assert_eq!(income(&s, PlayerId(0), SupplyKind::Iron), 1);
     assert!(!player_view(&s, PlayerId(0)).tile(iron).unwrap().blocked);
 }
 
@@ -273,8 +273,8 @@ fn pillage_mine_gives_era_scaled_gold_and_cuts_supply_bonus() {
         t.resource = Some(Resource::Iron);
         t.improved = true;
     }
-    // Germany gets 2 * (2 + 1) = 6 Iron from a mined deposit, 4 unmined/pillaged.
-    assert_eq!(income(&s, PlayerId(0), SupplyKind::Iron), 6);
+    // Germany gets 2 Iron from a mined deposit, none from an unmined or pillaged one.
+    assert_eq!(income(&s, PlayerId(0), SupplyKind::Iron), 2);
 
     let raider = spawn_unit(&mut s, PlayerId(1), UnitKind::Horseman, iron);
     let gold_before = s.player(PlayerId(1)).gold;
@@ -295,9 +295,9 @@ fn pillage_mine_gives_era_scaled_gold_and_cuts_supply_bonus() {
     // Raider received the 50 Gold pillage payout (plus any turn income).
     assert!(next.player(PlayerId(1)).gold >= gold_before + 50);
 
-    // Once raider leaves the tile, Germany gets only base deposit supply (4), not mined (6).
+    // Once the raider leaves the tile, the wrecked Mine still pays nothing.
     next.units.remove(&raider);
-    assert_eq!(income(&next, PlayerId(0), SupplyKind::Iron), 4);
+    assert_eq!(income(&next, PlayerId(0), SupplyKind::Iron), 0);
     let iron_view = player_view(&next, PlayerId(0))
         .stockpiles
         .iter()
@@ -306,7 +306,7 @@ fn pillage_mine_gives_era_scaled_gold_and_cuts_supply_bonus() {
         .clone();
     assert!(iron_view.deposits[0].pillaged);
     assert!(!iron_view.deposits[0].mined);
-    assert_eq!(iron_view.deposits[0].supply, 4);
+    assert_eq!(iron_view.deposits[0].supply, 0);
 }
 
 #[test]
@@ -404,7 +404,7 @@ fn repair_pillaged_improvement_costs_half_and_restores_yields() {
     let t = next.map.get(iron).unwrap();
     assert!(t.improved);
     assert!(!t.pillaged);
-    assert_eq!(income(&next, PlayerId(0), SupplyKind::Iron), 3);
+    assert_eq!(income(&next, PlayerId(0), SupplyKind::Iron), 1);
 }
 
 #[test]

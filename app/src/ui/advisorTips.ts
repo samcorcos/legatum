@@ -4,16 +4,16 @@
  * tile to get iron"). The failure mode is repetitive advice, so every tip is rationed: one key per situation, a
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
-import { canTrade, howToGet, marketLimits } from '../market';
+import { canTrade, howToGet } from '../market';
 import { distance, hexAt, hexEq, neighbors } from '../hex';
-import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
+import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
-import { STRATEGIC_RESOURCES, withArticle, withThe } from '../resources';
-import { COST, freeStock, materialShortage } from '../stockpile';
+import { STRATEGIC_RESOURCES, itemCosts, withArticle, withThe } from '../resources';
+import { SMALL_COST, amountOf, freeStock, materialShortage } from '../stockpile';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
-import { pendingSpend, siegeSupplyKinds } from './productionPurchases';
+import { pendingSpend, siegeCosts } from './productionPurchases';
 import { effectiveProduction, productionQueue } from '../orders';
 import { isExploring } from '../automation';
 import { clicksTo, clicksToCity, tileCycle } from '../map/tileCycle';
@@ -22,7 +22,7 @@ import { pluralName, upperFirst, verbFor } from '../plural';
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { captureForecast, citiesUnderAttack, forceText } from '../siege';
-import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
+import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, Resource, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { goldForCity, queuedBuy } from '../buyCity';
 import { freeGold } from '../deals';
@@ -398,14 +398,14 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const outside = byDistance.find((u) => u.siege_offer?.blocker?.includes('territory') && !cityFireIsLethal(v, u));
   // A unit outside your borders is told about the territory first (core `rules/siege.rs`), so its blocker never
   // names the material. Walking it home is no use without enough, so that is checked here as well.
-  const material = siegeSupplyKinds(v)[0];
-  const lack = (outside && materialShortage(spend.available({ type: 'UpgradeSiege', unit: outside.id }).stock, siegeSupplyKinds(v)))
-    ?? blockers.find((b) => b.includes(`${COST} ${material}:`))?.replace(/^Siege: n/, 'N');
+  const material = siegeCosts(v)[0]?.kind;
+  const lack = (outside && materialShortage(spend.available({ type: 'UpgradeSiege', unit: outside.id }).stock, siegeCosts(v)))
+    ?? blockers.find((b) => b.includes(`${SMALL_COST} ${material}:`))?.replace(/^Siege: n/, 'N');
   if (lack) {
     // With none coming in, the shortage itself says how to get some. The market sells it, or a deal does.
     const get = material && howToGet(v, material);
     const wait = !/\bready in\b/.test(lack) ? (get ? ` Or ${get}.` : '') : get ? ` Wait, or ${get}.` : ` Wait for more ${material}.`;
-    return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + wait, target: material ? { kind: 'control', name: 'stockpile', value: material } : null }] };
+    return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${SMALL_COST} ${material}.`, steps: [{ instruction: lack + wait, target: material ? { kind: 'control', name: 'stockpile', value: material } : null }] };
   }
   const home = outside && nearest(cities.filter((c) => !isOccupied(c)), outside.pos);
   if (outside && home) {
@@ -555,20 +555,31 @@ function garrisonTip(v: PlayerView, locks: LockLog): Tip | null {
     steps: [{ instruction: `Consider Peace with ${people} in Diplomacy.`, target: { kind: 'control', name: 'diplomacy' } }] };
 }
 
+/** The cheapest thing that takes `r`: one a city can start, else any this people builds. Null when nothing does. */
+function firstUser(v: PlayerView, cities: readonly CityView[], r: Resource): { name: string; amount: number } | null {
+  const faction = v.players.find((p) => p.id === v.me)?.faction ?? 'India';
+  const every: ProductionItem[] = [...BUILDING_KINDS.map((building) => ({ kind: 'Building', building }) as const), ...UNIT_KINDS.map((unit) => ({ kind: 'Unit', unit }) as const)]
+    .filter((it) => availableToPlayer(faction, it, isIndustryMode(v)));
+  const users = (items: readonly ProductionItem[]) => items.map((item) => ({ name: itemName(item, faction), amount: amountOf(itemCosts(v, item), r) }))
+    .filter((u) => u.amount > 0).sort((a, b) => a.amount - b.amount);
+  return users(cities.flatMap((c) => c.detail?.options ?? []).map((o) => o.item))[0] ?? users(every)[0] ?? null;
+}
+
 function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], placingTile: number | null): Tip | null {
   const cities = buildCities(v);
   if (!cities.length) return null;
   for (const r of STRATEGIC_RESOURCES) {
     const s = v.stockpiles?.find((row) => row.kind === r);
-    if (!s?.revealed || s.deposits?.length || s.income.total > 0 || freeStock(s) >= COST) continue;
-    const reason = `Some units and buildings cost ${COST} ${r}, and you don’t have enough${canTrade(v, r) ? '; the world market sells it' : ''}.`;
+    const user = s?.revealed ? firstUser(v, cities, r) : null;
+    if (!s || !user || s.deposits?.length || s.income.total > 0 || freeStock(s) >= user.amount) continue;
+    const reason = `${upperFirst(withArticle(user.name))} costs ${user.amount} ${r}, and you don’t have enough${canTrade(v, r) ? '; the world market sells it' : ''}.`;
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.
     const tileBought = orders.some((o) => o.type === 'BuyTile' && free.some((f) => hexEq(f.pos, o.tile)));
     if (tileBought) continue;
-    // Gold a market order or an offer already promises is not for spending twice.
-    const gold = Math.min(v.economy.gold, freeGold(v, [...orders]) - marketLimits(orders));
+    // Gold a purchase or an offer already promises is not for spending twice.
+    const gold = Math.min(v.economy.gold, freeGold(v, [...orders]));
     const canBuy = (city: CityView) => !isNoGoldPlayer(v) && !city.detail?.buy_tile_blocker && !orders.some((o) => (o.type === 'BuyTile' || o.type === 'BuyItem') && o.city === city.id);
     const offers = cities.filter(canBuy).flatMap((city) => (city.detail?.buyable_tiles ?? []).filter((b) => b.price <= gold).filter((b) => free.some((f) => hexEq(f.pos, b.tile))).map((b) => ({ city, ...b })))
       .sort((a, b) => a.price - b.price);

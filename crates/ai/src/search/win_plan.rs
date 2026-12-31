@@ -1117,7 +1117,13 @@ fn refine_gold_spending(
             SupplyKind::Oil
         };
 
-        let mut candidates: Vec<(i64, i32, UnitId, Vec<SupplyKind>)> = Vec::new();
+        let reserve = bombers
+            * legatum_core::stockpile::amount_of(
+                &legatum_core::industry::unit_costs(view.rule_experiments, UnitKind::Bomber),
+                bomber_kind,
+            );
+
+        let mut candidates: Vec<(i64, i32, UnitId, Vec<legatum_core::industry::Cost>)> = Vec::new();
         for u in view.units.iter().filter(|u| u.owner == me) {
             if !is_military(u.kind) || u.kind == UnitKind::Scout || u.hp < 40 {
                 continue;
@@ -1146,11 +1152,8 @@ fn refine_gold_spending(
             {
                 score = score * 135 / 100;
             }
-            let needs = legatum_core::industry::upgrade_supply_needs(
-                view.rule_experiments,
-                u.kind,
-                new_kind,
-            );
+            let needs =
+                legatum_core::industry::upgrade_costs(view.rule_experiments, u.kind, new_kind);
             candidates.push((score, cost, u.id, needs));
         }
 
@@ -1163,9 +1166,8 @@ fn refine_gold_spending(
             {
                 continue;
             }
-            if (needs.contains(&bomber_kind) && stock.uses_soon(bomber_kind) <= bombers)
-                || !stock.pay(&needs)
-            {
+            let takes = legatum_core::stockpile::amount_of(&needs, bomber_kind);
+            if (takes > 0 && stock.free_soon(bomber_kind) - takes < reserve) || !stock.pay(&needs) {
                 continue;
             }
             // Replace any passive SleepUnit/SkipUnit for this unit with UpgradeUnit.
@@ -2698,7 +2700,7 @@ mod tests {
         view.turn = 180;
         view.economy.gold = 2_000;
         view.economy.gold_per_turn.total = 100;
-        // City 1 is already building a Bomber (10 of 20 Machines set aside); City 2 is a
+        // City 1 is already building a Bomber (30 of 60 Machines set aside); City 2 is a
         // working Factory city with an open hangar.
         view.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Unit {
             unit: UnitKind::Bomber,
@@ -2709,9 +2711,11 @@ mod tests {
         });
         view.stockpiles
             .push(legatum_core::stockpile::StockpileView {
-                set_aside: 10,
-                ..crate::fixture::stockpile(SupplyKind::Machines, 20, 0)
+                set_aside: 30,
+                ..crate::fixture::stockpile(SupplyKind::Machines, 60, 0)
             });
+        view.stockpiles
+            .push(crate::fixture::stockpile(SupplyKind::Oil, 10, 0));
         if let Some(u) = view.units.iter_mut().find(|u| u.id == UnitId(10)) {
             u.upgrade_to = Some(UnitKind::EarlyTank);
             u.upgrade_cost = Some(200);

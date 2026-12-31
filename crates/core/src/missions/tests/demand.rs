@@ -5,12 +5,11 @@ use super::named::{Field, field, set_war};
 use super::*;
 use crate::concessions::{Concession, RATE_PER_CITY, Record, Term};
 use crate::game::spawn_unit;
-use crate::industry::SupplyKind;
+use crate::industry::{self, SupplyKind};
 use crate::limited_wars::WarToll;
 use crate::resources::Resource;
 use crate::rules::battle;
 use crate::rules::test_support::stock;
-use crate::stockpile;
 
 const P2: PlayerId = PlayerId(2);
 
@@ -44,7 +43,7 @@ fn ally(s: &mut GameState, foe: PlayerId) {
         .start_alliance(teams.0, teams.1);
 }
 
-/// `n` deposits in the land of `city`, not worked.
+/// `n` working Mines or wells in the land of `city` that everyone has seen, for 1 a turn each.
 fn deposits(s: &mut GameState, city: CityId, resource: Resource, n: usize) -> Vec<Hex> {
     let at = s.cities[&city].pos;
     let mut ring: Vec<Hex> = at.neighbors().into_iter().collect();
@@ -52,8 +51,30 @@ fn deposits(s: &mut GameState, city: CityId, resource: Resource, n: usize) -> Ve
     ring.truncate(n);
     for h in &ring {
         s.map.get_mut(*h).unwrap().resource = Some(resource);
+        work(s, *h);
     }
     ring
+}
+
+/// Improves the deposit on `h`, and everyone sees it.
+fn work(s: &mut GameState, h: Hex) {
+    let i = s.map.index(h).unwrap();
+    let len = s.map.tiles.len();
+    let tile = &mut s.map.tiles[i];
+    tile.improved = true;
+    let owner = tile.owner;
+    for p in [P0, P1, P2] {
+        let memory = &mut s.player_mut(p).tile_memory;
+        memory.resize(len, None);
+        memory[i] = Some(crate::state::TileMemory {
+            owner,
+            ruin: false,
+            improved: true,
+            terrain_improvement: None,
+            pillaged: false,
+            city: None,
+        });
+    }
 }
 
 /// P0 and P1 know Iron and P0 can train a unit that needs it, with none in stock.
@@ -116,7 +137,7 @@ fn a_resource_is_asked_of_the_nearest_supplier_at_the_rate_one_city_brings() {
     short_of_iron(&mut f.s);
     // Nobody has it: 100 Gold instead.
     assert_eq!(asked(&f.s, Want::Resource), (P2, None));
-    for (n, rate) in [(1, 2), (2, 4), (4, 4)] {
+    for (n, rate) in [(1, 1), (2, 2), (5, 4)] {
         let mut s = f.s.clone();
         deposits(&mut s, f.near, Resource::Iron, n);
         let q = quote(&s, Want::Resource).unwrap();
@@ -124,11 +145,11 @@ fn a_resource_is_asked_of_the_nearest_supplier_at_the_rate_one_city_brings() {
             asked(&s, Want::Resource),
             (P1, Some((Resource::Iron, rate)))
         );
-        assert_eq!((q.lacks, q.output), (stockpile::COST, 2 * n as i32));
+        assert_eq!((q.lacks, q.output), (industry::SMALL_COST, n as i32));
         assert!(rate <= RATE_PER_CITY);
         // The nearer supplier is asked, though it has less.
         deposits(&mut s, close, Resource::Iron, 1);
-        assert_eq!(asked(&s, Want::Resource), (P2, Some((Resource::Iron, 2))));
+        assert_eq!(asked(&s, Want::Resource), (P2, Some((Resource::Iron, 1))));
     }
 }
 
@@ -136,14 +157,18 @@ fn a_resource_is_asked_of_the_nearest_supplier_at_the_rate_one_city_brings() {
 fn what_is_in_stock_or_owed_already_is_not_asked_for() {
     let mut f = arena();
     short_of_iron(&mut f.s);
-    deposits(&mut f.s, f.near, Resource::Iron, 2);
+    deposits(&mut f.s, f.near, Resource::Iron, 4);
     let iron = |n| (P1, Some((Resource::Iron, n)));
     assert_eq!(asked(&f.s, Want::Resource), iron(4));
     let mut full = f.s.clone();
-    stock(&mut full, P0, &[(SupplyKind::Iron, stockpile::COST)]);
+    stock(&mut full, P0, &[(SupplyKind::Iron, industry::SMALL_COST)]);
     assert_eq!(asked(&full, Want::Resource), (P1, None));
     let mut few = f.s.clone();
-    stock(&mut few, P0, &[(SupplyKind::Iron, stockpile::COST - 1)]);
+    stock(
+        &mut few,
+        P0,
+        &[(SupplyKind::Iron, industry::SMALL_COST - 1)],
+    );
     assert_eq!(quote(&few, Want::Resource).unwrap().lacks, 1);
     // What it pays this team already is taken off.
     let mut owing = f.s.clone();
@@ -169,7 +194,7 @@ fn oil_is_asked_for_only_once_combustion_shows_it() {
     .map(|k| (k, 99))
     .into();
     stock(&mut f.s, P0, &all);
-    deposits(&mut f.s, f.near, Resource::Oil, 2);
+    deposits(&mut f.s, f.near, Resource::Oil, 4);
     assert_eq!(asked(&f.s, Want::Resource), (P1, None));
     f.s.player_mut(P0).techs.insert(TechId::Combustion);
     assert_eq!(asked(&f.s, Want::Resource), (P1, None), "Rome can't see it");
@@ -216,6 +241,8 @@ fn deposits_in_the_fog_or_on_free_land_change_nothing() {
     assert_eq!(asked(&free, Want::Resource), (P1, None));
     let seen = f.s.map.len();
     (0..seen).for_each(|n| fog.player_mut(P0).explored.set(n));
+    assert_eq!(asked(&fog, Want::Resource), (P1, None), "no Mines yet");
+    spots[1..].iter().for_each(|h| work(&mut fog, *h));
     assert_eq!(asked(&fog, Want::Resource), (P1, Some((Resource::Iron, 4))));
 }
 
@@ -579,7 +606,7 @@ fn a_resource_counts_when_the_first_payment_arrives_in_full() {
             amount: 4,
         };
         let far = a.s.cities_of(P1).next().unwrap().id;
-        deposits(&mut a.s, far, Resource::Iron, 2);
+        deposits(&mut a.s, far, Resource::Iron, 4);
         let r = a.s.player_mut(P0).missions.get_mut(&key).unwrap();
         r.demand.as_mut().unwrap().resource = Some(term);
         a.storm();
@@ -610,7 +637,7 @@ fn a_real_delivery_finishes_or_fails_it() {
         let mut a = attempt(Faction::Russia);
         short_of_iron(&mut a.s);
         let home = a.s.cities_of(P1).next().unwrap().id;
-        let ring = deposits(&mut a.s, home, Resource::Iron, 2);
+        let ring = deposits(&mut a.s, home, Resource::Iron, 4);
         begin(&mut a.s, a.slot, a.town);
         let term = a.demand().resource.unwrap();
         assert_eq!((term.resource, term.amount), (Resource::Iron, 4));
@@ -622,7 +649,7 @@ fn a_real_delivery_finishes_or_fails_it() {
         }
         a.turn(&[(P0, offer)]);
         if !deposits_left {
-            // Raiders on both tiles this turn: nothing arrives.
+            // Raiders on every Mine this turn: nothing arrives.
             stock(&mut a.s, P1, &[]);
             let (rome, raiders) = (a.s.team_of(P1), a.s.team_of(P2));
             let d = a.s.diplomacy.as_mut().unwrap();
@@ -790,7 +817,7 @@ fn a_resource_mission_ends_when_the_deposits_are_gone_for_good() {
     let end = |change: &dyn Fn(&mut GameState, &[Hex])| {
         let mut a = attempt(Faction::Russia);
         short_of_iron(&mut a.s);
-        let ring = deposits(&mut a.s, a.taken, Resource::Iron, 2);
+        let ring = deposits(&mut a.s, a.taken, Resource::Iron, 4);
         begin(&mut a.s, a.slot, a.town);
         assert_eq!(a.demand().resource.unwrap().amount, 4);
         change(&mut a.s, &ring);
@@ -1060,7 +1087,7 @@ fn a_game_saved_before_the_payment_ends_the_same() {
 fn deposits_a_third_empire_holds_are_not_asked_for() {
     let mut a = attempt(Faction::Russia);
     short_of_iron(&mut a.s);
-    let ring = deposits(&mut a.s, a.taken, Resource::Iron, 2);
+    let ring = deposits(&mut a.s, a.taken, Resource::Iron, 4);
     let iron = (P1, Some((Resource::Iron, 4)));
     assert_eq!(asked(&a.s, Want::Resource), iron);
     begin(&mut a.s, a.slot, a.town);

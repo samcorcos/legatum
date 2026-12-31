@@ -200,12 +200,6 @@ pub fn visible_events(
         .chain(&after.cities)
         .map(|c| c.name.as_str())
         .collect();
-    let met: BTreeSet<_> = after
-        .players
-        .iter()
-        .filter(|p| after.diplomacy.met.contains(&p.team))
-        .map(|p| p.id)
-        .collect();
     let decisive = decisive_losses(events, &teammates, before.diplomacy.legacy);
     events
         .iter()
@@ -359,22 +353,6 @@ pub fn visible_events(
                         } else if let Some((seen_owner, kind, _)) = then {
                             (*target_owner, *target_kind) = (seen_owner, kind);
                         }
-                    }
-                    return Some(VisibleEvent::Complete(told));
-                }
-                Event::MarketBought { player, rivals, .. }
-                    if teammates.contains(player) && !rivals.is_empty() =>
-                {
-                    let mut told = event.clone();
-                    if let Event::MarketBought {
-                        rivals,
-                        unmet_rivals,
-                        ..
-                    } = &mut told
-                    {
-                        let all = rivals.len();
-                        rivals.retain(|&p| teammates.contains(&p) || met.contains(&p));
-                        *unmet_rivals = rivals.len() < all;
                     }
                     return Some(VisibleEvent::Complete(told));
                 }

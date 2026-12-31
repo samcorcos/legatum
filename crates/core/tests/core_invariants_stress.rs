@@ -64,7 +64,6 @@ fn order_tag(order: &Order) -> &'static str {
         Order::SetResearchQueue { .. } => "SetResearchQueue",
         Order::SetResearchGoal { .. } => "SetResearchGoal",
         Order::SetScienceConversion { .. } => "SetScienceConversion",
-        Order::SetReserve { .. } => "SetReserve",
         Order::MarketBuy { .. } => "MarketBuy",
         Order::MarketSell { .. } => "MarketSell",
         Order::SetSellAbove { .. } => "SetSellAbove",
@@ -124,7 +123,6 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "SetResearchQueue",
     "SetResearchGoal",
     "SetScienceConversion",
-    "SetReserve",
     "MarketBuy",
     "MarketSell",
     "SetSellAbove",
@@ -1415,18 +1413,13 @@ fn generate_exhaustive_fuzz_orders(
         list.push(Order::SetScienceConversion {
             to: pick(&mut rng, ALL_CONVERSIONS),
         });
-        list.push(Order::SetReserve {
-            kind: legatum_core::SupplyKind::Steel,
-            keep: rng.range(0, 70) as i32 - 10,
-        });
         list.push(Order::MarketBuy {
             kind: pick(&mut rng, &legatum_core::SupplyKind::ALL),
-            amount: rng.range(-5, 200) as i32,
-            max_gold: rng.range(-5, 2_000) as i32,
+            amount: rng.range(-5, 60) as i32,
         });
         list.push(Order::MarketSell {
             kind: pick(&mut rng, &legatum_core::SupplyKind::ALL),
-            amount: rng.range(-5, 200) as i32,
+            amount: rng.range(-5, 60) as i32,
         });
         list.push(Order::SetSellAbove {
             kind: pick(&mut rng, &legatum_core::SupplyKind::ALL),

@@ -10,7 +10,7 @@ describe('faction content and setup', () => {
     expect(foundry).toContain('+6 Production');
     expect(foundry).not.toContain('Food');
     expect(foundry).toContain('Upgrades a Workshop in a city of 4 or more');
-    expect(foundry).toContain('Costs 10 Iron');
+    expect(foundry).toContain('Costs 50 Iron');
     const lyceum = itemDescription(FACTION_PIECES.Athens.item, 'Athens');
     expect(lyceum).toContain('70 Production');
     expect(lyceum).toContain('+5 Science');

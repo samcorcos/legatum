@@ -9,7 +9,7 @@ import { firstScienceForecast } from '../research';
 import { allResearched, eraName, eraNumeral, queueSchedule } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
 import { signed } from './bits';
-import { goldLedger, SALES_NOTE } from '../market';
+import { goldLedger } from '../market';
 import { GameMenu } from './GameMenu';
 import { SupplyChips } from './SupplyChips';
 import { Wordmark } from '../brand/ornaments';
@@ -125,7 +125,6 @@ export function TopBar() {
   const queued = e.gold - gold;
   const ledger = goldLedger(view, orders ?? [], errors ?? []);
   const goldNotes = <>
-    {ledger.sales > 0 && <div className="bd-note" data-testid="sales-note">{SALES_NOTE}</div>}
     {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {thousands(e.gold)} · queued this turn −{thousands(queued)} · left to spend {thousands(gold)}</div>}
     {decadence > 0 && mePublic && <DecadenceNote percent={decadence} lead={mePublic.lead_percent ?? 0} />}
     <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>

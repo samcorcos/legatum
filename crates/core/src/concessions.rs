@@ -675,7 +675,7 @@ pub(crate) fn reserve_in(
 
 /// What each agreement delivers at the end of this turn as things stand, in the order of
 /// `DiplomacyState::concessions`: from the payer's fresh output and free stock, the oldest
-/// agreement first, and never more than the recipient can store. While a turn is planned nothing has
+/// agreement first, and never more than the recipient can store beside what it bought at the market. While a turn is planned nothing has
 /// been dealt yet, so `dealt` is `None`.
 pub(crate) fn transfers(state: &GameState, dealt: Option<&Dealt>) -> Vec<i32> {
     let Some(d) = &state.diplomacy else {
@@ -704,7 +704,7 @@ pub(crate) fn transfers(state: &GameState, dealt: Option<&Dealt>) -> Vec<i32> {
             crate::validation::MAX_STORED
                 - crate::stockpile::held(state.player(to), kind)
                 - fresh(to)
-                - dealt.map_or(0, |t| t.arriving(to, kind))
+                - state.player(to).arriving.get(&kind).copied().unwrap_or(0)
         });
         let paid = term.amount.min(*spare).min(*room).max(0);
         *spare -= paid;
@@ -716,12 +716,10 @@ pub(crate) fn transfers(state: &GameState, dealt: Option<&Dealt>) -> Vec<i32> {
 
 /// What the end of a turn has already settled when the payments are collected.
 pub(crate) struct Dealt {
-    /// Each empire's loose stock before any deal, Peace or sale of the turn. A payment comes from
-    /// this and from fresh output, so nothing received this turn pays anyone, and goods sold on at
-    /// once are not counted against what the empire had.
+    /// Each empire's loose stock before any deal or Peace of the turn, without what it sold at the
+    /// market. A payment comes from this and from fresh output, so nothing received this turn pays
+    /// anyone.
     had: BTreeMap<(PlayerId, SupplyKind), i32>,
-    /// Bought at the market and paid for: stored after the payments, so they keep their room.
-    pub arriving: Vec<(PlayerId, SupplyKind, i32)>,
 }
 
 impl Dealt {
@@ -735,19 +733,11 @@ impl Dealt {
         let had = (state.players.iter())
             .flat_map(|p| kinds().map(move |kind| ((p.id, kind), loose(p.id, kind))))
             .collect();
-        Dealt {
-            had,
-            arriving: Vec::new(),
-        }
+        Dealt { had }
     }
 
     fn had(&self, p: PlayerId, kind: SupplyKind) -> i32 {
         self.had.get(&(p, kind)).copied().unwrap_or(0)
-    }
-
-    fn arriving(&self, p: PlayerId, kind: SupplyKind) -> i32 {
-        let bought = self.arriving.iter().filter(|a| (a.0, a.1) == (p, kind));
-        bought.map(|a| a.2).sum()
     }
 }
 
