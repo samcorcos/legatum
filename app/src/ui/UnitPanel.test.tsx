@@ -983,3 +983,25 @@ it.each([
   expect(panel.querySelector('.up-rank.elite')).toBeNull();
   expect(panel.innerHTML).not.toContain(special);
 });
+
+it("a level 6 Spartan reads as level 5 until you have met Sparta, and the end of the game names it (#4677)", async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Rome', 'Sparta', 'Ada', 'Bo'));
+  const base: PlayerView = client.view(0);
+  const rival = base.players.find((p) => p.team !== base.team)!;
+  const shown = (level: number, met: boolean, finished = false) => {
+    const unit: UnitView = { ...base.units.find((u) => u.kind === 'Spearman')!, id: 9001, owner: rival.id, level, xp: null, xp_next: null };
+    const players = base.players.map((p) => p.id === rival.id ? { ...p, faction: 'Sparta' as const } : p);
+    const view: PlayerView = { ...base, players, units: [unit], finished, diplomacy: { ...base.diplomacy, met: met ? [rival.team] : [], relations: [] } };
+    act(() => root.render(<UnitPanel unit={unit} view={view} />));
+    return container.querySelector('.unit-panel')!.innerHTML;
+  };
+  expect(shown(6, true)).toContain('Spartan Veteran');
+  const stranger = shown(6, false);
+  expect(stranger).toContain('Level 5');
+  expect(stranger).not.toContain('evel 6');
+  expect(stranger).toBe(shown(5, false));
+  const over = shown(6, false, true);
+  expect(over).toContain('Spartan Veteran');
+  expect(over).not.toContain('Unknown empire');
+});

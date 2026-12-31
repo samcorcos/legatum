@@ -12,7 +12,7 @@ import { isWaterTerrain, canAutoExplore, attacksInMelee, UNIT_STATS, itemName } 
 import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
 import { healBlocker, healForecast } from '../commands';
 import { playerInk } from '../theme';
-import { placeName, unmetPlayer } from '../empires';
+import { placeName, unmetSeats } from '../empires';
 import { isExploring } from '../automation';
 import { useConnectionOver, useUnitCardLeads } from './turnLead';
 import { useAdvisor } from './advisorModel';
@@ -71,8 +71,9 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const canFortify = canUnitFortify(view, unit);
   const closed = mine && !canEnter(view, unit.kind, unitTile?.owner ?? null);
   const owner = view.players.find((p) => p.id === unit.owner);
-  // A teammate or an ally can show you a unit whose empire you have not met: the card says nothing that only its people have.
-  const unmet = unmetPlayer(view, unit.owner);
+  // A teammate or an ally can show you a unit whose empire you have not met: the card says nothing that only its people have
+  // until the game ends, as on the map.
+  const unmet = unmetSeats(view).has(unit.owner);
   // A unit standing in a city: one click opens the city (the hex itself selects the units first).
   const cityHere = view.cities.find((c) => hexEq(c.pos, unit.pos));
   // Standing on a Yam Relay Station holder's land at Peace: the road is open now and closes if the Station changes hands.

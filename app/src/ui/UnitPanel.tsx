@@ -37,7 +37,7 @@ import './unitPanel.css';
 import { Amounts } from './Amounts';
 import { GREAT_DEED } from '../data';
 import { clearRetire } from '../goalActions';
-import { isTopRank } from '../rankInsignia';
+import { isTopRank, shownLevel } from '../rankInsignia';
 import { RankMark } from './RankMark';
 
 /** Disbanding never denies an enemy the kill (core `units::leave_disbanded`). */
@@ -397,7 +397,7 @@ export function VeteranPromotionPicker({ unit, pending, air = false }: { unit: P
 
 /** Level, XP and what the next level needs. Levels are public; XP is the owner's. */
 export function PromotionLine({ unit, faction, inline = false }: { unit: Pick<UnitView, 'level' | 'xp' | 'xp_next'>; faction?: Faction; /** The same words beside the unit's name, without the badge, for a card with no height to spare (the aircraft card). */ inline?: boolean }) {
-  const level = unit.level ?? 0;
+  const level = shownLevel(unit.level ?? 0, faction);
   const own = unit.xp != null;
   if (!level && !own) return null;
   const next = unit.xp_next ?? null;
