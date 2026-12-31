@@ -155,8 +155,8 @@ for (const [name, news, unpaid] of [['two alerts and no news', 0, true], ['two a
   const shot = async (state: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-${unpaid ? 'two' : 'one'}-alert-${news}-news-${state}1000x600.png`, animations: 'disabled' }); };
   await page.setViewportSize({ width: 1000, height: 600 });
   await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false, url: '/?client=wasm&desk=1' });
-  await page.evaluate(() => void (window as unknown as { legatum: { getState(): { toggleReady(): Promise<void> } } }).legatum.getState().toggleReady());
-  await expect(page.locator('.d-tools .last-turn')).toBeVisible({ timeout: 60_000 });
+  await page.evaluate(() => (window as unknown as { legatum: { getState(): { toggleReady(): Promise<void> } } }).legatum.getState().toggleReady());
+  await expect(page.locator('.d-tools .last-turn')).toBeEnabled({ timeout: 60_000 });
   await dismissInterstitials(page);
   // Render only: news that needs you, a running deal whose road is blocked, and a Peace payment that has just come up short.
   await page.evaluate(([news, unpaid]) => {
