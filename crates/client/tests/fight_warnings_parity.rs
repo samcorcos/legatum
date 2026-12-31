@@ -677,7 +677,7 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         "Lugano is captured this turn, with its full population."
     );
 
-    // A friend's city goes back to them: no upkeep, VP or homecoming.
+    // A friend's city goes back to them: no VP or homecoming.
     let mut s3 = game_with(
         &[0, 1, 2],
         &[Faction::India, Faction::Rome, Faction::Switzerland],
@@ -700,7 +700,7 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         card_freed.why.block.as_ref().unwrap().result.text,
         "You free Lugano. It returns to Switzerland."
     );
-    assert!(note(&card_freed, "upkeep").is_none() && note(&card_freed, "capital-vp").is_none());
+    assert!(note(&card_freed, "capital-vp").is_none());
 
     // Celtic sack.
     vl.cities.iter_mut().find(|x| x.id == cl).unwrap().founder = Some(PlayerId(1));
@@ -743,7 +743,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         note(&card_sack_held, "sack"),
         Some("If you take the city, it burns for +120 Gold (60 per population).")
     );
-    assert!(note(&card_sack_held, "upkeep").is_none());
     // The shot has no individual reward. The assault supplies it for both selections.
     vl.players
         .iter_mut()
@@ -1262,7 +1261,7 @@ fn pooled_city_shared_counterattack_and_city_fire_health_split() {
 }
 
 #[test]
-fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
+fn bombard_outrider_era_fortify_later_line_and_alongside() {
     // Bombard empty camp, population kill and the last population (rules 141, #4380).
     let (mut v, u, c, to) = city_fixture(Faction::India, Faction::Rome, "Roma", UnitKind::Archer);
     let b_camp = fight_card(
@@ -1386,8 +1385,7 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
         "Ranged attacks can't kill its last population. Move a melee unit in to take it."
     );
 
-    // Capital VP, city-heal stop, upkeep, no-city-fire notes.
-    v.added_city_upkeep = 3;
+    // Capital VP, city-heal stop, no-city-fire notes.
     v.cities.iter_mut().find(|x| x.id == c).unwrap().hp = 120;
     let mut s_melee = game_with(
         &[0, 1],
@@ -1398,17 +1396,11 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
     let roma = spawn_city(&mut s_melee, 1, "Roma", to);
     s_melee.cities.get_mut(&roma).unwrap().hp = 120;
     let spear = spawn_unit(&mut s_melee, 0, UnitKind::Spearman, to.neighbor(3));
-    let mut vm = view_of(s_melee, 0);
-    vm.added_city_upkeep = 3;
+    let vm = view_of(s_melee, 0);
     let cm = fight_card(&vm, unit_view(&vm, spear), to, &sample_forecast(), None, 0);
     assert_eq!(
         note(&cm, "capital-vp"),
         Some("+1 VP if you keep Roma at Peace")
-    );
-    assert!(
-        note(&cm, "upkeep")
-            .unwrap()
-            .contains("upkeep rises 3 Gold a turn (your 2nd city)")
     );
     assert!(note(&cm, "city-heal").unwrap().contains("stops its +"));
     assert!(

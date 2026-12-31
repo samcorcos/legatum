@@ -16,7 +16,7 @@
 //! Seats are real: a grey city's owner is its true seat, as every order and forecast needs it to be.
 
 use super::unmet::{UNMET_PEOPLE, Unnamed, hide_handicap};
-use super::{PlayerPublic, PlayerView, TileView};
+use super::{PlayerPublic, PlayerView, TileView, UnitView};
 use crate::diplomacy::{Relation, RelationState};
 use crate::event_visibility::{SpatialEvent, VisibleEvent};
 use crate::experiments::FactionRule;
@@ -318,6 +318,10 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
     if let Some(l) = &mut d.limited {
         l.conquests
             .retain(|c| !hidden.contains(&c.team) || reachable.contains(&c.team));
+        // When they are forgotten is on no screen.
+        for c in l.conquests.iter_mut().filter(|c| hidden.contains(&c.team)) {
+            (c.at_signing, c.at_answer) = (c.points, c.points);
+        }
     }
 
     // An empire that founded, lost or is locked out of a city, or whose mark or Great Work stands on another's land, is
@@ -440,10 +444,14 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
             }
         }
     }
-    if view.units.iter().any(|u| of_unmet(u.owner)) {
-        for u in view.units.iter_mut().filter(|u| of_unmet(u.owner)) {
-            // A unit's card shows the moves it will have next turn, not what it had left.
-            u.moves_left = u.max_moves;
+    // Barbarians take their handicap from the hardest AI empire, met or not.
+    let handicapped = |u: &UnitView| of_unmet(u.owner) || u.owner.is_barbarian();
+    if view.units.iter().any(handicapped) {
+        for u in view.units.iter_mut().filter(|u| handicapped(u)) {
+            if of_unmet(u.owner) {
+                // A unit's card shows the moves it will have next turn, not what it had left.
+                u.moves_left = u.max_moves;
+            }
             hide_handicap(u);
         }
     }

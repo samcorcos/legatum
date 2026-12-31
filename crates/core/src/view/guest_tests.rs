@@ -1,8 +1,8 @@
 use super::guest::{hide_unmet_for_guest, hide_unmet_in_errors, hide_unmet_in_events};
 use super::unmet::{UNMET_PEOPLE, hide_unmet};
 use super::unmet_tests::{
-    coalition, feared, game, hidden_station, in_sight_of, one_unit, quoted, set_state, taken_from,
-    two_grey_cities,
+    barbarian_handicap, coalition, feared, game, hidden_station, in_sight_of, one_barbarian,
+    one_unit, quoted, set_state, taken_from, two_grey_cities,
 };
 use super::{PlayerPublic, PlayerView, player_view};
 use crate::diplomacy::RelationState;
@@ -961,4 +961,15 @@ fn the_fall_of_constantinople_does_not_say_which_unmet_empires_it_was() {
     let one = news(UNMET, far);
     assert_eq!(one, news(OTHER, far));
     assert_ne!(one, news(UNMET, MET), "an empire we know is named");
+}
+
+/// Barbarians take the handicap of the hardest AI empire, met or not.
+#[test]
+fn a_barbarian_tells_a_guest_the_ai_level_only_where_its_strength_does() {
+    use crate::AiDifficulty::{Easy, Normal};
+    use crate::UnitKind;
+    let handicap = |level, kind| barbarian_handicap(&sent(&one_barbarian(level, kind), &[]));
+    assert_eq!(handicap(Easy, UnitKind::Settler), 0);
+    assert_eq!(handicap(Normal, UnitKind::Scout), 0, "5% off 5 rounds to 0");
+    assert_eq!(handicap(Easy, UnitKind::Spearman), 20, "on its card");
 }

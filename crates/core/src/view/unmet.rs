@@ -32,7 +32,7 @@ impl PlayerView {
     }
 }
 
-/// An unmet empire's handicap is on screen only where it takes a point off `u`; elsewhere it would tell the AI level.
+/// A handicap is on screen only where it takes a point off `u`; elsewhere it would tell the AI level.
 pub(super) fn hide_handicap(u: &mut UnitView) {
     let cut = |base| strength_change(u.handicap, base);
     if cut(u.strength) == 0 && cut(u.ranged) == 0 {
@@ -339,13 +339,15 @@ pub fn hide_unmet(view: &mut PlayerView) {
             }
         }
     }
+    // Barbarians take their handicap from the hardest AI empire, met or not.
+    let handicapped = |u: &&mut UnitView| of_unmet(u.owner) || u.owner.is_barbarian();
+    (view.units.iter_mut().filter(handicapped)).for_each(hide_handicap);
     let named = |u: &UnitView| of_unmet(u.owner) || u.occupation_lock.is_some_and(of_unmet);
     if view.units.iter().any(named) {
         for u in view.units.iter_mut().filter(|u| named(u)) {
             if of_unmet(u.owner) {
                 // A unit's card shows the moves it will have next turn, not what it had left.
                 u.moves_left = u.max_moves;
-                hide_handicap(u);
             }
             u.owner = seats.of(u.owner);
             u.occupation_lock = u.occupation_lock.map(|p| unnamed(p, Some(u.owner)));
