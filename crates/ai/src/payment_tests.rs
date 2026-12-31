@@ -449,6 +449,8 @@ fn what_is_locked_stays_and_the_rest_is_filled_in() {
     assert!(agrees(&two.s, small) && !agrees(&two.s, large), "a village");
     let mut town = two.s.clone();
     town.cities.get_mut(&two.b[1]).unwrap().population = 10;
+    // B knows how large it is.
+    spawn_unit(&mut town, B, UnitKind::Scout, Hex::from_offset(15, 11));
     assert!(agrees(&town, large), "a city of ten");
     assert!(!signs(&two.s, B, &two.b[..1], pays(0, iron(100, true))));
     // A locked zero stays zero, for either part.
