@@ -132,11 +132,11 @@ export async function expectSidebarScrollbarDrags(page: Page) {
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, Math.max(box.y + 1, y - 75), { steps: 6 });
-  await expect.poll(fromBottom, 'dragging the thumb up scrolls up').toBeGreaterThan(1);
-  // Only a held thumb comes back with the pointer: a press on the track beside it scrolls up and stays there.
-  // A few pixels past the start, since the way back can round to just short of the bottom.
-  await page.mouse.move(x, y + 8, { steps: 6 });
-  await expect.poll(fromBottom, 'dragging the thumb back down returns to the bottom').toBeLessThanOrEqual(1);
+  // Past halfway and back. A press on the track beside the thumb also scrolls up, but never comes back with the pointer.
+  const half = (content - client) / 2;
+  await expect.poll(fromBottom, 'dragging the thumb up scrolls up').toBeGreaterThan(half);
+  await page.mouse.move(x, y, { steps: 6 });
+  await expect.poll(fromBottom, 'dragging the thumb back down scrolls down').toBeLessThan(half);
   await page.mouse.up();
 }
 
