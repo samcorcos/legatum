@@ -2348,3 +2348,62 @@ fn an_offer_naming_a_fallen_byzantiums_cities_lapses() {
         "each city once"
     );
 }
+
+/// Why `me` can't declare War on `enemy` now.
+fn war_refused(s: &GameState, me: PlayerId, enemy: PlayerId) -> Option<String> {
+    let order = Order::DeclareWar {
+        against: s.team_of(enemy),
+        breach: false,
+    };
+    let said = validate_orders(s, me, &[order]);
+    said.first().map(|e| e.message.clone())
+}
+
+const INSIDE: &str = "You can't declare War while you have units in their territory";
+
+/// Occupied land is the territory of the empire whose army holds it, until a Peace returns it (#4136).
+#[test]
+fn units_in_occupied_land_hold_up_a_war_on_its_occupier_only() {
+    let World { mut s, b, .. } = world();
+    let d = s.diplomacy.as_mut().unwrap();
+    for r in &mut d.relations {
+        r.guarantee_until = 0;
+    }
+    take(&mut s, b[1], A);
+    let at = s.cities[&b[1]].pos.neighbor(0);
+    spawn_unit(&mut s, C, UnitKind::Spearman, at);
+    assert_eq!(war_refused(&s, C, A).as_deref(), Some(INSIDE));
+    assert_eq!(war_refused(&s, C, B), None);
+    let (s, _) = settle(&s, A, B, &[]);
+    assert_eq!(s.cities[&b[1]].owner, B);
+    assert_eq!(war_refused(&s, C, A), None);
+    assert_eq!(war_refused(&s, C, B).as_deref(), Some(INSIDE));
+}
+
+/// Land that passes to Constantinople's captor is the captor's at once; a lost town's land is nobody's.
+#[test]
+fn units_by_constantinople_hold_up_a_war_on_its_captor_and_those_by_a_lost_town_do_not() {
+    let mut w = falling_byzantium();
+    let d = w.s.diplomacy.as_mut().unwrap();
+    for r in &mut d.relations {
+        r.guarantee_until = 0;
+    }
+    let beside = |s: &GameState, city: CityId| s.cities[&city].pos.neighbor(3);
+    let (by_capital, by_town) = (beside(&w.s, w.b[0]), beside(&w.s, w.b[3]));
+    let inside = spawn_unit(&mut w.s, C, UnitKind::Spearman, by_capital);
+    let near_camp = spawn_unit(&mut w.s, C, UnitKind::Spearman, by_town);
+    // A unit Byzantium's rival grew over turns barbarian with the rest.
+    let rebel = spawn_unit(&mut w.s, B, UnitKind::Archer, Hex::from_offset(30, 17));
+    let at = w.s.units[&rebel].pos;
+    (w.s.diplomacy.as_mut().unwrap().grown_over).insert(rebel, at);
+    assert_eq!(war_refused(&w.s, C, A), None);
+
+    let (mut s, _) = turn(&w.s, &[]);
+    assert_eq!(s.cities[&w.b[0]].owner, A);
+    assert!(s.units[&rebel].owner.is_barbarian());
+    assert_eq!(war_refused(&s, C, A).as_deref(), Some(INSIDE));
+    s.units.remove(&inside);
+    assert!(s.units.contains_key(&near_camp));
+    assert_eq!(s.map.get(by_town).unwrap().owner, None);
+    assert_eq!(war_refused(&s, C, A), None);
+}

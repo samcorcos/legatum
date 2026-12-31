@@ -638,6 +638,11 @@ pub enum Event {
         player: PlayerId,
         tech: TechId,
     },
+    /// Recursive AI was researched again (`recursive_ai`). `percent` is the empire's whole bonus now.
+    RecursiveAiAgain {
+        player: PlayerId,
+        percent: i32,
+    },
     /// An empire finished the last technology of its era and entered the next (`eras`). Public.
     /// `era` is the era entered, **1-based** like the VP model (2 Classical .. 9 Future; the
     /// view's `ResearchView::era` is 0-based). `first` is set for the first empire into that era (`GameState::era_firsts`): the UI

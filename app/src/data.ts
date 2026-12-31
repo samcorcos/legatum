@@ -335,6 +335,9 @@ export const COAST_MOVES = 1;
 export const TECH_DIFFUSION_PER_EMPIRE = RULES.techDiffusionPerEmpire;
 export const TECH_DIFFUSION_MAX = RULES.techDiffusionMax;
 
+/** Production each research of Recursive AI adds, in percent (core `recursive_ai::PERCENT`). */
+export const RECURSIVE_AI_PERCENT = RULES.recursiveAiPercent;
+
 /** The Spartan Hoplite's phalanx: strength beside another Hoplite (core `data::HOPLITE_PHALANX_STRENGTH`). */
 export const HOPLITE_PHALANX_STRENGTH: number = RULES.hoplitePhalanxStrength;
 

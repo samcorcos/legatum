@@ -1,4 +1,5 @@
 import { cityChangedHands, cityReturn } from '../cityChanges';
+import type { Alarm } from './alarms';
 import type { UnitIntroCard } from './unitIntroModel';
 import { pluralName, upperFirst, verbFor } from '../plural';
 import type { NamingCard } from './naming';
@@ -854,6 +855,19 @@ export function planMoments(all: readonly Moment[]): { shown: Moment[]; collapse
   const at = rest.shown.findIndex((m) => !m.eraUp && !m.chapter);
   const k = at < 0 ? rest.shown.length : at;
   return { shown: [...gained, ...rest.shown.slice(0, k), ...meets, ...rest.shown.slice(k)], collapsed: rest.collapsed };
+}
+
+/**
+ * A turn's story as it plays: what an alarm tells is left out, and an empire you meet this turn introduces itself before
+ * the alarms that name it (#4450). `greetings` counts those first cards; the rest follow the alarms.
+ */
+export function planStory(moments: readonly Moment[], alarms: readonly Alarm[]): { shown: Moment[]; collapsed: Moment[]; greetings: number } {
+  const told = new Set(alarms.flatMap((a) => a.events));
+  const named = new Set(alarms.flatMap((a) => [a.team, a.enemy, ...(a.coalition ?? []).map((c) => c.team)]));
+  const { shown, collapsed } = planMoments(moments.filter((m) => !told.has(m.eventIndex)));
+  const greets = (m: Moment) => !!m.meeting && named.has(m.meeting.team);
+  const first = shown.filter(greets);
+  return { shown: [...first, ...shown.filter((m) => !greets(m))], collapsed, greetings: first.length };
 }
 
 function planOthers(moments: readonly Moment[]): { shown: Moment[]; collapsed: Moment[] } {
