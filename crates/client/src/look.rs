@@ -184,7 +184,9 @@ fn capital_line(view: &PlayerView, city: &CityView) -> Option<String> {
             "{whose} original capital. Your teammate scores 1 VP while holding it."
         ));
     }
-    Some(format!("{whose} original capital. Keep it at Peace to score 1 VP."))
+    Some(format!(
+        "{whose} original capital. Keep it at Peace to score 1 VP."
+    ))
 }
 
 /// TS `replacementKickerLine`.
