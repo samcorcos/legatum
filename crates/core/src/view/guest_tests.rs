@@ -1056,3 +1056,111 @@ fn a_guest_gets_no_news_of_payments_between_others() {
     let ours = [paid(MET, ME), ended(ME, MET), counted(TeamId(0))];
     assert_eq!(report(&s, &ours).len(), 3);
 }
+
+/// A mission can ask one empire for a payment and name the cities of others. A guest is sent whom, what and which only when
+/// it has met both sides, and never how far a rival has come.
+#[test]
+fn a_guest_is_sent_what_a_mission_asks_only_between_empires_it_knows() {
+    use crate::concessions::Term;
+    use crate::missions::{Demand, Retarget, Slot, Status, Target};
+    use crate::resources::Resource;
+
+    let slot = Slot {
+        chapter: HELD_FROM,
+        route: 2,
+    };
+    let term = Term {
+        resource: Resource::Iron,
+        amount: 2,
+    };
+    // `of` asks `payer` for Iron, and has fought it, taken its city and named it.
+    let position = |of: PlayerId, payer: PlayerId| {
+        let mut s = two_grey_cities(2, 3);
+        let done = s.player(UNMET).missions.values().next().unwrap().clone();
+        let city = s.cities_of(of).next().unwrap();
+        let (home, home_name) = (city.id, city.name.clone());
+        let theirs = s.cities_of(payer).next().unwrap();
+        let target = Target {
+            city: theirs.id,
+            name: theirs.name.clone(),
+            owner: payer,
+            own: false,
+            taken: Some(1),
+            captor: None,
+            ringed: true,
+            done: true,
+        };
+        let r = crate::missions::MissionRecord {
+            city: home,
+            city_name: home_name,
+            active: true,
+            done: None,
+            scoring: false,
+            demand: Some(Demand {
+                payer,
+                resource: Some(term),
+                war: Some(1),
+                fought: true,
+                taken: [theirs.id].into(),
+                done: true,
+            }),
+            targets: vec![target],
+            ..done
+        };
+        s.player_mut(of).missions.insert(slot.key(), r);
+        s
+    };
+    let asks = |s: &GameState, of: PlayerId, declared: &[TeamId]| {
+        let v = sent(s, declared);
+        (v.missions.iter())
+            .find(|m| m.player == of && m.chapter == slot.chapter && m.route == slot.route)
+            .map(|m| (m.status, m.demand.clone(), m.targets.len(), m.deeds.len()))
+    };
+    // Of an empire not met nothing is sent, and with a War queued on it only that the mission is under way.
+    let s = position(UNMET, MET);
+    assert_eq!(asks(&s, UNMET, &[]), None);
+    let card = Some((Status::Active, None, 0, 0));
+    assert_eq!(asks(&s, UNMET, &[TeamId(2)]), card);
+    // Nor whom an empire we know asks, while that one is not met.
+    let s = position(MET, UNMET);
+    for declared in [&[][..], &[TeamId(2)]] {
+        assert_eq!(asks(&s, MET, declared), card);
+    }
+    // Between two we know: whom and what, not how far it has come.
+    let mut s = position(MET, UNMET);
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    let (_, demand, ..) = asks(&s, MET, &[]).unwrap();
+    let demand = demand.unwrap();
+    assert_eq!((demand.payer, demand.resource), (UNMET, Some(term)));
+    assert!(!demand.fought && !demand.done && demand.taken.is_empty() && demand.reach.is_empty());
+
+    // The turn report says none of it.
+    let s = two_grey_cities(2, 3);
+    let city = s.cities_of(UNMET).next().unwrap().id;
+    for (player, payer) in [(UNMET, MET), (UNMET, OTHER), (OTHER, UNMET)] {
+        let (chapter, route) = (slot.chapter, slot.route);
+        let events = [
+            Event::MissionBegun {
+                player,
+                chapter,
+                route,
+                city,
+                name: "Secret".into(),
+                asks: Some((payer, Some(term))),
+            },
+            Event::MissionCancelled {
+                player,
+                chapter,
+                route,
+                lost: vec![("Secret".into(), Retarget::Fallen)],
+                payer: Some((payer, Retarget::Fallen)),
+            },
+            Event::MissionCutOff {
+                player,
+                chapter,
+                route,
+            },
+        ];
+        assert!(report(&s, &events).is_empty(), "{player:?} asks {payer:?}");
+    }
+}
