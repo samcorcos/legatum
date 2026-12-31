@@ -483,9 +483,9 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     const e = events[i]!;
     if (e.type !== 'Battle' || e.defender.kind !== 'Unit' || e.damage_to_attacker <= 0) continue;
     const id = e.defender.unit, t = blow.t, kind = (unitOf(id)?.kind ?? e.defender.unit_kind ?? null) as UnitKind | null;
-    const falls = events.flatMap((x, j) => x.type === 'Battle' && blows.has(j)
-      && (x.defender.kind === 'Unit' && x.defender.unit === id && x.defender_hp_after <= 0 || attackerUnit(x.attacker) === id && x.attacker_hp_after <= 0) ? [blows.get(j)!.t] : []);
-    const strikes = clashes.filter((c) => c.attacker === id && c.t > t).map((c) => c.t - WIND_UP_MS);
+    const falls = events.flatMap((x, j) => x.type === 'Battle' && !x.ranged && !isInterception(x) && impact.has(j)
+      && (x.defender.kind === 'Unit' && x.defender.unit === id && x.defender_hp_after <= 0 || attackerUnit(x.attacker) === id && x.attacker_hp_after <= 0) ? [impact.get(j)!] : []);
+    const strikes = clashes.filter((c) => c.attacker === id && c.t >= t).map((c) => c.t - WIND_UP_MS);
     const wait = Math.max(0, Math.min(ANSWER_MS, ...[...falls, ...strikes].map((x) => x - t)));
     waits.set(i, wait);
     answers.push({ attacker: id, defender: blow.attacker, from: blow.to, to: blow.from, t: t + wait, lunge: false, mounted: false,
@@ -497,10 +497,12 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
   const wallBars = new Map<number, { max: number }>();
   const wallsLeft = new Map<number, number>();
   const breaches: CombatPlan['breaches'] = [];
-  const hpStep = (k: string, start: number | undefined, t: number, value: number) => {
+  const answered: { list: { t: number; hp: number }[]; at: number; wait: number }[] = [];
+  const hpStep = (k: string, start: number | undefined, t: number, value: number, wait = 0) => {
     let list = hp.get(k);
     if (!list) { if (start == null) return; list = [{ t: -Infinity, hp: start }]; hp.set(k, list); }
     list.push({ t, hp: value });
+    if (wait) answered.unshift({ list, at: list.length - 1, wait });
   };
   events.forEach((e, i) => {
     if (e.type !== 'Battle' || !impact.has(i)) return;
@@ -508,7 +510,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     if (e.defender.kind === 'Unit') { const id = e.defender.unit; hpStep(`u${id}`, before?.units.find((u) => u.id === id)?.hp, t, e.defender_hp_after); }
     else { const id = e.defender.city; hpStep(`c${id}`, before?.cities.find((c) => c.id === id)?.hp, t, e.defender_hp_after); }
     const a = attackerUnit(e.attacker);
-    if (a != null && !e.ranged) hpStep(`u${a}`, before?.units.find((u) => u.id === a)?.hp, t, e.attacker_hp_after);
+    if (a != null && !e.ranged) hpStep(`u${a}`, before?.units.find((u) => u.id === a)?.hp, t, e.attacker_hp_after, waits.get(i));
   });
   // Projectiles can overtake one another: accumulate Walls loss in displayed impact order.
   const cityHits = [...impact].filter(([i]) => {
@@ -533,6 +535,8 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
       }
     }
   }
+  // An attacker's bar drops as he is struck back, but not after the next blow he takes, or it would rise again.
+  for (const { list, at, wait } of answered) list[at]!.t = Math.max(list[at]!.t, Math.min(list[at]!.t + wait, list[at + 1]?.t ?? Infinity));
   for (const list of hp.values()) list.sort((x, y) => x.t - y.t);
 
   // Losses: a unit falls when the blow that killed it lands.

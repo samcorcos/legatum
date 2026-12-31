@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { hexAt } from '../hex';
 import type { Event, PlayerView, UnitView } from '../types';
-import { buildCombatPlan, fightsOver, FLAT_PACE, fxUnits, lossLabelAt, SOLID_FALL, SOLID_PACE, type Pace } from './combatFx';
+import { buildCombatPlan, fightsOver, FLAT_PACE, fxUnits, hpAt, lossLabelAt, SOLID_FALL, SOLID_PACE, type Pace } from './combatFx';
 import { POSE_WIDTH } from './poseWidth';
 import type { RenderInput } from './render';
 import { unitPoser } from './unitPoses';
@@ -37,8 +37,9 @@ function played(events: Event[], after = scene(), before = scene(), pace: Pace =
 it('has the defender strike back right after the blow, and the attacker reel from it without breaking off his own', () => {
   const { plan, at, blow } = played([melee(1, 2, 20)]), calm = played([melee(1, 2, 0)]);
   expect(plan.answers!.map(a => [a.attacker, a.defender, a.t - blow])).toEqual([[2, 1, 200]]);
-  // The attacker's panel keeps his old health until then.
+  // The attacker's panel and the bar over him keep his old health until then.
   expect(fightsOver(plan, 1)).toBe(blow + 200);
+  expect([hpAt(plan, 'u1', blow + 199), hpAt(plan, 'u1', blow + 800)]).toEqual([100, 80]);
   let landed = -1;
   for (let dt = -400; dt < 900; dt += 5) {
     const now = at(blow + dt), was = calm.at(blow + dt), a = now.get(1)!, b = now.get(2)!;
@@ -47,11 +48,43 @@ it('has the defender strike back right after the blow, and the attacker reel fro
     if (dt <= 200) expect([a.x, a.lean], `${dt}`).toEqual([was.get(1)!.x, was.get(1)!.lean]);
     if (dt >= -150 && dt < 850) expect(b.clip, `${dt}`).toBe(STRIKE);
     if (landed < 0 && b.clip === STRIKE && b.progress >= 0.3499) landed = dt;
+    else expect(a.x, `${dt}`).toBeLessThanOrEqual(was.get(1)!.x + 1e-4);
     if (dt === 300) { expect(a.x).toBeLessThan(was.get(1)!.x - 4); expect(a.lean).toBeLessThan(-0.1); }
   }
   expect(landed).toBe(200);
   // He faces the one who struck him.
   expect(at(blow + 200).get(2)!.facing).toBeCloseTo(Math.PI / 2);
+});
+
+it('never pulls an attacker of any kind toward the one who strikes him', () => {
+  for (const kind of ['Spearman', 'Horseman', 'Tank', 'HunterKiller']) for (const terrain of ['Grassland', 'Ocean']) {
+    const ground = () => { const v = scene([unit(1, 0, 33, kind), unit(2, 1, 34), unit(3, 0, 35)]); v.tiles.forEach(t => { t.terrain = terrain as typeof t.terrain; }); return v; };
+    const { at, blow } = played([melee(1, 2, 20)], ground(), ground()), calm = played([melee(1, 2, 0)], ground(), ground());
+    let least = 0;
+    for (let dt = 205; dt < 800; dt += 5) {
+      const by = at(blow + dt).get(1)!.x - calm.at(blow + dt).get(1)!.x;
+      expect(by, `${kind} ${terrain} ${dt}`).toBeLessThanOrEqual(1e-4);
+      least = Math.min(least, by);
+    }
+    expect(least, `${kind} ${terrain}`).toBeLessThan(-1);
+  }
+});
+
+it('never lets his bar rise again when another enemy strikes him in the same round', () => {
+  const other = melee(4, 1, 0, { on: 50 }, { attacker_owner: 1, attacker_at: hex(32) });
+  const { plan, blow } = played([melee(1, 2, 20), other]);
+  expect(plan.answers![0]!.t).toBe(blow + 200);
+  expect(plan.hp.get('u1')).toEqual([{ t: -Infinity, hp: 100 }, { t: blow, hp: 80 }, { t: blow, hp: 50 }]);
+});
+
+it('lets a defender strike before he falls to someone out of sight, at the time his own fall already shows', () => {
+  const unseen = (more: object) => melee(77, 2, 0, { on: 0 }, { attacker_owner: 0, attacker_at: undefined, ...more });
+  const { plan, at, blow } = played([melee(1, 2, 20), unseen({}), lost(2)], without(2));
+  expect([plan.answers!.length, plan.answers![0]!.t, plan.deaths[0]!.t]).toEqual([1, blow, blow]);
+  expect(at(blow - 5).get(2)!.clip).toBe(STRIKE);
+  expect(at(blow - 5).get(2)!.progress).toBeGreaterThan(0.34);
+  // Seen or not, the one who killed him changes no time.
+  expect(played([melee(1, 2, 20), unseen({ attacker_at: hex(35) }), lost(2)], without(2)).plan.answers![0]!.t).toBe(plan.answers![0]!.t);
 });
 
 it('brings the attacker down only after the blow that kills him', () => {
@@ -106,9 +139,9 @@ it('answers only hand to hand, only for harm done, and only where the attacker i
   expect(answers(melee(1, 2, 20), FLAT_PACE)).toBe(0);
 });
 
-it('lets an attack of his own that lands with the blow run on, and pushes both who struck him', () => {
+it('makes an attack of his own that lands with the blow do for both, and pushes both who struck him as it lands', () => {
   const { plan, at, blow } = played([melee(1, 2, 20), melee(2, 3, 0), melee(3, 2, 20)]), seen: number[] = [];
-  expect(plan.answers!.map(a => [a.attacker, a.defender, a.t - blow])).toEqual([[2, 1, 200], [2, 3, 200]]);
+  expect(plan.answers!.map(a => [a.attacker, a.defender, a.t - blow])).toEqual([[2, 1, 0], [2, 3, 0]]);
   let was = 0;
   for (let dt = -340; dt < 640; dt += 5) {
     const b = at(blow + dt).get(2)!;
@@ -116,7 +149,7 @@ it('lets an attack of his own that lands with the blow run on, and pushes both w
     expect(b.progress, `${dt}`).toBeGreaterThanOrEqual(was);
     was = b.progress;
   }
-  const now = at(blow + 300);
+  const now = at(blow + 100);
   seen.push(now.get(1)!.lean, now.get(3)!.lean);
   expect(seen[0]).toBeLessThan(-0.1);
   expect(seen[1]).toBeGreaterThan(0.1);

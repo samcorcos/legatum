@@ -167,8 +167,8 @@ function shoved(beats: readonly Beat[], t: number, member: Member, weight: Give,
     const dt = t - b.at;
     if (!b.shove || dt <= 0 || dt >= SHOVE_MS || tooLate(b, member)) continue;
     const dx = Math.sin(b.heading), dy = -Math.cos(b.heading);
-    // Keep the shake from fxUnits on vehicles. Elsewhere remove it without disturbing a lunge or shot.
-    const f = vehicle ? 0 : flinch(dt);
+    // Keep the shake from fxUnits on vehicles. Elsewhere remove it without disturbing a lunge or shot. An answer has none.
+    const f = vehicle || b.answer ? 0 : flinch(dt);
     shake.x += dx * f; shake.y += dy * f;
     const k = vehicle ? b.shove * (dt < 60 ? 1 - (1 - dt / 60) ** 2 : 1 - smooth((dt - 60) / (SHOVE_MS - 60)))
       : Math.min(SHOVE_MOST, 3 + b.shove) * smooth(dt / 100) * (1 - smooth((dt - 160) / (SHOVE_MS - 160)));
