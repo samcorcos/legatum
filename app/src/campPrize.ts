@@ -34,3 +34,9 @@ export function emptyCampLine(view: PlayerView, camp: Hex): string {
   if (prize === 'city') return 'Nobody guards it. Move in any military unit except a Scout to found a city there.';
   return `Nobody guards it. Move a military unit in ${prize ? `for ${prize}` : 'to clear it'}.`;
 }
+
+/** The same card's line for a camp with a guard, or out of sight. */
+export function guardedCampLine(view: PlayerView, camp: Hex): string {
+  const prize = isNoGoldPlayer(view) ? campPrize(view, camp) : `${CAMP_CLEAR_GOLD} Gold`;
+  return `Clear it with a military unit ${prize ? `for ${prize} ` : ''}once its guard is gone.`;
+}

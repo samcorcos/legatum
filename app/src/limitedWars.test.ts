@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { treatyMoment } from './celebrate/moments';
 import { formatEvent } from './format';
-import { actButton, actHeadline, actTitle, answerWindow, askFront, backlash, backlashText, fallenLines, imposeButtons, imposeText, limitedWarLines, noDealText, occupiedLine, ourAct, razeBacklash, razeCutShort, settleButton, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
+import { actButton, actHeadline, actTitle, answerWindow, askFront, backlash, backlashText, fallenLines, imposeButtons, imposeText, lastCitiesOccupied, lastCityWarning, limitedWarLines, noDealText, occupiedLine, ourAct, razeBacklash, razeCutShort, settleButton, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
 import type { ClaimView, PlayerView, WarFront } from './types';
 
 const claim = (city: number, legal: number, holder: number, points = 1): ClaimView => ({ city, name: `City ${city}`, legal, holder, points, kept: legal !== holder }) as ClaimView;
@@ -277,4 +277,35 @@ it('tells the end of an empire on the turn’s card', () => {
   expect(card([10, 11], true)).toEqual(['You annexed Germany', 'Germany is out of the game.']);
   expect(card([10, 11], false)).toEqual(['Germany surrendered', 'Germany is out of the game.']);
   expect(card([10], true)[0]).toBe('Peace imposed on Germany');
+});
+
+it('warns when armies occupy every city you own, and says what can save you (#4422)', () => {
+  const all = (cities: object[], over: Partial<WarFront> = {}) => ({ ...world(over), cities }) as unknown as PlayerView;
+  const held = { id: 12, name: 'Agra', owner: 1, occupied_from: 0 };
+  const last = all([held]);
+  expect(lastCitiesOccupied(last)).toEqual([held]);
+  expect(lastCityWarning(last, [held] as never)).toEqual({ city: held, title: 'Your last city is occupied',
+    danger: 'If Peace takes Agra, you are out of the game.', hope: 'You stay in if you found a city or get it back before or at Peace.' });
+  // The War's last turn, no offer open, and a teammate's free city: they can't impose Peace, and no new offer can be signed.
+  const v = all([held, { id: 17, name: 'Pataliputra', owner: 3 }], { ends_turn: 40, imposed_on: false });
+  const mate = { ...v.players[0]!, id: 3, name: 'Mate' };
+  const deadline = lastCityWarning({ ...v, players: [...v.players, mate] }, [held] as never);
+  expect(deadline.hope).toBe('You stay in if you found a city or get it back before or at Peace.');
+  const now = lastCityWarning(all([held], { imposed_on: true }), [held] as never);
+  expect(now.danger).toBe('The Celts may impose Peace this turn and keep Agra. You would be out of the game.');
+  expect(now.hope).toBe('To stop that this turn, retake it, have an ally retake it, or found a city.');
+  // Another empire's army holds the second city, so this Peace cannot take both.
+  const split = [held, { ...held, id: 16, name: 'Delhi', owner: 2 }];
+  expect(lastCityWarning(all(split, { imposed_on: true }), split as never).danger)
+    .toBe('The Celts may impose Peace this turn and keep Agra. You are out of the game once Peace takes your last city.');
+  const both = [held, { ...held, id: 16, name: 'Delhi' }];
+  expect(lastCityWarning(all(both, { imposed_on: true }), both as never).danger)
+    .toBe('The Celts may impose Peace this turn and keep your cities. You would be out of the game.');
+  const capital = { ...held, id: 13, original_capital: true };
+  expect(lastCitiesOccupied(all([held, capital])).map((c) => c.id)).toEqual([13, 12]);
+  expect(lastCityWarning(last, [capital, held] as never).title).toBe('All your cities are occupied');
+  // A free city, a city you only occupy beside it, or having fallen already: no warning.
+  expect(lastCitiesOccupied(all([held, { id: 14, name: 'Delhi', owner: 0 }]))).toEqual([]);
+  expect(lastCitiesOccupied(all([held, { id: 15, name: 'Rome', owner: 0, occupied_from: 2 }])).map((c) => c.id)).toEqual([12]);
+  expect(lastCitiesOccupied({ ...last, players: last.players.map((p) => ({ ...p, alive: false })) } as PlayerView)).toEqual([]);
 });

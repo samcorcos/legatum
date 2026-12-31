@@ -29,6 +29,9 @@ export function ToneIcon({ tone, size = 11 }: { tone: 'good' | 'bad' | 'neutral'
   return tone === 'neutral' ? <span aria-hidden="true">·</span> : <Icon name={TONE_ICON[tone]} size={size} className="ui-mark" />;
 }
 
+/** The circled i of an explanation button (`.info-mark`). */
+export const InfoMark = () => <span className="info-mark">i</span>;
+
 export function YieldIcon({ k, size = 14 }: { k: YieldKey; size?: number }) {
   const url = iconUrl(`yield-${k}`);
   return url ? <MaskIcon url={url} size={size} color={YIELD_COLORS[k]} className="yield-icon" label={YIELD_LABEL[k]} /> : null;

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { BUILDING_KINDS, FACTIONS, IMPROVEMENT_KINDS, UNIT_KINDS, itemDescription, itemSummary, moreText, wonderTileText } from './data';
+import { BUILDING_KINDS, FACTIONS, IMPROVEMENT_KINDS, UNIT_KINDS, itemDescription, itemSummary, rowSummary, wonderTileText } from './data';
 import { wonderSentence } from './celebrate/unlockCard';
 import type { ProductionItem } from './types';
 
@@ -21,22 +21,16 @@ it('every production item and faction variant has one nonempty summary of at mos
   }
 });
 
-it('More never repeats the summary: the expanded text adds something', () => {
-  const norm = (s: string) => s.toLowerCase().replace(/[.\s]+$/, '').trim();
-  const repeats = new Set<string>();
-  for (const item of items) for (const faction of FACTIONS) {
-    const summary = itemSummary(item, faction);
-    const more = moreText(itemDescription(item, faction), summary);
-    const lead = more.match(/^(.*?\.)(\s|$)/)?.[1] ?? more;
-    if (norm(more) === norm(summary) || norm(lead) === norm(summary)) repeats.add(`${faction} ${JSON.stringify(item)}: ${summary}`);
+it('a unit row leaves out what its class already says and keeps what is special', () => {
+  const row = (unit: (typeof UNIT_KINDS)[number], summary = itemSummary({ kind: 'Unit', unit })) => rowSummary({ kind: 'Unit', unit }, summary);
+  expect(row('Spearman')).toBe('');
+  expect(row('Archer')).toBe('');
+  expect(row('Settler')).toBe('Founds a city. Costs 1 population.');
+  expect(row('Horseman', 'Moves and attacks; beats ranged units')).toBe('Moves and attacks');
+  for (const unit of UNIT_KINDS) for (const faction of FACTIONS) {
+    const item: ProductionItem = { kind: 'Unit', unit };
+    expect(rowSummary(item, itemSummary(item, faction)), `${faction} ${unit}`).not.toMatch(/beats (ranged|mounted) units/);
   }
-  expect([...repeats]).toEqual([]);
-});
-
-it('moreText drops only a first sentence that restates the card line', () => {
-  expect(moreText('+2 Food. Upgrades to the Mill with Feudalism.', '+2 Food')).toBe('Upgrades to the Mill with Feudalism.');
-  expect(moreText('+2 Food. Upgrades to the Mill.', '+3 Food')).toBe('+2 Food. Upgrades to the Mill.');
-  expect(moreText('+1.5 Gold', '+1.5 Gold')).toBe('+1.5 Gold');
 });
 
 it('the Inca Tambos card gives Food, not Gold, and describes only the Tambos', () => {

@@ -454,7 +454,7 @@ pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
         .sum()
 }
 
-/// The Gold left to promise: the treasury less this turn's purchases (unit upgrades, items, tiles and Siege upgrades),
+/// The Gold left to promise: the treasury less this turn's purchases (unit and aircraft upgrades, items and tiles),
 /// paid before gifts (`gifts::apply_gifts`), and what queued orders already promise (TS `freeGold`, whose
 /// `goldAfterPurchases` counts the same purchases).
 pub fn free_gold(view: &PlayerView, orders: &[Order]) -> i32 {
@@ -468,9 +468,8 @@ pub fn free_gold(view: &PlayerView, orders: &[Order]) -> i32 {
         })
         .cloned()
         .collect();
-    view.economy.gold
-        - crate::purchase::spent_elsewhere(view, &purchases, None)
-        - promised_gold(view, orders)
+    let left = view.economy.gold - crate::purchase::spent_elsewhere(view, &purchases, None);
+    left - crate::purchase::aircraft_upgrades_cost(view, orders, left) - promised_gold(view, orders)
 }
 
 /// The empire on `team` a gift goes to: its first living member that uses Gold (TS `giftRecipient`).

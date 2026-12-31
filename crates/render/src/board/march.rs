@@ -258,6 +258,10 @@ pub fn step(share: f32, steps: f32, bones: u32) -> (f32, u8) {
     (0.0625 + 0.5 * steps * share, (255. * rest).round() as u8)
 }
 
+// Legacy walks were authored with the legs planted as in the mesh. The pose
+// between orders can change independently of that walk.
+const PLANTED: [f32; 12] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
+
 /// The packs walk on a treadmill. Keep their swing, but bring each chain back
 /// to its planted pose for support. Do this once, before uploading the poses.
 /// The gun has two extra bones ahead of its crew, the rider one fewer ahead
@@ -273,7 +277,7 @@ pub fn prepare(name: &str, bend: &mut Bend, clip: &Clip) {
         _ => return,
     };
     let width = bend.bones as usize * 12;
-    let (rest, walk) = bend.poses.split_at_mut(usize::from(clip.first) * width);
+    let walk = &mut bend.poses[usize::from(clip.first) * width..];
     for (i, pose) in walk
         .chunks_exact_mut(width)
         .take(clip.count.into())
@@ -286,7 +290,10 @@ pub fn prepare(name: &str, bend: &mut Bend, clip: &Clip) {
         for (leg, start) in lift.iter().enumerate() {
             let amount = 0.85 * (TAU * (phase - start)).sin().max(0.).powi(2);
             let at = (first + leg * spacing) * 12;
-            for (m, &base) in pose[at..at + 36].iter_mut().zip(&rest[at..]) {
+            for (m, base) in pose[at..at + 36]
+                .iter_mut()
+                .zip(PLANTED.into_iter().cycle())
+            {
                 *m = base + amount * (*m - base);
             }
         }
@@ -889,6 +896,21 @@ mod tests {
     }
 
     #[test]
+    fn legacy_walk_is_independent_of_the_pose_between_orders() {
+        let name = "unit-rider";
+        let pack = pack::Pack::read(&pack::files(name)).unwrap();
+        let clip = serde_json::from_value(pack.manifest["clips"]["march"].clone()).unwrap();
+        let mut b = pack.bend.unwrap();
+        let width = b.bones as usize * 12;
+        let original = b.poses.clone();
+        prepare(name, &mut b, &clip);
+        let expected = std::mem::replace(&mut b.poses, original);
+        b.poses[7 * 12 + 11] += 2.;
+        prepare(name, &mut b, &clip);
+        assert_eq!(b.poses[width..], expected[width..]);
+    }
+
+    #[test]
     fn a_supporting_foot_stays_on_the_stone_and_wheels_keep_their_shape() {
         for piece in cast::PIECES {
             let name = format!("unit-{piece}");
@@ -948,7 +970,7 @@ mod tests {
                 let mut planted = 0;
                 for (j, &foot) in feet.iter().enumerate() {
                     let k = foot * 12;
-                    if b.poses[k..k + 12] == b.poses[at + k..at + k + 12] {
+                    if PLANTED == b.poses[at + k..at + k + 12] {
                         planted += 1;
                     } else {
                         lifts[j] += 1;
