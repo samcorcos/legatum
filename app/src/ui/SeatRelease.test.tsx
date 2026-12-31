@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
-import { keptSeat, rememberSeat, rememberedSeat, setServerBase, type SeatStatus } from '../remote';
+import { keptSeat, rememberSeat, rememberedSeat, setServerBase, type ServerStatus } from '../remote';
 import { awayLine, awayPlayers, namesList } from '../awayPlayers';
 import { configFromLobby, lobbyFromStaging, type StagingState } from '../staging';
 import { newLobby } from '../lobby';
@@ -18,7 +18,7 @@ vi.mock('../screens/HexBackdrop', () => ({ HexBackdrop: () => null }));
 let container: HTMLDivElement;
 let root: Root;
 let sockets: FakeSocket[];
-const seats: SeatStatus[] = [
+const seats: ServerStatus['seats'] = [
   { seat: 0, player: 0, name: 'Host', faction: 'India', connected: true, reserved: true, ready: false, orders: 0 },
   { seat: 1, player: 1, name: 'Alice', faction: 'Byzantium', connected: false, reserved: true, ready: false, orders: 2 },
   { seat: 2, player: 2, name: 'Bob', faction: 'Celts', connected: true, reserved: true, ready: true, orders: 0 },

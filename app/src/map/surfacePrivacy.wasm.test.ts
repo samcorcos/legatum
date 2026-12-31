@@ -1,5 +1,6 @@
 // The 3D map's uploads, built from real saves for every empire. No GPU: a recording renderer accepts whatever it is sent.
 import { currentGame } from '../test/currentSave.mjs';
+import { guestSave, openRoom } from '../test/onlineGuest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -487,4 +488,14 @@ describe('staged strategic mineral tech-reveal privacy', () => {
       recPost.dispose();
     }
   });
+});
+
+// An online guest's browser is not sent the facts of empires it has not met (issue 4185).
+it('draws the same map for an online guest as if it were sent everything', async () => {
+  const guest = 4, save = guestSave('sidebar-mid-t119', guest, true);
+  const [told, all] = [false, true].map((local) => { const room = openRoom(save, guest, local); room.free(); return room.first; }) as [PlayerView, PlayerView];
+  const unmet = new Set(told.players.filter((p) => p.unmet).map((p) => p.id));
+  expect(told.cities.some((c) => unmet.has(c.owner)), 'a grey city is on the map').toBe(true);
+  const uploads = async (view: PlayerView) => { const map = await recorder(), sent = map.draw(view).uploads; map.dispose(); return sent; };
+  expect(await uploads(told)).toEqual(await uploads(all));
 });

@@ -32,6 +32,7 @@ mod pages;
 pub mod peaks;
 mod plan;
 mod relief;
+mod rings;
 pub mod scatter;
 mod settling;
 mod spray;
@@ -115,6 +116,7 @@ pub struct Board {
     fish: fish::Fish,
     flags: flags::Flags,
     afloat: afloat::Afloat,
+    rings: rings::Rings,
     spray: spray::Spray,
     /// The waterfalls in view, for their spray.
     falls: Vec<spray::Falls>,
@@ -248,8 +250,6 @@ const GEAR_WIDE: f32 = 11.5;
 /// The widest base of a unit, and that of an aircraft.
 const WIDEST: f32 = 20.;
 const AIR_WIDE: f32 = 13.;
-/// A rim can overlap a neighbouring stone. Keep the two tops off the same depth.
-const AIR_LIFT: f32 = 0.1;
 const BERTH: f32 = 1.5;
 
 /// Who stands in a large town, or on a hex beside one.
@@ -592,6 +592,7 @@ impl Board {
             fish: fish::Fish::new(d, &lit, &ground.layouts),
             flags: flags::Flags::new(d, &lit),
             afloat: afloat::Afloat::new(&lit, &ground.layouts),
+            rings: rings::Rings::new(&lit, &ground.layouts),
             ground,
             finish: finish::Finish::new(d, &lit, format),
             spray: spray::Spray::new(d, &lit),
@@ -2451,6 +2452,7 @@ impl Board {
             self.ambient = self.ambient.max(8);
         }
         self.afloat.send(d, q);
+        self.rings.send(d, q);
         self.spray.rise(d, q, &self.falls, seconds);
         let down = |tile| {
             let (_, own) = self.models.find(&built_town(tile))?;
@@ -2525,6 +2527,7 @@ impl Board {
                 self.flags.draw(&mut pass);
                 self.fish.draw(&mut pass, groups);
                 self.afloat.draw(&mut pass, groups);
+                self.rings.draw(&mut pass, groups);
                 self.models.draw_fading(&mut pass, &self.crowds[0], groups);
                 if let Some((unit, nobody)) = &warms {
                     self.models.warm_growing(&mut pass, unit, nobody, groups);
@@ -2655,6 +2658,7 @@ impl Board {
         self.rising = self.close_units.rising();
         self.falls.clear();
         self.afloat.laps.clear();
+        self.rings.list.clear();
         self.discs.list.clear();
         self.fires.clear();
         self.crowds.iter_mut().for_each(Crowd::clear);
@@ -2707,23 +2711,8 @@ impl Board {
                     eye[0].add(pack, &model.levels[level.min(last)], stand);
                 }
             }
-            // The sun's picture knows nothing half there. An aircraft's shadow comes when half of it has. That of one who fell goes
-            // down into the ground, most of it as he begins to fade. A shadow shrinks but never pales: left whole, or lowered as he
-            // fades, what remains of a turret's lies as a hard dark patch on the hull that the land shows through.
-            let falls = stand.fades() && stand.tint[2] < 128;
-            let casts = !stand.fades() || falls || stand.tint[3] > 191;
-            if casts && sunlit(middle, radius) {
-                let mut stand = stand;
-                if falls {
-                    let gone = f32::from(254 - stand.tint[3]) / 127.;
-                    // A horse casts a long one, which goes a little slower.
-                    let rides = stand.tint[2] & 3 == lean::RIDES;
-                    let pace = if rides { 2 } else { 3 };
-                    stand.at[2] -= (1. - (1. - gone).powi(pace)) * model.high * stand.scale;
-                }
-                if stand.fades() {
-                    stand.tint[3] = 255;
-                }
+            // The shadow of what is half there pales too, and sooner (`half_there` in models.wgsl).
+            if sunlit(middle, radius) {
                 sun[0].add(pack, &model.levels[(level + 1).min(last)], stand);
             }
             visible
@@ -2749,7 +2738,16 @@ impl Board {
                     geom::center(p.home as i32 % land.width(), p.home as i32 / land.width());
                 up * (1. - relief::smooth(4., 12., (a + e - x).hypot(b + s - y)))
             });
-            let at = [x, y, land.under(x, y, base).max(over) + on];
+            // It stands on the land itself, so the stone its figure was made on would lie under the ground. An aircraft hangs in
+            // the air as high as on its rod, where its flights begin and end.
+            let stone = if flight::flies(&name) {
+                0.
+            } else {
+                rings::STONE
+            };
+            let ground = land.under(x, y, rings::FEET * base);
+            let feet = ground.max(over) + on;
+            let at = [x, y, feet - stone];
             let march = loaded.clips.get("march");
             // pose_units already rejects tiles that are only remembered.
             // Whatever has no march, such as an aircraft, stands as it glides along.
@@ -2837,9 +2835,12 @@ impl Board {
                 let buried = loaded.base.map_or(0., |b| (scale - 1.) * b.high);
                 let high = model.high * scale - buried;
                 let boat = piece == "ship";
-                let down = if boat { p.sunk(high, base) } else { 0. };
-                let lift = if loaded.aloft.is_some() { AIR_LIFT } else { 0. };
-                let at = [x, y, at[2] - down + lift];
+                let down = if boat {
+                    p.sunk(high, base) + afloat::DRAFT * scale
+                } else {
+                    0.
+                };
+                let at = [x, y, at[2] - down];
                 room.push(scatter::Stand {
                     at: [x, y],
                     base,
@@ -2904,7 +2905,7 @@ impl Board {
                     lean::heel(&mut body, p.lean);
                     lap = (shown > 0.).then_some(afloat::Lap {
                         at: [x, y],
-                        base,
+                        turn: body.turn,
                         shown: shown * f32::from(p.shows(true) - 128) / 127.,
                         tip: body.tip,
                     });
@@ -2925,9 +2926,19 @@ impl Board {
                     wide,
                     close,
                 );
+                let much = rings::shown(p.clip, p.share, p.fade);
+                if visible && much > 0. {
+                    self.rings.list.push(rings::Ring {
+                        at: [x, y],
+                        // Wider round a machine that outgrows its stone, so that its hull never hides the colour.
+                        radius: base * (1. + scale) / 2.,
+                        floor: if feet > ground { feet } else { f32::MIN },
+                        color: [r, g, b, (255. * much).round() as u8],
+                    });
+                }
                 if let Some(lap) = lap.filter(|_| visible) {
                     self.afloat.laps.push(lap);
-                    let (middle, radius) = afloat::bound(body.at, base, model.radius * scale, high);
+                    let (middle, radius) = afloat::bound(body.at, model.radius * scale, high);
                     if self.drawn > 0. && sees(middle, radius) {
                         self.ambient = self.ambient.max(afloat::RATE);
                     }
@@ -4090,12 +4101,12 @@ mod tests {
             assert!(!eye[0].0 && eye[0].1.start > stands[0].1.start, "{clip}");
             assert_eq!(eye[0].1.end, stands[0].1.end, "{clip}");
         }
-        // Coming and going it is drawn over the rest, its shadow with the second half of it.
-        let (_, [eye, sun]) = draws(0., 8., 62., 0.3);
-        assert_eq!((eye.len(), eye[0].0, sun.len()), (1, true, 1));
-        assert!(!sun[0].0);
-        let (_, [eye, sun]) = draws(0., 8., 62., 0.7);
-        assert_eq!((eye.len(), sun.len()), (1, 0));
+        // Coming and going it is drawn over the rest, and its shadow pales as it does.
+        for gone in [0.3, 0.7] {
+            let (_, [eye, sun]) = draws(0., 8., 62., gone);
+            assert_eq!((eye.len(), sun.len()), (1, 1), "{gone}");
+            assert!(eye[0].0 && sun[0].0, "{gone}");
+        }
         let (had, [eye, sun]) = draws(0., 8., 62., 1.);
         assert_eq!((had, eye.len(), sun.len()), (vec![7], 0, 0));
         // It walks nowhere, and a soldier never flies.

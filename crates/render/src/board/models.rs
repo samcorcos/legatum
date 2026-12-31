@@ -355,6 +355,7 @@ pub struct Models {
     town: Option<RenderPipeline>,
     /// Bending and half there, for the eye: the depth of what is nearest, then its colour.
     fading: [Option<[RenderPipeline; 2]>; 2],
+    paling: Option<RenderPipeline>,
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
@@ -532,6 +533,7 @@ impl Models {
             pipes: Default::default(),
             town: None,
             fading: [None, None],
+            paling: None,
             packs: Vec::new(),
             names: BTreeMap::new(),
         }
@@ -605,7 +607,7 @@ impl Models {
                 &self.layout,
             ],
             vertex,
-            fragment: (!sun).then_some(fragment),
+            fragment: Some(fragment).filter(|f| !f.is_empty()),
             buffers,
             strip: false,
         };
@@ -658,6 +660,9 @@ impl Models {
                 if fading {
                     if !sun {
                         self.ensure_fading(d, grows);
+                    } else if self.paling.is_none() {
+                        let built = self.build_pipe(d, "paling_sun", "half_there", Into::Sun, true);
+                        self.paling = Some(built);
                     }
                     continue;
                 }
@@ -683,6 +688,7 @@ impl Models {
         pictures: Pictures,
     ) -> Result<(), String> {
         let moves = Moves::read(name, &mut pack)?;
+        super::rings::without_stone(name, &mut pack);
         let simple = moves.simple();
         let Moves {
             clips,
@@ -881,6 +887,7 @@ impl Models {
         mut pack: Pack,
         pictures: Pictures,
     ) -> Result<(), String> {
+        super::rings::without_stone(name, &mut pack);
         let (own, bend) = close_units::light(name)
             .and_then(|own| self.find(own))
             .zip(pack.bend.as_mut())
@@ -1188,6 +1195,11 @@ impl Models {
                     .expect("Models::prepare before draw")
             }
         });
+        if sun {
+            self.draw_those(pass, crowd, ground, true, |_, _| {
+                self.paling.as_ref().expect("Models::prepare before draw")
+            });
+        }
     }
 
     /// Those half there, once everything they may cover is drawn. Their depth goes first, so that only what is nearest shows:

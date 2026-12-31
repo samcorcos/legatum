@@ -136,7 +136,9 @@ fn thick(from: &Corner, way: glam::Vec3, corners: &[(Corner, Hold)], sides: &[[u
 /// other where that one shows, and the coarser one goes in as deep as the dips, but not through a thin part.
 fn grow(coarse: &(Vec<(Corner, Hold)>, Vec<[u16; 3]>), triangles: usize, high: f32) -> Grows {
     // One way for all that lies there, or the inner side of thin cloth would come through the outer one.
+    // The stone and the soles on it stay as they are.
     let bump = |c: &Corner| {
+        let high = if c.position[2] < 2.8 { 0. } else { high };
         let [x, y, z] = c.position.map(|v| (2.5 * v).sin());
         glam::vec3(y, z, x) * high / 3_f32.sqrt()
     };
@@ -669,6 +671,56 @@ fn nothing_strange_shows_while_a_unit_grows() {
     // Of 312,000. It was up to 831 on a finished Spearman, with the back of his shield and his body showing through his clothes.
     let most = if folder.is_some() { 80 } else { 40 };
     assert!(worst.iter().all(|&n| n <= most), "{worst:?}");
+}
+
+/// The stone in the pack never shows, and the ring, the shadow and the land in front of him stay as they were, from far off and close
+/// by, and all the while he grows.
+#[test]
+fn he_stands_on_the_land_in_his_ring_as_he_grows() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (folder, fine) = given([20_000, 10_000]);
+    let mut worst = vec![];
+    for zoom in [1.25, 2.4, 4.8] {
+        let mut board = country(&gpu, &[HOME], |_| true);
+        stand(&mut board, &[HOME], 0., 0., 0.9);
+        let before = look(&gpu, &mut board, zoom, 5.);
+        // The land just in front of him, where his ring lies and the stone would.
+        let [x, y] = middle(HOME);
+        let (view, ground) = (*board.view().unwrap(), board.ground(x, y));
+        let near = |i: u32, j: u32| {
+            let to = view.level([i as f32 / 2., j as f32 / 2.], ground);
+            to.is_some_and(|[a, b]| b - y > 4. && (a - x).hypot(b - y) < 14.)
+        };
+        let all = (0..520).flat_map(|j| (0..600).map(move |i| (i, j)));
+        let front: Vec<_> = all.filter(|&(i, j)| near(i, j)).collect();
+        assert!(front.len() > 200, "{zoom}: {}", front.len());
+        look(&gpu, &mut board, 4.8, 5.);
+        come_from(&gpu, &mut board, folder.as_deref(), &fine, true).unwrap();
+        let off = |now: &image::RgbaImage| {
+            let far = |&&(i, j): &&(u32, u32)| {
+                let (a, b) = (now.get_pixel(i, j), before.get_pixel(i, j));
+                (0..3).any(|k| a[k].abs_diff(b[k]) > 24)
+            };
+            front.iter().filter(far).count() as f64 / front.len() as f64
+        };
+        let film: Vec<_> = (0..64).map(|_| look(&gpu, &mut board, zoom, 5.)).collect();
+        if let Some(to) = std::env::var_os("LEGATUM_FILM").map(PathBuf::from) {
+            for (k, now) in [&before, &film[15], &film[30], &film[45], &film[63]]
+                .iter()
+                .enumerate()
+            {
+                now.save(to.join(format!("ring-{zoom}-{k}.png"))).unwrap();
+            }
+        }
+        worst.push(film.iter().map(off).fold(0., f64::max));
+    }
+    println!("of the land in front of him, changed: {worst:?}");
+    assert!(
+        worst[0] == 0. && worst.iter().all(|&w| w < 0.02),
+        "{worst:?}"
+    );
 }
 
 /// The shaders of the finer copies hold up neither the first picture nor the first zoom, and getting them ready shows nowhere.

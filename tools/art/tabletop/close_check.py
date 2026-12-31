@@ -20,6 +20,7 @@ DETAIL = 1.             # And that new detail may stand out from it. It grows ou
 OWNER = 0.05            # Of the whole surface.
 STEP = 0.1              # Map units to a pixel of the outlines compared.
 GAP = 0.08              # Map units that corners in one place may part while their copy shows, less than a pixel.
+STONE = 2.772           # The map leaves out the stone he stands on, so high (`rings::without_stone`).
 SPECK = 0.3             # An area, in square map units, too small to count as a change of outline.
 
 
@@ -35,6 +36,11 @@ class Copy:
         (c, n), (i, m) = level['corners'], level['indices']
         m -= level.get('under', 0)
         return self.v[c:c + n], self.skin[c:c + n], self.i[i:i + m].reshape(-1, 3)
+
+
+def on_stone(v, skin):
+    """The corners of the stone: they hang wholly on the root and lie no higher than its top."""
+    return ((skin['bones'] == 0) & (skin['weights'] == 255)).any(1) & (v['pos'][:, 2] < STONE + .03)
 
 
 def bend(v, skin, pose):
@@ -85,6 +91,8 @@ def widest_gap(folder, level):
     As `growth_of_unit` in models.wgsl moves them."""
     c, n = level['corners']
     to, start = (np.fromfile(folder / f, CORNER)[c:c + n] for f in ('mesh.v', 'from.v'))
+    figure = ~on_stone(to, np.fromfile(folder / 'skin.v', SKIN)[c:c + n])
+    to, start = to[figure], start[figure]
     coarser, late, worst = start['open'] < 0, start['extra'][:, 3] > 127, 0.
     for these, rest, times in ((coarser, start, (.2, .3, .4, .5)), (~coarser, to, (.5, .6, .7, .8))):
         place = np.unique(rest['pos'][these].round(3), axis=0, return_inverse=True)[1].reshape(-1)
@@ -98,6 +106,22 @@ def widest_gap(folder, level):
             np.maximum.at(high, place, at)
             worst = max(worst, np.linalg.norm(high - low, axis=1).max())
     return worst
+
+
+def left_of_stone(folder, level):
+    """What the map would still show of the stone once it is taken out, and how far the soles are from its top, at the start and at the end."""
+    (c, n), (i, m) = level['corners'], level['indices']
+    sides = np.fromfile(folder / 'mesh.i', '<u2')[i:i + m].reshape(-1, 3).astype(int)
+    to, start = (np.fromfile(folder / f, CORNER)[c:c + n] for f in ('mesh.v', 'from.v'))
+    skin, was = (np.fromfile(folder / f, SKIN)[c:c + n] for f in ('skin.v', 'from.s'))
+    kept = sides[~on_stone(to, skin)[sides].all(1)]
+    low = [v['pos'][kept][..., 2].min() for v in (to, start)]
+    root = []
+    for v, held in ((to, skin), (start, was)):
+        p = v['pos'][kept]
+        some = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) > 1e-4  # A point shows nowhere.
+        root.append((((held['bones'] == 0) & (held['weights'] == 255)).any(1)[kept].all(1) & some).sum())
+    return max(root), max(abs(z - STONE) for z in low)
 
 
 def owner_share(v, tris):
@@ -166,6 +190,7 @@ def check(folder, light=None):
             fail(f'{model}: {len(listed["levels"])} levels, it needs 2')
         v0, s0, t0 = light.level(model, 0)
         owner = owner_share(v0, t0)
+        t0 = t0[~on_stone(v0, s0)[t0].all(1)]
         copies = []
         for k, limit in zip(range(len(listed['levels'])), most):
             v, s, t = close.level(model, k)
@@ -174,11 +199,14 @@ def check(folder, light=None):
             gap = widest_gap(folder, listed['levels'][k])
             if gap > GAP:
                 fail(f'{model} level {k}: corners that meet part by {gap:.2f} as it grows. Write it again with pack.py')
+            left, off = left_of_stone(folder, listed['levels'][k])
+            if left or off > OUTLINE:
+                fail(f'{model} level {k}: {left} triangles of the stone would stay, and the soles are {off:.2f} from its top')
             if len(t) > limit:
                 fail(f'{model} level {k}: {len(t):,} triangles, the most is {limit:,}')
             if abs(share - owner) > OWNER:
                 fail(f'{model} level {k}: owner colour on {share:.0%} of it, {unit} has {owner:.0%}')
-            copies.append((v, s, t))
+            copies.append((v, s, t[~on_stone(v, s)[t].all(1)]))
         jobs = [(when, (bend(v0, s0, poses[row]), t0), [(bend(v, s, poses[row]), t) for v, s, t in copies])
                 for when, row in rows.items()]
         with Pool(4) as pool:

@@ -46,7 +46,7 @@ and judge the normal view, the unit size and the controls. The full set of looks
 - A piece or town standing in front of the hovered hex, the selected unit or a target fades.
 - A garrison and a civilian with a soldier on one hex each keep their own badge, and each can be picked. Aircraft stay in their
   city; the selected one also stands over it with its own badge.
-- The owner's colour never rests on the base's rim alone, which is thin from a low angle.
+- The owner's colour never rests on the ring under a unit alone, which is thin from a low angle: the badge shows it too.
 
 ## Pass marks
 
@@ -77,10 +77,13 @@ sets `self.ambient` when it needs another frame. The board clears that request b
 the seat's current sight. Something drawn only for the sun or remembered from a previous turn cannot keep it running.
 The page combines those requests with water on its existing slow idle tick.
 
-A person without a standing clip breathes, each at a slightly different rate. The renderer makes two variations of the standing
-pose when the pack loads. Both leave the legs and stone untouched. Guns, vehicles and the rigid chariot stay still.
+No unit stands on a stone (#4521). The packs still hold one, and the renderer leaves it out as it loads them, lowers the figure onto
+the land and draws a ring of light round it in its owner's colour (`rings.rs`).
 
-Aircraft and drones lean a little on their rods, each in its own time (`flight.rs`). Their packs hold only a base and a body, so
+A person without a standing clip breathes, each at a slightly different rate. The renderer makes two variations of the standing
+pose when the pack loads. Both leave the legs untouched. Guns, vehicles and the rigid chariot stay still.
+
+Aircraft and drones hover over their rings and lean a little, each in its own time (`flight.rs`). Their packs hold only a base and a body, so
 the renderer finds the blades by their place when a pack arrives, gives each propeller and each drone of the swarm a bone, and
 adds a standing clip after the pack's own poses. Turning blades would jump about on the slow clock. So while they turn they are
 drawn into the hub, and a soft disc (`flight.wgsl`) shows instead, just as much of it as is missing of the blades. The blades
@@ -115,8 +118,8 @@ new houses in an old one, needs its row there**; a test fails for an open town w
 than the towns' scale on purpose (`28-3d-pennants-are-larger-than-life.md`), and grow farther off: at normal zoom the cloth is 20 page
 pixels long. A pole goes to the back of its town only when no other place is clear, because the name plate hangs there.
 
-A boat rides the swell, stone and all (`afloat.rs`): it tips and lifts in the beat and the way of the surf, less beside a town, and
-rolls a little in its own time. Where its stone meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
+A boat rides the swell (`afloat.rs`): it tips and lifts in the beat and the way of the surf, less beside a town, and
+rolls a little in its own time. Where its hull meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
 shows too. It lies level under way and as it goes down, and rides on through a shot. The page isn't told, so its badge stays put.
 
 The water at a finished built wonder stirs too (#3652): the Marib Dam, Grand Canal, Suez Canal, Venetian Arsenal,
@@ -185,7 +188,7 @@ someone else's kill takes two steps on each half. Two other row numbers use the 
 - Clip 7 closes a soldier's stride when a blow interrupts the march. The wheel travel slot carries the
   milliseconds left before the blow. Over the last 210 ms the legs ease back to the standing pose.
 
-The page keeps its usual move and combat times. Legs follow the steps across bends, while the stone eases
+The page keeps its usual move and combat times. Legs follow the steps across bends, while the ring eases
 along the path. At either end the figure blends with its current standing pose.
 The gun crew steps independently of the wheels. See #3390 and the 27 December note on the tabletop march.
 

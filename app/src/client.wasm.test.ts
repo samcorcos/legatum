@@ -21,7 +21,7 @@ import { dealsOn, mutuallyRevealedResources, offerGoldForecast, offerGptForecast
 import { aiDealTargetForTerms, DEAL_KINDS, firstDealKind, proposeAction, unavailableReason } from './quickTrade';
 import { dealVerdict } from './dealDraft';
 import { relationWith, unqueuedTeams } from './diplomacy';
-import { coalitionLine, coalitionTarget, joinButtonLabel } from './rivalWin';
+import { coalitionLine, coalitionTarget, joinButtonLabel, pactLine } from './rivalWin';
 import { buildVpModel } from './vpModel';
 import { distance, hexAt, tileIndex } from './hex';
 import { recordLine } from './battleRecord';
@@ -418,6 +418,25 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
       expect(seen.revealed, 'revealed resources').toBeGreaterThan(0);
     }, 300_000);
   }
+
+  it('the coalition pact says the same with an unmet member or leader (#4644)', () => {
+    const [base] = views(list[0]!.text);
+    const me = base!.team;
+    const [leader, known, stranger] = base!.standings.map((s) => s.team).filter((t) => t !== me) as [number, number, number];
+    const part = (team: number, points: number) => ({ team, army: points, reach: 100, counted: true, points });
+    const pact = { target: leader, members: [me, known, stranger], strength: 1_820, target_strength: 1_160, launch_percent: 100, parts: [part(me, 520), part(known, 300), part(stranger, 1_000)] };
+    const lines = [[leader, known, stranger], [leader, known], [leader], [known, stranger]].flatMap((met) =>
+      [pact, { ...pact, members: [stranger], parts: [part(stranger, 1_000)] }].map((p) => {
+        const raced = { ...base!, standings: base!.standings.map((s) => ({ ...s, vp: s.team === leader ? s.target - 1 : 0 })) };
+        const v = { ...raced, diplomacy: { ...raced.diplomacy, met: [me, ...met], relations: [], pact: p } } as PlayerView;
+        const r = call<{ team: number; pact: string } | null>(v, { m: 'coalition', orders: [] });
+        expect(r?.team).toBe(leader);
+        expect(r!.pact).toBe(pactLine(v, p));
+        return r!.pact;
+      }));
+    expect(lines.filter((l) => l.includes('at least'))).toHaveLength(2);
+    expect(lines.filter((l) => l.includes('the leader'))).toHaveLength(2);
+  }, 60_000);
 
   it('the saves exercise the planner\'s options', () => {
     expect(planner.danger, 'routes known enemies can catch').toBeGreaterThan(0);

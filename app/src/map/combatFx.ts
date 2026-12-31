@@ -705,6 +705,8 @@ export interface FxQueue {
 
 // The queue and the playback tail still count from the word, even when the fall starts sooner or waits for the blow.
 export const lossLabelAt = (d: FxDeath) => d.t + (d.atContact ? LOSS_DELAY_MS : 0) - (d.late ?? 0);
+/** When the 3D map shows the word: an attacker's waits for the blow that kills him. */
+export const lossShownAt = (d: FxDeath) => lossLabelAt(d) + (d.late ?? 0);
 
 /** When an engagement's outcome has been shown: its last blow, fall or capture. */
 function decisiveMs(p: CombatPlan): number {
