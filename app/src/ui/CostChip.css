@@ -36,7 +36,7 @@
 .btn-buy .cost-chip, .prod-cost .cost-chip, .purchase-status .cost-chip { padding: 1px 5px; gap: 1px 5px; font-size: 11px; }
 .btn-buy .cost-chip .cost-amount, .prod-cost .cost-chip .cost-amount, .purchase-status .cost-chip .cost-amount { font-size: 11px; }
 .btn-buy .cost-chip { padding: 1px 4px; }
-/* The Buy column is about 76 px wide: a four-digit price drops under BUY instead of spilling out. */
+/* The Buy column is about 80 px wide: a chosen Buy wraps its price and what is left instead of spilling out. */
 .production-secondary .btn-buy { flex-wrap: nowrap; gap: 2px 3px; letter-spacing: 0.04em; }
 .production-secondary .btn-buy.active { flex-wrap: wrap; }
 /* Gold and materials take a line each: BUY goes above them. */

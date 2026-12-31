@@ -37,12 +37,11 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       }, c.faction);
       const card = page.locator(`.city-panel .production-choice[data-item="${c.item}"]`);
       await card.scrollIntoViewIfNeeded();
-      const line = card.getByTestId('piece-vs');
+      const line = page.locator('.tip-bubble:not([hidden])').getByTestId('piece-vs');
       // A basic unit sits behind the production list's "Also: ..." disclosure (the Spartan Hoplite is the Spearman).
       if (!(await card.isVisible())) for (const also of await page.locator('.city-panel summary', { hasText: /^Also/ }).all()) await also.click();
-      const more = card.locator('.production-more');
-      if (!(await more.evaluate((el) => (el as HTMLDetailsElement).open))) await more.locator('summary').click();
       await card.scrollIntoViewIfNeeded();
+      await card.locator('.tip-info').click();
       await expect(line).toBeVisible();
       expect((await line.innerText()).replace(/\s+/g, ' ')).toBe(c.says);
       // The card's text stays inside it.
@@ -61,7 +60,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const keshig = page.locator('.city-panel .production-choice[data-item="u:Cataphract"]');
     await keshig.scrollIntoViewIfNeeded();
     await expect(keshig).toContainText('Keshig');
-    await expect(keshig.getByTestId('piece-vs')).toContainText('vs Cataphract: +17 ranged');
+    await keshig.locator('.tip-info').click();
+    await expect(page.locator('.tip-bubble:not([hidden])').getByTestId('piece-vs')).toContainText('vs Cataphract: +17 ranged');
     expect(await keshig.locator('.prod').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });
 }
