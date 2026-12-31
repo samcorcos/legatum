@@ -83,11 +83,11 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test.describe
     await expect(sizes.getByRole('radio', { name: /^Large/ })).toBeChecked();
     await expect(page.locator('.seat-row:not(.head)')).toHaveCount(8);
     await expect(page.getByRole('button', { name: /^Start game/ })).toBeEnabled();
-    // Signed out in another tab.
+    // Signed out in another tab, which ends the stored session. A bare page of this site is enough to do that.
     const other = await page.context().newPage();
-    await other.route('https://account.invalid/**', (route) => route.fulfill({ json: { saves: [] } }));
-    await other.goto('/?client=wasm');
-    await other.evaluate(async () => { const p = '/src/platform/accounts.ts'; await (await import(p)).signOut(); });
+    await other.route('**/other-tab', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+    await other.goto('/other-tab');
+    await other.evaluate(() => localStorage.removeItem('legatum.account.v1'));
     await other.close();
     await expect(page.locator('.lobby-dock-status')).toContainText('Large maps need a free account.');
     await expect(page.getByRole('button', { name: /^Start game/ })).toBeDisabled();
