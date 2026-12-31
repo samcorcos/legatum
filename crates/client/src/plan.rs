@@ -430,13 +430,7 @@ fn project_pre_city_unit_orders(
             let Some(u) = view.units.iter().find(|u| u.id == id && u.owner == view.me) else {
                 continue;
             };
-            if !acted.insert(id)
-                || u.occupation_lock.is_some()
-                || view
-                    .cities
-                    .iter()
-                    .any(|c| c.pos == u.pos && crate::rel::allied_owner(view, c.owner))
-            {
+            if !acted.insert(id) || u.occupation_lock.is_some() {
                 continue;
             }
             disbanded_units.insert(id);
@@ -5486,5 +5480,95 @@ mod tests {
             let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
             assert!(!after.cities.contains_key(&dest));
         }
+    }
+
+    /// Three Spearmen put the Inca one over the free army, and `home`'s share of that Food is what
+    /// keeps it from growing. If the third one disbands, `home` grows and finishes its Settler, the
+    /// next Settler costs more, and the razed city does not finish its own and survives.
+    /// Returns (orders accepted, forecast says razed, core projection says plane lost, razed in the turn).
+    fn disband_third_inca_spearman(locked: bool) -> (bool, bool, bool, bool) {
+        use crate::tests::unit;
+        use legatum_core::rules::cities::projected_raze_lost_aircraft;
+        use legatum_core::{player_view, resolve_turn, validate_orders};
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let p0 = PlayerId(0);
+        let relation = if locked {
+            RelationState::War
+        } else {
+            RelationState::Alliance
+        };
+        let mut s = game_with(&[0, 1], &[Faction::Inca, Faction::Rome], relation);
+        city(&mut s, 1, hex(10, 8));
+        let home = city(&mut s, 0, hex(2, 2));
+        let dest = city(&mut s, 0, hex(8, 2));
+        s.cities.get_mut(&dest).unwrap().founder = PlayerId(1);
+        let third_at = hex(5, 7);
+        if locked {
+            let held = city(&mut s, 0, third_at);
+            let c = s.cities.get_mut(&held).unwrap();
+            c.founder = PlayerId(1);
+            c.occupied_from = Some(PlayerId(1));
+        } else {
+            city(&mut s, 1, third_at);
+        }
+        unit(&mut s, 0, UnitKind::Spearman, hex(2, 2));
+        unit(&mut s, 0, UnitKind::Spearman, hex(8, 2));
+
+        let cost = economy::production_cost(&s, p0, settler);
+        for (id, population) in [(home, 1), (dest, 2)] {
+            let c = s.cities.get_mut(&id).unwrap();
+            c.population = population;
+            c.producing = Some(settler);
+            c.production_stored = cost - 1;
+        }
+        s.cities.get_mut(&dest).unwrap().razing = true;
+        // Just enough Food to grow while the army is within the free allowance.
+        let c = &s.cities[&home];
+        let food = economy::city_yield_totals(&s, c, Some(settler), None).food - data::FOOD_PER_POP;
+        let stored = economy::growth_threshold(&s, c).total - food;
+        s.cities.get_mut(&home).unwrap().food_stored = stored;
+        let third = unit(&mut s, 0, UnitKind::Spearman, third_at);
+        let plane = s.alloc_unit_id();
+        s.aircraft.push(legatum_core::state::Aircraft {
+            id: plane,
+            kind: UnitKind::Fighter,
+            city: dest,
+            hp: 100,
+            xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
+        });
+        legatum_core::visibility::update_explored(&mut s);
+
+        let view = player_view(&s, p0);
+        let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
+        assert!(
+            is_razing_final_turn(&view, dest_view, &[]),
+            "with all three Spearmen the city is razed"
+        );
+        let orders = vec![Order::DisbandUnit { unit: third }];
+        let forecast = is_razing_final_turn(&view, dest_view, &orders);
+        let accepted = validate_orders(&s, p0, &orders).is_empty();
+        let lost = !projected_raze_lost_aircraft(&s, p0, dest, &orders).is_empty();
+        let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
+        assert_eq!(next.units.contains_key(&third), !accepted);
+        (accepted, forecast, lost, !next.cities.contains_key(&dest))
+    }
+
+    #[test]
+    fn raze_forecast_counts_a_disband_in_an_allied_city() {
+        assert_eq!(
+            disband_third_inca_spearman(false),
+            (true, false, false, false)
+        );
+    }
+
+    #[test]
+    fn raze_forecast_ignores_a_locked_garrisons_disband() {
+        assert_eq!(disband_third_inca_spearman(true), (false, true, true, true));
     }
 }
