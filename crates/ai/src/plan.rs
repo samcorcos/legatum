@@ -1380,6 +1380,7 @@ impl Planner<'_> {
     /// on an active `VictoryHold`, while a met public `coalition_target` is in credible strike
     /// reach, or below Hold against a rival observably fighting a 1-VP-short public leader
     /// (Normal planner only; since #4324 every selectable lobby AI seat constructs Normal).
+    /// - A fellow member of our coalition pact costs the same `-500` unless it is itself on a Hold.
     /// - Hold branch still charges `-RIVAL_HOLD_SIDE_WAR_PENALTY` (`-500`) on non-holders while
     ///   preserving attacks against every Hold holder, existing wars, and defensive necessities.
     /// - Below Hold, the diversion term tops out at `-410` (strictly below Hold) and never
@@ -1396,6 +1397,12 @@ impl Planner<'_> {
         let v = self.view();
         if team == v.team || v.teams_at_war(v.team, team) || self.defensive_war_necessity(team) {
             return None;
+        }
+        // The member list is public. A price and no ban: a decisive capture can still pay it.
+        let fellow_member = (v.diplomacy.pact.as_ref())
+            .is_some_and(|p| p.members.contains(&v.team) && p.members.contains(&team));
+        if fellow_member && crate::hold::rival_hold_of(v, team).is_none() {
+            return Some(("fellow coalition member", -RIVAL_HOLD_SIDE_WAR_PENALTY));
         }
         if crate::hold::rival_hold(v).is_some() {
             if crate::hold::rival_hold_of(v, team).is_some() {
