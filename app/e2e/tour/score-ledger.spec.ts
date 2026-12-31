@@ -273,10 +273,10 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       await page.evaluate(() => {
         const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
         v.standings = v.standings.map((r) => ({ ...r, vp: Math.min(r.vp, r.target - 3) }));
-        v.diplomacy!.pact!.conquest = 4;
+        v.diplomacy!.pact!.conquest = 1275;
         store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
       });
-      await expect(strip).toContainText(/4 conquests in \d+ turns/);
+      await expect(strip).toContainText(/12\.75 conquest points from the last \d+ turns/);
       await wholeBesideAlert(page, 'an empire with many conquests, nobody');
     }
     // A short window leaves out why War can't be declared, and the card says where it is.
