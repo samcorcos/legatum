@@ -1526,6 +1526,7 @@
   "cossackHomelandPercent": 20,
   "defaultTurnLimit": 500,
   "earlyTankMoves": 3,
+  "educationDiffusionPercent": 5,
   "egyptNileBuildPercent": 100,
   "egyptNileFoodPercent": 150,
   "eraCurve": {
@@ -25210,7 +25211,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"
@@ -25384,7 +25385,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"
@@ -25558,7 +25559,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"
@@ -25735,7 +25736,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"
@@ -25910,7 +25911,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"
@@ -26079,7 +26080,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"
@@ -26253,7 +26254,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"
@@ -26427,7 +26428,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"
@@ -26604,7 +26605,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"
@@ -26781,7 +26782,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"
@@ -26958,7 +26959,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"
@@ -27135,7 +27136,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"
@@ -27312,7 +27313,7 @@
       ],
       "Currency": [],
       "Education": [
-        "Technologies others know cost 5% less"
+        "Technologies from trade roads cost 5% less"
       ],
       "Electricity": [
         "+1 Science per University family"

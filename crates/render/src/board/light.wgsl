@@ -8,6 +8,9 @@ struct Board {
     reach: vec4f,
     // Where the page's marks lie: left, top, width and height. Nothing when the width is 0.
     marks: vec4f,
+    // Page pixels to a map unit in the middle of the view, or 0 if nothing shows more from close by. Then device pixels to one of
+    // the page's.
+    near: vec4f,
     // The balls round the pieces that tall towns make way for (windows.wgsl).
     windows: array<vec4f,64>,
 }

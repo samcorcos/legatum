@@ -13,8 +13,8 @@
 //!    Engineering and the later unit lineage) come first, whatever the strategy.
 //! 2. **Value per Science.** A technology's value (knobs, faction priorities, the strategy
 //!    bundle's weight, the goal and Great Work it unlocks, a war or peace plan's lean) divided
-//!    by its price *now*. The price already carries the diffusion discount (-10% per empire
-//!    that knows it), so cheaper technologies finish sooner.
+//!    by its price *now*. The price already carries the diffusion discount (-10% per
+//!    empire that knows it and is joined by an open trade road), so cheaper technologies finish sooner.
 //! 3. **Hysteresis.** The current technology stays first unless another beats its score by
 //!    a quarter, so the queue does not churn.
 

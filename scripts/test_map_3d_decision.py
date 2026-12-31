@@ -294,7 +294,7 @@ class NotRustListTest(unittest.TestCase):
         self.assertEqual(bad, set(), "A Rust test reads these: take them off NOT_RUST")
 
     def test_what_rust_tests_read_is_not_listed(self):
-        for name in ("app/src/rules.generated.json", "app/e2e/saves/x.legatum.gz", "app/src/test/fixtures/x.json", "app/public/x.webp",
+        for name in ("app/src/rules.generated.json", "app/src/map/mapSurface.ts", "app/e2e/saves/x.legatum.gz", "app/src/test/fixtures/x.json", "app/public/x.webp",
                      "app/package.json", "crates/core/src/lib.rs", "crates/ai/README.md", "crates/core/rules-changes/x.md", "Cargo.lock",
                      "assets/tabletop/x", ".github/workflows/ci.yml", "tools/ci/rust_test_groups.py", "scenarios/x.json", "new/file"):
             self.assertFalse(decision.listed(name, decision.NOT_RUST), name)

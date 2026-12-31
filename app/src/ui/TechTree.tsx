@@ -19,6 +19,7 @@ import { BreakdownTable } from './bits';
 import { IndiaForecastNote, UnlockDetail } from './TechDetail';
 import { techTreeLayout, treeMetrics, TREE_CARD_WIDTH as W, TREE_COLUMN_STEP } from './techTreeLayout';
 import type { TechCardUnlock } from './techCardUnlocks';
+import { techDiscountText } from './techDiscount';
 
 /** What reaching a goal takes: the missing prerequisites and older foundations, then the goal. */
 export function goalForecast(view: PlayerView, goal: TechId): { before: number; turns: number | null; arrival: number | null } {
@@ -217,6 +218,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
   const eyebrow = !option ? '' : known ? 'Researched' : index === 0 ? 'Researching now\u00a0·\u00a01' : index > 0 ? `Research order\u00a0·\u00a0${index + 1}` : option.researchable ? 'Available to research' : `${eraName(option.era)} era`;
   // A date after the last turn says only that: no length beside it (issue 2133).
   const costArrival = slot?.arrivalTurn ?? pathArrival;
+  const discount = option && !known ? techDiscountText(view, option) : null;
   const costLine = !option || !choice ? '' : costArrival && costArrival > lastTurn ? `${thousands(option.cost.total)} Science · ${arrivalText(costArrival, lastTurn, { tight: true })}`
     : `${thousands(option.cost.total)} Science · ${duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}${!option.researchable && index < 0 ? ' once started' : ''}${slot?.arrivalTurn ? ` · ${arrivalText(slot.arrivalTurn, lastTurn, { tight: true })}` : pathArrival ? ` · ${arrivalText(pathArrival, lastTurn, { tight: true })} if started now` : ''}`;
   const renderCard = (t: TechId) => {
@@ -304,6 +306,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
       {choice && option && !detailsHidden && <aside className="tree-inspector" aria-label="Selected technology" data-tech={choice}>
         <div className="tree-detail-head"><span>{eyebrow}</span><h3>{tName(choice)}</h3>
           {!known && <p>{costLine}</p>}
+          {discount && <p className="tree-discount" data-testid="tree-discount">{discount}</p>}
         </div>
         <div className="tree-detail-scroll">
           <h4>{watching ? 'What it gives' : 'What you gain'}</h4><BenefitLedger entries={entries} faction={faction} />

@@ -536,6 +536,44 @@ pub(crate) fn commercial_connected_with_sight(
         .any(|g| starts.contains(&g))
 }
 
+/// The empires an open trade road joins to each empire that knows them, read once from one state:
+/// what makes a technology cheaper (`economy::tech_cost`, #4756). A turn's prices all come from the
+/// state it starts from, so what a player is shown is what is charged, and orders tried out while
+/// planning can't find a blocked road. A discount tells that a road is open, never which one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TradeRoads(Vec<Vec<PlayerId>>);
+
+impl TradeRoads {
+    pub fn of(state: &GameState) -> Self {
+        let mut joined = vec![Vec::new(); state.players.len()];
+        if let Some(d) = &state.diplomacy
+            && state.map.has_roads()
+        {
+            let on_road = |p: &&crate::state::Player| {
+                p.alive && state.cities_of(p.id).any(|c| state.map.is_road(c.pos))
+            };
+            let traders: Vec<_> = state.players.iter().filter(on_road).collect();
+            let sight = CommercialSight::default();
+            for (n, a) in traders.iter().enumerate() {
+                for b in &traders[n + 1..] {
+                    if d.knows(a.team, b.team)
+                        && commercial_connected_with_sight(state, a.id, b.id, &sight)
+                    {
+                        joined[a.id.0 as usize].push(b.id);
+                        joined[b.id.0 as usize].push(a.id);
+                    }
+                }
+            }
+        }
+        Self(joined)
+    }
+
+    /// The empires joined to `p`, in seat order.
+    pub fn joined(&self, p: PlayerId) -> &[PlayerId] {
+        self.0.get(p.0 as usize).map_or(&[], Vec::as_slice)
+    }
+}
+
 /// Result of checking a contestable road link between two tiles for `player`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RoadLinkStatus {

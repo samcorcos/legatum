@@ -176,6 +176,8 @@ interface Host {
   center(x: number, y: number, smooth?: boolean, byGame?: boolean): void;
   /** Show the whole known map, or go back from it. */
   wholeMap(): void;
+  /** The player is pressing on the map now. */
+  pressed?(): boolean;
 }
 
 let host: Host | null = null;
@@ -197,6 +199,13 @@ export function notifyMapCamera(): void {
 export function mapViewport(): MapViewport | null {
   return host?.viewport() ?? null;
 }
+
+let taken = 0;
+/** The player pressed on the map or moved it: a drag, a pan key, a zoom, the minimap, the whole-map button, or the 3D map's turn and tilt buttons. */
+export function noteMapTaken(): void { taken++; }
+/** Goes up each time the player takes the map (`noteMapTaken`). */
+export function mapTaken(): number { return taken; }
+export function mapPressed(): boolean { return host?.pressed?.() ?? false; }
 
 export function onMapCamera(fn: () => void): () => void {
   listeners.add(fn);

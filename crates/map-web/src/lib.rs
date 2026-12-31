@@ -81,6 +81,7 @@ mod wasm {
         });
         surface.configure(&device, &config);
         let mut board = Board::with_quality(&device, config.format, low);
+        board.spread = true;
         // Nothing waits for this: the graphics chip works on it while the page sends the land and the models.
         board.warm(&device, &queue);
         Ok(WebMap {
