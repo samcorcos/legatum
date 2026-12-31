@@ -27,7 +27,8 @@ changes.
   change to the ground paint, so towns of every age get it.
 - **The open ways inside the Walls are paved** with small worn stones that fade out before the doors. There are none outside the Walls.
 - **A town reaches no further than before.** The small things stand only between two houses, and clear of roads, lanes, Walls and water.
-  They shrink away as a unit comes to stand there.
+  None goes over a side of the hex, unless a house there already does, and then no further than it. They shrink away as a unit comes to
+  stand there, and from a gateway of the caravans.
 - **Lean-to rooms join the houses**, so a town is less a set of separate boxes. Close up, the
   owner's colour over that ground fades, because it made bare earth look like grass.
 - **Mud brick and undyed plaster stay the main colours.** Madder red, indigo and ochre appear only on cloth and painted bands, and calmly:
