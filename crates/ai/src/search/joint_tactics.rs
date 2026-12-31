@@ -1017,6 +1017,17 @@ fn handicap_change(state: &GameState, owner: PlayerId, base: i32) -> i32 {
     legatum_core::handicap::strength_change(handicap.strength, base)
 }
 
+/// A unit's better base strength, after its owner's handicap: how dangerous it is as a target.
+fn threat_strength(
+    state: &GameState,
+    u: &legatum_core::state::Unit,
+    strength: i32,
+    ranged: i32,
+) -> i32 {
+    let base = strength.max(ranged);
+    base + handicap_change(state, u.owner, base)
+}
+
 /// Core-math melee trade against an enemy city (shared by deep & v2 continuations).
 /// Uses core `battle::siege_cover`, `combat::wall_damage_percent` (50% without siege,
 /// 75% partial siege, 100% full/built-in siege), and the `-20%` river-crossing melee
@@ -1199,7 +1210,7 @@ fn tactical_orders_for_roster(
             let f = state.player(u.owner).faction;
             let st = data::unit_stats_for(f, u.kind);
             let prio = if focus_threats {
-                st.strength.max(st.ranged) * 3
+                threat_strength(state, u, st.strength, st.ranged) * 3
                     + if st.ranged > 0 { 40 } else { 0 }
                     + if data::siege_city_bonus(u.kind) > 0 {
                         60
@@ -1616,7 +1627,7 @@ fn fast_tactical_orders_state_v2(
             let is_siege = data::has_siege(u.kind, u.siege);
             let is_ranged = st.ranged > 0;
             let near_own_city = own_cities.iter().any(|&(cp, _)| u.pos.distance(cp) <= 2);
-            let prio = foe_str.max(st.ranged) * 3
+            let prio = threat_strength(state, u, st.strength, st.ranged) * 3
                 + if is_ranged { 55 } else { 0 }
                 + if is_siege { 100 } else { 0 }
                 + if near_own_city { 70 } else { 0 }
@@ -2576,7 +2587,7 @@ fn fast_air_orders_state(
         .map(|u| {
             let f = state.player(u.owner).faction;
             let st = data::unit_stats_for(f, u.kind);
-            let prio = st.strength.max(st.ranged) * 3
+            let prio = threat_strength(state, u, st.strength, st.ranged) * 3
                 + if st.ranged > 0 { 40 } else { 0 }
                 + if data::has_siege(u.kind, u.siege) {
                     60
