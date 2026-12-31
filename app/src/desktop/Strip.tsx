@@ -3,6 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { techName, decadenceRules } from '../data';
 import { isIndustryMode } from '../industry';
+import { goldLedger, SALES_NOTE } from '../market';
 import { feel } from '../feel';
 import { connectionTip, connectionWord } from '../connectionWords';
 import { acceptedOrders, effectiveResearchQueue, researchGoal } from '../orders';
@@ -39,24 +40,26 @@ function Treasury({ view }: { view: PlayerView }) {
   const e = view.economy;
   const gold = pendingSpend(view, orders, errors).gold;
   const queued = e.gold - gold;
+  const ledger = goldLedger(view, orders, errors);
   const bankruptcy = readOnly ? null : bankruptcyWarning(view);
   const warn = !!bankruptcy && !!e.bankruptcy;
   // The Inca keep no treasury.
   if (view.players.find((p) => p.id === view.me)?.faction === 'Inca') return null;
   return (
-    <Tip className={`d-stat${warn ? ' warn' : ''}`} summary={`Gold ${thousands(gold)}, ${signed(e.gold_per_turn.total)} a turn`}
+    <Tip className={`d-stat${warn ? ' warn' : ''}`} summary={`Gold ${thousands(gold)}, ${signed(ledger.total)} a turn`}
       content={<>
         {warn && <><div><Amounts text={bankruptcy!} /></div><BreakdownTable b={e.bankruptcy!.gold} title="Next turn Gold before bankruptcy" /><div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}
-        <BreakdownTable b={e.gold_per_turn} title="Gold per turn" />
+        <BreakdownTable b={ledger} title="Gold per turn" />
+        {ledger.sales > 0 && <div className="bd-note" data-testid="sales-note">{SALES_NOTE}</div>}
         {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {thousands(e.gold)} · queued this turn −{thousands(queued)} · left to spend {thousands(gold)}</div>}
         <Decadence view={view} />
         <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
-        <AskNudge id="gold" when={e.gold_per_turn.total < 0} />
+        <AskNudge id="gold" when={ledger.total < 0} />
       </>}>
       {warn && <Icon name="ui-alert" size={13} label="Treasury warning" />}
       <YieldIcon k="gold" size={15} />
       <b data-celebration-counter="gold"><Roll value={gold} format={thousands} /></b>
-      <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}><Roll value={e.gold_per_turn.total} format={signed} /></span>
+      <span className={ledger.total < 0 ? 'neg' : 'pos'}><Roll value={ledger.total} format={signed} /></span>
     </Tip>
   );
 }

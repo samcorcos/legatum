@@ -17,7 +17,7 @@ import type { GameClient } from '../client';
 import { afterOrderedHits } from '../bombard';
 import { distance, hexEq } from '../hex';
 import { attacksInMelee } from '../data';
-import { emptyCampAt, enemyAt, rangedEnemyAt } from '../commands';
+import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
 import { planTurns, previewPath } from '../path';
 import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
@@ -178,7 +178,7 @@ export function useBattlePreview(
     ? afterOrderedHits(f, view, (orders ?? []).filter((_, i) => !orderErrors?.some((e) => e.index === i)), ownSel.id, target) : f);
   const forecastAlone: BattleForecast | null = useMemo(() => {
     if (!client || !view || !ownSel || !ownSel.military || !target) return null;
-    if (!enemyAt(view, target) && !(mode === 'ranged' && emptyCampAt(view, target))) return null;
+    if (!enemyAt(view, target) && !(mode === 'ranged' && rangedEnemyAt(view, target))) return null;
     if (mode === 'ranged' && (distance(ownSel.pos, target) > ownSel.range || blockedShot)) return null;
     try {
       const m = mode === 'ranged' ? 'Ranged' : 'Melee';

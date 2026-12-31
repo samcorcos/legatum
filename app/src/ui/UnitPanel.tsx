@@ -23,15 +23,14 @@ import { Bar, BreakdownTable, Icon, Tip } from './index';
 import { Action, UnitBadge } from './UnitAction';
 import { PlayerBadge } from './PlayerBadge';
 import { useScrollHint } from './useScrollHint';
-import { MAX_LEVEL, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
+import { MAX_LEVEL, STRENGTH_PERCENT, perkName, perkSummary } from '../promotion';
 import { Star } from '../brand/ornaments';
-import { unitEra } from '../map/unitEra';
+import { unitEra, unitStrength } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { joinsNote } from '../provinces';
 import { coloniaSiteKnown } from '../settlement';
 import { COLONIA_REACH, COLONIA_SITE_LEAD, isColoniaFounder } from '../goalCities';
 import { UnitImprovements } from './UnitImprovements';
-import { cityUpkeepForecast } from './cityUpkeepForecast';
 export { upgradeCheck, upgradeStepBreakdown } from './UnitImprovements';
 import { RingMedallion } from './ringMedallion';
 import './unitPanel.css';
@@ -58,12 +57,13 @@ import { useAdvisorCardOpen } from './advisorModel';
 export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, strength, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
   // One main button on the screen: while the advisor's card is open its step leads, so the main order here keeps its place
   // but not its fill (#4164).
   const advised = useAdvisorCardOpen();
   const shown = useBeforeFight(unit);
   const quiet = disconnected || advised;
+  const melee = unitStrength(unit, madeBy, 'defend'), ranged = unitStrength(unit, madeBy, 'shoot');
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}
@@ -143,9 +143,9 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         </Tip>
         {unit.military && (
           <>
-            <Tip content={`Melee strength (attack and defence): ${unit.strength} for the unit${level ? `, promotion level ${level} +${strengthBonus(unit.strength, level)}` : ''}.`} className="up-stat">
+            <Tip content={<BreakdownTable b={melee} title="Defensive strength" />} rich={false} className="up-stat">
               <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
-              <b>{strength}</b>
+              <b>{melee.total}</b>
             </Tip>
           </>
         )}
@@ -156,10 +156,10 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           </Tip>
         )}
         {unit.ranged > 0 && (
-          <Tip content={`Ranged strength, range ${unit.range}. Base ${unit.ranged}${level ? `, promotion level ${level} +${strengthBonus(unit.ranged, level)}` : ''}. The target of a ranged attack can't hit back.`} className="up-stat">
+          <Tip content={<><BreakdownTable b={ranged} title="Ranged strength" /><p>Range {unit.range}. Its target can't hit back.</p></>} rich={false} className="up-stat">
             <span className="lbl"><RingMedallion icon="unit-archer" tone="neutral" size={22} />Ranged</span>
             <b>
-              {unit.ranged + strengthBonus(unit.ranged, level)} <span className="muted">r{unit.range}</span>
+              {ranged.total} <span className="muted">r{unit.range}</span>
             </b>
           </Tip>
         )}
@@ -181,7 +181,6 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
               tip={coloniaHere ? `${COLONIA_SITE_LEAD} This veteran is used up.` : unit.kind === 'Settler' ? `Found a city here, on land you or nobody owns. Cities need ${minCityGap(owner?.faction ?? 'Athens')} tiles between them.` : `Found a city here and consume this level-${unit.level} veteran. Fighting happens first: if this unit is wounded or killed, the city does not appear, and a surviving unit stays. A Legionary starts the city at population 2.`} />
           )}
           {readyToFound && !foundBlocked && joinsNote(view, unit.pos) && <div className="prod-upkeep" data-testid="found-city-joins">{joinsNote(view, unit.pos)}</div>}
-          {readyToFound && cityUpkeepForecast(view) && <div className="prod-upkeep paid" data-testid="found-city-upkeep"><Amounts text={cityUpkeepForecast(view)!} /></div>}
           {unit.pillage && (() => {
             const p = unit.pillage;
             const imp = improvementName(p.improvement, undefined);

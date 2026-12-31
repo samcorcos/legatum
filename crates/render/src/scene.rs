@@ -135,19 +135,8 @@ impl Mesh {
 /// Each seat's colour: its faction's, with a repeated faction moved to a free one so no two empires
 /// share a colour (`colorFactions` in `app/src/theme.ts`).
 pub fn seat_colors(factions: &[Faction]) -> Vec<Rgba> {
-    let mut free = Faction::ALL.iter().filter(|f| !factions.contains(f));
-    let mut seen = Vec::new();
-    factions
-        .iter()
-        .map(|&f| {
-            let f = if seen.contains(&f) {
-                free.next().copied().unwrap_or(f)
-            } else {
-                seen.push(f);
-                f
-            };
-            palette::faction(f)
-        })
+    (legatum_core::data::colors_worn(factions).into_iter())
+        .map(palette::faction)
         .collect()
 }
 
@@ -158,7 +147,13 @@ impl Owners {
     pub fn of(view: &PlayerView) -> Self {
         let mut players: Vec<_> = view.players.iter().map(|p| (p.id.0, p.faction)).collect();
         players.sort_by_key(|p| p.0);
-        let colors = seat_colors(&players.iter().map(|p| p.1).collect::<Vec<_>>());
+        let mut colors = seat_colors(&players.iter().map(|p| p.1).collect::<Vec<_>>());
+        for p in view.players.iter() {
+            // An online guest is told the colour, as it does not know who else plays the same people.
+            if let (Some(f), Some(at)) = (p.wears, players.iter().position(|q| q.0 == p.id.0)) {
+                colors[at] = palette::faction(f);
+            }
+        }
         let mut by_id = vec![palette::UNKNOWN_OWNER; 256];
         for (&(id, _), c) in players.iter().zip(colors) {
             by_id[id as usize] = c;

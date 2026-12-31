@@ -1,6 +1,6 @@
 // The game lobby (staging room) as plain data: seats and game settings, and the
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
-import { FACTIONS, FACTION_INFO } from './data';
+import { FACTIONS, FACTION_INFO, RULES } from './data';
 import { FACTION_SHEETS } from './factionSheets';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
 import { localGet, localSet } from './platform/storage';
@@ -53,13 +53,16 @@ export const MIN_SEATS = 2;
 /** Plain-language summary of Provinces (Beta). */
 export const PROVINCES_DESCRIPTION = 'You run your first five cities. Governors develop the rest.';
 /**
- * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
+ * A level a seat can be recorded with. Players are offered `Easy`, `Normal` and `Hard`, named by `LEVEL_LABEL`.
  */
 export type AiLevel = AiDifficulty | 'Training';
 /** The levels every build offers. All three plan from the seat's own view of the map. */
 export const PLAYER_LEVELS: readonly AiLevel[] = ['Easy', 'Normal', 'Hard'];
-/** How a level is named on screen. */
-export const LEVEL_LABEL: Record<AiLevel, string> = { Easy: 'Easy', Normal: 'Normal', Hard: 'Hard', Training: 'Training' };
+/**
+ * How a level is named on screen: one step gentler than its id. The ids stay as they are in saves, uploaded
+ * games, online rooms and the simulator.
+ */
+export const LEVEL_LABEL: Record<AiLevel, string> = { Easy: 'Very Easy', Normal: 'Easy', Hard: 'Normal', Training: 'Training' };
 
 /**
  * Training (the core's Hard with `search`) is a research tool: its battle study reads the true
@@ -115,11 +118,13 @@ export function rememberDifficulty(lobby: Lobby): boolean {
   return localSet(LOBBY_DIFFICULTY_KEY, JSON.stringify({ level: levelOf(lobby) })).ok;
 }
 
+const handicapInfo = (h: { yields: number; strength: number }) =>
+  `AI cities make ${h.yields}% less Production, Gold and Science. AI and barbarian units are ${h.strength}% weaker.`;
 export const DIFFICULTY_INFO: Record<AiLevel, string> = {
-  Easy: 'Timid and inattentive: smaller armies, attacks only with a big edge, and misses some of its best moves.',
-  Normal: 'The standard AI.',
-  Hard: 'Looks ahead in battles, plans how to win, and keeps a bigger army. No bonuses: it just decides better.',
-  Training: 'A research tool, not a fair opponent. It plays Hard, but it studies each battle using the true positions of nearby units, including ones it cannot see. Turns with battles can take up to 15 s. Every battle is saved.',
+  Easy: handicapInfo(RULES.aiHandicap.Easy),
+  Normal: handicapInfo(RULES.aiHandicap.Normal),
+  Hard: 'The full AI. It plays by the same rules as you.',
+  Training: 'A research tool, not a fair opponent. It plays like Normal, but it studies each battle using the true positions of nearby units, including ones it cannot see. Turns with battles can take up to 15 s. Every battle is saved.',
 };
 
 /**

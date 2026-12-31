@@ -142,7 +142,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Tawantinsuyu ran without coinage: subjects paid mit\'a labour tax, stone roads linked the Andes, and state granaries fed the empire.',
     ratings: { aggression: 3, economy: 5, complexity: 4 },
     pairs: [
-      { strength: 'Unit upgrades are free, and your units, cities and Alliances cost no Gold.', strengthDetail: `Mit'a: unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: 'You have no Gold.', strengthIcon: 'yield-production', priceIcon: 'yield-gold' },
+      { strength: 'Unit upgrades are free, and your units and Alliances cost no Gold.', strengthDetail: `Mit'a: unit upgrades cost 0 Gold, and armies and Alliances pay no Gold upkeep.`, price: 'You have no Gold.', strengthIcon: 'yield-production', priceIcon: 'yield-gold' },
       { price: `Each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food a turn.`, priceDetail: `Each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food a turn, paid by your cities.`, priceIcon: 'yield-food' },
       { strength: `You start with a Warak'aq instead of a Spearman.`, strengthIcon: 'faction-inca' },
       { strength: 'Your units cross Hills and Forest for 1 move.', strengthDetail: `All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1).`, strengthIcon: 'mark-move' },
@@ -180,10 +180,10 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Akbar ruled a populous Mughal empire through provincial courts and a central treasury. Compact settlements grow quickly, but distant provinces resist the centre.',
     ratings: { aggression: 2, economy: 4, complexity: 4 },
     pairs: [
-      { strength: `A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`, price: `Cities lose ${INDIA_YIELD_PERCENT_PER_HEX}% of their yields for every tile beyond ${INDIA_CAPITAL_RADIUS} from your capital.`, priceDetail: `Corruption cuts all four yields by ${INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond ${INDIA_CAPITAL_RADIUS} from the capital. At ${indiaZeroAt} tiles its Food, Gold and Science reach zero, though Production never falls below 3.`, strengthIcon: 'city', priceIcon: 'capital' },
+      { strength: `A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`, price: `Cities lose ${INDIA_YIELD_PERCENT_PER_HEX}% of their yields for every tile beyond ${INDIA_CAPITAL_RADIUS} from your capital.`, priceDetail: `Corruption cuts all four yields by ${INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond ${INDIA_CAPITAL_RADIUS} from the capital. Without a Revenue Office, Food, Gold and Science reach zero at ${indiaZeroAt} tiles. Production never falls below 3.`, strengthIcon: 'city', priceIcon: 'capital' },
       { strength: 'Your cities can be just 3 tiles apart.', strengthDetail: 'Cities can be founded 3 tiles apart, closer than anyone else.', strengthIcon: 'mark-found' },
       { strength: 'Each of your cities gets +1 Food.', strengthIcon: 'yield-food' },
-      { strength: 'Revenue Office replaces the Market. Build one in every city to unlock the Imperial Diwan.', strengthDetail: `Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total.`, strengthIcon: 'building-market-india', onCard: true },
+      { strength: 'Revenue Office replaces the Market and halves corruption in its city. Build one in every city to unlock the Imperial Diwan.', strengthDetail: 'Revenue Office replaces the Market and keeps +3 Gold. It halves corruption in its city.', strengthIcon: 'building-market-india', onCard: true },
       specialRow('India', 'unit-warelephant'),
     ],
     counteredBy: 'Capture the city with the Imperial Diwan to deny India the point for its mission.',
@@ -197,7 +197,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       { strength: BYZANTIUM_BUY_CITY, strengthDetail: byzantiumBuyCityDetail(), price: BYZANTIUM_COLLAPSE, priceDetail: BYZANTIUM_COLLAPSE_DETAIL, strengthIcon: 'yield-gold', priceIcon: 'capital' },
       specialRow('Byzantium', 'unit-tagmatic'),
     ],
-    counteredBy: 'Defend the cities next to Byzantium to raise their price, or go to War. Take Constantinople and you take every Byzantine city.',
+    counteredBy: 'Defend the cities next to Byzantium to raise their price, or go to War: take the cities you want first, then Constantinople.',
   },
   Germany: {
     tier: 'starter',

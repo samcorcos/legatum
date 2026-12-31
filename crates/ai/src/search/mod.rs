@@ -828,6 +828,13 @@ impl Brain for Lazy {
             self.inner.plan(view)
         }
     }
+    fn orders(&mut self, view: &PlayerView) -> Vec<legatum_core::Order> {
+        if self.rests(view.turn) {
+            Vec::new()
+        } else {
+            self.inner.orders(view)
+        }
+    }
 }
 
 /// The seat's own brain in a rollout at policy level `fast`: level 4 plans every other turn.
@@ -977,6 +984,7 @@ fn material_weighted(state: &GameState, me: PlayerId, city: i32, hp_x2: i32) -> 
     }
     let side = |p: PlayerId| -> i32 {
         let faction = state.player(p).faction;
+        let handicap = legatum_core::handicap::of(state, p).strength;
         let army: i32 = state
             .units
             .values()
@@ -984,7 +992,8 @@ fn material_weighted(state: &GameState, me: PlayerId, city: i32, hp_x2: i32) -> 
             .map(|u| {
                 let s = legatum_core::data::unit_stats_for(faction, u.kind);
                 if s.military {
-                    s.strength.max(s.ranged) * u.hp / 100
+                    legatum_core::handicap::cut_strength(handicap, s.strength.max(s.ranged)) * u.hp
+                        / 100
                 } else {
                     0
                 }
@@ -1087,9 +1096,6 @@ impl SearchHook<'_> {
 pub struct SearchBrain {
     inner: Box<ScriptedBrain>,
     config: SearchConfig,
-    log: Vec<SearchEvent>,
-    /// Plan-layer events already copied into `log`.
-    copied: usize,
 }
 
 impl SearchBrain {
@@ -1097,8 +1103,6 @@ impl SearchBrain {
         Self {
             inner: Box::new(hard.with_search(config)),
             config,
-            log: Vec::new(),
-            copied: 0,
         }
     }
 
@@ -1114,20 +1118,6 @@ impl Brain for SearchBrain {
         self.inner.plan_profile()
     }
 
-    fn goal_action_context(&self) -> (crate::DecisionParams, bool) {
-        let h = self.inner.as_ref();
-        if h.difficulty == AiDifficulty::Hard
-            && matches!(
-                h.faction,
-                legatum_core::Faction::Aztecs | legatum_core::Faction::Celts
-            )
-        {
-            (h.planner_decisions(), true)
-        } else {
-            (crate::DecisionParams::default(), false)
-        }
-    }
-
     fn protected_units(
         &self,
         view: &PlayerView,
@@ -1137,6 +1127,15 @@ impl Brain for SearchBrain {
 
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
         self.inner.add_air_orders(view, orders);
+    }
+
+    fn finish_orders(
+        &mut self,
+        view: &PlayerView,
+        affordable: &PlayerView,
+        orders: &mut Vec<legatum_core::Order>,
+    ) {
+        self.inner.finish_orders(view, affordable, orders);
     }
 
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {
@@ -1164,7 +1163,7 @@ impl Brain for SearchBrain {
         self.inner.blocked_expenses()
     }
     fn search_events(&self) -> &[SearchEvent] {
-        &self.log
+        self.inner.search_events()
     }
     fn wants_true_state(&self) -> bool {
         self.config.omniscient
@@ -1219,6 +1218,16 @@ impl Brain for SearchBrain {
         self.inner.would_settle(view, offer)
     }
 
+    fn payment_limits(
+        &self,
+        view: &PlayerView,
+        offer: &legatum_core::diplomacy::PeaceProposal,
+        recipient: PlayerId,
+        terms: &[Option<crate::payment::Goods>],
+    ) -> Option<Vec<crate::payment::GoldLimit>> {
+        self.inner.payment_limits(view, offer, recipient, terms)
+    }
+
     /// Quote a deal including Food per turn, signed like Gold per turn.
     #[allow(clippy::too_many_arguments)]
     fn suggest_deal_gold_with_food(
@@ -1244,27 +1253,17 @@ impl Brain for SearchBrain {
         )
     }
     fn plan(&mut self, view: &PlayerView) -> Vec<legatum_core::Order> {
-        let orders = self.inner.plan(view);
-        let events = &self.inner.search_log;
-        if events.len() > self.copied {
-            let new = events[self.copied..].to_vec();
-            self.copied = events.len();
-            self.log.extend(new);
-        }
-        orders
+        self.inner.plan(view)
+    }
+    // Search runs inside the scripted planner. Keep all post-plan passes identical to a traced turn.
+    fn orders(&mut self, view: &PlayerView) -> Vec<legatum_core::Order> {
+        self.inner.orders(view)
     }
     fn orders_with_decision_trace(
         &mut self,
         view: &PlayerView,
     ) -> (Vec<legatum_core::Order>, Option<crate::OrderTrace>) {
-        let (orders, trace) = self.inner.orders_with_decision_trace(view);
-        let events = &self.inner.search_log;
-        if events.len() > self.copied {
-            let new = events[self.copied..].to_vec();
-            self.copied = events.len();
-            self.log.extend(new);
-        }
-        (orders, trace)
+        self.inner.orders_with_decision_trace(view)
     }
 }
 

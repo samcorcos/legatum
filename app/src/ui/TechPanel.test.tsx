@@ -232,7 +232,11 @@ it('offers Recursive AI again beside the conversions, with what it gives, takes 
   // Without the chips it says what is missing.
   act(() => useGame.setState({ views: [{ ...v, stockpiles: [stockRow('Microchips', 4)] }] }));
   expect(again().disabled).toBe(true);
-  expect(again().textContent).toContain('Needs 10 Microchips');
+  // No market and no deals in this game: only the engine's own words.
+  expect(again().querySelector('small')!.textContent).toBe('Needs 10 Microchips: you have 4. How to earn Microchips.');
+  // Once the player can trade them, it names the world market, as other shortages do.
+  act(() => useGame.setState({ views: [{ ...v, stockpiles: [stockRow('Microchips', 4)], market: [{ kind: 'Microchips', q: 0, buy_price: 1920, sell_price: 1280, can_sell: 0 }] }] }));
+  expect(again().querySelector('small')!.textContent).toMatch(/^Needs 10 Microchips: you have 4\. How to earn Microchips\. Or buy Microchips at the world market\.$/);
   // Under way it can't be stopped.
   act(() => useGame.setState({ views: [{ ...v, stockpiles: [stockRow('Microchips', 0)], research: { ...v.research, current: 'RecursiveAi', queue: ['RecursiveAi'], again: { ...v.research.again!, under_way: true } } }] }));
   expect(again().disabled).toBe(true);

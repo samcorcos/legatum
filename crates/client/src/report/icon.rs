@@ -31,7 +31,10 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::CityCaptured { .. }
         | E::CityLiberated { .. }
         | E::CityBought { .. }
-        | E::CapitalFell { .. } => "emblem-captured",
+        | E::CapitalFell { .. }
+        | E::WarSettled {
+            fallen: Some(_), ..
+        } => "emblem-captured",
         E::CityRazed { by, .. } if ctx.mine(*by) => "emblem-captured",
         E::CityRazed { .. } => "ui-alert",
         E::CityRazeTick { .. } => "goal-new-fire",
@@ -67,6 +70,14 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::TileBought { .. }
         | E::TreatyPayment { .. }
         | E::GoldGiven { .. } => "yield-gold",
+        E::ConcessionDelivered { resource: None, .. } => "yield-gold",
+        E::ConcessionDelivered {
+            resource: Some(resource),
+            ..
+        }
+        | E::ConcessionCancelled { resource, .. } => {
+            return Some(format!("resource-{resource:?}").to_lowercase());
+        }
         E::TileBuyLost { .. } | E::CityLooted { .. } | E::CityBombarded { .. } => "ui-alert",
         E::TilePillaged {
             raider,
@@ -116,7 +127,8 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::CallLapsed { .. } => "unit-spearman",
         E::PeaceEstablished { .. }
         | E::TreatyActivated { .. }
-        | E::WarSettled { .. }
+        | E::ConquestsCounted { .. }
+        | E::WarSettled { fallen: None, .. }
         | E::WarWearied { .. } => "treaty-peace",
         E::TreatyEnded { .. }
         | E::TreatyBreached { .. }

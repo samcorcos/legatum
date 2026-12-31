@@ -2,7 +2,7 @@
 //! The square is calibrated on real tactical battles, not on production costs. It rewards
 //! quality without the unbounded exponential's extreme late-era ratios (damage caps at +/-50).
 use crate::{
-    GameState, PlayerId, UnitKind, data,
+    GameState, PlayerId, UnitKind, data, handicap,
     rules::promotion,
     state::{Aircraft, Unit},
 };
@@ -11,12 +11,13 @@ use serde::{Deserialize, Serialize};
 /// A healthy strength-20 Spearman contributes 20 points.
 pub const STRENGTH_REFERENCE: i32 = 20;
 
-/// Strength before situational bonuses: the better attack, promotions included.
+/// Strength before situational bonuses: the better attack, promotions and an easier AI's cut
+/// (`handicap`, in percent) included.
 /// Health scales endurance separately; terrain, fortification and matchup bonuses depend on
 /// where/whom a unit fights, so neither they nor the wound penalty alter this standing value.
-pub fn effective_strength(strength: i32, ranged: i32, level: u8) -> i32 {
+pub fn effective_strength(strength: i32, ranged: i32, level: u8, handicap: i32) -> i32 {
     let base = strength.max(ranged).max(0);
-    base + promotion::strength_bonus(base, level)
+    base + promotion::strength_bonus(base, level) + handicap::strength_change(handicap, base)
 }
 
 /// The integer points at full health. i64 intermediates keep the calculation deterministic.
@@ -26,8 +27,8 @@ pub fn full_health_value(strength: i32) -> i32 {
 }
 
 /// Health is applied to the displayed full-health value so the ledger's numbers reproduce it.
-pub fn combat_value(strength: i32, ranged: i32, hp: i32, level: u8) -> i32 {
-    let full = full_health_value(effective_strength(strength, ranged, level));
+pub fn combat_value(strength: i32, ranged: i32, hp: i32, level: u8, handicap: i32) -> i32 {
+    let full = full_health_value(effective_strength(strength, ranged, level, handicap));
     (i64::from(full) * i64::from(hp.clamp(0, data::UNIT_HP)) / i64::from(data::UNIT_HP)) as i32
 }
 
@@ -43,6 +44,7 @@ pub fn unit_value(state: &GameState, unit: &Unit) -> i32 {
         stats.ranged,
         unit.hp,
         promotion::level_for_rules(off, f, unit.xp),
+        handicap::of(state, unit.owner).strength,
     )
 }
 
@@ -60,11 +62,13 @@ pub fn aircraft_value(state: &GameState, aircraft: &Aircraft) -> i32 {
         state.player(owner).faction,
         aircraft.xp,
     );
-    combat_value(stats.strength, stats.ranged, aircraft.hp, level)
+    let cut = handicap::of(state, owner).strength;
+    combat_value(stats.strength, stats.ranged, aircraft.hp, level, cut)
 }
 
-/// A fresh unit's contribution, for the AI's army purchase and production forecasts.
-pub fn fresh_value(faction: crate::Faction, kind: UnitKind) -> i32 {
+/// A fresh unit's contribution, for the AI's army purchase and production forecasts. `handicap` is
+/// its owner's cut in percent; a caller that only ranks one empire's own units may pass 0.
+pub fn fresh_value(faction: crate::Faction, kind: UnitKind, handicap: i32) -> i32 {
     let stats = data::unit_stats_for(faction, kind);
     if !stats.military && !data::is_aircraft(kind) {
         return 0;
@@ -74,6 +78,7 @@ pub fn fresh_value(faction: crate::Faction, kind: UnitKind) -> i32 {
         stats.ranged,
         data::UNIT_HP,
         u8::from(faction == crate::Faction::Sparta),
+        handicap,
     )
 }
 
@@ -85,6 +90,9 @@ pub struct Contribution {
     pub ranged: i32,
     pub level: u8,
     pub promotion_bonus: i32,
+    /// Lost to an easier AI's cut (zero or negative).
+    #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+    pub handicap: i32,
     pub combat_strength: i32,
     pub full_health: i32,
     pub hp: i32,
@@ -93,6 +101,7 @@ pub struct Contribution {
 
 /// Owner-only detail: a public total must never reveal fogged rivals' unit types or locations.
 pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
+    let cut = handicap::of(state, player).strength;
     let mut contributions: Vec<_> = state
         .units_of(player)
         .filter_map(|u| {
@@ -103,7 +112,7 @@ pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
                 return None;
             }
             let level = promotion::level_for_rules(off, f, u.xp);
-            let strength = effective_strength(stats.strength, stats.ranged, level);
+            let strength = effective_strength(stats.strength, stats.ranged, level, cut);
             Some(Contribution {
                 unit: u.id,
                 kind: u.kind,
@@ -111,6 +120,7 @@ pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
                 ranged: stats.ranged,
                 level,
                 promotion_bonus: promotion::strength_bonus(stats.strength.max(stats.ranged), level),
+                handicap: handicap::strength_change(cut, stats.strength.max(stats.ranged)),
                 combat_strength: strength,
                 full_health: full_health_value(strength),
                 hp: u.hp,
@@ -124,15 +134,24 @@ pub fn breakdown(state: &GameState, player: PlayerId) -> Vec<Contribution> {
             .get(&aircraft.city)
             .is_some_and(|city| city.owner == player)
     }) {
-        let stats = data::unit_stats_for(state.player(player).faction, aircraft.kind);
-        let strength = effective_strength(stats.strength, stats.ranged, 0);
+        let stats = state
+            .setup
+            .rule_experiments
+            .unit_stats_for(state.player(player).faction, aircraft.kind);
+        let level = promotion::level_for_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(player).faction,
+            aircraft.xp,
+        );
+        let strength = effective_strength(stats.strength, stats.ranged, level, cut);
         contributions.push(Contribution {
             unit: aircraft.id,
             kind: aircraft.kind,
             strength: stats.strength,
             ranged: stats.ranged,
-            level: 0,
-            promotion_bonus: 0,
+            level,
+            promotion_bonus: promotion::strength_bonus(stats.strength.max(stats.ranged), level),
+            handicap: handicap::strength_change(cut, stats.strength.max(stats.ranged)),
             combat_strength: strength,
             full_health: full_health_value(strength),
             hp: aircraft.hp,

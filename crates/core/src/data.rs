@@ -187,15 +187,6 @@ pub const SETTLER_BASE_COST: i32 = 70;
 /// discount that kept the first Settler near turn 18 at Standard is no longer needed.
 pub const FIRST_SETTLER_PERCENT: i32 = 100;
 pub const SETTLER_COST_STEP: i32 = 50;
-/// City upkeep (rules 63; rate cap; nudged rules 87): an empire with up to this many cities pays
-/// none; past that, every city it owns costs `(cities - this).min(CITY_UPKEEP_RATE_CAP)` Gold a
-/// turn, scaling quadratically through `CITY_UPKEEP_FREE + CITY_UPKEEP_RATE_CAP` cities and then
-/// linearly at `CITY_UPKEEP_RATE_CAP` Gold per city.
-pub const CITY_UPKEEP_FREE: i32 = 5;
-/// Code of Laws: this many more cities are free of city upkeep.
-pub const CODE_OF_LAWS_FREE_CITIES: i32 = 1;
-/// Maximum Gold per city charged by city upkeep.
-pub const CITY_UPKEEP_RATE_CAP: i32 = 5;
 /// "Most Advanced" compares science generated over this many recent turns.
 pub const SCIENCE_HISTORY_TURNS: usize = 10;
 /// The retired Heir's old Production cost; it stays only so records from before rules 81 load
@@ -285,6 +276,11 @@ pub const INDIA_YIELD_PERCENT_PER_HEX: i32 = 10;
 /// Clamping before multiplication keeps even an arbitrarily large distance safe.
 pub fn india_distance_loss_percent(beyond: i32) -> i32 {
     INDIA_YIELD_PERCENT_PER_HEX * beyond.clamp(0, 10)
+}
+
+/// The corruption one Indian city suffers: a Revenue Office (the Market family) halves it (#4587).
+pub fn india_city_loss_percent(beyond: i32, office: bool) -> i32 {
+    india_distance_loss_percent(beyond) / if office { 2 } else { 1 }
 }
 pub const INDIA_NETWORK_PERCENT_PER_CITY: i32 = 5;
 pub const IMPERIAL_DIWAN_COST: i32 = 300;
@@ -1051,10 +1047,7 @@ pub fn tech_card_effect_list(
             ("+1 Food in every city", Other),
             ("Can build Farms on Grassland and Plains (+1 Food)", Other),
         ],
-        CodeOfLaws => &[
-            ("Every city claims its best available ring-2 tile", Other),
-            ("1 more city is free of upkeep", Gold),
-        ],
+        CodeOfLaws => &[("Every city claims its best available ring-2 tile", Other)],
         Mathematics => &[
             ("Spearmen can upgrade to Phalangites", Other),
             ("Units can equip Siege: full damage to Walls level I", Siege),
@@ -2425,6 +2418,37 @@ pub fn plural_unit(name: &str) -> String {
     } else {
         format!("{name}s")
     }
+}
+
+/// The people whose colour each empire wears, by player id (`colorFactions` in `app/src/theme.ts`): its own, or for a
+/// people another empire already plays, the next one nobody plays. The order is that of `FACTION_PALETTE` there.
+pub fn colors_worn(factions: &[Faction]) -> Vec<Faction> {
+    use Faction::*;
+    const PALETTE: [Faction; 13] = [
+        Sparta,
+        Athens,
+        Byzantium,
+        Celts,
+        Mongols,
+        India,
+        Aztecs,
+        Germany,
+        Switzerland,
+        Egypt,
+        Rome,
+        Russia,
+        Inca,
+    ];
+    let mut free = PALETTE.iter().filter(|f| !factions.contains(f));
+    (factions.iter().enumerate())
+        .map(|(i, f)| {
+            if factions[..i].contains(f) {
+                *free.next().unwrap_or(f)
+            } else {
+                *f
+            }
+        })
+        .collect()
 }
 
 /// Player-facing names; enum variants and serialized IDs remain stable.
