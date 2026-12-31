@@ -12,13 +12,17 @@
 //! War weariness ends the wars nobody settles: at `WEARY` on either side, Peace is announced for
 //! the end of the second turn after, and each side then keeps what it occupied both times.
 //!
-//! Every city annexed or destroyed is a conquest point for `CONQUEST_TURNS` turns. At
-//! `CONQUEST_TARGET` points a team is the coalition pact's target (`diplomacy::pact::pact_target`).
+//! Every city annexed or destroyed is `CITY_POINTS` conquest points, more for a team ahead of the
+//! others and less for one behind (`position`), for `CONQUEST_TURNS` turns. At `CONQUEST_TARGET`
+//! points a team is the coalition pact's target (`diplomacy::pact::pact_target`).
 
 use crate::buy_city::Fate;
+use crate::concessions::{self, Books, Concession};
+use crate::conquest_charge::{self, Gain};
 use crate::diplomacy::{DiplomacyState, PeaceProposal, TreatyKind, pair};
 use crate::events::Event;
 use crate::hex::Hex;
+use crate::position::{self, Forecast, Standing};
 use crate::state::{City, GameState};
 use crate::types::{CityId, PlayerId, TeamId, UnitId};
 use serde::{Deserialize, Serialize};
@@ -35,8 +39,13 @@ pub const WEARY_GOLD_DIVISOR: i32 = 200;
 pub const COUNTDOWN_TURNS: u32 = 2;
 /// How long a conquest is remembered.
 pub const CONQUEST_TURNS: u32 = 20;
-/// Conquest points that unite the neighbours.
-pub const CONQUEST_TARGET: i32 = 3;
+/// Conquest points are kept in hundredths, so a weight never has to be rounded to a whole one.
+pub const POINT: i32 = 100;
+/// The usual conquest points for an ordinary city, before `Position::weight`. A payment brings fewer
+/// (`concessions::points`).
+pub const CITY_POINTS: i32 = 4 * POINT;
+/// Conquest points that unite the neighbours: three cities for an average team.
+pub const CONQUEST_TARGET: i32 = 3 * CITY_POINTS;
 
 /// Why a settlement lapses or can't be sent.
 pub const WAR_MOVED_ON: &str = "The war moved on: cities changed hands";
@@ -58,6 +67,10 @@ pub struct LimitedWars {
     /// This turn's cities sacked or razed away, until its end counts them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub destroyed: Vec<Destroyed>,
+    /// The usual points of the cities each team's armies kept as Constantinople fell this turn
+    /// (`annex_fallen`), until its end counts them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub annexed: BTreeMap<TeamId, i32>,
 }
 
 /// A city destroyed in a War: its legal owner's team bears the loss, not its occupier's.
@@ -81,6 +94,7 @@ impl LimitedWars {
             && self.stormed.is_empty()
             && self.fallen.is_empty()
             && self.destroyed.is_empty()
+            && self.annexed.is_empty()
     }
 
     fn toll(&self, a: TeamId, b: TeamId) -> Option<&WarToll> {
@@ -113,12 +127,40 @@ pub struct Countdown {
     pub held: Vec<Claim>,
 }
 
+/// What one turn's cities and payments brought a team. Its points never change afterwards.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Conquest {
     pub team: TeamId,
     pub turn: u32,
+    /// What counts: `cities` and `payments` at `weight` percent.
     pub points: i32,
+    /// The usual points of the cities annexed or destroyed, and of what was paid for others.
+    pub cities: i32,
+    #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+    pub payments: i32,
+    pub weight: i32,
 }
+
+impl Conquest {
+    pub fn new(team: TeamId, turn: u32, cities: i32, payments: i32, weight: i32) -> Conquest {
+        Conquest {
+            team,
+            turn,
+            points: position::weighed(cities + payments, weight),
+            cities,
+            payments,
+            weight,
+        }
+    }
+
+    /// `points` that count in full.
+    pub fn plain(team: TeamId, turn: u32, points: i32) -> Conquest {
+        Conquest::new(team, turn, points, 0, 100)
+    }
+}
+
+/// What this turn has brought each team so far: the usual points of its cities, and of its payments.
+type Gains = BTreeMap<TeamId, (i32, i32)>;
 
 /// One city a settlement covers: who owns it by law and whose army holds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -139,6 +181,9 @@ pub struct Settlement {
     /// The proposer dictated these terms: the other side had no free city and couldn't refuse.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub imposed: bool,
+    /// What the empire that gets cities back pays for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub concession: Option<Concession>,
 }
 
 /// One city a settlement moved or returned (`Event::WarSettled`).
@@ -312,6 +357,25 @@ pub fn terms(
         cities: listed.into_iter().collect(),
         claims,
         imposed: false,
+        concession: None,
+    })
+}
+
+/// [`terms`] with a payment.
+pub(crate) fn terms_with(
+    state: &GameState,
+    proposer: PlayerId,
+    to: TeamId,
+    cities: &[CityId],
+    concession: Option<Concession>,
+) -> Result<Settlement, String> {
+    let settlement = terms(state, proposer, to, cities)?;
+    if let Some(c) = &concession {
+        concessions::check(state, proposer, to, &settlement, c, Books::of(state))?;
+    }
+    Ok(Settlement {
+        concession,
+        ..settlement
     })
 }
 
@@ -387,6 +451,7 @@ pub fn check_settlement(
     player: PlayerId,
     to: TeamId,
     cities: &[CityId],
+    concession: Option<Concession>,
 ) -> Result<(), String> {
     // Refuse an unknown city exactly as a missing one, so a guessed id tells nothing.
     if cities.iter().any(|id| {
@@ -397,17 +462,18 @@ pub fn check_settlement(
     }) {
         return Err("No such city".into());
     }
-    terms(state, player, to, cities).map(|_| ())
+    terms_with(state, player, to, cities, concession).map(|_| ())
 }
 
-/// Next turn with an offer naming `cities` open before `to`, in place of any other between the
-/// two, and that offer: what `to` would judge, to ask an AI before it is sent. If time alone
-/// announces the War's Peace by then, that countdown has begun.
+/// Next turn with an offer naming `cities` and a payment open before `to`, in place of any other
+/// between the two, and that offer: what `to` would judge, to ask an AI before it is sent. If time
+/// alone announces the War's Peace by then, that countdown has begun.
 pub fn draft_offer(
     state: &GameState,
     proposer: PlayerId,
     to: TeamId,
     cities: &[CityId],
+    concession: Option<Concession>,
 ) -> Option<(GameState, PeaceProposal)> {
     let from = state.team_of(proposer);
     let id = crate::diplomacy::ProposalId(u32::MAX);
@@ -426,7 +492,7 @@ pub fn draft_offer(
         food_per_turn: 0,
         resources: Vec::new(),
         consents: vec![from],
-        settlement: Some(terms(state, proposer, to, cities).ok()?),
+        settlement: Some(terms_with(state, proposer, to, cities, concession).ok()?),
         needs: vec![to],
         required_teams: Vec::new(),
     };
@@ -445,9 +511,10 @@ pub fn draft_offer(
 }
 
 /// Whether an offer's terms still describe the map; `promised` are the cities other settlements
-/// took this turn.
+/// took this turn, and `d` the treaties in force (taken out of `state` while a turn resolves).
 pub(crate) fn stale(
     state: &GameState,
+    d: Option<&DiplomacyState>,
     p: &PeaceProposal,
     promised: &BTreeSet<CityId>,
 ) -> Option<String> {
@@ -456,8 +523,18 @@ pub(crate) fn stale(
         return Some("The empire that offered it has fallen".into());
     }
     let same = !s.cities.iter().any(|c| promised.contains(c))
-        && terms(state, p.proposer, p.to, &s.cities).is_ok_and(|now| now == *s);
-    (!same).then(|| WAR_MOVED_ON.to_string())
+        && terms(state, p.proposer, p.to, &s.cities)
+            .is_ok_and(|now| (&now.cities, &now.claims) == (&s.cities, &s.claims));
+    if !same {
+        return Some(WAR_MOVED_ON.to_string());
+    }
+    let c = s.concession.as_ref()?;
+    let books = Books {
+        diplomacy: d,
+        promised,
+        ..Books::of(state)
+    };
+    concessions::check(state, p.proposer, p.to, s, c, books).err()
 }
 
 /// One side's weariness of one War, by cause. The total is capped at `WEARY`.
@@ -542,9 +619,9 @@ fn points_in(limited: &LimitedWars, team: TeamId, turn: u32) -> i32 {
         .sum()
 }
 
-/// The conquest points `city` costs whoever annexes it by a settlement.
+/// The usual conquest points `city` costs whoever annexes it by a settlement.
 pub fn city_points(city: &City) -> i32 {
-    1 + i32::from(city.original_capital) + i32::from(city.occupied_from.is_none())
+    CITY_POINTS * (1 + i32::from(city.original_capital) + i32::from(city.occupied_from.is_none()))
 }
 
 /// The team the neighbours unite against for its conquests: the most points, ties to the lowest id.
@@ -557,14 +634,16 @@ pub(crate) fn conquest_target_in(
     limited: Option<&LimitedWars>,
 ) -> Option<TeamId> {
     let limited = limited?;
-    state
-        .teams()
-        .into_iter()
-        .filter(|t| state.team_alive(*t))
-        .map(|t| (points_in(limited, t, state.turn), t))
-        .filter(|(points, _)| *points >= CONQUEST_TARGET)
-        .max_by_key(|(points, t)| (*points, std::cmp::Reverse(*t)))
-        .map(|(_, t)| t)
+    let teams = state.teams().into_iter().filter(|t| state.team_alive(*t));
+    most_feared(teams.map(|t| (t, points_in(limited, t, state.turn))))
+}
+
+/// The conqueror among `teams` with their conquest points: at [`CONQUEST_TARGET`] or more, the most
+/// points, ties to the lowest id.
+pub fn most_feared(teams: impl IntoIterator<Item = (TeamId, i32)>) -> Option<TeamId> {
+    let over = teams.into_iter().filter(|(_, n)| *n >= CONQUEST_TARGET);
+    over.max_by_key(|(t, points)| (*points, std::cmp::Reverse(*t)))
+        .map(|(t, _)| t)
 }
 
 /// Whether `team` has met `target` and is near enough to act against it (or to be next).
@@ -654,9 +733,8 @@ pub(crate) fn release_occupations(state: &mut GameState, p: PlayerId, events: &m
 }
 
 /// The fall of Constantinople: nobody is left to sign a Peace with, so each army that occupies one
-/// of `fallen`'s cities owns it at once, at the points a Peace would have cost.
+/// of `fallen`'s cities owns it at once. The turn's end counts them as a Peace would (`count_gains`).
 pub(crate) fn annex_fallen(state: &mut GameState, fallen: PlayerId, events: &mut Vec<Event>) {
-    let next_turn = state.turn + 1;
     let mut ceded = Vec::new();
     for c in state.cities.values_mut() {
         if c.occupied_from != Some(fallen) {
@@ -679,7 +757,7 @@ pub(crate) fn annex_fallen(state: &mut GameState, fallen: PlayerId, events: &mut
     for (row, points) in &ceded {
         let team = state.team_of(row.to);
         if let Some(d) = state.diplomacy.as_mut() {
-            add_points(d, team, next_turn, *points);
+            *d.limited.annexed.entry(team).or_default() += points;
         }
     }
     if !ceded.is_empty() {
@@ -692,8 +770,43 @@ pub(crate) fn annex_fallen(state: &mut GameState, fallen: PlayerId, events: &mut
     }
 }
 
-fn add_points(d: &mut DiplomacyState, team: TeamId, turn: u32, points: i32) {
-    d.limited.conquests.push(Conquest { team, turn, points });
+/// Write down what this turn brought each team, weighed once by where it stands with every change of
+/// this turn made: its Power and army as last published, and the cities as they are now.
+fn count_gains(
+    before: &GameState,
+    state: &GameState,
+    d: &mut DiplomacyState,
+    gains: Gains,
+    events: &mut Vec<Event>,
+) {
+    let turn = before.turn + 1;
+    for (team, (cities, payments)) in gains {
+        if cities + payments == 0 || !state.team_alive(team) {
+            continue;
+        }
+        let mut rows = position::known(before, team);
+        rows.retain(|r| state.player(r.player).alive);
+        for r in &mut rows {
+            r.cities = position::legal_cities(state, r.player);
+        }
+        let charge = conquest_charge::charge(&rows, team, cities, payments);
+        let position = charge.position;
+        let conquest = Conquest {
+            team,
+            turn,
+            points: charge.points,
+            cities,
+            payments,
+            weight: position.weight,
+        };
+        d.limited.conquests.push(conquest.clone());
+        events.push(Event::ConquestsCounted {
+            team,
+            conquest,
+            position,
+            total: points_in(&d.limited, team, turn),
+        });
+    }
 }
 
 /// `unit` of `owner` falls in battle, and `by` had a part in it: once for each such enemy.
@@ -723,11 +836,17 @@ pub(crate) fn note_hangar(state: &mut GameState, city: CityId, by: PlayerId) {
     }
 }
 
+/// The usual conquest points for destroying `city`.
+fn destroyed_points(city: &City) -> i32 {
+    CITY_POINTS * (1 + i32::from(city.original_capital))
+}
+
 /// `by` sacks or razes `city` away; call before it goes. Razing a city your own team already owns is
 /// no conquest.
 pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) {
     let c = &state.cities[&city];
-    let (legal, points) = (legal_owner(state, c), 1 + i32::from(c.original_capital));
+    let points = destroyed_points(c);
+    let legal = legal_owner(state, c);
     if legal.is_barbarian() || by.is_barbarian() {
         return;
     }
@@ -739,8 +858,9 @@ pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) 
     }
 }
 
-/// Count the units each side lost to the other this turn, and the cities it destroyed.
-fn record_losses(d: &mut DiplomacyState, turn: u32) {
+/// Count the units each side lost to the other this turn, the cities it destroyed, and those it kept
+/// as Constantinople fell.
+fn record_losses(d: &mut DiplomacyState, gains: &mut Gains) {
     let dead = std::mem::take(&mut d.limited.fallen);
     let destroyed = std::mem::take(&mut d.limited.destroyed);
     let mut at = |victim: TeamId, by: TeamId, f: &dyn Fn(&mut WarToll, usize)| {
@@ -756,7 +876,10 @@ fn record_losses(d: &mut DiplomacyState, turn: u32) {
         at(c.legal, c.by, &|t, i| t.cities_destroyed[i] += 1);
     }
     for c in destroyed {
-        add_points(d, c.by, turn, c.points);
+        gains.entry(c.by).or_default().0 += c.points;
+    }
+    for (team, points) in std::mem::take(&mut d.limited.annexed) {
+        gains.entry(team).or_default().0 += points;
     }
 }
 
@@ -822,7 +945,7 @@ fn tired_side(state: &GameState, t: &WarToll, turn: u32) -> Option<TeamId> {
 }
 
 /// The cities each side keeps when a countdown runs out: `held_since_announcement`, less those the
-/// holder's own offer gives back if it is still open at the announcement.
+/// holder's own offer gives back for nothing if it is still open at the announcement.
 fn kept_at_expiry(state: &GameState, d: &DiplomacyState, toll: &WarToll) -> Vec<CityId> {
     let announced = toll
         .countdown
@@ -835,8 +958,11 @@ fn kept_at_expiry(state: &GameState, d: &DiplomacyState, toll: &WarToll) -> Vec<
         .filter(|p| p.kind == TreatyKind::Peace && pair(p.from, p.to) == (toll.a, toll.b))
         .filter(|p| p.respond_by >= announced)
     {
-        let Some(s) = &p.settlement else { continue };
-        if stale(state, p, &BTreeSet::new()).is_some() {
+        // Cities offered for payment are given back only if it is agreed.
+        let Some(s) = p.settlement.as_ref().filter(|s| s.concession.is_none()) else {
+            continue;
+        };
+        if stale(state, Some(d), p, &BTreeSet::new()).is_some() {
             continue;
         }
         // An open offer can only shorten what its side keeps.
@@ -844,6 +970,47 @@ fn kept_at_expiry(state: &GameState, d: &DiplomacyState, toll: &WarToll) -> Vec<
         kept.retain(|c| !own(c) || s.cities.contains(&c.city));
     }
     kept.into_iter().map(|c| c.city).collect()
+}
+
+/// The Wars whose countdown runs out at the end of `turn`.
+fn ending<'a>(
+    state: &'a GameState,
+    d: &'a DiplomacyState,
+    turn: u32,
+) -> impl Iterator<Item = &'a WarToll> {
+    d.limited.tolls.iter().filter(move |t| {
+        t.countdown.as_ref().is_some_and(|c| c.ends_turn <= turn)
+            && !waits(state, t)
+            && d.at_war(t.a, t.b)
+    })
+}
+
+/// What `team` knows this turn's end will change, whatever anyone orders: the cities each side
+/// keeps in its Wars that run out, and those its own armies finish burning down.
+pub(crate) fn certain_gains(state: &GameState, team: TeamId) -> Vec<Gain> {
+    let Some(d) = &state.diplomacy else {
+        return Vec::new();
+    };
+    let burning = |c: &&City| {
+        c.razing && c.population <= 1 && is_occupied(state, c) && state.team_of(c.owner) == team
+    };
+    let gone = state.cities.values().filter(burning).map(|c| (c, None));
+    let wars = ending(state, d, state.turn).filter(|t| t.a == team || t.b == team);
+    let kept = wars.flat_map(|t| kept_at_expiry(state, d, t));
+    let kept = kept.map(|id| &state.cities[&id]);
+    gone.chain(kept.map(|c| (c, Some(c.owner))))
+        .map(|(c, to)| Gain::City {
+            city: c.id,
+            legal: legal_owner(state, c),
+            holder: c.owner,
+            to,
+            by: state.team_of(c.owner),
+            points: match to {
+                Some(_) => city_points(c),
+                None => destroyed_points(c),
+            },
+        })
+        .collect()
 }
 
 /// The turn boundary, straight after `diplomacy::resolve_boundary` and before scoring: weary Wars end, settlements
@@ -857,7 +1024,12 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
     let next_turn = turn + 1;
     // First, so a War declared this turn counts this turn's losses.
     sync_tolls(state, &mut d, next_turn);
-    record_losses(&mut d, next_turn);
+    let mut gains = Gains::new();
+    record_losses(&mut d, &mut gains);
+    for r in d.concessions.iter().filter(|r| r.signed_turn == turn) {
+        let team = state.team_of(r.terms.recipient);
+        gains.entry(team).or_default().1 += r.points();
+    }
 
     // Settlements signed this turn, in the order they were signed.
     let mut ceded: Vec<(CityId, PlayerId)> = Vec::new();
@@ -878,17 +1050,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
     }
 
     // Wars whose countdown ran out.
-    let due: Vec<WarToll> = d
-        .limited
-        .tolls
-        .iter()
-        .filter(|t| {
-            t.countdown.as_ref().is_some_and(|c| c.ends_turn <= turn)
-                && !waits(state, t)
-                && d.at_war(t.a, t.b)
-        })
-        .cloned()
-        .collect();
+    let due: Vec<WarToll> = ending(state, &d, turn).cloned().collect();
     for toll in &due {
         for id in kept_at_expiry(state, &d, toll) {
             ceded.push((id, state.cities[&id].owner));
@@ -911,7 +1073,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
             holder: c.owner,
             to,
         };
-        add_points(&mut d, state.team_of(to), next_turn, city_points(c));
+        gains.entry(state.team_of(to)).or_default().0 += city_points(c);
         if c.occupied_from.is_some() {
             // Peace stops a raze, whoever gets the city.
             let c = state.cities.get_mut(&id).expect("checked");
@@ -977,6 +1139,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
         crate::diplomacy::tidy_after_settlements(state, next_turn, events);
     }
     if let Some(mut d) = state.diplomacy.take() {
+        count_gains(before, state, &mut d, gains, events);
         sync_tolls(state, &mut d, next_turn);
         state.diplomacy = Some(d);
     }
@@ -1070,6 +1233,9 @@ pub fn counting_down(d: &DiplomacyState, a: TeamId, b: TeamId) -> bool {
 /// The public facts, and what each of the viewer's Wars could be settled for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LimitedWarsView {
+    /// The living empires the viewer has met, and its own: what its conquests are weighed against.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub standings: Vec<Standing>,
     /// Every team with remembered conquests, the most first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conquests: Vec<ConquestView>,
@@ -1094,16 +1260,76 @@ pub struct ConquestView {
     /// turn (a turn later): older conquests may be forgotten first.
     pub at_signing: i32,
     pub at_answer: i32,
-    /// The viewer's own team only: the turns on which conquests are forgotten, and their points.
+    /// The viewer's own team only: each turn's conquests, forgotten `memory` turns after.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub fades: Vec<(u32, i32)>,
+    pub earned: Vec<Conquest>,
 }
 
 impl ConquestView {
     /// The viewer's points still remembered on `turn`.
     pub fn remembered(&self, turn: u32) -> i32 {
-        let gone = self.fades.iter().filter(|(t, _)| *t <= turn);
-        self.points - gone.map(|(_, points)| points).sum::<i32>()
+        let gone = (self.earned.iter()).filter(|c| c.turn + CONQUEST_TURNS <= turn);
+        self.points - gone.map(|c| c.points).sum::<i32>()
+    }
+}
+
+impl LimitedWarsView {
+    /// The team of an empire in `standings`.
+    fn team_of(&self, p: PlayerId) -> Option<TeamId> {
+        let row = self.standings.iter().find(|r| r.player == p)?;
+        Some(row.team)
+    }
+
+    /// The owner of each listed city of `front` by law now, and under terms from `asker` that name
+    /// `cities`: a city nobody took goes to `asker`.
+    pub fn moves<'a>(
+        front: &'a WarFront,
+        cities: &'a BTreeSet<CityId>,
+        asker: PlayerId,
+    ) -> impl Iterator<Item = (&'a ClaimView, PlayerId)> {
+        (front.cities.iter())
+            .filter(|c| cities.contains(&c.city))
+            .map(move |c| (c, if c.holder == c.legal { asker } else { c.holder }))
+    }
+
+    /// The conquest points `team` would get from terms from `asker` with `enemy`, at the position
+    /// they leave it in. `payment` is what it is paid (`Concession::points`), and `answered` whether
+    /// the terms still need an answer next turn. Another Peace on the same turn can change it.
+    pub fn forecast(
+        &self,
+        enemy: TeamId,
+        team: TeamId,
+        asker: PlayerId,
+        cities: &BTreeSet<CityId>,
+        payment: i32,
+        answered: bool,
+    ) -> Option<Forecast> {
+        let front = self.wars.iter().find(|w| w.enemy == enemy)?;
+        let moves: Vec<_> = Self::moves(front, cities, asker).collect();
+        let gained: Vec<&ClaimView> = (moves.iter())
+            .filter(|(_, to)| self.team_of(*to) == Some(team))
+            .map(|(c, _)| *c)
+            .collect();
+        let usual = gained.iter().map(|c| c.points).sum();
+        let rows = position::after(
+            &self.standings,
+            moves.iter().map(|(c, to)| (c.legal, Some(*to))),
+        );
+        let position = position::position(&rows, team);
+        let points = position::weighed(usual + payment, position.weight);
+        let row = self.conquests.iter().find(|c| c.team == team);
+        let before = row.map_or(0, |c| if answered { c.at_answer } else { c.at_signing });
+        Some(Forecast {
+            team,
+            cities: usual,
+            payment,
+            position,
+            points,
+            before,
+            after: before + points,
+            estimate: enemy == team,
+            gained: gained.iter().map(|c| c.city).collect(),
+        })
     }
 }
 
@@ -1141,6 +1367,10 @@ pub struct WarFront {
     /// viewer hasn't seen who holds the rest.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub last_cities: Vec<PlayerId>,
+    /// What limits a payment for a city handed back (`concessions`): one row for each pair of
+    /// empires that could agree one. Empty with deals off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub payments: Vec<concessions::PaymentView>,
     /// Third teams that could pledge against the viewer if it reached the target, and against the
     /// enemy. The two sides of a Peace are bound by its truce, so neither is named.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1155,7 +1385,8 @@ pub struct ClaimView {
     pub name: String,
     pub legal: PlayerId,
     pub holder: PlayerId,
-    /// Conquest points for the empire that gets it.
+    /// The usual conquest points for the empire that gets it (`LimitedWarsView::forecast` weighs
+    /// them).
     pub points: i32,
     /// Its holder keeps it if nobody signs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1168,9 +1399,11 @@ pub struct ClaimView {
 
 /// What taking a Byzantium's capital this turn would count against the viewer's team
 /// (`fall_forecast`).
-#[derive(Default)]
 pub(crate) struct FallForecast {
+    /// The usual points of the cities it gets.
     pub points: i32,
+    /// Every empire it knows, once Byzantium is gone and each city is where the fall leaves it.
+    pub standings: Vec<Standing>,
     pub joiners: Vec<TeamId>,
     /// Teams missing from `joiners` may be in reach, by cities the viewer has not seen.
     pub others: bool,
@@ -1198,18 +1431,36 @@ pub(crate) fn fall_forecast(
     let sees = |c: &City| known.contains(&c.id);
     let fate = |c: &City| crate::buy_city::fate(state, c, false, |p| p == byz);
     // By then an army holds the capital, so it no longer counts as one nobody took.
-    let annexed = |c: &City| 1 + i32::from(c.original_capital);
+    let annexed = |c: &City| CITY_POINTS * (1 + i32::from(c.original_capital));
+    let sacked = crate::rules::battle::celts_sack(state, me, taken);
     let mut points = annexed(taken);
+    // Whose each city is by law afterwards: Byzantium itself is out of the comparison.
+    let mut owners = vec![me; usize::from(!sacked)];
     for c in state.cities.values().filter(|c| c.id != capital) {
-        if c.occupied_from == Some(byz) && state.team_of(c.owner) == team {
-            points += city_points(c);
-        } else if c.owner == byz && fate(c) == Fate::Taken {
-            // Who holds a rival's first capital is public (`scoring::capitals_held`).
-            let public = state.team_of(c.founder) != theirs;
-            points += if public || sees(c) { annexed(c) } else { 0 };
+        // Who holds a rival's first capital is public (`scoring::capitals_held`).
+        let public = c.original_capital && state.team_of(c.founder) != theirs;
+        if !sees(c) && !public {
+            continue;
+        }
+        if c.occupied_from == Some(byz) {
+            points += i32::from(state.team_of(c.owner) == team) * city_points(c);
+            owners.push(c.owner);
+        } else if c.owner == byz && c.occupied_from.is_none() {
+            match fate(c) {
+                Fate::Taken => {
+                    points += annexed(c);
+                    owners.push(me);
+                }
+                Fate::Home(p) => owners.push(p),
+                Fate::Lost => {}
+            }
         }
     }
-    let sacked = crate::rules::battle::celts_sack(state, me, taken);
+    let mut rows = position::known(state, team);
+    rows.retain(|r| r.player != byz);
+    for r in &mut rows {
+        r.cities += owners.iter().filter(|p| **p == r.player).count() as i32;
+    }
     let after = |c: &City| {
         if c.id == capital {
             return (!sacked).then_some(team);
@@ -1239,7 +1490,9 @@ pub(crate) fn fall_forecast(
     };
     let mut out = FallForecast {
         points,
-        ..Default::default()
+        standings: rows,
+        joiners: Vec::new(),
+        others: false,
     };
     for t in state.teams() {
         let survives = (state.players.iter()).any(|p| p.team == t && p.id != byz && p.alive);
@@ -1296,9 +1549,9 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
             points: points_in(&d.limited, t, state.turn),
             at_signing: points_in(&d.limited, t, state.turn + 1),
             at_answer: points_in(&d.limited, t, state.turn + 2),
-            fades: (d.limited.conquests.iter())
+            earned: (d.limited.conquests.iter())
                 .filter(|c| t == team && c.team == t && state.turn < c.turn + CONQUEST_TURNS)
-                .map(|c| (c.turn + CONQUEST_TURNS, c.points))
+                .cloned()
                 .collect(),
         })
         .filter(|c| c.points > 0)
@@ -1355,6 +1608,7 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
             WarFront {
                 enemy,
                 last_cities,
+                payments: concessions::payment_views(state, me, &occupied, &on_table),
                 mine: weariness_of(state, t, team, enemy, state.turn),
                 theirs: weariness_of(state, t, enemy, team, state.turn),
                 // Overdue once a victory hold that stopped the clock breaks: then it is this turn.
@@ -1381,6 +1635,7 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
         })
         .collect();
     Some(LimitedWarsView {
+        standings: position::known(state, team),
         conquests,
         target: CONQUEST_TARGET,
         memory: CONQUEST_TURNS,

@@ -1,6 +1,6 @@
 // Costs in materials, and the words for having too little (#4200).
 import { expect, it } from 'vitest';
-import { costText, freeStock, inputShortage, materialShortage, shortKind, shortageText } from './stockpile';
+import { COST, costText, freeStock, inputShortage, materialShortage, shortKind, shortageText } from './stockpile';
 import { stockRow } from './test/stockFixture';
 
 it('writes a cost as 10 of each material', () => {
@@ -16,6 +16,15 @@ it('says what you have, what is set aside, and when there will be enough', () =>
   expect(shortageText(stockRow('Iron', 9, { income: 3 }))).toBe('Needs 10 Iron: you have 9. +3\u00a0a\u00a0turn, ready in 1 turn.');
   // Nothing comes in: the core's hint says how to earn it.
   expect(shortageText(stockRow('Coal', 0, { hint: 'Bring a Coal deposit inside your borders.' }))).toBe('Needs 10 Coal: you have 0. Bring a Coal deposit inside your borders.');
+});
+
+it('keeps what a Peace takes this turn from new spending', () => {
+  const owing = (held: number, reserve: number, aside = 0) => ({ ...stockRow('Iron', held, { aside }), peace_reserve: reserve });
+  expect(freeStock(owing(10, 4))).toBe(6);
+  expect(freeStock(owing(24, 4, 10))).toBe(COST);
+  expect(freeStock(owing(12, 4, 10))).toBe(0);
+  expect(materialShortage([owing(10, 4)], ['Iron'])).toMatch(/^Needs 10 Iron: you have 6 free\./);
+  expect(materialShortage([owing(14, 4)], ['Iron'])).toBeNull();
 });
 
 it('names the first material that is short', () => {

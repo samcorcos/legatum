@@ -217,6 +217,7 @@ pub fn hide_unmet(view: &mut PlayerView) {
     // Nothing else about an unmet empire's conquests is.
     if let Some(l) = &mut d.limited {
         l.conquests.retain(|c| !hidden(c.team));
+        l.standings.retain(|r| !hidden(r.team));
     }
 
     // A mark or mission that names its people (the client's `hideUnmetLandmarks`), unless our team holds it.
