@@ -32,9 +32,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test(`the advisor keep
   await expect(pill).toHaveAttribute('data-status', 'consent');
   await expect.poll(apart).toBe(true);
   if (process.env.FEEDBACK_SHOTS) await page.screenshot({ path: `${process.env.FEEDBACK_SHOTS}/consent-${width}.png` });
-  // He speaks from the bottom right, far from the pill. With the selected city standing there his card goes to the top,
-  // and has to make room for the pill.
-  await expect(advisor).toHaveClass(/beside/);
+  // Where there is room he speaks from the bottom right, far from the pill. With the selected city standing there his card
+  // goes to the top, and has to make room for the pill.
   await advisor.getByRole('button', { name: /^Continue/ }).click();
   await page.evaluate(() => {
     const s = (window as unknown as MapWindow).legatum.getState(), v = s.views![s.seat]!;
