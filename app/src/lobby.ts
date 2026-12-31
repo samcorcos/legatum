@@ -119,7 +119,7 @@ export function rememberDifficulty(lobby: Lobby): boolean {
 }
 
 const handicapInfo = (h: { yields: number; strength: number }) =>
-  `AI cities make ${h.yields}% less Production, Gold and Science. AI and barbarian units lose ${h.strength}% of their strength before bonuses.`;
+  `AI cities make ${h.yields}% less Production, Gold and Science. AI and barbarian units are ${h.strength}% weaker.`;
 export const DIFFICULTY_INFO: Record<AiLevel, string> = {
   Easy: handicapInfo(RULES.aiHandicap.Easy),
   Normal: handicapInfo(RULES.aiHandicap.Normal),
