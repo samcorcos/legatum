@@ -684,6 +684,49 @@ impl Planner<'_> {
             || self.city_falling_to(other)
     }
 
+    /// Whether we would pay `other` for Peace, in a reply and in the price we quote: it presses us
+    /// and it is really beating us. An empire with the larger army doesn't pay, nor does one that
+    /// has just started this War, unless one of its cities is falling. Equal armies may pay to
+    /// leave a second front (`pragmatic_two_front_tribute_ok`).
+    pub(crate) fn pays_for_peace(&self, other: TeamId) -> bool {
+        let v = self.view();
+        self.credible_incoming_pressure(other)
+            && (self.city_falling_to(other)
+                || (strength(v, v.team) <= strength(v, other) && !self.chose_fresh_war(other)))
+    }
+
+    /// Whether our own Peace offer to `other` should carry Gold, beyond the army check: `other`
+    /// itself did the harm, and if we declared this War we have badly lost it.
+    fn owes_for_peace(&self, other: TeamId) -> bool {
+        let v = self.view();
+        let Some(war) = v
+            .diplomacy
+            .relations
+            .iter()
+            .find(|r| r.between(v.team, other) && r.state == RelationState::War)
+        else {
+            return false;
+        };
+        if war.declarers.contains(&v.team) && self.war_balance(other) > LOSING_PERCENT {
+            return false;
+        }
+        // `war_front_damage_or_fight` can blame `other` for damage an earlier enemy left behind,
+        // so damage counts here only with one of its units near that city.
+        let hurt_by_them = self.ctx.own_cities.iter().any(|c| {
+            (c.hp < c.max_hp || c.walls_hp < c.walls_max_hp)
+                && self.ctx.enemy_units.iter().any(|u| {
+                    u.military
+                        && u.kind != UnitKind::Scout
+                        && !u.owner.is_barbarian()
+                        && v.team_of(u.owner) == other
+                        && u.pos.distance(c.pos) <= 8
+                })
+        });
+        hurt_by_them
+            || self.war_front_damage_or_fight(other, war.effective_turn).1
+            || self.enemy_near_home_pressure(other)
+    }
+
     /// Whether the war front with `other` is quiet from `PlayerView` (and our own combat log):
     /// no real per-city reachable non-Scout pressure from `other`, no military (non-Scout) units
     /// of ours that `other` can see when our public army ratio qualifies for winning-side tribute
@@ -761,9 +804,12 @@ impl Planner<'_> {
             }
             let v = self.view();
             // Pay only to escape a War we are losing to this rival: its army must be the larger
-            // one, and we don't pay our way out of a War we have only just started.
+            // one, and we don't pay our way out of a War we have only just started. Without a
+            // reason to pay (`owes_for_peace`) the offer still goes out, with no Gold.
             if !self.city_falling_to(to)
-                && (strength(v, v.team) >= strength(v, to) || self.chose_fresh_war(to))
+                && (strength(v, v.team) >= strength(v, to)
+                    || self.chose_fresh_war(to)
+                    || !self.owes_for_peace(to))
             {
                 return (0, 0);
             }
@@ -1507,7 +1553,7 @@ impl Planner<'_> {
                 }
                 let asks_us = pays_us < 0 || lump_pays_us < 0 || gpt_pays_us < 0;
                 if asks_us {
-                    if (!self.credible_incoming_pressure(other) && !was_credible_at_quote)
+                    if (!self.pays_for_peace(other) && !was_credible_at_quote)
                         || self.refuses_pact_target_tribute(other)
                     {
                         return Ok(-100);
