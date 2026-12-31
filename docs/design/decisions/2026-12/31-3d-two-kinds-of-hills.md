@@ -7,6 +7,8 @@ yourself to one type. In the actual world, in reality, there are multiple types 
 **What it means (lead).**
 - **Rolling highland** stands on Grassland, Tundra and wet or wooded land: long round ridges with gentle valleys, covered by their own ground.
 - **Rocky ledges** stand on dry land (Plains and Desert): the ground climbs slowly to an edge, and below the edge the rock lies bare in steps.
+- **Rolling hills share long backs.** One back runs over several hexes with shallow saddles in it, and deeper valleys lie between backs. No
+  hex has a cushion of its own.
 - **One group of hills is one kind.** The land that most of its hexes have decides for all of them. Only hexes the seat knows count.
 - **Every Hill is low.** Its flat or rounded top is covered by the ground around it. Rock shows only on the sides, and there are no peaks.
 - **Every Mountain is clearly the highest land,** with a broken skyline and bare rock or snow on top.
@@ -14,7 +16,8 @@ yourself to one type. In the actual world, in reality, there are multiple types 
   lower slopes. They have two kinds too, chosen by their own land.
 - **Feet run out into the next hex,** so no hill or lone mountain ends on the side of its hex. A foot gives way to rivers, to roads, and to the
   middle of the hex, where towns, works, deposits and units stand.
-- **The ground is level where a unit stands,** so its ring lies flat.
+- **Rings lie flat.** Under each of the three places where a unit can stand on a hex the ground is one plane, tilted as the hill is
+  there. Land works keep the ground they level off those places. By a river, a ring at the side of a hex may still bend down the bank.
 - **Another kind is only another set of numbers** (`LOOKS` in `relief.rs` and `lone.rs`). None is planned here.
 
 **Replaces in part** `31-3d-mountains-one-range.md` (lone mountains no longer keep their earlier look) and

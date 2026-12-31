@@ -1039,6 +1039,7 @@ impl Board {
                         middles,
                         reach: [3., 11.],
                         least: 0.,
+                        clear: Some([x, y]),
                     },
                 );
             }

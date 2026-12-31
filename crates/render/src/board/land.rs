@@ -2,7 +2,7 @@
 //! rolls or is picked reads it. Nothing in it comes from a hex the seat has not explored.
 use super::packets::{Known, Sight};
 use super::peaks::{Mountain, Mountains, Rise};
-use super::relief::{Hill, LEDGES, ROLLING, smooth, swell};
+use super::relief::{Hill, LEDGES, ROLLING, from_units, smooth, swell};
 use super::shoreline;
 use super::wonders::{self, Shapes};
 use crate::{geom, noise};
@@ -216,6 +216,8 @@ pub struct Yard {
     pub reach: [f32; 2],
     /// It lies at least this high.
     pub least: f32,
+    /// The middle of a hex whose places for units it keeps off.
+    pub clear: Option<[f32; 2]>,
 }
 
 impl Yard {
@@ -223,8 +225,9 @@ impl Yard {
     pub fn town(tile: u32, width: i32) -> Self {
         Self {
             middles: vec![geom::center(tile as i32 % width, tile as i32 / width)],
-            reach: [30.5, 40.],
+            reach: [32.5, 45.],
             least: 0.,
+            clear: None,
         }
     }
 
@@ -833,7 +836,11 @@ impl Land {
                     continue;
                 }
                 for (i, (z, rock)) in (x0..x1).zip(&mut row) {
-                    let m = yard.at(near, i as f32 + 0.5 - MARGIN, y);
+                    let x = i as f32 + 0.5 - MARGIN;
+                    let mut m = yard.at(near, x, y);
+                    if let Some([a, b]) = yard.clear.filter(|_| m > 0.) {
+                        m *= smooth(11., 17., from_units([x - a, y - b])[0]);
+                    }
                     *z += (level - *z) * m;
                     *rock *= 1. - m;
                 }
@@ -1216,7 +1223,9 @@ fn clear_of(
     [x, y]: [f32; 2],
 ) -> f32 {
     let (dx, dy) = (x - cx, y - cy);
-    let mut clear = smooth(21., 32., dx.hypot(dy));
+    let [far, out] = from_units([dx, dy]);
+    let (past, left) = ((far - 9.).max(0.), (1. - out) * geom::HEX_W / 2.);
+    let mut clear = smooth(0., 1., past / (past + left).max(1e-3));
     for e in (0..6).filter(|&e| roads >> e & 1 == 1) {
         let (s, c) = (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
         if beside([cx + geom::HEX_W * c, cy + geom::HEX_W * s]) {
@@ -1422,6 +1431,7 @@ mod tests {
                 middles: at.map(|[a, b]| [x + a, y + b]).to_vec(),
                 reach: [3., 11.],
                 least: 0.,
+                clear: None,
             }
         };
         let yards = || BTreeMap::from([(9, Yard::town(9, 7)), (17, pit([[20., 8.]]))]);
@@ -1563,12 +1573,14 @@ mod tests {
                             middles: (0..5).map(|k| [x + 3. * k as f32, y - 20.]).collect(),
                             reach: [3., 11.],
                             least: 0.,
+                            clear: None,
                         };
                         // One reaches into its neighbours, so that what they become moves all of it.
                         let wide = Yard {
                             middles: vec![[x, y]],
                             reach: [50., 90.],
                             least: 0.,
+                            clear: None,
                         };
                         let town = Yard::town(tile as u32, 9);
                         let kinds = [Some(town), Some(work), Some(wide), None];
@@ -1661,6 +1673,7 @@ mod tests {
                 middles: middles.clone(),
                 reach: [3., 11.],
                 least: 0.,
+                clear: None,
             },
         )]));
         land.raise(usize::MAX);
@@ -1679,6 +1692,7 @@ mod tests {
                     middles,
                     reach: [3., 11.],
                     least: 0.,
+                    clear: None,
                 }
             )]))
             .is_empty()
@@ -1695,6 +1709,7 @@ mod tests {
                 middles: middles.collect(),
                 reach,
                 least: 0.,
+                clear: None,
             };
             for (n, x0, y0) in (0..64).map(|n| (n, n % 8 * 16 - 32, n / 8 * 16 - 32)) {
                 let near = yard.near([x0, y0, x0 + 16, y0 + 16].map(|v| v as f32));

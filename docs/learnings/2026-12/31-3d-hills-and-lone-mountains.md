@@ -9,3 +9,5 @@
   direction moves the measured distance a long way, and the noise read there turned into rows of stitches.
 - **A smooth maximum between a cliff and the ridge behind it buries the cliff's foot.** Keep the background ridge down under the edge, or the
   rock is painted on ground that is no longer steep.
+- **Bringing every hill to a set height where a unit stands makes a cushion of every hex.** Fit a plane to the hill's own slope there
+  instead. Only the bend under a ring goes, and the hill keeps its shape.

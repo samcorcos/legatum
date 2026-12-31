@@ -7,9 +7,14 @@ use super::{
 use crate::noise::{self, hash3, rnd};
 use std::f32::consts::{PI, TAU};
 
-/// Ground this far from the middle of a Hill is level, for a piece to stand on, and the slope has its own shape again at the
-/// second.
-const STAND: [f32; 2] = [13., 25.];
+/// Where the second of two units that share a hex stands from its middle. The first stands across from it (`pieceOffset` in
+/// grid.ts), and one alone in the middle.
+pub const PAIR: [f32; 2] = [16.704, -4.32];
+/// Ground this near to one of those places lies in one plane, tilted as the hill is there, and has its own shape again at the
+/// second. Then the same for the two at the sides.
+const STAND: [[f32; 2]; 2] = [[11., 21.], [9., 19.]];
+/// The steepest that such a plane is.
+const TILT: f32 = 0.3;
 /// How far from its middle a hex counts toward how hilly a place is. The neighbours of the hex a place lies in are then all
 /// that can count, so that it never knows of one the next hex does not.
 const COUNTS: f32 = 72.;
@@ -40,11 +45,11 @@ struct Look {
 const LOOKS: [Look; 2] = [
     Look {
         apart: [64., 29.],
-        turn: 2.4,
+        turn: 3.4,
         steep: 0.42,
         sides: [17., 25.],
         edge: 0.3,
-        high: [2.4, 14.5, 4.2],
+        high: [2.4, 13.5, 1.6],
         steps: 0.,
         bare: 0.,
         cut: 0.,
@@ -106,6 +111,18 @@ impl Look {
     }
 }
 
+/// How far a place lies from where units stand on its hex, and how far out it is, from 0 in the middle to 1 on the hex's sides.
+/// Both from the hex's middle.
+pub fn from_units([x, y]: [f32; 2]) -> [f32; 2] {
+    let along = (x * PAIR[0] + y * PAIR[1]) / (PAIR[0] * PAIR[0] + PAIR[1] * PAIR[1]);
+    let along = along.clamp(-1., 1.);
+    let out = x.abs().max(0.5 * x.abs() + 0.866_025_4 * y.abs());
+    [
+        length(x - along * PAIR[0], y - along * PAIR[1]),
+        (2. * out / geom::HEX_W).min(1.),
+    ]
+}
+
 pub fn smooth(a: f32, b: f32, v: f32) -> f32 {
     let t = ((v - a) / (b - a)).clamp(0., 1.);
     t * t * (3. - 2. * t)
@@ -119,12 +136,14 @@ pub fn swell(u: f32, v: f32, salt: i32) -> f32 {
     (c(0, 0) * (1. - s) + c(1, 0) * s) * (1. - t) + (c(0, 1) * (1. - s) + c(1, 1) * s) * t
 }
 
-/// The crest that every Hill has near its own middle: how high as a share, the way it runs, how it bends, and how far its two
+/// The crest that every Hill has near its own middle, or the back between two: how high as a share, the way it runs, how it bends, and how far its two
 /// sides reach. Without it a hill far from the ridges of its country would be a hollow.
 struct Crest {
     look: u8,
-    /// The middle of its hex.
-    middle: [f32; 2],
+    /// The middles of its hexes.
+    middles: [[f32; 2]; 2],
+    /// How far along it keeps its height, and where it has ended.
+    long: [f32; 2],
     at: [f32; 2],
     way: [f32; 2],
     high: f32,
@@ -143,7 +162,8 @@ impl Crest {
         let aside = 14. * LOOKS[usize::from(look)].edge;
         Self {
             look,
-            middle: [x, y],
+            middles: [[x, y]; 2],
+            long: [8., 50.],
             at: [
                 x + 6. * (luck(2) - 0.5) - aside * s,
                 y + 6. * (luck(3) - 0.5) + aside * c,
@@ -155,13 +175,43 @@ impl Crest {
         }
     }
 
+    /// The back that two hills side by side share, if they do. Two or three in a row have one, then a valley runs through.
+    fn back([a, b]: [(usize, [f32; 2]); 2], look: u8) -> Option<Self> {
+        let kind = &LOOKS[usize::from(look)];
+        if kind.edge > 0.5 {
+            return None;
+        }
+        let (dx, dy) = (b.1[0] - a.1[0], b.1[1] - a.1[1]);
+        let at = [(a.1[0] + b.1[0]) / 2., (a.1[1] + b.1[1]) / 2.];
+        let far = length(dx, dy);
+        let (s, c) = kind.run(at[0], at[1]).sin_cos();
+        // The ridges of the country run near enough this way.
+        let agrees = (dx * c + dy * s).abs() / far;
+        let luck = |salt| rnd(a.0 as i64, b.0 as i64, salt) as f32;
+        if agrees < 0.8 || luck(11) > 0.8 {
+            return None;
+        }
+        Some(Self {
+            look,
+            middles: [a.1, b.1],
+            long: [14., 46.],
+            at: [at[0], at[1]],
+            way: [dx / far, dy / far],
+            high: 0.84 + 0.12 * luck(12),
+            bend: 0.012 * (luck(13) - 0.5),
+            wide: 1.02 + 0.2 * luck(14),
+        })
+    }
+
     /// How high it is here, how bare, and how much it keeps other ridges from filling the ground under its edge.
     /// `real` is the place itself. Past the hexes beside its own nothing is left of a crest, because others don't know of it.
     fn over(&self, look: &Look, [x, y]: [f32; 2], real: [f32; 2]) -> [f32; 3] {
-        let far = length(real[0] - self.middle[0], real[1] - self.middle[1]);
+        let far = self.middles.map(|m| length(real[0] - m[0], real[1] - m[1]));
+        let far = far[0].max(far[1]);
         let (dx, dy) = (x - self.at[0], y - self.at[1]);
         let along = dx * self.way[0] + dy * self.way[1];
-        let left = (1. - smooth(8., 50., along.abs())) * (1. - smooth(50., COUNTS, far));
+        let left = (1. - smooth(self.long[0], self.long[1], along.abs()))
+            * (1. - smooth(50., COUNTS, far));
         if left == 0. {
             return [-look.soft(), 0., 0.];
         }
@@ -192,9 +242,10 @@ pub struct Hill {
     crests: Vec<Crest>,
     /// The hex sides near here that a river runs along.
     rivers: Vec<[[f32; 2]; 2]>,
-    /// Whether this hex is a Hill itself, and how high its middle stands then.
+    /// Whether this hex is a Hill itself, and the planes in which its middle and its other two
+    /// places for a unit lie then: the height, and the slope each way.
     own: bool,
-    level: f32,
+    planes: [[f32; 3]; 3],
 }
 
 impl Hill {
@@ -228,6 +279,17 @@ impl Hill {
             let at = geom::center(t as i32 % w, t as i32 / w);
             Crest::new(t, w, look, at)
         });
+        let mut crests: Vec<Crest> = crests.collect();
+        for (k, &(t, look)) in all.iter().enumerate() {
+            let at = |t: usize| (t, geom::center(t as i32 % w, t as i32 / w));
+            for &(other, _) in all[k + 1..].iter().filter(|o| o.1 == look) {
+                let ends = [at(t), at(other)];
+                let apart = length(ends[1].1[0] - ends[0].1[0], ends[1].1[1] - ends[0].1[1]);
+                if apart < 1.1 * geom::HEX_W {
+                    crests.extend(Crest::back(ends, look));
+                }
+            }
+        }
         let wet = |t: Option<usize>, e: usize| t.is_some_and(|t| river(t) >> (e % 6) & 1 == 1);
         let mut rivers = Vec::new();
         for e in 0..6 {
@@ -242,16 +304,25 @@ impl Hill {
         let mut hill = Self {
             middle,
             round,
-            crests: crests.collect(),
+            crests,
             rivers,
             own,
-            level: 0.,
+            planes: [[0.; 3]; 3],
         };
         if own {
             // The mean over where a piece stands. The highest there would stand every one on a knob.
-            let ring = (0..6).map(|k| (k as f32 * PI / 3.).sin_cos());
-            let ring = ring.map(|(s, c)| hill.slope(middle[0] + 8. * c, middle[1] + 8. * s)[0]);
-            hill.level = (ring.sum::<f32>() + hill.slope(middle[0], middle[1])[0]) / 7.;
+            hill.planes = [0., 1., -1.].map(|k| {
+                let [x, y] = [middle[0] + k * PAIR[0], middle[1] + k * PAIR[1]];
+                let mut plane = [hill.slope(x, y)[0] / 7., 0., 0.];
+                for (s, c) in (0..6).map(|k| (k as f32 * PI / 3.).sin_cos()) {
+                    let z = hill.slope(x + 9. * c, y + 9. * s)[0];
+                    plane[0] += z / 7.;
+                    plane[1] += z * c / 27.;
+                    plane[2] += z * s / 27.;
+                }
+                let ease = (TILT / length(plane[1], plane[2]).max(1e-3)).min(1.);
+                [plane[0], ease * plane[1], ease * plane[2]]
+            });
         }
         hill
     }
@@ -271,7 +342,7 @@ impl Hill {
 
     /// How high its middle stands over flat land.
     pub fn level(&self) -> f32 {
-        self.level
+        self.planes[0][0]
     }
 
     /// How much of the land round a place is hill of each look, from 0 to 1.
@@ -345,7 +416,8 @@ impl Hill {
         };
         // Where ridges fork or end neither side is steep.
         let sure = smooth(0.2, 1., length(rib, change));
-        ridge = 0.92 * (0.45 + (ridge - 0.45) * sure);
+        // Where every hill has a round crest of its own, more ridges between would only be lumps.
+        ridge = (0.6 + 0.32 * look.edge) * (0.45 + (ridge - 0.45) * sure);
         // Ledges break off and begin again.
         let whole = 1. - look.edge * smooth(0., 0.25, swell(x / 47., y / 47., 102));
         ridge *= 0.45 + 0.55 * whole;
@@ -369,20 +441,40 @@ impl Hill {
             swell(x / 21., y / 21., 103) + 0.4 * swell(x / 7., y / 7., 104),
         );
         let [low, tall, side] = look.high;
-        let high = low + tall * ridge * (1. + 0.4 * swell(x / 61., y / 61., 98)) + side * spur;
+        let high = low + tall * ridge * (1. + 0.6 * swell(x / 110., y / 110., 98)) + side * spur;
         [high, look.bare * bare * turf]
     }
 
     /// How far the hills rise over flat land at a place on the map in this hex, level where a piece stands, and how much of the
     /// ground there is bare stone.
     pub fn at(&self, x: f32, y: f32) -> [f32; 2] {
-        let [z, bare] = self.slope(x, y);
+        let [mut z, bare] = self.slope(x, y);
         if !self.own || z == 0. {
             return [z, bare];
         }
-        let far = (x - self.middle[0]).hypot(y - self.middle[1]);
-        let stand = 1. - smooth(STAND[0], STAND[1], far);
-        [z + 0.96 * (self.level - z) * stand, bare * (1. - stand)]
+        let (dx, dy) = (x - self.middle[0], y - self.middle[1]);
+        let [_, out] = from_units([dx, dy]);
+        let inside = 1. - smooth(0.84, 1., out);
+        let (mut all, mut left, mut lies) = (0., 1., 0.);
+        for (k, [high, a, b]) in [0., 1., -1.].into_iter().zip(self.planes) {
+            let (dx, dy) = (dx - k * PAIR[0], dy - k * PAIR[1]);
+            let far = length(dx, dy);
+            let plane = high + a * dx + b * dy;
+            if k == 0. {
+                // Nothing beside a unit rises far over its feet.
+                z -= inside * (z - plane - 12. * smooth(17., 34., far)).max(0.);
+            }
+            let [near, end] = STAND[usize::from(k != 0.)];
+            // One who stands alone comes first: that is most of them.
+            let share = left * inside * (1. - smooth(near, end, far));
+            all += share;
+            left *= 1. - share;
+            lies += share * plane;
+        }
+        if all > 0. {
+            z += (1. - left) * (lies / all - z);
+        }
+        [z.max(0.), bare * left]
     }
 }
 
@@ -409,13 +501,26 @@ mod tests {
                     let (x, y) = (x as f32, y as f32);
                     let [z, _] = hill.at(hill.middle[0] + x, hill.middle[1] + y);
                     assert!(z >= 0.);
-                    if x.hypot(y) < STAND[0] {
-                        assert!((z - hill.level).abs() < 0.6, "{z} beside {}", hill.level);
-                    }
                     top = top.max(z);
                 }
             }
             assert!((9. ..20.).contains(&top), "{top}");
+            // A ring may tilt with the hill, but it lies in one plane. By the sides of the hex a river's bank may bend it.
+            for k in [0., 1., -1.] {
+                if k != 0. && !hill.rivers.is_empty() {
+                    continue;
+                }
+                let at = |r: f32, turn: usize| {
+                    let (s, c) = (turn as f32 * PI / 8.).sin_cos();
+                    let [x, y] = [0, 1].map(|i| hill.middle[i] + k * PAIR[i]);
+                    hill.at(x + r * c, y + r * s)[0]
+                };
+                for turn in 0..8 {
+                    let bent = (at(11., turn) + at(11., turn + 8)) / 2. - at(0., 0);
+                    let most = if k == 0. { 0.6 } else { 2.2 };
+                    assert!(bent.abs() < most, "{bent} at place {k}");
+                }
+            }
         }
     }
 
