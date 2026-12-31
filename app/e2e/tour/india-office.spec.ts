@@ -124,6 +124,9 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     const panel = page.locator('.city-panel');
     const office = panel.locator('.production-choice[data-item="b:Market"]');
     await expect(panel.getByTestId('city-corruption')).toHaveText(/ is \d+ tiles from the capital, so corruption takes .+ a turn\.$/);
+    // An idle city opens scrolled to its build list: the line must still be on screen.
+    await expect(panel.getByTestId('city-corruption')).toBeInViewport({ ratio: 1 });
+    await expect(panel.locator('.production-choice').first()).toBeInViewport({ ratio: 1 });
     await parkMouse(page);
     await shot(page, size, '12-corruption-line');
     await panel.getByTestId('city-corruption').hover();

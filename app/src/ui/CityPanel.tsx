@@ -1322,8 +1322,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {wallsBlocked && !tombStopped && producing && <div className="cp-inspection-pause" aria-hidden="true">
         Under attack · {meterName(producing)} paused
       </div>}
-      </>)}
+      {/* Pinned with the yields it explains: an idle city opens scrolled to its build list (#4755). */}
       {corruptionLine && <Tip as="div" className="cp-corruption" content={corruptionRule(d.buildings.some((b) => buildingFamily(b) === 'Market'))}><span data-testid="city-corruption"><Amounts text={corruptionLine} /></span></Tip>}
+      </>)}
       {status}
       {!observerActive && city.owner === view.me && !held && !runsItself(view, city) && !effectiveRazing && !view.finished && <AskCity key={city.id}
         view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={yields} idle={d.idle_yields ?? d.yields} queue={queue} producing={producing}
