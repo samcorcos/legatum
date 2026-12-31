@@ -39,8 +39,8 @@ def rick(w, at, r=2.6):
 # Pied, brown, pied, pale and dark, over and over.
 COATS = (0, 1, 0, 2, 3)
 POSES, PAINTS = cattle()
-PEN = [(3.5, -29), (15, -23.5), (27.5, -15), (28.5, -2), (25.5, 9.5), (16, 11.5), (15.8, 2), (13.4, -10.2), (4.6, -15.6)]
-HERD = [((9, -21), 2.7, True), ((17.5, -17.5), .5, True), ((16.5, -9.5), -2.2, False), ((23.5, -9), 1.9, True), ((20.5, -.5), 3.4, True), ((20.5, 7), -.5, True), ((11.6, -15.3), -.3, True), ((25, 2.5), -1.8, False)]
+PEN = [(3.5, -29), (15, -23.5), (27.5, -15), (28.5, -2), (26.4, 5.6), (21, 7), (18.4, 0), (14, -11), (4.6, -15.6)]
+HERD = [((9, -21), 2.7, True), ((17.5, -17.5), .5, True), ((16.5, -9.5), -2.2, False), ((23.5, -9), 1.9, True), ((20.5, -.5), 3.4, True), ((22.8, 3.8), -.5, True), ((11.6, -15.3), -.3, True), ((25.8, -4.4), -1.8, False)]
 
 
 # A cow that looks up from the grass turns its head by `UP` about `NECK`, its shoulders not at all, and the neck between them
@@ -68,17 +68,26 @@ def grazing(wait):
     return [lambda t, k=k: spin(NECK, [0, -1, 0], k / THIRDS * (look(t) - look(0))) for k in range(1, THIRDS + 1)]
 
 
+# The same beside a road on either hand: a small pen before the byre.
+SMALL = [(-9.4, -19.6), (9.6, -19.6), (8, -10.4), (.4, -8.6), (-7, -10.6)]
+FEW = [((-4, -15.4), .4, True), ((4.6, -15.6), 2.5, True), ((1, -12), -2.6, False)]
+
+
 def pasture(w, ranch):
-    if ranch:
+    if w.close:
+        w.house((0, -25, 0), (16, 7.6, 4.6, 5) if ranch else (14, 6.4, 3.4, 4.4), *(('board', 'tile') if ranch else ('timber', 'thatch')), 0,
+                footing='drystone' if ranch else None)
+    elif ranch:
         w.house((-12.5, -21.8, 0), (16, 7.6, 4.6, 5), 'board', 'tile', -.5, footing='drystone')
-        w.house((-24.5, -3, 0), (10, 6, 3.6, 3.2), 'board', 'tile', 1.45, footing='drystone')
-        rick(w, (-24.5, 8, 0), 2.7)
-        rick(w, (-19.5, 11.5, 0), 2.2)
+        w.house((-25.5, -5.5, 0), (10, 6, 3.6, 3.2), 'board', 'tile', 1.45, footing='drystone')
+        rick(w, (-28.4, -14, 0), 2.7)
+        rick(w, (-27, 3.6, 0), 2.2)
     else:
         w.house((-12.5, -21.5, 0), (14, 6.4, 3.4, 4.4), 'timber', 'thatch', -.5)
         rick(w, (-25.5, -9.5, 0), 2.7)
-    pen(w, PEN)
-    w.box((24, -14.2, 0), (4.6, 1.6, 1.4), 'timber', .62)
-    for k, (at, turn, grazes) in enumerate(HERD[:8 if ranch else 5]):
+    pen(w, SMALL if w.close else PEN)
+    with w.loose():
+        w.box((24, -14.2, 0), (4.6, 1.6, 1.4), 'timber', .62)
+    for k, (at, turn, grazes) in enumerate(FEW if w.close else HERD[:8 if ranch else 5]):
         w.beast(POSES[('graze-aside' if k % 3 == 1 else 'graze') if grazes else 'stand'], PAINTS[COATS[k % len(COATS)]], at, turn,
                 *((grazing(1.7 * k), necks()) if grazes and k % 3 != 1 else ()))

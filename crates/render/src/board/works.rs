@@ -83,24 +83,46 @@ pub fn site(kind: SiteKind) -> Option<&'static str> {
 
 /// The works whose ground is worn, in the order of ground.wgsl's `yards`, and how dark the earth is there: from pale stone
 /// dust to coal and oil.
-const WORN: [(&str, u8); 16] = [
+const WORN: [(&str, u8); 30] = [
     ("farm", 110),
     ("irrigated-farm", 110),
+    ("irrigated-farm-close", 110),
     ("pasture", 120),
+    ("pasture-close", 120),
     ("ranch", 120),
+    ("ranch-close", 120),
     ("quarry", 25),
+    ("quarry-close", 25),
     ("deep-quarry", 25),
+    ("deep-quarry-close", 25),
     ("mine", 45),
+    ("mine-close", 45),
     ("deep-mine", 55),
+    ("deep-mine-close", 55),
     ("lumber-mill", 90),
+    ("lumber-mill-close", 90),
     ("oil-well", 205),
+    ("oil-well-close", 205),
     ("deep-oil-well", 220),
+    ("deep-oil-well-close", 220),
     ("saltpetre-works", 75),
+    ("saltpetre-works-close", 75),
     ("deep-saltpetre-works", 75),
+    ("deep-saltpetre-works-close", 75),
     ("quartz-mine", 15),
+    ("quartz-mine-close", 15),
     ("deep-quartz-mine", 15),
+    ("deep-quartz-mine-close", 15),
     ("camp", 105),
 ];
+
+/// The same work with fewer loose pieces round it, its buildings as large as ever, for a hex where roads and rivers leave no
+/// room for all of it.
+fn close(model: &str) -> Option<&'static str> {
+    let named = |n: &&str| n.strip_suffix("-close") == Some(model);
+    WORN.iter().map(|w| w.0).find(named)
+}
+
 /// The side of a yard's map, over so many units of ground round the hex's middle: [`ROUND`] for a work, [`TOWN`] for a town.
 pub const YARD: u32 = 72;
 const ROUND: f32 = 72.;
@@ -146,6 +168,9 @@ pub struct Feet {
     covers: BTreeMap<String, Vec<[f32; 2]>>,
 }
 
+/// The model a work stands as, and its turn.
+pub type Placed = (&'static str, f32);
+
 /// How far a river's banks reach from its water.
 const BANKS: f32 = 2.2;
 
@@ -169,16 +194,17 @@ impl Feet {
             .map(move |[x, y]| [cos * x - sin * y, sin * x + cos * y])
     }
 
-    /// The turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, how far they
-    /// stray from its middle, and how far a place from its middle lies from what is there now, water or a town beside it, and
-    /// from the ground that such a town may yet take.
-    pub fn turn(
+    /// The layout and the turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, how
+    /// far they stray from its middle, and how far a place from its middle lies from what is there now, water or a town
+    /// beside it, and from the ground that such a town may yet take. It never changes its size: where no turn keeps all of it
+    /// off the water, that town and the roads, it stands [`close`].
+    pub fn place(
         &self,
-        model: &str,
+        model: &'static str,
         tile: usize,
         (road, strays): (u8, [f32; 2]),
         taken: impl Fn([f32; 2]) -> [f32; 2],
-    ) -> f32 {
+    ) -> Placed {
         // Every hex differs, but some works have a front, and show it to the normal view if they can: a tomb, a ruin's lit door,
         // the cut of a quarry and the mouth of a mine. These next try a turn to either side, and their backs last.
         let front = matches!(
@@ -192,29 +218,38 @@ impl Feet {
             false => ((chance * 6.) as usize + k) % 6,
         };
         let half = 0.5 * self.step;
-        // What is there now comes first, with a bridge's ramps where a road meets water. Roads and room for a town to grow settle
-        // the rest: else a work moves into a river to make way for houses that may never come.
-        let covered = |turn: f32| {
+        // What is there now comes first, with a bridge's ramps where a road meets water, and then the roads. Room for a town to
+        // grow only settles between turns that are equal on those: else a work moves into a river to make way for houses that may
+        // never come.
+        let covered = |model, turn: f32| {
             let on = |at: [f32; 2]| {
                 let road = from_road(at, road, strays) < super::scatter::ROAD + half;
                 let [now, later] = taken(at);
                 let banks = if road { RAMP } else { BANKS };
-                [now < banks + half, road || now.min(later) < BANKS + half]
+                [now < banks + half, road, later < BANKS + half]
             };
-            (self.turned(model, turn).map(on)).fold([0; 2], |sum, on| {
-                [0, 1].map(|n| sum[n] + usize::from(on[n]))
+            (self.turned(model, turn).map(on)).fold([0; 3], |sum, on| {
+                [0, 1, 2].map(|n| sum[n] + usize::from(on[n]))
             })
         };
-        let turns = (0..6).map(|k| order(k) as f32 * FRAC_PI_3);
         // The first of the best, so that equal ones differ from tile to tile.
-        turns.min_by_key(|&t| covered(t)).unwrap_or(0.)
+        let best = |model| {
+            let turns = (0..6).map(|k| order(k) as f32 * FRAC_PI_3);
+            let all = turns.map(|turn| (covered(model, turn), (model, turn)));
+            all.min_by_key(|t| t.0).unwrap()
+        };
+        // Its compact layout only where no turn of the whole one is clear.
+        let whole = best(model);
+        let small = close(model).filter(|_| whole.0[..2] != [0; 2]);
+        let either = [Some(whole), small.map(best)].into_iter().flatten();
+        either.min_by_key(|t| t.0).unwrap().1
     }
 
     /// A map for each of [`WORN`], facing north: how far off the work stands, and how dark the earth is.
     pub fn yards(&self) -> Vec<[u8; 4]> {
         let map = |(model, dark): (&'static str, u8)| {
             let far = move |[x, y]: [f32; 2]| {
-                match model {
+                match model.trim_end_matches("-close") {
                     // Trodden all over inside its palisade.
                     "camp" => x.hypot(y) - 21.,
                     // Trodden in the pen and round its byre, but hardly past the rails.
@@ -222,7 +257,8 @@ impl Feet {
                     // Before the cut, not over the hill behind it: that keeps the grass of the land.
                     "quarry" | "deep-quarry" | "mine" | "deep-mine" => {
                         let own = self.distance(model, 0., [x, y]) + 1.;
-                        own.max(1.4 * (x.hypot(y) - 22.))
+                        let hill = if model.ends_with("-close") { 25. } else { 22. };
+                        own.max(1.4 * (x.hypot(y) - hill))
                     }
                     _ => self.distance(model, 0., [x, y]),
                 }
@@ -281,9 +317,25 @@ mod tests {
     const NONE: (u8, [f32; 2]) = (0, [0.; 2]);
     const FREE: [f32; 2] = [f32::MAX; 2];
 
+    impl Feet {
+        fn turn(
+            &self,
+            model: &'static str,
+            tile: usize,
+            way: (u8, [f32; 2]),
+            taken: impl Fn([f32; 2]) -> [f32; 2],
+        ) -> f32 {
+            self.place(model, tile, way, taken).1
+        }
+    }
+
     #[test]
-    fn the_shader_reads_a_towns_map_as_wide_as_it_is() {
+    fn the_shader_reads_a_towns_map_as_wide_as_it_is_and_after_the_works() {
         let shader = include_str!("ground.wgsl");
+        assert!(
+            shader.contains(&format!("const YARDS = {YARDS}u;")),
+            "{YARDS}"
+        );
         assert!(
             shader.contains(&format!("const ROUND = {TOWN}.;")),
             "{TOWN}"
@@ -318,8 +370,8 @@ mod tests {
         assert_eq!(turns.len(), 6);
     }
 
-    /// A road from the west over a river on that side, and a small town to the east (#4496). These works fit between them, if they take
-    /// room that the town may want one day. A quarry is too wide for that.
+    /// A road from the west over a river on that side, and a small town to the east (#4496). Every work fits between them, if it takes
+    /// room that the town may want one day.
     #[test]
     fn a_work_keeps_off_a_bridge_though_a_town_next_door_may_grow() {
         use crate::board::{scatter::ROAD, towns::MOST};
@@ -328,17 +380,18 @@ mod tests {
         let wide = 3f32.sqrt() * HEX_SIZE;
         let water = |x: f32| x + wide / 2. - 1.8;
         let town = |[x, y]: [f32; 2], reach: f32| (x - wide).hypot(y) - reach;
-        let clear = |model: &str, tile, reach: f32| {
+        let clear = |model: &'static str, tile, reach: f32| {
             let taken = |at: [f32; 2]| [water(at[0]).min(town(at, reach)), town(at, MOST)];
-            let turn = feet.turn(model, tile, (0b001000, [0.; 2]), taken);
+            let (model, turn) = feet.place(model, tile, (0b001000, [0.; 2]), taken);
             let ramp = |[x, y]: [f32; 2]| y.abs() < ROAD && water(x) < RAMP;
             (feet.turned(model, turn)).all(|at| water(at[0]) > BANKS && !ramp(at))
         };
-        for model in ["oil-well", "deep-oil-well", "mine", "lumber-mill"] {
+        let whole = |n: &&str| !n.ends_with("-close") && *n != "camp";
+        for model in WORN.iter().map(|w| w.0).filter(whole) {
             assert!((0..40).all(|tile| clear(model, tile, 28.)), "{model}");
         }
-        // Room for the town to grow counted as much as the water would send the well back onto the bridge.
-        assert!((0..40).all(|tile| !clear("oil-well", tile, MOST)));
+        // Room for the town to grow counted as much as the water would send a ranch back onto the bridge.
+        assert!((0..40).all(|tile| !clear("ranch", tile, MOST)));
     }
 
     #[test]
@@ -415,6 +468,88 @@ mod tests {
         }
     }
 
+    /// Every land work of the pack, at its one size, beside every road that can cross its hex and with a river along one to
+    /// three of its sides.
+    #[test]
+    fn a_work_keeps_its_size_and_stays_off_roads_and_out_of_rivers() {
+        use ImprovementKind::*;
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let feet = Feet::read(&pack).unwrap();
+        let kinds = [
+            Farm,
+            Pasture,
+            Quarry,
+            Mine,
+            LumberMill,
+            OilWell,
+            SaltpetreWorks,
+            QuartzMine,
+        ];
+        let works: std::collections::BTreeSet<_> = kinds
+            .into_iter()
+            .flat_map(|k| [model(k, false), model(k, true)])
+            .collect();
+        assert_eq!(works.len(), 15);
+        // The water along so many of the hex's sides, from the first on.
+        let river = |sides: usize, [x, y]: [f32; 2]| {
+            let side = |k: usize| {
+                let (sin, cos) = (k as f32 * FRAC_PI_3).sin_cos();
+                0.866 * HEX_SIZE - x * cos - y * sin - 3.
+            };
+            (0..sides).map(side).fold(f32::MAX, f32::min)
+        };
+        let half = 0.5 * feet.step;
+        for name in works {
+            let (mut cases, mut narrow, mut tight) = ([0; 2], [0; 2], 0);
+            for (road, tile, sides) in (0..64u8).flat_map(|road| {
+                (0..12).flat_map(move |tile| (0..4usize).map(move |sides| (road, tile, sides)))
+            }) {
+                if sides > 0 && road.count_ones() > 3 {
+                    continue;
+                }
+                let way = (
+                    road,
+                    super::super::scatter::strays(tile, road, tile % 3 == 0),
+                );
+                let wet = |at| river(sides, at);
+                let (built, turn) = feet.place(name, tile, way, |at| [wet(at), f32::MAX]);
+                assert!(built == name || Some(built) == close(name));
+                let case = usize::from(sides > 0);
+                cases[case] += 1;
+                narrow[case] += usize::from(built != name);
+                let worst = (feet.turned(built, turn))
+                    .map(|at| (from_road(at, road, way.1) - 4. - half).min(wet(at) - BANKS - half))
+                    .fold(f32::MAX, f32::min);
+                let told = format!("{built} {road:06b} {sides} {tile}: {worst}");
+                if sides < 2 {
+                    assert!(worst >= 0., "{told}");
+                }
+                // Where water takes half the hex and roads the rest, a corner may reach the bank, or sooner the verge.
+                assert!(worst > -4., "{told}");
+                tight += usize::from(worst < 0.);
+                // A road that ends here or runs straight through leaves room for all of it.
+                let straight =
+                    road.count_ones() < 2 || matches!(road, 0b001001 | 0b010010 | 0b100100);
+                assert!(sides > 0 || !straight || built == name, "{told}");
+            }
+            println!("{name}: close in {narrow:?} of {cases:?}, {tight} touch a verge or a bank");
+        }
+    }
+
+    /// The buildings of a close layout are those of the whole one, as high as ever.
+    #[test]
+    fn a_close_work_is_built_as_large_as_a_whole_one() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        for (name, _) in WORN {
+            let Some(small) = close(name) else { continue };
+            let [whole, small] = [name, small].map(|n| pack.models[n].high);
+            assert!(
+                (0.8..1.2).contains(&(small / whole)),
+                "{name}: {whole} {small}"
+            );
+        }
+    }
+
     #[test]
     fn a_works_parts_come_round_without_a_jump() {
         let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
@@ -454,7 +589,7 @@ mod tests {
                 .map(|m| m[0] * x + m[1] * y + m[2] * z + m[3])
                 .collect()
         };
-        for name in ["pasture", "ranch"] {
+        for name in ["pasture", "ranch", "pasture-close", "ranch-close"] {
             for level in &pack.models[name].levels {
                 let corners =
                     &pack.corners[level.corners.start as usize..level.corners.end as usize];
@@ -463,14 +598,15 @@ mod tests {
                     let highs = highs(c);
                     let low = highs.iter().copied().fold(f32::MAX, f32::min);
                     // It nods a little as it crops the grass.
-                    assert!(low > 0.2 && low > highs[0] - 0.15, "{name} {low}");
+                    assert!(low > 0.12 && low > highs[0] - 0.1, "{name} {low}");
                     let up = most.entry(c.extra[3]).or_insert(0f32);
                     *up = highs.iter().fold(*up, |up, z| up.max(z - highs[0]));
                 }
                 // Three parts to a neck. The last is the head.
                 let heads: Vec<_> = most.values().skip(2).step_by(3).collect();
-                assert_eq!(heads.len(), if name == "pasture" { 2 } else { 4 });
-                assert!(heads.iter().all(|&&up| up > 1.), "{name} {heads:?}");
+                let many = if name == "ranch" { 4 } else { 2 };
+                assert_eq!(heads.len(), if name.ends_with("-close") { 1 } else { many });
+                assert!(heads.iter().all(|&&up| up > 0.6), "{name} {heads:?}");
             }
         }
     }
@@ -479,12 +615,16 @@ mod tests {
     fn only_a_pastures_herd_goes_when_it_is_pillaged() {
         let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
         for (name, model) in &pack.models {
-            let herd = matches!(name.as_str(), "pasture" | "ranch");
+            let herd = matches!(name.trim_end_matches("-close"), "pasture" | "ranch");
             for (far, level) in model.levels.iter().enumerate() {
                 let corners =
                     &pack.corners[level.corners.start as usize..level.corners.end as usize];
                 if herd {
-                    let beasts = if name == "pasture" { 5 } else { 8 };
+                    let beasts = match name.as_str() {
+                        "pasture" => 5,
+                        "ranch" => 8,
+                        _ => 3,
+                    };
                     let marked = corners.iter().filter(|c| c.extra[3] >= 128).count();
                     assert_eq!(marked % beasts, 0, "{name}");
                     assert!(marked / beasts <= [480, 240][far], "{name}");

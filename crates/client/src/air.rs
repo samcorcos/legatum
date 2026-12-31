@@ -14,7 +14,6 @@ use legatum_core::data::{
 };
 use legatum_core::industry;
 use legatum_core::kind_set::KindSet;
-use legatum_core::stockpile::COST;
 use legatum_core::view::{AircraftView, CityView, PlayerView};
 use legatum_core::{CityId, Hex, Order, PlayerId, TeamId, UnitId, UnitKind};
 use serde::{Deserialize, Serialize};
@@ -836,7 +835,7 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
         .upgrade_options
         .iter()
         .map(|option| {
-            let costs = industry::upgrade_supply_needs(rules, plane.kind, option.to);
+            let costs = industry::upgrade_costs(rules, plane.kind, option.to);
             let blocker = if gold < option.cost {
                 Some(format!(
                     "Not enough Gold: the upgrade costs {} and you have {}.",
@@ -855,7 +854,7 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
                 uses: (!costs.is_empty()).then(|| {
                     let each: Vec<_> = costs
                         .iter()
-                        .map(|k| format!("{COST} {}", k.name()))
+                        .map(|c| format!("{} {}", c.amount, c.kind.name()))
                         .collect();
                     format!("Costs {}", each.join(" · "))
                 }),
@@ -4313,7 +4312,7 @@ mod tests {
                 0,
                 &[
                     (material, if both_tanks { 20 } else { 10 }),
-                    (SupplyKind::Microchips, 10),
+                    (SupplyKind::Microchips, 30),
                 ],
             );
 
@@ -5135,26 +5134,26 @@ mod tests {
 
         for (label, max_era, queued_tank, held, upgrade_cavalry, expect_safe) in [
             (
-                "EarlyTank: 9 Machines -> skipped -> dest razes",
+                "EarlyTank: 19 Machines -> skipped -> dest razes",
                 6u8,
                 early_tank,
-                (SupplyKind::Machines, 9),
+                (SupplyKind::Machines, 19),
                 false,
                 false,
             ),
             (
-                "EarlyTank control: 10 Machines -> safe",
+                "EarlyTank control: 20 Machines -> safe",
                 6u8,
                 early_tank,
-                (SupplyKind::Machines, 10),
+                (SupplyKind::Machines, 20),
                 false,
                 true,
             ),
             (
-                "EarlyTank: the Cavalry upgrade pays with the 10 Machines -> dest razes",
+                "EarlyTank: the Cavalry upgrade pays with the 20 Machines -> dest razes",
                 6u8,
                 early_tank,
-                (SupplyKind::Machines, 10),
+                (SupplyKind::Machines, 20),
                 true,
                 false,
             ),
@@ -5167,10 +5166,10 @@ mod tests {
                 false,
             ),
             (
-                "AutonomousArmour control: 10 Microchips -> safe",
+                "AutonomousArmour control: 30 Microchips -> safe",
                 8u8,
                 auto_armour,
-                (SupplyKind::Microchips, 10),
+                (SupplyKind::Microchips, 30),
                 false,
                 true,
             ),
@@ -5207,7 +5206,7 @@ mod tests {
                 t.resource = Some(res);
                 t.improved = true;
             }
-            stock(&mut s, 0, &[held]);
+            stock(&mut s, 0, &[held, (SupplyKind::Oil, 10)]);
             for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
                 let t = s.map.get_mut(at).unwrap();
                 t.terrain = terrain;

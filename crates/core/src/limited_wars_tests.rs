@@ -1786,7 +1786,8 @@ fn an_occupied_citys_deposit_pays_nobody_until_the_city_is_settled() {
             w.s.player_mut(p).techs.insert(TechId::IronWorking);
             stock(&mut w.s, p, &[(Iron, 7)]);
         }
-        w.s.map.get_mut(at).unwrap().resource = Some(crate::resources::Resource::Iron);
+        let tile = w.s.map.get_mut(at).unwrap();
+        (tile.resource, tile.improved) = (Some(crate::resources::Resource::Iron), true);
         let (free, _) = turn(&w.s, &[]);
         // Germany's deposits pay double.
         let pays = iron(&free)[1] - 7;
@@ -1834,9 +1835,9 @@ fn owner_of(s: &GameState, city: CityId) -> PlayerId {
 }
 
 /// An occupied city's works stand idle, however strong the garrison and long after resistance ends:
-/// they use nobody's materials and make nothing.
+/// they make nothing.
 #[test]
-fn an_occupied_citys_works_use_nothing_and_make_nothing() {
+fn an_occupied_citys_works_make_nothing() {
     use crate::industry::SupplyKind::{Iron, Niter, Steel};
     use crate::rules::test_support::stock;
     let mut w = world();
@@ -1866,10 +1867,8 @@ fn an_occupied_citys_works_use_nothing_and_make_nothing() {
     let (free, _) = turn(&w.s, &[]);
     let [idle, [iron, steel, niter]] = goods(&free);
     assert_eq!(idle, start[0]);
-    assert!(
-        iron < 50 && steel > 20 && niter > 20,
-        "{iron} {steel} {niter}"
-    );
+    assert_eq!(iron, 50);
+    assert!(steel > 20 && niter > 20, "{steel} {niter}");
     for city in [forge, plant] {
         take(&mut w.s, city, A);
         w.s.cities.get_mut(&city).unwrap().resistance = 0;
@@ -1891,9 +1890,10 @@ fn an_occupied_citys_works_use_nothing_and_make_nothing() {
 /// A captured city's build ends, so what it set aside is its owner's to spend again.
 #[test]
 fn capturing_a_city_gives_its_builds_materials_back_to_its_owner() {
+    use crate::industry::SMALL_COST as COST;
     use crate::industry::SupplyKind::Iron;
     use crate::rules::test_support::stock;
-    use crate::stockpile::{COST, free};
+    use crate::stockpile::free;
     let mut w = world();
     let town = w.b[1];
     for p in [A, B] {
@@ -1912,9 +1912,10 @@ fn capturing_a_city_gives_its_builds_materials_back_to_its_owner() {
 /// it stops, and the old owner's materials are free again. Nothing moves between the two stocks.
 #[test]
 fn a_ceded_citys_build_is_paid_by_its_new_owner_or_stops() {
+    use crate::industry::SMALL_COST as COST;
     use crate::industry::SupplyKind::Iron;
     use crate::rules::test_support::stock;
-    use crate::stockpile::{COST, free, held};
+    use crate::stockpile::{free, held};
     let mut w = world();
     for p in [A, B] {
         w.s.player_mut(p).techs.extend(TechId::ALL);
@@ -2114,7 +2115,7 @@ fn a_fall_is_weighed_with_what_else_the_turn_brought() {
 
 /// The market opens after the fall, so an empire that is out neither trades nor delivers.
 #[test]
-fn a_fallen_byzantium_trades_nothing_at_the_market_or_by_deal() {
+fn a_fallen_byzantium_sells_nothing_at_the_market_or_by_deal() {
     use crate::diplomacy::{PeaceProposal, ProposalId, RelationState, ResourceTerm, TreatyKind};
     use crate::industry::SupplyKind::{Coal, Iron};
     use crate::rules::test_support::stock;
@@ -2178,7 +2179,6 @@ fn a_fallen_byzantium_trades_nothing_at_the_market_or_by_deal() {
             Order::MarketBuy {
                 kind: Coal,
                 amount: 10,
-                max_gold: 5_000,
             },
         ),
         (
@@ -2211,11 +2211,14 @@ fn a_fallen_byzantium_trades_nothing_at_the_market_or_by_deal() {
 
     let (s, events) = turn(&w.s, &orders);
     assert!(!s.player(B).alive);
-    assert_eq!((trades(&events), iron(&s, A), iron(&s, C)), (0, 0, 0));
-    assert!(s.market.is_empty(), "the price did not move");
+    // The Coal was paid for before the city fell, and never arrives. Nothing is sold.
+    assert_eq!((trades(&events), iron(&s, A), iron(&s, C)), (1, 0, 0));
+    assert_eq!(s.market, [(Coal, 10)].into());
+    assert_eq!(crate::stockpile::held(s.player(B), Coal), 0);
+    assert!(s.player(B).arriving.is_empty());
     // Its standing sale stays silent, and the position is a valid save, on later turns too.
     let (next, events) = turn(&s, &[]);
-    assert_eq!((trades(&events), next.market.is_empty()), (0, true));
+    assert_eq!((trades(&events), &next.market), (0, &s.market));
     crate::validation::check_state(&next).unwrap();
 }
 

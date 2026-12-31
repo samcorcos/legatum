@@ -108,7 +108,6 @@ fn encode(order: &Order) -> Vec<i32> {
         // Player plans use the standard JSON tape rather than this AI-only codec.
         Order::SetResearchQueue { .. }
         | Order::SetResearchGoal { .. }
-        | Order::SetReserve { .. }
         | Order::MarketBuy { .. }
         | Order::MarketSell { .. }
         | Order::SetSellAbove { .. }

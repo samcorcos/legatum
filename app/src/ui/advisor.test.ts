@@ -597,14 +597,14 @@ describe('one decision at a time', () => {
       expect(why).not.toMatch(/adds \d+ Production/);
       expect(advisorWhy(order, { ...view, rule_experiments: { ...view.rule_experiments, industry: true } }, city)).toMatch(/adds \d+ Production/);
     }
-    // What works leave the player, and what they make.
+    // What works make.
     const why = (building: BuildingKind, v: PlayerView = egyptIndustry) => advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Building', building } }, v, city);
     const knows = (known: TechId[]): PlayerView => ({ ...egyptIndustry, research: { ...egyptIndustry.research, known } });
-    expect(why('Forge')).toMatch(/ It leaves you 10 Iron\.$/);
-    expect(why('Factory')).toMatch(/ It leaves you 10 Steel and 10 Oil\.$/);
-    expect(why('MunitionsWorks')).toBe('It makes Munitions from your Niter and Coal. It leaves you 10 Niter and 10 Coal.');
-    expect(why('ChipFab', knows([]))).toBe('It makes Microchips from your Machines, Silicon and Oil. It leaves you 10 Machines, 10 Silicon and 10 Oil.');
-    expect(why('ChipFab', knows(['NuclearFission']))).toBe('It makes Microchips from your Machines and Silicon. It leaves you 10 Machines and 10 Silicon.');
+    expect(why('Forge')).toMatch(/ makes 1 Steel a turn in /);
+    expect(why('Factory')).toMatch(/ makes Machines for armour and aircraft\.$/);
+    expect(why('MunitionsWorks')).toBe('It makes 2 Munitions every turn and uses nothing up.');
+    expect(why('ChipFab', knows([]))).toBe('It makes 2 Microchips every turn and uses nothing up.');
+    expect(why('ChipFab', knows(['NuclearFission']))).toBe('It makes 3 Microchips every turn and uses nothing up.');
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
@@ -632,7 +632,7 @@ describe('one decision at a time', () => {
     expect(advisorWhy({ type: 'SetResearch', tech: 'ScientificMethod' }, beta)).toBe('Scientific Method adds 10% Science in cities with a University.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Penicillin' }, beta)).toBe('Penicillin helps your resting land units heal faster.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Semiconductors' }, beta)).toBe('Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.');
-    expect(advisorWhy({ type: 'SetResearch', tech: 'NuclearFission' }, beta)).toContain('saves 1 Oil per Chip Fab batch');
+    expect(advisorWhy({ type: 'SetResearch', tech: 'NuclearFission' }, beta)).toContain('Each Chip Fab makes 3 Microchips a turn instead of 2.');
     const colonies = { ...view, research: { ...view.research, ocean_tech: 'Banking' as const } };
     expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Banking'] }, colonies))
       .toBe('With Sailing and Banking, cross the Ocean to the east. Found a city there and it manages its own Production.');

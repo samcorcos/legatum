@@ -9,7 +9,7 @@ use crate::orders::Order;
 use crate::resources::Resource;
 use crate::rules::test_support::{city, hex, income, stock, unit, war_game};
 use crate::state::GameState;
-use crate::stockpile::{self, COST, KEPT, held};
+use crate::stockpile::{self, held};
 use crate::types::*;
 use crate::validation::{MAX_STORED, check_state};
 use crate::{economy, industry, player_view, resolve_turn, validate_orders};
@@ -82,13 +82,13 @@ fn deposits_pay_every_turn_and_the_stockpile_has_no_cap() {
     deposit(&mut s, hex(5, 4), Resource::Iron);
     deposit(&mut s, hex(5, 10), Resource::Iron);
     s.map.get_mut(hex(5, 10)).unwrap().improved = true;
-    assert_eq!(income(&s, P0, Iron), 2 + 3);
+    assert_eq!(income(&s, P0, Iron), 1, "only the improved one pays");
     for turn in 1..=40 {
         s = play(&s, &[]).0;
-        assert_eq!(iron(&s), 5 * turn);
+        assert_eq!(iron(&s), turn);
     }
     stock(&mut s, P0, &[(Iron, 100_000)]);
-    assert_eq!(iron(&play(&s, &[]).0), 100_005);
+    assert_eq!(iron(&play(&s, &[]).0), 100_001);
     // Only the save format's limit stops it.
     stock(&mut s, P0, &[(Iron, MAX_STORED - 1)]);
     let (full, _) = play(&s, &[]);
@@ -233,6 +233,7 @@ fn a_city_that_changes_hands_leaves_the_stockpile_and_an_unpaid_build_behind() {
     let techs = s.player(P0).techs.clone();
     s.player_mut(P1).techs = techs;
     deposit(&mut s, hex(5, 4), Resource::Iron);
+    s.map.get_mut(hex(5, 4)).unwrap().improved = true;
     s.cities.get_mut(&a).unwrap().producing = Some(PIKEMAN);
     stock(&mut s, P0, &[(Iron, 30)]);
     for (buyer_iron, producing) in [(0, None), (10, Some(PIKEMAN))] {
@@ -242,7 +243,7 @@ fn a_city_that_changes_hands_leaves_the_stockpile_and_an_unpaid_build_behind() {
         assert_eq!(sold.cities[&a].producing, producing);
         assert_eq!((iron(&sold), held(sold.player(P1), Iron)), (30, buyer_iron));
         // The deposit pays its new owner, and nothing is set aside at home any more.
-        assert_eq!((income(&sold, P0, Iron), income(&sold, P1, Iron)), (0, 2));
+        assert_eq!((income(&sold, P0, Iron), income(&sold, P1, Iron)), (0, 1));
         assert_eq!(stockpile::free(&sold, P0, Iron, None), 30);
     }
     let mut taken = s.clone();
@@ -252,7 +253,7 @@ fn a_city_that_changes_hands_leaves_the_stockpile_and_an_unpaid_build_behind() {
     assert_ne!(taken.cities[&a].producing, Some(PIKEMAN));
 }
 
-/// P0 with every technology but the two that waive an input, in the Industry rules.
+/// P0 with every technology but the two that change what works make or cost, in the Industry rules.
 fn works(buildings: &[BuildingKind]) -> (GameState, CityId) {
     let (mut s, a, _) = iron_game();
     let mut setup = s.setup.clone();
@@ -268,255 +269,71 @@ fn works(buildings: &[BuildingKind]) -> (GameState, CityId) {
     (s, a)
 }
 
-fn after(s: &GameState, kinds: &[SupplyKind]) -> Vec<i32> {
-    let (next, _) = play(s, &[]);
-    kinds.iter().map(|&k| held(next.player(P0), k)).collect()
-}
-
+/// Works make their goods from nothing, for good, and stand idle for want of nothing.
 #[test]
-fn the_works_leave_ten_of_each_material() {
-    let (mut s, a) = works(&[BuildingKind::Forge]);
-    assert_eq!(KEPT, COST);
-    for (before, left, made) in [(9, 9, 0), (10, 10, 0), (11, 10, 1), (25, 24, 1)] {
-        stock(&mut s, P0, &[(Iron, before)]);
-        assert_eq!(after(&s, &[Iron, Steel]), [left, made], "{before} Iron");
-    }
-    // This turn's Iron counts.
-    deposit(&mut s, hex(5, 4), Resource::Iron);
-    stock(&mut s, P0, &[(Iron, 9)]);
-    let gain = income(&s, P0, Iron);
-    assert!(gain > 0);
-    assert_eq!(after(&s, &[Iron, Steel]), [9 + gain, 1]);
-    s.map.get_mut(hex(5, 4)).unwrap().resource = None;
-
-    // What a build has set aside isn't touched either.
-    let forge = ProductionItem::Building {
-        building: BuildingKind::Forge,
+fn works_make_goods_every_turn_and_use_nothing() {
+    use industry::{
+        MACHINES_PER_FACTORY, MICROCHIPS_PER_FAB, MUNITIONS_PER_WORKS, STEEL_PER_FORGE,
     };
-    let other = s.cities_of(P0).find(|c| c.id != a).unwrap().id;
-    let c = s.cities.get_mut(&other).unwrap();
-    economy::install_building(c, BuildingKind::Workshop);
-    c.producing = Some(forge);
-    stock(&mut s, P0, &[(Iron, 20)]);
-    assert_eq!(after(&s, &[Iron, Steel]), [20, 0]);
-    stock(&mut s, P0, &[(Iron, 21)]);
-    assert_eq!(after(&s, &[Iron, Steel]), [20, 1]);
-}
-
-#[test]
-fn munitions_works_run_up_to_twice_on_whichever_input_is_shorter() {
-    let (mut s, _) = works(&[BuildingKind::MunitionsWorks]);
-    let kinds = [Niter, Coal, Munitions];
-    for (niter, coal, runs) in [(30, 30, 2), (11, 30, 1), (30, 11, 1), (30, 10, 0)] {
-        stock(&mut s, P0, &[(Niter, niter), (Coal, coal)]);
-        assert_eq!(after(&s, &kinds), [niter - runs, coal - runs, runs]);
-    }
-}
-
-#[test]
-fn works_leave_what_the_player_tells_them_to() {
-    let (mut s, _) = works(&[BuildingKind::Factory]);
-    s.players[0].stock = [(Steel, 25), (Oil, 40)].into();
-    assert_eq!(after(&s, &[Machines]), [1]);
-    let keep = |keep| Order::SetReserve { kind: Steel, keep };
-    let (next, _) = play(&s, &[keep(40)]);
-    assert_eq!(held(next.player(P0), Machines), 0);
-    assert_eq!(stockpile::reserve(next.player(P0), Steel), 40);
-    // Set back to the usual amount, nothing is stored.
-    let (next, _) = play(&next, &[keep(KEPT)]);
-    assert!(next.player(P0).reserve.is_empty());
-    assert_eq!(refused(&s, &[keep(-1)]), [0]);
-}
-
-#[test]
-fn a_new_factory_needs_steel() {
-    let (mut s, a) = works(&[BuildingKind::Workshop]);
-    let factory = ProductionItem::Building {
-        building: BuildingKind::Factory,
-    };
-    for (keep, steel, starts) in [
-        (KEPT, KEPT, false),
-        (KEPT, KEPT + 1, true),
-        (100, 50, false),
-        (0, 1, true),
+    for (building, good, made) in [
+        (BuildingKind::Forge, Steel, STEEL_PER_FORGE),
+        (BuildingKind::MunitionsWorks, Munitions, MUNITIONS_PER_WORKS),
+        (BuildingKind::Factory, Machines, MACHINES_PER_FACTORY),
+        (BuildingKind::ChipFab, Microchips, MICROCHIPS_PER_FAB),
     ] {
-        s.players[0].reserve.insert(Steel, keep);
-        s.players[0].stock = [(Steel, steel)].into();
-        let said = stockpile::start_blocker(&s, &s.cities[&a], factory);
-        assert_eq!(said.is_none(), starts, "{said:?}");
-        if let Some(reason) = said {
-            assert!(
-                reason.contains(&format!("more than {keep} Steel")),
-                "{reason}"
-            );
+        let (mut s, _) = works(&[building]);
+        s.players[0].stock.clear();
+        for turn in 1..=5 {
+            s = play(&s, &[]).0;
+            assert_eq!(held(s.player(P0), good), made * turn, "{building:?}");
+        }
+        // The Steel from the Forge under a Factory comes in too; no raw material is touched.
+        let raws = Resource::STRATEGIC
+            .into_iter()
+            .filter_map(SupplyKind::from_resource);
+        for raw in raws {
+            assert_eq!(held(s.player(P0), raw), 0, "{building:?}");
         }
     }
 }
 
-/// Steel made only from Iron in stock is not income to build a Factory on, so nothing that spends
-/// or keeps Iron in the same turn changes the answer.
 #[test]
-fn a_new_factory_counts_steel_only_from_iron_that_comes_in() {
+fn works_cost_their_materials_once() {
     let (mut s, a) = works(&[BuildingKind::Forge]);
+    s.cities.get_mut(&a).unwrap().population = 6;
     let factory = ProductionItem::Building {
         building: BuildingKind::Factory,
     };
-    let starts = |s: &GameState| stockpile::start_blocker(s, &s.cities[&a], factory).is_none();
-    stock(&mut s, P0, &[(Iron, 11)]);
-    assert_eq!(income(&s, P0, Steel), 1);
-    assert!(!starts(&s));
-    s.cities.get_mut(&a).unwrap().population = 10;
-    let save = Order::SetReserve {
-        kind: Steel,
-        keep: 100,
-    };
-    stock(&mut s, P0, &[(Steel, 50)]);
-    assert_eq!(refused(&s, &[save.clone(), start(a, factory)]), [1]);
-    let (next, _) = play(&s, &[start(a, factory), save.clone()]);
-    assert_eq!(next.cities[&a].producing, Some(factory));
-    deposit(&mut s, hex(5, 4), Resource::Iron);
-    assert!(refused(&s, &[save, start(a, factory)]).is_empty());
-    for (iron, keep) in [(11, KEPT), (11, 20), (0, KEPT)] {
-        stock(&mut s, P0, &[(Iron, iron)]);
-        let orders = [Order::SetReserve { kind: Iron, keep }, start(a, factory)];
-        assert_eq!(validate_orders(&s, P0, &orders), [], "{iron}, {keep}");
-        let (next, _) = play(&s, &orders);
-        assert_eq!(next.cities[&a].producing, Some(factory), "{iron}, {keep}");
-    }
-}
-
-#[test]
-fn new_works_need_every_input_in_stock_or_coming_in() {
-    let (mut s, a) = works(&[]);
-    let item = ProductionItem::Building {
-        building: BuildingKind::MunitionsWorks,
-    };
     s.players[0].stock.clear();
-    let why = |s: &GameState| stockpile::start_blocker(s, &s.cities[&a], item);
-    let first = why(&s).expect("no Niter and no Coal");
-    assert!(
-        first.starts_with("Needs more than 10 Niter: you have 0 free. "),
-        "{first}"
-    );
-    // Ten is what works leave alone, so ten is not enough to run on.
-    for (niter, coal, short) in [
-        (KEPT + 1, KEPT, Some("Coal")),
-        (KEPT, KEPT + 1, Some("Niter")),
-        (KEPT + 1, KEPT + 1, None),
+    let why = |s: &GameState| stockpile::start_blocker(s, &s.cities[&a], factory);
+    let first = why(&s).expect("no Steel and no Coal");
+    assert!(first.starts_with("Needs 50 Steel: you have 0. "), "{first}");
+    for (steel, coal, short) in [
+        (50, 49, Some("Coal")),
+        (49, 50, Some("Steel")),
+        (50, 50, None),
     ] {
-        s.players[0].stock = [(SupplyKind::Niter, niter), (SupplyKind::Coal, coal)].into();
+        stock(&mut s, P0, &[(Steel, steel), (Coal, coal)]);
         let said = why(&s);
         assert_eq!(said.is_none(), short.is_none(), "{said:?}");
         if let (Some(said), Some(short)) = (said, short) {
-            assert!(
-                said.starts_with(&format!("Needs more than 10 {short}:")),
-                "{said}"
-            );
+            assert!(said.starts_with(&format!("Needs 50 {short}: ")), "{said}");
         }
         assert_eq!(
-            stockpile::buy_blocker(&s, &s.cities[&a], item).is_none(),
+            stockpile::buy_blocker(&s, &s.cities[&a], factory).is_none(),
             short.is_none()
         );
     }
-    // Work already begun goes on when the inputs run out.
-    s.cities.get_mut(&a).unwrap().producing = Some(item);
-    s.players[0].stock.clear();
-    let (after, _) = play(&s, &[]);
-    assert_eq!(after.cities[&a].producing, Some(item));
-}
-
-#[test]
-fn a_chip_fab_cannot_use_machines_the_player_keeps() {
-    let (mut s, a) = works(&[]);
-    let fab = ProductionItem::Building {
-        building: BuildingKind::ChipFab,
-    };
-    stock(&mut s, P0, &[(Machines, 50), (Silicon, 50), (Oil, 50)]);
-    assert!(stockpile::buy_blocker(&s, &s.cities[&a], fab).is_none());
-    s.player_mut(P0).reserve.insert(Machines, 50);
-    for reason in [
-        stockpile::start_blocker(&s, &s.cities[&a], fab),
-        stockpile::buy_blocker(&s, &s.cities[&a], fab),
-    ] {
-        assert!(reason.unwrap().contains("more than 50 Machines"));
+    // A purchase pays at once, and nothing after it. The Forge below still makes 1 Steel a turn.
+    stock(&mut s, P0, &[(Steel, 60), (Coal, 55)]);
+    let (mut next, _) = play(&s, &[buy(a, factory)]);
+    let left = |s: &GameState| [Steel, Coal].map(|k| held(s.player(P0), k));
+    assert_eq!(left(&next), [11, 5]);
+    for _ in 0..5 {
+        next = play(&next, &[]).0;
     }
-}
-
-/// Works that stand and works being built elsewhere have first call on the inputs (#4158).
-#[test]
-fn new_works_need_more_than_the_other_works_take() {
-    let works_item = ProductionItem::Building {
-        building: BuildingKind::MunitionsWorks,
-    };
-    let take = industry::MUNITIONS_PER_WORKS;
-    let refusal = format!("Needs more Niter: your other buildings take {take} a turn. ");
-    let check = |s: &GameState, id: CityId, starts: bool, case: &str| {
-        for said in [
-            stockpile::start_blocker(s, &s.cities[&id], works_item),
-            stockpile::buy_blocker(s, &s.cities[&id], works_item),
-        ] {
-            assert_eq!(said.is_none(), starts, "{case}: {said:?}");
-            assert!(said.is_none_or(|said| said.starts_with(&refusal)), "{case}");
-        }
-    };
-    for standing in [true, false] {
-        let (mut s, a) = works(&[]);
-        let b = s.cities_of(P0).find(|c| c.id != a).unwrap().id;
-        let other = s.cities.get_mut(&b).unwrap();
-        if standing {
-            economy::install_building(other, BuildingKind::MunitionsWorks);
-        } else {
-            other.producing = Some(works_item);
-        }
-        s.player_mut(P0).reserve.insert(Niter, 30);
-        for (niter, starts) in [(30 + take, false), (30 + take + 1, true)] {
-            stock(&mut s, P0, &[(Niter, niter), (Coal, 50)]);
-            check(
-                &s,
-                a,
-                starts,
-                &format!("standing {standing}, {niter} Niter"),
-            );
-        }
-        // With the stock too low for any works to run, the income still belongs to the first.
-        stock(&mut s, P0, &[(Niter, 0), (Coal, 50)]);
-        deposit(&mut s, hex(5, 4), Resource::Niter);
-        let gain = income(&s, P0, Niter);
-        assert!(gain > 0);
-        check(&s, a, gain > take, &format!("standing {standing}, +{gain}"));
-    }
-    // A city that switches its own build to works doesn't compete with itself.
-    let (mut s, a) = works(&[]);
-    s.cities.get_mut(&a).unwrap().producing = Some(works_item);
-    stock(&mut s, P0, &[(Niter, KEPT + 1), (Coal, KEPT + 1)]);
-    assert_eq!(
-        stockpile::start_blocker(&s, &s.cities[&a], works_item),
-        None
-    );
-    assert_eq!(stockpile::buy_blocker(&s, &s.cities[&a], works_item), None);
-}
-
-#[test]
-fn a_whole_chain_runs_in_one_turn() {
-    let (mut s, _) = works(&[BuildingKind::Factory, BuildingKind::ChipFab]);
-    // One spare Iron becomes Steel, Machines and then Microchips the same turn.
-    stock(
-        &mut s,
-        P0,
-        &[
-            (Iron, 11),
-            (Steel, 10),
-            (Machines, 10),
-            (Oil, 12),
-            (Silicon, 11),
-        ],
-    );
-    let kinds = [Iron, Steel, Machines, Oil, Silicon, Microchips];
-    let fab = industry::MICROCHIPS_PER_FAB;
-    assert_eq!(after(&s, &kinds), [10, 10, 10, 10, 10, fab]);
-    // With the last Oil kept back for the Factory, the Fab waits and the Machines stay.
-    s.player_mut(P0).stock.insert(Oil, 11);
-    assert_eq!(after(&s, &kinds), [10, 10, 11, 10, 11, 0]);
+    assert_eq!(left(&next), [16, 5]);
+    assert!(held(next.player(P0), Machines) > 0);
 }
 
 #[test]
@@ -597,33 +414,4 @@ fn the_same_orders_leave_the_same_stockpiles() {
     let mut other = one.clone();
     *other.player_mut(P0).stock.entry(Iron).or_default() += 1;
     assert_ne!(other.hash(), one.hash());
-}
-
-#[test]
-fn a_planned_income_is_the_one_the_turn_pays() {
-    let (mut s, _) = works(&[BuildingKind::Factory, BuildingKind::ChipFab]);
-    for (i, r) in Resource::STRATEGIC.into_iter().enumerate() {
-        deposit(&mut s, hex(4, 4).neighbors()[i], r);
-    }
-    let kinds = [Iron, Steel, Oil, Silicon, Machines, Microchips];
-    stock(&mut s, P0, &kinds.map(|k| (k, 40)));
-    let techs = s.player(P0).techs.clone();
-    let faction = s.player(P0).faction;
-    let views = stockpile::views(&s, P0);
-    let standing = [(Steel, 1), (Machines, 1), (Microchips, 1)].into();
-    // Nothing changed, one material gone, then all of them: each time what the engine shows for that stock.
-    for left in [[40; 6], [0, 40, 40, 40, 40, 40], [0; 6]] {
-        let of = |kind| kinds.iter().position(|&k| k == kind).map_or(0, |i| left[i]);
-        let rows = views.iter().map(|v| stockpile::PlannedRow {
-            kind: v.kind,
-            left: of(v.kind),
-            keep: v.keep,
-            income: v.income.clone(),
-        });
-        let planned = stockpile::planned_income(&techs, faction, rows.collect(), &standing);
-        stock(&mut s, P0, &kinds.map(|k| (k, of(k))));
-        for v in stockpile::views(&s, P0) {
-            assert_eq!(planned[&v.kind], v.income, "{:?} with {left:?}", v.kind);
-        }
-    }
 }

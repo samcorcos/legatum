@@ -1007,9 +1007,6 @@ fn held(kind: SupplyKind, held: i32) -> StockpileView {
         set_aside: 0,
         set_aside_by: Vec::new(),
         peace_reserve: 0,
-        keep: legatum_core::stockpile::KEPT,
-        works_take: 0,
-        comes_in: 0,
         income: Default::default(),
         hint: "No more comes in.".into(),
         deposits: Vec::new(),
@@ -1078,11 +1075,11 @@ fn bomber_upgrades_cost_the_goods_the_bomber_did_not_use() {
         air_upgrades(&view, &plane, &[]).remove(0)
     };
     // A Bomber already carries Munitions, so only the Microchips are new.
-    assert_eq!(row(10, 0).uses.as_deref(), Some("Costs 10 Microchips"));
-    assert_eq!(row(10, 0).blocker, None);
+    assert_eq!(row(30, 0).uses.as_deref(), Some("Costs 30 Microchips"));
+    assert_eq!(row(30, 0).blocker, None);
     assert_eq!(
-        row(9, 0).blocker.as_deref(),
-        Some("Needs 10 Microchips: you have 9. No more comes in.")
+        row(29, 0).blocker.as_deref(),
+        Some("Needs 30 Microchips: you have 29. No more comes in.")
     );
 }
 
