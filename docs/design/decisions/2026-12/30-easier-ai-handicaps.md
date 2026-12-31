@@ -19,7 +19,7 @@ The ids stay because saved games, uploaded games, online rooms, remembered setti
 1. **One AI.** Easy, Normal and Hard empires all play the Hard AI, with its planning and battle search.
 2. **Two handicaps.** An Easy or Normal AI empire makes less Production, Gold and Science in every city, and its units have less base combat strength. `crates/core/src/handicap.rs` holds the numbers.
 3. **Hard has no handicap, and no level has a bonus.** This is principle 2 of the [Principles of AI Empires](../../principles-of-ai-empires.md), which already allows nerfs for easier levels.
-4. **The player can see it.** Each cut is a line in the city and combat breakdowns and counts in every forecast (pillar 5). The lobby says what each level does.
+4. **The player can see it.** Each cut is a line in the city and combat breakdowns and counts in every forecast (pillar 5). A player cannot open a rival city, so the lobby and How to Play say what each level does.
 5. **Food is not cut,** so easier empires still grow and settle the map. Cities are not weaker to attack either: their armies already are. An easier AI's Air Defence does intercept with less strength, because it fights as a unit.
 
 **Why:** Easy and Normal ran on older, weaker decision code that needed its own fixes. For example, neither ever paid for its own missions until #4022, so their games ran to turn 500. Every improvement to Hard now reaches every level.
