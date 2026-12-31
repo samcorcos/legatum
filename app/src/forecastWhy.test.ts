@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tileIndex } from './hex';
 import { assaultText, forecastModel, healthSplit } from './forecastModel';
+import { withQueuedWars } from './diplomacy';
 import { forecastLines } from './forecastWhy';
 import { addCity, addUnit, arenaView } from './test/arenaView';
 import type { BattleForecast, CityAssaultForecast } from './types';
@@ -84,12 +85,35 @@ describe("the forecast's lines (issue 2142)", () => {
     expect(lines(100).rules.find((r) => r.key === 'capture')?.text).toContain("can't capture");
   });
 
-  it('a city you free for another empire brings no point and no upkeep', async () => {
+  it('says one true line for every original capital of an empire you have not met, Byzantium’s or not (#4553)', async () => {
+    const v = await arenaView('Mongols');
+    const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 4 });
+    const city = addCity(v, 2, 'Nara', { q: 7, r: 4 });
+    Object.assign(city, { original_capital: true, original_capital_of: 2, is_capital: true });
+    const foe = v.players.find((p) => p.id === 2)!.team;
+    const take = fight({ ranged: false, win_chance: 100, defender_hp: 0, expected_damage_to_defender: 0 });
+    const capture = { attacks: 1, city_hp: 0, city_hp_after: 0, can_capture: true, capture_chance: 100 } as CityAssaultForecast;
+    const said = (met: boolean, queued: boolean, byzantine: boolean) => {
+      const relations = v.diplomacy.relations.map((r) => (r.a === foe || r.b === foe ? { ...r, state: 'Peace' as const, guarantee_until: 0 } : r));
+      const base = { ...v, diplomacy: { ...v.diplomacy, met: met ? [foe] : [], relations },
+        byzantine_capitals: byzantine ? [{ player: 2, capital: city.id, towns: 2, camps: true, conquests: 3 }] : [] } as typeof v;
+      const seen = queued ? withQueuedWars(base, [foe]) : base;
+      const m = forecastModel(take, false, seen, spear, city.pos, [], capture);
+      return [forecastLines(take, m, seen, spear, city.pos, { ranged: false }).notes.find((n) => n.key === 'capital-vp')?.text, m.rebelWarning, m.conquestWarning];
+    };
+    for (const queued of [false, true]) {
+      for (const byzantine of [false, true]) expect(said(false, queued, byzantine)).toEqual(['+1 VP once Nara is yours', null, null]);
+      expect(said(true, queued, true)[0]).toBe('+1 VP while you hold Nara');
+      expect(said(true, queued, true)[1]).toContain('Hold Nara to the end of this turn');
+      expect(said(true, queued, false)[0]).toBe('+1 VP if you keep Nara at Peace');
+    }
+  });
+
+  it('a city you free for another empire brings no point', async () => {
     const v = await arenaView('Mongols');
     const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 4 });
     const city = addCity(v, 2, 'Geneva', { q: 7, r: 4 });
     Object.assign(city, { occupied_from: 3, founder: 3, original_capital: true, original_capital_of: 3 });
-    v.added_city_upkeep = 2;
     const teamOf = (id: number) => v.players.find((p) => p.id === id)!.team;
     const take = fight({ ranged: false, win_chance: 100, defender_hp: 0, expected_damage_to_defender: 0 });
     const capture = { attacks: 1, city_hp: 0, city_hp_after: 0, can_capture: true, capture_chance: 100 } as CityAssaultForecast;
@@ -97,16 +121,14 @@ describe("the forecast's lines (issue 2142)", () => {
       const relation = (enemy: number, state: string) => ({ a: teamOf(0), b: teamOf(enemy), state, effective_turn: 1, guarantee_until: 0, version: 0, war_id: null, declarers: [] });
       v.diplomacy = { ...v.diplomacy, legacy: false, relations: [relation(2, 'War'), relation(3, friend ? 'Peace' : 'War')] } as typeof v.diplomacy;
       const w = forecastLines(take, forecastModel(take, false, v, spear, city.pos, [], capture), v, spear, city.pos, { ranged: false });
-      return w.notes.filter((n) => n.key === 'capital-vp' || n.key === 'upkeep');
+      return w.notes.filter((n) => n.key === 'capital-vp');
     };
     const keys = (friend: boolean) => notes(friend).map((n) => n.key);
-    expect(keys(false)).toEqual(['capital-vp', 'upkeep']);
+    expect(keys(false)).toEqual(['capital-vp']);
     expect(keys(true)).toEqual([]);
-    // Still yours by an earlier Peace: the point and the upkeep come back this turn.
+    // Still yours by an earlier Peace: the point comes back this turn.
     city.occupied_from = 0;
-    expect(notes(false).map((n) => n.text)).toEqual([
-      '+1 VP if you retake Geneva', 'Upkeep rises 2 Gold a turn (your 1st city).',
-    ]);
+    expect(notes(false).map((n) => n.text)).toEqual(['+1 VP if you retake Geneva']);
   });
 
   it('a capture says that the unit stays as its garrison, and a melee attack that it attacks once', async () => {

@@ -15,7 +15,7 @@ import { joinRoute, previewPath, shelterNotice, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
-import { empireTitle, headNameIfMet, nameIfMet } from './empires';
+import { headNameIfMet, nameIfMet } from './empires';
 import { withThe } from './resources';
 import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
 import { canRemoveSiege, siegeBlocker, upgradeCheck } from './ui/UnitImprovements';
@@ -103,7 +103,7 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
   const joinsCoalition = pledgesWithWar(view, team, allies, beforeOrders);
   // G17: the decision is confirmed over the map, with Undo, only when the War declaration itself passes validation (#2805).
   answerDecision(() => {
-    const name = withThe(empireTitle(view, team));
+    const name = withThe(nameIfMet(view, team));
     return attack ? `War declared on ${name}; the attack goes in ${now ? 'this' : 'next'} turn`
       : offeredAllies.length ? `War declared on ${name}. Alliance offered to ${offeredAllies.map((a) => headNameIfMet(view, (a.order as { to: TeamId }).to)).join(', ')}.${joinsCoalition ? ' You join the coalition next turn.' : ''}`
       : `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`;

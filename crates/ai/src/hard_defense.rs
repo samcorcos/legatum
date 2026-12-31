@@ -1221,7 +1221,51 @@ impl Planner<'_> {
         if path.iter().all(|&h| v.index(h).is_some_and(open)) {
             return self.path_stop(u, &path) == to;
         }
-        // The normal route ignores troops. A parked friend can leave another route open.
+        // These orders reserve the troop's tile against landings, but leave
+        // the troop in place so the escort can cross it.
+        let held = |h| {
+            self.ctx.own_units.iter().any(|friend| {
+                friend.pos == h
+                    && friend.military
+                    && self.orders.iter().any(|o| {
+                        matches!(o,
+                            Order::SkipUnit { unit }
+                            | Order::UpgradeUnit { unit }
+                            | Order::RangedAttack { unit, .. }
+                            | Order::UpgradeSiege { unit }
+                            if *unit == friend.id
+                        )
+                    })
+            })
+        };
+        // A friend can be crossed, never used as the landing. The engine charges the
+        // whole crossing at once, without the full-moves exception for a single step.
+        if path.iter().all(|&h| {
+            v.index(h).is_some_and(|i| {
+                (!self.mil_dest.contains_index(i) || self.ctx.friendly_military_at[i] && held(h))
+                    && !self.ctx.hostile_at[i]
+                    && !self.ctx.neutral_at[i]
+                    && (h != to || !self.ctx.friendly_military_at[i])
+            })
+        }) {
+            let mut known = true;
+            let turns = legatum_core::path::path_turns_by_step(
+                &path,
+                |a, b| {
+                    v.unit_step_cost_from(u, a, b).unwrap_or_else(|| {
+                        known = false;
+                        0
+                    })
+                },
+                (u.pos, budget, u.max_moves),
+                |_| false, // Only this turn's budget matters.
+                |h| v.index(h).is_some_and(|i| self.ctx.friendly_military_at[i]),
+            );
+            if known && turns == 1 {
+                return true;
+            }
+        }
+        // A blocked or unaffordable crossing can leave another route open.
         legatum_core::path::find_path_by_index_within(
             self.movement_map(),
             u.pos,
@@ -1960,6 +2004,144 @@ mod tests {
         for u in &v.units {
             assert_eq!(p.planned_arrival(u), Some(bank));
         }
+    }
+
+    fn escort_position() -> (legatum_core::GameState, UnitId, UnitId, Hex, Hex) {
+        use legatum_core::{
+            Faction, GameSetup, Terrain,
+            game::{new_game, spawn_unit},
+        };
+        let start = Hex::new(12, 24);
+        let middle = Hex::new(13, 24);
+        let to = Hex::new(14, 24);
+        let mut state = new_game(&GameSetup::standard(1, [Faction::Germany, Faction::India]));
+        for h in [start, middle, to] {
+            let i = state.map.index(h).unwrap();
+            state.player_mut(ME).explored.set(i);
+            let tile = state.map.get_mut(h).unwrap();
+            tile.terrain = Terrain::Plains;
+            tile.river = 0;
+            tile.road = 0;
+        }
+        let settler = spawn_unit(&mut state, ME, UnitKind::Settler, start);
+        let escort = spawn_unit(&mut state, ME, UnitKind::Spearman, start);
+        (state, settler, escort, middle, to)
+    }
+
+    #[test]
+    fn forecast_escort_passes_through_a_parked_friend() {
+        use legatum_core::{game::spawn_unit, player_view, resolve_turn};
+        let (mut state, settler, escort, middle, to) = escort_position();
+        let friend = spawn_unit(&mut state, ME, UnitKind::Spearman, middle);
+        let v = player_view(&state, ME);
+        let troop = |id| v.units.iter().find(|u| u.id == id).unwrap();
+        for held in [false, true] {
+            let mut p = planner(&v);
+            if held {
+                p.hold_or_upgrade(troop(friend));
+            }
+            p.orders.push(Order::MoveUnit { unit: settler, to });
+            p.campaigns.settler_escorts.insert(settler, escort);
+            p.guard_exposed_settlers_duel(&[troop(escort)]);
+            let (after, _) = resolve_turn(&state, &BTreeMap::from([(ME, p.orders)]));
+            assert_eq!(after.units[&settler].pos, to);
+            assert_eq!(after.units[&escort].pos, to);
+            assert_eq!(after.units[&friend].pos, middle);
+        }
+    }
+
+    #[test]
+    fn forecast_escort_crosses_a_shooter_or_siege_buyer() {
+        use legatum_core::{
+            Event, PlayerId, TechId, Terrain, game::spawn_unit, industry, player_view,
+            resolve_turn, stockpile,
+        };
+        let (mut state, settler, escort, middle, to) = escort_position();
+        let target = Hex::new(13, 22);
+        for h in [Hex::new(13, 23), target] {
+            state.map.get_mut(h).unwrap().terrain = Terrain::Plains;
+        }
+        let friend = spawn_unit(&mut state, ME, UnitKind::Archer, middle);
+        spawn_unit(&mut state, PlayerId::BARBARIAN, UnitKind::Spearman, target);
+        state.map.get_mut(middle).unwrap().owner = Some(ME);
+        state.player_mut(ME).techs.insert(TechId::Mathematics);
+        if let Some(kind) = industry::siege_supply_kind(state.setup.rule_experiments) {
+            state.player_mut(ME).stock.insert(kind, stockpile::COST);
+        }
+        let v = player_view(&state, ME);
+        let troop = |id| v.units.iter().find(|u| u.id == id).unwrap();
+        for fire in [false, true] {
+            let mut p = planner(&v);
+            p.mil_dest.insert(middle);
+            let order = if fire {
+                Order::RangedAttack {
+                    unit: friend,
+                    target,
+                }
+            } else {
+                Order::UpgradeSiege { unit: friend }
+            };
+            p.unit_order(friend, order);
+            p.orders.push(Order::MoveUnit { unit: settler, to });
+            p.campaigns.settler_escorts.insert(settler, escort);
+            p.guard_exposed_settlers_duel(&[troop(escort)]);
+            let (after, events) = resolve_turn(&state, &BTreeMap::from([(ME, p.orders)]));
+            if fire {
+                assert!(
+                    events.iter().any(
+                        |e| matches!(e, Event::Battle { ranged: true, at, .. } if *at == target)
+                    )
+                );
+            } else {
+                assert!(after.units[&friend].siege);
+            }
+            assert_eq!(after.units[&friend].pos, middle);
+            assert_eq!(after.units[&settler].pos, to);
+            assert_eq!(after.units[&escort].pos, to);
+        }
+    }
+
+    #[test]
+    fn forecast_escort_cannot_stop_on_a_parked_friend() {
+        let start = Hex::new(4, 4);
+        let to = Hex::new(6, 4);
+        let v = ViewBuilder::new(14, 10)
+            .unit(1, ME, UnitKind::Settler, start)
+            .unit(2, ME, UnitKind::Spearman, start)
+            .unit(3, ME, UnitKind::Spearman, to)
+            .build();
+        let mut p = planner(&v);
+        p.orders.push(Order::MoveUnit {
+            unit: UnitId(1),
+            to,
+        });
+        p.campaigns.settler_escorts.insert(UnitId(1), UnitId(2));
+        p.guard_exposed_settlers_duel(&[&v.units[1]]);
+        assert!(!p.escort_reaches(&v.units[1], to));
+        assert!(
+            p.orders
+                .iter()
+                .any(|o| matches!(o, Order::SkipUnit { unit: UnitId(1) }))
+        );
+    }
+
+    #[test]
+    fn forecast_escort_respects_reservations_and_the_whole_crossing_cost() {
+        let start = Hex::new(4, 4);
+        let parked = Hex::new(5, 4);
+        let to = Hex::new(6, 4);
+        let mut v = ViewBuilder::new(14, 10)
+            .unit(1, ME, UnitKind::Spearman, start)
+            .unit(2, ME, UnitKind::Spearman, parked)
+            .build();
+        let mut p = planner(&v);
+        p.go_to(&v.units[1], Hex::new(5, 3));
+        p.mil_dest.insert(parked);
+        assert!(!p.escort_reaches(&v.units[0], to));
+
+        let i = v.index(parked).unwrap();
+        v.tiles[i].river = 1 << parked.direction_to(to).unwrap();
+        assert!(!planner(&v).escort_reaches(&v.units[0], to));
     }
 
     #[test]

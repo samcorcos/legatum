@@ -113,7 +113,7 @@ export function buyForecasts(view: PlayerView, orders: readonly Order[], errors:
   const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
   if (!valid.some((o) => o.type === 'MarketBuy')) return [];
   // An offer pays nothing until the other side accepts it.
-  const promised = promisedGold(view, valid.filter((o) => o.type !== 'ProposeTreaty'));
+  const promised = promisedGold(view, valid.filter((o) => o.type !== 'ProposeTreaty' && o.type !== 'ProposeSettlement'));
   // Leaving an Alliance in its protected window costs Gold too.
   const breach = valid.reduce((n, o) => n + (o.type === 'DeclareWar' || o.type === 'BreakTreaty' ? diplomaticCost(view, o) ?? 0 : 0), 0);
   let left = view.economy.gold - pendingSpend(view, valid, []).entries.reduce((n, entry) => n + entry.gold, 0) - promised - breach;

@@ -4,6 +4,7 @@ use crate::analysis::{attack_power, defense_power};
 use crate::composition;
 use crate::purchase_defense::purchased_defender;
 use crate::scripted::{Planner, tag};
+use crate::settlement::Burnt;
 use legatum_core::data;
 use legatum_core::view::{CityDetail, CityView, ProductionOption, UnitView};
 use legatum_core::{
@@ -2631,8 +2632,9 @@ impl Planner<'_> {
         let mut raze_on = Vec::new();
         let mut raze_off = Vec::new();
         let mut active_raze_cities = Vec::new();
+        let now = self.view().turn;
         // Occupied cities already burning: each is a conquest, a razed city of our own is not.
-        let mut burning = 0;
+        let mut burning = Vec::new();
         for (i, city) in self.ctx.own_cities.iter().enumerate() {
             let Some(detail) = &city.detail else { continue };
             let occupied = detail.occupied;
@@ -2646,7 +2648,8 @@ impl Planner<'_> {
             // irreplaceable empire capacity (audit showed Hard Rome razing >50% of captures).
             // Only allow razing if the city is forecast to fall this exact turn.
             let want_raze = if occupied {
-                !self.rome_finish_keeps(detail.former_owner) && self.raze_occupied(i, city, burning)
+                !self.rome_finish_keeps(detail.former_owner)
+                    && self.raze_occupied(i, city, &burning)
             } else if (self.faction == Faction::Rome
                 && self.hard_defense()
                 && !self.defense_risk(city, None).falls)
@@ -2679,7 +2682,7 @@ impl Planner<'_> {
                 self.raze_by_value(i, city)
             };
             if want_raze {
-                burning += i32::from(occupied);
+                burning.extend(Burnt::of(city, now).filter(|_| occupied));
                 active_raze_cities.push((city.id, city.population <= 1));
                 if !city.razing {
                     raze_on.push(city.id);
@@ -3266,23 +3269,7 @@ impl Planner<'_> {
                         && o.item != diwan
                         && self.gold_swap_allows(o.item)
                 })
-                .max_by_key(|o| {
-                    let save = if matches!(
-                        o.item,
-                        ProductionItem::Building {
-                            building: BuildingKind::Market
-                        }
-                    ) {
-                        self.india_office_savings(c)
-                    } else {
-                        0
-                    };
-                    (
-                        o.yields.total.gold + save,
-                        -o.turns,
-                        std::cmp::Reverse(o.item),
-                    )
-                })
+                .max_by_key(|o| (o.yields.total.gold, -o.turns, std::cmp::Reverse(o.item)))
                 .map(|o| o.item)
                 .or_else(|| self.idle_project_when_full(detail))
         } else {
@@ -3402,17 +3389,6 @@ impl Planner<'_> {
             }
         }
         chosen
-    }
-
-    fn india_office_savings(&self, c: &CityView) -> i32 {
-        if self.faction == Faction::India
-            && self.difficulty == AiDifficulty::Hard
-            && self.decisions.india_office_savings > 0
-        {
-            c.revenue_office_upkeep_savings.unwrap_or(0).max(0)
-        } else {
-            0
-        }
     }
 
     /// Gene `troop_runway`: training this troop here would leave fewer than the gene's turns of
@@ -3918,7 +3894,7 @@ impl Planner<'_> {
         if let Some(walls) = self.aztec_frontier_walls(c) {
             return self.early_choice(walls, "Aztec frontier Walls");
         }
-        // A safe provincial city starts its Revenue Office (no city upkeep, +3 Gold, a step
+        // A safe provincial city starts its Revenue Office (+3 Gold, a step
         // toward the Imperial Diwan) while the opening still has time to use it. The ordinary
         // opening queue would otherwise postpone the first Office for many turns after Currency.
         if self.faction == Faction::India
@@ -4602,7 +4578,8 @@ impl Planner<'_> {
         let k = self.knobs;
         let ctx = &self.ctx;
         let d = c.detail.as_ref().expect("own city detail");
-        // Barbarians never assault cities: a raid doesn't change what a city builds.
+        // `plan_emergency_production` answers a raid. Counting it here too made almost no
+        // difference (#4548).
         let threat = ctx.threat[ci] - ctx.barbarian_threat[ci];
         let threatened = threat > 0;
         let undefended = threat > self.local_defense(c);
@@ -5918,10 +5895,7 @@ impl Planner<'_> {
                             {
                                 base /= 3;
                             }
-                            base + toll
-                                + self.swiss_market_priority()
-                                + goal
-                                + self.india_office_savings(c) * 80
+                            base + toll + self.swiss_market_priority() + goal
                         }
                         BuildingKind::Library => 80 + k.science * 4,
                         BuildingKind::YamRelayStation => self.hall_value(c, opt.turns),
@@ -7122,7 +7096,11 @@ impl Planner<'_> {
             .own_cities
             .iter()
             .enumerate()
-            .map(|(i, c)| (self.ctx.threat[i] - self.ctx.barbarian_threat[i], *c))
+            .map(|(i, c)| {
+                let ctx = &self.ctx;
+                let threat = ctx.threat[i] - ctx.barbarian_threat[i] + ctx.raid_threat(c);
+                (threat, *c)
+            })
             .collect();
         cities
             .sort_by_key(|(threat, c)| (std::cmp::Reverse(*threat - self.local_defense(c)), c.id));
@@ -12387,34 +12365,6 @@ mod coastal_fish_tests {
             et_val >= ti_val,
             "Hard EarlyTank item_base_value ({et_val}) should not trail TrenchInfantry ({ti_val}) by -575",
         );
-    }
-
-    #[test]
-    fn hard_india_revenue_office_scores_upkeep_savings_and_ablates() {
-        let mut v = crate::fixture::ViewBuilder::new(8, 8)
-            .faction(Faction::India)
-            .city(0, crate::fixture::ME, crate::fixture::off(3, 3), 4)
-            .build();
-        v.cities[0].revenue_office_upkeep_savings = Some(6);
-        let mut hard = crate::scripted::Planner::new(
-            &v,
-            crate::Knobs::for_faction(Faction::India),
-            Faction::India,
-            1,
-        );
-        hard.difficulty = AiDifficulty::Hard;
-        hard.decisions =
-            crate::DecisionParams::builtin_for_difficulty(Faction::India, AiDifficulty::Hard);
-        assert_eq!(hard.india_office_savings(&v.cities[0]), 6);
-        hard.decisions.india_office_savings = 0;
-        assert_eq!(hard.india_office_savings(&v.cities[0]), 0);
-        let normal = crate::scripted::Planner::new(
-            &v,
-            crate::Knobs::for_faction(Faction::India),
-            Faction::India,
-            1,
-        );
-        assert_eq!(normal.india_office_savings(&v.cities[0]), 0);
     }
 
     #[test]

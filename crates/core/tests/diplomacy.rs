@@ -1,4 +1,6 @@
-use legatum_core::diplomacy::{DiplomacyState, ProposalId, RelationState, TreatyKind};
+use legatum_core::diplomacy::{
+    DiplomacyState, DiplomacyView, ProposalId, RelationState, TreatyKind,
+};
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::state::{City, Map};
 use legatum_core::*;
@@ -2463,6 +2465,127 @@ fn diplomacy_reasons_name_empires_by_faction_not_player_name() {
     );
 }
 
+/// Teams 1 and 2 both play Rome; team 0 plays Athens. Only the pairs in `met` have met.
+fn twins(mut s: GameState, met: &[(u8, u8)]) -> GameState {
+    for (p, f) in s
+        .players
+        .iter_mut()
+        .zip([Faction::Athens, Faction::Rome, Faction::Rome])
+    {
+        p.faction = f;
+    }
+    s.setup.deals = true;
+    s.diplomacy.as_mut().unwrap().contacts =
+        Some(met.iter().map(|&(a, b)| (TeamId(a), TeamId(b))).collect());
+    s
+}
+
+/// The suffix that tells two empires of one people apart also says that a second one plays, so a
+/// reader who has met only one of them never sees it (#4553).
+#[test]
+fn a_twin_is_told_apart_only_by_a_reader_who_has_met_both() {
+    let base = rich(game(&[0, 1, 2]));
+    let name = base.players[1].name.clone();
+    for (met, rome) in [
+        (&[(0, 1)][..], "Rome".to_string()),
+        (&[(0, 1), (1, 2)], "Rome".to_string()),
+        (&[(0, 1), (0, 2)], format!("Rome · {name}")),
+    ] {
+        let error = |s: &GameState, o: Order| {
+            validate_orders(s, PlayerId(0), &[o])
+                .remove(0)
+                .message
+                .clone()
+        };
+
+        // Upkeep in the Gold breakdown, and declaring War on an ally.
+        let allied = twins(alliance(&base, 0, 1), met);
+        let upkeep = economy::treaty_upkeep(&allied, PlayerId(0));
+        assert_eq!(upkeep.parts[0].0, format!("Alliance with {rome}"));
+        assert_eq!(
+            error(&allied, war(1)),
+            format!("You are allied with {rome}: leave the Alliance first, or betray it")
+        );
+
+        // A guaranteed Peace.
+        let mut peace = twins(base.clone(), met);
+        let turn = peace.turn;
+        let d = peace.diplomacy.as_mut().unwrap();
+        let r = d
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(1)));
+        r.unwrap().guarantee_until = turn + 5;
+        let text = error(&peace, war(1));
+        assert!(
+            text.starts_with(&format!("Peace with {rome} holds")),
+            "{text}"
+        );
+
+        // An Alliance refused after a betrayal.
+        let mut betrayed = twins(base.clone(), met);
+        let d = betrayed.diplomacy.as_mut().unwrap();
+        d.betrayals.push(legatum_core::diplomacy::Betrayal {
+            by: TeamId(0),
+            against: TeamId(1),
+            turn,
+            until: turn + 9,
+        });
+        let text = error(&betrayed, ally_offer(1));
+        assert!(
+            text.starts_with(&format!("{rome} won't ally with Athens")),
+            "{text}"
+        );
+
+        // A trade they can't supply.
+        let mut trade = twins(base.clone(), met);
+        connect_first_two(&mut trade);
+        for p in &mut trade.players {
+            p.techs = TechId::ALL.iter().copied().collect();
+        }
+        let ask = Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: TreatyKind::Trade,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: vec![legatum_core::diplomacy::ResourceTerm {
+                resource: SupplyKind::Iron,
+                amount: -5,
+            }],
+        };
+        let text = error(&trade, ask);
+        assert!(text.contains(&format!("; {rome} has ")), "{text}");
+    }
+}
+
+/// Both sides read the one report line, so the suffix waits until both have met the twin.
+#[test]
+fn a_line_two_teams_read_tells_a_twin_apart_only_once_both_have_met_it() {
+    let base = game(&[0, 1, 2]);
+    let name = base.players[1].name.clone();
+    for (met, rome) in [
+        (&[(0, 1)][..], "Rome".to_string()),
+        (&[(0, 1), (0, 2)], "Rome".to_string()),
+        (&[(0, 1), (1, 2)], "Rome".to_string()),
+        (&[(0, 1), (0, 2), (1, 2)], format!("Rome · {name}")),
+    ] {
+        let mut s = twins(base.clone(), met);
+        let d = s.diplomacy.as_mut().unwrap();
+        d.open_borders.insert((TeamId(0), TeamId(1)));
+        let close = Order::BreakTreaty {
+            with: TeamId(0),
+            agreement: legatum_core::diplomacy::Agreement::OpenBorders,
+        };
+        let (_, events) = step(&s, &[(1, vec![close])]);
+        let reason = events.iter().find_map(|e| match e {
+            Event::BordersClosed { reason, .. } => Some(reason.clone()),
+            _ => None,
+        });
+        assert_eq!(reason.unwrap(), format!("{rome} closed the borders"));
+    }
+}
+
 #[test]
 fn alliance_refusal_calls_its_reader_you() {
     let mut s = rich(game(&[0, 1, 2]));
@@ -4043,6 +4166,16 @@ fn a_call_to_arms_waits_for_units_inside_and_stays_open() {
     assert!(at_war(&s, 1, 2));
 }
 
+/// `p`'s diplomacy, but for the comparison that weighs conquests. It repeats every known empire's
+/// army strength, which is public (`PlayerPublic::army`), so a unit out of sight does move it.
+fn without_public_armies(s: &GameState, p: u8) -> DiplomacyView {
+    let mut d = DiplomacyView::clone(&player_view(s, PlayerId(p)).diplomacy);
+    if let Some(limited) = &mut d.limited {
+        limited.standings.clear();
+    }
+    d
+}
+
 #[test]
 fn an_alliance_that_starts_a_war_waits_and_tells_the_other_side_nothing() {
     // 2 attacks 1, so an ally of 1 defends it at once.
@@ -4061,8 +4194,8 @@ fn an_alliance_that_starts_a_war_waits_and_tells_the_other_side_nothing() {
     spawn_unit(&mut inside, PlayerId(0), UnitKind::Spearman, h(6, 5));
     // 1 can't see the unit, and neither its choices nor their reasons give it away.
     assert_eq!(
-        player_view(&inside, PlayerId(1)).diplomacy,
-        player_view(&offered, PlayerId(1)).diplomacy
+        without_public_armies(&inside, 1),
+        without_public_armies(&offered, 1)
     );
     let (after, events) = step(&inside, &[(1, vec![response(id, true)])]);
     assert_eq!(rel(&after, 0, 1).state, RelationState::Peace);
@@ -4091,7 +4224,7 @@ fn the_refusal_never_moves_with_what_the_player_cannot_see() {
     let mut s = game(&[0, 1, 2]);
     hold_land(&mut s, 1, h(6, 5));
     spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
-    let view = |s: &GameState| player_view(s, PlayerId(0)).diplomacy;
+    let view = |s: &GameState| without_public_armies(s, 0);
     let mut hidden = s.clone();
     spawn_unit(&mut hidden, PlayerId(1), UnitKind::Spearman, h(12, 1));
     spawn_unit(&mut hidden, PlayerId(2), UnitKind::Spearman, h(6, 1));

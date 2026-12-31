@@ -2,7 +2,7 @@
 // changes in a stockpile chip's tip. A change queued this turn is already in the income the chips show.
 import { itemName } from './data';
 import { MICROCHIPS_PER_FAB, MUNITIONS_PER_WORKS, ammoniaPlant } from './industry';
-import { KEPT, freeStock, pendingOutgoingResources } from './stockpile';
+import { KEPT, looseStock, pendingOutgoingResources } from './stockpile';
 import type { BuildingKind, CityId, Order, PlayerView, Resource, StockpileView, SupplyKind } from './types';
 
 const RECIPES: { good: SupplyKind; works: BuildingKind; inputs: readonly SupplyKind[] }[] = [
@@ -47,8 +47,9 @@ export function withReserves(view: PlayerView, orders: readonly Order[], rejecte
   const madeAt = (works: BuildingKind) => `Made at your ${itemName({ kind: 'Building', building: works }, faction)}`;
   const made = new Set(RECIPES.flatMap((r) => [`Made into ${r.good}`, madeAt(r.works)]));
   const parts = new Map(stock.map((s) => [s.kind, s.income.parts.filter(([label]) => !made.has(label))]));
+  // The income rows already hold what a Peace takes this turn.
   const free = new Map(stock.map((s) => [s.kind,
-    freeStock(s) - pendingOutgoingResources(view, s.kind as Resource) + parts.get(s.kind)!.reduce((n, [, v]) => n + v, 0)]));
+    looseStock(s) - pendingOutgoingResources(view, s.kind as Resource) + parts.get(s.kind)!.reduce((n, [, v]) => n + v, 0)]));
   for (const recipe of RECIPES) {
     const { good, works } = recipe, inputs = inputsOf(view, recipe), cities = worksCities(view, good);
     // A Factory on ammonia makes no Steel.

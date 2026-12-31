@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addUnit, arenaView } from './test/arenaView';
 import type { BattleForecast, DiplomaticAction, PlayerView } from './types';
-import { withQueuedWars } from './diplomacy';
+import { atWar, withQueuedWars } from './diplomacy';
 import { forecastModel } from './forecastModel';
 import { empireTitle, headNameIfMet, nameIfMet } from './empires';
 import { armyRows, warPlateTerms, warPromptTerms } from './warPlate';
@@ -96,8 +96,16 @@ describe('War on an empire not met yet (#2805)', () => {
     expect(warPlateTerms(v, target!).lines).toContain('An unknown empire, an ally of theirs, would defend them and be at War with you at once');
     action.new_wars = [{ team: ally!, enemy: v.team }, { team: other!, enemy: v.team }];
     expect(warPlateTerms(v, target!).lines).toContain('2 unknown empires, allies of theirs, would defend them and be at War with you at once');
-    v.players = v.players.map((p) => ({ ...p, army: 5 }));
+    v.players = v.players.map((p) => ({ ...p, army: 5 + p.team }));
+    const army = (t: number) => v.players.filter((p) => p.team === t).reduce((n, p) => n + p.army!, 0);
     expect(armyRows(v, target!, [ally!])?.map((r) => r.name)).toEqual(['You', 'Unknown empire', 'Unknown empire']);
+    // Nor their army points, whichever side they join on (#4553).
+    expect(armyRows(v, target!, [ally!])?.map((r) => r.points)).toEqual([army(v.team), null, null]);
+    expect(armyRows({ ...v, diplomacy: { ...v.diplomacy!, met: [ally!] } }, target!, [ally!])?.map((r) => r.points)).toEqual([army(v.team), null, army(ally!)]);
+    expect(armyRows({ ...v, diplomacy: { ...v.diplomacy!, met: [target!] } }, target!, [ally!])?.map((r) => r.points)).toEqual([army(v.team), army(target!), null]);
+    // A view that hides the numbers altogether says the same.
+    const blank = { ...v, players: v.players.map((p) => (p.team === v.team ? p : { ...p, army: undefined })) } as PlayerView;
+    expect(armyRows(blank, target!)?.map((r) => r.points)).toEqual([army(v.team), null]);
     // The map's Peace hint comes before the plate, and names no more than it does.
     expect(nameIfMet(v, target!)).toBe('an unknown empire');
     v.diplomacy = { ...v.diplomacy!, met: [target!] };
@@ -115,8 +123,12 @@ describe('War on an empire not met yet (#2805)', () => {
     v.diplomacy = { ...v.diplomacy!, met: [] };
     const card = (view: PlayerView) => { const m = forecastModel(f, false, view, spear, foe.pos, []); return [m.defName, m.ownerName, m.strengths.them.parts]; };
     expect(card(v)).toEqual(['Phalangite', 'Unknown empire', [['Phalangite', 10]]]);
-    // Once you have declared that War, every screen names them.
-    expect(card(withQueuedWars(v, [team]))).toEqual(['Legionary', 'Rome', [['Legionary', 10]]]);
+    // Queuing the War makes them an enemy in the forecast, and still names nobody (#4553). The War itself does.
+    const queued = withQueuedWars(v, [team]);
+    expect(atWar(queued, 2)).toBe(true);
+    expect(card(queued)).toEqual(['Phalangite', 'Unknown empire', [['Phalangite', 10]]]);
+    const war = { ...v, diplomacy: { ...v.diplomacy!, relations: queued.diplomacy!.relations.map(({ queued: _, ...r }) => r) } };
+    expect(card(war)).toEqual(['Legionary', 'Rome', [['Legionary', 10]]]);
   });
 
   it("calls a stranger city's Walls plain Walls", async () => {
