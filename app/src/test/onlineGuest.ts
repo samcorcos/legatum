@@ -46,7 +46,7 @@ export function guestSave(name: string, guest: number, strangers: boolean, betra
 /** `game` with five missions done by empire `leader`, so it leads the race, and `members` in a coalition against it that has not gone to War yet. */
 export function formingCoalition(game: string, leader: number, members: number[]): string {
   const turn = (JSON.parse(game) as { turn: number }).turn;
-  const done = { city: 0, city_name: '', started: 9, base_population: 1, counts: [], done: 30 };
+  const done = { city: 0, city_name: '', started: 9, base_population: 1, counts: [], done: 30, scoring: true };
   const missions = Object.fromEntries([1, 2, 3, 4, 5].map((slot) => [slot, done]));
   const pact = { target: leader, members: Object.fromEntries(members.map((m) => [m, turn - 1])), formed_turn: turn - 1 };
   let player = 0;

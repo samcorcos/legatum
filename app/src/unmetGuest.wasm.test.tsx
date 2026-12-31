@@ -179,7 +179,7 @@ describe('an online guest', () => {
     expect.soft(armies(told.first)).toEqual(armies(all.first).map((n, i) => (unmet(members[i]!) ? 0 : n)));
     expect.soft(armies(told.first).filter((n) => n === 0)).toHaveLength(1);
     const seen = screens(told.first);
-    expect.soft((seen.race as string).replace(/<[^>]+>/g, '')).toMatch(line);
+    expect.soft((seen.race as string).replace(/<[^>]+>/g, '').replaceAll('&nbsp;', '\u00a0')).toMatch(line);
     same(seen, screens(all.first));
     told.free(); all.free();
   });
