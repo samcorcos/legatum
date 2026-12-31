@@ -230,8 +230,9 @@ impl Planner<'_> {
         let worst = attackers
             .iter()
             .map(|e| {
-                let attack = crate::supply::attack_total(self.view().faction_of(e.owner), e, e.hp);
-                let defense = crate::supply::defense_total(self.faction, u, u.hp, terrain, 0);
+                let attack =
+                    crate::strength::attack_total(self.view().faction_of(e.owner), e, e.hp);
+                let defense = crate::strength::defense_total(self.faction, u, u.hp, terrain, 0);
                 let (bonus, against) = crate::tactics::fight_bonuses(e.kind, u.kind, false);
                 legatum_core::combat::damage(attack + bonus, defense + against, 100)
             })
@@ -641,7 +642,7 @@ impl Planner<'_> {
                             .iter()
                             .filter(|e| e.owner == *owner)
                             .map(|e| {
-                                crate::supply::attack_total(
+                                crate::strength::attack_total(
                                     self.view().faction_of(e.owner),
                                     e,
                                     e.hp,
@@ -857,7 +858,7 @@ impl Planner<'_> {
     /// The melee support pass misses a lone Archer. Give a doomed garrison
     /// one reachable replacement, keeping other city guards and commitments in place.
     pub(crate) fn protect_occupations(&mut self) {
-        if !self.view().rule_experiments.limited_wars || !self.hard_defense() {
+        if !self.hard_defense() {
             return;
         }
         let v = self.view();
@@ -1868,10 +1869,6 @@ mod tests {
         v.units[0].hp = 1;
         let mut p = planner(&v);
         p.protect_occupations();
-        assert!(p.orders.is_empty());
-        v.rule_experiments.limited_wars = true;
-        let mut p = planner(&v);
-        p.protect_occupations();
         assert!(
             p.orders.contains(&Order::MoveUnit {
                 unit: UnitId(2),
@@ -1893,11 +1890,6 @@ mod tests {
             unit: UnitId(2),
             to: at,
         };
-        let mut p = planner(&v);
-        p.orders.push(charge.clone());
-        p.protect_occupations();
-        assert_eq!(p.orders, vec![charge.clone()]);
-        v.rule_experiments.limited_wars = true;
         let mut p = planner(&v);
         p.orders.push(charge.clone());
         p.protect_occupations();
@@ -1990,6 +1982,7 @@ mod tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
     }
 
@@ -2306,6 +2299,7 @@ mod tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let danger = |v: &PlayerView| {
             let mut p = planner(v);
@@ -2660,6 +2654,7 @@ mod tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let mut p = planner(&v);
         p.unit_order(

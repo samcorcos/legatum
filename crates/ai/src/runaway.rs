@@ -76,7 +76,7 @@ pub(crate) fn unit_army_value(u: &UnitView) -> i32 {
     if !u.military || u.kind == UnitKind::Scout || data::is_aircraft(u.kind) {
         return 0;
     }
-    legatum_core::army::combat_value(u.strength, u.ranged, u.hp, u.level, false, u.handicap)
+    legatum_core::army::combat_value(u.strength, u.ranged, u.hp, u.level, u.handicap)
 }
 
 /// The runaway score of `team` from public numbers, before the strict-leader test.
@@ -373,7 +373,6 @@ impl Planner<'_> {
                     stats.ranged,
                     100,
                     0,
-                    false,
                     legatum_core::handicap::in_view(v, p.id).strength,
                 );
                 let known = cities.iter().filter(|c| c.owner == p.id).count() as u32;
@@ -637,19 +636,14 @@ impl Planner<'_> {
     /// Built strictly on public `PlayerView` facts (`pact.target`, `pact.launched`, `victory_hold`,
     /// `war_age`): refuses Peace against a launched coalition `pact.target` for the first
     /// `LAUNCHED_PACT_MIN_WAR_TURNS` (8) turns of war and throughout any active rival
-    /// `VictoryHold`. Escapes only on `city_falling_to(against)` or `collapsing()` in standard
-    /// games, or `team_collapsing()` under Limited Wars so ordinary Peace fallbacks (offers,
+    /// `VictoryHold`. Escapes only on `team_collapsing()`, so ordinary Peace fallbacks (offers,
     /// quotes, and empty-claims replies) count teammates' cities and defenders consistently with
     /// `settlement_vetoed`.
     pub(crate) fn coalition_pact_or_hold_refuses_peace(&self, against: TeamId) -> bool {
         if !self.coalition_pact_or_hold_active(against) {
             return false;
         }
-        if self.view().diplomacy.limited.is_some() {
-            !self.team_collapsing()
-        } else {
-            !self.city_falling_to(against) && !self.collapsing()
-        }
+        !self.team_collapsing()
     }
 
     /// Bit 1: no Peace with the runaway while it runs away, unless one of our cities is about
@@ -1292,6 +1286,7 @@ mod tests {
                 vp,
                 target: 12,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -1354,6 +1349,7 @@ mod tests {
                 blocked_reason: None,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         }
         v
@@ -1900,6 +1896,7 @@ mod tests {
                     blocked_reason: None,
                     upkeep: 0,
                     betrayal: false,
+                    betrayed_teams: Vec::new(),
                 });
             }
             let run_mode = |mode: i32| {
@@ -2013,6 +2010,7 @@ mod tests {
                 blocked_reason: None,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         }
         let run_reply = |mode: i32| {
@@ -2076,6 +2074,7 @@ mod tests {
         let target = v.team_of(ENEMY);
         standings(&mut v, [(0, 2), (2, 7), (3, 2)]);
         v.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
             target,
             members: Vec::new(),
             launched: None,
@@ -2100,6 +2099,7 @@ mod tests {
             blocked_reason: blocked.map(str::to_string),
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         };
 
         // 1. Under truce BEFORE pact.launched: pledge is blocked.

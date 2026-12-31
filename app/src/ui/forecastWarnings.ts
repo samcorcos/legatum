@@ -5,7 +5,7 @@ import { damage } from '../combat';
 import { attacksInMelee, costYield, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { Game } from '../wasm-pkg/legatum.js';
 import { effectiveProduction } from '../orders';
-import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
+import { allyCityAt, atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
@@ -18,6 +18,7 @@ import { isOccupied } from '../limitedWars';
 import { runsItself } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
 import { isRazingFinalTurn } from '../razeLosses';
+import { shortKind } from '../stockpile';
 
 export { productionStallText };
 
@@ -51,16 +52,12 @@ export function occupationLockWarning(view: PlayerView, mover: UnitView | undefi
   return `${entering ? 'Ending here: your' : 'Your'} ${name} stays as ${city.name}'s garrison until Peace.`;
 }
 
-/** Rules 134: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */
+/** A captured city is still its owner's until Peace, so only a Celtic sack eliminates an empire, and only if it owns no other city, occupied or not (core `CityView::last_city`). Its army then turns barbarian rebel (rules 134). */
 export function lastCityWarning(view: PlayerView, city: CityView | undefined): string | null {
-  if (!city || city.owner === view.me) return null;
-  // Limited wars: a captured city is still its owner's, so only a Celtic sack takes a last one, and an empire lives while it owns any city.
-  if (view.diplomacy?.limited && (!celticSack(view, city, view.me) || city.occupied_from != null
-    || view.cities.some((c) => c.id !== city.id && (c.occupied_from ?? c.owner) === city.owner))) return null;
-  const owner = view.players.find((p) => p.id === city.owner);
-  if (!owner || owner.cities !== 1) return null;
+  if (!city?.last_city || city.owner === view.me || !celticSack(view, city, view.me)) return null;
+  const fallen = city.occupied_from ?? city.owner;
   const fate = barbariansSpareMe(view) ? 'turns barbarian, but leaves the Celts alone' : 'turns barbarian and raids the cities taken from them';
-  return `Taking ${city.name} eliminates ${unmetPlayer(view, owner.id) ? UNKNOWN_EMPIRE : withThe(ownerName(view, owner.id))}. Their army ${fate}.`;
+  return `Taking ${city.name} eliminates ${unmetPlayer(view, fallen) ? UNKNOWN_EMPIRE : withThe(ownerName(view, fallen))}. Their army ${fate}.`;
 }
 
 /** Occupation lock: an own city frozen until Peace, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */
@@ -107,12 +104,18 @@ export function occupationLead(view: PlayerView, unit: UnitView): string | null 
   return `Garrisoning ${occupiedCityName(view, unit)} ${heldUntil(view, unit, withThe(ownerName(view, unit.occupation_lock)))}.`;
 }
 
+/** Your soldier standing guard in an ally's city it freed. Null for any other unit, a teammate's city included: teammates come and go freely. */
+export function guardLine(view: PlayerView, unit: UnitView): string | null {
+  if (!unit.military || unit.owner !== view.me) return null;
+  const city = allyCityAt(view, unit.pos);
+  return city && `Guards ${city.name} until it leaves or ${withThe(ownerName(view, city.owner))} ${verbFor(ownerName(view, city.owner), 'replace')} it. Once out, it can't come back.`;
+}
+
 /** The muted line under the lead: the reason, and what the lock costs. */
 export function occupationNote(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const by = ownerName(view, unit.occupation_lock);
-  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${withThe(by)} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband.`
-    + (view.diplomacy?.limited ? ' In Limited Wars (Beta), replace a fallen garrison by the end of movement or lose the city.' : '');
+  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${withThe(by)} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband. If it falls, replace it by the end of movement or lose the city.`;
 }
 
 /** The tile card's line for a held unit, yours or a rival's (the lock follows from public facts, #2104). */
@@ -222,8 +225,10 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
   return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it ${sacks ? 'sacks' : 'captures'} the city.`;
 }
 
-export function liberationLine(view: PlayerView, city: string, to: PlayerId): string {
+/** Whom the city goes back to. `freed`: your unit takes it for them; otherwise its garrison falls to a shot. */
+export function liberationLine(view: PlayerView, city: string, to: PlayerId, freed = false): string {
   const who = to === view.me ? 'you' : withThe(empireIfMet(view, to));
+  if (freed) return `You free ${city}. It returns to ${who}.`;
   return `${city} returns to ${who} unless a replacement arrives.`;
 }
 
@@ -466,8 +471,7 @@ export function waitingTag(detail: CityDetail): string | null {
   if (block.kind !== 'resource') return block.kind === 'gone' ? "can't be built"
     : head.kind === 'Unit' && isAircraft(head.unit) ? 'waiting for a hangar slot' : 'waiting for room to appear';
   if (/^Needs a working Factory\b/.test(block.why)) return 'waiting for a working Factory';
-  const match = /^(?:Needs \d+ (\w+)|Needs (\w+)|No (\w+) to spare)/.exec(block.why);
-  const resource = match?.[1] ?? match?.[2] ?? match?.[3];
+  const resource = shortKind(block.why);
   return resource ? `waiting for ${resource}` : 'waiting';
 }
 
@@ -544,15 +548,15 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
  * A city you founded comes home with all its population when you retake it (core `battle.rs::capture_city`): say so,
  * or the player assumes the usual halving (#2105). False for any other city or attack.
  */
-export function homecoming(city: { owner: number; founder?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false): boolean {
-  return !shot && attacksInMelee(unit.kind) && city.owner !== unit.owner && city.founder === unit.owner;
+export function homecoming(city: { owner: number; founder?: number | null; freed_for?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false): boolean {
+  return !shot && attacksInMelee(unit.kind) && city.owner !== unit.owner && city.founder === unit.owner && city.freed_for == null;
 }
 
 /**
  * The homecoming as its own line, for when this attack does not take the city this turn. A capture this turn says it
  * inside the capture line instead (`assaultSummary`'s `homecoming`). Null for any other city or attack.
  */
-export function homecomingLine(city: { name: string; owner: number; founder?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false, capturedNow = false): string | null {
+export function homecomingLine(city: { name: string; owner: number; founder?: number | null; freed_for?: number | null }, unit: Pick<UnitView, 'kind' | 'owner'>, shot = false, capturedNow = false): string | null {
   if (capturedNow || !homecoming(city, unit, shot)) return null;
   return `If you take it, ${city.name} keeps its full population (you founded it).`;
 }

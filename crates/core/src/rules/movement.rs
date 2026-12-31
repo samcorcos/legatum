@@ -2611,6 +2611,7 @@ fn movement_round_cached(
             u.attack_target = None;
         }
     }
+    super::occupation::make_way(state, stopped, events);
     // `state.units` iterates in ascending `UnitId` order, so `movers` is sorted.
     rs.movers.clear();
     rs.movers.extend(

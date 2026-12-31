@@ -22,7 +22,7 @@ use legatum_core::combat::{self, CityTileDefender, city_tile_defender};
 use legatum_core::data;
 use legatum_core::forecast::{
     AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, CityFireOutcome,
-    city_fire_outcome, primitive_odds,
+    city_fire_outcome, primitive_odds, returns_home,
 };
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{Breakdown, BuildingKind, Faction, Hex, Order, PlayerId, UnitId, UnitKind};
@@ -313,16 +313,13 @@ fn eras_newer(them: UnitKind, me: UnitKind) -> String {
 }
 
 /// TS `captureUpkeepForecast`.
-fn upkeep_line(view: &PlayerView) -> Option<String> {
+fn upkeep_line(view: &PlayerView, back: bool) -> Option<String> {
     let added = view.added_city_upkeep;
     if added <= 0 {
         return None;
     }
     let owned = |c: &&CityView| c.owner == view.me && c.occupied_from.is_none();
     let n = view.cities.iter().filter(owned).count() + 1;
-    // Limited wars: a city costs nothing until a Peace lets you keep it.
-    let limited = view.rule_experiments.limited_wars;
-    let verb = if limited { "keep" } else { "take" };
     let suffix = match (n % 100, n % 10) {
         (11..=13, _) => "th",
         (_, 1) => "st",
@@ -330,8 +327,10 @@ fn upkeep_line(view: &PlayerView) -> Option<String> {
         (_, 3) => "rd",
         _ => "th",
     };
+    // A rival's city costs nothing until a Peace lets you keep it; your own costs again at once.
+    let start = if back { "U" } else { "If you keep it, u" };
     Some(format!(
-        "If you {verb} it, upkeep rises {added} Gold a turn (your {n}{suffix} city)."
+        "{start}pkeep rises {added} Gold a turn (your {n}{suffix} city)."
     ))
 }
 
@@ -344,20 +343,13 @@ fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
         && team_of(view, founder) != Some(view.team)
 }
 
-/// TS `lastCityWarning`: taking an empire's last city eliminates it, and its army turns barbarian.
+/// TS `lastCityWarning`: a sack of an empire's last city eliminates it, and its army turns barbarian.
 fn last_city_line(view: &PlayerView, city: &CityView, sacked: bool) -> Option<String> {
-    // Limited wars: a captured city is still its owner's, so only a sack takes a last one.
-    let legally_theirs =
-        |c: &CityView| c.id != city.id && c.occupied_from.unwrap_or(c.owner) == city.owner;
-    if view.rule_experiments.limited_wars
-        && (!sacked || city.occupied_from.is_some() || view.cities.iter().any(legally_theirs))
-    {
+    // A captured city is still its owner's, so only a sack takes a last one.
+    if !sacked || !city.last_city || city.owner == view.me {
         return None;
     }
-    let owner = view.players.iter().find(|p| p.id == city.owner)?;
-    if owner.id == view.me || owner.cities != 1 {
-        return None;
-    }
+    let fallen = city.occupied_from.unwrap_or(city.owner);
     let fate = if view.faction_of(view.me) == Faction::Celts {
         "turns barbarian, but leaves the Celts alone"
     } else {
@@ -366,7 +358,7 @@ fn last_city_line(view: &PlayerView, city: &CityView, sacked: bool) -> Option<St
     Some(format!(
         "Taking {} eliminates {}. Their army {fate}.",
         city.name,
-        with_the(&empire_if_met(view, owner.id))
+        with_the(&empire_if_met(view, fallen))
     ))
 }
 
@@ -464,6 +456,7 @@ struct Ends<'a> {
     they_lose: i32,
     walls_lose: i32,
     sacked: bool,
+    freed: bool,
     /// The figures are the whole assault's, not this attack's alone.
     pooled: bool,
     walls: &'a str,
@@ -478,7 +471,13 @@ fn headline(p: &Ends) -> Headline {
     let action = if captures {
         format!(
             "{} {}",
-            if p.sacked { "sack" } else { "capture" },
+            if p.sacked {
+                "sack"
+            } else if p.freed {
+                "free"
+            } else {
+                "capture"
+            },
             p.city.unwrap_or(them)
         )
     } else if p.win_label == "drop it to 0 health" {
@@ -857,6 +856,11 @@ pub fn fight_card(
     let sacked = sack_gold.is_some()
         || city
             .is_some_and(|c| my_faction.is_some() && legatum_core::forecast::sacks_city(view, c));
+    // A friend's city goes back to them, so nothing a capture brings applies.
+    let freed_for = city
+        .filter(|_| captures && !destroyed)
+        .and_then(|c| c.freed_for)
+        .map(|home| with_the(&empire_if_met(view, home)));
     let mut head = headline(&Ends {
         win: win >= 100,
         loss: loss >= 100,
@@ -868,6 +872,7 @@ pub fn fight_card(
         they_lose: f.defender_hp - def_after,
         walls_lose: walls_loss,
         sacked,
+        freed: freed_for.is_some(),
         pooled,
         walls: walls_word,
         garrison_hit: city.is_some() && defender.is_some(),
@@ -904,10 +909,13 @@ pub fn fight_card(
     let danger =
         "Visible ranged units can kill your new garrison next turn. Send relief or lose the city.";
     let homecoming = !destroyed
-        && !ranged
-        && charges
+        && captures
+        && freed_for.is_none()
         && city.is_some_and(|c| c.owner != unit.owner && c.founder == Some(unit.owner));
-    let home_line = city.filter(|_| homecoming).map(|c| {
+    let home_line = city.filter(|_| homecoming || freed_for.is_some()).map(|c| {
+        if let Some(home) = &freed_for {
+            return format!("If you take it, {} returns to {home}.", c.name);
+        }
         format!(
             "If you take it, {} keeps its full population (you founded it).",
             c.name
@@ -1028,9 +1036,14 @@ pub fn fight_card(
             } else {
                 with_the(&empire_if_met(view, to))
             };
+            let freed = a.capture_chance >= 100;
             Said {
-                text: format!("{} returns to {who} unless a replacement arrives.", c.name),
-                tone: if to == view.me {
+                text: if freed {
+                    format!("You free {}. It returns to {who}.", c.name)
+                } else {
+                    format!("{} returns to {who} unless a replacement arrives.", c.name)
+                },
+                tone: if freed || to == view.me {
                     Tone::Good
                 } else {
                     Tone::Plain
@@ -1114,11 +1127,14 @@ pub fn fight_card(
         })
     };
     if let Some(c) = city.filter(|_| !destroyed) {
-        if !ranged && capture_scores(view, c) {
-            let text = if view.rule_experiments.limited_wars {
-                format!("+1 VP if you keep {} at Peace", c.name)
+        let back = c.occupied_from == Some(unit.owner);
+        // Freed for another empire, it goes back to them this turn.
+        let freed = !back && returns_home(view, c);
+        if !ranged && !freed && capture_scores(view, c) {
+            let text = if back {
+                format!("+1 VP if you retake {}", c.name)
             } else {
-                format!("+1 VP while you hold {}", c.name)
+                format!("+1 VP if you keep {} at Peace", c.name)
             };
             note("capital-vp", text, Tone::Vp, "vp");
         }
@@ -1128,7 +1144,8 @@ pub fn fight_card(
         if captures
             && c.owner != unit.owner
             && !sacked
-            && let Some(text) = upkeep_line(view)
+            && !freed
+            && let Some(text) = upkeep_line(view, back)
         {
             note("upkeep", text, Tone::Bad, "yield-gold");
         }

@@ -601,9 +601,10 @@ fn ui_rules_match_core() {
         "techBenefit": tech_benefit,
         "factionNames": faction_names,
         "supply": {
+            "cost": legatum_core::stockpile::COST,
+            "kept": legatum_core::stockpile::KEPT,
             "perDeposit": resources::SUPPLY_PER_DEPOSIT,
             "perMine": resources::SUPPLY_PER_MINE,
-            "unsuppliedStrengthPercent": resources::UNSUPPLIED_STRENGTH_PERCENT,
             "strategicSiteValue": resources::STRATEGIC_SITE_VALUE,
             "unitNeeds": unit_needs,
             "buildingNeeds": building_needs,

@@ -15,7 +15,7 @@ import { SIZES, expectGameTurn, shot, type GameWindow } from './helpers';
 
 const PLAYERS = 8;
 /** Every one-time lesson (the source lists import artwork, which the test runner cannot load). */
-const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
+const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'warWeariness', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
   'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
   'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'];
 /** The tips that could come before a treaty's, and the turns that must pass between two tips (ui/advisorTips.ts). */

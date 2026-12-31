@@ -64,9 +64,7 @@ export function stateFromCore(save: string): MState {
     explored: p.tile_memory.map((t: unknown) => t ? 1 : 0),
     aggressive: !p.is_human, start: cities.find((c) => c.owner === p.id && c.isCapital)?.pos ?? { q: 0, r: 0 },
     citiesNamed: 0,
-    supply: p.supply?.map((r: any) => ({ ...r, user: r.user.kind === 'building'
-      ? { kind: 'Building', city: r.user.city, building: r.user.building }
-      : { kind: 'Unit', unit: r.user.unit } })),
+    stock: p.stock,
   }));
   const knownOwner: Record<string, number[]> = {};
   const knownTerrain: Record<string, number[]> = {};
@@ -89,7 +87,7 @@ export function stateFromCore(save: string): MState {
     players, cities, units, nextUnitId: raw.next_unit_id, nextCityId: raw.next_city_id,
     knownOwner, knownTerrain, knownRuins, knownImproved,
     diplomacy: raw.diplomacy, barbarians: raw.barbarians,
-    winner: raw.winner, finished: raw.finished, vpHolds: raw.vp_holds, eraFirsts: raw.era_firsts,
+    winner: raw.winner, finished: raw.finished, vpHolds: raw.vp_holds, fought: raw.fought, eraFirsts: raw.era_firsts,
   };
 }
 

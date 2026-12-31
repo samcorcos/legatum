@@ -308,8 +308,9 @@ fn wars(view: &PlayerView) -> BTreeSet<(TeamId, TeamId)> {
         .collect()
 }
 
+/// The larger of a unit's melee and ranged strength, scaled by health.
 pub(crate) fn unit_power(unit: &UnitView) -> i32 {
-    crate::supply::power(unit)
+    crate::strength::power(unit)
 }
 
 impl ThreatTracker {
@@ -1414,7 +1415,7 @@ impl<'a> Planner<'a> {
                     } = order
                         && *city == front.city
                     {
-                        gap -= self.modernization_power(*unit, 0, data::UNIT_HP, false, at.pos);
+                        gap -= self.modernization_power(*unit, 0, data::UNIT_HP, at.pos);
                     }
                 }
                 let mut nearby: Vec<_> = self
@@ -1460,7 +1461,7 @@ impl<'a> Planner<'a> {
                                     .requires
                                     .map(legatum_core::eras::era_of_tech)
                                     .unwrap_or(0),
-                                self.modernization_power(unit, 0, data::UNIT_HP, false, c.pos),
+                                self.modernization_power(unit, 0, data::UNIT_HP, c.pos),
                                 -o.turns,
                             )
                         });
@@ -1470,7 +1471,7 @@ impl<'a> Planner<'a> {
                     let ProductionItem::Unit { unit } = option.item else {
                         unreachable!()
                     };
-                    let power = self.modernization_power(unit, 0, data::UNIT_HP, false, c.pos);
+                    let power = self.modernization_power(unit, 0, data::UNIT_HP, c.pos);
                     let already = self
                         .orders
                         .iter()
@@ -1500,7 +1501,7 @@ impl<'a> Planner<'a> {
                                     >= data::unit_stats(unit)
                                         .requires
                                         .map(legatum_core::eras::era_of_tech)
-                                    && self.modernization_power(old, 0, data::UNIT_HP, false, c.pos)
+                                    && self.modernization_power(old, 0, data::UNIT_HP, c.pos)
                                         * 4
                                         >= power * 3)
                                 || d.options.iter().any(|o| {
@@ -1523,7 +1524,7 @@ impl<'a> Planner<'a> {
                     gap -= if let Some(ProductionItem::Unit { unit: old }) =
                         already.filter(|_| keep)
                     {
-                        self.modernization_power(old, 0, data::UNIT_HP, false, c.pos)
+                        self.modernization_power(old, 0, data::UNIT_HP, c.pos)
                     } else {
                         power
                     };
@@ -1702,7 +1703,7 @@ impl<'a> Planner<'a> {
                             // city's stake. Defence strength still ranks imperfect answers.
                             let saved = if after.falls { 0 } else { stake };
                             let strength = if self.decisions.modern_army > 0 {
-                                self.modernization_power(unit, 0, data::UNIT_HP, false, c.pos)
+                                self.modernization_power(unit, 0, data::UNIT_HP, c.pos)
                             } else {
                                 let stats = self
                                     .view()
@@ -2185,6 +2186,7 @@ mod tests {
             vp,
             target: 10,
             victory_hold: None,
+            fought: true,
         };
         v.standings = vec![standing(0, 3), standing(2, 8), standing(3, 4)].into();
         let mut model = OpponentAssessments::default();
@@ -2432,6 +2434,7 @@ mod tests {
                 vp: 3,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: TeamId(2),
@@ -2439,6 +2442,7 @@ mod tests {
                 vp: 7,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();

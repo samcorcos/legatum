@@ -427,6 +427,7 @@ fn hard_goes_to_war_against_a_rival_counting_down_to_victory() {
     give_current_vp(&mut state, RIVAL, 11);
     assert_eq!(legatum_core::scoring::team_vp(&state, rival), 11);
     state.vp_holds.insert(rival, 2);
+    state.fought.insert(rival);
     assert!(
         declares(&state),
         "a holder two turns into its countdown is fought"
@@ -677,6 +678,7 @@ fn no_new_campaign_is_offered_on_a_stale_picture() {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         view.cities
             .iter_mut()
@@ -739,6 +741,7 @@ fn a_scout_stalks_an_exposed_rival_settler_without_declaring() {
         blocked_reason: None,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
     });
     for gene in [0, 3] {
         let mut p = crate::scripted::Planner::new(
@@ -785,6 +788,7 @@ fn declarable(mut view: legatum_core::PlayerView) -> legatum_core::PlayerView {
         blocked_reason: None,
         upkeep: 0,
         betrayal: false,
+        betrayed_teams: Vec::new(),
     });
     view
 }
@@ -913,6 +917,7 @@ fn economy_plan_lock_holds_during_rival_vp_hold() {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
     crate::fixture::set_armies(&mut view, &[(ME, 870), (ENEMY, 700)]);
 
@@ -937,6 +942,7 @@ fn economy_plan_lock_holds_during_rival_vp_hold() {
                 vp,
                 target: 10,
                 victory_hold,
+                fought: true,
             },
         )
         .to_vec()
@@ -1008,6 +1014,7 @@ fn ally_deterrence_defensive_allies_joining_exempts_hold_and_diplomatic_target_s
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
     let set_standings = |v: &mut legatum_core::PlayerView,
                          rival_vp: u32,
@@ -1024,6 +1031,7 @@ fn ally_deterrence_defensive_allies_joining_exempts_hold_and_diplomatic_target_s
                 vp,
                 target: 10,
                 victory_hold,
+                fought: true,
             },
         )
         .to_vec()
@@ -1093,6 +1101,7 @@ fn ally_deterrence_defensive_allies_joining_exempts_hold_and_diplomatic_target_s
             vp,
             target: 10,
             victory_hold,
+            fought: true,
         },
     )
     .to_vec()
@@ -1146,6 +1155,7 @@ fn ally_deterrence_new_war_terms_prices_near_ally_and_omits_distant_ally() {
                 vp,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             })
             .to_vec()
             .into();
@@ -1167,6 +1177,7 @@ fn ally_deterrence_new_war_terms_prices_near_ally_and_omits_distant_ally() {
                 blocked_reason: None,
                 upkeep: 0,
                 betrayal: false,
+                betrayed_teams: Vec::new(),
             });
         v
     };
@@ -1281,12 +1292,14 @@ fn make_arrival_view(
             vp,
             target: 10,
             victory_hold: None,
+            fought: true,
         })
         .to_vec()
         .into();
     v.diplomacy
         .actions
         .push(legatum_core::diplomacy::DiplomaticAction {
+            betrayed_teams: Vec::new(),
             new_wars: vec![legatum_core::diplomacy::NewWar {
                 team: ally,
                 enemy: me,
@@ -1617,6 +1630,7 @@ fn arrival_deterrence_expanded_leader_exemptions_tested_individually() {
             vp,
             target: 10,
             victory_hold: None,
+            fought: true,
         })
         .to_vec()
         .into();
@@ -1653,6 +1667,7 @@ fn arrival_deterrence_expanded_leader_exemptions_tested_individually() {
             vp,
             target: 10,
             victory_hold,
+            fought: true,
         },
     )
     .to_vec()
@@ -1760,6 +1775,7 @@ fn arrival_deterrence_two_allies_cap_250_and_d_wars_divisor() {
         vp: 2,
         target: 10,
         victory_hold: None,
+        fought: true,
     });
     v.diplomacy.actions[0]
         .new_wars
@@ -1801,6 +1817,7 @@ fn arrival_deterrence_two_allies_cap_250_and_d_wars_divisor() {
             vp: 2,
             target: 10,
             victory_hold: None,
+            fought: true,
         });
     }
     let add_war = |view: &mut legatum_core::PlayerView, other: legatum_core::TeamId| {

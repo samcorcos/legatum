@@ -1147,10 +1147,10 @@ fn upgrades_follow_replacement_cost_difference_and_preserve_hp() {
             .techs
             .extend([TechId::BronzeWorking, TechId::IronWorking]);
         s.player_mut(P).gold = 300;
-        // The Phalangite uses 1 Iron (the Classical era's resource).
-        let tile = s.map.get_mut(at(5, 4)).unwrap();
-        tile.resource = Some(legatum_core::Resource::Iron);
-        tile.owner = Some(P);
+        // The Phalangite costs 10 Iron (the Classical era's resource).
+        s.player_mut(P)
+            .stock
+            .insert(legatum_core::industry::SupplyKind::Iron, 10);
         let u = game::spawn_unit(&mut s, P, UnitKind::Spearman, at(4, 4));
         s.units.get_mut(&u).unwrap().hp = 55;
         assert_eq!(
@@ -1528,7 +1528,6 @@ fn no_faction_ever_researches_a_tech_that_gives_it_nothing() {
             vec![
                 (Faction::Aztecs, TechId::Chivalry),
                 (Faction::Egypt, TechId::BronzeWorking),
-                (Faction::Egypt, TechId::AssemblyLine),
                 (Faction::Inca, TechId::Currency),
                 (Faction::Inca, TechId::Banking),
             ],
@@ -1589,15 +1588,12 @@ fn a_new_game_gives_each_faction_its_skipped_techs() {
         techs.into_iter().filter(in_tree).collect()
     };
     let known = |s: &GameState, p| own(s.player(p).techs.iter().copied().collect());
-    assert_eq!(known(&s, P), [TechId::BronzeWorking, TechId::AssemblyLine]);
+    assert_eq!(known(&s, P), [TechId::BronzeWorking]);
     assert!(known(&s, PlayerId(1)).is_empty());
     assert!(known(&s, PlayerId(2)).is_empty());
     // Egypt's research screen counts five Ancient technologies, without Bronze Working.
     let v = legatum_core::view::player_view(&s, P);
-    assert_eq!(
-        own(v.research.skipped.clone()),
-        [TechId::BronzeWorking, TechId::AssemblyLine]
-    );
+    assert_eq!(own(v.research.skipped.clone()), [TechId::BronzeWorking]);
     assert_eq!(
         (v.research.era, v.research.era_total, v.research.era_known),
         (0, 5, 0)
@@ -1637,9 +1633,7 @@ fn research_cards_show_only_what_helps_the_faction() {
             let has = data::tech_has_benefit(rules, f, tech);
             // The Nile: Egypt has no Production, so Bronze Working (Workshops) gives it nothing.
             // Industrialization still reveals Coal, which its Industrial-era units need.
-            // Assembly Line's wonder needs a Factory, which Egypt can never build.
-            let skipped = (f == Faction::Egypt
-                && matches!(tech, TechId::BronzeWorking | TechId::AssemblyLine))
+            let skipped = (f == Faction::Egypt && tech == TechId::BronzeWorking)
                 || (f == Faction::Aztecs && tech == TechId::Chivalry)
                 || (f == Faction::Inca && matches!(tech, TechId::Currency | TechId::Banking));
             assert_eq!(has, !skipped, "{f:?} {tech:?}");

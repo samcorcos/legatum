@@ -1,7 +1,7 @@
 import { BUILDING_NAME, UNIT_NAME, industryBuildingLine, industryProduct, isGreatWork, itemKey, itemName, pluralUnit, buildingIconName, techCardEffectsFor, unitIconName } from '../data';
 import type { BuildingKind, Faction, ResearchView, TechId, TechUnlock, UnitKind } from '../types';
 import { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './yieldKeys';
-import { revealedByTech, unitNeed, unitSupplyLine } from '../resources';
+import { revealedByTech, unitSupplyKinds, unitSupplyLine } from '../resources';
 import { parseUpgradeDetail, parseUpgradeEffect } from './unlockCardModel';
 
 const NAMED_ICONS: [string, string][] = [
@@ -13,7 +13,7 @@ const NAMED_ICONS: [string, string][] = [
 /** An effect's glyph is the first building or unit its text names, else its yield, so a card
  * shows what changes (a Library, Scouts, cheaper tiles) rather than a generic mark. */
 function effectIcon(label: string) {
-  if (label.startsWith('Stealth aircraft use Silicon')) return 'resource-silicon';
+  if (/^Stealth aircraft cost Silicon/.test(label)) return 'resource-silicon';
   // Siege lines name Walls levels: the glyph is Siege's own.
   if (/\bSiege\b/.test(label)) return 'ui-siege';
   const named = NAMED_ICONS.map(([name, icon]) => ({ at: label.search(new RegExp(`\\b${name}`)), name, icon }))
@@ -38,9 +38,9 @@ export type TechCardUnlock = {
   strength: string | null;
   /** Upgrade path folded into a unit unlocked by this same technology. */
   upgradeFrom: string | null;
-  /** Industry recipe and use, or the supply a unit draws. */
+  /** Industry recipe and use, or the materials a unit costs. */
   supply?: string | null;
-  /** What a unit row adds after its strength, taken from the card's own rule lines (reach, guard, intercept, the supply it uses). */
+  /** What a unit row adds after its strength, taken from the card's own rule lines (reach, guard, intercept, the materials it costs). */
   notes: string[];
   /** The units a merged upgrade rule row sends to (empty for every other row). */
   upgrades: { from: UnitKind; to: UnitKind }[];
@@ -63,7 +63,7 @@ export const techUnlockSummary = (entry: TechCardUnlock) =>
 /** What `tech` gives this faction. The view's unlocks are already faction-accurate (core
  * `research::tech_unlocks`: replacements under their own names, nothing the faction can't use),
  * and the effects come from the generated card effects (core
- * `data::tech_card_effects_for`), so both clients render the same card. `industry`: an Industry game, whose supplies differ. */
+ * `data::tech_card_effects_for`), so both clients render the same card. `industry`: an Industry game, whose materials differ. */
 export function techCardUnlocks(research: ResearchView, tech: TechId, faction: Faction, industry = false): TechCardUnlock[] {
   const items = research.unlocks.filter((unlock) => unlock.tech === tech).map((unlock): TechCardUnlock => ({
     label: unlock.name,
@@ -78,7 +78,7 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     yields: YIELD_KEYS.filter((k) => unlock.yields[k] && !(k === 'production' && faction === 'Egypt') && !(k === 'gold' && faction === 'Inca')).map((k) => [k, unlock.yields[k]]),
     unlock,
     supply: unlock.locked_note ? null
-      : unlock.item.kind === 'Unit' ? unitSupplyLine(unlock.item.unit, faction, industry)
+      : unlock.item.kind === 'Unit' ? unitSupplyLine(unlock.item.unit, industry)
       : industry && unlock.item.kind === 'Building' && industryProduct(unlock.item.building) ? industryBuildingLine(unlock.item.building, faction, research.known)
       : null,
     strength: unlock.unit_ranged ? `${unlock.unit_ranged} ranged` : unlock.unit_strength ? `${unlock.unit_strength} strength` : unlock.city_strength ? `+${unlock.city_strength} city strength` : null,
@@ -116,21 +116,13 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     }
     const detail = parseUpgradeDetail(label);
     if (detail && unitRow(detail.unit)) continue;
-    // "Stealth aircraft use Silicon instead of Oil": the supply is on each Stealth unit's row.
-    const supply = /^(\w+) .+? use (Iron|Niter|Coal|Oil|Silicon)\b/.exec(label);
-    const users = supply ? items.filter((item) => item.unlock?.item.kind === 'Unit' && unitNeed(item.unlock.item.unit) === supply[2] && item.label.startsWith(`${supply[1]} `)) : [];
-    if (supply && users.length) {
-      // The unlock celebration also reads this note. Don't repeat it on the research row.
-      if (!industry) for (const row of users) {
-        row.notes.push(`uses ${supply[2]}`);
-        row.supply = null;
-      }
-      continue;
-    }
+    // "Stealth aircraft cost Silicon instead of Oil": the material is on each Stealth unit's row.
+    const supply = /^(\w+) .+? cost (Iron|Niter|Coal|Oil|Silicon)\b/.exec(label);
+    if (supply && items.some((item) => item.unlock?.item.kind === 'Unit' && (unitSupplyKinds(item.unlock.item.unit, false) as readonly string[]).includes(supply[2]!) && item.label.startsWith(`${supply[1]} `))) continue;
     effects.push(effect(label));
   }
   const reveals = revealedByTech(tech, industry).map((resource): TechCardUnlock => ({
-    label: `Reveals ${resource} on the map${faction === 'Germany' && resource === 'Iron' ? ' · your deposits supply twice as much' : ''}`, key: null, icon: `resource-${resource.toLowerCase()}`, kind: 'Effect',
+    label: `Reveals ${resource} on the map${faction === 'Germany' && resource === 'Iron' ? ' · your deposits give twice as much' : ''}`, key: null, icon: `resource-${resource.toLowerCase()}`, kind: 'Effect',
     yields: [], strength: null, upgradeFrom: null, notes: [], upgrades: [], unlock: null, locked: null, wonder: false, tech,
   }));
   return [...items, ...effects, ...reveals].map((entry, index) => ({ entry, index }))

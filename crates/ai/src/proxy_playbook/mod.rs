@@ -1947,13 +1947,14 @@ impl Plan<'_> {
                 } else {
                     self.ctx
                         .view
-                        .supply
+                        .stockpiles
                         .iter()
-                        .filter(|s| s.revealed && s.supplied.total == 0)
-                        .map(|s| {
+                        .filter(|s| s.revealed && s.income.total <= 0)
+                        .filter_map(|s| s.kind.as_resource())
+                        .map(|resource| {
                             i32::from(h.within(1).into_iter().any(|n| {
                                 self.ctx.view.tile(n).is_some_and(|t| {
-                                    t.resource == Some(s.resource)
+                                    t.resource == Some(resource)
                                         && t.owner.is_none_or(|owner| owner == u.owner)
                                 })
                             })) * 180

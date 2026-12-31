@@ -11,14 +11,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { feel } from '../feel';
 import type { Faction, Order, PlayerView, UnitKind, UnitView } from '../types';
-import { UNSUPPLIED_STRENGTH_PERCENT } from '../resources';
-import { unsuppliedConverterHint, unsuppliedManufacturedGood, unsuppliedShortageName } from '../industry';
 import { improvementName } from '../improvements';
 import { ignoresRoughTerrain } from '../path';
 import { MovePips } from './MovePips';
 import { movesSentence } from '../moveWords';
 import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, unitClass, unitEraTier } from '../data';
-import { occupationLead, occupationNote } from './forecastWarnings';
+import { guardLine, occupationLead, occupationNote } from './forecastWarnings';
 import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandSelected, foundCitySelected, pillageSelected, promoteUnit, releaseHeldUnit, renameUnit, sleepSelected, healSelected, skipSelected, toggleRangedMode, toggleAutoFireSelected } from '../commands';
 import { healthColor } from '../theme';
 import { Bar, BreakdownTable, Icon, Tip } from './index';
@@ -57,7 +55,7 @@ import { useAdvisorCardOpen } from './advisorModel';
 export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, strength, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
   // One main button on the screen: while the advisor's card is open its step leads, so the main order here keeps its place
   // but not its fill (#4164).
   const advised = useAdvisorCardOpen();
@@ -121,18 +119,11 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           {mine && isColoniaFounder(view, unit.id) && <p className="up-colonia" data-testid="unit-colonia"><Icon name="goal-colonia" size={14} /> Can found your Colonia Victrix{coloniaHere ? ' here' : ''}{coloniaHere ? '' : unit.hp < 100 ? (foundOffered ? '' : ' once at full health') : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land.` : ': gilt rings on the Settle lens mark the sites'}</p>}
         </div>
         {status && <div className={`up-status ${broken ? 'bad' : pending ? 'pending' : exploring || unit.goto || standing || disconnected ? 'standing' : ''}`}><Amounts text={status} />{broken && ' · won’t resolve'}</div>}
+        {guardLine(view, unit) && <p className="up-status-why up-lock" data-testid="unit-guard">{guardLine(view, unit)}</p>}
         {locked && <p className="up-status-why up-lock" data-testid="occupation-lock"><Icon name="mark-lock" size={14} className="ui-mark" /> {occupationLead(view, unit)}</p>}
         {locked && <p className="up-status-why up-lock-note" data-testid="occupation-lock-note">{occupationNote(view, unit)}</p>}
         {broken && <p className="up-status-why" data-testid="unit-order-error">{why}</p>}
         {cityFire && <p className="up-status-why up-city-fire" role={doomed ? 'alert' : undefined} data-testid="unit-city-fire"><Icon name="ui-alert" size={12} className="ui-mark" /> {fireLine}</p>}
-        {(() => {
-          const mfg = unsuppliedManufacturedGood(unit);
-          if (unit.also_unsupplied && mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied-steel"><Icon name="ui-alert" size={12} className="ui-mark" /> −{UNSUPPLIED_STRENGTH_PERCENT}%: short of {unsuppliedShortageName(unit)}.</p>;
-          if (unit.unsupplied && mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> Idle: short of {unit.unsupplied} and {mfg} ({unsuppliedConverterHint(mfg)}). It fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.</p>;
-          if (unit.unsupplied) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> Idle: you are short of {unit.unsupplied}. It fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.</p>;
-          if (mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied-steel"><Icon name="ui-alert" size={12} className="ui-mark" /> −{UNSUPPLIED_STRENGTH_PERCENT}%: no {mfg} supply — {unsuppliedConverterHint(mfg)}.</p>;
-          return null;
-        })()}
         {onRoad && <p className="up-status-why road" data-testid="open-road-note"><Icon name="building-yamrelaystation" size={14} /> The open road: {possessiveName(ownerName(view, roadOwner!))} Yam Relay Station lets every empire cross their land at Peace. If the Station changes hands this land closes behind you.</p>}
         {unit.military && unit.fortify > 0 && <Tip className="up-resting" content="Resting military units gain +3 defence per full turn without moving or fighting, up to +6. Movement or combat clears it.">Resting defence +{unit.fortify}</Tip>}
       </div>
@@ -149,11 +140,10 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         </Tip>
         {unit.military && (
           <>
-            <Tip content={`Melee strength (attack and defence): ${unit.strength} for the unit${level ? `, promotion level ${level} +${strengthBonus(unit.strength, level)}` : ''}${handicapNote(unit.strength)}.${idleLoss ? ` No ${unsuppliedShortageName(unit) ?? 'supply'} supply: it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker (−${idleLoss}) until supply returns.` : ''}`} className="up-stat">
+            <Tip content={`Melee strength (attack and defence): ${unit.strength} for the unit${level ? `, promotion level ${level} +${strengthBonus(unit.strength, level)}` : ''}${handicapNote(unit.strength)}.`} className="up-stat">
               <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
-              <b className={idleLoss ? 'bad' : undefined} data-testid={idleLoss ? 'unit-strength-idle' : undefined}>{idleLoss ? fullStrength - idleLoss : fullStrength}</b>
+              <b>{strength}</b>
             </Tip>
-            {idleLoss > 0 && <div className="up-strength-was muted" data-testid="unit-strength-was">was {fullStrength}: no {unsuppliedShortageName(unit) ?? 'supply'}</div>}
           </>
         )}
         {mine && unit.sight != null && (

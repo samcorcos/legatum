@@ -679,6 +679,31 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         "Lugano is captured this turn, with its full population."
     );
 
+    // A friend's city goes back to them: no upkeep, VP or homecoming.
+    let mut s3 = game_with(
+        &[0, 1, 2],
+        &[Faction::India, Faction::Rome, Faction::Switzerland],
+        RelationState::War,
+    );
+    for r in &mut s3.diplomacy.as_mut().unwrap().relations {
+        if (r.a, r.b) == (TeamId(0), TeamId(2)) {
+            r.state = RelationState::Alliance;
+        }
+    }
+    let c3 = spawn_city(&mut s3, 1, "Lugano", tol);
+    s3.cities.get_mut(&c3).unwrap().occupied_from = Some(PlayerId(2));
+    let u3 = spawn_unit(&mut s3, 0, UnitKind::Spearman, tol.neighbor(3));
+    let v3 = view_of(s3, 0);
+    let mut freed = fallen.clone();
+    freed.liberated_to = Some(PlayerId(2));
+    let card_freed = fight_card(&v3, unit_view(&v3, u3), tol, &f_lug, Some(&freed), 0);
+    assert_eq!(card_freed.title, "You will free Lugano");
+    assert_eq!(
+        card_freed.why.block.as_ref().unwrap().result.text,
+        "You free Lugano. It returns to Switzerland."
+    );
+    assert!(note(&card_freed, "upkeep").is_none() && note(&card_freed, "capital-vp").is_none());
+
     // Celtic sack.
     vl.cities.iter_mut().find(|x| x.id == cl).unwrap().founder = Some(PlayerId(1));
     let f_sack = BattleForecast {
@@ -1072,16 +1097,27 @@ fn occupation_lock_last_city_rebel_warning_and_frozen_city_decisions() {
         .is_none()
     );
 
-    // Last city (cities == 1): elimination warning replaces occupation lock warning!
+    // Taking a last city only occupies it, so nothing says its owner falls.
     v.players[1].cities = 1;
+    v.cities.retain(|c| c.id != second_enemy);
+    let target = v.cities.iter_mut().find(|c| c.id == enemy_city).unwrap();
+    target.last_city = true;
     let last_card = fight_card(&v, unit_view(&v, attacker), to, &f_cap, Some(&taken), 0);
+    assert!(note(&last_card, "last-city").is_none());
+    assert!(note(&last_card, "lock").is_some());
+
+    // The Celts sack it: the elimination warning replaces the lock's, and rebels leave them alone.
+    v.players[0].faction = Faction::Celts;
+    let target = v.cities.iter_mut().find(|c| c.id == enemy_city).unwrap();
+    target.original_capital = false;
+    let celts_card = fight_card(&v, unit_view(&v, attacker), to, &f_cap, Some(&taken), 0);
     assert_eq!(
-        note(&last_card, "last-city"),
+        note(&celts_card, "last-city"),
         Some(
-            "Taking Lastholt eliminates the Inca. Their army turns barbarian and raids the cities taken from them."
+            "Taking Lastholt eliminates the Inca. Their army turns barbarian, but leaves the Celts alone."
         )
     );
-    assert!(note(&last_card, "lock").is_none());
+    assert!(note(&celts_card, "lock").is_none());
 
     // Unmet rival stays unnamed (#2805).
     let mut unmet = v.clone();
@@ -1095,21 +1131,10 @@ fn occupation_lock_last_city_rebel_warning_and_frozen_city_decisions() {
         Some(&taken),
         0,
     );
-    assert_eq!(
-        note(&unmet_card, "last-city"),
-        Some(
-            "Taking Lastholt eliminates an unknown empire. Their army turns barbarian and raids the cities taken from them."
-        )
-    );
-
-    // Celts viewer: rebel army leaves the Celts alone.
-    v.players[0].faction = Faction::Celts;
-    let celts_card = fight_card(&v, unit_view(&v, attacker), to, &f_cap, Some(&taken), 0);
-    assert_eq!(
-        note(&celts_card, "last-city"),
-        Some(
-            "Taking Lastholt eliminates the Inca. Their army turns barbarian, but leaves the Celts alone."
-        )
+    assert!(
+        note(&unmet_card, "last-city")
+            .unwrap()
+            .starts_with("Taking Lastholt eliminates an unknown empire. ")
     );
 
     let _ = second_enemy;
@@ -1321,7 +1346,10 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
     let mut vm = view_of(s_melee, 0);
     vm.added_city_upkeep = 3;
     let cm = fight_card(&vm, unit_view(&vm, spear), to, &sample_forecast(), None, 0);
-    assert_eq!(note(&cm, "capital-vp"), Some("+1 VP while you hold Roma"));
+    assert_eq!(
+        note(&cm, "capital-vp"),
+        Some("+1 VP if you keep Roma at Peace")
+    );
     assert!(
         note(&cm, "upkeep")
             .unwrap()

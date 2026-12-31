@@ -742,18 +742,27 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
             by,
             from,
             city,
+            freed_by,
         } => (
             *turn,
             "Liberated",
-            [*by, *from]
+            [Some(*by), Some(*from), *freed_by]
                 .into_iter()
+                .flatten()
                 .filter(|id| !id.is_barbarian())
                 .collect(),
-            format!(
-                "{city} returned to {} after the occupying garrison fell",
-                name(*by)
-            ),
-            mine(*by) || mine(*from),
+            match freed_by {
+                Some(friend) => format!(
+                    "{} freed {city} and returned it to {}",
+                    name(*friend),
+                    name(*by)
+                ),
+                None => format!(
+                    "{city} returned to {} after the occupying garrison fell",
+                    name(*by)
+                ),
+            },
+            mine(*by) || mine(*from) || freed_by.is_some_and(mine),
             if mine(*from) {
                 "against"
             } else {
@@ -1044,6 +1053,10 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
 /// How the game was won, from the core's reason without the seat name it starts with (TS `victorySuffix`, whose
 /// "10 of 10 VP" the report words as the target).
 fn victory_suffix(reason: &str) -> String {
+    const AMONG: &str = " among teams that fought a rival";
+    if let Some(rest) = reason.strip_suffix(AMONG) {
+        return format!("{}{AMONG}", victory_suffix(rest));
+    }
     // The numbers of a phrase that ends the reason: " held 10 of 10 VP for 10 turns" after " held ".
     let numbers = |lead: &str, tail: &str| -> Option<Vec<i64>> {
         let rest = &reason[reason.rfind(lead)? + lead.len()..];
@@ -1277,6 +1290,10 @@ mod tests {
             (
                 "AI 2 has the most VP (8) at the turn limit",
                 " with the most VP (8) at the turn limit",
+            ),
+            (
+                "AI 2 has the most VP (8) at the turn limit among teams that fought a rival",
+                " with the most VP (8) at the turn limit among teams that fought a rival",
             ),
             (
                 "AI 2 holds the last capital: every rival's capital has fallen",

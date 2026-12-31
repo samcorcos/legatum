@@ -5,13 +5,12 @@
 //! damage, one modifier at a time and together (#3164). A city's own shot and the Air Defence duel
 //! have one forecast each, compared with the turn at the end of this file.
 //!
-//! What a forecast leaves out on purpose is not here: units and supply the viewer can't see, and
+//! What a forecast leaves out on purpose is not here: units the viewer can't see, and
 //! fights only resolution has (two units meeting on a tile, a defender caught leaving).
 
 use super::*;
 use crate::events::Event;
 use crate::game::spawn_unit;
-use crate::resources::update_supply;
 use crate::rules::battle::{Fight, FightKind, Target, plan_fight};
 use crate::rules::promotion::threshold;
 use crate::state::GameState;
@@ -256,11 +255,6 @@ fn a_fight_between_units_has_the_turns_lines() {
     d.s.map.get_mut(at(7, 5)).unwrap().owner = Some(P2);
     d.single("Cossack defends", &["homeland"]);
 
-    // Short of Iron on both sides.
-    let (mut d, _) = Duel::new(India, Pikeman, Melee).against(India, Pikeman);
-    update_supply(&mut d.s, &mut Vec::new());
-    d.single("supply", &["supply"]);
-
     // The faction units' own lines.
     let (mut d, _) = Duel::new(Switzerland, Pikeman, Melee).against(India, Knight);
     d.single("Reisläufer attacks", &["Reisläufer"]);
@@ -401,13 +395,10 @@ fn an_attack_on_a_city_has_the_turns_lines_and_damage_in_both_forecasts() {
                 d.both(&name, &expect);
             }
         }
-        // The phalanx and missing supply.
+        // The phalanx.
         let (mut d, _) = Duel::new(Sparta, Spearman, Melee).at_city(200, walls);
         spawn_unit(&mut d.s, P0, Spearman, at(4, 5));
         d.both("phalanx at a city", &["Phalanx"]);
-        let (mut d, _) = Duel::new(India, Pikeman, Melee).at_city(200, walls);
-        update_supply(&mut d.s, &mut Vec::new());
-        d.both("supply at a city", &["supply"]);
         // Siege bought for a unit takes the Walls it reaches out of the city's defence.
         let (mut d, _) = Duel::new(India, Pikeman, Melee).at_city(200, walls);
         d.unit(d.a).siege = true;
@@ -454,7 +445,6 @@ fn an_attack_on_a_fallen_citys_garrison_has_the_turns_lines_and_damage_in_both_f
                     Melee => vec![Shock, Pursuit, Outflank],
                     Ranged => vec![Volley, Deadeye, Bombardment],
                 };
-                update_supply(&mut d.s, &mut Vec::new());
                 let name = format!(
                     "{attacker:?} {kind:?} at {defender:?} {garrison:?}, river {river}, {terrain:?}"
                 );
@@ -553,7 +543,6 @@ fn an_air_strike_has_the_turns_lines_and_damage() {
             s.aircraft[0].xp = threshold(2).unwrap();
             s.aircraft[0].promotions = perks.clone();
             let plane = s.aircraft[0].id;
-            update_supply(&mut s, &mut Vec::new());
             visibility::update_explored(&mut s);
             let name = format!("{kind:?} {perks:?} at city {city_hp:?}");
             let f = forecast_air_strike(&player_view(&s, P0), plane, TO)
@@ -633,7 +622,6 @@ fn a_citys_own_shot_has_the_turns_lines_and_damage() {
 
     for (faction, kind, perks, expect) in [
         (India, Spearman, vec![], "Fortified"),
-        (India, Pikeman, vec![], "supply"),
         (Sparta, Spearman, vec![], "Phalanx"),
         (Russia, Cavalry, vec![], "homeland"),
         (Celts, Phalangite, vec![], "no shield wall"),
@@ -650,7 +638,6 @@ fn a_citys_own_shot_has_the_turns_lines_and_damage() {
             d.unit(d.a).fortify = 3;
             d.unit(d.a).xp = threshold(perks.len().max(1) as u8).unwrap();
             d.unit(d.a).promotions = perks.clone();
-            update_supply(&mut d.s, &mut Vec::new());
             let name = format!("{city_faction:?} Walls {walls} at {faction:?} {kind:?} {perks:?}");
 
             let view = d.view();
@@ -722,7 +709,6 @@ fn an_air_defence_duel_has_the_turns_lines_and_damage() {
             s.aircraft[0].xp = threshold(2).unwrap();
             s.aircraft[0].promotions = perks.clone();
             let plane = s.aircraft[0].id;
-            update_supply(&mut s, &mut Vec::new());
             visibility::update_explored(&mut s);
             let name = format!("{kind:?} {perks:?}, health {hp}, {terrain:?}");
             let f = forecast_air_strike(&player_view(&s, P0), plane, TO)

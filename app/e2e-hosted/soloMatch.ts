@@ -35,6 +35,12 @@ export function planTurn(): Order[] {
     const at = m.player === me && m.status === 'available' && m.cities?.find((c) => !c.blocker);
     if (at) submit({ type: 'PursueMission', chapter: m.chapter, route: m.route, city: at.city });
   }
+  // No team wins without a fight: late on, the Spearmen attack the nearest rival city we know.
+  const foe = v.turn >= 33 && home && v.cities.filter((c) => c.owner !== me && c.owner !== 255).sort((a, b) => dist(home.pos, a.pos) - dist(home.pos, b.pos))[0];
+  if (foe) {
+    submit({ type: 'DeclareWar', against: v.players.find((p) => p.id === foe.owner)!.team });
+    for (const u of units) if (u.kind === 'Spearman' && !u.goto) submit({ type: 'MoveUnit', unit: u.id, to: foe.pos });
+  }
   const early = ['Workshop', 'Granary', 'RiceStorehouse', 'Library', 'Market', 'Mill', 'University', 'Forge', 'Walls'];
   const build = (c: CityView) => {
     const d = c.detail;

@@ -336,12 +336,14 @@ fn judge(
         let fought = events.iter().any(|e| {
             matches!(e, Event::Battle { attacker_owner, at, .. } if *attacker_owner == p && *at == c.pos)
         });
-        let freed = events.iter().any(
-            |e| matches!(e, Event::CityLiberated { city, to, .. } if *city == t.city && *to == p),
-        );
-        captured |= freed && fought;
+        // Whose army marched in to free it: None when its garrison just fell.
+        let freed = events.iter().find_map(|e| match e {
+            Event::CityLiberated { city, to, by, .. } if *city == t.city && *to == p => Some(*by),
+            _ => None,
+        });
+        captured |= freed == Some(None) && fought;
         if t.taken.is_none() && !captured && !(c.owner == t.owner && of == p) {
-            let why = if freed {
+            let why = if freed.is_some() {
                 Retarget::Missed
             } else {
                 Retarget::Changed
@@ -405,8 +407,7 @@ fn judge(
         Terms::Return => {
             if !foe(state) {
                 let back = of == t.owner && c.owner == t.owner;
-                // Without Limited wars a Peace returns nothing, so the Peace is enough.
-                if back || !crate::limited_wars::enabled(state) {
+                if back {
                     t.done = true;
                 } else if of == p {
                     return Turn::Replace(t, Retarget::Changed);

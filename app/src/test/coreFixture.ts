@@ -58,11 +58,9 @@ export function coreFixture(s: MState): string {
         ...(p.missions && Object.keys(p.missions).length ? { missions: p.missions } : {}),
         great_work_completed: p.greatWorkCompleted ?? null,
         ...(p.greatWorkHolder !== undefined ? { great_work_holder: p.greatWorkHolder } : {}),
-        // Core omits an empty supply record list and a false `idle`.
-        ...(p.supply?.length ? { supply: p.supply.map((r) => ({
-          user: r.user.kind === 'Building' ? { kind: 'building', city: r.user.city, building: r.user.building } : { kind: 'unit', unit: r.user.unit },
-          resource: r.resource, since: r.since, ...(r.idle ? { idle: true } : {}),
-        })) } : {}),
+        // Core leaves out a kind with none.
+        ...(p.reserve ? { reserve: p.reserve } : {}),
+        ...(p.stock ? { stock: Object.fromEntries(Object.entries(p.stock).filter(([, n]) => n)) } : {}),
       };
     }),
     cities: Object.fromEntries(s.cities.map((c) => [c.id, {
@@ -91,6 +89,8 @@ export function coreFixture(s: MState): string {
     next_unit_id: s.nextUnitId, next_city_id: s.nextCityId,
     // Core omits the map while nobody holds a VP target.
     ...(s.vpHolds && Object.keys(s.vpHolds).length ? { vp_holds: s.vpHolds } : {}),
+    // Core omits the list until a team has fought.
+    ...(s.fought?.length ? { fought: [...s.fought].sort((a, b) => a - b) } : {}),
     ...(s.eraFirsts && Object.keys(s.eraFirsts).length ? { era_firsts: s.eraFirsts } : {}),
   }, (_, value) => typeof value === 'bigint' ? { fixture_u64: value.toString() } : value)
     .replace(/\{"fixture_u64":"(\d+)"\}/g, '$1');

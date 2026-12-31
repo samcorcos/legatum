@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient, meetAll, connectForTrade } from '../test/fixtureEngine';
+import { stockRow } from '../test/stockFixture';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { canAskDealPrice, parseTermInput, termInputError } from '../negotiation/terms';
@@ -77,10 +78,8 @@ it('shows why trade is unavailable without a road while allowing a bare Alliance
   const v = await start({ roads: false });
   const rival = v.players.find((p) => p.team === 1)!.id;
   v.diplomacy.gpt_deals = [{ from: v.me, to: rival, gold_per_turn: 3, turns_left: 7 }];
-  v.diplomacy.resource_deals = [{ from: rival, to: v.me, amount: 2, resource: 'Iron', turns_left: 1 }];
   render();
   expect(container.querySelector('[data-testid=active-gpt-deal]')?.textContent).toContain('You agreed to send 3 Gold a turn (7 turns left).');
-  expect(container.querySelector('[data-testid=active-resource-deal]')?.textContent).toContain('They agreed to send 2 Iron (1 turn left).');
   expect(container.querySelector('[data-testid=trade-road-missing]')?.textContent).toMatch(/^No known road for a new deal\./);
   act(() => button('Make a deal')!.click());
   // Without a road there is no deal of goods alone: the treaty can't be taken out.
@@ -275,16 +274,17 @@ it('prices ask the living AI seat on a 2-AI team when the first seat is eliminat
   expect(quotes).toHaveBeenLastCalledWith(0, livingAi.id, 'OpenBorders', 0);
 });
 
-it('Trade agreement: blocks empty Trade, adds mutually revealed Iron lease, queries suggestTradeGold, and queues order', async () => {
+it('Trade agreement: blocks empty Trade, adds mutually revealed Iron, queries suggestTradeGold, and queues order', async () => {
   const baseView = await start({ gold: 200 });
   const ai = baseView.players.find((p) => p.team === 1)!;
   const viewWithSpare: PlayerView = {
     ...baseView,
+    stockpiles: [stockRow('Iron', 25)],
     diplomacy: {
       ...baseView.diplomacy,
       spare_supply: {
-        [baseView.me]: { Iron: 2 },
-        [ai.id]: { Iron: 0, Niter: 1 },
+        [baseView.me]: { Iron: 25 },
+        [ai.id]: { Iron: 0, Niter: 4 },
       },
     },
   };
@@ -304,8 +304,8 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron lease, quer
 
   // Add Iron on our side; Niter (their spare) is available on their side.
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());
-  expect(suggestTradeGold).toHaveBeenLastCalledWith(0, ai.id, 'Trade', 0, [{ resource: 'Iron', amount: 1 }]);
-  expect(table()!.textContent).toContain('You supply 1 Iron for 30 turns. You have 2 spare.');
+  expect(suggestTradeGold).toHaveBeenLastCalledWith(0, ai.id, 'Trade', 0, [{ resource: 'Iron', amount: 10 }]);
+  expect(table()!.textContent).toContain('You give 10 Iron when they accept. You have 25 free.');
   expect(table()!.querySelector('[data-testid=deal-add-niter]')).toBeTruthy();
 
   // "What would it take?" fills in their offer of 40 Gold on their side, and Propose queues the Trade.
@@ -314,7 +314,7 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron lease, quer
   expect(propose()!.disabled).toBe(false);
   act(() => propose()!.click());
   expect(orders()).toEqual([
-    { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: -40, resources: [{ resource: 'Iron', amount: 1 }] },
+    { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: -40, resources: [{ resource: 'Iron', amount: 10 }] },
   ]);
 });
 
@@ -443,16 +443,17 @@ it('DealTable Term input blocks submitting without blurring on empty or invalid 
   expect(orders()).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'Alliance', gold: 35 }]);
 });
 
-it('caps resource inputs and error ranges at MAX_DEAL_RESOURCE (99) on both sides when spare supply is 100', async () => {
+it('caps resource inputs and error ranges at MAX_DEAL_RESOURCE (999) on both sides when each has 1,000 free', async () => {
   const baseView = await start({ gold: 200 });
   const ai = baseView.players.find((p) => p.team === 1)!;
-  const viewWith100Spare: PlayerView = {
+  const viewWith1000: PlayerView = {
     ...baseView,
+    stockpiles: [stockRow('Iron', 1000)],
     diplomacy: {
       ...baseView.diplomacy,
       spare_supply: {
-        [baseView.me]: { Iron: 100 },
-        [ai.id]: { Iron: 0, Niter: 100 },
+        [baseView.me]: { Iron: 1000 },
+        [ai.id]: { Iron: 0, Niter: 1000 },
       },
     },
   };
@@ -460,51 +461,59 @@ it('caps resource inputs and error ranges at MAX_DEAL_RESOURCE (99) on both side
   const prev = useGame.getState().client!;
   useGame.setState({
     client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold }),
-    views: [viewWith100Spare],
+    views: [viewWith1000],
   });
   render();
   act(() => button('Make a deal')!.click());
   agree('Trade');
 
-  // Our side: 100 spare Iron, existing 99-unit term -> entering 100 is rejected with range 1 to 99 and cannot silently submit 99.
+  // Our side: 1,000 Iron free, 999 on the table: entering 1000 is refused with the range 1 to 999, and never quietly sends 999.
+  expect(table()!.querySelector('[data-testid=deal-add-iron]')!.textContent).toContain('up to 999');
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());
   const ourIronInput = side('deal-you-give').querySelector('input')!;
-  expect(ourIronInput.max).toBe('99');
-  act(() => { fireEvent.change(ourIronInput, { target: { value: '99' } }); });
+  expect(ourIronInput.max).toBe('999');
+  // Buttons and arrow keys move by ten; any whole number from 1 can be typed.
+  expect(ourIronInput.value).toBe('10');
+  expect(ourIronInput.validity.stepMismatch).toBe(false);
+  act(() => { fireEvent.keyDown(ourIronInput, { key: 'ArrowUp' }); });
+  expect(ourIronInput.value).toBe('20');
+  act(() => { fireEvent.change(ourIronInput, { target: { value: '13' } }); });
+  expect(ourIronInput.validity.stepMismatch).toBe(false);
+  act(() => { fireEvent.change(ourIronInput, { target: { value: '999' } }); });
   expect(propose()!.disabled).toBe(false);
-  expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toContain('You supply 99 Iron for 30 turns. You have 100 spare.');
+  expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toContain('You give 999 Iron when they accept. You have 1000 free.');
 
-  act(() => { fireEvent.change(ourIronInput, { target: { value: '100' } }); });
-  expect(ourIronInput.value).toBe('100');
+  act(() => { fireEvent.change(ourIronInput, { target: { value: '1000' } }); });
+  expect(ourIronInput.value).toBe('1000');
   expect(propose()!.disabled).toBe(true);
-  expect(table()!.querySelector('[data-testid=deal-term-error]')!.textContent).toBe('Enter a whole number from 1 to 99 for You give: Iron, or remove it.');
+  expect(table()!.querySelector('[data-testid=deal-term-error]')!.textContent).toBe('Enter a whole number from 1 to 999 for You give: Iron, or remove it.');
   expect(table()!.querySelector('[data-testid=deal-forecast]')).toBeNull();
   expect(verdict()).toBeNull();
   act(() => propose()!.click());
   expect(orders()).toEqual([]);
 
-  // Correct back to 99 -> valid again.
-  act(() => { fireEvent.change(ourIronInput, { target: { value: '99' } }); });
+  // Correct back to 999 -> valid again.
+  act(() => { fireEvent.change(ourIronInput, { target: { value: '999' } }); });
   expect(propose()!.disabled).toBe(false);
 
-  // Their side: 100 spare Niter -> capped at 99 as well.
+  // Their side: 1,000 Niter free -> capped at 999 as well.
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-add-niter]')!.click());
   const theirNiterInput = side('deal-they-give').querySelector('input')!;
-  expect(theirNiterInput.max).toBe('99');
-  act(() => { fireEvent.change(theirNiterInput, { target: { value: '99' } }); });
+  expect(theirNiterInput.max).toBe('999');
+  act(() => { fireEvent.change(theirNiterInput, { target: { value: '999' } }); });
   expect(propose()!.disabled).toBe(false);
 
-  act(() => { fireEvent.change(theirNiterInput, { target: { value: '100' } }); });
+  act(() => { fireEvent.change(theirNiterInput, { target: { value: '1000' } }); });
   expect(propose()!.disabled).toBe(true);
-  expect(table()!.querySelector('[data-testid=deal-term-error]')!.textContent).toContain('1 to 99');
+  expect(table()!.querySelector('[data-testid=deal-term-error]')!.textContent).toContain('1 to 999');
   expect(side('deal-they-give').querySelector('[data-testid=deal-forecast]')).toBeNull();
   expect(verdict()).toBeNull();
 
-  act(() => { fireEvent.change(theirNiterInput, { target: { value: '99' } }); });
+  act(() => { fireEvent.change(theirNiterInput, { target: { value: '999' } }); });
   expect(propose()!.disabled).toBe(false);
   act(() => propose()!.click());
   expect(orders()).toEqual([
-    { type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 99 }, { resource: 'Niter', amount: -99 }] },
+    { type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 999 }, { resource: 'Niter', amount: -999 }] },
   ]);
 });
 
@@ -533,7 +542,7 @@ it('aligns DealTable canAsk with blocked forecast checks (engineBlocked, gptFore
   addTo('deal-you-give', 'gpt');
   const inputs = side('deal-you-give').querySelectorAll('input');
   const gptInput = inputs[1]!;
-  act(() => { fireEvent.change(gptInput, { target: { value: '99' } }); });
+  act(() => { fireEvent.change(gptInput, { target: { value: '999' } }); });
   expect(inTable('What would it take?')).toBeUndefined();
 
   // Clearing GPT to invalid text also keeps "What would it take?" disabled.

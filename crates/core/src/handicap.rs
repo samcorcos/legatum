@@ -169,10 +169,7 @@ mod tests {
                 c.handicap,
                 strength_change(Handicap::of(level).strength, base)
             );
-            assert_eq!(
-                c.combat_strength,
-                base + c.promotion_bonus - c.supply_penalty + c.handicap
-            );
+            assert_eq!(c.combat_strength, base + c.promotion_bonus + c.handicap);
             total
         };
         assert!(army(AiDifficulty::Easy) < army(AiDifficulty::Hard));

@@ -216,7 +216,7 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
   it('closed territory prevents healing and fortification while asleep', () => {
     const p = fixture(true, (s) => {
       const unit = s.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
-      Object.assign(unit, { pos: { ...s.cities[1].pos }, hp: 50, fortify: 6 });
+      Object.assign(unit, { pos: fromOffset(15, 6), hp: 50, fortify: 6 });
     });
     const unit = (client: WasmClient | FixtureClient) => client.view(0).units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
     for (const client of [p.fixtureClient, p.core]) {

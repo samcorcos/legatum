@@ -283,7 +283,7 @@ describe('Alliance reports', () => {
     const onYou = formatEvent(betrayed(2, 0), allianceCtx);
     expect(onYou.text).toBe("Team 2 betrayed you: you won't ally with them until turn 72");
     expect(onYou).toMatchObject({ category: 'diplomacy', tone: 'bad', empire: 2, weight: 2 });
-    expect(onYou.details).toEqual(["Leaving an Alliance within 10 turns of signing, declaring war on an ally, or declaring war on an empire you owe Gold a turn to is a betrayal: the betrayed team won't ally with the betrayer for 20 turns."]);
+    expect(onYou.details).toEqual(["Leaving an Alliance within 10 turns of signing or declaring war on an ally is a betrayal. So is choosing war against a former ally within 10 turns of leaving, or declaring war on an empire while paying it Gold each turn. The betrayed team won't ally with the betrayer for 20 turns."]);
     const byYou = formatEvent(betrayed(0, 2), allianceCtx);
     expect(byYou.text).toBe("You betrayed Team 2: Team 2 won't ally with you until turn 72");
     expect(byYou.tone).toBe('bad');
@@ -927,72 +927,21 @@ it('reads a city that had to stop or skip a build as city news with what happens
     .toBe('Hymnal dropped Settler from its plan: it needs 2 population and the city has 1.');
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Spearman: No room for the new unit: move a unit away from the city; kept in queue' }, cities).text)
     .toBe("Hymnal's queued Spearman is waiting: no room for the new unit. It stays in the queue and starts by itself once it can.");
-  expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Pikeman: No Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron; kept in queue' }, cities).text)
-    .toBe("Hymnal's queued Pikeman is waiting: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron. It stays in the queue and starts by itself once it can.");
+  expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Pikeman: Needs 10 Iron: you have 6. +2 a turn, ready in 2 turns; kept in queue' }, cities).text)
+    .toBe("Hymnal's queued Pikeman is waiting: needs 10 Iron: you have 6. +2 a turn, ready in 2 turns. It stays in the queue and starts by itself once it can.");
 });
 
-it('reads the supply events: found, short and restored', () => {
+it('says what a revealed resource brings in each turn, or that you have no deposit', () => {
   const found = formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 2 }, ctx);
-  expect(found.text).toMatch(/^Iron found near .+: \+2 Iron supply$/);
+  expect(found.text).toMatch(/^Iron found near .+: \+2 Iron a turn$/);
   expect(found.icon).toBe('resource-iron');
   // With no deposit there is nothing to build a Mine on, and the fix doesn't repeat the sentence before it.
   expect(formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: null, sources: 0, supply: 0 }, ctx).text)
     .toBe('Iron Working reveals Iron: you have no Iron deposit inside your borders yet. Bring one inside to get Iron.');
-  const here = { q: 3, r: 4 };
-  const short = formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 2, supplied: 6, used: 8 }, { ...ctx, idleSupplyAt: () => here });
-  expect(short).toMatchObject({ text: 'Short of Iron: 2 buildings or units are idle. You have 6 Iron and need 8. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.', tone: 'bad', category: 'economy', icon: 'resource-iron', at: here });
-  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 2, used: 3 }, ctx).text).toBe('Short of Coal: 1 building or unit is idle. You have 2 Coal and need 3. Bring another Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
-  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 0, used: 1, reason: { kind: 'NoDeposit' } }, ctx).text).toBe('Short of Coal: 1 building or unit is idle. You have no Coal and need 1. Bring a Coal deposit inside your borders.');
-  for (const [reason, explanation] of [
-    [undefined, '. 0 Coal available, 2 needed.'],
-    [{ kind: 'Undelivered' }, ' (2 needed). Your delivery did not arrive.'],
-    [{ kind: 'LeasedOut' }, ' (2 needed). All your Coal is leased out.'],
-    [{ kind: 'InactiveDeposits' }, ' (2 needed). Your Coal deposits give no supply now.'],
-  ] as const) {
-    expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 2, supplied: 0, used: 2, reason }, ctx).text)
-      .toBe(`Short of Coal: 2 buildings or units are idle${explanation}`);
-  }
-  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }, ctx)).toMatchObject({ text: 'Iron supply restored', tone: 'good' });
-  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Oil', idle: 0, supplied: 3, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Oil supply is restored");
-  expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({
-    text: 'Short of Steel. Build or restore a Forge for +1 Steel.',
-    details: ['1 unit is idle (no working Forges; need 1).'],
-    tone: 'bad',
-    icon: 'resource-steel',
-  });
-  expect(formatEvent({ type: 'MunitionsShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({
-    text: 'Short of Munitions. Build a Munitions Works and secure Niter and Coal.',
-    tone: 'bad',
-    icon: 'resource-munitions',
-  });
-  expect(formatEvent({ type: 'MicrochipsShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({
-    text: 'Short of Microchips. Check your Chip Fabs, Machines, Silicon and Oil.',
-    details: ['1 unit is idle (no Microchips; need 1).'],
-    icon: 'supply-microchips',
-  });
-  expect(formatEvent({ type: 'MicrochipsShortage', player: 0, idle: 0, supplied: 2, used: 1 }, ctx).text).toBe('Microchips supply restored');
-  expect(formatEvent({ type: 'MachinesShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({
-    text: 'Short of Machines. Build a working Factory and secure Steel and Oil.',
-    tone: 'bad',
-    icon: 'resource-machines',
-    findResource: 'Oil',
-  });
   expect(formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Oil', city: null, sources: 0, supply: 0 }, { ...ctx, industry: true })).toMatchObject({
     text: 'Combustion reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit.',
     findResource: 'Oil',
   });
-  expect(formatEvent({ type: 'ResourceLeaseExpiring', player: 0, from: 1, resource: 'Oil', amount: 2, turns_left: 5 }, ctx)).toMatchObject({
-    text: 'Your 2 Oil lease from Ben ends in 5 turns. Renew it to keep your supply.',
-    tone: 'bad',
-    icon: 'resource-oil',
-    renewLease: { from: 1, resource: 'Oil', amount: 2 },
-  });
-  expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, ctx)).toMatchObject({ text: 'Steel supply restored', tone: 'good' });
-  expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Steel supply is restored");
-  // The last user was lost: nothing came back, so no restoration claim.
-  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 0, supplied: 0, used: 0 }, ctx).text).toBe('No building or unit uses Coal any more');
-  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 0, supplied: 2, used: 0 }, ctx).text).not.toContain('restored');
-  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Oil', idle: 1, supplied: 1, used: 2 }, { ...ctx, idleSupplyNames: () => ['Bomber'] }).text).toContain('Short of Oil: 1 building or unit is idle. Idle: Bomber.');
 });
 
 it('explains a Settler whose destination can no longer hold a city, from what the player knows', async () => {
@@ -1050,6 +999,20 @@ describe('razed cities in the report', () => {
   it('reports a Celtic sack and the Gold carried off', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 175 };
     expect(formatEvent(event, ctx).text).toContain("sacked Hollow Crown's city at this tile and carried off 175 Gold");
+  });
+
+  it('reports Inca Food for each raze tick and a Swiss capture', () => {
+    const at = { q: 2, r: 2 };
+    const cases: [Event, string][] = [
+      [{ type: 'CityRazeTick', city: 1, owner: 0, from: 2, at, population_left: 2, food: 10 }, '(+10 Food)'],
+      [{ type: 'CityRazed', city: 1, from: 2, by: 0, at, ordered: true, food: 10 }, 'and gained 10 Food'],
+      [{ type: 'CityCaptured', city: 1, from: 2, to: 0, food: 80 }, 'and gained 80 Food'],
+    ];
+    for (const [event, reward] of cases) {
+      const line = formatEvent(event, ctx);
+      expect(line.text).toContain(reward);
+      expect(line.text).not.toContain('Gold');
+    }
   });
 
   it('reports an ordered raze and its private Gold without calling it a Celtic sack', () => {

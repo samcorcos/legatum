@@ -8,13 +8,14 @@ import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
 import { attacksInMelee, itemName, RULES, unitClass } from './data';
 import { factionIfMet } from './empires';
 import { airDefenceSpentText, capturedNow, capturePointFor, type forecastModel } from './forecastModel';
+import { returnsHome } from './foreignCity';
 import { distance } from './hex';
 import { captureHoldLine } from './holdSources';
 import { forecastEraHeadline, outclasses } from './map/unitEra';
 import { isCalmRouteNote } from './path';
 import type { BattleForecast, Hex, PlayerView, UnitKind, UnitView } from './types';
 import { captureUpkeepForecast } from './ui/cityUpkeepForecast';
-import { cityEntryWarning, garrisonHeadline, homecomingLine, spillLine, wallsLine } from './ui/forecastWarnings';
+import { cityEntryWarning, garrisonHeadline, spillLine, wallsLine } from './ui/forecastWarnings';
 
 type Model = ReturnType<typeof forecastModel>;
 
@@ -58,10 +59,13 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
 
   // What a capture scores, first: it can decide the attack.
   if (city && !m.assault?.city_destroyed) {
-    if (!o.ranged && capturePointFor(view, city, unit.owner)) note('capital-vp', view.diplomacy?.limited ? `+1 VP if you keep ${city.name} at Peace` : `+1 VP while you hold ${city.name}`, 'vp', 'vp');
+    const back = city.occupied_from === unit.owner;
+    // Freed for another empire, it goes back to them this turn.
+    const freed = !back && returnsHome(view, city, unit.owner);
+    if (!o.ranged && !freed && capturePointFor(view, city, unit.owner)) note('capital-vp', back ? `+1 VP if you retake ${city.name}` : `+1 VP if you keep ${city.name} at Peace`, 'vp', 'vp');
     if (melee && !sacks) note('hold', captureHoldLine(view, city), 'vp', 'vp');
-    note('homecoming', homecomingLine(city, unit, o.ranged, capturedNow(m)), 'good', 'city');
-    if (melee && city.owner !== unit.owner && !sacks) note('upkeep', captureUpkeepForecast(view), 'bad', 'yield-gold');
+    note('homecoming', capturedNow(m) ? null : m.homeLine, 'good', 'city');
+    if (melee && city.owner !== unit.owner && !sacks) note('upkeep', captureUpkeepForecast(view, city, unit.owner), 'bad', 'yield-gold');
     if (m.sackGold != null && m.sackGold > 0) {
       const reward = `+${m.sackGold} Gold (${RULES.celtsSackGoldPerPopulation} per population).`;
       note('sack', m.takenNow ? `The city burns for ${reward}` : `If you take the city, it burns for ${reward}`, m.takenNow ? 'good' : 'plain', 'yield-gold');

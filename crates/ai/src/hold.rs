@@ -78,14 +78,7 @@ pub fn army_value(u: &UnitView) -> i32 {
     if !u.military {
         return 0;
     }
-    legatum_core::army::combat_value(
-        u.strength,
-        u.ranged,
-        u.hp,
-        u.level,
-        u.unsupplied.is_some(),
-        u.handicap,
-    )
+    legatum_core::army::combat_value(u.strength, u.ranged, u.hp, u.level, u.handicap)
 }
 
 /// Priority for hitting `owner`'s unit or city while its team counts down to victory, 0 when

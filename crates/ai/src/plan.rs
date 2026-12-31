@@ -35,7 +35,7 @@ use legatum_core::{
     AiDifficulty, CityId, Faction, Hex, Order, ProductionItem, TeamId, UnitId, UnitKind,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The containment term the search adds past its rollout horizon (`search_decision_with`).
 const LEADER_RACE: &str = "leader's race";
@@ -249,6 +249,7 @@ mod late_capture_value_tests {
                 vp: 9,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: view.team_of(ENEMY),
@@ -256,6 +257,7 @@ mod late_capture_value_tests {
                 vp: 4,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();
@@ -528,6 +530,31 @@ pub struct PlanMemory {
     /// keyed by `(slot_key, recipient_team)`. Cleared once no `Deed::Gift` need is active.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mission_gift_target: Option<(u8, TeamId)>,
+    /// Direct allies observed on `last_seen_turn`, mapped to `SecurityTreaty::started_turn`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prev_allies: BTreeMap<TeamId, u32>,
+    /// Whole Alliance side (`v.diplomacy.side(v.team)`) observed on `last_seen_turn`, used to
+    /// detect `end_warring_alliances` dissolutions without blaming a partner.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub prev_side: BTreeSet<TeamId>,
+    /// Direct allies to which we issued `BreakTreaty(Security)` on `last_seen_turn`.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub self_broke_allies: BTreeSet<TeamId>,
+    /// Public city counts per team observed on `last_seen_turn`, used to exempt a partner that
+    /// lost a city from quick-exit attribution.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prev_city_counts: BTreeMap<TeamId, usize>,
+    /// Whether our team was the public leader, `pact.target`, near victory, or on a Victory Hold
+    /// on `last_seen_turn` (Principle 6 exemption).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prev_was_leader: bool,
+    /// Last turn on which Alliance memory was reconciled (guards same-turn replans and gaps).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen_turn: Option<u32>,
+    /// Recorded quick Alliance exits by each partner team: `(exit_turn, weight_pct)` where
+    /// `weight_pct` is `1..=100`. Pruned once the decay window (`60` turns) expires.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub quick_alliance_exits: BTreeMap<TeamId, Vec<(u32, u8)>>,
 }
 
 /// A searched lean on the scripted knobs, held until the next search (Hard+Search only).
@@ -1747,15 +1774,15 @@ impl Planner<'_> {
             (t.economy as i64 * weight / total_weight) as i32
         }) * self.decisions.capture_economy_percent
             / 100;
-        // The city's strategic deposits: the Forges and Factories their supply would put to
-        // work for us, and what their owner loses (`supply_value.rs`).
+        // The city's strategic deposits: what their income would pay for, and the units their
+        // owner could not replace (`supply_value.rs`).
         let (supply_gain, supply_loss) =
             crate::supply_value::capture_value_cached(v, &self.supply_demand, city);
-        // A seat short of supply (idle users, or cities ready for a Forge or Factory with no
-        // Iron or Coal to spare) counts a deposit city's supply for more: the shortage is the
+        // A seat whose stock and income will not cover what it wants to build with its era's
+        // resource counts a deposit city's income for more: the shortage is the
         // reason. The Production is also a term of its own (`supply_term` win-chance points per
         // Production per turn): its share of the public economy metric is too small to move a
-        // target choice, though supply is what Forges, Factories and Pikemen run on.
+        // target choice, though Forges, Factories and Pikemen all cost materials.
         let shortage = if crate::supply_value::short_cached(v, &self.supply_demand) {
             self.decisions.supply_shortage_percent
         } else {
@@ -1765,6 +1792,8 @@ impl Planner<'_> {
             (supply_gain + supply_loss / 2) * self.decisions.supply_term * shortage / 100;
         let supply_gain = supply_gain * self.decisions.supply_value_percent / 100;
         let supply_loss = supply_loss * self.decisions.supply_value_percent / 100;
+        // Limited wars: a city freed for a friend hurts its holder and adds nothing to our team.
+        let given_away = city.freed_for.is_some_and(|home| !v.same_team(v.me, home));
         // A capture after a holder's countdown ends comes too late to matter: it has won.
         let in_time = crate::hold::rival_hold_of(v, owner)
             .is_none_or(|h| f.turns.max(1) <= h.turns_left as i32);
@@ -1800,7 +1829,7 @@ impl Planner<'_> {
                     t.vp -= 100 * denied;
                 });
                 self.project_capital_capture(&mut win, city);
-            } else {
+            } else if !given_away {
                 let (goal_taken, _) = self.capture_goal_swing(city);
                 adjust(&mut win, v.team, |t| {
                     t.cities += 10 * falls;
@@ -1923,7 +1952,7 @@ impl Planner<'_> {
             ));
         }
         self.push_retaliation_term(&mut terms, q, c_common, owner, &f.force, || hit.chance());
-        if supply_points > 0 && in_time && !self.sacks_city(city) {
+        if supply_points > 0 && in_time && !given_away && !self.sacks_city(city) {
             terms.push(("supply".into(), p * supply_points / 100));
         }
         let captive_tech = self.greece_captive_tech_value(city);
@@ -2642,7 +2671,7 @@ impl Planner<'_> {
         let v = self.view();
         if v.units
             .iter()
-            .any(|u| u.pos == city.pos && u.military && u.owner == city.owner)
+            .any(|u| crate::analysis::defends_city(v, u, city))
         {
             return None;
         }
@@ -2695,7 +2724,7 @@ impl Planner<'_> {
                 let garrisoned = v
                     .units
                     .iter()
-                    .any(|u| u.pos == c.pos && u.military && u.owner == c.owner);
+                    .any(|u| crate::analysis::defends_city(v, u, c));
                 let bought = self
                     .bought_defender(c)
                     .map_or(0, |u| crate::analysis::threat_power(v, &u));
@@ -5451,6 +5480,7 @@ mod sparta_expedition_tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
         p.difficulty = AiDifficulty::Hard;
@@ -5521,6 +5551,7 @@ mod march_past_reach_tests {
             blocked_reason: None,
             upkeep: 0,
             betrayal: false,
+            betrayed_teams: Vec::new(),
         });
         let city = v.cities.iter().find(|c| c.id == CityId(2)).unwrap().clone();
         let forecast = |gene: i32| {
@@ -5761,6 +5792,7 @@ mod march_past_reach_tests {
                 vp: 1,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             legatum_core::view::TeamStanding {
                 team: against,
@@ -5768,6 +5800,7 @@ mod march_past_reach_tests {
                 vp: 1,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ]
         .into();

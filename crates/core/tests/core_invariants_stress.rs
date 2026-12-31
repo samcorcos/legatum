@@ -64,6 +64,7 @@ fn order_tag(order: &Order) -> &'static str {
         Order::SetResearchQueue { .. } => "SetResearchQueue",
         Order::SetResearchGoal { .. } => "SetResearchGoal",
         Order::SetScienceConversion { .. } => "SetScienceConversion",
+        Order::SetReserve { .. } => "SetReserve",
         Order::RangedAttack { .. } => "RangedAttack",
         Order::UpgradeUnit { .. } => "UpgradeUnit",
         Order::UpgradeSiege { .. } => "UpgradeSiege",
@@ -120,6 +121,7 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "SetResearchQueue",
     "SetResearchGoal",
     "SetScienceConversion",
+    "SetReserve",
     "RangedAttack",
     "UpgradeUnit",
     "UpgradeSiege",
@@ -673,20 +675,17 @@ fn assert_deep_invariants(state: &GameState, context: &str) {
                 deal.to
             );
         }
-        for deal in &d.resource_deals {
-            assert!(
-                !state.at_war(deal.from, deal.to),
-                "{context}: active resource deal between at-War players {:?} and {:?}",
-                deal.from,
-                deal.to
-            );
-            assert!(
-                state.player(deal.from).alive && state.player(deal.to).alive,
-                "{context}: active resource deal involves eliminated player ({:?}, {:?})",
-                deal.from,
-                deal.to
-            );
-        }
+    }
+}
+
+/// 100 of every raw resource for everybody: enough for builds, upgrades, Siege and deals.
+fn fill_stockpiles(state: &mut GameState) {
+    for p in &mut state.players {
+        p.stock = Resource::STRATEGIC
+            .into_iter()
+            .filter_map(legatum_core::industry::SupplyKind::from_resource)
+            .map(|kind| (kind, 100))
+            .collect();
     }
 }
 
@@ -769,7 +768,7 @@ fn make_early_game(
 /// Build a rich late-game/mid-game state with 8 diverse factions, all technologies unlocked for
 /// some players, aircraft in hangars, promoted veterans (ground & air), captured raze-eligible
 /// cities, strategic/bonus resources & improvements, wonders, diplomacy relations (Peace, War,
-/// Alliance, Open Borders, proposals, GPT & resource leases), and barbarians enabled.
+/// Alliance, Open Borders, proposals, GPT), and barbarians enabled.
 fn make_rich_midgame(seed: u64, faction_offset: usize) -> GameState {
     let width = 26;
     let height = 20;
@@ -994,7 +993,7 @@ fn make_rich_midgame(seed: u64, faction_offset: usize) -> GameState {
     }
 
     // Set up varied diplomatic relations: contacts met, some wars, an alliance, open borders,
-    // an active GPT deal, and an active resource lease.
+    // and an active GPT deal.
     let all_teams = state.teams();
     if let Some(d) = &mut state.diplomacy {
         d.meet_all(&all_teams);
@@ -1031,16 +1030,9 @@ fn make_rich_midgame(seed: u64, faction_offset: usize) -> GameState {
                 turns_left: 10,
             });
         }
-        d.resource_deals.push(diplomacy::ActiveResourceDeal {
-            from: PlayerId(0),
-            to: PlayerId(5),
-            resource: Resource::Iron,
-            amount: 1,
-            turns_left: 10,
-        });
     }
 
-    legatum_core::resources::update_supply(&mut state, &mut Vec::new());
+    fill_stockpiles(&mut state);
     legatum_core::visibility::update_explored(&mut state);
     assert_deep_invariants(&state, "make_rich_midgame initial");
     state
@@ -1429,6 +1421,10 @@ fn generate_exhaustive_fuzz_orders(
         list.push(Order::SetScienceConversion {
             to: pick(&mut rng, ALL_CONVERSIONS),
         });
+        list.push(Order::SetReserve {
+            kind: legatum_core::SupplyKind::Steel,
+            keep: rng.range(0, 70) as i32 - 10,
+        });
 
         // 4. Air variants
         list.push(Order::AirStrike {
@@ -1554,13 +1550,12 @@ fn all_order_variants_adversarial_fuzz_and_deep_invariants() {
     }
 
     // Regime B: Rich mid/late-game states across 2 faction offsets (covering all 13 factions,
-    // aircraft, promotions, razing, treaties, GPT/resource deals, modern techs, wonders).
+    // aircraft, promotions, razing, treaties, GPT and resource deals, modern techs, wonders).
     for (i, &seed) in [9001_u64, 9002].iter().enumerate() {
         let mut state = make_rich_midgame(seed, i * 6);
-        // The first game also plays with Provinces and Limited wars on.
+        // The first game also plays with Provinces on.
         let provinces = i == 0;
         state.setup.rule_experiments.provinces = provinces;
-        state.setup.rule_experiments.limited_wars = provinces;
         for step in 0..10 {
             let orders = generate_exhaustive_fuzz_orders(&state, seed, step, &mut seen_tags);
             total_orders_processed += orders.values().map(Vec::len).sum::<usize>();
@@ -2705,7 +2700,7 @@ fn determinism_across_repeated_runs_and_view_consistency_and_privacy() {
 }
 
 /// 6. Active valid execution of advanced mid/late-game mechanics (diplomatic deals with GPT +
-///    resource leases, air strikes/recon/rebase/upgrade/promotions/renaming, siege,
+///    resource deals, air strikes/recon/rebase/upgrade/promotions/renaming, siege,
 ///    pillage, gradual razing, gifts, faction rites: Tomb, Broadcast + ChooseFreeTechs,
 ///    RetireVeteran, CallTheWild, ScienceConversion) followed by save/load
 ///    JSON round-trip and multi-turn continuation equivalence.
@@ -2887,7 +2882,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         }
     }
     // Meet all teams; set Team 0 at War with Team 6 (P7) so Pillage and AirStrike work;
-    // keep Team 0 at Peace with Team 1 (P2) for Trade deal (gold + GPT + Iron lease).
+    // keep Team 0 at Peace with Team 1 (P2) for Trade deal (gold + GPT + Iron).
     let teams = state.teams();
     if let Some(d) = &mut state.diplomacy {
         d.meet_all(&teams);
@@ -2900,7 +2895,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         }
         d.next_war_id = 2;
     }
-    legatum_core::resources::update_supply(&mut state, &mut Vec::new());
+    fill_stockpiles(&mut state);
     legatum_core::visibility::update_explored(&mut state);
     assert_deep_invariants(&state, "active_execution init");
 
@@ -2957,7 +2952,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
                     food_per_turn: 0,
                     resources: vec![ResourceTerm {
                         resource: Resource::Iron,
-                        amount: 1,
+                        amount: 60,
                     }],
                 },
             ],
@@ -3048,7 +3043,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         "Raze tick did not fire"
     );
 
-    // Turn 2: P2 accepts P0's Trade proposal (activating GPT + resource lease), P1 spends free
+    // Turn 2: P2 accepts P0's Trade proposal (starting the GPT and handing over the Iron), P1 spends free
     // tech from Athens Broadcast, P0 toggles Raze off and removes the Siege, P1 pauses Tomb.
     let prop_id = state1
         .diplomacy
@@ -3113,15 +3108,13 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         !original.diplomacy.as_ref().unwrap().gpt_deals.is_empty(),
         "accepted Trade did not activate GPT deal"
     );
-    assert!(
-        !original
-            .diplomacy
-            .as_ref()
-            .unwrap()
-            .resource_deals
-            .is_empty(),
-        "accepted Trade did not activate resource lease"
-    );
+    let iron = |s: &GameState, p| {
+        let kind = legatum_core::industry::SupplyKind::Iron;
+        legatum_core::stockpile::held(s.player(PlayerId(p)), kind)
+    };
+    let gained = |p| iron(&original, p) - iron(&state1, p);
+    assert!(gained(2) >= 60, "accepted Trade did not hand over the Iron");
+    assert!(gained(0) <= -40, "the seller kept the Iron it sold");
     assert!(
         original
             .player(PlayerId(1))

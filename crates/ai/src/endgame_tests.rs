@@ -53,6 +53,7 @@ fn endgame() -> PlayerView {
         vp: 9,
         target: 10,
         victory_hold: None,
+        fought: true,
     });
     set_work_completed(&mut v, true);
     let d = v.cities[0].detail.as_mut().unwrap();
@@ -179,6 +180,7 @@ fn celts_does_not_buy_a_settler_when_its_city_goal_is_already_met() {
         vp: 9,
         target: 10,
         victory_hold: None,
+        fought: true,
     }]
     .into();
     set_work_completed(&mut v, true);
@@ -406,6 +408,7 @@ fn athens_finish_the_third_lab_before_more_optional_infrastructure() {
         vp: 8,
         target: 10,
         victory_hold: None,
+        fought: true,
     });
     assert_eq!(choose(&v), Some(LAB));
     v.research.known.retain(|t| *t != TechId::Philosophy);

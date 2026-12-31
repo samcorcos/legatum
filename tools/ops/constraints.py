@@ -5,7 +5,7 @@
   python3 tools/ops/constraints.py --dry-run  the same, without the ledger row
 
 For every pull request merged in the window, the time from opening to live is cut into stages that
-add up exactly, so the longest total is where the next fix should go. "draft" is the time before a pull
+add up exactly, so the totals show where the time went. One cause can sit in several stages: rank causes, not stages. "draft" is the time before a pull
 request was first marked ready: mostly building, though it can include idle time. Some times are
 estimates. A push is when GitHub created that commit's first checks (its first CI run for the final
 push), so time before a push that GitHub no longer shows (force-pushed away, or older than the last
@@ -14,7 +14,7 @@ Runner figures come from an evenly spaced sample of CI runs, because reading eve
 run would use up the shared API allowance.
 The ledger is a local file ($LEGATUM_CONSTRAINTS_DIR, default ~/.local/state/legatum-constraints).
 """
-import argparse, concurrent.futures as cf, json, os, pathlib, subprocess, sys
+import argparse, concurrent.futures as cf, json, os, pathlib, subprocess, sys, time
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "gates"))
@@ -71,6 +71,27 @@ def failed_reviews(pr):
     return sorted(out)
 
 
+def rework(prs):
+    """How often review was done again. The stages spread this cost out, so they cannot show it.
+
+    `first_failed`: the first reviewed commit got at least one FAIL, even if a later verdict passed it.
+    `passed_then_replaced`: earlier reviewed commits with a peer PASS and no FAIL."""
+    out = {"reviewed": 0, "first_failed": 0, "commits_reviewed": 0, "passed_then_replaced": 0}
+    for pr in prs:
+        heads = {}  # commit -> its verdicts, in the order the commits were first reviewed
+        for c in sorted(pr["comments"]["nodes"], key=lambda c: c["createdAt"]):
+            parsed = parse_comment({"user": c["author"] or {}, "body": c["body"]})
+            if parsed:
+                heads.setdefault(parsed[1], []).append(parsed[2])
+        failed = ["FAIL" in [v for r in roles for v in r.values()] for roles in heads.values()]
+        passed = [any(r.get("peer") == "PASS" for r in roles) for roles in heads.values()]
+        out["reviewed"] += bool(heads)
+        out["first_failed"] += failed[:1] == [True]
+        out["commits_reviewed"] += len(heads)
+        out["passed_then_replaced"] += sum(p and not f for p, f in list(zip(passed, failed))[:-1])
+    return out
+
+
 def before_final_push(opened, pushed, pr):
     """Cut opened -> final push at each push and each failed review. The parts always add up."""
     out = dict.fromkeys(("draft", "after_fail", "merge_push", "other_push"), 0.0)
@@ -111,10 +132,20 @@ def stages(opened, pushed, ci, review, merged, pr, live=None):
 PR_QUERY = """query($q:String!,$after:String){search(query:$q,type:ISSUE,first:25,after:$after){
  pageInfo{hasNextPage endCursor} nodes{... on PullRequest{number createdAt mergedAt headRefOid mergeCommit{oid}
  timelineItems(first:1,itemTypes:READY_FOR_REVIEW_EVENT){nodes{... on ReadyForReviewEvent{createdAt}}}
- comments(last:100){nodes{createdAt body author{login}}}
+ comments(last:100){totalCount nodes{createdAt body author{login}}}
  history:commits(last:20){totalCount nodes{commit{oid parents{totalCount} checkSuites(first:1){nodes{createdAt}}}}}
  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{
   ... on CheckRun{name conclusion completedAt checkSuite{createdAt workflowRun{workflow{name}}}}}}}}}}}}}}"""
+
+
+def all_comments(number):
+    out, page = [], 1
+    while True:
+        rows = gh(f"repos/{REPO}/issues/{number}/comments?per_page=100&page={page}")
+        out += [{"createdAt": r["created_at"], "body": r["body"] or "", "author": r["user"]} for r in rows]
+        if len(rows) < 100:
+            return out
+        page += 1
 
 
 def merged_prs(since):
@@ -123,10 +154,65 @@ def merged_prs(since):
         args = ["graphql", "-f", "query=" + PR_QUERY,
                 "-f", f"q=repo:{REPO} is:pr is:merged merged:>={since:%Y-%m-%dT%H:%M:%SZ}"]
         page = gh(*args, *(["-f", "after=" + after] if after else []))["data"]["search"]
+        for pr in page["nodes"]:
+            if pr["comments"]["totalCount"] > len(pr["comments"]["nodes"]):
+                pr["comments"]["nodes"] = all_comments(pr["number"])  # the first reviews are in the older ones
         out += page["nodes"]
         after = page["pageInfo"]["endCursor"]
         if not page["pageInfo"]["hasNextPage"]:
             return out
+
+
+OPEN_QUERY = """query($after:String){repository(owner:"samcorcos",name:"legatum"){pullRequests(states:OPEN,first:50,after:$after){
+ pageInfo{hasNextPage endCursor} nodes{number isDraft createdAt mergeable
+ timelineItems(first:1,itemTypes:READY_FOR_REVIEW_EVENT){nodes{... on ReadyForReviewEvent{createdAt}}}
+ commits(last:1){nodes{commit{status{context(name:"peer-review"){state}}
+  checkSuites(last:50){nodes{status workflowRun{runNumber workflow{name}}
+   checkRuns(last:5,filterBy:{checkName:"ci-ok",checkType:LATEST}){nodes{databaseId conclusion}}}}}}}}}}}"""
+
+
+def ci_green(commit):
+    """Did the newest CI run finish with ci-ok green? An older success never hides a newer run."""
+    ci = [s for s in commit["checkSuites"]["nodes"]
+          if s["workflowRun"] and s["workflowRun"]["workflow"]["name"] == "CI"]
+    if not ci:
+        return False
+    # A rerun keeps its run number and sets the status back to unfinished.
+    newest = max(ci, key=lambda s: s["workflowRun"]["runNumber"])
+    last = max(newest["checkRuns"]["nodes"], key=lambda r: r["databaseId"], default=None)
+    return newest["status"] == "COMPLETED" and bool(last) and last["conclusion"] == "SUCCESS"
+
+
+def ready_prs():
+    out, after = [], None
+    while True:
+        page = gh("graphql", "-f", "query=" + OPEN_QUERY,
+                  *(["-f", "after=" + after] if after else []))["data"]["repository"]["pullRequests"]
+        out += [pr for pr in page["nodes"] if not pr["isDraft"]]
+        after = page["pageInfo"]["endCursor"]
+        if not page["pageInfo"]["hasNextPage"]:
+            return out
+
+
+def open_prs(now):
+    """The ready pull requests that have not merged. The stages above only see the ones that have."""
+    prs = ready_prs()
+    if any(pr["mergeable"] == "UNKNOWN" for pr in prs):
+        time.sleep(5)  # GitHub works out conflicts only once asked
+        prs = ready_prs()
+    out = {"ready": len(prs), "conflict": [], "conflict_unknown": [], "approved_and_green": []}
+    ages = []
+    for pr in prs:
+        marked, commit = pr["timelineItems"]["nodes"], pr["commits"]["nodes"][0]["commit"]
+        ages.append(hours(when(marked[0]["createdAt"] if marked else pr["createdAt"]), now))
+        ok = ((commit["status"] or {}).get("context") or {}).get("state") == "SUCCESS"
+        if pr["mergeable"] == "CONFLICTING":
+            out["conflict"].append(pr["number"])
+        elif pr["mergeable"] != "MERGEABLE":
+            out["conflict_unknown"].append(pr["number"])
+        elif ok and ci_green(commit):
+            out["approved_and_green"].append(pr["number"])
+    return {**out, "age_h_p50": pct(ages, .5), "age_h_p90": pct(ages, .9)}
 
 
 def approved(statuses, merged):
@@ -197,7 +283,7 @@ def spaced(items, n):
 
 
 def job_times(jobs):
-    """[(minutes waiting for a runner, minutes running)] for the jobs that ran."""
+    """[(minutes waiting for a runner, minutes running, on a Mac)] for the jobs that ran."""
     out = []
     for j in jobs:
         if j["conclusion"] in (None, "skipped") or not j["started_at"] or not j["completed_at"]:
@@ -205,7 +291,7 @@ def job_times(jobs):
         wait, run = (60 * hours(when(a), when(b)) for a, b in
                      ((j["created_at"], j["started_at"]), (j["started_at"], j["completed_at"])))
         if run:
-            out.append((wait, run))
+            out.append((wait, run, any(x.startswith("macos") for x in j.get("labels", []))))
     return out
 
 
@@ -223,7 +309,7 @@ def ci_facts(pool, all_runs, total):
     jobs = list(pool.map(lambda r: job_times(actions(f"runs/{r['id']}/jobs?per_page=100")["jobs"]), sample))
     spent = {"success": 0.0, "failure": 0.0, "cancelled": 0.0}
     for r, js in zip(sample, jobs):
-        spent[r["conclusion"]] += sum(run for _, run in js)
+        spent[r["conclusion"]] += sum(x[1] for x in js)
     whole = [js for r, js in zip(sample, jobs) if js and r["conclusion"] == "success"]
     wall = [60 * hours(when(r["run_started_at"]), when(r["updated_at"]))
             for r in ended if r["conclusion"] == "success" and r["run_attempt"] == 1]
@@ -232,11 +318,14 @@ def ci_facts(pool, all_runs, total):
         if r["conclusion"] == "cancelled" and r["event"] == "pull_request":
             branches[r["head_branch"]] = branches.get(r["head_branch"], 0) + 1
     used = sum(spent.values())
+    waits = {mac: [x[0] for js in jobs for x in js if x[2] is mac] for mac in (True, False)}
     return {"runs": total, "runs_read": len(all_runs),
             "cancelled_runs": sum(r["conclusion"] == "cancelled" for r in ended),
             "wall_min_p50": pct(wall, .5), "wall_min_p90": pct(wall, .9),
             "longest_job_min_p50": pct([max(x[1] for x in js) for js in whole], .5),
             "longest_wait_min_p50": pct([max(x[0] for x in js) for js in whole], .5),
+            "mac_wait_min": [pct(waits[True], .5), pct(waits[True], .9)],
+            "linux_wait_min": [pct(waits[False], .5), pct(waits[False], .9)],
             "cancelled_share_of_runner_time": round(spent["cancelled"] / used, 2) if used else None,
             "failed_share_of_runner_time": round(spent["failure"] / used, 2) if used else None,
             "most_cancelled": sorted(branches.items(), key=lambda b: -b[1])[:3], "sampled_runs": len(sample)}
@@ -248,7 +337,7 @@ def measure(now, window):
     since = now - timedelta(hours=window)
     with cf.ThreadPoolExecutor(8) as pool:
         # Not submitted to the pool: runs() itself waits on pool workers.
-        prs_later = pool.submit(merged_prs, since)
+        prs_later, open_later = pool.submit(merged_prs, since), pool.submit(open_prs, now)
         total, ci_runs = runs(pool, "ci.yml", since)
         _, deploys = runs(pool, "deploy-web.yml", since)
         ci = ci_facts(pool, ci_runs, total)
@@ -272,7 +361,7 @@ def measure(now, window):
         table[s] = {"total_h": round(sum(x for x, _ in v), 1), "p50_h": pct([x for x, _ in v], .5),
                     "p90_h": pct([x for x, _ in v], .9), "worst": [n for _, n in sorted(v, reverse=True)[:3]]}
     return {"at": now.isoformat(timespec="seconds"), "window_h": window, "merged": len(prs),
-            "unreadable": skipped, "long": sum(pr["history"]["totalCount"] > len(pr["history"]["nodes"]) for pr in prs), "undeployed": undeployed, "stages": table, "ci": ci}
+            "unreadable": skipped, "long": sum(pr["history"]["totalCount"] > len(pr["history"]["nodes"]) for pr in prs), "undeployed": undeployed, "stages": table, "rework": rework(prs), "ci": ci, "open": open_later.result()}
 
 
 def earlier(rows, now, back=24):
@@ -292,11 +381,25 @@ def report(row, old):
         was = f", was {old['stages'][name]['total_h']} h a day ago" if old and name in old["stages"] else ""
         out.append(f"  {s['total_h']:7.1f} h  {STAGES[name]}{was}\n"
                    f"             typical {s['p50_h']} h, slowest tenth {s['p90_h']} h, worst {s['worst']}")
+    w, was = row["rework"], (old or {}).get("rework")
+    n = max(w["reviewed"], 1)
+    out += ["", "Work done more than once (its cost is spread over the stages above):",
+            f"  first reviewed commit got at least one FAIL: {w['first_failed']} of {w['reviewed']} pull requests ({w['first_failed'] / n:.0%})"
+            + (f", was {was['first_failed']} of {was['reviewed']} a day ago" if was else ""),
+            f"  commits reviewed per pull request: {w['commits_reviewed'] / n:.1f}",
+            f"  commits with a peer PASS and no FAIL, replaced and reviewed again: {w['passed_then_replaced']}"]
+    o = row["open"]
+    out += ["", f"Open and ready now: {o['ready']}, typical age {o['age_h_p50']} h, slowest tenth {o['age_h_p90']} h",
+            f"  conflict with master: {o['conflict'] or 'none'}"
+            + (f" (GitHub has not said for {o['conflict_unknown']})" if o["conflict_unknown"] else ""),
+            f"  approved, green and not merged: {o['approved_and_green'] or 'none'}"]
     was = f" (a day ago {old['ci']['wall_min_p50']} / {old['ci']['wall_min_p90']})" if old else ""
     share = lambda x: "unknown" if x is None else f"{x:.0%}"
     out += ["", f"CI: {ci['runs']} runs, {ci['cancelled_runs']} of the latest {ci['runs_read']} cancelled",
             f"  successful run: typical {ci['wall_min_p50']} min, slowest tenth {ci['wall_min_p90']} min{was}",
             f"  inside one run: longest job {ci['longest_job_min_p50']} min, longest wait for a runner {ci['longest_wait_min_p50']} min",
+            f"  one job's wait for a runner, typical / slowest tenth: Mac {ci['mac_wait_min'][0]} / {ci['mac_wait_min'][1]} min, "
+            f"other {ci['linux_wait_min'][0]} / {ci['linux_wait_min'][1]} min",
             f"  runner time on cancelled runs {share(ci['cancelled_share_of_runner_time'])}, on failed runs "
             f"{share(ci['failed_share_of_runner_time'])} (sample of {ci['sampled_runs']} runs)",
             f"  most cancelled branches: {', '.join(f'{b} {n}' for b, n in ci['most_cancelled']) or 'none'}"]

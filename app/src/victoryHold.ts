@@ -1,5 +1,5 @@
 // The hold-to-win rule in one place: a team wins by VP only after holding its VP target at the end
-// of N consecutive turns (core `data::VP_HOLD_TURNS`). The turn it reaches the target is the
+// of N consecutive turns (core `data::VP_HOLD_TURNS`). The first turn end at the target, once the team has fought a rival, is the
 // first turn held, so the count starts at 1 and the win comes when it reaches N. Every screen that
 // words the rule (alarm, guide, game over, tooltips) reads it from here.
 import type { PlayerView, TeamId } from './types';

@@ -98,7 +98,7 @@ pub fn resource_benefit_lines(view: &PlayerView, r: Resource) -> Vec<String> {
     if strategic {
         let each = supply_per_deposit(me);
         lines.push(format!(
-            "Supplies {each} {} inside your borders, {} with {}",
+            "+{each} {} a turn inside your borders, +{} with {}",
             resources::name(r),
             each + supply_per_mine(me),
             a_works(r)

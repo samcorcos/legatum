@@ -95,7 +95,8 @@ pub fn project_wars_on_view(view: &mut PlayerView, declared: &[TeamId]) {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattleForecast {
-    /// The visible garrison falls without relief, capture or destruction of the city.
+    /// Whom the city goes back to: a friend this capture frees it for, or the empire that gets it
+    /// if the visible garrison falls without relief, capture or destruction of the city.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub liberated_to: Option<PlayerId>,
     /// Visible enemy shooters can kill the conquering unit on the fallen city.
@@ -355,8 +356,6 @@ fn fighter<'a>(view: &PlayerView, u: &'a crate::view::UnitView, at: Hex) -> comb
         phalanx: phalanx_neighbour(view, u),
         homeland: crate::data::is_cossack_rules(off, made_by, u.kind)
             && view_in_or_adjacent_own_territory(view, u.owner, at),
-        unsupplied: u.unsupplied,
-        unsupplied_steel: u.unsupplied_steel,
         barbarian: u.owner.is_barbarian(),
         handicap: u.handicap,
     }
@@ -587,13 +586,6 @@ pub(crate) fn aircraft_strike_unit(
         upgrade_breakdown: None,
         upgrade_need: None,
         upgrade_supply_needs: Vec::new(),
-        unsupplied: a.unsupplied,
-        unsupplied_manufactured: a.unsupplied_manufactured,
-        also_unsupplied: a.also_unsupplied,
-        unsupplied_siege_steel: false,
-        unsupplied_steel: a.unsupplied_steel,
-        unsupplied_loss: (a.unsupplied.is_some() || a.unsupplied_steel)
-            .then(|| crate::resources::unsupplied_penalty(stats.ranged)),
         upgrade_supply_blocker: None,
         upgrade_held_back: None,
         upgrade_full_plan: None,
@@ -647,8 +639,6 @@ fn air_defence_forecast(
         promotions: &[],
         phalanx: false,
         homeland: false,
-        unsupplied: None,
-        unsupplied_steel: false,
         barbarian: false,
         handicap: crate::handicap::in_view(view, city.owner).strength,
     };
@@ -725,11 +715,10 @@ pub fn forecast_attack_mode(
 ) -> Option<BattleForecast> {
     let mut forecast = forecast_attack_mode_inner::<true>(view, attacker, target, mode)?;
     // The same staged overflow, counterattack and interception as a pooled assault.
-    if view.rule_experiments.limited_wars
-        && view.cities.iter().any(|c| {
-            c.pos == target && (c.occupation_lock.is_some() || forecast.garrison.is_some())
-        })
-        && let Some(a) = assault::project(view, attacker, target, &forecast, &[], &[])
+    if view.cities.iter().any(|c| {
+        c.pos == target
+            && (c.occupation_lock.is_some() || c.freed_for.is_some() || forecast.garrison.is_some())
+    }) && let Some(a) = assault::project(view, attacker, target, &forecast, &[], &[])
     {
         forecast.liberated_to = a.liberated_to;
         forecast.garrison_at_risk = a.garrison_at_risk;
@@ -750,7 +739,7 @@ pub fn forecast_attack_mode_quiet(
     forecast_attack_mode_inner::<false>(view, attacker, target, mode)
 }
 
-/// Limited wars: taking `city` sends it home whole, to a legal owner the viewer is not at War
+/// Taking `city` sends it home whole, to a legal owner the viewer is not at War
 /// with (`limited_wars::liberates`).
 pub fn returns_home(view: &PlayerView, city: &crate::view::CityView) -> bool {
     (city.occupied_from).is_some_and(|legal| !view.at_war(view.me, legal))

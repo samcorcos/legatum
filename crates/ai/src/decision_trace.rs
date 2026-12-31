@@ -1059,6 +1059,7 @@ mod tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
             TeamStanding {
                 team: enemy_team,
@@ -1066,6 +1067,7 @@ mod tests {
                 vp: 2,
                 target: 10,
                 victory_hold: None,
+                fought: true,
             },
         ];
         let enemy_city = view.cities[1].clone();

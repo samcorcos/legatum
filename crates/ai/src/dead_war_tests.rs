@@ -61,6 +61,7 @@ fn dead_view() -> PlayerView {
             vp,
             target: 10,
             victory_hold: None,
+            fought: true,
         })
         .to_vec()
         .into();
@@ -183,6 +184,7 @@ fn a_war_still_fought_or_worth_keeping_is_not_dead() {
             vp,
             target: 10,
             victory_hold: None,
+            fought: true,
         })
         .to_vec()
         .into();

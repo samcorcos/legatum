@@ -824,11 +824,19 @@ fn scaled(strength: i32, hp: i32, max_hp: i32) -> i32 {
     strength.max(0) * hp.max(0) / max_hp.max(1)
 }
 
+/// Whether `u`, standing in `city`, would defend it against us: its owner's team's soldier, or
+/// another empire's at War with us. One at Peace with us steps aside.
+pub(crate) fn defends_city(view: &PlayerView, u: &UnitView, city: &CityView) -> bool {
+    u.military
+        && u.pos == city.pos
+        && (view.same_team(u.owner, city.owner) || view.at_war(view.me, u.owner))
+}
+
 /// How dangerous an enemy unit is to things near it (its best attack, scaled by HP).
 pub fn threat_power(view: &PlayerView, u: &UnitView) -> i32 {
-    let melee = crate::supply::attack_total(view.faction_of(u.owner), u, u.hp);
+    let melee = crate::strength::attack_total(view.faction_of(u.owner), u, u.hp);
     let ranged = if u.ranged > 0 {
-        crate::supply::ranged_total(view.faction_of(u.owner), u, u.hp)
+        crate::strength::ranged_total(view.faction_of(u.owner), u, u.hp)
     } else {
         0
     };
@@ -838,7 +846,7 @@ pub fn threat_power(view: &PlayerView, u: &UnitView) -> i32 {
 /// A unit's melee attack weight.
 pub fn attack_power(view: &PlayerView, u: &UnitView) -> i32 {
     scaled(
-        crate::supply::attack_total(view.faction_of(u.owner), u, u.hp),
+        crate::strength::attack_total(view.faction_of(u.owner), u, u.hp),
         u.hp,
         data::UNIT_HP,
     )
@@ -849,7 +857,7 @@ pub fn attack_power(view: &PlayerView, u: &UnitView) -> i32 {
 pub fn offense_power(view: &PlayerView, u: &UnitView) -> i32 {
     if u.ranged > 0 {
         let ranged = scaled(
-            crate::supply::ranged_total(view.faction_of(u.owner), u, u.hp),
+            crate::strength::ranged_total(view.faction_of(u.owner), u, u.hp),
             u.hp,
             data::UNIT_HP,
         );
@@ -870,7 +878,7 @@ pub fn defense_power(view: &PlayerView, u: &UnitView) -> i32 {
         .and_then(|t| t.terrain)
         .unwrap_or(legatum_core::Terrain::Grassland);
     scaled(
-        crate::supply::defense_total(view.faction_of(u.owner), u, u.hp, terrain, u.fortify),
+        crate::strength::defense_total(view.faction_of(u.owner), u, u.hp, terrain, u.fortify),
         u.hp,
         data::UNIT_HP,
     )
@@ -915,7 +923,7 @@ pub fn damage_tile_defender(view: &mut PlayerView, target: Hex, damage: i32) {
                         .tile(target)
                         .and_then(|t| t.terrain)
                         .unwrap_or(Terrain::Plains);
-                    let defense = crate::supply::defense_total(
+                    let defense = crate::strength::defense_total(
                         view.faction_of(u.owner),
                         u,
                         u.hp,

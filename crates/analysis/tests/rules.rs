@@ -11,10 +11,14 @@ fn h(x: i32, y: i32) -> Hex {
     Hex::from_offset(x, y)
 }
 fn fixture() -> GameState {
+    fixture_of(&[0, 1])
+}
+/// One player with a city for each team listed, every team at War.
+fn fixture_of(teams: &[u8]) -> GameState {
     let mut setup = GameSetup::all_ai(123);
-    setup.players.truncate(2);
-    for p in &mut setup.players {
-        p.faction = Faction::Switzerland;
+    setup.players.truncate(teams.len());
+    for (p, team) in setup.players.iter_mut().zip(teams) {
+        (p.faction, p.team) = (Faction::Switzerland, TeamId(*team));
     }
     setup.players[1].is_human = true;
     setup.width = 20;
@@ -24,7 +28,8 @@ fn fixture() -> GameState {
     for relation in &mut s.diplomacy.as_mut().unwrap().relations {
         relation.state = diplomacy::RelationState::War;
     }
-    for (p, pos) in [(PlayerId(0), h(4, 4)), (PlayerId(1), h(17, 10))] {
+    let sites = [h(4, 4), h(17, 10), h(4, 11)];
+    for (p, pos) in (0..teams.len() as u8).map(PlayerId).zip(sites) {
         let u = spawn_unit(&mut s, p, UnitKind::Settler, pos);
         found_city(&mut s, u, &mut vec![]).unwrap();
         s.player_mut(p).gold = 5000;
@@ -337,13 +342,12 @@ fn settler_evidence_says_whether_it_moved_or_sat_parked() {
         "{e}"
     );
 
-    // Standing in another player's city (a teammate's, say) is neither parked at home nor
-    // outside a city.
-    let mut guest = fixture();
+    // Standing in a teammate's city is neither parked at home nor outside a city.
+    let mut guest = fixture_of(&[0, 0, 1]);
     let other = guest
         .cities
         .values()
-        .find(|c| c.owner != PlayerId(0))
+        .find(|c| c.owner == PlayerId(1))
         .map(|c| c.pos)
         .unwrap();
     spawn_unit(&mut guest, PlayerId(0), UnitKind::Settler, other);
