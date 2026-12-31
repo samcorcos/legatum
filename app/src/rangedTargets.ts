@@ -2,6 +2,7 @@
 // `battle::ranged_target` / `ranged_camp`). Kept free of the store so orders.ts and the unit card can
 // ask it without an import cycle; commands.ts re-exports the target tests.
 import type { Hex, PlayerView, UnitView } from './types';
+import { cityAtFloor } from './bombard';
 import { atWar, canEnter } from './diplomacy';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
@@ -35,13 +36,13 @@ function canShoot(view: PlayerView, unit: UnitView): boolean {
  * is free to shoot (not holding a city down, not embarked, not in closed foreign territory), and a target
  * at War is within range with a clear line. Ranged attacks land together with walled-city fire (core
  * `battle::resolve_ranged`), so a unit that city fire destroys this turn still gets this shot off.
- * `camps` false leaves out empty barbarian camps, which are better walked into.
+ * An empty city whose last population no shot can kill is no target. `camps` false leaves out empty barbarian camps, which are better walked into.
  */
 export function hasRangedShot(view: PlayerView, unit: UnitView, camps = true): boolean {
   if (!canShoot(view, unit)) return false;
   const targets = [
     ...view.units.filter((u) => u.military && atWar(view, u.owner)).map((u) => u.pos),
-    ...view.cities.filter((c) => atWar(view, c.owner)).map((c) => c.pos),
+    ...view.cities.filter((c) => atWar(view, c.owner) && !cityAtFloor(view, c)).map((c) => c.pos),
     ...(camps ? view.barbarian_camps ?? [] : []).filter((c) => emptyCampAt(view, c.pos)).map((c) => c.pos),
   ];
   return targets.some((h) => clearShot(view, unit, h));
@@ -63,7 +64,7 @@ function clearShot(view: PlayerView, unit: UnitView, h: Hex): boolean {
 export function shootsOnTap(view: PlayerView, unit: UnitView, h: Hex, mode: 'normal' | 'move' | 'ranged' = 'normal'): boolean {
   if (mode === 'ranged') return true; // Explicit targeting reports invalid shots instead of moving.
   if (unit.owner !== view.me || unit.ranged <= 0 || attacksInMelee(unit.kind)) return false;
-  // Move protects against accidental charges in the field. Shooting a zero-health city can raze it, so Move still enters one.
+  // Move protects against accidental charges in the field. Shooting a zero-health city kills its population, so Move still enters one.
   const target = mode === 'move'
     ? canShoot(view, unit) && enemyMilitaryAt(view, h) && !view.cities.some((c) => hexEq(c.pos, h))
     : rangedEnemyAt(view, h) && !emptyCampAt(view, h);

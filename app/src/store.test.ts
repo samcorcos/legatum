@@ -152,7 +152,7 @@ describe.each(clients)('store on the %s client', (_name, available, load) => {
     expect(useGame.getState().error).toContain('so they can rejoin');
   });
 
-  it.skipIf(!available)('only auto-opens the report for diplomacy involving the viewer team', async () => {
+  it.skipIf(!available)('never opens the report by itself, even for a betrayal of your own team (#4132)', async () => {
     await useGame.getState().startGame(coopVsAiSetup('140', [{ name: 'Ann', faction: 'India' }]));
     const client = useGame.getState().client!;
     const original = client.endTurn.bind(client);
@@ -166,7 +166,10 @@ describe.each(clients)('store on the %s client', (_name, available, load) => {
         });
         useGame.getState().toggleReady();
         await until(() => !useGame.getState().busy);
-        expect(useGame.getState().reportOpen).toBe(subject === 0);
+        const s = useGame.getState();
+        expect(s.report!.lines[0].some((l) => l.weight > 0 && l.players.includes(0))).toBe(subject === 0);
+        expect(s.reportOpen).toBe(false);
+        s.set({ reportOpen: true }); // left open, it closes with the turn it was about
       }
     } finally { spy.mockRestore(); }
   });
@@ -181,8 +184,7 @@ describe.each(clients)('store on the %s client', (_name, available, load) => {
     expect(turns).toEqual([turns[0], turns[0] + 1, turns[0] + 2]);
     expect(s.reportHistory.at(-1)).toBe(s.report);
     expect(viewedReport(s)).toBe(s.report);
-    // The capital's first growth (10 Food) can open the latest report by itself; start closed.
-    if (useGame.getState().reportOpen) toggleLastTurnReport();
+    expect(s.reportOpen).toBe(false);
     toggleLastTurnReport();
     expect(useGame.getState().reportOpen).toBe(true);
     stepReport(-1);

@@ -1,5 +1,6 @@
 // Forecasts for the whole planned turn, for the aircraft picker, the hangar's target list and the advisor.
 import { airDefenceSpent, teammateMayMeetDefence } from '../airWing';
+import { afterOrderedHits } from '../bombard';
 import type { GameClient } from '../client';
 import { queuedWarTeams } from '../diplomacy';
 import { hexEq } from '../hex';
@@ -26,7 +27,24 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
           if (pooled) f = { ...f, air_assault: pooled, liberated_to: pooled.liberated_to };
         }
       }
-      if (!f?.air_defence) return f;
+      if (!f) return f;
+      // Shots and strikes already ordered on an empty fallen city leave this one fewer people to hit (#4380).
+      f = afterOrderedHits(f, view, accepted, unit, at);
+      // The same past a garrison at 0 health and 0 Walls. The core's pooled fight says what your other attacks leave: if they
+      // kill the garrison, this strike finds an empty city and can only kill population (`liberated_to` still says who gets it back).
+      const city = view.cities.find((c) => hexEq(c.pos, at));
+      if (client.assault && city && city.hp <= 0 && (city.walls_hp ?? 0) <= 0 && f.garrison
+        && view.aircraft?.some((a) => a.id === unit)) {
+        const others = assaultAlongside(view, unit, at, accepted).filter((a) => a.unit !== unit && a.mode === 'Ranged');
+        const pooled = others.length === 0 ? null
+          : wars.length > 0 ? client.assault(view.me, others[0].unit, at, 'Ranged', others, pending, wars) : client.assault(view.me, others[0].unit, at, 'Ranged', others, pending);
+        if (pooled?.garrison && pooled.garrison.hp_after <= 0) {
+          const { population } = city;
+          const earlier = (pooled.shares ?? []).reduce((n, s) => n + (s.population ?? 0), 0);
+          f = { ...f, spill: undefined, bombard: { population, population_lost: population - earlier > 1 ? 1 : 0, ...(earlier > 0 ? { earlier } : {}) } };
+        }
+      }
+      if (!f.air_defence) return f;
       const teammate = teammateMayMeetDefence(view, unit, at) || undefined;
       if (airDefenceSpent(view, accepted, unit, at)) return { ...f, air_defence: undefined, air_defence_spent: true, air_defence_teammate: teammate };
       // The core still says what a strike that lands would do to a fallen city's people: a stopped one does nothing.

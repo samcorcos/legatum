@@ -93,8 +93,6 @@ export interface CityAssaultForecast {
   capture_chance: number;
   /** A melee attack is among the pooled ones. */
   can_capture: boolean;
-  /** Bombardment kills the last population before the city can be taken. */
-  city_destroyed?: boolean;
   /** Core `forecast::AssaultShare`: each pooled attack's part, this one first (#2106). */
   shares?: AssaultShare[];
 }
@@ -849,7 +847,23 @@ export interface ScheduleSlot {
   turns: number | null;
   arrival_turn: number | null;
 }
+/** Researching Recursive AI again once every technology is known (core `recursive_ai::AgainView`). */
+export interface RecursiveAiAgain {
+  /** The empire's whole bonus now, in percent. */
+  percent: number;
+  cost: number;
+  microchips: number;
+  under_way: boolean;
+  /** Why a step can't start now. */
+  blocker?: string;
+  /** Production a turn one more step adds with today's cities and builds. Egypt: progress a turn. */
+  gain: number;
+  /** Turns until the step is finished; null without Science. */
+  turns: number | null;
+}
+
 export interface ResearchView {
+  again?: RecursiveAiAgain;
   ocean_tech?: TechId;
   ocean_open?: boolean;
   science_conversion?: 'Gold' | 'Food' | 'Production';
@@ -1109,6 +1123,8 @@ export interface DiplomacyView {
   /** Every Alliance side of two or more teams (public). */
   alliances?: TeamId[][];
   proposals: PeaceProposal[];
+  /** Orders your team can't give until these units, yours and your teammates', leave the land they are in (core `UnitsInside`). Omitted when none. */
+  units_inside?: { order: Order; units: UnitId[] }[];
   superseded: SupersededOrder[];
   peace_cooldowns: { from: TeamId; to: TeamId; retry_turn: number; kind?: TreatyKind }[];
   /** Other teams this team has met (core `DiplomacyView::met`): an Alliance needs contact. */
@@ -1716,7 +1732,7 @@ export type Event =
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
   /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
   | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 147). */ overkill?: number }
-  | { type: 'CityRazed'; food?: number; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; bombed?: boolean; decisive?: true }
+  | { type: 'CityRazed'; food?: number; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; decisive?: true }
   | { type: 'CityRazeTick'; food?: number; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
@@ -1725,6 +1741,7 @@ export type Event =
   | { type: 'TechResearched'; player: PlayerId; tech: TechId }
   /** An empire entered an era, the turn the previous era's last technology landed (public). `era` is 1-based (2 Classical .. 9 Future); `first`: first empire into it. */
   | { type: 'EraEntered'; player: PlayerId; era: number; first: boolean }
+  | { type: 'RecursiveAiAgain'; player: PlayerId; percent: number }
   | { type: 'ResearchQueueAdvanced'; player: PlayerId; next: TechId | null }
   | { type: 'TileClaimed'; city: CityId; owner: PlayerId; tile: Hex }
   | { type: 'TileReleased'; city: CityId; owner: PlayerId; tile: Hex }
@@ -1834,12 +1851,14 @@ export interface BattleForecast {
   spill?: BombardForecast;
 }
 
-/** Core `forecast::BombardForecast`: one population per hit, the city destroyed by the hit on its last; an empty camp destroyed outright. No XP, no Gold. */
+/** Core `forecast::BombardForecast`: one population per hit, never its last; an empty camp destroyed outright. No XP, no Gold. */
 export interface BombardForecast {
   population: number;
+  /** 0: only its last population is left, which ranged attacks can't kill. */
   population_lost: number;
-  destroys: boolean;
   camp?: boolean;
+  /** Population your other attacks ordered on the city already kill (bombard.ts `afterOrderedHits`). The core counts this hit alone. */
+  earlier?: number;
 }
 
 /** Core `forecast::AirDefenceForecast`: the duel an Air Defence fights in a Fighter's place. The Air Defence takes no damage. */
