@@ -37,6 +37,7 @@ pub mod landmarks;
 pub mod limited_wars;
 pub mod los;
 pub mod mapgen;
+pub mod market;
 pub mod missions;
 pub mod orders;
 pub mod path;
@@ -262,6 +263,8 @@ mod faction_rules_tests;
 mod keshig_tests;
 #[cfg(test)]
 mod limited_wars_tests;
+#[cfg(test)]
+mod market_tests;
 #[cfg(test)]
 mod modern_era_tests;
 #[cfg(test)]

@@ -136,7 +136,7 @@ fn the_table_offers_trade_at_peace_and_the_verdict_reads_the_price() {
     let empty = deal_verdict(&v, TeamId(1), TreatyKind::Trade, 0, 0, false, &q(0)).unwrap();
     assert_eq!(
         empty.text,
-        "Add Gold, Food or a strategic resource to see their price."
+        "Add Gold, Food or a material to see their price."
     );
     let more = deal_verdict(&v, TeamId(1), TreatyKind::OpenBorders, 0, 0, false, &q(20)).unwrap();
     assert_eq!(
@@ -191,7 +191,7 @@ fn the_table_offers_trade_at_peace_and_the_verdict_reads_the_price() {
         resources: Vec::new(),
     };
     let terms = [ResourceTerm {
-        resource: legatum_core::resources::Resource::Iron,
+        resource: legatum_core::SupplyKind::Iron,
         amount: 0,
     }];
     assert_eq!(

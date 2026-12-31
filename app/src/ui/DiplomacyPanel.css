@@ -116,7 +116,7 @@ dialog.diplomacy-takeover::backdrop {
 
 /* High-contrast button hover overrides inside Diplomacy takeover */
 @media (hover: hover) {
-  .diplomacy-panel .btn:not(.primary):not(.quiet):hover:not(:disabled) {
+  .diplomacy-panel .btn:not(.primary):not(.quiet):not([aria-pressed="true"]):hover:not(:disabled) {
     background: var(--panel-2);
     color: var(--ink);
     border-color: var(--ink-2);
@@ -810,3 +810,4 @@ dialog.diplomacy-takeover::backdrop {
     justify-content: space-between;
   }
 }
+.trade-market { margin: 0 !important; color: var(--ink-2); font-size: 14px; }

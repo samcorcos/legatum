@@ -1800,6 +1800,9 @@ pub struct PlayerView {
     /// The viewer's stockpiles: every raw resource, revealed or not, then every good.
     #[serde(default)]
     pub stockpiles: Shared<Vec<crate::stockpile::StockpileView>>,
+    /// The world market: the price of every material, and what the viewer can do there.
+    #[serde(default)]
+    pub market: Shared<Vec<crate::market::MarketView>>,
     /// Industry (Beta) supply & road-corridor state (`industry`, #3333). Present only when
     /// `rule_experiments.industry` is enabled; omitted in standard games.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2042,7 +2045,7 @@ impl PlayerView {
     /// builds slim combat `UnitView`s (dropping `path`, `name`, `record`, upgrade/pillage UI
     /// previews so callers can mutate `units` in place without cloning non-combat fields),
     /// clones only `aircraft` and `courier_halls`, and drops all unshared UI/planning collections
-    /// (`city_gap_blocked`, `failed_city_sites`, `stockpiles`, `observed_threats`,
+    /// (`city_gap_blocked`, `failed_city_sites`, `stockpiles`, `market`, `observed_threats`,
     /// `barbarian_camps` — ranged shots at empty camps are not simulated here, etc.).
     pub fn clone_for_combat_sim(&self) -> Self {
         self.clone_for_combat_sim_filtered(|_| true)
@@ -2082,6 +2085,7 @@ impl PlayerView {
             players: self.players.clone(),
             economy: self.economy.clone(),
             stockpiles: Shared::default(),
+            market: Shared::default(),
             industry: None,
             research: self.research.clone(),
             army_breakdown: Vec::new(),
@@ -3770,6 +3774,7 @@ fn build_player_view(
             }
             .into(),
             stockpiles: Shared::default(),
+            market: Shared::default(),
             industry: None,
             research: ResearchView {
                 known: player.techs.iter().copied().collect(),
@@ -4035,6 +4040,11 @@ fn build_player_view(
             .collect(),
         players,
         economy: economy.into(),
+        market: if lightweight {
+            Shared::default()
+        } else {
+            crate::market::views(state, me).into()
+        },
         stockpiles: stockpiles.into(),
         industry: industry_view,
         research: research.into(),

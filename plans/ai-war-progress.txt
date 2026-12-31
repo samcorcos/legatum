@@ -541,6 +541,8 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-30 (Claude, #4273): Sparta prices its great deed by missing experience and retires veterans one at a time. 64 Hard games of an earlier variant that also sorted archers differently: mission begun 33 to 16, veterans retired 7 to 15, deed finished 2 to 3. Training soldiers for it made things worse and was dropped. Balance unmeasured.
 
+2026-12-30 (Claude, #4202): Every level trades at the world market (`crates/ai/src/market.rs`): one value for a material, buy below it, sell above it, remember unused purchases, keep direct deals inside the market's two prices. Raw resources and goods share the value curve. Direct purchases refuse only empires at War with us or on our attack list; missing guard Fighters count as a use (#4278). Checked with tests and smoke games; no win rates measured.
+
 2026-12-31 (ChatGPT, #4443): Live Hard counts the change in aircraft army points during tactical search. In a turn 140 position with a visible defending Fighter it held a Bomber and sent Infantry. Strength unmeasured.
 
 2026-12-31 (ChatGPT, #4423): Battle search now measures map-unit losses in public army points. Fast Hard won 49 to 52 of 300 paired games (25 gained, 22 lost, p = 0.77). No measured loss. The full human gate passed. Live Hard was not benchmarked.

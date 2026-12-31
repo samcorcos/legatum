@@ -18,5 +18,7 @@
   cursor: default;
   font-size: 14px;
 }
+.toast.decision-notice.bad { border-left-color: var(--bad); }
+.toast.decision-notice.bad .ui-mark { color: var(--bad); }
 .toast.decision-notice > span { flex: 1 1 220px; }
 .toast.decision-notice .btn { min-height: 32px; padding: 4px 12px; }
