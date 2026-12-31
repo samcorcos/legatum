@@ -34,7 +34,7 @@ struct Lap {
     let soft = .35+.6*pixel;
     let whole = smoothstep(-.12,.2,mid+.5*fine+.12*dips);
     let line = (1.-smoothstep(wide-soft,wide+soft,out+.8*fine))*whole;
-    let clear = v.own.x*(1.-smoothstep(.3,.8,marks_at(v.p).a))*(1.-fog_on(v.p,near(v.p)));
+    let clear = (1.-board.empire.w)*v.own.x*(1.-smoothstep(.3,.8,marks_at(v.p).a))*(1.-fog_on(v.p,near(v.p)));
     let foam = vec3(.93,.96,.94);
     let color = lit(foam*foam,vec3(0.,0.,1.),vec3(v.p,-1.28),v.clip.xy,.8,.03,1.);
     // None on dry sand.

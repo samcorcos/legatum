@@ -5,6 +5,19 @@
 // The sheet of the coarser copy that this one grows out of. Without one, its own.
 @group(3) @binding(2) var coarser: texture_2d<f32>;
 
+@group(1) @binding(0) var heights: texture_2d<f32>;
+// `land::MARGIN`.
+const MARGIN = 48.;
+// How far below the ground whatever sinks into it ends, with room for the ground's own triangles, which may lie a little low.
+const UNDER = 2.5;
+// A place on something that stands on the land, as it sinks into it on the way to the Empire map: each part goes down as far as
+// it stands up, so that a wood or a town lies down as a whole.
+fn into_land(p: vec3f) -> vec3f {
+    if board.empire.y <= 0. { return p; }
+    let ground = textureSampleLevel(heights,clamped,(p.xy+MARGIN)/vec2f(textureDimensions(heights)),0.).x;
+    return vec3(p.xy,mix(p.z,ground-UNDER,board.empire.y));
+}
+
 // One of the roofs picked in towns::fires, from the middle of the town.
 fn roof_at(fires: u32, i: u32) -> vec2f {
     let one = fires>>(3u+9u*i);
@@ -296,7 +309,7 @@ fn growing_corner(c: Corner, f: From, s: Stand) -> Grown {
 }
 fn stood(c: Corner, s: Stand) -> Solid {
     let p = worked(vec4(sunk(c.p,c.n.xyz,s),1.),c,s);
-    var v = solid(blown(dropped(placed(p,s),s),s.at.xyz,s.blend),worked(vec4(c.n.xyz,0.),c,s),c,s);
+    var v = solid(into_land(blown(dropped(placed(p,s),s),s.at.xyz,s.blend)),worked(vec4(c.n.xyz,0.),c,s),c,s);
     v.foot.w = ruffled(s.at.xy,s.blend);
     v.extra.z = max(v.extra.z,s.owner.w);
     let fires = s.rows.x|(s.rows.y<<16u);
@@ -338,7 +351,7 @@ const CUT = 254u;
 fn rides(p: vec3f, s: Stand) -> vec3f {
     if u32(s.tint.z*255.+.5) == CUT {
         let ends = s.tip.xy*32.;
-        return s.at.xyz+turned(vec3(clamp(p.x*s.at.w,ends.x,ends.y),p.yz*s.at.w),s.turn);
+        return into_land(s.at.xyz+turned(vec3(clamp(p.x*s.at.w,ends.x,ends.y),p.yz*s.at.w),s.turn));
     }
     return s.at.xyz+s.at.w*leant(turned(p,s.turn),s);
 }
@@ -409,7 +422,7 @@ fn faded_back(clip: vec4f, p: vec3f, s: Stand) -> f32 {
 @vertex fn bending_simply(c: Corner, h: Hold, s: Stand) -> Solid { return ridden(bent_simply(h,s),c,s); }
 fn stood_to_sun(c: Corner, s: Stand) -> vec4f {
     if driven_off(c,s) { return vec4(0.,0.,2.,1.); }
-    return board.sun_view*vec4(blown(dropped(placed(worked(vec4(sunk(c.p,c.n.xyz,s),1.),c,s),s),s),s.at.xyz,s.blend),1.);
+    return board.sun_view*vec4(into_land(blown(dropped(placed(worked(vec4(sunk(c.p,c.n.xyz,s),1.),c,s),s),s),s.at.xyz,s.blend)),1.);
 }
 fn from_hold(f: FromHold) -> Hold {
     return Hold((vec4(f.hold.x)>>vec4(0u,8u,16u,24u))&vec4(255u),unpack4x8unorm(f.hold.y));
@@ -559,6 +572,13 @@ fn coloured(v: Solid) -> vec4f { return coloured_by(v,textureSample(paint,repeat
     return coloured_by(solid,mix(textureSample(coarser,repeated,v.uv.zw),textureSample(paint,repeated,v.uv.xy),v.p.w));
 }
 fn coloured_by(v: Solid, own: vec4f) -> vec4f {
+    let c = coloured_whole(v,own);
+    if board.empire.z <= 0. { return c; }
+    // It goes over to paper together with the land it stands on.
+    let paint = stored(v.p.xy,level_step(0,v),level_step(1,v));
+    return vec4(mix(c.rgb,paper_at(paint,marks_at(v.p.xy)),board.empire.z*c.a),c.a);
+}
+fn coloured_whole(v: Solid, own: vec4f) -> vec4f {
     let whose = unpack4x8unorm(v.packed.x);
     let owner = whose.rgb;
     let raw_tint = unpack4x8unorm(v.packed.y);

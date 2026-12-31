@@ -242,6 +242,8 @@ export function defenderAtContact(inp: RenderInput, blow: FxClash | FxShot, gone
 }
 
 export interface RenderInput {
+  /** The map is on its way to the Empire map, which draws the units' badges itself (`empireMap.ts`). */
+  empire?: boolean;
   /** While the host is occupied, leave room for its next view. */
   hostBusy?: boolean;
   /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels, and on which tile (`home`): on its way that is not yet where it is going. */
@@ -541,6 +543,8 @@ export const perf = {
   maxMs: 0,
   workMs: 0,
   buildMs: 0,
+  /** The marks of the Empire map, the last time they were drawn. */
+  empireMs: 0,
   updateMs: 0,
   measureFrames: false,
   fxFrames: 0,
@@ -1400,7 +1404,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (!far) for (const { u, faction, spot: { foot } } of placed) {
       if (!inp.modeledUnits?.has(u.id)) faded(u.id, () => drawPaintedPiece(ctx, look, view, u, foot, z, dpr, faction));
     }
-    for (const { u, faction, spot } of placed) {
+    if (!inp.empire) for (const { u, faction, spot } of placed) {
       const mine = u.owner === view.me, target = !!strengthCue?.targets.has(u.id);
       const focused = chosen(u) || inp.hover != null && hexEq(u.pos, inp.hover);
       const { foot, front, badge } = spot;
@@ -2935,7 +2939,7 @@ function drawSelectionBurst(ctx: CanvasRenderingContext2D, x: number, y: number,
 }
 
 /** The selected piece's badge on the 3D table: a white line round its cloths that breathes. */
-function drawBadgePulse(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, r: number, rank: number | null, pulse: number, left: boolean, right: boolean) {
+export function drawBadgePulse(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, r: number, rank: number | null, pulse: number, left: boolean, right: boolean) {
   ctx.save();
   ctx.lineJoin = 'round';
   traceStandard(ctx, at, r, rank, 1, left, right);

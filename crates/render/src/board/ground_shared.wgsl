@@ -177,6 +177,22 @@ fn marks_at(p: vec2f) -> vec4f {
     return select(m,vec4(0.),any(uv < vec2(0.)) || any(uv > vec2(1.)));
 }
 
+// The Empire map: plain paper with a breath of the land's own paint in it, pale water, and the countries in their colours.
+// `paint` is the stored paint of the place and `mark` the page's marks over it. A country's thin tint on the painted land
+// becomes its colour here, and its border stays the line it is.
+const PAPER = vec3f(.930,.902,.832);
+const PAPER_SEA = vec3f(.735,.785,.800);
+fn paper_at(paint: vec4f, mark: vec4f) -> vec3f {
+    let water = smoothstep(.25,.75,paint.a);
+    let grey = dot(paint.rgb,vec3(.3,.59,.11));
+    let land = PAPER+.20*(mix(vec3(grey),paint.rgb,.8)-vec3(.52,.50,.38));
+    let base = mix(land,PAPER_SEA+.05*(grey-.4),water);
+    let thin = 1.-smoothstep(.5,.85,mark.a);
+    let full = mix(.46,.24,water)*smoothstep(0.,mix(.12,.063,water),mark.a);
+    let strong = max(mark.a,full*thin);
+    return mark.rgb*(strong/max(mark.a,.001))+base*(1.-strong);
+}
+
 // Where the stored paint of a place lies: at the right fineness, or the next that is painted here. `scale` is its
 // texels to a unit, or 0 where nothing is painted.
 struct Kept { at: vec2f, layer: u32, scale: f32 }

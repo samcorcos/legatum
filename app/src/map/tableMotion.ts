@@ -66,6 +66,8 @@ export class Turning {
 
 /** A pinch is held closely. A wheel's steps, and two fingers that slide, run together. */
 const PINCH_RATE = 50, WHEEL_RATE = 32;
+/** Between the 3D map and the Empire map: let go part way, and at the press of a button. */
+export const SETTLE_RATE = 7, CROSS_RATE = 4.5;
 
 /** The view on its way to another zoom, with one place of the ground held under one point of the screen. */
 export class Zooming {
@@ -74,6 +76,10 @@ export class Zooming {
   private last: number;
   private rate = WHEEL_RATE;
   goal: number;
+  /** The game's own move and not the player's: their next step starts from what they see. */
+  own = false;
+  /** Which place of the ground is under `at` at a zoom, for a move that also crosses the land. */
+  path?: (zoom: number) => Point & { z: number };
   constructor(from: number, readonly ground: Point & { z: number }, readonly at: Point, now: number, before?: Zooming) {
     this.zoom = { at: Math.log(from), speed: before?.zoom.speed ?? 0 };
     this.goal = from;
@@ -84,6 +90,13 @@ export class Zooming {
     this.goal = goal;
     this.zoom = fromSeen(this.zoom, Math.log(saw), Math.log(goal));
     this.rate = pinch ? PINCH_RATE : WHEEL_RATE;
+  }
+  /** The game takes the zoom to `goal` softly. */
+  ease(goal: number, rate: number): this {
+    this.goal = goal;
+    this.rate = rate;
+    this.own = true;
+    return this;
   }
   /** The zoom at `now`. It is there once this is `goal` itself. */
   step(now: number): number {

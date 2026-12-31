@@ -172,6 +172,12 @@ mod wasm {
             Ok(cols)
         }
 
+        /// How far the map has gone over to the Empire map, each from 0 to 1: the land pressed flat, what stands on it sunk
+        /// into it, its paint given way to paper, its units shrunk into the marks the page draws. `set_view` comes after it.
+        pub fn set_empire(&mut self, flat: f32, sunk: f32, paper: f32, units: f32) {
+            self.board.set_empire(flat, sunk, paper, units);
+        }
+
         /// The height of the drawn ground. Unknown land lies at 0.
         pub fn ground(&self, x: f32, y: f32) -> f32 {
             let Some([x, y]) = sanitize_world_point(x, y) else {

@@ -99,6 +99,7 @@ struct Uniform {
     shadow_texel: f32,
     reach: [f32; 4],
     marks: [f32; 4],
+    empire: [f32; 4],
     windows: [[f32; 4]; windows::MOST],
 }
 
@@ -139,6 +140,8 @@ pub struct Board {
     view: Option<View>,
     /// Left, top, width and height of the page's marks.
     marks: [f32; 4],
+    /// How far the map has gone over to the Empire map ([`Self::set_empire`]).
+    empire: [f32; 4],
     cities: Vec<City>,
     improvements: Vec<Improvement>,
     /// What each hex is tilled for: 0 nothing, 1 a farm, 2 a watered farm, 3 grazing.
@@ -675,6 +678,7 @@ impl Board {
             pages: Default::default(),
             view: None,
             marks: [0.; 4],
+            empire: [0.; 4],
             cities: vec![],
             improvements: vec![],
             fields: vec![],
@@ -1800,6 +1804,14 @@ impl Board {
         self.finish.contact = false;
     }
 
+    /// How far the map has gone over to the Empire map, each from 0, as it is, to 1: the land pressed flat, what stands on it
+    /// sunk into it, its paint given way to paper, and its units shrunk into the marks the page draws. The next
+    /// [`Self::set_view`] sees it so.
+    pub fn set_empire(&mut self, flat: f32, sunk: f32, paper: f32, units: f32) {
+        let share = |v: f32| if v.is_finite() { v.clamp(0., 1.) } else { 0. };
+        self.empire = [flat, sunk, paper, units].map(share);
+    }
+
     /// Where the next frames are seen from. None, and nothing changed, for numbers no view can have.
     pub fn set_view(
         &mut self,
@@ -1809,7 +1821,7 @@ impl Board {
         turn: f32,
         size: [f32; 2],
     ) -> Option<Mat4> {
-        let view = View::new(aim, zoom, lean, turn, size)?;
+        let view = View::new(aim, zoom, lean, turn, size)?.flattened(self.empire[0]);
         self.view = Some(view);
         Some(view.matrix())
     }
@@ -2519,6 +2531,7 @@ impl Board {
                 view.depth() * density,
             ],
             marks: self.marks,
+            empire: self.empire,
             windows: self.windows.rows(),
         }
     }
@@ -2604,21 +2617,26 @@ impl Board {
         }
         self.caravans.go(seconds);
         self.close_units(d, &view, density, &sees);
-        self.crowd(&view, density, &sees, &sun.sees());
+        // Flat land has no shadows, so nothing casts one.
+        let lights = sun.sees();
+        let [flat, sunk, paper, _] = self.empire;
+        let sunlit = |p: [f32; 3], radius: f32| flat < 1. && lights(p, radius);
+        self.crowd(&view, density, &sees, &sunlit);
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
-        if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
+        let stirs = |v: f32| v < 1. && seconds > 0.;
+        if paper < 1. && self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && stirs(paper) {
             self.ambient = self.ambient.max(8);
         }
         self.afloat.send(d, q);
         self.rings.send(d, q);
         let near = scale(&view, 1.);
         let windows = &self.windows;
-        if (self.flags).fly(d, q, &self.cities, &self.land, &sees, near, windows) && seconds > 0. {
+        if (self.flags).fly(d, q, &self.cities, &self.land, &sees, near, windows) && stirs(sunk) {
             self.ambient = self.ambient.max(8);
         }
         self.discs.send(d, q);
         self.campfires.light(d, q, &mut self.fires, &view);
-        self.hexes(d, q, &view, density, &sees, &sun.sees());
+        self.hexes(d, q, &view, density, &sees, &sunlit);
         (self.spray).rise(d, q, &self.falls, &self.dust, seconds);
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
@@ -2647,7 +2665,11 @@ impl Board {
         let low = !self.high_quality();
         self.models.prepare(d, &self.crowds);
         let targets = self.finish.targets(d, size, low);
+        let [flat, sunk, paper, _] = self.empire;
         for sun in [true, false] {
+            if sun && flat >= 1. {
+                continue;
+            }
             let color = wgpu::RenderPassColorAttachment {
                 view: &targets.color,
                 depth_slice: None,
@@ -2693,8 +2715,12 @@ impl Board {
             self.ground
                 .draw(&mut pass, &self.shown[usize::from(sun)], sun);
             if !sun {
-                self.flags.draw(&mut pass);
-                self.fish.draw(&mut pass, groups);
+                if sunk < 1. {
+                    self.flags.draw(&mut pass);
+                }
+                if paper < 1. {
+                    self.fish.draw(&mut pass, groups);
+                }
                 self.afloat.draw(&mut pass, groups);
                 self.rings.draw(&mut pass, groups);
                 self.models.draw_fading(&mut pass, &self.crowds[0], groups);
@@ -2759,6 +2785,7 @@ impl Board {
         };
         let [w, h] = sight.size;
         let near = scale(view, density);
+        let flat = self.empire[0] >= 1.;
         /// The hexes at each of three finenesses, then their sides that face the unknown.
         type Lists = ([Vec<[f32; 2]>; 3], Vec<[f32; 3]>);
         let mut lists: [Lists; 2] = Default::default();
@@ -2783,6 +2810,7 @@ impl Board {
                 }
             };
             let cut = match terrain {
+                _ if flat => 2,
                 Terrain::Mountains => finer(1.9, 0.9),
                 Terrain::Hills => finer(3.6, 1.1),
                 Terrain::Ocean | Terrain::Coast => 2,
@@ -2830,6 +2858,13 @@ impl Board {
         self.discs.list.clear();
         self.fires.clear();
         self.crowds.iter_mut().for_each(Crowd::clear);
+        let [_, sunk, _, units] = self.empire;
+        if sunk >= 1. && units >= 1. {
+            self.windows = Default::default();
+            return;
+        }
+        // Whatever is not a unit has gone into the ground first.
+        let small = 1. - units;
         let pieces: Vec<_> = (self.poses.iter())
             .map(|p| (self.piece(p), self.feet(p), self.gear(p.gear)))
             .collect();
@@ -2878,6 +2913,9 @@ impl Board {
                        fine: [f32; 2],
                        wide: f32,
                        close: Option<((usize, &pack::Level), [i16; 2])>| {
+            if stand.scale <= 0. {
+                return false;
+            }
             let middle = [
                 stand.at[0],
                 stand.at[1],
@@ -2992,7 +3030,7 @@ impl Board {
                     continue;
                 };
                 let mut body = Stand {
-                    scale,
+                    scale: scale * small,
                     rows,
                     blend,
                     owner: [r, g, b, part],
@@ -3036,12 +3074,13 @@ impl Board {
                     high: (high - down).max(0.),
                 });
                 let mut body = Stand {
-                    scale,
+                    scale: scale * small,
                     rows,
                     blend,
                     owner: [r, g, b, part],
                     ..Stand::new(
-                        [x, y, at[2] - buried],
+                        // It shrinks onto the ground under its feet, not into the stone it was made on.
+                        [x, y, at[2] - buried + stone * scale * units],
                         p.turn(loaded.base.map_or(0., |b| b.rest)),
                         true,
                     )
@@ -3111,11 +3150,11 @@ impl Board {
                     close,
                 );
                 let much = rings::shown(p.clip, p.share, p.fade);
-                if visible && much > 0. {
+                if visible && much * small > 0. {
                     self.rings.list.push(rings::Ring {
                         at: [x, y],
                         // Wider round a machine that outgrows its stone, so that its hull never hides the colour.
-                        radius: base * (1. + scale) / 2.,
+                        radius: base * (1. + scale) / 2. * small,
                         floor: if feet > ground { feet } else { f32::MIN },
                         color: [r, g, b, (255. * much).round() as u8],
                     });
@@ -3717,7 +3756,7 @@ impl Board {
         let Some((pack, loaded)) = models.find("tufts") else {
             return;
         };
-        let eye_pos = glam::Vec3::from(view.eye_at());
+        let eye_pos = glam::Vec3::from(view.camera());
         let depth = view.depth() * density;
         let mut tuft_cache: Vec<(&'static str, &pack::Model, [usize; 3], [usize; 3])> = Vec::new();
         for &(g, ref range) in &growth {
@@ -3853,7 +3892,7 @@ const BESIDE: f32 = 110.;
 
 /// Device pixels to a map unit at a place on the board.
 fn scale(view: &View, density: f32) -> impl Fn([f32; 3]) -> f32 + use<> {
-    let (eye, depth) = (glam::Vec3::from(view.eye_at()), view.depth() * density);
+    let (eye, depth) = (glam::Vec3::from(view.camera()), view.depth() * density);
     move |at| depth / eye.distance(at.into())
 }
 

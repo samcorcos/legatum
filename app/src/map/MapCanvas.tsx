@@ -82,13 +82,21 @@ import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
 import { createCameraDriver, notifyMapCamera, onMapCamera, registerMapCamera, type CameraDriverController } from './camera';
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
-import { Drifting, glideShare, type Pull, pulled, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
+import { Drifting, glideShare, type Pull, pulled, CROSS_RATE, SETTLE_RATE, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
+import { empireZoomOn, farZoom, knownLand, NEAR, onGo, openMiddle, risen, shareAt, shareShown, stage, STAGES, useEmpire } from './empire';
+import { drawEmpire } from './empireMap';
+import { setOneTier } from './grid';
 import { followQueue } from './queueCamera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
 import { setBorderVariant, type BorderVariant } from './borderVariant';
 import { MapCards, useHoverReady, useMapPreview, useTouchDismiss } from './MapCards';
 import { clearTouch, useMapTouch, type TouchInfo } from './mapTouch';
+
+/** What a frame of the Empire map leaves for the marks of the 3D map. */
+const NOTHING_DRAWN: ReturnType<typeof draw> = { pending: false, labelRects: [], bannerRects: [], bannerHits: [], liftedHits: [], unitHits: [], pinHits: [], idle: false, spriteIdle: false, ring: null, ambient: [], ribbonIds: [] };
+/** How long after the player's last step of zoom the view settles on the nearer of its two maps. */
+const SETTLE_AFTER_MS = 160;
 
 /** Whether a field the draw loop reads changed between two renders (by identity; the effects flag by value). */
 const NO_PINGS: PingMark[] = [];
@@ -186,6 +194,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const celebrationTargets = useRef<MapCelebration['targets']>({});
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const flightRef = useRef<HTMLCanvasElement>(null);
+  const empireRef = useRef<HTMLCanvasElement>(null);
   const flightSize = useRef({ w: 800, h: 600, x: 0, y: 0 });
   const raceRect = useRef<DOMRect | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -233,6 +242,30 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // The 3D table on its way: to another stance (set while the table is up), and to another zoom, which the camera driver owns.
   const turnTable = useRef<{ step(t: number): void; stop(at: Stance): void } | null>(null);
   const zooming = useRef<{ token: number; way: Zooming } | null>(null);
+  // The Empire map (empire.ts): how the player keeps the table, whatever the zoom makes of it.
+  const tableBase = useRef<Stance>(NORMAL);
+  const lifted = useRef<Table | null>(null);
+  const empireFar = () => { const s = useGame.getState(), v = s.views?.[s.seat]; return v ? farZoom(v, size.current) : NEAR; };
+  /** The table at a zoom: as the player keeps it, risen by how far it has gone over to the Empire map. */
+  const tableAt = (zoom: number, board: Table['board']): Table => {
+    const empire = empireZoomOn() ? shareAt(zoom, empireFar()) : 0, { lean, turn } = risen(tableBase.current, empire), last = lifted.current;
+    if (last && last.board === board && last.lean === lean && last.turn === turn && (last.empire ?? 0) === empire) return last;
+    return lifted.current = { lean, turn, board, ...empire && { empire } };
+  };
+  /** The zoom changed: the table rises or leans with it, and the ground under `hold` stays there. */
+  const relean = (hold?: Point) => {
+    const c = cam.current;
+    if (!empireZoomOn() || !c.table) return;
+    const next = tableAt(c.zoom, c.table.board);
+    if (next === c.table) return;
+    const { w, h } = size.current, at = hold ?? { x: w / 2, y: h / 2 }, ground = groundUnder(c, size.current, at);
+    c.table = next;
+    Object.assign(c, aimedAt(c, size.current, ground, at));
+    dirty.current = true;
+  };
+  /** When and where the player last zoomed, and the view they left for the Empire map. */
+  const zoomedAt = useRef<{ at: number; point: Point | null }>({ at: -Infinity, point: null });
+  const tactical = useRef<{ x: number; y: number; z: number; zoom: number } | null>(null);
   /** With animations off, or reduced motion, the 3D table jumps to where it goes. */
   const tableStill = () => motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled);
   // The last frame's own time: what sets off between two frames has moved by the next.
@@ -463,6 +496,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       delete presented.current?.table;
       leaning.current = null;
       turning = undefined;
+      setOneTier(false);
+      shareShown(0);
+      useEmpire.setState({ ready: false });
+      if (canvas) canvas.style.opacity = '';
       useStance.setState({ stance: null, held: undefined });
     }
     function retire(status: 'off' | 'failed') {
@@ -510,9 +547,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       });
       if (disposed) { renderer.dispose(); return; }
       const active = renderer, board = active.board;
-      table = { ...stance.current, board };
+      tableBase.current = stance.current;
+      table = tableAt(cam.current.zoom, board);
       const stand = (next: Stance) => {
-        table = { ...next, board };
+        tableBase.current = next;
+        table = tableAt(cam.current.zoom, board);
         if (cam.current.table) cam.current.table = table;
         dirty.current = true;
       };
@@ -524,8 +563,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           stand(next);
           return;
         }
-        turning ??= new Turning(cam.current.table, frameAt.current);
-        turning.toward(next, !!held, visibleCamera().table ?? cam.current.table);
+        turning ??= new Turning(empireZoomOn() ? tableBase.current : cam.current.table, frameAt.current);
+        turning.toward(next, !!held, empireZoomOn() ? tableBase.current : visibleCamera().table ?? cam.current.table);
       });
       turnTable.current = {
         step: (t) => {
@@ -544,7 +583,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         if (layer.width !== canvas.width) layer.width = canvas.width;
         if (layer.height !== canvas.height) layer.height = canvas.height;
         let presented: boolean | 'defer';
-        if (table) input.cam = { ...cam.current, table };
+        if (table) input.cam = { ...cam.current, table: table = empireZoomOn() ? tableAt(cam.current.zoom, board) : table };
         try { presented = active.draw(input, useMapDisplay.getState().quality); }
         catch (error) { lost(error); presented = false; }
         if (presented === 'defer' && layer.isConnected) return 'defer';
@@ -577,7 +616,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           layer.dataset.mapSurface = '3d';
           canvas.before(layer);
           recordingGround.current = composite;
-          table = { ...stance.current, board };
+          tableBase.current = stance.current;
+          table = tableAt(cam.current.zoom, board);
+          if (empireZoomOn()) { setOneTier(true); useEmpire.setState({ ready: true }); }
           turning = undefined;
           useStance.setState({ stance: stance.current });
           canvas.dataset.mapMode = '3d';
@@ -1218,7 +1259,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       flightSize.current = { w: flight.width, h: flight.height, x: 0, y: 0 };
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       size.current = { w: r.width, h: r.height, dpr };
-      for (const layer of [canvas, flightRef.current!]) {
+      for (const layer of [canvas, flightRef.current!, ...empireRef.current ? [empireRef.current] : []]) {
         const bounds = layer === canvas ? r : flight;
         const width = Math.round(bounds.width * dpr), height = Math.round(bounds.height * dpr);
         if (layer.width !== width) layer.width = width;
@@ -1286,6 +1327,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       /** Planned air orders as last drawn: the strike, recon and rebase lines from each base, and each wing's badge. */
       get airOrders() { const f = frame.current; return { lines: f.pendingLines.filter((l) => l.air).map((l) => ({ from: l.from, to: l.to, air: l.air })), wings: Object.fromEntries(f.wingMarks) }; },
       get air() { const a = frame.current.airOverlay; return a ? { center: a.center, rings: a.rings.map((r) => [r.radius, r.label]), pick: a.pickKind, candidates: a.candidates } : null; },
+      /** The zoom at which the Empire map (`empire.ts`) is complete. */
+      empireFar: () => empireFar(),
       camera: cam.current,
       /** The last frame shown can trail a drag while the GPU queue is full. */
       get visibleCamera() { const { x, y, zoom } = visibleCamera(); return { x, y, zoom }; },
@@ -1415,6 +1458,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     let lastBannerCovers: Rect[] = [];
     let lastFullT = 0;
     let flightDrawn = false;
+    let empireDrawn = false;
     // Whether the last drawn frame had anything for idle life to move (water glints) in view.
     let idleInView = true;
     let spriteIdleInView = false;
@@ -1432,6 +1476,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       frameAt.current = t;
       turnTable.current?.step(t);
       zoomTable(t);
+      if (empireZoomOn()) { settleEmpire(t); relean(); }
       const animT = f.anim ? observerAnimElapsedMs(f.anim, t) : -1;
       // Combat playback (combatFx.ts) replaces the plain glide while it runs: it moves units round by round after the volley.
       const still = motionStill(f.reducedMotion, f.combatFx.enabled);
@@ -1793,7 +1838,23 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // Only a presented frame counts when checking whether the shot crossed impact between frames.
       if (underlay && input.fx && lastTableFx.current?.plan === input.fx.plan) input.fx.previousT = lastTableFx.current.t;
       lastTableFx.current = underlay ? input.fx : null;
-      const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, pinHits: seenPins, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
+      const share = underlay ? input.cam.table?.empire ?? 0 : 0;
+      input.empire = share > 0;
+      // The page's marks of the 3D map fade first. Once they are gone, nothing draws them.
+      const drawn = share >= STAGES.marks[1] ? { ...NOTHING_DRAWN } : draw(ctx, input);
+      if (empireZoomOn()) {
+        const own = empireRef.current?.getContext('2d');
+        if (own && (share > 0 || empireDrawn)) {
+          const began = performance.now(), hits = drawEmpire(own, input, share, empireFar(), drawn.bannerHits);
+          perf.empireMs = performance.now() - began;
+          if (share > 0) drawn.unitHits = hits;
+        }
+        empireDrawn = share > 0;
+        const clear = String(1 - stage(share, ...STAGES.marks));
+        if (canvas.style.opacity !== clear) canvas.style.opacity = clear;
+        shareShown(share);
+      }
+      const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, pinHits: seenPins, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = drawn;
       if (!overlayOnly) {
         if (!underlay) retired3d.current = false;
         const inspecting = underlay && cam.current.zoom > MAX_ZOOM;
@@ -2057,7 +2118,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const s = useGame.getState();
     const v = s.views?.[s.seat];
     if (!v || !size.current.w || !size.current.h) return MIN_ZOOM;
-    return Math.min(MIN_ZOOM, fitWorldCamera(worldBounds(v), size.current, undefined, cam.current.table).zoom);
+    return Math.min(MIN_ZOOM, fitWorldCamera(worldBounds(v), size.current, undefined, empireZoomOn() ? undefined : cam.current.table).zoom);
   };
 
   const effectiveMaxZoom = () => {
@@ -2072,7 +2133,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (!table) return;
     // Under an Option press a held key and the glide to a fight run on.
     if (kind !== 'keyboard' && kind !== 'glide') toStart();
-    turnTable.current?.stop(tableStill() ? stance.current : table);
+    turnTable.current?.stop(tableStill() ? stance.current : empireZoomOn() ? tableBase.current : table);
     dirty.current = true;
   };
 
@@ -2088,29 +2149,93 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       return;
     }
     c.zoom = tableStill() ? on.way.goal : on.way.step(t);
-    Object.assign(c, aimedAt(c, size.current, on.way.ground, on.way.at));
+    if (empireZoomOn()) c.table = tableAt(c.zoom, c.table.board);
+    Object.assign(c, aimedAt(c, size.current, on.way.path?.(c.zoom) ?? on.way.ground, on.way.at));
     dirty.current = true;
   };
 
+  /** The game's own way to another zoom: `ground` comes, or stays, under `at`. */
+  const easeZoom = (goal: number, rate: number, at: Point, path?: Zooming['path']) => {
+    const c = cam.current, board = c.table!.board, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
+    if (!on) toStart();
+    const way = new Zooming(c.zoom, groundUnder(c, size.current, at), at, frameAt.current, on).ease(goal, rate);
+    way.path = path;
+    const target = { ...c, zoom: goal, table: tableAt(goal, board) };
+    zooming.current = { way, token: cameraDriver.enterZoom({ ...c }, { ...target, ...aimedAt(target, size.current, path?.(goal) ?? way.ground, at) }, performance.now(), () => {}) };
+    dirty.current = true;
+  };
+
+  // Let go part way, the map goes softly on to the nearer of its two ends, round the point the player zoomed at.
+  const settleEmpire = (t: number) => {
+    const c = cam.current, on = zooming.current?.way, { state } = cameraDriver;
+    if (!c.table?.empire || c.table.empire >= 1) return;
+    if (on?.own || on && c.zoom !== on.goal || t - zoomedAt.current.at < SETTLE_AFTER_MS || leaning.current || gesture.current.contacts.length) return;
+    if (state.kind !== 'idle' && state.kind !== 'zoom') return;
+    const { w, h } = size.current;
+    easeZoom(c.table.empire < 0.5 ? NEAR : empireFar(), SETTLE_RATE, zoomedAt.current.point ?? { x: w / 2, y: h / 2 });
+  };
+
+  // The two buttons. Empire goes to all the land the player knows, Tactical back to where they left.
+  const cross = (empire: boolean) => {
+    const c = cam.current, s = useGame.getState(), v = s.views?.[s.seat];
+    if (!c.table || !v || (c.table.empire ?? 0) === (empire ? 1 : 0) && !(empire && !zooming.current)) return;
+    const board = c.table.board, { w, h } = size.current, mid = { x: w / 2, y: h / 2 }, far = empireFar();
+    zoomedAt.current = { at: -Infinity, point: null };
+    const from = { ...groundUnder(c, size.current, mid), zoom: c.zoom };
+    const land = knownLand(v), over: Camera = { x: land.x, y: land.y, zoom: far, table: tableAt(far, board) };
+    const home = aimedAt(over, size.current, { ...land, z: 0 }, openMiddle(size.current));
+    let to: Point & { z: number }, goal: number;
+    if (empire) {
+      if (!c.table.empire) tactical.current = from;
+      to = { ...home, z: 0 };
+      goal = far;
+    } else {
+      // Moved about since, the player goes down where they are now.
+      const left = tactical.current, stayed = left && Math.hypot(c.x - home.x, c.y - home.y) < 2 * HEX_SIZE;
+      goal = Math.max(NEAR * 1.05, left?.zoom ?? 1);
+      to = stayed ? left : groundUnder(c, size.current, openMiddle(size.current));
+    }
+    if (tableStill()) {
+      cameraDriver.cancel();
+      Object.assign(c, { x: to.x, y: to.y, zoom: goal, table: tableAt(goal, board) });
+      Object.assign(c, aimedAt(c, size.current, to, mid));
+      dirty.current = true;
+      return;
+    }
+    // Straight across and out together, so that the land leaves the middle at the pace it shrinks.
+    const done = (zoom: number) => Math.abs(goal / from.zoom - 1) < 0.01 ? 1 : (1 / zoom - 1 / from.zoom) / (1 / goal - 1 / from.zoom);
+    easeZoom(goal, CROSS_RATE, mid, (zoom) => { const k = done(zoom); return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k }; });
+  };
+  const crossNow = useRef(cross);
+  crossNow.current = cross;
+  useEffect(() => { onGo((empire) => crossNow.current(empire)); return () => onGo(null); }, []);
+
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false, pinch = false) => {
     movedByHand();
+    zoomedAt.current = { at: performance.now(), point: { x: sx, y: sy } };
     if (cam.current.table && !tableStill()) {
       const c = cam.current, seen = { ...startCamera(), table: visibleCamera().table ?? c.table }, now = frameAt.current, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
       // It takes over from a glide or a held key where the player sees the view, and holds the ground they see under the pointer.
       if (!on) toStart();
-      const goal = Math.max(effectiveMinZoom(), Math.min(effectiveMaxZoom(), (on?.goal ?? c.zoom) * factor));
-      const way = on && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(seen, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
+      const goal = Math.max(effectiveMinZoom(), Math.min(effectiveMaxZoom(), (on?.own ? seen.zoom : on?.goal ?? c.zoom) * factor));
+      const way = on && !on.own && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(seen, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
       way.toward(goal, pinch, seen.zoom);
-      const target = { ...c, zoom: goal };
+      const target = { ...c, zoom: goal, table: empireZoomOn() ? tableAt(goal, c.table!.board) : c.table };
       zooming.current = { way, token: cameraDriver.enterZoom({ ...c }, { ...target, ...aimedAt(target, size.current, way.ground, way.at) }, performance.now(), () => {}) };
       dirty.current = true;
       return;
     }
     const base = cameraDriver.zoomTarget() ?? cam.current;
     const target = zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom(), effectiveMaxZoom());
+    if (empireZoomOn() && cam.current.table) {
+      // With animations off there is no way between the two maps, only the one or the other.
+      const far = empireFar();
+      if (target.zoom < NEAR && target.zoom > far) Object.assign(target, zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, (factor < 1 ? far : NEAR) / base.zoom, 0, effectiveMaxZoom()));
+    }
     if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
       cameraDriver.cancel();
       Object.assign(cam.current, target);
+      relean({ x: sx, y: sy });
       dirty.current = true;
       return;
     }
@@ -2251,7 +2376,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const c = cam.current;
     if (result.camera.x !== c.x || result.camera.y !== c.y || result.camera.zoom !== c.zoom) {
       movedByHand();
+      const zoomed = result.camera.zoom !== c.zoom || result.state.phase === 'pinch';
       Object.assign(c, result.camera);
+      if (zoomed && empireZoomOn()) {
+        const [a, b] = result.state.contacts.map((p) => p.point), point = a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null;
+        zoomedAt.current = { at: performance.now(), point };
+        if (point) relean(point);
+      }
       dirty.current = true;
     }
     if (result.state.phase !== 'pending' || result.state.contacts.length !== 1) {
@@ -2306,7 +2437,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (state.kind === 'zoom' || (state.kind === 'glide' && state.source !== 'queue')) cameraDriver.cancel();
       endCoast.current();
       grabTable();
-      const { table } = cam.current;
+      const table = empireZoomOn() ? tableBase.current : cam.current.table;
       leaning.current = { id: e.pointerId, from: local(e), stance: table };
       useStance.setState({ held: table });
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -2314,7 +2445,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       return true;
     }
     if (!drag || drag.id !== e.pointerId) return !!drag;
-    if (e.type === 'pointermove') setStance(dragged(drag.stance, drag.from, local(e)));
+    if (e.type === 'pointermove') {
+      const next = dragged(drag.stance, drag.from, local(e));
+      // Straight over the Empire map there is only its heading to change.
+      setStance((cam.current.table?.empire ?? 0) > 0.5 ? { lean: drag.stance.lean, turn: next.turn } : next);
+    }
     else {
       leaning.current = null;
       useStance.setState({ held: undefined });
@@ -2516,6 +2651,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         onContextMenu={onContextMenu}
         onWheel={onWheel}
       />
+      {empireZoomOn() && <canvas ref={empireRef} className="empire-layer" aria-hidden="true" />}
       <canvas ref={flightRef} className="counter-flight-layer" data-overlay-slot="counter-flight" aria-hidden="true" />
       <CompassRose ref={compassRef} />
       {starting && <p className="map-starting" role="status">Starting the 3D map</p>}
