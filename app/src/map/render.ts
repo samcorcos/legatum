@@ -42,6 +42,7 @@ import { embarkHullImage, miniatureImage } from '../unitArt';
 import { syncedAttackElapsedMs, unitAnimFrame, unitAnimMeta, type UnitAnimFrame, type UnitSpriteMode } from '../unitAnim';
 import { siegePropFor, siegePropImage, siegePropRect, type SiegeProp } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
+import type { Boarding } from './unitPoses';
 import { rankLevel } from '../rankInsignia';
 import { animatedFigureRect, FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, barbarianMiniature, drawBarbarianToken, drawLabel, drawPip, farRankRect, drawPromotion, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
 import { mapFeatureImage, RUIN_MASS } from './mapFeatures';
@@ -244,7 +245,7 @@ export interface RenderInput {
   /** While the host is occupied, leave room for its next view. */
   hostBusy?: boolean;
   /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels, and on which tile (`home`): on its way that is not yet where it is going. */
-  modeledUnits?: ReadonlyMap<number, { x: number; y: number; home?: number }>;
+  modeledUnits?: ReadonlyMap<number, { x: number; y: number; home?: number; boarding?: Boarding }>;
   /** What machines on the move raise behind them (`Poses`). */
   dust?: Poses['dust'];
   /** The same for the units that have no solid piece there: they stand as their paintings. */
@@ -835,7 +836,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     terrain.standWorks(ctx, cam, w, h, dpr, solidWorks);
   }
   // Before the wonders, improvements and roads, and behind the towns, so no stripe strikes through them.
-  if (!table && vc.occupied.length) {
+  const inView = (i: number) => Math.abs(centerX(i, view.width) - cam.x) * z < w / 2 + hexPx + 2 && Math.abs(centerY(i, view.width) - cam.y) * z < h / 2 + hexPx + 2;
+  if (!table && vc.occupied.some((o) => { for (const i of o.tiles) if (inView(i)) return true; return false; })) {
     const striped = (tile: number) => vc.occupied.some((o) => o.tiles.has(tile));
     const near = (tile: number) => striped(tile) || neighbors(hexAt(tile, view.width)).some((n) => striped(tileIndex(n, view.width, view.height)));
     drawBehindTowns(ctx, w, h, dpr, maskTowns, near, (g) => {
@@ -854,7 +856,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const tableSpot = (u: UnitView) => {
     const faction = factionOf.get(u.owner);
     const solid = inp.modeledUnits?.get(u.id);
-    const spot = pieceSpot(cam, w, h, solid ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceShape(view, u, faction, solid?.home));
+    const spot = pieceSpot(cam, w, h, solid ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceShape(view, u, faction, solid?.home, solid?.boarding));
     // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right, and the aircraft shown over it at the lower left.
     if (far && vc.cityHexes.has(`${u.pos.q},${u.pos.r}`)) spot.badge = bySeal(S2(u.pos), hexPx, u.id === plane?.id, planeAlarm);
     return { faction, spot };
@@ -1546,7 +1548,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (x < -60 || x > w + 60 || y < -60 || y > h + 60 || g.alpha <= 0) continue;
     if (table) {
       // Its body falls in 3D, and its badge fades with it.
-      const faction = factionOf.get(g.unit.owner), solid = inp.modeledUnits?.get(g.unit.id), { badge } = pieceSpot(cam, w, h, solid ?? g, pieceShape(view, g.unit, faction, solid?.home));
+      const faction = factionOf.get(g.unit.owner), solid = inp.modeledUnits?.get(g.unit.id), { badge } = pieceSpot(cam, w, h, solid ?? g, pieceShape(view, g.unit, faction, solid?.home, solid?.boarding));
       ctx.save();
       ctx.globalAlpha = g.alpha;
       drawPieceBadge(ctx, g.unit, badge, badgeRadius(hexPx), dpr, faction);
@@ -2108,8 +2110,8 @@ function drawOccupied(ctx: CanvasRenderingContext2D, view: PlayerView, px: numbe
         }
       }
     };
-    // The edges lie beside the stripe, not under it: an opaque stripe would cut the 3D roads (`ground_color` in ground.wgsl).
-    const wide = HEX_SIZE * 0.13, thin = Math.max(HEX_SIZE * 0.03, 0.75 * px);
+    // Zoomed far out the edges stay thin enough to leave ground between the stripes. They lie beside the stripe, not under it: an opaque stripe would cut the 3D roads (`ground_color` in ground.wgsl).
+    const wide = HEX_SIZE * 0.13, thin = Math.min(HEX_SIZE * 0.07, Math.max(HEX_SIZE * 0.03, 0.75 * px));
     ctx.beginPath();
     lines(-(wide + thin) / 2);
     lines((wide + thin) / 2);
@@ -2438,7 +2440,7 @@ export function drawTablePage(ctx: CanvasRenderingContext2D, inp: RenderInput, s
 
 const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
 
-const OCCUPIED_METER: BannerMeter = { kind: 'production', fraction: 0, text: 'Occupied', paused: true, icon: 'fortify', inkIcon: true };
+const OCCUPIED_METER: BannerMeter = { kind: 'production', fraction: null, text: 'Occupied', icon: 'fortify', inkIcon: true };
 
 /** Growth (the territory bar: each growth claims a tile) and production meters for an own city's banner, from the same forecasts as the city panel. */
 export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress, self = false): BannerMeter[] {

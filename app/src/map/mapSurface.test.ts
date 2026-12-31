@@ -35,12 +35,12 @@ function activation(pack: Pack = async () => ({})) {
   const map = {
     ...tableStandIn(6, 1), update: vi.fn(), update_shores: vi.fn(), update_cities: vi.fn(), update_improvements: vi.fn(), update_roads: vi.fn(), update_borders: vi.fn(), update_units: vi.fn(),
     pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), packs_close: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), update_caravans: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
-    draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), rising: vi.fn(() => false), look_away: vi.fn(), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
+    set_low_quality: vi.fn(), draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), rising: vi.fn(() => false), look_away: vi.fn(), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
   };
-  const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: (reason: string) => void) => map);
+  const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: (reason: string) => void, _low: boolean) => map);
   const init = vi.fn(async (_options: {module_or_path: Request}) => {});
   const load = vi.fn(async () => ({ default: init, open_map: open }));
-  const start = () => createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, lost, owner.signal, { pack, redraw, runtime: { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
+  const start = (quality: 'high' | 'low' = 'high') => createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, lost, owner.signal, { quality, pack, redraw, runtime: { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
   return { start, owner, lost, map, open, init, load, redraw, window, document };
 }
 type Surface = Awaited<ReturnType<ReturnType<typeof activation>['start']>>;
@@ -899,14 +899,14 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => false, runtime });
   expect(load).not.toHaveBeenCalled();
 
-  // Completing warm-up initializes WASM and compiles all 19 explicit-layout startup pipelines once; a second call is a no-op.
+  // Completing warm-up initializes WASM and compiles all 20 explicit-layout startup pipelines once; a second call is a no-op.
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
   expect(load).toHaveBeenCalledTimes(1);
   expect(init).toHaveBeenCalledTimes(1);
   expect(createBindGroupLayout).toHaveBeenCalledTimes(9);
   expect(createPipelineLayout).toHaveBeenCalledTimes(7);
-  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(19);
+  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20);
   expect(destroy).toHaveBeenCalledTimes(1);
 
   // Validation failures during speculative warm-up are isolated and do not latch warmed state.
@@ -917,4 +917,22 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   // Because the prior attempt saw a validation error, a subsequent call retries.
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
   expect(destroy).toHaveBeenCalledTimes(3);
+});
+
+it('asks for optional packs at the new quality without resizing or sending the seat again', async () => {
+  const pack = vi.fn(async () => ({}));
+  const boot = activation(pack), surface = await boot.start('low'), view = land();
+  expect(boot.open.mock.calls[0]![2]).toBe(true);
+  let low = true;
+  boot.map.set_low_quality.mockImplementation((value: boolean) => { low = value; });
+  boot.map.packs_wanted.mockImplementation(() => low ? [] : ['detail']);
+  surface.draw(frame(surface, view));
+  expect(pack).not.toHaveBeenCalled();
+  surface.draw(frame(surface, view), 'high');
+  expect(pack).toHaveBeenCalledWith('detail', boot.owner.signal);
+  surface.draw(frame(surface, view), 'low');
+  expect(boot.map.set_low_quality.mock.calls).toEqual([[false], [true]]);
+  expect(boot.map.draw_view).toHaveBeenLastCalledWith(1440, 900, 4);
+  expect(boot.map.update).toHaveBeenCalledOnce();
+  surface.dispose();
 });

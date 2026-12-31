@@ -1341,3 +1341,19 @@ it('attributes 3D surface frame reasons across load, camera, turn, idle, and hov
   frame();
   expect(present).not.toHaveBeenCalled();
 });
+
+it('redraws a still 3D view at the chosen quality without replacing the board or moving the camera', () => {
+  act(() => useCombatFx.setState({ enabled: false }));
+  stand({ lean: 35, turn: 40 });
+  const camera = { ...hook().camera }, layer = document.querySelector('[data-map-surface="3d"]');
+  const draw = vi.spyOn(surface, 'draw');
+  for (const quality of ['low', 'high'] as const) {
+    draw.mockClear();
+    act(() => useMapDisplay.setState({ quality }));
+    frame();
+    expect(draw).toHaveBeenCalledWith(expect.anything(), quality);
+    expect(hook().camera).toEqual(camera);
+    expect(layer?.isConnected).toBe(true);
+  }
+  expect(createMapSurface).toHaveBeenCalledOnce();
+});

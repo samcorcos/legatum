@@ -7,13 +7,14 @@ import { ShoreField } from './shoreField';
 import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
 import { airPacks } from './airFlights';
 import { unitPoser } from './unitPoses';
+import type { MapQuality } from '../platform/mapDisplay';
 import type { RenderInput } from './render';
 import { TablePage, type PageHost } from './tablePage';
 import { Board, type TableRenderer } from './view';
 
 export interface MapSurface {
   /** False once it is over. 'defer' holds both layers for a tick. */
-  draw(input: RenderInput): boolean | 'defer';
+  draw(input: RenderInput, quality?: MapQuality): boolean | 'defer';
   /** Whether the screen has shown the land with all its solid pieces, once. */
   complete(): boolean;
   dispose(): void;
@@ -53,11 +54,12 @@ interface WebMap extends TableRenderer, PageHost {
   install_pack(name: string, files: PackFiles): void;
   /** Does a small part of the work a new map brings, and says whether all of it is done. */
   get_ready(): boolean;
+  set_low_quality(low: boolean): void;
   draw_view(width: number, height: number, seconds: number): boolean;
   painting(): boolean;
-  /** Something new is still rising into its place: the next frame should follow at once. */
+  /** Dust rises round something just built: the next frame should follow at once. */
   rising(): boolean;
-  /** The coming packets are not the next turn, so nothing in them settles into place. */
+  /** The coming packets are not the next turn, so nothing in them raises dust. */
   look_away(): void;
   ambient(): number;
   busy(): boolean;
@@ -67,7 +69,7 @@ interface WebMap extends TableRenderer, PageHost {
 }
 interface RendererModule {
   default(options: { module_or_path: Request }): Promise<unknown>;
-  open_map(canvas: HTMLCanvasElement, lost: (reason: string) => void): Promise<WebMap>;
+  open_map(canvas: HTMLCanvasElement, lost: (reason: string) => void, low: boolean): Promise<WebMap>;
   shader_sources?(): string[];
 }
 type PackFiles = Record<string, Uint8Array | ImageBitmap>;
@@ -358,10 +360,10 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       const pictureDepth = { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' };
       const pictureMsaa = { count: 4 };
       const pictureTarget = [{ format: 'rgba8unorm' }];
-      const flat = (layout: unknown, module: unknown, entryPoint: string, format: string) =>
+      const flat = (layout: unknown, module: unknown, entryPoint: string, format: string, vertex = 'whole') =>
         device.createRenderPipelineAsync({
           layout,
-          vertex: { module, entryPoint: 'whole', buffers: [] },
+          vertex: { module, entryPoint: vertex, buffers: [] },
           primitive: { topology: 'triangle-list' },
           multisample: { count: 1 },
           fragment: { module, entryPoint, targets: [{ format }] },
@@ -456,6 +458,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
         flat(finishLayout, finish, 'contact', 'rg16float'),
         flat(finishLayout, finish, 'calm', 'rg16float'),
         flat(finishLayout, finish, 'laid', screenFormat),
+        flat(finishLayout, finish, 'plain', screenFormat, 'stretch'),
       ]);
       const err = await device.popErrorScope();
       if (!err) shadersWarmed = true;
@@ -529,7 +532,8 @@ export function resetMapSurfaceWarmForTest(): void {
 
 export async function createMapSurface(
   canvas: HTMLCanvasElement, lost: (reason: string) => void, owner: AbortSignal,
-  { pack = fetchPack, hold = holdPack, redraw = () => {}, runtime = { load, wasm } }: {
+  { quality = 'high', pack = fetchPack, hold = holdPack, redraw = () => {}, runtime = { load, wasm } }: {
+    quality?: MapQuality;
     pack?: (name: string, owner: AbortSignal) => Promise<PackFiles>;
     hold?: (name: string, owner: AbortSignal) => Promise<void>;
     redraw?: () => void;
@@ -562,7 +566,7 @@ export async function createMapSurface(
   const line = tether((reason) => { if (!disposed && !owner.aborted) lost(reason); });
   // The canvas goes back to nothing at once, and does not wait for the browser to tidy up.
   const release = () => { disposed = true; line.cut(); canvas.width = canvas.height = 0; };
-  const map = await renderer.open_map(canvas, line.tell);
+  const map = await renderer.open_map(canvas, line.tell, quality === 'low');
   // An outstanding device request cannot be canceled. Until the handle is
   // returned, its release belongs here, even if the canvas has been retired.
   if (owner.aborted) {
@@ -706,7 +710,7 @@ export async function createMapSurface(
 
   return {
     board,
-    draw(input) {
+    draw(input, level = quality) {
       if (disposed || owner.aborted) return false;
       const { view, cam } = input;
       if (map.busy()) {
@@ -719,6 +723,12 @@ export async function createMapSurface(
       stalled = 0;
       fullAt = undefined;
       const began = performance.now(), fresh = uploaded !== view;
+      // The board chooses which packs to request before it draws the next frame.
+      const changed = level !== quality;
+      if (changed) {
+        map.set_low_quality(level === 'low');
+        quality = level;
+      }
       if (fresh) send(view);
       const hold = input.moments?.hold.sig ?? '';
       if (fresh || hold !== claims) {
@@ -731,7 +741,7 @@ export async function createMapSurface(
       if (cast) map.update_units(JSON.stringify([view.me, cast]));
       const came = unpack();
       if (came) ready = false;
-      if (fresh || cast || came) {
+      if (fresh || cast || came || changed) {
         gather();
         lookAhead();
         towns = new Set(map.towns());

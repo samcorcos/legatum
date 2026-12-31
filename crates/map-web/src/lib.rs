@@ -45,6 +45,7 @@ mod wasm {
     pub async fn open_map(
         canvas: web_sys::HtmlCanvasElement,
         lost: js_sys::Function,
+        low: bool,
     ) -> Result<WebMap, JsValue> {
         let (raw_w, raw_h) = (canvas.width(), canvas.height());
         let instance =
@@ -79,7 +80,7 @@ mod wasm {
             let _ = lost.call1(&JsValue::UNDEFINED, &"The graphics device was lost".into());
         });
         surface.configure(&device, &config);
-        let mut board = Board::new(&device, config.format);
+        let mut board = Board::with_quality(&device, config.format, low);
         board.spread = true;
         // Nothing waits for this: the graphics chip works on it while the page sends the land and the models.
         board.warm(&device, &queue);
@@ -461,12 +462,12 @@ mod wasm {
             self.board.painting()
         }
 
-        /// Whether something new is still rising into its place, so that the next frame should follow at once.
+        /// Whether dust rises round something just built, so that the next frame should follow at once.
         pub fn rising(&self) -> bool {
             self.board.rising()
         }
 
-        /// The coming packets show another moment of the game, not the next one, so nothing in them settles into place.
+        /// The coming packets show another moment of the game, not the next one, so nothing in them counts as just built.
         pub fn look_away(&mut self) {
             self.board.look_away();
         }
@@ -490,6 +491,11 @@ mod wasm {
         /// map or player, the page asks once a frame until it is.
         pub fn get_ready(&mut self) -> bool {
             self.board.get_ready(&self.device, &self.queue)
+        }
+
+        /// Switch before the page asks which model packs to fetch.
+        pub fn set_low_quality(&mut self, low: bool) {
+            self.board.set_low_quality(&self.device, low);
         }
 
         /// Draw one frame as `set_view` last said, `w` by `h` device pixels. False when it has to wait.

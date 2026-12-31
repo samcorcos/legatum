@@ -2,6 +2,8 @@ import { localGet, localSet } from './storage';
 import { create } from 'zustand';
 
 const key = 'legatum.map-view.v1';
+const qualityKey = 'legatum.map-quality.v1';
+export type MapQuality = 'high' | 'low';
 export const previewEnabled = import.meta.env.VITE_LEGATUM_MAP_PREVIEW === '1';
 export const gpuSupported = previewEnabled && typeof navigator !== 'undefined' && !!navigator.gpu;
 
@@ -18,8 +20,24 @@ function initialMode() {
  * `solid` while the 3D map is the one on the screen, which sets the pace of a turn (map/combatFx.ts, `SOLID_PACE`).
  * `starting` from the choice of 3D until its first whole picture is on the screen.
  */
-export const useMapDisplay = create<{ enabled: boolean; failed?: 'start' | 'running'; untold?: 'start' | 'running'; starting: boolean; solid?: boolean }>(
-  () => ({ enabled: initialMode(), starting: false }));
+export const useMapDisplay = create<{
+  enabled: boolean;
+  quality: MapQuality;
+  failed?: 'start' | 'running';
+  untold?: 'start' | 'running';
+  starting: boolean;
+  solid?: boolean;
+}>(() => ({
+  enabled: initialMode(),
+  starting: false,
+  quality: gpuSupported && localGet(qualityKey) === 'low' ? 'low' : 'high',
+}));
+
+export function chooseQuality(quality: MapQuality) {
+  if (!gpuSupported) return;
+  useMapDisplay.setState({ quality });
+  localSet(qualityKey, quality);
+}
 
 // Only the player's own choice is remembered. The internal event can exercise the surface without changing what is saved.
 export function chooseMap(mode: '2d' | '3d', persist = true) {

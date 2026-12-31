@@ -82,10 +82,10 @@ export function lastCityWarning(view: PlayerView, city: CityView | undefined, po
   return `Taking ${city.name} eliminates ${unmetPlayer(view, fallen) ? UNKNOWN_EMPIRE : withThe(ownerName(view, fallen))}. Their army ${fate}.`;
 }
 
-/** Occupation lock: an own city frozen until Peace, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */
+/** Occupation lock: an own city frozen until Peace, after its name, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */
 export function cityOccupiedLine(view: PlayerView, city: CityView): string | null {
   if (city.owner !== view.me || city.occupation_lock == null) return null;
-  return `Occupied: ${city.name} builds and buys nothing until Peace with ${withThe(ownerName(view, city.occupation_lock))}`;
+  return `builds and buys nothing until Peace with ${withThe(ownerName(view, city.occupation_lock))}`;
 }
 
 /** Occupation lock: the name of the city a locked unit holds. */

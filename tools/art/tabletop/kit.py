@@ -297,21 +297,21 @@ class Work:
         for p in points[:-1] if np.allclose(points[0], points[-1]) else points:
             self.beam([*p, -1.5], [*p, high * 1.12], .62, paint, tint - .1)
 
-    def logs(self, at, long, rows, turn=0., thick=1.3, paint='board', tint=1.):
+    def logs(self, at, long, rows, turn=0., thick=1.3, paint='board', tint=1., layers=None):
         c, s = np.cos(turn), np.sin(turn)
-        for k in range(rows):
+        for k in range(rows if layers is None else layers):
             for i in range(rows - k):
                 y = (i - (rows - k - 1) / 2) * thick
                 z = thick * (.5 + .84 * k)
                 l = long * self.luck.uniform(.9, 1.05) / 2
                 foot = np.array([at[0] - s * y - c * l, at[1] + c * y - s * l, z])
-                inner = 0 < i < rows - k - 1
+                inner = layers is None and 0 < i < rows - k - 1
                 self.round(foot, [(0, thick / 2), (2 * l, thick / 2)], paint, 7, tint, axis=[c, s, 0], fine=inner)
                 if paint == 'bark':  # fresh cut at both ends
                     for end in (-.02, 2 * l + .02):
                         t = np.arange(7) * 2 * np.pi / 7
                         disc = foot + end * np.array([c, s, 0]) + .44 * thick * np.c_[-s * np.cos(t), c * np.cos(t), np.sin(t)]
-                        self.face(disc, 'plaster', foot + l * np.array([c, s, 0]), (1.2, 1.1, .85), fine=inner)
+                        self.face(disc, 'plaster', foot + l * np.array([c, s, 0]), (1.4, 1.35, 1.18))
 
     def stone(self, at, size, paint, turn=0., tint=1., fine=False):
         """A squared block, knocked about at its corners."""

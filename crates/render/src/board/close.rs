@@ -15,7 +15,7 @@ use super::pack::Pack;
 use super::plan::{self, fill};
 use super::relief::smooth;
 use super::scatter::from_road;
-use super::settling::Came;
+use super::settling::Kind;
 use super::windows;
 use super::{Board, Stand, View, built_town, geom, reach, scale, town, towns};
 use crate::noise::rnd;
@@ -98,8 +98,6 @@ struct Piece {
     /// Whether it is a house, and whether it makes way for whoever stands there.
     house: bool,
     yields: bool,
-    /// Whether it came to a town that stood here already.
-    fresh: bool,
 }
 
 impl Piece {
@@ -185,7 +183,7 @@ impl Board {
 
     /// The towns nearer than so many page pixels to a unit, by tile, the look of each, and how many it shows.
     fn near_towns(&self, from: f32) -> impl Iterator<Item = (u32, String, f32)> + '_ {
-        let view = self.view.as_ref().filter(|_| self.close_ups);
+        let view = self.view.as_ref().filter(|_| self.shows_close());
         view.into_iter().flat_map(move |view: &View| {
             let (near, sees, w) = (scale(view, 1.), view.sees(), self.size()[0]);
             self.cities.iter().filter_map(move |c| {
@@ -197,15 +195,23 @@ impl Board {
         })
     }
 
-    /// Lay out the towns that have come near. A town that changed in view is laid out at once, or it would fall back to its lighter
-    /// look. Where `spread` asks for it the new ones, and those that changed while they were away, come a step a frame, the nearest
+    /// Lay out the towns that have come near. A town that changed in view keeps its old houses until the dust hides it, and is then
+    /// laid out at once, or it would fall back to its lighter look. Where `spread` asks for it the new ones, and those that changed while they were away, come a step a frame, the nearest
     /// first, and none in a frame that took in a pack, nor before their shaders are ready.
     pub(super) fn close_up(&mut self, d: &Device) {
-        let near: Vec<_> = self.near_towns(FROM).collect();
+        let (settling, now) = (&self.settling, self.drawn);
+        let changed = |tile: u32| !settling.hidden(Kind::Town, tile, now);
+        let near: Vec<_> = self.near_towns(FROM).filter(|n| changed(n.0)).collect();
+        let look = |tile: u32| self.cities.iter().find(|c| c.tile == tile).map(town);
         let mut back = vec![];
         for (&tile, own) in &mut self.closeups {
+            if !changed(tile) {
+                continue;
+            }
             let seen = near.iter().any(|n| n.0 == tile);
-            if self.spread && own.stale && seen && !own.seen {
+            // Its new age may show no more from close by.
+            let other = own.stale && look(tile).and_then(|look| pack(&look)) != Some(own.pack);
+            if other || self.spread && own.stale && seen && !own.seen {
                 back.push(tile);
             }
             own.seen = seen;
@@ -216,7 +222,7 @@ impl Board {
         }
         for (tile, ..) in &near {
             if let Some(own) = self.closeups.get_mut(tile) {
-                own.rise(self.drawn, self.settling.moves(*tile));
+                own.rise(self.drawn);
             }
         }
         self.close_work = Work::default();
@@ -353,27 +359,24 @@ impl Board {
             [pale + warm, pale, pale - warm].map(|v| v as u8)
         };
         let old = self.closeups.get(&tile);
-        // While a town settles its lighter mesh is in two parts, and each house has to be in the same one as there.
-        let (came, numbers) = (self.settling.town(tile), town.plan.numbers());
-        let settles = came.map(
-            |came| move |k: usize| !matches!(came, Came::Lots(had) if had.contains(&numbers[k])),
-        );
+        // What changes behind the dust is there at once.
+        let dusty = self.settling.town(tile).is_some();
         let stand =
             |k: usize, model: String, p: &plan::Place, stage: Option<[f32; 3]>, yields: bool| {
                 let at = [p.at[0], p.at[1], p.foot(&ground)];
-                let was = old.and_then(|old| old.pieces.iter().find(|o| o.is(&model, at, p.turn)));
-                let fresh = match &settles {
-                    Some(fresh) if !yields => fresh(k),
-                    _ => {
-                        (old.is_some() || came.is_some())
-                            && was.is_none_or(|was| was.fresh && was.up < 1.)
-                    }
-                };
-                // One that stood here in another shape goes on from as far as the others are.
-                let up = was.map_or_else(
-                    || old.filter(|_| !fresh).map_or(0., Closeup::caught_up),
-                    |was| was.up,
-                );
+                // A house that comes anew, or in another shape, goes on from as far as the others are, as its lighter copy does.
+                // What fills a gap comes up by itself.
+                let up = old.map_or(0., |old| {
+                    let was = old.pieces.iter().find(|o| o.is(&model, at, p.turn));
+                    let others = || {
+                        if yields && !dusty {
+                            0.
+                        } else {
+                            old.caught_up()
+                        }
+                    };
+                    was.map_or_else(others, |was| was.up)
+                });
                 let over = stage.map_or([FROM, HOUSES], |[first, last, long]| {
                     let from = first + (last - first) * dice(k, 4);
                     [from, from + long]
@@ -387,7 +390,6 @@ impl Board {
                     up,
                     house: stage.is_none(),
                     yields,
-                    fresh,
                 }
             };
         let cleared = self.cleared.get(&tile).map_or(&[][..], |c| c);
@@ -473,8 +475,7 @@ impl Piece {
 
 impl Closeup {
     /// Go on catching up. Without a clock all is there at once, and on one that stands still each frame is a small step.
-    /// While something new still `settles`, only its lighter copy comes.
-    fn rise(&mut self, now: f32, settles: bool) {
+    fn rise(&mut self, now: f32) {
         let step = match now - self.clock {
             past if past > 0. => (past / RISE).min(1. / 4.),
             _ => 1. / 40.,
@@ -484,9 +485,7 @@ impl Closeup {
             return self.finish();
         }
         for p in &mut self.pieces {
-            if !(settles && p.fresh) {
-                p.up = (p.up + step).min(1.);
-            }
+            p.up = (p.up + step).min(1.);
         }
         self.ring = (self.ring + step).min(1.);
     }
@@ -496,9 +495,9 @@ impl Closeup {
         self.ring = 1.;
     }
 
-    /// How far the houses that stood here before have caught up.
+    /// How far its houses have caught up.
     fn caught_up(&self) -> f32 {
-        let own = self.pieces.iter().filter(|p| p.house && !p.fresh);
+        let own = self.pieces.iter().filter(|p| p.house);
         own.map(|p| p.up).reduce(f32::min).unwrap_or(0.)
     }
 
@@ -507,24 +506,16 @@ impl Closeup {
         self.ring < 1. || self.pieces.iter().any(|p| p.up < 1.)
     }
 
-    /// Whether a new house in it has yet to do so, over its lighter copy.
-    pub fn builds(&self) -> bool {
-        self.pieces.iter().any(|p| p.house && p.fresh && p.up < 1.)
-    }
-
     /// How far its Walls have grown.
     pub fn ring(&self, near: f32) -> f32 {
         ((near - FROM) / (HOUSES - FROM)).clamp(0., 1.) * self.ring
     }
 
-    /// How far a part of its lighter copy has sunk, or none once it is hidden: that of its new houses, or that of the others with
-    /// the Walls, or without `fresh` the whole.
-    pub fn sunk(&self, near: f32, fresh: Option<bool>) -> Option<f32> {
-        let own = (self.pieces.iter()).filter(|p| p.house && fresh.is_none_or(|v| v == p.fresh));
-        let ring = (fresh != Some(true)).then(|| self.ring(near));
-        let least = own.map(|p| p.grown(near)).chain(ring).reduce(f32::min);
-        // Without a finer house to take its place, it stays.
-        sunk(least.unwrap_or(0.))
+    /// How far its lighter copy has sunk, or none once that is hidden.
+    pub fn sunk(&self, near: f32) -> Option<f32> {
+        let own = self.pieces.iter().filter(|p| p.house);
+        let ring = self.ring(near);
+        sunk(own.map(|p| p.grown(near)).fold(ring, f32::min))
     }
 
     /// Hand every piece to `stand`, with its model.
@@ -674,7 +665,7 @@ mod tests {
         let frames = |rate: f32| {
             let mut own = late();
             let ready = |n: &i32| {
-                own.rise(5. + *n as f32 / rate, false);
+                own.rise(5. + *n as f32 / rate);
                 !own.rises()
             };
             (1..1000).find(ready).unwrap() as f32
@@ -684,9 +675,9 @@ mod tests {
         }
         // On a clock that stands still each picture is a small step.
         let mut own = late();
-        (0..39).for_each(|_| own.rise(5., false));
+        (0..39).for_each(|_| own.rise(5.));
         assert!(own.rises());
-        (0..2).for_each(|_| own.rise(5., false));
+        (0..2).for_each(|_| own.rise(5.));
         assert!(!own.rises());
     }
 

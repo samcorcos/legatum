@@ -976,6 +976,88 @@ fn a_unit_and_a_town_grow_in_one_view() {
     assert_eq!(board.packs_close().len(), 2, "both are asked for again");
 }
 
+/// The Low setting for slower computers has no finer copies. The page asks what to fetch before the next picture.
+#[test]
+fn on_low_no_finer_copy_is_fetched_or_drawn() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let good = finer([12_000, 8_000], [1536, 1024]);
+    let mut board = country(&gpu, &[HOME], |_| true);
+    look(&gpu, &mut board, 4., 1.);
+    assert_eq!(board.packs_close(), [CLOSE]);
+    board.set_low_quality(&gpu.device, true);
+    assert!(board.packs_close().is_empty(), "at once");
+    let light = board.work()[0][1];
+    look(&gpu, &mut board, 4., 1.);
+    assert!(board.packs_close().is_empty());
+    board.set_low_quality(&gpu.device, false);
+    look(&gpu, &mut board, 4., 1.);
+    come(&gpu, &mut board, &good, true).unwrap();
+    settle(&gpu, &mut board);
+    assert!(board.work()[0][1] > light + 5_000);
+    // One that shows goes with the next picture.
+    board.set_low_quality(&gpu.device, true);
+    look(&gpu, &mut board, 4., 1.);
+    assert!(board.work()[0][1] <= light && board.packs_close().is_empty());
+}
+
+/// The player switches between High and Low with a unit and a town that both show their finer copies. No picture on the way is a broken one.
+#[test]
+fn the_quality_may_change_from_close_by() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    const TOWN: &str = "town-ancient-close";
+    let good = finer([12_000, 8_000], [1536, 1024]);
+    let open = |low| {
+        let mut board = country(&gpu, &[HOME], |_| true);
+        board.set_low_quality(&gpu.device, low);
+        let city = serde_json::json!([0, [(HOME + 1, 10, 1, 1, "Rome", 1, 1, 0)]]);
+        board.update_cities(&city.to_string()).unwrap();
+        gpu.packs(&mut board);
+        look(&gpu, &mut board, 4., 5.);
+        let light = look(&gpu, &mut board, 4., 9.);
+        (board, light)
+    };
+    let come_both = |board: &mut Board| {
+        let asks: BTreeSet<_> = board.packs_close().into_iter().collect();
+        assert_eq!(asks, [TOWN, CLOSE].map(String::from).into());
+        gpu.install(board, &[TOWN.into()]);
+        come(&gpu, board, &good, true).unwrap();
+    };
+    let rest = |board: &mut Board| {
+        for _ in 0..200 {
+            let picture = look(&gpu, board, 4., 9.);
+            if !board.rising() {
+                return picture;
+            }
+        }
+        panic!("it never comes to rest");
+    };
+    let ((mut board, high), (mut other, low)) = (open(false), open(true));
+    come_both(&mut board);
+    let fine = rest(&mut board);
+    assert!(apart(&high, &fine) > 5_000);
+    // To Low, and back before the packs are here again.
+    board.set_low_quality(&gpu.device, true);
+    assert_eq!(apart(&low, &look(&gpu, &mut board, 4., 9.)), 0, "to Low");
+    assert!(board.packs_close().is_empty());
+    board.set_low_quality(&gpu.device, false);
+    assert_eq!(apart(&high, &look(&gpu, &mut board, 4., 9.)), 0, "to High");
+    come_both(&mut board);
+    assert_eq!(apart(&fine, &rest(&mut board)), 0, "with its packs again");
+    // A map that opened on Low has none of the shaders yet: both keep their lighter copies until those are there.
+    other.set_low_quality(&gpu.device, false);
+    assert!(!other.warmed_close());
+    assert_eq!(apart(&high, &look(&gpu, &mut other, 4., 9.)), 0);
+    come_both(&mut other);
+    while !other.warmed_close() {
+        assert_eq!(apart(&high, &look(&gpu, &mut other, 4., 9.)), 0, "too soon");
+    }
+    assert_eq!(apart(&fine, &rest(&mut other)), 0, "opened on Low");
+}
+
 /// Times a close view with 1, 7 and 20 Spearmen, all of them with the budget of a finished pack, against their lighter copies.
 #[test]
 #[ignore = "takes a quiet machine"]
