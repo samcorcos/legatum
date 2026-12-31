@@ -2,7 +2,7 @@
 """Build the 3D map's guns: `assets/tabletop/unit-{artillery,howitzer,gun}/`. The `gun` is the Field Cannon, with its gunner.
 
     python3 tools/art/tabletop/units/guns.py [artillery] [howitzer] [gun]    write the packs (all without a name)
-    ... --check     rebuild in memory and compare with what is checked in
+    ... --verify    rebuild in memory and compare with what is checked in
     ... --out DIR   write to DIR/unit-<name>/ instead
 
 Needs NumPy and Pillow. Each gun is one real type. Its published sizes and where they come from are in `guns-parts.json`, and the build
@@ -1223,6 +1223,8 @@ def towed(name):
         base["uv"] = np.round((base["uv"] / 65535 * (768, 512) + (256, 0)) / SHEET * 65535)
         parts.append(level(base, order, g))
     listed["bones"] = 1 + len(near.on)
+    if name == "artillery":
+        listed["base"]["rest"] = -0.55  # The left trail clears the Settler beside it.
     listed["paint"]["size"] = list(SHEET)
     x = near.sizes["hubs" if name == "artillery" else "wheels"][:, 0].max() * PLACED[name][0] * 0.9
     y, z = near.placed((0, 0, near.sizes["wheel"][:, 2].max() / 2))[1:]
@@ -1250,13 +1252,19 @@ def build(name):
     listed["paint"]["quality"] = QUALITY[name]
     listed["sha256"] = {f: hashlib.sha256(b).hexdigest() for f, b in files.items()}
     files["manifest.json"] = (json.dumps(listed, sort_keys=True) + "\n").encode()
+    if name == "gun":  # its gunner stands at ease
+        spec = importlib.util.spec_from_file_location("gunner_at_ease", HERE.parent / "rests/gunner.py")
+        ease_him = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ease_him)
+        files = ease_him.made(files)
+        listed = json.loads(files["manifest.json"])
     return files, listed
 
 
 def main():
     ask = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ask.add_argument("names", nargs="*", default=[], help="artillery, howitzer, gun")
-    ask.add_argument("--check", action="store_true")
+    ask.add_argument("--check", "--verify", action="store_true")
     ask.add_argument("--out", type=Path, default=ROOT / "assets/tabletop")
     ask = ask.parse_args()
     wrong = []

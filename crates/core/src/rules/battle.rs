@@ -666,6 +666,9 @@ fn apply_stage(
     // Fights that bombard earn no XP, even when an earlier shot of the same volley emptied the
     // city (the XP plan reads the stage-start HP).
     let mut bombarding: BTreeSet<usize> = BTreeSet::new();
+    // Of those, the hits that found only the last population: they did nothing at all, not even to
+    // Walls that recovered while the city stayed at 0 HP (#4380).
+    let mut harmless: BTreeSet<usize> = BTreeSet::new();
     for s in shots.iter() {
         *unit_damage.entry(s.unit).or_default() += s.damage;
     }
@@ -681,11 +684,20 @@ fn apply_stage(
                 if f.kind == FightKind::Ranged && front.1 <= 0 {
                     let by = state.units[&f.attacker].owner;
                     if !super::bombard::garrisoned(state, c, by) {
-                        bombarded.entry(c).or_insert((0, by)).0 += 1;
+                        let hits = &mut bombarded.entry(c).or_insert((0, by)).0;
+                        *hits += 1;
                         bombarding.insert(index);
+                        if super::bombard::spent(state.cities[&c].population, *hits) {
+                            harmless.insert(index);
+                        }
                     }
                 }
-                let hit = combat::city_hit(front.0, front.1, f.damage_to_defender, f.wall_percent);
+                let damage = if harmless.contains(&index) {
+                    0
+                } else {
+                    f.damage_to_defender
+                };
+                let hit = combat::city_hit(front.0, front.1, damage, f.wall_percent);
                 front.0 -= hit.walls;
                 front.1 -= hit.hp;
                 city_hits[index] = Some(hit);
@@ -789,7 +801,8 @@ fn apply_stage(
             },
             damage_to_attacker: f.damage_to_attacker,
             // A city reports what the hit took off its Walls bar, plus the rest of the hit at
-            // full rate (unchanged when no Walls stood).
+            // full rate (unchanged when no Walls stood). A hit that found only the last population
+            // did none, so it is no fight either (`scoring::record_fights`).
             damage_to_defender: city_hits[index]
                 .map_or(f.damage_to_defender, |hit| hit.walls + hit.hp + hit.past),
             attacker_roll: f.attacker_roll,
@@ -865,18 +878,27 @@ fn apply_stage(
             is_military(u.kind).then_some((*id, u.owner, u.kind, u.pos))
         })
         .collect();
+    let mut fallen = Vec::new();
     for id in &dead {
         let u = &state.units[id];
+        let (kind, barbarian) = (u.kind, u.owner.is_barbarian());
         let chained = carry.relief.get(id).map(|_| stage_start);
         let at = carry.relief.get(id).copied().unwrap_or(u.pos);
         let owner = u.owner;
         let by = kill_participants(events, *id, owner, at, stage_start, chained);
-        for (by, _) in by {
-            crate::limited_wars::note_loss(state, *id, owner, by);
+        for (by, _) in &by {
+            crate::limited_wars::note_loss(state, *id, owner, *by);
+        }
+        if !barbarian {
+            fallen.push((kind, at, by));
         }
     }
     for id in &dead {
         destroy_unit(state, *id, events);
+    }
+    for (kind, at, by) in fallen {
+        let killers = by.into_iter().filter_map(|(_, unit)| unit);
+        super::barbarians::strip_fallen(state, kind, at, killers);
     }
     for (id, owner, kind, pos) in military_dead {
         let chained = carry.relief.get(&id).map(|_| stage_start);
@@ -1600,7 +1622,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             camp,
             ordered: false,
             occupied: false,
-            bombed: false,
         });
         if let Some(from) = captive_from {
             events.push(Event::AthensCityCaptured {

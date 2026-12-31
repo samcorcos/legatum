@@ -1,6 +1,6 @@
 import { newestAutosave } from './autosave';
 import { revealSidebar } from './sidebarAssertions';
-import { dismissInterstitials, endPlanning } from './turnActions';
+import { dismissInterstitials, endPlanning, shownReport } from './turnActions';
 import { chooseCapitalProduction } from './opening';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -51,10 +51,6 @@ async function skipCelebrations(page: Page) {
   if (await page.locator('.moment-card, [data-celebrate-delta]').count()) await page.keyboard.press('Escape');
 }
 
-function turnReport(page: Page) {
-  return page.getByRole('complementary').filter({ has: page.getByRole('heading', { name: 'Turn report', exact: true }) });
-}
-
 async function autosave(page: Page): Promise<{ client: string; turn: number; game: string; savedAt: string }> {
   // Read the actual persisted artifact; never seed or drive the game via its store.
   return (await newestAutosave(page))!;
@@ -63,8 +59,9 @@ async function autosave(page: Page): Promise<{ client: string; turn: number; gam
 // Longest test first so parallel workers overlap it with shorter specs instead of stranding one worker.
 test('Research: an ordered queue advances through saved turns', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
-  // Use the ordinary six-turn opening below. A wonder granting 50 Science would skip the queue's first saved turn: Athens finds one on turn 2 from this seed.
-  await startSolo(page, '424242', 'Switzerland');
+  // Use the ordinary six-turn opening below. A wonder granting 50 Science would skip the queue's first saved turn: Athens finds one on turn 2 from seed 424242.
+  // From that seed Sparta besieges the idle Swiss on turn 21, before the queue finishes.
+  await startSolo(page, '424247', 'Switzerland');
   await chooseCapitalProduction(page);
   await endTurn(page, 2);
   if (await page.getByRole('button', { name: 'Close report', exact: true }).isVisible()) await page.getByRole('button', { name: 'Close report', exact: true }).click();
@@ -109,7 +106,7 @@ test('Research: an ordered queue advances through saved turns', async ({ page },
     await expect.poll(async () => (await autosave(page)).turn).toBe(turn);
   }
   await skipCelebrations(page);
-  await expect(turnReport(page)).toContainText('Research queue finished: choose next');
+  await expect(await shownReport(page)).toContainText('Research queue finished: choose next');
   expect(JSON.parse((await autosave(page)).game).players[0].research_queue).toEqual([]);
 });
 

@@ -50,15 +50,17 @@ export async function dismissInterstitials(page: Page) {
   const screen = page.getByTestId('alarm-screen');
   // An alarm waits for your fights to play, then ignores keys for a moment so the Esc that skipped them can't close it.
   await expect(page.getByTestId('fight-strip')).toHaveCount(0, { timeout: 15_000 });
-  if (await screen.isVisible()) {
-    await expect(screen).toHaveAttribute('data-armed', '');
-    await page.keyboard.press('Escape');
-    await expect(screen).toHaveCount(0);
-  }
   // A new Age opens with its takeover; first contact opens meeting-takeover.
   const cards = page.locator('[data-testid="era-takeover"], [data-testid="meeting-takeover"]');
   for (let i = 0; i < 12; i++) {
     await skipCardFilm(page);
+    // First contact with an empire an alarm names plays before it, the other cards after it.
+    if (await screen.isVisible()) {
+      await expect(screen).toHaveAttribute('data-armed', '');
+      await page.keyboard.press('Escape');
+      await expect(screen).toHaveCount(0);
+      continue;
+    }
     const card = cards.first();
     if (!(await card.isVisible())) break;
     const node = await card.elementHandle();
@@ -95,18 +97,6 @@ export async function dismissInterstitials(page: Page) {
   await expect(cards).toHaveCount(0);
 }
 
-/** A declared war is part of the turn's story; acknowledge it before using the report or dock. */
-export async function acknowledgeWarDeclaredByYou(page: Page) {
-  const screen = page.getByTestId('alarm-screen');
-  await expect(screen).toHaveAttribute('data-alarm', 'warByYou');
-  const show = screen.locator('.alarm-diplomacy', { hasText: 'Show on map' });
-  await expect(screen.locator('.alarm-primary')).toHaveAccessibleName(/^Continue/);
-  await expect(show).not.toHaveClass(/primary/);
-  await expect(show).toBeVisible();
-  await show.click();
-  await expect(screen).toHaveCount(0);
-}
-
 /** Explicitly accept any pending decisions through the same desktop/touch flow as a player. */
 export async function endPlanning(page: Page) {
   await expect(page.locator('[data-overlay-slot="turn-dock"]')).toBeVisible();
@@ -122,4 +112,17 @@ export async function endPlanning(page: Page) {
     await expect(dialog.locator('li').first()).toBeVisible();
     await dialog.getByRole('button', { name: 'End turn anyway', exact: true }).click();
   }
+}
+
+/** The turn report, asked for as a player does once the turn's cards are put away. No turn opens it by itself (#4132). */
+export async function shownReport(page: Page) {
+  const report = page.getByRole('complementary', { name: 'Turn report' });
+  await expect.poll(async () => {
+    const dismiss = page.getByRole('button', { name: 'Dismiss celebration' }).first();
+    const button = page.locator('button.last-turn[aria-expanded="false"]').first();
+    if (await dismiss.isVisible()) await dismiss.dispatchEvent('click');
+    else if (await button.isVisible()) await button.click({ timeout: 2_000 }).catch(() => undefined);
+    return report.isVisible();
+  }).toBe(true);
+  return report;
 }

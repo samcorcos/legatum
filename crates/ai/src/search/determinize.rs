@@ -14,7 +14,10 @@
 //!   and the rest is garrisoned at cities;
 //! - rival treasuries scale ours by their public economy value; rival technology is
 //!   approximated from our known technologies;
-//! - rival cities hold no buildings beyond the Walls levels we've seen.
+//! - rival cities hold no buildings beyond the Walls levels we've seen;
+//! - an empire we have not met plays a people drawn from those we have not met, and its public VP
+//!   come from missions of that people. Its other numbers are the view's guesses
+//!   (`legatum_core::view::unmet`).
 
 use crate::winchance::WinFacts;
 use legatum_core::bitset::BitSet;
@@ -27,15 +30,18 @@ use legatum_core::limited_wars::{self, Conquest, Countdown, LimitedWars, Stormed
 use legatum_core::rng::Rng;
 use legatum_core::rules::barbarians::{BarbarianState, Camp};
 use legatum_core::state::{City, CityMemory, Map, TileMemory, Unit};
-use legatum_core::view::{CityView, UnitView};
+use legatum_core::view::{CityView, PlayerPublic, UnitView};
 use legatum_core::{
-    AiDifficulty, BuildingKind, CityId, GameSetup, GameState, Hex, PlayerId, PlayerSetup,
+    AiDifficulty, BuildingKind, CityId, Faction, GameSetup, GameState, Hex, PlayerId, PlayerSetup,
     PlayerView, TeamId, TechId, UnitId, UnitKind, game, mapgen,
 };
 use std::collections::BTreeSet;
 
 /// RNG stream for determinization draws.
 const STREAM: u64 = 0x5EA4_C401;
+
+/// RNG stream for the peoples of empires we have not met.
+const PEOPLES_STREAM: u64 = 0x5EA4_C402;
 
 /// Stands for the city of a lost mission when the view does not say which it was. No city has it.
 const UNKNOWN_CITY: CityId = CityId(u32::MAX);
@@ -140,7 +146,34 @@ pub fn prior_map(view: &PlayerView, seed: u64) -> Prior {
     Prior { map, starts }
 }
 
+/// A people for each empire we have not met, drawn from those no empire we know plays.
+fn drawn_peoples(view: &PlayerView, seed: u64) -> Vec<(PlayerId, Faction)> {
+    let mut left: Vec<Faction> = Faction::ALL
+        .into_iter()
+        .filter(|f| !view.players.iter().any(|p| !p.unmet && p.faction == *f))
+        .collect();
+    let mut rng = Rng::derive(seed, &[PEOPLES_STREAM, view.me.0 as u64]);
+    view.players
+        .iter()
+        .filter(|p| p.unmet)
+        .map(|p| {
+            if left.is_empty() {
+                left = Faction::ALL.to_vec();
+            }
+            let pick = rng.range(0, left.len() as i64 - 1) as usize;
+            (p.id, left.swap_remove(pick))
+        })
+        .collect()
+}
+
 pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
+    let drawn = drawn_peoples(view, seed);
+    let people = |p: &PlayerPublic| {
+        drawn
+            .iter()
+            .find(|(id, _)| *id == p.id)
+            .map_or(p.faction, |(_, f)| *f)
+    };
     GameSetup {
         rule_experiments: view.rule_experiments,
         seed,
@@ -151,7 +184,7 @@ pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
             .iter()
             .map(|p| PlayerSetup {
                 name: p.name.clone(),
-                faction: p.faction,
+                faction: people(p),
                 team: p.team,
                 is_human: p.is_human,
                 difficulty: if p.is_human {
@@ -322,8 +355,21 @@ pub(crate) fn determinize_with(
         player.military_purchases = view.economy.military_purchases;
         player.cities_bought = view.cities_bought;
         player.science_stored = view.research.progress;
-        player.researching = view.research.current;
-        player.research_queue = view.research.queue.clone();
+        player.researching = view
+            .research
+            .current
+            .filter(|tech| !view.research.known.contains(tech));
+        // Recursive AI under way again is shown in the queue, but it is a known technology.
+        player.research_queue = (view.research.queue.iter().copied())
+            .filter(|tech| !view.research.known.contains(tech))
+            .collect();
+        player.science_conversion = view.research.science_conversion;
+        if let Some(again) = &view.research.again {
+            player.recursive_ai = legatum_core::recursive_ai::Repeats {
+                done: again.percent / legatum_core::recursive_ai::PERCENT - 1,
+                under_way: again.under_way,
+            };
+        }
         player.techs = my_techs.clone();
         player.failed_city_sites = view.failed_city_sites.clone();
         player.observed_threats = view.observed_threats.clone();
@@ -358,7 +404,7 @@ pub(crate) fn determinize_with(
         player.gold = p.gold.max(0);
         player.techs = my_techs.clone();
         player.settlers_trained = (p.cities as i32 - 1).max(0);
-        // Only what it could sell is public. Its goods and what its builds hold are not.
+        // Only what it could sell, of what both know, is public. What its builds hold is not.
         player.stock = view
             .diplomacy
             .spare_supply
@@ -366,7 +412,7 @@ pub(crate) fn determinize_with(
             .into_iter()
             .flatten()
             .filter(|&(_, &n)| n > 0)
-            .filter_map(|(&r, &n)| Some((legatum_core::SupplyKind::from_resource(r)?, n)))
+            .map(|(&kind, &n)| (kind, n))
             .collect();
     }
     // Teammates share our research view only through what's public: treat like rivals.
@@ -483,7 +529,7 @@ pub(crate) fn determinize_with(
 
     // Finished missions score in a rollout too. Work under way is left out: it restarts there.
     for m in &view.missions {
-        use legatum_core::missions::{MissionRecord, Slot, Status};
+        use legatum_core::missions::{Slot, Status};
         let Some(slot) = Slot::new(m.chapter, m.route) else {
             continue;
         };
@@ -502,26 +548,33 @@ pub(crate) fn determinize_with(
                 .map(|c| c.id)
                 .min_by_key(|&id| (seen(id), id))
         });
-        state.player_mut(m.player).missions.insert(
-            slot.key(),
-            MissionRecord {
-                city: city.unwrap_or(UNKNOWN_CITY),
-                city_name: m.city_name.clone().unwrap_or_default(),
-                started: m.since.unwrap_or(view.turn),
-                base_population: 0,
-                base_gold: 0,
-                active: false,
-                done: m.since,
-                scoring,
-                counts: Vec::new(),
-                ran: None,
-                auto: false,
-                targets: Vec::new(),
-                travellers: Default::default(),
-                gifts: Default::default(),
-                done_in: None,
-            },
-        );
+        let name = m.city_name.clone().unwrap_or_default();
+        let record = finished_mission(city.unwrap_or(UNKNOWN_CITY), name, m.since, scoring, view);
+        state
+            .player_mut(m.player)
+            .missions
+            .insert(slot.key(), record);
+    }
+    // Of an empire we have not met we know the VP, not what they came from: the first missions of its
+    // tree stand for them, in a city of its own.
+    for p in view.players.iter().filter(|p| p.unmet && p.alive) {
+        let Some(home) = cities
+            .values()
+            .filter(|c| c.owner == p.id)
+            .map(|c| c.id)
+            .min()
+        else {
+            continue;
+        };
+        let mut left = p.vp;
+        for slot in legatum_core::missions::Slot::all() {
+            if slot.vp() == 0 || slot.vp() > left {
+                continue;
+            }
+            left -= slot.vp();
+            let record = finished_mission(home, String::new(), Some(view.turn), true, view);
+            state.player_mut(p.id).missions.insert(slot.key(), record);
+        }
     }
 
     // Territory: our own cities' lists; every other known owned tile goes to its owner's
@@ -1046,6 +1099,33 @@ pub(crate) fn determinize_with(
     state
 }
 
+/// The record of a finished mission in a determinized state.
+fn finished_mission(
+    city: CityId,
+    city_name: String,
+    since: Option<u32>,
+    scoring: bool,
+    view: &PlayerView,
+) -> legatum_core::missions::MissionRecord {
+    legatum_core::missions::MissionRecord {
+        city,
+        city_name,
+        started: since.unwrap_or(view.turn),
+        base_population: 0,
+        base_gold: 0,
+        active: false,
+        done: since,
+        scoring,
+        counts: Vec::new(),
+        ran: None,
+        auto: false,
+        targets: Vec::new(),
+        travellers: Default::default(),
+        gifts: Default::default(),
+        done_in: None,
+    }
+}
+
 /// Keep in sight, for this turn only, each rival unit the view shows on a visible tile that nothing
 /// rebuilt here sees, such as one that attacked us from the fog. Uses the rules' own one-tile,
 /// one-turn sight (`visibility::settle_attack_reveals`), so a playout can return fire and then loses it.
@@ -1405,13 +1485,14 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
     {
         let target = view.economy_of(p.id);
         let techs = state.player(p.id).techs.clone();
+        let faction = state.player(p.id).faction;
         let allowed: Vec<BuildingKind> = ECONOMY_BUILDINGS
             .into_iter()
             .filter(|b| {
                 state
                     .setup
                     .rule_experiments
-                    .building_stats_for(p.faction, *b)
+                    .building_stats_for(faction, *b)
                     .requires
                     .is_none_or(|t| techs.contains(&t))
             })
@@ -1447,6 +1528,42 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 mod tests {
     use super::*;
     use legatum_core::{GameSetup, Hex, PlayerId, Terrain, view};
+
+    /// The search's own empire finishes Recursive AI again, then converts as the player chose.
+    #[test]
+    fn a_repeat_of_recursive_ai_ends_in_the_conversion_the_player_chose() {
+        let mut real = game::new_game(&GameSetup::all_ai(42));
+        real.setup.rule_experiments.industry = true;
+        let me = PlayerId(0);
+        let cost = legatum_core::recursive_ai::cost(real.setup.rule_experiments);
+        let player = real.player_mut(me);
+        player.techs.extend(legatum_core::TechId::ALL);
+        player.science_conversion = legatum_core::ScienceConversion::Production;
+        player.recursive_ai = legatum_core::recursive_ai::Repeats {
+            done: 1,
+            under_way: true,
+        };
+        player.science_stored = cost;
+        let prior = Prior {
+            map: real.map.clone(),
+            starts: Vec::new(),
+        };
+        let state = determinize(&view::player_view(&real, me), &prior, 1);
+        let mine = state.player(me);
+        assert!(mine.research_queue.is_empty());
+        assert_eq!(mine.recursive_ai, real.player(me).recursive_ai);
+        assert_eq!(legatum_core::validation::check_state(&state), Ok(()));
+        let (next, _) = legatum_core::resolve_turn(&state, &Default::default());
+        let mine = next.player(me);
+        assert_eq!(
+            (mine.recursive_ai.done, mine.recursive_ai.under_way),
+            (2, false)
+        );
+        assert_eq!(
+            mine.science_conversion,
+            legatum_core::ScienceConversion::Production
+        );
+    }
 
     #[test]
     fn determinize_keeps_fog_boundary_river_edges_symmetric_for_wet_and_dry_known_sides() {

@@ -215,8 +215,9 @@ struct Town {
 const PAIR: [f32; 2] = [13.6, -7.85];
 /// Where it puts the aircraft shown over a town in which one unit stands, who has the second of those two places then, and where
 /// if two stand there (`townStack`).
-const AIR_BESIDE: [f32; 2] = [13.4, -14.15];
-const AIR_BEHIND: [f32; 2] = [-25., -21.];
+const AIR_BESIDE: [f32; 2] = [20.59, -11.89];
+const AIR_BESIDE_HEADING: f32 = 1.52; // AIR_BESIDE_HEADING in grid.ts.
+const AIR_BEHIND: [f32; 2] = [-27.6, -24.5];
 const APART: f32 = 15.7;
 /// Where it rests siege gear in a town, for one alone and for the first of two (`gearSpot` in unitPoses.ts).
 const GEAR_ALONE: [f32; 2] = [22.5, 12.];
@@ -242,6 +243,8 @@ const GEAR_WIDE: f32 = 11.5;
 /// The widest base of a unit, and that of an aircraft.
 const WIDEST: f32 = 20.;
 const AIR_WIDE: f32 = 13.;
+/// A rim can overlap a neighbouring stone. Keep the two tops off the same depth.
+const AIR_LIFT: f32 = 0.1;
 const BERTH: f32 = 1.5;
 
 /// Who stands in a large town, or on a hex beside one.
@@ -253,6 +256,7 @@ struct Garrison {
     base: f32,
     /// The base of that aircraft.
     air: Option<f32>,
+    wings: Option<plan::Wings>,
     gear: bool,
 }
 
@@ -262,11 +266,11 @@ impl Garrison {
         let [x, y] = PAIR;
         let mut all = match (self.units, self.air) {
             (0, _) => vec![],
-            (1, None) => vec![plan::Taken([0.; 2], self.base)],
-            (1, Some(_)) => vec![plan::Taken([-x, -y], self.base)],
+            (1, None) => vec![plan::Taken::ground([0.; 2], self.base)],
+            (1, Some(_)) => vec![plan::Taken::ground([-x, -y], self.base)],
             _ => vec![
-                plan::Taken(PAIR, self.base),
-                plan::Taken([-x, -y], self.base),
+                plan::Taken::ground(PAIR, self.base),
+                plan::Taken::ground([-x, -y], self.base),
             ],
         };
         if let Some(air) = self.air {
@@ -275,15 +279,22 @@ impl Garrison {
                 1 => AIR_BESIDE,
                 _ => AIR_BEHIND,
             };
-            all.push(plan::Taken(at, air));
+            // Reserve the final outline throughout the turn so towers stay put.
+            let mut wings = self.wings;
+            if self.units == 1
+                && let Some(w) = &mut wings
+            {
+                w.heading = AIR_BESIDE_HEADING;
+            }
+            all.push(plan::Taken::aircraft(at, air, wings));
         }
         if !all.is_empty() {
-            all.push(plan::Taken([0.; 2], plan::PARADE));
+            all.push(plan::Taken::ground([0.; 2], plan::PARADE));
         }
         if self.gear {
             let alone = self.units < 2 && self.air.is_none();
             let at = if alone { GEAR_ALONE } else { GEAR_PAIRED };
-            all.push(plan::Taken(at, GEAR_WIDE));
+            all.push(plan::Taken::ground(at, GEAR_WIDE));
         }
         all
     }
@@ -299,6 +310,7 @@ impl Garrison {
                     units,
                     base: WIDEST,
                     air,
+                    wings: None,
                     gear,
                 })
             });
@@ -330,7 +342,10 @@ impl Garrison {
     fn takes_beside(&self, from: [f32; 2]) -> Vec<plan::Taken> {
         let mut all = vec![];
         let mut take = |[x, y]: [f32; 2], wide| {
-            all.push(plan::Taken([from[0] + x, from[1] + y], wide + BERTH));
+            all.push(plan::Taken::ground(
+                [from[0] + x, from[1] + y],
+                wide + BERTH,
+            ));
         };
         let two = self.units > 1;
         if two {
@@ -395,6 +410,10 @@ struct Pose {
     share: f32,
     /// Units it has walked since it set off.
     rolled: f32,
+    /// After a win the page counts individual steps, even for a pack taking two per hex.
+    advancing: bool,
+    /// Milliseconds left until a blow interrupts this road.
+    closing: Option<f32>,
     /// Number of steps on this road.
     steps: f32,
     fade: f32,
@@ -446,9 +465,11 @@ impl Pose {
             shown: 1. - fade.clamp(0., 1.),
         });
         let clip = if air.is_some() { clip - ALOFT } else { clip };
+        let advancing = clip == 6.; // 5 is also a strike. Air clips start at 8.
+        let closing = (clip == 7.).then_some(rolled);
         let (clip, share) = match clip {
             0. => (None, 0.),
-            1. if total > 0. && air.is_none() => (Some("march"), done / total),
+            1. | 6. | 7. if total > 0. && air.is_none() => (Some("march"), done / total),
             2. | 5. => (Some("strike"), done),
             3. => (Some("hit"), done),
             4. => (Some("fall"), done),
@@ -463,7 +484,9 @@ impl Pose {
             turned: turned.clamp(0., 1.),
             clip,
             share: share.clamp(0., 1.),
-            rolled,
+            rolled: if closing.is_some() { 0. } else { rolled },
+            advancing,
+            closing,
             steps: total,
             fade: if marches { 0. } else { fade.clamp(0., 1.) },
             ahead: if marches { fade } else { 0. },
@@ -474,11 +497,33 @@ impl Pose {
         })
     }
 
+    /// Match the road clock before computing either the bridge lift or the pose shared by the figure and its shadow.
+    fn for_gait(mut self, gait: Option<&march::Gait>) -> Self {
+        if !gait.is_some_and(|g| g.feet.first().is_some_and(|f| f.twice)) {
+            self.closing = None;
+        } else if self.advancing {
+            self.steps *= 0.5;
+        }
+        self
+    }
+
     /// How far a lost boat or siege gear so high, on a base so wide, has gone down into the sea or the ground: slowly at first, so
     /// that it is seen to lie there, and at last out of sight on a slope too. Every other piece fades where it lies, all of it at
     /// once: sunk by degrees, its stand goes first, and legs, shields and spears stick out last.
     fn sunk(&self, high: f32, base: f32) -> f32 {
+        if self.clip != Some("fall") {
+            return 0.;
+        }
         self.fade * self.fade * (high + base / 2.)
+    }
+
+    /// How much of it shows. A lost boat or siege gear (`heavy`) stays whole and goes down. One that only goes out of sight fades.
+    fn shows(&self, heavy: bool) -> u8 {
+        if heavy && self.clip == Some("fall") {
+            u8::MAX
+        } else {
+            models::shows(1. - self.fade)
+        }
     }
 
     /// How much of a bridge's lift it takes. A river may wander close to where a wide piece rests: there it stands on the
@@ -1126,6 +1171,7 @@ impl Board {
                 let base = loaded.and_then(|m| m.1.base).map_or(0., |b| b.radius);
                 if self.flies(p) {
                     own.air = Some(base);
+                    own.wings = loaded.and_then(|(_, m)| m.wings);
                     continue;
                 }
                 own.units += 1;
@@ -1156,7 +1202,10 @@ impl Board {
             let ([x, y], width) = (self.feet(p), self.land.width());
             let [a, b] = geom::center(p.home as i32 % width, p.home as i32 / width);
             let at = [x - a, y - b];
-            all.insert(p.home, vec![plan::Taken(at, base.map_or(0., |b| b.radius))]);
+            all.insert(
+                p.home,
+                vec![plan::Taken::ground(at, base.map_or(0., |b| b.radius))],
+            );
         }
         all
     }
@@ -1175,11 +1224,14 @@ impl Board {
             if taken.get(&tile) == self.taken.get(&tile) && !self.unbuilt.contains(&tile) {
                 continue;
             }
-            let places = self.towns.get(&tile).map_or(&[][..], |t| &t.plan.places);
+            let town = self.towns.get(&tile);
+            let places = town.map_or(&[][..], |t| &t.plan.places);
+            let room = taken.get(&tile).map_or(&[][..], |r| r.as_slice());
             let under = |p: &plan::Place| {
-                taken
-                    .get(&tile)
-                    .is_some_and(|t| t.iter().any(|t| p.under(t)))
+                town.is_some_and(|city| {
+                    let lots = &self.lots[&city.of.0];
+                    room.iter().any(|t| p.under_piece(t, lots))
+                })
             };
             let now: Vec<_> = (0..places.len()).filter(|&k| under(&places[k])).collect();
             if self.cleared.get(&tile).map_or(&[][..], |c| c) != now {
@@ -1647,7 +1699,7 @@ impl Board {
             let width = self.land.width();
             let [a, b] = geom::center(p.home as i32 % width, p.home as i32 / width);
             let (sin, cos) = self.view.map_or(0., |v| v.turn).to_radians().sin_cos();
-            let near = 1. - relief::smooth(33., 50., (p.at[0] - a).hypot(p.at[1] - b));
+            let near = 1. - relief::smooth(37., 50., (p.at[0] - a).hypot(p.at[1] - b));
             let to = [a + AIR_BACK * sin, b - AIR_BACK * cos];
             return [0, 1].map(|k| p.at[k] + near * (to[k] - p.at[k]));
         }
@@ -2589,7 +2641,13 @@ impl Board {
                     let mut stand = stand;
                     if falls {
                         let gone = f32::from(254 - stand.tint[3]) / 127.;
-                        stand.at[2] -= (1. - (1. - gone).powi(3)) * model.high * stand.scale;
+                        // A horse casts a long one, which goes a little slower.
+                        let pace = if stand.tint[2] & 3 == lean::RIDES {
+                            2
+                        } else {
+                            3
+                        };
+                        stand.at[2] -= (1. - (1. - gone).powi(pace)) * model.high * stand.scale;
                     }
                     if stand.fades() {
                         stand.tint[3] = 255;
@@ -2605,7 +2663,11 @@ impl Board {
             let Some((pack, loaded)) = models.find(&name) else {
                 continue;
             };
+            let p = p.for_gait(loaded.gait.as_ref());
             let base = loaded.base.map_or(0., |b| b.radius);
+            let scale = loaded.base.map_or(1., |b| b.scale);
+            // Wheels, links and clip strides are measured in the pack's own units.
+            let rolled = p.rolled / scale;
             let over = match bridges::lift(&self.bridges, [x, y], base) * p.lifted(land.width()) {
                 0. => f32::MIN,
                 up => land::BANK + up,
@@ -2628,7 +2690,7 @@ impl Board {
             let gun = name == "unit-gun" && gait.is_none();
             // Keep the wheel angle through a strike or fall as well as at rest.
             if let Some(clip) = march.filter(|_| gun) {
-                let ([a, b], part) = clip.at(p.rolled / clip.stride);
+                let ([a, b], part) = clip.at(rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
             // The belts and wheels of a pack that rests where its march left it stay there too, under a shot or a fall.
@@ -2637,36 +2699,37 @@ impl Board {
                 && loaded.idle.is_none()
                 && clip.is_some_and(|c| c != "march");
             if let Some(clip) = march.filter(|_| belts) {
-                let ([a, b], part) = clip.at(p.rolled / clip.stride);
+                let ([a, b], part) = clip.at(rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
             let (rows, part) = match (clip, march) {
                 (Some("march") | None, Some(clip))
                     if loaded.idle.is_none() && !gun && gait.is_none() =>
                 {
-                    clip.at(p.rolled / clip.stride)
+                    clip.at(rolled / clip.stride)
                 }
                 (Some("march"), Some(clip)) => {
                     let steps = gait.map_or(p.steps, |g| 2. * g.cycles * p.steps);
                     // A pack that says how it walks has said how many steps that is.
                     let bones = if gait.is_some() { 0 } else { loaded.bones };
                     let (phase, rest) = march::step(p.share, steps, bones);
+                    let rest = p.closing.map_or(rest, |ms| march::close(rest, ms));
                     blend[0] = rest;
                     if let Some(idle) = loaded.idle {
                         blend = idle.under(unit.id, self.drawn, rest);
                     }
                     clip.at(phase)
                 }
-                // A rider has a second fall, to his left. The page says which side the player sees.
-                (Some(key), _) => (loaded.clips.get("fall-left"))
-                    .filter(|_| key == "fall" && p.steps > 0.)
-                    .or(loaded.clips.get(key))
-                    .map_or(([0; 2], 0), |clip| {
-                        if let Some(idle) = loaded.idle {
-                            blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
-                        }
-                        clip.at(p.share)
-                    }),
+                (Some(key), _) => match key {
+                    "fall" => fell(&loaded.clips, p.steps),
+                    _ => loaded.clips.get(key),
+                }
+                .map_or(([0; 2], 0), |clip| {
+                    if let Some(idle) = loaded.idle {
+                        blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
+                    }
+                    clip.at(p.share)
+                }),
                 (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
             };
             let [r, g, b, _] = unit.color;
@@ -2675,6 +2738,7 @@ impl Board {
                     continue;
                 };
                 let mut body = Stand {
+                    scale,
                     rows,
                     blend,
                     owner: [r, g, b, part],
@@ -2690,37 +2754,44 @@ impl Board {
             }
             if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
                 let base = loaded.base.map_or(model.radius, |b| b.radius);
-                let sinks = piece == "ship";
-                let down = if sinks { p.sunk(model.high, base) } else { 0. };
-                let at = [x, y, at[2] - down];
+                // Keep the top of the stone at the same height on land, on a bridge or at sea.
+                let buried = loaded.base.map_or(0., |b| (scale - 1.) * b.high);
+                let high = model.high * scale - buried;
+                let boat = piece == "ship";
+                let down = if boat { p.sunk(high, base) } else { 0. };
+                let lift = if loaded.aloft.is_some() { AIR_LIFT } else { 0. };
+                let at = [x, y, at[2] - down + lift];
                 room.push(scatter::Stand {
                     at: [x, y],
                     base,
-                    high: (model.high - down).max(0.),
+                    high: (high - down).max(0.),
                 });
                 shown.push(windows::Piece {
                     at: [x, y, at[2] + down],
                     base,
-                    high: (model.high - down).max(0.),
+                    high: (high - down).max(0.),
                 });
                 let mut body = Stand {
+                    scale,
                     rows,
                     blend,
                     owner: [r, g, b, part],
-                    ..Stand::new(at, p.turn(loaded.base.map_or(0., |b| b.rest)), true)
+                    ..Stand::new(
+                        [x, y, at[2] - buried],
+                        p.turn(loaded.base.map_or(0., |b| b.rest)),
+                        true,
+                    )
                 };
-                if !sinks {
-                    body.tint[3] = models::shows(1. - p.fade);
-                }
+                body.tint[3] = p.shows(boat);
                 if gait.is_some() {
-                    [body.tint[0], body.tint[1]] = march::rolled(p.rolled);
+                    [body.tint[0], body.tint[1]] = march::rolled(rolled);
                 } else if belts {
                     body.tint[0] = 0;
                 }
                 // A boat asks for its frames with the swell below, and for none where that can't be seen.
                 if idle.is_some() && piece != "ship" {
-                    let middle = [x, y, at[2] + model.high / 2.];
-                    if sees(middle, model.radius.hypot(model.high / 2.)) {
+                    let middle = [x, y, at[2] + high / 2.];
+                    if sees(middle, (model.radius * scale).hypot(high / 2.)) {
                         let flies = flight::flies(&name);
                         let rate = if flies { flight::rate(near(middle)) } else { 4 };
                         self.ambient = self.ambient.max(rate);
@@ -2730,6 +2801,11 @@ impl Board {
                     lean::FLIES
                 } else if lean::drives(unit.kind) {
                     lean::ROLLS
+                } else if piece == "horseman" {
+                    match (p.clip, p.steps) {
+                        (Some("fall"), 1.) => lean::RIDES_LEFT,
+                        _ => lean::RIDES,
+                    }
                 } else {
                     lean::STANDS
                 };
@@ -2750,7 +2826,7 @@ impl Board {
                     lap = (shown > 0.).then_some(afloat::Lap {
                         at: [x, y],
                         base,
-                        shown,
+                        shown: shown * f32::from(p.shows(true) - 128) / 127.,
                         tip: body.tip,
                     });
                 } else {
@@ -2759,10 +2835,11 @@ impl Board {
                         lean::char(&mut body, p.share);
                     }
                 }
-                let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
+                let wide = models::unit_extent(piece, p.clip);
+                let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), wide);
                 if let Some(lap) = lap.filter(|_| visible) {
                     self.afloat.laps.push(lap);
-                    let (middle, radius) = afloat::bound(body.at, base, model.radius, model.high);
+                    let (middle, radius) = afloat::bound(body.at, base, model.radius * scale, high);
                     if self.drawn > 0. && sees(middle, radius) {
                         self.ambient = self.ambient.max(afloat::RATE);
                     }
@@ -2790,7 +2867,8 @@ impl Board {
                     base: model.radius,
                     high: (model.high - down).max(0.),
                 });
-                let body = Stand::new([x, y, land.at(x, y) - down], 0., true);
+                let mut body = Stand::new([x, y, land.at(x, y) - down], 0., true);
+                body.tint[3] = p.shows(true);
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
             }
         }
@@ -3454,6 +3532,18 @@ const MOST_YARDS: usize = 256 - works::YARDS - 1;
 /// The pack of the siege gear.
 const GEAR: &str = "siege-gear";
 
+/// The fall a rider shows, by which way he faces on the screen: 1 to the left, 2 to the left and up, 0 the rest. The page
+/// says which. A pack without a fall of its own for that way plays the one before it.
+fn fell(clips: &BTreeMap<String, models::Clip>, way: f32) -> Option<&models::Clip> {
+    let falls = ["fall", "fall-left", "fall-up-left"];
+    let own = |name: &&str| clips.get(*name);
+    falls
+        .iter()
+        .take(way.clamp(0., 2.) as usize + 1)
+        .rev()
+        .find_map(own)
+}
+
 fn piece(unit: &Unit, afloat: bool) -> (String, &'static str) {
     let name = cast::piece(unit.kind, unit.faction, unit.raider, afloat);
     (format!("unit-{name}"), name)
@@ -3513,16 +3603,24 @@ mod tests {
 
     #[test]
     fn a_lost_boat_lies_a_moment_and_then_goes_under() {
-        let down = |fade| {
+        let pose = |clip, fade| {
             let row = [
-                1., 0., 0., 0., 0., 0., 4., 1., 1., 0., fade, 0., 0., 0., 0., 0., 0.,
+                1., 0., 0., 0., 0., 0., clip, 1., 1., 0., fade, 0., 0., 0., 0., 0., 0.,
             ];
-            Pose::read(&row).unwrap().sunk(38., 14.)
+            Pose::read(&row).unwrap()
         };
+        let down = |fade| pose(4., fade).sunk(38., 14.);
         assert_eq!(down(0.), 0.);
         // A man's body reaches the ground at two fifths of the fade, and is a good 10 high there.
         assert!(down(0.4) < 8.);
         assert!(down(1.) > 38.);
+        assert_eq!(pose(4., 0.5).shows(true), 255);
+        // One at rest, or just struck, that goes out of sight is not lost: it stays afloat and fades.
+        for clip in [0., 2., 3.] {
+            let leaves = pose(clip, 0.5);
+            assert_eq!(leaves.sunk(38., 14.), 0.);
+            assert_eq!(leaves.shows(true), models::shows(0.5));
+        }
     }
 
     #[test]
@@ -3636,6 +3734,26 @@ mod tests {
     }
 
     #[test]
+    fn a_rider_shows_the_fall_his_pack_has_for_the_way_he_faced() {
+        for (piece, falls) in [
+            ("horseman", ["fall", "fall-left", "fall-up-left"]),
+            ("cuirassier", ["fall", "fall-left", "fall-left"]),
+            ("keshig", ["fall", "fall-left", "fall-left"]),
+            ("cataphract", ["fall"; 3]),
+            ("foot", ["fall"; 3]),
+        ] {
+            let pack = pack::Pack::read(&pack::files(&format!("unit-{piece}"))).unwrap();
+            let clips: BTreeMap<String, models::Clip> =
+                serde_json::from_value(pack.manifest["clips"].clone()).unwrap();
+            let shown = [0., 1., 2.].map(|way| fell(&clips, way).unwrap().first);
+            assert_eq!(shown, falls.map(|name| clips[name].first), "{piece}");
+            // A pose may send any number.
+            let far = [-f32::MAX, f32::MAX].map(|way| fell(&clips, way).unwrap().first);
+            assert_eq!(far, [shown[0], shown[2]], "{piece}");
+        }
+    }
+
+    #[test]
     fn a_pose_reads_whole_or_not_at_all() {
         let walk = [
             3., 7., 40., 50., 1., 0.5, 1., 12., 60., 99., 0., 60., 55., 38., 50., 0.1, 0.,
@@ -3649,12 +3767,74 @@ mod tests {
         assert!((half.turn(-1.) + 2.0916).abs() < 1e-3);
         assert_eq!((p.clip, p.share, p.rolled), (Some("march"), 0.2, 99.));
         assert_eq!(p.steps, 60.);
+        assert!(!p.advancing);
+        let mut advance = walk;
+        advance[6] = 6.;
+        let winner = Pose::read(&advance).unwrap();
+        assert_eq!((winner.fade, winner.ahead), (0., 0.));
+        assert_eq!(
+            winner,
+            Pose {
+                advancing: true,
+                ..p
+            }
+        );
+        for piece in [
+            "foot",
+            "musketman",
+            "scout",
+            "settler",
+            "rider",
+            "walker",
+            "gun",
+            "tank",
+        ] {
+            let pack = pack::Pack::read(&pack::files(&format!("unit-{piece}"))).unwrap();
+            let gait = pack
+                .manifest
+                .get("gait")
+                .map(|g| serde_json::from_value(g.clone()).unwrap());
+            assert_eq!(p.for_gait(gait.as_ref()), p);
+            let steps = if matches!(piece, "foot" | "musketman" | "scout") {
+                30.
+            } else {
+                60.
+            };
+            assert_eq!(
+                winner.for_gait(gait.as_ref()),
+                Pose { steps, ..winner },
+                "{piece}"
+            );
+            if steps == 30. {
+                // Check the ramp before the lift reaches full height. Only the step clock changes.
+                let mut near = advance;
+                near[7] = 0.1;
+                near[8] = 3.;
+                let planned = Pose::read(&near).unwrap().for_gait(gait.as_ref());
+                near[6] = 1.;
+                near[7] *= 0.5;
+                near[8] *= 0.5;
+                let road = Pose::read(&near).unwrap();
+                assert!(road.lifted(8) > 0. && road.lifted(8) < 1.);
+                assert_eq!(planned.lifted(8), road.lifted(8));
+            }
+        }
+        let mut close = walk;
+        close[6] = 7.;
+        let ending = Pose::read(&close).unwrap();
+        assert_eq!(
+            (ending.clip, ending.closing, ending.rolled),
+            (Some("march"), Some(99.), 0.)
+        );
+        assert_eq!(ending.for_gait(None).closing, None);
+        advance[6] += ALOFT;
+        assert!(Pose::read(&advance).is_none());
         for (i, bad) in [
             (0, 0.5),
             (0, -1.),
             (1, 0.5),
             (2, f32::NAN),
-            (6, 7.),
+            (6, 7.5),
             (8, 0.),
         ] {
             let mut row = walk;
@@ -4383,11 +4563,11 @@ mod tests {
                     if wide {
                         assert!(far(plane, over) < 0.01, "{named}: {plane:?}");
                         let taken = &board.takes()[&40];
-                        assert!(taken.iter().any(|t| t.0 == over), "{named}: {taken:?}");
+                        assert!(taken.iter().any(|t| t.at == over), "{named}: {taken:?}");
                     } else {
                         // The houses under its stone have made way.
                         board.make_way();
-                        let stone = plan::Taken(plane, 13.);
+                        let stone = plan::Taken::ground(plane, AIR_WIDE);
                         let places = board.towns[&40].plan.places.iter().enumerate();
                         let mut under = places.filter(|(_, p)| p.under(&stone));
                         assert!(

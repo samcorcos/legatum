@@ -455,10 +455,12 @@ fn to_json<T: serde::Serialize>(v: &T) -> Result<String, String> {
     serde_json::to_string(v).map_err(|e| format!("serialize: {e}"))
 }
 
-/// `parse_view` for the advisor and the automation: they plan from a player's own view, without its charts.
+/// `parse_view` for the advisor and the automation: they plan from a player's own view, without its charts and
+/// without what no screen shows of an unmet empire.
 fn parse_planning_view(view_json: &str) -> Result<PlayerView, String> {
     let mut view = parse_view(view_json)?;
     view.history = None;
+    legatum_core::hide_unmet(&mut view);
     Ok(view)
 }
 
@@ -1195,19 +1197,13 @@ pub(crate) fn suggest_deal_with_resources(
     }
     if !resources.is_empty() {
         let mut seen = std::collections::BTreeSet::new();
-        let from_techs = &session.state.player(from_id).techs;
         for t in resources {
-            if !legatum_core::resources::is_strategic(t.resource)
-                || t.amount == 0
+            if t.amount == 0
                 || !(-legatum_core::diplomacy::MAX_DEAL_RESOURCE
                     ..=legatum_core::diplomacy::MAX_DEAL_RESOURCE)
                     .contains(&t.amount)
                 || !seen.insert(t.resource)
-                || !legatum_core::resources::known_to(
-                    session.state.setup.rule_experiments,
-                    t.resource,
-                    from_techs,
-                )
+                || !legatum_core::stockpile::knows(&session.state, from_id, t.resource)
             {
                 return DealSuggestionJson::default();
             }
@@ -4000,25 +3996,7 @@ mod bicycle_two_tests {
 
     #[test]
     fn game_set_hard_search_spec_validates_and_replays_deterministically() {
-        let mut setup = legatum_core::GameSetup::all_ai(7_100_005);
-        setup.players.truncate(4);
-        setup.width = 40;
-        setup.height = 26;
-        for p in &mut setup.players {
-            p.difficulty = legatum_core::AiDifficulty::Hard;
-        }
-        // Warm up to T60 on `fast_hard()` so the Live Hard replay exercises active combat theaters.
-        let mut warmup = Session::new_with_hard_search(
-            &setup,
-            |_| BrainKind::Scripted,
-            legatum_ai::search::SearchConfig::fast_hard(),
-        );
-        warmup.history = None;
-        for _ in 0..60 {
-            let orders = warmup.ai_orders();
-            warmup.step(&orders);
-        }
-        let mid_war_save = warmup.save_json();
+        let mid_war_save = crate::session::live_hard_battle().save_json();
 
         let mut g1 = Game::from_save_json(&mid_war_save).unwrap();
         let mut g2 = Game::from_save_json(&mid_war_save).unwrap();

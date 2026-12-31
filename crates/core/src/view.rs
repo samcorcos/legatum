@@ -17,6 +17,9 @@ use std::sync::Arc;
 
 #[cfg(test)]
 mod forecast_tests;
+pub mod unmet;
+#[cfg(test)]
+mod unmet_tests;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TileView {
@@ -1559,6 +1562,10 @@ pub struct PlayerPublic {
     /// next call waits `goals::WILD_COOLDOWN_TURNS` after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wild_called_turn: Option<u32>,
+    /// Only in a view a brain plans from: this seat has not met the empire, so only its VP, seat and
+    /// life are real. Its people is a placeholder and its numbers are guesses (`unmet::hide_unmet`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unmet: bool,
 }
 
 fn capital_stands_default() -> bool {
@@ -1667,6 +1674,9 @@ pub struct ResearchView {
     /// exclude them.
     #[serde(default)]
     pub skipped: Vec<TechId>,
+    /// Researching Recursive AI again, once every technology is known (`recursive_ai`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<crate::recursive_ai::AgainView>,
     /// The tech tree's goal (`Player::research_goal`), if any.
     #[serde(default)]
     pub goal: Option<TechId>,
@@ -1786,6 +1796,9 @@ pub struct PlayerView {
     /// The viewer's stockpiles: every raw resource, revealed or not, then every good.
     #[serde(default)]
     pub stockpiles: Shared<Vec<crate::stockpile::StockpileView>>,
+    /// The world market: the price of every material, and what the viewer can do there.
+    #[serde(default)]
+    pub market: Shared<Vec<crate::market::MarketView>>,
     /// Industry (Beta) supply & road-corridor state (`industry`, #3333). Present only when
     /// `rule_experiments.industry` is enabled; omitted in standard games.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2028,7 +2041,7 @@ impl PlayerView {
     /// builds slim combat `UnitView`s (dropping `path`, `name`, `record`, upgrade/pillage UI
     /// previews so callers can mutate `units` in place without cloning non-combat fields),
     /// clones only `aircraft` and `courier_halls`, and drops all unshared UI/planning collections
-    /// (`city_gap_blocked`, `failed_city_sites`, `stockpiles`, `observed_threats`,
+    /// (`city_gap_blocked`, `failed_city_sites`, `stockpiles`, `market`, `observed_threats`,
     /// `barbarian_camps` — ranged shots at empty camps are not simulated here, etc.).
     pub fn clone_for_combat_sim(&self) -> Self {
         self.clone_for_combat_sim_filtered(|_| true)
@@ -2068,6 +2081,7 @@ impl PlayerView {
             players: self.players.clone(),
             economy: self.economy.clone(),
             stockpiles: Shared::default(),
+            market: Shared::default(),
             industry: None,
             research: self.research.clone(),
             army_breakdown: Vec::new(),
@@ -2542,6 +2556,33 @@ impl PlayerView {
         !bridged
     }
 
+    /// Movement points `u` (owned by `self.me`) will have at the start of a turn on `at`, once
+    /// `rules::units::reset_turn` refreshes movement and applies any road/Coast start-of-turn
+    /// bonus. (`UnitView::moves_left` reflects what remained after *last* turn's resolution — 0 for
+    /// any unit that attacked, fired, or exhausted its moves.)
+    pub(crate) fn next_turn_moves(&self, u: &UnitView, at: Hex) -> i32 {
+        if u.max_moves <= 0 {
+            return 0;
+        }
+        let bonus = match self.tile(at) {
+            Some(t) if t.road != 0 => {
+                if self.research.known.contains(&TechId::Railways) {
+                    crate::data::RAILWAY_MOVES
+                } else {
+                    crate::data::ROAD_MOVES
+                }
+            }
+            Some(t)
+                if t.terrain
+                    .is_some_and(|t| self.rule_experiments.embarked_on(t)) =>
+            {
+                crate::data::COAST_MOVES
+            }
+            _ => 0,
+        };
+        u.max_moves + bonus
+    }
+
     /// What `u` pays to step from `from` into explored tile `to`: `tile_move_cost_for` under
     /// its own unit rules, including unbridged river crossing cost (`+1`, waived when both sides
     /// have roads), or `None` when impassable or unexplored. Shore transitions (Coast embarkation
@@ -2943,6 +2984,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                 lead_percent: scoring::lead_percent(state, p.id),
                 decadence_percent: scoring::decadence_percent(state, p.id),
                 wild_called_turn: p.wild_called_turn,
+                unmet: false,
             }
         })
         .collect();
@@ -3039,6 +3081,7 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     lead_percent: 0,
                     decadence_percent: 0,
                     wild_called_turn: p.wild_called_turn,
+                    unmet: false,
                 }
             })
             .collect(),
@@ -3149,10 +3192,12 @@ pub fn player_view_with(state: &GameState, me: PlayerId, public: &PublicView) ->
 }
 
 /// `player_view` for a brain (a deal quote, a stand-in, a rollout): the same view without the charts'
-/// record, `PlayerView::history`. An AI seat's own turn uses `ViewDetail::Decisions`, which has none either.
+/// record, `PlayerView::history`, and without what no screen shows of an unmet empire (`unmet::hide_unmet`).
+/// An AI seat's own turn uses `ViewDetail::Decisions`, which has neither.
 pub fn ai_view(state: &GameState, me: PlayerId) -> PlayerView {
     let mut view = player_view(state, me);
     view.history = None;
+    unmet::hide_unmet(&mut view);
     view
 }
 
@@ -3161,8 +3206,9 @@ pub fn ai_view(state: &GameState, me: PlayerId) -> PlayerView {
 pub enum ViewDetail {
     /// Everything a human sees: labelled breakdowns, previews and forecasts.
     Full,
-    /// Only what AI decisions read (the AI seats of a game, simulations). Every field the AI
-    /// reads is identical to `Full`; the rest is left empty:
+    /// Only what AI decisions read (the AI seats of a game, simulations). An empire this seat has
+    /// not met shows only its VP (`unmet::hide_unmet`). Every other field the AI reads is identical
+    /// to `Full`; the rest is left empty:
     /// - `CityYields::sources` and `focus_reason` (labels) in city details, build previews
     ///   and tech unlocks (totals, worked tiles on `CityDetail::yields`, and focus are kept);
     /// - `ProductionOption::yields.worked` and `CityDetail::idle_yields.worked` (only
@@ -3227,7 +3273,11 @@ pub fn player_view_cached(
         ViewDetail::Decisions => BuildMode::Decisions,
         ViewDetail::Map => BuildMode::Map,
     };
-    build_player_view(state, me, public, mode, Some(cache))
+    let mut view = build_player_view(state, me, public, mode, Some(cache));
+    if detail == ViewDetail::Decisions {
+        unmet::hide_unmet(&mut view);
+    }
+    view
 }
 
 fn build_player_view(
@@ -3720,6 +3770,7 @@ fn build_player_view(
             }
             .into(),
             stockpiles: Shared::default(),
+            market: Shared::default(),
             industry: None,
             research: ResearchView {
                 known: player.techs.iter().copied().collect(),
@@ -3792,9 +3843,27 @@ fn build_player_view(
     let stored = player.science_stored;
     let has_education = player.techs.contains(&TechId::Education);
     let extra_cities = (own_city_count as i32 - 2).max(0);
-    let current_cost = player.researching.map(|t| {
+    // Recursive AI again shows as the current research, at its own flat price.
+    let again = player
+        .recursive_ai
+        .under_way
+        .then(|| crate::recursive_ai::cost(state.setup.rule_experiments));
+    let current = if again.is_some() {
+        Some(TechId::RecursiveAi)
+    } else {
+        player.researching
+    };
+    let current_cost = again.or_else(|| {
+        let t = player.researching?;
         let known_by = economy::tech_known_by(state, me, t);
-        economy::tech_cost_total(state, me, t, known_by, has_education, extra_cities)
+        Some(economy::tech_cost_total(
+            state,
+            me,
+            t,
+            known_by,
+            has_education,
+            extra_cities,
+        ))
     });
     let option = |tech: TechId| {
         let known_by = economy::tech_known_by(state, me, tech);
@@ -3845,7 +3914,7 @@ fn build_player_view(
         }
     };
     let queue: Vec<TechId> = if player.research_queue.is_empty() {
-        player.researching.into_iter().collect()
+        current.into_iter().collect()
     } else {
         player.research_queue.clone()
     };
@@ -3854,7 +3923,7 @@ fn build_player_view(
         let mut cumulative = 0;
         let mut previous: Option<i32> = None;
         for tech in &queue {
-            let cost = economy::tech_cost(state, me, *tech).total;
+            let cost = again.unwrap_or_else(|| economy::tech_cost(state, me, *tech).total);
             cumulative += cost;
             // The engine completes one technology per turn, so each arrives at least a turn after
             // the one before it however much Science is stored.
@@ -3889,13 +3958,21 @@ fn build_player_view(
         era_known: era_techs().filter(|t| player.techs.contains(t)).count() as u32,
         era_firsts: state.era_firsts.iter().map(|(e, p)| (*e, *p)).collect(),
         schedule,
-        current: player.researching,
+        current,
         queue,
         progress: stored,
         cost: current_cost,
         turns_left: current_cost.and_then(|cost| turns_needed(cost - stored, science)),
         known: player.techs.iter().copied().collect(),
         skipped: skipped.clone(),
+        again: crate::recursive_ai::view(
+            state,
+            me,
+            turns_needed(
+                crate::recursive_ai::cost(state.setup.rule_experiments) - stored,
+                science,
+            ),
+        ),
         goal: player.research_goal,
         catalog,
         unlocks: crate::research::tech_unlocks_for(state, me, full, cache),
@@ -3959,6 +4036,11 @@ fn build_player_view(
             .collect(),
         players,
         economy: economy.into(),
+        market: if lightweight {
+            Shared::default()
+        } else {
+            crate::market::views(state, me).into()
+        },
         stockpiles: stockpiles.into(),
         industry: industry_view,
         research: research.into(),

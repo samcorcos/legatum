@@ -2401,20 +2401,28 @@ fn score_arena(
             u.xp,
         );
         let cost = preservation.effective_cost(stats.cost, u_level);
-        let army_val = stats.strength.max(stats.ranged) * 10;
         let end_u = end.units.get(&u.id).filter(|e| e.owner == u.owner);
+        if value_ctx.is_some() {
+            // PositionFeatures starts from the public army score. Subtract the same
+            // rounded contributions, including remaining HP and promotions.
+            let delta = end_u.map_or(0, |e| legatum_core::army::unit_value(end, e))
+                - legatum_core::army::unit_value(start, u);
+            if u.owner == me {
+                d_own_army += delta;
+            } else {
+                d_enemy_army += delta;
+            }
+        }
         if u.owner == me {
             match end_u {
                 None => {
                     total -= (cost + 25) * preservation.own_loss_pct / 100;
-                    d_own_army -= army_val;
                 }
                 Some(e) => {
                     let hp_lost = i64::from(u.hp - e.hp);
                     total -= (cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100))
                         * preservation.own_loss_pct
                         / 100;
-                    d_own_army -= army_val * (u.hp - e.hp) / data::UNIT_HP;
                     // Small positional progress incentive on Attack so units don't stall.
                     if theater.kind == TheaterKind::Attack && attack_siege_live {
                         let progress =
@@ -2427,12 +2435,10 @@ fn score_arena(
             match end_u {
                 None => {
                     total += cost + 25;
-                    d_enemy_army -= army_val;
                 }
                 Some(e) => {
                     let hp_lost = i64::from(u.hp - e.hp);
                     total += cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100);
-                    d_enemy_army -= army_val * (u.hp - e.hp) / data::UNIT_HP;
                 }
             }
         }
@@ -2453,6 +2459,16 @@ fn score_arena(
             );
             let cost = preservation.effective_cost(stats.cost, a_level);
             let end_a = end.aircraft.iter().find(|a| a.id == sa.id);
+            if value_ctx.is_some() {
+                // A captured base loses its planes. Charge their original owner.
+                let delta = end_a.map_or(0, |a| legatum_core::army::aircraft_value(end, a))
+                    - legatum_core::army::aircraft_value(start, sa);
+                if owner == me {
+                    d_own_army += delta;
+                } else {
+                    d_enemy_army += delta;
+                }
+            }
             if owner == me {
                 match end_a {
                     None => total -= (cost + 25) * preservation.own_loss_pct / 100,
@@ -2800,6 +2816,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         vp_holds,
         fought,
         era_firsts,
+        market,
         aircraft,
         air_recons,
         air_contacts,
@@ -2839,6 +2856,9 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
     if dst.era_firsts != *era_firsts {
         dst.era_firsts.clone_from(era_firsts);
     }
+    if dst.market != *market {
+        dst.market.clone_from(market);
+    }
     if dst.aircraft != *aircraft {
         dst.aircraft.clone_from(aircraft);
     }
@@ -2874,6 +2894,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             researching,
             research_queue,
             research_goal,
+            recursive_ai,
             techs,
             explored,
             tile_memory,
@@ -2903,6 +2924,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             veterans_retired,
             stock,
             reserve,
+            sell_above,
             cities_bought,
             campaigns: _,
             wild_called_turn,
@@ -2914,6 +2936,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.science_conversion = *science_conversion;
         dp.researching = *researching;
         dp.research_goal = *research_goal;
+        dp.recursive_ai = *recursive_ai;
         dp.techs = techs.clone();
         dp.ruins_explored = *ruins_explored;
         dp.settlers_trained = *settlers_trained;
@@ -2966,6 +2989,9 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         }
         if dp.reserve != *reserve {
             dp.reserve.clone_from(reserve);
+        }
+        if dp.sell_above != *sell_above {
+            dp.sell_above.clone_from(sell_above);
         }
     }
     debug_assert_eq!(dst, src, "arena scratch reset diverged from arena state");
@@ -6235,6 +6261,56 @@ mod tests {
     }
 
     #[test]
+    fn score_arena_uses_public_army_points_for_losses_and_damage() {
+        use crate::search::value_fn::{PositionFeatures, tactical_calibration_bonus};
+        use legatum_core::{GameSetup, game::spawn_unit, scoring::army_strength};
+
+        let foe = PlayerId(1);
+        let mut setup = GameSetup::all_ai(11);
+        setup.players.truncate(2);
+        setup.legacy_all_war = true;
+        let mut start = legatum_core::new_game(&setup);
+        assert!(start.at_war(ME, foe));
+        start.units.clear();
+        let center = start.cities.values().next().unwrap().pos;
+        let own = spawn_unit(&mut start, ME, UnitKind::Knight, center);
+        spawn_unit(&mut start, ME, UnitKind::Spearman, center.neighbors()[1]);
+        let enemy = spawn_unit(&mut start, foe, UnitKind::Archer, center.neighbors()[0]);
+        start.units.get_mut(&own).unwrap().hp = 47;
+        start.units.get_mut(&enemy).unwrap().xp = 50;
+        let mut end = start.clone();
+        end.units.remove(&own);
+        end.units.get_mut(&enemy).unwrap().hp = 61;
+
+        let theater = Theater {
+            kind: TheaterKind::Field,
+            center,
+            city: None,
+            enemy: foe,
+            units: vec![own],
+        };
+        let score = |features| {
+            score_arena(
+                &start,
+                &end,
+                ME,
+                &theater,
+                center,
+                None,
+                features,
+                PreservationWeights::from_decisions(&crate::DecisionParams::default()),
+                TacticsProfile::from_depth(0),
+                &BTreeSet::new(),
+            )
+        };
+        let base = PositionFeatures::extract(&legatum_core::player_view(&start, ME));
+        let delta = |p| army_strength(&end, p) - army_strength(&start, p);
+        let expected = tactical_calibration_bonus(&base, 0, 0, delta(ME), 0, delta(foe), 0);
+        assert_ne!(expected, 0);
+        assert_eq!(score(Some(&base)) - score(None), expected);
+    }
+
+    #[test]
     fn preservation_weights_penalize_own_unit_and_veteran_losses_asymmetrically() {
         let d = crate::DecisionParams {
             unit_preservation: 135,
@@ -8969,6 +9045,61 @@ mod tests {
         state.cities.get_mut(&enemy_cid).unwrap().population = 4;
 
         (state, own_cid, enemy_cid)
+    }
+
+    #[test]
+    fn live_air_damage_and_fallen_hangars_use_public_army_points() {
+        use crate::search::value_fn::{PositionFeatures, tactical_calibration_bonus};
+        use legatum_core::{rules::air, scoring::army_strength};
+
+        let (mut start, own, enemy) = real_jta_air_state();
+        let foe = PlayerId(1);
+        air::base_new(&mut start, own, UnitKind::Bomber);
+        air::base_new(&mut start, enemy, UnitKind::Fighter);
+        start.aircraft[0].xp = 50;
+        start.aircraft[1].hp = 67;
+        let theater = Theater {
+            kind: TheaterKind::Attack,
+            center: start.cities[&enemy].pos,
+            city: Some(enemy),
+            enemy: foe,
+            units: Vec::new(),
+        };
+        let base = PositionFeatures::extract(&legatum_core::player_view(&start, ME));
+        let mut end = start.clone();
+        end.aircraft[0].hp = 51;
+        for captured in [false, true] {
+            if captured {
+                air::lose_city_aircraft(&mut end, enemy, &mut Vec::new());
+                end.cities.get_mut(&enemy).unwrap().owner = ME;
+            }
+            let score = |features| {
+                score_arena(
+                    &start,
+                    &end,
+                    ME,
+                    &theater,
+                    theater.center,
+                    None,
+                    features,
+                    PreservationWeights::from_decisions(&crate::DecisionParams::default()),
+                    TacticsProfile::from_config(&SearchConfig::live_hard()),
+                    &BTreeSet::new(),
+                )
+            };
+            let delta = |p| army_strength(&end, p) - army_strength(&start, p);
+            let cities = i32::from(captured);
+            let expected = tactical_calibration_bonus(
+                &base,
+                cities,
+                cities * start.cities[&enemy].population,
+                delta(ME),
+                -cities,
+                delta(foe),
+                cities * 250,
+            );
+            assert_eq!(score(Some(&base)) - score(None), expected);
+        }
     }
 
     #[test]

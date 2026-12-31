@@ -1163,6 +1163,9 @@ pub struct Player {
     /// out it picks what comes next (`rules::cities::follow_research_goal`); cleared once known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub research_goal: Option<TechId>,
+    /// Recursive AI researched again after the last technology (`recursive_ai`).
+    #[serde(default, skip_serializing_if = "crate::recursive_ai::Repeats::is_none")]
+    pub recursive_ai: crate::recursive_ai::Repeats,
     pub techs: KindSet<TechId>,
     /// Tiles this player has ever seen (index = map index).
     pub explored: BitSet,
@@ -1264,6 +1267,9 @@ pub struct Player {
     /// What the works leave of a material, where the player changed it (`Order::SetReserve`).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub reserve: crate::stockpile::Stock,
+    /// Standing sales: the market sells free stock above this each turn (`Order::SetSellAbove`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub sell_above: crate::stockpile::Stock,
     /// Number of rival cities Byzantium has bought (`buy_city`, `Order::BuyCity`). Each prior
     /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -1322,6 +1328,10 @@ pub struct GameState {
     /// (`Event::EraEntered`). Ancient has none: everyone starts there.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub era_firsts: BTreeMap<u8, PlayerId>,
+    /// World market: net units of each material bought so far, which set its price (`market`).
+    /// A material at 0 is left out.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub market: crate::market::Traded,
     /// The newest World Age (1-based), which opens a chapter of missions for everyone: the highest
     /// era any living empire has reached at a turn end (`eras::open_ages`). Only ever rises.
     #[serde(default = "first_age", skip_serializing_if = "is_first_age")]
@@ -1499,6 +1509,10 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     researching: None,
     research_queue: Vec::new(),
     research_goal: None,
+    recursive_ai: crate::recursive_ai::Repeats {
+        done: 0,
+        under_way: false,
+    },
     techs: KindSet::new(),
     explored: BitSet::new(0),
     tile_memory: Vec::new(),
@@ -1536,6 +1550,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     // Barbarians have no economy: no stockpiles.
     stock: std::collections::BTreeMap::new(),
     reserve: std::collections::BTreeMap::new(),
+    sell_above: std::collections::BTreeMap::new(),
     cities_bought: 0,
     wild_called_turn: None,
 });

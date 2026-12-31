@@ -110,7 +110,7 @@ it('presses the selected card’s own buttons, and gives a blocked one’s reaso
   cleanup();
   const pressed = vi.fn(), card = document.createElement('div');
   card.className = 'unit-panel';
-  card.innerHTML = '<button>Fortify<kbd>F</kbd></button><button class="ask-link">Where is Troy?</button><button disabled aria-describedby="why">Found city</button><p id="why">Too close to Bern</p>';
+  card.innerHTML = '<button>Fortify<kbd>F</kbd></button><button class="ask-link">Where is Troy?</button><button disabled aria-describedby="why price">Found city</button><p id="why">Too close to Bern</p>';
   card.querySelector('button')!.addEventListener('click', pressed);
   document.body.append(card);
   render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
@@ -330,7 +330,7 @@ it('finds what to use by the words for what a player wants to do', async () => {
   useGame.setState({ views: [viewFromFixture(game, 0)] });
   render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
   for (const [query, label] of [['mute', 'Turn off sound'], ['declare war', 'Diplomacy'], ['give gold', 'Diplomacy'], ['change production', 'Cities'],
-    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy a tile'], ['buy', 'Buy resources'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn'], ['orders', 'This Turn']] as const) {
+    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy a tile'], ['buy', 'World market'], ['buy resources', 'Buy resources'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn'], ['orders', 'This Turn']] as const) {
     await search(query);
     expect(first().textContent, query).toContain(label);
   }

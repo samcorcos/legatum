@@ -33,6 +33,12 @@ fn sheet(path: PathBuf) -> Arc<OnceLock<image::RgbaImage>> {
     SHEETS.lock().unwrap().entry(path).or_default().clone()
 }
 
+fn unit_scale(pack: &str) -> f32 {
+    let sizes: BTreeMap<String, f32> =
+        serde_json::from_str(include_str!("../unitScale.json")).unwrap();
+    sizes[pack]
+}
+
 fn app() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public")
 }
@@ -1074,10 +1080,15 @@ fn an_old_gun_sets_off_and_arrives_in_pose_zero() {
     list.remove("gait");
     let clips = list["clips"].as_object_mut().unwrap();
     clips.remove("idle");
-    // On this march nobody moves, so whatever differs comes from how they stand.
+    // Its crew rested as the mesh is stored, which is also how a march without a gait plants their legs. The pack has another
+    // resting pose now (`rests/gunner.py`), so put the old one back. On this march nobody moves, so whatever differs comes from
+    // how they stand.
     let march = ["first", "count"].map(|k| clips["march"][k].as_u64().unwrap() as usize);
     let bend = pack.bend.as_mut().unwrap();
     let width = bend.bones as usize * 12;
+    for bone in bend.poses[..width].as_chunks_mut::<12>().0 {
+        *bone = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
+    }
     for row in march[0]..march[0] + march[1] {
         bend.poses.copy_within(..width, row * width);
     }
@@ -1310,7 +1321,7 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
             0.,
             0.,
             1.,
-            rolled,
+            rolled * unit_scale("unit-howitzer"), // Distance on the board for this many units of the original pack.
             0.,
             x,
             y,
@@ -1443,7 +1454,7 @@ fn a_declared_track_runs_by_the_ground_under_it() {
             0.,
             0.,
             1.,
-            rolled,
+            rolled * unit_scale("unit-panzer"), // Distance on the board for this many units of the original pack.
             0.,
             x,
             y,
@@ -1472,8 +1483,8 @@ fn a_declared_track_runs_by_the_ground_under_it() {
     }
 }
 
-/// Without his clip for standing, which this takes out, the Barbarian Spearman breathes. Once his list says how he walks, nothing
-/// may move the feet it names, whichever bones they are: he stands still, and sets off and stops from there.
+/// Without an idle clip or a gait, the Barbarian Spearman gets a generated breath. Declaring a gait must
+/// suppress that breath even when a bone it would move is named as a foot.
 #[test]
 fn a_declared_foot_never_breathes() {
     let Some(gpu) = gpu() else {
@@ -1484,8 +1495,9 @@ fn a_declared_foot_never_breathes() {
         .map(|name| (name.to_owned(), std::fs::read(folder.join(name)).unwrap()))
         .into();
     let mut list: serde_json::Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
-    // A clip of his own would hide what this is about.
+    // Start with neither of the shipped declarations, then add only the test gait below.
     list["clips"].as_object_mut().unwrap().remove("idle");
+    list.as_object_mut().unwrap().remove("gait");
     let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
     let tile = 5 * SIZE[0] + 5;
     let [x, y] = middle(tile);
@@ -1831,7 +1843,7 @@ fn a_plot_takes_the_gust_whole_across_a_shared_edge() {
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
     let plain = 6 * SIZE[0] + 4;
     let [x, y] = middle(plain);
-    // From the middle of the shared edge, in map units: where `CROPS` in ground.wgsl and `toss` put these plots.
+    // From the middle of the shared edge, in map units: where `CROPS` in crops.wgsl and `toss` put these plots.
     let (ripe, ploughed) = ([[-4., -12.], [4., -12.]], [[-4., 2.], [4., 2.]]);
     // Where the painter bends the lines between plots, too.
     let ditch = [15.375, -3.875];
@@ -1924,21 +1936,25 @@ fn a_gust_leaves_a_road_alone_through_a_farm_just_found() {
         a[1].abs_diff(b[1])
     };
     for (known, (still, moves)) in [true, false].into_iter().zip(&films) {
-        let (mut road, mut crops, mut on) = (0, 0, 0);
+        let (mut road, mut edge, mut crops, mut on) = (0, 0, 0, 0);
         for (x, y, _) in still.enumerate_pixels() {
             let most = moves.iter().map(|m| apart(m, still, x, y)).max().unwrap();
-            // The road is where the same farm without one looks quite another.
-            if apart(still, &plain, x, y) > 24 {
+            // The bed brightens the field. The banks and dust darken it. In roaded()
+            // dust reaches 4.7 units past the bed, beyond clear_of()'s 2.5 still units.
+            // A little crop light there can round to one green step on Mesa.
+            let change = i16::from(still.get_pixel(x, y)[1]) - i16::from(plain.get_pixel(x, y)[1]);
+            if change > 24 {
                 (road, on) = (road.max(most), on + 1);
+            } else if change < -24 {
+                edge = edge.max(most);
             } else {
                 crops = crops.max(most);
             }
         }
-        println!("always known {known}: road {road} on {on} pixels, crops {crops}");
-        assert!(
-            on > 2000 && road == 0 && crops >= 8,
-            "{known}: {road} {on} {crops}"
-        );
+        let what =
+            format!("always known {known}: road {road} on {on} pixels, edge {edge}, crops {crops}");
+        println!("{what}");
+        assert!(on > 2000 && road == 0 && edge <= 1 && crops >= 8, "{what}");
     }
 }
 
@@ -2121,8 +2137,14 @@ fn giving(
     gpu.install_with(&mut board, &wanted, edit);
     let home = SIZE[0] * 4 + 5;
     let [x, y] = middle(home);
+    // Keep both wingtips in the lean test's sampling strip as the fighter grows.
+    let framing = if kind == "Fighter" {
+        unit_scale("unit-fighter")
+    } else {
+        1.
+    };
     board
-        .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
+        .set_view([x, y - 14. * framing], 2.4 / framing, 50., 0., [160., 120.])
         .unwrap();
     move |seconds, clip, share, lean, hexes| {
         let row = [
@@ -2265,6 +2287,7 @@ fn going<'a>(
     kind: &str,
     color: [u8; 4],
     clip: f32,
+    (facing, fall): (f32, f32),
     contact_shade: bool,
 ) -> impl FnMut(f32) -> image::RgbaImage + 'a {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
@@ -2286,15 +2309,27 @@ fn going<'a>(
         .unwrap();
     move |gone| {
         // An aircraft's height stands where the others have the length of their walk, and a fall is over.
-        let (done, total) = if clip == 8. { (0., 12.) } else { (1., 1.) };
-        let home = home as f32;
+        let (done, total) = if clip == 8. { (0., 12.) } else { (1., fall) };
+        let (home, turn) = (home as f32, facing.to_radians());
         let row = [
-            0., home, x, y, 0., 1., clip, done, total, 0., gone, x, y, x, y, 0., 0.,
+            0., home, x, y, turn, 1., clip, done, total, 0., gone, x, y, x, y, 0., 0.,
         ];
         assert_eq!(board.pose_units(&row), [1]);
         gpu.picture_at(&mut board, [320, 240], 0.)
     }
 }
+
+/// Toward the camera, with the first of the falls: all that this asks of whoever has only one.
+const AHEAD: (f32, f32) = (0., 0.);
+/// The six ways a unit can face, in degrees, and which of a rider's falls the page asks for then (`unitPoses.ts`): E, SE, SW, W, NW and NE.
+const FACINGS: [(f32, f32); 6] = [
+    (-90., 0.),
+    (-30., 0.),
+    (30., 1.),
+    (90., 1.),
+    (150., 2.),
+    (-150., 0.),
+];
 
 /// Whatever goes fades whole over the land behind it: an aircraft in the air without its stone, and one who fell with it. Half
 /// gone every part of it shows by half, so that no leg, shield or stone outlasts the rest, and gone it leaves nothing.
@@ -2314,8 +2349,8 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         // Contact shade goes sooner than he does, so his own fading is measured without it (the next test but one has the shade).
         // What goes out in the last frame is measured with it, as it is seen.
         let [gone, late, half, whole] =
-            [1., 0.9, 0.5, 0.].map(going(&gpu, kind, TEAL, clip, false));
-        let [land, last] = [1., 0.95].map(going(&gpu, kind, TEAL, clip, true));
+            [1., 0.9, 0.5, 0.].map(going(&gpu, kind, TEAL, clip, AHEAD, false));
+        let [land, last] = [1., 0.95].map(going(&gpu, kind, TEAL, clip, AHEAD, true));
         let (mut seen, mut off, mut even, mut left) = (0, 0., 0, 0.);
         let (mut all, mut between) = (0, 0);
         for (x, y, a) in gone.enumerate_pixels() {
@@ -2371,7 +2406,7 @@ fn what_fades_still_hides_its_own_parts() {
     let mut wrong = vec![];
     for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
         let [one, two] = [TEAL, [230, 60, 30, 255]]
-            .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, 4., true)));
+            .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, 4., AHEAD, true)));
         let apart = |k: usize, x, y| {
             let [a, b] = [&one, &two].map(|shots| shots[k].get_pixel(x, y).0);
             (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
@@ -2465,8 +2500,11 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
     };
     let sum = |p: &image::Rgba<u8>| p.0[..3].iter().map(|&v| f32::from(v)).sum::<f32>();
     let mut wrong = vec![];
-    for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
-        let mut draw = going(&gpu, kind, TEAL, 4., true);
+    let others = ["Spearman", "Tank", "MechanisedInfantry"].map(|kind| (kind, AHEAD));
+    // A rider's fall goes by the way he faces. No unit faces the camera, but that view of the fall to his left is the darkest.
+    let rides = FACINGS.into_iter().chain([(0., 1.)]);
+    for (kind, way) in (others.into_iter()).chain(rides.map(|way| ("Horseman", way))) {
+        let mut draw = going(&gpu, kind, TEAL, 4., way, true);
         let shots: Vec<_> = (0..=frames).map(|k| draw(share(k))).collect();
         let (whole, gone, last) = (&shots[0], &shots[frames], draw(0.95));
         // Where a trace of him is left at the end he lay himself. The rest that was darker lay in his shadow.
@@ -2492,12 +2530,12 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
             patch = patch.max(dark.count() as f32 / body.len() as f32);
         }
         eprintln!(
-            "drew a {kind}: its shadow goes by {most} in one frame at most, and lies on {patch} of it, {} and {} places",
+            "drew a {kind} {way:?}: its shadow goes by {most} in one frame at most, and lies on {patch} of it, {} and {} places",
             body.len(),
             shade.len()
         );
         if body.len() < 500 || shade.len() < 500 || most > 0.35 || patch > 0.05 {
-            wrong.push(kind);
+            wrong.push((kind, way));
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
@@ -3182,6 +3220,7 @@ fn farms_join_over_a_shared_edge() {
         differ.count()
     };
     let mut grown = start();
+    let mut unburnt = None;
     for list in [
         vec![(here, false, false)],
         vec![(here, false, false), (next, false, false)],
@@ -3200,6 +3239,22 @@ fn farms_join_over_a_shared_edge() {
         };
         let differ = a.pixels().zip(b.pixels()).filter(|p| far(*p)).count();
         assert_eq!(differ, 0, "{list:?} looks otherwise when it grew");
+        // A shared plot must not carry the fire across the edge. Sample the fields
+        // halfway from that edge to each farmyard, clear of the buildings.
+        if list.last() == Some(&(next, true, false)) {
+            unburnt = Some(a.clone());
+        } else if list.last() == Some(&(next, true, true)) {
+            let before = unburnt.as_ref().unwrap();
+            let scorched = |x| {
+                (390..510)
+                    .filter(|&y| {
+                        before.get_pixel(x, y)[1] > a.get_pixel(x, y)[1].saturating_add(35)
+                    })
+                    .count()
+            };
+            assert_eq!(scorched(720 - 128), 0, "fire spread to the other farm");
+            assert!(scorched(720 + 128) > 60, "the raided field stayed green");
+        }
         for across in [-2., 0., 2.] {
             let fields = changed(&a, across);
             if list.len() == 2 {

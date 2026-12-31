@@ -9,7 +9,7 @@
 use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::{
     BuildingKind, CityId, GameSetup, GameState, Hex, Order, PlayerId, PlayerView, ProductionItem,
-    TechId, UnitId, UnitKind, new_game, player_view, resolve_turn, visibility,
+    TechId, UnitId, UnitKind, new_game, resolve_turn, visibility,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -30,7 +30,7 @@ fn views(state: &GameState) -> Vec<PlayerView> {
     state
         .players
         .iter()
-        .map(|p| player_view(state, p.id))
+        .map(|p| legatum_core::ai_view(state, p.id))
         .collect()
 }
 
@@ -109,6 +109,9 @@ fn encode(order: &Order) -> Vec<i32> {
         Order::SetResearchQueue { .. }
         | Order::SetResearchGoal { .. }
         | Order::SetReserve { .. }
+        | Order::MarketBuy { .. }
+        | Order::MarketSell { .. }
+        | Order::SetSellAbove { .. }
         | Order::MoveUnitPath { .. } => {
             panic!("variable-length plans require the standard JSON tape format")
         }

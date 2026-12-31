@@ -881,11 +881,13 @@ it('draws the board as far as the turn has played, and the new view from then on
   while (now < anim.start + board.total + 32) frame();
   expect(seen[0]).toEqual([1, false, true]);
   expect(seen.at(-1)).toEqual([0, true, false]);
-  // A turn that belongs to another view changes nothing.
-  seen.length = 0;
-  act(() => useGame.setState({ anim: { ...anim, start: now + 16 }, views: [{ ...after }] }));
-  frame();
-  expect(seen[0]).toEqual([0, false, false]);
+  // The same turn sent again keeps playing, whatever is ordered meanwhile (#4453). A playback of another turn changes nothing.
+  for (const [view, drawn] of [[{ ...after }, [1, false, true]], [{ ...after, turn: after.turn + 1 }, [0, false, false]]] as const) {
+    seen.length = 0;
+    act(() => useGame.setState({ anim: { ...anim, start: now + 16 }, views: [view], orders: [[{ type: 'RenameUnit', unit: own.id, name: 'Old Guard' }]] }));
+    frame();
+    expect(seen[0]).toEqual(drawn);
+  }
 });
 
 it('plays the turn back with an unmet empire\'s landmarks left out (#2805)', () => {

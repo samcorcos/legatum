@@ -1,15 +1,17 @@
 import { campaignPlans } from '../campaigns';
 import { glideSegment } from './glideSegment';
 import type { Walk } from './unitPoses';
+import { edgeNow, edgeOfPlan } from './edgeOfSight';
 import { chooseMap, mapFailed, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
 import { retirePreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
+import { useLossesShown } from '../celebrate/LossesCard';
 import { useOpeningFilmUp } from '../celebrate/openingFilm';
 import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '../celebrate/mapEffect';
 import { inspectionFrame } from './inspectionFrame';
-import { nearestWithRoom, visibleTilePoint } from '../celebrate/visibleTile';
+import { coverRails, firstWithRoom, visibleTilePoint } from '../celebrate/visibleTile';
 import { pieceRise } from './tableMarks';
 import { visibleTimeout } from './visibleTimeout';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -63,7 +65,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { motionStill } from '../ui/motion';
 import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
-import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, plainGlide, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
+import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, plainGlide, stepNow, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
@@ -742,14 +744,21 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
   const wingMarks = useMemo(() => wingMarksFor(view, orders, orderErrors, view ? airHeld[view.me] : undefined), [orders, orderErrors, view, airHeld]);
   // A mission begun or stopped, a rename or War declaration queued this turn shows on the map at once, as on its cards (#2805).
-  const drawnView = useMemo(() => {
-    if (!view) return view;
-    let next = missionsLaid(hideUnmetLandmarks(withDeclaredWars(view, orders, orderErrors)), orders);
-    if (orders.some((o) => o.type === 'RenameUnit')) {
-      next = { ...next, units: next.units.map((u) => { const r = u.owner === view.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
-    }
-    return next;
-  }, [view, orders, orderErrors]);
+  // So does the board while a turn plays back: the same view gives the same answer until the orders change.
+  const withOrders = useMemo(() => {
+    const made = new WeakMap<PlayerView, PlayerView>();
+    return (from: PlayerView) => {
+      let next = made.get(from);
+      if (next) return next;
+      next = missionsLaid(hideUnmetLandmarks(withDeclaredWars(from, orders, orderErrors)), orders);
+      if (orders.some((o) => o.type === 'RenameUnit')) {
+        next = { ...next, units: next.units.map((u) => { const r = u.owner === from.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
+      }
+      made.set(from, next);
+      return next;
+    };
+  }, [orders, orderErrors]);
+  const drawnView = useMemo(() => view && withOrders(view), [view, withOrders]);
   const bounds = useMemo(() => drawnView && knownBounds(drawnView, readOnly, livePings), [drawnView, readOnly, livePings]);
   const navigation = useRef(bounds);
   navigation.current = bounds;
@@ -852,6 +861,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     anchoringPreview: !!activePreview,
     sourceView: view,
     view,
+    withOrders,
     selUnit,
     selection,
     pathInfo,
@@ -892,7 +902,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, withOrders, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
   // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
@@ -909,16 +919,17 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   frame.current = nextFrame;
 
   // The panels that can cover a tile: a tile the player is sent to must be left clear of them.
-  const hudObstacles = (canvas: HTMLCanvasElement, game: Element, inspecting = false) => {
+  const hudObstacles = (canvas: HTMLCanvasElement, game: Element) => {
     const r = canvas.getBoundingClientRect();
     // The docked Settle legend floats above the minimap, outside the dock's bounds.
     // The seat bar is measured by its two groups: its own box is a tall column down the right, open map and all.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
-    // The transparent VP and turn dock wrappers span much more than their controls.
-    const rails = inspecting ? '.leader-ribbon, .sidebar-scroll, .hud-bottom-right' : '.vp, .seatbar > *';
-    return [...game.querySelectorAll(`.moment-lane, .report, ${rails}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses`), ...document.querySelectorAll('.tip-bubble.tip-pinned')]
+    return [...game.querySelectorAll(`.moment-lane, .report, ${coverRails(!!cam.current.table)}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses`), ...document.querySelectorAll('.tip-bubble.tip-pinned, .command-bar.beside')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
-      .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
+      .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }))
+      // The advisor only must not stand on the tile: he takes none of the open ground a panel keeps round it. In a conversation, what he shows keeps clear of all of him.
+      .concat([...game.querySelectorAll<HTMLElement>('.advisor-figure')].map((el) => ({ b: el.getBoundingClientRect(), in: el.dataset.stage === 'talk' ? 0 : 50 })).filter(({ b }) => b.width > 100)
+        .map(({ b, in: by }) => ({ left: b.left - r.left + by, right: b.right - r.left - by, top: b.top - r.top + by, bottom: b.bottom - r.top })));
   };
 
   // How far a city's whole banner reaches from its tile, never less than `room`: a city the camera brings into view
@@ -926,7 +937,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const bannerRoom = (hex: Hex, zoom: number, room: number, slack = 10) => {
     const shown = frame.current.view, city = shown?.cities.find((c) => hexEq(c.pos, hex));
     if (!shown || !city) return null;
-    const banner = bannerReach(city, { ...frame.current, view: shown }, zoom);
+    const banner = bannerReach(city, { ...frame.current, view: shown, modeledCities: standing.current?.modeledCities }, zoom, { cam: cam.current, ...size.current });
     // The report slides in 10 px as it opens, and is measured before it settles.
     const reach = (px: number) => Math.max(room, px + slack);
     return { left: reach(banner.left), top: reach(banner.top), right: reach(banner.right), bottom: reach(banner.bottom) };
@@ -935,7 +946,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // Center on focus requests; a `clear` request (a turn report line) settles on the nearest tile position no panel covers.
   // On the 3D table, switching animations on or off ends a glide under way, and otherwise leaves the view where the player has it.
   const focused = useRef<typeof focus>(null);
-  const manuallyFramed = useRef(false);
+  const manuallyFramed = useRef(false), handMoves = useRef(0);
+  const movedByHand = () => { manuallyFramed.current = true; handMoves.current++; };
   // The shimmer on the city a mission's button leads to: which request it answers, and when it was first drawn.
   const shimmer = useRef({ seq: 0, at: -Infinity });
   useEffect(() => {
@@ -989,6 +1001,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   }, [focus, still]);
   useLandSound();
 
+  const legendary = useRef(false);
+  legendary.current = celebration.active?.tier === 'legendary' && !!celebration.active.at;
   // The engagement queue (#2097): the camera glides to each of your fights in turn; Esc or a map click skips (queueCamera.ts).
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1004,6 +1018,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       },
       redraw: () => { dirty.current = true; },
       clearHover: () => setHover(null),
+      moves: () => handMoves.current,
+      story: () => legendary.current || useLossesShown.getState().shown && !useGame.getState().reportOpen,
       covers: () => { const game = canvas.closest('.game'); return game ? hudObstacles(canvas, game) : []; },
     });
   }, [anim, still]);
@@ -1042,7 +1058,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const index = tileIndex(at, view.width, view.height);
       const inspecting = selection.kind === 'city' && camera.zoom > MAX_ZOOM &&
         canvas.hasAttribute('data-inspection') && placed?.view === frame.current.view && !!placed?.modeledCities?.has(index);
-      const obstacles = hudObstacles(canvas, game, inspecting);
+      const obstacles = hudObstacles(canvas, game);
       const tile = visibleTilePoint(origin, HEX_SIZE * camera.zoom + 12, bounds, obstacles);
       const roomy = Math.max(100, HEX_SIZE * camera.zoom * 2.5);
       // A city: its banner and the tiles around it, or else its banner and its own tile.
@@ -1052,8 +1068,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       };
       // Once for the whole search: it asks the renderer for the ground many times.
       const rise = camera.table ? pieceRise(camera, r.width, r.height) : 0;
-      const visible = inspecting ? inspectionFrame(origin, HEX_SIZE * camera.zoom, bounds, obstacles) ?? tile
-        : camera.table ? nearestWithRoom(origin, roomy, HEX_SIZE * camera.zoom + 12, (room) => banner(room) ?? visibleTilePoint(origin, { left: room, right: room, bottom: room, top: Math.max(room, rise) }, bounds, obstacles)) ?? tile
+      const visible = inspecting ? inspectionFrame(origin, HEX_SIZE * camera.zoom, bounds, obstacles, bannerRoom(at, camera.zoom, 0, 0)) ?? tile
+        // On the table too, a place with less room round the tile beats one that leaves the city's banner under a panel.
+        : camera.table ? firstWithRoom(origin, roomy, HEX_SIZE * camera.zoom + 12, [banner, (room) => visibleTilePoint(origin, { left: room, right: room, bottom: room, top: Math.max(room, rise) }, bounds, obstacles)]) ?? tile
         : banner(roomy) ?? banner(HEX_SIZE * camera.zoom + 12) ?? visibleTilePoint(origin, roomy, bounds, obstacles) ?? tile;
       if (!visible) return;
       // An inspected town is framed anew on each look: less than half a pixel is no reason to move.
@@ -1229,7 +1246,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       get unitBadges() { return unitHits.current; },
       /** The city pins as last drawn. */
       get cityPins() { return pinHits.current; },
-      /** While a turn plays back on the 3D table: this seat's view before it, which the board may still show. */
+      /** While a turn plays back: this seat's view before it, which the board may still show. */
       get playedFrom() { return playedFrom.current; },
       /** Frame timing: { frames, drawMs, maxMs, workMs } since the last reset(). */
       perf,
@@ -1261,8 +1278,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // A look change swaps the map palette: redraw.
     const unregister = registerMapCamera({
       viewport: () => ({ ...visibleCamera(), w: size.current.w, h: size.current.h }),
-      center: (x, y, smooth) => {
-        manuallyFramed.current = true;
+      center: (x, y, smooth, byGame) => {
+        if (byGame) manuallyFramed.current = true;
+        else movedByHand();
         const from = startCamera();
         if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled) || Math.hypot(x - from.x, y - from.y) < 1) {
           jumpTo({ x, y });
@@ -1429,12 +1447,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // Map animations Off is the reduced-motion map: units step straight to where they ended.
       // Payoff moments (momentFx.ts) on the same speed-scaled clock as the combat playback.
       const onTable = !!cam.current.table;
-      // The table shows the board as far as the turn has played.
-      const played = onTable && !still && f.anim?.board && hideUnmetLandmarks(f.anim.board.after) === f.view && animT < f.anim.board.total ? f.anim.board : null;
-      const mplan = !still ? (onTable && f.anim?.board?.moments) || f.anim?.moments || null : null;
+      // Both maps show the board as far as the turn has played. Orders given meanwhile, or a new view of the same turn
+      // (a teammate's diplomacy online), don't end it; another turn, seat or watcher's view does.
+      const staged = f.anim?.board, ends = staged?.after;
+      const played = !still && staged && ends!.turn === f.view.turn && ends!.me === f.view.me && !ends!.observer === !f.view.observer && animT < staged.total ? staged : null;
+      const mplan = !still ? f.anim?.board?.moments || f.anim?.moments || null : null;
       const mT = mplan && f.anim ? animT : -1;
       const momentsRunning = !!mplan && momentsLive(mplan, mT);
-      const glideRunning = !plan && !still && !!f.anim && f.anim.paths.size > 0 && animT < f.anim.duration + 50;
+      const glideRunning = !plan && !still && !!f.anim && (f.anim.paths.size > 0 || !!f.anim.edge) && animT < f.anim.duration + 50;
       const animating = fxRunning || momentsRunning || glideRunning || !!played;
       // On the 3D table only a selected piece's badge breathes: the mark on the page lies still.
       const pulse = !still && !!f.selection && (!onTable || !!lastRing) && t - lastPulse > 33;
@@ -1567,6 +1587,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // Marching (momentFx.ts): a stride in the step and dust off the heels, with map animations on.
       let march: Map<number, March> | undefined;
       const marching = !still;
+      // Units at the edge of sight. What one seat saw is never drawn in another's view.
+      const crossed = still || !animating ? undefined : plan ? fxRunning ? edgeOfPlan(plan) : undefined : f.anim?.edge;
+      const edge = crossed?.seat === f.view.me && crossed.turn === f.view.turn ? crossed : undefined;
       if (plan && fxRunning) {
         const u = fxUnits(plan, fxT, spriteEnabled);
         unitPos = u.pos; unitShift = u.shift; ghosts = u.ghosts; unitMotion = u.motion;
@@ -1578,28 +1601,33 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           }
         }
       } else if (!plan && f.anim && animating) {
-        const { duration, stepMs } = f.anim;
+        const { stepMs } = f.anim, duration = f.anim.pathsMs ?? f.anim.duration;
+        // Each unit's way, when it began it, and how long it has for it.
+        const ways = [...[...f.anim.paths].map(([id, path]) => ({ id, path, t0: 0, ms: duration, leaves: false })), ...[...edge?.units ?? []].map(([id, { steps }]) => { const s = stepNow(steps, animT); return { id, path: s.hexes!, t0: s.t0, ms: s.t1 - s.t0, leaves: !!s.leaves }; })];
         if (surface.current) walks = new Map();
         if (spriteEnabled) unitMotion = new Map();
-        for (const [id, path] of f.anim.paths) {
-          if (path.length < 2) continue;
-          const { k, e } = plainGlide(path.length - 1, animT, duration, stepMs);
+        for (const { id, path, t0, ms, leaves } of ways) {
+          if (path.length < 2) {
+            // Where the turn leaves it, it has its own place beside others.
+            if (path !== edge?.units.get(id)?.steps.at(-1)?.hexes) unitPos.set(id, hexToPixel(path[0], HEX_SIZE));
+            continue;
+          }
+          const { k, e } = plainGlide(path.length - 1, animT - t0, ms, stepMs);
           const {index: i, fraction: fr} = glideSegment(path.length, e);
           const a = hexToPixel(path[i], HEX_SIZE);
           const b = hexToPixel(path[i + 1], HEX_SIZE);
           unitPos.set(id, { x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr });
           walks?.set(id, { path, share: e, elapsed: k });
-          if (unitMotion && k > 0 && k < 1) {
-            unitMotion.set(id, glideMoveMotion(a, b, animT));
+          if (unitMotion && k > 0 && (k < 1 || leaves)) {
+            unitMotion.set(id, { ...glideMoveMotion(a, b, animT), ...(k >= 1 && { kind: 'stand' }) });
           }
         }
-        if (marching && animT > 0 && animT < duration) {
-          const anim = f.anim;
+        if (marching && animT > 0 && animT < f.anim.duration) {
           march = new Map();
-          for (const [id, path] of anim.paths) {
-            if (path.length < 2) continue;
+          for (const { id, path, t0, ms } of ways) {
+            if (path.length < 2 || animT <= t0 || animT >= t0 + ms) continue;
             const at = (tt: number) => {
-              const {index: i, fraction: fr} = glideSegment(path.length, plainGlide(path.length - 1, tt, duration, stepMs).e);
+              const {index: i, fraction: fr} = glideSegment(path.length, plainGlide(path.length - 1, tt - t0, ms, stepMs).e);
               const a = hexToPixel(path[i], HEX_SIZE), b = hexToPixel(path[i + 1], HEX_SIZE);
               return { x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr };
             };
@@ -1608,6 +1636,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           }
         }
       }
+      const edgeUnits = edge && edgeNow(edge, f.view, animT);
       const gift = f.celebration.active;
       if (!still && gift?.at && gift.scout) {
         const k = Math.min(1, Math.max(0, (t - celebStarted) / FLIGHT_MS));
@@ -1627,7 +1656,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       }
       const input: RenderInput = {
         hostBusy: !!surface.current && useGame.getState().busy !== null,
-        view: played ? hideUnmetLandmarks(played.at(animT)) : f.view,
+        view: played ? f.withOrders(played.at(animT)) : f.view,
         cam: cam.current,
         viewMoves,
         width: size.current.w,
@@ -1689,6 +1718,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         spriteMode: spriteCfg.mode,
         spriteIdle: spriteCfg.idle,
         ghosts,
+        edge, edgeUnits,
         march,
         idle: idleLife,
         fx: plan && fxRunning ? { plan, t: fxT } : null,
@@ -1910,7 +1940,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // A held key displaced by another driver (e.g. snap or pointer takeover) must not reclaim
       // the camera on OS auto-repeat; require a fresh keydown press instead.
       if (e.repeat || held.has(k)) return;
-      manuallyFramed.current = true;
+      movedByHand();
       takeOver(way, e.timeStamp);
       if (!cameraDriver.is(keyToken)) {
         counted = e.timeStamp;
@@ -2044,7 +2074,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false, pinch = false) => {
-    manuallyFramed.current = true;
+    movedByHand();
     if (cam.current.table && !tableStill()) {
       const c = cam.current, seen = { ...startCamera(), table: visibleCamera().table ?? c.table }, now = frameAt.current, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
       // It takes over from a glide or a held key where the player sees the view, and holds the ground they see under the pointer.
@@ -2201,7 +2231,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // Only a camera that moved needs a redraw: a plain mouse move over the map changes nothing drawn by itself.
     const c = cam.current;
     if (result.camera.x !== c.x || result.camera.y !== c.y || result.camera.zoom !== c.zoom) {
-      manuallyFramed.current = true;
+      movedByHand();
       Object.assign(c, result.camera);
       dirty.current = true;
     }

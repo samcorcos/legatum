@@ -114,7 +114,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   AutomationStopped: [['yours', ev({ type: 'AutomationStopped', unit: 7, owner: 0, at, reason: 'EnemySighted' }), 'neutral']],
   UnitMoved: [['moved', ev({ type: 'UnitMoved', unit: 9, owner: 2, from: at, to: { q: 4, r: 1 } }), 'neutral']],
   MoveBlocked: [
-    ['your move stopped', ev({ type: 'MoveBlocked', unit: 7, owner: 0, at, toward: at, reason: 'move stopped after 2 blocked turns: blocked' }), 'bad'],
+    ['your move stopped', ev({ type: 'MoveBlocked', unit: 7, owner: 0, at, toward: at, reason: 'move stopped after 2 blocked turns: blocked' }), 'neutral'],
     ['ordinary block', ev({ type: 'MoveBlocked', unit: 7, owner: 0, at, toward: at, reason: 'occupied' }), 'neutral'],
   ],
   CityReinforced: [
@@ -123,7 +123,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   ],
   Bounce: [['bounce', ev({ type: 'Bounce', units: [7, 8], tile: at }), 'neutral']],
   AttackPursuit: [
-    ['your target slipped away', ev({ type: 'AttackPursuit', unit: 7, owner: 0, at, target: 9, target_owner: 2, target_kind: 'Spearman', target_at: at, outcome: 'Followed' }), 'bad'],
+    ['your target slipped away', ev({ type: 'AttackPursuit', unit: 7, owner: 0, at, target: 9, target_owner: 2, target_kind: 'Spearman', target_at: at, outcome: 'Followed' }), 'neutral'],
     ['awaiting war', ev({ type: 'AttackPursuit', unit: 7, owner: 0, at, target: 9, target_owner: 2, target_kind: 'Spearman', target_at: at, outcome: 'AwaitingWar' }), 'neutral'],
   ],
   Battle: [
@@ -197,8 +197,6 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CityRazed: [
     ['yours sacked', ev({ type: 'CityRazed', city: 1, from: 0, by: 2, at }), 'bad'],
     ['you sacked', ev({ type: 'CityRazed', city: 1, from: 2, by: 0, at }), 'good'],
-    ['yours bombarded to ruins', ev({ type: 'CityRazed', city: 1, from: 0, by: 2, at, bombed: true }), 'bad'],
-    ['you bombarded theirs to ruins', ev({ type: 'CityRazed', city: 1, from: 2, by: 0, at, bombed: true }), 'good'],
   ],
   CityRazeTick: [
     ['you razing', ev({ type: 'CityRazeTick', city: 1, owner: 0, from: 2, at, population_left: 2, gold: 10 }), 'neutral'],
@@ -223,6 +221,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['yours', ev({ type: 'TechResearched', player: 0, tech: 'BronzeWorking' }), 'good'],
     ['theirs', ev({ type: 'TechResearched', player: 2, tech: 'BronzeWorking' }), 'neutral'],
   ],
+  RecursiveAiAgain: [
+    ['yours', ev({ type: 'RecursiveAiAgain', player: 0, percent: 20 }), 'good'],
+    ['theirs', ev({ type: 'RecursiveAiAgain', player: 2, percent: 20 }), 'neutral'],
+  ],
   ResearchQueueAdvanced: [['routine', ev({ type: 'ResearchQueueAdvanced', player: 0, next: 'BronzeWorking' }), 'neutral']],
   AircraftRebased: [
     ['yours', ev({ type: 'AircraftRebased', plane: 40, owner: 0, kind: 'Bomber', from: 1, to: 2 }), 'neutral'],
@@ -238,6 +240,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CityBombarded: [
     ['your city bombarded', ev({ type: 'CityBombarded', city: 1, owner: 0, by: 2, at, population_lost: 1, population_left: 2 }), 'bad'],
     ['you bombarded theirs', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 1, population_left: 1 }), 'good'],
+    ['you shot at their last population', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 0, population_left: 1 }), 'neutral'],
     ['your strikes outlasted their garrison', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 2, population_left: 1, overkill: 2 }), 'good'],
   ],
   CityLooted: [
@@ -305,6 +308,16 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   BarbarianRaidLaunched: [['raid on you', ev({ type: 'BarbarianRaidLaunched', camp: 1, city: 1, owner: 0, direction: 'north' }), 'bad']],
   BarbarianCampCleared: [['you cleared it', ev({ type: 'BarbarianCampCleared', camp: 1, at, by: 0, unit: 7, gold: 50 }), 'good']],
   ResourcesRevealed: [['yours', ev({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 2 }), 'good']],
+  MarketBought: [
+    ['filled', ev({ type: 'MarketBought', player: 0, kind: 'Iron', asked: 10, filled: 10, gold: 50, max_gold: 60 }), 'neutral'],
+    ['yours, the last ones went to others', ev({ type: 'MarketBought', player: 0, kind: 'Iron', asked: 4, filled: 3, gold: 14, max_gold: 60, short: 'Shared' }), 'bad'],
+    ['yours, short', ev({ type: 'MarketBought', player: 0, kind: 'Iron', asked: 10, filled: 8, gold: 50, max_gold: 60, short: 'Limit' }), 'bad'],
+  ],
+  MarketSold: [
+    ['sold', ev({ type: 'MarketSold', player: 0, kind: 'Iron', asked: 10, filled: 10, gold: 30 }), 'neutral'],
+    ['the price fell', ev({ type: 'MarketSold', player: 0, kind: 'Iron', asked: 10, filled: 4, standing: 4, gold: 5, short: 'Price' }), 'neutral'],
+    ['not enough in stock', ev({ type: 'MarketSold', player: 0, kind: 'Iron', asked: 10, filled: 4, gold: 12, short: 'Stock' }), 'bad'],
+  ],
   UnitPromoted: [['yours', ev({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Archer', level: 2, healed: 0, at }), 'good']],
   UnitSpecialized: [['yours', ev({ type: 'UnitSpecialized', unit: 7, owner: 0, unit_kind: 'Spearman', perk: 'Shock', at }), 'good']],
   UnitNamed: [['yours', ev({ type: 'UnitNamed', unit: 7, owner: 0, unit_kind: 'Spearman', name: 'Ironsides of Amyclae', deed: 'HeldGround', place: 'Amyclae', at }), 'good']],

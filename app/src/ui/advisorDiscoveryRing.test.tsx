@@ -5,7 +5,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
 import { useGame } from '../store';
 import type { PlayerView, UnitView } from '../types';
-import { targetElement } from './Advisor';
+import { openMarketChip, stepInstruction, targetElement } from './Advisor';
 import { discoverySuggestion } from './advisorDiscovery';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
@@ -94,6 +94,17 @@ it.each(['topbar', 'd-strip'])('rings the real chip of a stockpile in the .%s ba
   expect(keep()).toBe(chip);
   act(() => chip!.click());
   expect(keep()?.getAttribute('aria-label')).toBe('10 Iron more');
+});
+
+it('rings the way to the world market in a stockpile’s open tip', () => {
+  view.stockpiles = [stockRow('Iron', 60)];
+  view.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 60 }];
+  render(<div className="topbar"><SupplyChips view={view} /></div>);
+  const link = () => targetElement({ kind: 'control', name: 'marketOpen', value: 'Iron' });
+  const chip = link();
+  expect(chip?.className).toContain('supply-iron');
+  act(() => chip!.click());
+  expect(link()?.textContent).toBe('Buy or sell Iron');
 });
 
 it('rings the Pillage action button on UnitPanel when pillage is available', () => {
@@ -288,4 +299,24 @@ it("rings the 3D map's buttons, then Reset view once the view has moved, and not
   expect(target()?.getAttribute('aria-label')).toBe('Turn and tilt the map');
   act(() => useStance.setState({ stance: null }));
   expect(target()).toBeNull();
+});
+it('where a narrow touch screen lists the materials, the shortage lesson rings the button, then the row', () => {
+  document.body.insertAdjacentHTML('beforeend', '<div class="topbar"><button class="materials-button">Materials</button></div>');
+  try {
+    const target = { kind: 'control', name: 'stockpile', value: 'Iron' } as const, step = { instruction: 'Tap Iron to see where it comes from.', target };
+    expect(targetElement(target)?.textContent).toBe('Materials');
+    expect(stepInstruction(step, targetElement(target))).toBe('Tap Materials, then Iron to see where it comes from.');
+    expect(stepInstruction({ instruction: 'Tap Iron, then − to keep less.', target }, targetElement(target))).toBe('Tap Materials, then Iron, then − to keep less.');
+    document.body.insertAdjacentHTML('beforeend', '<div class="materials-list"><details data-material="Iron"><summary>Iron 4</summary></details></div>');
+    expect(targetElement(target)?.textContent).toBe('Iron 4');
+    expect(stepInstruction(step, targetElement(target))).toBe('Tap Iron to see where it comes from.');
+    // Every row's way to the market is on the page; only an open row shows it.
+    const row = document.querySelector('details')!, market = { kind: 'control', name: 'marketOpen', value: 'Iron' } as const;
+    row.insertAdjacentHTML('beforeend', '<button data-testid="stockpile-market-Iron">Buy or sell Iron</button>');
+    expect(openMarketChip()).toBeNull();
+    expect(targetElement(market)?.textContent).toBe('Iron 4');
+    row.open = true;
+    expect(openMarketChip()).toBe('Iron');
+    expect(targetElement(market)?.textContent).toBe('Buy or sell Iron');
+  } finally { document.querySelectorAll('.topbar, .materials-list').forEach((e) => e.remove()); }
 });

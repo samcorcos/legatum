@@ -180,7 +180,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
             <ImproveRow label={`Upgrade to ${u.name}`} effect={upgradeEffect(u.to)} icon="ui-trend-up" cost={u.cost} supplies={u.needs}
               primary={false} active={false} blocked={view.finished || !!u.blocker} reasonId={u.blocker ? `upgrade-why-${plane.id}-${u.via}` : undefined}
               onClick={() => order({ type: 'UpgradeAircraft', plane: plane.id, ...(upgrades.length > 1 ? { to: u.via } : {}) })}
-              tip={<>{u.needs.length > 0 && <p><Amounts text={`${needText(u.needs)}.`} /></p>}<p>Treasury: <Amounts text={`${thousands(goldBefore)} Gold → ${thousands(goldBefore - u.cost)} Gold`} />.</p></>} />
+              tip={<>{u.needs.length > 0 && <p><Amounts text={`${needText(u.needs)}.`} /></p>}<p>Treasury: <Amounts text={`${thousands(goldBefore)} Gold → ${thousands(goldBefore - u.cost)} Gold.`} /></p></>} />
             {u.blocker && <p className="act-reason improve-reason" id={`upgrade-why-${plane.id}-${u.via}`}>{u.blocker}</p>}
           </div>)}
         </section>}
@@ -239,7 +239,6 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                     // Both outcomes, as on the card (#2539): what this strike alone does if the Air Defence meets another first.
                     ? <> (your strength {t.forecast.air_defence.striker_strength} against {t.forecast.air_defence.interceptor_strength}). If not: <Amounts text={strikeOutcome({ ...t.forecast, ...t.forecast.landed }, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, t.spot.owner)))} /></>
                     : <> · your strength {t.forecast.air_defence.striker_strength} against {t.forecast.air_defence.interceptor_strength}</>}</>
-                  : t.forecast.air_assault?.city_destroyed ? 'Destroys the city'
                   : t.forecast.liberated_to != null ? liberationLine(view, t.name, t.forecast.liberated_to)
                   : <><Amounts text={strikeOutcome(t.forecast, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, t.spot.owner)))} />{t.forecast.win_chance < 100 && t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
               </button>

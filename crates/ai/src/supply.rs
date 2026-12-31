@@ -100,9 +100,7 @@ impl Stock {
             .iter()
             .filter(|p| p.proposer == view.me);
         for term in offered.flat_map(|p| &p.resources).filter(|t| t.amount > 0) {
-            if let Some(row) =
-                SupplyKind::from_resource(term.resource).and_then(|kind| rows.get_mut(&kind))
-            {
+            if let Some(row) = rows.get_mut(&term.resource) {
                 row.free -= term.amount;
             }
         }
@@ -257,9 +255,7 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
             .filter(|p| p.id == *proposal && p.proposer != view.me)
             .flat_map(|p| &p.resources);
         for term in terms.filter(|t| t.amount < 0) {
-            if let Some(kind) = SupplyKind::from_resource(term.resource) {
-                stock.add(&[kind], term.amount);
-            }
+            stock.add(&[term.resource], term.amount);
         }
     }
     for (order, keep) in orders.iter().zip(&mut keep) {
@@ -287,6 +283,14 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
     let needs =
         |item: Option<ProductionItem>| item.map_or_else(Vec::new, |item| item_needs(view, item));
     for (order, keep) in orders.iter().zip(&mut keep) {
+        if let Order::SetResearch {
+            tech: legatum_core::TechId::RecursiveAi,
+        } = order
+            && view.research.again.is_some()
+        {
+            *keep = stock.pay(&[SupplyKind::Microchips]);
+            continue;
+        }
         let (id, item, buy) = match order {
             Order::SetReserve { kind, keep } => {
                 if let Some(row) = stock.rows.as_mut().and_then(|rows| rows.get_mut(kind)) {

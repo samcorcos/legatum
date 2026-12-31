@@ -10,7 +10,7 @@ only in the repository's Actions settings (Settings â†’ Secrets and variables â†
 touch web-build inputs (`app/**` excluding `*.test.ts(x)` and `app/e2e/tour/**`, `crates/core/**`, `crates/client/**`,
 `crates/ai/**`, `crates/wasm/**`, `crates/render/**`, `crates/map-web/**`, `assets/tabletop/**`, `.cargo/**`, `Cargo.toml`, `Cargo.lock`,
 `rust-toolchain.toml`, `.nvmrc`, `scripts/build-wasm.sh`, `scripts/build-map-web.sh`, `scripts/build-web.sh`,
-`tools/release/**`, `docs/media/legatum-teaser.mp4`, or `.github/workflows/deploy-web.yml`).
+`tools/release/**`, or `.github/workflows/deploy-web.yml`).
 Docs-only, skill and sim/analysis pushes, and pushes limited to the excluded test paths above, intentionally create no deploy run, so they
 do not rebuild an identical bundle. New pushes no longer cancel a running deploy. GitHub keeps only the last run to
 enter the pending slot, so a `cancelled` run usually means a later one carries its commit. When checking deploy health
@@ -134,11 +134,15 @@ file, and a fallback that fails only warns. Pass it in `scripts/build-web.sh` fo
 deploy is live and logged the files as restored, with no `stopped asking` warning: the live site then carries them
 itself. Used once, on 2026-12-28 (issue 2764, 109 stylesheets).
 
+Cloudflare Pages refuses a deployment of more than 20,000 files. `scripts/build-web.sh` ends by running
+`tools/release/check-file-count.sh`, which stops the build when the whole site holds more than 19,500, kept builds
+included, and says what to do.
+
 ## The desktop app (Windows, macOS, Linux)
 
 The desktop app is the web build inside an Electron shell (`desktop/`, see its README), for Steam and other stores
 (maintainer, 2026-12-19, `docs/design/decisions/2026-12/19-desktop-app-returns.md`). It carries
-the files the website serves, less those only the website needs (the teaser video, `_headers`, `404.html`), plus every
+the files the website serves, less those only the website needs (`_headers`, `_redirects`, `404.html`), plus every
 cinematic (`tools/release/bundle-films.mjs`, about 270 MB, checked against the manifest's SHA-256), so it plays with no
 connection, and it shows a change only in a new build.
 

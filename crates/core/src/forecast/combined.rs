@@ -189,33 +189,6 @@ fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex, target: H
     Some(land + river)
 }
 
-/// Movement points `u` (owned by `view.me`) will have at the start of the coming turn once
-/// `rules::units::reset_turn` refreshes movement and applies any road/Coast start-of-turn bonus.
-/// (`UnitView::moves_left` reflects what remained after *last* turn's resolution — 0 for any unit
-/// that attacked, fired, or exhausted its moves.)
-fn next_turn_moves(view: &PlayerView, u: &UnitView) -> i32 {
-    if u.max_moves <= 0 {
-        return 0;
-    }
-    let bonus = match view.tile(u.pos) {
-        Some(t) if t.road != 0 => {
-            if view.research.known.contains(&TechId::Railways) {
-                crate::data::RAILWAY_MOVES
-            } else {
-                crate::data::ROAD_MOVES
-            }
-        }
-        Some(t)
-            if t.terrain
-                .is_some_and(|t| view.rule_experiments.embarked_on(t)) =>
-        {
-            crate::data::COAST_MOVES
-        }
-        _ => 0,
-    };
-    u.max_moves + bonus
-}
-
 /// Exact melee arrival round for an explicit path (e.g. a queued `MoveUnitPath` waypoint route),
 /// using only tiles explored in `view`, `rules::movement::can_step`, and atomic friendly hops
 /// (`path::crossing_end` / `path::path_turns`).
@@ -230,7 +203,7 @@ fn melee_arrival_round_for_path(
     unit_hp: &BTreeMap<UnitId, i32>,
     departing: &BTreeSet<UnitId>,
 ) -> Option<(usize, Vec<Hex>)> {
-    let start_moves = next_turn_moves(view, u);
+    let start_moves = view.next_turn_moves(u, u.pos);
     if start_moves <= 0 || path.is_empty() {
         return None;
     }
@@ -315,7 +288,7 @@ fn melee_arrival_round(
     unit_hp: &BTreeMap<UnitId, i32>,
     departing: &BTreeSet<UnitId>,
 ) -> Option<(usize, Vec<Hex>)> {
-    let start_moves = next_turn_moves(view, u);
+    let start_moves = view.next_turn_moves(u, u.pos);
     if start_moves <= 0 || u.pos == target {
         return None;
     }

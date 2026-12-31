@@ -61,8 +61,8 @@ pub fn event_visibility_view(state: &GameState, player: PlayerId) -> PlayerView 
     crate::view::order_check_view(state, player)
 }
 
-/// For each rival eliminated this turn, the index of its last city loss before that, when one of `team` took, sacked,
-/// bombarded or, as its occupier, razed the city. A sale, the owner's own raze, Barbarians and other empires earn no credit.
+/// For each rival eliminated this turn, the index of its last city loss before that, when one of `team` took, sacked
+/// or, as its occupier, razed the city. A sale, the owner's own raze, Barbarians and other empires earn no credit.
 fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeSet<usize> {
     let decisive = |end: usize, fallen: PlayerId| {
         let last = events[..end]
@@ -150,6 +150,12 @@ pub fn visible_events(
         .iter()
         .chain(&after.cities)
         .map(|c| c.name.as_str())
+        .collect();
+    let met: BTreeSet<_> = after
+        .players
+        .iter()
+        .filter(|p| after.diplomacy.met.contains(&p.team))
+        .map(|p| p.id)
         .collect();
     let decisive = decisive_losses(events, &teammates);
     events
@@ -246,6 +252,22 @@ pub fn visible_events(
                         why: crate::missions::Retarget::Found,
                     }));
                 }
+                Event::MarketBought { player, rivals, .. }
+                    if teammates.contains(player) && !rivals.is_empty() =>
+                {
+                    let mut told = event.clone();
+                    if let Event::MarketBought {
+                        rivals,
+                        unmet_rivals,
+                        ..
+                    } = &mut told
+                    {
+                        let all = rivals.len();
+                        rivals.retain(|&p| teammates.contains(&p) || met.contains(&p));
+                        *unmet_rivals = rivals.len() < all;
+                    }
+                    return Some(VisibleEvent::Complete(told));
+                }
                 // A settlement names each city only to its parties and to whoever knows the city.
                 Event::WarSettled {
                     ceded,
@@ -288,7 +310,9 @@ pub fn visible_events(
                 | Event::Coalition { .. }
                 | Event::WarWearied { .. } => true,
                 Event::WarSettled { .. } => unreachable!("told above"),
-                Event::TreatyPayment { player, .. } => teammates.contains(player),
+                Event::TreatyPayment { player, .. }
+                | Event::MarketBought { player, .. }
+                | Event::MarketSold { player, .. } => teammates.contains(player),
                 // Gold between two empires (a gift or a deal) is private to their teams.
                 Event::GoldGiven { from, to, .. } => {
                     teammates.contains(from) || teammates.contains(to)
@@ -478,6 +502,7 @@ pub fn visible_events(
                     teammates.contains(by) || at(*pos)
                 }
                 Event::TechResearched { player, .. }
+                | Event::RecursiveAiAgain { player, .. }
                 | Event::FreeTechsChosen { player, .. }
                 | Event::VeteranRetired { player, .. }
                 | Event::ResourcesRevealed { player, .. }
@@ -561,7 +586,7 @@ mod tests {
         let raze = |city, from, by, ordered: bool| -> Event {
             serde_json::from_value(serde_json::json!({
                 "type": "CityRazed", "city": city, "from": from, "by": by, "at": {"q": 1, "r": 1},
-                "ordered": ordered, "bombed": !ordered,
+                "ordered": ordered,
             }))
             .unwrap()
         };
@@ -587,7 +612,7 @@ mod tests {
             [0],
             "another empire's losses do not count"
         );
-        assert_eq!(marked(&[raze(1, b, a, false), out(b)]), [0], "bombardment");
+        assert_eq!(marked(&[raze(1, b, a, false), out(b)]), [0], "a sack");
         assert!(
             marked(&[raze(1, b, PlayerId::BARBARIAN, false), out(b)]).is_empty(),
             "Barbarians"
@@ -674,7 +699,6 @@ mod tests {
             camp: None,
             ordered: false,
             occupied: false,
-            bombed: false,
         };
         for blow in [won.clone(), [sacked, out.clone()]] {
             for p in [a, mate] {
@@ -787,7 +811,6 @@ mod tests {
             camp: Some(Hex::new(6, 5)),
             ordered,
             occupied: false,
-            bombed: false,
         };
         let field = |events: &Vec<VisibleEvent>, name: &str| {
             serde_json::to_value(events).unwrap()[0].get(name).cloned()

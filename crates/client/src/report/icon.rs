@@ -83,7 +83,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
             return Some(building_icon(*building, None));
         }
         E::MegaprojectStarted { .. } => "emblem-greatwork",
-        E::TechResearched { .. } | E::FreeTechsChosen { .. } => "emblem-tech",
+        E::TechResearched { .. } | E::RecursiveAiAgain { .. } | E::FreeTechsChosen { .. } => {
+            "emblem-tech"
+        }
         E::EraEntered { era, .. } | E::AgeBegan { era, .. } => {
             const NUMERALS: [&str; 9] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
             let at = (*era as usize).saturating_sub(1);
@@ -101,6 +103,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::RuinExplored { .. } => "emblem-ruin",
         E::WonderDiscovered { wonder, .. } => return Some(format!("wonder:{wonder:?}")),
         E::BarbarianCampCleared { .. } => "emblem-camp",
+        E::MarketBought { kind, .. } | E::MarketSold { kind, .. } => {
+            return Some(format!("resource-{}", kind.name()).to_lowercase());
+        }
         E::ResourcesRevealed { resource, .. } => {
             return Some(format!("resource-{resource:?}").to_lowercase());
         }

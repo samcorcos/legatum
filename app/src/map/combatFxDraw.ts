@@ -97,7 +97,7 @@ export interface FxView {
   /** What the turn's damage figures cover on screen, those not showing yet included: the interception slip keeps clear of them. */
   figures?: readonly Box[];
   /** Where a modelled unit fires or strikes, on screen: its point, or its feathers where `tail` says so (3D only). A painted unit has none: its shot leaves its token. */
-  muzzle?(s: FxShot | FxClash, defender?: Pt): (Pt & { tail?: boolean; strike?: HandStrike }) | null;
+  muzzle?(s: FxShot | FxClash, defender?: Pt): (Pt & { tail?: boolean; strike?: HandStrike; turn?: number }) | null;
   /** An aircraft of the fight at `t` on the 3D table: whether it is solid, how much of it shows, and where on screen a solid one is (null: not in the air). Without it all are painted. */
   plane?(of: FxShot | FxIntercept, which: 'striker' | 'fighter', t: number): { solid: boolean; share: number; at: Pt | null };
 }
@@ -831,7 +831,7 @@ export function playFx(plan: CombatPlan, t: number, v: FxView, deathAt: (d: FxDe
     if (!on(s.from) && !on(s.to)) continue;
     hand.shot(s);
   }
-  for (const c of plan.clashes) {
+  for (const c of plan.answers?.length ? [...plan.clashes, ...plan.answers] : plan.clashes) {
     const stepMs = c.stepMs ?? plan.stepMs;
     if (t < c.t - stepMs || t > c.t + 1300 || (!on(c.from) && !on(c.to))) continue;
     hand.clash(c, stepMs);

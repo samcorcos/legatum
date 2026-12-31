@@ -34,13 +34,15 @@ export const stackOffset = (i: number, hexPx: number, spacing: number) =>
   ({ x: i === 0 ? spacing : -spacing, y: (i === 0 ? -1 : 1) * tokenHalf(hexPx) * STACK_LIFT });
 /** The places of the selected aircraft on the 3D table while others are in its city: at the back beside one, who then has a place of his own, or behind two. */
 export const AIR_BESIDE = -1, BESIDE_AIR = -2, AIR_BEHIND = -3;
+/** Facing west beside one unit leaves room for both the wings and the garrison. */
+export const AIR_BESIDE_HEADING = 1.52;
 /** The same as `stackOffset` on the 3D table, in world units: a piece grows with its ground, so two of them stand as far apart close up as at the opening zoom.
  *  An aircraft's wings and stone clear every other piece at rest, and no stone lies farther over the edge of the hex than those of two units do. */
 export const pieceOffset = (i: number) => i === AIR_BESIDE ? { x: 13, y: -24.8 } : i === BESIDE_AIR ? { x: -14, y: -2.8 } : i === AIR_BEHIND ? { x: -1, y: -35.8 }
   : i === 0 ? { x: 16.704, y: -4.32 } : { x: -16.704, y: 4.32 };
 
 /** The same in a town on the 3D map, where the houses in the middle make way for them (`PAIR` and `AIR_BESIDE` in crates/render/src/board.rs). The two lie aslant, so that the way in from no side leads through a place. */
-export const townStack = (i: number) => i === AIR_BESIDE ? { x: 13.4, y: -14.15 } : i === AIR_BEHIND ? { x: -25, y: -21 } : i === 0 ? { x: 13.6, y: -7.85 } : { x: -13.6, y: 7.85 };
+export const townStack = (i: number) => i === AIR_BESIDE ? { x: 20.59, y: -11.89 } : i === AIR_BEHIND ? { x: -27.6, y: -24.5 } : i === 0 ? { x: 13.6, y: -7.85 } : { x: -13.6, y: 7.85 };
 
 /** Corner k (0..5) at angle 60k - 30 degrees, unit radius. Edge e runs from corner e to e+1. */
 export const CORNERS: [number, number][] = Array.from({ length: 6 }, (_, k) => {

@@ -1074,6 +1074,14 @@ fn ally_deterrence_game(ally_near: bool, allied: bool) -> GameState {
     visibility::update_explored(&mut s);
     let teams = s.teams();
     s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    // Borders grew over the poised army, so it doesn't hold up the War (#4136).
+    let army = (s
+        .units
+        .iter()
+        .filter(|(_, u)| u.owner == PlayerId(0))
+        .map(|(id, u)| (*id, u.pos)))
+    .collect::<Vec<_>>();
+    s.diplomacy.as_mut().unwrap().grown_over.extend(army);
     if allied {
         let rel = relation_mut(&mut s, 1, 2);
         rel.state = RelationState::Alliance;
@@ -1857,12 +1865,22 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
     // 2. Quote path on the simpler control (no 0-2 war) immediately after T159 break:
     //    - Inside the 5-turn window (T160): private refusal even with 1 GPT + 999 Gold.
     //    - Public refusal precedence (`BrokenPact` and `NearVictory`) still wins ahead of private.
-    //    - After the 5-turn window expires (T165): legitimate priced -100 expedition score accepts
-    //      at 976 Gold + 1 GPT (`+100` deal terms).
+    //    - After the 5-turn window expires (T165) when Rome left (no former-ally betrayal window
+    //      on Sparta): legitimate priced -100 expedition score accepts at 976 Gold + 1 GPT.
+    //    - When Sparta itself left (former-ally betrayal window through T169 under #4272), T165
+    //      deters the betrayal expedition until T170, when the 976g + 1 GPT quote returns.
     //    - Victory Hold exception inside the 5-turn window (T161, Team 2 holding victory and
     //      Team 1 at war with Team 2): allows the priced -100 expedition quote (976 Gold + 1 GPT).
     let s_ctrl_159 = build_sparta_state(false);
     let (s_ctrl_160, _) = resolve_player(
+        &s_ctrl_159,
+        PlayerId(1),
+        vec![Order::BreakTreaty {
+            with: TeamId(0),
+            agreement: diplomacy::Agreement::Security,
+        }],
+    );
+    let (s_sparta_left_160, _) = resolve_player(
         &s_ctrl_159,
         PlayerId(0),
         vec![Order::BreakTreaty {
@@ -1907,7 +1925,8 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
         "NearVictory public refusal must retain precedence over private hysteresis on expedition target"
     );
 
-    // Expiry (T165 = effective_turn 160 + 5): legitimate -100 expedition score accepts at 976g + 1 GPT.
+    // Expiry (T165 = effective_turn 160 + 5): when Rome left, legitimate -100 expedition score
+    // accepts at 976g + 1 GPT.
     let mut s_expired = s_ctrl_160.clone();
     s_expired.turn = 165;
     let v_expired = player_view(&s_expired, PlayerId(0));
@@ -1918,6 +1937,43 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
             affordable: true,
         },
         "after 5-turn hysteresis expires, Sparta expedition target must restore legitimate 976g + 1 GPT quote"
+    );
+
+    // When Sparta itself left, attacking Rome at T165 is still inside #4272's 10-turn betrayal
+    // window (through T169): betrayal-reputation pricing deters the expedition at T165 and
+    // restores it once the window expires at T170.
+    let mut s_sparta_left_165 = s_sparta_left_160.clone();
+    s_sparta_left_165.turn = 165;
+    let v_sparta_left_165 = player_view(&s_sparta_left_165, PlayerId(0));
+    assert_eq!(
+        sparta_brain().suggest_deal_gold(
+            &v_sparta_left_165,
+            TeamId(1),
+            TreatyKind::Alliance,
+            1,
+            999,
+            999
+        ),
+        DealSuggestion::Refused { reason: None },
+        "while Sparta's 10-turn former-ally betrayal window is open, betrayal pricing deters the expedition"
+    );
+    let mut s_sparta_left_170 = s_sparta_left_160.clone();
+    s_sparta_left_170.turn = 170;
+    let v_sparta_left_170 = player_view(&s_sparta_left_170, PlayerId(0));
+    assert_eq!(
+        sparta_brain().suggest_deal_gold(
+            &v_sparta_left_170,
+            TeamId(1),
+            TreatyKind::Alliance,
+            1,
+            999,
+            999
+        ),
+        DealSuggestion::Accepted {
+            gold: 976,
+            affordable: true,
+        },
+        "once the 10-turn former-ally betrayal window expires at T170, Sparta expedition quote returns"
     );
 
     // Victory Hold escape hatch inside the 5-turn window (T161): Team 2 holds victory and Rome is
@@ -1948,6 +2004,48 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
         },
         "Victory Hold escape hatch must still lift hysteresis on Sparta's expedition target"
     );
+}
+
+/// Hard plays through its search wrapper, not `ScriptedBrain::orders`. It too clears its units
+/// out of the enemy's land and then declares, the one behind mountains included, so none of them
+/// holds the War up for good (#4136).
+#[test]
+fn hard_leaves_the_enemys_land_and_then_declares() {
+    let mut s = ally_deterrence_game(false, false);
+    s.diplomacy.as_mut().unwrap().grown_over.clear();
+    let shut_in = h(11, 8);
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, shut_in);
+    for at in shut_in.neighbors() {
+        if s.city_at(at).is_none() {
+            s.map.get_mut(at).unwrap().terrain = Terrain::Mountains;
+        }
+    }
+    let mut brain = legatum_ai::search::SearchBrain::new(
+        ScriptedBrain::with_difficulty(Faction::Switzerland, 77, PlayerId(0), AiDifficulty::Hard),
+        legatum_ai::search::SearchConfig::default(),
+    );
+    for turn in 0..8 {
+        let view = player_view(&s, PlayerId(0));
+        let orders = brain.orders(&view);
+        assert_valid(&s, PlayerId(0), &orders);
+        if turn == 0 {
+            let inside = &view.diplomacy.units_inside;
+            let held = inside.iter().find(|u| u.order == DECLARE_WAR_1).unwrap();
+            assert!(held.units.contains(&unit) && held.units.len() > 1);
+            assert!(!orders.contains(&DECLARE_WAR_1));
+        }
+        if orders.contains(&DECLARE_WAR_1) {
+            // The War opens before the turn's moves, so what counts is where they stand now.
+            let theirs = |at: Hex| s.map.get(at).unwrap().owner == Some(PlayerId(1));
+            let mut ours = s.units.values().filter(|u| u.owner == PlayerId(0));
+            assert!(ours.all(|u| !theirs(u.pos)), "the War starts from inside");
+            s = resolve_player(&s, PlayerId(0), orders).0;
+            assert!(s.at_war(PlayerId(0), PlayerId(1)));
+            return;
+        }
+        s = resolve_player(&s, PlayerId(0), orders).0;
+    }
+    panic!("no War in 8 turns");
 }
 
 #[test]
@@ -3478,6 +3576,68 @@ fn quick_alliance_exit_self_break_in_live_orders_carries_no_penalty() {
         quote_self, quote_clean,
         "AI's own BreakTreaty(Security) recorded in finish_logged must carry zero quick-exit penalty on T41"
     );
+}
+
+/// An ally's betrayal that its own units held up (#4136) leaves the Alliance standing, so the AI
+/// remembers no early exit (#3937). The same ally leaving for good is remembered.
+#[test]
+fn a_betrayal_held_up_by_units_inside_is_not_remembered_as_an_early_exit() {
+    use legatum_core::diplomacy::{Agreement, SecurityTreaty};
+    let mut setup = GameSetup::all_ai(88);
+    setup.width = 32;
+    setup.height = 20;
+    setup.players.truncate(3);
+    let map = legatum_core::state::Map::new(32, 20, Terrain::Grassland);
+    let mut s = legatum_core::game::blank_game(&setup, map);
+    for (p, at) in [(0, h(4, 10)), (1, h(12, 10)), (2, h(22, 10))] {
+        let settler = spawn_unit(&mut s, PlayerId(p), UnitKind::Settler, at);
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        s.player_mut(PlayerId(p)).gold = 999;
+    }
+    let teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    s.turn = 40;
+    let r = relation_mut(&mut s, 0, 1);
+    r.state = RelationState::Alliance;
+    r.security = Some(SecurityTreaty {
+        id: 1,
+        started_turn: 38,
+        protected_until: 48,
+        coalition_target: None,
+    });
+    // Beside the first ring of player 0's city, one step from its land.
+    let unit = spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(6, 10));
+    let march = Order::MoveUnit { unit, to: h(5, 10) };
+    let betray = Order::DeclareWar {
+        against: TeamId(0),
+        breach: true,
+    };
+    let leave = Order::BreakTreaty {
+        with: TeamId(0),
+        agreement: Agreement::Security,
+    };
+    for (orders, remembered) in [(vec![betray, march], false), (vec![leave], true)] {
+        assert_valid(&s, PlayerId(1), &orders);
+        let hard = AiDifficulty::Hard;
+        let mut brain = ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), hard);
+        // The AI's turn only fills its memory: its own orders are left out of the game.
+        brain.orders(&player_view(&s, PlayerId(0)));
+        let mut turn = common::skip_all_units(&s);
+        turn.insert(PlayerId(1), orders);
+        let (next, _) = resolve_turn(&s, &turn);
+        brain.orders(&player_view(&next, PlayerId(0)));
+        let memory = serde_json::to_value(brain.opponent_memory().unwrap()).unwrap();
+        let plan = &memory["campaigns"]["plan"];
+        let d = next.diplomacy.as_ref().unwrap();
+        let allied = d.relation(TeamId(0), TeamId(1)).unwrap().state == RelationState::Alliance;
+        assert_eq!(allied, !remembered);
+        assert_eq!(d.betrayals.is_empty(), !remembered);
+        assert_eq!(
+            plan.get("quick_alliance_exits").is_some(),
+            remembered,
+            "{plan}"
+        );
+    }
 }
 
 #[test]

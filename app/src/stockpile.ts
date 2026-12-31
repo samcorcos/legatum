@@ -1,7 +1,7 @@
 // Stockpiles (#4200): materials pile up each turn, and each thing that needs one costs `COST` of it once. The rows
 // come from `PlayerView.stockpiles` (core `stockpile.rs`); the core is authoritative.
 import rules from './rules.generated.json' with { type: 'json' };
-import type { PlayerView, Resource, StockpileView, SupplyKind } from './types';
+import type { PlayerView, StockpileView, SupplyKind } from './types';
 
 /** What one build, purchase, upgrade or Siege costs of each material it needs (core `stockpile::COST`). */
 export const COST: number = rules.supply.cost;
@@ -21,7 +21,7 @@ export function shortageText(s: StockpileView): string {
   const income = s.income.total;
   if (income <= 0) return have + s.hint;
   const turns = Math.ceil((COST - freeStock(s)) / income);
-  return `${have}+${income} a turn, ready in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`;
+  return `${have}+${income}\u00a0a\u00a0turn, ready in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`;
 }
 
 /** The first of `kinds` the empire can't pay for, in words, or null. */
@@ -56,7 +56,7 @@ export const shortKind = (reason: string): SupplyKind | null =>
   (/\bneeds (?:more than \d+|\d+|more) (\w+): you(?:r other buildings take| have)/i.exec(reason)?.[1] as SupplyKind | undefined) ?? null;
 
 /** How much `resource` the viewer's open offers already pledge (core `available_resource_for_new_deal`). */
-export function pendingOutgoingResources(view: Pick<PlayerView, 'me' | 'diplomacy'>, resource: Resource): number {
+export function pendingOutgoingResources(view: Pick<PlayerView, 'me' | 'diplomacy'>, resource: SupplyKind): number {
   return (view.diplomacy?.proposals ?? []).reduce((n, p) => p.proposer !== view.me ? n
     : n + Math.max(0, p.resources?.find((t) => t.resource === resource)?.amount ?? 0), 0);
 }

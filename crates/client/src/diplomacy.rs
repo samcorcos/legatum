@@ -19,19 +19,7 @@ use serde::Serialize;
 /// with it. Such an empire shows only its VP: no name, crest, treaty or numbers. (The TS reads a view with no
 /// contact record at all as every empire met; a view from the core always carries the record.)
 pub fn unmet_team(view: &PlayerView, team: TeamId) -> bool {
-    if team == view.team {
-        return false;
-    }
-    let d = &view.diplomacy;
-    if d.met.contains(&team) {
-        return false;
-    }
-    !d.relations.iter().any(|r| {
-        (r.state == RelationState::War
-            || r.state == RelationState::Alliance
-            || r.guarantee_until > 0)
-            && r.between(team, view.team)
-    })
+    view.unmet_team(team)
 }
 
 /// Whether the map hides this player's people and colour (TS `unmetSeats`): not met yet, while the game goes on.
@@ -427,7 +415,7 @@ pub fn gold_for_viewer(view: &PlayerView, p: &PeaceProposal) -> i32 {
 }
 
 /// Gold that queued orders already promise (TS `promisedGold`): gifts, offers you pay for, accepting an offer
-/// that asks you for Gold, and Byzantium's city purchase.
+/// that asks you for Gold, and Byzantium's city purchase. Not market purchases: they are paid last, from what is left.
 pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
     orders
         .iter()

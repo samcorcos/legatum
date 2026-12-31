@@ -3,7 +3,7 @@
     python3 tools/art/tabletop/units/riders-early.py [UNIT ...] [--out DIR]
 
 It needs NumPy and Pillow and reads the old packs from Git, so a second run gives the same files (byte for byte with NumPy
-1.26 and Pillow 10.2). Run `idle.py` for the three afterwards. Horses, legs, saddles, bases and the bays' riders' bodies and faces
+1.26 and Pillow 10.2). Run `rests/riders.py` for the three afterwards. Horses, legs, saddles, bases and the bays' riders' bodies and faces
 come from the old packs, except as said below. New shapes on the old bones: weapons, all arms and hands, the Knight's body, helm,
 cloak and rein, and the Cataphract's helmet. The Horseman is a plain levy, after the game's painting of him: of his old pack only
 the horse's body and legs, the blanket, the skirt and his legs stay. His head is the plain Spearman's (`unit-foot`); his tunic,
@@ -28,7 +28,7 @@ K.SOURCE = '7450f6e19f3f2c27316f774be2e4493509fe028f'  # The last commit with th
 LEVY = '01fca49efcc77d2bb8961133fb5468e505748bc9'  # The plain Spearman, whose face the Horseman wears.
 sys.path.insert(0, str(Path(__file__).parent))
 import riding as R  # noqa: E402
-from rider_fall import POLES, UP, fall, fall_low, norm  # noqa: E402
+from rider_fall import POLES, UP, fall, fall_left_kneeling, fall_low, norm  # noqa: E402
 
 
 def light(c):
@@ -1547,8 +1547,8 @@ def moves(unit, old, arms, clips):
     rig = R.Rig(old, unit == 'rider', arms)
     rig.kind = unit
     rows = [np.tile(np.eye(3, 4), (32, 1, 1))]
-    for name, play in zip(('march', 'strike', 'fall', 'fall-left'), PLAYS[unit]):
-        if name == 'fall-left':
+    for name, play in zip(('march', 'strike', 'fall', 'fall-left', 'fall-up-left'), PLAYS[unit]):
+        if name.startswith('fall-'):
             clips[name] = dict(clips['fall'], first=len(rows))
         clip = clips[name]
         assert clip['first'] == len(rows)
@@ -1701,8 +1701,8 @@ def couch(rig, t):
     return row.m
 
 
-# The Horseman's `fall-left`, played when he faces to the left of the screen, is the older fall and goes to his right too: viewers preferred it there.
-PLAYS = {'horseman': (march, thrust, fall_low, fall), 'cataphract': (march, lunge, fall), 'rider': (march, couch, fall)}
+# The Horseman's last fall, for when he faces up and to the left on the screen, is the older one, to his right: blind judges preferred it there.
+PLAYS = {'horseman': (march, thrust, fall_low, fall_left_kneeling, fall), 'cataphract': (march, lunge, fall), 'rider': (march, couch, fall)}
 
 UNITS = {'horseman': horseman, 'cataphract': cataphract, 'rider': knight}
 BOXES = {'wood': (8, 1032, 64, 512), 'steel': (80, 1032, 48, 128), 'helm': (136, 1088, 256, 144)}

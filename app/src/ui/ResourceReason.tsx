@@ -6,6 +6,19 @@ import { Amounts } from './Amounts';
 export function openResourceChip(resource: SupplyKind) {
   const key = resource.toLowerCase();
   const chip = document.querySelector<HTMLElement>(`.topbar .supply-${key}, .d-strip .supply-${key}`);
+  // On a narrow touch screen the chips are rows of one list (`SupplyChips`).
+  const list = document.querySelector<HTMLElement>('.materials-button');
+  if (list?.getClientRects().length) {
+    list.click();
+    requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLDetailsElement>(`.materials-list [data-material="${resource}"]`);
+      if (!row) return;
+      row.open = true;
+      row.scrollIntoView({ block: 'nearest' });
+      row.querySelector('summary')?.focus();
+    });
+    return;
+  }
   chip?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   chip?.focus();
   chip?.click();

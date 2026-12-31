@@ -4,6 +4,7 @@
 // from the core's `StockpileView`; the orders queued this turn are already taken off.
 import { Fragment, type ReactNode } from 'react';
 import { itemName, sameItem } from '../data';
+import { canTrade } from '../market';
 import { setReserve, worksUse } from '../reserves';
 import { isReadOnlyObserver, useGame } from '../store';
 import './GoldStepper.css';
@@ -15,7 +16,7 @@ import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
 import { Tip } from './index';
 import { pendingSpend } from './productionPurchases';
-import { coarsePointer } from './useCoarsePointer';
+import { coarsePointer, useCoarsePointer } from './useCoarsePointer';
 
 /** The shared painted resource art at both chip sizes; 32 px sources avoid needless downscaling on small chips. */
 export function SupplyIcon({ resource, size }: { resource: string; size: number }) {
@@ -69,6 +70,12 @@ function ReserveStepper({ row }: { row: StockpileView }) {
   </div>;
 }
 
+/** One click from a material's chip to its prices. */
+function MarketLink({ kind }: { kind: SupplyKind }) {
+  return <button type="button" className="btn market-open" data-testid={`stockpile-market-${kind}`}
+    onClick={() => useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind } })}>Buy or sell {kind}</button>;
+}
+
 /** What you hold, and how much of it is free to spend when builds have set some aside (Rust `supply::stockpile_tips`). The last figure is always the chip's own. */
 export function heldLines(s: StockpileView): [string, number][] {
   const have: [string, number] = ['You have', s.held];
@@ -107,7 +114,7 @@ export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], 
       || view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) =>
         o.resource_blocker?.startsWith('Needs more ') && shortKind(o.resource_blocker) === s.kind));
     return {
-      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view}>{adjustable && <ReserveStepper row={s} />}</StockpileTip>,
+      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view}>{adjustable && <ReserveStepper row={s} />}{canTrade(view, s.kind) && <MarketLink kind={s.kind} />}</StockpileTip>,
       label: `${s.kind}: ${free} free, ${signed(income)} a turn`,
       summary: `${s.kind}: ${free} free, ${signed(income)} a turn. ${coarsePointer() ? 'Tap' : 'Click'} to see where it comes from.`,
     };
@@ -116,18 +123,30 @@ export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], 
 
 export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders?: readonly Order[]; errors?: readonly OrderError[] }) {
   const chips = stockpileChips(view, orders, errors);
+  const touch = useCoarsePointer(true);
   if (!chips.length) return null;
   const era = eraResource(view.research.era);
-  return <div className={`supplies${chips.length > 5 ? ' many' : ''}`}>
-    {chips.map((c) => <Tip key={c.kind} rich content={<Fragment>{c.tip}<AskNudge id="iron" when={c.kind === 'Iron' && c.free < COST} /></Fragment>} summary={c.summary}
+  const many = chips.length > 5;
+  const content = (c: (typeof chips)[number]) => <Fragment>{c.tip}<AskNudge id="iron" when={c.kind === 'Iron' && c.free < COST} /></Fragment>;
+  const figures = (c: (typeof chips)[number], testid?: string) => <>
+    <SupplyIcon resource={c.kind} size={24} />
+    <span className="supply-name">{c.kind}</span>
+    {c.blocked && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label={`Not enough ${c.kind}`} />}
+    <span className="supply-figures" role="img" aria-label={c.label}>
+      <b data-testid={testid}>{c.free}</b>
+      {c.income !== 0 && <span className={`supply-income ${c.income > 0 ? 'pos' : 'neg'}`}>{signed(c.income)}</span>}
+    </span>
+  </>;
+  return <div className={`supplies${many ? ' many' : ''}`}>
+    {/* A finger needs 44 px a chip: where they would be narrower (the top bar's last step), one button opens them as a list. */}
+    {many && touch && <Tip rich className={`stat materials-button${chips.some((c) => c.blocked) ? ' supply-short' : ''}`} summary="Tap to see what you have of each material."
+      content={<div className="materials-list"><div className="bd-title">Materials</div>
+        {chips.map((c) => <details key={c.kind} data-material={c.kind}><summary>{figures(c)}</summary>{content(c)}</details>)}</div>}>
+      Materials{chips.some((c) => c.blocked) && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label="Material shortage" />}
+    </Tip>}
+    {chips.map((c) => <Tip key={c.kind} rich content={content(c)} summary={c.summary}
       className={`stat supply-stat supply-${c.kind.toLowerCase()}${c.kind === era ? ' supply-era' : ''}${c.blocked ? ' supply-short' : ''}`}>
-      <SupplyIcon resource={c.kind} size={24} />
-      <span className="supply-name">{c.kind}</span>
-      {c.blocked && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label={`Not enough ${c.kind}`} />}
-      <span className="supply-figures" role="img" aria-label={c.label}>
-        <b data-testid={`supply-${c.kind}`}>{c.free}</b>
-        {c.income !== 0 && <span className={`supply-income ${c.income > 0 ? 'pos' : 'neg'}`}>{signed(c.income)}</span>}
-      </span>
+      {figures(c, `supply-${c.kind}`)}
     </Tip>)}
   </div>;
 }
