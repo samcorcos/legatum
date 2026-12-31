@@ -280,6 +280,24 @@ fn a_hop_that_does_not_fit_the_moves_left_waits_for_next_turn() {
 }
 
 #[test]
+fn reaching_a_road_does_not_pay_for_a_crossing_until_next_turn() {
+    let mut s = corridor();
+    let (road, friend, to) = (hex(1, 4), hex(2, 4), hex(3, 4));
+    s.map.get_mut(road).unwrap().road = crate::roads::NODE;
+    s.map.roaded = true;
+    set_terrain(&mut s, to, Terrain::Hills);
+    let mover = unit(&mut s, 0, UnitKind::Spearman, hex(0, 4));
+    unit(&mut s, 0, UnitKind::Spearman, friend);
+    goto(&mut s, mover, to);
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert_eq!(next.units[&mover].pos, road);
+    assert_eq!(next.units[&mover].goto, Some(to));
+    assert!(!halted(&events, mover), "{events:?}");
+    let (after, _) = resolve_units(&next, &no_orders());
+    assert_eq!(after.units[&mover].pos, to);
+}
+
+#[test]
 fn nothing_ends_a_turn_on_a_friend_in_a_crowded_pass() {
     // Six soldiers through a one-tile pass, three of them parked in it: every turn ends
     // with one unit per tile, whatever the order they declare in.
