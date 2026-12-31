@@ -16,7 +16,7 @@ Jobs on our own machines come from `legatum-run waits`, where that command exist
 instead of moving to a free machine, and the hours it waited and ran.
 The ledger is a local file ($LEGATUM_CONSTRAINTS_DIR, default ~/.local/state/legatum-constraints).
 """
-import argparse, concurrent.futures as cf, json, os, pathlib, shutil, subprocess, sys, time
+import argparse, concurrent.futures as cf, json, math, os, pathlib, shutil, subprocess, sys, time
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "gates"))
@@ -335,6 +335,15 @@ def ci_facts(pool, all_runs, total):
 
 # ---- our own machines --------------------------------------------------------
 
+def queue_ok(own):
+    """Whether the job queue's answer has every field the report uses, with the right type."""
+    def has(x, fields):
+        return isinstance(x, dict) and all(type(x.get(k)) in kinds for k, kinds in fields.items())
+    cause = {"why": (str,), "example": (str,), "jobs": (int,), "offers": (int,), "waited_h": (int, float), "ran_h": (int, float)}
+    return has(own, {"went": (int,), "host_missing": (bool,), "causes": (list,)}) and all(
+        has(x, cause) and math.isfinite(x["waited_h"] + x["ran_h"]) for x in own["causes"])
+
+
 def own_machines(window):
     """Why jobs stayed on our own machines. None where there is no job queue, {} when it could not be read."""
     tool = shutil.which("legatum-run") or shutil.which("legatum-run", path=os.path.expanduser("~/.local/bin"))
@@ -343,13 +352,11 @@ def own_machines(window):
     try:
         r = subprocess.run([tool, "waits", "--hours", str(window), "--json"], capture_output=True, text=True, timeout=45)
         own = json.loads(r.stdout)
-        causes = [{"why": str(x["why"]), "example": str(x["example"]), "jobs": int(x["jobs"]), "offers": int(x["offers"]),
-                   "waited_h": float(x["waited_h"]), "ran_h": float(x["ran_h"])} for x in own["causes"]]
-        if r.returncode:
+        if r.returncode or not queue_ok(own):
             return {}
-        causes.sort(key=lambda x: (-x["waited_h"] - x["ran_h"], -x["offers"]))
-        return {"went": int(own["went"]), "host_missing": bool(own["host_missing"]), "causes": causes}
-    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+        own["causes"].sort(key=lambda x: (-x["waited_h"] - x["ran_h"], -x["offers"]))
+        return own
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         return {}
 
 

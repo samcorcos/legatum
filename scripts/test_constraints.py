@@ -228,10 +228,12 @@ class OwnMachines(unittest.TestCase):
             self.assertIn(part, text)
 
     def test_a_queue_that_cannot_be_read_is_reported(self):
-        good = c.json.dumps({"went": 1, "host_missing": False, "causes": []})
-        bad = [(0, "usage: ..."), (0, "null"), (0, '{"went": 1}'), (1, good),
-               (0, c.json.dumps({"went": 1, "host_missing": False, "causes": [{"why": "x"}]})),
-               (0, c.json.dumps({"went": 1, "host_missing": False, "causes": [{**self.CAUSE, "ran_h": None}]}))]
+        good = {"went": 1, "host_missing": False, "causes": [self.CAUSE]}
+        bad = [(1, good), (0, None), (0, {"went": 1}), (0, {**good, "host_missing": "false"}), (0, {**good, "went": "1"}),
+               (0, {**good, "causes": {}}), (0, {**good, "causes": [{"why": "x"}]})]
+        bad += [(0, {**good, "causes": [{**self.CAUSE, k: v}]}) for k, v in
+                (("why", None), ("jobs", 1.5), ("offers", True), ("ran_h", None), ("ran_h", "NaN"), ("waited_h", float("nan")))]
+        bad = [(code, c.json.dumps(body)) for code, body in bad] + [(0, "usage: ...")]
         runs = [{"return_value": unittest.mock.Mock(returncode=code, stdout=out)} for code, out in bad]
         for run in runs + [{"side_effect": OSError}, {"side_effect": c.subprocess.TimeoutExpired("waits", 45)}]:
             self.assertIn("could not be read", c.own_report(self.read(**run))[1], run)
