@@ -61,7 +61,7 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
   const market = shortPurchases(view, orders ?? [], errors ?? []), less = market[0];
   // News that needs the player and has no card of its own (#4132), named here because the report stays closed.
   const news = urgentNews(useGame((s) => s.report), turn.seat), [first, second] = news;
-  const shown = Math.max(0, CHIPS - (cut ? 1 : 0) - (less ? 1 : 0) - (first ? 1 : 0) - (second ? 1 : 0));
+  const shown = Math.max(1, CHIPS - (cut ? 1 : 0) - (less ? 1 : 0) - (first ? 1 : 0) - (second ? 1 : 0));
   const more = decisions.length - shown;
   return (
     <div className="d-mid">
