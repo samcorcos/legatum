@@ -275,11 +275,11 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
         let up = max(2.*shown-1.,0.);
         // That brings all of him down at once, and what was too high to shade the ground comes within reach of it. A fallen horse is
         // so big that the ground beside it would darken. So a rider sinks into the ground instead, evenly, the low parts first.
-        // In the fall to his left that shade would still lie on the ground while his shadow moves over it. There all that is higher than a unit
-        // comes down to one at once, so that the shade goes first.
+        // In the fall to his left that shade would lie on the ground as one dark patch beside him. There all that is higher than about a unit
+        // and a half comes down to that at once, so that the shade goes first.
         let way = u32(s.tint.z*255.+.5);
         let high = max(v.p.z-sole,.1);
-        let sunk = select(1.-30.*(1.-shown)/high,min(1.,up/high),way == 4u);
+        let sunk = select(1.-40.*(1.-shown)/high,min(1.,1.6*up/high),way == 4u);
         let left = select(up*up,sunk,(way&3u) == 0u);
         let flat_on = board.view*vec4(ground,1.);
         v.clip.z = mix(flat_on.z/flat_on.w*v.clip.w,v.clip.z,max(left,.03));
@@ -291,19 +291,19 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     if driven_off(c,s) { return vec4(0.,0.,2.,1.); }
     return board.sun_view*vec4(blown(placed(worked(vec4(c.p,1.),c,s),s),s.at.xyz,s.blend),1.);
 }
-@vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
-    return board.sun_view*vec4(rides(vec4(c.p,1.)*bent(h,s),s),1.);
-}
+fn bent_to_sun(c: Corner, h: Hold, s: Stand) -> vec4f { return board.sun_view*vec4(rides(vec4(c.p,1.)*bent(h,s),s),1.); }
+@vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f { return bent_to_sun(c,h,s); }
 // The sun's picture knows nothing half there, so what fades leaves out more and more of its texels, in a fixed grain. A place reads
-// sixteen of them (`sun_on`), and finds a shadow that is as much paler.
+// sixteen of them (`sun_on`), and finds a shadow that is as much paler. It pales well before he does: the land shows through him, and
+// what of his shadow lies under him would be a dark patch on his body.
 struct Paling {
     @builtin(position) clip: vec4f,
     @location(0) @interpolate(flat) shown: f32,
 }
 @vertex fn paling_sun(c: Corner, h: Hold, s: Stand) -> Paling {
-    return Paling(bending_sun(c,h,s),(s.tint.w*255.-128.)/127.);
+    return Paling(bent_to_sun(c,h,s),(s.tint.w*255.-128.)/127.);
 }
-@fragment fn half_there(v: Paling) { if v.shown <= dither(v.clip.xy) { discard; } }
+@fragment fn half_there(v: Paling) { if pow(max(v.shown,0.),6.) <= dither(v.clip.xy) { discard; } }
 @vertex fn bending_simply_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
     return board.sun_view*vec4(rides(vec4(c.p,1.)*bent_simply(h,s),s),1.);
 }

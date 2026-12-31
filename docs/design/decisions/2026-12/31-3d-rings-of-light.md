@@ -15,7 +15,7 @@ pictures before and after, and approved the second version (issue #4521).
 - **It is light, not a thing.** It follows the slopes, casts no shadow and takes none. It fades as its unit falls. It is never thinner
   than the screen can show, so it holds when zoomed out.
 - **A resting aircraft hovers over its ring** at the height its rod held it, where its flights begin and end. The rod is gone.
-- **The shadow of a unit that falls pales with it.** It used to sink into the ground, which only looked right while a stone hid it.
+- **The shadow of a unit that falls pales as it does, only sooner.** It used to sink into the ground, which only looked right while a stone hid it.
 - **The packs keep their stones.** The renderer leaves the stone and the rod out as it loads a pack (`rings.rs`), so every height in a
   pack and in the art scripts still counts from the foot of the stone.
 

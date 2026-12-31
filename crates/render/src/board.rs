@@ -2617,7 +2617,7 @@ impl Board {
                 if visible {
                     eye[0].add(pack, &model.levels[level.min(last)], stand);
                 }
-                // The shadow of what is half there pales with it (`half_there` in models.wgsl).
+                // The shadow of what is half there pales too, and sooner (`half_there` in models.wgsl).
                 if sunlit(middle, radius) {
                     sun[0].add(pack, &model.levels[(level + 1).min(last)], stand);
                 }
@@ -3955,12 +3955,12 @@ mod tests {
             assert!(!eye[0].0 && eye[0].1.start > stands[0].1.start, "{clip}");
             assert_eq!(eye[0].1.end, stands[0].1.end, "{clip}");
         }
-        // Coming and going it is drawn over the rest, its shadow with the second half of it.
-        let (_, [eye, sun]) = draws(0., 8., 62., 0.3);
-        assert_eq!((eye.len(), eye[0].0, sun.len()), (1, true, 1));
-        assert!(!sun[0].0);
-        let (_, [eye, sun]) = draws(0., 8., 62., 0.7);
-        assert_eq!((eye.len(), sun.len()), (1, 0));
+        // Coming and going it is drawn over the rest, and its shadow pales as it does.
+        for gone in [0.3, 0.7] {
+            let (_, [eye, sun]) = draws(0., 8., 62., gone);
+            assert_eq!((eye.len(), sun.len()), (1, 1), "{gone}");
+            assert!(eye[0].0 && sun[0].0, "{gone}");
+        }
         let (had, [eye, sun]) = draws(0., 8., 62., 1.);
         assert_eq!((had, eye.len(), sun.len()), (vec![7], 0, 0));
         // It walks nowhere, and a soldier never flies.
