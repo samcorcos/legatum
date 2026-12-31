@@ -673,13 +673,15 @@ export interface FxQueue {
   replay?: boolean;
   /** Skipped: what was left played at once. */
   skipped?: boolean;
+  /** How much sooner a skip ended it: what waits for its end (`playedBoard.ts`, `momentFx.ts`) runs that far ahead. */
+  jump?: number;
 }
 
 // The queue and the playback tail still count from the word, even when the fall starts sooner or waits for the blow.
 export const lossLabelAt = (d: FxDeath) => d.t + (d.atContact ? LOSS_DELAY_MS : 0) - (d.late ?? 0);
 
 /** When an engagement's outcome has been shown: its last blow, fall or capture. */
-export function decisiveMs(p: CombatPlan): number {
+function decisiveMs(p: CombatPlan): number {
   return Math.max(0, ...p.shots.map((s) => s.launch + s.flight + 400), ...p.clashes.map((c) => c.t + 500), ...p.deaths.map((d) => lossLabelAt(d) + DEATH_MS),
     ...p.captures.map((c) => c.t + CAPTURE_MS / 2), ...p.loots.map((l) => l.t + LOOT_MS / 2), ...p.intercepts.map((x) => x.tOut + 400));
 }
@@ -894,7 +896,7 @@ export function skipQueue(plan: CombatPlan, t: number): CombatPlan {
   if (!q || q.skipped || q.replay) return plan;
   // A beat already on stage keeps its start (its fight begins now): the figures it sent off stay gone (`cueLeave`).
   const beats = q.beats.map((b) => (b.start + b.lead > t ? { ...b, start: Math.min(b.start, t), lead: Math.max(0, t - b.start) } : b));
-  return withQueue(q.background, beats, { start: q.start, end: t, skipped: true });
+  return withQueue(q.background, beats, { start: q.start, end: t, skipped: true, jump: Math.max(0, q.end - t) });
 }
 
 /** One engagement on its own, from its start (a tap on a loss in the Losses card or the turn report). */

@@ -43,7 +43,7 @@ import { useMapDisplay } from './platform/mapDisplay';
 import { pendingAttackSheets, prepareUnitAnimSheets, unitSpriteMode } from './unitAnim';
 import { isBarbarian } from './barbarians';
 import { warmAirArt } from './unitArt';
-import { buildMomentPlan, fightsEnd, movesEnd, type MomentPlan } from './map/momentFx';
+import { buildMomentPlan, movesEnd, type MomentPlan } from './map/momentFx';
 import { playedBoard, type PlayedBoard } from './map/playedBoard';
 import { occupationSelectionNotice } from './ui/forecastWarnings';
 import { buildTracks } from './vp';
@@ -1671,9 +1671,8 @@ export const useGame = create<State>((set, get) => {
     const plan = buildCombatPlan(seatEvents, prev[seat] ?? null, seatView, { queue: !readOnly, pace });
     for (const b of plan?.queue?.beats ?? []) b.label = fightLabel(b.events, seatView.me, prev[seat] ?? null, seatView);
     const { duration: glide, stepMs } = paths.size ? plainMoves(steps, pace) : { duration: 0 };
-    const moved = movesEnd(plan, glide);
-    const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, moved, plan ? (h) => captureTime(plan, h) : undefined, fightsEnd(plan, moved));
-    const board = playedBoard(seatEvents, prev[seat] ?? null, seatView, moved, plan, moments);
+    const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined, plan?.queue?.end);
+    const board = playedBoard(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan, moments);
     const eliminationTurns = { ...turnsOut };
     const eliminationRanks = { ...ranksOut };
     next.forEach((v, i) => {
@@ -3392,7 +3391,7 @@ export const useGame = create<State>((set, get) => {
       const t = observerAnimElapsedMs(a, performance.now());
       if (t >= q.end) return;
       const plan = skipQueue(a.plan, t);
-      set({ anim: { ...a, plan, board: a.board?.again(plan), hold: undefined, ...(a.hold ? { start: performance.now() } : {}) } });
+      set({ anim: { ...a, plan, hold: undefined, ...(a.hold ? { start: performance.now() } : {}) } });
     },
 
     replayFight: (at) => {

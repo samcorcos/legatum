@@ -1446,9 +1446,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // Both maps show the board as far as the turn has played. Orders given meanwhile, or a new view of the same turn
       // (a teammate's diplomacy online), don't end it; another turn, seat or watcher's view does.
       const staged = f.anim?.board, ends = staged?.after;
-      const played = !still && staged && ends!.turn === f.view.turn && ends!.me === f.view.me && !ends!.observer === !f.view.observer && animT < staged.total ? staged : null;
-      const mplan = !still ? f.anim?.board?.moments || f.anim?.moments || null : null;
-      const mT = mplan && f.anim ? animT : -1;
+      // A skip brings what waited for the fights forward.
+      const turnT = animT + (f.anim?.plan?.queue?.jump ?? 0);
+      const played = !still && staged && ends!.turn === f.view.turn && ends!.me === f.view.me && !ends!.observer === !f.view.observer && turnT < staged.total ? staged : null;
+      const mplan = !still ? f.anim?.moments ?? null : null;
+      const mT = mplan && f.anim ? turnT : -1;
       const momentsRunning = !!mplan && momentsLive(mplan, mT);
       const glideRunning = !plan && !still && !!f.anim && f.anim.paths.size > 0 && animT < f.anim.duration + 50;
       const animating = fxRunning || momentsRunning || glideRunning || !!played;
@@ -1643,7 +1645,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       }
       const input: RenderInput = {
         hostBusy: !!surface.current && useGame.getState().busy !== null,
-        view: played ? f.withOrders(played.at(animT)) : f.view,
+        view: played ? f.withOrders(played.at(turnT)) : f.view,
         cam: cam.current,
         viewMoves,
         width: size.current.w,
