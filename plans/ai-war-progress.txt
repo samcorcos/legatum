@@ -552,6 +552,8 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-31 (ChatGPT, #4559) Hard checks starting moves and river costs when matching an escort to a Settler. In seed 7101 all 57 escorted stops matched the forecast. The full human gate passed. See docs/status/ai-landings/2026-12/31-settler-stop.md.
 
+2026-12-31 (ChatGPT, #4631) Hard sends the Settler and escort through a friendly troop when the escort can pay for the crossing. The engine test covers a troop ordered to hold and one with no orders. See docs/status/ai-landings/2026-12/31-escort-passage.md.
+
 2026-12-31 (ChatGPT, #4471, #4493) Hard checks line of sight when revisiting rival cities. Scripted AI drops building orders made invalid by an earlier mission change. No new parameters or strength claim.
 
 2026-12-31 (Claude, #3766): AI empires research Recursive AI again after the last technology, at Peace, with 20 Microchips free and when it repays the unconverted Science before turn 300. Legal and simple, no tuning. Unit tests only; balance simulations are paused.
