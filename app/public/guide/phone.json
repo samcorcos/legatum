@@ -1500,7 +1500,7 @@
     },
     {
      "k": "p",
-     "t": "**World wonders.** One of your missions asks for a world wonder. Build it in that mission’s city, from the city’s build list, where you also pick its tile. You can have one world wonder at a time. Other empires building one doesn’t stop you."
+     "t": "**World wonders.** One of your missions asks for a world wonder. Build it in that mission’s city, from the city’s build list, where you also pick its tile. You can’t build the same wonder twice while it stands. If a rival takes your wonder, retake its city. If the mission accepts any wonder, you can build a different one elsewhere. Other empires building one doesn’t stop you."
     },
     {
      "k": "p",

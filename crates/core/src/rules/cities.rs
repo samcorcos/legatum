@@ -281,7 +281,6 @@ fn check_order(
             let mut projected = c.clone();
             projected.production_queue.clear();
             projected.producing = None;
-            let mut work = false;
             let mut wonder_tiles = BTreeSet::new();
             for (index, item) in queue.iter().copied().enumerate() {
                 let continuing = index == 0 && c.producing == Some(item);
@@ -303,12 +302,6 @@ fn check_order(
                         c.name,
                         item_name_for(state.player(c.owner).faction, item)
                     ));
-                }
-                if data::is_great_work_item(item) {
-                    if work {
-                        return Err("Only one world wonder can be queued per empire".into());
-                    }
-                    work = true;
                 }
                 if let ProductionItem::Wonder { tile, .. } = item
                     && !wonder_tiles.insert(tile)
@@ -2187,9 +2180,6 @@ fn complete_item(
             if building == BuildingKind::ImperialDiwan {
                 state.player_mut(owner).diwan_city = Some(id);
             }
-            if data::is_great_work(building) {
-                state.player_mut(owner).great_work_completed = Some(building);
-            }
         }
     }
     events.push(Event::ProductionCompleted {
@@ -2202,8 +2192,8 @@ fn complete_item(
 
 /// Banked progress for something this city can never build again: an item useless to its
 /// owner's faction (`data::available_to_faction`, e.g. after capture or from older saves), a
-/// building already standing (or a higher tier of its family), or a Great Work once the
-/// empire completed its one. Units never become obsolete (`production_blocker` checks only their tech and the
+/// building already standing (or a higher tier of its family), or a world wonder the empire has
+/// already built. Units never become obsolete (`production_blocker` checks only their tech and the
 /// Settler's population), so a unit's bank never goes stale.
 pub fn bank_is_stale(state: &GameState, c: &City, item: ProductionItem) -> bool {
     let owner = state.player(c.owner);
@@ -2217,12 +2207,14 @@ pub fn bank_is_stale(state: &GameState, c: &City, item: ProductionItem) -> bool 
     match item {
         ProductionItem::Building { building } => {
             data::has_building(&c.buildings, building)
-                || (data::is_great_work(building) && economy::great_work_done(state, c.owner))
+                || (data::is_great_work(building)
+                    && crate::landmarks::built(state, c.owner, building))
         }
         ProductionItem::Wonder { building, tile } => {
             crate::landmarks::check::<economy::Blocked>(state, c, building, tile).is_some()
                 || data::has_building(&c.buildings, building)
-                || (data::is_great_work(building) && economy::great_work_done(state, c.owner))
+                || (data::is_great_work(building)
+                    && crate::landmarks::built(state, c.owner, building))
         }
         ProductionItem::Unit { .. } => false,
         ProductionItem::Project { .. } => true,

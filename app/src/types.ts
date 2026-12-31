@@ -859,8 +859,6 @@ export interface TechUnlock {
   upgrade_from?: UnitKind | null;
   predecessor?: BuildingKind | null;
   min_population?: number;
-  /** Core `research::locked_note`: why this faction cannot build the item yet; said in place of the build line and prices. Always null since rules 57 (its one use, the Mongols' Medieval-era Walls, is gone). */
-  locked_note?: string | null;
   cities?: { city: CityId; blocker: string | null; build_turns: number | null; yields_after: CityYields; food_surplus_after: number; turns_to_six_after?: number | null; turns_to_eight_after?: number | null }[];
 }
 
@@ -2142,7 +2140,8 @@ export interface FactionGoalView {
 }
 export interface GreatWorkView {
   player: PlayerId;
-  completed: BuildingKind | null;
+  /** The world wonders this empire built that still stand, whoever holds them now. */
+  built: BuildingKind[];
   building: BuildingKind | null;
   city: CityId | null;
   progress: number;

@@ -5,6 +5,7 @@ import { COSTLY_LISTED_COST, fastestSite, plainReason, showsWhereToBuild, siteOf
 
 const GL: ProductionItem = { kind: 'Building', building: 'GreatLibrary' };
 const MARKET: ProductionItem = { kind: 'Building', building: 'Market' };
+const YAM: ProductionItem = { kind: 'Building', building: 'YamRelayStation' };
 const FACTORY: ProductionItem = { kind: 'Building', building: 'Factory' };
 const SPEARMAN: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
 
@@ -114,7 +115,6 @@ describe('where to build', () => {
     const started = whereToBuild(working([city({ id: 1, name: 'Memphis', options: [option(GL, 600, 300, -1)], producing: GL }), basel()]), GL, []);
     expect(whereSummary(started).text).toBe('Queued in Memphis; waits for the Royal Tomb');
     expect(whereSummary(started, 1).text).toBe('Queued here; waits for the Royal Tomb');
-    expect(started.sites.find((s) => s.name === 'Basel')!.reason).toBe('Already queued in Memphis; one per empire');
   });
 
   it('leaves a city short of the resource out of the fastest pick, and offers it Queue only behind another build', () => {
@@ -142,10 +142,10 @@ describe('where to build', () => {
     expect(tomb.sites.map((s) => [s.reason, !!s.waits])).toEqual([['Needs 10 Oil', false], ['Needs 10 Oil', false]]);
   });
 
-  it('says where the one allowed Great Work is already being built, and the summary follows it', () => {
-    const building = city({ id: 1, name: 'Bern', options: [option(GL, 600, 300, 8)], producing: GL, turnsToComplete: 8 });
+  it('says where the Yam Relay Station is already being built, and the summary follows it', () => {
+    const building = city({ id: 1, name: 'Bern', options: [option(YAM, 600, 300, 8)], producing: YAM, turnsToComplete: 8 });
     const other = city({ id: 2, name: 'Zurich', unavailable: [] });
-    const w = whereToBuild(view([building, other], [gl]), GL, []);
+    const w = whereToBuild(view([building, other], [unlock(YAM, 'Currency', 600, {})]), YAM, []);
     expect(w.sites.find((s) => s.name === 'Bern')).toMatchObject({ state: 'building', turns: 8 });
     expect(w.sites.find((s) => s.name === 'Zurich')).toMatchObject({ state: 'elsewhere', reason: 'Already building in Bern; one per empire' });
     expect(whereSummary(w).text).toBe('Building in Bern; 8 turns left');
@@ -156,7 +156,7 @@ describe('where to build', () => {
     const orders: Order[] = [{ type: 'SetProduction', city: 2, item: GL }];
     const w = whereToBuild(view([bern(), zurich()], [gl]), GL, orders);
     expect(w.sites.find((s) => s.name === 'Zurich')).toMatchObject({ state: 'building', pending: true });
-    expect(w.sites.find((s) => s.name === 'Bern')).toMatchObject({ state: 'elsewhere', reason: 'Already building in Zurich; one per empire' });
+    expect(w.sites.find((s) => s.name === 'Bern')).toMatchObject({ state: 'ready' });
   });
 
   it('says what choosing it in a busy city would replace', () => {
@@ -203,7 +203,6 @@ describe('plain reasons', () => {
     ['Requires 2 owned Bank buildings (currently 1)', 'Needs 2 Banks (you have 1)'],
     ['The Stock Exchange already stands in this city', 'Already built'],
     ['Resisting occupation', 'Resisting occupation'],
-    ['This empire has already completed its world wonder', 'Your empire has already finished its world wonder'],
   ])('%s', (core, plain) => expect(plainReason(core)).toBe(plain));
 });
 

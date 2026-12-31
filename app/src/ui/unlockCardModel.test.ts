@@ -95,14 +95,6 @@ describe('unit hovercard', () => {
     expect(walls.h.piece).toBeNull();
     expect(walls.h.rule).toMatch(/^\+10 city strength; the city fires/);
   });
-
-  it('an unlock the faction cannot build yet carries the core reason in place of the prices', () => {
-    const note = 'Walls for the Mongols from the Medieval era';
-    const [walls] = hovers([building('Masonry', 'Walls', 'Walls', { locked_note: note })], 'Masonry', 'Mongols');
-    if (walls.h.type !== 'building') throw new Error('not a building');
-    expect(walls.e.locked).toBe(note);
-    expect(walls.h.locked).toBe(note);
-  });
 });
 
 describe('building hovercard', () => {

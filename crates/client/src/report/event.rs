@@ -333,7 +333,7 @@ impl Ctx<'_> {
             .filter(|u| u.tech == tech)
             .map(|u| match u.item {
                 ProductionItem::Building { building } => {
-                    let wonder = is_great_work(building) && u.locked_note.is_none();
+                    let wonder = is_great_work(building);
                     (u8::from(!wonder), u.name.clone())
                 }
                 ProductionItem::Unit { unit } => match upgrade_from(unit) {
