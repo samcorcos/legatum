@@ -2699,7 +2699,10 @@ impl Board {
                         } else {
                             3
                         };
-                        stand.at[2] -= (1. - (1. - gone).powi(pace)) * model.high * stand.scale;
+                        // Beside the shore it stands on the land, and its shadow lies on the water below.
+                        let shore = (stand.at[2] - land::SEA).clamp(0., 3.);
+                        let deep = model.high * stand.scale + shore;
+                        stand.at[2] -= (1. - (1. - gone).powi(pace)) * deep;
                     }
                     if stand.fades() {
                         stand.tint[3] = 255;

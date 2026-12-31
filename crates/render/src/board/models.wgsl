@@ -209,7 +209,7 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     if s.blend.x != 0u || s.blend.w == 0u || part == 0u { return v.xyz; }
     return v*between(part,s.blend.zw,f32(s.blend.y)/255.);
 }
-@vertex fn still(c: Corner, s: Stand) -> Solid {
+fn stood(c: Corner, s: Stand) -> Solid {
     let p = worked(vec4(c.p,1.),c,s);
     var v = solid(blown(placed(p,s),s.at.xyz,s.blend),worked(vec4(c.n.xyz,0.),c,s),c,s);
     v.foot.w = ruffled(s.at.xy,s.blend);
@@ -226,6 +226,7 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     }
     return v;
 }
+@vertex fn still(c: Corner, s: Stand) -> Solid { return stood(c,s); }
 // A place or a direction, counted from its foot, as the swell tips it. So small a turn needs no sines.
 // A true turn, but for its size: that grows evenly, by the length of (tip, 1).
 fn tipped(p: vec3f, tip: vec2f) -> vec3f {
@@ -301,7 +302,7 @@ fn sunk_back(v: Solid, s: Stand, shown: f32) -> f32 {
 }
 // Whatever has no bones, half there: siege gear beside whoever goes aboard or out of sight. The third of its tint is no colour here.
 @vertex fn still_fading(c: Corner, s: Stand) -> Solid {
-    var v = still(c,s);
+    var v = stood(c,s);
     v.packed.y = pack4x8unorm(vec4(vec3(128./255.),s.tint.w));
     v.clip.z = sunk_back(v,s,(s.tint.w*255.-128.)/127.);
     return v;
