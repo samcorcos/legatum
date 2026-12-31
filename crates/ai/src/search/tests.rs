@@ -1467,6 +1467,54 @@ fn an_unmet_empire_is_drawn_not_known() {
     assert!(drawn.len() > 10, "each sample draws its own peoples");
 }
 
+/// Our friend fights an empire close to winning that we have not met, so an Alliance is free (#4775). The AI prices it
+/// at nothing, and so does every game it samples: each draws which of the two leaders the friend fights.
+#[test]
+fn an_alliance_an_unmet_leader_makes_free_costs_nothing_in_the_view_and_the_samples() {
+    use legatum_core::diplomacy::{RelationState, TreatyKind, upkeep_waived_by};
+    use legatum_core::{Faction, TeamId};
+    let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Rome]);
+    setup.players.truncate(4);
+    for (i, p) in setup.players.iter_mut().enumerate() {
+        p.team = TeamId(i as u8);
+    }
+    let mut state = legatum_core::new_game(&setup);
+    let (me, us, friend) = (PlayerId(0), TeamId(0), TeamId(1));
+    let d = state.diplomacy.as_mut().unwrap();
+    d.contacts = Some(Default::default());
+    d.meet(us, friend);
+    for r in &mut d.relations {
+        r.state = if r.between(friend, TeamId(3)) {
+            RelationState::War
+        } else {
+            RelationState::Peace
+        };
+    }
+    for leader in [2, 3] {
+        state.vp_holds.insert(TeamId(leader), 1);
+    }
+    let price = |s: &GameState| {
+        let v = legatum_core::ai_view(s, me);
+        crate::diplomacy::treaty_cost(&v, TreatyKind::Alliance, friend)
+    };
+    assert_eq!((price(&state).penalty, price(&state).affordable), (0, true));
+    let view = legatum_core::ai_view(&state, me);
+    let prior = prior_map(&view, 1);
+    let drawn: std::collections::BTreeSet<_> = (0..20)
+        .map(|seed| upkeep_waived_by(&determinize(&view, &prior, seed), us, friend))
+        .collect();
+    assert_eq!(drawn, [Some(TeamId(2)), Some(TeamId(3))].into());
+
+    let d = state.diplomacy.as_mut().unwrap();
+    for r in &mut d.relations {
+        r.state = RelationState::Peace;
+    }
+    assert!(price(&state).penalty > 0, "the War is over");
+    let view = legatum_core::ai_view(&state, me);
+    let sampled = determinize(&view, &prior, 1);
+    assert_eq!(upkeep_waived_by(&sampled, us, friend), None);
+}
+
 #[test]
 fn live_and_traced_search_place_the_same_market_orders() {
     use legatum_core::{Order, SupplyKind, ai_view};

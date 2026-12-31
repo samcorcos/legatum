@@ -176,8 +176,6 @@ pub fn hide_unmet(view: &mut PlayerView) {
         c.target = Unnamed::new(&unknown, &[], &[], &[c.target]).of(c.target);
         c.war_version = 0;
     }
-    d.upkeep_waivers
-        .retain(|(with, enemy)| !hidden(*with) && !hidden(*enemy));
     // It lists the coalition's Alliances and wars, and no planner reads it.
     d.coalition = None;
     if let Some(p) = &mut d.pact {

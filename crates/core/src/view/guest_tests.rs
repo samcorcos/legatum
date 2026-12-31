@@ -1,8 +1,8 @@
 use super::guest::{hide_unmet_for_guest, hide_unmet_in_errors, hide_unmet_in_events};
 use super::unmet::{UNMET_PEOPLE, hide_unmet};
 use super::unmet_tests::{
-    barbarian_handicap, coalition, feared, game, hidden_station, in_sight_of, one_barbarian,
-    one_unit, quoted, set_state, taken_from, two_grey_cities,
+    barbarian_handicap, coalition, feared, friend_fights_leaders, game, hidden_station,
+    in_sight_of, one_barbarian, one_unit, quoted, set_state, taken_from, two_grey_cities,
 };
 use super::{PlayerPublic, PlayerView, player_view};
 use crate::diplomacy::RelationState;
@@ -811,6 +811,17 @@ fn an_alliance_offer_does_not_say_which_unmet_empire_our_friend_fights() {
         assert_eq!(count(&brings(&guest_a)), count(&full));
         assert_eq!(guest_a.diplomacy, guest_b.diplomacy);
     }
+}
+
+/// A guest's offer card says that the Alliance is free, and the list behind it does not say whose War makes it so.
+#[test]
+fn a_waived_upkeep_does_not_say_which_unmet_empire_our_friend_fights() {
+    let [a, b] = [2, 3].map(|enemy| {
+        let v = sent(&friend_fights_leaders(&[enemy]), &[]);
+        serde_json::to_value(&v.diplomacy).unwrap()["upkeep_waivers"].clone()
+    });
+    assert_eq!(a, serde_json::json!([[1, null]]));
+    assert_eq!(a, b);
 }
 
 /// Who founded a city, who lost it, whom its garrison is locked against and whom our neighbours feared are all "an

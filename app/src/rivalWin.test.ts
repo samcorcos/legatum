@@ -128,6 +128,10 @@ describe('rivalWin', () => {
       expect(plate.waiver).toBeNull();
       expect(plate.offers.map((o) => o.cost.split(' (')[0])).toEqual(offers.map((o) => `${o.action.upkeep} Gold a turn`));
     }
+    // The engine names no enemy you have not met: the offer is still free, by "an unknown empire".
+    const unnamed: PlayerView = { ...view, diplomacy: { ...view.diplomacy, upkeep_waivers: [[2, null], [3, null]] } };
+    expect(allianceCost(offer, unnamed)).toBe('60 Gold now and 3 Gold a turn (none for now: one of you is at War with an unknown empire)');
+    expect(waiverNote(unnamed, [{ team: 2, action: free }])).toBe('No upkeep for now: one of you is at War with an unknown empire. Later, the Alliance costs 3 Gold a turn.');
     // No waiver, or only some offers waived: no note, and each offer keeps its own price.
     expect(waiverNote(view, [{ team: 2, action: free }])).toBeNull();
     expect(waiverNote(waived(2), [{ team: 2, action: free }, { team: 3, action: free }])).toBeNull();

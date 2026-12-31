@@ -1826,10 +1826,11 @@ pub struct DiplomacyView {
     /// Public: every betrayal still refusing Alliances, for every team's row.
     #[serde(default)]
     pub betrayals: Vec<Betrayal>,
-    /// The teams an Alliance with this one would cost no upkeep this turn, each with the team close
-    /// to winning that waives it (`upkeep_waived_by`). `DiplomaticAction::upkeep` stays the ordinary price.
+    /// The known teams an Alliance with this one would cost no upkeep this turn, each with the team close
+    /// to winning that waives it (`upkeep_waived_by`), or `None` when this team has not met that one (#4775).
+    /// `DiplomaticAction::upkeep` stays the ordinary price.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub upkeep_waivers: Vec<(TeamId, TeamId)>,
+    pub upkeep_waivers: Vec<(TeamId, Option<TeamId>)>,
     pub queued: Vec<QueuedDiplomaticOrder>,
     pub legacy: bool,
     pub relations: Vec<Relation>,
@@ -1984,17 +1985,18 @@ impl PublicDiplomacy {
         } else {
             None
         };
-        let near_victory_teams = state
-            .teams()
-            .into_iter()
-            .filter(|&t| crate::scoring::near_victory(state, t))
-            .collect();
         Self {
             coalition,
             pact_target,
-            near_victory_teams,
+            near_victory_teams: near_victory_teams(state),
         }
     }
+}
+
+fn near_victory_teams(state: &GameState) -> Vec<TeamId> {
+    (state.teams().into_iter())
+        .filter(|&t| crate::scoring::near_victory(state, t))
+        .collect()
 }
 
 /// Like [`view`], skipping `coalition::exploration` (a UI-only sight tally never read by AI
@@ -2258,25 +2260,23 @@ pub(crate) fn view_detail_with_public(
             }
         })
         .collect();
-    let upkeep_waivers = match public {
-        Some(pub_dip) => state
-            .teams()
-            .into_iter()
-            .filter(|&t| t != team && state.team_alive(t))
-            .filter_map(|t| {
-                let waiver = pub_dip.near_victory_teams.iter().copied().find(|&n| {
-                    n != team && n != t && (state.teams_at_war(team, n) || state.teams_at_war(t, n))
-                })?;
-                Some((t, waiver))
-            })
-            .collect(),
-        None => state
-            .teams()
-            .into_iter()
-            .filter(|&t| t != team && state.team_alive(t))
-            .filter_map(|t| Some((t, upkeep_waived_by(state, team, t)?)))
-            .collect(),
+    let close_to_winning = match public {
+        Some(facts) => facts.near_victory_teams.clone(),
+        None => near_victory_teams(state),
     };
+    let upkeep_waivers = state
+        .teams()
+        .into_iter()
+        .filter(|&t| t != team && state.team_alive(t) && d.knows(team, t))
+        .filter_map(|t| {
+            let mut enemies = close_to_winning.iter().copied().filter(|&n| {
+                n != team && n != t && (state.teams_at_war(team, n) || state.teams_at_war(t, n))
+            });
+            // Name one the team knows if there is one, so the order of the seats says nothing of the others.
+            let named = enemies.clone().find(|&n| d.knows(team, n));
+            enemies.next().map(|_| (t, named))
+        })
+        .collect();
     let spare_supply = state
         .players
         .iter()

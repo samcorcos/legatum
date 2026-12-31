@@ -1971,25 +1971,24 @@ impl PlayerView {
         )
     }
 
-    /// The team that would waive an Alliance's upkeep between `a` and `b` this turn, from public
-    /// information: a team either side is at War with that is alive and on a victory hold or
-    /// within `scoring::NEAR_VICTORY_VP` of its target. Mirrors `diplomacy::upkeep_waived_by`.
-    pub fn alliance_upkeep_waived_by(&self, a: TeamId, b: TeamId) -> Option<TeamId> {
-        self.standings
-            .iter()
-            .map(|s| (s.team, s))
-            .find_map(|(t, s)| {
-                (t != a
-                    && t != b
-                    && (self.teams_at_war(a, t) || self.teams_at_war(b, t))
-                    && self
-                        .players
-                        .iter()
-                        .any(|p| p.alive && s.members.contains(&p.id))
-                    && (s.victory_hold.is_some()
-                        || s.vp.saturating_add(crate::scoring::NEAR_VICTORY_VP) >= s.target))
-                    .then_some(t)
-            })
+    /// Whether an Alliance between our team and `partner` would cost no upkeep this turn, because either is at
+    /// War with a team close to winning. Mirrors `diplomacy::upkeep_waived_by`. An enemy we have not met is no
+    /// War in this view, so the engine says only that there is one (`DiplomacyView::upkeep_waivers`).
+    pub fn alliance_upkeep_waived(&self, partner: TeamId) -> bool {
+        let known = self.standings.iter().any(|s| {
+            s.team != self.team
+                && s.team != partner
+                && (self.teams_at_war(self.team, s.team) || self.teams_at_war(partner, s.team))
+                && self.near_victory(s)
+        });
+        known || self.diplomacy.upkeep_waivers.contains(&(partner, None))
+    }
+
+    /// Whether the team of `s` is close to winning: `scoring::near_victory` from public information.
+    pub fn near_victory(&self, s: &TeamStanding) -> bool {
+        (self.players.iter()).any(|p| p.alive && s.members.contains(&p.id))
+            && (s.victory_hold.is_some()
+                || s.vp.saturating_add(crate::scoring::NEAR_VICTORY_VP) >= s.target)
     }
 
     #[inline(always)]
