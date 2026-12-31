@@ -1,3 +1,4 @@
+import sizes from '../../../crates/render/unitScale.json';
 import { expect, it, vi } from 'vitest';
 import type { CombatPlan, FxIntercept, FxShot, Pt, ShotKind } from './combatFx';
 import type { Ground, TableView } from './combatFxTable';
@@ -19,6 +20,7 @@ const { drawTableFx } = await import('./combatFxTable');
 const { rnd, INTERCEPT_FALL_MS } = await import('./combatFx');
 const { MACHINES } = await import('./unitPoses');
 
+const hull = (high: number, pack: keyof typeof sizes) => high * sizes[pack] - 2.772 * (sizes[pack] - 1);
 const KINDS: ShotKind[] = ['arrows', 'bolts', 'shot', 'stone', 'ball', 'shell', 'rocket', 'drone', 'bombs'];
 const shot = (kind: ShotKind, at: Partial<FxShot> = {}): FxShot => ({ kind, from: { x: 100, y: 200 }, to: { x: 260, y: 200 }, launch: 1000, flight: 700, hit: true, city: false, atCity: false, target: 2, shooter: 1, seed: 7, ...at });
 const plan = (over: Partial<CombatPlan>): CombatPlan => ({ volley: 0, stepMs: 400, total: 9000, shots: [], clashes: [], deaths: [], captures: [], loots: [], intercepts: [], wallBars: new Map(), breaches: [], moves: new Map(), ghosts: [], cueDelay: new Map(), hp: new Map(), ...over } as unknown as CombatPlan);
@@ -33,7 +35,7 @@ const everything = () => plan({
 
 type Plane = { solid: boolean; share: number; at: Pt | null };
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { visibleShooter?: TableView['visibleShooter']; defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike; rear?: Pt; missile?: Missile }; plane?: Plane | TableView['plane'] } = {}) {
+function calls(p: CombatPlan, t: number, over: { visibleShooter?: TableView['visibleShooter']; defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike; turn?: number; rear?: Pt; missile?: Missile }; plane?: Plane | TableView['plane'] } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -533,6 +535,26 @@ it('centres the tank burst on the struck stand or facing wall, from either side'
   }
 });
 
+it('follows a long barrel to the right of the target centre from either direction', () => {
+  for (const sign of [-1, 1]) {
+    const p = clash({ armour: true, mounted: false, guns: true, from: { x: 160 - sign * 62, y: 200 } });
+    const dust = (turn: number) => calls(p, 1600, { muzzle: { x: 160 - sign * 27, y: 154, turn } })
+      .find(c => keys.get(c.args[0])?.includes('lump-earth'))!.args[2]!;
+    expect(sign * (dust(Math.PI / 36) - dust(0))).toBeCloseTo(3.67, 1);
+  }
+});
+
+it('moves the tank impact up to the hull of the machine it hit', () => {
+  const p = clash({ armour: true, mounted: false, guns: true });
+  const centre = (kind?: UnitKind) => {
+    const chips = calls(p, 1600, { defender: { x: 177, y: 196, kind } }).filter(c => keys.get(c.args[0])?.includes('lump-earth'));
+    expect(chips).toHaveLength(10);
+    return chips[0]!.args[2]!;
+  };
+  expect(centre() - centre('Tank')).toBeCloseTo(hull(13, 'unit-tank') * 0.64);
+  expect(centre() - centre('EarlyTank')).toBeCloseTo(hull(9, 'unit-landship') * 0.64);
+});
+
 it('puts a melee hit on the near wall of a town, clear of the houses', () => {
   const town = clash({ atCity: true, defender: null, guns: false, mounted: false });
   const wall = 160 - 45 * 0.62;
@@ -657,7 +679,7 @@ it('aims at the shield, rider, machine, ship or wall, leaving misses and unavail
     const a = calls(p(at), 1710, opts).find(c => keys.get(c.args[0]) === 'table-ball')!.args;
     return [a[1] + a[3] / 2, a[2] + a[4] / 2];
   };
-  for (const [kind, high] of [['Spearman', 20], ['Cavalry', 23], ['Tank', 13]] as const) {
+  for (const [kind, high] of [['Spearman', 20], ['Cavalry', 23], ['Tank', hull(13, 'unit-tank')], ['CombatDrone', hull(24, 'unit-drones')]] as const) {
     for (const y of [170, 230]) {
       const defender = { x: 275, y, kind };
       expect(point({}, { defender })[1]).toBeCloseTo(y * 0.77 - high * 0.64);

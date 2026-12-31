@@ -5,11 +5,12 @@
 import { ARC, fallTimes, INTERCEPT_BURSTS, interceptImpacts, interceptPoses, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt, type ShotKind } from './combatFx';
 import { AIR_HEIGHT, GUNPOWDER, HEAVY, PER_SHOT, visibleAirAt, cachedSprite, drawAircraft, drawInterceptLabel, drawLootAmount, drawPlane, drawRazed, drawTrail, easeOut, playFx, washDab, type AirShade, type FxView } from './combatFxDraw';
 import { airPlanImage } from '../unitArt';
+import { groundScale, onStone } from './gunKind';
 import { MACHINES, type Poses } from './unitPoses';
 import type { Missile } from './tableMarks';
 import type { Rect } from './compass';
 import { unitClass } from '../data';
-import type { Terrain, UnitKind } from '../types';
+import type { Faction, Terrain, UnitKind } from '../types';
 
 /** What goes up in flames where it lands. A stone, a ball and small shot only hit. */
 const BURSTS: ReadonlySet<ShotKind> = new Set(['shell', 'rocket', 'drone', 'bombs']);
@@ -18,13 +19,14 @@ const THROW_RELEASE = 1000 * (24 / 67 - 0.35);
 export type Ground = 'earth' | 'sand' | 'snow' | 'stone' | 'water';
 export interface TableView extends FxView {
   /** Where a point this high over the ground is on screen (world units). */
-  up(p: Pt, rise: number): Pt;
+  up(p: Pt, rise: number, kind?: UnitKind): Pt;
+  factionOf?: ReadonlyMap<number, Faction>;
   /** What a hit throws up here. */
   ground(p: Pt): Ground;
   /** The towns' plates: smoke thins out over them. */
   plates: readonly Rect[];
   /** The visible defender’s stand in world coordinates at the instant of the blow. */
-  defender?(c: FxClash | FxShot): (Pt & { kind?: UnitKind }) | null;
+  defender?(c: FxClash | FxShot): (Pt & { kind?: UnitKind; owner?: number }) | null;
   /** Includes painted stand-ins and the ghosts of units that die later this turn. */
   visibleShooter?(id: number): boolean;
   previousT?: number;
@@ -187,6 +189,9 @@ const tongueSprite = () => cachedSprite('table-tongue', (g) => {
   for (let i = 0; i < 11; i++) washDab(g, 14 + i * 6.4, 48 + (rnd(5, i) - 0.5) * 7, 12, 16 * Math.sin(Math.PI * (0.22 + 0.72 * i / 11)), i < 7 ? '242,160,70' : '205,96,38', 0.5);
   for (let i = 0; i < 6; i++) washDab(g, 13 + i * 6, 48, 9, 7.5 - i * 0.7, '255,236,184', 0.75);
 });
+
+// The centre of the hull in the original pack. Drones fly above the stand.
+const hullHeight = (kind: UnitKind, faction?: Faction) => onStone(kind === 'CombatDrone' ? 24 : kind === 'EarlyTank' || kind === 'MechanisedInfantry' ? 9 : 13, groundScale(kind, faction));
 
 /** How much of a machine there is to burn: a gun has only its powder, a rocket truck its whole load. Then the size of the flame that stays on
  *  the wreck, where that is smaller: a rocket truck's wreck is low, and would be lost behind its own fire. */
@@ -426,9 +431,9 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const single = s.kind === 'shot' || !!missile;
     const n = single ? 1 : volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind];
     const target = (s.fieldCannon || single) && s.hit && !s.atCity ? v.defender?.(s) : null;
-    const height = on === 'water' ? 9 : target?.kind && MACHINES.has(target.kind) ? 13
+    const height = on === 'water' ? 9 : target?.kind && MACHINES.has(target.kind) ? hullHeight(target.kind, v.factionOf?.get(target.owner ?? -1))
       : target?.kind && unitClass(target.kind) === 'Mounted' ? 23 : 20;
-    const struck = target && v.up(target, height);
+    const struck = target && v.up(target, height, on === 'water' ? undefined : target.kind);
     const contact = struck ? { x: struck.x - sx * hp / 6, y: struck.y - sy * hp / 6 } : null;
     if (v.far) {
       // From the weapon, also where the piece stands beside the middle of its hex.
@@ -683,14 +688,19 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const age = t - c.t;
     const defender = c.hit && !c.atCity && age >= 0 ? v.defender?.(c) : null;
     const tip = c.guns || (c.hit && age >= 0 && age < 110) ? v.muzzle?.(c, defender ?? c.to) : null;
+    // Turn the line of fire on the board before projecting it. A long barrel aims just off centre.
+    const slope = tip?.turn ? Math.tan(tip.turn) : 0;
+    const aim = slope ? v.toScreen({ x: c.to.x - (c.to.y - c.from.y) * slope, y: c.to.y + (c.to.x - c.from.x) * slope }) : b;
+    const distance = Math.hypot(aim.x - a.x, aim.y - a.y) || 1, ax = (aim.x - a.x) / distance, ay = (aim.y - a.y) / distance;
     if (c.guns && !tip?.strike) {
       const mouth = tip ?? { x: a.x + dx * 0.2, y: a.y + dy * 0.2 - hp * 0.45 };
-      report(c.seed + 4, c.t, mouth.x, mouth.y, ux, uy, c.armour ? 1.15 : 0.7);
+      report(c.seed + 4, c.t, mouth.x, mouth.y, ax, ay, c.armour ? 1.15 : 0.7);
     }
-    // Tanks hit the same spot on the stand or wall as a Field Cannon. Lighter blows kick up dirt at the base.
-    const base = defender ? v.toScreen(defender) : b, edge = c.armour ? hp / 6 : hp / 3;
-    const p = c.atCity ? { x: b.x - ux * hp * 0.62, y: b.y - uy * hp * 0.62 * 0.76 }
-      : { x: base.x - ux * edge, y: base.y - uy * edge };
+    // Tanks hit the facing wall or the hull. Lighter blows kick up dirt at the base.
+    const hull = c.armour && on !== 'water' && defender?.kind && MACHINES.has(defender.kind) ? v.up(defender, hullHeight(defender.kind, v.factionOf?.get(defender.owner ?? -1)), defender.kind) : null;
+    const base = hull ?? (defender ? v.toScreen(defender) : b), edge = c.armour ? hp / 6 : hp / 3;
+    const p = c.atCity ? { x: aim.x - ax * hp * 0.62, y: aim.y - ay * hp * 0.62 * 0.76 }
+      : { x: base.x + (aim.x - b.x) - ax * edge, y: base.y + (aim.y - b.y) - ay * edge };
     // Its smoke is pale: a dark cloud this near the struck piece would look like a loss.
     if (c.armour) { burst(c.seed, c.t, on, p.x, p.y, 0.8, true, thick, STILL, ux > 0 ? -1 : 1, 'smoke'); return; }
     const fleck = c.hit && c.guns && !!tip && !tip.strike && !v.reducedMotion;
@@ -722,14 +732,14 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       return;
     }
     const lands = d.t + (d.atContact ? MELEE_LANDS : LANDS)[machine ? 'machine' : 'body'];
-    if (machine) { blaze(d, p, on, lands); return; }
+    if (machine) { blaze(d, p, on, lands, v.up(at, hullHeight(d.unit.kind, v.factionOf?.get(d.unit.owner)), d.unit.kind)); return; }
     air(on, d.seed + 2, lands, 480, p.x, p.y + hp * 0.06, 14, 0.09, 0.27, 0.8, 0.1, 1);
     thrown(on, d.seed, lands, p.x, p.y + hp * 0.05, 0.55, 5, true);
   }
 
   /** A machine blows up before anything of it breaks: fire and torn plates fly out past its base, it burns for as long as it lies there, and a
    *  dark column climbs from it and clears as it goes. */
-  function blaze(d: FxDeath, p: Pt, on: Ground, lands: number) {
+  function blaze(d: FxDeath, p: Pt, on: Ground, lands: number, hull: Pt) {
     const [big, flame = big] = BLAZE[d.unit.kind] ?? [1], thick = pyreOf(plan), dt = t - d.t, lies = fallTimes(plan).lies, badges = (v.badges ?? []).map((b) => b.rect);
     // The column stands behind the fire and mostly over its own hex. It is fed while the wreck burns, and clears with it and with the word
     // "Destroyed" (`lossAlpha` in cues.ts). Its puffs go up in no pattern, of unlike sizes and shapes, or they show as rows of balls.
@@ -745,11 +755,11 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     // The dust rises as the wreck comes down.
     air(on, d.seed + 2, lands, 820, p.x, p.y + hp * 0.06, 12, 0.1 * big, 0.25 * big, 0.95 * big, 0.06, 0.8);
     // The burst itself.
-    glow(d.t, p.x, p.y - hp * 0.15, hp * 0.95 * big, 240);
-    air('fire', d.seed + 4, d.t, 430, p.x, p.y - hp * 0.1, 13, 0.14 * big, 0.33 * big, 0.85 * big, 0.5 * big, 1);
-    glow(d.t, p.x, p.y - hp * 0.15, hp * 0.5 * big, 150);
+    glow(d.t, hull.x, hull.y, hp * 0.95 * big, 240);
+    air('fire', d.seed + 4, d.t, 430, hull.x, hull.y, 13, 0.14 * big, 0.33 * big, 0.85 * big, 0.5 * big, 1);
+    glow(d.t, hull.x, hull.y, hp * 0.5 * big, 150);
     thrown(on, d.seed, d.t + 30, p.x, p.y + hp * 0.05, 0.7 * big, 8);
-    thrown('metal', d.seed + 9, d.t + 20, p.x, p.y - hp * 0.1, 1.05 * big, Math.round(7 * big));
+    thrown('metal', d.seed + 9, d.t + 20, hull.x, hull.y, 1.05 * big, Math.round(7 * big));
     // Flames on the wreck, until it goes.
     for (let i = 0; 160 + i * 95 < lies + 60; i++) air('fire', d.seed + 60 + i * 3, d.t + 160 + i * 95, 330, p.x + (rnd(d.seed, i + 90) - 0.5) * hp * 0.4 * flame, p.y - hp * 0.06, 3, 0.09 * flame, 0.19 * flame, 0.14 * flame, 0.42 * flame, 0.95);
     if (dt > 120 && dt < lies + 250) { const r = hp * 0.42 * (big + (flame - big) * Math.min(1, (dt - 120) / 130)) * (1 + 0.12 * Math.sin(dt / 37)); stamp(glowSprite(Math.floor(dt / 90) % 3), p.x, p.y - hp * 0.08, r, r * 0.8, 0.7 * Math.min(1, (lies + 250 - dt) / 250) * veil(p.x, p.y, r)); }

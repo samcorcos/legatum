@@ -24,6 +24,7 @@ import { clearOverlays } from './clearOverlays';
 import { hasLinuxHardwareGpu, LINUX_HARDWARE_GPU_ARGS, mergeChromiumArgs } from '../e2e/chromiumGpu';
 import { planTurn } from './soloMatch';
 import { guestConnection, hostLastStand, lawfulCities } from './onlineViews';
+import { takeTurns } from './firstFrameTurn';
 import { monitorSurface } from './surfaceMonitor';
 // @ts-expect-error plain .mjs helper without types
 import { startStaticServer } from './serve.mjs';
@@ -136,6 +137,7 @@ async function watch(page: Page, baseURL: string, chosen = true) {
       if (/\/(legatum_map|map-gpu\/)/.test(e.blockedURI) || e.blockedURI.startsWith('blob')) throw Error(e.blockedURI);
     });
   });
+  if (built && gpu) await takeTurns(page, new URL(modulePath, baseURL));
   return { requests, errors };
 }
 
@@ -472,7 +474,7 @@ test.describe('optional Rust map surface', () => {
     const { errors } = await watch(page, baseURL!);
     let resume!: () => void;
     const held = new Promise<void>(resolve => { resume = resolve; });
-    await page.route('**' + modulePath, async route => { await held; await route.continue(); });
+    await page.route('**' + modulePath, async route => { await held; await route.fallback(); });
     await openLateRace(page);
     await clearOverlays(page);
     const incoming = page.waitForRequest('**' + modulePath);
@@ -732,6 +734,7 @@ test.describe('optional Rust map surface', () => {
       document.body.append(canvas);
       const ctx = copy.getContext('2d', { willReadFrequently: true })!;
       const renderer = await module.open_map(canvas, () => {});
+      await (window as unknown as { mapTurn(map: object): Promise<void> }).mapTurn(renderer);
       const draw = async () => {
         for (let attempt = 0; attempt < 120; attempt++) {
           await new Promise(requestAnimationFrame);
@@ -898,14 +901,15 @@ test.describe('optional Rust map surface', () => {
         const m = (window as unknown as Host).legatumMap, { x, y, zoom } = m.visibleCamera;
         if (m.camera.x !== x || m.camera.y !== y || m.camera.zoom !== zoom) return null;
         const p = m.toScreen(h);
-        const box = document.querySelector('[data-game-map]')!.getBoundingClientRect();
-        return { x: box.left + p.x, y: box.top + p.y };
+        const canvas = document.querySelector('[data-game-map]')!, box = canvas.getBoundingClientRect();
+        const at = { x: box.left + p.x, y: box.top + p.y };
+        // Moving the mouse over the unit panel would cancel the glide that uncovers the city.
+        return document.elementFromPoint(at.x, at.y) === canvas ? at : null;
       }, cityPos);
       let at = { x: 0, y: 0 };
       await expect.poll(async () => {
         const aim = await point();
         if (!aim) return false;
-        // More than 8 pixels of mouse movement also calls off the glide that clears the unit of the panels.
         await page.mouse.move(aim.x + 12, aim.y + 12);
         await page.mouse.move(aim.x, aim.y);
         await page.waitForTimeout(100);

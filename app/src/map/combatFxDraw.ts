@@ -97,7 +97,7 @@ export interface FxView {
   /** What the turn's damage figures cover on screen, those not showing yet included: the interception slip keeps clear of them. */
   figures?: readonly Box[];
   /** Where a modelled unit fires or strikes, on screen: its point, or its feathers where `tail` says so (3D only). A painted unit has none: its shot leaves its token. */
-  muzzle?(s: FxShot | FxClash, defender?: Pt): (Pt & { tail?: boolean; strike?: HandStrike; rear?: Pt; missile?: Missile }) | null;
+  muzzle?(s: FxShot | FxClash, defender?: Pt): (Pt & { tail?: boolean; strike?: HandStrike; turn?: number; rear?: Pt; missile?: Missile }) | null;
   /** An aircraft of the fight at `t` on the 3D table: whether it is solid, how much of it shows, and where on screen a solid one is (null: not in the air). Without it all are painted. */
   plane?(of: FxShot | FxIntercept, which: 'striker' | 'fighter', t: number): { solid: boolean; share: number; at: Pt | null };
 }
