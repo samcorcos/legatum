@@ -50,6 +50,8 @@ const FRONT: [f32; 2] = [15., 62.];
 const WIDEST: f32 = LANE[1] + 0.4;
 /// How far past a gate one that is wholly out of it gets back to its own side of the road.
 const MERGE: f32 = 12.;
+/// How far past a gate one leaves it free for the next, who by then finds room to pass.
+const CLEAR: f32 = 10.;
 /// How far before a gate it begins to turn its front to the middle of the opening.
 const ALIGN: f32 = 9.;
 /// How quickly the passing steering look-ahead eases in and out (share of `trail` per second).
@@ -83,7 +85,7 @@ impl Route {
     /// Its model, how many units it goes in a second, and half its length.
     pub fn kind(&self) -> (&'static str, f32, f32) {
         match self.era {
-            0..=2 => ("packhorse", 3., 2.),
+            0..=2 => ("packhorse", 3.5, 2.),
             3..=4 => ("wagon", 3.5, 4.6),
             5..=6 => ("lorry", 4.5, 3.6),
             _ => ("semi", 5., 4.6),
@@ -158,7 +160,7 @@ struct Gate {
 impl Gate {
     /// From where to where one so long goes in the middle of the road, with no room for another who comes the other way.
     fn span(&self, half: f32) -> [f32; 2] {
-        let past = if self.out { [1., MERGE] } else { [MERGE, 1.] };
+        let past = if self.out { [1., CLEAR] } else { [CLEAR, 1.] };
         [self.at - half - past[0], self.at + half + past[1]]
     }
 }
