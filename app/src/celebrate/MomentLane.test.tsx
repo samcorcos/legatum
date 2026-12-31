@@ -4,6 +4,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CelebrationProvider, CounterDelta, MomentLane, momentPresentation } from './MomentLane';
+import type { ReportLine } from '../format';
 import { celebrationFixture, unlockCelebrationFixture } from '../test/celebrationFixture';
 import { useGame } from '../store';
 import { SeatBar } from '../ui/SeatBar';
@@ -318,6 +319,25 @@ describe('the tech unlock card', () => {
     act(() => useGame.setState({ techOpen: false }));
     expect(!!host.querySelector('.report')).toBe(way !== 'automatic');
     expect(useGame.getState().heldReportRequest).toBeUndefined();
+  });
+
+  it('putting it off leaves the report closed; See why asked for behind it opens the report there afterwards (#4132)', async () => {
+    const stage = async () => {
+      await unlockCelebrationFixture(true, true);
+      const { report } = useGame.getState();
+      const why: ReportLine = { category: 'orders', text: 'Order failed: too far', details: [], at: null, players: [], weight: 1, tone: 'bad', urgent: { kind: 'failed', label: 'An order failed' } };
+      useGame.setState({ report: { ...report!, lines: [[why]] }, reportOpen: false });
+    };
+    await stage(); render();
+    key('Escape');
+    expect(unlock()).toBeNull();
+    expect(host.querySelector('.report')).toBeNull();
+    await stage(); render();
+    click('.urgent-first');
+    expect(unlock()).not.toBeNull();
+    expect(host.querySelector('.report')).toBeNull();
+    key('Escape');
+    expect(host.querySelector('.rline.asked')?.textContent).toContain('Order failed: too far');
   });
 
   it.each([false, true])('keeps a request made on the first of two held cards through research (short: %s)', async (isShort) => {

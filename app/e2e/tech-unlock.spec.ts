@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
-import { endPlanning } from './turnActions';
+import { endPlanning, shownReport } from './turnActions';
 import { auditLayout } from './layoutAudit';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
@@ -47,7 +47,7 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await page.mouse.move(size.width - 2, size.height - 2);
     await page.screenshot({ path: `test-results/gunpowder-unlock-${size.width}x${size.height}.png`, animations: 'disabled' });
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('complementary', { name: 'Turn report' })).toContainText('Musketman (from Pikeman)');
+    await expect(await shownReport(page)).toContainText('Musketman (from Pikeman)');
   });
 
   test('the card names the unlock; Return opens the city with its normal build list', async ({ page }) => {
@@ -116,7 +116,9 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await page.keyboard.press('Escape');
     await expect(card(page)).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).toEqual({ kind: 'unit', id: settler });
-    // The new turn's report is open too: up to 1411 px wide it hides the legend, wider the legend sits under it.
+    // Dismissing the card leaves the report closed (#4132). Opened over the legend: up to 1411 px wide it hides the legend, wider the legend sits under it.
+    await expect(page.getByRole('complementary', { name: 'Turn report' })).toHaveCount(0);
+    await shownReport(page);
     if (size.width > 1411) await expect(legend).toBeVisible();
     else await expect(legend).toBeHidden();
     // Closed, the legend is back on top.
@@ -138,9 +140,8 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
       s.select({ kind: 'unit', id });
     });
     const legend = page.locator('.lens-legend');
-    // The new turn's report opens by itself after the card. Up to 1411 px wide it hides the legend (minimap.css).
-    const report = page.getByRole('complementary', { name: 'Turn report' });
-    await expect(report).toBeVisible();
+    // Up to 1411 px wide the report hides the legend (minimap.css).
+    const report = await shownReport(page);
     if (size.width > 1411) await expect(legend).toBeVisible();
     else await expect(legend).toBeHidden();
     await page.mouse.move(size.width - 2, size.height - 2);
@@ -180,7 +181,7 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await expect(node.locator('.new-diamond, .era-new')).toHaveCount(0);
   });
 
-  test('a click or drag on the map leaves it up; Esc then brings the report, whose line reopens it', async ({ page }) => {
+  test('a click or drag on the map leaves it up; the report’s line reopens it after Esc', async ({ page }) => {
     await startOnTheLastResearchTurn(page);
     await endPlanning(page);
     await expect(card(page)).toBeVisible();
@@ -192,8 +193,7 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await expect(card(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(card(page)).toHaveCount(0);
-    const report = page.getByRole('complementary', { name: 'Turn report' });
-    await expect(report).toBeVisible();
+    const report = await shownReport(page);
     const line = report.getByRole('button', { name: /researched Currency · unlocks Revenue Office/ });
     await expect(line).toBeVisible();
     await line.click();

@@ -3,9 +3,9 @@ import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, Terrain, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
-import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
-import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
-import { isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
+import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, WIND_UP_MS, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
+import { AIR_BEHIND, AIR_BESIDE, AIR_BESIDE_HEADING, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
+import { gunTurn, isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
 import type { RenderInput } from './render';
 import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './unitModel';
 import { watches } from './watch';
@@ -56,7 +56,7 @@ const CORNER_MS = 80;
 const WATCH_MS = 160;
 const SLIP_MS = 90;
 
-interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number; shove: number }
+interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number; shove: number; /** It only shoves and tips him: he goes on with the strike that it answers. */ answer?: true }
 interface Member { unit: UnitView; death?: number; atContact?: boolean }
 /** Whether two players are one side: the same one, or on one permanent team, whose units share hexes too. */
 type Allied = (a: number, b: number) => boolean;
@@ -75,7 +75,7 @@ interface Rolling {
   since: number;
   puffs: Puff[];
 }
-interface Memory { /** Which way it faces at rest, if not as its pack has it (`watches`). */ watch?: number; kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; /** How soon a winner begins to turn back (ms on the clock of the replay). */ turnsIn?: number; gone?: Pt; pace: Pt; usual: Pt; left?: boolean }
+interface Memory { /** Which way it faces at rest, if not as its pack has it (`watches`). */ watch?: number; kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; /** How soon a winner begins to turn back (ms on the clock of the replay). */ turnsIn?: number; gone?: Pt; pace: Pt; usual: Pt; fall?: number }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -108,7 +108,7 @@ function beatsOf(plan: CombatPlan): Map<number, Beat[]> {
   const beats = new Map<number, Beat[]>();
   const add = (id: number | null, b: Beat) => { if (id != null) beats.set(id, [...beats.get(id) ?? [], b]); };
   const strike = (id: number | null, at: number, from: Pt, to: Pt) =>
-    add(id, { clip: Clip.Strike, from: Math.max(0, at - STRIKE_MS * CONTACT), at, to: at + STRIKE_MS * (1 - CONTACT), heading: heading(from, to), shove: 0 });
+    add(id, { clip: Clip.Strike, from: Math.max(0, at - WIND_UP_MS), at, to: at + STRIKE_MS * (1 - CONTACT), heading: heading(from, to), shove: 0 });
   const hit = (id: number | null, at: number, from: Pt, to: Pt, shove: number) =>
     add(id, { clip: Clip.Hit, from: Math.max(0, at - TURN_MS), at, to: at + HIT_MS, heading: heading(to, from), shove });
   for (const s of plan.shots) {
@@ -118,6 +118,11 @@ function beatsOf(plan: CombatPlan): Map<number, Beat[]> {
   for (const c of plan.clashes) {
     strike(c.attacker, c.t, c.from, c.to);
     if (c.hit) hit(c.defender, c.t, c.from, c.to, c.mounted || c.armour ? 7 : 5);
+  }
+  for (const c of plan.answers ?? []) {
+    // One who has only just struck a blow of his own doesn't begin another: the clip would start over in the middle of it.
+    if (!plan.clashes.some(o => o.attacker === c.attacker && o.t <= c.t && o.t > c.t - WIND_UP_MS)) strike(c.attacker, c.t, c.from, c.to);
+    add(c.defender, { clip: Clip.Hit, from: c.t, at: c.t, to: c.t + HIT_MS, heading: heading(c.from, c.to) + Math.PI, shove: 5, answer: true });
   }
   // Of two at the same moment, the blow it deals goes before the one it takes.
   for (const list of beats.values()) list.sort((a, b) => a.at - b.at || Number(a.clip === Clip.Strike) - Number(b.clip === Clip.Strike));
@@ -162,8 +167,8 @@ function shoved(beats: readonly Beat[], t: number, member: Member, weight: Give,
     const dt = t - b.at;
     if (!b.shove || dt <= 0 || dt >= SHOVE_MS || tooLate(b, member)) continue;
     const dx = Math.sin(b.heading), dy = -Math.cos(b.heading);
-    // Keep the shake from fxUnits on vehicles. Elsewhere remove it without disturbing a lunge or shot.
-    const f = vehicle ? 0 : flinch(dt);
+    // Keep the shake from fxUnits on vehicles. Elsewhere remove it without disturbing a lunge or shot. An answer has none.
+    const f = vehicle || b.answer ? 0 : flinch(dt);
     shake.x += dx * f; shake.y += dy * f;
     const k = vehicle ? b.shove * (dt < 60 ? 1 - (1 - dt / 60) ** 2 : 1 - smooth((dt - 60) / (SHOVE_MS - 60)))
       : Math.min(SHOVE_MOST, 3 + b.shove) * smooth(dt / 100) * (1 - smooth((dt - 160) / (SHOVE_MS - 160)));
@@ -212,7 +217,7 @@ const DIPS: Partial<Record<UnitKind, number>> = {
   EarlyTank: -0.22, Tank: -0.26, MainBattleTank: -0.26, MechanisedInfantry: -0.2, AutonomousArmour: -0.24,
 };
 /** Which way they rest (`base.rest` in their packs). */
-const restsAt = (kind: UnitKind) => kind === 'MechanisedInfantry' ? 2.6 : -0.8;
+const restsAt = (kind: UnitKind) => kind === 'MechanisedInfantry' ? 2.6 : kind === 'Artillery' ? -0.55 : -0.8;
 /** The short way round. */
 const short = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 /** The most of that, for a quick march. */
@@ -261,7 +266,7 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
   const known = waitLists.get(plan);
   if (known) return known;
   const waits = new Map<FxStep, Wait>();
-  const { enter, entered, lies, gone } = fallTimes(plan), bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), atContact: d.atContact, fell: d.t, until: d.t + enter, end: d.t + entered }));
+  const { enter, entered, lies, gone } = fallTimes(plan), bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), atContact: d.atContact, fell: d.t - (d.late ?? 0), until: d.t + enter, end: d.t + entered }));
   for (const [id, steps] of plan.moves) steps.forEach((s, i) => {
     const won = (b: typeof bodies[number]) => b.atContact && plan.clashes.find(c => !c.lunge && c.attacker === id && c.defender === b.id && c.t === b.fell && c.t >= s.t0);
     const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.fell <= s.t1)
@@ -639,7 +644,7 @@ const slotOffset = (m: Member, plan: CombatPlan, t: number, slot: number | undef
   slot === undefined ? { x: 0, y: 0 } : (towns.has(hexKey(whereabouts(m, plan, t))) ? townStack : pieceOffset)(slot);
 
 type Side = 'attacker' | 'defender';
-type Contact = Pt & { home: number; kind?: UnitKind };
+type Contact = Pt & { home: number; kind: UnitKind; owner: number };
 type ContactCache = Map<FxClash | FxShot, Partial<Record<Side, Contact | null>>>;
 interface FightContext { all: Member[]; allied: Allied; towns: Set<string>; small: Set<string>; giving: ReturnType<typeof givingWay>; rooms: Map<Beat, number>; places: Map<number | null, [ContactCache, ContactCache]> }
 const fightCache = new WeakMap<PlayerView, WeakMap<CombatPlan, Map<number | null, FightContext>>>();
@@ -750,7 +755,7 @@ export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedA
   });
   const slip = input.reducedMotion ? { x: 0, y: 0 } : slipAt(member, view, plan, t, ctx.all, ctx.allied, ctx.towns, airUnit);
   const { x, y, home } = finishPlace(base, slip, member, view, plan, t, ctx.all, ctx.allied, ctx.small, ctx.giving, ctx.rooms, beatsOf(plan).get(member.unit.id) ?? []);
-  const place = { x, y, home, ...('target' in blow && { kind: member.unit.kind as UnitKind }) };
+  const place = { x, y, home, kind: member.unit.kind as UnitKind, owner: member.unit.owner };
   places[role] = place;
   return place;
 }
@@ -835,7 +840,9 @@ export function unitPoser() {
         const broken = cut && arrives;
         if (was && (was.state !== state || broken)) {
           const gap = { x: was.at.x - still.x, y: was.at.y - still.y };
-          m.slip = input.reducedMotion || !arrives && Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
+          // An aircraft crosses most of a hex when a second unit joins its garrison.
+          const limit = HEX_SIZE * (shown!.plane === u.id ? 1.5 : 0.95);
+          m.slip = input.reducedMotion || !arrives && Math.hypot(gap.x, gap.y) > limit ? { x: 0, y: 0 } : gap;
         }
         m.enters = wait?.strike && step!.to;
         const keep = Math.exp(-Math.max(dt, went, unseen) / SLIP_MS);
@@ -848,7 +855,7 @@ export function unitPoser() {
         m.gear = { x: rest.x + ((m.gear?.x ?? 0) - rest.x) * lag, y: rest.y + ((m.gear?.y ?? 0) - rest.y) * lag };
 
         // A blow on its way interrupts nothing until it lands.
-        const own = beats?.get(u.id) ?? [];
+        const blows = beats?.get(u.id) ?? [], own = blows.some(b => b.answer) ? blows.filter(b => !b.answer) : blows;
         const running = [...own].reverse().filter(b => t >= starts(b, steps) && (t < b.to || fallen || (b === wait?.strike && t < wait.until)));
         const beat = running.find(b => b.clip === Clip.Strike || t >= b.at) ?? running[0];
         // A second attack may begin exactly as the winner arrives.
@@ -858,7 +865,8 @@ export function unitPoser() {
         // In a replay it keeps its eye where it was until its own part is over, or it would turn from an enemy who is about to strike.
         const acted = own.some(b => b.to <= t) || !!steps?.some(s => (waits?.get(s)?.end ?? s.t1) <= t);
         const pending = death !== undefined || own.some(b => b.to > t) || !!steps?.some(s => (waits?.get(s)?.end ?? s.t1) > t);
-        const eyes = watched.get(u.id);
+        const gunOffset = water ? 0 : gunTurn(u.kind, base.piece.faction);
+        const looks = watched.get(u.id), eyes = looks === undefined ? undefined : looks + gunOffset;
         // Between two of them it stays as the last one left it.
         const eyed = was?.watch !== undefined || eyes !== undefined;
         m.watch = !fx || !was || acted && !pending ? eyes : acted && eyed && m.turn > 0 ? m.rolling?.way ?? m.facing : was.watch;
@@ -1003,19 +1011,22 @@ export function unitPoser() {
           // Leave idle twice as fast and still land at the end of the original fall.
           progress = member.atContact ? k + k * (1 - k) ** 2 : k;
           fade = fallenAway(fx!.plan, t - death!);
-          // A rider and his horse go over toward the player (the board has both falls), and never change sides on the way down.
-          m.left ??= Math.sin((fighting ? beat.heading : m.facing) - (cam.table?.turn ?? 0) * Math.PI / 180) > 0;
-          total = Number(m.left);
+          // Which of his falls a rider shows (`fell` in board.rs): 1 facing left on the screen, 2 facing left and up, 0 the rest. He never changes it on the way down.
+          const seen = (fighting ? beat.heading : m.facing) - (cam.table?.turn ?? 0) * Math.PI / 180;
+          total = m.fall ??= Math.sin(seen) <= 0 ? 0 : Math.cos(seen) > -0.5 ? 1 : 2;
         }
 
-        const facing = fighting ? beat.heading : leg ? heading(leg.a, leg.b) : undefined;
+        // A winning tank straightens its gun before it starts driving into the hex.
+        const aside = gunOffset && fighting && beat === wait?.strike ? gunOffset * smooth(clamp((wait.until - t) / TURN_MS)) : gunOffset;
+        const beside = town && slot === AIR_BESIDE;
+        const facing = fighting ? beat.heading + aside : leg ? heading(leg.a, leg.b) : beside ? AIR_BESIDE_HEADING : undefined;
         // His turn runs by the clock of the fight, also over what a fast replay left out at its end.
         m.turnsIn = turning && turning.turns! - t;
         const turnsIn = m.turnsIn ?? (unseen && !input.reducedMotion ? was?.turnsIn : undefined), back = turnsIn !== undefined && turnsIn <= unseen;
         // At rest, or as he arrives, he turns to the enemy he watches, if there is one.
         const calm = back || facing === undefined, aim = calm && !fallen && m.watch !== undefined ? m.watch : facing;
         // Whoever strikes faces his mark by then, however little time he has: his shot leaves along that line.
-        const due = !fighting || beat.clip !== Clip.Strike ? 0 : t >= beat.at ? 1 : went / (beat.at - t + went);
+        const due = beside && !was ? 1 : !fighting || beat.clip !== Clip.Strike ? 0 : t >= beat.at ? 1 : went / (beat.at - t + went);
         if (heavy) {
           if (facing !== undefined && (!ending || fighting)) {
             if (!heavy.out) { heavy.out = true; heavy.from = m.facing = heavy.way; m.turn = 0; }
@@ -1046,7 +1057,7 @@ export function unitPoser() {
         if (back && m.watch === undefined) m.turn = Math.min(m.turn, clamp(1 - (unseen - turnsIn!) / RETURN_MS));
         next.set(u.id, m);
 
-        const placed = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
+        const placed = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, blows);
         const { way, give } = placed, off = { x: placed.x - m.at.x, y: placed.y - m.at.y };
         // What had pushed him when he was cut off eases away as well, but for what still does.
         const left = broken && was!.off ? { x: was!.off.x - off.x, y: was!.off.y - off.y } : m.eases ?? { x: 0, y: 0 };
@@ -1068,7 +1079,7 @@ export function unitPoser() {
           for (const p of puffs) if (dry(p.tile)) dust.push({ x: p.x, y: p.y, big: p.big, seed: p.seed, k: p.ms / DUST_MS, land: view.tiles[p.tile]!.terrain });
         }
         settling ||= !!m.eases || !fallen && calm && (heavy || aim === undefined ? m.turn > 0 : m.turn < 1 || m.facing !== aim) || !!heavy && (!!heavy.rises || heavy.puffs.length > 0) || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
-        const lean = leaning(own, t, member, base.piece.kind, give);
+        const lean = leaning(blows, t, member, base.piece.kind, give);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         let sent: Clip = clip, rolled = m.rolled;
         if (clip === Clip.Walk && giveOf(base.piece) === 1 && !water) {

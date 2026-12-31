@@ -145,26 +145,44 @@ export const feel = Object.fromEntries(Object.keys(patterns).map((name) =>
 )) as Record<Exclude<FeelName, 'ready'>, (soundHook?: CelebrationSound) => void> & { ready(isReady?: boolean): void };
 feel.ready = (isReady: boolean = true) => emit('ready', isReady);
 
+/**
+ * One turn call, then the next. A slow first map render can make pre-scheduled timers runnable together, and a player's
+ * tap can own the debounce: wait it out rather than lose the beat.
+ */
+function deliver(name: FeelName, accepted: () => boolean, hook?: CelebrationSound, then?: () => void): void {
+  if (accepted()) {
+    const delay = blockedUntil - performance.now();
+    if (delay > 0) { later(turnTimers, () => deliver(name, accepted, hook, then), delay); return; }
+    emit(name, undefined, accepted, hook);
+  }
+  then?.();
+}
+
+/** Whether a turn's call still stands: a map gesture ends the celebratory ones, never a loss. */
+function standing(name: FeelName, hook: CelebrationSound | undefined, current: () => boolean): () => boolean {
+  const token = celebrationGeneration;
+  return () => current() && (!(hook || name === 'discovery') || token === celebrationGeneration);
+}
+
+/** The call of a turn's card or alarm, as it comes up; the next turn cancels it. */
+export function playCardFeedback(name: FeelName, hook?: CelebrationSound): void {
+  if (!feedbackWanted()) return;
+  const token = turnGeneration;
+  deliver(name, standing(name, hook, () => token === turnGeneration), hook);
+}
+
 /** Start after Ready's acknowledgement; replace old turns and cancel on viewer/session changes. */
 export function playTurnFeedback(calls: readonly FeelName[], stillCurrent: () => boolean = () => true, hooks: Partial<Record<FeelName, CelebrationSound>> = {}): void {
   cancelTurnFeedback();
   if (!feedbackWanted()) return;
   const token = turnGeneration;
-  const celebrationToken = celebrationGeneration;
   const current = () => token === turnGeneration && stillCurrent();
   const sequence = calls.slice(0, 4);
+  const beats = sequence.map((name) => ({ name, accepted: standing(name, hooks[name], current) }));
   const next = (index: number) => {
-    if (!current() || index >= sequence.length) return;
-    const name = sequence[index];
-    const accepted = () => current() && (!(hooks[name] || name === 'discovery') || celebrationToken === celebrationGeneration);
-    if (accepted()) {
-      // A slow first map render can make all pre-scheduled timers runnable together.
-      // Space from actual delivery, and defer a beat if a player's tap owns the debounce.
-      const delay = blockedUntil - performance.now();
-      if (delay > 0) { later(turnTimers, () => next(index), delay); return; }
-      emit(name, undefined, accepted, hooks[name]);
-    }
-    later(turnTimers, () => next(index + 1), 120);
+    const call = beats[index];
+    if (!current() || !call) return;
+    deliver(call.name, call.accepted, hooks[call.name], () => later(turnTimers, () => next(index + 1), 120));
   };
   later(turnTimers, () => next(0), 120);
 }

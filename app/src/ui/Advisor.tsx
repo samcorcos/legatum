@@ -16,7 +16,9 @@ import { isPaused } from '../pause';
 import type { GameClient } from '../client';
 import type { Hex, PlayerView } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
-import { FactionMark } from './bits';
+import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
+import { bubbleSpots, readScreen, stageLayout } from './advisorStage';
+import { bigMoment } from './ask/moments';
 import { Kbd } from './index';
 import { useGuide } from './guideState';
 import { useOverlays } from '../map/overlays';
@@ -25,8 +27,9 @@ import type { Stance } from '../map/view';
 import { discoveriesUsed } from './advisorDiscovery';
 import { researchChosen } from '../orders';
 import { WONDER_LIST } from '../missions/model';
-import { useAsk } from './ask/askState';
-import { advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
+import { adviceQuestion, saysMore } from './ask/advice';
+import { openAsk, show, turnOf, useAsk, useCanAsk } from './ask/askState';
+import { askable, advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useFightsPlaying } from '../celebrate/FightStrip';
 
@@ -230,7 +233,8 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   if (!hit || !(el === hit || el?.contains(hit))) return null;
   // Improve's rows (Upgrade, Siege) sit right under their heading in a small window: the ring lies on the button's edge.
-  if (el?.closest('.improve-row')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, tile: false, inset: true };
+  // A build row's Buy stands close beside its turns.
+  if (el?.closest('.improve-row') || el?.matches('.btn-buy')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, tile: false, inset: true };
   // The ring stays on screen: a control at the window's edge gets a thinner gap on that side.
   const pad = 6, edge = 3;
   const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
@@ -276,7 +280,9 @@ export type AdvisorPlacement =
   | { readonly kind: 'hidden' }
   | { readonly kind: 'in-dialog'; readonly rect: DialogBox | null }
   | { readonly kind: 'in-placement'; readonly rect: PlacementBox | null }
-  | { readonly kind: 'desktop'; readonly top: number | null; readonly left: number | null };
+  | { readonly kind: 'desktop'; readonly top: number | null; readonly left: number | null;
+    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** What it may cover, because the card would too: a city's banner, or the minimap where the card would cover a panel or him. */ readonly loose?: 'city' | 'map';
+    /** The card had to stand where he does: his face on it speaks for him. */ readonly over?: boolean };
 
 export type AdvisorPlacementMode = AdvisorPlacement['kind'];
 
@@ -318,7 +324,7 @@ export function placementEqual(a: AdvisorPlacement, b: AdvisorPlacement): boolea
     }
     case 'desktop': {
       const bd = b as Extract<AdvisorPlacement, { kind: 'desktop' }>;
-      return a.top === bd.top && a.left === bd.left;
+      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && a.loose === bd.loose && !!a.over === !!bd.over;
     }
   }
 }
@@ -412,8 +418,8 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
           return;
         }
       }
-      // A tree node can sit cut off at the edge of its own scroll area while still inside the window.
-      const box = el?.closest('.tree-scroll')?.getBoundingClientRect();
+      // A tree node or a build row can sit cut off at the edge of its own scroll area while still inside the window.
+      const box = el?.closest('.tree-scroll, .city-panel')?.getBoundingClientRect();
       const clipped = !!box && !!r && (r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right);
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
     };
@@ -510,6 +516,30 @@ function usePractice(gameKey: string | null) {
   }, [techOpen]);
 }
 
+/**
+ * The bubble's place beside the figure: where it is while that is clear, else the nearest clear one. He stands smaller where
+ * his full size would cover what he is talking about. Null where neither fits: the card then finds a place by itself.
+ */
+function besideHim(el: HTMLElement, box: DOMRect, subject: DOMRect[], clear: DOMRect[], was: { beside?: 'large' | 'small'; slim?: boolean }, moving: boolean): { at: DOMRect; size: 'large' | 'small'; slim: boolean } | null {
+  const screen = readScreen();
+  if (!screen || moving && !was.beside) return null;
+  const men = (['large', 'small'] as const).flatMap((size) => {
+    const man = stageLayout(size === 'large' ? 'speak' : 'rest', screen).figure;
+    return man && !cardCovers(subject, new DOMRect(man.left + man.width * 0.15, man.top, man.width * 0.85, man.height)) ? [{ size, man }] : [];
+  });
+  const now = men.find((m) => m.size === was.beside)?.man;
+  if (now && box.left >= 12 && box.top >= 64 && box.bottom <= screen.foot - 4 && box.right <= now.left && now.left - box.right < 140 && !cardCovers(clear, box)) return { at: box, size: was.beside!, slim: !!was.slim };
+  // A bubble is wider and lower than the card, so it is measured as one.
+  const classes = el.className, sizes = [false, true].map((slim) => {
+    el.classList.add('beside'); el.classList.toggle('slim', slim);
+    return { slim, width: el.offsetWidth, height: el.offsetHeight };
+  });
+  el.className = classes;
+  for (const { size, man } of men) for (const { slim, width, height } of sizes)
+    for (const at of bubbleSpots(man, screen.dock, screen.foot, width, height)) if (!cardCovers(clear, at)) return { at, size, slim };
+  return null;
+}
+
 export function Advisor() {
   const card = useRef<HTMLElement>(null);
   const touch = useCoarsePointer();
@@ -575,7 +605,9 @@ export function Advisor() {
     void loadWasmModule().then(() => { if (active) refreshPlan((n) => n + 1); }).catch(() => { /* Basic guidance remains available. */ });
     return () => { active = false; };
   }, [view, enabled]);
-  const hidden = paused || blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || fightsLoading || pickingMission || !enabled || !view || view.finished;
+  const takenOver = blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || fightsLoading || pickingMission || !enabled || !view || view.finished;
+  const hidden = paused || takenOver || !view;
+  const canAsk = useCanAsk();
   const turnLabel = document.querySelector<HTMLElement>('.seatbar .cta-label')?.textContent?.trim()
     ?? document.querySelector<HTMLElement>('[data-advisor-target="turn-next"]')?.getAttribute('aria-label')?.replace(/^Next decision: /, '') ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
@@ -598,14 +630,34 @@ export function Advisor() {
   const activeStep = suggestion?.steps[suggestion.current];
   const stepTargetKey = activeStep?.target?.kind === 'control' ? `${activeStep.target.name}:${activeStep.target.value ?? ''}` : activeStep?.target?.kind === 'tile' ? `${activeStep.target.hex.q},${activeStep.target.hex.r}` : '';
   useEffect(() => { setLiveAnchorKind(null); }, [stepTargetKey]);
-  const tipKey = !hidden && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
+  const talking = useAsk((s) => s.talking);
+  // While he talks his card is off the screen, so nothing counts as shown.
+  // Nor while he is about to step forward for a big moment.
+  const big = view && !hidden && !awaitingGameSync && !techOpen && !place && !talking ? bigMoment(view, tips, report?.turn === view.turn - 1 ? report.events[seat] ?? [] : []) : null;
+  const [waited, setWaited] = useState<string | null>(null);
+  const bigId = big && `${view!.turn}:${big.id}`, forward = bigId !== null && bigId !== waited;
+  useEffect(() => {
+    if (!big || !forward) return;
+    // Once the turn has settled: whatever it opens with comes first. Where he has no room, the everyday card goes on.
+    const step = window.setTimeout(() => {
+      const screen = readScreen();
+      if (screen && stageLayout('audience', screen).panel.width >= 520) openAsk('advice', big); else setWaited(bigId);
+    }, 700), give = window.setTimeout(() => setWaited(bigId), 1000);
+    return () => { window.clearTimeout(step); window.clearTimeout(give); };
+  }, [bigId, forward]);
+  const carded = !hidden && !talking && !forward;
+  const tipKey = carded && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
   // A support tip's last step points at the city, which the unit panel and the card can cover: bring it to the free map.
-  const supportCity = !hidden && suggestion?.id.startsWith('tip:support:') && suggestion.current === 1 ? suggestion.steps[1]?.target : null;
+  const supportCity = carded && suggestion?.id.startsWith('tip:support:') && suggestion.current === 1 ? suggestion.steps[1]?.target : null;
   useEffect(() => { if (supportCity?.kind === 'tile') useGame.getState().jumpTo(supportCity.hex); }, [supportCity?.kind === 'tile' ? `${supportCity.hex.q},${supportCity.hex.r}` : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
-  const showing = !hidden && suggestion ? suggestion.id : null;
-  const tileTarget = !hidden && activeStep?.target?.kind === 'tile';
+  const showing = carded && suggestion ? suggestion.id : null;
+  const tileTarget = carded && activeStep?.target?.kind === 'tile';
   useEffect(() => { useAdvisor.setState({ showing, tileTarget }); return () => useAdvisor.setState({ showing: null, tileTarget: false }); }, [showing, tileTarget]);
+  // What the player may ask about. It outlasts the card while something covers it, so the command bar opens on it.
+  useEffect(() => {
+    if (!hidden) useAsk.setState({ advice: suggestion && askable(suggestion) && saysMore(suggestion) ? { at: turnOf(useGame.getState()), said: suggestion } : null });
+  });
   useEffect(() => { useAdvisor.setState({ quiet: hidden }); return () => useAdvisor.setState({ quiet: true }); }, [hidden]);
   const [modal, setModal] = useState<HTMLDialogElement | null>(null);
   useEffect(() => {
@@ -620,6 +672,12 @@ export function Advisor() {
   }, [techOpen]);
   const inPlacement = !!placingBuild && !modal;
   const placementMode = derivePlacementMode({ hidden, hasSuggestion: !!suggestion, hasModal: !!modal, inPlacement });
+  const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}`;
+  // The step whose card has its place. Before that the card is not drawn: it never opens in one place and moves to another.
+  const [settled, setSettled] = useState<string | null>(null);
+  const arrived = useRef<{ key: string; at: number; done?: boolean } | null>(null);
+  /** The step whose card is still waiting for the map to rest. */
+  const [late, setLate] = useState<string | null>(null);
   const [placement, setPlacement] = useState<AdvisorPlacement>(() => initialPlacement(placementMode));
   // Measure the full card once per layout. Measuring the strip as a new candidate would
   // immediately make the collision disappear and alternate between the two layouts.
@@ -643,7 +701,6 @@ export function Advisor() {
         setPlacement(next);
       }
     };
-    const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}`;
     if (placementMode !== 'desktop') {
       decided.current = '';
       if (foot) setFoot(null);
@@ -661,6 +718,10 @@ export function Advisor() {
     let frame = 0;
     const measure = () => {
       const el = card.current;
+      // The bubble's opening movement is not a change of size.
+      if (el?.getAnimations?.().length) { frame = requestAnimationFrame(measure); return; }
+      if (!el) { arrived.current = null; setSettled(null); }
+      else if (arrived.current?.key !== stepKey) arrived.current = { key: stepKey, at: performance.now() };
       let nextPlacement: AdvisorPlacement = activeBaseline;
       if (placementMode === 'in-dialog' && modal) {
         const r = modal.getBoundingClientRect();
@@ -791,6 +852,7 @@ export function Advisor() {
         // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
         const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        const minimap = panelElements.find((e) => e.matches('.minimap'))?.getBoundingClientRect();
         // The Victory race stays in view at every width; the other panels only have to in a narrow window.
         const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         const coversPanel = cardCovers(kept, fallback);
@@ -802,8 +864,36 @@ export function Advisor() {
         const view2d = mapViewport(), camera = view2d ? `${view2d.x},${view2d.y},${view2d.zoom},${view2d.table?.lean},${view2d.table?.turn}` : '';
         if (moved.current.camera !== camera) moved.current = { camera, at: moved.current.camera === null ? -Infinity : performance.now() };
         // A slow frame can outlast the grace period between two moves of the same drag.
-        const panning = performance.now() - moved.current.at < 400 || !!document.querySelector('canvas[data-game-map]:active');
+        const panning = performance.now() - moved.current.at < (arrived.current!.done ? 400 : 200) || !!document.querySelector('canvas[data-game-map]:active');
+        // A moment for the map to start moving, then until it rests, but not for as long as the player keeps dragging it.
+        const age = performance.now() - arrived.current!.at;
+        // It is drawn once its place has stopped changing: a bubble that finds no clear place becomes a card for a frame before it takes a looser one.
+        const settle = (at: AdvisorPlacement) => {
+          if (age > 1600 || !panning && age > 100 && placementEqual(committedPlacement.current, at)) {
+            // At rest until the map moves again, though the wait after a move is longer from here.
+            if (!panning && !arrived.current!.done) moved.current.at = -Infinity;
+            arrived.current!.done = true;
+            setSettled(stepKey);
+          } else if (age > 200) setLate(stepKey);
+        };
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
+        const was: Partial<Extract<AdvisorPlacement, { kind: 'desktop' }>> = activeBaseline.kind === 'desktop' ? activeBaseline : {};
+        const bubble = (loose?: 'city' | 'map') => {
+          if (compact || !el.getAnimations || loose === 'map' && legend) return null;
+          const clear = panning ? every.filter(isMust) : [...every, ...panels];
+          const inMap = (r: DOMRect) => r === tools || !!minimap && r.left >= minimap.left - 1 && r.right <= minimap.right + 1 && r.top >= minimap.top - 1;
+          const spot = besideHim(el, box, [target, selectedTile, inspectedTile, heldTile, ...race].filter((r): r is DOMRect => !!r && r.width > 0), loose ? clear.filter((r) => loose === 'map' ? !inMap(r) : !ownCities.includes(r)) : clear, was, panning);
+          return spot && { kind: 'desktop' as const, top: Math.round(spot.at.top), left: Math.round(spot.at.left + spot.at.width / 2), beside: spot.size, slim: spot.slim, loose };
+        };
+        const spot = bubble(was.beside && was.loose);
+        if (spot) {
+          nextPlacement = spot;
+          settle(nextPlacement);
+          activeBaseline = nextPlacement;
+          commit(nextPlacement);
+          frame = requestAnimationFrame(measure);
+          return;
+        }
         if (inWindow && !cardCovers(panning ? every.filter(isMust) : [...every, ...panels], box)) {
           next = curTop;
           nextLeft = curLeft;
@@ -878,8 +968,14 @@ export function Advisor() {
           }
         }
         if (nextLeft === null && slot < centre) nextLeft = slot + box.width / 2;
-        nextPlacement = { kind: 'desktop', top: next, left: nextLeft };
         const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
+        const screen = readScreen(), man = screen && stageLayout('rest', screen).figure;
+        const over = !!man && cardCovers([new DOMRect(man.left, man.top, man.width, man.height)], full);
+        // The bubble gives up a city's banner where the card does, and the minimap before a panel or, in a full-size window, before the man himself.
+        nextPlacement = (!was.beside && cardCovers(ownCities, full) ? bubble('city') : null)
+          ?? (!was.beside && (cardCovers(panels, full) || over && innerWidth > 960) ? bubble('map') : null)
+          ?? { kind: 'desktop', top: next, left: nextLeft, ...(over && { over }) };
+        settle(nextPlacement);
         // The map can start to move just after the choice and push the full card over the open panel. Choose again once it
         // rests, unless the strip was already tried here and its text did not fit.
         const pushed = tried.current !== layout && !panning && cardCovers(panels, full);
@@ -906,37 +1002,57 @@ export function Advisor() {
     measure();
     return () => cancelAnimationFrame(frame);
   }, [placementMode, suggestion?.id, suggestion?.current, modal, selection, view, foot, stepTargetKey, touch]);
-  if (hidden || !suggestion) return null;
+  // Below, `placement` may still be the last card's: it speaks only for a card on the screen.
+  const beside = placementMode === 'desktop' && !compact && placement.kind === 'desktop' ? placement.beside : undefined;
+  const over = carded && placementMode === 'desktop' && !compact && placement.kind === 'desktop' && placement.over;
+  // Until a new step has its place, he stands as he last did.
+  const settling = placementMode === 'desktop' && !compact && settled !== stepKey;
+  const stood = useRef<{ beside?: 'large' | 'small'; over?: boolean }>({});
+  if (!settling) stood.current = { beside: carded ? beside : undefined, over };
+  const now = stood.current;
+  const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
+  const figure = !takenOver && !modal && !(now.over && !talking && !(settling && late === stepKey)) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
+  const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';
   const welcome = suggestion.id === 'welcome';
   const lesson = suggestion.acknowledge && !welcome;
-  // The player's own seal names the speaker; no eyebrow word.
-  const seal = view && <span className="advisor-seal" aria-hidden="true"><FactionMark faction={view.players.find((p) => p.id === view.me)?.faction ?? 'Switzerland'} size={20} /></span>;
+  const ask = () => openAsk(more ? 'advice' : undefined);
+  // He has just said so himself, stepping forward: the card only has the step.
+  const told = suggestion.id.startsWith('tip:war:declared:') && tips[suggestion.id.replace('tip:war:declared:', 'moment:war:')] === view!.turn;
+  const reply = !modal && !inPlacement && !compact && !opensCity && more && canAsk && <button type="button" className="advisor-reply" data-testid="advisor-reply" onClick={ask}>{adviceQuestion(view, suggestion)}</button>;
+  /** He points while it is ringed, until the next click. */
+  const showTile = (target: AdvisorTarget) => { if (target?.kind === 'tile') show({ label: '', ring: target, go: (g) => g.jumpTo(target.hex, true) }); };
+  const person = <button type="button" className="advisor-seal" aria-label="Ask your advisor" title="Ask your advisor" disabled={!canAsk} onClick={ask}><AdvisorFace size={modal || inPlacement || compact ? 24 : 48} /></button>;
   // Never apply stale geometry from another mode even for a single render before useLayoutEffect commits.
   const activePlacement = placement.kind === placementMode ? placement : initialPlacement(placementMode);
   const cardStyle = placementStyle(compact ? { kind: 'in-placement', rect: foot.rect } : activePlacement, innerHeight);
   const resolvedStepTarget = step?.target?.kind === 'control' ? targetElement(step.target) : null;
   const effectiveAnchorKind = liveAnchorKind ?? targetAnchorKind(resolvedStepTarget);
   const content = <>
+    {beside && <AdvisorTail of={card} />}
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
     <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind}
       onDockOverflow={compact && step?.target?.kind === 'control' ? showFullCard : undefined} />
-    <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}`}
+    <aside ref={card} className={`advisor-card${settling ? ' settling' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
-      {(modal || inPlacement) && seal}
+      {person}
       <div className="advisor-copy" role="status" aria-live="polite" aria-atomic="true">
-        <h3>{seal}<span>{suggestion.title}</span></h3>
-        <p>{keepTurns(suggestion.why)}</p>
+        <h3>{suggestion.title}</h3>
+        {!told && <p>{keepTurns(suggestion.why)}</p>}
         {/* The how-it-works line is for reading before acting: step 1 only, so later steps leave the map clear. */}
         {/* Once a unit on the city is in hand (step 1 rings its Open city link) the player has read it: the shorter card
-            then fits beside the map's panels instead of over the selection. */}
-        {suggestion.detail && suggestion.current === 0 && !(step?.target?.kind === 'control' && step.target.name === 'openCity') && <p className="advisor-detail">{suggestion.detail}</p>}
+            then fits beside the map's panels instead of over the selection. The question waits too: the face still asks it. */}
+        {suggestion.detail && !told && suggestion.current === 0 && !opensCity && <p className={`advisor-detail${canAsk && more ? ' told' : ''}`}>{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
         <strong>{stepInstruction(step, effectiveAnchorKind)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{keepTurns(suggestion.why)}</span>}
       </div>}
       <div className="advisor-actions">
+        {/* The bubble's own parts are always here, so the card can be measured as one (`besideHim`): the styles show each where it belongs. */}
+        {!compact && !inPlacement && !modal && step?.target?.kind === 'tile' && <button type="button" className="btn primary advisor-show" data-testid="advisor-show" onClick={() => showTile(step.target)}>Show me</button>}
+        {reply}
         {foot && <button className="advisor-link" aria-expanded={foot.expanded}
           onClick={() => setFoot({ ...foot, expanded: !foot.expanded })}>Why?</button>}
         {welcome ? <button className="btn primary" onClick={() => markSeen('welcome')}>Continue {!touch && <Kbd>Return</Kbd>}</button>
@@ -946,11 +1062,11 @@ export function Advisor() {
               : <button className="btn primary" onClick={() => skip(suggestion.id, view!.turn)}>Got it</button>)
             : lesson && !inPlacement ? <button className="btn primary" onClick={() => markSeen(suggestion.id, view!.turn)}>Got it</button>
             : <button className="advisor-link" onClick={() => skip(suggestion.id, view!.turn)}>Not now</button>}
-        {!compact && <button className="advisor-link" onClick={() => setEnabled(false)}>Turn off</button>}
+        {!compact && <button className="advisor-link advisor-off" onClick={() => setEnabled(false)}>Turn off</button>}
       </div>
     </aside>
   </>;
-  return modal ? createPortal(content, modal) : content;
+  return modal ? createPortal(content, modal) : <>{figure}{content}</>;
 }
 
 export function AdvisorSettings() {

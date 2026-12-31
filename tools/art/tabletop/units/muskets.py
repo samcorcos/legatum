@@ -1,6 +1,7 @@
 """Build the 3D map's Arquebusier, Musketman and Rifleman.
 
     python3 tools/art/tabletop/units/muskets.py [unit ...] [--out DIR]     (then, for the packs in the repository, roll.py and idle.py)
+    python3 tools/art/tabletop/rests/guns.py musketman rifleman  # after roll.py, idle.py and steps.py for these packs
 
 It needs NumPy, Pillow and the repository's history, and nothing else. lofts.py has the shapes and soldier.py what the three men share.
 What each man wears and carries was checked against the sources in muskets.md. NumPy 1.26.4 and Pillow 10.2 give the committed bytes."""

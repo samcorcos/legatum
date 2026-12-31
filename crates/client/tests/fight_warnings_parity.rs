@@ -512,7 +512,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         walls_break_chance: 0,
         capture_chance: 0,
         can_capture: true,
-        city_destroyed: false,
         liberated_to: None,
         garrison_at_risk: false,
         sack_gold: None,
@@ -587,7 +586,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         walls_break_chance: 0,
         capture_chance: 0,
         can_capture: true,
-        city_destroyed: false,
         liberated_to: None,
         garrison_at_risk: false,
         sack_gold: None,
@@ -1038,7 +1036,6 @@ fn occupation_lock_last_city_rebel_warning_and_frozen_city_decisions() {
         walls_break_chance: 0,
         capture_chance: 100,
         can_capture: true,
-        city_destroyed: false,
         liberated_to: None,
         garrison_at_risk: false,
         sack_gold: None,
@@ -1176,7 +1173,6 @@ fn pooled_city_shared_counterattack_and_city_fire_health_split() {
         walls_break_chance: 0,
         capture_chance: 0,
         can_capture: true,
-        city_destroyed: false,
         liberated_to: None,
         garrison_at_risk: false,
         sack_gold: None,
@@ -1267,7 +1263,7 @@ fn pooled_city_shared_counterattack_and_city_fire_health_split() {
 
 #[test]
 fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
-    // Bombard empty camp & pop kill & city destruction (rules 141).
+    // Bombard empty camp, population kill and the last population (rules 141, #4380).
     let (mut v, u, c, to) = city_fixture(Faction::India, Faction::Rome, "Roma", UnitKind::Archer);
     let b_camp = fight_card(
         &v,
@@ -1279,7 +1275,6 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
                 camp: true,
                 population: 0,
                 population_lost: 0,
-                destroys: true,
             }),
             ..sample_forecast()
         },
@@ -1300,7 +1295,6 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
                 camp: false,
                 population: 3,
                 population_lost: 1,
-                destroys: false,
             }),
             ..sample_forecast()
         },
@@ -1312,7 +1306,7 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
         b_pop.why.detail.text,
         "Roma has 3 population; it will have 2."
     );
-    let b_dest = fight_card(
+    let b_floor = fight_card(
         &v,
         unit_view(&v, u),
         to,
@@ -1321,15 +1315,76 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
             bombard: Some(BombardForecast {
                 camp: false,
                 population: 1,
-                population_lost: 1,
-                destroys: true,
+                population_lost: 0,
             }),
             ..sample_forecast()
         },
         None,
         0,
     );
-    assert_eq!(b_dest.title, "Destroys Roma");
+    assert_eq!(b_floor.title, "Can't hurt Roma");
+    assert_eq!(
+        b_floor.why.notes[0].text,
+        "The shot does nothing unless an enemy unit moves in."
+    );
+    // Your other hits on it count first: one leaves 3 population at 1 after this shot, two leave it nothing.
+    // A strike the Air Defence stops, and this shot's own share, don't count.
+    let after = |others: usize| {
+        let share = |unit, intercepted| legatum_core::forecast::AssaultShare {
+            unit,
+            kind: UnitKind::Archer,
+            air: false,
+            ranged: true,
+            walls: 0,
+            city_hp: 0,
+            defenders: 0,
+            population: 0,
+            intercepted,
+        };
+        let mut shares = vec![share(u, false), share(UnitId(900), true)];
+        shares.extend((0..others).map(|i| share(UnitId(901 + i as u32), false)));
+        let pooled = CityAssaultForecast {
+            attacks: shares.len() as u32,
+            city_hp: 0,
+            city_hp_after: 0,
+            walls_hp: 0,
+            walls_hp_after: 0,
+            walls_break_chance: 0,
+            capture_chance: 0,
+            can_capture: false,
+            liberated_to: None,
+            garrison_at_risk: false,
+            sack_gold: None,
+            garrison: None,
+            supporters: Vec::new(),
+            shares,
+            reply: 0,
+        };
+        let bombard = Some(BombardForecast {
+            camp: false,
+            population: 3,
+            population_lost: 1,
+        });
+        let f = BattleForecast {
+            ranged: true,
+            bombard,
+            ..sample_forecast()
+        };
+        let card = fight_card(&v, unit_view(&v, u), to, &f, Some(&pooled), 0);
+        (card.title, card.why.detail.text)
+    };
+    assert_eq!(
+        after(1),
+        (
+            "Kills 1 population".into(),
+            "Roma has 3 population; it will have 1 with your other attacks.".into()
+        )
+    );
+    assert_eq!(after(2).0, "Adds nothing at Roma");
+    assert_eq!(
+        b_floor.why.detail.text,
+        "Ranged attacks can't kill its last population. Move a melee unit in to take it."
+    );
 
     // Capital VP, city-heal stop, upkeep, no-city-fire notes.
     v.added_city_upkeep = 3;

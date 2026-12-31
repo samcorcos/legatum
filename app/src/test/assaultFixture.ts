@@ -33,8 +33,8 @@ export function assaultFixture(big = false) {
   };
 }
 
-/** One shot empties the city, the second kills its only remaining population. */
-export function destructionFixture() {
+/** One shot empties the city, the second can't kill its only remaining population. */
+export function lastPopulationFixture() {
   const { fixture, open, garrison } = assaultFixture();
   fixture.units = fixture.units.filter((u) => u.id !== garrison);
   const city = fixture.cities.find((c) => c.id === open.city)!;

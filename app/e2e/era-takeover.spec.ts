@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
-import { endPlanning, skipEraFilm } from './turnActions';
+import { endPlanning, shownReport, skipEraFilm } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
 import { eraTechs, TECH_ERA, TECHS } from '../src/data';
@@ -110,8 +110,8 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     await expect(chapter).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(chapter).toHaveCount(0);
-    await expect(page.getByTestId('report-panel')).toBeVisible().catch(() => undefined);
-    // Its line shows the card again.
+    // Its line in the report shows the card again.
+    await shownReport(page);
     await page.locator('.rline', { hasText: /Classical/ }).getByRole('button', { name: 'Show card' }).first().click();
     await expect(takeover(page)).toBeVisible();
     await page.keyboard.press('Escape');

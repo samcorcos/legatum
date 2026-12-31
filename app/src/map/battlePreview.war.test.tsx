@@ -25,11 +25,11 @@ function view(): PlayerView {
 
 const fake = { attacker_hp: 100, defender_hp: 100, expected_damage_to_defender: 30 } as BattleForecast;
 
-function preview(v: PlayerView, orders: Order[]) {
-  const forecast = vi.fn(() => fake);
+function preview(v: PlayerView, orders: Order[], f = fake, errors?: { index: number }[]) {
+  const forecast = vi.fn(() => f);
   let out: BattlePreview | null = null;
   function Probe() {
-    out = useBattlePreview({ forecast }, v, v.units[0], v.units[1].pos, 'normal', orders, 0);
+    out = useBattlePreview({ forecast }, v, v.units[0], v.units[1].pos, 'normal', orders, 0, errors);
     return null;
   }
   const root = createRoot(document.createElement('div'));
@@ -51,4 +51,12 @@ it('shows the battle preview once War is declared this turn, and the card reads 
   expect(forecast).toHaveBeenCalledWith(0, 1, v.units[1].pos, 'Melee', undefined, [1]);
   expect(out.attackView?.diplomacy.relations[0].state).toBe('War');
   expect(v.diplomacy.relations[0].state).toBe('Peace');
+});
+
+it('the map card counts your other shots at an empty fallen city, but not a refused one (#4380)', () => {
+  const v = view();
+  const orders: Order[] = [{ type: 'DeclareWar', against: 1, breach: false }, { type: 'RangedAttack', unit: 9, target: v.units[1].pos }];
+  const kills = { ...fake, ranged: true, bombard: { population: 2, population_lost: 1 } } as BattleForecast;
+  expect(preview(v, orders, kills).out.forecast?.bombard?.population_lost).toBe(0);
+  expect(preview(v, orders, kills, [{ index: 1 }]).out.forecast?.bombard?.population_lost).toBe(1);
 });
