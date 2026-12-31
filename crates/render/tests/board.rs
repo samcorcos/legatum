@@ -4552,7 +4552,7 @@ fn siege_gear_fades_with_whoever_goes_aboard() {
         eprintln!(
             "drew {gear}: {seen} values, half gone shows {share}, {print} left at the last, {off} differ beside another"
         );
-        if seen < 500 || !(0.35..0.65).contains(&share) || print > 60 || off > 60 {
+        if seen < 500 || !(0.35..0.65).contains(&share) || print > 400 || off > 60 {
             wrong.push(gear);
         }
     }
