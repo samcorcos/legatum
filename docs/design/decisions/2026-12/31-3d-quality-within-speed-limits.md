@@ -15,11 +15,13 @@ different detail at different zoom levels. They reach no further into neighbouri
 (`28-3d-houses-are-one-size.md`).
 
 **Chosen by the lead, open to change.** The exact limits beyond 60 frames a second: 14 ms of graphics time a frame on the Mac, so there
-is room to spare, and 30 frames a second on Intel UHD 770 graphics at 1440x900 on the Low setting. The 12 fixed views and the 8/10
-finish line for map quality.
+is room to spare, and 30 frames a second on Intel UHD 770 graphics at 1440x900 on the Low setting. Which changes are timed on the Mac
+before they merge (close-up detail, or more than 5% added graphics time). The two-thirds split of the drawing queue between units and
+the map. The 12 fixed views and the 8/10 finish line for map quality.
 
 **Why the old rule had to go.** It allowed only changes that were free, so a richer city could not pass, however good it looked. The
-distinct models of a whole town style come to about 4,000 to 11,000 triangles at their finest, which is why cities look thin close up.
+distinct models of a whole town style come to about 4,000 to 12,000 triangles at their finest, so there is little detail to see close
+up.
 
 **Unchanged.** The painted-miniature style (`24-3d-units-are-painted-miniatures.md`): Civilization VII sets the level of finish, not the
 look. A readable map still wins over a beautiful one. The limits and the method are in `docs/ops/loops/3d-units.md`. Issues #4454 (cities) and #4455 (setting).

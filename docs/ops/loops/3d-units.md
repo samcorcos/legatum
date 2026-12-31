@@ -11,7 +11,7 @@ This loop runs **three independent tracks** with separate ledgers and pause cond
 - **Track 5B — Map readability:** board clarity at normal play zoom (`1000×600` and `1440×900`), gated by a fixed 100-question blind board quiz built in Step 0 before a 5B change to map art.
 - **Track 5C — Map quality ([#4454](https://github.com/samcorcos/legatum/issues/4454) first):** how good everything except the units looks: cities, land, woods, water, land works, wonders and light. It does not wait for the 5B quiz to exist.
 
-Share builders and drawing time between 5A and 5C (maintainer, 2026-12-31: "let's do some of both"). While both have work ready, neither takes more than about two thirds of the drawing queue.
+Share builders and drawing time between 5A and 5C (maintainer, 2026-12-31: "let's do some of both"). The lead's split: while both have work ready, neither takes more than about two thirds of the drawing queue.
 
 ## Start or resume
 
@@ -46,7 +46,7 @@ On the first run, record the starting `master` 40-char SHA, release build settin
 
 ### Track 5B — Map readability at normal zoom
 
-1. **Step 0 (mandatory before any map-art change): build the fixed 100-question blind board quiz.** Capture clean saved boards on `1000×600` and `1440×900` at normal play zoom across early, mid, and dense late-game scenes (matching fog-of-war rules with zero unseen-tile leaks). Freeze 100 objective identification questions covering: unit class/type, owning empire, city size/defences, war damage/pillaged tiles, and terrain/passability. Score baseline accuracy across two non-builder model families before changing a single shader or texture.
+1. **Step 0 (mandatory before the first 5B change): build the fixed 100-question blind board quiz.** Capture clean saved boards on `1000×600` and `1440×900` at normal play zoom across early, mid, and dense late-game scenes (matching fog-of-war rules with zero unseen-tile leaks). Freeze 100 objective identification questions covering: unit class/type, owning empire, city size/defences, war damage/pillaged tiles, and terrain/passability. Score baseline accuracy across two non-builder model families before the first 5B change to a shader or texture. Once the quiz exists, a 5C change may not lower its score or add an ownership error.
 2. **Fix the top misread patterns.** Pick the highest-frequency quiz errors (especially any ownership confusion or unit-vs.-terrain ambiguity), make one focused visual change per PR, and verify both quiz improvement and paired blind preference within the [speed limits](#speed-limits) and the painted miniature style.
 3. **Target:** **`>= 95%`** overall accuracy on the fixed 100-question blind quiz and **`0` empire-ownership errors**, verified across two non-builder model families on `1000×600` and `1440×900`.
 
@@ -55,7 +55,7 @@ On the first run, record the starting `master` 40-char SHA, release build settin
 1. **Fix the views first.** Choose 12 views from saved games and keep them for the whole campaign: early, middle and late game; a small, a large and a walled city; woods, farms, hills, coast and desert or snow. Take each at play zoom (1.25x) and close up (2.4x and 4.8x, the closest the 3D map goes), at `1440×900`, with the interface hidden for judging. Record the save, turn, place, zoom and lean.
 2. **Judge against an outside standard.** Two non-builder model families score every view from 1 to 10 beside pictures of Civilization VII at a similar scale, and name the single worst fault. The standard is finish: detail, materials, light, density and variety. It is not style. Never copy its models, textures or layouts, and never commit or publish its pictures. Keep them with the private evidence.
 3. **Work on the largest gap, in large steps.** Rank faults by how often a player sees them times how bad they are. When a subject scores 6 or less, build one finished example (one city, one stretch of coast) before touching the rest, and post its before and after pictures on the tracking issue. Extend it once it wins. Do not spend rounds on small changes to something that needs rebuilding.
-4. **Put detail where the player is looking.** The renderer already draws one of three copies of a model by its size on screen (`copy()` in `crates/render/src/board.rs`). Add a finer copy and sharper paint for close views, load them when first needed, and keep the lighter copies at play zoom. Swap copies without a visible jump.
+4. **Put detail where the player is looking.** The renderer picks a copy of a model by its size on screen (`copy()` in `crates/render/src/board.rs`) and supports up to three. Towns are put together with two (`crates/render/src/board/models.rs`). Add a finer copy and sharper paint for close views, load them when first needed, and keep the lighter copies at play zoom. Swap copies without a visible jump.
 5. **Cities come first, close up.** The maintainer is content with cities at play zoom. Zoomed in, they should have the richness of a Civilization VII city: legible roofs, walls, doors, courtyards, streets and large landmarks. City size on the map stays as [decided](../../design/decisions/2026-12/28-3d-houses-are-one-size.md): cities do not reach further into neighbouring hexes than they do today.
 6. **Decide by blind comparison** as in 5A step 2 (both families, sides hidden, one pair of identical pictures in each packet), with one difference: judge at the zoom the change is for. A close-up change must also not look worse at play zoom to either family. Then ship and retime as in 5A steps 4 and 5.
 
@@ -68,13 +68,16 @@ Quality may cost time, triangles, draw calls and download (maintainer, 2026-12-3
 
 | What | Limit |
 | --- | --- |
-| Frames on the maintainer's Mac (M3 Max, `2880 × 1800`, High) | 60 a second: p95 `<= 17 ms` and p99 `<= 20 ms`, in every scene: dense late game, a turn with many fights, panning, zooming, and a close view of the largest city |
-| Room to spare on that Mac | graphics-chip time p95 `<= 14 ms` a frame, so a crowded moment or a warm machine still holds 60 |
+| Frames on the maintainer's Mac (M3 Max, `2880 × 1800`, High) | the 60-frames-a-second target, measured as p95 `<= 17 ms` and p99 `<= 20 ms` between frames, in every scene: dense late game, a turn with many fights, panning, zooming, and a close view of the largest city |
+| Room to spare on that Mac | graphics-chip time p95 `<= 14 ms` a frame, to leave room for a crowded moment or a warm machine |
 | Game start to first map draw | p90 `<= 5 s` on desktop. Close-up detail loads after the map can be played, and never holds it up |
 | Built-in Intel graphics (UHD 770, `1440 × 900`, Low) | 30 a second: p95 `<= 33 ms`. This starts to apply when the graphics quality setting ships ([#4455](https://github.com/samcorcos/legatum/issues/4455)); getting there is [#3820](https://github.com/samcorcos/legatum/issues/3820) |
 
+The 60 frames a second is the maintainer's. The lead chose the 14 ms, the Intel limit and the 5% below; they can change with evidence.
+
+- **How to measure on the Mac.** Use the acceptance test in step 2 of [graphics-perf-ratchet.md](graphics-perf-ratchet.md): a visible browser at `2880 × 1800`, at least three warmed 60-second trials per scene with no recording, on an idle machine. Graphics time is the sum of the frame's passes from WebGPU `timestamp-query`. What could not be measured is reported as unverified, never as a pass.
 - **State the cost of every change** in its PR: graphics time, triangles, draw calls and bytes, before and after.
-- **When to time on the Mac.** A change that adds more than 5% graphics time to the dense scene on the Intel chip is timed on the Mac before it merges. Smaller ones are timed together, once per merge batch.
+- **When to time on the Mac.** Before it merges, if a change adds finer copies or paint for close views, or adds more than 5% graphics time on the Intel chip in the dense scene or in the view it is for. Smaller ones are timed together on `master`, after at most five of them. If that finds a broken limit, no change that adds cost merges until it is fixed.
 - **If a limit is broken,** find the cheapest way back inside it, starting with what costs most for what it adds to the picture. Undo the change only if that fails. If a limit was already missed before the change, the change may not make that limit worse.
 - **Never lower size or detail silently.** Less detail belongs in the player's graphics quality setting or in what cannot be seen at that zoom.
 
@@ -84,7 +87,7 @@ Quality may cost time, triangles, draw calls and download (maintainer, 2026-12-3
   - **Appearance** covers likeness, anatomy or construction, hands and grips, materials and paint, and silhouette at normal zoom. Match the [painted miniature direction](../../design/decisions/2026-12/24-3d-units-are-painted-miniatures.md). Avoid photorealism and caricature. Check people, animals, and equipment against historical sources. Each machine must be identifiable as one [real type](../../design/decisions/2026-12/28-3d-units-true-to-the-real-thing.md) and match its published dimensions within 5%.
   - **Movement** scores idle, march, strike, hit, and fall separately from full-speed film. Check weight, wind-up, follow-through, recovery, planted feet, pops, and intersections. Sampled stills alone cannot certify motion.
 - **Track 5B (Map readability):** `>= 95%` accuracy and `0` ownership errors on the fixed 100-question blind quiz at `1000×600` and `1440×900`.
-- **Track 5C (map quality):** every fixed view scores at least **8/10** from each of two non-builder model families in **two consecutive blind rounds**, and both families prefer it to the campaign's first pictures.
+- **Track 5C (map quality):** every fixed view, at each of its three zooms separately, scores at least **8/10** from each of two non-builder model families in **two consecutive blind rounds**, and both families prefer it to the campaign's first pictures. Never average zooms, views or judges.
 - **Guardrails (all tracks):** Follow all seven [Principles of Design](../../design/principles-of-design.md), preserve painted historical style, leak zero fog-of-war information, and stay inside the [speed limits](#speed-limits).
 
 ### Hourly check and auto-pause rules
@@ -99,4 +102,4 @@ Write five lines in the ledger every hour during active work:
 
 **Auto-pause on plateau (per track independently):** pause a track automatically after **5 consecutive non-winning candidates** or **7 days without a confirmed gain**, waking when new unit art/terrain lands, Loop 1 flags a readability defect, or the maintainer requests a pass.
 
-A healthy run has a recent check, traceable films/quiz results and measurements, unique owners, and a next action or explicit blocker. Send only worthwhile updates, at most once per three hours, with the best before/after pairs, quiz/rubric scores against target, frame times, and next step. On a maintainer stop, plateau pause, or verified finish, pause the timer, record the outcome, release claims, and clean up. Preserve the ledger and evidence for the next run.
+A healthy run has a recent check, traceable films/quiz results and measurements, unique owners, and a next action or explicit blocker. Send only worthwhile updates, at most once per three hours, with the best before/after pairs, quiz/rubric scores against target, frame times, and next step. When one track plateaus or finishes, pause that track only: record the outcome, release its claims, and clean up after it. Stop the timer when every track has stopped, or when the maintainer says stop. Preserve the ledger and evidence for the next run.
