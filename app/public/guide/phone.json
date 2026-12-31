@@ -588,7 +588,7 @@
     },
     {
      "k": "p",
-     "t": "You can also sell everything above an amount you choose, every turn. This rule never sells for less than 1 Gold each, and it pauses for a material on any turn you buy it. Your buildings’ own limit, set in the top bar, is separate. The Inca use no Gold, so they can’t use the world market."
+     "t": "You can also sell everything above an amount you choose, every turn. This rule never sells for less than 1 Gold each, and it pauses for a material on any turn you buy it. Your Gold per turn counts what the rule should sell this turn. Your buildings’ own limit, set in the top bar, is separate. The Inca use no Gold, so they can’t use the world market."
     },
     {
      "k": "p",
@@ -1368,7 +1368,7 @@
     },
     {
      "k": "p",
-     "t": "Open Rivals in the leader ribbon to see teams ranked by how much of its VP target each has. Each row shows the team’s VP, any War or Alliance with you, and its Gold, army points, cities and Science per turn. Army points: each military unit and hangar aircraft adds its strength squared, divided by 20, scaled by its health. Army points at least 1.5 times yours are red. An empire you haven’t met shows only its VP, unless you are at War with it. Unmet teams with 0 VP and the same target share one row, or two if only some of them have fought a rival. Select a rival you’ve met to open Diplomacy. Charts, in Rivals, draws every empire’s VP, cities, Science and more, turn by turn. There too, an empire you haven’t met shows only its VP."
+     "t": "Open Rivals in the leader ribbon to see teams ranked by how much of its VP target each has. Each row shows the team’s VP, any War or Alliance with you, and its Gold, army points, cities and Science per turn. Army points: each military unit and hangar aircraft adds its strength squared, divided by 20, scaled by its health. Army points at least 1.5 times yours are red. An empire you haven’t met shows only its VP, unless you are at War with it. If you queue War on it, its row says so, but not who it is. Unmet teams with 0 VP and the same target share one row, or two if only some of them have fought a rival. Select a rival you’ve met to open Diplomacy. Charts, in Rivals, draws every empire’s VP, cities, Science and more, turn by turn. There too, an empire you haven’t met shows only its VP."
     },
     {
      "k": "p",

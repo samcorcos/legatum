@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { FACTION_INFO } from '../data';
 import { relationWith } from '../diplomacy';
-import { empireNameOf } from '../empires';
+import { empireNameOf, knownPlayers } from '../empires';
 import { FACTION_SHEETS } from '../factionSheets';
 import { feel, useCombatFx } from '../feel';
 import { useGame } from '../store';
@@ -45,7 +45,7 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   const sheet = FACTION_SHEETS[lead.faction];
   const relation = relationWith(view, card.team)?.state ?? 'Peace';
   const greeting = relation === 'War' ? { line: MEETING_AT_WAR[lead.faction] } : GREETING[lead.faction];
-  const name = empireNameOf(card.members.map((m) => view.players.find((p) => p.id === m.id)).filter((p): p is NonNullable<typeof p> => !!p), view.players);
+  const name = empireNameOf(card.members.map((m) => view.players.find((p) => p.id === m.id)).filter((p): p is NonNullable<typeof p> => !!p), knownPlayers(view));
   const art = eraArt(worldEra(view));
   // A team of two describes both peoples (UI review of PR 184): each column gives each people its own labelled rows,
   // fewer of them, so the plate still fits at 1000x600.

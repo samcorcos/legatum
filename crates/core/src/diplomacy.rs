@@ -1128,12 +1128,12 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
             if r.state == RelationState::War {
                 return Err("Already at War".into());
             }
-            check_guarantee(state.turn, r, state, other)?;
+            check_guarantee(state.turn, r, state, d, team, other)?;
             if r.state == RelationState::Alliance {
                 if !breach {
                     return Err(format!(
                         "You are allied with {}: leave the Alliance first, or betray it",
-                        empire_label(state, other)
+                        empire_label(state, d, &[team], other)
                     ));
                 }
                 afford(
@@ -1263,7 +1263,7 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
             if *kind == TreatyKind::Alliance {
                 check_alliance(d, state, team, other, state.turn, Some(team))?;
                 if let Some(b) = d.refusal(team, other, effective) {
-                    return Err(refusal_reason(state, b));
+                    return Err(refusal_reason(state, d, team, b));
                 }
             }
             // Their open offer to us is no bar: ours is a counter-offer and replaces it.
@@ -3178,7 +3178,11 @@ fn resolve_boundary_pass(
                         a,
                         b,
                         effective_turn,
-                        reason: format!("{} closed the borders", empire_label(after, team)),
+                        // One line for both sides.
+                        reason: format!(
+                            "{} closed the borders",
+                            empire_label(after, &d, &[a, b], team)
+                        ),
                     });
                 }
             }
@@ -3207,7 +3211,9 @@ fn resolve_boundary_pass(
                     continue;
                 }
                 let relation = d.relation(team, other).expect("validated pair");
-                if let Err(reason) = check_guarantee(effective_turn, relation, after, other) {
+                if let Err(reason) =
+                    check_guarantee(effective_turn, relation, after, &d, team, other)
+                {
                     events.push(Event::OrderFailed { player, reason });
                     continue;
                 }
@@ -4131,6 +4137,8 @@ fn check_resource_terms_propose(
     if terms.is_empty() {
         return Ok(Vec::new());
     }
+    let d = (state.diplomacy.as_ref()).ok_or("Legacy game: permanent war")?;
+    let them = || empire_label(state, d, &[state.team_of(player)], other);
     let mut seen = BTreeSet::new();
     let mut requested = Vec::new();
     let public_spare = |seller, resource| crate::stockpile::for_sale(state, seller, resource);
@@ -4156,7 +4164,7 @@ fn check_resource_terms_propose(
             .iter()
             .any(|p| p.team == other && p.alive && knows(p.id, term.resource));
         if !other_knows {
-            return Err(unknown_to_them(&empire_label(state, other), term.resource));
+            return Err(unknown_to_them(&them(), term.resource));
         }
         if term.amount > 0 {
             let best_avail = available_resource_for_new_deal(state, player, term.resource);
@@ -4183,7 +4191,7 @@ fn check_resource_terms_propose(
             let rname = res.name();
             return Err(format!(
                 "This offer asks for {need} {rname}; {} has {best_public} free",
-                empire_label(state, other)
+                them()
             ));
         }
     }
@@ -4203,7 +4211,7 @@ fn check_resource_terms_propose(
     if eligible.is_empty() {
         return Err(format!(
             "No single empire on {} can give all these resources: ask for fewer",
-            empire_label(state, other)
+            them()
         ));
     }
     Ok(eligible)
@@ -4512,12 +4520,12 @@ fn betrayal_targets(
     }
 }
 
-/// "Celts won't ally with Rome until turn 72: betrayed on turn 52".
-pub fn refusal_reason(state: &GameState, b: &Betrayal) -> String {
+/// "Celts won't ally with Rome until turn 72: betrayed on turn 52", as `reader` reads it.
+fn refusal_reason(state: &GameState, d: &DiplomacyState, reader: TeamId, b: &Betrayal) -> String {
     format!(
         "{} won't ally with {} until turn {}: betrayed on turn {}",
-        empire_label(state, b.against),
-        empire_label(state, b.by),
+        empire_label(state, d, &[reader], b.against),
+        empire_label(state, d, &[reader], b.by),
         b.until,
         b.turn
     )
@@ -4542,12 +4550,14 @@ fn check_guarantee(
     planning_turn: u32,
     r: &Relation,
     state: &GameState,
+    d: &DiplomacyState,
+    reader: TeamId,
     other: TeamId,
 ) -> Result<(), String> {
     if planning_turn < r.guarantee_until {
         Err(format!(
             "Peace with {} holds through turn {}; earliest War: turn {}",
-            empire_label(state, other),
+            empire_label(state, d, &[reader], other),
             r.guarantee_until - 1,
             r.guarantee_until
         ))
@@ -4555,12 +4565,19 @@ fn check_guarantee(
         Ok(())
     }
 }
-/// The faction-first empire name used by the UI; personal names distinguish duplicate factions.
-pub(crate) fn empire_label(state: &GameState, team: TeamId) -> String {
+/// The faction-first empire name used by the UI, as the teams in `viewers` read it. The seat's own name tells two
+/// empires of one faction apart only when every viewer has met both: otherwise "India · AI 2" would say that a
+/// second India plays (#4553). For a text that several teams read, pass them all.
+pub(crate) fn empire_label(
+    state: &GameState,
+    d: &DiplomacyState,
+    viewers: &[TeamId],
+    team: TeamId,
+) -> String {
     state
         .team_members(team)
         .into_iter()
-        .map(|id| member_label(state, id))
+        .map(|id| member_label(state, d, viewers, id))
         .fold(Vec::<String>::new(), |mut names, name| {
             // A permanent team of one faction reads "Germany", not "Germany & Germany".
             if !names.contains(&name) {
@@ -4571,13 +4588,13 @@ pub(crate) fn empire_label(state: &GameState, team: TeamId) -> String {
         .join(" & ")
 }
 /// One empire's part of its team's `empire_label`.
-fn member_label(state: &GameState, id: PlayerId) -> String {
+fn member_label(state: &GameState, d: &DiplomacyState, viewers: &[TeamId], id: PlayerId) -> String {
     let p = state.player(id);
     let faction = crate::data::faction_name(p.faction);
-    if state
-        .players
-        .iter()
-        .any(|o| o.team != p.team && o.faction == p.faction)
+    let known = |t| viewers.iter().all(|&v| d.met(v, t));
+    if known(p.team)
+        && (state.players.iter())
+            .any(|o| o.team != p.team && o.faction == p.faction && known(o.team))
     {
         format!("{faction} · {}", p.name)
     } else {
@@ -4593,7 +4610,7 @@ pub(crate) fn empire_label_seen(
     team: TeamId,
 ) -> String {
     if viewers.iter().all(|&v| d.met(v, team)) {
-        empire_label(state, team)
+        empire_label(state, d, viewers, team)
     } else {
         "an unknown empire".into()
     }

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { empireTitle } from '../empires';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -93,12 +94,37 @@ it('Open Borders (deals) with a rival is a chip on its row; no chip without them
   expect(chips[0].closest('.rv-row')!.classList.contains('mine')).toBe(false);
 });
 
-it('a War, or your own declaration, names an empire you have not met yet', () => {
+it('a War names an empire you have not met yet; one you have only queued marks its unknown row (#4553)', () => {
   const rival = view.players.find((p) => p.team !== view.team && p.alive)!;
   const unmet = { ...view, diplomacy: { ...view.diplomacy, met: view.diplomacy.met!.filter((t) => t !== rival.team) } };
   act(() => useGame.setState({ views: [unmet], orders: [[{ type: 'DeclareWar', against: rival.team }]] }));
+  const name = empireTitle(view, rival.team);
+  const row = host.querySelector<HTMLElement>('.rv-row.unmet')!;
+  expect(row.tagName).toBe('DIV');
+  expect(row.querySelector('.rv-name')!.textContent).toBe('Unknown');
+  expect(row.querySelector('.rv-hidden')!.textContent).toBe('Not met yet');
+  expect(row.querySelector('.pf-roundel')).toBeNull();
+  expect(row.querySelector('.rv-rel.declared')!.getAttribute('data-relation')).toBe('War queued');
+  expect(row.getAttribute('aria-label')).toMatch(/^Unknown: \d+ of \d+ VP, War queued(\.|$)/);
+  // The leader ribbon says no more: a "?" medallion with the War mark, and nothing in its tooltip but the VP.
+  const medallion = host.querySelector<HTMLElement>('[data-testid="leader-ribbon-unknown"]')!;
+  expect(medallion.querySelector('.lr-stance-badge.war')).not.toBeNull();
+  expect(medallion.querySelector('.pf-roundel')).toBeNull();
+  expect(medallion.getAttribute('aria-label')).toContain('War queued');
+  expect(tipText(medallion)).toMatch(/Unknown empire.*War queued/);
+  expect(host.textContent + tipText(medallion)).not.toContain(name);
+
+  // Refused or cancelled, the row is as it was.
+  act(() => useGame.setState({ errors: [[{ index: 0, message: 'No' }]] }));
+  expect(host.querySelector('.rv-rel.declared, .lr-stance-badge.war')).toBeNull();
+  act(() => useGame.setState({ orders: [[]], errors: [[]] }));
+  expect(host.querySelector('.rv-rel.declared, .lr-stance-badge.war')).toBeNull();
+
+  // The War itself names them.
+  const war = { ...unmet, diplomacy: { ...unmet.diplomacy, relations: unmet.diplomacy.relations.map((r) => [r.a, r.b].includes(rival.team) && [r.a, r.b].includes(view.team) ? { ...r, state: 'War' as const } : r) } };
+  act(() => useGame.setState({ views: [war] }));
   expect(host.querySelector('.rv-row.unmet')).toBeNull();
-  expect(host.querySelector('.rv-rel.declared')!.getAttribute('data-relation')).toBe('War declared');
+  expect(host.textContent).toContain(name);
 });
 
 it(`an army at least ${STRONG_ARMY_RATIO} times yours reads red, with the reason in its tooltip`, () => {

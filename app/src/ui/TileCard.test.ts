@@ -481,6 +481,11 @@ it('names a watched plural people with its "the" on a city worth a free technolo
   const root = createRoot(host);
   await act(async () => root.render(createElement(TileCard, { view: seat, hex: { q: 1, r: 1 } })));
   expect(host.textContent).toContain('The Celts get 1 free technology for taking it');
+  // Watching through the eyes of an empire that hasn't met the Athenians, the reward would give them away (#4553).
+  const apart = { ...seat, diplomacy: { ...seat.diplomacy, met: [], relations: [] } } as unknown as PlayerView;
+  await act(async () => root.render(createElement(TileCard, { view: apart, hex: { q: 1, r: 1 } })));
+  expect(host.textContent).toContain('Sparta');
+  expect(host.textContent).not.toContain('free technology');
   await act(async () => root.unmount());
   useGame.setState({ observer });
 });

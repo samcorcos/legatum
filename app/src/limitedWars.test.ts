@@ -100,6 +100,12 @@ it('says what taking Constantinople adds to your conquests, as the peace table w
   expect(backlashText(v, fallBacklash(v, 7)!)).toMatch(/ Others may be in reach too\.$/);
   v.byzantine_capitals = [{ ...fall, conquests: 3, others: true }];
   expect(backlashText(v, fallBacklash(v, 7)!)).toBe('Your conquests: 1 → 4. Neighbours in reach may unite against you, but you can’t see who is.');
+  // Before contact the line would say who holds the city (#4553).
+  const { met, relations } = v.diplomacy;
+  Object.assign(v.diplomacy, { met: [2], relations: [] });
+  expect(fallBacklash(v, 7)).toBeNull();
+  Object.assign(v.diplomacy, { met, relations });
+  expect(fallBacklash(v, 7)).not.toBeNull();
   // Another city, or a capital that costs nothing (your own team's): no line.
   expect(fallBacklash(v, 8)).toBeNull();
   v.byzantine_capitals = [fall];
