@@ -536,7 +536,7 @@
     },
     {
      "k": "row",
-     "t": "Machine Age · **Oil** · Early Tanks and Biplanes cost Machines and Oil. Factories, which make Machines, cost Steel. Trench Infantry and Howitzers cost Munitions · Combustion"
+     "t": "Machine Age · **Oil** · Early Tanks and Biplanes cost Machines and Oil. Factories, which make Machines, cost Steel and Coal. Trench Infantry and Howitzers cost Munitions · Combustion"
     },
     {
      "k": "row",
@@ -548,7 +548,7 @@
     },
     {
      "k": "row",
-     "t": "Future · **Silicon** · Combat Drones, Autonomous Armour and stealth aircraft cost Microchips. Stealth Bombers also cost Munitions. Hunter-Killers cost Machines and Oil · Semiconductors"
+     "t": "Future · **Silicon** · Combat Drones, Autonomous Armour and stealth aircraft cost Microchips. Stealth aircraft also cost Oil, and Stealth Bombers cost Munitions too. Hunter-Killers cost Machines and Oil · Semiconductors"
     },
     {
      "k": "p",

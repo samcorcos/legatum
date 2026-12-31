@@ -26,7 +26,7 @@ Changes [stockpiles](30-stockpiles.md) and [the world market](30-world-market.md
 | Units | 10 up to the Renaissance, 20 in the Industrial and Machine Ages, 30 later | His ranges, by era |
 | Buildings | Forge 50 Iron; Munitions Works 50 Niter; Factory 50 Steel and 50 Coal; Chip Fab 50 Silicon and 30 Machines; Fertilizer Works 30 Niter | A Chip Fab's Machines cost as much as one late unit. Factories burn the Coal because an empire builds one in most cities. As part of a Munitions Works, which an empire builds once or twice, Coal piled up while Niter ran short |
 | What they make each turn | Forge 1 Steel, Munitions Works 2 Munitions, Factory 1 Machines, Chip Fab 2 Microchips | As before |
-| Tanks and aircraft also cost 10 Oil | Oil had been used up by Factories. Without this nothing would need it | |
+| Oil | Tanks and aircraft also cost 10 Oil | Factories used to burn it. Without this nothing would need it |
 | Nuclear Fission | 1 more Microchips a turn from each Chip Fab | It used to save Oil that Chip Fabs no longer use |
 | Steam Power | 1 more Iron from each improved deposit (Germany 2) | Half of before, like the deposits |
 | Upgrades | The difference between the two units' costs | An upgrade never costs more than building the new unit |
@@ -48,5 +48,11 @@ At the starting price 50 Iron costs 315 Gold and sells for 143.
 | Oil | 169 | 55 |
 
 Games last as long as before (median 272 turns, now 272.5). The gap between the best and worst faction is about the same: Sparta wins 28.0% and Switzerland 9.6%, against 23.3% and 8.2% before. The Inca gained most (15.4% to 23.6%), and Russia and Egypt lost most (23.2% to 17.7%, and 17.3% to 12.4%). The games ran before city upkeep was removed (#4587).
+
+**Beside [payments for Peace](31-payments-for-peace.md)** (#4506), which landed while this was being built:
+
+- What a Peace takes from stock this turn can't be sold or spent, as before.
+- Sales now leave the stockpile before the turn's deals. So goods an empire receives in a deal or a Peace can be sold from the next turn, not at once.
+- A payment each turn is still at most 4 for each city handed back, and at most what the payer's deposits give. Deposits give less now, so payments each turn are usually smaller.
 
 **A consequence.** Once an empire has built what it wants, more Iron, Niter, Coal and Silicon are only worth selling. Oil and the goods keep their use, because units cost them.
