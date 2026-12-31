@@ -53,7 +53,7 @@ UNITS = {
     'eagle-warrior': ([THROWN, SHIELD], []),
     'warakaq': ([('r', [19, 21], .6, ''), SHIELD], [], (), ([22, 23], 'r', 5)),  # Both ends of his sling are in his fist. Its cradle and the stone swing below.
     'composite-archer': ([BOW], []),
-    'barbarian-spearman': ([('r', [19], .87, 'spine_03'), SHIELD], [21, 22]),  # His spear lies on his shoulder and gives a little less than he does, for its end is far out. And the pelt on his back.
+    'barbarian-spearman': ([('r', [19], .45, 'end'), SHIELD], [21, 22]),  # And the pelt on his back.
     'barbarian-archer': ([BOW], []),
     'crossbowman': ([('r', [19, 20], .4, 'end'), ('l', [22], .2, 'end')], [], [21]),  # His next bolt is in the case at his belt.
     'arquebusier': ([('r', [19, 20], .45, 'end'), ('l', [], 1, 'spine_01')], []),  # His left hand is on his hip.
@@ -191,7 +191,7 @@ def standing(poses, feet, sway, held, worn, belted=(), swung=(), *, rest):
             if on in ('hand', 'end'):
                 weapon = about(onto(grip - foot, moved - foot), foot, foot)
             elif on:
-                weapon = m[on] if share == 1 else about(turned(turns[on][i] * TURN * share @ chest.T), grip, grip + share * (at(m[on], grip) - grip))
+                weapon = m[on]
             else:
                 weapon = about(turned(v), grip, moved)
             # A nearly straight arm draws it in by what it lacks.

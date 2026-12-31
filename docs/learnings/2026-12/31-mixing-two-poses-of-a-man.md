@@ -18,6 +18,7 @@
 - **Mix an elbow as an angle round the arm.** Mixing the direction it points in lets the arm pass through that direction, and the elbow flips
   97° in one row. Where the two poses are half a turn apart, fix the side for the whole clip: choosing it row by row flips it elsewhere.
 - **Run `shafts.look` on every pack with a shaft or club, half rows too.** Pictures at every 5 % missed a spear through a chest and through forearms.
-- A long weapon that rests on the body also sways with it in the standing clip, and its far end goes farthest. The Barbarian Spearman's point went 3.8 map units, over the 3.4 that
-  `feet_stay_planted_and_hands_keep_their_hold_through_a_clip` allows. Let the weapon take a smaller share of the chest's turn in the same moment. A share that comes a row late
-  drifted enough to touch his head as a fall began. Only the Rust test finds this: run the `board::idle` tests after changing a resting pose.
+- A long weapon that rests on the body sways with it in the standing clip, and its far end goes farthest. With his spear on his shoulder the Barbarian Spearman's point went 3.8 map
+  units, over the 3.4 that `feet_stay_planted_and_hands_keep_their_hold_through_a_clip` allows. Only that Rust test finds this: run the `board::idle` tests after changing a resting pose.
+- **Rest a spear where the blow can lift it and lower it in front of him.** From the shoulder it had to swing over his back after every blow. No pose crossed his body, but a
+  viewer read it as going through him. An underarm spear that stands on the ground is only a quarter turn from the blow.

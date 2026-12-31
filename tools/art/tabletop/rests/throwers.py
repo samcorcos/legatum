@@ -371,12 +371,12 @@ FALL = {'body': 9, 'feet': 8, 'arms': 12}
 # his trunk is turned: yaw to his left, pitch forward, roll to his left. `straight` is how much of its length the straighter leg uses.
 MEN = {
     'barbarian-spearman': {
-        'go': {'weapon': (0, .28)}, 'home': {'weapon': (.55, 1)},  # A long spear and half a turn: at the arm's pace it whips round.
-        'foot_l': (4.0, 2.2, 26), 'foot_r': (-3.4, -1.6, -22), 'over': (-.6, -.3), 'straight': .985,
-        'hips': (-6, 0, -3), 'chest': (-4, 6, 2), 'head': (-10, -4, 0),
-        'hand_r': {'at': (-2.6, 6.6, -2.6), 'pole': (-.7, -.2, -1), 'd': (.06, -.74, .67), 'slide': -8},
-        'march_r': {'at': (-3.4, 6.6, -2.6)},
-        'hand_l': {'at': (4.8, 2.6, -8.8), 'pole': (.8, -1, 0), 'turn': (12, 0, 0)}},
+        'go': {'weapon': (0, .28)}, 'home': {'weapon': (.55, 1)},  # A long spear: at the arm's pace it whips round.
+        'foot_l': (3.8, 1.6, 24), 'foot_r': (-3.2, -1.2, -20), 'over': (-.2, -.3), 'straight': .99,
+        'hips': (-3, 0, -2), 'chest': (-2, -7, 1), 'head': (-6, 3, 0),
+        'hand_r': {'at': (-7.2, 3.6, -1.5), 'pole': (-1, -.3, -.7), 'butt': (-9.0, 6.0)},
+        'march_r': {'at': (-6.6, 3.8, 1.5)},
+        'hand_l': {'at': (4.4, 1.6, -11.3), 'pole': (.8, -1, 0), 'turn': (-8, 0, 0)}},
     'gaesatae': {
         'fall': {'go': 9, 'land': 27, 'aside': -10},
         'go': {'clear': (0, 25, 0)}, 'home': {'clear': (0, 25, 0)},
