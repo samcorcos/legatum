@@ -9,7 +9,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import './GoldStepper.css';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, eraResource } from '../resources';
-import { COST, freeStock, shortKind } from '../stockpile';
+import { COST, KEPT, freeStock, shortKind } from '../stockpile';
 import type { Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
 import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
@@ -37,7 +37,7 @@ export function chipStockpiles(view: PlayerView, stock: readonly StockpileView[]
   const works: Partial<Record<SupplyKind, readonly number[] | undefined>> = {
     Steel: iv?.forge_cities, Munitions: iv?.munitions_cities, Machines: iv?.factory_cities, Microchips: iv?.chip_fab_cities,
   };
-  return stock.filter((s) => s.revealed && (isRaw(s.kind) || s.held > 0 || s.income.parts.length > 0 || !!works[s.kind]?.length));
+  return stock.filter((s) => s.revealed && (isRaw(s.kind) || s.keep !== KEPT || s.held > 0 || s.income.parts.length > 0 || !!works[s.kind]?.length));
 }
 
 /** The materials that stop something the player chose: an order the engine refused, or the next build of a city with nothing under way. */
@@ -97,11 +97,17 @@ export function StockpileTip({ s, view, children }: { s: StockpileView; view: Pl
 /** Every chip as the top bar shows it, after the orders queued this turn. */
 export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []) {
   const blocked = blockingKinds(view, errors);
-  return chipStockpiles(view, pendingSpend(view, orders, errors).stock).map((s) => {
+  const stock = pendingSpend(view, orders, errors).stock;
+  return chipStockpiles(view, stock).map((s) => {
     const free = Math.max(0, freeStock(s));
     const income = s.income.total;
+    // A lost Factory must not strand the setting that prevents its replacement.
+    const adjustable = worksUse(view, s.kind) || s.keep !== KEPT
+      || view.stockpiles?.some((r) => r.kind === s.kind && r.keep !== KEPT)
+      || view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) =>
+        o.resource_blocker?.startsWith('Needs more ') && shortKind(o.resource_blocker) === s.kind));
     return {
-      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view}>{worksUse(view, s.kind) && <ReserveStepper row={s} />}</StockpileTip>,
+      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view}>{adjustable && <ReserveStepper row={s} />}</StockpileTip>,
       label: `${s.kind}: ${free} free, ${signed(income)} a turn`,
       summary: `${s.kind}: ${free} free, ${signed(income)} a turn. ${coarsePointer() ? 'Tap' : 'Click'} to see where it comes from.`,
     };
