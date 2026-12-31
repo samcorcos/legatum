@@ -138,10 +138,9 @@ describe.skipIf(!available)('Food advice where corruption takes a share', () => 
       const { fixture } = structuredClone(eight ??= eightCities());
       const mine = fixture.cities.find((x) => x.name === name)! as MCity;
       mine.population = 8; mine.founder = 1; mine.producing = null;
-      const save = JSON.parse(coreFixture(fixture));
-      const saved = Object.values(save.cities as Record<string, { name: string; razing?: boolean }>).find((x) => x.name === name)!;
-      if (razing) saved.razing = true;
-      core.load(JSON.stringify(save));
+      // As text: a save's largest numbers don't survive JSON.parse.
+      const save = coreFixture(fixture);
+      core.load(razing ? save.replace(`"name":"${name}"`, `"razing":true,$&`) : save);
       const view = core.view(0), city = view.cities.find((x) => x.id === mine.id)!;
       expect(!!city.detail!.corruption).toBe(name === 'Fatehpur Sikri');
       expect(!!city.razing).toBe(razing);
@@ -162,7 +161,7 @@ describe.skipIf(!available)('Food advice where corruption takes a share', () => 
       else expect(answer).toEqual([`${name} doesn’t grow while you raze it.`]);
       // The engine: razing alone takes 1 population, however short of Food the city is.
       if (order === true) {
-        core.endTurn({ 0: orders, 1: [] });
+        core.endTurn({ 0: orders });
         expect(core.view(0).cities.find((x) => x.id === city.id)!.population).toBe(7);
       }
     });
