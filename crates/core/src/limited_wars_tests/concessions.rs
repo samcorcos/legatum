@@ -1014,6 +1014,40 @@ fn a_debt_in_a_hidden_resource_is_not_shown() {
     assert!(seen(&w.s).contains(r#""owed":{"Oil":3}"#));
 }
 
+/// Nor does a teammate's table tell which occupied city has a deposit that only the others know.
+#[test]
+fn a_deposit_a_teammate_has_not_revealed_is_not_shown() {
+    let mut w = beaten();
+    let reveals = crate::resources::revealed_by(w.s.setup.rule_experiments, Resource::Oil).unwrap();
+    for p in [A, B] {
+        w.s.player_mut(p).techs.insert(reveals);
+    }
+    let team = w.s.team_of(B);
+    w.s.player_mut(C).team = team;
+    w.s.setup.players[usize::from(C.0)].team = team;
+    let with = |s: &GameState, found: bool| {
+        let mut s = s.clone();
+        let pos = s.cities[&w.b[1]].pos;
+        let at = *pos.within(1).iter().find(|h| **h != pos).unwrap();
+        for p in [A, B, C] {
+            let i = s.map.index(at).unwrap();
+            s.player_mut(p).explored.set(i);
+        }
+        s.map.get_mut(at).unwrap().resource = found.then_some(Resource::Oil);
+        let front = |p| player_view(&s, p).diplomacy.limited.clone().unwrap().wars;
+        [B, C].map(|p| {
+            let payments = &front(p)[0].payments;
+            assert!(!payments.is_empty(), "{p:?} sees the table");
+            serde_json::to_string(payments).unwrap()
+        })
+    };
+    let (found, none) = (with(&w.s, true), with(&w.s, false));
+    assert!(found[0].contains("Oil"), "B knows it: {}", found[0]);
+    assert_eq!(found[1], none[1], "C does not");
+    w.s.player_mut(C).techs.insert(reveals);
+    assert!(with(&w.s, true)[1].contains("Oil"));
+}
+
 #[test]
 fn war_between_the_two_ends_it_and_a_war_elsewhere_does_not() {
     let mut w = beaten();
