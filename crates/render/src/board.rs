@@ -845,7 +845,7 @@ impl Board {
             self.pages.change(part);
         }
         for (tile, new) in changed {
-            let reach = if new { 100. } else { 40. };
+            let reach = if new { 100. } else { SIGHT_REACH };
             self.pages.change(land::around(tile, size[0], reach));
             if new {
                 self.replant(tile, forest::REACH);
@@ -961,8 +961,12 @@ impl Board {
         let (Some(sight), Some(_)) = (&self.land.sight, &self.feet) else {
             return BTreeMap::new();
         };
-        let improved = (self.improvements.iter())
-            .map(|i| (i.tile, (works::model(i.kind, i.upgraded), i.pillaged)));
+        // Irrigation still waters the plots inland. Only a riverside yard has a lifting wheel.
+        let improved = self.improvements.iter().filter_map(|i| {
+            let (_, _, rivers) = sight.tile(i.tile)?;
+            let model = works::model(i.kind, i.upgraded, rivers);
+            Some((i.tile, (model, i.pillaged)))
+        });
         let sites = self.sites.iter();
         let sites = sites.filter_map(|s| Some((s.tile, (works::site(s.kind)?, false))));
         // A town or a wonder has the hex to itself, and so has a site named before the work.
@@ -3910,6 +3914,8 @@ fn changed<T: PartialEq>(before: &[T], after: &[T], tile: impl Fn(&T) -> u32) ->
 
 /// How far from its middle a town of any size changes the ground.
 const TOWN: f32 = works::TOWN / 2.;
+/// How far from its middle a hex that goes in or out of sight changes the paint round it: `in_sight` in ground.wgsl.
+const SIGHT_REACH: f32 = 62.;
 /// How far a tomb's court reaches from the middle, or a ruin's, or a natural wonder.
 const COURT: f32 = 26.;
 /// The same for a wonder an empire built.

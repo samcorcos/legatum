@@ -585,6 +585,13 @@ fn alliance_reasons(v: &PlayerView) -> Vec<String> {
     e.reasons
 }
 
+/// The number of cities every screen shows for the two sides of the offer: it sets the upkeep.
+fn both_own(v: &mut PlayerView, cities: u32) {
+    for p in v.players.iter_mut().take(2) {
+        p.cities = cities;
+    }
+}
+
 #[test]
 fn two_city_alliance_explains_shared_vision() {
     let mut v = alliance_view();
@@ -593,6 +600,7 @@ fn two_city_alliance_explains_shared_vision() {
     second.id = CityId(4);
     second.pos = h(4, 12);
     v.cities.push(second);
+    both_own(&mut v, 2);
     let reasons = alliance_reasons(&v);
     assert!(reasons.iter().any(|r| r == "Shared vision: -10"));
     assert!(reasons.last().unwrap().starts_with("Final score -22;"));
@@ -607,13 +615,14 @@ fn forced_alliance_refusal_is_not_a_deal_bonus() {
     // Both payment cases require a route. Keep the refusal about affordability.
     let proposer = v.diplomacy.proposals[0].proposer;
     v.diplomacy.commercial_partners.push(proposer);
-    // Twenty cities make the neutral offer worth -130, below the refusal score.
+    // Twenty cities each make the neutral offer worth -130, below the refusal score.
     for i in 1..20 {
         let mut extra = city.clone();
         extra.id = CityId(3 + i);
         extra.pos = h((i % 5) as i32 * 3, (i / 5) as i32 * 4);
         v.cities.push(extra);
     }
+    both_own(&mut v, 20);
     let reasons = alliance_reasons(&v);
     assert!(
         reasons.last().unwrap().starts_with("Final score -130;"),

@@ -173,7 +173,6 @@ fn a_mission_begins_where_everything_is_already_done() {
         }
         let x = named(Faction::Mongols, "Carry rice to the north");
         crate::landmarks::complete(&mut s, town, BuildingKind::GrandCanal, at(13, 4));
-        s.player_mut(P0).great_work_completed = Some(BuildingKind::GrandCanal);
         crate::roads::connect(&mut s.map, at(4, 4), &[at(12, 4)]);
         explore_all(&mut s);
         assert_eq!(city_blocker(&s, P0, x, town), None);
@@ -190,6 +189,25 @@ fn a_mission_begins_where_everything_is_already_done() {
         assert_eq!(status(&last, P0, x), Status::Scored);
         assert_eq!(scoring::vp_total(&last, P0), vp + 1);
     }
+}
+
+/// A mission that names its wonder goes where that wonder stands.
+#[test]
+fn a_named_wonder_that_stands_keeps_its_mission_in_its_city() {
+    let (mut s, capital, town) = human(Faction::Mongols);
+    open_age(&mut s, 4);
+    for chapter in 1..=2 {
+        finish(&mut s, slot(chapter, 1), capital);
+    }
+    let x = named(Faction::Mongols, "Carry rice to the north");
+    crate::landmarks::complete(&mut s, capital, BuildingKind::GrandCanal, at(5, 4));
+    let names_it = |s: &GameState| {
+        city_blocker(s, P0, x, town).as_deref()
+            == Some("Your Grand Canal already stands in another city")
+    };
+    assert!(names_it(&s), "{:?}", city_blocker(&s, P0, x, town));
+    s.map.get_mut(at(5, 4)).unwrap().landmark = None;
+    assert!(!names_it(&s));
 }
 
 /// Beginning a mission moves one queued item to the front. Every other build waits its turn, and

@@ -1056,6 +1056,7 @@ fn play_with_brains(
             }
         }
         played += 1;
+        telemetry.observe_alliance_upkeep(&s.last_alliance_upkeep);
         telemetry.observe_resolved_turn(turn, &s.state);
         vp_race.observe_resolved_turn(turn, &s.state);
         if turn == 75 {

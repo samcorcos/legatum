@@ -1538,11 +1538,10 @@ fn sim_shrink_territory(
 /// separating other-city checks from the mutable `SimCity` currently being validated.
 #[derive(Clone, Copy)]
 struct SimEmpireContext {
-    own_great_work_done: bool,
     great_deed_allowed: bool,
-    /// Which of `data::GREAT_WORKS` the city's missions let it build. All outside a missions game.
+    /// Which of `data::GREAT_WORKS` the city's missions let it build (all outside a missions game)
+    /// and the empire has not built yet.
     wonders_here: [bool; data::GREAT_WORKS.len()],
-    other_city_building_great_work: bool,
     other_city_building_yam_relay: bool,
     other_city_building_diwan: bool,
     all_other_cities_have_market: bool,
@@ -1564,12 +1563,12 @@ impl SimEmpireContext {
         completed_diwan: bool,
         missions: &legatum_core::missions::ProjectedMissions,
     ) -> Self {
-        let wonders_here = data::GREAT_WORKS.map(|b| missions.wonder_allowed(cid, b));
-        let own_great_work_done = !completed_great_works.is_empty()
-            || view
-                .great_works
-                .iter()
-                .any(|gw| gw.player == view.me && gw.completed.is_some());
+        let wonders_here = data::GREAT_WORKS.map(|b| {
+            missions.wonder_allowed(cid, b)
+                && !completed_great_works.contains(&b)
+                && !(view.great_works.iter())
+                    .any(|gw| gw.player == view.me && gw.built.contains(&b))
+        });
         let yam_relay_stands = completed_yam_relay
             || view.courier_halls.iter().any(|h| h.of == view.me)
             || view.tiles.iter().any(|t| {
@@ -1577,7 +1576,6 @@ impl SimEmpireContext {
                     .is_some_and(|l| l.of == view.me && l.building == BuildingKind::YamRelayStation)
             });
         let diwan_stands = completed_diwan || view.imperial_diwans.iter().any(|d| d.of == view.me);
-        let mut other_city_building_great_work = false;
         let mut other_city_building_yam_relay = false;
         let mut other_city_building_diwan = false;
         let mut all_other_cities_have_market = true;
@@ -1605,15 +1603,6 @@ impl SimEmpireContext {
             if other_id == cid || other.view.occupied_from.is_some() {
                 continue;
             }
-            if other.producing.is_some_and(data::is_great_work_item)
-                || other
-                    .production_queue
-                    .iter()
-                    .copied()
-                    .any(data::is_great_work_item)
-            {
-                other_city_building_great_work = true;
-            }
             if other.producing.as_ref().is_some_and(is_yam)
                 || other.production_queue.iter().any(is_yam)
             {
@@ -1638,10 +1627,8 @@ impl SimEmpireContext {
             }
         }
         Self {
-            own_great_work_done,
             great_deed_allowed: missions.great_deed_open(),
             wonders_here,
-            other_city_building_great_work,
             other_city_building_yam_relay,
             other_city_building_diwan,
             all_other_cities_have_market,
@@ -1734,12 +1721,10 @@ impl economy::ProductionCheckEnv for SimProductionEnv<'_> {
         self.view.tiles.is_empty() || sim_working_farms(self.view, self.sim, self.edits) > 0
     }
     fn great_work_blocker<R: economy::Reason>(&self, building: BuildingKind) -> Option<R> {
-        if self.empire.own_great_work_done
-            || !data::GREAT_WORKS
-                .iter()
-                .zip(self.empire.wonders_here)
-                .any(|(b, here)| *b == building && here)
-            || self.empire.other_city_building_great_work
+        if !data::GREAT_WORKS
+            .iter()
+            .zip(self.empire.wonders_here)
+            .any(|(b, here)| *b == building && here)
         {
             return Some(R::word(String::new));
         }
@@ -2403,7 +2388,6 @@ fn raze_forecast_internal(
                 let mut projected_buildings = sim.buildings.clone();
                 let mut projected_walls_upgrades = sim.walls_upgrades;
                 let mut projected_walls_damage = sim.walls_damage;
-                let mut work = false;
                 let mut wonder_tiles = BTreeSet::new();
                 let mut valid = true;
                 for (index, &item) in queue.iter().enumerate() {
@@ -2427,13 +2411,6 @@ fn raze_forecast_internal(
                     if index == 0 && !continuing && sim_start_blocked(view, sim, item, &stock) {
                         valid = false;
                         break;
-                    }
-                    if data::is_great_work_item(item) {
-                        if work {
-                            valid = false;
-                            break;
-                        }
-                        work = true;
                     }
                     if let ProductionItem::Wonder { tile, .. } = item
                         && !wonder_tiles.insert(tile)

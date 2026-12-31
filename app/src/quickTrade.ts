@@ -7,7 +7,7 @@ import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_
 import { pendingOutgoingResources } from './stockpile';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { distance, hexAt } from './hex';
-import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver } from './empires';
+import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver, waivedUpkeep } from './empires';
 import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
 import { actButton, canImpose, imposable, ourAct, settleButton, settlementFront } from './limitedWars';
 import { MATERIALS } from './resources';
@@ -62,10 +62,11 @@ export interface TradeRow {
   waiver?: string | null;
 }
 
-/** The upkeep that comes on top of a Gold price, or null. With no Gold either way the upkeep is the price itself, and only its waiver is left to say. */
+/** The upkeep that comes on top of a Gold price, or null. With no Gold either way the upkeep is the price itself, and only the reason for its waiver is left to say. */
 export const upkeepNote = (row: TradeRow): string | null =>
   (row.status !== 'willing' && row.status !== 'unaffordable') || !row.upkeep || row.gold === null ? null
-    : row.gold ? `You pay ${upkeepPrice(row.upkeep, row.waiver)}` : row.waiver ? row.waiver.replace(/^n/, 'N') : null;
+    : row.gold ? (row.waiver ? waivedUpkeep(row.upkeep, row.waiver) : `You pay ${upkeepPrice(row.upkeep)}`)
+      : row.waiver ? row.waiver.replace(/^none for now: o/, 'O') : null;
 
 /**
  * "What would it take?": whether this client can quote an AI's deal price. Local games ask the

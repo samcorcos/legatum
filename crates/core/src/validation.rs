@@ -341,12 +341,8 @@ fn check_references(state: &GameState) -> Result<(), String> {
         return fail("a landmark names an unknown empire");
     }
     for p in &state.players {
-        if [p.great_work_holder, p.free_techs_from]
-            .into_iter()
-            .flatten()
-            .any(|id| !player(id))
-        {
-            return fail("a player's Great Work or free technology names an unknown empire");
+        if p.free_techs_from.is_some_and(|id| !player(id)) {
+            return fail("a player's free technology names an unknown empire");
         }
         if p.missions
             .keys()
@@ -610,12 +606,6 @@ mod tests {
                 city("production_banked"),
             ),
             (true, "city auto_queued", wonder_off, city("auto_queued")),
-            (
-                true,
-                "player great_work_holder",
-                json!(200),
-                "players/0/great_work_holder".to_string(),
-            ),
             (
                 true,
                 "player free_techs_from",

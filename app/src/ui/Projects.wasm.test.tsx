@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { BUILDING_NAME, BUILDING_STATS, GREAT_WORKS, TECHS, greatWorkRequirement, theName } from '../data';
-import type { BuildingKind, CityId } from '../types';
+import type { CityId } from '../types';
 import { missionTree } from '../missions/catalog';
 import { CityPanel } from './CityPanel';
 import { VpTrack } from './VpTrack';
@@ -79,7 +79,7 @@ describe.skipIf(!available)('Bicycle victory routes through the WASM app boundar
       expect(result.events).toContainEqual({ type: 'ProductionCompleted', city: city.id, owner: 0, item });
       client.load(client.save());
       const after = client.view(0);
-      expect(after.great_works![0].completed).toBe(building as BuildingKind);
+      expect(after.great_works![0].built).toEqual([building]);
       expect(client.validate(0, [{ type: 'SetProduction', city: ids[1] as CityId, item }])).toHaveLength(1);
     } finally {
       act(() => root.unmount()); container.remove(); vi.unstubAllGlobals();

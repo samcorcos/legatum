@@ -200,6 +200,8 @@ export function upkeepWaiver(view: PlayerView, team: TeamId | null): string | nu
   const waiver = view.diplomacy?.upkeep_waivers?.find(([partner]) => partner === team);
   return waiver ? `none for now: one of you is at War with ${headNameIfMet(view, waiver[1])}` : null;
 }
+/** A waived upkeep, with its later price: "No upkeep for now: one of you is at War with the Romans. Later, you pay 3 Gold a turn." Never a cost now. */
+export const waivedUpkeep = (upkeep: number, waiver: string): string => `${waiver.replace(/^none/, 'No upkeep')}. Later, you pay ${upkeep} Gold a turn.`;
 /** An Alliance's upkeep with its waiver: "3 Gold a turn (none for now: one of you is at War with the Romans)". */
 export const upkeepPrice = (upkeep: number, waiver?: string | null): string => `${upkeep} Gold a turn${waiver ? ` (${waiver})` : ''}`;
 

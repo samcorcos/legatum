@@ -1384,6 +1384,7 @@ pub(super) fn reach_down(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     #[test]
     fn feet_go_down_to_the_land_and_nothing_else_moves() {
@@ -1659,6 +1660,63 @@ mod tests {
         list.remove("gait");
         list["clips"].as_object_mut().unwrap().remove("idle");
         assert!(!Moves::read("unit-gun", &mut pack).unwrap().simple());
+    }
+
+    /// The fields of `given` that are not in `known`, at any depth.
+    fn unknown_fields(given: &Value, known: &Value) -> Vec<String> {
+        match (given, known) {
+            (Value::Object(given), Value::Object(known)) => (given.iter())
+                .flat_map(|(key, value)| match known.get(key) {
+                    Some(known) => unknown_fields(value, known),
+                    None => vec![key.clone()],
+                })
+                .collect(),
+            (Value::Array(given), Value::Array(known)) => (given.iter().zip(known))
+                .flat_map(|(given, known)| unknown_fields(given, known))
+                .collect(),
+            _ => vec![],
+        }
+    }
+
+    #[test]
+    fn unknown_gait_fields_are_let_through_but_not_in_our_own_packs() {
+        let read = |manifest: &Value| -> Value {
+            let moves: Moves = serde_json::from_value(manifest.clone()).unwrap();
+            serde_json::to_value(moves.gait.unwrap()).unwrap()
+        };
+        let packs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/tabletop");
+        let mut met = [0; 4];
+        for entry in std::fs::read_dir(packs).unwrap() {
+            let path = entry.unwrap().path().join("manifest.json");
+            let Ok(text) = std::fs::read(&path) else {
+                continue;
+            };
+            let mut manifest: Value = serde_json::from_slice(&text).unwrap();
+            if manifest.get("gait").is_none() {
+                continue;
+            }
+            let known = read(&manifest);
+            let none: [String; 0] = [];
+            assert_eq!(unknown_fields(&manifest["gait"], &known), none, "{path:?}");
+            // As a later build might write it: something new on the whole, and on each foot, wheel and track.
+            let gait = &mut manifest["gait"];
+            gait["later"] = 1.into();
+            met[0] += 1;
+            for (kind, met) in ["feet", "wheels", "tracks"].iter().zip(&mut met[1..]) {
+                for part in gait
+                    .get_mut(*kind)
+                    .and_then(Value::as_array_mut)
+                    .into_iter()
+                    .flatten()
+                {
+                    part["later"] = 1.into();
+                    *met += 1;
+                }
+            }
+            assert_eq!(read(&manifest), known, "{path:?}");
+            assert!(!unknown_fields(&manifest["gait"], &known).is_empty());
+        }
+        assert!(met.iter().all(|&n| n > 0), "{met:?}");
     }
 
     #[test]

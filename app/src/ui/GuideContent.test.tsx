@@ -28,7 +28,8 @@ it('explains Peace, Alliance and War with Gold costs from the core snapshot', ()
   const plainTurns = turns.replace(/<[^>]*>/g, '');
   const terms = allianceTerms();
   expect(start).toContain('Other teams start at Peace, with closed borders');
-  expect(plainTurns).toContain(`Each empire pays ${terms.upkeep} Gold per owned city each turn`);
+  expect(plainTurns).toContain(`Each empire pays ${terms.upkeep} Gold a turn for each city of the smallest empire in the Alliance`);
+  expect(plainTurns).toContain('The Inca pay nothing, but their cities still count toward the other side’s price.');
   expect(turns).toContain(`For its first ${terms.protectedTurns} turns an Alliance is protected: leaving inside that window costs ${terms.breachCost} Gold and is a betrayal`);
   expect(turns).toContain('Declaring War on an ally is always a betrayal');
   expect(turns).toContain(`A betrayed team won’t ally with the betrayer for ${terms.betrayalTurns} turns`);

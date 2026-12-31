@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { improveOverlayFor, pickerClick, placeOverlayFor, placeSitesFor } from './tilePickers';
 import { useGame } from '../store';
 import { drawImproveHot } from './pickerDraw';
-import type { Hex, PlayerView } from '../types';
+import type { Hex, Order, PlayerView, ProductionItem } from '../types';
 
 function bareTerrainCityView(farmTile: Hex): PlayerView {
   return {
@@ -85,7 +85,7 @@ describe('improveOverlayFor + drawImproveHot', () => {
 describe('pickerClick on a wonder site', () => {
   const site = { q: 3, r: 2 };
   const view = {
-    me: 0, finished: false, width: 10, height: 10, tiles: [], units: [], aircraft: [],
+    me: 0, finished: false, width: 10, height: 10, tiles: [], units: [], aircraft: [], players: [{ id: 0, faction: 'India' }],
     cities: [{ id: 1, owner: 0, pos: { q: 2, r: 2 }, detail: { producing: null, production_queue: [], buyable_tiles: [],
       options: [{ item: { kind: 'Wonder', building: 'MaribDam', tile: site }, wonder: { tile: site, lost: { food: 1, production: 0, gold: 0, science: 0 } } }] } }],
   } as unknown as PlayerView;
@@ -96,6 +96,38 @@ describe('pickerClick on a wonder site', () => {
     start();
     expect(pickerClick(site)).toBe(true);
     expect(useGame.getState().place?.pick).toEqual(site);
+  });
+});
+
+describe('a tile another queued wonder has', () => {
+  const wonder = (building: string, q: number) => ({ kind: 'Wonder', building, tile: { q, r: 0 } }) as ProductionItem;
+  const dam = wonder('MaribDam', 1), canals = [1, 2].map((q) => wonder('GrandCanal', q));
+  /** The tiles lit for the Grand Canal, and those a click takes. */
+  const offered = (intent: 'build' | 'queue' | 'buy', producing: ProductionItem | null, tail: ProductionItem[], orders: Order[] = []) => {
+    const view = { me: 0, finished: false, width: 10, height: 10, tiles: [], units: [], aircraft: [], players: [{ id: 0, faction: 'India' }],
+      cities: [{ id: 1, owner: 0, pos: { q: 0, r: 0 }, detail: { producing, production_queue: tail, buyable_tiles: [], options: canals.map((item) => ({ item })) } }] } as unknown as PlayerView;
+    const place = { city: 1, building: 'GrandCanal' as const, intent, pick: null };
+    const lit = placeOverlayFor(placeSitesFor(view, { kind: 'city', id: 1 }, place, orders, []), null)!.candidates.map((t) => t.q);
+    const taken = [1, 2].filter((q) => {
+      useGame.setState({ views: [view], seat: 0, selection: { kind: 'city', id: 1 }, orders: [orders], errors: [[]], place } as never);
+      pickerClick({ q, r: 0 });
+      return !!useGame.getState().place?.pick;
+    });
+    expect(taken).toEqual(lit);
+    return lit;
+  };
+
+  it('is neither lit nor taken by a click', () => {
+    expect(offered('queue', dam, [])).toEqual([2]);
+    expect(offered('queue', null, [], [{ type: 'SetProductionQueue', city: 1, queue: [dam] }])).toEqual([2]);
+    expect(offered('buy', dam, [])).toEqual([2]);
+    expect(offered('build', { kind: 'Unit', unit: 'Spearman' }, [dam])).toEqual([2]);
+  });
+
+  it('is free when Build puts the new wonder in place of that one, or the wonder is the same', () => {
+    expect(offered('build', dam, [])).toEqual([1, 2]);
+    expect(offered('build', { kind: 'Unit', unit: 'Spearman' }, [canals[0]!])).toEqual([1, 2]);
+    expect(offered('queue', null, [])).toEqual([1, 2]);
   });
 });
 

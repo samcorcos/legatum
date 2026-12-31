@@ -3989,34 +3989,6 @@ fn invalid_queue_item_reports_its_specific_building_requirement() {
 }
 
 #[test]
-fn great_work_reservation_names_city_and_distinguishes_queued_from_started() {
-    let mut s = two_players();
-    let a = found(&mut s, P0, at(5, 5));
-    let b = found(&mut s, P0, at(12, 12));
-    let work = ProductionItem::Wonder {
-        building: BuildingKind::SuezCanal,
-        tile: at(6, 5),
-    };
-    assert!(crate::missions::fixture::begin_wonder(
-        &mut s,
-        b,
-        BuildingKind::VenetianArsenal
-    ));
-    city_mut(&mut s, a).name = "Northstar".into();
-    city_mut(&mut s, a).production_queue = vec![work];
-    assert_eq!(
-        economy::building_blocker(&s, city(&s, b), BuildingKind::VenetianArsenal, true).as_deref(),
-        Some("World wonder queued in Northstar; only one per empire")
-    );
-    city_mut(&mut s, a).production_queue.clear();
-    city_mut(&mut s, a).producing = Some(work);
-    assert_eq!(
-        economy::building_blocker(&s, city(&s, b), BuildingKind::VenetianArsenal, true).as_deref(),
-        Some("World wonder under construction in Northstar; only one per empire")
-    );
-}
-
-#[test]
 fn engine_purchase_breakdown_quotes_pending_settlers_without_reverse_rounding() {
     let mut s = test_game(&[(Faction::Switzerland, 0)]);
     let a = found(&mut s, P0, at(5, 5));
