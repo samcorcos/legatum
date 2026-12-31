@@ -1,5 +1,6 @@
 //! Which solid model stands for each land work, and which way it faces. Every work is built round one side of its hex,
-//! so it turns by whole hex sides to whichever way leaves the tile's roads and rivers free.
+//! so it turns by whole hex sides to whichever way leaves the water, the tile's roads and a town next door free.
+use super::bridges::RAMP;
 use super::pack::Pack;
 use super::packets::SiteKind;
 use super::scatter::from_road;
@@ -193,16 +194,15 @@ impl Feet {
     }
 
     /// The layout and the turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, how
-    /// far they stray from its middle, and how far a place from its middle lies from a river's water and from the towns
-    /// beside it. It never changes its size: where no turn keeps all of it off the roads and out of the water, it stands
-    /// [`close`].
+    /// far they stray from its middle, and how far a place from its middle lies from what is there now, water or a town
+    /// beside it, and from the ground that such a town may yet take. It never changes its size: where no turn keeps all of it
+    /// off the water, that town and the roads, it stands [`close`].
     pub fn place(
         &self,
         model: &'static str,
         tile: usize,
         (road, strays): (u8, [f32; 2]),
-        river: impl Fn([f32; 2]) -> f32,
-        town: impl Fn([f32; 2]) -> f32,
+        taken: impl Fn([f32; 2]) -> [f32; 2],
     ) -> Placed {
         // Every hex differs, but some works have a front, and show it to the normal view if they can: a tomb, a ruin's lit door,
         // the cut of a quarry and the mouth of a mine. These next try a turn to either side, and their backs last.
@@ -217,30 +217,31 @@ impl Feet {
             false => ((chance * 6.) as usize + k) % 6,
         };
         let half = 0.5 * self.step;
-        let mut best = ((f32::MAX, 0), (model, 0.));
-        for model in [Some(model), close(model)].into_iter().flatten() {
-            for turn in (0..6).map(|k| order(k) as f32 * FRAC_PI_3) {
-                // How deep it stands in a road or in water, and how much of it a town may want.
-                let (mut way, mut near) = (0f32, 0);
-                for at in self.turned(model, turn) {
-                    let off = from_road(at, road, strays) - super::scatter::ROAD;
-                    way = way.max(half - off.min(river(at) - BANKS));
-                    near += usize::from(town(at) < BANKS + half);
-                }
-                // The first of the best, so that equal ones differ from tile to tile.
-                if (way, near) < best.0 {
-                    best = ((way, near), (model, turn));
-                }
-                if best.0 == (0., 0) {
-                    return best.1;
-                }
-            }
-            // A town may never grow so far: it only chooses between turns.
-            if best.0.0 == 0. {
-                break;
-            }
-        }
-        best.1
+        // What is there now comes first, with a bridge's ramps where a road meets water, and then the roads. Room for a town to
+        // grow only settles between turns that are equal on those: else a work moves into a river to make way for houses that may
+        // never come.
+        let covered = |model, turn: f32| {
+            let on = |at: [f32; 2]| {
+                let road = from_road(at, road, strays) < super::scatter::ROAD + half;
+                let [now, later] = taken(at);
+                let banks = if road { RAMP } else { BANKS };
+                [now < banks + half, road, later < BANKS + half]
+            };
+            (self.turned(model, turn).map(on)).fold([0; 3], |sum, on| {
+                [0, 1, 2].map(|n| sum[n] + usize::from(on[n]))
+            })
+        };
+        // The first of the best, so that equal ones differ from tile to tile.
+        let best = |model| {
+            let turns = (0..6).map(|k| order(k) as f32 * FRAC_PI_3);
+            let all = turns.map(|turn| (covered(model, turn), (model, turn)));
+            all.min_by_key(|t| t.0).unwrap()
+        };
+        // Its compact layout only where no turn of the whole one is clear.
+        let whole = best(model);
+        let small = close(model).filter(|_| whole.0[..2] != [0; 2]);
+        let either = [Some(whole), small.map(best)].into_iter().flatten();
+        either.min_by_key(|t| t.0).unwrap().1
     }
 
     /// A map for each of [`WORN`], facing north: how far off the work stands, and how dark the earth is.
@@ -313,6 +314,7 @@ mod tests {
     }
 
     const NONE: (u8, [f32; 2]) = (0, [0.; 2]);
+    const FREE: [f32; 2] = [f32::MAX; 2];
 
     impl Feet {
         fn turn(
@@ -320,9 +322,9 @@ mod tests {
             model: &'static str,
             tile: usize,
             way: (u8, [f32; 2]),
-            river: impl Fn([f32; 2]) -> f32,
+            taken: impl Fn([f32; 2]) -> [f32; 2],
         ) -> f32 {
-            self.place(model, tile, way, river, |_| f32::MAX).1
+            self.place(model, tile, way, taken).1
         }
     }
 
@@ -341,7 +343,7 @@ mod tests {
         for tile in 0..40 {
             for road in 0..64u8 {
                 let way = (road, [0.; 2]);
-                let turn = feet.turn("mine", tile, way, |_| f32::MAX);
+                let turn = feet.turn("mine", tile, way, |_| FREE);
                 let on = feet
                     .turned("mine", turn)
                     .filter(|&p| from_road(p, road, [0.; 2]) < 4.5);
@@ -350,7 +352,7 @@ mod tests {
                 assert!(on.count() == 0 || !free, "{tile} {road:06b}");
             }
             // A river over the south of the hex, as one runs that goes round a town.
-            let turn = feet.turn("mine", tile, NONE, |[_, y]| 20. - y);
+            let turn = feet.turn("mine", tile, NONE, |[_, y]| [20. - y, f32::MAX]);
             let far = 0.866 * 27.;
             assert!(feet.turned("mine", turn).all(|[_, y]| y < far), "{tile}");
         }
@@ -358,9 +360,33 @@ mod tests {
         let covers = feet.covers["mine"].clone();
         feet.covers.insert("oil-well".into(), covers);
         let turns: std::collections::BTreeSet<_> = (0..40)
-            .map(|t| feet.turn("oil-well", t, NONE, |_| f32::MAX).to_bits())
+            .map(|t| feet.turn("oil-well", t, NONE, |_| FREE).to_bits())
             .collect();
         assert_eq!(turns.len(), 6);
+    }
+
+    /// A road from the west over a river on that side, and a small town to the east (#4496). Every work fits between them, if it takes
+    /// room that the town may want one day.
+    #[test]
+    fn a_work_keeps_off_a_bridge_though_a_town_next_door_may_grow() {
+        use crate::board::{scatter::ROAD, towns::MOST};
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let feet = Feet::read(&pack).unwrap();
+        let wide = 3f32.sqrt() * HEX_SIZE;
+        let water = |x: f32| x + wide / 2. - 1.8;
+        let town = |[x, y]: [f32; 2], reach: f32| (x - wide).hypot(y) - reach;
+        let clear = |model: &'static str, tile, reach: f32| {
+            let taken = |at: [f32; 2]| [water(at[0]).min(town(at, reach)), town(at, MOST)];
+            let (model, turn) = feet.place(model, tile, (0b001000, [0.; 2]), taken);
+            let ramp = |[x, y]: [f32; 2]| y.abs() < ROAD && water(x) < RAMP;
+            (feet.turned(model, turn)).all(|at| water(at[0]) > BANKS && !ramp(at))
+        };
+        let whole = |n: &&str| !n.ends_with("-close") && *n != "camp";
+        for model in WORN.iter().map(|w| w.0).filter(whole) {
+            assert!((0..40).all(|tile| clear(model, tile, 28.)), "{model}");
+        }
+        // Room for the town to grow counted as much as the water would send a ranch back onto the bridge.
+        assert!((0..40).all(|tile| !clear("ranch", tile, MOST)));
     }
 
     #[test]
@@ -369,12 +395,12 @@ mod tests {
         let covers = feet.covers["mine"].clone();
         for model in ["tomb-1", "ruin", "quarry", "deep-mine"] {
             feet.covers.insert(model.into(), covers.clone());
-            assert!((0..40).all(|t| feet.turn(model, t, NONE, |_| f32::MAX) == 0.));
+            assert!((0..40).all(|t| feet.turn(model, t, NONE, |_| FREE) == 0.));
             // Roads to the north-west and the north-east push it aside, but not right round while a turn aside is free.
-            assert_ne!(feet.turn(model, 0, (0b110000, [0.; 2]), |_| f32::MAX), 0.);
+            assert_ne!(feet.turn(model, 0, (0b110000, [0.; 2]), |_| FREE), 0.);
         }
         // With a road to the north-west alone, one turn to the east is enough, and the other way about.
-        let aside = |t, road| feet.turn("quarry", t, (road, [0.; 2]), |_| f32::MAX);
+        let aside = |t, road| feet.turn("quarry", t, (road, [0.; 2]), |_| FREE);
         assert!((0..40).all(|t| aside(t, 0b010000) == FRAC_PI_3));
         assert!((0..40).all(|t| aside(t, 0b100000) == 5. * FRAC_PI_3));
     }
@@ -481,7 +507,7 @@ mod tests {
                     super::super::scatter::strays(tile, road, tile % 3 == 0),
                 );
                 let wet = |at| river(sides, at);
-                let (built, turn) = feet.place(name, tile, way, wet, |_| f32::MAX);
+                let (built, turn) = feet.place(name, tile, way, |at| [wet(at), f32::MAX]);
                 assert!(built == name || Some(built) == close(name));
                 let case = usize::from(sides > 0);
                 cases[case] += 1;
@@ -493,8 +519,8 @@ mod tests {
                 if sides < 2 {
                     assert!(worst >= 0., "{told}");
                 }
-                // Where water takes half the hex and roads the rest, a corner may reach the verge or the bank.
-                assert!(worst > -3., "{told}");
+                // Where water takes half the hex and roads the rest, a corner may reach the bank, or sooner the verge.
+                assert!(worst > -4., "{told}");
                 tight += usize::from(worst < 0.);
                 // A road that ends here or runs straight through leaves room for all of it.
                 let straight =

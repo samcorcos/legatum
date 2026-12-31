@@ -60,7 +60,7 @@ describe('capital mark', () => {
   it('speaks of empires, never of "you", to someone who only watches', () => {
     const mine = city(1, 0, { is_capital: true, original_capital: true, original_capital_of: 0 });
     const watching = unseated(view() as PlayerView);
-    expect(capitalLine(watching, capitalMark(watching, mine)!)).toBe("India's original capital. A rival scores 1 VP while it holds it.");
+    expect(capitalLine(watching, capitalMark(watching, mine)!)).toBe("India's original capital. A rival that keeps it at Peace scores 1 VP.");
   });
 
   it('marks your own founding city as yours', () => {
@@ -75,7 +75,7 @@ describe('capital mark', () => {
 
 describe('capital line', () => {
   it('states the rule for a rival capital, naming its founder', () => {
-    expect(capitalLineOf(view(), held)).toBe("Byzantium's original capital. Hold it to score 1 VP.");
+    expect(capitalLineOf(view(), held)).toBe("Byzantium's original capital. Keep it at Peace to score 1 VP.");
   });
 
   it('names the founder, not the holder, after capture', () => {
@@ -92,14 +92,14 @@ describe('capital line', () => {
 
   it('warns the owner that a rival scores while holding it', () => {
     const mine = city(1, 0, { is_capital: true, original_capital: true, original_capital_of: 0 });
-    expect(capitalLineOf(view(), mine)).toBe('Your original capital. A rival scores 1 VP while it holds it.');
+    expect(capitalLineOf(view(), mine)).toBe('Your original capital. A rival that keeps it at Peace scores 1 VP.');
     // Still true after it is lost.
-    expect(capitalLineOf(view(), { ...mine, owner: 1 })).toBe('Your original capital. A rival scores 1 VP while it holds it.');
+    expect(capitalLineOf(view(), { ...mine, owner: 1 })).toBe('Your original capital. A rival that keeps it at Peace scores 1 VP.');
   });
 
   it("words a teammate's capital as theirs, not as a point you can score", () => {
     const mate = city(20, 3, { original_capital: true, original_capital_of: 2 });
-    expect(capitalLineOf(view(), mate)).toBe("Your teammate's original capital (Germany). A rival scores 1 VP while it holds it.");
+    expect(capitalLineOf(view(), mate)).toBe("Your teammate's original capital (Germany). A rival that keeps it at Peace scores 1 VP.");
   });
 
   it('is built from the mark alone', () => {

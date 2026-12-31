@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSetup, levelOf, newLobby, setDifficulty, setSlot } from './lobby';
-import { StagingClient, StagingSettingsWriter, stagingEnabled, canTakeSeat, settingsAcknowledged, configFromLobby, everyoneReady, isValidStagingSnapshot, lobbyFromStaging, withOccupants, startStaging, closeStaging, type StagingState } from './staging';
+import { StagingClient, StagingSettingsWriter, stagingEnabled, canTakeSeat, settingsAcknowledged, configFromLobby, everyoneReady, isValidStagingSnapshot, lobbyFromStaging, withOccupants, startStaging, closeStaging, type StagingState, type StagingServerMsg } from './staging';
 import { rememberSeat, rememberedSeat } from './remote';
 import { FakeSocket } from './test/fakeSocket';
 
@@ -351,6 +351,18 @@ describe('staging credential persistence', () => {
     expect(second.sent).toEqual([{ type: 'staging_watch' }, { type: 'staging_take', seat: 3, name: 'Alice II', token: 'secret' }]);
     second.push({ type: 'staging_started', game_id: 'game', seat: 1, token: 'secret' });
     expect(started).toHaveBeenCalledWith(1, 'game', 'secret');
+  });
+
+  it('ignores a room whose faction list names anything but a faction', () => {
+    const socket = new FakeSocket('ws://h/ws');
+    const state = vi.fn();
+    const client = new StagingClient({ state }, socket.url, () => socket);
+    client.connect(); socket.open();
+    const room = (human_factions?: unknown) => ({ type: 'staging', state: { room_id: 'r1', config: { width: 48, height: 32, turn_limit: null, seats: [], human_factions }, occupants: [] } }) as unknown as StagingServerMsg;
+    for (const bad of [['Random'], ['Nowhere'], 'Rome', null]) socket.push(room(bad));
+    expect(state).not.toHaveBeenCalled();
+    for (const good of [undefined, [], ['Rome']]) socket.push(room(good));
+    expect(state).toHaveBeenCalledTimes(3);
   });
 
   it('does not take a staging seat with a credential saved for another room', () => {

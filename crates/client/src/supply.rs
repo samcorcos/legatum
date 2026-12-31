@@ -5,13 +5,15 @@
 
 use legatum_core::improvements;
 use legatum_core::industry::SupplyKind;
+use legatum_core::kind_set::KindSet;
 use legatum_core::orders::{Order, OrderError};
 use legatum_core::resources::{self, Resource};
-use legatum_core::stockpile::StockpileView;
-use legatum_core::types::ProductionItem;
+use legatum_core::stockpile::{self, PlannedRow, StockpileView};
+use legatum_core::types::{Breakdown, ProductionItem};
 use legatum_core::view::PlayerView;
-use legatum_core::{BuildingKind, Faction, Hex};
-use serde::Serialize;
+use legatum_core::{BuildingKind, Faction, Hex, TechId};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use crate::city::bearing;
 use crate::pickers::item_name;
@@ -171,6 +173,21 @@ fn chip_stockpiles(view: &PlayerView) -> Vec<&StockpileView> {
         .collect()
 }
 
+/// What the web asks once queued orders change what the works can use (TS `app/src/reserves.ts::withWorksIncome`).
+#[derive(Clone, Debug, Deserialize)]
+pub struct StockIncomeAsk {
+    known: KindSet<TechId>,
+    faction: Faction,
+    rows: Vec<PlannedRow>,
+    /// How many runs of each good the standing works could make.
+    standing: BTreeMap<SupplyKind, i32>,
+}
+
+/// Each material's income this turn, from the engine's own works.
+pub fn stock_income(ask: StockIncomeAsk) -> BTreeMap<SupplyKind, Breakdown> {
+    stockpile::planned_income(&ask.known, ask.faction, ask.rows, &ask.standing)
+}
+
 /// Every chip with its tip, after the orders queued this turn. `errors` are the engine's refusals, which spend nothing.
 pub fn stockpile_tips(
     view: &PlayerView,
@@ -185,8 +202,15 @@ pub fn stockpile_tips(
             let income = s.income.total;
             let free = stock.free(s.kind, None).max(0);
             let mut held = vec![("You have", stock.held(s.kind))];
+            let owed = stock.peace_reserve(s.kind, None);
             if aside > 0 {
-                held.extend([("Set aside for builds", -aside), ("Free to spend", free)]);
+                held.push(("Set aside for builds", -aside));
+            }
+            if owed > 0 {
+                held.push(("Kept for Peace terms", -owed));
+            }
+            if held.len() > 1 {
+                held.push(("Free to spend", free));
             }
             StockpileTip {
                 chip: StockpileChip {
@@ -287,6 +311,24 @@ mod tests {
             message: String::new(),
         };
         assert_eq!(iron(&view, &build, &[refused]).chip.free, 24);
+
+        // What a Peace takes from stock this turn can't be spent either.
+        let mut owing = view.clone();
+        let row = owing.stockpiles.iter_mut();
+        let row = row.into_iter().find(|r| r.kind == SupplyKind::Iron);
+        row.unwrap().peace_reserve = 5;
+        assert_eq!(
+            iron(&owing, &[], &[]).held,
+            [
+                ("You have", 24),
+                ("Kept for Peace terms", -5),
+                ("Free to spend", 19)
+            ]
+        );
+        let tip = iron(&owing, &build, &[]);
+        assert_eq!((tip.chip.free, tip.held.len()), (9, 4));
+        let (stock, _) = PlannedStock::after(&owing, &build, &[]);
+        assert_eq!(stock.affordable(SupplyKind::Iron), 0, "one build is all");
     }
 
     /// Only revealed materials get a chip, and goods only once you hold, make or can make them.

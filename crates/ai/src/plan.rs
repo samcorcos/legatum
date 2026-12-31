@@ -275,6 +275,7 @@ mod late_capture_value_tests {
         }
         if held {
             view.missions.push(MissionView {
+                demand: None,
                 targets: Vec::new(),
                 travellers: Default::default(),
                 player: ENEMY,
@@ -1342,13 +1343,49 @@ impl Planner<'_> {
         false
     }
 
+    /// Cached `(leader, diversion_cost)` for opening a discretionary new side war while a met
+    /// public `coalition_target` is in credible strike reach (computed once per planning pass).
+    /// Requires both `helper_reach_percent(v.team, leader) > 0` and `can_strike_war_target(leader)`
+    /// (so distant inherited wars, impassable barriers, and unarmed/Scout-only empires are never
+    /// charged), and returns `None` when the planner itself is allied to `leader`.
+    fn runaway_diversion_target(&self) -> Option<(TeamId, i32)> {
+        *self.runaway_diversion.get_or_init(|| {
+            let v = self.view();
+            let leader = legatum_core::diplomacy::coalition::target_view(v)?;
+            if leader == v.team || !alive(v, leader) || !v.diplomacy.met.contains(&leader) {
+                return None;
+            }
+            if v.diplomacy
+                .relations
+                .iter()
+                .any(|r| r.state == RelationState::Alliance && r.between(v.team, leader))
+            {
+                return None;
+            }
+            let reach = self.helper_reach_percent(v.team, leader);
+            if reach <= 0 || !self.can_strike_war_target(leader) {
+                return None;
+            }
+            let prog =
+                v.standings
+                    .iter()
+                    .find(|s| s.team == leader && s.target > 0)
+                    .map_or(60, |s| (100 * s.vp / s.target).clamp(60, 95)) as i32;
+            let cost = (200 + (prog - 60) * 6) * reach / 100;
+            (cost > 0).then_some((leader, cost))
+        })
+    }
+
     /// Bounded opportunity-cost penalty for opening a discretionary new side war while a rival is
-    /// on an active `VictoryHold`, or below Hold against a rival observably fighting a 1-VP-short
-    /// public leader (Hard only).
-    /// - Preserves attacks against EVERY rival Hold holder, existing wars, credible defensive
-    ///   necessities, and attacks on any 1-VP-short rival.
-    /// - Bounded (not a hard veto) so decisive captures (own-Hold closeouts, capitals, large goal
-    ///   swings) still clear.
+    /// on an active `VictoryHold`, while a met public `coalition_target` is in credible strike
+    /// reach, or below Hold against a rival observably fighting a 1-VP-short public leader
+    /// (Hard planner only; since #4324 every selectable lobby AI seat constructs Hard).
+    /// - Hold branch still charges `-RIVAL_HOLD_SIDE_WAR_PENALTY` (`-500`) on non-holders while
+    ///   preserving attacks against every Hold holder, existing wars, and defensive necessities.
+    /// - Below Hold, the diversion term tops out at `-410` (strictly below Hold) and never
+    ///   penalizes the coalition target itself, the public `pact.target`, any ally of the
+    ///   coalition target, any 1-VP-short rival, or a planner allied to the coalition target.
+    /// - Never adds extra protection for a name-only (paper) war against the leader.
     pub(crate) fn imminent_victory_side_war_penalty(
         &self,
         team: TeamId,
@@ -1374,6 +1411,18 @@ impl Planner<'_> {
         if target_imminent {
             return None;
         }
+        let runaway_penalty = self.runaway_diversion_target().and_then(|(leader, cost)| {
+            if team == leader
+                || v.diplomacy.pact.as_ref().is_some_and(|p| p.target == team)
+                || v.diplomacy
+                    .relations
+                    .iter()
+                    .any(|r| r.state == RelationState::Alliance && r.between(team, leader))
+            {
+                return None;
+            }
+            Some(("runaway side war", -cost))
+        });
         let fighting_imminent_leader = v.standings.iter().any(|s| {
             s.team != v.team
                 && s.team != team
@@ -1383,10 +1432,16 @@ impl Planner<'_> {
                 && alive(v, s.team)
                 && self.observably_fighting_leader(team, s.team)
         });
-        fighting_imminent_leader.then_some((
+        let imminent_penalty = fighting_imminent_leader.then_some((
             "side war on leader fighter",
             -IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY,
-        ))
+        ));
+        match (runaway_penalty, imminent_penalty) {
+            (Some(a), Some(b)) => Some(if a.1 <= b.1 { a } else { b }),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        }
     }
 
     /// Terms for opening a new war: the visible aggressor attracts containment, a war on
@@ -1433,6 +1488,11 @@ impl Planner<'_> {
         }
         if let Some((label, penalty)) = self.imminent_victory_side_war_penalty(team) {
             terms.push((label.into(), penalty));
+        }
+        if crate::diplomacy::declare_war_is_betrayal(v, team)
+            && crate::diplomacy::betrayal_reputation_exposed(v, team)
+        {
+            terms.push(("betrayal reputation".into(), -chance * 6 / 100));
         }
     }
 
@@ -1965,11 +2025,9 @@ impl Planner<'_> {
         // Below five cities, a capture offers another Foundry slot. Enemy
         // buildings are normally private, so known Foundries need no estimate.
         let own_goal_delay = self.factory_goal_capture_delay(city);
-        // The fall of Constantinople (gene `byz_capital_target`): a Byzantine capital brings
-        // every other Byzantine city with it, each at this city's share.
-        let falls = 1 + self.byz_collapse_cities(city).len() as i32
-            * self.decisions.byz_capital_target
-            / 100;
+        // The fall of Constantinople: a Byzantine capital costs its owner every town it still
+        // holds, each at this city's share. The captor gains the capital alone.
+        let lost = 1 + self.byz_doomed_towns(city);
         let mut win = common.clone();
         adjust(&mut win, v.team, |t| {
             t.army -= unit * lost_milli / 1000;
@@ -1997,12 +2055,12 @@ impl Planner<'_> {
             } else if !given_away {
                 let (goal_taken, _) = self.capture_goal_swing(city);
                 adjust(&mut win, v.team, |t| {
-                    t.cities += 10 * falls;
+                    t.cities += 10;
                     if extent {
                         t.population += (city.population / 2).max(1) * 10;
                         t.territory += land * 10;
                     }
-                    t.economy += captured_economy * falls + supply_gain;
+                    t.economy += captured_economy + supply_gain;
                     t.vp += 100
                         * (self.conquest_victory_value(city)
                             + goal_taken
@@ -2016,12 +2074,12 @@ impl Planner<'_> {
                 adjust(&mut win, owner, |t| t.vp -= 100 * goal_denied);
             }
             adjust(&mut win, owner, |t| {
-                t.cities -= 10 * falls;
+                t.cities -= 10 * lost;
                 if extent {
                     t.population -= city.population * 10;
                     t.territory -= land * 10;
                 }
-                t.economy = (t.economy - captured_economy * falls - supply_loss).max(0);
+                t.economy = (t.economy - captured_economy * lost - supply_loss).max(0);
             });
         }
         let mut lose = common.clone();
@@ -2245,7 +2303,8 @@ impl Planner<'_> {
             .filter(|u| u.ranged > 0 && u.range > 0)
             .map(|u| {
                 legatum_core::combat::damage(
-                    u.ranged * u.hp.clamp(1, 100) / 100,
+                    legatum_core::handicap::cut_strength(u.handicap, u.ranged) * u.hp.clamp(1, 100)
+                        / 100,
                     city.strength,
                     100,
                 )
@@ -2301,7 +2360,10 @@ impl Planner<'_> {
         let fire: i32 = near
             .iter()
             .filter(|u| u.ranged > 0 && u.range > 0)
-            .map(|u| legatum_core::combat::damage(u.ranged * u.hp / 100, city.strength, 100))
+            .map(|u| {
+                let ranged = legatum_core::handicap::cut_strength(u.handicap, u.ranged);
+                legatum_core::combat::damage(ranged * u.hp / 100, city.strength, 100)
+            })
             .sum();
         let front = legatum_core::combat::city_front(
             city.hp,
@@ -2810,6 +2872,7 @@ impl Planner<'_> {
                 u.owner = city.owner;
                 u.kind = UnitKind::Spearman;
                 u.strength = stats.strength;
+                u.handicap = legatum_core::handicap::in_view(v, city.owner).strength;
                 u.ranged = 0;
                 u.range = 0;
                 u.level = 0;
@@ -3652,6 +3715,30 @@ impl Planner<'_> {
         }
         out.extend(self.contain_candidates(&base, c0));
         out.extend(self.snipe_candidates(&base, c0));
+        // Military orders come later. Keep Snipes, strikes and campaigns already in
+        // reach for diplomacy to check against the attacks we actually order.
+        if out.len() > 1
+            && let Some(hook) = self.search.filter(|h| h.config.win_plan)
+        {
+            let veto = crate::search::win_plan::peaceful_war_veto(self.view(), hook.brain.win_plan);
+            out.retain(|c| match c.kind {
+                PlanKind::Campaign { against, target } if veto(against) => {
+                    self.strike_against(against)
+                        .is_some_and(|s| s.city == target)
+                        || self
+                            .view()
+                            .cities
+                            .iter()
+                            .find(|city| city.id == target)
+                            .and_then(|city| self.campaign_outlook(city))
+                            .is_some_and(|o| o.march == 0)
+                }
+                PlanKind::Contain { against } => {
+                    !veto(against) || self.strike_against(against).is_some()
+                }
+                _ => true,
+            });
+        }
         self.campaign_commitment(&mut out);
         self.leader_peace_forfeit(&base, c0, &mut out);
         // Peace locks both sides out of this war for the whole planning horizon. A
@@ -4261,12 +4348,14 @@ impl Planner<'_> {
             let urgent_front = if self.decisions.reachable_wars > 0 {
                 let top = candidates.iter().max_by_key(|c| c.value);
                 top.and_then(|c| match &c.kind {
-                    PlanKind::Contain { against } if !v.teams_at_war(v.team, *against) => {
+                    PlanKind::Contain { against } | PlanKind::Campaign { against, .. }
+                        if !v.teams_at_war(v.team, *against) =>
+                    {
                         let standing = v.standings.iter().find(|s| s.team == *against)?;
                         let highest = v.standings.iter().map(|s| s.vp).max().unwrap_or(0);
                         let next = candidates
                             .iter()
-                            .filter(|other| other.kind != c.kind)
+                            .filter(|other| other.kind.war_target() != Some(*against))
                             .map(|other| other.value)
                             .max()
                             .unwrap_or(0);
@@ -4297,6 +4386,7 @@ impl Planner<'_> {
                                 && !recent_other_campaign(*against)
                                 && (!other_front || self.campaign_against(*against).is_ok()))
                     }
+                    PlanKind::Campaign { against, .. } if urgent_front == Some(*against) => true,
                     PlanKind::Campaign { against, .. } => {
                         leader_front.is_none_or(|t| t == *against)
                             && (v.teams_at_war(v.team, *against)
@@ -6301,5 +6391,125 @@ mod march_past_reach_tests {
             !p_threat.can_press_capture_followup(next_city_threat),
             "must NOT press follow-up while an enemy unit directly threatens the freshly captured city"
         );
+    }
+
+    #[test]
+    fn new_war_terms_prices_betrayal_reputation_for_former_ally_window() {
+        use legatum_core::PlayerId;
+        use legatum_core::diplomacy::pact::PactView;
+        use legatum_core::diplomacy::{DiplomaticAction, RelationState};
+        use legatum_core::view::{TeamStanding, VictoryHold};
+
+        let mut setup = legatum_core::GameSetup::all_ai(44);
+        setup.width = 24;
+        setup.height = 16;
+        setup.players.truncate(3);
+        let mut s = legatum_core::game::blank_game(
+            &setup,
+            legatum_core::state::Map::new(24, 16, legatum_core::Terrain::Grassland),
+        );
+        s.turn = 80;
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        let mut v = legatum_core::player_view(&s, PlayerId(0));
+        v.standings = [0, 1, 2]
+            .map(|t| TeamStanding {
+                team: TeamId(t),
+                members: vec![PlayerId(t)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            })
+            .to_vec()
+            .into();
+        // Set a legal plain DeclareWar with betrayal: true (former ally within 10 turns).
+        v.diplomacy.actions.retain(|a| {
+            !matches!(
+                a.order,
+                Order::DeclareWar {
+                    against: TeamId(1),
+                    breach: false
+                }
+            )
+        });
+        v.diplomacy.actions.push(DiplomaticAction {
+            order: Order::DeclareWar {
+                against: TeamId(1),
+                breach: false,
+            },
+            effective_turn: 80,
+            cost: 0,
+            upkeep: 0,
+            betrayal: true,
+            betrayed_teams: vec![TeamId(1)],
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            blocked_reason: None,
+        });
+
+        let term_of = |view: &PlayerView| -> Option<i32> {
+            let mut p = Planner::new(
+                view,
+                crate::Knobs::for_faction(Faction::Rome),
+                Faction::Rome,
+                1,
+            );
+            p.difficulty = AiDifficulty::Hard;
+            let mut terms = Vec::new();
+            p.new_war_terms(TeamId(1), 2000, &mut terms);
+            terms
+                .into_iter()
+                .find(|(label, _)| label == "betrayal reputation")
+                .map(|(_, v)| v)
+        };
+
+        // 1. Former ally with living met witness -> -120 (-6% of 2000).
+        assert_eq!(term_of(&v), Some(-120));
+
+        // 2. Plain non-betrayal declaration -> no penalty.
+        let mut v_plain = v.clone();
+        v_plain.diplomacy.actions.last_mut().unwrap().betrayal = false;
+        assert_eq!(term_of(&v_plain), None);
+
+        // 3. Target holding victory, within 2 VP, or pact.target -> exempt (no penalty).
+        let mut v_hold = v.clone();
+        v_hold.standings[1].victory_hold = Some(VictoryHold {
+            turns_held: 1,
+            turns_needed: 10,
+        });
+        assert_eq!(term_of(&v_hold), None);
+
+        let mut v_near = v.clone();
+        v_near.standings[1].vp = 8;
+        assert_eq!(term_of(&v_near), None);
+
+        let mut v_pact = v.clone();
+        v_pact.diplomacy.pact = Some(PactView {
+            target: TeamId(1),
+            members: Vec::new(),
+            launched: None,
+            strength: 0,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            betrayal_through: None,
+            parts: Vec::new(),
+        });
+        assert_eq!(term_of(&v_pact), None);
+
+        // 4. Witness already at War with target -> exempt.
+        let mut v_war = v.clone();
+        v_war
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(1), TeamId(2)))
+            .unwrap()
+            .state = RelationState::War;
+        assert_eq!(term_of(&v_war), None);
     }
 }

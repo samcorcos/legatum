@@ -16,10 +16,12 @@ use legatum_core::diplomacy::pact::PactChange;
 use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{
-    Defender, FoodReward, GuardExit, PursuitOutcome, RuinReward, TileContestRule,
+    BuyShort, Defender, FoodReward, GuardExit, PursuitOutcome, RuinReward, SellShort,
+    TileContestRule,
 };
 use legatum_core::goals::TOMB_TURNS;
 use legatum_core::industry;
+use legatum_core::position::points_text;
 use legatum_core::resources;
 use legatum_core::rules::movement::{
     CITY_HELD, ENEMIES_IN_THE_WAY, FRIEND_BLOCK_PREFIX, MOVE_STOPPED_PREFIX, OUTMATCHED_PREFIX,
@@ -422,6 +424,146 @@ fn signed_yields(y: Yields) -> String {
     parts.join(", ")
 }
 
+/// A trade at the world market. An order that was not filled comes first among its kind, with the reason and the next
+/// step; the others are one quiet line.
+fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
+    let quiet = |p: &PlayerId, text| line(Category::Economy, text).players([*p]);
+    let short = |p: &PlayerId, text| {
+        quiet(p, text)
+            .weight(if ctx.mine(*p) { 2 } else { 0 })
+            .tone(ctx.tone_for(*p, false))
+    };
+    Some(match e {
+        Event::MarketBought {
+            player,
+            kind,
+            asked,
+            filled,
+            gold,
+            max_gold,
+            short: why,
+            rivals,
+            unmet_rivals,
+        } => {
+            let (name, who, me) = (kind.name(), ctx.who(*player), ctx.is_me(*player));
+            let Some(why) = why else {
+                return Some(quiet(
+                    player,
+                    format!("{who} bought {asked} {name} for {gold} Gold"),
+                ));
+            };
+            let got = if *filled > 0 {
+                format!("only {filled} of {asked} {name} for {gold} Gold")
+            } else if *asked == 1 {
+                format!("no {name}")
+            } else {
+                format!("none of the {asked} {name}")
+            };
+            let (met, unmet): (Vec<&PlayerId>, Vec<&PlayerId>) = rivals
+                .iter()
+                .partition(|p| ctx.empire_of(**p) != crate::report::UNKNOWN_EMPIRE);
+            let mut others: Vec<String> = met.iter().map(|p| ctx.whom(**p)).collect();
+            // Units that did not divide evenly always went to another buyer.
+            let unnamed = others.is_empty() && matches!(why, BuyShort::Shared);
+            if *unmet_rivals || !unmet.is_empty() || unnamed {
+                others.push(if others.is_empty() {
+                    "other empires".into()
+                } else {
+                    "others".into()
+                });
+            }
+            // More than two names make the sentence too long to read.
+            if others.len() > 2 {
+                others.truncate(1);
+                others.push("others".into());
+            }
+            let (joined, reason) = match why {
+                BuyShort::Limit => {
+                    let all = if *asked == 1 { "" } else { "all " };
+                    let whose = if me { "your" } else { "the" };
+                    let reason =
+                        format!("{all}{asked} cost more than {whose} limit of {max_gold} Gold");
+                    ("so", reason)
+                }
+                BuyShort::Treasury => ("and", format!("{} ran out of Gold", ctx.whom(*player))),
+                BuyShort::Shared => ("and", "the last ones went to them".into()),
+            };
+            let reason = if others.is_empty() {
+                reason
+            } else {
+                format!("{} bought too, {joined} {reason}", list(&others))
+            };
+            short(player, format!("{who} got {got}: {reason}."))
+        }
+        Event::MarketSold {
+            player,
+            kind,
+            asked,
+            filled,
+            standing,
+            gold,
+            short: why,
+        } => {
+            let (name, who) = (kind.name(), ctx.who(*player));
+            let sold = match (filled, why) {
+                (0, _) if *asked == 1 => format!("no {name}"),
+                (0, _) => format!("none of the {asked} {name}"),
+                (_, None) => format!("{filled} {name} for {gold} Gold"),
+                _ => format!("{filled} of {asked} {name} for {gold} Gold"),
+            };
+            let seller = if standing == filled && *filled > 0 {
+                format!("{} every-turn sale", ctx.possessive(*player))
+            } else {
+                who.clone()
+            };
+            let part = if *standing > 0 && standing < filled {
+                format!(
+                    ". {} every-turn sale made up {standing} of them",
+                    ctx.possessive(*player)
+                )
+            } else {
+                String::new()
+            };
+            let text = format!("{seller} sold {sold}");
+            match why {
+                None if part.is_empty() => quiet(player, text),
+                None => quiet(player, format!("{text}{part}.")),
+                Some(SellShort::Stock) => {
+                    let free = if *filled > 0 {
+                        format!("only {filled}")
+                    } else {
+                        "none".into()
+                    };
+                    short(
+                        player,
+                        format!("{text}{part}. {who} had {free} free to sell."),
+                    )
+                }
+                Some(SellShort::Price) => {
+                    let left = asked - filled;
+                    let price = if left == 1 {
+                        "because it would have sold for less than 1 Gold"
+                    } else {
+                        "because they would have sold for less than 1 Gold each"
+                    };
+                    let each = if left == 1 { "" } else { " each" };
+                    quiet(
+                        player,
+                        if *filled == 0 {
+                            format!("{text}, {price}.")
+                        } else {
+                            format!(
+                                "{text}. {who} kept {left}, which would have sold for less than 1 Gold{each}."
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        _ => return None,
+    })
+}
+
 /// The line one event reads as; none for an event the report leaves out. `i` is its place in the turn.
 pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
     use Category::{Cities, Combat, Discoveries, Economy, Losses, Orders, Science, Victory};
@@ -431,6 +573,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
     Some(match e {
         // Read from the turn's battles and steps before this (`format_events`).
         Event::Battle { .. } | Event::UnitMoved { .. } | Event::MoveBlocked { .. } => return None,
+        Event::MarketBought { .. } | Event::MarketSold { .. } => return market_line(ctx, e),
 
         Event::TreatyActivated { .. }
         | Event::TreatyEnded { .. }
@@ -456,6 +599,9 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         | Event::OrderSuperseded { .. } => return diplomacy_line(ctx, e),
 
         Event::MissionTarget { .. } => mission_target_line(ctx, e)?,
+        Event::MissionCancelled { .. } | Event::MissionCutOff { .. } => {
+            mission_trouble_line(ctx, e)?
+        }
         Event::MissionBegun { .. } | Event::MissionCompleted { .. } | Event::MissionLost { .. } => {
             return mission_line(ctx, e);
         }
@@ -672,6 +818,16 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 PursuitOutcome::LostSight => (
                     Orders,
                     format!("{prey} slipped away; {own} lost sight of it and needs orders"),
+                    *at,
+                    2,
+                    Tone::Neutral,
+                ),
+                PursuitOutcome::ChasedOutOfSight => (
+                    Orders,
+                    format!(
+                        "{} chased {prey} out of sight without catching it. Needs orders.",
+                        cap(&own)
+                    ),
                     *at,
                     2,
                     Tone::Neutral,
@@ -979,11 +1135,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     ctx.city(*city),
                     ctx.whom(*to)
                 ),
-                None => format!(
-                    "{} returned to {} after the occupying garrison fell",
-                    ctx.city(*city),
-                    ctx.whom(*to)
-                ),
+                None => format!("{} returned to {}", ctx.city(*city), ctx.whom(*to)),
             },
         )
         .at(Some(*at))
@@ -1194,19 +1346,26 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             captor,
             capital,
             cities,
+            camps,
         } => {
-            let more = if cities.is_empty() {
-                String::new()
+            let more = match (cities.len(), camps) {
+                (0, _) => String::new(),
+                (1, true) => ": 1 other city became a barbarian camp".into(),
+                (n, true) => format!(": {} became barbarian camps", count_other(n)),
+                (1, false) => ": 1 other city was destroyed".into(),
+                (n, false) => format!(": {} were destroyed", count_other(n)),
+            };
+            let fallen = if Some(*player) == ctx.me() {
+                "your empire".into()
             } else {
-                format!(": {}", count_more(cities.len()))
+                ctx.whom(*player)
             };
             line(
                 Combat,
                 format!(
-                    "{} took {} and with it every city of {}{more}",
+                    "{} took {} and {fallen} fell{more}",
                     who(*captor),
-                    ctx.city(*capital),
-                    ctx.whom(*player)
+                    ctx.city(*capital)
                 ),
             )
             .at(ctx.city_pos(*capital))
@@ -1623,6 +1782,80 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     Tone::Neutral
                 })
         }
+        Event::ConcessionDelivered { from, to, .. } => {
+            let short = payment_missed(e);
+            line(Economy, payment_text(ctx, e))
+                .players([*from, *to])
+                .weight(2)
+                .tone(match (is_me(*to), short) {
+                    (true, false) => Tone::Good,
+                    (true, true) => Tone::Bad,
+                    (false, true) if is_me(*from) => Tone::Bad,
+                    _ => Tone::Neutral,
+                })
+        }
+        Event::ConcessionCancelled {
+            from,
+            to,
+            resource,
+            fallen,
+            ..
+        } => {
+            let name = resources::name(*resource);
+            let text = match fallen {
+                None if is_me(*from) || is_me(*to) => {
+                    let other = if is_me(*from) { *to } else { *from };
+                    format!("War with {} ended the {name} payments", who(other))
+                }
+                None => format!(
+                    "War between {} ended the {name} payments",
+                    both(&who(*to), &who(*from))
+                ),
+                Some(p) => {
+                    let (link, other) = if p == from {
+                        ("to", *to)
+                    } else {
+                        ("from", *from)
+                    };
+                    let were = if is_me(*p) || plural_people(&ctx.empire_of(*p)) {
+                        "were"
+                    } else {
+                        "was"
+                    };
+                    let whose = if is_me(other) {
+                        String::new()
+                    } else {
+                        format!(" {link} {}", who(other))
+                    };
+                    let fell = cap(&who(*p));
+                    format!("{fell} {were} eliminated, so the {name} payments{whose} ended")
+                }
+            };
+            line(Economy, text)
+                .players([*from, *to])
+                .weight(2)
+                .tone(if is_me(*to) { Tone::Bad } else { Tone::Neutral })
+        }
+        Event::ConquestsCounted {
+            team,
+            conquest,
+            total,
+            ..
+        } => line(
+            Category::Diplomacy,
+            format!(
+                "{}: +{} points, now {} of {}",
+                if ctx.is_own_team(*team) {
+                    "Your conquests".into()
+                } else {
+                    format!("Conquests of {}", ctx.empire(*team))
+                },
+                points_text(conquest.points),
+                points_text(*total),
+                points_text(legatum_core::limited_wars::CONQUEST_TARGET),
+            ),
+        )
+        .weight(1),
         Event::EraEntered { player, era, first } => {
             let first_word = if *first { " first" } else { "" };
             line(
@@ -2149,7 +2382,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         } => line(
             Combat,
             format!(
-                "Barbarian raiders are gathering to raid {} from a camp to the {direction}",
+                "Barbarians from a camp to the {direction} are set to raid {}",
                 ctx.city(*city)
             ),
         )
@@ -2231,8 +2464,8 @@ fn turns_left(n: i32) -> String {
     format!("{n} {} left", if n == 1 { "turn" } else { "turns" })
 }
 
-fn count_more(n: usize) -> String {
-    format!("{n} more {}", if n == 1 { "city" } else { "cities" })
+fn count_other(n: usize) -> String {
+    format!("{n} other {}", if n == 1 { "city" } else { "cities" })
 }
 
 impl Ctx<'_> {
@@ -2271,6 +2504,7 @@ fn settled_line(
     ctx: &Ctx,
     ceded: &[legatum_core::limited_wars::SettledCity],
     returned: &[legatum_core::limited_wars::SettledCity],
+    fallen: Option<PlayerId>,
 ) -> ReportLine {
     use legatum_core::limited_wars::SettledCity;
     let groups = |rows: &[SettledCity]| {
@@ -2313,21 +2547,24 @@ fn settled_line(
             }
         }
     }
-    line(
-        Category::Diplomacy,
-        cap(&format!("War settled: {}", parts.join(" · "))),
-    )
-    .at(ceded
-        .first()
-        .or(returned.first())
-        .and_then(|r| ctx.city_pos(r.city)))
-    .players(players)
-    .weight(2)
-    .tone(match (won, lost) {
-        (true, false) => Tone::Good,
-        (false, true) => Tone::Bad,
-        _ => Tone::Neutral,
-    })
+    // An empire that fell signed no Peace, and its teammates may still be at War.
+    let why = match fallen {
+        None => "War settled".into(),
+        Some(p) if Some(p) == ctx.me() => "After your empire fell".into(),
+        Some(p) => format!("After {} fell", ctx.whom(p)),
+    };
+    line(Category::Diplomacy, format!("{why}: {}", parts.join(" · ")))
+        .at(ceded
+            .first()
+            .or(returned.first())
+            .and_then(|r| ctx.city_pos(r.city)))
+        .players(players)
+        .weight(2)
+        .tone(match (won, lost) {
+            (true, false) => Tone::Good,
+            (false, true) => Tone::Bad,
+            _ => Tone::Neutral,
+        })
 }
 
 /// A diplomacy event: treaties and offers are named by the empires involved, never by their ids.
@@ -2340,8 +2577,11 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     let bad_if = |bad: bool| if bad { Tone::Bad } else { Tone::Neutral };
     Some(match e {
         Event::WarSettled {
-            ceded, returned, ..
-        } => settled_line(ctx, ceded, returned),
+            ceded,
+            returned,
+            fallen,
+            ..
+        } => settled_line(ctx, ceded, returned, *fallen),
         Event::WarWearied {
             a,
             b,
@@ -2923,7 +3163,6 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
 
 /// Mission trees: a mission names a rival city, or, for the empire that owns it, one of yours.
 fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
-    use legatum_core::missions::Retarget;
     let Event::MissionTarget {
         player,
         chapter,
@@ -2937,14 +3176,7 @@ fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     else {
         return None;
     };
-    let title = ctx
-        .after
-        .players
-        .iter()
-        .find(|p| p.id == *player)
-        .filter(|p| !crate::diplomacy::unmet_team(ctx.after, p.team))
-        .zip(legatum_core::missions::Slot::new(*chapter, *route))
-        .map_or("a mission", |(p, slot)| slot.mission(p.faction).name);
+    let title = mission_title(ctx, *player, *chapter, *route);
     let at = city.and_then(|c| ctx.city_pos(c));
     let players: Vec<_> = std::iter::once(*player).chain(*owner).collect();
     if !ctx.mine(*player) && !ctx.watching {
@@ -2965,28 +3197,100 @@ fn mission_target_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     } else {
         format!("“{title}”")
     };
-    let gone = old.as_ref().map(|old| {
-        let what = match why {
-            Retarget::Changed => "belongs to another empire now",
-            Retarget::Missed => "fell before the terms were met",
-            Retarget::Gone | Retarget::Found => "was destroyed",
-        };
-        (city.is_some(), old, what)
-    });
-    let whose = owner.map_or_else(String::new, |o| format!(", a city of {}", ctx.whom(o)));
-    let now = if old.is_some() { "now " } else { "" };
-    // "names Bern: Kiev was destroyed", or "no longer names Kiev: it was destroyed".
-    let gone_words = gone.map_or_else(String::new, |(renamed, old, what)| {
-        format!(": {} {what}", if renamed { old.as_str() } else { "it" })
-    });
-    let text = if city.is_some() {
-        format!("{named} {now}names {name}{whose}{gone_words}")
+    let text = if let Some(old) = old {
+        format!(
+            "{named} no longer names {old}: {}",
+            dropped(ctx, "it", *why)
+        )
     } else {
-        let name = old.as_deref().unwrap_or("a city");
-        format!("{named} no longer names {name}{gone_words}")
+        let whose = owner.map_or_else(String::new, |o| format!(", a city of {}", ctx.whom(o)));
+        format!("{named} names {name}{whose}")
     };
     let out = line(Category::Victory, text).at(at).players(players);
     Some(if old.is_some() { out.weight(2) } else { out })
+}
+
+/// A mission's name, unless its empire was never met.
+fn mission_title(ctx: &Ctx, player: PlayerId, chapter: u8, route: u8) -> &'static str {
+    (ctx.after.players.iter())
+        .find(|p| p.id == player)
+        .filter(|p| !crate::diplomacy::unmet_team(ctx.after, p.team))
+        .zip(legatum_core::missions::Slot::new(chapter, route))
+        .map_or("a mission", |(p, slot)| slot.mission(p.faction).name)
+}
+
+/// Why a mission can no longer ask for the city `name`.
+fn dropped(ctx: &Ctx, name: &str, why: legatum_core::missions::Retarget) -> String {
+    use legatum_core::missions::Retarget::*;
+    match why {
+        Gone | Found => format!("{name} was destroyed"),
+        Changed => format!("{name} belongs to another empire now"),
+        Yours if ctx.watching => format!("{name} is theirs now"),
+        Yours => format!("{name} is yours now"),
+        Allied if ctx.watching => format!("{name} belongs to their ally now"),
+        Allied => format!("{name} belongs to your ally now"),
+        Missed => format!("{name} fell before the terms were met"),
+        Victor => format!("the unit that held {name} was lost"),
+        Fallen => format!("{name} has fallen"),
+        Barren => format!("{name} has lost the deposits it was to pay from"),
+    }
+}
+
+/// Mission trees: a mission that ended by itself because too few of its cities are left, or whose
+/// cities no army can get to now.
+fn mission_trouble_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
+    let (player, chapter, route, what) = match e {
+        Event::MissionCancelled {
+            player,
+            chapter,
+            route,
+            lost,
+            payer,
+        } => {
+            let mut why: Vec<String> = lost
+                .iter()
+                .map(|(name, why)| dropped(ctx, name, *why))
+                .collect();
+            why.extend(payer.map(|(payer, why)| match why {
+                legatum_core::missions::Retarget::Allied if ctx.watching => {
+                    format!("{} is their ally now", ctx.whom(payer))
+                }
+                legatum_core::missions::Retarget::Allied => {
+                    format!("{} is your ally now", ctx.whom(payer))
+                }
+                why => dropped(ctx, &ctx.whom(payer), why),
+            }));
+            let colon = if why.is_empty() { "" } else { ": " };
+            let what = format!("was cancelled{colon}{}", why.join(", "));
+            (player, chapter, route, what)
+        }
+        Event::MissionCutOff {
+            player,
+            chapter,
+            route,
+        } => {
+            let what = "goes on, but your army knows no way to its cities now".into();
+            (player, chapter, route, what)
+        }
+        _ => return None,
+    };
+    let title = mission_title(ctx, *player, *chapter, *route);
+    let named = if ctx.watching {
+        format!("{} mission “{title}”", cap(&ctx.possessive(*player)))
+    } else {
+        format!("“{title}”")
+    };
+    let tone = if ctx.mine(*player) {
+        Tone::Bad
+    } else {
+        Tone::Neutral
+    };
+    Some(
+        line(Category::Victory, format!("{named} {what}"))
+            .players(vec![*player])
+            .weight(2)
+            .tone(tone),
+    )
 }
 
 /// Mission trees: one line for a mission begun, done or lost.
@@ -3037,12 +3341,30 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     let at = |city: &CityId| owner.and_then(|_| ctx.city_pos(*city));
     let who = ctx.who(*player);
     Some(match e {
-        Event::MissionBegun { city, .. } => line(
-            Category::Victory,
-            format!("{who} began a mission{place}{title}"),
-        )
-        .at(at(city))
-        .players([*player]),
+        Event::MissionBegun { city, asks, .. } => {
+            let begun = format!("{who} began a mission{place}{title}");
+            let asked = |(payer, resource): (PlayerId, Option<legatum_core::concessions::Term>)| {
+                let sum = resource.map_or_else(
+                    || format!("{} Gold", legatum_core::missions::demand::GOLD),
+                    |t| format!("{} {} a turn", t.amount, resources::name(t.resource)),
+                );
+                format!(". It asks {} for {sum} in a Peace", ctx.whom(payer))
+            };
+            let mut players = vec![*player];
+            players.extend(asks.map(|(payer, _)| payer));
+            let out = line(
+                Category::Victory,
+                begun + &asks.map(asked).unwrap_or_default(),
+            )
+            .at(at(city))
+            .players(players);
+            // Told to the empire that is to pay, too.
+            if asks.is_some_and(|(payer, _)| ctx.mine(payer)) {
+                out.weight(2).tone(Tone::Bad)
+            } else {
+                out
+            }
+        }
         Event::MissionCompleted {
             city,
             vp,
@@ -3084,6 +3406,65 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         }
         _ => return None,
     })
+}
+
+/// Whether less arrived than a Peace asked for. The last payment says what came in all instead.
+fn payment_missed(e: &Event) -> bool {
+    matches!(e, Event::ConcessionDelivered { gold, gold_due, due, paid, total: None, .. }
+        if gold < gold_due || paid < due)
+}
+
+/// What a Peace promised and what came of it: the first payment, a short one, the first full one after
+/// it, the last, or all of it at once.
+fn payment_text(ctx: &Ctx, e: &Event) -> String {
+    let Event::ConcessionDelivered {
+        from,
+        to,
+        gold,
+        gold_due,
+        resource,
+        due,
+        paid,
+        at_once,
+        first,
+        total,
+        ..
+    } = e
+    else {
+        return String::new();
+    };
+    let giver = cap(&ctx.who(*from));
+    let taker = if ctx.is_me(*to) {
+        String::new()
+    } else {
+        format!(" {}", ctx.who(*to))
+    };
+    let name = resource.map_or("", resources::name);
+    if total.is_some() {
+        let to = if taker.is_empty() { "" } else { " to" };
+        return format!("{giver} made the last {name} payment{to}{taker}");
+    }
+    let amount = |paid: i32, due: i32, unit: &str| {
+        if paid < due {
+            format!("{paid} of {due} {unit}")
+        } else {
+            format!("{paid} {unit}")
+        }
+    };
+    let goods = match (*at_once, *first, paid < due) {
+        (true, ..) => amount(*paid, *due, name),
+        (_, true, true) => format!("{paid} of the first {due} {name}"),
+        (_, true, false) => format!("the first {due} {name}"),
+        (_, _, true) => amount(*paid, *due, name),
+        (_, _, false) => format!("the full {due} {name} again"),
+    };
+    let coins = (*gold > 0 || *gold_due > 0).then(|| amount(*gold, *gold_due, "Gold"));
+    let parts: Vec<String> = coins
+        .into_iter()
+        .chain(resource.is_some().then_some(goods))
+        .collect();
+    let why = if *at_once { " for Peace" } else { "" };
+    format!("{giver} paid{taker} {}{why}", parts.join(" and "))
 }
 
 #[cfg(test)]

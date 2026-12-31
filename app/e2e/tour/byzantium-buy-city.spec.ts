@@ -3,7 +3,7 @@
 // Byzantium's price and the capital's public line; and the faction sheet.
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
-import { buyCityState } from '../../src/test/buyCityState';
+import { besiegeConstantinople as siege, buyCityState } from '../../src/test/buyCityState';
 import { SIZES, aim, loadFixture, parkMouse, primaries, selectThing, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
@@ -33,7 +33,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const fall = page.getByTestId('tile-capital-fall');
     await aim(page, await cityPos(page, fx.constantinople), fall);
-    await expect(fall).toContainText('Lose this city and you lose every city');
+    await expect(fall).toContainText('Lose this city and your empire falls');
     await shot(page, size, '02-byzantium-own-capital-tile-card');
     await selectThing(page, 'city', fx.pylos);
     await parkMouse(page);
@@ -64,7 +64,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const fall = page.getByTestId('tile-capital-fall');
     await aim(page, await cityPos(page, fx.constantinople), fall);
-    await expect(fall).toHaveText(/Take it and you take every Byzantine city\./);
+    await expect(fall).toHaveText(/Take it and Byzantium falls/);
     await shot(page, size, '09-rival-byzantine-capital-tile-card');
   });
 
@@ -103,19 +103,62 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '14-byzantium-city-panel-at-war');
   });
 
+  test('Constantinople under attack: the alarm says what its owner loses', async ({ page }) => {
+    test.setTimeout(120_000);
+    const own = buyCityState('buyer');
+    siege(own);
+    await loadFixture(page, coreFixture(own.state), own.turn);
+    await parkMouse(page);
+    await expect(page.locator('.siege-stake')).toHaveText('Lose this city and your empire falls.');
+    await shot(page, size, '15-byzantium-siege-alarm');
+  });
+
+  test('the attack forecast on Constantinople', async ({ page }) => {
+    test.setTimeout(120_000);
+    const fx = buyCityState('seller');
+    const unit = siege(fx);
+    await loadFixture(page, coreFixture(fx.state), fx.turn);
+    await selectThing(page, 'unit', unit);
+    const warning = page.getByText('Hold Constantinople to the end of this turn and Byzantium falls. You keep it, but 1 other city becomes a barbarian camp and raids you.');
+    await aim(page, await cityPos(page, fx.constantinople), warning);
+    await shot(page, size, '16-attack-forecast-constantinople');
+  });
+
+  test('the attack forecast on Constantinople with Nicaea already occupied', async ({ page }) => {
+    test.setTimeout(120_000);
+    const fx = buyCityState('seller');
+    const unit = siege(fx);
+    // Text edits: a round trip through JSON.parse would lose the save's 64-bit seeds.
+    fx.state.cities.find((c) => c.id === fx.nicaea)!.owner = fx.seller;
+    const save = coreFixture(fx.state)
+      .replace('"name":"Nicaea",', `"name":"Nicaea","occupied_from":${fx.byzantium},`);
+    await loadFixture(page, save, fx.turn);
+    await selectThing(page, 'unit', unit);
+    const warning = page.getByText('Hold Constantinople to the end of this turn and Byzantium falls. You keep it and the city you occupy.');
+    await aim(page, await cityPos(page, fx.constantinople), warning);
+    await expect(page.getByText('+1 VP while you hold Constantinople')).toBeVisible();
+    await expect(page.getByText(/until Peace|Send relief/)).toHaveCount(0);
+    await shot(page, size, '17-attack-forecast-town-occupied');
+  });
+
   test('the advisor: buyer tip', async ({ page }) => {
     test.setTimeout(120_000);
     await page.addInitScript(() => {
       const set = Storage.prototype.setItem;
       Storage.prototype.setItem = function (k: string, v: string) {
-        if (k === 'legatum.first-game-hints.v2') { const p = JSON.parse(v); p.seen = [...new Set([...(p.seen ?? []), 'welcome', 'report', 'race'])]; v = JSON.stringify(p); }
+        if (k === 'legatum.first-game-hints.v2') { const p = JSON.parse(v); p.seen = [...new Set([...(p.seen ?? []), 'welcome', 'report', 'race', 'howToWin'])]; v = JSON.stringify(p); }
         return set.call(this, k, v);
       };
     });
     const fx = buyCityState('buyer');
+    // Fed, or the advisor speaks of its hunger first.
+    fx.state.cities.find((c) => c.id === fx.constantinople)!.buildings = ['Granary'];
     await loadFixture(page, coreFixture(fx.state), fx.turn, true);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     await parkMouse(page);
+    const tip = page.getByTestId('advisor');
+    await expect(tip).toHaveAttribute('data-advisor-id', 'tip:buy');
+    await expect(tip).toContainText('You can buy Pylos');
     await shot(page, size, '18-advisor-buy-tip');
   });
 
@@ -126,7 +169,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByRole('option', { name: /^Byzantium / }).click();
     const sheet = page.getByRole('dialog', { name: 'Choose your empire' }).getByTestId('faction-sheet');
     await expect(sheet).toContainText('Buy a bordering rival city with Gold.');
-    await expect(sheet).toContainText('Lose your capital and you lose every city.');
+    await expect(sheet).toContainText('Lose your capital and your empire falls. Armies keep the cities they hold; the rest become barbarian camps that raid the conqueror.');
     await parkMouse(page);
     await shot(page, size, '10-byzantium-faction-sheet');
   });

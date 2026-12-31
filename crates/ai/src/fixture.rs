@@ -28,6 +28,7 @@ pub fn stockpile(
         held,
         set_aside: 0,
         set_aside_by: Vec::new(),
+        peace_reserve: 0,
         keep: legatum_core::stockpile::KEPT,
         works_take: 0,
         comes_in: income.max(0),
@@ -189,7 +190,7 @@ impl ViewBuilder {
                 faction: Faction::Switzerland,
                 team: TeamId(team),
                 is_human: false,
-                difficulty: AiDifficulty::Normal,
+                difficulty: AiDifficulty::Hard,
                 search: false,
                 alive: true,
                 vp: 0,
@@ -211,11 +212,11 @@ impl ViewBuilder {
                 decadence_percent: 0,
                 wild_called_turn: None,
                 unmet: false,
+                wears: None,
             })
             .collect();
         let mut b = Self {
             view: PlayerView {
-                added_city_upkeep: 0,
                 campaigns: Vec::new(),
                 army_breakdown: Vec::new(),
                 replay_terrain: Vec::new(),
@@ -245,6 +246,7 @@ impl ViewBuilder {
                     deals: false,
                     open_borders: Default::default(),
                     gpt_deals: Vec::new(),
+                    concessions: Vec::new(),
                     food_deals: Vec::new(),
                     commercial_partners: Vec::new(),
                     blocked_partners: Vec::new(),
@@ -287,6 +289,7 @@ impl ViewBuilder {
                 }
                 .into(),
                 stockpiles: Default::default(),
+                market: Default::default(),
                 industry: None,
                 research: ResearchView {
                     ocean_tech: None,
@@ -515,6 +518,7 @@ impl ViewBuilder {
             ranged: s.ranged,
             range: s.range,
             military: s.military,
+            handicap: 0,
             level: 0,
             xp: None,
             xp_next: None,
@@ -587,7 +591,6 @@ impl ViewBuilder {
             star_fort: false,
             has_workshop: false,
             has_air_defence: false,
-            revenue_office_upkeep_savings: None,
             occupation_lock: foreign_team.then_some(owner),
             occupied_from: None,
             last_city: false,
@@ -831,6 +834,7 @@ fn begin(view: &mut PlayerView, city: CityId, deed: impl Fn(legatum_core::missio
         .find(|s| s.mission(faction).deeds.iter().copied().any(&deed))
         .unwrap_or_else(|| panic!("{faction:?} has no such mission"));
     view.missions.push(MissionView {
+        demand: None,
         targets: Vec::new(),
         travellers: Default::default(),
         player: view.me,
@@ -1211,6 +1215,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 assert_eq!(view.research.known.len(), legatum_core::TechId::ALL.len());
             }
             Order::PursueMission { city: None, .. } | Order::SetReserve { .. } => {}
+            Order::MarketBuy { .. } | Order::MarketSell { .. } | Order::SetSellAbove { .. } => {}
             Order::SetResearchGoal { .. } => panic!("the AI never sets a research goal"),
             Order::PursueMission {
                 city: Some(city), ..
@@ -1244,4 +1249,49 @@ pub(crate) fn connect_markets(s: &mut GameState) {
             }
         }
     }
+}
+
+/// `n` neighbours with a city each at Peace, Iron revealed, joined by roads, deals on.
+pub(crate) fn peaceful_deals_game(n: usize) -> GameState {
+    let mut setup = GameSetup::all_ai(77);
+    setup.width = 28;
+    setup.height = 20;
+    setup.deals = true;
+    setup.barbarians = false;
+    setup.players.truncate(n);
+    // Road discovery puts the neighbor in range of the military threat check.
+    // Use equal-strength Spearmen on both sides instead of Sparta's stronger unit.
+    setup.players[1].faction = Faction::Rome;
+    let mut s = game::blank_game(
+        &setup,
+        state::Map::new(setup.width, setup.height, Terrain::Grassland),
+    );
+    for i in 0..n {
+        let pid = PlayerId(i as u8);
+        let pos = Hex::from_offset(3 + (i as i32) * 7, 10);
+        let settler = game::spawn_unit(&mut s, pid, UnitKind::Settler, pos);
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        let city_id = s
+            .cities
+            .values()
+            .find(|c| c.owner == pid)
+            .expect("founded")
+            .id;
+        s.cities.get_mut(&city_id).unwrap().population = 4;
+        s.players[i].gold = 500;
+        // Iron, and the Phalangite that costs it.
+        s.players[i].techs.insert(legatum_core::TechId::IronWorking);
+        s.players[i].techs.insert(legatum_core::TechId::Mathematics);
+    }
+    let teams = s.teams();
+    if let Some(d) = s.diplomacy.as_mut() {
+        d.meet_all(&teams);
+        for r in &mut d.relations {
+            r.state = diplomacy::RelationState::Peace;
+        }
+    }
+    s.turn = 6;
+    connect_markets(&mut s);
+    visibility::update_explored(&mut s);
+    s
 }

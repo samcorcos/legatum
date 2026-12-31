@@ -32,8 +32,8 @@ use legatum_core::rules::barbarians::{BarbarianState, Camp};
 use legatum_core::state::{City, CityMemory, Map, TileMemory, Unit};
 use legatum_core::view::{CityView, PlayerPublic, UnitView};
 use legatum_core::{
-    AiDifficulty, BuildingKind, CityId, Faction, GameSetup, GameState, Hex, PlayerId, PlayerSetup,
-    PlayerView, TeamId, TechId, UnitId, UnitKind, game, mapgen,
+    BuildingKind, CityId, Faction, GameSetup, GameState, Hex, PlayerId, PlayerSetup, PlayerView,
+    TeamId, TechId, UnitId, UnitKind, game, mapgen,
 };
 use std::collections::BTreeSet;
 
@@ -107,25 +107,18 @@ fn war_record(state: &GameState, view: &PlayerView) -> LimitedWars {
     // The view says when its own team's conquests are forgotten, and which of another team's are in
     // the next two turns; the rest of those count as new.
     for c in &known.conquests {
+        if !c.earned.is_empty() {
+            record.conquests.extend(c.earned.iter().cloned());
+            continue;
+        }
         let forgotten_on = |turn: u32| turn.saturating_sub(limited_wars::CONQUEST_TURNS);
-        let ledger = if c.fades.is_empty() {
-            vec![
-                (forgotten_on(view.turn + 1), c.points - c.at_signing),
-                (forgotten_on(view.turn + 2), c.at_signing - c.at_answer),
-                (view.turn, c.at_answer),
-            ]
-        } else {
-            (c.fades.iter())
-                .map(|(t, points)| (forgotten_on(*t), *points))
-                .collect()
-        };
-        for (turn, points) in ledger {
+        for (turn, points) in [
+            (forgotten_on(view.turn + 1), c.points - c.at_signing),
+            (forgotten_on(view.turn + 2), c.at_signing - c.at_answer),
+            (view.turn, c.at_answer),
+        ] {
             if points > 0 {
-                record.conquests.push(Conquest {
-                    team: c.team,
-                    turn,
-                    points,
-                });
+                record.conquests.push(Conquest::plain(c.team, turn, points));
             }
         }
     }
@@ -187,11 +180,8 @@ pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
                 faction: people(p),
                 team: p.team,
                 is_human: p.is_human,
-                difficulty: if p.is_human {
-                    AiDifficulty::Normal
-                } else {
-                    AiDifficulty::Hard
-                },
+                // Public, and it sets the seat's handicap (`legatum_core::handicap`).
+                difficulty: p.difficulty,
                 // Rollout seats are plain scripted Hard: search never nests.
                 search: false,
                 experimental: false,
@@ -404,7 +394,7 @@ pub(crate) fn determinize_with(
         player.gold = p.gold.max(0);
         player.techs = my_techs.clone();
         player.settlers_trained = (p.cities as i32 - 1).max(0);
-        // Only what it could sell is public. Its goods and what its builds hold are not.
+        // Only what it could sell, of what both know, is public. What its builds hold is not.
         player.stock = view
             .diplomacy
             .spare_supply
@@ -412,7 +402,7 @@ pub(crate) fn determinize_with(
             .into_iter()
             .flatten()
             .filter(|&(_, &n)| n > 0)
-            .filter_map(|(&r, &n)| Some((legatum_core::SupplyKind::from_resource(r)?, n)))
+            .map(|(&kind, &n)| (kind, n))
             .collect();
     }
     // Teammates share our research view only through what's public: treat like rivals.
@@ -957,6 +947,7 @@ pub(crate) fn determinize_with(
         s.peace_cooldowns = d.peace_cooldowns.clone();
         s.gpt_deals = d.gpt_deals.clone();
         s.food_deals = d.food_deals.clone();
+        s.concessions = d.concessions.clone();
         // The rules the game runs under: this team's open calls are public to it, the others' unknown.
         s.calls = d.calls.clone();
         s.next_proposal_id = d
@@ -1119,7 +1110,9 @@ fn finished_mission(
         counts: Vec::new(),
         ran: None,
         auto: false,
+        cut_off: false,
         targets: Vec::new(),
+        demand: None,
         travellers: Default::default(),
         gifts: Default::default(),
         done_in: None,
@@ -1527,7 +1520,36 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use legatum_core::{GameSetup, Hex, PlayerId, Terrain, view};
+    use legatum_core::{AiDifficulty, GameSetup, Hex, PlayerId, Terrain, handicap, view};
+
+    /// A battle plan must reckon with the strengths its own turn will use.
+    #[test]
+    fn determinize_keeps_every_seats_handicap() {
+        let mut setup = GameSetup::all_ai(42);
+        let levels = [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard];
+        for (p, level) in setup.players.iter_mut().zip(levels.into_iter().cycle()) {
+            p.difficulty = level;
+        }
+        setup.players[3].is_human = true;
+        let real = game::new_game(&setup);
+        for me in &real.players {
+            let pv = view::player_view(&real, me.id);
+            let sampled = determinize(&pv, &prior_map(&pv, 7), 7);
+            for p in &real.players {
+                assert_eq!(handicap::of(&sampled, p.id), handicap::of(&real, p.id));
+            }
+            let barbarians = PlayerId::BARBARIAN;
+            assert_eq!(
+                handicap::of(&sampled, barbarians),
+                handicap::of(&real, barbarians)
+            );
+        }
+        assert_eq!(handicap::of(&real, PlayerId(3)), handicap::Handicap::NONE);
+        assert_ne!(
+            handicap::of(&real, PlayerId(0)),
+            handicap::of(&real, PlayerId(1))
+        );
+    }
 
     /// The search's own empire finishes Recursive AI again, then converts as the player chose.
     #[test]
@@ -1708,6 +1730,7 @@ mod tests {
         }
         v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().cities = 2;
         v.missions.push(MissionView {
+            demand: None,
             targets: Vec::new(),
             travellers: Default::default(),
             player: ENEMY,

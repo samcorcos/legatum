@@ -12,7 +12,18 @@ neighbouring hex sides without a road leave room for all of it. Where there are 
 junctions of four roads or more), or where a river takes the room too, the work stands in a compact layout: the same buildings at the same
 size, with fewer stacks, heaps, vats, cattle and pens round them. A plain Farm is small enough to need no compact layout.
 
-**When a road is built.** The work may turn once or change to its compact layout. Its size stays.
+**One order for all that is in the way.** #4599 (#4496) settled what a work gives way to beside water and a growing town, when works
+were too large to keep off every road. Now `Feet::place` in `crates/render/src/board/works.rs` weighs all of it in one search:
+
+1. What is there today: river, sea, a bridge's ramps, and a town next door at its present size.
+2. The hex's roads.
+3. Room for that town to grow. It only decides between turns that are equal on the first two.
+
+The compact layout is tried only where no turn of the whole work is clear of 1 and 2. Room to grow never asks for it. If the compact
+layout is not clear either, the one that covers least stands, by the same order. So a corner may reach a road's verge
+before it reaches into water.
+
+**When a road is built, or a town next door grows into the work.** The work may turn or change to its compact layout. Its size stays.
 
 **Rejected.** Drawing a work smaller beside a road (the first answer to #4538): two pastures side by side then had cattle of two
 sizes.

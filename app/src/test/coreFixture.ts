@@ -10,11 +10,12 @@ export function coreFixture(s: MState): string {
   // Every empire starts knowing the technologies its game's tree leaves out (core `data::skipped_techs`).
   const leftOut = (s.setup as { rule_experiments?: { industry?: boolean } }).rule_experiments?.industry ? RULES.industry.techsLeftOut : RULES.techsLeftOut;
   return JSON.stringify({
-    save_version: RULES.saveVersion, mission_edition: 3,
+    save_version: RULES.saveVersion, mission_edition: 4,
     world_age: s.world_age ?? 1,
     ...(s.barbarians ? { barbarians: s.barbarians } : {}),
     diplomacy: s.diplomacy,
-    setup: s.setup, turn: s.turn, winner: s.winner, finished: s.finished,
+    // A seat that names no level plays by the plain rules, also if a test hands it to an AI later: Normal, the core's default, is handicapped.
+    setup: { ...s.setup, players: s.setup.players.map((p) => (p.difficulty ? p : { ...p, difficulty: 'Hard' })) }, turn: s.turn, winner: s.winner, finished: s.finished,
     ...(s.wondersDiscovered?.length ? { wonders_discovered: s.wondersDiscovered.map((i) => hexAt(i, s.width)) } : {}),
     map: { width: s.width, height: s.height, tiles: s.terrain.map((terrain, i) => ({
       terrain, ruin: !!s.ruin[i], owner: s.owner[i] < 0 ? null : s.owner[i], city: s.tileCity[i] < 0 ? null : s.tileCity[i],

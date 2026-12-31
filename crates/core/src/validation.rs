@@ -78,6 +78,13 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
     if state.units.len() > area * 2 || state.cities.len() > area {
         return Err(damaged("it holds more units or cities than the map can"));
     }
+    if state
+        .market
+        .values()
+        .any(|q| *q == 0 || !(crate::market::MIN_Q..=crate::market::MAX_Q).contains(q))
+    {
+        return Err(damaged("a market price is out of range"));
+    }
     let player = |id: PlayerId| (id.0 as usize) < state.players.len();
     for p in &state.players {
         if !p.campaigns.is_empty() {
@@ -138,6 +145,9 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
                 "Player {} works' reserves are out of range",
                 p.id.0
             ));
+        }
+        if p.sell_above.values().any(|n| !(0..=MAX_STORED).contains(n)) {
+            return Err(format!("Player {} market rules are out of range", p.id.0));
         }
         if p.stock.values().any(|n| !(1..=MAX_STORED).contains(n)) {
             return Err(format!("Player {} stockpiles are out of range", p.id.0));
@@ -436,6 +446,37 @@ fn check_references(state: &GameState) -> Result<(), String> {
         }) {
             return fail("a Gold-per-turn deal has invalid empires, amount or duration");
         }
+        // A payment names both its empires (`concessions::check` judges the rest at each step).
+        let bad_terms = |c: &crate::concessions::Concession| {
+            !player(c.payer)
+                || !player(c.recipient)
+                || c.payer == c.recipient
+                || !(0..=crate::diplomacy::MAX_DEAL_GOLD).contains(&c.gold)
+                || (c.resource.is_none() && (c.gold == 0 || c.at_once))
+                || c.resource.is_some_and(|t| {
+                    !crate::resources::is_strategic(t.resource)
+                        || !(1..=crate::diplomacy::MAX_DEAL_RESOURCE).contains(&t.amount)
+                })
+        };
+        let offered =
+            |p: &crate::diplomacy::PeaceProposal| p.settlement.as_ref().and_then(|s| s.concession);
+        if (d
+            .proposals
+            .iter()
+            .chain(d.replies.iter().map(|r| &r.proposal)))
+        .filter_map(offered)
+        .any(|c| bad_terms(&c))
+            || d.concessions.iter().any(|r| {
+                bad_terms(&r.terms)
+                    || !(0..=r.terms.gold).contains(&r.gold_paid)
+                    || r.paid.len() > crate::concessions::TURNS as usize
+                    || (r.paid.iter())
+                        .any(|n| !(0..=r.terms.resource.map_or(0, |t| t.amount)).contains(n))
+                    || (r.ended.is_none() && r.left() == 0)
+            })
+        {
+            return fail("a payment agreed in a Peace has invalid empires or amounts");
+        }
         let bad_food = |p: &crate::diplomacy::PeaceProposal| {
             !(-crate::diplomacy::MAX_DEAL_FOOD..=crate::diplomacy::MAX_DEAL_FOOD)
                 .contains(&p.food_per_turn)
@@ -455,7 +496,7 @@ fn check_references(state: &GameState) -> Result<(), String> {
         let bad_proposal_resources = |p: &crate::diplomacy::PeaceProposal| {
             let mut seen = BTreeSet::new();
             p.resources.iter().any(|t| {
-                !crate::resources::is_strategic(t.resource)
+                (t.resource.as_resource().is_none() && !state.setup.rule_experiments.industry)
                     || t.amount == 0
                     || !(-crate::diplomacy::MAX_DEAL_RESOURCE..=crate::diplomacy::MAX_DEAL_RESOURCE)
                         .contains(&t.amount)

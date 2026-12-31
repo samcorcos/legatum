@@ -10,9 +10,9 @@ import { distance, hexAt } from './hex';
 import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver } from './empires';
 import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
 import { actButton, canImpose, imposable, ourAct, settleButton, settlementFront } from './limitedWars';
-import { STRATEGIC_RESOURCES } from './resources';
+import { MATERIALS } from './resources';
 import { thousands } from './score';
-import type { DealSuggestion, DiplomaticAction, Hex, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
+import type { DealSuggestion, DiplomaticAction, Hex, Order, PlayerView, Relation, ResourceTerm, SupplyKind, TeamId, TreatyKind } from './types';
 
 export type TradeSide = 'buy' | 'sell';
 export type PaymentMode = 'lump' | 'gpt';
@@ -241,10 +241,9 @@ export function buildQuickTradeRows(
   kind: TreatyKind,
   /** Online games: the host's quotes so far (undefined = asked, not answered yet; null = no reply). */
   hostQuote?: (to: number) => DealSuggestion | null | undefined,
-  errors?: readonly { index: number }[],
 ): TradeRow[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
   const canQuery = typeof client?.suggestDealGold === 'function' || !!hostQuote;
 
   const rows = metTeams.map((standing): TradeRow => {
@@ -382,20 +381,20 @@ export function buildQuickTradeRows(
 }
 
 export interface SellableResource {
-  resource: Resource;
+  resource: SupplyKind;
   /** What you can still sell, after this turn's orders. */
   free: number;
 }
 
 export interface BuyableResource {
-  resource: Resource;
+  resource: SupplyKind;
   /** What the met living rivals have free between them. */
   totalFree: number;
   /** Number of met living rivals with any to sell. */
   sellerCount: number;
 }
 
-export type TradeItem = Resource | 'Food';
+export type TradeItem = SupplyKind | 'Food';
 
 /** The step of the amount to trade, and what it starts at: Food runs each turn, a material moves once. */
 export const tradeStep = (item: TradeItem): number => (item === 'Food' ? 1 : DEAL_RESOURCE_STEP);
@@ -429,9 +428,9 @@ export interface ResourceTradeRow {
   replaces: string | null;
 }
 
-/** Strategic resources the viewer has some of to sell (in canonical era order). */
+/** Materials the viewer has some of to sell (in canonical era order). */
 export function sellableResources(view: PlayerView, orders: readonly Order[]): SellableResource[] {
-  return STRATEGIC_RESOURCES.map((resource) => ({ resource, free: freeExportableResource(view, orders, resource) }))
+  return MATERIALS.map((resource) => ({ resource, free: freeExportableResource(view, orders, resource) }))
     .filter((r) => r.free > 0 || (spareSupplyOf(view, view.me, r.resource) ?? 0) > 0);
 }
 
@@ -443,7 +442,7 @@ export function sellableResources(view: PlayerView, orders: readonly Order[]): S
 function tradePartners(
   view: PlayerView,
   team: TeamId,
-  resource: Resource,
+  resource: SupplyKind,
   sign: 1 | -1,
 ): { revealed: boolean; reachable: boolean; spare: number } {
   const reachable = eligibleTeamRecipients(view, team, [{ resource, amount: sign }]);
@@ -464,7 +463,7 @@ export interface KnownResourceDeposit {
 }
 
 /** Up to `limit` nearest explored tiles holding `resource` outside the viewer's own territory. */
-export function knownResourceDeposits(view: PlayerView, resource: Resource, limit = 5): KnownResourceDeposit[] {
+export function knownResourceDeposits(view: PlayerView, resource: SupplyKind, limit = 5): KnownResourceDeposit[] {
   const ownCities = view.cities.filter((c) => c.owner === view.me);
   const out: KnownResourceDeposit[] = [];
   for (let i = 0; i < view.tiles.length; i++) {
@@ -512,12 +511,12 @@ export function nearestTeamCityHex(view: PlayerView, team: TeamId): Hex | null {
   return best;
 }
 
-/** Strategic resources at least one met living rival has some of to sell. */
-export function buyableResources(view: PlayerView, orders: readonly Order[], errors?: readonly { index: number }[]): BuyableResource[] {
+/** Materials at least one met living rival has some of to sell. */
+export function buyableResources(view: PlayerView): BuyableResource[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
   const out: BuyableResource[] = [];
-  for (const resource of STRATEGIC_RESOURCES) {
+  for (const resource of MATERIALS) {
     let totalFree = 0;
     let sellerCount = 0;
     for (const s of metTeams) {
@@ -624,14 +623,13 @@ export function buildResourceTradeRows(
   side: TradeSide,
   resource: TradeItem,
   paymentMode: PaymentMode,
-  errors?: readonly { index: number }[],
   /** Online games: the host's quotes so far. */
   hostQuote?: ResourceQuote,
   quantity = tradeStep(resource),
 ): ResourceTradeRow[] {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > (resource === 'Food' ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE)) return [];
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
   const terms = tradeTerms(resource, side, quantity);
   const { resources, food } = terms;
   const rows: ResourceTradeRow[] = [];

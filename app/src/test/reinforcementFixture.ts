@@ -3,7 +3,7 @@
 // the far side. Selecting your Spearman and hovering the city shows the forecast note; ordering it in
 // and ending the turn resolves the race in the core. Injected visual fixture only; not imported by
 // the app.
-import { fromOffset } from '../hex';
+import { distance, fromOffset } from '../hex';
 import { spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 import { wallsFixture } from './wallsFixture';
@@ -18,6 +18,8 @@ export function reinforcementFixture() {
   own.buildings = [];
   const rival = spawnUnit(f, 1, 'Spearman', fromOffset(2, 5), false);
   const reinforcer = spawnUnit(f, 0, 'Spearman', fromOffset(4, 5), false);
+  // With your army beside the rival's capital, its Spearman would go home to defend it.
+  f.units = f.units.filter((u) => u.owner !== 0 || !f.cities.some((c) => c.owner === 1 && distance(c.pos, u.pos) <= 1));
   refreshVision(f);
   return { ...setup, rival: rival.id, reinforcer: reinforcer.id };
 }

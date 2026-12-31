@@ -1,6 +1,7 @@
 // Combat card projections call the same Rust functions as resolution and forecasts.
-import type { Breakdown, CityView, Faction, Hex, PlayerView, TechId, Terrain, UnitKind } from './types';
+import type { Breakdown, CityView, Faction, Hex, PlayerView, TechId, Terrain, UnitKind, UnitView } from './types';
 import { RULES, itemName } from './data';
+import { atWar } from './diplomacy';
 import { factionIfMet } from './empires';
 import { hexEq } from './hex';
 import { engineWork } from './frameTelemetry';
@@ -131,8 +132,12 @@ export function cityTileDefender(cityHp: number, garrisoned: boolean): 'City' | 
  * first, then any unit.
  */
 export function defenderAt(view: PlayerView, target: Hex) {
-  const city = view.cities.find((c) => hexEq(c.pos, target));
-  const garrison = view.units.find((u) => hexEq(u.pos, target) && u.military);
+  const here = view.cities.find((c) => hexEq(c.pos, target));
+  // A city at Peace is no target: a shot there hits only the enemy's guard inside, at any city health (core `battle::target_at`).
+  const city = here && !atWar(view, here.owner) && view.units.some((u) => hexEq(u.pos, target) && u.military && atWar(view, u.owner)) ? undefined : here;
+  // Another empire's guard at Peace steps aside from an attack on the city (core `occupation::make_way`).
+  const stepsAside = (u: UnitView) => !!city && atWar(view, city.owner) && !atWar(view, u.owner);
+  const garrison = view.units.find((u) => hexEq(u.pos, target) && u.military && !stepsAside(u));
   const unit = city
     ? (cityTileDefender(city.hp, !!garrison) === 'Garrison' ? garrison : undefined)
     : garrison ?? view.units.find((u) => hexEq(u.pos, target));
@@ -189,7 +194,9 @@ export function cityStrengthParts(view: Pick<PlayerView, 'players' | 'team' | 'd
   const b: Breakdown = projection({ op: 'cityDefense', faction: owner?.faction ?? 'India', population: city.population, tier, covered: 0, hp: city.hp, era: (owner?.era ?? 1) - 1, rules: view.rule_experiments ?? {} });
   const ownWalls = itemName({ kind: 'Building', building: 'Walls' }, owner?.faction);
   const word = (label: string) => CITY_STRENGTH_LABEL[label]?.(city) ?? (label === ownWalls && !factionIfMet(view, city.owner) ? 'Walls' : label);
-  return { ...b, parts: b.parts.map(([label, n]) => [word(label), n]) };
+  // An online guest is not told an unmet empire's people, so its people's Walls are the rest of the strength the host sent.
+  const rest = owner?.unmet ? city.strength - b.total : 0;
+  return { ...b, total: b.total + rest, parts: b.parts.map(([label, n]) => [word(label), label === ownWalls ? n + rest : n]) };
 }
 
 /**

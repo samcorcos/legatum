@@ -1,4 +1,6 @@
 // The questions the command bar answers, each from the player's own view. No JSX, no order: an answer may only point at a control.
+import { dealsOn } from '../../deals';
+import { canTrade, goldLedger, howToGet, sellingNow } from '../../market';
 import { isExploring } from '../../automation';
 import { siegeTier } from '../../combat';
 import { plannedGrowth } from '../../citiesOverview';
@@ -220,9 +222,10 @@ function gold(c: AskContext): Answer {
   const { view: v } = c;
   if (isNoGoldPlayer(v)) return { text: ['The Inca use no Gold. Your upgrades, armies and cities cost none.'], next: ['food', 'production'] };
   const e = v.economy;
-  const parts = [...e.gold_per_turn.parts].filter(([, n]) => n);
+  const income = goldLedger(v, c.orders, c.errors);
+  const parts = [...income.parts].filter(([, n]) => n);
   const best = parts.filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1])[0], worst = parts.filter(([, n]) => n < 0).sort((x, y) => x[1] - y[1])[0];
-  const text = [`You have ${thousands(e.gold)} Gold and ${e.gold_per_turn.total < 0 ? 'lose' : 'make'} ${thousands(Math.abs(e.gold_per_turn.total))} per turn.`
+  const text = [`You have ${thousands(e.gold)} Gold and ${income.total < 0 ? 'lose' : 'make'} ${thousands(Math.abs(income.total))} per turn.`
     + (best ? ` Your biggest income is ${best[0]} (+${best[1]}).` : '') + (worst ? ` Your biggest cost is ${worst[0]} (−${-worst[1]}).` : '')];
   const market: ProductionItem = { kind: 'Building', building: 'Market' };
   const name = itemName(market, factionOf(v));
@@ -335,7 +338,9 @@ function iron({ view: v, orders, errors }: AskContext): Answer {
   const next = ['siege', 'upgrade', 'settle'];
   if (!s?.revealed) return { text: [`You can’t see Iron yet. ${s?.hint ?? ''}`.trim()], show: s?.revealed_by ? tech(s.revealed_by) : undefined, next };
   const income = s.income.total;
-  return { text: [`You have ${freeStock(s)} Iron free and get ${income > 0 ? income : 'none'} a turn. A unit or building that needs Iron costs ${COST}.`, s.hint, 'You can also buy it from another empire in a deal.'], next };
+  return { text: [`You have ${Math.max(0, freeStock(s) - sellingNow(orders, errors, 'Iron'))} Iron free and get ${income > 0 ? income : 'none'} a turn. A unit or building that needs Iron costs ${COST}.`, s.hint,
+    ...(canTrade(v, 'Iron') ? [`You can also buy it at the world market in Diplomacy${dealsOn(v) ? ', or from another empire in a deal' : ''}.`]
+      : howToGet(v, 'Iron') ? [`You can also ${howToGet(v, 'Iron', 'it')} with another empire.`] : [])], next };
 }
 
 /** The advisor's own suggestion, explained. */

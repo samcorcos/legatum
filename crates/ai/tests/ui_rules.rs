@@ -3,7 +3,8 @@
 //! the rules, and fail CI if the checked-in snapshot drifts. Refresh with:
 //! UPDATE_UI_RULES=1 cargo test -p legatum-ai --test ui_rules
 use legatum_core::{
-    BuildingKind, Faction, ImprovementKind, Resource, TechId, Terrain, UnitKind, data,
+    AiDifficulty, BuildingKind, Faction, ImprovementKind, Resource, TechId, Terrain, UnitKind,
+    data,
     diplomacy::{ALLIANCE_PROTECTED_TURNS, BETRAYAL_TURNS, PEACE_TRUCE_TURNS, TreatyKind},
     experiments::RuleExperiments,
     goals, resources,
@@ -483,8 +484,6 @@ fn ui_rules_match_core() {
         "swissInterestThreshold": data::SWISS_INTEREST_THRESHOLD,
         "swissTollPopulation": data::SWISS_TOLL_POPULATION,
         "startGold": data::START_GOLD,
-        "cityUpkeepFree": data::CITY_UPKEEP_FREE,
-        "cityUpkeepRateCap": data::CITY_UPKEEP_RATE_CAP,
         "resources": resources,
         "improvements": {
             "kinds": improvement_kinds,
@@ -573,6 +572,10 @@ fn ui_rules_match_core() {
         "romeBarbarianBonusPercent": data::ROME_BARBARIAN_BONUS_PERCENT,
         "russiaConscriptionCostPercent": data::RUSSIA_CONSCRIPTION_COST_PERCENT,
         "russiaConscriptPenaltyPercent": data::RUSSIA_CONSCRIPT_PENALTY_PERCENT,
+        "aiHandicap": BTreeMap::from([AiDifficulty::Easy, AiDifficulty::Normal].map(|level| {
+            let h = legatum_core::handicap::Handicap::of(level);
+            (format!("{level:?}"), json!({ "yields": h.yields, "strength": h.strength }))
+        })),
         "cossackHomelandPercent": data::COSSACK_HOMELAND_PERCENT,
         "tankMoves": data::TANK_MOVES,
         "earlyTankMoves": data::EARLY_TANK_MOVES,
@@ -614,6 +617,7 @@ fn ui_rules_match_core() {
         "barbarians": {
             "restedHp": legatum_core::rules::barbarians::RESTED_HP,
             "armyCap": legatum_core::rules::barbarians::MAX_ARMY,
+            "scatterRaidTurns": legatum_core::rules::barbarians::SCATTER_RAID_TURNS,
             "killGoldPercent": legatum_core::rules::barbarians::KILL_GOLD_PERCENT,
             "burnGoldPerPop": legatum_core::rules::barbarians::BURN_GOLD_PER_POP,
             "lootGoldPerPop": legatum_core::rules::barbarians::LOOT_GOLD_PER_POP,

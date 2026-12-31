@@ -1,4 +1,4 @@
-import { itemName } from '../data';
+import { isNoGoldPlayer, itemName } from '../data';
 import { dealsOn } from '../deals';
 import { empireTitle, isTeamAlive } from '../empires';
 import type { DismissibleOverlay } from '../gameplayKeys';
@@ -130,6 +130,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   const diplomacyTabs = {
     inbox: [row('Diplomacy', 'Empires', 'inbox offers peace allies declare war make peace treaty alliance gift send give gold borders' + (trade ? '' : ' trade deals treaties'), diplomacy('inbox'))],
     trade: trade ? Object.values(deals) : [],
+    market: view.market?.length && !isNoGoldPlayer(view) ? [row('World market', 'Diplomacy', 'buy sell resources materials goods trade prices', diplomacy('market'))] : [],
     relations: [row('Relations', 'Diplomacy', 'alliances wars', diplomacy('relations'))],
   } satisfies Record<State['diplomacyTab'], Destination[]>;
   const screens = {
@@ -159,7 +160,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   for (const city of view.cities) rows.push(row(city.name, (city.owner === view.me ? 'Your city' : 'City') + ' · ' + city.pos.q + ', ' + city.pos.r,
     city.is_capital ? 'capital' : '', () => s.select({ kind: 'city', id: city.id }, true)));
   for (const { team } of view.standings) {
-    if (view.diplomacy.legacy || team === view.team || !isTeamAlive(view, team) || hiddenEmpire(view, team, orders, errors)) continue;
+    if (view.diplomacy.legacy || team === view.team || !isTeamAlive(view, team) || hiddenEmpire(view, team)) continue;
     rows.push(row(empireTitle(view, team), 'Empire · Diplomacy', 'civilization faction', diplomacy('inbox', team)));
   }
   rows.push(...topics(s));

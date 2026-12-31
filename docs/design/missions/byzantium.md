@@ -62,11 +62,11 @@ Wallachia lies north of the lower Danube. [Wallachia](https://en.wikipedia.org/w
 
 ## Machine Age
 
-### Take Edirne back
+### Settle for a share
 
-The Ottoman advance from 12 July with Enver at its head, while Bulgaria faced its neighbours: [J. G. Schurman, The Balkan Wars 1912 to 1913](https://www.gutenberg.org/cache/epub/11676/pg11676.txt). The city already evacuated: [Encyclopædia Britannica 1922, Enver Pasha](https://en.wikisource.org/wiki/1922_Encyclop%C3%A6dia_Britannica/Enver_Pasha). The Arab and Kurdish cavalry sent ahead of the regular troops, and the massacres in the villages of Thrace: [Carnegie Endowment, Report of the International Commission on the Balkan Wars, 1914, pages 126 to 128](https://archive.org/details/reportofinternat00inteiala). The recapture seen by a modern historian: [Eyal Ginio, International Journal of Middle East Studies, 2023](https://www.cambridge.org/core/product/215EC9FA51CEB3FDDDA1FDE2900EB73C/core-reader).
+Turkey accepting the frontier, and article 14, in which Iraq pays Turkey for 25 years a tenth of the royalties it receives from named oil companies: [Treaty between the United Kingdom, Iraq and Turkey, Ankara, 5 June 1926, League of Nations Treaty Series 64](https://treaties.un.org/doc/Publication/UNTS/LON/Volume%2064/v64.pdf#page=387).
 
-**Disputed or uncertain** The Carnegie report also says that good order was kept inside Edirne itself, and that Bulgarian troops had abused Muslims there and elsewhere in the months before. Each side published accounts of the other’s crimes. The report calls the accusation against the cavalry one made “with considerable unanimity”, and names Enver as the man who sent them ahead. The city had been Ottoman since the fourteenth century and Byzantine before that.
+**Not the same as the deed** The royalties were money, not oil. Turkey did not retake Mosul, and the card says so. The treaty is a promise: accounts differ on how long the payments really ran, so the card claims no more than the promise.
 
 ### Shut the straits
 
@@ -121,5 +121,5 @@ The handover of 27 November 2004: [The Holy See, letter of John Paul II](https:/
 ## Three weakest missions
 
 - **Set foe against foe**: it has to wait until two empires you are at Peace with fight each other or somebody else.
-- **Take Edirne back**: the city had been evacuated, so the real army hardly fought for it.
+- **Settle for a share**: the real bargain ended a dispute, with no city taken and given back.
 - **Bring the saints home**: nothing in the game shows the relics, and the guard is our own addition.

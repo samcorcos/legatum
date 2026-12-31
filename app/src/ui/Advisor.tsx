@@ -53,9 +53,16 @@ function productionCard(value?: string): HTMLElement | null {
   return null;
 }
 
+/** In a row of the Materials list that isn't open: on the page, but not on screen. */
+const folded = (e: Element) => !e.matches('summary') && !!e.closest('details:not([open])');
+
+/** The material whose tip is open, with its way to the world market on screen. */
+export const openMarketChip = (): string | null => [...document.querySelectorAll<HTMLElement>('[data-testid^="stockpile-buy-"]')]
+  .find((e) => !folded(e))?.dataset.testid?.slice('stockpile-buy-'.length) ?? null;
+
 /** Look up mounted controls afresh: a panel can open or move without changing the suggestion. */
 export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>): HTMLElement | null {
-  const first = (...selectors: string[]) => selectors.map((s) => document.querySelector<HTMLElement>(s)).find((e) => e && e.getClientRects().length && !e.closest('[hidden]')) ?? null;
+  const first = (...selectors: string[]) => selectors.map((s) => document.querySelector<HTMLElement>(s)).find((e) => e && e.getClientRects().length && !e.closest('[hidden]') && !folded(e)) ?? null;
   const action = (label: RegExp) => [...document.querySelectorAll<HTMLElement>('.unit-panel button')]
     .find((e) => label.test(e.getAttribute('aria-label') ?? e.textContent?.trim() ?? '') && e.getClientRects().length) ?? null;
   const stockpileChip = (kind: string) => first(`.topbar .supply-${kind.toLowerCase()}`, `.d-strip .supply-${kind.toLowerCase()}`,
@@ -100,6 +107,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'stockpile': return stockpileChip(target.value!);
     // The + stands in the chip's tip: the chip until that opens.
     case 'stockpileKeep': return first(`[data-testid="stockpile-keep-${target.value}"] .gold-step:last-child`) ?? stockpileChip(target.value!);
+    // The way to the world market, in the chip's tip too.
+    case 'marketBuy': return first(`[data-testid="stockpile-buy-${target.value}"]`) ?? stockpileChip(target.value!);
+    case 'marketSell': return first(`[data-testid="stockpile-sell-${target.value}"]`) ?? stockpileChip(target.value!);
     case 'cities': return first('[data-testid="cities-button"]');
     case 'mapYields': return first('.map-lenses [data-overlay="yields"]', '.map-lenses .lens-toggle');
     // Reset view shows only once the player has leaned or turned the 3D map.
@@ -213,7 +223,7 @@ function tileInWindow(hex: Hex): boolean {
   return !!at && !!map && at.x >= map.left && at.x <= map.right && at.y >= map.top && at.y <= map.bottom;
 }
 
-function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; points?: string; inset?: boolean } | null {
+function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; points?: string; inset?: boolean; inTip?: boolean } | null {
   if (!target) return null;
   if (target.kind === 'tile') {
     const at = tileOnScreen(target.hex);
@@ -239,7 +249,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   const pad = 6, edge = 3;
   const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
   const right = Math.min(innerWidth - edge, r.right + pad), bottom = Math.min(innerHeight - edge, r.bottom + pad);
-  return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height), tile: false };
+  return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height), tile: false, inTip: !!el?.closest('.tip-bubble') };
 }
 
 /** Controls in the city or unit panel. */
@@ -393,7 +403,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
       const el = target.kind === 'control' && target.name === 'queueTech' ? targetElement(target) : null;
       if (el !== marked) { marked?.removeAttribute('data-advisor-target'); el?.setAttribute('data-advisor-target', ''); marked = el; }
       const next = targetRect(target);
-      const key = next ? `${next.x},${next.y},${next.width},${next.height},${next.inset},${next.points}` : '';
+      const key = next ? `${next.x},${next.y},${next.width},${next.height},${next.inset},${next.inTip},${next.points}` : '';
       if (key !== last) { last = key; setRect(next); }
       // A side panel can stand over the tile: bring it out once, as the step arrives, never against a later pan.
       const waited = performance.now() - askedAt;
@@ -431,7 +441,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
     };
   }, [panelSelection, onDockOverflow, target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
-  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
+  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${rect.inTip ? ' advisor-ring--tip' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
     style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
       {/* On the 3D table the ring lies along the tile's own edges, in px. */}
       {rect.points && <svg width="100%" height="100%" overflow="visible">
@@ -565,11 +575,15 @@ export function Advisor() {
   const paused = useGame((s) => s.pinMode || !!s.busy || !!s.endTurnConfirmation || (s.reportOpen && !(s.techOpen && hasHeldReportRequest(s))) || s.diplomacyOpen || !!s.ready[s.seat] ||
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
+  const [openChip, setOpenChip] = useState<string | null>(null);
   useEffect(() => {
-    const check = () => setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible])'));
+    const check = () => {
+      setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible])'));
+      setOpenChip(openMarketChip());
+    };
     check();
     const observer = new MutationObserver(check);
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-game-overlay', 'data-dismissible'] });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-game-overlay', 'data-dismissible', 'open'] });
     const unsubscribe = useGame.subscribe(check);
     return () => { observer.disconnect(); unsubscribe(); };
   }, []);
@@ -613,7 +627,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
   const advice = view && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),

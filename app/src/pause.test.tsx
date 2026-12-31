@@ -3,7 +3,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { canPause, pausedLine, setPaused } from './pause';
-import { RemoteClient, type SeatStatus } from './remote';
+import { RemoteClient } from './remote';
 import { useGame } from './store';
 import { FakeSocket } from './test/fakeSocket';
 import { coopVsAiSetup } from './gameSetup';
@@ -26,7 +26,7 @@ async function online(pause: boolean) {
   vi.stubGlobal('WebSocket', class { constructor() { return socket; } });
   const seats = view.players.filter((p) => p.is_human).map((p, seat) => ({
     seat, player: p.id, name: p.name, faction: p.faction, connected: true, ready: false, orders: 0,
-  })) as SeatStatus[];
+  }));
   useGame.setState({ net: { status: { mode: 'server', has_game: true, turn: view.turn, seats, is_local: false }, mySeat: null, seats, conn: 'closed' } });
   useGame.getState().joinSeat(0, 'Ada');
   socket.open();

@@ -9,7 +9,8 @@
 //! its own included. The guess is computed only from facts the seat may see.
 
 use super::{CityView, PlayerPublic, PlayerView, TileView, UnitView};
-use crate::diplomacy::{NewWar, RelationState};
+use crate::diplomacy::{DiplomaticAction, NewWar, RelationState};
+use crate::handicap::strength_change;
 use crate::{AiDifficulty, Faction, Order, PlayerId, TeamId, combat};
 
 /// Stands for the people of an unmet empire (`PlayerPublic::unmet`). It says nothing about who plays: it is the
@@ -28,6 +29,14 @@ impl PlayerView {
                 || r.guarantee_until > 0)
                 && r.between(team, self.team)
         })
+    }
+}
+
+/// A handicap is on screen only where it takes a point off `u`; elsewhere it would tell the AI level.
+pub(super) fn hide_handicap(u: &mut UnitView) {
+    let cut = |base| strength_change(u.handicap, base);
+    if cut(u.strength) == 0 && cut(u.ranged) == 0 {
+        u.handicap = 0;
     }
 }
 
@@ -69,9 +78,10 @@ pub fn hide_unmet(view: &mut PlayerView) {
         .map(|p| p.id)
         .collect();
     // The Yam Relay Station names the Mongols. On land we have not explored, its tile's owner would still mark the
-    // place. Only the Mongols build a landmark that isn't a Great Work, so other games skip the search for one, and
-    // the tiles are shared with the cache: copy them only when one changes.
-    let mongols = (view.players.iter()).any(|p| hidden(p.team) && p.faction == Faction::Mongols);
+    // place. Only the Mongols build a landmark that isn't a Great Work, so other games skip the search for one (a guest is
+    // not told who an unmet empire is), and the tiles are shared with the cache: copy them only when one changes.
+    let mongols =
+        (view.players.iter()).any(|p| hidden(p.team) && (p.unmet || p.faction == Faction::Mongols));
     let station = |t: &TileView| {
         t.landmark.as_ref().is_some_and(|l| {
             !crate::data::is_great_work(l.building)
@@ -153,18 +163,7 @@ pub fn hide_unmet(view: &mut PlayerView) {
             }
             continue;
         }
-        // A forecast says only "an unknown empire", so it keeps how many there are and not which.
-        let names = Unnamed::new(&unknown, &a.new_wars, &a.calls, &a.also_agree);
-        for w in a.new_wars.iter_mut().chain(&mut a.calls) {
-            w.team = names.of(w.team);
-            w.enemy = names.of(w.enemy);
-        }
-        for t in &mut a.also_agree {
-            *t = names.of(*t);
-        }
-        a.new_wars.sort_unstable();
-        a.calls.sort_unstable();
-        a.also_agree.sort_unstable();
+        Unnamed::hide(&unknown, a);
     }
     // A War refused above is not waiting for our units to leave, and the list would tell whose ally it is.
     let actions = &d.actions;
@@ -182,13 +181,18 @@ pub fn hide_unmet(view: &mut PlayerView) {
     // It lists the coalition's Alliances and wars, and no planner reads it.
     d.coalition = None;
     if let Some(p) = &mut d.pact {
-        // The screens show the pact's army figures only between its first member and its launch
-        // (`app/src/rivalWin.ts::pactLine`).
-        let shown = !p.members.is_empty() && p.launched.is_none();
-        let secret = hidden(p.target) || p.members.iter().any(|m| hidden(*m));
-        if secret && !shown {
-            // It counts the armies near the target, so it tells how far away that is.
-            p.strength = 0;
+        if hidden(p.target) || p.members.iter().any(|m| hidden(*m)) {
+            // Before launch, count only the known members' contributions. After launch there
+            // are no parts to separate, and the total would reveal distance to the target.
+            if p.launched.is_some() {
+                p.strength = 0;
+            } else {
+                for part in &p.parts {
+                    if hidden(part.team) {
+                        p.strength -= part.points;
+                    }
+                }
+            }
             if hidden(p.target) {
                 p.target_strength = view
                     .players
@@ -197,9 +201,6 @@ pub fn hide_unmet(view: &mut PlayerView) {
                     .map(|q| q.army)
                     .sum();
             }
-        }
-        if secret {
-            // The breakdown by member; no planner reads it.
             p.parts.clear();
         }
         // The target is public, so it stands for no member.
@@ -216,6 +217,7 @@ pub fn hide_unmet(view: &mut PlayerView) {
     // Nothing else about an unmet empire's conquests is.
     if let Some(l) = &mut d.limited {
         l.conquests.retain(|c| !hidden(c.team));
+        l.standings.retain(|r| !hidden(r.team));
     }
 
     // A mark or mission that names its people (the client's `hideUnmetLandmarks`), unless our team holds it.
@@ -340,6 +342,9 @@ pub fn hide_unmet(view: &mut PlayerView) {
             }
         }
     }
+    // Barbarians take their handicap from the hardest AI empire, met or not.
+    let handicapped = |u: &&mut UnitView| of_unmet(u.owner) || u.owner.is_barbarian();
+    (view.units.iter_mut().filter(handicapped)).for_each(hide_handicap);
     let named = |u: &UnitView| of_unmet(u.owner) || u.occupation_lock.is_some_and(of_unmet);
     if view.units.iter().any(named) {
         for u in view.units.iter_mut().filter(|u| named(u)) {
@@ -463,12 +468,27 @@ impl Seats {
 /// Stand-ins for the empires a forecast calls "an unknown empire": each becomes one of `unknown`, chosen
 /// without looking at which it is. With one unknown empire left in the game, that is the right one, as a player
 /// could work out.
-struct Unnamed(Vec<(TeamId, TeamId)>);
+pub(super) struct Unnamed(Vec<(TeamId, TeamId)>);
 
 /// One thing a forecast says of an unknown empire: which list and side it is on, and the empire opposite.
 type Line = (u8, Option<TeamId>);
 
 impl Unnamed {
+    /// A forecast says only "an unknown empire", so it keeps how many there are and not which.
+    pub(super) fn hide(unknown: &[TeamId], a: &mut DiplomaticAction) {
+        let names = Self::new(unknown, &a.new_wars, &a.calls, &a.also_agree);
+        for w in a.new_wars.iter_mut().chain(&mut a.calls) {
+            w.team = names.of(w.team);
+            w.enemy = names.of(w.enemy);
+        }
+        for t in &mut a.also_agree {
+            *t = names.of(*t);
+        }
+        a.new_wars.sort_unstable();
+        a.calls.sort_unstable();
+        a.also_agree.sort_unstable();
+    }
+
     fn new(unknown: &[TeamId], wars: &[NewWar], calls: &[NewWar], agree: &[TeamId]) -> Self {
         // What the forecast says of each, with every other unknown empire left unnamed.
         let known = |t: TeamId| (!unknown.contains(&t)).then_some(t);
@@ -516,6 +536,9 @@ struct Guess {
     advancement: i32,
     science: i32,
     power: i32,
+    /// The strongest level of an AI empire the seat knows, its own included; without one, the level that has no
+    /// handicap. The level sets the empire's (`handicap`).
+    level: AiDifficulty,
     /// Whether an unmet empire is taken to hold its original capital: yes, unless nothing the seat knows shows that
     /// this game records them. A save from before that has none for anyone, and an unmet empire must not look like the
     /// only one with a capital.
@@ -527,9 +550,11 @@ impl Guess {
         let mut sums = [0i64; 8];
         let mut n = 0i64;
         let mut capital_stands = false;
+        let mut level = None;
         for p in known {
             n += 1;
             capital_stands |= p.capital_stands;
+            level = level.max((!p.is_human).then_some(p.difficulty));
             for (sum, x) in sums.iter_mut().zip([
                 i64::from(p.cities),
                 i64::from(p.era),
@@ -563,6 +588,7 @@ impl Guess {
             advancement,
             science,
             power,
+            level: level.unwrap_or(AiDifficulty::Hard),
             capital_stands,
         }
     }
@@ -578,10 +604,11 @@ impl Guess {
             alive: p.alive,
             vp: p.vp,
             unmet: true,
+            wears: None,
             // Hidden.
             name: String::new(),
             faction: UNMET_PEOPLE,
-            difficulty: AiDifficulty::default(),
+            difficulty: self.level,
             search: false,
             vp_sources: Vec::new(),
             capitals_taken: Vec::new(),

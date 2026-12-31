@@ -3,6 +3,7 @@
 // Lump Gold or Gold-a-turn payment toggle, 1-click Propose, and Customize in the Deal Table.
 import { useEffect, useMemo, useState } from 'react';
 import { firstResourceAmount, foodCapacity, freeGold, freeGpt, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, GPT_DEAL_TURNS, ROAD_REQUIRED, withDealTerms } from '../deals';
+import { marketPrice } from '../market';
 import { queueDiplomacy, sameDiplomaticAction, treatyLabel } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
 import { withThe } from '../resources';
@@ -161,7 +162,7 @@ function ResourceTradeSection({
   const errors = useGame((s) => s.errors[s.seat]);
   const dealsResource = useGame((s) => s.dealsResource);
   const sellable = useMemo(() => sellableResources(view, orders), [view, orders]);
-  const rawBuyable = useMemo(() => buyableResources(view, orders, errors), [view, orders, errors]);
+  const rawBuyable = useMemo(() => buyableResources(view), [view]);
   // Keep an explicit pre-filtered resource (e.g. Find Oil) visible as a pill even when 0 met
   // empires have any to sell, so the player sees Oil's sellers & known map deposits instead of
   // silently landing on Iron.
@@ -197,10 +198,11 @@ function ResourceTradeSection({
     [side, activeResource, view],
   );
 
+  const market = valid && activeResource !== 'Food' ? marketPrice(view, activeResource, quantity) : null;
   const hostQuote = useHostResourceQuotes(view, paymentMode === 'gpt', valid ? quantity : 0);
   const rows = useMemo(
-    () => (valid ? buildResourceTradeRows(view, orders, client, side, activeResource, paymentMode, errors, hostQuote, quantity) : []),
-    [view, orders, errors, client, side, activeResource, paymentMode, hostQuote, valid, quantity],
+    () => (valid ? buildResourceTradeRows(view, orders, client, side, activeResource, paymentMode, hostQuote, quantity) : []),
+    [view, orders, client, side, activeResource, paymentMode, hostQuote, valid, quantity],
   );
 
   // Food on Buy has no public stock count. For every other good, one partner must cover the whole order.
@@ -288,6 +290,8 @@ function ResourceTradeSection({
           </button>
         </div>
       </div>
+
+      {market && <p className="trade-market" data-testid="trade-market"><Amounts text={`World market price for ${thousands(quantity)} ${activeResource}: ${market.buy === null ? '' : `buy for ${thousands(market.buy)} Gold, `}sell for ${thousands(market.sell)} Gold.`} /></p>}
 
       {!valid ? <p role="alert">Enter a whole number from 1 to {limit}.</p> : rows.length === 0 ? (
         <div className="trade-empty" data-testid="trade-res-empty">
@@ -439,10 +443,9 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
   const subTab = useGame((s) => s.dealsTab);
   const setSubTab = (dealsTab: typeof subTab) => useGame.getState().set({ dealsTab, ...(dealsTab !== 'buy' ? { dealsResource: null } : {}) });
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('lump');
-  const errors = useGame((s) => s.errors[s.seat]);
   const rows = useTradeRows(view, orders);
   const sellableCount = useMemo(() => sellableResources(view, orders).length + Number(foodCapacity(view, view.players) > 0), [view, orders]);
-  const buyableCount = useMemo(() => buyableResources(view, orders, errors).length + 1, [view, orders, errors]);
+  const buyableCount = useMemo(() => buyableResources(view).length + 1, [view]);
 
   // Empires in the rivals table's order (VP), one row each.
   const firstTreaty = TRADE_TREATIES[0];

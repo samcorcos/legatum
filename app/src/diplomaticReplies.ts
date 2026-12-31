@@ -16,6 +16,7 @@ const REFUSED: Record<string, string> = {
 /** Each part of the AI's score: its name in the table, and what it says when it counted for the offer or against it. */
 export const SCORE_LINES: Record<string, { name: string; up?: string; down?: string }> = {
   'Base score': { name: 'Starting score', down: 'They saw too little to gain.' },
+  'betrayed another': { name: 'You betrayed another empire', down: 'You betrayed another empire.' },
   'Left a recent Alliance early': { name: 'You left an Alliance early', down: 'You left an Alliance with them soon after signing it.' },
   'Mission partners': { name: 'Their mission needs an ally', up: 'They need an ally for one of their missions.' },
   'Shared enemy': { name: 'You share an enemy', up: 'You are both at War with the same empire.' },
@@ -32,6 +33,7 @@ export const SCORE_LINES: Record<string, { name: string; up?: string; down?: str
   'Upkeep cost': { name: 'Alliance upkeep', down: 'An Alliance would cost them too much Gold.' },
   'Alliances held or committed': { name: 'Their other Alliances and offers', down: 'They have other Alliances or open offers.' },
   'Their mission names our city': { name: 'Your mission names their city', down: 'Your mission is to take one of their cities.' },
+  'A mission asks one of us to pay the other': { name: 'A mission asks for a payment', down: 'A mission needs one of you to beat the other and be paid for Peace.' },
   'Alliance size': { name: 'Size of the Alliance', down: 'The Alliance would have too many empires.' },
   'Ally against a runaway leader': { name: 'Stopping the empire that is pulling ahead', up: 'You both want to stop the empire that is pulling ahead.' },
   'Coalition against a runaway leader': { name: 'The same strong empire worries you both', up: 'The same strong empire worries you both.' },

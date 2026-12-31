@@ -1,5 +1,6 @@
 use super::*;
 use crate::fixture::{ENEMY, ME, ViewBuilder, off, planner};
+use crate::plan::PlanKind;
 use legatum_core::missions::MissionCity;
 use legatum_core::{AiDifficulty, CityId, Faction, TeamId, TechId, UnitClass, UnitId};
 
@@ -28,6 +29,7 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
     v.diplomacy.met = vec![TeamId(2)];
     v.missions.push(MissionView {
         targets: Vec::new(),
+        demand: None,
         travellers: Default::default(),
         player: ME,
         chapter: s.chapter,
@@ -94,6 +96,11 @@ fn naming(terms: fn(Terms) -> bool, taken: Option<u32>) -> PlayerView {
         owner: ENEMY,
         own: false,
         stand_in: false,
+        way: Some(missions::Way {
+            cost: 8,
+            water: 0,
+            through: Vec::new(),
+        }),
         taken,
         captor: None,
         ringed: false,
@@ -811,6 +818,7 @@ fn the_first_of_a_pair_is_worth_more_than_a_leftover() {
     let leftover = Slot::new(2, 2).unwrap();
     let mut done = MissionView {
         targets: Vec::new(),
+        demand: None,
         travellers: Default::default(),
         player: ME,
         chapter: 2,
@@ -973,6 +981,7 @@ fn the_same_assignment_costs_more_without_permission_to_enter() {
                 slot(&v.missions[0]),
                 &v.missions[0].deeds,
                 &[],
+                None,
             )
             .unwrap()
     };
@@ -1203,7 +1212,9 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
             counts,
             ran: None,
             auto: false,
+            cut_off: false,
             targets: Vec::new(),
+            demand: None,
             travellers: Default::default(),
             gifts: BTreeMap::new(),
             done_in: None,
@@ -1267,6 +1278,215 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
     );
 }
 
+/// The names are fixed: with too few left there is nothing to plan, and a city no way leads to
+/// now costs a long wait. A Spearman makes two moves a turn.
+#[test]
+fn a_city_without_a_way_is_a_long_wait() {
+    let mut v = naming(|t| t == Terms::Taken, None);
+    let price = |v: &PlayerView, n| hard(v).take_turns(&v.missions[0].targets, n, Terms::Taken);
+    let open = price(&v, 1).unwrap();
+    assert_eq!(price(&v, 2), None);
+    v.missions[0].targets[0].way.as_mut().unwrap().cost = 12;
+    assert_eq!(price(&v, 1), Some(open + 2));
+    v.missions[0].targets[0].way = None;
+    assert_eq!(price(&v, 1), Some(open - 4 + CUT_OFF_TURNS));
+}
+
+/// Without a way there is no reason to march, unless the army stands before the city already.
+#[test]
+fn a_city_no_way_leads_to_is_no_reason_for_a_war() {
+    let mut v = naming(|t| t == Terms::Taken, None);
+    let kiev = v.cities.iter().position(|c| c.id == CityId(2)).unwrap();
+    let worth = |v: &PlayerView| hard(v).mission_conquest(&v.cities[kiev]);
+    assert!(worth(&v) > 0);
+    v.missions[0].targets[0].way = None;
+    v.units.retain(|u| u.owner != ME);
+    assert_eq!(worth(&v), 0);
+    let at = v.cities[kiev].pos;
+    let camp = ViewBuilder::new(18, 10)
+        .unit(900, ME, UnitKind::Spearman, at.neighbors()[0])
+        .unit(901, ME, UnitKind::Spearman, at.neighbors()[1])
+        .build();
+    v.units.extend(camp.units);
+    assert!(worth(&v) > 0);
+}
+
+/// The orders follow: when the only way closes, the campaign for the city loses what the mission
+/// added, and the mission makes room for one that can be done.
+#[test]
+fn a_closed_way_lowers_the_campaign_and_then_ends_the_mission() {
+    let mut v = naming(|t| t == Terms::Taken, None);
+    v.turn = 40;
+    v.missions[0].since = Some(20);
+    let army = (0..6).fold(ViewBuilder::new(18, 10), |b, i| {
+        b.unit(
+            910 + i,
+            ME,
+            UnitKind::Knight,
+            off(12 + i as i32 / 3, 2 + i as i32 % 3),
+        )
+    });
+    v.units.extend(army.build().units);
+    v.diplomacy.relations = vec![legatum_core::diplomacy::Relation {
+        a: v.team,
+        b: v.team_of(ENEMY),
+        state: legatum_core::diplomacy::RelationState::War,
+        effective_turn: 1,
+        guarantee_until: 0,
+        version: 1,
+        security: None,
+        war_id: Some(1),
+        declarers: Vec::new(),
+    }];
+    let campaign = |v: &PlayerView| {
+        let p = hard(v);
+        let target = |k: &PlanKind| {
+            matches!(
+                k,
+                PlanKind::Campaign {
+                    target: CityId(2),
+                    ..
+                }
+            )
+        };
+        let found = p.plan_candidates().into_iter().find(|c| target(&c.kind));
+        found.map(|c| c.value)
+    };
+    let stops = |v: &PlayerView| {
+        let mut p = hard(v);
+        p.choose_missions();
+        let stop = |o: &Order| matches!(o, Order::PursueMission { city: None, .. });
+        p.orders.iter().any(stop)
+    };
+    let mut shut = v.clone();
+    shut.missions[0].targets[0].way = None;
+    let (open, closed) = (campaign(&v), campaign(&shut));
+    assert!(open.is_some());
+    assert!(closed < open, "{closed:?} {open:?}");
+    // Beside each other mission it could begin: does it give this one up, before and after?
+    let chapter = v.missions[0].chapter;
+    let others = Slot::all().filter(|s| s.chapter != chapter);
+    let gives_up = others.map(|o| {
+        [&v, &shut].map(|v| {
+            let mut v = v.clone();
+            offer(&mut v, o.chapter, o.route, 9);
+            stops(&v)
+        })
+    });
+    let gives_up: Vec<[bool; 2]> = gives_up.collect();
+    assert!(gives_up.contains(&[false, true]), "{gives_up:?}");
+    assert!(!gives_up.contains(&[true, false]), "{gives_up:?}");
+}
+
+/// Our mission asks the enemy for 100 Gold.
+fn asking(change: impl Fn(&mut DemandView)) -> PlayerView {
+    let mut v = naming(|t| t == Terms::Taken, None);
+    let s = Slot::all()
+        .find(|s| {
+            let deeds = s.mission(Faction::Switzerland).deeds;
+            deeds.iter().any(|d| matches!(d, Deed::Concession(_)))
+        })
+        .unwrap();
+    v.players[0].faction = Faction::Switzerland;
+    let m = &mut v.missions[0];
+    (m.chapter, m.route) = (s.chapter, s.route);
+    let mut d = DemandView {
+        payer: ENEMY,
+        resource: None,
+        gold: 100,
+        lacks: 0,
+        output: 0,
+        city: Some(CityId(2)),
+        way: m.targets[0].way.clone(),
+        reach: vec![CityId(2)],
+        fought: false,
+        taken: Vec::new(),
+        claimed: Vec::new(),
+        done: false,
+    };
+    change(&mut d);
+    m.targets.clear();
+    m.demand = Some(d);
+    v
+}
+
+/// It marches for the payment, then stops at a town worth enough to the payer.
+#[test]
+fn a_payment_is_a_reason_for_a_war_until_a_town_is_taken() {
+    let v = asking(|_| ());
+    let kiev = |v: &PlayerView| v.cities.iter().find(|c| c.id == CityId(2)).unwrap().clone();
+    assert!(hard(&v).mission_conquest(&kiev(&v)) > 0);
+    let turns = |v: &PlayerView| hard(v).payment_turns(v.missions[0].demand.as_ref());
+    let far = turns(&v).unwrap();
+    let won = asking(|d| (d.fought, d.taken) = (true, vec![CityId(2)]));
+    assert_eq!(hard(&won).mission_conquest(&kiev(&won)), 0);
+    assert!(hard(&won).mission_collects(TeamId(2)));
+    assert!(!hard(&won).mission_settles(TeamId(2)), "not for any Peace");
+    assert_eq!(turns(&won), Some(PEACE_TURNS));
+    assert!(far > PEACE_TURNS);
+    let shut = asking(|d| (d.city, d.way, d.reach) = (None, None, Vec::new()));
+    assert_eq!(hard(&shut).mission_conquest(&kiev(&shut)), 0);
+    assert!(turns(&shut).unwrap() > far);
+    // The way to one city says nothing of another that lies behind a closed border.
+    let mut two = v.clone();
+    let mut oslo = kiev(&two);
+    (oslo.id, oslo.pos) = (CityId(9), off(15, 8));
+    two.cities.push(oslo.clone());
+    assert!(hard(&two).mission_conquest(&kiev(&two)) > 0);
+    assert_eq!(hard(&two).mission_conquest(&oslo), 0);
+    two.missions[0]
+        .demand
+        .as_mut()
+        .unwrap()
+        .reach
+        .push(CityId(9));
+    assert!(hard(&two).mission_conquest(&oslo) > 0);
+    // Taking Constantinople would end the empire that is to pay, even with the army before it.
+    let mut fall = v.clone();
+    let payer = fall.missions[0].demand.as_ref().unwrap().payer;
+    let they = fall.players.iter_mut().find(|p| p.id == payer).unwrap();
+    they.faction = Faction::Byzantium;
+    let mut capital = kiev(&fall);
+    capital.is_capital = false;
+    fall.cities
+        .iter_mut()
+        .find(|c| c.id == capital.id)
+        .unwrap()
+        .is_capital = false;
+    assert!(hard(&fall).mission_conquest(&capital) > 0);
+    capital.is_capital = true;
+    fall.cities
+        .iter_mut()
+        .find(|c| c.id == capital.id)
+        .unwrap()
+        .is_capital = true;
+    assert_eq!(hard(&fall).mission_conquest(&capital), 0);
+    // An older mission takes the credit for a Peace now, so it no longer waits for a payment.
+    let mut back = naming(|t| t == Terms::Return, Some(20));
+    back.missions.push(won.missions[0].clone());
+    assert!(!hard(&back).mission_settles(TeamId(2)));
+    back.missions[1].demand.as_mut().unwrap().claimed = vec![CityId(2)];
+    assert!(hard(&back).mission_settles(TeamId(2)));
+    // Neither side is looked at as an ally meanwhile.
+    assert!(hard(&v).mission_payers().contains(&TeamId(2)));
+}
+
+/// The order for the second of two missions that name one city would be refused.
+#[test]
+fn two_missions_never_begin_with_one_city_in_the_same_turn() {
+    let v = naming(|t| t == Terms::Taken, None);
+    let names = &v.missions[0].targets[..];
+    let offer = |chapter, city, names| Offer {
+        slot: Slot::new(chapter, 1).unwrap(),
+        city: CityId(city),
+        cost: 10,
+        names,
+    };
+    let begun = |a, b| best_offers(&[a, b], &[], 2, |_, _, _| 5).len();
+    assert_eq!(begun(offer(1, 1, names), offer(3, 7, names)), 1);
+    assert_eq!(begun(offer(1, 1, names), offer(3, 7, &[])), 2);
+}
+
 #[test]
 fn sarai_cannot_start_or_buy_the_station_after_stopping_its_mission() {
     let mut v = ViewBuilder::new(12, 10)
@@ -1298,6 +1518,15 @@ fn sarai_cannot_start_or_buy_the_station_after_stopping_its_mission() {
         drop_closed_mission_builds(&v, &mut orders);
         assert_eq!(orders, [stop.clone(), other.clone()]);
     }
+    // The live AI, the scripted brain inside its search, drops it too.
+    let mut brain = crate::search::SearchBrain::new(
+        crate::ScriptedBrain::with_difficulty(Faction::Mongols, 1, ME, AiDifficulty::Hard),
+        crate::search::SearchConfig::default(),
+    );
+    let mut orders = vec![stop.clone(), build.clone(), other.clone()];
+    crate::Brain::finish_orders(&mut brain, &v, &v, &mut orders);
+    assert_eq!(orders, [stop.clone(), other.clone()]);
+
     let mut before = vec![build.clone(), stop.clone()];
     drop_closed_mission_builds(&v, &mut before);
     assert_eq!(before, [build.clone(), stop]);

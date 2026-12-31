@@ -4,8 +4,8 @@
 import { cityTileDefender, outriderBlocks } from './combat';
 import { itemName } from './data';
 import { relationWith, warDeclaration } from './diplomacy';
-import { warLines } from './diplomacyTerms';
-import { empireMembers, empireTitle, headNameIfMet, titleIfMet, unmetTeam } from './empires';
+import { thirdPartyBetrayalLine, warLines } from './diplomacyTerms';
+import { empireMembers, empireTitle, headNameIfMet, isTeamAlive, titleIfMet, unmetTeam } from './empires';
 import { distance, hexEq } from './hex';
 import { pluralPeople } from './plural';
 import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar, waiverNote } from './rivalWin';
@@ -33,19 +33,24 @@ export function warFacts(view: PlayerView, team: TeamId): string[] {
   ];
 }
 
-/** Each side's army points, you first. */
-export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []): { team: TeamId; name: string; points: number; you: boolean }[] | null {
+/** What the War plate says in place of army points when you have not met the empire you are declaring War on. */
+export const UNKNOWN_ARMY = "You haven't met this empire. Its army strength is unknown.";
+
+/** Each side's army points, you first. An empire you have not met has none to show (`points: null`): never a number or a guess (#4553). */
+export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []): { team: TeamId; name: string; points: number | null; you: boolean }[] | null {
   const army = (t: TeamId) => {
     const members = view.players.filter((p) => p.team === t && p.alive);
     return members.length && members.every((p) => p.army !== undefined)
       ? members.reduce((n, p) => n + p.army!, 0) : null;
   };
   if (!view.standings.some((s) => s.team === view.team) || !view.standings.some((s) => s.team === team)) return null;
-  const ours = army(view.team), theirs = army(team);
-  if (ours === null || theirs === null) return null;
+  const unmet = (t: TeamId) => unmetTeam(view, t) && isTeamAlive(view, t);
+  const shown = (t: TeamId) => (unmet(t) ? null : army(t));
+  const ours = army(view.team), theirs = shown(team);
+  if (ours === null || (theirs === null && !unmet(team))) return null;
   const more = [...new Set(extras)].filter((t) => t !== view.team && t !== team).flatMap((t) => {
-    const points = army(t);
-    return points !== null && view.standings.some((s) => s.team === t) ? [{ team: t, name: titleIfMet(view, t), points, you: false }] : [];
+    const points = shown(t);
+    return (points !== null || unmet(t)) && view.standings.some((s) => s.team === t) ? [{ team: t, name: titleIfMet(view, t), points, you: false }] : [];
   });
   return [{ team: view.team, name: 'You', points: ours, you: true }, { team, name: titleIfMet(view, team), points: theirs, you: false }, ...more];
 }
@@ -86,12 +91,14 @@ export interface WarPlateTerms {
 export function warPlateTerms(view: PlayerView, team: TeamId, { attackText, allies = [], orders = [] }: { attackText?: string; allies?: TeamId[]; orders?: readonly Order[] } = {}): WarPlateTerms {
   const action = warAction(view, team);
   const ok = !!action && !action.blocked_reason;
+  const thirdPartyBetrayal = ok ? thirdPartyBetrayalLine(action, view) : null;
   const lines = ok ? [
     attackText ?? (action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn.' : `War starts turn ${action.effective_turn}.`),
     ...warLines(action, view).map((line) => line.text),
     ...(action.cost > 0 ? [`Breaking the Alliance costs ${action.cost} Gold.`] : []),
     ...(action.cost === 0 ? [allies.length ? 'The war costs no Gold.' : 'Costs no Gold.'] : []),
     ...(action.betrayal ? [`Betrayal: ${withThe(empireTitle(view, team))} will refuse an Alliance for ${allianceTerms(ownedCityCount(view)).betrayalTurns} turns.`] : []),
+    ...(thirdPartyBetrayal ? [thirdPartyBetrayal] : []),
     ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
   ] : [];
   const { offers, waiver } = ok ? allianceOfferLines(view, allies) : { offers: [], waiver: null };
@@ -114,8 +121,10 @@ export function warPromptTerms(prompt: WarPrompt): { attackText?: string; confir
   const unitName = plane ? itemName({ kind: 'Unit', unit: plane.kind }, faction(plane.owner))
     : unit ? itemName({ kind: 'Unit', unit: unit.kind }, faction(unit.owner)) : 'unit';
   const city = prompt.target ? view.cities.find((c) => hexEq(c.pos, prompt.target!)) : undefined;
+  // Another empire's guard in the city isn't "their" unit: the sentence names the city (#4590).
   const targetUnit = prompt.target && !(city && cityTileDefender(city.hp, true) === 'City')
-    ? view.units.find((u) => hexEq(u.pos, prompt.target!) && u.owner !== view.me && (!prompt.ranged || u.military)) : undefined;
+    ? view.units.find((u) => hexEq(u.pos, prompt.target!) && u.owner !== view.me && (!prompt.ranged || u.military)
+      && (!city || view.players.find((p) => p.id === u.owner)?.team === prompt.team)) : undefined;
   const targetName = targetUnit ? itemName({ kind: 'Unit', unit: targetUnit.kind }, unmetTeam(view, prompt.team) ? undefined : faction(targetUnit.owner)) : city?.name ?? 'target';
   const pursuit = unit && targetUnit && !prompt.ranged
     ? outriderBlocks(unit.kind, targetUnit.kind, distance(unit.pos, targetUnit.pos))
@@ -124,7 +133,7 @@ export function warPromptTerms(prompt: WarPrompt): { attackText?: string; confir
   const war = warDeclaration(view, prompt.team);
   const now = 'action' in war && war.action.effective_turn === view.turn;
   const attackText = prompt.target && (unit || plane)
-    ? now ? `War starts now. Your ${unitName} ${plane ? 'strikes' : prompt.ranged ? 'fires on' : 'attacks'} their ${targetName} this turn.${pursuit}`
+    ? now ? `War starts now. Your ${unitName} ${plane ? 'strikes' : prompt.ranged ? 'fires on' : 'attacks'} ${targetUnit || !city ? 'their ' : ''}${targetName} this turn.${pursuit}`
       : prompt.ranged ? `War starts next turn. Order your ${unitName} to ${plane ? 'strike' : 'fire'} then.`
         : `War starts next turn; your ${unitName} attacks then.${pursuit}`
     : undefined;

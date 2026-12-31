@@ -96,6 +96,7 @@ animals: ears, trunk, neck, head and tail move, and legs, barrel and stone never
 standing as it glides along. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
 for it. The renderer refuses a pack in which two clips share a row. With either kind, a march (`march::step`) and a
 strike (`idle::kept`) blend with the standing pose at both ends, and a fall (`idle::kept`) only at its start.
+Each unit has its own constant offset in its march (`march::apart`), so units that move together are out of step.
 
 A builder that rolls a forearm or a hand for each row alone can turn it over between two rows. `tools/art/tabletop/roll.py`
 spreads such turns out in a finished pack (#3551); run it before `idle.py`. `app/src/map/tableStrike.test.ts` refuses a pack in which
@@ -193,7 +194,7 @@ giver for each city that gains, and a deal between empires runs between their ne
 the routes after the roads they follow (`caravanPacket`), and `leaks` checks them.
 
 `crates/render/src/board/caravans.rs` keeps everyone on the road from frame to frame. Ten Food send one every 12 seconds and
-thirty send three times as many; 1 to 3 Food, which is what most cities send, all send one every 30 seconds, or nobody would notice them. The most on the whole map is about 60, and the
+thirty send three times as many; 1 to 3 Food, which is what most cities send, all send one every 30 seconds, or nobody would notice them. The most on the whole map is about 90, and the
 sending aims to take no stretch of road or town gate more than four fifths of the time. With more goods than that every road
 sends fewer by the same share, so these times are the shortest. Nobody waits on the road, so nobody can jam: all go at a
 steady pace, and one sets off only at a moment when its whole way will be clear of everyone already on the road or booked to
@@ -201,6 +202,12 @@ leave who goes the same way (`compare`, `clear`). A road between busy ones may s
 right, make way for one coming towards them and bear out round a piece. They follow the course the ground paints (`bridges::course`). They are drawn only on hexes in sight, and not on a
 natural wonder, whose road has a course of its own. While one is in view it asks for 12 frames a second, and while a
 road with goods is in view with nobody on it, for 3, so that the next one sets off.
+
+Each has one size, which never changes (`caravans::size`). It leaves and enters a town through a covered gateway (#4440), one on each side of
+the town that goods use. `Caravans::lay` finds the place: past the last house beside the road, in the wall of a walled town, and
+before a bridge or on its foot (`Plan::edge`). A house it would touch makes way (`plan::under_gateway`). In a town and its gateway nobody shows: the part still inside is cut off (`CUT` in `models.wgsl`). A gateway takes one at a time, so
+`compare` also keeps two that go opposite ways apart there. At the edge of the land in sight, and on a natural wonder, one fades instead.
+`tools/art/caravans/gates.py` makes the four gateways (`assets/tabletop/caravan-gates`): mud, stone, brick and concrete, by the town's age.
 
 One pack holds the four models (`assets/tabletop/caravans`): the packhorse to the Medieval era, the wagon to the Industrial era,
 the lorry through the World War era and the semi after it. `tools/art/caravans/tabletop.py` builds it with Blender. The two horses walk with

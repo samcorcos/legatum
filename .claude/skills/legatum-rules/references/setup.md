@@ -8,7 +8,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 In the app lobby, explicit faction choices are kept and every Random seat is resolved in player
 seat order from factions no seat has chosen or already received. The seeded draw is deterministic;
 once all factions are in use, a repeated draw is limited to the least-used factions
-(`app/src/lobby.ts::resolveFactions`, `app/src/gameSetup.ts::factionChoiceIndex`). Paid-faction lock (#1589, off unless the build sets `VITE_LEGATUM_PAYWALL=1`, `app/src/purchases.ts::paywallOn`): a human seat's Random draws only factions the host owns, `problems` blocks a start with a paid faction chosen for a human seat or more than 6 empires without a purchase, and AI seats may be given any faction by hand (Random excludes Beta factions for every seat); the lock is lobby-only and never checked in a turn or a loaded game. Online rooms make the same draw in Rust (`crates/wasm/src/host/staging.rs`, sharing `faction_choice_index` and `BETA` with `crates/client/src/lobby.rs`), without the lock yet. Core
+(`app/src/lobby.ts::resolveFactions`, `app/src/gameSetup.ts::factionChoiceIndex`). Without an account (#4646, `app/src/access.ts`; only in builds with an accounts service, so source builds and tests have everything open) a player's own seat can take only the six starter factions, its Random draws only from those, and `problems` blocks a start with more than 6 empires or a Large map. AI seats may be given any faction by hand (Random excludes Beta factions for every seat). The lock is lobby-only and never checked in a turn or a loaded game. A signed-in host's room is open to every guest; a room whose host has no account sends `human_factions` (the starters), which limits guests who have no account either and the Random draw of human seats. Online rooms make the same draw in Rust (`crates/wasm/src/host/staging.rs`, sharing `faction_choice_index` and `BETA` with `crates/client/src/lobby.rs`), with that list. Core
 `GameSetup::all_ai` seats eight distinct factions from the original nine-faction pool, rotating the omitted faction with the seed; Egypt is selected explicitly in the app or test setups so established seeded tapes do not change
 (`crates/core/src/state.rs::GameSetup::all_ai`).
 
@@ -19,9 +19,13 @@ and score ledger (`app/src/lobby.ts::newLobby,rememberDifficulty,buildSetup`,
 `app/src/ui/ScoreLedger.tsx`).
 
 **AI levels (2026-11-21; 3-layer search stack promoted to default Hard 2026-12-06, #1018; Asymmetric Compute Budget Fast/Live split 2026-12-26, RFC #3236):**
-players are offered **Easy, Normal and Hard**, and all three plan only from the seat's own
-`PlayerView`. Hard is the default: for human-facing live games (browser WASM `Session`, online
-`Host`), `make_brain` wraps every non-Training Hard seat in `SearchBrain` with
+players are offered **Very Easy, Easy and Normal** (ids `Easy`, `Normal` and `Hard` in code, saves and the simulator; this reference uses the ids; names in `app/src/lobby.ts::LEVEL_LABEL`), and all three plan only from the seat's own
+`PlayerView`. Hard is the default. **Since 2026-12-30 (#4324) every level plays the Hard AI**; Easy and Normal
+only handicap the AI empire (`crates/core/src/handicap.rs::Handicap::of` holds the numbers): a cut from
+each city's Production, Gold and Science (`economy.rs::apply_yields_item_modifiers`, not Food, interest,
+tribute or other income) and from every unit's base strength (`combat.rs::Fighter::add_handicap`; city strength and city shots are not weaker, but an Air Defence's interceptor is). Army points count the weaker strength (`army.rs::effective_strength`). Each shows in the breakdown under the level's name on screen, "Very Easy level (−N%)" or "Easy level (−N%)" (`handicap.rs::label`). Hard
+and human empires (a stand-in for an absent player included) have none. Barbarian units take the strength cut of the hardest AI empire in the game, eliminated ones included (#4481), shown by that level's name too; with no AI empire they take none. For human-facing live
+games (browser WASM `Session`, online `Host`), `make_brain` wraps every non-Training AI seat in `SearchBrain` with
 `SearchConfig::live_hard()` (win plan, deeper `jtd=3,jta` air-aware LiveTactical joint army tactics, and the fitted position
 value, `crates/ai/src/search/`). Headless batch simulations (`legatum-sim`), CI tape pins, and
 training sweeps explicitly construct `SearchConfig::fast_hard()` (`experimental_full()`, `jtd=0`, `jta=false`)

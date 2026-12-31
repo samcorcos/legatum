@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react';
 import { offeredLevels, PROVINCES_DESCRIPTION, setColonies, setProvinces, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
+import { useAccess } from '../../access';
+import { AccountDialog } from '../../ui/AccountDialog';
+import { Icon } from '../../ui/bits';
 
 const campaignCopy = <span className="lobby-mode-copy">
   <span className="seg-label"><b>Campaigns</b><span className="seg-tag">Beta</span></span>
   <span className="lobby-mode-desc">Assign up to ten units to take or defend one city. They plan three turns ahead and recover 5 extra health when resting nearby.</span>
 </span>;
 
-const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', Training: 'Research tool' };
+const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Relaxed', Hard: 'Full strength', Training: 'Research tool' };
 
 function Segmented<T extends string>({
   label,
@@ -18,7 +21,7 @@ function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { id: T; label: string; tag?: string; sub?: string; tip?: string; description?: string; disabled?: boolean }[];
+  options: { id: T; label: string; tag?: string; sub?: string; disabled?: boolean; locked?: boolean }[];
   onChange?: (v: T) => void;
 }) {
   return (
@@ -30,7 +33,6 @@ function Segmented<T extends string>({
             key={o.id}
             role="radio"
             aria-checked={value === o.id}
-            title={o.tip}
             disabled={o.disabled || (!onChange && value !== o.id)}
             className={value === o.id ? 'on' : ''}
             onClick={() => !o.disabled && onChange?.(o.id)}
@@ -39,9 +41,7 @@ function Segmented<T extends string>({
               {o.label}
               {o.tag && <span className="seg-tag" data-testid={`seg-tag-${o.id.toLowerCase()}`}>{o.tag}</span>}
             </span>
-            {o.sub && <span className="seg-sub">{o.sub}</span>}
-            {o.description && <span className="seg-description">{o.description}</span>}
-            {o.tip && <span className="touch-only seg-description">{o.tip}</span>}
+            {o.sub && <span className="seg-sub">{o.locked && <Icon name="mark-lock" size={10} className="ui-mark" />}{o.sub}</span>}
           </button>
         ))}
       </div>
@@ -51,6 +51,9 @@ function Segmented<T extends string>({
 
 /** Game settings. Without `onChange` it's read-only. */
 export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lobby) => void }) {
+  const access = useAccess();
+  const [signingUp, setSigningUp] = useState(false);
+  const largeLocked = !!onChange && !access.bigGames;
   const speechSupported = speechRecognitionSupported();
   const seedOk = /^\d{1,20}$/.test(lobby.seed);
   // Advanced opens itself when a seed the player typed needs fixing, and never closes itself:
@@ -58,8 +61,9 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const seedNeedsFix = !!onChange && !seedOk;
   useEffect(() => { if (seedNeedsFix) setAdvancedOpen(true); }, [seedNeedsFix]);
-  const sizes: { id: MapSizeId | 'Custom'; label: string; sub?: string }[] = (Object.keys(MAP_SIZES) as MapSizeId[]).map((id) => {
+  const sizes: { id: MapSizeId | 'Custom'; label: string; sub?: string; locked?: boolean }[] = (Object.keys(MAP_SIZES) as MapSizeId[]).map((id) => {
     const s = MAP_SIZES[id];
+    if (id === 'Large' && largeLocked) return { id, label: id, sub: 'Free account', locked: true };
     return { id, label: id, sub: `${s.width}×${s.height} · ${s.min === s.max ? s.min : `${s.min}-${s.max}`} empires` };
   });
   if (typeof lobby.mapSize !== 'string') sizes.push({ id: 'Custom', label: mapSizeLabel(lobby.mapSize) });
@@ -80,7 +84,11 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         <h3>Game settings</h3>
       </div>
       <Segmented label="Map size" value={typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'} options={sizes}
-        onChange={onChange && ((mapSize: MapSizeId | 'Custom') => { if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize)); })} />
+        onChange={onChange && ((mapSize: MapSizeId | 'Custom') => {
+          if (mapSize === 'Large' && largeLocked) setSigningUp(true);
+          else if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize));
+        })} />
+      {signingUp && <AccountDialog onClose={() => setSigningUp(false)} onSignedIn={() => { setSigningUp(false); onChange?.(setMapSize(lobby, 'Large')); }} />}
       {lobby.mode === 'host' && <div className="lobby-field">
         <label className="lbl" htmlFor="turn-timer">Turn timer</label>
         <select className="lobby-select" id="turn-timer" value={lobby.turnTimerSeconds ?? 0} disabled={!onChange}
@@ -98,11 +106,11 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         <Segmented
           label="AI level"
           value={levelOf(lobby)}
-          options={offeredLevels().map((d) => ({ id: d, label: LEVEL_LABEL[d], sub: LEVEL_SUB[d], tip: DIFFICULTY_INFO[d] }))}
+          options={offeredLevels().map((d) => ({ id: d, label: LEVEL_LABEL[d], sub: LEVEL_SUB[d] }))}
           onChange={(d) => onChange(setDifficulty(lobby, d))}
         />
       )}
-      {anyAi && levelOf(lobby) === 'Training' && <div className="muted lobby-level-note" data-testid="ai-level-note">{DIFFICULTY_INFO.Training}</div>}
+      {anyAi && onChange && <div className="muted lobby-level-note" data-testid="ai-level-note">{DIFFICULTY_INFO[levelOf(lobby)]}</div>}
       {!onChange && anyOptionalOn && (
         <div className="lobby-field" data-testid="optional-rules-readonly">
           <div className="lbl">Optional rules</div>

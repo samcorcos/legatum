@@ -6,8 +6,8 @@ use legatum_core::experiments::{FactionRule, FactionRuleSet};
 use legatum_core::forecast::{AttackMode, forecast_attack_mode};
 use legatum_core::goals;
 use legatum_core::hex::Hex;
+use legatum_core::industry::SupplyKind;
 use legatum_core::orders::Order;
-use legatum_core::resources::Resource;
 use legatum_core::rules;
 use legatum_core::state::{GameSetup, GameState, Map};
 use legatum_core::types::*;
@@ -197,7 +197,7 @@ fn mita_refuses_gold_orders_but_allows_zero_gold_resource_leases() {
             gold_per_turn: 0,
             food_per_turn: 0,
             resources: vec![ResourceTerm {
-                resource: Resource::Iron,
+                resource: SupplyKind::Iron,
                 amount: 1,
             }],
         }],

@@ -2,9 +2,12 @@
 //! cities are deliberately excluded; an empire having a visible unit does not expose its
 //! private research or failed orders.
 
-use crate::{Event, GameState, Hex, PlayerId, PlayerView, UnitId, events::Defender};
+use crate::{
+    Event, GameState, Hex, PlayerId, PlayerView, UnitId,
+    events::{Defender, PursuitOutcome},
+};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 // Keep the deterministic, complete event log unchanged. The player-visible representation
 // permits null endpoints when an enemy crosses the team's sight boundary, except for an
@@ -22,7 +25,8 @@ pub enum VisibleEvent {
 /// decides it: a later loss the team cannot see would make its own earlier capture look like the last one.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DecisiveEvent {
-    pub decisive: bool,
+    /// The rivals it ended: one capture can end two.
+    pub decisive: Vec<PlayerId>,
     #[serde(flatten)]
     pub event: Event,
 }
@@ -61,42 +65,87 @@ pub fn event_visibility_view(state: &GameState, player: PlayerId) -> PlayerView 
     crate::view::order_check_view(state, player)
 }
 
-/// For each rival eliminated this turn, the index of its last city loss before that, when one of `team` took, sacked
-/// or, as its occupier, razed the city. A sale, the owner's own raze, Barbarians and other empires earn no credit.
-fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeSet<usize> {
-    let decisive = |end: usize, fallen: PlayerId| {
-        let last = events[..end]
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(i, e)| match e {
-                Event::CityCaptured { from, to, .. } if *from == fallen => Some((i, Some(*to))),
-                Event::CityRazed {
-                    by, ordered: true, ..
-                } if *by == fallen => Some((i, None)),
-                Event::CityRazed {
-                    from,
-                    by,
-                    ordered,
-                    occupied,
-                    ..
-                } if *from == fallen && (*occupied || !*ordered) => Some((i, Some(*by))),
-                Event::CityLiberated { from, by, .. } if *from == fallen => Some((i, *by)),
-                Event::CityBought { seller, .. } if *seller == fallen => Some((i, None)),
-                _ => None,
-            });
-        last.and_then(|(i, by)| by.is_some_and(|p| team.contains(&p)).then_some(i))
-    };
-    events
-        .iter()
-        .enumerate()
-        .filter_map(|(end, e)| match e {
-            Event::PlayerEliminated { player, .. } if !team.contains(player) => {
-                decisive(end, *player)
+/// What ended `fallen`: the index of the event in `earlier`, the log before its elimination, that
+/// took the last city it owned, and who struck it. Everyone who credits an elimination asks here, so
+/// it has one answer. None for a sale, a Peace or its own doing.
+///
+/// An empire lives while it owns a city by law, whoever holds it. A capture only changes the
+/// holder, so only destruction ends an empire: a sack or a raze by
+/// the army that occupies the city. In an all-war benchmark (`GameSetup::legacy_all_war`) a city is
+/// its captor's at once, so there the capture of the last one ends an empire too.
+pub fn final_blow(
+    earlier: &[Event],
+    fallen: PlayerId,
+    legacy_all_war: bool,
+) -> Option<(usize, PlayerId)> {
+    // The fall of Constantinople: the blow was its conqueror's capture of the capital, whoever
+    // held the city just before, not the last town's to scatter.
+    let fall = earlier.iter().find_map(|e| match e {
+        Event::CapitalFell {
+            player,
+            capital,
+            captor,
+            ..
+        } if *player == fallen => Some((*capital, *captor)),
+        _ => None,
+    });
+    if let Some((capital, captor)) = fall {
+        let blow = earlier.iter().rposition(|e| match e {
+            Event::CityCaptured { city, to: by, .. } | Event::CityRazed { city, by, .. } => {
+                (*city, *by) == (capital, captor)
             }
-            _ => None,
-        })
-        .collect()
+            _ => false,
+        });
+        return blow.map(|i| (i, captor));
+    }
+    // A city handed back (`CityLiberated`) was never its own.
+    let last = earlier.iter().enumerate().rev().find_map(|(i, e)| match e {
+        Event::CityCaptured { from, to, .. } if legacy_all_war && *from == fallen => {
+            Some((i, Some(*to)))
+        }
+        Event::CityRazed {
+            by,
+            ordered: true,
+            occupied: false,
+            ..
+        } if *by == fallen => Some((i, None)),
+        Event::CityRazed {
+            from,
+            by,
+            ordered,
+            occupied,
+            legal,
+            ..
+        } if legal.unwrap_or(*from) == fallen && (*occupied || !*ordered) => {
+            Some((i, Some(*by).filter(|p| *p != fallen)))
+        }
+        Event::CityBought { seller, .. } if *seller == fallen => Some((i, None)),
+        Event::WarSettled { ceded, .. } if ceded.iter().any(|c| c.legal == fallen) => {
+            Some((i, None))
+        }
+        _ => None,
+    });
+    last.and_then(|(i, by)| Some((i, by?)))
+}
+
+/// The final blows struck by one of `team`, by event index, with the rivals each one ended.
+/// Barbarians and other empires earn no credit.
+fn decisive_losses(
+    events: &[Event],
+    team: &BTreeSet<PlayerId>,
+    legacy_all_war: bool,
+) -> BTreeMap<usize, Vec<PlayerId>> {
+    let mut ended: BTreeMap<usize, Vec<PlayerId>> = BTreeMap::new();
+    for (end, e) in events.iter().enumerate() {
+        if let Event::PlayerEliminated { player, .. } = e
+            && !team.contains(player)
+            && let Some((blow, by)) = final_blow(&events[..end], *player, legacy_all_war)
+            && team.contains(&by)
+        {
+            ended.entry(blow).or_default().push(*player);
+        }
+    }
+    ended
 }
 
 pub fn visible_events(
@@ -151,7 +200,13 @@ pub fn visible_events(
         .chain(&after.cities)
         .map(|c| c.name.as_str())
         .collect();
-    let decisive = decisive_losses(events, &teammates);
+    let met: BTreeSet<_> = after
+        .players
+        .iter()
+        .filter(|p| after.diplomacy.met.contains(&p.team))
+        .map(|p| p.id)
+        .collect();
+    let decisive = decisive_losses(events, &teammates, before.diplomacy.legacy);
     events
         .iter()
         .enumerate()
@@ -225,6 +280,23 @@ pub fn visible_events(
                     }
                     return Some(VisibleEvent::Complete(told));
                 }
+                // The empire that is to pay learns who wants what.
+                Event::MissionBegun {
+                    player,
+                    name,
+                    asks: Some((payer, _)),
+                    ..
+                } if !teammates.contains(player) && teammates.contains(payer) => {
+                    let known = known_names.contains(name.as_str());
+                    let mut told = event.clone();
+                    if let Event::MissionBegun { city, name, .. } = &mut told
+                        && !known
+                    {
+                        *city = crate::CityId(0);
+                        name.clear();
+                    }
+                    return Some(VisibleEvent::Complete(told));
+                }
                 // The empire whose city is named learns that, not what was named before.
                 Event::MissionTarget {
                     player,
@@ -246,11 +318,72 @@ pub fn visible_events(
                         why: crate::missions::Retarget::Found,
                     }));
                 }
+                // A target that got away unseen is named as the player last saw it: an upgrade or a
+                // capture out of sight stays hidden. If the player sees it fall, that is the news.
+                // One seen after the turn all the same (its shot reveals it) only wasn't reached.
+                Event::AttackPursuit {
+                    owner,
+                    target,
+                    outcome: PursuitOutcome::LostSight | PursuitOutcome::ChasedOutOfSight,
+                    ..
+                } if teammates.contains(owner) => {
+                    let fell = events.iter().any(|e| {
+                        matches!(e, Event::UnitDestroyed { unit, owner, at: pos, .. }
+                            if unit == target && (teammates.contains(owner) || at(*pos)))
+                    });
+                    if fell {
+                        return None;
+                    }
+                    let mut told = event.clone();
+                    if let Event::AttackPursuit {
+                        target_owner,
+                        target_kind,
+                        target_at,
+                        outcome,
+                        ..
+                    } = &mut told
+                    {
+                        let find = |v: &'_ PlayerView| {
+                            let u = v.units.iter().find(|u| u.id == *target)?;
+                            Some((u.owner, u.kind, u.pos))
+                        };
+                        let (then, now) = (find(before), find(after));
+                        if let Some((seen_owner, kind, pos)) = now {
+                            *outcome = if then.is_some_and(|t| t.2 == pos) {
+                                PursuitOutcome::OutOfReach
+                            } else {
+                                PursuitOutcome::Followed
+                            };
+                            *target_at = Some(pos);
+                            (*target_owner, *target_kind) = (seen_owner, kind);
+                        } else if let Some((seen_owner, kind, _)) = then {
+                            (*target_owner, *target_kind) = (seen_owner, kind);
+                        }
+                    }
+                    return Some(VisibleEvent::Complete(told));
+                }
+                Event::MarketBought { player, rivals, .. }
+                    if teammates.contains(player) && !rivals.is_empty() =>
+                {
+                    let mut told = event.clone();
+                    if let Event::MarketBought {
+                        rivals,
+                        unmet_rivals,
+                        ..
+                    } = &mut told
+                    {
+                        let all = rivals.len();
+                        rivals.retain(|&p| teammates.contains(&p) || met.contains(&p));
+                        *unmet_rivals = rivals.len() < all;
+                    }
+                    return Some(VisibleEvent::Complete(told));
+                }
                 // A settlement names each city only to its parties and to whoever knows the city.
                 Event::WarSettled {
                     ceded,
                     returned,
                     forced,
+                    fallen,
                 } => {
                     let told = |rows: &[crate::limited_wars::SettledCity]| -> Vec<_> {
                         rows.iter()
@@ -269,6 +402,7 @@ pub fn visible_events(
                             ceded,
                             returned,
                             forced: *forced,
+                            fallen: *fallen,
                         }),
                     );
                 }
@@ -288,9 +422,14 @@ pub fn visible_events(
                 | Event::Coalition { .. }
                 | Event::WarWearied { .. } => true,
                 Event::WarSettled { .. } => unreachable!("told above"),
-                Event::TreatyPayment { player, .. } => teammates.contains(player),
+                Event::TreatyPayment { player, .. }
+                | Event::MarketBought { player, .. }
+                | Event::MarketSold { player, .. } => teammates.contains(player),
+                Event::ConquestsCounted { team, .. } => *team == before.team,
                 // Gold between two empires (a gift or a deal) is private to their teams.
-                Event::GoldGiven { from, to, .. } => {
+                Event::GoldGiven { from, to, .. }
+                | Event::ConcessionDelivered { from, to, .. }
+                | Event::ConcessionCancelled { from, to, .. } => {
                     teammates.contains(from) || teammates.contains(to)
                 }
                 // A city purchase is public to everyone who knows the city; both empires always see it.
@@ -323,6 +462,8 @@ pub fn visible_events(
                 Event::OrderSuperseded { decision } => decision.team == before.team,
                 Event::MissionBegun { player, .. }
                 | Event::MissionTarget { player, .. }
+                | Event::MissionCancelled { player, .. }
+                | Event::MissionCutOff { player, .. }
                 | Event::MissionLost { player, vp: 0, .. } => teammates.contains(player),
                 Event::AgeBegan { .. }
                 | Event::MissionCompleted { .. }
@@ -489,6 +630,9 @@ pub fn visible_events(
                 return None;
             }
             let mut event = event.clone();
+            if let Event::CityRazed { legal, .. } = &mut event {
+                *legal = None;
+            }
             // The city's return is news to anyone who sees it; its liberator is named only to those
             // who have met them.
             if let Event::CityLiberated { by, .. } = &mut event {
@@ -532,13 +676,12 @@ pub fn visible_events(
             {
                 *attacker_at = None;
             }
-            Some(if decisive.contains(&i) {
-                VisibleEvent::Decisive(DecisiveEvent {
-                    decisive: true,
+            Some(match decisive.get(&i) {
+                Some(ended) => VisibleEvent::Decisive(DecisiveEvent {
+                    decisive: ended.clone(),
                     event,
-                })
-            } else {
-                VisibleEvent::Complete(event)
+                }),
+                None => VisibleEvent::Complete(event),
             })
         })
         .collect()
@@ -552,13 +695,6 @@ mod tests {
     #[test]
     fn only_the_last_city_loss_before_an_elimination_is_decisive() {
         let (a, mate, b, c) = (PlayerId(0), PlayerId(1), PlayerId(2), PlayerId(3));
-        let take = |city, from, to| Event::CityCaptured {
-            food: None,
-            city: CityId(city),
-            from,
-            to,
-            bounty: None,
-        };
         let raze = |city, from, by, ordered: bool| -> Event {
             serde_json::from_value(serde_json::json!({
                 "type": "CityRazed", "city": city, "from": from, "by": by, "at": {"q": 1, "r": 1},
@@ -566,6 +702,7 @@ mod tests {
             }))
             .unwrap()
         };
+        let sack = |city, from, by| raze(city, from, by, false);
         let out = |player| Event::PlayerEliminated { player, rebels: 0 };
         let sale = Event::CityBought {
             city: CityId(9),
@@ -574,43 +711,97 @@ mod tests {
             paid: 5,
         };
         let team = BTreeSet::from([a, mate]);
-        let marked = |events: &[Event]| Vec::from_iter(decisive_losses(events, &team));
-        assert_eq!(marked(&[take(1, b, a), out(b)]), [0]);
+        let marked =
+            |events: &[Event]| Vec::from_iter(decisive_losses(events, &team, false).into_keys());
+        assert_eq!(marked(&[sack(1, b, a), out(b)]), [0]);
         assert_eq!(
-            marked(&[take(1, b, mate), out(b)]),
+            marked(&[sack(1, b, mate), out(b)]),
             [0],
             "a teammate's blow"
         );
-        assert!(marked(&[take(1, b, a), take(2, b, c), out(b)]).is_empty());
-        assert_eq!(marked(&[take(2, b, c), take(1, b, a), out(b)]), [1]);
+        assert!(marked(&[sack(1, b, a), sack(2, b, c), out(b)]).is_empty());
+        assert_eq!(marked(&[sack(2, b, c), sack(1, b, a), out(b)]), [1]);
         assert_eq!(
-            marked(&[take(1, b, a), take(2, c, b), take(3, c, mate), out(b)]),
+            marked(&[sack(1, b, a), sack(2, c, b), sack(3, c, mate), out(b)]),
             [0],
             "another empire's losses do not count"
         );
-        assert_eq!(marked(&[raze(1, b, a, false), out(b)]), [0], "a sack");
+        let captured = Event::CityCaptured {
+            food: None,
+            city: CityId(1),
+            from: b,
+            to: a,
+            bounty: None,
+        };
         assert!(
-            marked(&[raze(1, b, PlayerId::BARBARIAN, false), out(b)]).is_empty(),
+            marked(&[captured, out(b)]).is_empty(),
+            "a capture only occupies"
+        );
+        assert!(
+            marked(&[sack(1, b, PlayerId::BARBARIAN), out(b)]).is_empty(),
             "Barbarians"
         );
-        assert!(marked(&[take(1, b, a), sale, out(b)]).is_empty(), "a sale");
+        assert!(marked(&[sack(1, b, a), sale, out(b)]).is_empty(), "a sale");
         assert!(
-            marked(&[take(1, b, a), raze(2, c, b, true), out(b)]).is_empty(),
+            marked(&[sack(1, b, a), raze(2, c, b, true), out(b)]).is_empty(),
             "its own raze of a city it took from someone else"
         );
         assert_eq!(
-            marked(&[take(1, b, a), raze(2, b, c, true), out(b)]),
+            marked(&[sack(1, b, a), raze(2, b, c, true), out(b)]),
             [0],
             "a raze of a city it had already lost"
         );
-        assert!(marked(&[take(1, b, a)]).is_empty(), "it lives on");
-        assert!(marked(&[out(b), take(1, b, a)]).is_empty());
-        assert!(marked(&[take(1, a, mate), out(a)]).is_empty(), "own team");
+        assert!(marked(&[sack(1, b, a)]).is_empty(), "it lives on");
+        assert!(marked(&[out(b), sack(1, b, a)]).is_empty());
+        assert!(marked(&[sack(1, a, mate), out(a)]).is_empty(), "own team");
         assert_eq!(
-            marked(&[take(1, c, a), take(2, b, mate), out(b), out(c)]),
+            marked(&[sack(1, c, a), sack(2, b, mate), out(b), out(c)]),
             [0, 1],
             "two at once"
         );
+    }
+
+    /// In an all-war benchmark the capture of its last city ends an empire, and its captor is
+    /// credited.
+    #[test]
+    fn a_last_capture_ends_an_empire_and_is_credited_in_an_all_war_game() {
+        use crate::rules::{
+            resolve_turn,
+            test_support::{city, game, goto, hex, no_orders, unit},
+        };
+        let (a, b) = (PlayerId(0), PlayerId(1));
+        let mut s = game(&[0, 1, 2]);
+        s.setup.legacy_all_war = true;
+        s.diplomacy = None;
+        city(&mut s, 0, hex(1, 1), 3);
+        let last = city(&mut s, 1, hex(6, 5), 3);
+        city(&mut s, 2, hex(1, 8), 3);
+        s.cities.get_mut(&last).unwrap().hp = 0;
+        let army = unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+        goto(&mut s, army, hex(6, 5));
+        let (next, events) = resolve_turn(&s, &no_orders());
+        assert_eq!(next.cities[&last].owner, a);
+        assert!(!next.player(b).alive);
+        let blow = events
+            .iter()
+            .position(|e| matches!(e, Event::CityCaptured { city, .. } if *city == last))
+            .unwrap();
+        assert_eq!(final_blow(&events, b, true), Some((blow, a)));
+        let marked = |viewer| {
+            let (before, after) = (
+                event_visibility_view(&s, viewer),
+                event_visibility_view(&next, viewer),
+            );
+            visible_events(&events, &before, &after)
+                .into_iter()
+                .filter_map(|e| match e {
+                    VisibleEvent::Decisive(d) => Some(d.decisive),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(marked(a), [vec![b]]);
+        assert!(marked(b).is_empty() && marked(PlayerId(2)).is_empty());
     }
 
     /// The marker reaches the credited team only; every other report keeps its bytes, and an unmarked event still
@@ -644,7 +835,14 @@ mod tests {
             player: b,
             rebels: 0,
         };
-        let won = [take(near, a), out.clone()];
+        let fell = Event::CapitalFell {
+            player: b,
+            captor: a,
+            capital: near,
+            cities: Vec::new(),
+            camps: false,
+        };
+        let won = vec![take(near, a), fell, out.clone()];
         let plain = |events: &[Event]| serde_json::to_string(events).unwrap();
         // The capture happens in front of the third empire, which is told of it without the marker.
         let beside = Hex::new(10, 10);
@@ -664,31 +862,32 @@ mod tests {
             let view = player_view(&state, p);
             serde_json::to_string(&visible_events(events, &view, &view)).unwrap()
         };
-        let sacked = Event::CityRazed {
+        let sacked = |city, by, q| Event::CityRazed {
             food: None,
-            city: near,
+            city,
             from: b,
-            by: mate,
-            at: Hex::new(8, 10),
+            by,
+            at: Hex::new(q, 10),
             original_capital: false,
             sack_gold: None,
             camp: None,
             ordered: false,
             occupied: false,
+            legal: None,
         };
-        for blow in [won.clone(), [sacked, out.clone()]] {
+        for blow in [won.clone(), vec![sacked(near, mate, 8), out.clone()]] {
             for p in [a, mate] {
                 let told = told(&blow, p);
-                assert_eq!(told.matches(r#""decisive":true"#).count(), 1, "{told}");
+                assert_eq!(told.matches(r#""decisive":[2]"#).count(), 1, "{told}");
             }
             for p in [b, kin, c] {
                 assert_eq!(told(&blow, p), plain(&blow), "player {}", p.0);
             }
         }
-        // The rival's blow lands out of our sight: our report shows only our capture, and must not credit it.
-        let lost = [take(near, a), take(far, c), out];
+        // The rival's blow lands out of our sight: our report shows only our sack, and must not credit it.
+        let lost = [sacked(near, a, 8), sacked(far, c, 20), out];
         let ours = told(&lost, a);
-        assert_eq!(ours.matches("CityCaptured").count(), 1, "{ours}");
+        assert_eq!(ours.matches("CityRazed").count(), 1, "{ours}");
         assert!(!ours.contains("decisive"));
 
         let back: Vec<VisibleEvent> = serde_json::from_str(&told(&won, a)).unwrap();
@@ -697,7 +896,7 @@ mod tests {
             back[0].as_event(),
             Some(Event::CityCaptured { .. })
         ));
-        assert!(matches!(back[1], VisibleEvent::Complete(_)));
+        assert!(matches!(back[2], VisibleEvent::Complete(_)));
         assert_eq!(serde_json::to_string(&back).unwrap(), told(&won, a));
     }
     use crate::{
@@ -787,6 +986,7 @@ mod tests {
             camp: Some(Hex::new(6, 5)),
             ordered,
             occupied: false,
+            legal: None,
         };
         let field = |events: &Vec<VisibleEvent>, name: &str| {
             serde_json::to_value(events).unwrap()[0].get(name).cloned()

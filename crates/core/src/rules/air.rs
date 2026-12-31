@@ -181,16 +181,17 @@ pub fn validate_orders(
     economy: GameState,
 ) -> Vec<crate::orders::OrderError> {
     let evacuated: BTreeSet<(PlayerId, UnitId)> = BTreeSet::new();
-    validate_orders_with_evacuations(state, player, orders, economy, &evacuated)
+    validate_orders_with_evacuations(state, player, orders, economy, &evacuated).0
 }
 
+/// [`validate_orders`], and `economy` after the valid upgrades.
 pub(crate) fn validate_orders_with_evacuations(
     state: &GameState,
     player: PlayerId,
     orders: &[Order],
     mut economy: GameState,
     evacuated: &BTreeSet<(PlayerId, UnitId)>,
-) -> Vec<crate::orders::OrderError> {
+) -> (Vec<crate::orders::OrderError>, GameState) {
     let mut errors = Vec::new();
     let mut acted = BTreeSet::new();
     let mut vision = None;
@@ -283,7 +284,7 @@ pub(crate) fn validate_orders_with_evacuations(
     if need_sort {
         errors.sort_by_key(|e| e.index);
     }
-    errors
+    (errors, economy)
 }
 
 /// The form this aircraft upgrades to along the line `via` (None: the default line) and its
@@ -1371,12 +1372,21 @@ mod tests {
         base_new(&mut s, city, UnitKind::Bomber);
         let plane = &s.aircraft[0];
         let stats = data::unit_stats(plane.kind);
-        let expected = crate::army::combat_value(stats.strength, stats.ranged, plane.hp, 0);
+        let expected = crate::army::combat_value(stats.strength, stats.ranged, plane.hp, 0, 0);
         assert_eq!(crate::army::aircraft_value(&s, plane), expected);
         assert_eq!(crate::scoring::army_strength(&s, P0), before + expected);
         assert_eq!(
             crate::army::breakdown(&s, P0).last().unwrap().value,
             expected
+        );
+        // A veteran's parts add up to its value too.
+        s.aircraft[0].xp = 500;
+        let line = crate::army::breakdown(&s, P0).pop().unwrap();
+        assert!(line.level > 0 && line.promotion_bonus > 0);
+        assert_eq!(line.full_health, line.value);
+        assert_eq!(
+            line.combat_strength,
+            stats.strength.max(stats.ranged) + line.promotion_bonus
         );
     }
 

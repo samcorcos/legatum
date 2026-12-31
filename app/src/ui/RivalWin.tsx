@@ -4,24 +4,33 @@ import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPro
 
 export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
 import { queueDiplomacy } from '../diplomacy';
-import { empireTitle, headNameIfMet, headNamesIfMet } from '../empires';
+import { headNameIfMet, headNamesIfMet, nameIfMet } from '../empires';
 import { withThe } from '../resources';
-import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareWithAlliesHint, joinButtonLabel, pactAgainst, pactBetrayal, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
+import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareWithAlliesHint, joinButtonLabel, PACT_UNKNOWN_LEADER, PACT_UNKNOWN_MEMBER, pactAgainst, pactBetrayal, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { BreakdownTable, Icon } from './bits';
 import { Amounts } from './Amounts';
 import { Tip } from './Tip';
 import type { PactView, PlayerView } from '../types';
 
-/** The pact figure's breakdown, for a tooltip: each member's army points near the target, the total and the launch line. */
+/** The pact figure's breakdown, for a tooltip: each member's army points near the target, the total and the launch line. With an unmet empire in it, only the armies you know and no total. */
 export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView }) {
   const b = pactBreakdown(view, pact);
   if (!b) return null;
   const againstYou = pact.target === view.team;
+  const title = b.need === null ? 'Members’ army points' : againstYou ? 'Their pledged army points near you' : 'Pledged army points near them';
   return <>
-    <BreakdownTable b={{ total: b.total, parts: b.rows }} title={againstYou ? 'Their pledged army points near you' : 'Pledged army points near them'} plain />
-    {!againstYou && <div className="bd-note">Needed to declare War together: {b.need.toLocaleString('en-US')} army points, as many as they have.</div>}
-    <div className="bd-note">{pactReachRule(againstYou)}</div>
+    {b.total !== null
+      ? <BreakdownTable b={{ total: b.total, parts: b.rows.map(([label, points]) => [label, points ?? 0]) }} title={title} plain />
+      : <div className="bd">
+        <div className="bd-title">{title}</div>
+        {b.rows.map(([label, points]) => <div className={`bd-row${points ? '' : ' muted'}`} key={label}>
+          <span>{label}</span><span>{points === null ? '?' : points.toLocaleString('en-US')}</span>
+        </div>)}
+      </div>}
+    {!againstYou && b.need !== null && <div className="bd-note">Needed to declare War together: {b.need.toLocaleString('en-US')} army points, as many as they have.</div>}
+    {b.total === null && <div className="bd-note">{b.need === null ? PACT_UNKNOWN_LEADER : PACT_UNKNOWN_MEMBER}</div>}
+    {b.need !== null && <div className="bd-note">{pactReachRule(againstYou)}</div>}
   </>;
 }
 
@@ -120,7 +129,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
     {!view.finished && joinBlocked && <p className="rv-coalition-line muted" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={reason(joinBlocked)} /></p>}
     {blocked && !view.finished && <p className="rv-coalition-line muted" data-testid="rival-declare-blocked">You cannot declare War on {people} now: <Amounts text={blocked} /></p>}
     {!view.finished && declared && <>
-      <QueuedDiplomacyLine name={`War on ${withThe(empireTitle(view, rival.team))}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
+      <QueuedDiplomacyLine name={`War on ${withThe(nameIfMet(view, rival.team))}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
         {warStarts}
       </QueuedDiplomacyLine>
       {rival.offers.map((o) => o.team).filter(offered).map((t) => <QueuedDiplomacyLine key={t} name={`Alliance offered to ${headNameIfMet(view, t)}`} testId="coalition-queued-alliance" onCancel={() => drop(t, 'ProposeTreaty')}>

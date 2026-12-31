@@ -160,15 +160,11 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Rise in the north",
-                why: "Their army is falling back. Rise now, and free the city before help arrives.",
-                history: "In April 1945 partisans across northern Italy rose against the German army and Mussolini’s Fascists. In Genoa a German general surrendered to them on 25 April, two days before Allied troops entered. They also freed Milan and Turin.",
+                name: "Win from the richest",
+                why: "Open borders can help your army reach the richest rival and demand Gold for a city.",
+                history: "Scipio stormed towns in Africa and sold their inhabitants into slavery. With Masinissa’s help he defeated Carthage. The peace of 201 BC let Carthage keep African cities but required restitution to Masinissa and annual payments of 200 silver talents for fifty years.",
                 site: &[Provincial],
-                deeds: &[Take {
-                    aim: Aim::Nearest,
-                    cities: 1,
-                    terms: Terms::Taken,
-                }],
+                deeds: &[Concession(Want::Richest), Friends(1)],
                 prize: Prize::Units {
                     unit: UnitKind::Infantry,
                     count: 1,

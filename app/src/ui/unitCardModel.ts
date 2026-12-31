@@ -12,11 +12,10 @@ import { isWaterTerrain, canAutoExplore, attacksInMelee, UNIT_STATS, itemName } 
 import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
 import { healBlocker, healForecast } from '../commands';
 import { playerInk } from '../theme';
-import { placeName } from '../empires';
+import { placeName, unmetSeats } from '../empires';
 import { isExploring } from '../automation';
 import { useConnectionOver, useUnitCardLeads } from './turnLead';
 import { useAdvisor } from './advisorModel';
-import { strengthBonus } from '../promotion';
 import { attackableEnemies } from '../map/unitEra';
 import { foundCityUnitBlocker, isFounderCandidate, isReadyFounder, settlementSite } from '../settlement';
 import { COLONIA_FOUND_LABEL, isColoniaFounder } from '../goalCities';
@@ -72,6 +71,9 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const canFortify = canUnitFortify(view, unit);
   const closed = mine && !canEnter(view, unit.kind, unitTile?.owner ?? null);
   const owner = view.players.find((p) => p.id === unit.owner);
+  // A teammate or an ally can show you a unit whose empire you have not met: the card says nothing that only its people have
+  // until the game ends, as on the map.
+  const unmet = unmetSeats(view).has(unit.owner);
   // A unit standing in a city: one click opens the city (the hex itself selects the units first).
   const cityHere = view.cities.find((c) => hexEq(c.pos, unit.pos));
   // Standing on a Yam Relay Station holder's land at Peace: the road is open now and closes if the Station changes hands.
@@ -81,13 +83,12 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const moves = comingTurnMoves(view, unit);
   const moveBonus = moveBonusSource(view, unit);
   const level = unit.level ?? 0;
-  const strength = unit.strength + strengthBonus(unit.strength, level);
   const teammate = !mine && !observerActive && owner?.team === view.team;
   const exploring = isExploring(unit, orders);
   const pending = pendingUnitOrder(orders, unit.id);
   const pendingPromote = pendingPromoteOrder(orders, unit.id);
   const pendingRename = pendingRenameOrder(orders, unit.id);
-  const veteranName = pendingRename?.name ?? unit.name ?? null;
+  const veteranName = unmet ? null : pendingRename?.name ?? unit.name ?? null;
   const canRename = mine && !over && unit.military && level >= 3;
   // The Heal order that just ended at full health: the card and the Next decision button say so, not only the report.
   const healedLastTurn = useGame((st) => !!st.report?.events?.[st.seat]?.some((e) => e.type === 'UnitHealed' && e.unit === unit.id));
@@ -98,8 +99,9 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const errs = errorsWhere(orders, errors, (o: Order) => orderUnit(o) === unit.id);
   const stats = UNIT_STATS[unit.kind];
   // A mounted unit that also shoots (the Keshig): it charges or shoots, one order a turn.
-  const bow = unit.ranged > 0 && attacksInMelee(unit.kind);
-  const madeBy = owner?.faction;
+  const { ranged: shoots, range } = unmet ? stats : unit;
+  const bow = shoots > 0 && attacksInMelee(unit.kind);
+  const madeBy = unmet ? undefined : owner?.faction;
   const fromLabel = itemName({ kind: 'Unit', unit: unit.kind }, madeBy);
   const col = playerInk(unit.owner);
   // The Sparta's one-time unit action: a veteran (at RULES.spartaRetireLevel or higher) is offered retirement, valid only in a city with an Agoge.
@@ -175,5 +177,5 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const lead = unitLead({ leads: leads && !pending, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
     preferShot, canExplore: canAutoExplore(unit.kind), locked, moveLessonTile });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
-  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, strength, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
+  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, roadOwner, onRoad, moves, moveBonus, level, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
 }
