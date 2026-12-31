@@ -15,7 +15,7 @@ import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeacePropo
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
+import { ageName, attacksInMelee, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
 import { isIndustryMode } from './industry';
 import { unseated } from './capitalMark';
 import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
@@ -1335,11 +1335,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} didn’t attack`),
         });
       }
-      // Supported defence: a military unit's move into your own held city supports it when the city is attacked, and stands
-      // by otherwise. A civilian's is an ordinary blocked move.
+      // Supported defence: a melee or mounted unit's move into your own held city supports it when the city is attacked,
+      // and stands by otherwise. A ranged unit's or a civilian's is an ordinary blocked move.
       {
         const mover = ctx.unitKind(e.unit);
-        const supported = e.owner === ctx.me && e.toward && !(mover && !UNIT_STATS[mover].military) ? ctx.ownCityAt?.(e.toward) ?? null : null;
+        const supported = e.owner === ctx.me && e.toward && (!mover || (UNIT_STATS[mover].military && attacksInMelee(mover))) ? ctx.ownCityAt?.(e.toward) ?? null : null;
         if (supported && e.reason === CITY_HELD_REASON) {
           return line('combat', `${unitLabel(ctx, e.unit, e.owner)} supported ${supported} from beside it`, {
             at: e.at, players: [e.owner], weight: 1,

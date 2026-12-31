@@ -1504,6 +1504,32 @@ fn promotions_disbands_and_move_blocked_variants() {
     );
     assert_eq!(format_one(&v, route_blocked()).category, Category::Movement);
 
+    // Only a unit that attacks in melee supports a city: an Archer's stop is an ordinary one (#4132).
+    let mut shooter = v.clone();
+    shooter
+        .units
+        .iter_mut()
+        .find(|u| u.id == u_me)
+        .unwrap()
+        .kind = UnitKind::Archer;
+    let archer_stopped = format_one(
+        &shooter,
+        Event::MoveBlocked {
+            unit: u_me,
+            owner: PlayerId(0),
+            at: hex(1, 1),
+            toward: hex(2, 2),
+            reason: format!("{MOVE_STOPPED_PREFIX}blocked by P3's Scout at 2,2"),
+        },
+    );
+    assert!(
+        archer_stopped
+            .text
+            .contains(" stopped and needs orders: blocked by Rome's Scout"),
+        "{}",
+        archer_stopped.text
+    );
+
     // Outrider escape and civilian shelter.
     for reason in [
         "The Swiss Horseman rode away before your Spearman reached it.",
