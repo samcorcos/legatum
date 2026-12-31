@@ -759,3 +759,26 @@ it('resets tunnelPhase back to idle if onTunnel(connecting) throws synchronously
   expect(host.tunnelPhase).toBe('connecting');
   host.stop();
 });
+
+it('adds the host\'s own turn time before it hands over the record, and before the host\'s UI hears of the turn', async () => {
+  const seen: string[] = [];
+  let resolved: number | undefined;
+  Object.assign(engine, {
+    take_resolved_turn: () => { const t = resolved; resolved = undefined; return t; },
+    record_turn_time: (...row: unknown[]) => { seen.push(`row ${row.join(' ')}`); },
+  });
+  const host = new BrowserHost(options({
+    turnTime: (turn) => ({ turn, endedAt: 'now', activeSeconds: 5, era: 1, sessionId: 's', workloadJson: '{}' }),
+    onRecording: () => seen.push('record'),
+  }));
+  const socket = host.socket();
+  await Promise.resolve();
+  socket.onmessage = () => seen.push('ui');
+  resolved = 7;
+  engine.recordings = ['r'];
+  socket.send('ready');
+  await Promise.resolve();
+  expect(seen).toEqual(['row 7 now 5 1 s {}', 'record', 'ui']);
+  socket.send('ping');
+  expect(seen.filter((x) => x.startsWith('row'))).toHaveLength(1);
+});

@@ -2070,33 +2070,65 @@ pub(crate) fn player_incomes_all(
     incomes
 }
 
-/// Other living empires that know a tech (what drives its diffusion discount).
+/// Whether `o` is alive and knows `tech` from research. A faction that skipped it
+/// (`data::skipped_techs`) never researched it.
+fn researched(state: &GameState, o: &crate::state::Player, tech: TechId) -> bool {
+    o.alive
+        && o.techs.contains(&tech)
+        && !data::tech_skipped(state.setup.rule_experiments, o.faction, tech)
+}
+
+/// Other living empires that know a tech: a public count. Only those joined by a trade road make
+/// it cheaper (`tech_teachers`).
 pub fn tech_known_by(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> i32 {
-    state
-        .players
-        .iter()
-        .filter(|o| o.id != p && o.alive && o.techs.contains(&tech))
-        // A faction that skipped it (`data::skipped_techs`) never researched it.
-        .filter(|o| !data::tech_skipped(state.setup.rule_experiments, o.faction, tech))
+    (state.players.iter())
+        .filter(|o| o.id != p && researched(state, o, tech))
         .count() as i32
 }
 
-/// Science cost of a tech for a player: the base cost, less tech diffusion (each other living
-/// empire that knows it, up to `TECH_DIFFUSION_MAX`).
+/// The empires that make `tech` cheaper for `p`: those that know it and are joined to `p` by an
+/// open trade road.
+pub(crate) fn tech_teachers(
+    state: &GameState,
+    roads: &crate::roads::TradeRoads,
+    p: crate::types::PlayerId,
+    tech: TechId,
+) -> Vec<crate::types::PlayerId> {
+    (roads.joined(p).iter().copied())
+        .filter(|&o| researched(state, state.player(o), tech))
+        .collect()
+}
+
+/// Science cost of a tech for a player on this state's own roads.
 pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> Breakdown {
+    let roads = crate::roads::TradeRoads::of(state);
+    let teachers = tech_teachers(state, &roads, p, tech).len() as i32;
+    tech_cost_from(state, p, tech, teachers)
+}
+
+/// Science cost of a tech for a player: the base cost, less tech diffusion for each of the
+/// `others` that teach it (`tech_teachers`), up to `TECH_DIFFUSION_MAX`.
+pub(crate) fn tech_cost_from(
+    state: &GameState,
+    p: crate::types::PlayerId,
+    tech: TechId,
+    others: i32,
+) -> Breakdown {
     let base = data::tech_stats(state.setup.rule_experiments, tech).cost;
-    let others = tech_known_by(state, p, tech);
     let pct = (others * TECH_DIFFUSION_PER_EMPIRE).min(TECH_DIFFUSION_MAX);
     // Round the discounted cost, not the discount.
     let discounted = base * (100 - pct) / 100;
     let mut b = Breakdown::default();
     b.add("Listed cost", base);
     b.add(
-        format!("Tech diffusion ({others} empires know it)"),
+        match others {
+            1 => "Tech diffusion (1 empire joined by road knows it)".into(),
+            n => format!("Tech diffusion ({n} empires joined by road know it)"),
+        },
         discounted - base,
     );
-    // Education: scholars read abroad. A technology another empire knows costs a further 5% of
-    // its listed cost less.
+    // Education: scholars read abroad. A technology with any diffusion discount costs a further 5%
+    // of its listed cost less.
     if others > 0 && state.player(p).techs.contains(&TechId::Education) {
         let further = base * (100 - pct - data::EDUCATION_DIFFUSION_PERCENT) / 100;
         b.add(
@@ -2125,7 +2157,7 @@ pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> 
 }
 
 /// Total science cost of `tech` for `p` without allocating `Breakdown::parts`, given precomputed
-/// `others = tech_known_by(state, p, tech)` and `extra_cities`.
+/// `others` (how many `tech_teachers`) and `extra_cities`.
 pub(crate) fn tech_cost_total(
     state: &GameState,
     p: crate::types::PlayerId,
@@ -2146,7 +2178,7 @@ pub(crate) fn tech_cost_total(
     if let Some(percent) = state.setup.rule_experiments.tech_cost_percent {
         total = total * i32::from(percent) / 100;
     }
-    debug_assert_eq!(total, tech_cost(state, p, tech).total);
+    debug_assert_eq!(total, tech_cost_from(state, p, tech, others).total);
     total
 }
 
@@ -3748,6 +3780,7 @@ mod tests {
         s.player_mut(PlayerId(1))
             .techs
             .insert(TechId::BronzeWorking);
+        crate::rules::test_support::join_by_road(&mut s);
         // The discounted cost is rounded once: the listed cost times 90 / 100, rounded down.
         let base = data::tech_stats(s.setup.rule_experiments, TechId::BronzeWorking).cost;
         assert_eq!(

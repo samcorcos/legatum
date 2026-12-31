@@ -8,7 +8,7 @@ import { useCelebration } from '../celebrate/MomentLane';
 import { useLossesShown } from '../celebrate/LossesCard';
 import { useMissionsUi } from '../missions/state';
 import { useCombatFx } from '../feel';
-import { mapViewport, slideMap } from '../map/camera';
+import { mapPressed, mapTaken, mapViewport, slideMap } from '../map/camera';
 import { useMapTouch } from '../map/mapTouch';
 import { tileOnScreen } from '../map/screenPos';
 import { currentCampaign, hasHeldReportRequest, useGame } from '../store';
@@ -394,7 +394,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
     if (!target) { setRect(null); onKindRef.current?.('default'); return; }
     // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
     let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null, jumped = false;
-    const askedAt = performance.now();
+    const askedAt = performance.now(), taken = mapTaken();
     const measure = () => {
       // A control that only shows on hover (a technology's +) stays shown while the advisor points at it.
       const el = target.kind === 'control' && target.name === 'queueTech' ? targetElement(target) : null;
@@ -402,7 +402,8 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
       const next = targetRect(target);
       const key = next ? `${next.x},${next.y},${next.width},${next.height},${next.inset},${next.inTip},${next.points}` : '';
       if (key !== last) { last = key; setRect(next); }
-      // A side panel can stand over the tile: bring it out once, as the step arrives, never against a later pan.
+      // A side panel can stand over the tile: bring it out once, as the step arrives, never once the player has pressed on the map or moved it.
+      if (mapTaken() !== taken || mapPressed()) jumped = true;
       const waited = performance.now() - askedAt;
       if (target.kind === 'tile' && !next && !jumped && waited > 800 && waited < 1500 && tileInWindow(target.hex)) {
         jumped = true;
@@ -928,14 +929,17 @@ export function Advisor() {
               }
             }
           }
-          // A narrow window has no place clear of the side panels too: the control the step rings still wins.
-          if (nextLeft === null && target && (step?.target?.kind === 'control' ? cardCovers([target], fallback) : !slotFits([target]))) {
+          // A narrow window has no place clear of the side panels too: the control the step rings still wins, and so does
+          // anything else the player must answer or press (#4822), though never by covering what the step is about.
+          const press = [feedback, connection, legend, legend && tools].filter((r): r is DOMRect => !!r && r.width > 0);
+          const missesTarget = !!target && (step?.target?.kind === 'control' ? cardCovers([target], fallback) : !slotFits([target]));
+          if (nextLeft === null && (missesTarget || cardCovers(press, fallback))) {
             // A tile gives up the clear ring around it before the tile itself is covered.
-            const tight = [[target]];
-            if (step?.target?.kind === 'tile') tight.push([new DOMRect(target.x + target.width / 4, target.y + target.height / 4, target.width / 2, target.height / 2)]);
-            else if (selectedTile) tight.unshift([target, selectedTile]);
-            last: for (const rects of tight) {
-              for (const edgeTop of edgeTops) {
+            const tight = target ? [[target]] : [];
+            if (target && step?.target?.kind === 'tile') tight.push([new DOMRect(target.x + target.width / 4, target.y + target.height / 4, target.width / 2, target.height / 2)]);
+            else if (selectedTile) tight.unshift([...(target ? [target] : []), selectedTile]);
+            last: for (const rects of [...tight.map((r) => [...r, ...press]), ...(missesTarget ? tight : target ? [] : [press])]) {
+              for (const edgeTop of [...edgeTops, ...press.map((r) => Math.ceil(r.bottom + 8)).filter((top) => top >= 64 && top <= floor)]) {
                 const candidate = cardEdgePosition(rects, box.width, box.height, innerWidth, edgeTop);
                 if (candidate !== null) {
                   nextLeft = candidate;

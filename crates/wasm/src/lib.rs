@@ -2067,17 +2067,14 @@ impl Game {
                 .history
                 .as_mut()
                 .ok_or("No recorded history")?
-                .record_turn_time(history::TurnPlayTime {
+                .record_turn_time(history::TurnPlayTime::from_client(
                     turn,
-                    ended_at: ended_at.to_owned(),
+                    ended_at,
                     active_seconds,
                     era,
-                    session_id: session_id.to_owned(),
-                    // A broken optional counter must not lose the turn's existing clock.
-                    workload: workload_json
-                        .as_deref()
-                        .and_then(|json| serde_json::from_str(json).ok()),
-                })
+                    session_id,
+                    workload_json.as_deref(),
+                ))
         }))
     }
 
@@ -2134,7 +2131,7 @@ impl Game {
         js(guard(|| self.player_game_report_json(player, neutral)))
     }
 
-    /// Market quotes, finished games and turn reports. Each request selects one answer.
+    /// Market quotes and finished games. Each request selects one answer.
     pub fn client_call(view_json: &str, request_json: &str) -> Result<String, BindErr> {
         js(guard(|| client::client_call(view_json, request_json)))
     }
