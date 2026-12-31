@@ -77,7 +77,7 @@ These are out by default. A feature comes back only if playtests show the game f
 
 Enduring philosophy for map generation, starting placement, and fog of war lives in [Principles of the Map](principles-of-the-map.md). The map is a historical world on a hex grid: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers, natural wonders, ancient ruins and barbarian camps.
 
-**Presentation:** the **3D tabletop map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for the desktop app, browsers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
+**Presentation:** the **3D map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for the desktop app, browsers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
 
 **Familiar from Civ 6:** hex tiles, cities that claim nearby tiles and push their borders out, tile yields, a tech tree, fog of war. **Deliberately different:** no builder units, no district puzzles, and cities visibly grow on their own across eras.
 
@@ -98,7 +98,7 @@ Every system exists to force one of these choices. A mechanic that doesn't sharp
 
 | Tradeoff | The pull | The cost |
 | --- | --- | --- |
-| War vs peace | Land, cities, strategic leverage | Lost trade, broken promises, upkeep, resistance, coalitions against the leader; with sticky alliances, *when* to break is itself the decision |
+| War vs peace | Land, cities, strategic leverage | Lost trade, broken promises, army upkeep, war weariness, garrisons in occupied cities, coalitions against the leader; with sticky alliances, *when* to break is itself the decision |
 | Where production goes | Growth, economy, science, military or wonders | Every turn, each city picks one |
 | Now vs later | Buy now, research the quick payoff, pursue a mission early | Saving compounds; deeper techs open better options; leading early makes you a target |
 | Security vs greed | Garrisons and walls keep what you have | Every defender is growth not built; simultaneous turns force guessing |
@@ -200,7 +200,7 @@ The heart of the game is a deterministic Rust simulation core (`crates/core`, in
 | Component | Built with | What it does |
 | --- | --- | --- |
 | Simulation core (`crates/core`) | Rust, integer math only | All game rules, views, forecasts and scoring. Deterministic across native and WASM |
-| Web app & desktop wrapper (`app/`, `desktop/`, `crates/wasm`, `crates/map-web`, `crates/render`) | TypeScript/React UI, WebGPU 3D tabletop map (default on desktop/tablet), permanent 2D Strategy View canvas, WASM engine | Runs in the browser as a static web app; the Electron desktop app packs the same build for offline play |
+| Web app & desktop wrapper (`app/`, `desktop/`, `crates/wasm`, `crates/map-web`, `crates/render`) | TypeScript/React UI, WebGPU 3D map (default on desktop/tablet), permanent 2D Strategy View canvas, WASM engine | Runs in the browser as a static web app; the Electron desktop app packs the same build for offline play |
 | Headless runner & analysis (`crates/sim`, `crates/archive`, `crates/analysis`) | Rust CLI and libraries | Runs parallel AI-vs-AI simulations, determinism pin checks, recordings and diagnostics |
 | Offline RL environment (`crates/rl`) | Rust (`rlib` + `cdylib` C ABI) | Fog-isolated tensor environment for self-play research |
 | Online multiplayer (`crates/wasm/src/host`, `infra/relay`) | Browser-hosted authoritative `Session` over Cloudflare Worker WebSocket relay | Players send orders to the host's tab and receive per-seat fogged views; the relay parses no game state |
