@@ -1221,11 +1221,23 @@ impl Planner<'_> {
         if path.iter().all(|&h| v.index(h).is_some_and(open)) {
             return self.path_stop(u, &path) == to;
         }
+        // A hold reserves the troop's own tile against other landings.
+        // Unlike an incoming unit, the holder can be crossed this turn.
+        let held = |h| {
+            self.ctx.own_units.iter().any(|friend| {
+                friend.pos == h
+                    && friend.military
+                    && self.orders.iter().any(|o| {
+                        matches!(o, Order::SkipUnit { unit } | Order::UpgradeUnit { unit }
+                        if *unit == friend.id)
+                    })
+            })
+        };
         // A friend can be crossed, never used as the landing. The engine charges the
         // whole crossing at once, without the full-moves exception for a single step.
         if path.iter().all(|&h| {
             v.index(h).is_some_and(|i| {
-                !self.mil_dest.contains_index(i)
+                (!self.mil_dest.contains_index(i) || self.ctx.friendly_military_at[i] && held(h))
                     && !self.ctx.hostile_at[i]
                     && !self.ctx.neutral_at[i]
                     && (h != to || !self.ctx.friendly_military_at[i])
@@ -1989,50 +2001,66 @@ mod tests {
         }
     }
 
-    fn pair_with_parked_troop(parked: Hex) -> Vec<Order> {
-        let start = Hex::new(4, 4);
-        let v = ViewBuilder::new(14, 10)
-            .unit(1, ME, UnitKind::Settler, start)
-            .unit(2, ME, UnitKind::Spearman, start)
-            .unit(3, ME, UnitKind::Spearman, parked)
-            .build();
-        let mut p = planner(&v);
-        p.orders.push(Order::MoveUnit {
-            unit: UnitId(1),
-            to: Hex::new(6, 4),
-        });
-        p.campaigns.settler_escorts.insert(UnitId(1), UnitId(2));
-        p.guard_exposed_settlers_duel(&[&v.units[1]]);
-        p.orders
-    }
-
     #[test]
     fn forecast_escort_passes_through_a_parked_friend() {
-        let orders = pair_with_parked_troop(Hex::new(5, 4));
-        for id in [1, 2] {
-            assert!(
-                orders
-                    .iter()
-                    .any(|o| matches!(o, Order::MoveUnit { unit, to }
-                if *unit == UnitId(id) && *to == Hex::new(6, 4))),
-                "{orders:?}"
-            );
+        use legatum_core::{
+            Faction, GameSetup, Terrain,
+            game::{new_game, spawn_unit},
+            player_view, resolve_turn,
+        };
+        let start = Hex::new(12, 24);
+        let middle = Hex::new(13, 24);
+        let to = Hex::new(14, 24);
+        let mut state = new_game(&GameSetup::standard(1, [Faction::Germany, Faction::India]));
+        for h in [start, middle, to] {
+            let i = state.map.index(h).unwrap();
+            state.player_mut(ME).explored.set(i);
+            let tile = state.map.get_mut(h).unwrap();
+            tile.terrain = Terrain::Plains;
+            tile.river = 0;
+            tile.road = 0;
+        }
+        let settler = spawn_unit(&mut state, ME, UnitKind::Settler, start);
+        let escort = spawn_unit(&mut state, ME, UnitKind::Spearman, start);
+        let friend = spawn_unit(&mut state, ME, UnitKind::Spearman, middle);
+        let v = player_view(&state, ME);
+        let troop = |id| v.units.iter().find(|u| u.id == id).unwrap();
+        for held in [false, true] {
+            let mut p = planner(&v);
+            if held {
+                p.hold_or_upgrade(troop(friend));
+            }
+            p.orders.push(Order::MoveUnit { unit: settler, to });
+            p.campaigns.settler_escorts.insert(settler, escort);
+            p.guard_exposed_settlers_duel(&[troop(escort)]);
+            let (after, _) = resolve_turn(&state, &BTreeMap::from([(ME, p.orders)]));
+            assert_eq!(after.units[&settler].pos, to);
+            assert_eq!(after.units[&escort].pos, to);
+            assert_eq!(after.units[&friend].pos, middle);
         }
     }
 
     #[test]
     fn forecast_escort_cannot_stop_on_a_parked_friend() {
-        let orders = pair_with_parked_troop(Hex::new(6, 4));
+        let start = Hex::new(4, 4);
+        let to = Hex::new(6, 4);
+        let v = ViewBuilder::new(14, 10)
+            .unit(1, ME, UnitKind::Settler, start)
+            .unit(2, ME, UnitKind::Spearman, start)
+            .unit(3, ME, UnitKind::Spearman, to)
+            .build();
+        let mut p = planner(&v);
+        p.orders.push(Order::MoveUnit {
+            unit: UnitId(1),
+            to,
+        });
+        p.campaigns.settler_escorts.insert(UnitId(1), UnitId(2));
+        p.guard_exposed_settlers_duel(&[&v.units[1]]);
+        assert!(!p.escort_reaches(&v.units[1], to));
         assert!(
-            orders
+            p.orders
                 .iter()
                 .any(|o| matches!(o, Order::SkipUnit { unit: UnitId(1) }))
-        );
-        assert!(
-            !orders
-                .iter()
-                .any(|o| matches!(o, Order::MoveUnit { unit: UnitId(2), to }
-            if *to == Hex::new(6, 4)))
         );
     }
 
@@ -2046,6 +2074,7 @@ mod tests {
             .unit(2, ME, UnitKind::Spearman, parked)
             .build();
         let mut p = planner(&v);
+        p.go_to(&v.units[1], Hex::new(5, 3));
         p.mil_dest.insert(parked);
         assert!(!p.escort_reaches(&v.units[0], to));
 
