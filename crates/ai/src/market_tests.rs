@@ -7,8 +7,9 @@ use legatum_core::diplomacy::{PeaceProposal, ProposalId, RelationState, Resource
 use legatum_core::market::{buy_total, sell_total};
 use legatum_core::stockpile::COST;
 use legatum_core::{
-    AiDifficulty, BuildingKind, Faction, GameState, Order, PlayerId, PlayerView, ProductionItem,
-    SupplyKind, TeamId, TechId, UnitKind, data, player_view, rules, validate_orders,
+    AiDifficulty, BuildingKind, Event, Faction, GameState, Order, PlayerId, PlayerView,
+    ProductionItem, Resource, SupplyKind, TeamId, TechId, Terrain, UnitKind, data, player_view,
+    rules, validate_orders,
 };
 
 const ME: PlayerId = PlayerId(0);
@@ -150,6 +151,201 @@ fn it_does_not_sell_what_it_bought_until_it_has_used_it() {
     hold(&mut s, IRON, 15);
     trades.observe(&player_view(&s, ME));
     assert_eq!(trades.imports(IRON), 0);
+}
+
+/// An Iron deposit beside its city that pays every turn.
+fn iron_deposit(s: &mut GameState) -> usize {
+    let city = s.cities_of(ME).next().unwrap();
+    let (id, at) = (city.id, city.pos.neighbors()[0]);
+    let i = s.map.index(at).unwrap();
+    let t = &mut s.map.tiles[i];
+    t.terrain = Terrain::Hills;
+    t.resource = Some(Resource::Iron);
+    (t.owner, t.city, t.improved) = (Some(ME), Some(id), true);
+    i
+}
+
+fn iron_income(s: &GameState) -> i32 {
+    let v = player_view(s, ME);
+    v.stockpiles
+        .iter()
+        .find(|r| r.kind == IRON)
+        .unwrap()
+        .income
+        .total
+}
+
+/// Land lost before it pays leaves the stock as it was. That is no use of what it bought.
+#[test]
+fn production_that_stops_is_not_a_use_of_its_imports() {
+    let mut s = wants_iron(0, 500);
+    let deposit = iron_deposit(&mut s);
+    let income = iron_income(&s);
+    assert!(income > 0);
+    let mut trades = Trades::default();
+    let buy = Order::MarketBuy {
+        kind: IRON,
+        amount: 10,
+        max_gold: 400,
+    };
+    trades.record(&player_view(&s, ME), std::slice::from_ref(&buy));
+    s = rules::resolve_turn(&s, &[(ME, vec![buy])].into_iter().collect()).0;
+    let v = player_view(&s, ME);
+    trades.observe(&v);
+    assert_eq!(s.player(ME).stock[&IRON], 10 + income);
+    assert_eq!(trades.imports(IRON), 10);
+    trades.record(&v, &[]);
+    s.map.tiles[deposit].owner = None;
+    s = rules::resolve_turn(&s, &Default::default()).0;
+    trades.observe(&player_view(&s, ME));
+    assert_eq!(s.player(ME).stock[&IRON], 10 + income, "nothing came in");
+    assert_eq!(trades.imports(IRON), 10);
+}
+
+/// Works stop when an input runs out, and their owner can't see that they did. Uses still count.
+#[test]
+fn goods_it_bought_are_kept_until_the_stock_falls() {
+    let steel = |held: i32, made: i32| {
+        let mut v = player_view(&wants_iron(0, 500), ME);
+        let row = crate::fixture::stockpile(SupplyKind::Steel, held, made);
+        v.stockpiles = vec![row].into();
+        v
+    };
+    let mut trades = Trades::default();
+    let buy = Order::MarketBuy {
+        kind: SupplyKind::Steel,
+        amount: 20,
+        max_gold: 400,
+    };
+    trades.record(&steel(0, 3), &[buy]);
+    trades.observe(&steel(20, 3));
+    assert_eq!(trades.imports(SupplyKind::Steel), 20);
+    // The Forge made nothing.
+    trades.record(&steel(20, 3), &[]);
+    trades.observe(&steel(20, 3));
+    assert_eq!(trades.imports(SupplyKind::Steel), 20);
+    // It makes 3 a turn, and a build takes 10 every third turn.
+    let mut held = 20;
+    for turn in 1..=12 {
+        trades.record(&steel(held, 3), &[]);
+        held += 3 - if turn % 3 == 0 { 10 } else { 0 };
+        trades.observe(&steel(held, 3));
+    }
+    assert_eq!(trades.imports(SupplyKind::Steel), 0);
+}
+
+/// Several turns through the real settlement: a rival bids for the same Iron, so orders are filled
+/// in part, and the land pays a different amount each turn.
+#[test]
+fn it_remembers_what_the_market_really_filled() {
+    let mut s = wants_iron(0, 5_000);
+    let deposit = iron_deposit(&mut s);
+    s.players[1].gold = 5_000;
+    let forge = ProductionItem::Building {
+        building: BuildingKind::Forge,
+    };
+    let city = s.cities_of(ME).next().unwrap().id;
+    let mut trades = Trades::default();
+    let (mut imports, mut exports, mut partial) = (0, 0, 0);
+    let mut incomes = std::collections::BTreeSet::new();
+    let buy = |amount, max_gold| Order::MarketBuy {
+        kind: IRON,
+        amount,
+        max_gold,
+    };
+    for turn in 0..6 {
+        let orders = match turn {
+            0 => vec![buy(20, 60)],
+            1 => vec![buy(10, 50)],
+            3 => vec![Order::BuyItem { city, item: forge }],
+            5 => vec![Order::MarketSell {
+                kind: IRON,
+                amount: 5,
+            }],
+            _ => vec![],
+        };
+        assert!(validate_orders(&s, ME, &orders).is_empty(), "{orders:?}");
+        trades.record(&player_view(&s, ME), &orders);
+        // The land changes hands during the turn, or its Mine does.
+        let tile = &mut s.map.tiles[deposit];
+        tile.owner = (turn != 1 && turn != 4).then_some(ME);
+        tile.pillaged = turn == 2;
+        let before = s.player(ME).stock.get(&IRON).copied().unwrap_or(0);
+        let all = [(ME, orders), (PlayerId(1), vec![buy(20, 200)])];
+        let (next, events) = rules::resolve_turn(&s, &all.into_iter().collect());
+        s = next;
+        let (mut bought, mut sold) = (0, 0);
+        for e in &events {
+            match *e {
+                Event::MarketBought {
+                    player: ME,
+                    asked,
+                    filled,
+                    ..
+                } => {
+                    bought += filled;
+                    partial += i32::from(filled > 0 && filled < asked);
+                }
+                Event::MarketSold {
+                    player: ME, filled, ..
+                } => sold += filled,
+                _ => {}
+            }
+        }
+        let income = iron_income(&s);
+        incomes.insert(income);
+        let held = s.player(ME).stock[&IRON];
+        let used = before + income + bought - sold - held;
+        assert_eq!(used, if turn == 3 { COST } else { 0 }, "turn {turn}");
+        imports = (imports + bought - used).max(0);
+        exports = (exports + sold - income).max(0);
+        trades.observe(&player_view(&s, ME));
+        assert_eq!(
+            (trades.imports(IRON), trades.exports(IRON)),
+            (imports, exports),
+            "turn {turn}"
+        );
+    }
+    assert!(partial > 0, "no order was filled in part");
+    assert!(imports > 0 && incomes.len() > 2, "{imports} {incomes:?}");
+}
+
+/// Silicon that an aircraft upgrade ordered this turn needs is not for sale.
+#[test]
+fn it_does_not_sell_what_an_aircraft_upgrade_needs() {
+    let mut s = raided(600);
+    s.players[0].techs = TechId::ALL.into_iter().collect();
+    let city = s.cities_of(ME).next().unwrap().id;
+    s.aircraft.push(legatum_core::state::Aircraft {
+        id: legatum_core::UnitId(9_000),
+        kind: UnitKind::Fighter,
+        city,
+        hp: 100,
+        xp: 0,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
+    });
+    hold(&mut s, SupplyKind::Silicon, 30);
+    s.market.insert(SupplyKind::Silicon, 500);
+    let v = player_view(&s, ME);
+    let plane = v.aircraft.iter().find(|a| a.owner == ME).unwrap();
+    let upgrade = Order::UpgradeAircraft {
+        plane: plane.id,
+        to: Some(plane.upgrade_options[0].via),
+    };
+    let sells = |orders: &[Order]| {
+        let sold = market(&s, &Trades::default(), orders).into_iter();
+        sold.filter_map(|o| match o {
+            Order::MarketSell {
+                kind: SupplyKind::Silicon,
+                amount,
+            } => Some(amount),
+            _ => None,
+        })
+        .sum::<i32>()
+    };
+    assert_eq!((sells(&[]), sells(&[upgrade])), (20, 10));
 }
 
 #[test]
