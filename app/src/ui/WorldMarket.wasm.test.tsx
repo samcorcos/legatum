@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { treeTechs } from '../data';
 import { formatEvents, contextFromViews, groupLines } from '../format';
 import { freeExportableResource, freeGold, mutuallyRevealedResources } from '../deals';
-import { buyForecasts, goldFor, handOrder, howToGet, marketPrice, priceText, sellable, shortReason, shrunkPurchase, suggestedLimit } from '../market';
+import { buyForecasts, goldFor, goldLedger, handOrder, howToGet, marketPrice, priceText, sellable, shortReason, shrunkPurchase, suggestedLimit } from '../market';
 import { answerDecision } from '../notice';
 import { requestReady } from '../turnReady';
 import { useGame } from '../store';
@@ -352,6 +352,29 @@ describe('selling', () => {
     const gold = /about ([\d,]+) Gold/.exec(forecast())![1];
     submit();
     expect(report(before, { 0: orders() }).lines.map((l) => l.text)).toContain(`You sold 30 Iron for ${gold} Gold`);
+  });
+
+  it('the Gold breakdown counts what the rule sells, as the turn then pays it', () => {
+    const before = open(), income = before.economy.gold_per_turn;
+    const rule: Order = { type: 'SetSellAbove', kind: 'Iron', above: 100 };
+    expect(goldLedger(before, [], [])).toEqual({ ...income, sales: 0 });
+    const planned = goldLedger(before, [rule], []);
+    expect(planned.sales).toBeGreaterThan(0);
+    expect(planned.total).toBe(income.total + planned.sales);
+    expect(planned.parts.at(-1)).toEqual(['Iron sales', planned.sales]);
+    const { after } = report(before, { 0: [rule] });
+    expect(after.economy.gold - before.economy.gold).toBe(planned.total);
+    // In force: it counts with no order, and stops with the order that ends it, a purchase or a refused rule.
+    const steady = goldLedger(after, [], []);
+    expect(steady.sales).toBe(after.market!.find((m) => m.kind === 'Iron')!.standing!.gold);
+    expect(steady.sales).toBeGreaterThan(0);
+    expect(goldLedger(after, [{ ...rule, above: null }], []).sales).toBe(0);
+    expect(goldLedger(after, [{ type: 'MarketBuy', kind: 'Iron', amount: 5, max_gold: 100 }], []).sales).toBe(0);
+    expect(goldLedger(before, [rule], [{ index: 0, message: 'No.' }]).sales).toBe(0);
+    // A sale by hand comes first and is not income a turn.
+    const byHand = goldLedger(before, [{ type: 'MarketSell', kind: 'Iron', amount: 50 }, rule], []);
+    expect(byHand.sales).toBeGreaterThan(0);
+    expect(byHand.sales).toBeLessThan(planned.sales);
   });
 
   it('the standing rule says what it sells this turn, does it, and pauses while you buy', () => {

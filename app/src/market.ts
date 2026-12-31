@@ -6,7 +6,7 @@ import { dealsOn, freeGold, promisedGold, promisedResources } from './deals';
 import { effectiveProduction, pendingRecursiveAi } from './orders';
 import { thousands } from './score';
 import { freeStock } from './stockpile';
-import type { MarketView, Order, OrderError, PlayerView, ProductionItem, Resource, SupplyKind } from './types';
+import type { Breakdown, MarketView, Order, OrderError, PlayerView, ProductionItem, Resource, SupplyKind } from './types';
 import { allResearched } from './ui/eraResearch';
 import { pendingSpend } from './ui/productionPurchases';
 import { clientCall } from './wasmClient';
@@ -188,6 +188,26 @@ export function standingQuote(row: MarketView, free: number, byHand: number, abo
   const quote = clientCall<{ sold: number; gold: number }>({}, { m: 'market', ask: 'standing', kind: row.kind, q: row.q, by_hand: byHand, offered });
   return quote && { offered, ...quote };
 }
+
+/**
+ * The Gold breakdown the player reads: the engine's income, plus what each "sell everything above" rule should sell this
+ * turn. Offers and purchases still count only the engine's figure (`gold_per_turn`): a sale can bring less if others sell too.
+ */
+export function goldLedger(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): Breakdown & { sales: number } {
+  const { total, parts } = view.economy.gold_per_turn;
+  const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
+  const rows: Breakdown['parts'] = [];
+  for (const row of hasMarket(view) && !view.finished ? view.market! : []) {
+    const above = row.blocked ? null : sellAbove(row, valid), hand = handOrder(valid, row.kind);
+    // Buying a material pauses its rule.
+    if (above === null || hand?.type === 'MarketBuy') continue;
+    const gold = standingQuote(row, sellable(view, orders, errors, row), hand?.amount ?? 0, above)?.gold ?? 0;
+    if (gold > 0) rows.push([`${row.kind} sales`, gold]);
+  }
+  const sales = rows.reduce((n, [, gold]) => n + gold, 0);
+  return { total: total + sales, parts: [...parts, ...rows], sales };
+}
+export const SALES_NOTE = 'Sales bring less if other empires sell too.';
 
 /** A price in hundredths of Gold, as short as it stays useful: "0.64", "19.2", "1,240". */
 export function priceText(hundredths: number): string {
