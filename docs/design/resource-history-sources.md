@@ -2,6 +2,8 @@
 
 The articles are in `app/src/resourceHistory.ts`, and each one shows its own sources to the player. This page says which source supports which claim. Checked 2026-12-31. Every date is in at least two sources, except where the table says otherwise.
 
+Three pages refuse automated reading, so only the passages quoted by a search engine were checked: Encyclopaedia Iranica, EBSCO and the US Geological Survey PDF. The other sources were opened and read.
+
 An article holds history only. The line under it that starts "In the game" is built from the live rules (`resourceInGame`), so it is not checked here.
 
 | Article | Claim | Sources |
