@@ -108,9 +108,19 @@ export function paymentWar(game: string, { seat = 'winner', held = 8, free = 1, 
   }
   both[1]!.gold = gold;
   both[1]!.stock = { Iron: 30, Niter: 12, Coal: 55 };
-  // Deposits near towns that go back, or stay free.
-  for (const t of s.map.tiles as { city?: number; resource?: string }[]) if (pool.includes(t.city!)) delete t.resource;
-  (['Coal', 'Iron', 'Coal', 'Niter'] as const).forEach((resource, i) => { const tile = s.map.tiles.find((t) => t.city === taken[Math.min(i + 1, taken.length - 1)] && !(t as { resource?: string }).resource) as { resource?: string } | undefined; if (tile) tile.resource = resource; });
+  // Mines near towns that go back, or stay free: 4 a turn from each pair, as Germany gets double. Both have seen them.
+  const tiles = s.map.tiles as { city?: number; owner?: number; resource?: string; improved?: boolean; terrain?: string }[];
+  for (const t of tiles) if (pool.includes(t.city!)) delete t.resource;
+  const centres = new Set(pool.map((id) => at(s.cities[id]!.pos)));
+  (['Coal', 'Iron', 'Coal', 'Niter'] as const).forEach((resource, i) => {
+    const town = taken[Math.min(i + 1, taken.length - 1)];
+    const land = tiles.flatMap((t, n) => (t.city === town && !t.resource && !centres.has(n) && !/Coast|Ocean|Lake|Mountain/.test(t.terrain ?? '') ? [n] : []));
+    for (const n of land.slice(0, 2)) {
+      Object.assign(tiles[n]!, { resource, improved: true });
+      delete (tiles[n] as { terrain_improvement?: string }).terrain_improvement;
+      for (const p of both) (p as unknown as { tile_memory: unknown[] }).tile_memory[n] = { owner: tiles[n]!.owner, ruin: false, improved: true, city: null };
+    }
+  });
   s.setup.players.forEach((p, i) => { p.is_human = i === (seat === 'winner' ? winner : loser); });
   s.players.forEach((p, i) => { (p as unknown as { is_human: boolean }).is_human = s.setup.players[i]!.is_human; });
   const front: Front = { me: winner, enemy: loser, held: taken, lost, since: PAY_WAR.turn - 15, unitsLost: { mine: 5, theirs: 22 }, conquests, ends, edit: (x) => edit?.(x, taken) };

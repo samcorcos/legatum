@@ -629,7 +629,7 @@ describe('one decision at a time', () => {
     expect(advisorWhy({ type: 'SetResearch', tech: 'ScientificMethod' }, beta)).toBe('Scientific Method adds 10% Science in cities with a University.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Penicillin' }, beta)).toBe('Penicillin helps your resting land units heal faster.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Semiconductors' }, beta)).toBe('Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.');
-    expect(advisorWhy({ type: 'SetResearch', tech: 'NuclearFission' }, beta)).toContain('saves 1 Oil per Chip Fab batch');
+    expect(advisorWhy({ type: 'SetResearch', tech: 'NuclearFission' }, beta)).toContain('Each Chip Fab makes 3 Microchips a turn instead of 2.');
     const colonies = { ...view, research: { ...view.research, ocean_tech: 'Banking' as const } };
     expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Banking'] }, colonies))
       .toBe('With Sailing and Banking, cross the Ocean to the east. Found a city there and it manages its own Production.');

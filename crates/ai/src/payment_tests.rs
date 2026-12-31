@@ -109,12 +109,40 @@ fn stage(w: &War) -> World {
     World { s, b }
 }
 
-/// Two Iron deposits by B's capital, which A never took: four a turn.
+/// Four Iron Mines by B's capital, which A never took: four a turn.
 fn iron_at_home(w: &mut World) {
     let at = w.s.cities[&w.b[3]].pos;
-    let ring = at.within(1).into_iter().filter(|h| *h != at).take(2);
-    for h in ring.collect::<Vec<_>>() {
-        w.s.map.get_mut(h).unwrap().resource = Some(Resource::Iron);
+    mines(w, at, 4);
+}
+
+/// `n` Iron Mines beside the town at `at` that both sides have seen: 1 Iron a turn each.
+fn mines(w: &mut World, at: Hex, n: usize) {
+    let mut land = at.within(2);
+    let town = w.s.map.get(at).unwrap().clone();
+    land.retain(|h| {
+        let tile = w.s.map.get(*h);
+        *h != at && tile.is_some_and(|t| t.city.is_none() || t.city == town.city)
+    });
+    land.sort_by_key(|h| (h.distance(at), *h));
+    for h in land.into_iter().take(n) {
+        let tile = w.s.map.get_mut(h).unwrap();
+        tile.resource = Some(Resource::Iron);
+        tile.improved = true;
+        (tile.owner, tile.city) = (town.owner, town.city);
+        let (i, len) = (w.s.map.index(h).unwrap(), w.s.map.tiles.len());
+        for p in [A, B] {
+            let player = w.s.player_mut(p);
+            player.explored.set(i);
+            player.tile_memory.resize(len, None);
+            player.tile_memory[i] = Some(legatum_core::state::TileMemory {
+                owner: town.owner,
+                ruin: false,
+                improved: true,
+                terrain_improvement: None,
+                pillaged: false,
+                city: None,
+            });
+        }
     }
 }
 
@@ -661,10 +689,7 @@ fn a_lump_and_a_stream_are_counted_apart() {
 fn two_wars_share_the_output_and_each_city_allows_four() {
     let mut w = stage(&War { lost: 1, ..WON });
     let at = w.s.cities[&w.b[3]].pos;
-    let ring = at.within(1).into_iter().filter(|h| *h != at).take(4);
-    for h in ring.collect::<Vec<_>>() {
-        w.s.map.get_mut(h).unwrap().resource = Some(Resource::Iron);
-    }
+    mines(&mut w, at, 8);
     let v = player_view(&w.s, B);
     let mut p = planner(&v, 7);
     let front = p.war_front(TeamId(0)).unwrap().clone();

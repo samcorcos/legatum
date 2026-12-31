@@ -308,7 +308,7 @@ fn check_sale(
     if !ordered.insert(kind) {
         return Err(already_ordered(kind));
     }
-    let left = (can_sell(state, p, kind) - given).max(0);
+    let left = can_sell(state, p, kind).saturating_sub(given).max(0);
     if amount > left {
         return Err(format!("You have {left} {} free to sell.", kind.name()));
     }
@@ -326,7 +326,7 @@ fn given<'a>(
         .flat_map(|o| diplomacy::resources_given(start, o))
         .filter(|&(r, _)| r == kind)
         .map(|(_, n)| n)
-        .sum()
+        .fold(0, i32::saturating_add)
 }
 
 /// Check a list's sales by hand (`MarketBuy` and `SetSellAbove` are city-phase orders,
@@ -425,7 +425,8 @@ pub(crate) fn take_sales(
             }
             let q = traded(state, kind);
             let offered = rule.map_or(0, |above| {
-                can_sell(state, p, kind) - given(start, list, kind) - hand - above
+                let left = can_sell(state, p, kind).saturating_sub(given(start, list, kind));
+                left.saturating_sub(hand).saturating_sub(above)
             });
             let standing = standing_sale(kind, q, hand, offered);
             let amount = hand + standing;
