@@ -26,12 +26,12 @@ python3 tools/art/distinctness.py --render --check              # the lookalike 
 The tool picks neighbours from the same folder; it does not know classes or lineages, so pass `--with=` the piece's predecessor, successor and class siblings (for a tank: `tank,panzer,autonomous-armour`; for a building: the other buildings of its era). If the reviewed branch predates the tool, run master's copy against the branch (it reads the branch through git). The e2e map specs place a fixed set of units, so for an in-map shot of a new unit kind, add it to the fixture in a scratch copy rather than skipping the check.
 
 ## First, for anything that moves on the map: watch it
-Do this before you read the pull request's description, the issue or the author's notes. Caravans that shrank at town gates passed a review because the description had already called it normal (#3681, #4440).
+Do this before you read the pull request's description, the issue or the author's notes. Caravans that shrank at town gates were described in the pull request and passed an art review, and the maintainer had to report them (#3681, #4440).
 1. Watch a film of the running game, close up and at normal play zoom, that shows the whole movement: start, stop, turns, and what it passes or enters. Use a film the author supplies only if it was made from the exact commit under review. Otherwise make one: for a fight, use `film/film.sh` in the maintainer's 3D map kit if you have it; for anything else, record the game in headless Playwright. If you can't get a film, the verdict is FAIL and says so.
 2. Write down everything that looks wrong, judged against principle 8 of the Principles of Design: things keep their size, move under their own power, face what they are fighting, and never appear, vanish or change shape without a visible cause.
 3. Then read the description. A fault it admits to or explains is still a finding. Put your list in the verdict.
 
-If the title or your brief says the picture stays the same (a speed-up), don't film it. Check the evidence that the picture is unchanged, such as the same view before and after, and pass or fail on that.
+Skip the film only when you have read the diff yourself and confirmed it cannot change how anything moves. The author's word, or matching still pictures, is not enough. For a speed-up that qualifies, check that the same view looks the same before and after.
 
 ## Job 1: changed art
 Look at every sheet (Read the PNG) and, for anything doubtful, the full-size file. For each changed piece:
