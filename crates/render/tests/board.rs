@@ -4326,7 +4326,8 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         board.update_caravans("[0, []]").unwrap();
         shot(&mut board, now + 0.1);
         assert_eq!(board.ambient(), 0);
-        let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 8}]]);
+        // So short a road is empty for a while between two.
+        let row = serde_json::json!([0, [{"path": path[..3], "load": 1, "era": 8}]]);
         board.update_caravans(&row.to_string()).unwrap();
         let gates = "caravan-gates".to_string();
         // Once here, they stay.
