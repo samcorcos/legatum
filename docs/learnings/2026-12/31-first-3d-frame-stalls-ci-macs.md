@@ -15,6 +15,8 @@
   | The first frame's own work on the graphics card | 2.2 s (2.7) | 1.2 s (1.3) |
   | Longest time without a new picture | 2.0 s (2.3) | 1.3 s (1.5) |
 
-  The 7.7 seconds was the first opening of the run. Without it, the middle value without the warm-up is 5.0 seconds. 7 of 8 starts with the warm-up took less than 5 seconds, against 3 of 8. The first frame still takes 1.2 seconds, so the warm-up removes about half of its cost, and what the rest is has not been measured.
+  The 7.7 seconds was the first opening of the run. Without it, the middle value without the warm-up is 5.0 seconds, so the gain is 0.3 seconds, not 0.6.
+- **The target was missed:** 90% of starts should take less than 5 seconds. With the warm-up 7 of 8 did, against 3 of 8 without, on one virtual Mac.
+- **Not solved:** the first frame still takes about 1.2 seconds of work, so the warm-up removes about half of it. What the rest is has not been measured.
 - **Tests now take a turn to open the map too:** the slow work moved from the first frame to the opening, where the turns didn't cover it.
 - **To time it:** wrap `GPUQueue.submit` and wait on `onSubmittedWorkDone` for each submission. Test durations alone don't show it.
