@@ -232,7 +232,7 @@ function decides what an attack on a hostile city's tile damages:
   - **Who supports.** All of the owner's military units stepping into their own city, ranged ones
     included since 2026-12-31 (a plain move) in a round in which an enemy attacks that tile. Owner only. A unit an enemy
     attacks where it stands that round gives no support (cut support: pin it), and doesn't keep out
-    the enemy that takes the city that round (#4604, `movement.rs::cut_supporters`; `MoveBlocked`
+    the enemy that takes the city that round, garrisoned or not (#4604, #4787, `movement.rs::cut_supporters`; `MoveBlocked`
     "an enemy attack kept it out of the city"). If nobody attacks
     the city, it is an ordinary move. Supporters are never claimants of the tile: an enemy's claim
     never bounces them, and they never bounce the enemy's.
@@ -301,7 +301,7 @@ function decides what an attack on a hostile city's tile damages:
     support does (`forecastWarnings.ts::reinforcementNote`). The report says "supported <city> from
     beside it" (`CITY_HELD`) and, on a quiet turn, "stayed beside <city>: nobody attacked it"; the
     second quiet turn's stop (`MOVE_BLOCKED_STOP_TURNS`) is one line ending "Needs orders"
-    (`format.ts`). The advisor's support tip fires when the AI's plan for the seat moves a melee unit
+    (`format.ts`). The advisor's support tip fires when the AI's plan for the seat moves a military unit
     into its own garrisoned city with an enemy within 2 tiles, every turn it holds, unrationed (skipping a unit the walled-city fire destroys before it moves, #1647); its
     defender tip fires when only the garrison holds a city with 2+ enemies within 3 tiles and the
     AI plan builds a melee unit there (`app/src/ui/advisorTips.ts::supportTip,defenderTip`). The

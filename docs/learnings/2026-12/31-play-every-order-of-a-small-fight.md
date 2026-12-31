@@ -6,3 +6,4 @@ The fix for #4604 covered melee supporters. An Archer in the same place still le
 - **In the tests:** `reinforcement_tests.rs::a_fallen_city_is_never_left_empty_beside_an_enemy_ordered_in` plays a small set of these on every run.
 - **Unit types mostly don't matter to who ends up where.** Over 8.2 million turns, class, orders and who died decided every position and city owner, except where two rival attackers compared force. One unit per class is enough for such a test. Checked on flat ground, Spearman to Cavalry, without aircraft or boats.
 - **It only checks what is written down.** It can't find a rule nobody stated.
+- **Vary the start, not only the orders.** The first version always had a garrison, so it missed the same bounce at a city whose garrison was shot dead before anyone moved. The review found it. List what earlier phases can leave behind and start from each.
