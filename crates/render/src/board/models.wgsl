@@ -253,7 +253,7 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     // A lost machine is black (`lean::char`): in patches, and its stone and its ring only a little.
     let way = u32(s.tint.z*255.+.5);
     var burnt = 0.;
-    if way < 128u {
+    if way < 128u && (way&3u) != 0u {
         let patchy = sin(c.p.x*.9+c.p.z*.7)*sin(c.p.y*.8-c.p.z*.5);
         burnt = f32(way>>2u)/31.*mix(.2,.76+.1*patchy,smoothstep(2.4,3.2,c.p.z));
     }
@@ -273,8 +273,12 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
         let up = max(2.*shown-1.,0.);
         // That brings all of him down at once, and what was too high to shade the ground comes within reach of it. A fallen horse is
         // so big that the ground beside it would darken. So a rider sinks into the ground instead, evenly, the low parts first.
-        let rider = (u32(s.tint.z*255.+.5)&3u) == 0u;
-        let left = select(up*up,1.-30.*(1.-shown)/max(v.p.z-s.at.z,.1),rider);
+        // In the fall to his left that shade would still lie on the stone while his shadow moves over it. There all that is higher than a unit
+        // comes down to one at once, so that the shade goes first.
+        let way = u32(s.tint.z*255.+.5);
+        let high = max(v.p.z-s.at.z,.1);
+        let sunk = select(1.-30.*(1.-shown)/high,min(1.,up/high),way == 4u);
+        let left = select(up*up,sunk,(way&3u) == 0u);
         let flat_on = board.view*vec4(ground,1.);
         v.clip.z = mix(flat_on.z/flat_on.w*v.clip.w,v.clip.z,max(left,.03));
     }

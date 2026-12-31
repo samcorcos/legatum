@@ -9,6 +9,11 @@
 - Fix, for the Horseman (`lean::RIDES`): the depth goes down evenly, as if he sank into the ground, so the low parts are gone
   first and the high ones have less to shade. His cast shadow goes a little slower. For everyone who fades, contact shade is paler where he is half there: the pipeline
   now writes the picture's alpha, which `laid` in finish.wgsl reads.
+- That was not enough for his fall to the left. CI measured 5.04% facing W and 6.18% from the front, where our own graphics chip had 4.8% and
+  6.1%: aim well below a limit that two renderers share. Facing W, 3.6% is the cast shadow moving over his stone, so the contact shade has to be gone by
+  the third frame. In that fall alone everything higher than a unit now comes down to one as the fade begins: 3.8% and 3.3%.
+- The same for all his falls takes half of the shadow away in one frame facing E (.48 to .53). Curves that take two or three frames shade one part
+  of him with another on the way: a dark patch on the horse, a light line on the blanket. The test saw neither, the pictures did.
 - Not for everyone: the same curve made the Spearman's shadow go by .349 in one frame, against a limit of .35, and .205 before. The five other riders have the same fault in their own falls. Measured with it, 6 of their 30 facings were over a limit against 20
   without, but two got worse (Cataphract W, Cavalry SE). They get new rest poses first, so they are measured again after that.
 - Dead end: multiplying the alpha by what shows also wipes out the shade that the land had under him. The ground was up to 62 levels too bright until he

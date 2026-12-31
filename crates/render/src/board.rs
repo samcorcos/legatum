@@ -2730,7 +2730,10 @@ impl Board {
                 } else if lean::drives(unit.kind) {
                     lean::ROLLS
                 } else if piece == "horseman" {
-                    lean::RIDES
+                    match (p.clip, p.steps) {
+                        (Some("fall"), 1.) => lean::RIDES_LEFT,
+                        _ => lean::RIDES,
+                    }
                 } else {
                     lean::STANDS
                 };

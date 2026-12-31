@@ -8,6 +8,8 @@ use legatum_core::types::UnitKind;
 /// say how burnt a machine is ([`char`]). A rider leans as a man on foot does, and differs only in how his shade goes as he fades (`bending`).
 /// Only the Horseman has it yet: the other riders get new poses first.
 pub const RIDES: u8 = 0;
+/// The same for a rider who fell to his left. No rider burns, so the first of the bits between is free for it.
+pub const RIDES_LEFT: u8 = 4;
 pub const STANDS: u8 = 1;
 pub const ROLLS: u8 = 2;
 pub const FLIES: u8 = 3;
