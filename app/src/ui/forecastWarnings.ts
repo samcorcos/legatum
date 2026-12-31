@@ -60,7 +60,7 @@ export function lastCityWarning(view: PlayerView, city: CityView | undefined, po
   // Byzantium's capital ends the empire whatever else it holds (core `buy_city::collapse`).
   const fall = capitalFallOf(view, city.id);
   if (fall) {
-    const empire = unmetPlayer(view, city.owner) ? UNKNOWN_EMPIRE : withThe(ownerName(view, city.owner));
+    const empire = withThe(ownerName(view, city.owner));
     const held = view.cities.filter((c) => c.occupied_from === city.owner && c.owner !== city.owner);
     const mine = held.filter((c) => c.owner === view.me).length;
     // The city goes back if its new garrison falls this turn, and then nothing else happens.

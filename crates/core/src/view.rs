@@ -1573,11 +1573,8 @@ pub struct PlayerPublic {
     /// numbers are guesses (`unmet::hide_unmet`), and in one sent to an online guest (`guest::hide_unmet_for_guest`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unmet: bool,
-    /// Only for an empire named in the view of an online guest who has not met every empire, who cannot work these out
-    /// (`guest::hide_unmet_for_guest`): another team plays the same people, so its name carries its seat's.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub twin: bool,
-    /// With `twin`: the people whose colour it wears (`data::colors_worn`).
+    /// Only for a met empire in the view of an online guest who has not met every empire, and so cannot work it out
+    /// (`guest::hide_unmet_for_guest`): the people whose colour it wears (`data::colors_worn`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wears: Option<Faction>,
 }
@@ -2998,7 +2995,6 @@ pub fn public_view(state: &GameState) -> PublicView {
                 decadence_percent: scoring::decadence_percent(state, p.id),
                 wild_called_turn: p.wild_called_turn,
                 unmet: false,
-                twin: false,
                 wears: None,
             }
         })
@@ -3096,7 +3092,6 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     decadence_percent: 0,
                     wild_called_turn: p.wild_called_turn,
                     unmet: false,
-                    twin: false,
                     wears: None,
                 }
             })

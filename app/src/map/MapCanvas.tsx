@@ -744,14 +744,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
 
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
   const wingMarks = useMemo(() => wingMarksFor(view, orders, orderErrors, view ? airHeld[view.me] : undefined), [orders, orderErrors, view, airHeld]);
-  // A mission begun or stopped, a rename or War declaration queued this turn shows on the map at once, as on its cards (#2805).
+  // A mission begun or stopped, or a rename queued this turn shows on the map at once, as on its cards. So do the unique landmarks of an
+  // empire you queue War on, though who it is stays hidden (#2805, #4553).
   // So does the board while a turn plays back: the same view gives the same answer until the orders change.
   const withOrders = useMemo(() => {
     const made = new WeakMap<PlayerView, PlayerView>();
     return (from: PlayerView) => {
       let next = made.get(from);
       if (next) return next;
-      next = missionsLaid(hideUnmetLandmarks(withDeclaredWars(from, orders, orderErrors)), orders);
+      next = missionsLaid(hideUnmetLandmarks(from, withDeclaredWars(from, orders, orderErrors)), orders);
       if (orders.some((o) => o.type === 'RenameUnit')) {
         next = { ...next, units: next.units.map((u) => { const r = u.owner === from.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
       }
@@ -760,7 +761,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     };
   }, [orders, orderErrors]);
   const drawnView = useMemo(() => view && withOrders(view), [view, withOrders]);
-  const bounds = useMemo(() => drawnView && knownBounds(drawnView, readOnly, livePings), [drawnView, readOnly, livePings]);
+  // The frame counts the landmarks a queued War shows, which `drawnView` alone does not (`withDeclaredWars`).
+  const bounds = useMemo(() => drawnView && knownBounds(withDeclaredWars(drawnView, orders, orderErrors), readOnly, livePings), [drawnView, orders, orderErrors, readOnly, livePings]);
   const navigation = useRef(bounds);
   navigation.current = bounds;
   const confirmTargets = useMemo(

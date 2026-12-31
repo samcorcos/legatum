@@ -757,9 +757,7 @@ export interface PlayerPublic {
   faction: Faction;
   /** The host has not told this guest who the empire is: the name is empty, and the people and most numbers are placeholders (core `view::guest`). */
   unmet?: boolean;
-  /** Sent only to a guest who has not met everyone: another team plays the same people, met or not (`twinSeat`). */
-  twin?: boolean;
-  /** Sent with `twin`: whose colour the empire wears (`colorsOf`). */
+  /** Sent only to a guest who has not met everyone: whose colour a met empire wears (`colorsOf`). */
   wears?: Faction;
   /** Public game setup; an omitted difficulty means Normal in older views. */
   difficulty?: AiDifficulty;
@@ -948,6 +946,8 @@ export interface Relation {
   version: number;
   war_id: number | null;
   declarers: TeamId[];
+  /** Only in a battle preview (`diplomacy.ts::withQueuedWars`): this War is an order you can still cancel, so it is no contact (`unmetTeam`). */
+  queued?: true;
 }
 /** `OpenBorders` exists only with deals on (core `GameSetup::deals`, rules 61). */
 export type TreatyKind = 'Peace' | 'Alliance' | 'OpenBorders' | 'Trade';

@@ -86,8 +86,8 @@ target. The map draws the land and cities of an empire you haven't met in grey, 
 dashed border and a "?" for its emblem (`app/src/empires.ts::unmetSeats`, `crates/client/src/diplomacy.rs::people_hidden`).
 An online guest's browser is not sent what those screens hide (`view/guest.rs::hide_unmet_for_guest`, #4185): `PlayerPublic::unmet` is set, the name
 is empty, the people is a placeholder and hidden numbers are 0. It is sent only what a screen shows: the seat, whether a
-person plays it, whether it is alive, its VP by source, its era while a city, unit or tile of it is on the guest's map, and
-its army points while a War plate can show them. A queued War names it and adds its Rivals row and its Missions page until cancelled.
+person plays it, whether it is alive, its VP by source, and its era while a city, unit or tile of it is on the guest's map.
+A War queued on it adds its own landmarks, and the missions and Royal Tomb its cities' cards show, until cancelled. Such a card gives the mission's name, so the people is then the real one.
 Public news about it carries another unmet empire's seat (`hide_unmet_in_events`). The browser of the
 host, or of a solo player, runs the whole game and holds everything.
 

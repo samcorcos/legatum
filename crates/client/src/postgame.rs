@@ -145,9 +145,7 @@ pub struct PostGamePlayer {
     pub faction: Faction,
     pub team: TeamId,
     pub alive: bool,
-    /// `PlayerPublic::twin` and `unmet`, for the charts of an online guest during play.
-    #[serde(default)]
-    pub twin: bool,
+    /// The reader has not met it (`unmetSeats`), so no name may say that it shares its people with another.
     #[serde(default)]
     pub unmet: bool,
 }
@@ -191,7 +189,6 @@ struct PlayerRef<'a> {
     faction: Faction,
     team: TeamId,
     alive: bool,
-    twin: bool,
     unmet: bool,
 }
 
@@ -263,8 +260,7 @@ impl<'a> InputRef<'a> {
                     faction: p.faction,
                     team: p.team,
                     alive: p.alive,
-                    twin: p.twin,
-                    unmet: p.unmet,
+                    unmet: crate::diplomacy::people_hidden(view, p),
                 })
                 .collect(),
             standings: view
@@ -293,7 +289,6 @@ impl<'a> InputRef<'a> {
                     faction: p.faction,
                     team: p.team,
                     alive: p.alive,
-                    twin: p.twin,
                     unmet: p.unmet,
                 })
                 .collect(),
@@ -312,7 +307,7 @@ impl<'a> InputRef<'a> {
         let people = legatum_core::data::faction_name(p.faction);
         let same =
             |o: &PlayerRef| o.id != p.id && o.team != p.team && !o.unmet && o.faction == p.faction;
-        let twin = p.twin || self.players.iter().any(same);
+        let twin = self.players.iter().any(same);
         if twin && p.name != people {
             format!("{people} · {}", p.name)
         } else {
@@ -397,7 +392,6 @@ pub fn game_report_from_state(
                 faction: p.faction,
                 team: p.team,
                 alive: p.alive,
-                twin: false,
                 unmet: false,
             })
             .collect(),

@@ -8,7 +8,7 @@ import { alarmFacts, alarmHeadline, alarmsForTurn } from './celebrate/alarms';
 import { CelebrationProvider } from './celebrate/MomentLane';
 import { lossesCard } from './celebrate/losses';
 import { momentsForTurn } from './celebrate/moments';
-import { unmetPlayer, withDeclaredWars } from './empires';
+import { hideUnmetLandmarks, unmetPlayer, withDeclaredWars } from './empires';
 import { turnLines } from './format';
 import { cityRow } from './map/cityOrigin';
 import { WarPlate } from './negotiation/WarTables';
@@ -16,6 +16,8 @@ import { liveCharts } from './postgame';
 import { rivalEraNotices, rivalPointNotices } from './rivalNotices';
 import { coalitionTarget } from './rivalWin';
 import { useGame } from './store';
+import { atWar, queuedWarTeams, withQueuedWars } from './diplomacy';
+import { cityMissionLines, missionSeal, targetSeal } from './missions/model';
 import { MissionsPage } from './missions/MissionsPage';
 import { useMissionsUi } from './missions/state';
 import { deliberateClicks } from './test/deliberateClicks';
@@ -65,7 +67,12 @@ function screens(view: PlayerView, orders: Order[] = []): Record<string, unknown
     plan: advisorOrders(view) ?? expect.fail('the advisor made no plan'),
     tip: strategyTip(view, {}),
   };
-  const known = withDeclaredWars(view, orders);
+  // The map's own view: a queued War shows its empire's landmarks.
+  const drawn = hideUnmetLandmarks(view, withDeclaredWars(view, orders));
+  out.marks = { tiles: drawn.tiles.flatMap((t, i) => (t.landmark ? [[i, t.landmark]] : [])), cities: drawn.cities.map((c) => [c.id, missionSeal(drawn, c.id), targetSeal(drawn, c.id), cityMissionLines(drawn, c.id, orders)]) };
+  // Whose units a battle preview treats as hostile.
+  const projected = withQueuedWars(view, queuedWarTeams(view, orders));
+  out.hostile = [...view.units, ...view.cities].map((x) => [x.id, atWar(projected, x.owner)]);
   const others = view.players.filter((p) => p.team !== view.team).map((p) => p.team);
   for (const team of new Set(others)) {
     useGame.setState({ diplomacyOpen: true, diplomacyTeam: team });
@@ -83,7 +90,7 @@ function screens(view: PlayerView, orders: Order[] = []): Record<string, unknown
   const rival = (id: number | null | undefined) => id != null && view.players.some((p) => p.id === id && p.team !== view.team);
   for (const city of view.cities.filter((c) => rival(c.owner))) {
     out[`city ${city.name}`] = draw(<CityPanel city={city} view={view} />);
-    out[`town ${city.name}`] = cityRow(known, city, tileIndex(city.pos, view.width, view.height));
+    out[`town ${city.name}`] = cityRow(drawn, drawn.cities.find((c) => c.id === city.id)!, tileIndex(city.pos, view.width, view.height));
     out[`tile ${city.name}`] = draw(<TileCard view={view} hex={city.pos} />);
   }
   for (const unit of view.units.filter((u) => rival(u.owner))) out[`tile of unit ${unit.id}`] = draw(<TileCard view={view} hex={unit.pos} />);
@@ -140,15 +147,15 @@ describe('an online guest', () => {
       expect.soft(panel.match(/Betrayal on turn \d+: an unknown empire/g)).toHaveLength(3);
     }
     same(screens(told.first), screens(all.first));
-    // A War queued on an empire it has not met names it.
+    // A War queued on an empire it has not met shows its landmarks and names nobody.
     const wars = told.first.diplomacy?.actions.filter(({ order: o, blocked_reason }) => o.type === 'DeclareWar' && !blocked_reason
       && hidden.some((p) => p.team === o.against)).map((a) => a.order) ?? [];
     expect.soft(wars.length > 0 || !chips).toBe(true);
     const byzantium = all.first.players.find((p) => p.faction === 'Byzantium')?.team;
     wars.filter((o, i) => i === 0 || (o.type === 'DeclareWar' && o.against === byzantium)).forEach((war, i) => {
-      const named = screens(told.orders([war]), [war]);
-      if (chips && i === 0) for (const chip of ['tomb-chip', 'lead-chip', 'decadence-chip']) expect.soft(named.race).toContain(`data-testid="${chip}"`);
-      same(named, screens(all.orders([war]), [war]));
+      const shown = screens(told.orders([war]), [war]);
+      if (chips && i === 0) for (const line of ['Royal Tomb will stand here in 9 turns', 'A rival mission: ', ' VP while its empire holds this city']) expect.soft(JSON.stringify(shown)).toContain(line);
+      same(shown, screens(all.orders([war]), [war]));
       told.orders([]); all.orders([]);
     });
     const [mine, full] = [told.endTurn(), all.endTurn()];

@@ -8,9 +8,10 @@
 //! none, so a hidden number is zero here. A screen also shows a few things of an unmet empire besides its VP, and
 //! those are sent, but only while a screen can show them:
 //! - its era, once a city, unit or tile of it is on the guest's map: the map draws its towns and works in that era;
-//! - its army points, once the guest can open the War plate on it, or on an empire whose wars it would join;
-//! - that a met empire shares its people with another, which its name and colour show;
-//! - its wars, while it is the empire the coalition strip is about, or fights that one.
+//! - its wars, while it is the empire the coalition strip is about, or fights that one;
+//! - its own landmarks, and the missions and Royal Tomb its cities' cards show, while a War on it is queued.
+//!
+//! A met empire's colour depends on the peoples of the others, so the guest is told that too.
 //!
 //! Seats are real: a grey city's owner is its true seat, as every order and forecast needs it to be.
 
@@ -19,7 +20,7 @@ use super::{PlayerPublic, PlayerView, TileView};
 use crate::diplomacy::{Relation, RelationState};
 use crate::event_visibility::{SpatialEvent, VisibleEvent};
 use crate::experiments::FactionRule;
-use crate::missions::HELD_FROM;
+use crate::missions::{HELD_FROM, MissionView, Status};
 use crate::{AiDifficulty, CityId, Event, Faction, Order, PlayerId, TeamId, VpSource, combat};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -76,34 +77,40 @@ fn race_targets(view: &PlayerView) -> BTreeSet<TeamId> {
 }
 
 /// Leave in `view` only what this seat's screens show of the empires it has not met. `declared` are the teams it has
-/// a valid War declaration queued on. That can be cancelled, so it is not contact: it adds only what the screens show
-/// because of it, which is who the empire is, its marks on the map and its row in the Rivals list.
+/// a valid War declaration queued on. That can be cancelled, so it is not contact: it adds only the empire's own
+/// landmarks, and what its cities' cards show of its missions and Royal Tomb
+/// (`app/src/empires.ts::withDeclaredWars`).
 pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
     let hidden = unmet_teams(view);
     if hidden.is_empty() {
         return;
     }
     let is_hidden = |t: TeamId| hidden.contains(&t);
-    // Who the empire is stays hidden, unless a War on it is queued.
-    let unnamed: BTreeSet<PlayerId> = (view.players.iter())
+    let unmet: BTreeSet<PlayerId> = (view.players.iter())
+        .filter(|p| is_hidden(p.team))
+        .map(|p| p.id)
+        .collect();
+    let of_unmet = |p: PlayerId| unmet.contains(&p);
+    // The empires whose own marks stay hidden: a queued War shows them.
+    let unmarked: BTreeSet<PlayerId> = (view.players.iter())
         .filter(|p| is_hidden(p.team) && !declared.contains(&p.team))
         .map(|p| p.id)
         .collect();
-    let of_unnamed = |p: PlayerId| unnamed.contains(&p);
+    let of_unmarked = |p: PlayerId| unmarked.contains(&p);
     let ours: BTreeSet<PlayerId> = (view.players.iter())
         .filter(|p| p.team == view.team)
         .map(|p| p.id)
         .collect();
-    let mapped = on_the_map(view, of_unnamed);
+    let mapped = on_the_map(view, of_unmarked);
     let targets = race_targets(view);
-    let names = Names::new(view, &unnamed);
+    let names = Names::new(view, &unmet);
 
     // A mark or mission that names its people, unless our team holds it (`app/src/empires.ts::hideUnmetLandmarks`).
-    let secret = |of: PlayerId, holder: PlayerId| of_unnamed(of) && !ours.contains(&holder);
+    let secret = |of: PlayerId, holder: PlayerId| of_unmarked(of) && !ours.contains(&holder);
     let station = |t: &TileView| {
         t.landmark.as_ref().is_some_and(|l| {
             !crate::data::is_great_work(l.building)
-                && of_unnamed(l.of)
+                && of_unmarked(l.of)
                 && !t.owner.is_some_and(|o| ours.contains(&o))
         })
     };
@@ -116,29 +123,36 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
             }
         }
     }
-    view.missions.retain(|m| !of_unnamed(m.player));
+    // A city's seal and card show a mission under way in it, and one that scores only while the city is held.
+    let on_card = |m: &MissionView| {
+        let held = m.status == Status::Scored && m.chapter >= HELD_FROM;
+        m.city.is_some() && (held || m.status == Status::Active)
+    };
+    (view.missions).retain(|m| !of_unmet(m.player) || !of_unmarked(m.player) && on_card(m));
+    for m in view.missions.iter_mut().filter(|m| of_unmet(m.player)) {
+        // When it began, or was first done, is on no screen.
+        m.since = None;
+        m.prize_given = false;
+    }
+    // The card gives the mission's name, which only one people has.
+    let on_cards: BTreeSet<PlayerId> = view.missions.iter().map(|m| m.player).collect();
     view.courier_halls.retain(|g| !secret(g.of, g.holder));
     view.imperial_diwans.retain(|g| !secret(g.of, g.holder));
     view.colonias.retain(|g| !secret(g.of, g.holder));
     view.royal_tombs.retain(|g| !secret(g.of, g.holder));
     view.tomb_sites.retain(|g| !secret(g.of, g.holder));
-    let unmet = |p: PlayerId| view.players.iter().any(|q| q.id == p && is_hidden(q.team));
-    // The fall of Constantinople is on its city's cards, which a queued War fills in.
-    view.byzantine_capitals.retain(|b| {
-        !unmet(b.player)
-            || !of_unnamed(b.player) && view.cities.iter().any(|c| Some(c.id) == b.capital)
-    });
-    view.great_works.retain(|g| !unmet(g.player));
+    view.byzantine_capitals.retain(|b| !of_unmet(b.player));
+    view.great_works.retain(|g| !of_unmet(g.player));
     // Our own price for an unmet empire's city counts guards we can't see, and is refused by name.
     let me = view.me;
     let cities = &view.cities;
     view.city_buys.retain(|b| {
         let owner = cities.iter().find(|c| c.id == b.city).map(|c| c.owner);
         // Of another buyer's price the tile card shows the total, and only when it can buy.
-        !owner.is_some_and(unmet) || b.buyer != me && b.blocker.is_none()
+        !owner.is_some_and(of_unmet) || b.buyer != me && b.blocker.is_none()
     });
     for b in &mut view.city_buys {
-        if (cities.iter()).any(|c| c.id == b.city && unmet(c.owner)) {
+        if (cities.iter()).any(|c| c.id == b.city && of_unmet(c.owner)) {
             *b = crate::buy_city::CityBuyView {
                 city: b.city,
                 buyer: b.buyer,
@@ -153,6 +167,12 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
             };
         }
     }
+
+    // A city's card says how long the Royal Tomb it will hold still takes, which the builder's row holds.
+    let works: Vec<_> = (view.tomb_sites.iter())
+        .filter_map(|g| view.players.iter().find(|p| p.id == g.of))
+        .map(|p| (p.tomb_work, p.tomb_turns))
+        .collect();
 
     // Diplomacy. A War can be declared from the empire's city or unit, or as the coalition's target.
     let team = |p: PlayerId| {
@@ -181,7 +201,7 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
     };
     // The teams that stay unnamed, and whether each still lives.
     let mut nameless: BTreeMap<TeamId, bool> = BTreeMap::new();
-    for p in view.players.iter().filter(|p| of_unnamed(p.id)) {
+    for p in view.players.iter().filter(|p| of_unmet(p.id)) {
         *nameless.entry(p.team).or_default() |= p.alive;
     }
     let d = &mut *view.diplomacy;
@@ -220,7 +240,6 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
     }
     // The coalition's Alliances and wars; no screen reads it.
     d.coalition = None;
-    let mut armies: BTreeSet<TeamId> = reachable.clone();
     let calls: BTreeSet<_> = d.calls.iter().map(|c| c.id).collect();
     // An offer, or the answer to one. The answer to a call to arms is not.
     let offer = |o: &Order| match o {
@@ -247,12 +266,6 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
                 continue;
             }
         }
-        // The War plate and the call to arms compare the armies a war brings in. An offer shows only its two sides.
-        if !offer(&a.order) {
-            for w in a.new_wars.iter().chain(&a.calls) {
-                armies.extend([w.team, w.enemy]);
-            }
-        }
     }
     // An order refused above is not waiting for our units to leave, and the list would tell whose ally the empire is.
     let actions = &d.actions;
@@ -261,22 +274,19 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
         (actions.iter()).any(|a| a.order == *o && a.blocked_reason.as_deref() == not_met)
     };
     d.units_inside.retain(|u| !refused(&u.order));
-    armies.extend(d.calls.iter().map(|c| c.target));
     if let Some(p) = &mut d.pact {
         // The screens show the coalition's army figures only between its first member and its launch
         // (`app/src/rivalWin.ts::pactLine`), and they tell how far away the target is.
-        if !p.members.is_empty() && p.launched.is_none() {
-            armies.extend(p.members.iter().copied());
-        } else if is_hidden(p.target) || p.members.iter().any(|m| is_hidden(*m)) {
+        let shown = !p.members.is_empty() && p.launched.is_none();
+        if !shown && (is_hidden(p.target) || p.members.iter().any(|m| is_hidden(*m))) {
             p.strength = 0;
             p.target_strength = 0;
             p.parts.clear();
         }
     }
-    // An offer says how many unknown empires it brings a war with, not which. Only the target of a call to arms keeps its
-    // seat: the call says so when an offer would bring that same war (`app/src/diplomacy.ts::bringsWar`).
+    // An offer or a War says how many unknown empires it brings in, not which. Only the target of a call to arms keeps its
+    // seat: the call says so when an order would bring that same war (`app/src/diplomacy.ts::bringsWar`).
     let called: BTreeSet<TeamId> = d.calls.iter().map(|c| c.target).collect();
-    // A queued War names its target elsewhere, but not in an offer.
     let mut unknown: BTreeMap<TeamId, u32> = BTreeMap::new();
     for p in view.players.iter().filter(|p| p.alive && is_hidden(p.team)) {
         *unknown.entry(p.team).or_default() += p.vp;
@@ -288,8 +298,22 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
         .into_iter()
         .map(|(_, t)| t)
         .collect();
-    for a in d.actions.iter_mut().filter(|a| offer(&a.order)) {
-        Unnamed::hide(&unknown, a);
+    // A battle preview treats the units of every empire a queued War brings in as hostile
+    // (`app/src/diplomacy.ts::queuedWarTeams`), so one with something on the map keeps its seat and stands for no other.
+    let seen: BTreeSet<TeamId> = mapped.iter().map(|p| team(*p)).collect();
+    // The War plate lists each empire once, whether the War or the coalition against us brings it in
+    // (`app/src/rivalWin.ts::pactLaunchTeams`).
+    let pact = (d.pact.as_ref()).filter(|p| p.target == my_team && p.launched.is_none());
+    let members = pact.map_or(&[][..], |p| &p.members);
+    for a in &mut d.actions {
+        if offer(&a.order) {
+            Unnamed::hide(&unknown, a);
+        } else if let Order::DeclareWar { against, .. } = a.order {
+            let others: Vec<_> = (unknown.iter().copied())
+                .filter(|t| *t != against && !members.contains(t) && !seen.contains(t))
+                .collect();
+            Unnamed::hide(&others, a);
+        }
     }
     if let Some(l) = &mut d.limited {
         l.conquests
@@ -299,7 +323,7 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
     // An empire that founded, lost or is locked out of a city, or whose mark or Great Work stands on another's land, is
     // "an unknown empire" too: the first unmet seat other than the owner stands in. Two screens tie one of them to its
     // map. The War plate lists the cities of ours that empire founded, and a replacement capital's panel names the
-    // original one it lost. A queued War names its target in all of these but a founder.
+    // original one it lost.
     let mut others: Vec<_> = (view.players.iter())
         .filter(|p| is_hidden(p.team))
         .map(|p| (!p.alive, p.vp, p.id))
@@ -309,13 +333,9 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
         .filter(|p| reachable.contains(&p.team))
         .map(|p| p.id)
         .collect();
-    let named: BTreeSet<PlayerId> = (others.iter().map(|(.., id)| *id))
-        .filter(|id| !of_unnamed(*id))
-        .collect();
     let replaced: BTreeSet<PlayerId> = (view.cities.iter())
         .filter(|c| c.visible && c.is_capital && !c.original_capital)
         .map(|c| c.owner)
-        .chain(named.iter().copied())
         .collect();
     let none = BTreeSet::new();
     let stand_in = |p: PlayerId, owner: Option<PlayerId>, tied: &BTreeSet<PlayerId>| {
@@ -338,8 +358,8 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
             for (p, tied) in [
                 (&mut c.founder, plate),
                 (&mut c.original_capital_of, &replaced),
-                (&mut c.occupied_from, &named),
-                (&mut c.occupation_lock, &named),
+                (&mut c.occupied_from, &none),
+                (&mut c.occupation_lock, &none),
             ]
             .into_iter()
             .chain(former.map(|p| (p, &none)))
@@ -349,30 +369,32 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
         }
         if view.units.iter().any(|u| u.occupation_lock.is_some()) {
             for u in view.units.iter_mut() {
-                u.occupation_lock = (u.occupation_lock).map(|p| stand_in(p, Some(u.owner), &named));
+                u.occupation_lock = (u.occupation_lock).map(|p| stand_in(p, Some(u.owner), &none));
             }
         }
-        let built = |t: &TileView| {
-            (t.landmark.as_ref()).is_some_and(|l| stand_in(l.of, t.owner, &named) != l.of)
+        // An unmet empire's own mark on land that isn't ours is here because a War on it is queued, so it keeps its seat.
+        let mark = |l: &crate::landmarks::Landmark, owner: Option<PlayerId>| {
+            if crate::data::is_great_work(l.building) || owner.is_some_and(|o| ours.contains(&o)) {
+                stand_in(l.of, owner, &none)
+            } else {
+                l.of
+            }
         };
-        if view.tiles.iter().any(built) {
+        let moved = |t: &TileView| (t.landmark.as_ref()).is_some_and(|l| mark(l, t.owner) != l.of);
+        if view.tiles.iter().any(moved) {
             for t in view.tiles.iter_mut() {
                 if let Some(l) = &mut t.landmark {
-                    l.of = stand_in(l.of, t.owner, &named);
+                    l.of = mark(l, t.owner);
                 }
             }
         }
-        for g in &mut view.courier_halls {
-            g.of = stand_in(g.of, Some(g.holder), &named);
-        }
-        for g in &mut view.imperial_diwans {
-            g.of = stand_in(g.of, Some(g.holder), &named);
-        }
-        for g in (view.colonias.iter_mut())
-            .chain(&mut view.royal_tombs)
-            .chain(&mut view.tomb_sites)
-        {
-            g.of = stand_in(g.of, Some(g.holder), &named);
+        let goals = (view.courier_halls.iter_mut().map(|g| (&mut g.of, g.holder)))
+            .chain((view.imperial_diwans.iter_mut()).map(|g| (&mut g.of, g.holder)))
+            .chain((view.colonias.iter_mut()).map(|g| (&mut g.of, g.holder)))
+            .chain((view.royal_tombs.iter_mut()).map(|g| (&mut g.of, g.holder)))
+            .chain((view.tomb_sites.iter_mut()).map(|g| (&mut g.of, g.holder)));
+        for (of, holder) in goals.filter(|(_, holder)| ours.contains(holder)) {
+            *of = stand_in(*of, Some(holder), &none);
         }
     }
     // Only the Celts are warned that taking a city ends its empire, and only of one they would sack
@@ -383,21 +405,23 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
         for c in view.cities.iter_mut() {
             let warned =
                 sacks && c.occupied_from.is_none() && !c.original_capital && c.founder != Some(me);
-            c.last_city &= warned || !unmet(c.occupied_from.unwrap_or(c.owner));
+            c.last_city &= warned || !of_unmet(c.occupied_from.unwrap_or(c.owner));
         }
     }
     // Cities and units. The app names a city's Walls "Walls" until contact, and shows a fogged city's Walls and their
     // level, but not its strength. Those raw numbers hold its people's bonuses, so work them out for ordinary people.
     let rules = view.rule_experiments;
     let eras: BTreeMap<PlayerId, u8> = view.players.iter().map(|p| (p.id, p.era)).collect();
-    if view.cities.iter().any(|c| of_unnamed(c.owner)) {
-        for c in view.cities.iter_mut().filter(|c| of_unnamed(c.owner)) {
+    if view.cities.iter().any(|c| of_unmet(c.owner)) {
+        for c in view.cities.iter_mut().filter(|c| of_unmet(c.owner)) {
             c.capture_bounty = None;
-            c.walls_building |= c.constantinople_walls_stage > 0;
-            c.constantinople_walls = false;
-            c.constantinople_walls_stage = 0;
-            c.construction
-                .take_if(|site| !crate::data::is_great_work(site.building));
+            if of_unmarked(c.owner) {
+                c.walls_building |= c.constantinople_walls_stage > 0;
+                c.constantinople_walls = false;
+                c.constantinople_walls_stage = 0;
+                c.construction
+                    .take_if(|site| !crate::data::is_great_work(site.building));
+            }
             if !c.visible {
                 let damage = c.walls_max_hp - c.walls_hp;
                 c.walls_max_hp =
@@ -416,8 +440,8 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
             }
         }
     }
-    if view.units.iter().any(|u| of_unnamed(u.owner)) {
-        for u in view.units.iter_mut().filter(|u| of_unnamed(u.owner)) {
+    if view.units.iter().any(|u| of_unmet(u.owner)) {
+        for u in view.units.iter_mut().filter(|u| of_unmet(u.owner)) {
             // A unit's card shows the moves it will have next turn, not what it had left.
             u.moves_left = u.max_moves;
             hide_handicap(u);
@@ -437,62 +461,28 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
         f.from = from;
     }
 
-    // A people two empires play: every screen adds the seat's name to a met one ("Athens · AI 6") and gives the later one
-    // another colour. Without the unmet one's people the guest cannot tell, so say so. A view already filtered has it.
+    // The second empire of a people wears another colour. Without the unmet ones' peoples the guest cannot tell who that
+    // is, so say so. A view already filtered has it.
     if !view.players.iter().any(|p| p.unmet) {
-        let peoples: Vec<_> = (view.players.iter()).map(|p| (p.team, p.faction)).collect();
-        let worn = crate::data::colors_worn(&peoples.iter().map(|p| p.1).collect::<Vec<_>>());
-        for (p, color) in view.players.iter_mut().zip(worn) {
-            p.twin = (peoples.iter()).any(|(team, f)| *team != p.team && *f == p.faction);
+        let peoples: Vec<_> = view.players.iter().map(|p| p.faction).collect();
+        for (p, color) in (view.players.iter_mut()).zip(crate::data::colors_worn(&peoples)) {
             p.wears = Some(color);
         }
     }
-    // The race names a lead above the average, and its decadence, only in a game that has decadence.
-    let decadence = view.rule_experiments.decadence_slope() != 0;
-    for p in view.players.iter_mut().filter(|p| hidden.contains(&p.team)) {
-        let mut shown = PlayerPublic {
+    for p in view.players.iter_mut().filter(|p| of_unmet(p.id)) {
+        *p = PlayerPublic {
             era: if mapped.contains(&p.id) { p.era } else { 0 },
-            army: if armies.contains(&p.team) { p.army } else { 0 },
+            faction: if on_cards.contains(&p.id) {
+                p.faction
+            } else {
+                UNMET_PEOPLE
+            },
             ..stranger(p)
         };
-        if !unnamed.contains(&p.id) {
-            // We are about to declare War on it: who it is, and its row in the Rivals list.
-            shown = PlayerPublic {
-                unmet: false,
-                twin: p.twin,
-                wears: p.wears,
-                name: p.name.clone(),
-                faction: p.faction,
-                difficulty: p.difficulty,
-                search: p.search,
-                gold: p.gold,
-                army: p.army,
-                cities: p.cities,
-                science: p.science,
-                capital_stands: p.capital_stands,
-                tomb_work: p.tomb_work,
-                tomb_turns: p.tomb_turns,
-                lead_percent: if decadence { p.lead_percent.max(0) } else { 0 },
-                decadence_percent: if decadence { p.decadence_percent } else { 0 },
-                ..shown
-            };
-        }
-        *p = shown;
     }
-    // The screens add up a team's army, Gold, cities and Science, so its first living member carries the whole.
-    for team in &hidden {
-        let mut members = view
-            .players
-            .iter_mut()
-            .filter(|p| p.team == *team && p.alive);
-        let Some(first) = members.next() else {
-            continue;
-        };
-        for p in members {
-            first.army += std::mem::take(&mut p.army);
-            first.gold += std::mem::take(&mut p.gold);
-            first.cities += std::mem::take(&mut p.cities);
-            first.science += std::mem::take(&mut p.science);
+    for (g, (work, turns)) in view.tomb_sites.iter().zip(works) {
+        if let Some(p) = view.players.iter_mut().find(|p| p.id == g.of && p.unmet) {
+            (p.tomb_work, p.tomb_turns) = (work, turns);
         }
     }
 }
@@ -509,7 +499,6 @@ fn stranger(p: &PlayerPublic) -> PlayerPublic {
         vp_sources: unnamed_sources(p),
         capitals_taken: p.capitals_taken.clone(),
         unmet: true,
-        twin: false,
         wears: None,
         name: String::new(),
         faction: UNMET_PEOPLE,

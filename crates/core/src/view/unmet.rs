@@ -78,9 +78,10 @@ pub fn hide_unmet(view: &mut PlayerView) {
         .map(|p| p.id)
         .collect();
     // The Yam Relay Station names the Mongols. On land we have not explored, its tile's owner would still mark the
-    // place. Only the Mongols build a landmark that isn't a Great Work, so other games skip the search for one, and
-    // the tiles are shared with the cache: copy them only when one changes.
-    let mongols = (view.players.iter()).any(|p| hidden(p.team) && p.faction == Faction::Mongols);
+    // place. Only the Mongols build a landmark that isn't a Great Work, so other games skip the search for one (a guest is
+    // not told who an unmet empire is), and the tiles are shared with the cache: copy them only when one changes.
+    let mongols =
+        (view.players.iter()).any(|p| hidden(p.team) && (p.unmet || p.faction == Faction::Mongols));
     let station = |t: &TileView| {
         t.landmark.as_ref().is_some_and(|l| {
             !crate::data::is_great_work(l.building)
@@ -598,7 +599,6 @@ impl Guess {
             alive: p.alive,
             vp: p.vp,
             unmet: true,
-            twin: false,
             wears: None,
             // Hidden.
             name: String::new(),

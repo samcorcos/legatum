@@ -259,7 +259,7 @@ export function DiplomacyPanel() {
   const d = view.diplomacy;
   // An empire not met yet is hidden, as in the rivals table: one line counts them.
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const teams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
+  const teams = living.filter((s) => !hiddenEmpire(view, s.team));
   const unmetCount = living.length - teams.length;
   const team = selected !== null && teams.some((s) => s.team === selected) ? selected : teams[0]?.team;
   const selectedStanding = team === undefined ? undefined : teams.find((s) => s.team === team);
@@ -341,7 +341,7 @@ export function DiplomacyPanel() {
                 {recentOfferOutcomes(view, reportHistory, seat, s.team).map((o) => <p className={`offer-outcome ${o.kind}`} data-testid="offer-outcome" key={`${o.turn}-${o.text}`}>{o.text}{o.why && <><br />{o.why}</>}</p>)}
                 {/* Show who committed a betrayal and how long the other team (or third-party AI empires) remember. */}
                 {betrayalsBy(view, s.team).map((b) => {
-                  const victim = b.against === view.team ? 'your team' : hiddenEmpire(view, b.against, orders, errors) ? UNKNOWN_EMPIRE : withThe(empireTitle(view, b.against));
+                  const victim = b.against === view.team ? 'your team' : hiddenEmpire(view, b.against) ? UNKNOWN_EMPIRE : withThe(empireTitle(view, b.against));
                   return <p className="betrayal-line" key={`${b.against}-${b.turn}`}>
                     {isTeamAlive(view, b.against)
                       ? `Betrayal on turn ${b.turn}: ${victim} won't ally until turn ${b.until}`

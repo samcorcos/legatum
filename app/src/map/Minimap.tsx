@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { declaredWarTeams, hideUnmetLandmarks, unmetTeam, withDeclaredWars } from '../empires';
+import { hideUnmetLandmarks, withDeclaredWars } from '../empires';
 import { shallow } from 'zustand/shallow';
 import { knownBounds } from './knownBounds';
 import { isReadOnlyObserver, useGame } from '../store';
@@ -89,9 +89,11 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
   >({ phase: 'idle' });
   const orders = useGame((st) => st.orders[st.seat]);
   const orderErrors = useGame((st) => st.errors[st.seat]);
-  const marks = useMemo(() => hideUnmetLandmarks(withDeclaredWars(view, orders, orderErrors)), [view, orders, orderErrors]);
+  // A queued War shows its empire's unique landmarks and nothing else about it (`withDeclaredWars`).
+  const contact = useMemo(() => withDeclaredWars(view, orders, orderErrors), [view, orders, orderErrors]);
+  const marks = useMemo(() => hideUnmetLandmarks(view, contact), [view, contact]);
   const observer = useGame(isReadOnlyObserver);
-  const { w, h, scale, minX, minY } = useMemo(() => liveLayout(marks, maxW, maxH, observer), [marks, maxW, maxH, observer]);
+  const { w, h, scale, minX, minY } = useMemo(() => liveLayout(contact, maxW, maxH, observer), [contact, maxW, maxH, observer]);
   const layout = useMemo(() => ({ w, h, scale, minX, minY }), [w, h, scale, minX, minY]);
 
   useEffect(() => {
@@ -116,16 +118,14 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
     const layout = liveLayout(next, maxW, maxH, observer);
     nextBase.current = { tiles: next.tiles, me: next.me, layout, dpr, base: minimapBase(next, layout, dpr) };
   }), [maxW, maxH, observer]);
-  // A War queued on an unmet empire recolours its territory at once (#2805).
-  const declaredUnmetKey = declaredWarTeams(orders, orderErrors).filter((t) => unmetTeam(view, t)).join(',');
   const base = useMemo(() => {
     const early = nextBase.current;
     nextBase.current = null;
-    const { canvas, drawn } = !declaredUnmetKey && early && early.tiles === view.tiles && early.me === view.me && shallow(early.layout, layout) && early.dpr === dpr
+    const { canvas, drawn } = early && early.tiles === view.tiles && early.me === view.me && shallow(early.layout, layout) && early.dpr === dpr
       ? early.base : minimapBase(view, layout, dpr);
     if (drawn) baseRetries.current = 0;
     return canvas;
-  }, [view.tiles, view.me, layout, dpr, baseEpoch, declaredUnmetKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view.tiles, view.me, layout, dpr, baseEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Free previous offscreen minimap canvas immediately (Safari holds canvas memory until GC otherwise).
   useEffect(() => () => { base.width = 0; base.height = 0; }, [base]);

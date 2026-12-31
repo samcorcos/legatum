@@ -1459,7 +1459,7 @@ impl Host {
                     .retain(|o| !matches!(o, Order::CampaignReport { .. }));
                 seat.set_ready(false);
                 let player = seat.player;
-                // A declaration queued on an unmet empire names it, and cancelling it hides it again.
+                // A War queued on an unmet empire shows its landmarks, and cancelling it hides them again.
                 let seat = &game.seats[seat_index];
                 let own = (!local && before != game.declared_wars(seat))
                     .then(|| game.seat_view_message(seat, local));
@@ -5329,14 +5329,23 @@ mod tests {
         assert_eq!(peoples(&rb), [true, true]);
     }
 
-    /// Every screen names the empire once a War on it is queued, so the host names it then and hides it again when the
-    /// War is cancelled. A queued War is not contact: its other facts stay out.
+    /// A queued War shows the empire's own landmarks until it is cancelled, and still names nobody.
     #[test]
-    fn a_queued_war_names_the_empire_until_it_is_cancelled() {
-        let (mut host, [_, b], [_ra, rb]) = guest_room(|s| secret_empire(s, Faction::Rome, 70));
+    fn a_queued_war_sends_the_empires_landmarks_until_it_is_cancelled() {
+        let (mut host, [_, b], [_ra, rb]) = guest_room(|s| {
+            secret_empire(s, Faction::Mongols, 70);
+            s.map.tiles[0].landmark = Some(legatum_core::landmarks::Landmark {
+                building: legatum_core::BuildingKind::YamRelayStation,
+                city: legatum_core::CityId(99),
+                of: PlayerId(3),
+            });
+        });
         let before = last_of_type(&drain(&rb), "view");
+        let hidden = ("India".into(), "".into(), 0.into());
         assert_eq!(before["view"]["players"][3]["unmet"], true);
-        assert_eq!(row(&before, 3), ("India".into(), "".into(), 0.into()));
+        assert_eq!(row(&before, 3), hidden);
+        let station = |m: &Value| !m["view"]["tiles"][0]["landmark"].is_null();
+        assert!(!station(&before));
         let war = Order::DeclareWar {
             against: TeamId(3),
             breach: false,
@@ -5347,13 +5356,9 @@ mod tests {
             last_of_type(&sent, "validation")["errors"],
             serde_json::json!([])
         );
-        let named = last_of_type(&sent, "view");
-        assert_eq!(
-            row(&named, 3),
-            ("Rome".into(), "Secret 70".into(), 70.into())
-        );
-        assert_eq!(named["view"]["players"][3]["economy"], 0);
-        assert_eq!(named["view"]["players"][2]["unmet"], true);
+        let queued = last_of_type(&sent, "view");
+        assert!(station(&queued));
+        assert_eq!(queued["view"]["players"], before["view"]["players"]);
         host.message(b, orders(&host, Vec::new())).unwrap();
         assert_eq!(last_of_type(&drain(&rb), "view")["view"], before["view"]);
         // Orders that change no declaration send no view.

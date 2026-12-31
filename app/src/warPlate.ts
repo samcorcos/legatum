@@ -5,7 +5,7 @@ import { cityTileDefender, outriderBlocks } from './combat';
 import { itemName } from './data';
 import { relationWith, warDeclaration } from './diplomacy';
 import { thirdPartyBetrayalLine, warLines } from './diplomacyTerms';
-import { empireMembers, empireTitle, headNameIfMet, titleIfMet, unmetTeam } from './empires';
+import { empireMembers, empireTitle, headNameIfMet, isTeamAlive, titleIfMet, unmetTeam } from './empires';
 import { distance, hexEq } from './hex';
 import { pluralPeople } from './plural';
 import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar, waiverNote } from './rivalWin';
@@ -33,19 +33,24 @@ export function warFacts(view: PlayerView, team: TeamId): string[] {
   ];
 }
 
-/** Each side's army points, you first. */
-export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []): { team: TeamId; name: string; points: number; you: boolean }[] | null {
+/** What the War plate says in place of army points when you have not met the empire you are declaring War on. */
+export const UNKNOWN_ARMY = "You haven't met this empire. Its army strength is unknown.";
+
+/** Each side's army points, you first. An empire you have not met has none to show (`points: null`): never a number or a guess (#4553). */
+export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []): { team: TeamId; name: string; points: number | null; you: boolean }[] | null {
   const army = (t: TeamId) => {
     const members = view.players.filter((p) => p.team === t && p.alive);
     return members.length && members.every((p) => p.army !== undefined)
       ? members.reduce((n, p) => n + p.army!, 0) : null;
   };
   if (!view.standings.some((s) => s.team === view.team) || !view.standings.some((s) => s.team === team)) return null;
-  const ours = army(view.team), theirs = army(team);
-  if (ours === null || theirs === null) return null;
+  const unmet = (t: TeamId) => unmetTeam(view, t) && isTeamAlive(view, t);
+  const shown = (t: TeamId) => (unmet(t) ? null : army(t));
+  const ours = army(view.team), theirs = shown(team);
+  if (ours === null || (theirs === null && !unmet(team))) return null;
   const more = [...new Set(extras)].filter((t) => t !== view.team && t !== team).flatMap((t) => {
-    const points = army(t);
-    return points !== null && view.standings.some((s) => s.team === t) ? [{ team: t, name: titleIfMet(view, t), points, you: false }] : [];
+    const points = shown(t);
+    return (points !== null || unmet(t)) && view.standings.some((s) => s.team === t) ? [{ team: t, name: titleIfMet(view, t), points, you: false }] : [];
   });
   return [{ team: view.team, name: 'You', points: ours, you: true }, { team, name: titleIfMet(view, team), points: theirs, you: false }, ...more];
 }

@@ -11,7 +11,7 @@ type Msg = { type: string; [k: string]: unknown };
 export interface Told { view: PlayerView; events: Event[] }
 export interface Room { first: PlayerView; orders(orders: Order[]): PlayerView; endTurn(): Told; free(): void }
 
-/** A checked-in save with every empire up to `guest` played by a person, as people take the first seats. `strangers`: the guest has met nobody it is not at War or allied with. `betrayals`: some empires betrayed others lately. `chips`: decadence is on, and the first two empires are Egypt at work on a Royal Tomb. */
+/** A checked-in save with every empire up to `guest` played by a person, as people take the first seats. `strangers`: the guest has met nobody it is not at War or allied with. `betrayals`: some empires betrayed others lately. `chips`: decadence is on, and the first two empires are Egypt at work on a Royal Tomb, and each empire has a mission under way and one that scores while it holds a city. */
 export function guestSave(name: string, guest: number, strangers: boolean, betrayals = false, chips = false): string {
   const file = resolve(process.cwd(), `e2e/saves/${name}.current.legatum.gz`);
   let game = currentGame((JSON.parse(gunzipSync(readFileSync(file)).toString('utf8')) as { game: string }).game);
@@ -27,6 +27,15 @@ export function guestSave(name: string, guest: number, strangers: boolean, betra
   if (chips) {
     game = game.replace('"setup":{', '"setup":{"rule_experiments":{"decadence_slope":20},').replaceAll('"faction":"Switzerland"', '"faction":"Egypt"')
       .replaceAll('"faction_goal_done":', '"tomb_work":true,"tomb_turns":6,"decadence_percent":8,"faction_goal_done":');
+    const cities = Object.values((JSON.parse(game) as { cities: Record<string, { id: number; name: string; owner: number }> }).cities);
+    let player = 0;
+    game = game.replaceAll('"faction_goal_done":', () => {
+      const own = cities.filter((c) => c.owner === player);
+      player++;
+      // Slots are numbered from 1, two to a chapter: chapter 1 under way, chapter 4 held.
+      const record = (c: { id: number; name: string } | undefined, state: object) => ({ city: c?.id ?? 0, city_name: c?.name ?? '', started: 9, base_population: 1, counts: [], ...state });
+      return `"missions":${JSON.stringify({ 1: record(own[0], { active: true }), 7: record(own.at(-1), { done: 30, scoring: true }) })},"faction_goal_done":`;
+    });
   }
   if (!strangers) return game;
   for (const list of ['proposals', 'replies', 'calls', 'call_attempts']) game = emptied(game, list);

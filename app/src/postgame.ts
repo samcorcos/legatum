@@ -156,6 +156,7 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
       // Fallback for online guests, replays, deferred views without a precomputed perspective, and
       // standalone views without a live `WasmGame`: send only the narrow `PostGameInput` subset
       // (omitting map tiles, units, cities, replay deltas, and unused chart series).
+      const unmet = neutral ? new Set<PlayerId>() : unmetSeats(view);
       const input = {
         me: view.me,
         team: view.team,
@@ -166,8 +167,7 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
           faction: p.faction,
           team: p.team,
           alive: p.alive,
-          twin: p.twin,
-          unmet: p.unmet,
+          unmet: unmet.has(p.id),
         })),
         standings: (view.standings ?? []).map((s) => ({ members: s.members, target: s.target })),
         history: {

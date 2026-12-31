@@ -102,85 +102,83 @@ fn contact_or_a_war_sends_the_real_facts() {
     }
 }
 
-/// A queued War can be cancelled. It names the empire and fills its Rivals row, as on screen, and nothing else.
+/// A queued War can be cancelled. It shows the empire's own landmarks and missions, as the map does, and nothing else.
 #[test]
-fn a_queued_war_sends_only_the_rivals_row() {
+fn a_queued_war_sends_only_the_empires_landmarks() {
     let on = [TeamId(2)];
-    let mut a = secrets(Faction::Sparta);
-    let v = sent(&a, &on);
-    let (p, real) = (public(&v, UNMET), player_view(&a, ME));
-    let real = public(&real, UNMET);
-    assert!(!p.unmet);
-    assert_eq!((&p.name, p.faction), (&real.name, real.faction));
-    assert_eq!(
-        (p.gold, p.army, p.science),
-        (real.gold, real.army, real.science)
+    let (none, station, at) = hidden_station();
+    let (before, v) = (sent(&station, &[]), sent(&station, &on));
+    assert_eq!(before.tiles[at].landmark, None);
+    let l = v.tiles[at].landmark.as_ref().unwrap();
+    assert_eq!(l.of, UNMET);
+    assert_eq!(public(&v, UNMET), public(&before, UNMET));
+    assert_eq!(v.diplomacy, before.diplomacy);
+    // A War queued on somebody else shows none of it.
+    assert_eq!(sent(&station, &[TeamId(3)]).tiles[at].landmark, None);
+    // Two empires of one people are the same until contact.
+    let (a, b) = (secrets(Faction::Mongols), none);
+    assert_ne!(
+        player_view(&a, ME),
+        player_view(&b, ME),
+        "the leak it guards"
     );
-    assert_eq!((p.economy, p.advancement), (0, 0));
-    assert!(real.economy > 0, "the leak it guards");
-    assert!(!v.diplomacy.met.contains(&TeamId(2)));
-    // Nobody else is named, and whom it fights stays hidden.
-    assert!(public(&v, OTHER).unmet);
-    let peace = |v: &PlayerView| {
-        (v.diplomacy.relations.iter())
-            .all(|r| !r.between(TeamId(2), TeamId(3)) || r.state == RelationState::Peace)
-    };
-    assert!(peace(&v));
-    set_state(&mut a, 2, 3, RelationState::Peace);
-    assert_eq!(sent(&a, &on), v);
-    // Nor what no screen shows because of it, whatever that is.
-    let mut full = player_view(&a, ME);
-    let p = full.players.iter_mut().find(|p| p.id == UNMET).unwrap();
-    (p.era, p.power, p.lead_percent, p.decadence_percent) = (3, 50, 40, 30);
-    full.research.era_firsts = vec![(1, UNMET)];
-    assert!(full.great_works.iter().any(|g| g.player == UNMET));
-    hide_unmet_for_guest(&mut full, &on);
-    assert_eq!(public(&full, UNMET), public(&v, UNMET));
-    assert!(full.great_works.iter().all(|g| g.player != UNMET));
-    let mut other = player_view(&a, ME);
-    other.research.era_firsts = vec![(1, OTHER)];
-    hide_unmet_for_guest(&mut other, &on);
-    assert_eq!(full.research.era_firsts, other.research.era_firsts);
-    // Its row does show the work on a Royal Tomb, and its lead and decadence where the game has decadence.
-    let mut full = player_view(&a, ME);
-    full.rule_experiments.decadence_slope = Some(20);
-    let p = full.players.iter_mut().find(|p| p.id == UNMET).unwrap();
-    (p.power, p.lead_percent, p.decadence_percent) = (50, 40, 8);
-    (p.tomb_work, p.tomb_turns) = (true, 6);
-    hide_unmet_for_guest(&mut full, &on);
-    let p = public(&full, UNMET);
-    assert_eq!((p.lead_percent, p.decadence_percent), (40, 8));
-    assert_eq!((p.tomb_work, p.tomb_turns, p.power), (true, 6, 0));
-    // A lead below the average has no chip.
-    let behind = |lead| {
-        let mut v = player_view(&a, ME);
-        v.rule_experiments.decadence_slope = Some(20);
-        let p = v.players.iter_mut().find(|p| p.id == UNMET).unwrap();
-        p.lead_percent = lead;
-        hide_unmet_for_guest(&mut v, &on);
-        v
-    };
-    assert_eq!(behind(-10), behind(-40));
-    // Cancelled, it is unknown again.
-    assert_eq!(sent(&a, &[]), sent(&game(Faction::Sparta), &[]));
+    let rows = |s: &GameState| sent(s, &on).players;
+    assert_eq!(rows(&a), rows(&b));
 }
 
-/// The map draws towns in their owner's era and the War plate compares armies, so those two are sent with a city.
+/// A grey city's card has the missions and the Royal Tomb it holds once a War is queued on its owner.
 #[test]
-fn a_city_on_the_map_sends_its_owners_era_and_army() {
+fn a_queued_war_sends_the_missions_and_tomb_of_the_cities_on_the_map() {
+    // Seat 2 has five missions done, which no card shows. Give it one under way and one that scores while it holds the city.
+    let mut s = two_grey_cities(2, 3);
+    let done = s.player(UNMET).missions.values().next().unwrap().clone();
+    let slot = |chapter| crate::missions::Slot { chapter, route: 2 }.key();
+    let under_way = crate::missions::MissionRecord {
+        active: true,
+        done: None,
+        scoring: false,
+        ..done.clone()
+    };
+    let missions = &mut s.player_mut(UNMET).missions;
+    missions.insert(slot(HELD_FROM), done);
+    missions.insert(slot(HELD_FROM + 1), under_way);
+    s.player_mut(UNMET).tomb_turns = 6;
+    let shown = |on: &[TeamId]| {
+        let v = sent(&s, on);
+        let theirs = || v.missions.iter().filter(|m| m.player == UNMET);
+        assert!(theirs().all(|m| m.since.is_none() && !m.prize_given && m.chapter >= HELD_FROM));
+        // The name of a mission is its people's own.
+        let people = if theirs().count() > 0 {
+            s.player(UNMET).faction
+        } else {
+            UNMET_PEOPLE
+        };
+        let p = public(&v, UNMET);
+        assert!(p.unmet && p.name.is_empty());
+        assert_eq!(p.faction, people);
+        (theirs().count(), v.tomb_sites.len(), p.tomb_turns)
+    };
+    assert_eq!(shown(&[]), (0, 0, 0));
+    assert_eq!(shown(&[TeamId(3)]), (0, 0, 0));
+    assert_eq!(shown(&[TeamId(2)]), (2, 1, 6));
+}
+
+/// The map draws towns in their owner's era, so that is sent with a city. No screen gives its army points.
+#[test]
+fn a_city_on_the_map_sends_its_owners_era() {
     let s = two_grey_cities(2, 3);
     let (v, real) = (sent(&s, &[]), player_view(&s, ME));
     for p in [UNMET, OTHER] {
         let (sent, real) = (public(&v, p), public(&real, p));
-        assert_eq!((sent.era, sent.army), (real.era, real.army));
+        assert_eq!(sent.era, real.era);
         assert!(sent.unmet && real.army > 0);
-        assert_eq!((sent.gold, sent.cities, sent.power), (0, 0, 0));
+        assert_eq!(
+            (sent.army, sent.gold, sent.cities, sent.power),
+            (0, 0, 0, 0)
+        );
     }
     // Nothing of seat 4 is known.
-    assert_eq!(
-        (public(&v, PlayerId(4)).era, public(&v, PlayerId(4)).army),
-        (0, 0)
-    );
+    assert_eq!(public(&v, PlayerId(4)).era, 0);
     // The owners stay true: an order or a forecast must reach the right empire.
     let owners = |v: &PlayerView| v.cities.iter().map(|c| c.owner).collect::<Vec<_>>();
     assert_eq!(owners(&v), owners(&real));
@@ -196,10 +194,8 @@ fn a_brain_reads_the_same_from_what_a_guest_is_sent() {
             assert_ne!(full, guest, "position {i}");
             hide_unmet(&mut full);
             hide_unmet(&mut guest);
-            // What only a guest is told about names and colours; no planner reads it.
-            for p in guest.players.iter_mut() {
-                (p.twin, p.wears) = (false, None);
-            }
+            // What only a guest is told about colours; no planner reads it.
+            guest.players.iter_mut().for_each(|p| p.wears = None);
             assert_eq!(full, guest, "position {i}, declared {declared:?}");
         }
     }
@@ -408,25 +404,21 @@ fn only_the_race_leaders_wars_are_sent() {
     assert!(declare(4).blocked_reason.is_some());
 }
 
-/// A screen tells twins apart by the seat's name and by colour, also when the other twin is not met.
+/// Empires of one people wear different colours, also when one of them is not met.
 #[test]
-fn a_met_empire_keeps_its_name_and_colour_when_its_twin_is_not_met() {
+fn a_met_empire_keeps_its_colour_when_its_twin_is_not_met() {
     let mut s = game(Faction::Sparta);
     let people = s.player(MET).faction;
     s.player_mut(UNMET).faction = people;
     let v = sent(&s, &[]);
-    assert_eq!(
-        (public(&v, MET).twin, public(&v, MET).wears),
-        (true, Some(people))
-    );
+    assert_eq!(public(&v, MET).wears, Some(people));
     // Met the other way round, the later of the two wears another colour.
     (s.diplomacy.as_mut().unwrap()).meet(TeamId(0), TeamId(2));
     let d = s.diplomacy.as_mut().unwrap();
     d.contacts = Some([(TeamId(0), TeamId(2))].into());
     let v = sent(&s, &[]);
-    assert!(public(&v, MET).unmet && !public(&v, MET).twin);
-    let p = public(&v, UNMET);
-    assert!(p.twin && p.wears.is_some_and(|f| f != people));
+    assert!(public(&v, MET).unmet && public(&v, MET).wears.is_none());
+    assert!(public(&v, UNMET).wears.is_some_and(|f| f != people));
 }
 
 /// The orders that wait for our units to leave would show that the empire we met is the unmet one's ally.
@@ -460,15 +452,16 @@ fn a_met_empires_betrayal_does_not_say_which_unmet_empire_it_was() {
     };
     assert_eq!(told(1, 3, &[]), told(1, 2, &[]));
     assert_eq!(told(1, 3, &[]).len(), 1);
-    // An unmet empire has no row, until a War queued on it gives it one.
-    assert!(told(3, 1, &[]).is_empty());
-    assert_eq!(told(3, 1, &[TeamId(3)])[0].against, TeamId(1));
-    assert_eq!(told(1, 3, &[TeamId(3)])[0].against, TeamId(3));
+    // An unmet empire has no row, and a War queued on it changes neither.
+    for on in [vec![], vec![TeamId(3)]] {
+        assert!(told(3, 1, &on).is_empty());
+        assert_eq!(told(1, 3, &on), told(1, 2, &[]));
+    }
 }
 
 /// Only a leader far enough ahead gets the coalition strip, which shows its wars and offers War on it.
 #[test]
-fn a_leader_by_a_little_keeps_its_wars_and_army_hidden() {
+fn a_leader_by_a_little_keeps_its_wars_hidden() {
     let shown = |vp: [u32; 3]| {
         let mut s = coalition(28, &[], None);
         s.diplomacy.as_mut().unwrap().pact = None;
@@ -484,19 +477,17 @@ fn a_leader_by_a_little_keeps_its_wars_and_army_hidden() {
             };
         }
         hide_unmet_for_guest(&mut v, &[]);
-        let war = (v.diplomacy.relations.iter()).any(|r| r.state == RelationState::War);
-        (war, public(&v, UNMET).army > 0)
+        (v.diplomacy.relations.iter()).any(|r| r.state == RelationState::War)
     };
     // The race counts on 10 VP, so of 20 it takes 6.
-    assert_eq!(shown([6, 0, 0]), (true, true));
+    assert!(shown([6, 0, 0]));
     for vp in [[2, 0, 0], [5, 0, 0], [6, 0, 1], [9, 0, 9]] {
-        assert_eq!(shown(vp), (false, false), "{vp:?}");
+        assert!(!shown(vp), "{vp:?}");
     }
 }
 
-/// The War plate opens from a city or unit, so land alone gives the map an era and the plate nothing.
 #[test]
-fn a_tile_alone_sends_its_owners_era_but_not_its_army() {
+fn a_tile_alone_sends_its_owners_era() {
     let mut s = game(Faction::Sparta);
     let at = (s.map.tiles.iter())
         .position(|t| t.owner == Some(ME))
@@ -505,28 +496,72 @@ fn a_tile_alone_sends_its_owners_era_but_not_its_army() {
     let mut v = player_view(&s, ME);
     assert!(v.unmet_team(TeamId(2)));
     v.players.iter_mut().for_each(|p| p.era = 2);
-    assert!(public(&v, UNMET).army > 0);
     hide_unmet_for_guest(&mut v, &[]);
-    let p = public(&v, UNMET);
-    assert_eq!((p.era, p.army), (2, 0));
+    assert_eq!(public(&v, UNMET).era, 2);
+    assert_eq!(public(&v, OTHER).era, 0);
 }
 
-/// An Alliance offer we can't make shows no armies, so an empire it would bring into a war stays unknown.
+/// A battle preview makes the units of every empire a War brings in hostile, so those on the map must be the right ones.
 #[test]
-fn an_offer_sends_no_army_of_the_wars_it_would_bring() {
-    let mut s = coalition(28, &[], None);
-    s.diplomacy.as_mut().unwrap().pact = None;
-    set_state(&mut s, 0, 1, RelationState::Peace);
-    set_state(&mut s, 1, 4, RelationState::War);
-    let far = PlayerId(4);
-    let v = player_view(&s, ME);
-    let brings = (v.diplomacy.actions.iter()).any(|a| {
-        matches!(a.order, Order::ProposeTreaty { to, .. } if to == TeamId(1))
-            && (a.new_wars.iter().chain(&a.calls))
-                .any(|w| w.enemy == TeamId(4) || w.team == TeamId(4))
-    });
-    assert!(brings, "the leak it guards");
-    assert_eq!(public(&sent(&s, &[]), far).army, 0);
+fn a_declaration_keeps_the_seats_of_empires_on_the_map() {
+    for ally in [2, 3, 4] {
+        let mut s = two_grey_cities(2, 3);
+        // Seat 1 is met. Seats 2 and 3 have a city on the map, seat 4 nothing.
+        set_state(&mut s, 0, 1, RelationState::Peace);
+        set_state(&mut s, 1, ally, RelationState::Alliance);
+        let joins = |v: &PlayerView| {
+            let war =
+                |o: &Order| matches!(o, Order::DeclareWar { against, .. } if *against == TeamId(1));
+            let a = v.diplomacy.actions.iter().find(|a| war(&a.order)).unwrap();
+            (a.new_wars.iter().filter(|w| w.enemy == TeamId(0)))
+                .map(|w| w.team)
+                .collect::<Vec<_>>()
+        };
+        let full = joins(&player_view(&s, ME));
+        assert!(full.contains(&TeamId(ally)), "{full:?}");
+        assert_eq!(joins(&sent(&s, &[])), full);
+    }
+}
+
+/// The War plate says that "an unknown empire" joins the War, not which.
+#[test]
+fn a_declaration_does_not_say_which_unmet_empire_would_join() {
+    let with = |x: u8| {
+        let mut s = coalition(28, &[], None);
+        s.diplomacy.as_mut().unwrap().pact = None;
+        for t in [1, 2] {
+            set_state(&mut s, 0, t, RelationState::Peace);
+            set_state(&mut s, t, x, RelationState::Alliance);
+        }
+        s
+    };
+    let wars = |v: &PlayerView, on: u8| {
+        (v.diplomacy.actions.iter())
+            .find(|a| matches!(a.order, Order::DeclareWar { against, .. } if against == TeamId(on)))
+            .map(|a| (a.blocked_reason.clone(), a.new_wars.clone()))
+            .unwrap()
+    };
+    let (a, b) = (with(3), with(4));
+    let mut shown = 0;
+    for on in [1, 2] {
+        let full = [&a, &b].map(|s| wars(&player_view(s, ME), on));
+        assert_ne!(full[0], full[1], "the leak it guards");
+        let told = [&a, &b].map(|s| wars(&sent(s, &[]), on));
+        assert_eq!(told[0], told[1]);
+        if told[0].0.is_none() {
+            assert_eq!(told[0].1.len(), full[0].1.len());
+            let target =
+                |w: &&crate::diplomacy::NewWar| w.team == TeamId(on) || w.enemy == TeamId(on);
+            let count = |w: &[crate::diplomacy::NewWar]| w.iter().filter(target).count();
+            assert_eq!(
+                count(&told[0].1),
+                count(&full[0].1),
+                "the target keeps its seat"
+            );
+            shown += 1;
+        }
+    }
+    assert!(shown > 0);
 }
 
 /// "An unknown empire shared its learning": the prompt and the report name the same seat, whoever it was.
@@ -634,7 +669,6 @@ fn a_player_called_gold_does_not_change_other_sentences() {
 fn an_alliance_offer_does_not_say_which_unmet_empire_our_friend_fights() {
     use crate::diplomacy::{PeaceProposal, ProposalId, TreatyKind};
     let with = |x: u8, in_sight: bool| {
-        // With their cities in sight the War plate can show both armies, which still does not say whom our friend fights.
         let mut s = if in_sight {
             two_grey_cities(2, 3)
         } else {
@@ -697,10 +731,6 @@ fn an_alliance_offer_does_not_say_which_unmet_empire_our_friend_fights() {
             x.iter().map(|(_, w, c)| (w.len(), c.len())).collect()
         };
         assert_eq!(count(&brings(&guest_a)), count(&full));
-        if !in_sight {
-            assert_eq!(public(&guest_a, UNMET).army, 0);
-            assert_eq!(public(&guest_a, OTHER).army, 0);
-        }
         assert_eq!(guest_a.diplomacy, guest_b.diplomacy);
     }
 }
@@ -709,7 +739,7 @@ fn an_alliance_offer_does_not_say_which_unmet_empire_our_friend_fights() {
 /// unknown empire" or on no screen.
 #[test]
 fn the_past_does_not_say_which_unmet_empire_it_was() {
-    // Their cities are in sight and their armies known. That does not say which of them founded another's city.
+    // Their cities are in sight. That does not say which of them founded another's city.
     let founded = |x: u8| {
         let mut s = two_grey_cities(2, 3);
         let c = s.cities.values_mut().find(|c| c.owner == MET).unwrap();
@@ -817,29 +847,6 @@ fn a_unit_tells_an_unmet_empires_level_only_where_its_strength_does() {
     assert_ne!(told(Easy, Spearman).units, told(Hard, Spearman).units);
 }
 
-/// The War plate and the Rivals list add up a team's members, so how its army and Gold are split stays hidden.
-#[test]
-fn a_teams_split_is_not_sent() {
-    let mut s = two_grey_cities(2, 3);
-    s.player_mut(OTHER).team = s.team_of(UNMET);
-    let split = |on: &[TeamId], one: [i32; 4], two: [i32; 4]| {
-        let mut v = player_view(&s, ME);
-        for (id, n) in [(UNMET, one), (OTHER, two)] {
-            let p = v.players.iter_mut().find(|p| p.id == id).unwrap();
-            (p.army, p.gold, p.cities, p.science) = (n[0], n[1], n[2] as u32, n[3]);
-        }
-        hide_unmet_for_guest(&mut v, on);
-        v
-    };
-    for on in [vec![], vec![TeamId(2)]] {
-        let v = split(&on, [10, 5, 1, 7], [90, 15, 3, 3]);
-        assert_eq!(v, split(&on, [40, 10, 2, 4], [60, 10, 2, 6]));
-        assert_eq!(public(&v, UNMET).army + public(&v, OTHER).army, 100);
-        let gold = if on.is_empty() { 0 } else { 20 };
-        assert_eq!(public(&v, UNMET).gold + public(&v, OTHER).gold, gold);
-    }
-}
-
 /// Two screens tie a city's past to an empire on the map: the War plate lists our cities it founded, and a replacement
 /// capital's panel names the original one it lost.
 #[test]
@@ -899,25 +906,17 @@ fn an_offer_keeps_apart_teams_whose_members_scores_interleave() {
     assert_eq!(enemies.len(), 3);
 }
 
-/// What taking Constantinople brings is on its city's cards. With a War queued on an unmet Byzantium, the guest reads them.
+/// Only Byzantium's capital falls the way it does, so a word of it would name an unmet Byzantium.
 #[test]
-fn an_unmet_byzantiums_capital_is_told_only_with_a_war_queued_and_its_city_on_the_map() {
-    let told = |s: &GameState, on: &[TeamId]| sent(s, on).byzantine_capitals.len();
-    let mut far = game(Faction::Byzantium);
-    assert_eq!(player_view(&far, ME).byzantine_capitals.len(), 1);
-    assert_eq!((told(&far, &[]), told(&far, &[TeamId(2)])), (0, 0));
-    far.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
-    assert_eq!(told(&far, &[]), 1);
-
-    let mut near = two_grey_cities(2, 3);
-    near.player_mut(UNMET).faction = Faction::Byzantium;
-    assert_eq!((told(&near, &[]), told(&near, &[TeamId(2)])), (0, 1));
-    let mut full = player_view(&near, ME).byzantine_capitals;
-    full.retain(|f| f.player == UNMET);
-    assert_eq!(sent(&near, &[TeamId(2)]).byzantine_capitals, full);
-    // Who could unite against us is never an empire we have not met.
-    let v = player_view(&near, ME);
-    assert!((full.iter().flat_map(|f| &f.joiners)).all(|t| v.diplomacy.met.contains(t)));
+fn nothing_is_said_of_an_unmet_byzantiums_capital() {
+    let mut s = two_grey_cities(2, 3);
+    s.player_mut(UNMET).faction = Faction::Byzantium;
+    let count = |v: PlayerView| (v.byzantine_capitals.iter().filter(|f| f.player == UNMET)).count();
+    let told = |s: &GameState, on: &[TeamId]| count(sent(s, on));
+    assert_eq!(count(player_view(&s, ME)), 1, "the leak it guards");
+    assert_eq!((told(&s, &[]), told(&s, &[TeamId(2)])), (0, 0));
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    assert_eq!(told(&s, &[]), 1);
 }
 
 /// "An unknown empire took a city and an unknown empire fell." When two fall in one turn, it does not say which was

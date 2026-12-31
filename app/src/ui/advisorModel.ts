@@ -2,7 +2,6 @@
 import { isIndustryMode } from '../industry';
 import { leftBy } from '../reserves';
 import { andList } from '../rivalWin';
-import { teamArmy } from '../rivalArmies';
 import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
@@ -118,11 +117,6 @@ const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.
 const enemyAt = (v: PlayerView, at: Hex) => v.units.find((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
 // Match the technologies the Hard planner prioritizes under threat (`crates/ai/src/research.rs::is_military_tech`).
 const DEFENCE_TECHS = new Set<TechId>(['Masonry', 'Mathematics', 'Feudalism', 'Machinery', 'Chivalry', 'Gunpowder', 'PikeAndShot', 'Metallurgy', 'MilitaryEngineering', 'Rifling', 'MilitaryScience', 'Cannonry', 'ReplaceableParts', 'Combustion', 'Automobile', 'Steel', 'Flight', 'Robotics', 'StealthTechnology']);
-/** An online guest is sent only the total of a team it has not met (issue 4185), so every player's advisor counts that. */
-function rivalArmy(v: PlayerView, owner: number): number {
-  const p = v.players.find((x) => x.id === owner);
-  return !p ? 0 : unmetPlayer(v, owner) ? teamArmy(v, p.team) : p.army ?? 0;
-}
 function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>, view: PlayerView): string {
   const tech = order.type === 'SetResearch' ? order.tech : order.techs[0];
   if (!tech) return RESEARCH_FALLBACK;
@@ -130,7 +124,7 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   const unlocks = techCardUnlocks(view.research, tech, factionOf(view), industry);
   const military = DEFENCE_TECHS.has(tech) && unlocks.find((u) => u.kind === 'Unit' || u.label === 'Walls');
   const nearArmy = view.units.some((u) => u.military && otherSide(view, u.owner) && ownCities(view).some((c) => distance(c.pos, u.pos) <= 6)
-    && (isThreat(view, u.owner) || rivalArmy(view, u.owner) > (view.players.find((p) => p.id === view.me)?.army ?? 0)));
+    && (isThreat(view, u.owner) || (!unmetPlayer(view, u.owner) && (view.players.find((p) => p.id === u.owner)?.army ?? 0) > (view.players.find((p) => p.id === view.me)?.army ?? 0))));
   const ahead = view.players.some((p) => p.alive && otherSide(view, p.id) && p.era > view.research.era + 1
     && view.cities.some((c) => c.owner === p.id && ownCities(view).some((own) => distance(c.pos, own.pos) <= 12)));
   const label = techName(tech, industry);
