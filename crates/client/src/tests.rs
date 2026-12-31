@@ -24,7 +24,7 @@ pub(crate) fn game_with(teams: &[u8], factions: &[Faction], relation: RelationSt
             faction: factions.get(i).copied().unwrap_or(Faction::Switzerland),
             team: TeamId(*t),
             is_human: i == 0,
-            difficulty: Default::default(),
+            difficulty: legatum_core::AiDifficulty::Hard,
             search: false,
             experimental: false,
         })

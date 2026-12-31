@@ -264,3 +264,21 @@ fn the_brain_orders_a_valid_start() {
         );
     }
 }
+
+#[test]
+fn searched_egypt_waits_for_the_tomb_with_or_without_a_trace() {
+    use crate::search::{SearchBrain, SearchConfig};
+    let view = egypt(180, 5, 10);
+    let brain = || {
+        SearchBrain::new(
+            ScriptedBrain::with_difficulty(Faction::Egypt, 7, ME, AiDifficulty::Hard),
+            SearchConfig::fast_hard(),
+        )
+    };
+    let live = brain().orders(&view);
+    let (traced, _) = brain().orders_with_decision_trace(&view);
+    assert!(!traced.contains(&Order::Action {
+        action: Action::Tomb { build: true }
+    }));
+    assert_eq!(live, traced);
+}

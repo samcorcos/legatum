@@ -177,8 +177,7 @@ impl Planner<'_> {
             .tile(pos)
             .and_then(|t| t.terrain)
             .unwrap_or(Terrain::Grassland);
-        let defense =
-            legatum_core::combat::unit_defense_total(self.faction, u.kind, hp, terrain, 0, u.level);
+        let defense = crate::strength::defense_total(self.faction, u, hp, terrain, 0);
         let mut incoming = 0;
         for e in self.ctx.threat_units.iter().filter(|e| e.military) {
             if Some(e.id) == skip || e.pos == pos {
@@ -186,21 +185,11 @@ impl Planner<'_> {
             }
             let faction = view.faction_of(e.owner);
             let charge = (composition::charges(e.kind) && self.threat_reaches_this_turn(e, pos))
-                .then(|| {
-                    (
-                        legatum_core::combat::unit_attack_total(faction, e.kind, e.hp, e.level),
-                        false,
-                    )
-                });
+                .then(|| (crate::strength::attack_total(faction, e, e.hp), false));
             let shot = (e.ranged > 0
                 && e.pos.distance(pos) <= e.range
                 && self.ranged_unit_clear(e, e.pos, pos))
-            .then(|| {
-                (
-                    legatum_core::combat::unit_ranged_total(faction, e.kind, e.hp, e.level),
-                    true,
-                )
-            });
+            .then(|| (crate::strength::ranged_total(faction, e, e.hp), true));
             incoming += [charge, shot]
                 .into_iter()
                 .flatten()

@@ -32,8 +32,8 @@ use legatum_core::rules::barbarians::{BarbarianState, Camp};
 use legatum_core::state::{City, CityMemory, Map, TileMemory, Unit};
 use legatum_core::view::{CityView, PlayerPublic, UnitView};
 use legatum_core::{
-    AiDifficulty, BuildingKind, CityId, Faction, GameSetup, GameState, Hex, PlayerId, PlayerSetup,
-    PlayerView, TeamId, TechId, UnitId, UnitKind, game, mapgen,
+    BuildingKind, CityId, Faction, GameSetup, GameState, Hex, PlayerId, PlayerSetup, PlayerView,
+    TeamId, TechId, UnitId, UnitKind, game, mapgen,
 };
 use std::collections::BTreeSet;
 
@@ -187,11 +187,8 @@ pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
                 faction: people(p),
                 team: p.team,
                 is_human: p.is_human,
-                difficulty: if p.is_human {
-                    AiDifficulty::Normal
-                } else {
-                    AiDifficulty::Hard
-                },
+                // Public, and it sets the seat's handicap (`legatum_core::handicap`).
+                difficulty: p.difficulty,
                 // Rollout seats are plain scripted Hard: search never nests.
                 search: false,
                 experimental: false,
@@ -1527,7 +1524,31 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use legatum_core::{GameSetup, Hex, PlayerId, Terrain, view};
+    use legatum_core::{AiDifficulty, GameSetup, Hex, PlayerId, Terrain, handicap, view};
+
+    /// A battle plan must reckon with the strengths its own turn will use.
+    #[test]
+    fn determinize_keeps_every_seats_handicap() {
+        let mut setup = GameSetup::all_ai(42);
+        let levels = [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard];
+        for (p, level) in setup.players.iter_mut().zip(levels.into_iter().cycle()) {
+            p.difficulty = level;
+        }
+        setup.players[3].is_human = true;
+        let real = game::new_game(&setup);
+        for me in &real.players {
+            let pv = view::player_view(&real, me.id);
+            let sampled = determinize(&pv, &prior_map(&pv, 7), 7);
+            for p in &real.players {
+                assert_eq!(handicap::of(&sampled, p.id), handicap::of(&real, p.id));
+            }
+        }
+        assert_eq!(handicap::of(&real, PlayerId(3)), handicap::Handicap::NONE);
+        assert_ne!(
+            handicap::of(&real, PlayerId(0)),
+            handicap::of(&real, PlayerId(1))
+        );
+    }
 
     /// The search's own empire finishes Recursive AI again, then converts as the player chose.
     #[test]

@@ -344,7 +344,7 @@ describe('split counterattack reports', () => {
       { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Spearman', at } as Event];
     const lines = formatEvents(events, context);
     expect(lines.map((l) => l.text)).toEqual([
-      "Hollow Crown's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites; the attackers shared its counterattack: −7 each",
+      "Hollow Crown's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites. The attackers shared its counterattack: −7 each",
     ]);
     expect(lines[0].tone).toBe('good');
     expect(lines[0].details).toHaveLength(3);
@@ -353,7 +353,7 @@ describe('split counterattack reports', () => {
   it('shows the remainder going to one attacker and a defender that held', () => {
     const lines = formatEvents(assault([7, 11], [11, 10], 12, spearman), context);
     expect(lines.map((l) => l.text)).toEqual([
-      "Hollow Crown's Spearman held at Tessitura (12 health left) against a combined assault by your Spartan Hoplite and Pikeman; the attackers shared its counterattack: −11, −10",
+      "Hollow Crown's Spearman held at Tessitura (12 health left) against a combined assault by your Spartan Hoplite and Pikeman. The attackers shared its counterattack: −11, −10",
     ]);
   });
 

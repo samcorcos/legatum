@@ -381,13 +381,23 @@ fn a_victory_hold_on_either_side_forbids_it() {
     }
 }
 
+/// Terms are nobody's final blow. Byzantium without its capital ends like anyone else.
 #[test]
 fn keeping_every_city_ends_the_empire() {
-    let w = beaten();
-    let (s, _) = turn(&w.s, &[(A, impose(&w.s, B, &w.b))]);
-    assert!(!s.player(B).alive);
-    assert!(w.b.iter().all(|c| owner(&s, *c) == (A, None)));
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 5);
+    for faction in [Faction::Germany, Faction::Byzantium] {
+        let mut w = beaten();
+        w.s.players[1].faction = faction;
+        let (s, events) = turn(&w.s, &[(A, impose(&w.s, B, &w.b))]);
+        assert!(!s.player(B).alive);
+        assert!(w.b.iter().all(|c| owner(&s, *c) == (A, None)));
+        assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 5);
+        assert_eq!(crate::event_visibility::final_blow(&events, B, false), None);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::CapitalFell { .. }))
+        );
+    }
 }
 
 /// `WarFront::last_cities` names an empire exactly when taking every city on the table ends it.

@@ -10,6 +10,7 @@ Loop 1 is Legatum's **shared diagnostic feeder and verifier**. It combines daily
 - Confirmed serious defects per 100 eligible uploaded human games (rolling cohort on recent builds).
 - Late-game human workload (`tools/games/analyse_games.py workload` reports per-turn input percentiles and total active seconds by era and empire size over `>= 30` games or `500` turns; compute per-turn active-seconds percentiles separately from validated turn rows when needed).
 - Strategy and opening variety across finished human games (`tools/games/analyse_games.py meta-report`).
+- What players ask, and when (`tools/games/analyse_games.py questions-report`, once a week, without `--typed`). Look into a suggested question that 20% or more of at least 15 games ask in the same stretch of turns: the game may not teach it well enough there. If so, route it to Loop 7. The 20% is a first guess until there are weeks to compare, and `typed` rows say nothing about a subject.
 - UI popup dismissal telemetry (`auto_open`, `user_open`, `close_<2s` in `app/src/perfTelemetry.ts`, once instrumented) to feed Loop 7's oldest-first UI audit.
 
 Any agent family (`gemini`, `claude`, or `chatgpt`) can run or take over the daily upload-analysis pass; only one runner may own the upload ledger at a time, and its scheduler holds only the stub below so improvements merged here reach every runner on its next pass.
