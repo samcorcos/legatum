@@ -79,9 +79,9 @@
   :root .d-mid.full:has(.d-news) .d-tools .btn.last-turn { display: none; }
   .d-mid.full:has(.d-chips > .d-more) .d-tools .d-link { display: none; }
   .d-mid.full:has(.d-news):has(.d-chips > .d-more) .d-tools:not(:has(.ping-row)) { display: none; }
-  /* With a human teammate, the chips give up their pictures, never their words. */
-  .d-mid.full:has(.ping-row) :is(.d-chip-art, .d-chip > img) { display: none; }
-  .d-mid.full:has(.ping-row) .d-chip { padding-left: 6px; }
+  /* With a human teammate or three alerts, the chips give up their pictures, never their words. */
+  .d-mid.full:is(.packed, :has(.ping-row)) :is(.d-chip-art, .d-chip > img) { display: none; }
+  .d-mid.full:is(.packed, :has(.ping-row)) .d-chip { padding-left: 6px; }
   .d-mid.full .d-tools:has(.ping-go) { width: 116px; }
 }
 .d-turnbox { --focus-ring: var(--primary-ink); width: var(--d-turn); flex: none; display: flex; flex-direction: column; background: var(--primary-bg); }

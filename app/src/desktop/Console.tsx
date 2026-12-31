@@ -75,7 +75,7 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
   const alerts = [cut, unpaid, less].filter(Boolean).length;
   const full = !!second || alerts > 2 || (!!first && alerts > 0);
   return (
-    <div className={`d-mid${full ? ' full' : ''}`}>
+    <div className={`d-mid${full ? ' full' : ''}${alerts > 2 ? ' packed' : ''}`}>
       <div className="d-chips" data-pending-decisions={decisions.length}>
         {decisions.slice(0, shown).map((d) => {
           const w = words(d);
