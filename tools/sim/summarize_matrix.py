@@ -47,12 +47,12 @@ def holm_bonferroni_adjust(p_values: list[float]) -> list[float]:
 
 
 def detect_search_player_id(game: dict) -> int | None:
-    """Return the player id running search in this game, or None for a plain-Hard game."""
+    """Return the player id running search in this game, or None for a plain-Normal game."""
     players = game.get("players") or []
     for p in players:
         if (p.get("brain") or "").startswith("scripted+"):
             return int(p["id"])
-    # Shipped Hard can log joint tactical search without an experimental search seat.
+    # Shipped Normal can log joint tactical search without an experimental search seat.
     # Use events as a fallback only for older records that omit the brain label.
     for p in players:
         if not p.get("brain") and p.get("search_events"):

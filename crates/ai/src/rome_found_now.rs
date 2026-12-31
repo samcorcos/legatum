@@ -1,4 +1,4 @@
-//! Gene `rome_found_now` (with `roman_founders`): Hard Rome turns spare veterans into safe cities
+//! Gene `rome_found_now` (with `roman_founders`): Normal Rome turns spare veterans into safe cities
 //! while keeping a defensible standing army, using only the fogged view.
 //!
 //! Rome has no Settlers: a full-health melee unit of level 1+ founds a city.

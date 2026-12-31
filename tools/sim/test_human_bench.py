@@ -286,8 +286,8 @@ class HumanBenchTest(unittest.TestCase):
 
     def test_candidate_panic_uses_identical_valid_pair_population_and_fails_gate(self) -> None:
         # Seed 1: baseline Proxy win, candidate panics.
-        # Seed 2: identical Hard win in both arms.
-        # On the valid pair set (seed 2 only), both arms have 1/1 Hard stop -> 0.0 pp delta,
+        # Seed 2: identical Normal win in both arms.
+        # On the valid pair set (seed 2 only), both arms have 1/1 Normal stop -> 0.0 pp delta,
         # while the candidate panic explicitly marks the gate FAIL.
         base = {
             1: make_proxy_game(1, proxy_seat=0, winner_seat=0, turns=120),
@@ -437,7 +437,7 @@ class HumanBenchTest(unittest.TestCase):
             (c_dir / "cp-b-baseline.json").write_text(json.dumps(make_checkpoint_json(
                 "cp-b", "B", [("Won", 500), ("Won", 510)], difficulty="Normal"
             )))
-            with self.assertRaisesRegex(ValueError, "requires Hard difficulty"):
+            with self.assertRaisesRegex(ValueError, "requires Normal difficulty"):
                 hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
 
     def test_checkpoints_unequal_runs_match_mcnemar_and_split_held_out(self) -> None:
@@ -563,7 +563,7 @@ class HumanBenchTest(unittest.TestCase):
             ])
             self.assertEqual(rc, 0)
             md_text = md_out.read_text(encoding="utf-8")
-            self.assertIn("Proxy-vs-Hard Benchmark", md_text)
+            self.assertIn("Proxy-vs-Normal Benchmark", md_text)
             self.assertIn("**Gate status: OK**", md_text)
             self.assertIn("Human-Playtest Checkpoint Suite", md_text)
             self.assertIn("+62.5 pp", md_text)
@@ -578,9 +578,9 @@ class HumanBenchTest(unittest.TestCase):
             for p in g["players"]:
                 if p["id"] != 0:
                     p["difficulty"] = "Normal"
-        with self.assertRaisesRegex(ValueError, "requires Hard opponents"):
+        with self.assertRaisesRegex(ValueError, "requires Normal opponents"):
             hb.compare_proxy_arms({1: base_g}, {1: cand_g})
-        with self.assertRaisesRegex(ValueError, "requires Hard opponents"):
+        with self.assertRaisesRegex(ValueError, "requires Normal opponents"):
             hb.summarize_proxy_arm({1: base_g})
 
     def test_told_distinguishes_unassisted_plan_logs_and_rejects_missing_difficulty(self) -> None:
@@ -640,7 +640,7 @@ class HumanBenchTest(unittest.TestCase):
                 "results": [{"run": 0, "seed": 100, "outcome": "won", "score": 100}],
             }
             (c_dir / "cp-a-baseline.json").write_text(json.dumps(cand_no_diff))
-            with self.assertRaisesRegex(ValueError, "requires Hard difficulty"):
+            with self.assertRaisesRegex(ValueError, "requires Normal difficulty"):
                 hb.compare_checkpoint_arms(b_dir, c_dir, manifest)
 
     def test_discloses_discontinuous_and_sparse_seed_coverage(self) -> None:
@@ -687,7 +687,7 @@ class HumanBenchTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Inconsistent opponent treatment across shards"):
                 hb.load_proxy_run(mixed_dir)
 
-            # Intentional baseline (plain Hard) vs candidate (all shards --legacy-hard) is allowed.
+            # Intentional baseline (plain Normal) vs candidate (all shards --legacy-hard) is allowed.
             base_dir = root / "base"
             cand_dir = root / "cand"
             base_dir.mkdir()

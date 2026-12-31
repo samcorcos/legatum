@@ -1,5 +1,7 @@
 # How the user reasons during play
 
+> **Old level names:** entries written before 2026-12-31 use the old AI level names: Hard is today's Normal, Normal is Easy, and Easy is Very Easy ([decision](../design/decisions/2026-12/31-the-ai-level-is-normal-not-hard.md)).
+
 The user narrates decisions mid-game. Each entry is a candidate AI behaviour: what was observed, then what was decided. The AI quality work turns these into switchable genes and measures them.
 
 ## 2026-10-07, playtest 8.4 (second game), turns 1–8, a food-hungry faction

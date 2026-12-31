@@ -82,7 +82,7 @@ fn check(id: &str) {
         state.player(seat).faction,
         legatum_wasm::session::brain_seed(state.setup.seed, seat),
         seat,
-        AiDifficulty::Hard,
+        AiDifficulty::Normal,
     );
     let memory: BTreeMap<PlayerId, OpponentMemory> = serde_json::from_str(&current_faction_names(
         &std::fs::read_to_string(root.join(format!("{stem}-memory.json"))).unwrap(),

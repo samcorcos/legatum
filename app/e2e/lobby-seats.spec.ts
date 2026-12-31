@@ -272,7 +272,7 @@ test.describe('lobby AI difficulty and training migration', () => {
     await expect(level(page).getByRole('radio', { name: /Training/ })).toHaveCount(0);
   }
 
-  test('an 8.9.11 Hard profile starts a game with every AI on Hard', async ({ page }) => {
+  test('an 8.9.11 profile that stored Hard starts a game with every AI on Normal', async ({ page }) => {
     await page.addInitScript(() => {
       const oldGame = { setup: { players: [{ is_human: true }, { is_human: false, difficulty: 'Hard' }, { is_human: false, difficulty: 'Hard' }] } };
       localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', savedAt: '2026-10-25T12:00:00.000Z', turn: 20, names: ['Player 1'], game: JSON.stringify(oldGame) }));
@@ -313,7 +313,7 @@ test.describe('lobby AI difficulty and training migration', () => {
   });
 
   for (const stored of ['Training', 'HardSearch', 'HardExperimental']) {
-    test(`a remembered ${stored} level opens as Hard and starts a game without the search flag`, async ({ page }) => {
+    test(`a remembered ${stored} level opens as Normal and starts a game without the search flag`, async ({ page }) => {
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(String(e)));
       await page.addInitScript((level) => {

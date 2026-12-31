@@ -152,10 +152,10 @@ fn build_arena(spec: &ArenaSpec, seed: u64) -> (GameState, CityId) {
     setup.barbarians = false;
     setup.players[0].faction = spec.faction;
     setup.players[0].team = TeamId(0);
-    setup.players[0].difficulty = AiDifficulty::Hard;
+    setup.players[0].difficulty = AiDifficulty::Normal;
     setup.players[1].faction = Faction::India;
     setup.players[1].team = TeamId(1);
-    setup.players[1].difficulty = AiDifficulty::Hard;
+    setup.players[1].difficulty = AiDifficulty::Normal;
 
     let mut map = Map::new(WIDTH, HEIGHT, Terrain::Plains);
     let centre = Hex::from_offset(CITY_COL, CITY_ROW);
@@ -329,7 +329,7 @@ fn harvest_real_snapshots(target_count: usize, start_seed: u64) -> Vec<RealSnaps
             }
             for (p, fac) in setup.players.iter_mut().zip(factions) {
                 p.faction = fac;
-                p.difficulty = AiDifficulty::Hard;
+                p.difficulty = AiDifficulty::Normal;
             }
             let mut s = new_game(&setup);
             let mut brains: Vec<ScriptedBrain> = s
@@ -340,7 +340,7 @@ fn harvest_real_snapshots(target_count: usize, start_seed: u64) -> Vec<RealSnaps
                         p.faction,
                         seed.wrapping_mul(31).wrapping_add(u64::from(p.id.0)),
                         p.id,
-                        AiDifficulty::Hard,
+                        AiDifficulty::Normal,
                     )
                 })
                 .collect();
@@ -471,7 +471,7 @@ impl EnvInstance {
                         p.faction,
                         seed.wrapping_add(u64::from(p.id.0) * 131),
                         p.id,
-                        AiDifficulty::Hard,
+                        AiDifficulty::Normal,
                     ),
                 )
             })
@@ -510,7 +510,7 @@ impl EnvInstance {
                     spec.faction,
                     seed.wrapping_add(111),
                     PlayerId(0),
-                    AiDifficulty::Hard,
+                    AiDifficulty::Normal,
                 ),
             ),
             (
@@ -519,7 +519,7 @@ impl EnvInstance {
                     Faction::India,
                     seed.wrapping_add(777),
                     PlayerId(1),
-                    AiDifficulty::Hard,
+                    AiDifficulty::Normal,
                 ),
             ),
         ];
@@ -1238,17 +1238,17 @@ fn eval_baseline_suite(
                 };
                 let city_pos = s.cities[&city_id].pos;
                 let mut att_jt = if policy == "jt" {
-                    let hard_att = ScriptedBrain::with_difficulty(
+                    let normal_att = ScriptedBrain::with_difficulty(
                         s.player(attacker).faction,
                         seed.wrapping_add(u64::from(attacker.0) * 131),
                         attacker,
-                        AiDifficulty::Hard,
+                        AiDifficulty::Normal,
                     );
                     let cfg = SearchConfig {
                         joint_tactics: true,
                         ..Default::default()
                     };
-                    Some(SearchBrain::new(hard_att, cfg))
+                    Some(SearchBrain::new(normal_att, cfg))
                 } else {
                     None
                 };
@@ -1263,7 +1263,7 @@ fn eval_baseline_suite(
                                 p.faction,
                                 seed.wrapping_add(u64::from(p.id.0) * 131),
                                 p.id,
-                                AiDifficulty::Hard,
+                                AiDifficulty::Normal,
                             ),
                         )
                     })

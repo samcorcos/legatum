@@ -1,4 +1,4 @@
-// The end of one real game: eight Hard empires, `legatum-sim --players 8 --seed 9233 --difficulty hard`, replayed to a
+// The end of one real game: eight Normal empires, `legatum-sim --players 8 --seed 9233 --difficulty normal`, replayed to a
 // turn. Rivals hold, or nearly hold, their VP target while other empires' cities are under attack. A save has every
 // empire's view, so sitting in another seat gives another relation to the holders. The saves are the engine's own text, but for
 // `conquests`: played before #4660, their points were put on its scale (1 is 400, 2 is 800), each at 100% weight.

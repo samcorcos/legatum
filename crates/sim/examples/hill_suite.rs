@@ -1,5 +1,5 @@
 //! Hill-climb suite cell: one recorded position of the designer's game, played on with this
-//! engine's Hard in every AI seat, many paired runs, one JSON line per run.
+//! engine's Normal in every AI seat, many paired runs, one JSON line per run.
 //!
 //!   hill_suite --tape TAPE.json --states STATES.jsonl --out RUNS.jsonl --branch 51 --end 81
 //!              --mode tape|hybrid|hard|storm|quiet [--seat 0] [--salts 48] [--victim 3]
@@ -24,8 +24,8 @@
 //! on guard at the front. Off unless named. `NAME=CAP:LETTERS` keeps only the listed behaviours
 //! (`r` research, `u` upgrades, `b` Gold buys, `p` production, `g` hold on guard, `m` rebase to
 //! the front, `o` Oil held back), to measure which of them does the work.
-//! `--rival-difficulty easy|normal|hard` (default hard) sets the difficulty of every seat but the
-//! recorded one, to measure what a player meets below Hard.
+//! `--rival-difficulty very-easy|easy|normal` (default normal; `hard` is its old name) sets the difficulty of every seat but the
+//! recorded one, to measure what a player meets below Normal.
 //! `--seat-no-strike NAME,...` drops the seat's `AirStrike` orders in the named arms (hybrid mode), to
 //! measure what the seat wins without its Bombers: the floor under any air defence (#2219).
 //!
@@ -33,7 +33,7 @@
 //! written by a rules-49 engine through `legatum_wasm::json::upgrade_value_from_49`, and
 //! `--accept-rules 50`, `51`, `52`, `53` or `54` reads rules-50 to rules-54 states through `upgrade_value_from_50`
 //! (the identity: rules 51 to 55 change no field but 54's defaulted goal fields; 52's renamed identifiers load through aliases). Sim only; see them for what changes. Without the flag a state carrying a
-//! rules-49-only field is refused. Every seat's Hard brain
+//! rules-49-only field is refused. Every seat's Normal brain
 //! shadows the recorded game up to `--branch` so it has its real opponent memory. From the branch
 //! the designer's seat is played by:
 //! - `tape`: his recorded orders for each turn (orders that no longer apply fail; each failure the
@@ -46,24 +46,24 @@
 //!   sender and kind. Orders the validator refused in the recording too are dropped (he lost them
 //!   for real). A broken route keeps its destination, a production queue keeps the items that
 //!   still apply, research puts the techs he knew by then first, a FoundCity becomes a plan to
-//!   found on his tile. Other refused orders hand their unit or city to shipped Hard for the turn
+//!   found on his tile. Other refused orders hand their unit or city to shipped Normal for the turn
 //!   (warm memory, his own view; never an upgrade, disband or founding of a unit he still
 //!   commands), as do live units and cities with no recorded counterpart; the seat's aircraft always
-//!   go to Hard, since they have no recorded pairing and stand on no tile. Paired units with no
+//!   go to Normal, since they have no recorded pairing and stand on no tile. Paired units with no
 //!   order are steered to where his recorded unit was heading. With `--hybrid-defend on` (the
 //!   default) a war the recording never had is defended: threatened cities and his home units
-//!   near them play Hard. His declarations and treaties stand whenever valid. Counted per run in
+//!   near them play Normal. His declarations and treaties stand whenever valid. Counted per run in
 //!   `hybrid`: kept, dropped (missing counterpart, refused now, refused then), rerouted,
-//!   salvaged, research steered, Hard orders, steered, unit-turns / city-turns handed to Hard and
+//!   salvaged, research steered, Normal orders, steered, unit-turns / city-turns handed to Normal and
 //!   defence turns;
-//! - `hard`: shipped Hard (warm memory);
-//! - `storm`: shipped Hard with the scripted rusher on top (declares on `--victim` from
+//! - `hard`: shipped Normal (warm memory);
+//! - `storm`: shipped Normal with the scripted rusher on top (declares on `--victim` from
 //!   `--war-turn`, every unit marches on the victim's nearest city, attacks with `--storm` units
 //!   within two tiles);
-//! - `quiet`: shipped Hard with every war declaration removed (the neutral control: nobody in his
+//! - `quiet`: shipped Normal with every war declaration removed (the neutral control: nobody in his
 //!   seat attacks).
 //!
-//! Every other seat is Hard with the arm's params (`control` = shipped Hard). Salt 0 keeps the
+//! Every other seat is Normal with the arm's params (`control` = shipped Normal). Salt 0 keeps the
 //! recorded brain seeds and dice; salt s > 0 salts every AI brain seed and reseeds the dice, the
 //! same way in every arm and mode, so arms are paired run for run.
 //!
@@ -97,11 +97,11 @@ use std::io::{BufRead, Write};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SeatArm {
-    /// `seat` uses shipped Hard (or frozen hybrid); all other AI seats use the arm's params.
+    /// `seat` uses shipped Normal (or frozen hybrid); all other AI seats use the arm's params.
     Off,
     /// `seat` (when AI-played) and all other AI seats use the arm's params.
     On,
-    /// `seat` (when AI-played) uses the arm's params; all other AI seats use shipped Hard.
+    /// `seat` (when AI-played) uses the arm's params; all other AI seats use shipped Normal.
     Only,
 }
 
@@ -139,7 +139,7 @@ struct Args {
     salts: u64,
     /// First salt (`--salt-start`), so two disjoint salt ranges can measure run-to-run noise.
     salt_start: u64,
-    /// `--seat-arm off|on|only`: which seats receive the arm's params vs shipped Hard.
+    /// `--seat-arm off|on|only`: which seats receive the arm's params vs shipped Normal.
     seat_arm: SeatArm,
     mode: String,
     victim: Option<PlayerId>,
@@ -176,7 +176,7 @@ fn parse_args() -> Args {
         salts: 48,
         salt_start: 0,
         seat_arm: SeatArm::Off,
-        rival_difficulty: AiDifficulty::Hard,
+        rival_difficulty: AiDifficulty::Normal,
         mode: "tape".into(),
         victim: None,
         war_turn: None,
@@ -213,10 +213,10 @@ fn parse_args() -> Args {
             "--hybrid-defend" => a.hybrid_defend = v == "on",
             "--rival-difficulty" => {
                 a.rival_difficulty = match v.as_str() {
+                    "very-easy" => AiDifficulty::VeryEasy,
                     "easy" => AiDifficulty::Easy,
-                    "normal" => AiDifficulty::Normal,
-                    "hard" => AiDifficulty::Hard,
-                    other => panic!("--rival-difficulty easy|normal|hard, not {other}"),
+                    "normal" | "hard" => AiDifficulty::Normal,
+                    other => panic!("--rival-difficulty very-easy|easy|normal, not {other}"),
                 }
             }
             "--science-trace" => {
@@ -364,7 +364,7 @@ fn salted(seed: u64, salt: u64) -> u64 {
 }
 
 fn brain(state: &GameState, p: PlayerId, params: Option<&AiParams>, salt: u64) -> ScriptedBrain {
-    brain_at(state, p, params, salt, AiDifficulty::Hard)
+    brain_at(state, p, params, salt, AiDifficulty::Normal)
 }
 
 fn brain_at(
@@ -405,7 +405,7 @@ struct Recorded {
     units: Vec<RecUnit>,
     cities: Vec<(u32, Hex)>,
     /// Indices of his orders this turn that the validator refused in the recorded game too:
-    /// he lost them for real, so the hybrid seat drops them instead of handing them to Hard.
+    /// he lost them for real, so the hybrid seat drops them instead of handing them to Normal.
     refused_then: BTreeSet<usize>,
     techs: KindSet<TechId>,
     /// Teams his team was at war with in the recording, now or within `WAR_LOOKAHEAD` turns.
@@ -929,7 +929,7 @@ fn translate(
     serde_json::from_value(v).ok()
 }
 
-/// The hybrid seat: his translated orders where valid, shipped Hard where not.
+/// The hybrid seat: his translated orders where valid, shipped Normal where not.
 #[derive(Default)]
 struct Hybrid {
     /// Recorded unit id -> live unit id, kept while both exist.
@@ -945,7 +945,7 @@ struct Hybrid {
     research_steered: u32,
     defence_turns: u32,
     defence_overrides: u32,
-    hard_orders: u32,
+    normal_orders: u32,
     steered: u32,
     handed_unit_turns: u32,
     handed_city_turns: u32,
@@ -1007,7 +1007,7 @@ impl Hybrid {
         seat: PlayerId,
         rec: Option<&Recorded>,
         his: &[Order],
-        hard: Vec<Order>,
+        normal: Vec<Order>,
     ) -> Vec<Order> {
         let mut cities: BTreeMap<u32, u32> = BTreeMap::new();
         // An open proposal in the recording answers to the live one from the same team and of
@@ -1214,7 +1214,7 @@ impl Hybrid {
             }
         }
         // He defends against a war the recording never had (an AI declared on him here): a city
-        // with such an enemy's armed unit within 3 tiles plays Hard while the threat lasts, with
+        // with such an enemy's armed unit within 3 tiles plays Normal while the threat lasts, with
         // his armed units within 5 tiles of it that were home in the recording too. (Enemies of
         // his recorded wars, and his armies passing by, are left to his plan: taking them over
         // cost Bibracte in M72.)
@@ -1283,7 +1283,7 @@ impl Hybrid {
             .filter(|u| u.owner == seat && !mapped_units.contains(&u.id.0))
             .map(|u| u.id.0)
             .collect();
-        // Aircraft have no recorded pairing (ids drift and they stand on no tile): Hard flies
+        // Aircraft have no recorded pairing (ids drift and they stand on no tile): Normal flies
         // his planes, striking every turn as he did.
         handed_units.extend(
             state
@@ -1299,7 +1299,7 @@ impl Hybrid {
             .map(|c| c.id.0)
             .collect();
         // Settle plans: found on the site, else walk there; a site that no longer takes a city
-        // ends the plan and the settler goes to Hard.
+        // ends the plan and the settler goes to Normal.
         let mut settle_orders = Vec::new();
         let plans: Vec<(u32, Hex)> = self.settle.iter().map(|(l, p)| (*l, *p)).collect();
         for (l, site) in plans {
@@ -1333,7 +1333,7 @@ impl Hybrid {
                 _ => {}
             }
         }
-        // Hard picks research when his order was refused, or when his plan ran out before the
+        // Normal picks research when his order was refused, or when his plan ran out before the
         // recording gave the next one (research must never sit idle).
         let idle = state.player(seat).researching.is_none()
             && !kept.iter().any(|o| {
@@ -1387,10 +1387,10 @@ impl Hybrid {
                 }
             }
         }
-        let extra: Vec<Order> = hard
+        let extra: Vec<Order> = normal
             .into_iter()
             .filter(|o| match scope(o) {
-                // A unit he still commands keeps its kind and stays in his army: Hard only
+                // A unit he still commands keeps its kind and stays in his army: Normal only
                 // fights or moves it for the turn his order fails.
                 // A defender stays by the threatened cities.
                 Scope::Unit(u)
@@ -1465,7 +1465,7 @@ impl Hybrid {
         self.kept += n_kept as u32;
         self.rerouted += rerouted;
         self.steered += merged.iter().filter(|(k, _)| *k == 1).count() as u32;
-        self.hard_orders += merged.iter().filter(|(k, _)| *k == 2).count() as u32;
+        self.normal_orders += merged.iter().filter(|(k, _)| *k == 2).count() as u32;
         merged.into_iter().map(|(_, o)| o).collect()
     }
 
@@ -1476,7 +1476,7 @@ impl Hybrid {
             "dropped_invalid": self.dropped_invalid, "dropped_then": self.dropped_then,
             "rerouted": self.rerouted, "salvaged": self.salvaged,
             "research_steered": self.research_steered,
-            "defence_turns": self.defence_turns, "defence_overrides": self.defence_overrides, "hard_orders": self.hard_orders,
+            "defence_turns": self.defence_turns, "defence_overrides": self.defence_overrides, "hard_orders": self.normal_orders,
             "steered": self.steered, "handed_unit_turns": self.handed_unit_turns,
             "handed_city_turns": self.handed_city_turns, "handed_units": self.handed_units.len(),
             "handed_cities": self.handed_cities.len(),
@@ -1811,7 +1811,7 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
         state.players[seat.0 as usize].is_human = false;
         if let Some(p) = state.setup.players.get_mut(seat.0 as usize) {
             p.is_human = false;
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
         }
     }
     let mut guard = args.air_guard.get(&arm.0).map(|(cap, parts)| {
@@ -1841,7 +1841,7 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
             };
             let params = if use_arm { arm.1.as_ref() } else { None };
             let difficulty = if p.id == seat {
-                AiDifficulty::Hard
+                AiDifficulty::Normal
             } else {
                 args.rival_difficulty
             };
@@ -1940,7 +1940,7 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
             }
         }
         let mut orders = legatum_wasm::session::OrderMap::new();
-        let mut hard_seat = Vec::new();
+        let mut normal_seat = Vec::new();
         for (id, b) in brains.iter_mut() {
             if !state.player(*id).alive {
                 continue;
@@ -1955,7 +1955,7 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
                 o.retain(|x| !matches!(x, Order::DeclareWar { .. }));
             }
             if *id == seat && hybrid {
-                hard_seat = o;
+                normal_seat = o;
                 continue;
             }
             if *id != seat
@@ -1969,7 +1969,7 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
             let o = recorded.get(&turn).cloned().unwrap_or_default();
             seat_orders += o.len() as u32;
             let mut o = if hybrid {
-                hy.orders(&state, seat, snap.recorded.get(&turn), &o, hard_seat)
+                hy.orders(&state, seat, snap.recorded.get(&turn), &o, normal_seat)
             } else {
                 o
             };

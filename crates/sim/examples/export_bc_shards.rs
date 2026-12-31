@@ -1,8 +1,8 @@
-//! Hard AI -> `.lbc` v2 Behavior Cloning Shard Exporter (`#2309`).
+//! Normal AI -> `.lbc` v2 Behavior Cloning Shard Exporter (`#2309`).
 //!
-//! Plays 6-player all-Hard AI games in parallel batches with Rayon, encodes strictly fog-safe
+//! Plays 6-player all-Normal AI games in parallel batches with Rayon, encodes strictly fog-safe
 //! `SCHEMA_VERSION = 3` observations and exact legality masks via `legatum-rl`, maps
-//! Hard AI's submitted `Vec<Order>` into the 56-slot discrete macro action targets,
+//! Normal AI's submitted `Vec<Order>` into the 56-slot discrete macro action targets,
 //! labels each transition with `win_label` (`1.0` win / `0.0` loss / `0.5` draw or unfinished
 //! game such as hitting `--max-turns`) and `game_id` (`seed`), and streams `.lbc` v2 binary
 //! shards to disk byte-for-byte compatible with `tools/rl/train_bc.py`.
@@ -56,7 +56,7 @@ const SCHEMA_VERSION: u32 = 3;
 #[derive(Parser, Debug)]
 #[command(
     name = "export_bc_shards",
-    about = "Export Hard AI self-play games into .lbc v2 behavior cloning shards"
+    about = "Export Normal AI self-play games into .lbc v2 behavior cloning shards"
 )]
 struct Args {
     /// Number of games to simulate.
@@ -90,7 +90,7 @@ struct Args {
     #[arg(long, default_value_t = 2048)]
     shard_size: usize,
 
-    /// Number of Hard AI seats per game (2..=6).
+    /// Number of Normal AI seats per game (2..=6).
     #[arg(long, default_value_t = 6)]
     players: usize,
 
@@ -159,7 +159,7 @@ impl Default for MappedTargets {
     }
 }
 
-/// Counts of Hard AI orders mapped into the 56-slot RL action space vs. dropped/unmapped
+/// Counts of Normal AI orders mapped into the 56-slot RL action space vs. dropped/unmapped
 /// (falling back to skip/no-op).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct OrderStats {
@@ -529,7 +529,7 @@ fn map_orders_to_targets(
     (out, stats)
 }
 
-fn build_hard_setup(seed: u64, players: usize, max_turns: u32) -> GameSetup {
+fn build_normal_setup(seed: u64, players: usize, max_turns: u32) -> GameSetup {
     let mut setup = GameSetup::all_ai(seed);
     setup.players.truncate(players.clamp(2, 6));
     (setup.width, setup.height) = (MAX_WIDTH as i32, MAX_HEIGHT as i32);
@@ -542,17 +542,17 @@ fn build_hard_setup(seed: u64, players: usize, max_turns: u32) -> GameSetup {
     }
     for (player, faction) in setup.players.iter_mut().zip(factions) {
         player.faction = faction;
-        player.difficulty = AiDifficulty::Hard;
+        player.difficulty = AiDifficulty::Normal;
     }
     setup
 }
 
 fn play_one_game(seed: u64, players: usize, max_turns: u32, sample_every: u32) -> GameResult {
-    let setup = build_hard_setup(seed, players, max_turns);
-    let mut session = Session::new_with_hard_search(
+    let setup = build_normal_setup(seed, players, max_turns);
+    let mut session = Session::new_with_normal_search(
         &setup,
         |_| BrainKind::Scripted,
-        legatum_ai::search::SearchConfig::fast_hard(),
+        legatum_ai::search::SearchConfig::fast_normal(),
     );
     let stride = sample_every.max(1);
     let mut pending: Vec<PendingTransition> = Vec::new();
@@ -914,7 +914,7 @@ mod tests {
 
     #[test]
     fn order_mapping_maps_heads_enforces_masks_and_counts_dropped() {
-        let setup = build_hard_setup(7_000_001, 6, 40);
+        let setup = build_normal_setup(7_000_001, 6, 40);
         let state = game::new_game(&setup);
         let pid = PlayerId(0);
         let masks = compute_action_masks(&state, pid);
@@ -975,7 +975,7 @@ mod tests {
 
     #[test]
     fn lbc2_shard_header_and_binary_roundtrip() {
-        let setup = build_hard_setup(7_000_002, 6, 10);
+        let setup = build_normal_setup(7_000_002, 6, 10);
         let state = game::new_game(&setup);
         let mut samples = Vec::new();
         for seat in 0..2u8 {
@@ -1071,7 +1071,7 @@ mod tests {
     }
 
     #[test]
-    fn short_hard_ai_rollout_produces_strictly_legal_targets() {
+    fn short_normal_ai_rollout_produces_strictly_legal_targets() {
         let res = play_one_game(7_000_010, 6, 5, 1);
         assert!(!res.samples.is_empty());
         assert!(res.order_stats.mapped > 0);

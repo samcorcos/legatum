@@ -6,7 +6,7 @@ use legatum_core::{AiDifficulty, Hex, Order, PlayerView, UnitKind};
 
 fn planner(v: &PlayerView, focus: i32, gather: i32) -> Planner<'_> {
     let mut p = crate::fixture::planner(v, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.decisions.focus_fire = focus;
     p.decisions.gather_hold = gather;
     p

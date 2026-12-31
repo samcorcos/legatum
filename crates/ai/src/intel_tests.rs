@@ -63,7 +63,7 @@ fn held_shot_stepin_keeps_a_doomed_unit_out_of_its_fallen_city() {
     let city = view.cities.iter().find(|c| c.id.0 == 1).unwrap().clone();
     let u = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
     let mut p = crate::fixture::planner(&view, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     assert!(
         !p.can_defend_at(u, city.pos),
         "the fixture must be a death trap"
@@ -109,7 +109,7 @@ fn a_scout_explores_for_sites_before_standing_sentry() {
         .unexplored_from_col(16)
         .build();
     let scout_move = |view: &PlayerView| {
-        let mut b = crate::fixture::brain(view, 7, AiDifficulty::Hard);
+        let mut b = crate::fixture::brain(view, 7, AiDifficulty::Normal);
         b.plan(view).into_iter().find_map(|o| match o {
             Order::MoveUnit {
                 unit: UnitId(1),
@@ -119,7 +119,7 @@ fn a_scout_explores_for_sites_before_standing_sentry() {
         })
     };
     let mut p = crate::fixture::planner(&barren, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     assert_eq!(
         p.count_good_sites(1),
         0,
@@ -176,7 +176,7 @@ fn passive_sentry_recon_view() -> PlayerView {
 }
 
 fn plan_recon_scout(v: &PlayerView) -> Order {
-    let mut b = crate::fixture::brain(v, 7, AiDifficulty::Hard);
+    let mut b = crate::fixture::brain(v, 7, AiDifficulty::Normal);
     b.decisions.sentry = 1;
     b.plan(v)
         .into_iter()
@@ -192,7 +192,7 @@ fn plan_recon_scout(v: &PlayerView) -> Order {
         .expect("Scout must receive an order")
 }
 
-/// Issue #524: a Hard empire's passive sentry holds its post next to a peaceful
+/// Issue #524: a Normal empire's passive sentry holds its post next to a peaceful
 /// `aggressive_neighbor` even while another rival still has unknown city locations.
 #[test]
 fn passive_sentry_holds_its_post_while_rival_cities_are_unknown() {
@@ -235,7 +235,7 @@ fn trebizond_order(kind: UnitKind, start: Hex, hills: bool, west_open: bool) -> 
     v.tiles[i].visible = false;
     v.turn = 150;
     let mut p = crate::fixture::planner(&v, 7102);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.decisions.conquest_enabled = 1;
     p.decisions.stale_intel = 5;
     p.campaigns.city_seen.insert(CityId(3), 100);

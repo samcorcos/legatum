@@ -47,10 +47,10 @@ fn wants_iron(iron: i32, gold: i32) -> GameState {
     s
 }
 
-/// The brain a live game gives every AI level: the Hard AI inside its search.
+/// The brain a live game gives every AI level: the Normal AI inside its search.
 fn live_brain(s: &GameState) -> SearchBrain {
     SearchBrain::new(
-        ScriptedBrain::with_difficulty(s.players[0].faction, 1, ME, AiDifficulty::Hard),
+        ScriptedBrain::with_difficulty(s.players[0].faction, 1, ME, AiDifficulty::Normal),
         SearchConfig::default(),
     )
 }

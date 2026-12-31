@@ -2366,7 +2366,7 @@ fn every_turn_is_saved_and_finished_games_do_not_advance() {
 }
 
 #[test]
-fn hard_ai_stands_in_for_an_absent_player_until_they_rejoin() {
+fn normal_ai_stands_in_for_an_absent_player_until_they_rejoin() {
     let play = |absent: bool| {
         let root = Disk::new();
         let server = Running::start(&root);
@@ -2584,10 +2584,10 @@ fn room_config() -> Value {
         "seed": "18446744073709551615", "width": 24, "height": 20, "turn_limit": 100,
         "seats": [
             {"kind":"host", "name":"Host", "faction":"Random", "team":40, "difficulty":"Normal"},
-            {"kind":"ai", "name":"Easy AI", "faction":"Random", "team":90, "difficulty":"Easy"},
+            {"kind":"ai", "name":"Very Easy AI", "faction":"Random", "team":90, "difficulty":"Easy"},
             {"kind":"closed", "name":"", "faction":"Random", "team":30, "difficulty":"Normal"},
             {"kind":"open", "name":"Alice", "faction":"Random", "team":40, "difficulty":"Normal"},
-            {"kind":"ai", "name":"Hard AI", "faction":"Random", "team":20, "difficulty":"Hard"},
+            {"kind":"ai", "name":"Normal AI", "faction":"Random", "team":20, "difficulty":"Hard"},
             {"kind":"open", "name":"Bob", "faction":"Random", "team":90, "difficulty":"Normal"}
         ]
     })
@@ -2693,7 +2693,7 @@ fn staging_three_clients_start_in_human_order_and_resolve_native_first_turn() {
     assert_eq!(state.setup.seed, u64::MAX);
     assert_eq!(
         players.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
-        ["Host", "Alice II", "Bob", "Easy AI", "Hard AI"]
+        ["Host", "Alice II", "Bob", "Very Easy AI", "Normal AI"]
     );
     assert_eq!(
         players.iter().map(|p| p.team.0).collect::<Vec<_>>(),
@@ -2709,8 +2709,8 @@ fn staging_three_clients_start_in_human_order_and_resolve_native_first_turn() {
             Faction::Aztecs
         ]
     );
-    assert_eq!(players[3].difficulty, legatum_core::AiDifficulty::Easy);
-    assert_eq!(players[4].difficulty, legatum_core::AiDifficulty::Hard);
+    assert_eq!(players[3].difficulty, legatum_core::AiDifficulty::VeryEasy);
+    assert_eq!(players[4].difficulty, legatum_core::AiDifficulty::Normal);
     let mut native = Session::new(&state.setup, |_| BrainKind::Scripted);
     let mut orders = native.ai_orders();
     let mut peers = [&mut host, &mut alice, &mut bob];

@@ -88,7 +88,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})).toBeNull();
   });
 
-  it('teaches Auto-explore without relying on a Hard AI order, but never to an injured or busy Scout', async () => {
+  it('teaches Auto-explore without relying on an AI order, but never to an injured or busy Scout', async () => {
     const { ctx, view, scout } = await fixture();
     view.turn = 5; view.research.era = 0;
     ctx.selection = { kind: 'unit', id: scout.id };
@@ -392,7 +392,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
   });
 
-  it('never makes a market order of the Hard plan a step', async () => {
+  it('never makes a market order of the AI\'s plan a step', async () => {
     const { ctx } = await fixture();
     const learned = [...seen, ...DISCOVERY_IDS];
     const with_ = (plan: Order[]) => advisorSuggestion({ ...ctx, plan }, learned, []);

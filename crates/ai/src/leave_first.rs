@@ -1204,10 +1204,10 @@ mod tests {
             .into();
     }
 
-    /// While a rival holds its victory target, Hard opens no side war (#3937). Its own unit in the
+    /// While a rival holds its victory target, Normal opens no side war (#3937). Its own unit in the
     /// holder's land doesn't turn it to one: it walks out, then declares on the holder.
     #[test]
-    fn hard_leaves_the_holders_land_and_opens_no_side_war_meanwhile() {
+    fn normal_leaves_the_holders_land_and_opens_no_side_war_meanwhile() {
         use crate::scripted::Planner;
         use legatum_core::diplomacy::RelationState;
         let (mut s, unit) = defended();
@@ -1233,7 +1233,7 @@ mod tests {
             let open = as_if_outside(Cow::Borrowed(&view));
             let rome = legatum_core::Faction::Rome;
             let mut planner = Planner::new(&open, crate::Knobs::for_faction(rome), rome, 7);
-            planner.difficulty = legatum_core::AiDifficulty::Hard;
+            planner.difficulty = legatum_core::AiDifficulty::Normal;
             assert!(planner.rival_hold_blocks_discretionary_side_war(side));
             planner.plan_diplomacy();
             let mut orders = std::mem::take(&mut planner.orders);

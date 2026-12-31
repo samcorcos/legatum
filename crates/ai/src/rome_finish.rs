@@ -23,7 +23,7 @@ const SWITCH_MARGIN: i32 = 3;
 impl Planner<'_> {
     pub(crate) fn rome_finish(&self) -> bool {
         self.conquest_opening_faction()
-            && self.difficulty == AiDifficulty::Hard
+            && self.difficulty == AiDifficulty::Normal
             && self.decisions.rome_opening_finish > 0
     }
 
@@ -68,7 +68,7 @@ impl Planner<'_> {
             && !(self.rome_walled_peace(against) || self.rome_walled_no_siege_peace(against))
     }
 
-    /// Hard Rome / Hard Sparta: even before taking a city, if every known
+    /// Normal Rome / Normal Sparta: even before taking a city, if every known
     /// city of the opening victim has finished Walls (with none about to fall) and we have no
     /// Siege unit, end the unwinnable opening war instead of stalling until turn 50.
     pub(crate) fn rome_walled_no_siege_peace(&self, against: TeamId) -> bool {
@@ -166,8 +166,8 @@ impl Planner<'_> {
         }
     }
 
-    /// Peoples whose home defence beat the opening in four games of five (192 Hard games:
-    /// Egypt and Sparta fell by turn 40 in 9 of 48 wars, the others in 113 of 129). For Hard
+    /// Peoples whose home defence beat the opening in four games of five (192 Normal games:
+    /// Egypt and Sparta fell by turn 40 in 9 of 48 wars, the others in 113 of 129). For Normal
     /// Rome, India's walled tight core is similarly a low-conversion opening trap.
     fn rome_finish_stubborn(&self, owner: PlayerId) -> bool {
         self.view().players.iter().any(|p| {
@@ -342,7 +342,7 @@ impl Planner<'_> {
             }
         }
         // A lone hit on a fallen city's garrison only spends HP: it heals as much resting.
-        // For Hard Rome, also avoid trickle-feeding a lone Spearman into a healthy (>40 HP)
+        // For Normal Rome, also avoid trickle-feeding a lone Spearman into a healthy (>40 HP)
         // standing city when it would take heavy retaliation (>15 dmg) without a second attacker.
         let garrisoned = self
             .view()

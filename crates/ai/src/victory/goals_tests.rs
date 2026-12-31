@@ -58,7 +58,7 @@ fn india_commits_a_safe_city_to_the_diwan_after_all_offices() {
     }
     let mut planner =
         crate::scripted::Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
-    planner.difficulty = AiDifficulty::Hard;
+    planner.difficulty = AiDifficulty::Normal;
     planner.decisions.india_diwan_commit = 1;
     planner.decisions.india_diwan_defer_turn = 120;
     planner.plan_faction_goal();
@@ -69,7 +69,7 @@ fn india_commits_a_safe_city_to_the_diwan_after_all_offices() {
     view.turn = 100;
     let mut deferred =
         crate::scripted::Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
-    deferred.difficulty = AiDifficulty::Hard;
+    deferred.difficulty = AiDifficulty::Normal;
     deferred.decisions.india_diwan_commit = 1;
     deferred.decisions.india_diwan_defer_turn = 120;
     deferred.plan_faction_goal();
@@ -77,7 +77,7 @@ fn india_commits_a_safe_city_to_the_diwan_after_all_offices() {
         Order::SetProduction { item, .. } if *item == diwan)));
     let mut legacy =
         crate::scripted::Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
-    legacy.difficulty = AiDifficulty::Hard;
+    legacy.difficulty = AiDifficulty::Normal;
     legacy.decisions.india_diwan_commit = 1;
     legacy.decisions.india_diwan_defer_turn = 0;
     legacy.plan_faction_goal();
@@ -86,7 +86,7 @@ fn india_commits_a_safe_city_to_the_diwan_after_all_offices() {
 }
 
 #[test]
-fn hard_india_routes_final_missing_offices_through_faction_goal() {
+fn normal_india_routes_final_missing_offices_through_faction_goal() {
     use crate::Knobs;
     use crate::fixture::{ME, ViewBuilder, off};
     use legatum_core::{
@@ -133,28 +133,28 @@ fn hard_india_routes_final_missing_offices_through_faction_goal() {
     option.buy_block = None;
     detail.options.push(option);
 
+    let mut easy =
+        crate::scripted::Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
+    easy.difficulty = AiDifficulty::Easy;
+    easy.decisions.india_diwan_commit = 1;
+    easy.plan_faction_goal();
+    assert!(
+        easy.orders.is_empty(),
+        "Easy India must not route missing Revenue Offices through plan_faction_goal"
+    );
+
     let mut normal =
         crate::scripted::Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
     normal.difficulty = AiDifficulty::Normal;
     normal.decisions.india_diwan_commit = 1;
     normal.plan_faction_goal();
     assert!(
-        normal.orders.is_empty(),
-        "Normal India must not route missing Revenue Offices through plan_faction_goal"
-    );
-
-    let mut hard =
-        crate::scripted::Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
-    hard.difficulty = AiDifficulty::Hard;
-    hard.decisions.india_diwan_commit = 1;
-    hard.plan_faction_goal();
-    assert!(
-        hard.orders.iter().any(|order| matches!(
+        normal.orders.iter().any(|order| matches!(
             order,
             Order::BuyItem { city, item } | Order::SetProduction { city, item }
                 if *city == view.cities[2].id && *item == office
         )),
-        "Hard India should buy or build the final missing Revenue Office: {:?}",
-        hard.orders
+        "Normal India should buy or build the final missing Revenue Office: {:?}",
+        normal.orders
     );
 }

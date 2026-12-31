@@ -690,7 +690,7 @@ class MetaReport(unittest.TestCase):
 
         # 14 games: counts only, no percentages, no FLAG.
         small = ag.summarise_meta([ag.meta_numbers(ranged_win)] * 14 + [ag.meta_numbers(other_build), ag.meta_numbers(easy_game)])
-        self.assertEqual(list(small.keys()), ["Hard @ 1111111111", "Easy @ 1111111111", "Hard @ 2222222222"])
+        self.assertEqual(list(small.keys()), ["Normal @ 1111111111", "Normal @ 2222222222", "Very Easy @ 1111111111"])
         md_small = ag.meta_markdown(small, "test", 16, 16)
         self.assertIn("counts only (< 15 games, no flags)", md_small)
         self.assertNotIn("FLAG", md_small)
@@ -727,7 +727,7 @@ class MetaReport(unittest.TestCase):
             self.assertEqual(rc, 0)
             payload = json.loads(out.getvalue())
             self.assertEqual((payload["scanned"], payload["counted"]), (1, 1))
-            self.assertEqual(payload["groups"]["Hard @ aaaaaaaaaa"]["roles"]["human_win"]["units"], {"EarlyTank": 1})
+            self.assertEqual(payload["groups"]["Normal @ aaaaaaaaaa"]["roles"]["human_win"]["units"], {"EarlyTank": 1})
 
 
 if __name__ == "__main__":

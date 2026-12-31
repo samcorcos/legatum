@@ -16,8 +16,12 @@ const SETTLER: UnitId = UnitId(36);
 fn a_settler_beside_a_rival_scout_meets_its_spearman() {
     let mut state: GameState =
         crate::fixture::load(include_bytes!("fixtures/byzantium-1230/t24.state.json.gz"));
-    let mut brain =
-        ScriptedBrain::with_difficulty(state.players[5].faction, 1, BYZANTIUM, AiDifficulty::Hard);
+    let mut brain = ScriptedBrain::with_difficulty(
+        state.players[5].faction,
+        1,
+        BYZANTIUM,
+        AiDifficulty::Normal,
+    );
     let mut founded = false;
     for turn in 24..32 {
         let mut germany = Vec::new();

@@ -85,7 +85,7 @@ describe.skipIf(!available)('Training in the engine', () => {
       lines.push(...(done?.lines ?? []));
       return done?.progress.battles.length ?? 0;
     };
-    // Hard's purchase decisions can delay the first AI battle; match the Rust
+    // The AI's purchase decisions can delay the first AI battle; match the Rust
     // training check's 400-turn window while keeping the exact replay assertion.
     for (let t = 0; t < 400 && searched === 0; t++) {
       searched += train(a);
@@ -101,7 +101,7 @@ describe.skipIf(!available)('Training in the engine', () => {
     expect(a.trainingGameId()).toMatch(/^[\w-]+$/);
   }, 120_000);
 
-  it('plain Hard is unchanged: its setup and saves carry no search field', async () => {
+  it('Normal without Training is unchanged: its setup and saves carry no search field', async () => {
     const setup = lobbySetup('Hard');
     expect(JSON.stringify(setup)).not.toContain('search');
     const g = makeCore();
