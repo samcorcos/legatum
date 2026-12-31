@@ -1,7 +1,6 @@
 import { BUILDING_KINDS, itemName } from '../data';
 import type { PlayerView } from '../types';
 import { Quantity } from './Amounts';
-import { isDecadenceLine } from './DecadenceNote';
 import { wonderOfLabel } from '../wonders';
 
 interface ScienceLine {
@@ -21,7 +20,7 @@ function scienceLines(view: PlayerView): ScienceLine[] {
   for (const c of mine) {
     for (const s of c.detail!.yields.sources) {
       const v = s.yields.science;
-      if (!v || isDecadenceLine(s.label)) continue;
+      if (!v) continue;
       if (s.label === 'Capital') capital += v;
       else if (s.label === 'Citizens') citizens += v;
       else if (buildingNames.has(s.label)) buildings += v;
@@ -38,23 +37,13 @@ function scienceLines(view: PlayerView): ScienceLine[] {
   return lines;
 }
 
-/** What decadence takes from the Science of every city (the cities' own "Decadence ... complacency" lines), one row. */
-function decadenceLines(view: PlayerView): ScienceLine[] {
-  let taken = 0;
-  for (const c of view.cities) {
-    if (c.owner !== view.me || !c.detail) continue;
-    for (const s of c.detail.yields.sources) if (isDecadenceLine(s.label)) taken += s.yields.science;
-  }
-  return taken ? [{ key: 'decadence', label: 'Decadence: complacency', amount: taken }] : [];
-}
-
 /**
  * The top-bar Science hover: its main sources with amounts (legatum-ui: "Yield hovers show where
  * the number comes from"). Sums each city's own yield sources, the same ones the click-through
  * breakdown lists, so the hover and the full breakdown never disagree.
  */
 export function ScienceHoverSummary({ view }: { view: PlayerView }) {
-  const lines = [...scienceLines(view), ...decadenceLines(view)];
+  const lines = scienceLines(view);
   if (!lines.length) return null;
   // The rows add up to the bar's number: anything the list doesn't name is one "Other" row.
   const total = view.economy.science_per_turn.total;

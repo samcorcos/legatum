@@ -10,7 +10,6 @@ import type { PlayerView, VpSource } from '../types';
 import { MAX_CRESTS, RivalsTable, STRONG_ARMY_RATIO, shortNumber } from './RivalsTable';
 import { buildVpModel } from '../vpModel';
 import { withRace } from '../test/raceFixture';
-import { decadenceCurveText, decadencePercent } from '../data';
 
 let host: HTMLElement, root: Root, view: PlayerView;
 beforeEach(async () => {
@@ -164,34 +163,6 @@ it('a fallen capital is said in words on its row; a standing one adds nothing', 
   expect(chips().map((c) => c.dataset.team)).toEqual([String(rival.team)]);
   expect(chips()[0].textContent).toBe('Capital fallen');
   expect(tipText(chips()[0])).toContain('can still win by VP');
-});
-
-it('an empire above the average shows its lead and the one rate it cuts every yield by, with the curve in the tooltip', () => {
-  const rate = (lead: number) => decadencePercent(lead, { decadenceSlope: 45 });
-  const view = withRace(structuredClone(useGame.getState().views![0]), { era: 2, lead: 60, rivalLead: 30 });
-  act(() => useGame.setState({ views: [view] }));
-  const mine = host.querySelector('.rv-row.mine [data-testid="lead-chip"]')!;
-  expect(mine.textContent).toBe('+60%');
-  expect(mine.getAttribute('aria-label')).toBe('Power 60% above the average empire');
-  const title = tipText(mine);
-  expect(title).toContain(`Your Power is 60% above the average empire's.`);
-  expect(title).toContain(`the more its people grow complacent, so your cities grow ${rate(60)}% slower and lose ${rate(60)}% of their Production, Gold and Science`);
-  expect(title).toContain(decadenceCurveText({ decadenceSlope: 45 }));
-  expect(title).toMatch(/Power is an empire's total yields/);
-  expect(title).not.toMatch(/Gold income/);
-  const chips = [...host.querySelectorAll('.rv-row:not(.mine) [data-testid="lead-chip"]')];
-  expect(chips.map((c) => c.textContent)).toEqual(['+30%']);
-  // The rate is its own red chip with an arrow (colour is never alone): every yield, not Gold.
-  const cut = host.querySelector('.rv-row.mine [data-testid="decadence-chip"]')!;
-  expect(cut.textContent).toBe(`${rate(60)}%`);
-  expect(cut.querySelector('.icon')).not.toBeNull();
-  expect(cut.getAttribute('aria-label')).toBe(`Decadence: growth ${rate(60)}% slower, Production, Gold and Science cut by ${rate(60)}%`);
-  expect(tipText(cut)).toMatch(/grow \d+% slower \(smaller families\) and lose \d+% of their Production \(sloth\), Gold \(luxury\) and Science \(complacency\)/);
-  expect([...host.querySelectorAll('.rv-row:not(.mine) [data-testid="decadence-chip"]')].map((c) => c.textContent)).toEqual([`${rate(30)}%`]);
-  // At or below the average there is no chip.
-  act(() => useGame.setState({ views: [withRace(structuredClone(useGame.getState().views![0]), { era: 2 })] }));
-  expect(host.querySelector('[data-testid="lead-chip"]')).toBeNull();
-  expect(host.querySelector('[data-testid="decadence-chip"]')).toBeNull();
 });
 
 it('after the game ends the race shows final standings without countdowns, rival warnings', () => {

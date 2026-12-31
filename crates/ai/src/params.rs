@@ -409,9 +409,6 @@ decision_params! {
     fog_army_forward_percent: 70, 0, 100, "Share of unseen public army strength sampled toward the active front of a wartime rival or the top threat (0: all unseen units at home)";
     #[serde(alias = "tollkeeper_market_priority")]
     swiss_market_priority: 300, 0, 600, "Hard Switzerland: add this production value to Markets while the treasury goal is pending (0: off)";
-    strain_percent: 20, 0, 100, "A rival whose weighted decadence reaches this percent is straining: its cities rank higher as campaign targets and are worth a slightly riskier siege (0: off)";
-    strain_priority: 400, 0, 2000, "Campaign priority added per hundred percent of a straining rival's weighted decadence";
-    decadence_weight: 200, 0, 1000, "Percent of a rival's decadence counted as burden (200 means 10% decadence counts as 20% burden; with decadence off, burden is zero)";
     greece_captive_attack: 100, 0, 300, "Hard: percent of the research value of the free technology gained by capturing an Athenian city in city target and campaign scores";
     greece_captive_defend: 100, 0, 300, "Hard Athens: percent of the free technology a rival gains in the value of holding a threatened Athenian city";
     era_entry_percent: 25, 0, 100, "Added to a technology's value when it opens the next era (and so may begin the next Age)";

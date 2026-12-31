@@ -6,7 +6,6 @@ import { useGame } from '../store';
 import { YIELD_COLORS } from '../theme';
 import { Crest, FactionSeal } from '../brand/ornaments';
 import { wonderArt, wonderLineLabel, wonderOfLabel } from '../wonders';
-import { FoodDecadencePointer, OwnDecadenceNote, decadenceLinePercent, isDecadenceLine } from './DecadenceNote';
 
 export { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './yieldKeys';
@@ -62,16 +61,12 @@ export function BreakdownTable({ b, title, unit, plain, signedLabels }: { b: Bre
     <div className="bd">
       {title && <div className="bd-title">{title}</div>}
       {b.parts.length === 0 && <div className="bd-row muted">Nothing yet</div>}
-      {b.parts.map(([label, v], i) => {
-        // Decadence raises what growth needs: a cost, so it reads as one (red), not as a neutral "+23".
-        const cost = isDecadenceLine(label) && v > 0;
-        return (
-          <div className={`bd-row${v === 0 ? ' muted' : ''}`} key={i}>
-            <span className={cost ? 'neg' : ''}>{cost ? `Decadence: growth needs +${v} Food` : (wonderOfLabel(label) ? wonderLineLabel(wonderOfLabel(label)!) : label)}</span>
-            <span className={v < 0 || cost ? 'neg' : ''}>{(i === 0 || plain) && v >= 0 && !signedLabels?.includes(label) ? thousands(v) : signed(v)}</span>
-          </div>
-        );
-      })}
+      {b.parts.map(([label, v], i) => (
+        <div className={`bd-row${v === 0 ? ' muted' : ''}`} key={i}>
+          <span>{wonderOfLabel(label) ? wonderLineLabel(wonderOfLabel(label)!) : label}</span>
+          <span className={v < 0 ? 'neg' : ''}>{(i === 0 || plain) && v >= 0 && !signedLabels?.includes(label) ? thousands(v) : signed(v)}</span>
+        </div>
+      ))}
       <div className="bd-row bd-total">
         <span>Total{unit ? ` ${unit}` : ''}</span>
         <span>{b.total < 0 ? signed(b.total) : thousands(b.total)}</span>
@@ -101,12 +96,6 @@ export const tileFocusNoteText = (focus: CityYields['focus'], egypt = false) =>
 export function TileFocusNote({ yields }: { yields: CityYields }) {
   const egypt = useGame((s) => { const v = s.views?.[s.seat]; return v?.players.find((p) => p.id === v.me)?.faction === 'Egypt'; });
   return <div className="bd-note tile-focus-note">{tileFocusNoteText(yields.focus, egypt)}</div>;
-}
-
-/** The decadence explanation once per breakdown, whenever one of the city's lines is a Decadence line. */
-function CityDecadenceNote({ sources }: { sources: CityYields['sources'] }) {
-  const line = sources.find((s) => isDecadenceLine(s.label));
-  return line ? <OwnDecadenceNote fallback={decadenceLinePercent(line.label)} /> : null;
 }
 
 /** `population`: a city whose people eat. Its Food table then ends in what is left over, the figure the city panel shows. */
@@ -143,7 +132,6 @@ export function YieldSourceTable({ yields, k, context = true, population }: { yi
         <span>{eaten > 0 ? 'Left over' : 'Total per turn'}</span>
         <span>{eaten > 0 ? signed(yields.total.food - eaten) : yields.total[k]}</span>
       </div>
-      {context && (k === 'food' ? <FoodDecadencePointer /> : <CityDecadenceNote sources={rows} />)}
     </div>
   );
 }
@@ -184,7 +172,6 @@ export function YieldsAfter({ now, after }: { now: Yields; after: CityYields }) 
       ))}
       <TileFocusNote yields={after} />
       {changed.map((k) => <YieldSourceTable key={k} yields={after} k={k} context={false} />)}
-      <CityDecadenceNote sources={after.sources} />
     </div>
   );
 }

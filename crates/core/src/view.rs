@@ -1556,9 +1556,6 @@ pub struct PlayerPublic {
     pub power: i32,
     #[serde(default)]
     pub lead_percent: i32,
-    /// Decadence, the percent cut from every yield of the empire's cities.
-    #[serde(default)]
-    pub decadence_percent: i32,
     /// The turn this Celtic empire last raised the warbands (public: `Event::WildCalled`); the
     /// next call waits `goals::WILD_COOLDOWN_TURNS` after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2982,7 +2979,6 @@ pub fn public_view(state: &GameState) -> PublicView {
                 science,
                 power: scoring::power(state, p.id),
                 lead_percent: scoring::lead_percent(state, p.id),
-                decadence_percent: scoring::decadence_percent(state, p.id),
                 wild_called_turn: p.wild_called_turn,
                 unmet: false,
                 wears: None,
@@ -3079,7 +3075,6 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     science: 0,
                     power: 0,
                     lead_percent: 0,
-                    decadence_percent: 0,
                     wild_called_turn: p.wild_called_turn,
                     unmet: false,
                     wears: None,
@@ -3130,7 +3125,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         yields: economy::CityYields::empty(),
         idle_yields: None,
         food_stored: c.food_stored,
-        growth_threshold: economy::growth_threshold(state, c).total,
+        growth_threshold: data::growth_threshold(c.population),
         growth_breakdown: Breakdown::default(),
         turns_to_grow: None,
         producing: c.producing,
@@ -4578,7 +4573,7 @@ fn city_detail(
         production_cost
     };
     // Builds change only the build-dependent lines (focus, Germany's industry projects, the
-    // Nile, decadence): derive every preview from the build-independent base.
+    // Nile): derive every preview from the build-independent base.
     let full = detail == ViewDetail::Full;
     let mut cached = cache.take(state, c);
     let base = cached.base(state, c, full);
@@ -4664,7 +4659,7 @@ fn city_detail(
             &crate::rules::cities::buy_candidates_among(c, claims),
         )
     });
-    let growth_breakdown = economy::growth_threshold(state, c);
+    let growth_breakdown = economy::growth_threshold(c);
     let growth_threshold = growth_breakdown.total;
     let surplus = yields.total.food - FOOD_PER_POP * c.population;
     let production = yields.total.production;
