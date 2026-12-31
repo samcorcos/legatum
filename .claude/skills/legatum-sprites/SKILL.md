@@ -26,14 +26,14 @@ Hexes have 6 movement directions, not 4 isometric diagonals. Generating 5–8 di
 - **Asymmetry note:** Mirroring flips weapon hands (e.g., a spearman's spear/shield). At 4X map scale this is standard and acceptable; only generate a separate opposite facing if an asymmetric vehicle/banner looks broken when mirrored.
 
 ### 2. One shipped visual mode
-**The game draws only Painterly HD with no stone base** (chosen 2026-12-06, #1042). Its `pixel` and `base` sprite sets and their `?sprites=` values were deleted on 2026-12-25; `?sprites=off` still shows the static miniatures.
+**The game draws only Painterly HD with no stone base** (chosen 2026-12-06, #1042). Its `pixel` and `base` sprite sets and their `?sprites=` values were deleted on 2026-12-25. The code that played the sheets, and `?sprites=off`, went on 2027-01-01 (#4843).
 
 Generate the I2V clip once in Legatum's painterly style. For an offline shimmer check, pack those same frames again with `--mode pixel --preview-dir <dir>` and an `--out-dir` outside `app/src/assets/` (never run a separate 16-bit I2V prompt):
 - **Painterly HD (`pixel: false`, default for Legatum):** Preserves Legatum's "refined historical atlas + painted miniatures" direction (`legatum-art`). No palette quantization or 1 px inner outline; output crisp anti-aliased frames at `128×128` or `256×256` cell size (with `-128` / `-64` derivatives as needed). Watch closely for brush-stroke shimmer across frames.
 - **Crisp pixel / illustrative (`--mode pixel`, offline check only):** Area-average downscale of the same source frames to `64–96 px` height, slight contrast/saturation lift (`1.12`), median-cut shared palette (`24–28` colours per unit), and 1 px darkened inner outline. Much more forgiving of I2V temporal drift.
 
 ### 3. Cycles & frame budgets
-Painterly sprites with idle loops are the default; `?sprites=off` and `?spritesIdle=0` turn them off. Start with **`move` and `attack`**, and assess ambient **`idle`** in a crowded 15–20-unit scene. Target **8 frames** per cycle:
+Start with **`move` and `attack`**, and assess ambient **`idle`** in a crowded 15–20-unit scene. Target **8 frames** per cycle:
 - **`idle`** (3 s clip, **first = last frame pinned**): calm, subtle breathing/weight-shift/banner sway; feet stay planted. Low visual noise when 15+ units are visible on screen.
 - **`move`** (3 s clip, **unpinned** for SE; 5 s **pinned** if adding NE/E/S/N): steady in-place march/canter/roll on a treadmill. Pinning start = end on a 3 s walk makes the model start and stop inside the clip; leave 3 s SE locomotion unpinned and let the loop finder extract the cleanest cycle.
 - **`attack`** (3 s clip, **first = last frame pinned**): snappy anticipation, fast strike/shot/recoil, short follow-through returning cleanly to the ready pose so it chains back into `idle`.
