@@ -366,7 +366,7 @@ it('keeps an empire you have not met unnamed on the War plate: no people, leader
   expect(host.querySelector('h1')?.textContent).toBe('Declare War on an unknown empire?');
   expect(plate.getAttribute('aria-label')).toBe('Declare War on an unknown empire?');
   expect(plate.textContent).toContain('Unknown empire');
-  expect(plate.textContent).toMatch(/Unknown empire[\d,]+ army points/);
+  expect(plate.textContent).toContain("Unknown empireYou haven't met this empire. Its army strength is unknown.");
   expect(plate.outerHTML).not.toMatch(/Athen/i);
   expect(plate.querySelector('q, .nt-lead.them img')).toBeNull();
   expect(useGame.getState().meetingPeople).toBeNull();

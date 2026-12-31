@@ -5,7 +5,7 @@ import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPro
 
 export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
 import { queueDiplomacy } from '../diplomacy';
-import { empireTitle, headNameIfMet, headNamesIfMet } from '../empires';
+import { headNameIfMet, headNamesIfMet, nameIfMet } from '../empires';
 import { counted } from '../plural';
 import { withThe } from '../resources';
 import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, pactAgainst, pactBetrayal, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
@@ -131,7 +131,7 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
     {!view.finished && joinBlocked && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={reason(joinBlocked)} /></p>}
     {blocked && !view.finished && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="rival-declare-blocked"><Amounts text={declareBlockedLine(people, blocked)} /></p>}
     {!view.finished && declared && <>
-      <QueuedDiplomacyLine name={`War on ${withThe(empireTitle(view, rival.team))}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
+      <QueuedDiplomacyLine name={`War on ${withThe(nameIfMet(view, rival.team))}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
         {warStarts}
       </QueuedDiplomacyLine>
       {rival.offers.map((o) => o.team).filter(offered).map((t) => <QueuedDiplomacyLine key={t} name={`Alliance offered to ${headNameIfMet(view, t)}`} testId="coalition-queued-alliance" onCancel={() => drop(t, 'ProposeTreaty')}>

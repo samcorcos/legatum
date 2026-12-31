@@ -4,7 +4,6 @@ import { AskCity } from './ask/AskCity';
 import { bearing, empireOfPlayer, hideUnmetLandmarks, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { keptSteel, liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
-import { cityUpkeepForecast } from './cityUpkeepForecast';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview, setCityAutomation } from '../automation';
 import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem, ProductionOption, Resource, ImprovementKind, UnavailableOption } from '../types';
@@ -169,27 +168,27 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const setTerritoryOpen = (open: boolean) => setTerritory({ open, claimHover: territory.claimHover });
   const setClaimHover = (claimHover: boolean) => setTerritory({ claimHover });
   useEffect(() => () => { const s = useGame.getState(); if (s.territory.open || s.territory.claimHover) s.set({ territory: { open: false, claimHover: false } }); }, []);
-  const contactView = useMemo(() => withDeclaredWars(view, orders, errors), [view, orders, errors]);
   const owner = view.players.find((p) => p.id === city.owner);
   /** The faction whose own names its buildings wear; unknown for an empire you have not met (`unmetTeam`). */
-  const shownFaction = unmetPlayer(contactView, city.owner) ? undefined : owner?.faction;
+  const shownFaction = unmetPlayer(view, city.owner) ? undefined : owner?.faction;
   const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
   const airHeld = useGame((s) => s.airHeld[view.me]);
   const selection = useGame((s) => s.selection);
   const acceptedOrders = orders.filter((_, i) => !errors.some((e) => e.index === i));
   const hangarCap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
-  const fire = city.visible ? cityFireStatus(contactView, city) : null;
+  const fire = city.visible ? cityFireStatus(view, city) : null;
   const heal = city.visible ? cityHealStatus(city) : null;
   // Rules 141: at 0 health with nobody inside, every hit kills population.
   const observerActive = useGame(isReadOnlyObserver);
   const godView = useGame(isGodView);
   // Apply contact limits before removing the watched seat’s identity.
-  const landmarks = hideUnmetLandmarks(contactView);
+  // A queued War shows the city's unique landmarks, but not who owns it.
+  const landmarks = hideUnmetLandmarks(view, withDeclaredWars(view, orders, errors));
   const reader = observerActive ? unseated(landmarks) : landmarks;
   const exposed = cityExposedLine(reader, city);
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
-  const bounty = captureBounty(contactView, city), bountyPays = bountyUnit(view, city);
+  const bounty = captureBounty(view, city), bountyPays = bountyUnit(view, city);
   const col = playerInk(city.owner);
   const d = city.detail;
   const ledger = useMemo(() => (d ? goldLedger(view, orders, errors) : { total: 0, sales: 0 }), [d, view, orders, errors]);
@@ -275,7 +274,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const replacedLine = replacementKickerLine(view, city);
   const ownerName = owner ? empireOfPlayer(view, owner.id) : 'the unknown';
   const kickerLabel = !observerActive && city.owner === view.me ? isOccupied(city) ? <>Occupied city</> : <>Your {city.visible && city.is_capital ? 'capital' : 'city'} <PlayerBadge id={city.owner} /></>
-    : <>{city.visible && city.is_capital ? 'Capital' : 'City'} of {unmetPlayer(contactView, city.owner) ? UNKNOWN_EMPIRE : <>{ownerName !== withThe(ownerName) && 'the '}<PlayerBadge id={city.owner} /> {ownerName}</>}</>;
+    : <>{city.visible && city.is_capital ? 'Capital' : 'City'} of {unmetPlayer(view, city.owner) ? UNKNOWN_EMPIRE : <>{ownerName !== withThe(ownerName) && 'the '}<PlayerBadge id={city.owner} /> {ownerName}</>}</>;
   // The sticky head: name, three numbers and, for a city you can see into, its yields row, so scrolling to the build
   // cards never hides what the city makes (the 1000x600 laptop opened an idle city with the yields scrolled away).
   const headWith = (yieldsRow?: ReactNode) => (
@@ -289,13 +288,13 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {city.visible && (() => {
         const hasWallsBar = (city.walls_max_hp ?? 0) > 0;
         // Only Byzantium's Walls read "Breached", so before contact the row stays out (#2805).
-        const breachedConstantinople = Boolean(city.constantinople_walls) && !hasWallsBar && !unmetPlayer(contactView, city.owner);
+        const breachedConstantinople = !!landmarks.cities.find((c) => c.id === city.id)?.constantinople_walls && !hasWallsBar;
         const showWallsMeta = hasWallsBar || breachedConstantinople;
         return <div className={showWallsMeta ? 'cp-meta cp-meta-walls' : 'cp-meta'}>
           <span className="cp-population" title={`${city.population} population`}>
             <span className="cp-pop">{city.population}</span> population
           </span>
-          <Tip content={<CityStrengthTip parts={cityStrengthParts(contactView, city)} />}>
+          <Tip content={<CityStrengthTip parts={cityStrengthParts(view, city)} />}>
             <span className="lbl">Strength</span>
             <b>{city.strength}</b>
           </Tip>
@@ -887,9 +886,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {' '}{costLine}</span>
         {(materialCost || (o.item.kind === 'Unit' && classWord(o.item.unit))) && <span className="prod-unit-facts">{o.item.kind === 'Unit' && <ClassLabel kind={o.item.unit} />}{materialCost}</span>}
         {rowLine && <span className="prod-effect"><Amounts text={rowLine} /></span>}
-        {!noGold && o.item.kind === 'Unit' && o.item.unit === 'Settler' && cityUpkeepForecast(view) ? <span className="prod-upkeep paid" data-testid="settler-city-upkeep"><Amounts text={cityUpkeepForecast(view)!} /></span>
-          : o.item.kind === 'Unit' && ((!noGold && o.upkeep) || (o.consumes_population && o.item.unit !== 'Settler')) && <span className={`prod-upkeep ${!noGold && o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}>{!noGold && o.upkeep && <Amounts text={upkeepText(o.upkeep)} />}{o.consumes_population && o.item.unit !== 'Settler' && <span className="prod-upkeep-after" data-testid="conscription-pop-cost">{noGold || !o.upkeep ? '−1 pop' : ' · −1 pop'}</span>}{!noGold && o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after)} Gold/turn${beforeSales}`} /></span>}</span>}
-        {o.item.kind === 'Building' && o.item.building === 'Market' && owner?.faction === 'India' && !!city.revenue_office_upkeep_savings && <span className="prod-upkeep gain" data-testid="office-city-upkeep">City upkeep: saves {city.revenue_office_upkeep_savings} Gold a turn</span>}
+        {o.item.kind === 'Unit' && ((!noGold && o.upkeep) || (o.consumes_population && o.item.unit !== 'Settler')) && <span className={`prod-upkeep ${!noGold && o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}>{!noGold && o.upkeep && <Amounts text={upkeepText(o.upkeep)} />}{o.consumes_population && o.item.unit !== 'Settler' && <span className="prod-upkeep-after" data-testid="conscription-pop-cost">{noGold || !o.upkeep ? '−1 pop' : ' · −1 pop'}</span>}{!noGold && o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after)} Gold/turn${beforeSales}`} /></span>}</span>}
         {repair && <span className="prod-upkeep none">Repair · half cost</span>}
         </span>
         <span className={`prod-go${!touch && flash?.key === key && flash.city === city.id && !flash.label.startsWith('Queued') ? ' refused' : ''}`} title={chosen ? 'Chosen: it starts when the turn ends' : undefined}>{!touch && flash?.key === key && flash.city === city.id ? <>{flash.label.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{flash.label}</> : placingHere ? 'Cancel' : resourceBlocked ? headOnly ? 'Blocked' : 'Queue →' : chosen && !terrainAuto ? active ? 'Chosen' : 'Queued' : tombStopped ? 'Queue' : repair ? 'Repair →' : 'Build →'}</span>

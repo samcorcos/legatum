@@ -9,7 +9,7 @@ import { useCoarsePointer } from '../ui/useCoarsePointer';
 import { Icon, Kbd } from '../ui/bits';
 import { Tip } from '../ui/Tip';
 import { thousands } from '../score';
-import { armyRows } from '../warPlate';
+import { armyRows, UNKNOWN_ARMY } from '../warPlate';
 import type { CityId, ClaimView, PlayerView, TeamId, Weariness } from '../types';
 import { playerInk } from '../theme';
 import { EmpireCrest } from '../ui/vpParts';
@@ -50,6 +50,7 @@ export function WearinessStat({ who, w }: { who: string; w: Weariness }) {
 
 export function ArmyStat({ view, team }: { view: PlayerView; team: TeamId }) {
   const row = armyRows(view, team)?.find((r) => r.team === team);
+  if (row?.points === null) return <div className="nt-stat unknown" data-testid="army-unknown"><Icon name="ui-tally-battle" size={15} /><span>{UNKNOWN_ARMY}</span></div>;
   return row ? <Tip as="div" className="nt-stat" content="The fighting strength of all their units together."><Icon name="ui-tally-battle" size={15} /><span>{thousands(row.points)} army points</span></Tip> : null;
 }
 

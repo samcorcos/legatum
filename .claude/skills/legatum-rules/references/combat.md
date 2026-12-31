@@ -231,7 +231,9 @@ function decides what an attack on a hostile city's tile damages:
   result as if you put all the attacking units on one hex and all the defending units on one hex".
   - **Who supports.** All of the owner's non-ranged military units stepping into their own city
     (a plain move) in a round in which an enemy attacks that tile. Owner only. A unit an enemy
-    attacks where it stands that round gives no support (cut support: pin it). If nobody attacks
+    attacks where it stands that round gives no support (cut support: pin it), and doesn't keep out
+    the enemy that takes the city that round (#4604, `movement.rs::cut_supporters`; `MoveBlocked`
+    "an enemy attack kept it out of the city"). If nobody attacks
     the city, it is an ordinary move. Supporters are never claimants of the tile: an enemy's claim
     never bounces them, and they never bounce the enemy's.
   - **Shared damage.** The city's Walls bar (halved unless Siege or an aircraft) and then its HP absorb first, as above. What

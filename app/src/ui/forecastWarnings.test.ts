@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
+import { withQueuedWars } from '../diplomacy';
 import { verbFor } from '../plural';
 import { lastCityWarning, compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, celticSack, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, guardLine, liberationLine, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
@@ -88,6 +89,14 @@ it('says what taking Constantinople gives and costs, whatever is left', () => {
   const them = withThe(ownerName(view, foe.id));
   const hold = `Hold Constantinople to the end of this turn and ${them} ${verbFor(them, 'fall')}.`;
   const rich = 'Bigger cities become richer camps that hire more raiders.';
+  // Only Byzantium falls like this, so an empire not met yet gets no such line, even with War queued on it (#4553).
+  const peace = view.diplomacy.relations;
+  view.diplomacy.relations = [];
+  view.diplomacy.met = [third.team];
+  expect(fall(3)).toBeNull();
+  expect(lastCityWarning(withQueuedWars(view, [foe.team]), target)).toBeNull();
+  view.diplomacy.relations = peace;
+  view.diplomacy.met = [foe.team, third.team];
   expect(fall(3)).toBe(`${hold} You keep it, but 3 other cities become barbarian camps and raid you. ${rich}`);
   expect(fall(1)).toBe(`${hold} You keep it, but 1 other city becomes a barbarian camp and raids you. ${rich}`);
   // Under a list of attacks the general rule is left to the Guide.

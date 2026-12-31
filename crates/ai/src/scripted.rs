@@ -2047,6 +2047,8 @@ pub(crate) type WalkTurnMemo = RefCell<
 
 pub(crate) struct Planner<'a> {
     pub conquest_city: std::cell::OnceCell<Option<legatum_core::CityId>>,
+    /// Cached `(coalition_target, diversion_cost)` for below-Hold side-war pricing this pass.
+    pub(crate) runaway_diversion: std::cell::OnceCell<Option<(legatum_core::TeamId, i32)>>,
     /// Per unit, tiles it can't reach this pass once a campaign approach search failed.
     pub(crate) approach_reach: std::cell::RefCell<
         std::collections::BTreeMap<UnitId, std::rc::Rc<crate::military::ApproachReach>>,
@@ -2395,6 +2397,7 @@ impl<'a> Planner<'a> {
     ) -> Self {
         Self {
             conquest_city: Default::default(),
+            runaway_diversion: Default::default(),
             diplomatic_campaigns: Default::default(),
             strike_forces: Default::default(),
             arrivals: Default::default(),
