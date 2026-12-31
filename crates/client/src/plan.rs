@@ -3294,6 +3294,8 @@ fn raze_forecast_internal(
     // `process_city_step`, and `produce` in `crates/core/src/rules/cities.rs`).
     // Snapshot EVERY own city's yields ONCE before ANY city grows, starves, or produces.
 
+    let weariness = (view.diplomacy.limited.as_ref())
+        .map_or(0, legatum_core::limited_wars::LimitedWarsView::weariness);
     let mut pre_phase_yields: BTreeMap<CityId, Yields> = BTreeMap::new();
     let mut pre_phase_inca_upkeep: BTreeMap<CityId, i32> = BTreeMap::new();
     for c in &own_cities {
@@ -3308,6 +3310,7 @@ fn raze_forecast_internal(
             &view.rule_experiments,
             faction,
             upkeep_units,
+            weariness,
             active_city_pops.iter().copied(),
             c.id,
         );
@@ -3388,6 +3391,7 @@ fn raze_forecast_internal(
                 &view.rule_experiments,
                 faction,
                 initial_upkeep_units,
+                weariness,
                 initial_active_city_pops.iter().copied(),
                 c.id,
             );

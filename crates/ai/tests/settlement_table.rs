@@ -6,7 +6,7 @@ use common::{at, brain, found_city_at};
 use legatum_ai::Brain;
 use legatum_core::diplomacy::{RelationState, pair};
 use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::limited_wars::{self, Conquest, Countdown, WarToll};
+use legatum_core::limited_wars::{self, Conquest, WarToll};
 use legatum_core::rules::battle::capture_city;
 use legatum_core::state::{GameSetup, GameState, Map};
 use legatum_core::*;
@@ -74,7 +74,6 @@ fn stage(w: War) -> World {
         since: 60 - w.turns,
         units_lost: [0; 2],
         cities_destroyed: [0; 2],
-        countdown: None,
     });
     if w.points > 0 {
         d.limited
@@ -219,13 +218,6 @@ fn last_capitals(w: War) -> World {
     let id = c.expect("C's capital").id;
     let c = s.cities.get_mut(&id).unwrap();
     (c.owner, c.is_capital) = (A, false);
-    // All of B's cities fell after the announcement, so the deadline gives none of them to A.
-    let limited = &mut s.diplomacy.as_mut().unwrap().limited;
-    limited.tolls[0].countdown = Some(Countdown {
-        ends_turn: 60,
-        tired: TeamId(1),
-        held: Vec::new(),
-    });
     world
 }
 
@@ -265,10 +257,9 @@ fn a_last_capital_is_no_win_for_a_team_that_never_fought() {
             matches!(o, Order::ProposeSettlement { cities, impose: true, .. } if cities.contains(&w.b[3]))
         });
         assert_eq!(keeps_berlin, fought, "A, fought: {fought}");
-        // With no deadline yet, B gives up its capital to get a town back unless that ends the game.
+        // B gives up its capital to get a town back unless that ends the game.
         let mut w = last_capitals(war(1, FRESH, 2, 2, 0));
         capture_city(&mut w.s, w.b[3], A, &mut Vec::new());
-        w.s.diplomacy.as_mut().unwrap().limited.tolls[0].countdown = None;
         if !fought {
             w.s.fought.remove(&TeamId(0));
         }
@@ -292,39 +283,6 @@ fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {
         let points = (conquests.first()).map_or((0, 0), |c| (c.at_signing, c.at_answer));
         assert_eq!(points, then, "turn {turn}");
         assert_eq!(sends(&w, A), sent, "turn {turn}");
-    }
-    // A Peace that comes unsigned has its own turn: 43's are gone by then, 44's are not.
-    for (turn, sent, left) in [
-        (42, "offers 2", 800),
-        (43, "nothing", 800),
-        (44, "offers 0", 1600),
-    ] {
-        let mut w = stage(war(2, 23, 2, 16, 2));
-        w.s.diplomacy.as_mut().unwrap().limited.conquests[0].turn = turn;
-        for c in &w.b[..2] {
-            let pos = w.s.cities[c].pos;
-            spawn_unit(&mut w.s, A, UnitKind::Spearman, pos);
-        }
-        let view = player_view(&w.s, A);
-        let limited = view.diplomacy.limited.as_ref().unwrap();
-        let front = &limited.wars[0];
-        assert_eq!((front.ends_turn, front.due_turn), (None, Some(62)));
-        assert_eq!(front.at_deadline, Some([left - 800, 0]), "turn {turn}");
-        assert_eq!(sends(&w, A), sent, "turn {turn}");
-        // Nobody signs: A keeps both.
-        let mut s = w.s;
-        while s.turn < 63 {
-            s = resolve_turn(&s, &[].into()).0;
-        }
-        for c in &w.b[..2] {
-            assert_eq!((s.cities[c].owner, s.cities[c].occupied_from), (A, None));
-        }
-        // The two towns count for what its position now makes of them.
-        let conquests = &s.diplomacy.as_ref().unwrap().limited.conquests;
-        let kept = conquests.last().unwrap();
-        assert_eq!((kept.cities, kept.points), (800, 8 * kept.weight));
-        let points = limited_wars::conquest_points(&s, TeamId(0));
-        assert_eq!(points, left - 800 + kept.points);
     }
     // The other side's too: B, with A's town in hand, takes a Peace that returns it only while its
     // own old conquests would still be remembered.

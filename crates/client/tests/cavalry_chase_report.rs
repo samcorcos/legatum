@@ -349,7 +349,7 @@ fn mountain_crossing(
 #[test]
 fn a_blocked_pursuer_does_not_reveal_a_hidden_death() {
     for kind in [UnitKind::Spearman, UnitKind::Tank] {
-        let (mut s, mut orders, _, scout) = mountain_crossing(kind, hex(5, 5));
+        let (mut s, mut orders, attacker, scout) = mountain_crossing(kind, hex(5, 5));
         // A third empire strikes the Scout after the spotter leaves.
         let killer = spawn_unit(&mut s, 2, UnitKind::Horseman, hex(9, 5));
         orders.insert(
@@ -362,7 +362,214 @@ fn a_blocked_pursuer_does_not_reveal_a_hidden_death() {
         assert!(alive.after.units[&scout].hp < 100);
         assert!(!dead.after.units.contains_key(&scout));
         assert!(alive.events.contains("LostSight"));
+        assert_eq!(
+            alive.after.units[&attacker].needs_orders,
+            dead.after.units[&attacker].needs_orders
+        );
         assert_eq!(alive.events, dead.events);
         assert_eq!(alive.report, dead.report);
     }
+}
+
+fn escaping_horse(hp: i32, witnessed: bool) -> (Seen, UnitId, UnitId) {
+    let mut s = field();
+    let spear = spawn_unit(&mut s, 0, UnitKind::Spearman, hex(4, 5));
+    let horse = spawn_unit(&mut s, 1, UnitKind::Horseman, hex(6, 5));
+    s.units.get_mut(&horse).unwrap().hp = hp;
+    let killer = spawn_unit(&mut s, 2, UnitKind::Horseman, hex(11, 5));
+    if witnessed {
+        spawn_unit(&mut s, 0, UnitKind::Scout, hex(8, 3));
+    }
+    let orders = BTreeMap::from([
+        (
+            ME,
+            vec![Order::MoveUnit {
+                unit: spear,
+                to: hex(6, 5),
+            }],
+        ),
+        (PlayerId(1), vec![walk(horse, &[hex(7, 5), hex(8, 5)])]),
+        (
+            PlayerId(2),
+            vec![walk(killer, &[hex(10, 5), hex(9, 5), hex(8, 5)])],
+        ),
+    ]);
+    (play(s, &orders), spear, horse)
+}
+
+#[test]
+fn an_escaping_horse_can_die_unseen() {
+    let (alive, spear, horse) = escaping_horse(100, false);
+    let (dead, ..) = escaping_horse(1, false);
+    assert_eq!(alive.after.units[&horse].pos, hex(8, 5));
+    assert!(alive.after.units[&horse].hp < 100);
+    assert!(!dead.after.units.contains_key(&horse));
+    let (a, d) = (&alive.after.units[&spear], &dead.after.units[&spear]);
+    assert_eq!(a.pos, hex(5, 5));
+    assert!(!a.needs_orders);
+    assert_eq!((a.pos, a.needs_orders), (d.pos, d.needs_orders));
+    assert_eq!(alive.events, dead.events);
+    assert_eq!(alive.report, dead.report);
+    assert!(
+        alive
+            .report
+            .iter()
+            .any(|line| line.contains("your Spearman lost sight of it")),
+        "{:?}",
+        alive.report
+    );
+}
+
+#[test]
+fn a_witnessed_horse_death_is_not_an_escape() {
+    let (dead, _, horse) = escaping_horse(1, true);
+    assert!(!dead.after.units.contains_key(&horse));
+    assert!(dead.events.contains("UnitDestroyed"));
+    assert!(!dead.events.contains("AttackPursuit"));
+    assert!(
+        !dead
+            .report
+            .iter()
+            .any(|line| line.contains("rode away") || line.contains("lost sight"))
+    );
+}
+
+#[test]
+fn no_pursuer_reveals_a_hidden_loss() {
+    // All active ground units can be targets. A Settler is captured instead of killed.
+    let ground = UnitKind::ALL
+        .into_iter()
+        .filter(|&k| !data::is_aircraft(k) && k != UnitKind::HeirToTheThrone);
+    for kind in ground.clone().filter(|&k| data::unit_stats(k).military) {
+        for prey in ground.clone() {
+            let mut s = field();
+            let attacker = spawn_unit(&mut s, 0, kind, hex(0, 5));
+            // The spotter loses sight in the round of the strike. A pursuer with
+            // moves left must stop without learning whether the target survived.
+            let spotter = spawn_unit(&mut s, 0, UnitKind::Scout, hex(5, 3));
+            let target = spawn_unit(&mut s, 1, prey, hex(6, 5));
+            s.units.get_mut(&target).unwrap().hp = 1;
+            // Army totals are public. India attacks an identical second unit in the
+            // survival case, so only the identity of the hidden casualty changes.
+            let other = spawn_unit(&mut s, 1, prey, hex(8, 2));
+            s.units.get_mut(&other).unwrap().hp = 1;
+            let killer = spawn_unit(&mut s, 2, UnitKind::AutonomousArmour, hex(11, 5));
+            let mut orders = BTreeMap::from([
+                (
+                    ME,
+                    vec![
+                        Order::MoveUnit {
+                            unit: attacker,
+                            to: hex(6, 5),
+                        },
+                        walk(spotter, &[hex(6, 3), hex(7, 3), hex(7, 2)]),
+                    ],
+                ),
+                (
+                    PlayerId(1),
+                    vec![
+                        walk(target, &[hex(7, 5), hex(8, 5)]),
+                        walk(other, &[hex(9, 2), hex(9, 3)]),
+                    ],
+                ),
+            ]);
+            orders.insert(
+                PlayerId(2),
+                vec![walk(killer, &[hex(10, 5), hex(10, 4), hex(9, 3)])],
+            );
+            let alive = play(s.clone(), &orders);
+            orders.insert(
+                PlayerId(2),
+                vec![walk(killer, &[hex(10, 5), hex(9, 5), hex(8, 5)])],
+            );
+            let lost = play(s, &orders);
+            let case = format!("{kind:?} pursuing {prey:?}");
+            assert_eq!(alive.after.units[&target].pos, hex(8, 5), "{case}");
+            let removed = |seen: &Seen, id| {
+                seen.after
+                    .units
+                    .get(&id)
+                    .is_none_or(|u| u.owner != PlayerId(1))
+            };
+            assert!(
+                removed(&alive, other) && removed(&lost, target),
+                "{case}: {:?}",
+                lost.report
+            );
+            assert!(
+                alive.events.contains("AttackPursuit"),
+                "{case}: {:?}",
+                alive.report
+            );
+            let a = &alive.after.units[&attacker];
+            let b = &lost.after.units[&attacker];
+            assert_eq!(
+                (a.pos, a.moves_left, a.needs_orders),
+                (b.pos, b.moves_left, b.needs_orders),
+                "{case}"
+            );
+            assert_eq!(alive.events, lost.events, "{case}");
+            assert_eq!(alive.report, lost.report, "{case}");
+            assert!(
+                player_view(&alive.after, ME) == player_view(&lost.after, ME),
+                "{case}: player views differ"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_friend_behind_stopped_pursuers_cannot_reveal_a_hidden_death() {
+    let run = |hp, witness| {
+        let mut s = field();
+        s.players[0].gold = 100;
+        // The narrow road makes the Horseman wait for the two Musketmen or detour south.
+        for col in [0, 1, 2, 4, 5] {
+            s.map.get_mut(hex(col, 5)).unwrap().road = 0;
+        }
+        for row in [4, 6] {
+            s.map.get_mut(hex(2, row)).unwrap().terrain = Terrain::Mountains;
+        }
+        s.map.get_mut(hex(3, 4)).unwrap().terrain = Terrain::Hills;
+        let first = spawn_unit(&mut s, 0, UnitKind::Musketman, hex(1, 5));
+        let second = spawn_unit(&mut s, 0, UnitKind::Musketman, hex(2, 5));
+        let friend = spawn_unit(&mut s, 0, UnitKind::Horseman, hex(0, 5));
+        let spotter = spawn_unit(&mut s, 0, UnitKind::Scout, hex(5, 3));
+        let target = spawn_unit(&mut s, 1, UnitKind::Scout, hex(6, 5));
+        s.units.get_mut(&target).unwrap().hp = hp;
+        let killer = spawn_unit(&mut s, 2, UnitKind::Horseman, hex(10, 5));
+        if witness {
+            spawn_unit(&mut s, 0, UnitKind::Scout, hex(8, 3));
+        }
+        let go = |unit, col| Order::MoveUnit {
+            unit,
+            to: hex(col, 5),
+        };
+        let orders = BTreeMap::from([
+            (
+                ME,
+                vec![
+                    go(first, 6),
+                    go(second, 6),
+                    go(friend, 4),
+                    walk(spotter, &[hex(6, 3), hex(7, 2)]),
+                ],
+            ),
+            (PlayerId(1), vec![walk(target, &[hex(7, 5), hex(8, 5)])]),
+            (PlayerId(2), vec![walk(killer, &[hex(9, 5), hex(8, 5)])]),
+        ]);
+        let seen = play(s, &orders);
+        assert_eq!(seen.after.units.contains_key(&target), hp == 100);
+        (seen, friend)
+    };
+    let (alive, friend) = run(100, false);
+    let (dead, _) = run(1, false);
+    let (seen, _) = run(1, true);
+    assert_eq!(alive.after.units[&friend].pos, hex(2, 5));
+    assert_eq!(alive.after.units[&friend], dead.after.units[&friend]);
+    // If the team saw the kill, the destination clears and the detour stays available.
+    assert_eq!(seen.after.units[&friend].pos, hex(4, 6));
+    assert_eq!(alive.events, dead.events);
+    assert_eq!(alive.report, dead.report);
+    assert!(seen.events.contains("UnitDestroyed"));
 }

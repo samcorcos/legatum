@@ -760,28 +760,93 @@ fn income_from(
             (kind, loose(state, p, kind, None) - promised + gain)
         })
         .collect();
+    let standing = |good| runs(state, p, good);
+    let keep = |kind| reserve(player, kind);
+    for (kind, label, n) in work(&player.techs, player.faction, &mut free, keep, standing) {
+        out.entry(kind).or_default().add(label, n);
+    }
+    out
+}
+
+const MADE_INTO: &str = "Made into ";
+const MADE_AT: &str = "Made at your ";
+const PEACE_TERMS: &str = "Peace terms with ";
+
+/// Runs the works on `free` and returns the income rows. `standing` is how many runs of a good the
+/// works could make, and `keep` what they leave of a material.
+fn work(
+    techs: &KindSet<TechId>,
+    faction: Faction,
+    free: &mut BTreeMap<SupplyKind, i32>,
+    keep: impl Fn(SupplyKind) -> i32,
+    standing: impl Fn(SupplyKind) -> i32,
+) -> Vec<(SupplyKind, String, i32)> {
+    let mut rows = Vec::new();
     for good in GOODS {
-        let recipe = recipe(player, good);
-        let runs = recipe
-            .inputs
+        let (works, inputs, output) = recipe_parts(techs, good);
+        let runs = inputs
             .iter()
-            .map(|(kind, n)| (free[kind] - reserve(player, *kind)) / n)
-            .fold(runs(state, p, good), i32::min);
+            .map(|(kind, n)| (free.get(kind).copied().unwrap_or(0) - keep(*kind)) / n)
+            .fold(standing(good), i32::min);
         if runs <= 0 {
             continue;
         }
-        for (kind, n) in recipe.inputs {
-            *free.get_mut(&kind).expect("a stocked material") -= n * runs;
-            out.entry(kind)
-                .or_default()
-                .add(format!("Made into {}", good.name()), -n * runs);
+        for (kind, n) in inputs {
+            *free.entry(kind).or_default() -= n * runs;
+            rows.push((kind, format!("{MADE_INTO}{}", good.name()), -n * runs));
         }
-        let made = recipe.output * runs;
-        *free.get_mut(&good).expect("a stocked good") += made;
-        let works = crate::data::building_name_for(player.faction, recipe.works);
-        out.entry(good)
-            .or_default()
-            .add(format!("Made at your {works}"), made);
+        let made = output * runs;
+        *free.entry(good).or_default() += made;
+        let works = crate::data::building_name_for(faction, works);
+        rows.push((good, format!("{MADE_AT}{works}"), made));
+    }
+    rows
+}
+
+/// One material when the works start, as the orders queued this turn leave it.
+#[derive(Clone, Debug, Deserialize)]
+pub struct PlannedRow {
+    pub kind: SupplyKind,
+    /// Held, less what builds have set aside, offers promise and the market sells this turn.
+    pub left: i32,
+    pub keep: i32,
+    /// [`StockpileView::income`], from before those orders.
+    pub income: Breakdown,
+}
+
+/// The income of each of `rows` when the works run on what the queued orders leave. `standing` is
+/// how many runs of each good the works could make.
+pub fn planned_income(
+    techs: &KindSet<TechId>,
+    faction: Faction,
+    rows: Vec<PlannedRow>,
+    standing: &BTreeMap<SupplyKind, i32>,
+) -> BTreeMap<SupplyKind, Breakdown> {
+    let keeps: BTreeMap<_, _> = rows.iter().map(|r| (r.kind, r.keep)).collect();
+    let mut free = BTreeMap::new();
+    let mut out = BTreeMap::new();
+    for row in rows {
+        let mut income = Breakdown::default();
+        let mut left = row.left;
+        for (label, n) in row.income.parts {
+            if label.starts_with(MADE_INTO) || label.starts_with(MADE_AT) {
+                continue;
+            }
+            // Works don't run yet on a payment that comes in.
+            if n < 0 || !label.starts_with(PEACE_TERMS) {
+                left += n;
+            }
+            // Pushed, not added: a deposit that pays nothing keeps its row.
+            income.total += n;
+            income.parts.push((label, n));
+        }
+        free.insert(row.kind, left);
+        out.insert(row.kind, income);
+    }
+    let keep = |kind| keeps.get(&kind).copied().unwrap_or(KEPT);
+    let standing = |good| standing.get(&good).copied().unwrap_or(0);
+    for (kind, label, n) in work(techs, faction, &mut free, keep, standing) {
+        out.entry(kind).or_default().add(label, n);
     }
     out
 }
@@ -815,7 +880,7 @@ fn concession_rows(
             (r.terms.payer, 1)
         };
         let people = crate::data::faction_name(state.player(other).faction);
-        let mut label = format!("Peace terms with {people}");
+        let mut label = format!("{PEACE_TERMS}{people}");
         if paid < term.amount {
             label += &format!(" ({} agreed)", term.amount);
         }

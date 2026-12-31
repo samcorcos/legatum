@@ -502,66 +502,74 @@ pub fn faction_choice_index(seed: u64, i: usize, size: usize) -> usize {
 /// Beta factions: playable when chosen, never drawn at random (`factionSheets.ts` `beta`).
 pub const BETA: [Faction; 2] = [Faction::Russia, Faction::Inca];
 
-/// Each active seat's faction, with Random drawn from the seed (`lobby.ts::resolveFactions`).
-/// When `owned` is `Some`, human Random seats draw only from `owned` (still excluding Beta factions);
-/// AI seats may draw any non-Beta faction.
+/// A seat as the Random draw sees it.
+pub struct DrawSeat {
+    /// The lobby slot, which feeds the seed.
+    pub slot: usize,
+    pub human: bool,
+    /// `None` for Random.
+    pub chosen: Option<Faction>,
+}
+
+/// Each seat's faction in the order given, with Random drawn from the seed (`lobby.ts::resolveFactions`).
+/// When `owned` is `Some`, human Random seats draw only from `owned` (still excluding Beta factions), and
+/// repeat its least used faction once it runs out; AI seats may draw any non-Beta faction. Online rooms
+/// (`host/staging.rs`) use it too, so a room starts with the factions its lobby showed.
+pub fn draw_factions(
+    seats: &[DrawSeat],
+    seed: u64,
+    owned: Option<&[Faction]>,
+) -> Result<Vec<Faction>, String> {
+    let mut resolved: Vec<Option<Faction>> = seats.iter().map(|s| s.chosen).collect();
+    let random_pool: Vec<Faction> = Faction::ALL
+        .into_iter()
+        .filter(|f| !BETA.contains(f))
+        .collect();
+    for (i, seat) in seats.iter().enumerate() {
+        if resolved[i].is_some() {
+            continue;
+        }
+        let seat_pool: Vec<(Faction, usize)> = random_pool
+            .iter()
+            .filter(|f| !seat.human || owned.is_none_or(|o| o.contains(f)))
+            .map(|f| (*f, resolved.iter().filter(|x| **x == Some(*f)).count()))
+            .collect();
+        // Unused factions first, then the least used.
+        let Some(least) = seat_pool.iter().map(|(_, count)| *count).min() else {
+            return Err("No eligible random factions for human seat.".into());
+        };
+        let available: Vec<Faction> = seat_pool
+            .iter()
+            .filter(|(_, count)| *count == least)
+            .map(|(f, _)| *f)
+            .collect();
+        resolved[i] = Some(available[faction_choice_index(seed, seat.slot, available.len())]);
+    }
+    Ok(resolved.into_iter().flatten().collect())
+}
+
+/// Each active slot's faction (`draw_factions`); `None` for a closed slot.
 fn resolve_factions(
     l: &Lobby,
     seed: u64,
     owned: Option<&[Faction]>,
 ) -> Result<Vec<Option<Faction>>, String> {
-    let order = player_order(l);
-    let mut resolved: Vec<Option<Faction>> = l
-        .slots
-        .iter()
-        .enumerate()
-        .map(|(i, s)| match s.faction {
-            FactionChoice::Is(f) if order.contains(&i) => Some(f),
-            _ => None,
+    let seats: Vec<DrawSeat> = player_order(l)
+        .into_iter()
+        .map(|slot| DrawSeat {
+            slot,
+            human: l.slots[slot].kind.human(),
+            chosen: match l.slots[slot].faction {
+                FactionChoice::Is(f) => Some(f),
+                FactionChoice::Random => None,
+            },
         })
         .collect();
-    let random_pool: Vec<Faction> = Faction::ALL
-        .into_iter()
-        .filter(|f| !BETA.contains(f))
-        .collect();
-    let mut pool: Vec<Faction> = random_pool
-        .iter()
-        .copied()
-        .filter(|f| !resolved.contains(&Some(*f)))
-        .collect();
-    for &slot in &order {
-        if resolved[slot].is_some() {
-            continue;
-        }
-        let is_human = l.slots[slot].kind.human();
-        let eligible = |f: &Faction| !is_human || owned.is_none_or(|o| o.contains(f));
-        let seat_pool: Vec<Faction> = random_pool.iter().copied().filter(eligible).collect();
-        if seat_pool.is_empty() {
-            return Err("No eligible random factions for human seat.".into());
-        }
-        let counts: Vec<usize> = seat_pool
-            .iter()
-            .map(|f| resolved.iter().filter(|x| **x == Some(*f)).count())
-            .collect();
-        let least = counts.iter().copied().min().unwrap_or(0);
-        let unused: Vec<Faction> = pool.iter().copied().filter(eligible).collect();
-        let available: Vec<Faction> = if unused.is_empty() {
-            seat_pool
-                .iter()
-                .zip(&counts)
-                .filter(|(_, c)| **c == least)
-                .map(|(f, _)| *f)
-                .collect()
-        } else {
-            unused
-        };
-        let f = available[faction_choice_index(seed, slot, available.len())];
-        resolved[slot] = Some(f);
-        if let Some(at) = pool.iter().position(|x| *x == f) {
-            pool.remove(at);
-        }
+    let mut out = vec![None; l.slots.len()];
+    for (seat, faction) in seats.iter().zip(draw_factions(&seats, seed, owned)?) {
+        out[seat.slot] = Some(faction);
     }
-    Ok(resolved)
+    Ok(out)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

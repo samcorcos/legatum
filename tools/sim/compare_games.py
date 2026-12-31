@@ -9,6 +9,7 @@ Two builds of the same source must agree: crates/sim/tests/builds_agree.rs check
 rules or the AI may differ from its base: the second form shows which games it changed.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import subprocess
@@ -26,23 +27,28 @@ GAMES = {
 }
 
 
-def play(binary, out):
-    """Tapes by (game set, file name)."""
-    tapes = {}
-    for i, (name, (seed, games, flags)) in enumerate(GAMES.items()):
-        folder = out / str(i)
-        command = [binary, "--seed", str(seed), "--games", str(games), *flags.split(), "--threads", os.environ.get("LEGATUM_COMPARE_THREADS", "4"),
-                   "--label", "compare", "--tape-out", folder, "--out-dir", out / "reports"]
-        run = subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
-        if run.returncode:
-            sys.exit(f"{binary} failed:\n{run.stdout}{run.stderr}")
-        expected = [f"game-{n:05}-seed-{seed + n}" for n in range(games)]
-        found = sorted(path.stem for path in folder.glob("*.json"))
-        if found != expected:
-            sys.exit(f"{binary} recorded {found}, expected {expected}")
-        for game in expected:
-            tapes[name, game] = json.loads((folder / f"{game}.json").read_text())
-    return tapes
+def _play_one(binary, out, seed, index, flags):
+    """Play a single game (seed + index) with one worker thread and return its parsed tape."""
+    game_seed = seed + index
+    folder = out / "tapes"
+    command = [
+        binary,
+        "--seed", str(game_seed),
+        "--games", "1",
+        *flags.split(),
+        "--threads", "1",
+        "--label", "compare",
+        "--tape-out", folder,
+        "--out-dir", out / "reports",
+    ]
+    run = subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
+    if run.returncode:
+        sys.exit(f"{binary} failed:\n{run.stdout}{run.stderr}")
+    expected = [f"game-00000-seed-{game_seed}"]
+    found = sorted(path.stem for path in folder.glob("*.json"))
+    if found != expected:
+        sys.exit(f"{binary} recorded {found}, expected {expected}")
+    return json.loads((folder / f"{expected[0]}.json").read_text())
 
 
 def difference(a, b):
@@ -63,9 +69,16 @@ def difference(a, b):
 
 def compare(a, b):
     """[(game set, game, difference or None)]"""
-    with tempfile.TemporaryDirectory(prefix="legatum-compare-") as tmp:
-        first, second = play(a, Path(tmp, "a")), play(b, Path(tmp, "b"))
-    return [(*key, difference(first[key], second[key])) for key in first]
+    games = [(name, seed, n, flags) for name, (seed, count, flags) in GAMES.items() for n in range(count)]
+    threads = int(os.environ.get("LEGATUM_COMPARE_THREADS", "4"))
+    with tempfile.TemporaryDirectory(prefix="legatum-compare-") as tmp, ThreadPoolExecutor(threads) as pool:
+        jobs = {}
+        # The long Hard games are last in GAMES: start them first so no worker sits idle at the end.
+        for i, (_, seed, n, flags) in reversed(list(enumerate(games))):
+            jobs[i] = [pool.submit(_play_one, binary, Path(tmp, f"{side}{i}"), seed, n, flags)
+                       for side, binary in (("a", a), ("b", b))]
+        return [(name, f"game-{n:05}-seed-{seed + n}", difference(*(job.result() for job in jobs[i])))
+                for i, (name, seed, n, _) in enumerate(games)]
 
 
 def git(*args):

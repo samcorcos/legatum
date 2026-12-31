@@ -3,7 +3,7 @@ import { choose, concessionOf, fitPayment, lockedPart, locksOf, NO_PAYMENT, payL
 import type { ClaimView, PaymentView, PlayerView, WarFront } from './types';
 
 // You (player 0) hold three cities of player 1's: Coal comes from 10 and from land elsewhere.
-const claim = (city: number, legal: number, holder: number) => ({ city, name: `City ${city}`, legal, holder, points: 400, kept: legal !== holder }) as ClaimView;
+const claim = (city: number, legal: number, holder: number) => ({ city, name: `City ${city}`, legal, holder, points: 400 }) as ClaimView;
 const row = (over: Partial<PaymentView> = {}) => ({ payer: 1, recipient: 0, elsewhere: { Coal: 2 }, cities: [[10, { Coal: 4 }], [11, { Coal: 1 }]], owed: {}, ...over }) as unknown as PaymentView;
 const spare = { Coal: 90, Iron: 7 };
 const view = (gold = 340) => ({ me: 0, team: 0, turn: 40, tiles: [], units: [], cities: [],

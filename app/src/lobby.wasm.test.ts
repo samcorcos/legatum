@@ -8,7 +8,7 @@ import {
   addSlot, buildSetup, mapSizeLabel, newLobby, notes, problems, removeSlot, setDifficulty,
   setMapSize, setProvinces, setSlot, activeCount, type Lobby, type MapSizeId, type Slot,
 } from './lobby';
-import { OWN_EVERYTHING, STARTERS_ONLY, STARTER_FACTIONS } from './purchases';
+import { EVERYTHING, STARTERS_ONLY, STARTER_FACTIONS } from './access';
 import type { AiDifficulty } from './types';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
@@ -78,11 +78,11 @@ function randomChange(l: Lobby, pick: (n: number) => number): Change {
 function expectSame(l: Lobby, page: Page) {
   expect(normal(page.lobby)).toEqual(normal(l));
   expect(page.notes).toEqual(notes(l));
-  expect(page.problems).toEqual(problems(l, OWN_EVERYTHING));
+  expect(page.problems).toEqual(problems(l, EVERYTHING));
   expect(page.empires).toBe(activeCount(l));
   expect(page.mapLabel).toBe(mapSizeLabel(l.mapSize));
-  if (problems(l, OWN_EVERYTHING).length) return;
-  const ts = buildSetup(l, OWN_EVERYTHING);
+  if (problems(l, EVERYTHING).length) return;
+  const ts = buildSetup(l, EVERYTHING);
   const rust = call<{ seed: number | string; width: number; height: number; industry?: boolean; barbarians: boolean; deals: boolean; turn_limit: null; rule_experiments?: { provinces?: boolean }; players: { name: string; faction: string; team: number; is_human: boolean; difficulty?: string }[] }>({ m: 'setup', lobby: page.lobby });
   expect(String(rust.seed)).toBe(ts.seed);
   expect([rust.width, rust.height, !!rust.industry, rust.barbarians, rust.deals, rust.turn_limit])
@@ -117,14 +117,14 @@ describe.skipIf(!available)('the Rust game setup agrees with the TypeScript lobb
       expectSame(ts, page);
     };
     // Map size changes preserve enabled experiments.
-    expect(buildSetup(ts, OWN_EVERYTHING).industry).toBe(true);
+    expect(buildSetup(ts, EVERYTHING).industry).toBe(true);
     step({ m: 'set_provinces', on: true });
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments).toMatchObject({ provinces: true });
+    expect(buildSetup(ts, EVERYTHING).rule_experiments).toMatchObject({ provinces: true });
     step({ m: 'set_map_size', size: 'Large' });
-    expect(buildSetup(ts, OWN_EVERYTHING).industry).toBe(true);
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments).toMatchObject({ provinces: true });
+    expect(buildSetup(ts, EVERYTHING).industry).toBe(true);
+    expect(buildSetup(ts, EVERYTHING).rule_experiments).toMatchObject({ provinces: true });
     step({ m: 'set_provinces', on: false });
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments?.provinces).toBeFalsy();
+    expect(buildSetup(ts, EVERYTHING).rule_experiments?.provinces).toBeFalsy();
     step({ m: 'set_provinces', on: true });
   });
 
