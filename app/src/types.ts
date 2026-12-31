@@ -388,6 +388,8 @@ export interface StockpileView {
   set_aside?: number;
   /** The builds that hold it. Omitted when there are none. */
   set_aside_by?: { city: CityId; item: ProductionItem }[];
+  /** What a Peace needs from stock this turn, beyond what the deposits bring in: not free to spend. Omitted when 0. */
+  peace_reserve?: number;
   /** What the works leave alone (`Order` `SetReserve`). */
   keep: number;
   /** What the works that stand take in a turn when nothing runs short. Omitted when 0. */

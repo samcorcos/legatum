@@ -513,6 +513,58 @@ pub(crate) fn offered_gold(s: Option<&Settlement>, player: PlayerId) -> i32 {
         .map_or(0, |c| c.gold)
 }
 
+/// What the empires were paid so far at one turn's end. It pays nobody else that turn: whose order is
+/// carried out first must not decide what an empire can pay.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Receipts {
+    gold: BTreeMap<PlayerId, i32>,
+    goods: BTreeMap<(PlayerId, Resource), i32>,
+}
+
+impl Receipts {
+    pub(crate) fn add_gold(&mut self, to: PlayerId, n: i32) {
+        *self.gold.entry(to).or_default() += n;
+    }
+
+    pub(crate) fn add_goods(&mut self, to: PlayerId, resource: Resource, n: i32) {
+        *self.goods.entry((to, resource)).or_default() += n;
+    }
+
+    pub(crate) fn gold(&self, p: PlayerId) -> i32 {
+        self.gold.get(&p).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn goods(&self, p: PlayerId, resource: Resource) -> i32 {
+        self.goods.get(&(p, resource)).copied().unwrap_or(0)
+    }
+}
+
+/// The Gold and the stock of `resource` that `p` can still take in.
+pub(crate) fn room_for_gold(state: &GameState, p: PlayerId) -> i32 {
+    (crate::validation::MAX_GOLD - state.player(p).gold).max(0)
+}
+
+pub(crate) fn room_for(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
+    SupplyKind::from_resource(resource).map_or(0, |kind| {
+        (crate::validation::MAX_STORED - crate::stockpile::held(state.player(p), kind)).max(0)
+    })
+}
+
+/// Why the recipient can't take in what `c` pays it at once.
+pub(crate) fn no_room(state: &GameState, c: &Concession) -> Option<String> {
+    let people = || crate::data::faction_name(state.player(c.recipient).faction);
+    let room = room_for_gold(state, c.recipient);
+    if c.gold > room {
+        return Some(format!("{} has room for only {room} more Gold", people()));
+    }
+    let t = c.resource.filter(|_| c.at_once)?;
+    let room = room_for(state, c.recipient, t.resource);
+    (t.amount > room).then(|| {
+        let name = resources::name(t.resource);
+        format!("{} has room for only {room} more {name}", people())
+    })
+}
+
 /// What `payer` could hand over at once of `resource`, while the treaties are out of the state (`d`).
 pub(crate) fn stock_for(
     state: &GameState,
@@ -526,19 +578,25 @@ pub(crate) fn stock_for(
     })
 }
 
-/// Why a signed payment can't be made in full from `state`'s treasuries and stocks.
+/// Why a signed payment can't be made in full from `state`'s treasuries and stocks, less what the
+/// payer was itself paid this turn (`got`), or can't all be taken in.
 pub(crate) fn short(
     state: &GameState,
     d: Option<&DiplomacyState>,
     c: &Concession,
+    got: &Receipts,
 ) -> Option<String> {
     let payer = state.player(c.payer);
     let people = || crate::data::faction_name(payer.faction);
-    if !payer.alive || payer.gold < c.gold {
+    if !payer.alive || payer.gold - got.gold(c.payer) < c.gold {
         return Some(format!("{} could not pay {} Gold", people(), c.gold));
     }
+    if let Some(reason) = no_room(state, c) {
+        return Some(reason);
+    }
     let t = c.resource.filter(|_| c.at_once)?;
-    (stock_for(state, d, c.payer, t.resource) < t.amount).then(|| {
+    let own = stock_for(state, d, c.payer, t.resource) - got.goods(c.payer, t.resource);
+    (own < t.amount).then(|| {
         let name = resources::name(t.resource);
         format!("{} did not have {} {name}", people(), t.amount)
     })
@@ -563,7 +621,7 @@ pub(crate) fn reserve_in(
     if due == 0 {
         return 0;
     }
-    (due - crate::stockpile::raw_income(state, p, resource)).max(0)
+    (due - crate::stockpile::raw_income(state, d, p, resource)).max(0)
 }
 
 /// What each agreement delivers at the end of this turn as things stand, in the order of
@@ -587,11 +645,13 @@ pub(crate) fn transfers(state: &GameState) -> Vec<i32> {
         let Some(kind) = SupplyKind::from_resource(term.resource) else {
             continue;
         };
-        let fresh = |p| crate::stockpile::raw_income(state, p, term.resource);
+        let fresh = |p| crate::stockpile::raw_income(state, Some(d), p, term.resource);
         let (from, to) = (r.terms.payer, r.terms.recipient);
-        let spare = spare
-            .entry((from, kind))
-            .or_insert_with(|| crate::stockpile::loose(state, from, kind, None) + fresh(from));
+        let spare = spare.entry((from, kind)).or_insert_with(|| {
+            let own = crate::stockpile::loose(state, from, kind, None)
+                - paid_at_once(state, d, from, term.resource);
+            own.max(0) + fresh(from)
+        });
         let room = room.entry((to, kind)).or_insert_with(|| {
             crate::validation::MAX_STORED
                 - crate::stockpile::held(state.player(to), kind)
@@ -603,6 +663,16 @@ pub(crate) fn transfers(state: &GameState) -> Vec<i32> {
         out[i] = paid;
     }
     out
+}
+
+/// What `p` was paid at once of `resource` by the Peaces of the turn being resolved.
+fn paid_at_once(state: &GameState, d: &DiplomacyState, p: PlayerId, resource: Resource) -> i32 {
+    d.concessions
+        .iter()
+        .filter(|r| r.terms.at_once && r.signed_turn == state.turn && r.terms.recipient == p)
+        .filter(|r| r.terms.resource.is_some_and(|t| t.resource == resource))
+        .map(Record::received)
+        .sum()
 }
 
 fn live(state: &GameState, d: &DiplomacyState, r: &Record) -> bool {

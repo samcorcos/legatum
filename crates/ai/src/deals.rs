@@ -772,7 +772,11 @@ impl Planner<'_> {
             .proposals
             .iter()
             .filter(|p| p.proposer == v.me)
-            .flat_map(|p| p.resources.iter())
+            .flat_map(|p| {
+                let pay = crate::payment::ours(p.settlement.as_ref(), v.me);
+                let lump = pay.filter(|c| c.at_once);
+                (p.resources.iter().copied()).chain(lump.and_then(|c| c.resource))
+            })
             .filter(|t| t.resource == resource && t.amount > 0)
             .map(|t| t.amount)
             .sum();

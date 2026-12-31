@@ -622,14 +622,16 @@ pub(crate) fn conquest_target_in(
     limited: Option<&LimitedWars>,
 ) -> Option<TeamId> {
     let limited = limited?;
-    state
-        .teams()
-        .into_iter()
-        .filter(|t| state.team_alive(*t))
-        .map(|t| (points_in(limited, t, state.turn), t))
-        .filter(|(points, _)| *points >= CONQUEST_TARGET)
-        .max_by_key(|(points, t)| (*points, std::cmp::Reverse(*t)))
-        .map(|(_, t)| t)
+    let teams = state.teams().into_iter().filter(|t| state.team_alive(*t));
+    most_feared(teams.map(|t| (t, points_in(limited, t, state.turn))))
+}
+
+/// The conqueror among `teams` with their conquest points: at [`CONQUEST_TARGET`] or more, the most
+/// points, ties to the lowest id.
+pub fn most_feared(teams: impl IntoIterator<Item = (TeamId, i32)>) -> Option<TeamId> {
+    let over = teams.into_iter().filter(|(_, n)| *n >= CONQUEST_TARGET);
+    over.max_by_key(|(t, points)| (*points, std::cmp::Reverse(*t)))
+        .map(|(t, _)| t)
 }
 
 /// Whether `team` has met `target` and is near enough to act against it (or to be next).

@@ -227,10 +227,13 @@ impl Replay {
 
 /// Replay every turn of the tape through `resolve_turn` and record the hashes.
 pub fn replay(tape: &Tape) -> Replay {
-    let mut state = tape.initial_state();
+    replay_from(tape.initial_state(), &tape.turns)
+}
+
+fn replay_from(mut state: GameState, turns: &[TapeTurn]) -> Replay {
     let initial_hash = state.hash();
-    let mut hashes = Vec::with_capacity(tape.turns.len());
-    for t in &tape.turns {
+    let mut hashes = Vec::with_capacity(turns.len());
+    for t in turns {
         state = resolve_turn(&state, &t.orders).0;
         hashes.push(state.hash());
     }
@@ -244,17 +247,12 @@ pub fn replay(tape: &Tape) -> Replay {
 /// and with a save/load before the first turn and after every turn (including the last).
 /// The restored state is used for the next turn, so this also checks continuation after load.
 pub fn replay_checked(tape: &Tape) -> Result<Replay, String> {
-    let mut initial = tape.try_initial_state()?;
-    let initial_hash = initial.hash();
-    let mut hashes = Vec::with_capacity(tape.turns.len());
-    for turn in &tape.turns {
-        initial = resolve_turn(&initial, &turn.orders).0;
-        hashes.push(initial.hash());
-    }
-    let replay = Replay {
-        initial_hash,
-        hashes,
-    };
+    checked_from(&tape.try_initial_state()?, tape)
+}
+
+/// `replay_checked` from the state the tape starts in.
+fn checked_from(start: &GameState, tape: &Tape) -> Result<Replay, String> {
+    let replay = replay_from(start.clone(), &tape.turns);
     match replay.first_mismatch(tape) {
         Some(0) => {
             return Err(format!(
@@ -278,7 +276,7 @@ pub fn replay_checked(tape: &Tape) -> Result<Replay, String> {
         None => {}
     }
 
-    let mut state = save_load(&tape.try_initial_state()?, 0)?;
+    let mut state = save_load(start, 0)?;
     let initial_hash = state.hash();
     if initial_hash != replay.initial_hash {
         return Err(format!(
@@ -394,6 +392,66 @@ mod tests {
                 hash: (u64::MAX - 2).to_string(),
             }],
         }
+    }
+
+    /// A Peace that pays Gold and Iron, played, written down, read back and played again, with a
+    /// save and load after every turn.
+    #[test]
+    fn a_payment_replays_to_the_same_hashes() {
+        let (game, _) = crate::tests::won_war(legatum_core::AiDifficulty::Hard);
+        let start = game.session.state.clone();
+        let (me, foe) = (PlayerId(0), PlayerId(1));
+        let ask = Order::ProposeSettlement {
+            to: start.team_of(foe),
+            cities: vec![],
+            impose: false,
+            concession: Some(Concession {
+                payer: foe,
+                recipient: me,
+                gold: 30,
+                resource: Some(ResourceTerm {
+                    resource: legatum_core::Resource::Iron,
+                    amount: 2,
+                }),
+                at_once: false,
+            }),
+        };
+        let mut state = start.clone();
+        let mut turns = Vec::new();
+        for n in 0..5 {
+            let mut orders = OrderMap::new();
+            if n == 0 {
+                orders.insert(me, vec![ask.clone()]);
+            }
+            let open = &state.diplomacy.as_ref().unwrap().proposals;
+            if let Some(id) = open.first().map(|p| p.id) {
+                let yes = Order::RespondToProposal {
+                    proposal: id,
+                    accept: true,
+                    explanation: None,
+                };
+                orders.insert(foe, vec![yes]);
+            }
+            let turn = state.turn;
+            state = resolve_turn(&state, &orders).0;
+            let hash = state.hash().to_string();
+            turns.push(TapeTurn { turn, orders, hash });
+        }
+        let record = &state.diplomacy.as_ref().unwrap().concessions[0];
+        assert_eq!(
+            (record.gold_paid, &record.paid[..]),
+            (30, &[2, 2, 2, 2][..])
+        );
+        let tape = Tape {
+            version: TAPE_VERSION,
+            setup: start.setup.clone(),
+            initial_hash: start.hash(),
+            turns,
+        };
+        let read = Tape::from_json(&tape.to_json()).unwrap();
+        assert_eq!(read.turns, tape.turns);
+        let replay = checked_from(&start, &read).unwrap();
+        assert_eq!(replay.hashes.last(), Some(&state.hash()));
     }
 
     #[test]
