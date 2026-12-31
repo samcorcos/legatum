@@ -5,7 +5,8 @@ The coarser mesh comes along as an underlay, whose corners go the same way: from
 start only the underlay shows, which is the coarser copy to the last corner, in every pose. At the end only the finer mesh shows.
 
 - A triangle whose corners start on parts that lie apart would stretch between them. It starts as a point instead.
-- A corner on a seam of the other mesh's paint is split, so that each side starts with its own paint."""
+- A corner on a seam of the other mesh's paint is split, so that each side starts with its own paint. Each part of a mesh starts with the
+  paint of as few parts as it can, or a figure of many small parts would be split nearly everywhere."""
 from multiprocessing import Pool
 import numpy as np
 
@@ -13,6 +14,8 @@ SIDE = 2.           # What it costs, in square map units, to start on a surface 
 LIMB = 4.           # And on one that hangs on other bones.
 STRETCH = 0.12      # Map units a starting triangle may leave the coarser surface.
 UNDER = 0.04        # Map units that a hidden surface lies under the one that shows.
+BORDER = 0.3        # And that a border between two paints may start away from where the coarser copy has it.
+CELL = 1.5          # And the size of what grows out of one point.
 BLOCK = 64
 
 
@@ -85,9 +88,12 @@ def unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 
 
-def patches(tris, corners):
-    """The triangles that hang together by their corners, by number: paint and direction run on without a break in each."""
-    own = np.arange(corners)
+def patches(tris, level):
+    """The triangles that hang together, by number: paint runs on without a break in each. A hard edge alone parts nothing, since a direction
+    between two others looks like something, and paint between two places on the sheet does not."""
+    _, same = np.unique(np.c_[level['pos'].round(4), level['uv'].round(5)], axis=0, return_inverse=True)
+    tris = same.reshape(-1)[tris]
+    own = np.arange(tris.max() + 1)
     while True:
         low = own[tris].min(1)
         new = own.copy()
@@ -138,12 +144,47 @@ def late(pos):
     return 0.5 + 0.5 * np.sin(0.31 * z + 1.3 * np.sin(0.23 * x + 0.17 * y)) * np.cos(0.19 * x - 0.27 * y + 0.11 * z)
 
 
+def _few(job):
+    p, tris, label, meshes = job
+    label, left = label.copy(), np.ones(len(tris), bool)
+    while left.any():
+        which, count = np.unique(label[left], return_counts=True)
+        best = which[count.argmax()]
+        mesh = meshes[best]
+        near = ((p > mesh.min((0, 1)) - BORDER) & (p < mesh.max((0, 1)) + BORDER)).all(1)
+        near &= np.bincount(tris[left].reshape(-1), minlength=len(p)) > 0
+        close, here = np.zeros(len(p), bool), np.nonzero(near)[0]
+        for i in range(0, len(here), 256):
+            far = on_triangles(p[here[i:i + 256], None], *(mesh[:, k][None] for k in range(3)))[1]
+            close[here[i:i + 256]] = far.min(1) < BORDER ** 2
+        taken = left & (close[tris].all(1) | (label == best))
+        label[taken] = best
+        left &= ~taken
+    return label
+
+
+def few(pool, place, tris, parts, label, these, tri, patch):
+    """The patches of the other mesh that each triangle takes its paint from, as few to a part as lie near enough."""
+    out, jobs, rows = label.copy(), [], []
+    order = np.argsort(parts, kind='stable')
+    order = order[these[order]]
+    for own in np.split(order, np.nonzero(np.diff(parts[order]))[0] + 1):
+        seen = np.unique(label[own]) if len(own) else []
+        if len(seen) > 1:
+            corners, index = np.unique(tris[own], return_inverse=True)
+            jobs.append((place[corners], index.reshape(-1, 3), label[own], {k: tri[patch == k] for k in seen}))
+            rows.append(own)
+    for own, found in zip(rows, pool.imap(_few, jobs, chunksize=4)):
+        out[own] = found
+    return out
+
+
 def lay(pool, one, held, other, other_held):
     """Where the corners of one mesh lie on the other. Gives back the mesh with its corners split, and the places."""
     tris, others = one['tris'], other['tris']
     tri = other['pos'][others].astype(float)
     facing, limbs = unit(other['normal'][others].mean(1)), other_held[others].max(1) > 0.2
-    patch = patches(others, len(other['pos']))
+    patch = patches(others, other)
     # Corners in one place go to one place, whatever their paint, or the mesh would open there.
     _, weld = np.unique(np.c_[one['pos'].round(4), held.argmax(1)], axis=0, return_inverse=True)
     weld = weld.reshape(-1)
@@ -165,20 +206,26 @@ def lay(pool, one, held, other, other_held):
         # One that spans two parts: the middles of its sides lie off the surface.
         test = np.concatenate([p.mean(1), *((p[:, k] + p[:, (k + 1) % 3]) / 2 for k in range(3))])
         apart[wide] = nearest(pool, test, tri)[2].reshape(4, -1).max(0) > STRETCH
-    # A corner for each patch it lies on, and one of its own for each triangle that shrinks to a point.
-    alone_by = -1 - np.repeat(np.arange(len(tris)), 3)
-    pairs = np.c_[tris.reshape(-1), np.where(np.repeat(apart, 3), alone_by, np.repeat(patch[own], 3))]
+    # Those of one part that start as points near each other share the point.
+    lone, parts = np.nonzero(apart)[0], patches(tris, one)
+    spot, middle = np.zeros(len(tris), int), one['pos'][tris[lone]].mean(1).astype(float)
+    if len(lone):
+        spot[lone] = np.unique(np.c_[parts[lone], np.floor(middle / CELL)], axis=0, return_inverse=True)[1].reshape(-1)
+    label = few(pool, place['pos'], tris, parts, patch[own], ~apart, tri, patch)
+    # A corner for each patch it lies on, and for each such point.
+    alone_by = np.repeat(-1 - spot, 3)
+    pairs = np.c_[tris.reshape(-1), np.where(np.repeat(apart, 3), alone_by, np.repeat(label, 3))]
     pairs, index = np.unique(pairs, axis=0, return_inverse=True)
     corner, on = pairs.T
     out = {k: one[k][corner] for k in KEYS} | {'tris': index.reshape(-1, 3)}
     there = {k: place[k][corner] for k in KEYS}
     alone = on < 0
     if alone.any():
-        which = -1 - on[alone]
-        middle = one['pos'][tris[which]].mean(1).astype(float)
-        point = mixed(other, other_held, others, *nearest(pool, middle, tri, turned[which], facing, limb[which], limbs)[:2])
+        count = np.bincount(spot[lone])
+        whole = np.stack([np.bincount(spot[lone], middle[:, k]) for k in range(3)], 1) / count[:, None]
+        point = mixed(other, other_held, others, *nearest(pool, whole, tri)[:2])
         for k in KEYS:
-            there[k][alone] = point[k]
+            there[k][alone] = point[k][-1 - on[alone]]
     # Paint and direction come from its own patch, also where the nearest place is on another.
     strange = np.nonzero(~alone & (patch[t[corner]] != on))[0]
     for part in np.unique(on[strange]):

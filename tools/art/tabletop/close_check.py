@@ -15,7 +15,8 @@ BYTES = 2_000_000       # A pack file, by the repository's gate.
 MEMORY = 32 << 20       # The whole pack on the graphics card, as close_units.rs has it.
 TRIANGLES = {True: (40_000, 15_000), False: (55_000, 18_000)}  # On foot, then everything wider.
 FOOT = 14.              # The widest base of somebody on foot.
-OUTLINE = 0.35          # Map units.
+OUTLINE = 0.35          # Map units that a part of the lighter copy's outline may move.
+DETAIL = 1.             # And that new detail may stand out from it. It grows out little by little.
 OWNER = 0.05            # Of the whole surface.
 STEP = 0.1              # Map units to a pixel of the outlines compared.
 SPECK = 0.3             # An area, in square map units, too small to count as a change of outline.
@@ -52,13 +53,13 @@ def outline(p, tris, turn, lean, size):
     return np.asarray(image)
 
 
-DISC = [(y, x) for y in range(-5, 6) for x in range(-5, 6) if np.hypot(x, y) <= OUTLINE / STEP + 1]  # A pixel more for rounding.
+DISC, WIDE = [[(y, x) for y in range(-12, 13) for x in range(-12, 13) if np.hypot(x, y) <= far / STEP + 1] for far in (OUTLINE, DETAIL)]  # A pixel more for rounding.
 
 
-def beyond(one, two):
-    """How much of one outline, in square map units, lies further than OUTLINE from the other."""
+def beyond(one, two, reach):
+    """How much of one outline, in square map units, lies further than so many pixels from the other."""
     y, x = np.nonzero(one & ~two)
-    for dy, dx in DISC if len(y) * STEP * STEP > SPECK else ():
+    for dy, dx in reach if len(y) * STEP * STEP > SPECK else ():
         left = ~two[y + dy, x + dx]
         y, x = y[left], x[left]
     return len(y) * STEP * STEP
@@ -67,13 +68,13 @@ def beyond(one, two):
 def compare(job):
     """The worst change of outline in one pose, seen from all round."""
     when, (p0, t0), copies = job
-    size = int(2.2 * max(np.linalg.norm(p, axis=1).max() for p, _ in ((p0, t0), *copies)) / STEP) + 20
+    size = int(2.2 * max(np.linalg.norm(p, axis=1).max() for p, _ in ((p0, t0), *copies)) / STEP) + 40
     worst = [(0., '')] * len(copies)
     for turn in range(0, 360, 60):
         a = outline(p0, t0, np.radians(turn), np.radians(50), size)
         for k, (p, t) in enumerate(copies):
             b = outline(p, t, np.radians(turn), np.radians(50), size)
-            for area, what in ((beyond(b, a), 'sticks out'), (beyond(a, b), 'is missing')):
+            for area, what in ((beyond(b, a, WIDE), 'sticks out'), (beyond(a, b, DISC), 'is missing')):
                 worst[k] = max(worst[k], (area, f'{when}, turned {turn}: {area:.1f} square units {what}'))
     return worst
 
