@@ -1,4 +1,5 @@
-import { makeStandardSetup, createState, meetAll, refreshVision, scoreMissions } from './fixtureEngine';
+import { hexAt } from '../hex';
+import { makeStandardSetup, createState, meetAll, refreshVision, scoreMissions, spawnUnit } from './fixtureEngine';
 import { coreFixture } from './coreFixture';
 
 function createAllianceState(turn: number) {
@@ -84,8 +85,9 @@ export function leaderAllianceOfferCoreSave() {
 }
 
 /** Turn 16: team 1 is our ally and went to war with team 2 (the Byzantium), so team 0 (human) is called to arms. `secondWar`: the
- * same ally calls against team 3 too; `secondAlly`: team 3 is also an ally, and calls against team 2. */
-export function callToArmsCoreSave(secondWar = false, secondAlly = false) {
+ * same ally calls against team 3 too; `secondAlly`: team 3 is also an ally, and calls against team 2; `inside`: our Spearman and
+ * Settler stand in team 2's land with Open Borders, so neither Declare War nor Join is possible yet (#4136). */
+export function callToArmsCoreSave(secondWar = false, secondAlly = false, inside = false) {
   const s = createAllianceState(16);
   s.players[0].gold = 300;
   const d = s.diplomacy;
@@ -118,6 +120,14 @@ export function callToArmsCoreSave(secondWar = false, secondAlly = false) {
     d.next_war_id = 2;
     d.next_proposal_id = 4;
     d.calls.push({ ...d.calls[0], id: 4, ally: 3 });
+  }
+  if (inside) {
+    const open: [number, number] = [0, 2];
+    Object.assign(d, { open_borders: [open, [2, 0]] });
+    const land = s.owner.flatMap((owner, i) => (owner === 2 && !s.cities.some((c) => c.pos.q === hexAt(i, s.width).q && c.pos.r === hexAt(i, s.width).r)
+      && !s.units.some((u) => u.pos.q === hexAt(i, s.width).q && u.pos.r === hexAt(i, s.width).r) && ['Grassland', 'Plains'].includes(s.terrain[i]) ? [hexAt(i, s.width)] : []));
+    spawnUnit(s, 0, 'Spearman', land[0], false);
+    spawnUnit(s, 0, 'Settler', land[1], false);
   }
   refreshVision(s);
   return coreFixture(s);

@@ -2,6 +2,136 @@
  "comment": "Art masters kept outside git. Each file is fetched into its original path by tools/art/fetch-sources.py from the base URL in LEGATUM_ART_SOURCES_URL. Add new masters with fetch-sources.py --add.",
  "files": [
   {
+   "path": "app/src/assets/art/advisors/athens-point-raw-source.png",
+   "bytes": 1809536,
+   "sha256": "ddaa6d79f8ac3cc533c0d86d6f266840d169163ac792be1d8636080238d09e6c"
+  },
+  {
+   "path": "app/src/assets/art/advisors/athens-speak-raw-source.png",
+   "bytes": 1747907,
+   "sha256": "5fc01ed1bf7975bba67f059c62916054411600b1e469fe8aad8d16b7df60c812"
+  },
+  {
+   "path": "app/src/assets/art/advisors/aztecs-point-raw-source.png",
+   "bytes": 1373205,
+   "sha256": "ff1288bcdec471313b634b86b0cac1ca46ad6e6c8530bc7d030b09eb35a8b5e8"
+  },
+  {
+   "path": "app/src/assets/art/advisors/aztecs-speak-raw-source.png",
+   "bytes": 1384289,
+   "sha256": "86b3d5eb57b9c8952a472df03c1e5f39ccdd2462c5a5a0bd3bdcf3d8ef72f235"
+  },
+  {
+   "path": "app/src/assets/art/advisors/byzantium-point-raw-source.png",
+   "bytes": 1124484,
+   "sha256": "b4807fd83790ab4a16a070fd308aef27d6346c3552a10b504c2647fee4624150"
+  },
+  {
+   "path": "app/src/assets/art/advisors/byzantium-speak-raw-source.png",
+   "bytes": 1139558,
+   "sha256": "458e7044d6b59117875c9618c3412c64c40e0476bed0ceee6c5a956df26648b9"
+  },
+  {
+   "path": "app/src/assets/art/advisors/celts-point-raw-source.png",
+   "bytes": 1212383,
+   "sha256": "de65cca9d670be71f7dbb2e7b6ec83234ca86ee76080eafb7bc85fef969296aa"
+  },
+  {
+   "path": "app/src/assets/art/advisors/celts-speak-raw-source.png",
+   "bytes": 1196858,
+   "sha256": "aeb8eccd3a5b48715f213bb6b3159c4104d520cd9972ce872203062e66d6593f"
+  },
+  {
+   "path": "app/src/assets/art/advisors/egypt-point-raw-source.png",
+   "bytes": 1347041,
+   "sha256": "d2e83ec212f67e1f18829e9aa65f569496bc8a4bf58e584bfb0798a04d94a0a7"
+  },
+  {
+   "path": "app/src/assets/art/advisors/egypt-speak-raw-source.png",
+   "bytes": 1181223,
+   "sha256": "695d5fb6b61573572db7134d3845dcc74b789a8a9d6fa54672375a7633043bfe"
+  },
+  {
+   "path": "app/src/assets/art/advisors/germany-point-raw-source.png",
+   "bytes": 1193936,
+   "sha256": "1d641b5f85b3bc9257371050bb8a997f9a60039fe82927e3c372799a123b6a96"
+  },
+  {
+   "path": "app/src/assets/art/advisors/germany-speak-raw-source.png",
+   "bytes": 1214315,
+   "sha256": "b10158fa8da7e8b0204169aeb72842e85769fd7ef42336ba20a2346264d24551"
+  },
+  {
+   "path": "app/src/assets/art/advisors/inca-point-raw-source.png",
+   "bytes": 1214982,
+   "sha256": "d64e7ec8a6b1122f013eb2874b7fa2c3fd59298c011fb273c6974005271493a7"
+  },
+  {
+   "path": "app/src/assets/art/advisors/inca-speak-raw-source.png",
+   "bytes": 1230490,
+   "sha256": "efaf7e8020f4c3c1eb7858ceb9c88790d2c399f2981d9036b3c418395c1e92d4"
+  },
+  {
+   "path": "app/src/assets/art/advisors/india-point-raw-source.png",
+   "bytes": 1137914,
+   "sha256": "468428b7b2adbdbf6b9c9e982901626537fa892f550e856ec0871cbbb75246c0"
+  },
+  {
+   "path": "app/src/assets/art/advisors/india-speak-raw-source.png",
+   "bytes": 1136153,
+   "sha256": "b3633b31407d9a3b1f2a6f64e1ddc0e05b7f44c97ea2adc62657473c0eb70585"
+  },
+  {
+   "path": "app/src/assets/art/advisors/mongols-point-raw-source.png",
+   "bytes": 1432798,
+   "sha256": "c9aa88c2a62c3c8f218bc9c10516d07707f86466a3ec618f1416832799a4e5c6"
+  },
+  {
+   "path": "app/src/assets/art/advisors/mongols-speak-raw-source.png",
+   "bytes": 1549989,
+   "sha256": "4aa62836990876bad604a3f426e8aab668a4d60978e9850586c4e03f1aaa4532"
+  },
+  {
+   "path": "app/src/assets/art/advisors/rome-point-raw-source.png",
+   "bytes": 1146226,
+   "sha256": "72e4ab66bcb63c8e1420bf4022340cb8b06a2002939fafa02b53b4467908797f"
+  },
+  {
+   "path": "app/src/assets/art/advisors/rome-speak-raw-source.png",
+   "bytes": 1144236,
+   "sha256": "da0126d3d7546a248458beb531e8848f889d44629155c617df66f83a879a50a2"
+  },
+  {
+   "path": "app/src/assets/art/advisors/russia-point-raw-source.png",
+   "bytes": 1530708,
+   "sha256": "137a85a611e54757c7b0422b444cf79d85609b056bb1a9e1f48249bc52ad9e88"
+  },
+  {
+   "path": "app/src/assets/art/advisors/russia-speak-raw-source.png",
+   "bytes": 1546393,
+   "sha256": "500a87ed64c167fc8867d01ce71c4dd094b16e778ebc118765f5af02ef8c9562"
+  },
+  {
+   "path": "app/src/assets/art/advisors/sparta-point-raw-source.png",
+   "bytes": 1088367,
+   "sha256": "80cc86e6f44348d434b450e9fcd18e704704a641aaf4ec980209adc814c5ebcb"
+  },
+  {
+   "path": "app/src/assets/art/advisors/sparta-speak-raw-source.png",
+   "bytes": 1150567,
+   "sha256": "a3b83097993c8b3ce030b0c214c286ce6380036fadaf45d4b9212617fc654212"
+  },
+  {
+   "path": "app/src/assets/art/advisors/switzerland-point-raw-source.png",
+   "bytes": 1537456,
+   "sha256": "8ea36744983736dfa030284c5fbcd536631acdd458ce8e7b4880195cc69d0bde"
+  },
+  {
+   "path": "app/src/assets/art/advisors/switzerland-speak-raw-source.png",
+   "bytes": 1534457,
+   "sha256": "362f740c61be1225812b7eccfbe51e74f6dd7d2f43b854f243d19cbf41cd863f"
+  },
+  {
    "path": "app/src/assets/art/marketing-keyart-tall.png",
    "bytes": 4833783,
    "sha256": "0eed7afbcd7114aa1692c333b4b39555b3af5048e2df60c1bd1ae3aee99bfd99"
