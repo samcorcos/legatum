@@ -95,13 +95,16 @@
 
 /* It is drawn once, in its place: until the map has come to rest it only takes measure. */
 .advisor-card.settling { visibility: hidden; animation: none !important; }
-:is(.advisor-ring, .advisor-tail):has(~ .settling) { visibility: hidden; }
+:is(.advisor-ring, .advisor-tail):has(~ .settling) { visibility: hidden; animation: none !important; }
+/* A battle forecast is what the player is reading, so his bubble and its ring make way for it. */
+.game:has(.forecast) :is(.advisor-card.beside, .advisor-tail, .advisor-ring:has(~ .beside)) { visibility: hidden; }
 
 @media (prefers-reduced-motion: no-preference) {
   .advisor-figure:not(.still) { transition: left 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.55s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .advisor-figure:not(.still) .advisor-body { transform-origin: 50% 100%; animation: advisor-arrive 0.45s ease-out, advisor-breath 5.2s ease-in-out infinite; }
   .advisor-figure:not(.still) .advisor-body img { transition: opacity 0.35s; }
   .advisor-label { transition: opacity 0.3s; }
+  .advisor-figure:not(.still) ~ .advisor-tail { animation: advisor-arrive 0.38s; }
   .advisor-figure:not(.still) ~ .advisor-card.beside { transform-origin: 95% 50%; animation: advisor-says 0.38s cubic-bezier(0.2, 1.2, 0.35, 1); }
 }
 @keyframes advisor-breath { 50% { transform: scale(1.004, 1.009); } }

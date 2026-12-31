@@ -27,7 +27,8 @@ const FLAG_SHOWS = 0.05;
 /** Every blow of the plan. Nothing here depends on the time, so that no label moves during a fight. */
 export function fightSpaces(inp: RenderInput, plan: CombatPlan, factionOf: ReadonlyMap<number, Faction>): FightSpace[] {
   const { view, cam, width: w, height: h } = inp, z = cam.zoom, board = cam.table!.board, at = { ...inp, fx: { plan, t: 0 } };
-  const unit = (id: number | null) => id === null ? undefined : view.units.find((u) => u.id === id) ?? plan.ghosts.get(id);
+  // A rival that went out of sight after its blow is not in the new view.
+  const unit = (id: number | null) => id === null ? undefined : view.units.find((u) => u.id === id) ?? plan.ghosts.get(id) ?? plan.crossings?.get(id)?.unit;
   const spot = (u: UnitView, p: Pt, home?: number) => pieceSpot(cam, w, h, p, pieceShape(view, u, factionOf.get(u.owner), home));
   /** Half the width of a unit: a ship and an aircraft bring their own. */
   const wide = (u: UnitView, home?: number) => { const f = factionOf.get(u.owner), shape = pieceShape(view, u, f, home); return typeof shape !== 'number' ? shape.half : MACHINES.has(u.kind) ? MACHINE * groundScale(u.kind as UnitKind, f) : FIGURE; };

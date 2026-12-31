@@ -12,6 +12,7 @@ import type { Event, PlayerView } from '../types';
 import { buildCombatPlan, fxUnits, cueShownAt, SOLID_PACE } from './combatFx';
 import { battleCues, cuesAt } from './cues';
 import { drawTableFx } from './combatFxTable';
+import { edgeNow, edgeOfPlan } from './edgeOfSight';
 import { besideFight, fightSpaces } from './fightSpace';
 import { HEX_SIZE } from './grid';
 import { onStone } from './gunKind';
@@ -21,8 +22,8 @@ import { unitPoser } from './unitPoses';
 import { Board, worldToScreen, type Camera } from './view';
 
 const without = vi.hoisted(() => ({ fight: false }));
-const iron = vi.hoisted(() => ({ width: 20 }));
-vi.mock('../icons', async (original) => ({ ...await original<object>(), resourceArtSprite: () => iron }));
+const ironArt = vi.hoisted(() => ({ width: 20 }));
+vi.mock('../icons', async (original) => ({ ...await original<object>(), resourceArtSprite: () => ironArt }));
 vi.mock('./unitStandard', async (original) => ({ ...await original<object>(), drawUnitStandard: vi.fn() }));
 vi.mock('./combatFxTable', async (original) => ({ ...await original<object>(), drawTableFx: vi.fn() }));
 vi.mock('./fightSpace', async (original) => { const real = await original<typeof import('./fightSpace')>(); return { ...real, fightSpaces: (...a: Parameters<typeof real.fightSpaces>) => without.fight ? [] : real.fightSpaces(...a) }; });
@@ -85,25 +86,27 @@ const disc = (p: { x: number; y: number }, r: number): Mask => { const s: Mask =
 const covered = (mask: Mask, by: Box[]) => { let n = 0; for (const k of mask) { const x = k % 4096 + 0.5, y = Math.floor(k / 4096) + 0.5; if (by.some((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) n++; } return mask.size ? n / mask.size : 0; };
 
 interface Case { kind: string; what: 'kill' | 'hurt' | 'city' | 'dies'; scene?: string; loss: number; dir: Dir; zoom: number }
-/** A unit strikes a Spearman or a city to its `dir`. In the scene `iron` every tile has a resource. Without `figures`, only the labels and the medallions. At `times` (ms) after the blow: the labels as drawn, and how much of each part of the fight they cover. */
+/** A unit strikes a Spearman or a city to its `dir`. In the scene `iron` every tile has a resource. It `slips`: whoever is struck then goes out of sight. It `raids`: a rival strikes, and then goes out of sight. Without `figures`, only the labels and the medallions. At `times` (ms) after the blow: the labels as drawn, and how much of each part of the fight they cover. */
 function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[], figures = true) {
   const kills = what === 'kill', town = what === 'city', di = NAMES.indexOf(dir), turned = (n: number) => DIRS[NAMES[(di + n) % 6]!], side = turned(2), ranged = kind === 'Archer' || kind === 'Artillery', far = ranged ? 2 : 1, back = ranged ? 0 : what === 'dies' ? 100 : loss;
+  const iron = scene.startsWith('iron'), slips = scene.endsWith('slips'), raids = scene.endsWith('raids'), me = scene.includes('raid') ? 1 : 0;
   const by = (p: { q: number; r: number }, [q, r]: readonly [number, number], n: number) => ({ q: p.q + q * n, r: p.r + r * n }), home = by(AT, DIRS[dir], -far);
   const unit = (id: number, owner: number, kind: string, pos: object, hp = 100) => ({ id, owner, kind, military: true, siege: false, pos, hp, moves_left: 2, max_moves: 2, strength: 20, level: 0, xp: 0 });
   const crowd = scene === 'crowd' ? NAMES.flatMap((n, i) => n === NAMES[(di + 3) % 6] ? [] : [unit(20 + i, i % 2, 'Spearman', by(AT, DIRS[n], 1))]) : [];
   const view = (units: object[]) => ({
-    me: 0, team: 0, turn: 5, width: SIZE, height: SIZE, finished: false, diplomacy: { met: [0, 1], strangers: [], relations: [] },
-    tiles: Array.from({ length: SIZE * SIZE }, () => ({ explored: true, visible: true, terrain: scene === 'hills' ? 'Hills' : scene === 'sea' ? 'Ocean' : 'Plains', owner: null, resource: scene === 'iron' ? 'Iron' : null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
+    me, team: me, turn: 5, width: SIZE, height: SIZE, finished: false, diplomacy: { met: [0, 1], strangers: [], relations: [] },
+    tiles: Array.from({ length: SIZE * SIZE }, () => ({ explored: true, visible: true, terrain: scene === 'hills' ? 'Hills' : scene === 'sea' ? 'Ocean' : 'Plains', owner: null, resource: iron ? 'Iron' : null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
     players: [{ id: 0, name: 'Russia', faction: 'Russia', era: 3, team: 0, alive: true }, { id: 1, name: 'Byzantium', faction: 'Byzantium', era: 3, team: 1, alive: true }], units: [...units, ...crowd],
     cities: town ? [{ id: 50, owner: 1, name: 'Nicaea', pos: AT, hp: 160, max_hp: 200, population: 5, visible: true, capital: false, buildings: [], tiles: [], walls: 0, walls_hp: 0, strength: 20 }] : [], barbarian_camps: [], research: { known: [] }, aircraft: [],
   }) as unknown as PlayerView;
   const pairs = [0, ...scene === 'two' ? [1] : scene === 'three' ? [1, -1] : []].map((n, i) => ({ a: 7 + 2 * i, d: 8 + 2 * i, foe: by(AT, side, n), from: by(home, side, n) }));
   const before = view(pairs.flatMap((p) => [unit(p.a, 0, kind, p.from), ...town ? [] : [unit(p.d, 1, 'Spearman', p.foe)]]));
-  const after = view(pairs.flatMap((p) => [...what === 'dies' ? [] : [unit(p.a, 0, kind, kills && !ranged ? p.foe : p.from, 100 - back)], ...kills || town ? [] : [unit(p.d, 1, 'Spearman', p.foe, 62)]]));
+  const after = view(pairs.flatMap((p) => [...what === 'dies' || raids ? [] : [unit(p.a, 0, kind, kills && !ranged ? p.foe : p.from, 100 - back)], ...kills || town || slips ? [] : [unit(p.d, 1, 'Spearman', p.foe, 62)]]));
   const events = [
     ...pairs.map((p) => ({ type: 'Battle', attacker: p.a, attacker_owner: 0, defender: town ? { kind: 'City', city: 50, owner: 1 } : { kind: 'Unit', unit: p.d, owner: 1, unit_kind: 'Spearman' }, at: p.foe, attacker_at: p.from, attacker_strength: { total: 30, parts: [] }, defender_strength: { total: 10, parts: [] },
       damage_to_attacker: back, damage_to_defender: kills ? 100 : 38, attacker_roll: 0, defender_roll: 0, attacker_hp_after: 100 - back, defender_hp_after: town ? 160 : kills ? 0 : 62, ranged, meeting: false })),
     ...pairs.flatMap((p) => [...kills ? [{ type: 'UnitDestroyed', unit: p.d, owner: 1, unit_kind: 'Spearman', at: p.foe }] : what === 'dies' ? [{ type: 'UnitDestroyed', unit: p.a, owner: 0, unit_kind: kind, at: p.from }] : [], ...kills && !ranged ? [{ type: 'UnitMoved', unit: p.a, owner: 0, from: p.from, to: p.foe }] : []]),
+    ...slips || raids ? pairs.map((p) => ({ type: 'UnitMoved', unit: slips ? p.d : p.a, owner: slips ? 1 : 0, from: slips || kills && !ranged ? p.foe : p.from, to: null })) : [],
   ] as unknown as Event[];
   const plan = buildCombatPlan(events, before, after, { queue: true, pace: SOLID_PACE })!, clash = plan.clashes.find((c) => c.attacker === 7), shot = plan.shots.find((s) => s.shooter === 7), hit = clash ? clash.t : shot!.launch + shot!.flight;
   const mid = hexToPixel(AT, HEX_SIZE), [ex, ey] = scene === 'left' ? [W / 2 - 30, 0] : scene === 'right' ? [30 - W / 2, 0] : scene === 'foot' ? [0, 40 - H / 2] : [0, 0];
@@ -113,13 +116,13 @@ function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[
   const shotAt = clash ? [] : [worldToScreen(cam, W, H, mid.x - (mid.x - start.x) / away * short, mid.y - (mid.y - start.y) / away * short, town ? 8 : 26)];
   let list: { id: number }[] = [], points: { x: number; y: number }[] = [], input!: RenderInput;
   const frames = times.map((dt) => {
-    const t = Math.max(0, hit + dt), u = fxUnits(plan, t), on = t < plan.total, labels: (Box & { text: string; alpha: number })[] = [], medallions: string[] = [];
+    const t = Math.max(0, hit + dt), u = fxUnits(plan, t), on = t < plan.total, edge = on ? edgeOfPlan(plan) : undefined, labels: (Box & { text: string; alpha: number })[] = [], medallions: string[] = [];
     input = { view: after, cam, width: W, height: H, dpr: 1, time: t, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null,
-      seatColor: '#8c3a32', reducedMotion: false, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, fx: on ? { plan, t } : null, ended: on ? null : plan, panelFaces: scene === 'panel' ? [{ x: W / 2 + 45, y: 0, w: W, h: H }] : [], cues: cuesAt(cues, t, false, (h, blow) => without.fight ? plan.cueDelay.get(`${h.q},${h.r}`) ?? 0 : cueShownAt(plan, h, blow)) } as unknown as RenderInput;
+      seatColor: '#8c3a32', reducedMotion: false, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, edge, edgeUnits: edge && edgeNow(edge, after, t), fx: on ? { plan, t } : null, ended: on ? null : plan, panelFaces: scene === 'panel' ? [{ x: W / 2 + 45, y: 0, w: W, h: H }] : [], cues: cuesAt(cues, t, false, (h, blow) => without.fight ? plan.cueDelay.get(`${h.q},${h.r}`) ?? 0 : cueShownAt(plan, h, blow)) } as unknown as RenderInput;
     list = poser.cast(input) as typeof list | undefined ?? list;
     const posed = poser.pose(input, t), r = posed.rows, parts: Record<string, Mask[]> = { body: [], attacker: [], weapon: [] };
     input.modeledUnits = posed.places;
-    const ctx: CanvasRenderingContext2D = paper({ globalAlpha: 1, font: '', drawImage: (image: unknown, x: number, y: number) => { if (image === iron) medallions.push(`${x.toFixed(1)},${y.toFixed(1)}`); }, fillText: (text: string, x: number, y: number) => {
+    const ctx: CanvasRenderingContext2D = paper({ globalAlpha: 1, font: '', drawImage: (image: unknown, x: number, y: number) => { if (image === ironArt) medallions.push(`${x.toFixed(1)},${y.toFixed(1)}`); }, fillText: (text: string, x: number, y: number) => {
       // A word is centred to the right of its unit's symbol.
       if (/^(Destroyed|−\d+)$/.test(text)) { const s = Number(/(\d+)px/.exec(ctx.font)?.[1] ?? 18), w = text === 'Destroyed' ? 94 : 35, icon = text === 'Destroyed' ? s + 4 : 0; labels.push({ text, x: x - w / 2 - icon, y: y - s * 0.42, w: w + icon, h: s * 0.84, alpha: ctx.globalAlpha }); }
     } });
@@ -179,6 +182,31 @@ it.each(['Spearman', 'Cuirassier', 'Tank'])('keeps every label in place among re
     expect(next.medallions, name).not.toEqual(last.medallions);
     expect(next.medallions, name).toEqual(frames.at(-1)!.medallions);
   }
+});
+
+// A rival that goes out of sight after its fight is not in the new view.
+it.each([['iron', 'iron slips'], ['iron raid', 'iron raids']])('keeps the same places in sight for a rival that goes out of sight after the blow, and its labels stay put: %s', (stays, goes) => {
+  const times = [...Array.from({ length: 60 }, (_, i) => 70 + i * 50), 6000];
+  for (const what of ['hurt', ...goes === 'iron raids' ? ['kill'] as const : []] as const) for (const kind of ['Spearman', 'Cuirassier', 'Tank']) for (const zoom of [1, 1.25]) for (const dir of NAMES) {
+    const name = `${what} ${kind} ${zoom} ${dir}`, [old, now] = [stays, goes].map((scene) => fight({ kind, what, scene, loss: 12, dir, zoom }, times, false)) as [ReturnType<typeof fight>, ReturnType<typeof fight>];
+    const [was, is] = [old, now].map(({ input, plan }) => fightSpaces(input, plan, new Map())[0]!.boxes);
+    expect(now.plan.crossings!.size, name).toBe(1);
+    expect(is, name).toEqual(was);
+    const { frames } = now, shown = (f: (typeof frames)[number]) => f.labels.filter((l) => l.alpha > 0), lit = frames.filter((f) => shown(f).length);
+    expect(lit.at(-1)!.dt, name).toBeGreaterThan(900);
+    for (const [i, f] of lit.entries()) for (const l of shown(f)) {
+      const was = i ? shown(lit[i - 1]!).find((p) => p.text === l.text) : undefined;
+      // A number walks along with its unit. The word stays, and so does the number of a unit that will be gone.
+      if (was) expect(Math.hypot(l.x - was.x, l.y - was.y), `${name}: ${l.text} at ${f.dt}`).toBeLessThan(l.text === 'Destroyed' || goes === 'iron slips' && l.text === '−38' ? 0.01 : 12);
+      expect(f.medallions, name).toEqual(lit[0]!.medallions);
+    }
+  }
+});
+
+// The rule counts the square round the point of the blow, and this the disc in it.
+it.each(['iron slips', 'iron raids'])('covers no more than a tenth of anyone when the rival goes out of sight: %s', (scene) => {
+  for (const kind of ['Spearman', 'Tank']) for (const zoom of [1, 1.25]) for (const dir of NAMES)
+    for (const [part, share] of Object.entries(fight({ kind, what: 'hurt', scene, loss: 12, dir, zoom }, [300]).frames[0]!.shares)) expect(share, `${kind} ${zoom} ${dir}: ${part}`).toBeLessThan(part === 'weapon' ? 0.1 / (Math.PI / 4) : 0.1);
 });
 
 it('leaves the word of an attacker who falls where he fell', () => {

@@ -404,7 +404,7 @@ pub(crate) fn determinize_with(
         player.gold = p.gold.max(0);
         player.techs = my_techs.clone();
         player.settlers_trained = (p.cities as i32 - 1).max(0);
-        // Only what it could sell is public. Its goods and what its builds hold are not.
+        // Only what it could sell, of what both know, is public. What its builds hold is not.
         player.stock = view
             .diplomacy
             .spare_supply
@@ -412,7 +412,7 @@ pub(crate) fn determinize_with(
             .into_iter()
             .flatten()
             .filter(|&(_, &n)| n > 0)
-            .filter_map(|(&r, &n)| Some((legatum_core::SupplyKind::from_resource(r)?, n)))
+            .map(|(&kind, &n)| (kind, n))
             .collect();
     }
     // Teammates share our research view only through what's public: treat like rivals.

@@ -8,6 +8,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { WasmClient } from './wasmClient';
 import { beatAt, buildCombatPlan, cueLeave, fxUnits, hpAt, interceptImpacts, interceptPoses, skipQueue, type CombatPlan } from './map/combatFx';
 import { battleCues, cuesAt } from './map/cues';
+import { crossingsOf } from './map/edgeOfSight';
 import type { Event, Hex, PlayerView } from './types';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
@@ -107,10 +108,11 @@ describe.skipIf(!available)('the Rust combat timeline agrees with the web map', 
         const before = new Map(seats.map((p) => [p, client.view(p)]));
         const result = client.endTurn({});
         for (const p of seats) {
-          // A move with one end out of sight draws nothing in either; dropping it here too keeps the event numbers the
-          // noise is seeded from the same.
-          const events = (result.events_by_player?.[p] ?? []).filter((e) => e.type !== 'UnitMoved' || (e.from && e.to));
-          if (compare(`${name} +${turn}, player ${p}`, events, before.get(p)!, client.view(p))) fought++;
+          // Only the web fades a unit at the edge of sight, on a clock of its own (`map/edgeOfSight.ts`). Its moves, and any with one
+          // end out of sight, are left out here for both, which keeps the event numbers the noise is seeded from the same.
+          const all = result.events_by_player?.[p] ?? [], after = client.view(p), edge = crossingsOf(all, before.get(p)!, after);
+          const events = all.filter((e) => e.type !== 'UnitMoved' || (e.from && e.to && !edge.has(e.unit)));
+          if (compare(`${name} +${turn}, player ${p}`, events, before.get(p)!, after)) fought++;
         }
         if (result.finished) break; // the game was won: no turn follows
       }

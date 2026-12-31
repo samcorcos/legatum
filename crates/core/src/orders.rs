@@ -197,6 +197,27 @@ pub enum Order {
         kind: crate::industry::SupplyKind,
         keep: i32,
     },
+    /// Buy from the world market at the end of the turn (`market::settle`), for at most `max_gold`.
+    /// If the price rises too far, fewer are bought. One hand order per material a turn, to buy or
+    /// to sell. Pauses the material's `SetSellAbove` rule this turn.
+    MarketBuy {
+        kind: crate::industry::SupplyKind,
+        amount: i32,
+        max_gold: i32,
+    },
+    /// Sell free stock to the world market at the end of the turn, at whatever price it makes.
+    MarketSell {
+        kind: crate::industry::SupplyKind,
+        amount: i32,
+    },
+    /// Standing rule: at the end of every turn, from this one on, sell free stock above this amount
+    /// while the market pays at least 1 Gold a unit. None clears it. Separate from `SetReserve`,
+    /// which only limits the empire's own works.
+    SetSellAbove {
+        kind: crate::industry::SupplyKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        above: Option<i32>,
+    },
     /// Ranged units only: attack a target within range without moving. No retaliation.
     RangedAttack {
         unit: UnitId,

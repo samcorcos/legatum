@@ -1396,7 +1396,7 @@ fn promotions_disbands_and_move_blocked_variants() {
         },
     );
     assert_eq!(stopped.category, Category::Orders);
-    assert_eq!(stopped.tone, Tone::Bad);
+    assert_eq!(stopped.tone, Tone::Neutral);
     assert_eq!(
         stopped.text,
         "Your Spartan Hoplite stopped and needs orders: blocked by Rome's Scout 1 tile E of Bern"
@@ -1476,6 +1476,60 @@ fn promotions_disbands_and_move_blocked_variants() {
     );
     assert_eq!(rival_blocked.weight, 0);
 
+    // A confirmed route that is blocked asks for orders at once; a unit that tries again next turn does not (#4132).
+    let mut waits = v.clone();
+    waits
+        .units
+        .iter_mut()
+        .find(|u| u.id == u_me)
+        .unwrap()
+        .needs_orders = true;
+    let route_blocked = || Event::MoveBlocked {
+        unit: u_me,
+        owner: PlayerId(0),
+        at: hex(1, 1),
+        toward: hex(2, 1),
+        reason: "confirmed route is blocked".into(),
+    };
+    let asks = format_one(&waits, route_blocked());
+    assert_eq!(
+        (asks.category, asks.tone, asks.weight),
+        (Category::Orders, Tone::Neutral, 2)
+    );
+    assert!(
+        asks.text
+            .ends_with(" and needs orders: the route you gave it is blocked"),
+        "{}",
+        asks.text
+    );
+    assert_eq!(format_one(&v, route_blocked()).category, Category::Movement);
+
+    // Only a unit that attacks in melee supports a city: an Archer's stop is an ordinary one (#4132).
+    let mut shooter = v.clone();
+    shooter
+        .units
+        .iter_mut()
+        .find(|u| u.id == u_me)
+        .unwrap()
+        .kind = UnitKind::Archer;
+    let archer_stopped = format_one(
+        &shooter,
+        Event::MoveBlocked {
+            unit: u_me,
+            owner: PlayerId(0),
+            at: hex(1, 1),
+            toward: hex(2, 2),
+            reason: format!("{MOVE_STOPPED_PREFIX}blocked by P3's Scout at 2,2"),
+        },
+    );
+    assert!(
+        archer_stopped
+            .text
+            .contains(" stopped and needs orders: blocked by Rome's Scout"),
+        "{}",
+        archer_stopped.text
+    );
+
     // Outrider escape and civilian shelter.
     for reason in [
         "The Swiss Horseman rode away before your Spearman reached it.",
@@ -1493,7 +1547,7 @@ fn promotions_disbands_and_move_blocked_variants() {
         );
         assert_eq!(
             (line.category, line.tone, line.weight),
-            (Category::Orders, Tone::Bad, 2)
+            (Category::Orders, Tone::Neutral, 2)
         );
         assert_eq!(line.text, reason);
     }
@@ -2760,7 +2814,6 @@ fn city_sacks_and_gradual_razing() {
                 camp: Some(hex(3, 2)),
                 ordered: false,
                 occupied: false,
-                bombed: false,
             }
         )
         .text,
@@ -2780,7 +2833,6 @@ fn city_sacks_and_gradual_razing() {
                 camp: None,
                 ordered: true,
                 occupied: false,
-                bombed: false,
             }
         )
         .text,
@@ -2810,7 +2862,6 @@ fn city_sacks_and_gradual_razing() {
                 camp: None,
                 ordered: true,
                 occupied: false,
-                bombed: false,
                 food: Some(10),
             },
             "and gained 10 Food",
@@ -2844,7 +2895,6 @@ fn city_sacks_and_gradual_razing() {
                 ordered: true,
                 occupied: true,
                 food: None,
-                bombed: false,
             }
         )
         .text,
@@ -3150,7 +3200,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
         "Your 2 Bombers struck Rome's city Tithe Station: 75 total damage (0 health left)"
     );
 
-    // CityBombarded overkill & folding into bombed CityRazed; non-bombed sack stays separate.
+    // CityBombarded: overkill, a shot at the last population, and a sack the same turn as its own line.
     let surv_bomb = format_one(
         &city_after,
         Event::CityBombarded {
@@ -3167,39 +3217,54 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
         surv_bomb.text,
         "Rome's city Tithe Station lost 1 population to your air strikes spilling past its garrison: 2 left"
     );
-    let fatal_bomb = format_events(
-        None,
+    let floored = format_one(
+        &city_after,
+        Event::CityBombarded {
+            city: foe_city,
+            owner: PlayerId(1),
+            by: PlayerId(0),
+            at: hex(2, 2),
+            population_lost: 0,
+            population_left: 1,
+            overkill: 0,
+        },
+    );
+    assert_eq!(
+        floored.text,
+        "Rome's city Tithe Station lost no population to your bombardment: ranged attacks can't kill the last one"
+    );
+    // A shot that did nothing gets no line of its own; without the city's line, it takes no health off.
+    let folded = format_events(
+        Some(&city_before),
         &city_after,
         &complete(vec![
+            city_strike(bombers[0], 0),
             Event::CityBombarded {
                 city: foe_city,
                 owner: PlayerId(1),
                 by: PlayerId(0),
                 at: hex(2, 2),
-                population_lost: 1,
-                population_left: 0,
-                overkill: 1,
-            },
-            Event::CityRazed {
-                food: None,
-                city: foe_city,
-                from: PlayerId(1),
-                by: PlayerId(0),
-                at: hex(2, 2),
-                original_capital: false,
-                sack_gold: None,
-                camp: None,
-                ordered: false,
-                occupied: false,
-                bombed: true,
+                population_lost: 0,
+                population_left: 1,
+                overkill: 0,
             },
         ]),
     );
-    assert_eq!(fatal_bomb.len(), 1);
-    assert_eq!(
-        fatal_bomb[0].text,
-        "You destroyed Rome's city Tithe Station: its last population killed by air strikes spilling past its garrison"
+    assert_eq!(folded.len(), 1);
+    assert_eq!(folded[0].text, floored.text);
+    let wasted = format_events(
+        Some(&city_before),
+        &city_after,
+        &complete(vec![city_strike(bombers[0], 0)]),
     );
+    assert!(
+        wasted[0]
+            .text
+            .ends_with(": no damage (already at 0 health)"),
+        "{}",
+        wasted[0].text
+    );
+    assert_eq!(wasted[0].tone, Tone::Neutral);
     let separate_sack = format_events(
         None,
         &city_after,
@@ -3224,7 +3289,6 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 camp: None,
                 ordered: false,
                 occupied: false,
-                bombed: false,
             },
         ]),
     );
@@ -3591,4 +3655,136 @@ fn interception_report_lines_and_helper_formatters() {
     assert_eq!(plural_unit("Galley"), "Galleys");
     assert_eq!(with_the("Celts"), "the Celts");
     assert_eq!(with_the("Mongols & Rome"), "the Mongols and Rome");
+}
+
+#[test]
+fn a_short_market_order_says_why() {
+    let (mut v, ..) = base_view(
+        [
+            Faction::Switzerland,
+            Faction::India,
+            Faction::Mongols,
+            Faction::Rome,
+        ],
+        [0, 0, 1, 2],
+    );
+    let bought = |player, short, rivals: &[u8], unmet_rivals| Event::MarketBought {
+        player: PlayerId(player),
+        kind: legatum_core::industry::SupplyKind::Machines,
+        asked: 100,
+        filled: 80,
+        gold: 3_000,
+        max_gold: 3_200,
+        short: Some(short),
+        rivals: rivals.iter().map(|&p| PlayerId(p)).collect(),
+        unmet_rivals,
+    };
+    use legatum_core::events::BuyShort::{Limit, Shared, Treasury};
+    let mine = format_one(&v, bought(0, Limit, &[2], false));
+    assert_eq!(
+        mine.text,
+        "You got only 80 of 100 Machines for 3000 Gold: the Mongols bought too, so all 100 cost more than your limit of 3200 Gold."
+    );
+    assert_eq!((mine.weight, mine.tone), (2, Tone::Bad));
+    assert_eq!(
+        format_one(&v, bought(0, Treasury, &[], false)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: you ran out of Gold."
+    );
+    assert_eq!(
+        format_one(&v, bought(1, Limit, &[2], true)).text,
+        "India got only 80 of 100 Machines for 3000 Gold: the Mongols and others bought too, so all 100 cost more than the limit of 3200 Gold."
+    );
+    assert_eq!(
+        format_one(&v, bought(1, Treasury, &[2], false)).text,
+        "India got only 80 of 100 Machines for 3000 Gold: the Mongols bought too, and India ran out of Gold."
+    );
+    assert_eq!(
+        format_one(&v, bought(0, Shared, &[2], false)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: the Mongols bought too, and the last ones went to them."
+    );
+    assert_eq!(
+        format_one(&v, bought(0, Shared, &[], true)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: other empires bought too, and the last ones went to them."
+    );
+    for (rivals, unmet) in [(&[1, 2, 3][..], false), (&[1, 2][..], true)] {
+        assert_eq!(
+            format_one(&v, bought(0, Limit, rivals, unmet)).text,
+            "You got only 80 of 100 Machines for 3000 Gold: India and others bought too, so all 100 cost more than your limit of 3200 Gold."
+        );
+    }
+    assert_eq!(
+        format_one(&v, bought(0, Limit, &[1, 2], false)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: India and the Mongols bought too, so all 100 cost more than your limit of 3200 Gold."
+    );
+    let none = |asked| Event::MarketBought {
+        player: PlayerId(0),
+        kind: legatum_core::industry::SupplyKind::Machines,
+        asked,
+        filled: 0,
+        gold: 0,
+        max_gold: 5,
+        short: Some(Limit),
+        rivals: Vec::new(),
+        unmet_rivals: false,
+    };
+    assert_eq!(
+        format_one(&v, none(100)).text,
+        "You got none of the 100 Machines: all 100 cost more than your limit of 5 Gold."
+    );
+    assert_eq!(
+        format_one(&v, none(1)).text,
+        "You got no Machines: 1 cost more than your limit of 5 Gold."
+    );
+    let sold = |player, filled, standing, short| Event::MarketSold {
+        player: PlayerId(player),
+        kind: legatum_core::industry::SupplyKind::Iron,
+        asked: 40,
+        filled,
+        standing,
+        gold: filled * 3,
+        short,
+    };
+    use legatum_core::events::SellShort::{Price, Stock};
+    for (event, text) in [
+        (
+            sold(0, 30, 0, Some(Stock)),
+            "You sold 30 of 40 Iron for 90 Gold. You had only 30 free to sell.",
+        ),
+        (
+            sold(1, 0, 0, Some(Stock)),
+            "India sold none of the 40 Iron. India had none free to sell.",
+        ),
+        (
+            sold(0, 40, 40, None),
+            "Your every-turn sale sold 40 Iron for 120 Gold",
+        ),
+        (
+            sold(0, 40, 30, None),
+            "You sold 40 Iron for 120 Gold. Your every-turn sale made up 30 of them.",
+        ),
+        (
+            sold(0, 30, 10, Some(Price)),
+            "You sold 30 of 40 Iron for 90 Gold. You kept 10, which would have sold for less than 1 Gold each.",
+        ),
+        (
+            sold(0, 39, 39, Some(Price)),
+            "Your every-turn sale sold 39 of 40 Iron for 117 Gold. You kept 1, which would have sold for less than 1 Gold.",
+        ),
+        (
+            sold(0, 0, 0, Some(Price)),
+            "You sold none of the 40 Iron, because they would have sold for less than 1 Gold each.",
+        ),
+        (
+            sold(1, 30, 0, Some(Price)),
+            "India sold 30 of 40 Iron for 90 Gold. India kept 10, which would have sold for less than 1 Gold each.",
+        ),
+    ] {
+        assert_eq!(format_one(&v, event).text, text);
+    }
+    // An empire you have not met is never named, even if an event does.
+    v.diplomacy.met.clear();
+    v.diplomacy.relations.clear();
+    let hidden = format_one(&v, bought(0, Limit, &[2], false)).text;
+    assert!(!hidden.contains("Mongol"), "{hidden}");
+    assert!(hidden.contains("other empires bought too"), "{hidden}");
 }
