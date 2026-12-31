@@ -1,8 +1,27 @@
-// The 3D table's own buttons: lean, turn and back to the normal view. The numbers are in stance.ts.
+// The row under the minimap: the whole known map (both maps), and the 3D table's own buttons: lean, turn and back to the normal view. The numbers are in stance.ts.
 import { altKeyName } from '../platform/altKey';
+import { useGame } from '../store';
+import { toggleWholeMap } from './camera';
+import { useWholeMap } from './wholeMap';
 import { isNormal, LEAN_MAX, LEAN_MIN, LEAN_STEP, NORMAL, setStance, settled, TURN_STEP, useStance } from './stance';
 
 const ARC = 'M4.5 9.5a5 5 0 1 1 1.6 4.4', TIP = 'M4.2 5.2v4.6h4.6';
+
+/** Shows the whole known map, then goes back. An AI vs AI match has Fit on its own bar. */
+function WholeMapButton() {
+  const on = useWholeMap((s) => s.on);
+  return <button type="button" className="whole-map" data-testid="whole-map" aria-keyshortcuts="M" onClick={toggleWholeMap}
+    title={on ? 'Go back to where you were.' : 'Show all the land you have explored. Press again to go back.'}>
+    <span>{on ? 'Go back' : 'Whole map'}</span><kbd aria-hidden="true">M</kbd>
+  </button>;
+}
+
+/** The row under the minimap. */
+export function MapControls() {
+  const observer = useGame((s) => s.observer.active), solid = useStance((s) => !!s.stance);
+  if (observer && !solid) return null;
+  return <div className="map-controls">{!observer && <WholeMapButton />}<TableControls /></div>;
+}
 
 export function TableControls() {
   const stance = useStance((s) => s.stance);

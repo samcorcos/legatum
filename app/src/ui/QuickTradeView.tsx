@@ -136,7 +136,7 @@ export function TradeCell({ row, kind, empire, onOpenDeal }: {
     </span>;
   }
   return <button type="button" className={`trade-cell trade-cell-btn ${price.tone}`} data-testid="trade-cell" data-status={row.status}
-    aria-label={`${treatyLabel(kind)}: ${price.headline}${price.detail ? `, ${price.detail.replace(/\.$/, '')}` : ''}${upkeep ? `. ${upkeep}` : ''}. Open the deal`}
+    aria-label={`${treatyLabel(kind)}: ${price.headline}${price.detail ? `, ${price.detail.replace(/\.$/, '')}` : ''}${upkeep ? `. ${upkeep.replace(/\.$/, '')}` : ''}. Open the deal`}
     onClick={() => onOpenDeal(row.team, kind, row.status === 'willing' ? row.gold : null)}>
     <span className="trade-cell-value"><Amounts text={price.headline} /></span>{detail}
   </button>;

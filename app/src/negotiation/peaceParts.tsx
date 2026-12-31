@@ -8,7 +8,7 @@ import { weightReason } from '../position';
 import { STRATEGIC_RESOURCES, withThe } from '../resources';
 import { thousands } from '../score';
 import type { SettlementDraft } from '../settlementDraft';
-import { capOf, choose, PAYMENT_TURNS, samePair, TRUCE_TURNS, type Payment, type PayPair } from '../settlementPayment';
+import { capOf, choose, chooseGold, goldCap, PAYMENT_TURNS, samePair, TRUCE_TURNS, type Payment, type PayPair } from '../settlementPayment';
 import type { ClaimView, Concession, PlayerView, Resource } from '../types';
 import { resourceArtUrl } from '../icons';
 import { Icon } from '../ui/bits';
@@ -95,13 +95,14 @@ function Lock({ on, name, empty, testId, onClick }: { on: boolean; name: string;
 }
 const Added = () => <em className="pt-added">Added for you</em>;
 
-/** "4 Coal a turn for 30 turns, up to 120 Coal." */
+/** "4 Coal a turn for 30 turns, up to 120 Coal.", "5 Gold and 4 Coal a turn for 30 turns." Both totals would take a second line from the cities. */
 function termsText(p: Payment, imposed: boolean): ReactNode {
   const rest = <> The truce lasts {TRUCE_TURNS} turns.</>;
-  const goods = p.resource && p.amount > 0, stream = goods && !p.atOnce;
-  const once = imposed ? [p.gold > 0 && `${thousands(p.gold)} Gold`, goods && p.atOnce && `${thousands(p.amount)} ${p.resource}`].filter(Boolean).join(' and ') : '';
+  const parts: [number, string, boolean][] = [[p.gold, 'Gold', p.goldEach], [p.resource ? p.amount : 0, p.resource ?? '', !p.atOnce]];
+  const sum = (each: boolean, times = 1) => parts.filter(([n, , a]) => n > 0 && a === each).map(([n, good]) => `${thousands(n * times)} ${good}`).join(' and ');
+  const stream = sum(true), once = imposed ? sum(false) : '';
   // Beside a payment a turn the Gold row says "up to" by itself.
-  const bold = [once && !stream && `Up to ${once} at once.`, stream && `${thousands(p.amount)} ${p.resource} a turn for ${PAYMENT_TURNS} turns, up to ${thousands(p.amount * PAYMENT_TURNS)} ${p.resource}.`].filter(Boolean).join(' ');
+  const bold = [once && !stream && `Up to ${once} at once.`, stream && `${stream} a turn for ${PAYMENT_TURNS} turns${stream.includes(' and ') ? '' : `, up to ${sum(true, PAYMENT_TURNS)}`}.`].filter(Boolean).join(' ');
   return <>{bold && <b>{bold}</b>} {stream ? 'It stops if War returns.' : `Payments per turn last ${PAYMENT_TURNS} turns and stop if War returns.`}{rest}</>;
 }
 
@@ -122,12 +123,15 @@ export function PaymentRows({ view, d, theirs, They, fixed: locked, sync, onInva
   // What a teammate is asked to pay is theirs to answer.
   const { payment: p, limits: l, side, impose } = d, pays = side === 'pay', fixed = locked || (pays && !!d.pair && d.pair.payer !== view.me), none = l.returned < 1 && !d.unchanged, off = fixed || none, locks = d.canFill && !fixed;
   const set = (over: Partial<Payment>) => d.pay({ ...p, ...over });
-  const goldChanged = !!theirs && (theirs.gold ?? 0) !== p.gold;
+  const theirGold = theirs?.gold_per_turn || theirs?.gold || 0, theirEach = !!theirs?.gold_per_turn;
+  const goldChanged = !!theirs && (theirGold !== p.gold || (p.gold > 0 && theirEach !== p.goldEach));
   const goodsChanged = !!theirs && (theirs.resource?.resource !== (p.resource ?? undefined) || (theirs.resource?.amount ?? 0) !== p.amount || !!theirs.at_once !== (p.atOnce && !!p.resource));
-  const once = `at once, up to ${thousands(l.gold)}`;
+  const most = goldCap(l, p.goldEach), goldUp = p.goldEach ? `up to ${most} a turn` : `up to ${thousands(most)}`;
+  const youHave = p.goldEach ? `You have ${thousands(l.goldFree)} a turn free` : `You have ${thousands(l.gold)}`;
+  const theyAsked = theirGold ? `${They} asked for ${thousands(theirGold)}${theirEach ? ' a turn' : ''}` : `${They} asked for no Gold`;
   const goldNote = l.noGold ? `${l.noGold === 'you' ? 'You use' : `${They} ${/^The /.test(They) ? 'use' : 'uses'}`} no Gold`
-    : none || locked ? `at once${locked && pays ? `. You have ${thousands(l.gold)}` : ''}` : pays ? `${goldChanged ? `${They} asked for ${thousands(theirs.gold ?? 0)}.` : 'at once.'} You have ${thousands(l.gold)}`
-      : p.goldLock && !p.gold ? 'You won’t ask for Gold' : once;
+    : locked ? `${p.goldEach ? `a turn for ${PAYMENT_TURNS} turns` : 'at once'}${pays ? `. ${youHave}` : ''}` : none ? 'at once or each turn' : pays ? `${goldChanged ? `${theyAsked}. ` : ''}${p.goldEach && l.goldFree > most ? `Up to ${most} a turn` : youHave}`
+      : p.goldLock && !p.gold ? 'You won’t ask for Gold' : goldUp;
   const cap = capOf(l, p.resource, p.atOnce), makes = p.resource ? l.goods[p.resource] : undefined;
   const have = makes && (p.atOnce ? `You have ${thousands(makes.once)}` : `You make ${thousands(makes.makes)} a turn`);
   const asked = goodsChanged && theirs.resource && theirs.resource.resource === p.resource && !!theirs.at_once === p.atOnce ? `${They} asked for ${thousands(theirs.resource.amount)}. ` : '';
@@ -136,6 +140,11 @@ export function PaymentRows({ view, d, theirs, They, fixed: locked, sync, onInva
     const empty = !off && !capOf(l, p.resource, atOnce);
     return <button type="button" aria-pressed={p.atOnce === atOnce} disabled={off || empty} title={empty ? (atOnce ? `No spare ${p.resource} in stock` : `No ${p.resource} deposit you both know`) : undefined} data-testid={atOnce ? 'pay-once' : 'pay-turn'}
       onClick={() => { if (p.atOnce !== atOnce) d.pay(choose(p, l, p.resource!, atOnce)); }}>{text}</button>;
+  };
+  const goldForm = (each: boolean, text: string) => {
+    const empty = !off && !goldCap(l, each);
+    return <button type="button" aria-pressed={p.goldEach === each} disabled={off || (empty && p.goldEach !== each)} title={empty ? (each ? 'You have no Gold a turn free' : `${pays ? 'You have' : 'They have'} no Gold`) : undefined} data-testid={each ? 'gold-turn' : 'gold-once'}
+      onClick={() => { if (p.goldEach !== each) d.pay(chooseGold(p, l, each)); }}>{text}</button>;
   };
   const pick = (r: Resource) => {
     const g = l.goods[r], on = p.resource === r, some = !!g && (g.rate > 0 || g.once > 0), art = resourceArtUrl(r, 64);
@@ -151,8 +160,9 @@ export function PaymentRows({ view, d, theirs, They, fixed: locked, sync, onInva
     {(!locked || p.gold > 0) && <div className={`nt-row nt-term pt-pay${p.goldAdded ? ' added' : ''}${goldChanged ? ' changed' : ''}${!locked && (off || l.noGold) ? ' off' : ''}`} data-testid="pay-gold" data-changed={goldChanged || undefined}>
       <span className="nt-pic"><TradeIcon item="Gold" size={52} /></span>
       <span className="nt-what"><b>Gold {p.goldAdded && <Added />}</b><small>{goldNote}</small></span>
+      {!locked && !l.noGold && <span className="pt-seg pt-form" role="group" aria-label="How the Gold is paid">{goldForm(true, 'Per turn')}{goldForm(false, 'At once')}</span>}
       {locked ? <b className="nt-amount">{thousands(p.gold)}</b>
-        : <AmountBox termKey="gold" label="Gold" value={p.gold} min={0} max={fixed ? p.gold : l.gold} step={DEAL_GOLD_STEP} disabled={off || !!l.noGold} syncVersion={sync} onInvalidChange={onInvalidChange} onChange={(gold) => { if (gold !== p.gold) set({ gold, goldLock: true, goldAdded: false }); }} />}
+        : <AmountBox termKey="gold" label="Gold" value={p.gold} min={0} max={fixed ? p.gold : most} step={p.goldEach ? 1 : DEAL_GOLD_STEP} disabled={off || !!l.noGold} syncVersion={sync} onInvalidChange={onInvalidChange} onChange={(gold) => { if (gold !== p.gold) set({ gold, goldLock: true, goldAdded: false }); }} />}
       {locks && <Lock on={p.goldLock} name="Gold" testId="lock-gold" empty={p.gold ? undefined : 'Lock to ask for no Gold'} onClick={() => set({ goldLock: !p.goldLock, goldAdded: false })} />}
     </div>}
     {(!locked || p.resource) && <div className={`nt-row nt-term pt-pay pt-res${p.resourceAdded ? ' added' : ''}${goodsChanged ? ' changed' : ''}${off && !locked ? ' off' : ''}`} data-testid="pay-resource" data-changed={goodsChanged || undefined}>

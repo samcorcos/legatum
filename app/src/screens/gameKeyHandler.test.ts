@@ -10,6 +10,7 @@ import { handleAircraftKey, handleGameKey } from './gameKeyHandler';
 import { FixtureClient } from '../test/fixtureEngine';
 import { turnFlowFixture } from '../test/turnFlowFixture';
 import { getOverlays, reloadOverlays } from '../map/overlays';
+import { registerMapCamera } from '../map/camera';
 
 vi.mock('../ui/SeatBar', () => ({ readyAndPass: vi.fn() }));
 vi.mock('../commands', () => ({
@@ -382,6 +383,19 @@ describe('GameScreen keyboard scope', () => {
 it('E toggles auto-explore when the map is focused', () => {
   map.focus(); press(map, 'e');
   expect(toggleAutoExploreSelected).toHaveBeenCalledTimes(1);
+});
+
+it('M shows the whole map, for a player and for one who is out of the game and watching', () => {
+  const wholeMap = vi.fn();
+  const unregister = registerMapCamera({ viewport: () => ({ x: 0, y: 0, zoom: 1, w: 0, h: 0 }), center: () => {}, wholeMap });
+  try {
+    press(map, 'm'); press(map, 'M');
+    expect(wholeMap).toHaveBeenCalledTimes(2);
+    const view = useGame.getState().views![0];
+    useGame.setState({ views: [{ ...view, players: view.players.map((p) => p.id === view.me ? { ...p, alive: false } : p) }] });
+    press(map, 'm');
+    expect(wholeMap).toHaveBeenCalledTimes(3);
+  } finally { unregister(); }
 });
 
 it('1 does nothing now that the seat keys are gone', () => {

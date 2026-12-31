@@ -25,7 +25,7 @@ He approved the conversation from a clickable mockup ("looks good! lets ship it"
 - **Four moments bring him forward:** War is declared on you, one of your cities is about to fall (two turns or less), a rival is close to winning, or you are. The same one (the same enemy, city or rival) comes at most once in 30 turns, and only one comes in a turn. He never takes the keyboard, and choosing anything on the map sends him back.
 - **"Ask me anything" stands beside him for the first five turns,** then only when pointed at.
 
-The bubble takes a clear place or none. Where it would cover the step's target, the selection or a panel, the ordinary card is used, with his face on it. It covers a city's banner only when the card would have to as well. It covers the minimap only when the ordinary card would cover a panel anyway, or would hide him in a window wider than 960 px: on turn 1 the first thing a player meets should be the person, not a card.
+The bubble takes a clear place or none. Where it would cover the step's target, the selection or a panel, the ordinary card is used, with his face on it. It covers a city's banner only when the card would have to as well. It never covers the minimap. Until 31 December it could, to keep him in view, but at 1000x600 with a city open it then covered the Settle, Yields and Pins buttons and a click on them did nothing (#4780).
 
 Rejected: a control that looks like a text field but isn't one, taking Ask out of the top bar while the advisor is on, and an extra fact for Claude (the server takes 20, and all can be in use).
 

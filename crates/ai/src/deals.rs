@@ -397,17 +397,22 @@ impl Planner<'_> {
         }
     }
 
+    /// The Gold a turn our open offers promise.
+    pub(crate) fn gpt_pending(&self) -> i32 {
+        let v = self.view();
+        let open = v.diplomacy.proposals.iter().filter(|p| p.proposer == v.me);
+        open.map(|p| {
+            let peace = crate::payment::ours(p.settlement.as_ref(), v.me);
+            p.gold_per_turn.max(0) + peace.map_or(0, |c| c.gold_per_turn)
+        })
+        .sum()
+    }
+
     /// Positive net Gold per turn available for new GPT deal commitments (excluding open outgoing
     /// offers, suspended contracts that can resume and commitments made this turn).
     pub(crate) fn available_gpt(&self) -> i32 {
         let v = self.view();
-        let pending: i32 = v
-            .diplomacy
-            .proposals
-            .iter()
-            .filter(|p| p.proposer == v.me && p.gold_per_turn > 0)
-            .map(|p| p.gold_per_turn)
-            .sum();
+        let pending = self.gpt_pending();
         // The income forecast excludes payments on interrupted routes. Those
         // promises still count against our budget when the route reopens.
         let suspended = v

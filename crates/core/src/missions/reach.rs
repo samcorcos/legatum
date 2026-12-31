@@ -49,6 +49,8 @@ pub(super) struct Path {
 }
 
 type Ways = BTreeMap<CityId, Path>;
+/// The least moves and steps on water to a tile, and whose land that way crosses.
+type Best = ((u32, u32), u64);
 
 /// The approaches of one empire's army on one state. Each rival team is searched for once, when it
 /// is first asked for, and every mission and city that could host one shares the answer. What a
@@ -128,7 +130,12 @@ impl<'a> Reach<'a> {
         let explored = &state.player(p).explored;
         let on_team = |q: PlayerId| !q.is_barbarian() && state.team_of(q) == team;
         let lands = self.open_lands();
-        let open = |o: Option<PlayerId>| o.is_none_or(|o| on_team(o) || lands.contains(&o));
+        // By seat; nobody marches through the barbarians' land.
+        let mut open = [false; 256];
+        for q in state.players.iter().map(|q| q.id) {
+            open[usize::from(q.0)] = on_team(q) || lands.contains(&q);
+        }
+        let open = |o: Option<PlayerId>| o.is_none_or(|o| open[usize::from(o.0)]);
         // The bit of an empire whose land counts as crossed: neither side's own.
         let crossed = |i: usize| {
             let owner = map.tiles[i].owner;
@@ -159,7 +166,7 @@ impl<'a> Reach<'a> {
         }
         let mut out = Ways::new();
         // Least cost first, then the fewest steps on water, then the lowest tile.
-        let mut best = vec![((u32::MAX, 0), 0); map.len()];
+        let mut best: Vec<Best> = vec![((u32::MAX, 0), 0); map.len()];
         let mut next = BinaryHeap::new();
         let homes = crate::limited_wars::owned_cities(state, p);
         for i in homes
@@ -179,7 +186,7 @@ impl<'a> Reach<'a> {
         let step = |i: usize, (dir, h): (usize, Hex)| {
             let j = map.index(h).filter(|j| explored.get(*j))?;
             let base = state.tile_move_cost_at_for(p, j)?;
-            if !stops.contains_key(&j) && !open(map.tiles[j].owner) {
+            if !open(map.tiles[j].owner) && !stops.contains_key(&j) {
                 return None;
             }
             let cost = if water(i) || water(j) {
@@ -213,16 +220,27 @@ impl<'a> Reach<'a> {
                 continue;
             }
             let land = land | crossed(i);
-            let mut reach = |j: usize, cost: i32, wet: u32, land: u64| {
+            let mut reach = |best: &mut [Best], j: usize, cost: i32, wet: u32, land: u64| {
                 let to = (at.0 + cost.unsigned_abs(), at.1 + wet);
                 if to < best[j].0 {
                     best[j] = (to, land);
                     next.push(Reverse((to, j)));
                 }
             };
-            for (j, cost) in around(i).filter_map(|side| step(i, side)) {
+            // Every step costs at least 1, so none betters a way this short (a gate is only passed through).
+            let least = (at.0 + 1, at.1);
+            for (dir, h) in around(i) {
+                if map
+                    .index(h)
+                    .is_some_and(|j| best[j].0 <= least && !gates.contains(&j))
+                {
+                    continue;
+                }
+                let Some((j, cost)) = step(i, (dir, h)) else {
+                    continue;
+                };
                 if !gates.contains(&j) {
-                    reach(j, cost, u32::from(water(j)), land);
+                    reach(&mut best, j, cost, u32::from(water(j)), land);
                     continue;
                 }
                 // Nobody stops in an ally's city: the army crosses it in one move, which it must
@@ -236,7 +254,7 @@ impl<'a> Reach<'a> {
                         && cost + beyond <= most
                     {
                         let wet = u32::from(water(j)) + u32::from(water(k));
-                        reach(k, cost + beyond, wet, land | crossed(j));
+                        reach(&mut best, k, cost + beyond, wet, land | crossed(j));
                     }
                 }
             }

@@ -4,6 +4,7 @@ import { closeDismissibleOverlay, gameplayKeyAllowed, topOpenOverlay } from '../
 import { readyAndPass } from '../ui/SeatBar';
 import { pendingDecisions } from '../turnFlow';
 import { useAdvisor } from '../ui/advisorModel';
+import { toggleWholeMap } from '../map/camera';
 import { toggleOverlay } from '../map/overlays';
 import { airState, isFighter, rebaseOptions, reconBlocker } from '../airWing';
 import { cityAutomationFocus, setCityAutomation } from '../automation';
@@ -167,6 +168,10 @@ export function handleGameKey(e: KeyboardEvent) {
       toggleOverlay('yields');
       return;
     }
+    if (e.key === 'm' || e.key === 'M') {
+      toggleWholeMap();
+      return;
+    }
     if ((e.key === '[' || e.key === ']') && s.reportOpen && s.report) {
       stepReport(e.key === '[' ? -1 : 1);
       return;
@@ -266,6 +271,11 @@ export function handleGameKey(e: KeyboardEvent) {
     case 'y':
     case 'Y':
       toggleOverlay('yields');
+      break;
+    // The whole known map, and back.
+    case 'm':
+    case 'M':
+      toggleWholeMap();
       break;
     case '[':
     case ']':

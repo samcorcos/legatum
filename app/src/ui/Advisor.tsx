@@ -288,7 +288,7 @@ export type AdvisorPlacement =
   | { readonly kind: 'in-dialog'; readonly rect: DialogBox | null }
   | { readonly kind: 'in-placement'; readonly rect: PlacementBox | null }
   | { readonly kind: 'desktop'; readonly top: number | null; readonly left: number | null;
-    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** What it may cover, because the card would too: a city's banner, or the minimap where the card would cover a panel or him. */ readonly loose?: 'city' | 'map';
+    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** It may cover a city's banner, because the card would too. */ readonly loose?: boolean;
     /** The card had to stand where he does: his face on it speaks for him. */ readonly over?: boolean };
 
 export type AdvisorPlacementMode = AdvisorPlacement['kind'];
@@ -331,7 +331,7 @@ export function placementEqual(a: AdvisorPlacement, b: AdvisorPlacement): boolea
     }
     case 'desktop': {
       const bd = b as Extract<AdvisorPlacement, { kind: 'desktop' }>;
-      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && a.loose === bd.loose && !!a.over === !!bd.over;
+      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && !!a.loose === !!bd.loose && !!a.over === !!bd.over;
     }
   }
 }
@@ -863,7 +863,6 @@ export function Advisor() {
         // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
         const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-        const minimap = panelElements.find((e) => e.matches('.minimap'))?.getBoundingClientRect();
         // The Victory race stays in view at every width; the other panels only have to in a narrow window.
         const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         const coversPanel = cardCovers(kept, fallback);
@@ -889,11 +888,10 @@ export function Advisor() {
         };
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
         const was: Partial<Extract<AdvisorPlacement, { kind: 'desktop' }>> = activeBaseline.kind === 'desktop' ? activeBaseline : {};
-        const bubble = (loose?: 'city' | 'map') => {
-          if (compact || !el.getAnimations || loose === 'map' && legend) return null;
+        const bubble = (loose?: boolean) => {
+          if (compact || !el.getAnimations) return null;
           const clear = panning ? every.filter(isMust) : [...every, ...panels];
-          const inMap = (r: DOMRect) => r === tools || !!minimap && r.left >= minimap.left - 1 && r.right <= minimap.right + 1 && r.top >= minimap.top - 1;
-          const spot = besideHim(el, box, [target, selectedTile, inspectedTile, heldTile, ...race].filter((r): r is DOMRect => !!r && r.width > 0), loose ? clear.filter((r) => loose === 'map' ? !inMap(r) : !ownCities.includes(r)) : clear, was, panning);
+          const spot = besideHim(el, box, [target, selectedTile, inspectedTile, heldTile, ...race].filter((r): r is DOMRect => !!r && r.width > 0), loose ? clear.filter((r) => !ownCities.includes(r)) : clear, was, panning);
           return spot && { kind: 'desktop' as const, top: Math.round(spot.at.top), left: Math.round(spot.at.left + spot.at.width / 2), beside: spot.size, slim: spot.slim, loose };
         };
         const spot = bubble(was.beside && was.loose);
@@ -982,9 +980,8 @@ export function Advisor() {
         const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
         const screen = readScreen(), man = screen && stageLayout('rest', screen).figure;
         const over = !!man && cardCovers([new DOMRect(man.left, man.top, man.width, man.height)], full);
-        // The bubble gives up a city's banner where the card does, and the minimap before a panel or, in a full-size window, before the man himself.
-        nextPlacement = (!was.beside && cardCovers(ownCities, full) ? bubble('city') : null)
-          ?? (!was.beside && (cardCovers(panels, full) || over && innerWidth > 960) ? bubble('map') : null)
+        // The bubble gives up a city's banner where the card does. Never the minimap: the map's buttons stand on it (#4780).
+        nextPlacement = (!was.beside && cardCovers(ownCities, full) ? bubble(true) : null)
           ?? { kind: 'desktop', top: next, left: nextLeft, ...(over && { over }) };
         settle(nextPlacement);
         // The map can start to move just after the choice and push the full card over the open panel. Choose again once it

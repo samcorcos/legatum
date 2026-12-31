@@ -748,6 +748,45 @@ it('stays at the free edge when the centre would dodge a city into a panel (#389
   } finally { setMapProjector(null); }
 });
 
+it('never stands on the minimap and its map buttons, though the card then hides his figure (#4780)', () => {
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 600);
+  // Measured on turn 1 at 1000x600 with the capital open: a bubble fits beside him only over the minimap.
+  const minimap = new DOMRect(348, 421, 285, 163), layout: Record<string, DOMRect> = {
+    'leader-ribbon': new DOMRect(798, 62, 186, 64), 'ms-side': new DOMRect(672, 132, 312, 74), 'hud-bottom-right': new DOMRect(736, 501, 248, 89),
+    'turn-action-dock': new DOMRect(736, 501, 248, 89), 'city-panel': new DOMRect(16, 72, 320, 512), minimap, 'map-lenses': new DOMRect(354, 426, 241, 26),
+  };
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  const bubble = (el: Element) => el.classList.contains('beside');
+  HTMLElement.prototype.getAnimations = () => [];
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return bubble(this) ? 386 : 320; });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return bubble(this) ? 187 : 233; });
+  const capital = view.cities.find((c) => c.owner === view.me)!;
+  setMapProjector(({ q, r }) => q === capital.pos.q && r === capital.pos.r ? { x: 500, y: 300, radius: 32 } : null);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const name = Object.keys(layout).find((k) => this.classList.contains(k));
+    if (name) return layout[name];
+    if (!this.matches('.advisor-card')) return new DOMRect();
+    const width = this.offsetWidth;
+    return new DOMRect((parseFloat(this.style.left) || 500) - width / 2, parseFloat(this.style.top) || 76, width, this.offsetHeight);
+  });
+  try {
+    act(() => useAdvisor.setState({ seen: ['welcome'] }));
+    act(() => useGame.setState({ selection: { kind: 'city', id: capital.id } }));
+    render(<div className="game">
+      <div className="leader-ribbon" /><div className="ms-side" /><div className="left-dock"><div className="city-panel" /></div>
+      <div className="minimap"><div className="map-lenses" /></div><div className="hud-bottom-right"><div className="turn-action-dock" /></div>
+      <Advisor />
+    </div>);
+    const card = screen.getByTestId('advisor');
+    for (let i = 0; i < 5; i++) {
+      expect(cardCovers([minimap, layout['city-panel'], layout['turn-action-dock'], layout['ms-side']], card.getBoundingClientRect())).toBe(false);
+      act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
+    }
+  } finally { setMapProjector(null); delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations; }
+});
+
 it('dodges on desktop without restarting the RAF loop', () => {
   vi.stubGlobal('innerWidth', 1000);
   vi.stubGlobal('innerHeight', 600);

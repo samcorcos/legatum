@@ -14,10 +14,10 @@ export function PaymentAlerts({ view }: { view: PlayerView }) {
   if (!short.length) return null;
   return <div className="trade-alerts payment-alerts" role="region" aria-label="Peace payment short" data-testid="payment-alerts">
     {short.map((p) => {
-      const button = <button type="button" className="btn" onClick={() => openShortPayment(p)}>{p.paying ? `Show ${p.resource}` : 'See peace terms'}</button>;
+      const button = <button type="button" className="btn" onClick={() => openShortPayment(p)}>{p.paying && p.good !== 'Gold' ? `Show ${p.good}` : 'See peace terms'}</button>;
       return <section key={p.id} className="trade-alert" aria-label={p.title}>
         <h4><Icon name="ui-alert" size={16} className="ui-mark" />{p.title}</h4>
-        {p.paying ? <Tip hoverOnly content="Peace payments come before construction.">{button}</Tip> : button}
+        {p.paying ? <Tip hoverOnly content={p.good === 'Gold' ? 'Gold for Peace is paid after upkeep, before Gold deals.' : 'Peace payments come before construction.'}>{button}</Tip> : button}
         <p>{p.text}</p>
       </section>;
     })}
@@ -27,7 +27,7 @@ export function PaymentAlerts({ view }: { view: PlayerView }) {
 /** On the other empire's Diplomacy page: what is paid each turn, and how far along it is. */
 export function PaymentRows({ view, team }: { view: PlayerView; team: TeamId }) {
   return <>{runningPayments(view, team).map((p) => <div key={p.id} className="payment-row" data-testid="peace-payment">
-    <TradeIcon item={p.resource} size={46} />
+    <TradeIcon item={p.good} size={46} />
     <div>
       <strong>{p.title}</strong>
       <small>{p.progress}</small>

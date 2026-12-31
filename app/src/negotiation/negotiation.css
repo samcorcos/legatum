@@ -94,6 +94,10 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-what b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 21px/1.1 var(--display); }
 .nt-what small { font-size: 13.5px; line-height: 1.2; color: var(--ink-2); }
 .nt-what em { margin-left: 5px; font: 600 13px/1 var(--sans); color: var(--bad); }
+.nt-what em.free { color: var(--good); }
+/* A treaty's upkeep goes under its name when the two don't fit on one line. */
+.nt-sign b { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 9px; }
+.nt-sign em { margin-left: 0; }
 .nt .nt-mark { position: relative; flex: none; width: 26px; height: 26px; box-sizing: border-box; display: grid; place-items: center; padding: 0 0 2px; border: 1px solid var(--rule-2); border-radius: 50%; background: var(--tip-bg); font: 500 19px/1 var(--sans); }
 .nt-tray .nt-mark { border-color: var(--ink); background: var(--ink); color: var(--panel); }
 .nt-amount { font: 600 17px/1 var(--sans); }

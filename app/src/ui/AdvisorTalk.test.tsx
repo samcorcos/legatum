@@ -138,3 +138,15 @@ it('leaves the command bar as it was for ⌘K and with the advisor off', () => {
   expect(talk()).toBeNull();
   expect(screen.getByRole('dialog').className).toBe('command-bar');
 });
+it('gives the keys back to the face on his card, drawn afresh, not to the question under it (#4780)', async () => {
+  const card = document.body.appendChild(document.createElement('aside'));
+  card.className = 'advisor-card';
+  const draw = () => { card.innerHTML = '<button class="advisor-seal"></button><button class="advisor-reply"></button>'; };
+  try {
+    draw(); card.querySelector<HTMLElement>('.advisor-seal')!.focus(); ask('win');
+    // His card is off the screen while he talks, and comes back as a new one.
+    draw();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(document.activeElement).toBe(card.querySelector('.advisor-seal')));
+  } finally { card.remove(); }
+});

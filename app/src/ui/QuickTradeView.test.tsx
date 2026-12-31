@@ -155,6 +155,8 @@ it('an Alliance that asks no Gold shows its upkeep, never Free', async () => {
   expect(cellOf(1, 'Alliance').classList).not.toContain('cost');
   expect(cellOf(2, 'Alliance').textContent).toMatch(new RegExp(`They pay youNo upkeep for now: one of you is at War with .+\\. Later, you pay ${upkeep} Gold a turn\\.$`));
   expect(cellOf(2, 'Alliance').querySelector('.upkeep')).toBeNull();
+  // Read aloud, the note about the waiver ends with one period.
+  expect(cellOf(2, 'Alliance').getAttribute('aria-label')).toMatch(new RegExp(`Later, you pay ${upkeep} Gold a turn\\. Open the deal$`));
 });
 
 it('a price opens the deal table filled in with it, and Propose deal queues that offer', async () => {
