@@ -12,6 +12,8 @@ export interface MapCue {
   unit: number | null;
   /** The piece that falls on the 3D board. A city or camp can also say "Destroyed". */
   fallen?: Extract<Event, { type: 'UnitDestroyed' }>;
+  /** On the 3D map, what this unit lost to a blow of its own: that blow. */
+  blow?: Event;
   text: string;
   /** good: the player's side came out ahead here; bad: the player lost something. */
   tone: 'good' | 'bad' | 'neutral';
@@ -65,7 +67,10 @@ export function battleCues(events: Event[], view: PlayerView, map: '2d' | '3d' =
       if (e.damage_to_defender > 0) put(e.at, `−${e.damage_to_defender}`, team.has(defenderOwner), false, e.defender.kind === 'Unit' ? e.defender.unit : null);
       // A city's shot (cities fire back) takes no damage, so only a unit attacker gets a cue.
       const attacker = view.units.find((u) => u.id === attackerUnit(e.attacker));
-      if (attacker && e.damage_to_attacker > 0) put(map === '3d' ? e.attacker_at ?? attacker.pos : attacker.pos, `−${e.damage_to_attacker}`, team.has(e.attacker_owner), false, attacker.id);
+      if (attacker && e.damage_to_attacker > 0) {
+        const cue = put(map === '3d' ? e.attacker_at ?? attacker.pos : attacker.pos, `−${e.damage_to_attacker}`, team.has(e.attacker_owner), false, attacker.id);
+        if (map === '3d' && !e.ranged) cue.blow = e;
+      }
     } else if (e.type === 'UnitDestroyed') {
       if (map === '3d') put(e.at, 'Destroyed', team.has(e.owner), true, e.unit).fallen = e;
       else put(e.at, 'Destroyed', team.has(e.owner), true);
@@ -274,9 +279,9 @@ export const CUE_LEAVE_FADE_MS = 300;
  * not showing yet, or any more, is there at alpha 0: it keeps its place among the others (`spreadCues`).
  * In the engagement queue a figure goes with its fight: `leave` gives when the next one takes the stage (`combatFx.ts::cueLeave`).
  */
-export function cuesAt(cues: MapCue[], elapsed: number, reducedMotion: boolean, delay?: (hex: Hex, unit: number | null) => number, leave?: (hex: Hex) => number | undefined): MapCue[] {
+export function cuesAt(cues: MapCue[], elapsed: number, reducedMotion: boolean, delay?: (hex: Hex, blow?: Event) => number, leave?: (hex: Hex) => number | undefined): MapCue[] {
   return cues.map((c) => {
-    const d = delay?.(c.hex, c.unit) ?? 0, e = elapsed - d, next = leave?.(c.hex);
+    const d = delay?.(c.hex, c.blow) ?? 0, e = elapsed - d, next = leave?.(c.hex);
     const out = next == null ? CUE_HOLD_MS : Math.max(next - d, CUE_MIN_MS);
     const [hold, fade] = out < CUE_HOLD_MS ? [out, CUE_LEAVE_FADE_MS] : [CUE_HOLD_MS, CUE_FADE_MS];
     if (e < 0 || e > hold + fade) return { ...c, alpha: 0, rise: 0 };

@@ -151,8 +151,8 @@ export interface CombatPlan {
   total: number;
   shots: FxShot[];
   clashes: FxClash[];
-  /** On the 3D map: the blows with which those attacked hand to hand cost their attackers health. The attacker of each is the one who strikes back. */
-  answers?: FxClash[];
+  /** On the 3D map: the blows with which those attacked hand to hand cost their attackers health. The attacker of each is the one who strikes back, for `blow`. */
+  answers?: (FxClash & { blow: Event })[];
   deaths: FxDeath[];
   captures: FxCapture[];
   loots: FxLoot[];
@@ -191,7 +191,7 @@ export const DEATH_MS = 700;
 /** Delay from a fatal blow to the loss label and, outside 3D melee, the fall. */
 export const LOSS_DELAY_MS = 60;
 /** On the 3D map a defender strikes back this long after the blow: the attacker is still within his reach. A blow takes `WIND_UP_MS` to land. */
-export const ANSWER_MS = 200;
+const ANSWER_MS = 200;
 export const WIND_UP_MS = 350;
 /** After its death (ms): when a fallen piece on the 3D map starts to go and is gone, and when the winner sets off onto its hex and is there.
  *  It falls for `DEATH_MS`, lies whole, and fades. The winner of a melee sets off and arrives later (`waitsOf` in unitPoses.ts). A turn runs on for longer than this after its last death. */
@@ -478,7 +478,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
 
   // On the 3D map whoever cost his attacker health is seen to strike him: right after the blow, or with it if he falls to it
   // or has to wind up for an attack of his own.
-  const answers: FxClash[] = [], waits = new Map<number, number>();
+  const answers: NonNullable<CombatPlan['answers']> = [], waits = new Map<number, number>();
   if (pace.solid) for (const [i, blow] of blows) {
     const e = events[i]!;
     if (e.type !== 'Battle' || e.defender.kind !== 'Unit' || e.damage_to_attacker <= 0) continue;
@@ -489,7 +489,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
     const wait = Math.max(0, Math.min(ANSWER_MS, ...[...falls, ...strikes].map((x) => x - t)));
     waits.set(i, wait);
     answers.push({ attacker: id, defender: blow.attacker, from: blow.to, to: blow.from, t: t + wait, lunge: false, mounted: false,
-      guns: !!kind && unitEraTier(kind) >= 3, armour: !!kind && isArmourKind(kind), atCity: false, hit: true, seed: blow.seed + 6 });
+      guns: !!kind && unitEraTier(kind) >= 3, armour: !!kind && isArmourKind(kind), atCity: false, hit: true, seed: blow.seed + 6, blow: e });
   }
 
   // HP bars: the value before the turn, then each blow's result as it lands.
@@ -1100,11 +1100,9 @@ export function deathPos(plan: CombatPlan, d: FxDeath): Pt {
   return steps ? stepPos(steps, d.t) : world(d.unit.pos);
 }
 
-/** When the number of what a unit lost on `hex` appears (ms): with the first blow there. On the 3D map an attacker's comes with the blow he is struck back with, as his bar drops. */
-export function lossShownAt(plan: CombatPlan, hex: Hex, unit: number | null): number {
-  const first = plan.cueDelay.get(`${hex.q},${hex.r}`) ?? 0, bar = plan.hp.get(`u${unit}`)?.[1]?.t ?? first;
-  return plan.answers?.some((a) => a.defender === unit) && bar > first && bar < first + ANSWER_MS + 1 ? bar : first;
-}
+/** When a cue appears (ms): with the first blow on its hex, but what an attacker lost appears as he is struck back for that very blow. */
+export const cueShownAt = (plan: CombatPlan, hex: Hex, blow?: Event): number =>
+  (blow && plan.answers?.find((a) => a.blow === blow)?.t) ?? plan.cueDelay.get(`${hex.q},${hex.r}`) ?? 0;
 
 /** A unit's ("u7") or city's ("c3") HP as its bar shows it at `t`; undefined when the plan does not touch it. */
 export function hpAt(plan: CombatPlan, key: string, t: number): number | undefined {

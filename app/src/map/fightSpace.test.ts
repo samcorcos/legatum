@@ -8,7 +8,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { hexAt, hexToPixel } from '../hex';
 import type { Event, PlayerView } from '../types';
-import { buildCombatPlan, fxUnits, lossShownAt, SOLID_PACE } from './combatFx';
+import { buildCombatPlan, fxUnits, cueShownAt, SOLID_PACE } from './combatFx';
 import { battleCues, cuesAt } from './cues';
 import { drawTableFx } from './combatFxTable';
 import { besideFight, fightSpaces } from './fightSpace';
@@ -111,7 +111,7 @@ function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[
   const frames = times.map((dt) => {
     const t = Math.max(0, hit + dt), u = fxUnits(plan, t), on = t < plan.total, labels: (Box & { text: string; alpha: number })[] = [], medallions: string[] = [];
     input = { view: after, cam, width: W, height: H, dpr: 1, time: t, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null,
-      seatColor: '#8c3a32', reducedMotion: false, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, fx: on ? { plan, t } : null, ended: on ? null : plan, panelFaces: scene === 'panel' ? [{ x: W / 2 + 45, y: 0, w: W, h: H }] : [], cues: cuesAt(cues, t, false, (h, id) => without.fight ? plan.cueDelay.get(`${h.q},${h.r}`) ?? 0 : lossShownAt(plan, h, id)) } as unknown as RenderInput;
+      seatColor: '#8c3a32', reducedMotion: false, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, fx: on ? { plan, t } : null, ended: on ? null : plan, panelFaces: scene === 'panel' ? [{ x: W / 2 + 45, y: 0, w: W, h: H }] : [], cues: cuesAt(cues, t, false, (h, blow) => without.fight ? plan.cueDelay.get(`${h.q},${h.r}`) ?? 0 : cueShownAt(plan, h, blow)) } as unknown as RenderInput;
     list = poser.cast(input) as typeof list | undefined ?? list;
     const posed = poser.pose(input, t), r = posed.rows, parts: Record<string, Mask[]> = { body: [], attacker: [], weapon: [] };
     input.modeledUnits = posed.places;
@@ -213,7 +213,7 @@ it.runIf(job && basename(job) === 'table')('sums up the 864 cases', () => {
   const most = (r: Row, k: 'mean' | 'peak' = 'mean') => Math.max(...Object.values(r.share).map((s) => s[k])), moved = (r: Row) => JSON.stringify(r.labels) !== JSON.stringify(at(r).labels), fine = old.filter((r) => most(r) < 5), out = ['5 % or more covered, mean of the first 600 ms: cases, before, now'];
   expect(old).toHaveLength(864);
   for (const name of new Set(old.map((r) => r.scene || r.what))) { const of = old.filter((r) => (r.scene || r.what) === name); out.push([name, of.length, of.filter((r) => most(r) >= 5).length, of.filter((r) => most(at(r)) >= 5).length].join('\t')); }
-  out.push(['all', old.length, old.filter((r) => most(r) >= 5).length, old.filter((r) => most(at(r)) >= 5).length].join('\t'), `labels moved ${old.filter(moved).length}, of them fine before ${fine.filter(moved).length} of ${fine.length} (by peak ${fine.filter((r) => moved(r) && most(r, 'peak') < 5).length})`,
+  out.push(['all', old.length, old.filter((r) => most(r) >= 5).length, old.filter((r) => most(at(r)) >= 5).length].join('\t'), `fights with a moved label ${old.filter(moved).length} (${old.reduce((n, r) => n + r.labels.filter((l) => !at(r).labels.some((m) => JSON.stringify(m) === JSON.stringify(l))).length, 0)} labels), of them fine before ${fine.filter(moved).length} of ${fine.length} (by peak ${fine.filter((r) => moved(r) && most(r, 'peak') < 5).length})`,
     `worse by more than 1 point ${old.filter((r) => most(at(r)) >= 5 && most(at(r)) > most(r) + 1).length}`);
   writeFileSync(`${dir}/table.txt`, `${out.join('\n')}\n`);
 });
