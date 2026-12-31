@@ -21,6 +21,9 @@ const AWAY_MS = 350;
 const RUN = HEX_SIZE * 5.5, SWING = 0.38, ASIDE = HEX_SIZE * 0.6, BANK = 0.55, DIVE = 16;
 /** On the way out a banked biplane reaches 35 above its level line and a propeller reaches 7 below it. */
 const APART = 46;
+/** Bring simultaneous passes down together so the higher wing clears the ledger at play size.
+ * The lower one still clears a tower on a hill. Keep the higher route over an interception. */
+const LOW_PASS = 84;
 /** Interception heights keep the fighter below the striker even at full bank. */
 const PATROL = 86, APPROACH = 74, STRIKER = 118;
 /** Our own see at least so far around them, wherever somebody attacks them: a hex. */
@@ -45,7 +48,7 @@ const strikeAt = (t: number, at: number): Pick<AirSpot, 'clip' | 'share'> => {
 };
 
 /** An air strike: it banks round onto the line to its target, lets go over it, and pulls up and away. */
-function pass(s: FxShot, rank: number): Flight {
+function pass(s: FxShot, rank: number, cruise: number): Flight {
   const far = Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y) || 1;
   const u = { x: (s.to.x - s.from.x) / far, y: (s.to.y - s.from.y) / far }, side = (rnd(s.seed, 11) < 0.5) === (rank % 2 === 0) ? -1 : 1;
   const turns = (k: number) => [Math.max(0, 1 - k / SWING), Math.max(0, 1 - (1 - k) / SWING)] as const;
@@ -57,7 +60,7 @@ function pass(s: FxShot, rank: number): Flight {
     const k = aircraftPassProgress(s, t);
     if (k == null) return null;
     const p = over(k), q = over(k + 1e-3), [a, b] = turns(k);
-    return { ...p, height: CRUISE + APART * rank + DIVE * (a * a + b * b), heading: nose(Math.atan2(q.y - p.y, q.x - p.x)), roll: side * BANK * (a + b), alpha: Math.min(1, k * 6, (1 - k) * 6), ...strikeAt(t, s.launch) };
+    return { ...p, height: cruise + APART * rank + DIVE * (a * a + b * b), heading: nose(Math.atan2(q.y - p.y, q.x - p.x)), roll: side * BANK * (a + b), alpha: Math.min(1, k * 6, (1 - k) * 6), ...strikeAt(t, s.launch) };
   } };
 }
 
@@ -90,10 +93,12 @@ export function flyersOf(plan: CombatPlan): Flyer[] {
   const strikes = plan.shots.filter((s) => s.kind === 'bombs' && s.flight > 0);
   const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < HEX_SIZE * 3.5;
   strikes.forEach((s, i) => {
-    const rank = strikes.slice(0, i).filter((o) => Math.abs(o.launch - s.launch) < (o.flight + s.flight) * 1.3 && near(o.to, s.to)).length
+    const together = (o: FxShot) => Math.abs(o.launch - s.launch) < (o.flight + s.flight) * 1.3 && near(o.to, s.to);
+    const rank = strikes.slice(0, i).filter(together).length
       // Those who met there first may still be about.
       + Number(plan.intercepts.some((x) => s.launch - s.flight * 1.3 < x.tOut + TURN_MS + INTERCEPT_LEAVE_MS && s.launch + s.flight * 1.3 > x.t0 && near(x.meet, s.to)));
-    add(s.shooter ?? -1, s.craft ?? 'Bomber', s.owner ?? -1, pass(s, rank));
+    const low = !plan.intercepts.length && strikes.some(o => o !== s && together(o));
+    add(s.shooter ?? -1, s.craft ?? 'Bomber', s.owner ?? -1, pass(s, rank, low ? LOW_PASS : CRUISE));
   });
   for (const x of plan.intercepts) {
     add(x.strikerId, x.striker, x.strikerOwner ?? -1, met(x, 'striker'));

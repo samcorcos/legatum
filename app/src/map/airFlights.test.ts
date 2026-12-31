@@ -164,6 +164,8 @@ describe('solid aircraft of a fight', () => {
     const plan = buildCombatPlan([strike(), strike({ attacker: 41 })], view(), view())!;
     const [first, second] = flyersOf(plan).map(f => limits(f, plan.total));
     expect(second.low).toBeGreaterThan(first.high);
+    // Keep the higher pass below the ledger when the two reach the target together.
+    expect(second.high).toBeLessThan(190);
     const fight = buildCombatPlan([intercept({ attacker_hp_after: 40 })], view(), view())!;
     const [striker, fighter] = flyersOf(fight).map(f => limits(f, fight.total));
     expect(striker.low).toBeGreaterThan(fighter.high);
