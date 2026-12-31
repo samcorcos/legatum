@@ -14,4 +14,4 @@
 - **It must be measurably faster** and download less. Compare drawing time and download size before and after.
 - **The desktop app needs 3D first.** It shows only the 2D map today, so it would lose its only detailed view.
 
-**Replaces** the lines in the [December 27 decision](27-2d-map-stays-as-the-strategy-view.md) that keep the 2D picture as it was. The 2D map is still permanent, for slower computers and for players who prefer it.
+**Replaces** the lines in the [December 27 decision](27-2d-map-stays-as-the-strategy-view.md) that keep the 2D picture as it was, including "Anything the 2D map draws or loads stays". The 2D map is still permanent, for slower computers and for players who prefer it.
