@@ -64,9 +64,9 @@ function load(name: string) {
   return { rest: m.base.rest as number, tris, clip, idle: m.clips.idle ? 'idle' : 'march' };
 }
 const packs: Record<string, ReturnType<typeof load>> = {};
-/** The screen pixels of a posed figure: one row of the poser. */
+/** The screen pixels of a posed figure: one row of the poser. A winner who steps in, or closes a stride, marches (`Pose::read` in board.rs). */
 function pixels(name: string, r: Float32Array | number[], o: number, cam: Camera): Mask {
-  const p = packs[name] ??= load(name), clip = ['idle', 'march', 'strike', 'hit', 'fall', 'strike'][r[o + 6]!]!, done = r[o + 7]!, still = clip === 'idle' || clip === 'hit';
+  const p = packs[name] ??= load(name), clip = ['idle', 'march', 'strike', 'hit', 'fall', 'strike', 'march', 'march'][r[o + 6]!]!, done = clip === 'march' ? r[o + 7]! / r[o + 8]! : r[o + 7]!, still = clip === 'idle' || clip === 'hit';
   const verts = p.clip(still ? p.idle : clip, clip === 'march' && p.idle !== 'march' ? 0.0625 + 0.5 * done : still ? 0 : done), turn = p.rest + Math.atan2(Math.sin(r[o + 4]! - p.rest), Math.cos(r[o + 4]! - p.rest)) * r[o + 5]!, c = Math.cos(turn), s = Math.sin(turn), at: { x: number; y: number }[] = [], mask: Mask = new Set();
   for (let i = 0; i < verts.length; i += 3) { const x = verts[i]!, y = verts[i + 1]!, z = verts[i + 2]!; at.push(worldToScreen(cam, W, H, r[o + 2]! + x * c - y * s + r[o + 15]! * z, r[o + 3]! + x * s + y * c + r[o + 16]! * z, z)); }
   for (let i = 0; i < p.tris.length; i += 3) {
@@ -135,7 +135,7 @@ function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[
 
 it.each(NAMES)('keeps every label off the body, the attacker, his weapon and his flag, striking %s', (dir) => {
   for (const kind of ['Spearman', 'Cuirassier', 'Tank']) for (const loss of [0, 12]) for (const zoom of [1, 1.25]) {
-    const name = `${kind} ${loss} ${zoom}`, { frames, input, plan } = fight({ kind, what: 'kill', loss, dir, zoom }, [100, 300, 500, 700, 900]);
+    const name = `${kind} ${loss} ${zoom}`, { frames, input, plan } = fight({ kind, what: 'kill', loss, dir, zoom }, [100, 300, 500, 700, 900, 1100]);
     expect(fightSpaces(input, plan, new Map())[0]!.boxes, name).toHaveLength(4);
     for (const { dt, labels, shares } of frames) {
       expect(labels.map((l) => l.text).sort(), `${name} at ${dt}`).toEqual(loss ? ['Destroyed', '−12'] : ['Destroyed']);
