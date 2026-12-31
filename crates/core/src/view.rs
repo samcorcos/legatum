@@ -1678,6 +1678,9 @@ pub struct ResearchView {
     /// exclude them.
     #[serde(default)]
     pub skipped: Vec<TechId>,
+    /// Researching Recursive AI again, once every technology is known (`recursive_ai`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<crate::recursive_ai::AgainView>,
     /// The tech tree's goal (`Player::research_goal`), if any.
     #[serde(default)]
     pub goal: Option<TechId>,
@@ -2551,6 +2554,33 @@ impl PlayerView {
         }
         let bridged = ta.is_some_and(|t| t.road != 0) && tb.is_some_and(|t| t.road != 0);
         !bridged
+    }
+
+    /// Movement points `u` (owned by `self.me`) will have at the start of a turn on `at`, once
+    /// `rules::units::reset_turn` refreshes movement and applies any road/Coast start-of-turn
+    /// bonus. (`UnitView::moves_left` reflects what remained after *last* turn's resolution — 0 for
+    /// any unit that attacked, fired, or exhausted its moves.)
+    pub(crate) fn next_turn_moves(&self, u: &UnitView, at: Hex) -> i32 {
+        if u.max_moves <= 0 {
+            return 0;
+        }
+        let bonus = match self.tile(at) {
+            Some(t) if t.road != 0 => {
+                if self.research.known.contains(&TechId::Railways) {
+                    crate::data::RAILWAY_MOVES
+                } else {
+                    crate::data::ROAD_MOVES
+                }
+            }
+            Some(t)
+                if t.terrain
+                    .is_some_and(|t| self.rule_experiments.embarked_on(t)) =>
+            {
+                crate::data::COAST_MOVES
+            }
+            _ => 0,
+        };
+        u.max_moves + bonus
     }
 
     /// What `u` pays to step from `from` into explored tile `to`: `tile_move_cost_for` under
@@ -3812,9 +3842,27 @@ fn build_player_view(
     let stored = player.science_stored;
     let has_education = player.techs.contains(&TechId::Education);
     let extra_cities = (own_city_count as i32 - 2).max(0);
-    let current_cost = player.researching.map(|t| {
+    // Recursive AI again shows as the current research, at its own flat price.
+    let again = player
+        .recursive_ai
+        .under_way
+        .then(|| crate::recursive_ai::cost(state.setup.rule_experiments));
+    let current = if again.is_some() {
+        Some(TechId::RecursiveAi)
+    } else {
+        player.researching
+    };
+    let current_cost = again.or_else(|| {
+        let t = player.researching?;
         let known_by = economy::tech_known_by(state, me, t);
-        economy::tech_cost_total(state, me, t, known_by, has_education, extra_cities)
+        Some(economy::tech_cost_total(
+            state,
+            me,
+            t,
+            known_by,
+            has_education,
+            extra_cities,
+        ))
     });
     let option = |tech: TechId| {
         let known_by = economy::tech_known_by(state, me, tech);
@@ -3865,7 +3913,7 @@ fn build_player_view(
         }
     };
     let queue: Vec<TechId> = if player.research_queue.is_empty() {
-        player.researching.into_iter().collect()
+        current.into_iter().collect()
     } else {
         player.research_queue.clone()
     };
@@ -3874,7 +3922,7 @@ fn build_player_view(
         let mut cumulative = 0;
         let mut previous: Option<i32> = None;
         for tech in &queue {
-            let cost = economy::tech_cost(state, me, *tech).total;
+            let cost = again.unwrap_or_else(|| economy::tech_cost(state, me, *tech).total);
             cumulative += cost;
             // The engine completes one technology per turn, so each arrives at least a turn after
             // the one before it however much Science is stored.
@@ -3909,13 +3957,21 @@ fn build_player_view(
         era_known: era_techs().filter(|t| player.techs.contains(t)).count() as u32,
         era_firsts: state.era_firsts.iter().map(|(e, p)| (*e, *p)).collect(),
         schedule,
-        current: player.researching,
+        current,
         queue,
         progress: stored,
         cost: current_cost,
         turns_left: current_cost.and_then(|cost| turns_needed(cost - stored, science)),
         known: player.techs.iter().copied().collect(),
         skipped: skipped.clone(),
+        again: crate::recursive_ai::view(
+            state,
+            me,
+            turns_needed(
+                crate::recursive_ai::cost(state.setup.rule_experiments) - stored,
+                science,
+            ),
+        ),
         goal: player.research_goal,
         catalog,
         unlocks: crate::research::tech_unlocks_for(state, me, full, cache),

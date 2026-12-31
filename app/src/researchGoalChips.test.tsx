@@ -41,6 +41,21 @@ it.each(bars)('%s names the goal and asks for nothing; with no goal it asks', (_
   expect(asks()).toBe(false);
 });
 
+it.each(bars)('%s forecasts no research the core refused', (_, bar, chip) => {
+  const done = structuredClone(view); done.turn = 210;
+  done.research = { ...done.research, known: done.research.catalog.map((t) => t.tech), queue: [], current: null, goal: null,
+    again: { percent: 10, cost: 1510, microchips: 10, under_way: false, gain: 24, turns: 3 } };
+  done.economy.science_per_turn = { total: 500, parts: [['Bern', 500]] };
+  useGame.setState({ views: [done], orders: [[{ type: 'SetResearch', tech: 'RecursiveAi' }]] });
+  const shown = bar(), node = shown.type === Strip ? <Strip view={done} menu={null} onOpenRace={() => {}} /> : shown;
+  act(() => root.render(node));
+  const text = () => host.querySelector(chip)!.textContent;
+  expect(text()).toContain('Recursive AI');
+  act(() => useGame.setState({ errors: [[{ index: 0, message: 'Needs 10 Microchips: you have 0. +2 a turn, ready in 5 turns.' }]] }));
+  expect(text()).toContain('Every technology is known');
+  expect(text()).not.toMatch(/Recursive AI|\d+ turn/);
+});
+
 it.each<[string, Order[], boolean]>([
   ['no goal', [], true],
   ['a goal', [goal], false],

@@ -88,7 +88,7 @@ The core loop, which every mechanic must serve:
 3. **Build:** cities grow and construct buildings, tile improvements and wonders. Growth shows on the map as empires develop across eras.
 4. **Compete:** finish missions, fight wars, make deals, score victory points.
 
-**Yields (4):** Food, Production, Gold and Science (borders expand through population and tile purchases, and diplomacy uses Gold and treaties). Strategic deposits (Iron, Horses, Niter, Coal, Oil, Silicon) and Industry manufacturing chains (Steel, Munitions, Machines, Microchips) gate military and industrial power.
+**Yields (4):** Food, Production, Gold and Science (borders expand through population and tile purchases, and diplomacy uses Gold and treaties). Strategic deposits (Iron, Niter, Coal, Oil, Silicon) and Industry manufacturing chains (Steel, Munitions, Machines, Microchips) gate military and industrial power.
 
 **Map sizes and pace:** Small (40 × 26, 2–4 empires, default 4), Standard (48 × 32, 5–8 empires, default 6), and Large (60 × 40, 8 empires). Games play until victory with a 500-turn fallback limit (`DEFAULT_TURN_LIMIT`). There are no Quick or Marathon speeds.
 
@@ -115,11 +115,11 @@ Every player, human or AI, plans at the same time. When everyone locks in (or th
 **Resolution order (`crates/core/src/rules/mod.rs::resolve_turn`):**
 
 1. Due coalition pacts launch and surprise declarations of war at plain Peace take effect.
-2. Barbarian planning, unit orders, city orders (including mission starts and moves), one-time empire actions and Gold gifts.
+2. Barbarian planning, unit orders, city orders (including mission starts and moves), and one-time empire actions.
 3. Ranged attacks, including aircraft strikes and city-strike bombardment.
 4. Movement rounds with melee combat (looping until nobody advances; moving onto a hostile unit or city is the attack, and meeting engagements resolve simultaneously), followed by barbarian camp clearing.
 5. Pillaging and city founding.
-6. Elimination (an empire with no cities is eliminated and its remaining army turns barbarian rebel), resting heal and fortification, and Heal-order wake-ups.
+6. Elimination (an empire with no cities is eliminated and its remaining army turns barbarian rebel), disbanded units leaving, Gold gifts, resting heal and fortification, and Heal-order wake-ups.
 7. City production, growth, Gold income and upkeep, research, borders and roads.
 8. The diplomacy boundary (treaties, calls to arms and Peace), city settlements, stockpiles (deposits pay in, works run), scoring and victory checks, coalition pact upkeep, and turn advance.
 

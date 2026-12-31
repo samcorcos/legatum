@@ -6,8 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # The 3D map is for the website only, whatever the shell has set.
 LEGATUM_WEB_MAP=0 scripts/build-web.sh "$@"
-# The README's teaser video, and the host files a static web host reads (headers, the not-found page).
-rm -rf app/dist/media app/dist/_headers app/dist/404.html
+# The host files a static web host reads (headers, moved addresses, the not-found page).
+rm -rf app/dist/_headers app/dist/_redirects app/dist/404.html
 # The app's browser engine reads .woff2, so the web build's .woff fallbacks would only ship each face a second time.
 node -e '
   const fs = require("node:fs"), dir = "app/dist/assets/";

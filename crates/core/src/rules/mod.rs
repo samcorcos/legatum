@@ -651,6 +651,7 @@ pub fn resolve_turn(
         &mut events,
     );
     barbarians::end_of_turn(state, &mut s, &mut events);
+    crate::diplomacy::prune_grown_over(&mut s);
     // Peace and expanding borders can strand units; no displacement, but old fortification
     // cannot remain active in territory where fortifying is forbidden, and a heal order
     // that can no longer heal where the unit stands ends immediately.

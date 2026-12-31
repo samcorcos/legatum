@@ -60,6 +60,7 @@ struct CityKey {
     buildings: KindSet<BuildingKind>,
     techs: KindSet<TechId>,
     science_conversion: ScienceConversion,
+    recursive_ai: crate::recursive_ai::Repeats,
     /// Egypt's Royal Tomb takes the city's Production and surplus Food (`economy::yields_for_item`).
     tomb_work: bool,
     /// Inca's Mit'a army Food upkeep borne by this city (`economy::inca_city_food_upkeep`).
@@ -137,6 +138,7 @@ impl CityKey {
             && self.buildings == city.buildings
             && self.techs == owner.techs
             && self.science_conversion == owner.science_conversion
+            && self.recursive_ai == owner.recursive_ai
             && self.tomb_work == owner.tomb_work
             && self.inca_food_upkeep == economy::inca_city_food_upkeep(state, city.id)
             && self.silk_road == economy::silk_road(state, city)
@@ -190,6 +192,7 @@ impl CityKey {
             buildings: city.buildings.clone(),
             techs: owner.techs.clone(),
             science_conversion: owner.science_conversion,
+            recursive_ai: owner.recursive_ai,
             tomb_work: owner.tomb_work,
             inca_food_upkeep: economy::inca_city_food_upkeep(state, city.id),
             silk_road: economy::silk_road(state, city),

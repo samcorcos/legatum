@@ -866,18 +866,27 @@ fn apply_stage(
             is_military(u.kind).then_some((*id, u.owner, u.kind, u.pos))
         })
         .collect();
+    let mut fallen = Vec::new();
     for id in &dead {
         let u = &state.units[id];
+        let (kind, barbarian) = (u.kind, u.owner.is_barbarian());
         let chained = carry.relief.get(id).map(|_| stage_start);
         let at = carry.relief.get(id).copied().unwrap_or(u.pos);
         let owner = u.owner;
         let by = kill_participants(events, *id, owner, at, stage_start, chained);
-        for (by, _) in by {
-            crate::limited_wars::note_loss(state, *id, owner, by);
+        for (by, _) in &by {
+            crate::limited_wars::note_loss(state, *id, owner, *by);
+        }
+        if !barbarian {
+            fallen.push((kind, at, by));
         }
     }
     for id in &dead {
         destroy_unit(state, *id, events);
+    }
+    for (kind, at, by) in fallen {
+        let killers = by.into_iter().filter_map(|(_, unit)| unit);
+        super::barbarians::strip_fallen(state, kind, at, killers);
     }
     for (id, owner, kind, pos) in military_dead {
         let chained = carry.relief.get(&id).map(|_| stage_start);

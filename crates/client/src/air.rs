@@ -4218,8 +4218,8 @@ mod tests {
         use legatum_core::state::{Aircraft, BankedProduction};
         use legatum_core::validation::check_state;
         use legatum_core::{
-            BuildingKind, Faction, ProductionItem, ScienceConversion, player_view, resolve_turn,
-            validate_orders,
+            BuildingKind, Faction, ProductionItem, ScienceConversion, TechId, player_view,
+            resolve_turn, validate_orders,
         };
         use std::collections::BTreeMap;
 
@@ -4234,13 +4234,14 @@ mod tests {
         };
         let p0 = PlayerId(0);
 
-        for (label, home_food, switch_to_food, both_tanks, expect_available) in [
+        for (label, home_food, switch_to_food, both_tanks, expect_available, repeat) in [
             (
                 "Russia Gold->Food at 49 Food: home grows 1->2, Workshop starts EarlyTank, dest razes",
                 49,
                 true,
                 false,
                 false,
+                None,
             ),
             (
                 "Control 48 Food: home stays pop 1, Workshop skips EarlyTank, dest starts EarlyTank & survives",
@@ -4248,6 +4249,7 @@ mod tests {
                 true,
                 false,
                 true,
+                None,
             ),
             (
                 "Control 50 Food: home grows even without conversion, dest razes",
@@ -4255,6 +4257,7 @@ mod tests {
                 false,
                 false,
                 false,
+                None,
             ),
             (
                 "Control keep Gold at 49 Food: home stays pop 1, dest survives",
@@ -4262,6 +4265,7 @@ mod tests {
                 false,
                 false,
                 true,
+                None,
             ),
             (
                 "Control 20 Oil at 49 Food: enough for both tanks, dest survives",
@@ -4269,14 +4273,42 @@ mod tests {
                 true,
                 true,
                 true,
+                None,
+            ),
+            (
+                "Industry control: Gold->Food at 49 Food grows home, dest razes",
+                49,
+                true,
+                false,
+                false,
+                Some(false),
+            ),
+            (
+                "Industry: Recursive AI again takes the Science, home stays pop 1, dest survives",
+                49,
+                true,
+                false,
+                true,
+                Some(true),
             ),
         ] {
+            // Industry's Crossbowman costs 10 Steel, as the older rules' Early Tank costs 10 Oil.
+            let (soldier, material) = match repeat {
+                None => (early_tank, SupplyKind::Oil),
+                Some(_) => (
+                    ProductionItem::Unit {
+                        unit: UnitKind::Crossbowman,
+                    },
+                    SupplyKind::Steel,
+                ),
+            };
             let mut s = game_with(
                 &[0, 1],
                 &[Faction::Russia, Faction::Athens],
                 RelationState::Peace,
             );
             s.setup.seed = 7;
+            s.setup.rule_experiments.industry = repeat.is_some();
             for def in legatum_core::eras::TECHS.iter() {
                 s.player_mut(p0).techs.insert(def.id);
             }
@@ -4285,7 +4317,10 @@ mod tests {
             stock(
                 &mut s,
                 0,
-                &[(SupplyKind::Oil, if both_tanks { 20 } else { 10 })],
+                &[
+                    (material, if both_tanks { 20 } else { 10 }),
+                    (SupplyKind::Microchips, 10),
+                ],
             );
 
             let _athens_cap = city(&mut s, 1, hex(10, 8));
@@ -4300,7 +4335,7 @@ mod tests {
                 h.food_stored = home_food;
                 h.producing = Some(workshop);
                 h.production_stored = 59;
-                h.production_queue = vec![early_tank];
+                h.production_queue = vec![soldier];
             }
             {
                 let d = s.cities.get_mut(&dest).unwrap();
@@ -4311,7 +4346,7 @@ mod tests {
                 d.buildings.clear();
                 d.producing = None;
                 d.production_stored = 0;
-                d.production_queue = vec![early_tank, settler];
+                d.production_queue = vec![soldier, settler];
                 d.production_banked = vec![BankedProduction {
                     item: settler,
                     progress: 107,
@@ -4333,13 +4368,18 @@ mod tests {
             check_state(&s).expect("R10 Blocker 3 fixture must satisfy check_state");
 
             let view = player_view(&s, p0);
-            let plan_orders = if switch_to_food {
+            let mut plan_orders = if switch_to_food {
                 vec![Order::SetScienceConversion {
                     to: ScienceConversion::Food,
                 }]
             } else {
                 Vec::new()
             };
+            if repeat == Some(true) {
+                plan_orders.push(Order::SetResearch {
+                    tech: TechId::RecursiveAi,
+                });
+            }
             let mut turn_orders = plan_orders.clone();
             turn_orders.push(Order::Rebase { plane, to: dest });
 

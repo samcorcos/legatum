@@ -471,7 +471,7 @@ fn yields_in<const FULL: bool, const NEED_WORKED: bool>(
     wonders: Option<&[(usize, crate::wonders::Wonder)]>,
 ) -> CityYields {
     let base = yields_base::<FULL, NEED_WORKED>(state, city, research, squatted, wonders);
-    yields_for_item::<FULL>(state, city, item, base, 0)
+    yields_for_item::<FULL>(state, city, item, base, 0, research)
 }
 
 /// Local city totals with `corridor_export` Production exported along an `industry` road corridor
@@ -484,7 +484,7 @@ pub(crate) fn city_totals_with_wonders_denials_and_export(
     corridor_export: i32,
 ) -> Yields {
     let base = yields_base::<false, false>(state, city, None, denials, Some(wonders));
-    yields_for_item::<false>(state, city, city.producing, base, corridor_export).total
+    yields_for_item::<false>(state, city, city.producing, base, corridor_export, None).total
 }
 
 /// `city_yields_squatted`, or with `full` false only what decisions read: totals, worked
@@ -544,9 +544,9 @@ pub(crate) fn city_yields_for_item_with_export(
     corridor_export: i32,
 ) -> CityYields {
     if full {
-        yields_for_item::<true>(state, city, item, base.clone(), corridor_export)
+        yields_for_item::<true>(state, city, item, base.clone(), corridor_export, None)
     } else {
-        yields_for_item::<false>(state, city, item, base.clone(), corridor_export)
+        yields_for_item::<false>(state, city, item, base.clone(), corridor_export, None)
     }
 }
 
@@ -557,6 +557,7 @@ fn yields_for_item<const FULL: bool>(
     item: Option<ProductionItem>,
     base: CityYields,
     corridor_export: i32,
+    research: Option<TechId>,
 ) -> CityYields {
     let owner = state.player(city.owner);
     let focus = auto_focus(city, item);
@@ -610,7 +611,8 @@ fn yields_for_item<const FULL: bool>(
         inca_food_upkeep,
         crate::scoring::decadence_percent(state, city.owner),
         crate::handicap::of(state, city.owner).yields,
-        crate::eras::all_researched(&owner.techs),
+        crate::recursive_ai::converts_science(owner),
+        recursive_ai_percent(state, owner, research),
         owner.science_conversion,
         owner.tomb_work,
         crate::provinces::boosted(city, item),
@@ -633,14 +635,15 @@ fn apply_yields_item_modifiers<const FULL: bool>(
     inca_food_upkeep: i32,
     decadence_pct: i32,
     handicap_pct: i32,
-    all_researched: bool,
+    converts_science: bool,
+    recursive_ai_percent: i32,
     science_conversion: ScienceConversion,
     tomb_work: bool,
     governor: bool,
     y: &mut YieldsBuilder<FULL>,
 ) {
     if faction == Faction::Egypt && rules.egypt_nile() {
-        nile(rules, population, item, y);
+        nile(rules, population, item, recursive_ai_percent, y);
     }
     if faction == Faction::Inca && rules.inca_mita() {
         mita_city(inca_food_upkeep, y);
@@ -724,7 +727,7 @@ fn apply_yields_item_modifiers<const FULL: bool>(
             }
         }
     }
-    if all_researched {
+    if converts_science {
         let converted = y.y.total.science / 2;
         match science_conversion {
             ScienceConversion::Food => y.add(
@@ -870,6 +873,7 @@ fn nile<const FULL: bool>(
     rules: &crate::experiments::RuleExperiments,
     population: i32,
     item: Option<ProductionItem>,
+    recursive_ai_percent: i32,
     y: &mut YieldsBuilder<FULL>,
 ) {
     let food = y.y.total.food;
@@ -911,6 +915,14 @@ fn nile<const FULL: bool>(
                 },
                 Yields::new(-surplus, progress, 0, 0),
             );
+            // Egypt has no Production, so Recursive AI speeds up what its Food builds. The older
+            // comparison rules keep it out.
+            if rules.industry && recursive_ai_percent > 0 {
+                y.add(
+                    || format!("Recursive AI (+{recursive_ai_percent}% build progress)"),
+                    Yields::new(0, progress * recursive_ai_percent / 100, 0, 0),
+                );
+            }
         }
     }
 }
@@ -1131,6 +1143,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
                 .map(|cap| cap.pos.distance(city.pos))
         },
         silk_road(state, city),
+        recursive_ai_percent(state, owner, research),
         |add_wonder| {
             if let Some(ws) = wonders {
                 for &(i, wonder) in ws {
@@ -1163,6 +1176,36 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     y.y
 }
 
+/// The empire's Recursive AI bonus in percent. `research` previews a technology as known, or, when
+/// Recursive AI is known already, one more repeat of it.
+fn recursive_ai_percent(
+    state: &GameState,
+    owner: &crate::state::Player,
+    research: Option<TechId>,
+) -> i32 {
+    let known = owner.techs.contains(&TechId::RecursiveAi);
+    let preview = research == Some(TechId::RecursiveAi);
+    crate::recursive_ai::percent(
+        state.setup.rule_experiments,
+        known || preview,
+        owner.recursive_ai.done + i32::from(known && preview),
+    )
+}
+
+/// Production a turn one more Recursive AI step would add with today's cities and builds.
+pub(crate) fn recursive_ai_gain(state: &GameState, p: PlayerId) -> i32 {
+    state
+        .cities_of(p)
+        .map(|city| {
+            let squatted = denied_near(state, city);
+            let with = |research| {
+                city_totals_squatted(state, city, city.producing, research, &squatted).production
+            };
+            with(Some(TechId::RecursiveAi)) - with(None)
+        })
+        .sum()
+}
+
 /// Whether the Mongols' Silk Road pays in this city.
 pub(crate) fn silk_road(state: &GameState, city: &City) -> bool {
     state.player(city.owner).faction == Faction::Mongols
@@ -1186,6 +1229,7 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     india_neighbors: impl FnOnce() -> i32,
     capital_distance: impl FnOnce() -> Option<i32>,
     silk_road: bool,
+    recursive_ai_percent: i32,
     for_each_wonder: impl FnOnce(&mut dyn FnMut(crate::wonders::Wonder)),
     occupied: bool,
     occupied_label: impl FnOnce() -> String,
@@ -1347,10 +1391,12 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
         let science = y.y.total.science * data::SCIENTIFIC_METHOD_PERCENT / 100;
         y.add("Scientific Method", Yields::new(0, 0, 0, science));
     }
-    if knows(TechId::RecursiveAi) {
+    // Egypt's comes in `nile`, on what its Food builds.
+    if recursive_ai_percent > 0 && !(faction == Faction::Egypt && rules.egypt_nile()) {
+        let production = y.y.total.production * recursive_ai_percent / 100;
         y.add(
-            "Recursive AI (+20% Production)",
-            Yields::new(0, y.y.total.production * 20 / 100, 0, 0),
+            || format!("Recursive AI (+{recursive_ai_percent}% Production)"),
+            Yields::new(0, production, 0, 0),
         );
     }
     // Landmarks scale from the city's ordinary output, including faction and building bonuses.
@@ -1385,7 +1431,10 @@ pub struct CityYieldInputs<'a> {
     pub decadence_percent: i32,
     /// `handicap::Handicap::yields`.
     pub handicap_percent: i32,
-    pub all_researched: bool,
+    /// `recursive_ai::converts_science`.
+    pub converts_science: bool,
+    /// `recursive_ai::percent`.
+    pub recursive_ai_percent: i32,
     pub science_conversion: ScienceConversion,
     pub tomb_work: bool,
     pub inca_food_upkeep: i32,
@@ -1427,6 +1476,7 @@ pub fn city_totals_from_tiles(
         || inputs.india_neighbors,
         || inputs.capital_distance,
         inputs.silk_road,
+        inputs.recursive_ai_percent,
         |add_wonder| {
             for &wonder in inputs.wonders {
                 add_wonder(wonder);
@@ -1446,7 +1496,8 @@ pub fn city_totals_from_tiles(
         inputs.inca_food_upkeep,
         inputs.decadence_percent,
         inputs.handicap_percent,
-        inputs.all_researched,
+        inputs.converts_science,
+        inputs.recursive_ai_percent,
         inputs.science_conversion,
         inputs.tomb_work,
         inputs.governor,
@@ -1831,7 +1882,7 @@ fn base_player_income_inner(
     if !data::no_gold_rules(
         state.setup.rule_experiments.faction_rules_off,
         state.player(p).faction,
-    ) && crate::eras::all_researched(&state.player(p).techs)
+    ) && crate::recursive_ai::converts_science(state.player(p))
         && state.player(p).science_conversion == ScienceConversion::Gold
     {
         gold.add(
@@ -4200,7 +4251,8 @@ mod tests {
                 silk_road: silk_road(&s, c),
                 decadence_percent: crate::scoring::decadence_percent(&s, p0),
                 handicap_percent: crate::handicap::of(&s, p0).yields,
-                all_researched: crate::eras::all_researched(&owner.techs),
+                converts_science: crate::recursive_ai::converts_science(owner),
+                recursive_ai_percent: recursive_ai_percent(&s, owner, None),
                 science_conversion: owner.science_conversion,
                 tomb_work: owner.tomb_work,
                 inca_food_upkeep: inca_upkeep,
