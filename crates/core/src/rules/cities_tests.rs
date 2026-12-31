@@ -4155,7 +4155,7 @@ fn owning_more_cities_costs_no_gold() {
     for faction in [Faction::Athens, Faction::India] {
         let mut s = test_game(&[(faction, 0)]);
         for i in 0..12 {
-            found(&mut s, P0, at(2 + (i % 6) * 3, 2 + (i / 6) * 5));
+            found(&mut s, P0, at(2 + (i % 4) * 5, 2 + (i / 4) * 5));
         }
         s.player_mut(P0).techs.clear();
         assert_eq!(economy::upkeep(&s, P0), 0);
