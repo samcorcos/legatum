@@ -1217,15 +1217,20 @@ enum Fill {
 
 /// The payment worth most to `from`'s side that keeps what is locked and that the AI paying would
 /// sign, by the judgement that answers a real offer (`settlement_answer`). It moves no city. `None`
-/// for a human payer, or cities that can't be offered.
+/// for a human who would have to sign, and for terms that can't be offered or imposed: a city `from`
+/// has never seen gets the same answer as one that does not exist.
 fn settlement_fill(session: &Session, from: PlayerId, r: &FillRequest) -> Option<Fill> {
     let state = &session.state;
     let enemy = state.team_of(r.payer);
     if state.team_of(r.recipient) != state.team_of(from) {
         return None;
     }
-    let (after, offer) =
-        legatum_core::limited_wars::draft_offer(state, from, enemy, &r.cities, None)?;
+    legatum_core::limited_wars::check_settlement(state, from, enemy, &r.cities, None).ok()?;
+    if r.impose
+        && legatum_core::limited_wars::impose_blocker(state, from, enemy, &r.cities).is_some()
+    {
+        return None;
+    }
     let view = player_view(state, from);
     let limited = view.diplomacy.limited.as_ref()?;
     let front = limited.wars.iter().find(|w| w.enemy == enemy)?;
@@ -1245,25 +1250,35 @@ fn settlement_fill(session: &Session, from: PlayerId, r: &FillRequest) -> Option
     let limits = if r.impose {
         None
     } else {
+        let (after, offer) =
+            legatum_core::limited_wars::draft_offer(state, from, enemy, &r.cities, None)?;
         let ai_view = legatum_core::ai_view(&after, r.payer);
         let brain = session.brain(r.payer)?;
         let limits = brain.payment_limits(&ai_view, &offer, r.recipient, &terms)?;
-        if limits.is_empty() && settlement_answer(session, from, r.payer, &r.cities, None)? {
-            return Some(Fill::TooMuch);
-        }
         if limits.is_empty() {
-            return Some(Fill::CitiesRefused);
+            // Would it sign with nothing locked?
+            let any = brain.payment_limits(&ai_view, &offer, r.recipient, &[None])?;
+            return Some(if any.is_empty() {
+                Fill::CitiesRefused
+            } else {
+                Fill::TooMuch
+            });
         }
         Some(limits)
     };
     let own = session::advising_brain(state, from);
     let best = own.suggest_payment(&view, &cities, pair, terms, limits, &r.locks);
-    Some(match best {
-        Some((concession, below_line)) => Fill::Filled {
-            concession,
-            below_line,
-        },
-        None => Fill::TooMuch,
+    let Some((concession, below_line)) = best else {
+        return Some(Fill::TooMuch);
+    };
+    if let Some(c) = &concession {
+        let cities = &r.cities;
+        legatum_core::limited_wars::check_settlement(state, from, enemy, cities, Some(*c)).ok()?;
+        legatum_core::diplomacy::check_payment(state, from, enemy, cities, c, r.impose).ok()?;
+    }
+    Some(Fill::Filled {
+        concession,
+        below_line,
     })
 }
 
@@ -2173,8 +2188,9 @@ mod tests {
         assert!(joins.starts_with(r#"{"NewProvince":{"name":""#), "{joins}");
     }
 
-    /// The human (Rome) holds a town of an AI's in a War it has won.
-    fn won_war(difficulty: legatum_core::AiDifficulty) -> (Game, u64) {
+    /// The human (Rome) holds a town of an AI's in a War it has won. The AI has two Iron deposits at
+    /// home, and a hundred Iron.
+    pub(crate) fn won_war(difficulty: legatum_core::AiDifficulty) -> (Game, u64) {
         use legatum_core::diplomacy::{RelationState, pair};
         use legatum_core::game::{blank_game, spawn_unit};
         use legatum_core::limited_wars::WarToll;
@@ -2201,7 +2217,13 @@ mod tests {
         for p in &mut state.players {
             (0..state.map.tiles.len()).for_each(|i| p.explored.set(i));
             p.gold = 400;
+            p.techs.insert(legatum_core::TechId::IronWorking);
         }
+        for h in Hex::from_offset(24, 6).ring(1).into_iter().take(2) {
+            state.map.get_mut(h).unwrap().resource = Some(legatum_core::Resource::Iron);
+        }
+        let iron = legatum_core::industry::SupplyKind::Iron;
+        state.player_mut(foe).stock = [(iron, 100)].into_iter().collect();
         for y in 0..10 {
             spawn_unit(&mut state, me, UnitKind::Horseman, Hex::from_offset(2, y));
         }
@@ -2264,6 +2286,222 @@ mod tests {
                 serde_json::json!({ "kind": "filled", "concession": null })
             );
         }
+    }
+
+    fn fill(game: &Game, request: Value) -> Value {
+        let said = game.settlement_fill_json(0, &request.to_string()).unwrap();
+        serde_json::from_str(&said).unwrap()
+    }
+
+    /// A city the player never saw is answered like one that is not there, and an imposed Peace is
+    /// filled in only where it could be imposed.
+    #[test]
+    fn a_fill_tells_nothing_of_cities_never_seen_and_needs_the_right_to_impose() {
+        let (mut game, town) = won_war(legatum_core::AiDifficulty::Hard);
+        let ask = |game: &Game, cities: Value, impose: bool| {
+            let request = serde_json::json!({
+                "cities": cities, "payer": 1, "recipient": 0, "impose": impose,
+            });
+            fill(game, request)
+        };
+        // A free town of theirs, which can be asked for: their capital cannot.
+        let state = &mut game.session.state;
+        let pos = Hex::from_offset(30, 6);
+        let settler = legatum_core::game::spawn_unit(
+            state,
+            PlayerId(1),
+            legatum_core::UnitKind::Settler,
+            pos,
+        );
+        let home = legatum_core::rules::cities::found_city(state, settler, &mut Vec::new());
+        let (home, at) = (home.unwrap().0, state.map.index(pos).unwrap());
+        assert_ne!(
+            ask(&game, serde_json::json!([home]), false),
+            Value::Null,
+            "seen"
+        );
+        assert_eq!(ask(&game, serde_json::json!([]), true), Value::Null);
+        let me = game.session.state.player_mut(PlayerId(0));
+        me.explored = legatum_core::bitset::BitSet::new(me.tile_memory.len());
+        (0..me.tile_memory.len()).for_each(|i| me.tile_memory[i] = None);
+        let i = game
+            .session
+            .state
+            .map
+            .index(game.session.state.cities[&CityId(town as u32)].pos);
+        game.session
+            .state
+            .player_mut(PlayerId(0))
+            .explored
+            .set(i.unwrap());
+        assert!(!game.session.state.player(PlayerId(0)).explored.get(at));
+        for cities in [serde_json::json!([home]), serde_json::json!([9999])] {
+            for impose in [false, true] {
+                assert_eq!(ask(&game, cities.clone(), impose), Value::Null, "{cities}");
+            }
+        }
+        assert_eq!(ask(&game, serde_json::json!([]), false)["kind"], "filled");
+    }
+
+    /// The quote, the fill and what the payer really answers are one judgement, here for an empire that
+    /// lost eight cities and gets all but one back: `turns` into the War, so its end may be near.
+    #[test]
+    fn the_quote_the_fill_and_the_real_answer_agree() {
+        use legatum_ai::Brain;
+        use legatum_core::UnitKind;
+        use legatum_core::game::spawn_unit;
+        use legatum_core::rules::{battle::capture_city, cities::found_city};
+        for (turns, gold) in [(10, 340), (22, 900), (45, 340)] {
+            let (mut game, town) = won_war(legatum_core::AiDifficulty::Hard);
+            let state = &mut game.session.state;
+            let (me, foe) = (PlayerId(0), PlayerId(1));
+            for i in 0..7 {
+                let at = Hex::from_offset(13 + 5 * (i / 3), 11 + 5 * (i % 3));
+                let settler = spawn_unit(state, foe, UnitKind::Settler, at);
+                let id = found_city(state, settler, &mut Vec::new()).unwrap();
+                state.cities.get_mut(&id).unwrap().population = 6;
+                capture_city(state, id, me, &mut Vec::new());
+            }
+            state.player_mut(foe).gold = gold;
+            state.diplomacy.as_mut().unwrap().limited.tolls[0].since = state.turn - turns;
+            let keeps = serde_json::json!([town]).to_string();
+            let quote = |pay: &Value| {
+                let said = game.settlement_answer_json(0, 1, &keeps, &pay.to_string());
+                said.unwrap() == "true"
+            };
+            let ask = |locks: Value| {
+                let request = serde_json::json!({
+                    "cities": [town], "payer": 1, "recipient": 0, "locks": locks,
+                });
+                fill(&game, request)
+            };
+            let free = ask(serde_json::json!({}));
+            assert!(!free["concession"].is_null(), "{turns} turns: {free}");
+            let iron = |n: i32| serde_json::json!({ "resource": "Iron", "amount": n });
+            let mut pays = vec![free["concession"].clone()];
+            for (gold, goods) in [
+                (50, None),
+                (300, None),
+                (999, None),
+                (0, Some(4)),
+                (200, Some(4)),
+            ] {
+                let mut pay = serde_json::json!({ "payer": 1, "recipient": 0, "gold": gold });
+                if let Some(n) = goods {
+                    pay["resource"] = iron(n);
+                }
+                pays.push(pay);
+            }
+            let mut said = Vec::new();
+            for pay in pays {
+                let quoted = quote(&pay);
+                let goods = match pay["resource"]["amount"].as_i64() {
+                    None => serde_json::json!("none"),
+                    Some(_) => {
+                        let mut term = pay["resource"].clone();
+                        term["at_once"] = pay["at_once"].as_bool().unwrap_or(false).into();
+                        serde_json::json!({ "term": term })
+                    }
+                };
+                let gold = pay["gold"].as_i64().unwrap_or(0);
+                let locked = ask(serde_json::json!({ "gold": gold, "resource": goods }));
+                let filled = locked["kind"] == "filled" && !locked["concession"].is_null();
+                assert_eq!(filled, quoted, "{turns} turns, {pay}: {locked}");
+                // Send it, and see what the empire that pays does.
+                let order = Order::ProposeSettlement {
+                    to: TeamId(1),
+                    cities: vec![CityId(town as u32)],
+                    impose: false,
+                    concession: Some(serde_json::from_value(pay.clone()).unwrap()),
+                };
+                let state = &game.session.state;
+                if quoted
+                    || legatum_core::validate_orders(state, me, std::slice::from_ref(&order))
+                        .is_empty()
+                {
+                    let next = legatum_core::resolve_turn(state, &[(me, vec![order])].into()).0;
+                    let id = next.diplomacy.as_ref().unwrap().proposals[0].id;
+                    let state = &game.session.state;
+                    let mut brain = legatum_ai::ScriptedBrain::with_difficulty(
+                        state.player(foe).faction,
+                        session::brain_seed(state.setup.seed, foe),
+                        foe,
+                        legatum_core::AiDifficulty::Hard,
+                    );
+                    let orders = brain.orders(&legatum_core::ai_view(&next, foe));
+                    let yes = orders.iter().any(|o| {
+                        matches!(o,
+                        Order::RespondToProposal { proposal, accept: true, .. } if *proposal == id)
+                    });
+                    assert_eq!(yes, quoted, "{turns} turns, {pay}: the real answer");
+                }
+                said.push(quoted);
+            }
+            assert!(said[0], "{turns} turns: it would sign {free}");
+            assert!(said.contains(&false), "{turns} turns");
+        }
+    }
+
+    /// With the War's end announced, a payer still pays for what it would otherwise lose, though we
+    /// have an offer open that gives the town back for nothing.
+    #[test]
+    fn a_fill_still_finds_a_payment_once_the_end_is_announced() {
+        let (mut game, _) = won_war(legatum_core::AiDifficulty::Hard);
+        let free = Order::ProposeSettlement {
+            to: TeamId(1),
+            cities: vec![],
+            impose: false,
+            concession: None,
+        };
+        let state = &mut game.session.state;
+        let turn = state.turn;
+        let toll = &mut state.diplomacy.as_mut().unwrap().limited.tolls[0];
+        toll.since = turn - 45;
+        *state = legatum_core::resolve_turn(state, &[(PlayerId(0), vec![free])].into()).0;
+        let toll = &state.diplomacy.as_ref().unwrap().limited.tolls[0];
+        assert!(toll.countdown.is_some(), "{toll:?}");
+        let request = serde_json::json!({ "cities": [], "payer": 1, "recipient": 0 });
+        let said = fill(&game, request);
+        assert!(
+            said["concession"]["gold"].as_i64().unwrap_or(0) > 0,
+            "{said}"
+        );
+        let signs = game.settlement_answer_json(0, 1, "[]", &said["concession"].to_string());
+        assert_eq!(signs.unwrap(), "true");
+    }
+
+    /// A human who would have to sign is not spoken for. One who has no say pays what the rules let
+    /// an imposed Peace take.
+    #[test]
+    fn a_fill_from_a_human_payer_only_where_it_is_imposed() {
+        let (mut game, town) = won_war(legatum_core::AiDifficulty::Hard);
+        let mut state = game.session.state.clone();
+        state.setup.players[1].is_human = true;
+        state.player_mut(PlayerId(1)).is_human = true;
+        let setup = json::setup_to_value(&state.setup).to_string();
+        game = Game::from_setup_json(&setup).unwrap();
+        game.session.state = state;
+        let ask = |game: &Game, impose: bool| {
+            let request = serde_json::json!({
+                "cities": [], "payer": 1, "recipient": 0, "impose": impose,
+            });
+            fill(game, request)
+        };
+        assert_eq!(ask(&game, false), Value::Null);
+        // Nothing of theirs is left free: every city is in our hands.
+        let state = &mut game.session.state;
+        let left: Vec<CityId> = (state.cities.values())
+            .filter(|c| c.owner == PlayerId(1))
+            .map(|c| c.id)
+            .collect();
+        for id in left {
+            legatum_core::rules::battle::capture_city(state, id, PlayerId(0), &mut Vec::new());
+        }
+        assert!(state.cities.contains_key(&CityId(town as u32)));
+        let said = ask(&game, true);
+        assert_eq!(said["kind"], "filled", "{said}");
+        let gold = said["concession"]["gold"].as_i64().unwrap();
+        assert!((1..=200).contains(&gold), "{said}");
     }
 
     #[test]

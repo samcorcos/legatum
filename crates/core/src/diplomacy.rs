@@ -1128,46 +1128,10 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
         } => {
             check_kind_in(d, r, TreatyKind::Peace)?;
             crate::limited_wars::check_settlement(state, player, other, cities, *concession)?;
-            if let Some(c) = concession.filter(|_| !impose) {
-                if let Some(reason) = crate::concessions::no_room(state, &c) {
-                    return Err(reason);
-                }
-                // Treasuries and stocks are public. What the payer has promised elsewhere is not.
-                if c.payer == player {
-                    afford_concession(state, player, &c)?;
-                } else if let Some(reason) = lump_beyond(state, &c) {
-                    return Err(reason);
-                } else if state.player(c.payer).gold < c.gold {
-                    let payer = state.player(c.payer);
-                    return Err(format!(
-                        "{} has only {} Gold",
-                        crate::data::faction_name(payer.faction),
-                        payer.gold.max(0)
-                    ));
-                }
+            if let Some(c) = concession {
+                check_payment(state, player, other, cities, c, *impose)?;
             }
             if *impose {
-                if let Some(c) = concession {
-                    if state.team_of(c.payer) == team {
-                        return Err("In a Peace you impose, only the other side pays".into());
-                    }
-                    let s = crate::limited_wars::terms(state, player, other, cities)?;
-                    let returned = crate::concessions::returned(&s, c).len() as i32;
-                    let most = crate::concessions::imposed_lump_request(returned);
-                    if c.lump() > most {
-                        return Err(format!(
-                            "At most {most} at once: {} for each city you give back",
-                            crate::concessions::IMPOSED_LUMP_PER_CITY
-                        ));
-                    }
-                    let most = crate::concessions::imposed_gold_request(returned);
-                    if c.gold > most {
-                        return Err(format!(
-                            "At most {most} Gold: {} for each city you give back",
-                            crate::concessions::IMPOSED_GOLD_PER_CITY
-                        ));
-                    }
-                }
                 let blocker = crate::limited_wars::impose_blocker(state, player, other, cities);
                 // Nobody has to answer, so neither the last turn nor an open offer is a bar.
                 return blocker.map_or(Ok(()), |reason| Err(reason.into()));
@@ -4587,6 +4551,59 @@ pub fn as_countered(
         d.proposals.retain(|p| !theirs(p));
     }
     std::borrow::Cow::Owned(state)
+}
+
+/// Why the payment in a Peace `player` offers or imposes on `to` can't be made, as far as `player` may
+/// know. Whether these cities can be settled at all is `limited_wars::check_settlement`'s to say.
+pub fn check_payment(
+    state: &GameState,
+    player: PlayerId,
+    to: TeamId,
+    cities: &[crate::types::CityId],
+    c: &crate::concessions::Concession,
+    impose: bool,
+) -> Result<(), String> {
+    if impose {
+        if state.team_of(c.payer) == state.team_of(player) {
+            return Err("In a Peace you impose, only the other side pays".into());
+        }
+        let s = crate::limited_wars::terms(state, player, to, cities)?;
+        let returned = crate::concessions::returned(&s, c).len() as i32;
+        let most = crate::concessions::imposed_lump_request(returned);
+        if c.lump() > most {
+            return Err(format!(
+                "At most {most} at once: {} for each city you give back",
+                crate::concessions::IMPOSED_LUMP_PER_CITY
+            ));
+        }
+        let most = crate::concessions::imposed_gold_request(returned);
+        if c.gold > most {
+            return Err(format!(
+                "At most {most} Gold: {} for each city you give back",
+                crate::concessions::IMPOSED_GOLD_PER_CITY
+            ));
+        }
+        return Ok(());
+    }
+    if let Some(reason) = crate::concessions::no_room(state, c) {
+        return Err(reason);
+    }
+    // Treasuries and stocks are public. What the payer has promised elsewhere is not.
+    if c.payer == player {
+        return afford_concession(state, player, c);
+    }
+    if let Some(reason) = lump_beyond(state, c) {
+        return Err(reason);
+    }
+    let payer = state.player(c.payer);
+    if payer.gold < c.gold {
+        return Err(format!(
+            "{} has only {} Gold",
+            crate::data::faction_name(payer.faction),
+            payer.gold.max(0)
+        ));
+    }
+    Ok(())
 }
 
 /// Refuse Gold or a resource at once, in a Peace that returns cities, beyond what the empire has not
