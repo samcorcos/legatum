@@ -3,7 +3,7 @@ import { FACTIONS } from '../data';
 import { unmetSeats } from '../empires';
 import { tileIndex } from '../hex';
 import { siegePropFor, type SiegeProp } from '../siegeProps';
-import { colorFactions } from '../theme';
+import { colorsOf } from '../theme';
 import type { Faction, PlayerView, UnitKind, UnitView } from '../types';
 import { isGunKind, isStaticMountBase, mountFactions, type GunKind, type StaticMountBase } from './gunKind';
 import { mapFactionColor } from './style';
@@ -23,7 +23,7 @@ const UNMET_COLOR: UnitColor = [0x88, 0x88, 0x88, 255];
 /** Each met seat's people and map colour from this view alone. The global theme can already belong to the next player. */
 function owners(view: PlayerView): Map<number, { faction: Faction; color: UnitColor }> {
   const known = view.players.filter(p => FACTIONS.includes(p.faction)), unmet = unmetSeats(view);
-  const seats = colorFactions(known.map(p => p.faction));
+  const seats = colorsOf(known);
   return new Map(known.flatMap((p, i) => {
     const rgb = parseInt(mapFactionColor(seats[i]).slice(1), 16);
     return unmet.has(p.id) ? [] : [[p.id, { faction: p.faction, color: [rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255] }]];

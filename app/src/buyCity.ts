@@ -20,7 +20,7 @@ type Seats = Pick<PlayerView, 'players'>;
 
 /** Core reasons name players by seat ("You are at War with AI 2"): name them by their empire, as everywhere else. */
 export function renameSeats(view: Seats, text: string): string {
-  return [...view.players].sort((a, b) => b.name.length - a.name.length).reduce((out, p) => {
+  return view.players.filter((p) => p.name).sort((a, b) => b.name.length - a.name.length).reduce((out, p) => {
     const escaped = p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return out.replace(new RegExp(`(^|[^\\w])${escaped}(?![\\w])`, 'g'), (_, before: string) => `${before}${empireOfPlayer(view, p.id)}`);
   }, text);
