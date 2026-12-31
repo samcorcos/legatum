@@ -24,9 +24,9 @@ let kept: { key: string; rows: Destination[] } | null = null;
 
 /** The current game's Guide, one row for each chapter, heading, defined term and bold rule, so the command bar finds every rule in it. */
 export function guideTopics(): Destination[] {
-  // Its text changes only with the people, the rules switched on, and touch.
+  // Its text changes only with the people, the rules switched on, Steam Power (what an Iron deposit gives) and touch.
   const s = useGame.getState(), view = s.views?.[s.seat];
-  const key = JSON.stringify([view?.players.find((p) => p.id === view.me)?.faction, view?.rule_experiments, !!view?.industry, matchMedia('(pointer: coarse)').matches]);
+  const key = JSON.stringify([view?.players.find((p) => p.id === view.me)?.faction, view?.rule_experiments, !!view?.industry, view?.research?.known?.includes('SteamPower'), matchMedia('(pointer: coarse)').matches]);
   if (kept?.key === key) return kept.rows;
   const rows: Destination[] = [];
   // A document of its own: its pictures never load.

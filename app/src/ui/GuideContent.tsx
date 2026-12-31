@@ -117,6 +117,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
     return view ? isIndustryMode(view) : true;
   });
   const faction = useGame((s) => { const view = s.views?.[s.seat]; return view?.players?.find((p) => p.id === view.me)?.faction; });
+  const known = useGame((s) => s.views?.[s.seat]?.research?.known);
   const alliance = allianceTerms();
   // A touch screen reads Tap, and a key in brackets after an action is left out (it has no keyboard).
   const touch = useCoarsePointer();
@@ -518,7 +519,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
     case 'history': return <>
       <p>What the resources and goods in the game were in real history, and what each one does here.</p>
       {MATERIALS.filter((kind) => industry || isStrategic(kind as Resource)).map((kind) => <HistoryArticle key={kind} article={RESOURCE_HISTORY[kind]!} icon={<Icon name={`resource-${kind.toLowerCase()}`} size={28} />}>
-        <p><b>In the game.</b> <Amounts text={resourceInGame(kind, faction, industry)} /></p>
+        <p><b>In the game.</b> {resourceInGame(kind, faction, industry, known)}</p>
       </HistoryArticle>)}
     </>;
     case 'controls': return <>

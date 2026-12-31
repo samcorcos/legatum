@@ -1,7 +1,7 @@
 import { RULES, TECH_NAME, resourceRevealedBy } from './data';
 import { costRange } from './industry';
 import { MACHINES_RULE, MICROCHIPS_RULE, MUNITIONS_RULE, STEEL_RULE, resourceUsers, supplyRuleText } from './resources';
-import type { Faction, ManufacturedGood, Resource, SupplyKind } from './types';
+import type { Faction, ManufacturedGood, Resource, SupplyKind, TechId } from './types';
 import type { HistoryReading } from './wonderHistory';
 
 /** History articles for the strategic resources and the goods made from them (#4839). They hold history only: what each one
@@ -90,7 +90,7 @@ export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
   },
   Microchips: {
     title: 'History of Microchips', place: 'United States', period: 'From 1958',
-    summary: 'A microchip is a whole electronic circuit made on one small piece of material, usually silicon. In 1958 Jack Kilby of Texas Instruments built an early one, but its parts were joined by fine gold wires. That was too slow for a factory. In 1959 Robert Noyce of Fairchild found a better way: metal lines laid on the chip itself. Chips could then be made in large numbers. In 1971 Intel put the main processor of a computer on one chip, the 4004. It held 2,300 transistors.',
+    summary: 'A microchip is a whole electronic circuit made on one small piece of material, usually silicon. In 1958 Jack Kilby of Texas Instruments built an early one, but its parts were joined by very fine wires. That was too slow for a factory. In 1959 Robert Noyce of Fairchild found a better way: metal lines laid on the chip itself. Chips could then be made in large numbers. In 1971 Intel put the main processor of a computer on one chip, the 4004. It held 2,300 transistors.',
     sources: [
       { label: 'Computer History Museum: Kilby’s circuit, 1958', url: 'https://www.computerhistory.org/siliconengine/all-semiconductor-solid-circuit-is-demonstrated/' },
       { label: 'Computer History Museum: Noyce’s design, 1959', url: 'https://www.computerhistory.org/siliconengine/practical-monolithic-integrated-circuit-concept-patented/' },
@@ -104,9 +104,9 @@ export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
 const GOOD_RULE: Record<ManufacturedGood, string> = { Steel: STEEL_RULE, Munitions: MUNITIONS_RULE, Machines: MACHINES_RULE, Microchips: MICROCHIPS_RULE };
 const isRaw = (kind: SupplyKind): kind is Resource => (RULES.supply.strategic as readonly string[]).includes(kind);
 
-/** What a resource or good does in this game, from the live rules. */
-export function resourceInGame(kind: SupplyKind, faction: Faction | undefined, industry: boolean): string {
+/** What a resource or good does in this game, from the live rules and the technologies the player knows. */
+export function resourceInGame(kind: SupplyKind, faction: Faction | undefined, industry: boolean, known: readonly TechId[] = []): string {
   if (!isRaw(kind)) return `${GOOD_RULE[kind as ManufacturedGood]} Units that use ${kind} cost ${costRange(kind as ManufacturedGood)}.`;
   const tech = resourceRevealedBy(kind, industry);
-  return `${tech ? `${TECH_NAME[tech]} reveals ${kind} on the map. ` : ''}${supplyRuleText(kind, faction, [], industry)} It is used by ${resourceUsers(kind, faction, industry)}.`;
+  return `${tech ? `${TECH_NAME[tech]} reveals ${kind} on the map. ` : ''}${supplyRuleText(kind, faction, known, industry)} It is used by ${resourceUsers(kind, faction, industry)}.`;
 }

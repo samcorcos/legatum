@@ -24,6 +24,8 @@ it.each(MATERIALS)('keeps the %s article between 80 and 150 words, with its game
 it('takes what each one does from the live rules', () => {
   expect(resourceInGame('Iron', undefined, true)).toContain('reveals Iron on the map.');
   expect(resourceInGame('Iron', 'Germany', true)).toContain('Ruhr Foundr');
+  // The card's own figure: Germany doubles a deposit, and Steam Power doubles Iron again.
+  expect(resourceInGame('Iron', 'Germany', true, ['SteamPower'])).toContain('gives 4 Iron a turn');
   const [iron] = buildingIndustryCosts('Forge');
   expect(resourceInGame('Steel', undefined, true)).toContain(`${iron!.amount} ${iron!.kind}`);
   expect(resourceInGame('Steel', undefined, true)).toContain(`${STEEL_PER_FORGE} Steel each turn`);
