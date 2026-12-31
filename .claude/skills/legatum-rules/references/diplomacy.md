@@ -236,6 +236,8 @@ The 3D map shows your own deliveries and passing caravans on road links your tea
 
 A commercial path uses linked road tiles. Unowned land and territory at peace with both parties allow goods through without Open Borders. Every tile owned by an enemy of either party closes, even if empty. Hostile military units also block the road tile they occupy. An alternate open path keeps the connection. This grants no unit passage and does not change Industry’s Production corridors (`roads.rs::CommercialSight::components`, `connected_unblocked`).
 
+Technologies use the same test: an empire that knows one makes it 10% cheaper for you only while such a road joins you (#4756, `roads.rs::TradeRoads`, `research-and-eras.md`).
+
 Standalone Trade and economic terms on treaties require a route, except that Peace can carry lump Gold without one. Treaty offers without economic terms and direct `GiveGold` gifts do not require roads (`diplomacy.rs::requires_route`). Offers and acceptance use known routes, and resolution rechecks the actual map.
 
 Gold and strategic trade can use any city at either end outside resistance, razing and occupied cities (`roads.rs::commercial_connected`). Food must reach the actual supplying network. When the last route closes, recurring trade pauses and the term continues to run. Reconnection allows remaining deliveries. Direct war between trading partners cancels the contracts.

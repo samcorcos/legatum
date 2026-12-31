@@ -249,6 +249,7 @@ fn the_first_research_is_discounted_and_a_repeat_is_not() {
         crate::eras::tech_def(s.setup.rule_experiments, TechId::RecursiveAi).cost
     );
     s.player_mut(P0).techs.remove(&TechId::RecursiveAi);
+    crate::rules::test_support::join_by_road(&mut s);
     assert!(economy::tech_cost(&s, P0, TechId::RecursiveAi).total < cost(&s));
     assert_eq!(player_view(&s, P0).research.again, None);
 }

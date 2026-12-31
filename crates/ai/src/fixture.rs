@@ -351,6 +351,7 @@ impl ViewBuilder {
             let def = legatum_core::eras::tech_def(rules, t);
             TechOption {
                 known_by: 0,
+                cheaper_from: Vec::new(),
                 effects: Default::default(),
                 income_change: Vec::new(),
                 tech: t,
