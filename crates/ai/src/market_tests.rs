@@ -2,6 +2,7 @@
 use crate::fixture::peaceful_deals_game;
 use crate::market::{MOST, Trades};
 use crate::scripted::Planner;
+use crate::search::{SearchBrain, SearchConfig};
 use crate::{Brain, Knobs, ScriptedBrain};
 use legatum_core::diplomacy::{PeaceProposal, ProposalId, RelationState, ResourceTerm, TreatyKind};
 use legatum_core::market::{buy_total, sell_total};
@@ -44,6 +45,14 @@ fn wants_iron(iron: i32, gold: i32) -> GameState {
     s.players[0].gold = gold;
     hold(&mut s, IRON, iron);
     s
+}
+
+/// The brain a live game gives every AI level: the Hard AI inside its search.
+fn live_brain(s: &GameState) -> SearchBrain {
+    SearchBrain::new(
+        ScriptedBrain::with_difficulty(s.players[0].faction, 1, ME, AiDifficulty::Hard),
+        SearchConfig::default(),
+    )
 }
 
 fn purchase(orders: &[Order]) -> Option<(SupplyKind, i32, i32)> {
@@ -384,9 +393,7 @@ fn a_direct_deal_is_never_worse_for_it_than_the_market() {
 #[test]
 fn without_the_technology_or_as_the_inca_it_gives_no_market_orders() {
     let traded = |s: &GameState| {
-        let mut brain =
-            ScriptedBrain::with_difficulty(s.players[0].faction, 1, ME, AiDifficulty::Hard);
-        let orders = brain.orders(&player_view(s, ME));
+        let orders = live_brain(s).orders(&player_view(s, ME));
         purchase(&orders).is_some() || sale(&orders).is_some()
     };
     let mut s = wants_iron(400, 500);
@@ -543,7 +550,7 @@ fn builds_fighter(s: &GameState) -> bool {
 #[test]
 fn an_empire_in_reach_of_aircraft_buys_oil_and_builds_fighters() {
     let mut s = raided(600);
-    let mut brain = ScriptedBrain::with_difficulty(s.players[0].faction, 1, ME, AiDifficulty::Hard);
+    let mut brain = live_brain(&s);
     let orders = brain.orders(&player_view(&s, ME));
     assert_eq!(
         purchase(&orders).map(|(kind, ..)| kind),

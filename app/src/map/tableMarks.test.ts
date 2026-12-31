@@ -90,6 +90,37 @@ describe('a unit\'s badge', () => {
     expect(pieceSpot(c, W, H, place, high).half).toBeLessThan(22.5 * sizes['unit-ship']);
   });
 
+  it('uses the hand and drawn aim only for the two foot bows in the near view', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer', owner: 0 }]), at = v.units[0];
+    const composite = { ...at, kind: 'CompositeArcher' as const };
+    for (const bow of [at, composite]) {
+      expect(shotStart(v, bow, 'Rome', -1, true).rear).toBeDefined();
+      expect(shotStart(v, bow, 'Rome').rear).toBeUndefined();
+    }
+    expect(shotStart(v, composite, 'Athens', -1, true)).toEqual(shotStart(v, composite, 'Athens'));
+    expect(shotStart(v, at, 'Egypt', -1, true)).toEqual(shotStart(v, at, 'Egypt'));
+    expect(shotStart(v, { ...at, owner: 255 }, undefined, -1, true).rear).toBeUndefined();
+    v.tiles[21].terrain = 'Coast';
+    expect(shotStart(v, at, 'Rome', -1, true).rear).toBeUndefined();
+  });
+
+  it('matches each throw to the visible figure, even though the Inca use the Archer icon', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer', owner: 0 }]);
+    for (const [kind, faction, missile] of [['Archer', 'Inca', 'sling'], ['CompositeArcher', 'Athens', 'javelin']] as const) {
+      const man = { ...v.units[0], kind };
+      expect(clashStart(v, man, faction).missile).toBe(missile);
+      expect(clashStart(v, man, undefined).missile).toBeUndefined();
+      for (const near of [false, true]) {
+        expect(shotStart(v, man, faction, -1, near).missile).toBe(missile);
+        expect(shotStart(v, man, undefined, -1, near).missile).toBeUndefined();
+        expect(shotStart(v, { ...man, owner: 255 }, faction, -1, near).missile).toBeUndefined();
+        const water = view([{ pos: { q: 1, r: 1 }, kind, owner: 0 }]);
+        water.tiles[21].terrain = 'Coast';
+        expect(shotStart(water, man, faction, -1, near).missile).toBeUndefined();
+      }
+    }
+  });
+
   it('lets a shot go from the weapon itself, and from the deck on the water', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer' }]), at = v.units[0], usual = { reach: 14, side: 0, high: pieceHeight(v, at, 'Rome') * 0.6, tail: false };
     expect(shotStart(v, at, 'Rome')).toEqual(usual);

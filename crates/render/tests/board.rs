@@ -1498,6 +1498,14 @@ fn a_declared_foot_never_breathes() {
     // Start with neither of the shipped declarations, then add only the test gait below.
     list["clips"].as_object_mut().unwrap().remove("idle");
     list.as_object_mut().unwrap().remove("gait");
+    // The breath tips pose zero, and how many pixels that changes depends on the pose. Stand him as his mesh
+    // does, so that the count below stays the same whatever pose the pack rests in.
+    let bones = list["bones"].as_u64().unwrap() as usize;
+    let mesh: [f32; 12] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
+    let poses = files.get_mut("poses.f32").unwrap();
+    for bone in poses[..bones * 48].as_chunks_mut::<48>().0 {
+        bone.copy_from_slice(bytemuck::bytes_of(&mesh));
+    }
     let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
     let tile = 5 * SIZE[0] + 5;
     let [x, y] = middle(tile);
@@ -1556,6 +1564,7 @@ fn a_declared_foot_never_breathes() {
         a.enumerate_pixels().filter(far).count()
     };
     let breath = shots(&list).map(|[a, b]| moved(&a, &b));
+    println!("{breath:?}");
     assert!(breath.iter().all(|n| *n > 500), "he breathes: {breath:?}");
     // Bone 2 is his chest, which the breath tips.
     list["gait"] = serde_json::json!({"cycles": 0.5, "feet": [
@@ -1843,7 +1852,7 @@ fn a_plot_takes_the_gust_whole_across_a_shared_edge() {
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
     let plain = 6 * SIZE[0] + 4;
     let [x, y] = middle(plain);
-    // From the middle of the shared edge, in map units: where `CROPS` in ground.wgsl and `toss` put these plots.
+    // From the middle of the shared edge, in map units: where `CROPS` in crops.wgsl and `toss` put these plots.
     let (ripe, ploughed) = ([[-4., -12.], [4., -12.]], [[-4., 2.], [4., 2.]]);
     // Where the painter bends the lines between plots, too.
     let ditch = [15.375, -3.875];
@@ -1936,21 +1945,25 @@ fn a_gust_leaves_a_road_alone_through_a_farm_just_found() {
         a[1].abs_diff(b[1])
     };
     for (known, (still, moves)) in [true, false].into_iter().zip(&films) {
-        let (mut road, mut crops, mut on) = (0, 0, 0);
+        let (mut road, mut edge, mut crops, mut on) = (0, 0, 0, 0);
         for (x, y, _) in still.enumerate_pixels() {
             let most = moves.iter().map(|m| apart(m, still, x, y)).max().unwrap();
-            // The road is where the same farm without one looks quite another.
-            if apart(still, &plain, x, y) > 24 {
+            // The bed brightens the field. The banks and dust darken it. In roaded()
+            // dust reaches 4.7 units past the bed, beyond clear_of()'s 2.5 still units.
+            // A little crop light there can round to one green step on Mesa.
+            let change = i16::from(still.get_pixel(x, y)[1]) - i16::from(plain.get_pixel(x, y)[1]);
+            if change > 24 {
                 (road, on) = (road.max(most), on + 1);
+            } else if change < -24 {
+                edge = edge.max(most);
             } else {
                 crops = crops.max(most);
             }
         }
-        println!("always known {known}: road {road} on {on} pixels, crops {crops}");
-        assert!(
-            on > 2000 && road == 0 && crops >= 8,
-            "{known}: {road} {on} {crops}"
-        );
+        let what =
+            format!("always known {known}: road {road} on {on} pixels, edge {edge}, crops {crops}");
+        println!("{what}");
+        assert!(on > 2000 && road == 0 && edge <= 1 && crops >= 8, "{what}");
     }
 }
 
@@ -3197,6 +3210,7 @@ fn farms_join_over_a_shared_edge() {
         differ.count()
     };
     let mut grown = start();
+    let mut unburnt = None;
     for list in [
         vec![(here, false, false)],
         vec![(here, false, false), (next, false, false)],
@@ -3215,6 +3229,22 @@ fn farms_join_over_a_shared_edge() {
         };
         let differ = a.pixels().zip(b.pixels()).filter(|p| far(*p)).count();
         assert_eq!(differ, 0, "{list:?} looks otherwise when it grew");
+        // A shared plot must not carry the fire across the edge. Sample the fields
+        // halfway from that edge to each farmyard, clear of the buildings.
+        if list.last() == Some(&(next, true, false)) {
+            unburnt = Some(a.clone());
+        } else if list.last() == Some(&(next, true, true)) {
+            let before = unburnt.as_ref().unwrap();
+            let scorched = |x| {
+                (390..510)
+                    .filter(|&y| {
+                        before.get_pixel(x, y)[1] > a.get_pixel(x, y)[1].saturating_add(35)
+                    })
+                    .count()
+            };
+            assert_eq!(scorched(720 - 128), 0, "fire spread to the other farm");
+            assert!(scorched(720 + 128) > 60, "the raided field stayed green");
+        }
         for across in [-2., 0., 2.] {
             let fields = changed(&a, across);
             if list.len() == 2 {
@@ -4296,6 +4326,15 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     for era in [0, 4, 6, 8] {
         let mut board = open(true);
         assert!(!board.packs_wanted().contains(&"caravans".to_string()));
+        let row = serde_json::json!([0, [{"path": path, "load": 40, "era": era}]]);
+        board.update_caravans(&row.to_string()).unwrap();
+        gpu.install(&mut board, &["caravans".to_string()]);
+        assert!(
+            shot(&mut board, 1.) == empty,
+            "no gateways yet, so nobody shows"
+        );
+        assert_eq!(board.ambient(), 0);
+        shot(&mut board, 0.);
         send(&mut board, 40, era);
         let still = shot(&mut board, 0.);
         assert_eq!(board.ambient(), 0, "a stopped clock asks for no frames");
@@ -4327,13 +4366,19 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     // goods come back to a road that had none.
     let mut board = open(true);
     let mut now = 0.;
-    for _ in 0..2 {
+    for again in [false, true] {
         board.update_caravans("[0, []]").unwrap();
         shot(&mut board, now + 0.1);
         assert_eq!(board.ambient(), 0);
-        let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 8}]]);
+        // So short a road is empty for a while between two.
+        let row = serde_json::json!([0, [{"path": path[..2], "load": 1, "era": 8}]]);
         board.update_caravans(&row.to_string()).unwrap();
-        gpu.install(&mut board, &["caravans".to_string()]);
+        let gates = "caravan-gates".to_string();
+        // Once here, they stay.
+        assert_eq!(board.packs_wanted().contains(&gates), !again);
+        if !again {
+            gpu.install(&mut board, &["caravans".to_string(), gates]);
+        }
         let (mut waited, mut came) = (false, false);
         let until = now + 70.;
         while now < until && !(waited && came) {
@@ -4363,6 +4408,57 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         .count();
     assert_eq!(differ, 0, "caravans in the fog");
     assert_eq!(goods.1, bare.1, "frames for caravans nobody sees");
+}
+
+/// A new bridge moves a gateway, and the houses under it, in the frame that first shows the bridge.
+#[test]
+fn a_gateway_gives_way_to_a_bridge_at_once() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let from = 4 * SIZE[0] + 3;
+    let path: Vec<i32> = (from..from + 4).collect();
+    let land = |river: bool| {
+        let edges = |t: i32| u8::from(river && t == from) | u8::from(river && t == from + 1) << 3;
+        let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+            .map(|t| ("Plains", true, edges(t)))
+            .collect();
+        serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles}).to_string()
+    };
+    let size = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let [x, y] = middle(from);
+    let bank = x + 31.176_915;
+    let texel = |i: u32| {
+        let inside = 1.8 - (2. * (i % size[0]) as f32 + 1. - 31.176_915 - bank).abs();
+        [248, (128. + 16. * inside).clamp(0., 255.) as u8, 90, 58]
+    };
+    let texels: Vec<u8> = (0..size[0] * size[1]).flat_map(texel).collect();
+    let mut board = bare_board(&gpu, &land(false), (size, texels));
+    let mut roads = vec![0u8; (SIZE[0] * SIZE[1]) as usize];
+    for &t in &path {
+        roads[t as usize] = u8::from(t < from + 3) | u8::from(t > from) << 3;
+    }
+    board.update_roads(&roads).unwrap();
+    let towns = [from, from + 3].map(|t| serde_json::json!([t, 7, 1, 1, "Rome", 0, 0, 0]));
+    board
+        .update_cities(&serde_json::json!([0, towns]).to_string())
+        .unwrap();
+    let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 3}]]);
+    board.update_caravans(&row.to_string()).unwrap();
+    gpu.packs(&mut board);
+    board
+        .set_view([x + 20., y], 4., 50., 0., [720., 450.])
+        .unwrap();
+    let shot = |board: &mut Board| gpu.picture_at(board, [720, 450], 0.);
+    let before = shot(&mut board);
+    assert!(shot(&mut board) == before);
+    board.update(&gpu.device, &land(true)).unwrap();
+    let bridge = shot(&mut board);
+    assert!(bridge != before, "no bridge");
+    assert!(shot(&mut board) == bridge, "the gateway came a frame late");
 }
 
 #[test]

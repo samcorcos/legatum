@@ -239,12 +239,18 @@ mod alliance_visibility {
         };
         let fallen = rival(&[]);
         let events = [
-            Event::CityCaptured {
+            Event::CityRazed {
                 food: None,
                 city,
                 from: fallen,
-                to: us,
-                bounty: None,
+                by: us,
+                at: s.cities.values().next().unwrap().pos,
+                original_capital: false,
+                sack_gold: None,
+                camp: None,
+                ordered: false,
+                occupied: false,
+                legal: None,
             },
             Event::PlayerEliminated {
                 player: fallen,

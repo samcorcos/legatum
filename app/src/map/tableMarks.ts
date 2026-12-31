@@ -65,10 +65,11 @@ export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | un
   const shape = pieceShape(view, u, faction, home);
   return typeof shape === 'number' ? shape : shape.high;
 }
+export type Missile = 'sling' | 'javelin';
 export type HandStrike = 'cut' | 'thrust' | 'throw';
 /** Where a unit strikes or fires, in world units: ahead of the piece's middle, to the right of it, and over the foot of that stone. The point of the shot
  *  starts there, or its feathers where `tail` says so. */
-interface ShotStart { reach: number; side: number; high: number; tail: boolean; strike?: HandStrike }
+interface ShotStart { reach: number; side: number; high: number; tail: boolean; strike?: HandStrike; rear?: ShotStart; missile?: Missile }
 const from = (reach: number, side: number, high: number, tail = false): ShotStart => ({ reach, side, high, tail });
 const BAYONET = from(36.5, 0.3, 32), SABRE = from(26.6, 15.1, 28), GRENADE = from(5.2, 4.2, 42.6);
 /** Measured on the packs in `assets/tabletop/`, 0.35 of the way through their strike: the end of the barrel, of the tubes, or of the crossbow.
@@ -112,15 +113,31 @@ const CHARIOT_SHOT = from(-1, 2, 27, true);
 const KESHIG_SHOT = from(15, -3, 38.5, true);
 /** Germany's Panzer has a longer barrel than the common Tank. */
 const PANZER_SHOT = from(24.4, 0, 14.4);
+// Row 23 is the last pose with the stone in the cradle or the javelin in hand.
+// The sling has no shaft to align. Keep both ends of the Peltast's 34-unit shaft.
+const SLING: ShotStart = { ...from(10.75, 18.52, 42.53), missile: 'sling' };
+const JAVELIN: ShotStart = { ...from(29.62, 3.63, 44.75), rear: from(-3.88, 3.62, 38.93), missile: 'javelin' };
+// Only the near view projects both ends of a held shaft. The point rests at the hand or rail.
+const AIM: Partial<Record<string, ShotStart>> = {
+  // Rail at row 22, when the bolt clears the stock.
+  'unit-crossbowman': { ...from(21.3, 7.2, 36.3), rear: from(15.6, 7.15, 36.1) },
+  // Bow hands during the volley, aligned with the arrow at full draw.
+  'unit-archer': { ...from(15.1, 0.4, 34.8), rear: from(-0.5, 1.82, 34.3) },
+  'unit-compositearcher': { ...from(13.2, 1, 24.7), rear: from(-0.8, 2.1, 24.1) },
+};
 /** `home` as in `pieceHeight`. A ship, and any other piece, shoots from in front of its middle. */
-export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
+export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1, near = false): ShotStart {
   const kind = u.kind as UnitKind, own = kind === 'Archer' && faction === 'Egypt' ? CHARIOT_SHOT
     : kind === 'Cataphract' && faction === 'Mongols' ? KESHIG_SHOT
     : kind === 'Tank' && faction === 'Germany' ? PANZER_SHOT
+    : kind === 'Archer' && faction === 'Inca' && !isBarbarian(u.owner) ? SLING
+    : kind === 'CompositeArcher' && faction === 'Athens' && !isBarbarian(u.owner) ? JAVELIN
+    : near && !isBarbarian(u.owner) ? AIM[unitIconName(kind, faction)] ?? SHOT_START[kind]
     : SHOT_START[kind];
   if (isWaterTerrain(tileOf(view, u, home)?.terrain)) return from(14 * sizes['unit-ship'], 0, onStone(17 * 0.6, sizes['unit-ship']));
   const scale = groundScale(kind, faction), turn = gunTurn(kind, faction);
   if (own && turn) return from(own.reach * scale * Math.cos(turn), own.reach * scale * Math.sin(turn), onStone(own.high, scale));
+  if (own && scale === 1) return own;
   return own ? from(own.reach * scale, own.side * scale, onStone(own.high, scale), own.tail)
     : from(14 * scale, 0, pieceHeight(view, u, faction, home) * 0.6);
 }

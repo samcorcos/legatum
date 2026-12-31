@@ -186,6 +186,35 @@ impl Duel {
     }
 }
 
+/// An easier AI's weaker units (`handicap`) are the turn's, attacking and defending.
+#[test]
+fn an_easier_ai_has_the_turns_lines() {
+    let level = |d: &mut Duel, p: PlayerId, level| {
+        d.s.player_mut(p).is_human = false;
+        let seat = &mut d.s.setup.players[p.0 as usize];
+        (seat.is_human, seat.difficulty) = (false, level);
+    };
+    for easy in [crate::AiDifficulty::Easy, crate::AiDifficulty::Normal] {
+        for (kind, mode) in [
+            (Phalangite, AttackMode::Melee),
+            (Archer, AttackMode::Ranged),
+        ] {
+            for side in [P0, P2] {
+                let (mut d, _) =
+                    Duel::new(Faction::India, kind, mode).against(Faction::Athens, Phalangite);
+                level(&mut d, P0, crate::AiDifficulty::Hard);
+                level(&mut d, P2, crate::AiDifficulty::Hard);
+                level(&mut d, side, easy);
+                d.single(&format!("{easy:?} {side:?} {kind:?}"), &["Easier AI"]);
+            }
+        }
+        let (mut d, _) = Duel::new(Faction::India, Phalangite, AttackMode::Melee).at_city(60, 0);
+        level(&mut d, P0, easy);
+        level(&mut d, P2, easy);
+        d.both(&format!("{easy:?} against a city"), &["Easier AI"]);
+    }
+}
+
 #[test]
 fn a_fight_between_units_has_the_turns_lines() {
     use AttackMode::{Melee, Ranged};
@@ -500,6 +529,9 @@ fn an_air_strike_has_the_turns_lines_and_damage() {
     ] {
         for city_hp in [None, Some(200), Some(0)] {
             let mut s = test_state(24, 16);
+            // The city's own interceptor is weaker too when an easier AI holds it.
+            s.player_mut(P2).is_human = false;
+            s.setup.players[P2.0 as usize].difficulty = crate::AiDifficulty::Easy;
             let home = add_city(&mut s, P0, at(4, 5), 3);
             spawn_unit(&mut s, P0, Scout, FROM);
             if let Some(hp) = city_hp {
