@@ -270,9 +270,79 @@ impl Room<'_> {
     }
 }
 
-/// Ground in a town that a piece takes: its place, counted from the middle of the hex, and how far round it.
+/// The outline of the resting model in strips from the nose to the tail.
+/// Keep the lowest point of each strip so a roof can fit under a high wing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wings {
+    strips: [[f32; 2]; Self::COUNT],
+    step: f32,
+    pub heading: f32,
+}
+
+impl Wings {
+    const COUNT: usize = 12;
+    const LEAN: f32 = 2.; // Travel of a tip as the aircraft banks on the rod.
+
+    pub fn of(pack: &Pack, base: super::models::Base) -> Self {
+        let mut strips = [[0., f32::INFINITY]; Self::COUNT];
+        let length = pack
+            .corners
+            .iter()
+            .map(|c| c.position[1].abs())
+            .fold(0., f32::max);
+        let step = 2. * length * base.scale / Self::COUNT as f32;
+        for corner in &pack.corners {
+            let [x, y, z] = corner.position.map(|v| v * base.scale);
+            // The stone and rod already have their own clearance.
+            if z <= base.high * base.scale || x.hypot(y) <= base.radius {
+                continue;
+            }
+            let strip = ((y / step + Self::COUNT as f32 / 2.) as usize).min(Self::COUNT - 1);
+            let [span, low] = &mut strips[strip];
+            *span = span.max(x.abs());
+            *low = low.min(z - base.high * (base.scale - 1.));
+        }
+        Self {
+            strips,
+            step,
+            heading: base.rest,
+        }
+    }
+
+    fn meets(&self, p: &Place, [x, y]: [f32; 2], high: f32) -> bool {
+        self.strips.iter().enumerate().any(|(i, &[span, low])| {
+            if high + Self::LEAN < low {
+                return false;
+            }
+            let along = (i as f32 + 0.5 - self.strips.len() as f32 / 2.) * self.step;
+            let [dx, dy] = turned([0., along], self.heading);
+            let strip = Place::new(0, [x + dx, y + dy], self.heading, [span, self.step / 2.]);
+            p.meets(&strip, Self::LEAN)
+        })
+    }
+}
+
+/// Ground in a town that a piece takes, counted from the middle of the hex.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Taken(pub [f32; 2], pub f32);
+pub struct Taken {
+    pub at: [f32; 2],
+    wide: f32,
+    wings: Option<Wings>,
+}
+
+impl Taken {
+    pub fn ground(at: [f32; 2], wide: f32) -> Self {
+        Self {
+            at,
+            wide,
+            wings: None,
+        }
+    }
+
+    pub fn aircraft(at: [f32; 2], wide: f32, wings: Option<Wings>) -> Self {
+        Self { at, wide, wings }
+    }
+}
 
 /// Whether a town of this reach goes so far past the sides of its hex that a garrison outside it would stand in the next. The
 /// corners of a small town's Walls go past them too, but their sides don't.
@@ -379,8 +449,19 @@ impl Place {
     }
 
     /// Whether it stands on ground that something takes.
-    pub fn under(&self, &Taken(at, wide): &Taken) -> bool {
-        self.distance(at) < wide
+    pub fn under(&self, t: &Taken) -> bool {
+        self.distance(t.at) < t.wide
+    }
+
+    /// Low houses fit under the wings. Towers on the city grid must clear the tips.
+    pub fn under_piece(&self, t: &Taken, lots: &[Lot]) -> bool {
+        let lot = &lots[self.lot];
+        // The landmark stays on the skyline even when a wing reaches its lot.
+        self.under(t)
+            || (lot.kind != Some(Kind::Peak)
+                && t.wings
+                    .as_ref()
+                    .is_some_and(|w| w.meets(self, t.at, lot.high)))
     }
 
     /// How far a place lies from its walls, 0 inside them.
@@ -1607,6 +1688,51 @@ mod tests {
         assert!(feet > 300 && deepest < -1., "{feet} feet, {deepest}");
     }
 
+    fn bomber() -> Wings {
+        let name = "unit-jet-bomber";
+        let pack = Pack::read(&pack::files(name)).unwrap();
+        let mut base: crate::board::models::Base =
+            serde_json::from_value(pack.manifest["base"].clone()).unwrap();
+        base.scale = crate::board::models::unit_scale(name);
+        Wings::of(&pack, base)
+    }
+
+    #[test]
+    fn a_town_reserves_the_heading_where_the_plane_will_rest() {
+        let wings = bomber();
+        for (units, heading) in [(0, wings.heading), (1, 1.52), (2, wings.heading)] {
+            let garrison = crate::board::Garrison {
+                units,
+                air: Some(crate::board::AIR_WIDE),
+                wings: Some(wings),
+                ..Default::default()
+            };
+            let plane = garrison.takes().into_iter().find_map(|p| p.wings).unwrap();
+            assert_eq!(plane.heading, heading);
+        }
+    }
+
+    #[test]
+    fn only_tall_buildings_make_way_beyond_the_aircraft_stone() {
+        let mut lots = town(towns::look(7, 13));
+        let building = Place::new(0, [26., -8.], 0., [1.; 2]);
+        lots[0].kind = Some(Kind::Block);
+        let mut wings = bomber();
+        wings.heading = 0.;
+        let plane = Taken::aircraft([0.; 2], crate::board::AIR_WIDE, Some(wings));
+        lots[0].high = 10.;
+        assert!(!building.under_piece(&plane, &lots));
+        lots[0].high = 35.;
+        assert!(building.under_piece(&plane, &lots));
+        lots[0].kind = Some(Kind::Peak);
+        assert!(!building.under_piece(&plane, &lots));
+        lots[0].kind = Some(Kind::Block);
+        wings.heading = PI / 2.;
+        let turned = Taken::aircraft([0.; 2], crate::board::AIR_WIDE, Some(wings));
+        assert!(!building.under_piece(&turned, &lots));
+        assert!(!building.under_piece(&Taken::ground([0.; 2], crate::board::AIR_WIDE), &lots));
+    }
+
     /// A skyline keeps its landmark whoever comes and goes, and the houses under a piece make way.
     #[test]
     fn the_landmark_of_a_large_town_never_makes_way() {
@@ -1629,13 +1755,16 @@ mod tests {
             assert!(base(name) <= AIR_WIDE);
         }
         let mut all = Vec::new();
+        let bomber = bomber();
         for (units, air) in [(0, true), (1, false), (1, true), (2, false), (2, true)] {
             for (base, gear) in [(10.9, false), (10.9, true), (WIDEST, false), (WIDEST, true)] {
+                let wings = air.then_some(bomber);
                 let air = air.then_some(AIR_WIDE);
                 all.push(Garrison {
                     units,
                     base,
                     air,
+                    wings,
                     gear,
                 });
             }
@@ -1682,10 +1811,11 @@ mod tests {
                                 let sure = alone && (who.base < WIDEST || streets(&lots));
                                 assert!(
                                     (shut & 0b11_0000 != 0 && !sure)
-                                        || !takes.iter().any(|t| mark.under(t)),
+                                        || !takes.iter().any(|t| mark.under_piece(t, &lots)),
                                     "{look:?} {tile} {roads:b} {shut:b} {ringed}: {mark:?} {who:?}"
                                 );
-                                let under = |p: &&Place| takes.iter().any(|t| p.under(t));
+                                let under =
+                                    |p: &&Place| takes.iter().any(|t| p.under_piece(t, &lots));
                                 made_way += plan.places.iter().filter(under).count();
                             }
                         }

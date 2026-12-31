@@ -1706,3 +1706,62 @@ fn only_the_unit_that_freed_the_city_may_stay_and_only_until_it_leaves() {
     s.units.remove(&f.friend);
     refused(&s, second);
 }
+
+/// The guard walked into its ally's city, so its owner can't turn on that ally until it is out (#4136).
+#[test]
+fn a_guard_holds_up_a_betrayal_until_it_leaves_or_is_disbanded() {
+    let betray = Order::DeclareWar {
+        against: TeamId(1),
+        breach: true,
+    };
+    let inside = "You can't declare War while you have units in their territory";
+    let at_war = |s: &GameState| s.at_war(PlayerId(1), PlayerId(2));
+    let (mut f, at) = guarded(&[0, 1, 2]);
+    f.s.player_mut(PlayerId(2)).gold = 500;
+    breaking(&mut f.s, 1);
+    // The Settler taken with the city stands beside it, and would count too.
+    f.s.units
+        .retain(|id, u| u.owner != PlayerId(2) || *id == f.friend);
+    let said = validate_orders(&f.s, PlayerId(2), std::slice::from_ref(&betray));
+    assert!(said[0].message.contains(inside), "{said:?}");
+    // On foot to land nobody owns, or gone: then the betrayal goes through.
+    let exit =
+        f.s.map
+            .hexes()
+            .filter(|h| f.s.map.get(*h).unwrap().owner.is_none())
+            .min_by_key(|h| (h.distance(at), *h))
+            .unwrap();
+    for leave in [
+        Order::MoveUnit {
+            unit: f.friend,
+            to: exit,
+        },
+        Order::DisbandUnit { unit: f.friend },
+    ] {
+        let said = validate_orders(&f.s, PlayerId(2), std::slice::from_ref(&leave));
+        assert_eq!(said, vec![]);
+        let (out, _) = resolve_turn(&f.s, &orders(2, vec![leave]));
+        assert!(out.units.get(&f.friend).is_none_or(|u| u.pos == exit));
+        let said = validate_orders(&out, PlayerId(2), std::slice::from_ref(&betray));
+        assert_eq!(said, vec![]);
+        assert!(at_war(
+            &resolve_turn(&out, &orders(2, vec![betray.clone()])).0
+        ));
+    }
+    // Freeing the city and betraying its owner in one turn: it is inside by then.
+    let mut f = held(&[0, 1, 2]);
+    f.s.player_mut(PlayerId(2)).gold = 500;
+    breaking(&mut f.s, 1);
+    let mut both = walk_in(&f);
+    both.get_mut(&PlayerId(2)).unwrap().push(betray);
+    let (next, events) = resolve_turn(&f.s, &both);
+    assert_eq!(next.cities[&f.city].owner, PlayerId(1));
+    assert!(!at_war(&next));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { player, reason }
+            if *player == PlayerId(2) && reason == inside)),
+        "{events:#?}"
+    );
+}

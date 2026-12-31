@@ -222,8 +222,9 @@
   .game .refined-unit-panel .unit-panel-body:has(.unit-promote) > .up-hints { margin-top: 2px; }
   /* As small as a promotion's effect: "Full damage to Walls up to level III" stays on one line. */
   .game .refined-unit-panel .improve-copy small { font-size: 10.5px; }
-  /* A unit with a bow has a fourth figure: all four share the row instead of starting another. */
-  .game .left-dock .refined-unit-panel .up-stats:has(> .up-stat ~ .up-stat ~ .up-stat ~ .up-stat ~ .up-stat) { grid-template-columns: repeat(4, auto); justify-content: stretch; column-gap: 7px; }
+  /* A unit with a bow has a fourth figure: all four share the row while they fit, as they do unless it has extra moves. */
+  .game .left-dock .refined-unit-panel .up-stats:has(> .up-stat ~ .up-stat ~ .up-stat ~ .up-stat ~ .up-stat) { display: flex; flex-flow: row wrap; justify-content: space-between; column-gap: 7px; }
+  .game .left-dock .refined-unit-panel .up-stats:has(> .up-stat ~ .up-stat ~ .up-stat ~ .up-stat ~ .up-stat) > :is(.up-stat:first-child, .up-strength-key) { width: 100%; }
   .game .left-dock .refined-unit-panel .up-stat b { white-space: nowrap; }
 }
 

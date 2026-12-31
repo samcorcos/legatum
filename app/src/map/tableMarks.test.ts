@@ -1,3 +1,4 @@
+import sizes from '../../../crates/render/unitScale.json';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { BUILDING_NAME, FACTIONS, UNIT_KINDS } from '../data';
@@ -5,9 +6,10 @@ import { hexToPixel, tileIndex } from '../hex';
 import type { BuildingKind, Faction, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier, type CityTier } from './cityArt';
 import type { TownLook } from './cityOrigin';
-import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, sealRadius, townStack } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, AIR_BESIDE_HEADING, BESIDE_AIR, HEX_SIZE, sealRadius, townStack } from './grid';
+import { STONE } from './gunKind';
 import { alarmBy } from './render';
-import { badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, townPlate, restingBadges, shotStart, STONE, TOWN_REACH, townBox, townCore, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceShape, pieceRise, pieceSpot, townPlate, restingBadges, shotStart, TOWN_REACH, townBox, townCore, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { CONTACT } from './unitPoses';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
 import { FACTION_PALETTE } from '../theme';
@@ -81,7 +83,11 @@ describe('a unit\'s badge', () => {
     const v = view([{ pos: { q: 1, r: 1 } }]), at = v.units[0];
     const afoot = pieceHeight(v, at, 'Rome');
     v.tiles[21].terrain = 'Coast';
-    expect(pieceHeight(v, at, 'Rome')).toBeLessThan(afoot);
+    const ship = pieceShape(v, at, 'Rome'), high = pieceHeight(v, at, 'Rome');
+    expect(high).toBeLessThan(afoot);
+    const c = cam(), place = hexToPixel(at.pos, HEX_SIZE);
+    expect(pieceSpot(c, W, H, place, ship).half).toBe(22.5 * sizes['unit-ship']);
+    expect(pieceSpot(c, W, H, place, high).half).toBeLessThan(22.5 * sizes['unit-ship']);
   });
 
   it('lets a shot go from the weapon itself, and from the deck on the water', () => {
@@ -89,9 +95,9 @@ describe('a unit\'s badge', () => {
     expect(shotStart(v, at, 'Rome')).toEqual(usual);
     // The Chariot's bow is behind its horses, not over them, and its arrows leave by the feathers so the shafts don't lie over the cart.
     expect(shotStart(v, at, 'Egypt')).toEqual({ reach: -1, side: 2, high: 27, tail: true });
-    expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(25);
+    expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(25 * sizes['unit-artillery']);
     v.tiles[21].terrain = 'Coast';
-    for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, high: 17 * 0.6 });
+    for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, reach: 14 * sizes['unit-ship'], high: 17 * 0.6 * sizes['unit-ship'] - 2.772 * (sizes['unit-ship'] - 1) });
   });
 
   it('lets a Keshig shoot over his horse\'s head, and from the deck afloat like everyone else', () => {
@@ -184,22 +190,26 @@ describe('a unit\'s badge', () => {
     ['cavalry', 'Cavalry', 'Russia', 30],
     ['trench-infantry', 'TrenchInfantry', 'Rome', 19],
     ['gun', 'FieldCannon', 'Rome', true], ['howitzer', 'Howitzer', 'Rome', true], ['artillery', 'Artillery', 'Rome', true],
+    ['landship', 'EarlyTank', 'Rome', false], ['carrier', 'MechanisedInfantry', 'Rome', 3],
     ['tank', 'Tank', 'Rome', 3], ['panzer', 'Tank', 'Germany', 3], ['main-battle-tank', 'MainBattleTank', 'Rome', 3], ['autonomous-armour', 'AutonomousArmour', 'Rome', 3],
     ['rockets', 'RocketArtillery', 'Rome', false], ['chariot', 'Archer', 'Egypt', false], ['keshig', 'Cataphract', 'Mongols', false], ['walker', 'HunterKiller', 'Rome', 3],
   ] as const)('lets a shot go from where the weapon is on the model: %s', (pack, kind, faction, barrel) => {
-    const at = `../assets/tabletop/unit-${pack}/`, { bones, clips: { strike }, models } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8'));
+    const at = `../assets/tabletop/unit-${pack}/`, { bones, clips: { strike }, models, base } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8'));
     const mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`), poses = readFileSync(`${at}poses.f32`);
     const corner = posed(mesh, skin, poses, bones, strike.first + CONTACT * (strike.count - 1));
     // Every corner of the finest model as the shot goes: how far ahead, to the right, and up. A model faces along its y, with its right at -x.
     const [first, count] = models[pack].levels[0].corners as [number, number];
     // Of the rocket truck only its tubes (bone 2) count, or a part of the cab nearby would do.
+    const scale = (sizes as Record<string, number>)[`unit-${pack}`] ?? 1;
     const own = (i: number) => pack !== 'rockets' || skin[(first + i) * 8] === 2;
     const corners = Array.from({ length: count }, (_, i) => {
       const k = first + i, to = corner(k);
-      return { ahead: to[1]!, right: -to[0]!, up: to[2]!, bone: skin[k * 8]! };
+      return { ahead: to[1]! * scale, right: -to[0]! * scale, up: to[2]! * scale - base.high * (scale - 1), bone: skin[k * 8]! };
     }).filter((_, i) => own(i));
     const v = view([{ pos: { q: 1, r: 1 }, kind, owner: pack === 'barbarian-spearman' ? 255 : 0 }]), { reach, side, high } = clashStart(v, v.units[0], faction);
-    const off = (c: Omit<typeof corners[number], 'bone'>) => Math.hypot(c.ahead - reach, c.right - side, c.up - high);
+    const turn = pack === 'panzer' || pack === 'main-battle-tank' ? Math.PI / 36 : 0;
+    const off = (c: Omit<typeof corners[number], 'bone'>) => Math.hypot(c.ahead * Math.cos(turn) - c.right * Math.sin(turn) - reach,
+      c.ahead * Math.sin(turn) + c.right * Math.cos(turn) - side, c.up - high);
     // A number is the weapon's bone, where the stone or the Hunter-Killer's feet reach as far as the gun: the middle of the muzzle's rim, where that bone ends.
     const gun = corners.filter((c) => c.bone === barrel), end = Math.max(...gun.map((c) => c.ahead)), rim = gun.filter((c) => c.ahead > end - 0.2);
     const middle = (of: (c: typeof corners[number]) => number) => (Math.max(...rim.map(of)) + Math.min(...rim.map(of))) / 2;
@@ -233,20 +243,32 @@ describe('a unit\'s badge', () => {
     }
   });
 
-  const AIRCRAFT = ['biplane', 'fighter', 'jet-fighter', 'stealth-fighter', 'bomber', 'jet-bomber', 'stealth-bomber', 'drones'];
+  const AIRCRAFT = { biplane: 'Biplane', fighter: 'Fighter', 'jet-fighter': 'JetFighter', 'stealth-fighter': 'StealthFighter',
+    bomber: 'Bomber', 'jet-bomber': 'JetBomber', 'stealth-bomber': 'StealthBomber', drones: 'CombatDrone' } as const;
+  /** Scale about the top of the stone. The foot of a rod within the stone cannot affect its outline. */
+  const corners = (pack: string) => {
+    const at = `../assets/tabletop/unit-${pack}/`, mesh = readFileSync(`${at}mesh.v`);
+    const { base: { rest, high }, bones = 0 } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8'));
+    const skin = bones ? readFileSync(`${at}skin.v`) : Buffer.alloc(0);
+    const corner = posed(mesh, skin, bones ? readFileSync(`${at}poses.f32`) : Buffer.alloc(0), bones);
+    const scale = (sizes as Record<string, number>)[`unit-${pack}`] ?? 1;
+    const points = Array.from({ length: mesh.length / 24 }, (_, i) => {
+      const [x, y, z] = corner(i), width = skin[i * 8] === 0 && z <= Math.fround(high) ? 1 : scale;
+      return [x * width, y * width, high + (z - high) * scale] as const;
+    });
+    return { rest, points };
+  };
   /** The outermost corners of an aircraft, without its stone. */
   const plane = (pack: string) => {
-    const mesh = readFileSync(`../assets/tabletop/unit-${pack}/mesh.v`), all: number[][] = [], outer = new Set<number[]>();
-    for (let k = 0; k < mesh.length / 24; k++) all.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
-    const body = all.filter((p) => p[2]! > 6);
+    const body = corners(pack).points.filter((p) => p[2] > 6), outer = new Set<typeof body[number]>();
     for (let k = 0; k < 600; k++) {
-      const z = 1 - (2 * k + 1) / 600, r = Math.sqrt(1 - z * z), a = k * 2.39996, far = (p: number[]) => p[0]! * r * Math.cos(a) + p[1]! * r * Math.sin(a) + p[2]! * z;
+      const z = 1 - (2 * k + 1) / 600, r = Math.sqrt(1 - z * z), a = k * 2.39996, far = (p: readonly number[]) => p[0]! * r * Math.cos(a) + p[1]! * r * Math.sin(a) + p[2]! * z;
       outer.add(body.reduce((best, p) => far(p) > far(best) ? p : best));
     }
     return [...outer];
   };
-  it.each(AIRCRAFT)('stands clear of the %s, low on the screen and from straight above, whichever way it flies', (pack) => {
-    const v = view([{ pos: { q: 1, r: 1 }, kind: pack === 'drones' ? 'CombatDrone' : 'Fighter' }]), high = pieceHeight(v, v.units[0]!, 'Rome'), points = plane(pack), aim = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
+  it.each(Object.entries(AIRCRAFT))('stands clear of the %s, low on the screen and from straight above, whichever way it flies', (pack, kind) => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind }]), high = pieceShape(v, v.units[0]!, 'Rome'), points = plane(pack), aim = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
     const land = new Board(tableStandIn(20, 20, 0, undefined, true));
     let least = Infinity, where = '';
     for (const [w, h] of [[1000, 600], [1440, 900]] as const) for (const zoom of [0.62, 1.25, 2.4, 4.8]) for (const lean of [20, 35, 50, 70, 90]) for (const low of [0.5, 0.87]) {
@@ -257,17 +279,14 @@ describe('a unit\'s badge', () => {
         if (clear < least) { least = clear; where = `zoom ${zoom}, lean ${lean}, turned ${k * 30}, at ${low} of ${h}`; }
       }
     }
-    // The reach of an aircraft is `AIRCRAFT_REACH`: a larger model needs a larger one.
     expect(least, where).toBeGreaterThan(0);
   });
   /** How far a model at rest comes out in each of 48 directions, for every 2 units of its height and what is next to them. */
-  const outline = (pack: string) => {
-    const at = `../assets/tabletop/unit-${pack}/`, mesh = readFileSync(`${at}mesh.v`);
-    const { base: { rest }, bones = 0 } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8'));
-    const corner = posed(mesh, bones ? readFileSync(`${at}skin.v`) : Buffer.alloc(0), bones ? readFileSync(`${at}poses.f32`) : Buffer.alloc(0), bones);
-    const cos = Math.cos(rest), sin = Math.sin(rest), ways = Array.from({ length: 48 }, (_, k) => [Math.cos(k * Math.PI / 24), Math.sin(k * Math.PI / 24)] as const), bands = new Map<number, number[]>();
-    for (let k = 0; k < mesh.length; k += 24) {
-      const [x, y, z] = corner(k / 24), band = Math.floor(z / 2), east = cos * x - sin * y, south = sin * x + cos * y;
+  const outline = (pack: string, heading?: number) => {
+    const { rest, points } = corners(pack);
+    const cos = Math.cos(heading ?? rest), sin = Math.sin(heading ?? rest), ways = Array.from({ length: 48 }, (_, k) => [Math.cos(k * Math.PI / 24), Math.sin(k * Math.PI / 24)] as const), bands = new Map<number, number[]>();
+    for (const [x, y, z] of points) {
+      const band = Math.floor(z / 2), east = cos * x - sin * y, south = sin * x + cos * y;
       for (const b of [band - 1, band, band + 1]) {
         let out = bands.get(b);
         if (!out) bands.set(b, out = ways.map(() => -Infinity));
@@ -286,12 +305,12 @@ describe('a unit\'s badge', () => {
     return least;
   };
   it('goes with an aircraft that clears every piece it shares its city with, stone and wings', () => {
-    const planes = AIRCRAFT.filter((p) => p !== 'drones').map((p) => [p, outline(p)] as const), apart = (a: number, b: number) => { const p = townStack(a), q = townStack(b); return { x: q.x - p.x, y: q.y - p.y }; };
+    const planes = Object.keys(AIRCRAFT).filter((p) => p !== 'drones').map((p) => [p, outline(p), outline(p, AIR_BESIDE_HEADING)] as const), apart = (a: number, b: number) => { const p = townStack(a), q = townStack(b); return { x: q.x - p.x, y: q.y - p.y }; };
     for (const pack of readdirSync('../assets/tabletop').filter((p) => p.startsWith('unit-')).map((p) => p.slice(5))) {
       if (planes.some(([p]) => p === pack)) continue;
       const piece = outline(pack);
-      for (const [name, plane] of planes) for (const [place, back] of [[BESIDE_AIR, AIR_BESIDE], [0, AIR_BEHIND], ...pack === 'settler' ? [[1, AIR_BEHIND]] : []] as const)
-        expect(gap(piece, plane, apart(place!, back!)), `${name} at ${back}, ${pack} at ${place}`).toBeGreaterThan(0.3);
+      for (const [name, plane, beside] of planes) for (const [place, back] of [[BESIDE_AIR, AIR_BESIDE], [0, AIR_BEHIND], ...pack === 'settler' ? [[1, AIR_BEHIND]] : []] as const)
+        expect(gap(piece, back === AIR_BESIDE ? beside : plane, apart(place!, back!)), `${name} at ${back}, ${pack} at ${place}`).toBeGreaterThan(0.3);
     }
     // No stone beside one unit goes farther over the edge of the hex than one of two units, the first with the largest stone there is. Behind two there is only room farther out, where a large city goes on.
     const over = (i: number, stone: number) => { const { x, y } = townStack(i); return Math.max(Math.abs(x), Math.abs(x) / 2 + Math.abs(y) * Math.sqrt(3) / 2) + stone - HEX_SIZE * Math.sqrt(3) / 2; };
@@ -300,7 +319,7 @@ describe('a unit\'s badge', () => {
   it('of an aircraft covers nothing of its neighbours, and little of the one straight behind a shared city on a turned table', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Fighter' }]), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
     const ring = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]].map(([q, r]) => hexToPixel({ q: 5 + q!, r: 5 + r! }, HEX_SIZE));
-    const [plane, man] = (['Fighter', 'Archer'] as const).map((kind) => pieceHeight(v, { ...v.units[0]!, kind }, 'Rome'));
+    const [plane, man] = (['Fighter', 'Archer'] as const).map((kind) => pieceShape(v, { ...v.units[0]!, kind }, 'Rome'));
     /** The most of any neighbour, from his feet to the top of his head, that the badge hides. */
     const hidden = (zoom: number, turn: number, place: Point) => {
       const c = cam(50, turn, zoom), r = badgeRadius(HEX_SIZE * zoom), cloth = standardBox(r, 0), { x, y } = pieceSpot(c, W, H, { x: at.x + place.x, y: at.y + place.y }, plane!).badge;
@@ -394,7 +413,7 @@ describe('a unit\'s badge', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), at = v.units[0]!;
     expect(pieceHeight(v, at, 'Rome')).toBe(46);
     expect(pieceHeight(v, { ...at, kind: 'Archer' }, 'Egypt')).toBe(27);
-    expect(pieceHeight(v, { ...at, kind: 'Tank' }, 'India')).toBe(27);
+    expect(pieceHeight(v, { ...at, kind: 'Tank' }, 'India')).toBeCloseTo(27 * sizes['unit-tank'] - 2.772 * (sizes['unit-tank'] - 1));
     // Turning the table moves only the War Elephant's.
     const c = cam(50, 0), p = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
     for (const high of [12, 27, 40, 46]) expect(pieceSpot(c, W, H, p, high).badge.y).toBeCloseTo(worldToScreen(c, W, H, p.x, p.y, high).y - badgeRadius(HEX_SIZE * 1.25) - 7);

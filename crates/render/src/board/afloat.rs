@@ -18,12 +18,12 @@ const OFTEN: f32 = 0.105;
 const WIND: [f32; 2] = [0.966, -0.259];
 /// From one swell to the next, in map units: a little over two hexes, so that neighbours are never in step.
 const LONG: f32 = 150.;
-/// How deep the hull lies in the water, in map units. Its keel was made level with the ground.
+/// How deep the hull lies in the water, in units of its pack. Its keel was made level with the ground.
 pub const DRAFT: f32 = 1.3;
 /// The hull where the water meets it, for the tests: half its length, half its width, and where its middle lies along the
-/// pack's y. As in afloat.wgsl.
+/// pack's y, in map units. As in afloat.wgsl.
 #[cfg(test)]
-const HULL: [f32; 3] = [17., 3.8, -1.5];
+const HULL: [f32; 3] = [21.2, 4.7, -1.9];
 /// How steeply the swell tips a boat, and how far it lifts one.
 const TIP: f32 = 0.034;
 const LIFT: f32 = 0.35;
@@ -178,12 +178,13 @@ mod tests {
         assert!(water.contains("let wind = vec2(.966,-.259);"));
         assert_eq!((OFTEN, WIND), (0.105, [0.966, -0.259]));
         let foam = include_str!("afloat.wgsl");
-        assert!(foam.contains("const HULL = vec3(17.,3.8,-1.5);") && foam.contains("(HULL.x+4.)"));
-        assert_eq!((HULL, FOAM), ([17., 3.8, -1.5], 4.));
+        assert!(foam.contains("const HULL = vec3(21.2,4.7,-1.9);") && foam.contains("(HULL.x+4.)"));
+        assert_eq!((HULL, FOAM), ([21.2, 4.7, -1.9], 4.));
     }
 
     #[test]
     fn a_boat_moves_a_little_and_smoothly_and_lies_in_the_water() {
+        let scale = crate::board::models::unit_scale("unit-ship");
         let mut most = 0_f32;
         let mut last = boat(1, HOME, 0.125, 1.);
         for tick in 2..2000 {
@@ -191,8 +192,11 @@ mod tests {
             let tip = now[1].hypot(now[2]);
             most = most.max(tip);
             // Neither end of the keel comes clear of the water, and the gunwale, over 3 higher, never goes under.
-            assert!(now[0] + HULL[0] * tip < DRAFT + 0.2, "{now:?}");
-            assert!(DRAFT - now[0] + HULL[0] * tip < 3., "{now:?}");
+            assert!(now[0] + HULL[0] * tip < scale * DRAFT + 0.2, "{now:?}");
+            assert!(
+                scale * DRAFT - now[0] + HULL[0] * tip < 3. * scale,
+                "{now:?}"
+            );
             for k in 0..3 {
                 let far = (now[k] - last[k]).abs() * [1., 20., 20.][k];
                 assert!(far < 0.2, "{far} in one frame");
@@ -209,13 +213,14 @@ mod tests {
         let holds = &pack.bend.as_ref().unwrap().holds;
         let level = &pack.models["ship"].levels[0];
         let own = level.corners.start as usize..level.corners.end as usize;
+        let scale = crate::board::models::unit_scale("unit-ship");
         // The hull is the boat's second bone. What lies under the water of it, and a little over.
         let water = crate::board::rings::STONE + DRAFT;
         let wet: Vec<_> = pack.corners[own.clone()]
             .iter()
             .zip(&holds[own])
             .filter(|(c, h)| h.bones[0] == 1 && c.position[2] < water + 0.3)
-            .map(|(c, _)| c.position)
+            .map(|(c, _)| c.position.map(|v| v * scale))
             .collect();
         let [long, wide, aft] = HULL;
         let most = |of: &dyn Fn(&[f32; 3]) -> f32| wet.iter().map(of).fold(f32::MIN, f32::max);
@@ -226,7 +231,7 @@ mod tests {
         ];
         for (is, made) in measured
             .into_iter()
-            .zip([long, wide, crate::board::rings::STONE])
+            .zip([long, wide, scale * crate::board::rings::STONE])
         {
             assert!((is - made).abs() < 0.1 * made, "{measured:?}");
         }

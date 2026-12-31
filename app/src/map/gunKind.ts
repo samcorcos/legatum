@@ -1,3 +1,4 @@
+import sizes from '../../../crates/render/unitScale.json';
 import type { Faction, UnitKind } from '../types';
 
 // Guns, armour, vehicles and the two animal teams are rigid models. The 2D layer reads these too, so
@@ -41,4 +42,32 @@ export function isArtilleryKind(kind: UnitKind | undefined): kind is keyof typeo
 
 export function isGunKind(kind: UnitKind): kind is GunKind {
   return isArtilleryKind(kind) || isArmourKind(kind) || isVehicleKind(kind);
+}
+
+// Facing one another across a hex, the two long guns pass to the right of each other.
+export function gunTurn(kind: UnitKind, faction: Faction | null | undefined): number {
+  return kind === 'MainBattleTank' || kind === 'Tank' && faction === 'Germany' ? Math.PI / 36 : 0;
+}
+
+/** Same pack names as board/cast.rs. The renderer applies these after posing the model. */
+const machineScale = {
+  EarlyTank: sizes['unit-landship'], Tank: sizes['unit-tank'], MainBattleTank: sizes['unit-main-battle-tank'],
+  MechanisedInfantry: sizes['unit-carrier'], AutonomousArmour: sizes['unit-autonomous-armour'],
+  RocketArtillery: sizes['unit-rockets'], FieldCannon: sizes['unit-gun'], Howitzer: sizes['unit-howitzer'],
+  Artillery: sizes['unit-artillery'], CombatDrone: sizes['unit-drones'], HunterKiller: sizes['unit-walker'],
+} satisfies Record<GunKind, number>;
+
+export function groundScale(kind: UnitKind, faction?: Faction): number {
+  if (kind === 'Tank' && faction === 'Germany') return sizes['unit-panzer'];
+  return isGunKind(kind) ? machineScale[kind] : 1;
+}
+
+/** The stone that every unit pack was made on (`rings::STONE` in crates/render/src/board). It isn't drawn, and whatever stands on the ground
+ *  is that much lower than its pack says. A drone hangs in the air as high as on its rod. */
+export const STONE = 2.772;
+export const lowered = (kind: UnitKind) => kind === 'CombatDrone' ? 0 : STONE;
+
+/** The renderer sizes a piece from the top of its stone. */
+export function onStone(high: number, scale: number): number {
+  return high * scale - (scale - 1) * STONE;
 }

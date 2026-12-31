@@ -243,17 +243,17 @@ fn leant(p: vec3f, s: Stand) -> vec3f {
     }
     let high = max(p.z-2.8,0.);
     // A body gives at the waist and above, hardly at the knees. A vehicle keeps its shape, and rocks over wheels that stay on the ground.
-    if (way&3u) == 1u { return vec3(p.xy-s.tip*high*min(high/26.,1.),p.z); }
+    if (way&3u) < 2u { return vec3(p.xy-s.tip*high*min(high/26.,1.),p.z); }
     return vec3(p.xy-s.tip*high,p.z+dot(s.tip,p.xy)*smoothstep(1.,7.,high));
 }
-fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+leant(turned(p*s.at.w,s.turn),s); }
+fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+s.at.w*leant(turned(p,s.turn),s); }
 fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
     v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
     // A lost machine is black (`lean::char`): in patches, and only a little where it touches the ground.
     let way = u32(s.tint.z*255.+.5);
     var burnt = 0.;
-    if way < 128u {
+    if way < 128u && (way&3u) != 0u {
         let patchy = sin(c.p.x*.9+c.p.z*.7)*sin(c.p.y*.8-c.p.z*.5);
         burnt = f32(way>>2u)/31.*mix(.2,.76+.1*patchy,smoothstep(2.4,3.2,c.p.z));
     }
@@ -266,13 +266,23 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     let shown = (s.tint.w*255.-128.)/127.;
     if shown >= 0. && shown < 1. && s.tint.z < .5 {
         // Contact shade goes by depth alone (finish.wgsl), and would keep the print of one who is gone. So as he fades he goes back
-        // from the eye, each place along its own line of sight, till he is all but flat on the ground, half gone. The ground is
-        // at the height of his soles, 2.77 over his foot (`rings::STONE`). Nothing moves on the screen. He may not go slower: the shade under a leg is as dark over a small gap as over a wide one. He keeps a
+        // from the eye, each place along its own line of sight, till he is all but flat on the ground, half gone. Nothing moves
+        // on the screen. He may not go slower: the shade under a leg is as dark over a small gap as over a wide one. He keeps a
         // little of it, or no part of him would hide the parts behind it, and they would be laid over one another.
-        let ground = board.eye+(v.p-board.eye)*max((s.at.z+3.27-board.eye.z)/(v.p.z-board.eye.z),1.);
+        // The ground is at the height of his soles (`rings::STONE`).
+        let sole = s.at.z+2.772*s.at.w;
+        let ground = board.eye+(v.p-board.eye)*max((sole+.5-board.eye.z)/(v.p.z-board.eye.z),1.);
         let up = max(2.*shown-1.,0.);
+        // That brings all of him down at once, and what was too high to shade the ground comes within reach of it. A fallen horse is
+        // so big that the ground beside it would darken. So a rider sinks into the ground instead, evenly, the low parts first.
+        // In the fall to his left that shade would still lie on the ground while his shadow moves over it. There all that is higher than a unit
+        // comes down to one at once, so that the shade goes first.
+        let way = u32(s.tint.z*255.+.5);
+        let high = max(v.p.z-sole,.1);
+        let sunk = select(1.-30.*(1.-shown)/high,min(1.,up/high),way == 4u);
+        let left = select(up*up,sunk,(way&3u) == 0u);
         let flat_on = board.view*vec4(ground,1.);
-        v.clip.z = mix(flat_on.z/flat_on.w*v.clip.w,v.clip.z,max(up*up,.03));
+        v.clip.z = mix(flat_on.z/flat_on.w*v.clip.w,v.clip.z,max(left,.03));
     }
     return v;
 }

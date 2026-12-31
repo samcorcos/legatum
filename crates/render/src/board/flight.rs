@@ -165,7 +165,7 @@ fn bone_of_body(k: usize) -> usize {
 }
 
 /// Which part of a level each of its corners belongs to: those that touch are one, across a seam in the paint too.
-pub fn parts(places: &[Vec3], order: &[u16]) -> Vec<usize> {
+pub(super) fn parts(places: &[Vec3], order: &[u16]) -> Vec<usize> {
     fn root(up: &mut [usize], mut k: usize) -> usize {
         while up[k] != k {
             up[k] = up[up[k]];
@@ -424,7 +424,8 @@ impl Air {
         let aside = HELD * stand.scale * roll.sin();
         stand.at[0] += aside * c;
         stand.at[1] += aside * s;
-        stand.at[2] = self.height + HELD * stand.scale * (1. - roll.cos());
+        // The page projects bombs, tracers and smoke at height + HELD, whatever the wingspan.
+        stand.at[2] = self.height + HELD * (1. - stand.scale * roll.cos());
         stand.scale *= roll.cos();
         stand.tip = [c, s].map(|k| (roll.tan() * k * f32::from(i16::MAX)).round() as i16);
         // It turns whole (`leant` in models.wgsl).
@@ -520,7 +521,7 @@ impl Flight {
                 let way = if n % 2 == 0 { 1. } else { -1. };
                 let luck = hash3(id as i32, n as i32, 3645) as f32;
                 (shown > 0.01).then(|| Disc {
-                    hub: (hub + lean(hub - foot - Vec3::Z * super::lean::ROD)).into(),
+                    hub: (hub + lean(hub - foot - Vec3::Z * super::lean::ROD * s.scale)).into(),
                     shown,
                     spoke: turned(Vec3::X),
                     turned: TAU * (luck + way * seconds / 9.).fract(),
@@ -916,21 +917,24 @@ mod tests {
         let hubs = |s: &Stand| -> Vec<Vec3> {
             (flight.discs(1, s, 0.).map(|d| Vec3::from(d.hub))).collect()
         };
-        let ground = level(Stand::new([100., 40., 0.], 0.7, true));
-        let mut leans = ground;
-        super::super::lean::give(&mut leans, [0.2, -0.1], super::super::lean::FLIES);
-        let (still, leant) = (hubs(&ground), hubs(&leans));
-        assert!(!still.is_empty() && still.len() == leant.len());
-        for (a, b) in still.iter().zip(&leant) {
-            let arm = *a - vec3(100., 40., super::super::lean::ROD);
-            // `leant` in models.wgsl.
-            let tip = leans.tip.map(|t| f32::from(t) / f32::from(i16::MAX));
-            let by = vec3(
-                -tip[0] * arm.z,
-                -tip[1] * arm.z,
-                tip[0] * arm.x + tip[1] * arm.y,
-            );
-            assert!(b.distance(*a + by) < 0.01, "{a} {b}");
+        let mut ground = level(Stand::new([100., 40., 0.], 0.7, true));
+        for scale in [1., 1.4, super::super::models::unit_scale("unit-bomber")] {
+            ground.scale = scale;
+            let mut leans = ground;
+            super::super::lean::give(&mut leans, [0.2, -0.1], super::super::lean::FLIES);
+            let (still, leant) = (hubs(&ground), hubs(&leans));
+            assert!(!still.is_empty() && still.len() == leant.len());
+            for (a, b) in still.iter().zip(&leant) {
+                let arm = *a - vec3(100., 40., super::super::lean::ROD * ground.scale);
+                // `leant` in models.wgsl.
+                let tip = leans.tip.map(|t| f32::from(t) / f32::from(i16::MAX));
+                let by = vec3(
+                    -tip[0] * arm.z,
+                    -tip[1] * arm.z,
+                    tip[0] * arm.x + tip[1] * arm.y,
+                );
+                assert!(b.distance(*a + by) < 0.01, "{a} {b}");
+            }
         }
         let air = |roll| {
             let mut s = ground;
@@ -952,9 +956,15 @@ mod tests {
 
     #[test]
     fn an_aircraft_banks_about_itself() {
-        for turn in [0., 1.1, -2.6] {
+        for (turn, piece) in [
+            (0., "unit-foot"),
+            (1.1, "unit-fighter"),
+            (-2.6, "unit-bomber"),
+        ] {
+            let size = super::super::models::unit_scale(piece);
             for roll in [0., 0.5, -0.5] {
                 let mut stand = Stand::new([100., 40., 0.], turn, true);
+                stand.scale = size;
                 let air = Air {
                     height: 62.,
                     roll,
@@ -980,9 +990,15 @@ mod tests {
                 // Its nose is to the south at turn 0, and so its right wing to the west.
                 let [right, nose, top] = [-Vec3::X, Vec3::Y, Vec3::Z]
                     .map(|d| put(vec3(0., 0., HELD) + d * 20.) - middle);
-                assert!((right.z + 20. * roll.sin()).abs() < 0.02, "{turn} {roll}");
+                assert!(
+                    (right.z + 20. * size * roll.sin()).abs() < 0.02,
+                    "{turn} {roll}"
+                );
                 for side in [right, nose, top] {
-                    assert!((side.length() - 20.).abs() < 0.02, "{turn} {roll}: {side}");
+                    assert!(
+                        (side.length() - 20. * size).abs() < 0.02,
+                        "{turn} {roll}: {side}"
+                    );
                 }
                 assert!(right.dot(top).abs() < 0.1 && nose.z.abs() < 0.02);
             }
