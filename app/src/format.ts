@@ -432,10 +432,12 @@ function combinedAssaults(events: Event[]): Map<string, Battle[]> {
   for (const [key, group] of groups) if (group.length < 2) groups.delete(key);
   return groups;
 }
+/** A shot that found a fallen, empty city at its last population (#4380): it did no damage at all. */
+const didNothing = (b: Battle) => b.ranged && b.defender.kind === 'City' && b.damage_to_defender === 0 && b.defender_hp_after <= 0;
 /** Ranged battles grouped by defender, kept only for simultaneous multi-attacker volleys (distinct attackers sharing final defender HP). */
 function rangedVolleys(events: Event[]): Map<string, Battle[]> {
   const groups = new Map<string, Battle[]>();
-  for (const e of events) if (e.type === 'Battle' && e.ranged && typeof e.attacker === 'number') {
+  for (const e of events) if (e.type === 'Battle' && e.ranged && typeof e.attacker === 'number' && !didNothing(e)) {
     const key = assaultKey(e.defender);
     groups.set(key, [...(groups.get(key) ?? []), e]);
   }
@@ -707,7 +709,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const cityAlloc = cityBattleAllocation(e, ctx);
   const s = cityAlloc?.strike ?? null;
   // A shot at a city already on its last population did nothing (#4380): no health to take off.
-  const harmless = d.kind === 'City' && e.ranged && e.damage_to_defender === 0 && e.defender_hp_after <= 0;
+  const harmless = didNothing(e);
   const totalOnly = harmless || cityAlloc !== null && (!cityAlloc.splitKnown || (s!.walls === 0 && s!.hp === 0));
   const wallsHit = !totalOnly && s !== null && s.walls > 0;
   const toDefWalls = wallsHit ? wallsLoss(s!.walls, d.owner, e.attacker_owner, mine, wallsWord) : null;
@@ -1025,7 +1027,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: none ? 'neutral' : mine(e.owner) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
         details: [over > 0
           ? (mine(e.owner) ? `${overRule} Fighters or an Air Defence stop strikes.` : overRule)
-          : mine(e.owner) ? 'A unit inside takes the hits first.' : none ? 'Only a melee unit can capture it.' : 'Each hit on a city at 0 health with nobody in it kills 1 population, but never its last.'],
+          : none ? (mine(e.owner) ? 'An enemy melee unit can capture it. Move a unit in.' : 'Move a melee unit in to take it.') : mine(e.owner) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population, but never its last.'],
       });
     }
     case 'CityRazed': {
@@ -2130,6 +2132,8 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
     // A support order that stood by a second quiet turn has one line, its stop.
     if (e.type === 'MoveBlocked' && e.toward && !e.reason.startsWith(MOVE_STOPPED_PREFIX) && ctx.ownCityAt?.(e.toward)
       && events.some((x) => x.type === 'MoveBlocked' && x.unit === e.unit && x.reason.startsWith(MOVE_STOPPED_PREFIX))) continue;
+    // The city's own line says what the bombardment did, so a shot that did nothing has none.
+    if (e.type === 'Battle' && didNothing(e) && events.some((x) => x.type === 'CityBombarded' && hexEq(x.at, e.at))) continue;
     if (e.type === 'UnitDestroyed') {
       const unitKey = assaultKey({ kind: 'Unit', unit: e.unit, owner: e.owner, unit_kind: e.unit_kind });
       const inAssault = assaults.has(unitKey) || !!volleys.get(unitKey)?.some((b) => b.defender_hp_after <= 0);

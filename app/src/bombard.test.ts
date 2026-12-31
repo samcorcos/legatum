@@ -40,7 +40,7 @@ describe('exposed cities (rules 141)', () => {
     expect(after(2, [shot(1), shot(2, { q: 0, r: 0 }), { type: 'MoveUnit', unit: 3, to: at }]).bombard).toEqual({ population: 2, population_lost: 1 });
     const wasted = after(2, [shot(2)]);
     expect(bombardText(wasted, 'Geneva', false)).toEqual({ title: 'Adds nothing at Geneva',
-      detail: 'Your other attacks already take it to 1 population. Capture it with a melee unit.', note: 'The shot does nothing unless an enemy unit moves in.' });
+      detail: 'Your other attacks already take it to 1 population. Move a melee unit in to take it.', note: 'The shot does nothing unless an enemy unit moves in.' });
     expect(strikeOutcome(wasted, true)).toBe('No effect: your other attacks already take it to 1 population');
     expect(bombardText(after(3, [shot(2)]), 'Geneva', false)).toMatchObject({ title: 'Kills 1 population', detail: 'Geneva has 3 population; it will have 1 with your other attacks.' });
     // At its last population no other attack is to blame.

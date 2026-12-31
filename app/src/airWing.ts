@@ -239,7 +239,7 @@ export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind,
   const range = strikeRange(kind);
   const { hostile, peaceful } = spotsIn(view, city, effectiveRange(kind), orders);
   const floored = hostile.length ? undefined : view.cities.find((c) => atWar(view, c.owner) && cityAtFloor(view, c) && distance(c.pos, city.pos) <= effectiveRange(kind));
-  if (floored) return `Air strikes can't kill the last population of ${floored.name}. Capture it with a melee unit.`;
+  if (floored) return `Air strikes can't kill the last population of ${floored.name}. Move a melee unit in to take it.`;
   if (peaceful.length) return `${peacefulNames(view, peaceful)} ${warToStrike(view, peaceful, orders)}.`;
   // Spared barbarians are in reach but never attack you, so the card asks for no answer over them (`airState`).
   if (hostile.length && barbariansSpareMe(view) && hostile.every((s) => isBarbarian(s.owner))) {

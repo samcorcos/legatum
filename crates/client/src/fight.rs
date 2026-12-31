@@ -635,13 +635,13 @@ fn bombard_card(
         let (title, detail) = if lost == 0 && earlier > 0 {
             (
                 format!("Adds nothing at {name}"),
-                "Your other attacks already take it to 1 population. Capture it with a melee unit."
+                "Your other attacks already take it to 1 population. Move a melee unit in to take it."
                     .into(),
             )
         } else if lost == 0 {
             (
                 format!("Can't hurt {name}"),
-                "Ranged attacks can't kill its last population. Capture it with a melee unit."
+                "Ranged attacks can't kill its last population. Move a melee unit in to take it."
                     .into(),
             )
         } else {

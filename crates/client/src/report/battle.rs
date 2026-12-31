@@ -134,7 +134,7 @@ pub fn combined_assaults<'a>(ctx: &Ctx<'a>) -> Groups<'a> {
 
 /// Ranged battles by defender, only volleys: several attackers at once, sharing the defender's final health.
 pub fn ranged_volleys<'a>(ctx: &Ctx<'a>) -> Groups<'a> {
-    let mut out = grouped(ctx, |b| b.ranged);
+    let mut out = grouped(ctx, |b| b.ranged && !did_nothing(b));
     out.retain(|(_, g)| {
         g.iter().any(|b| b.attacker != g[0].attacker)
             && g.iter()
@@ -596,6 +596,11 @@ fn city_loss(walls_lost: i32, hp_lost: i32, walls: &str) -> String {
     parts.join(" and ")
 }
 
+/// TS `didNothing`: a shot that found a fallen, empty city at its last population (#4380).
+pub fn did_nothing(b: &Battle) -> bool {
+    b.ranged && b.damage_to_defender == 0 && b.defender_hp_after <= 0 && b.defender_unit().is_none()
+}
+
 /// TS `battleLine`.
 pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
     use UnitKind::{Biplane, Fighter, JetFighter, StealthFighter};
@@ -620,10 +625,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
         format!(",{from}")
     };
     // A shot at a city already on its last population did nothing (#4380): no health to take off.
-    let harmless = b.ranged
-        && b.damage_to_defender == 0
-        && b.defender_hp_after <= 0
-        && b.defender_unit().is_none();
+    let harmless = did_nothing(b);
     // The city's loss, when it can be told apart: Walls, then health.
     let strike = city_strike(ctx, b);
     let split = strike

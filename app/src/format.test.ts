@@ -1268,16 +1268,19 @@ describe('air strike volleys and bombardment (#1719)', () => {
 
     const last = formatEvent({ type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }, ctx);
     expect(last.text).toBe("Hollow Crown's city Tithe Station lost no population to your bombardment: ranged attacks can't kill the last one");
-    expect(last.details[0]).toBe('Only a melee unit can capture it.');
-    // The shot's own line takes no health off a city that has none.
+    expect(last.details[0]).toBe('Move a melee unit in to take it.');
+    const ours = formatEvent({ type: 'CityBombarded', city: 1, owner: 0, by: 2, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }, ctx);
+    expect(ours.details[0]).toBe('An enemy melee unit can capture it. Move a unit in.');
+    // A shot that did nothing gets no line of its own; without the city's line, it takes no health off.
     const wasted: Event = { type: 'Battle', attacker: 10, attacker_owner: 0, defender: { kind: 'City', city: 1, owner: 2 }, at: { q: 2, r: 2 }, attacker_at: { q: 0, r: 0 },
       attacker_strength: { total: 30, parts: [] }, defender_strength: { total: 20, parts: [] }, attacker_roll: 0, defender_roll: 0, meeting: false,
       damage_to_attacker: 0, damage_to_defender: 0, attacker_hp_after: 100, defender_hp_after: 0, ranged: true };
     const lines = formatEvents([wasted, { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }], { ...ctx, cityHpBefore: () => 0 });
-    expect(lines).toHaveLength(2);
-    expect(lines[0].text).toMatch(/: no damage \(already at 0 health\)$/);
-    expect(lines[0].hp).toBeUndefined();
-    expect(lines[0].tone).toBe('neutral');
+    expect(lines.map((l) => l.text)).toEqual([last.text]);
+    const alone = formatEvents([wasted], { ...ctx, cityHpBefore: () => 0 })[0];
+    expect(alone.text).toMatch(/: no damage \(already at 0 health\)$/);
+    expect(alone.hp).toBeUndefined();
+    expect(alone.tone).toBe('neutral');
 
     // A sack the same turn is its own line.
     const sack: Event[] = [

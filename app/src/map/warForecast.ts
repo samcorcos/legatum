@@ -31,9 +31,9 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
       // Shots and strikes already ordered on an empty fallen city leave this one fewer people to hit (#4380).
       f = afterOrderedHits(f, view, accepted, unit, at);
       // The same past a garrison at 0 health and 0 Walls. The core's pooled fight says what your other attacks leave: if they
-      // kill the garrison, this strike finds an empty city and can only kill population.
+      // kill the garrison, this strike finds an empty city and can only kill population (`liberated_to` still says who gets it back).
       const city = view.cities.find((c) => hexEq(c.pos, at));
-      if (client.assault && city && city.hp <= 0 && (city.walls_hp ?? 0) <= 0 && f.garrison && f.liberated_to == null
+      if (client.assault && city && city.hp <= 0 && (city.walls_hp ?? 0) <= 0 && f.garrison
         && view.aircraft?.some((a) => a.id === unit)) {
         const others = assaultAlongside(view, unit, at, accepted).filter((a) => a.unit !== unit && a.mode === 'Ranged');
         const pooled = others.length === 0 ? null

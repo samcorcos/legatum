@@ -88,19 +88,24 @@ describe('a forecast for the planned turn', () => {
 
   it('a second Bomber over a garrison the first one kills finds an empty city (#4380)', () => {
     const at = { q: 5, r: 3 };
-    const shown = (population: number, ordered: boolean, guardLeft = 0) => {
+    const second = (population: number, ordered: boolean, guardLeft = 0, liberated_to?: number) => {
       const v = { ...peaceView(), aircraft: [7, 8].map((id) => ({ id, kind: 'Bomber', owner: 0, city: 1, hp: 100 })),
-        cities: [{ id: 2, owner: 1, pos: at, hp: 0, walls_hp: 0, population }] } as unknown as PlayerView;
+        cities: [{ id: 2, owner: 1, pos: at, hp: 0, walls_hp: 0, population }],
+        units: liberated_to === undefined ? [] : [{ ...unit(9, 1, 5), pos: at, hp: 1, occupation_lock: 0 }] } as unknown as PlayerView;
       const client = {
         forecast: () => ({ ...hit(1, 100), garrison: { shielded: false, hp: 1 }, ...(population > 1 ? { spill: { population, population_lost: 1 } } : {}) }),
-        assault: () => ({ garrison: { hp_after: guardLeft }, shares: [{ unit: 7, population: guardLeft === 0 && population > 1 ? 1 : 0 }] }),
+        assault: () => ({ liberated_to, garrison: { hp_after: guardLeft }, shares: [{ unit: 7, population: guardLeft === 0 && population > 1 ? 1 : 0 }] }),
       } as unknown as Parameters<typeof warForecast>[0];
-      return strikeOutcome(warForecast(client, v, ordered ? [{ type: 'AirStrike', plane: 7, target: at }] : []).forecast(8, at, 'Ranged')!, true);
+      return warForecast(client, v, ordered ? [{ type: 'AirStrike', plane: 7, target: at }] : []).forecast(8, at, 'Ranged');
     };
+    const shown = (population: number, ordered: boolean, guardLeft = 0) => strikeOutcome(second(population, ordered, guardLeft)!, true);
     expect(shown(2, false)).toBe('Destroys the garrison · −1 population');
     expect(shown(2, true)).toBe('No effect: your other attacks already take it to 1 population');
     expect(shown(3, true)).toBe('−1 population');
     expect(shown(1, true)).toBe("No effect: a strike can't kill the last population");
+    // A locked garrison: the city still goes home, and the second Bomber promises nothing more.
+    const freed = second(2, true, 0, 0)!;
+    expect([freed.liberated_to, freed.spill, freed.bombard]).toEqual([0, undefined, { population: 2, population_lost: 0, earlier: 1 }]);
     // The garrison outlives the other strike, so this one still has it to kill.
     expect(shown(2, true, 40)).toBe('Destroys the garrison · −1 population');
   });

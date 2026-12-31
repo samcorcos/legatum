@@ -11,7 +11,7 @@ import { playerColor } from '../theme';
 import { useGame } from '../store';
 import { WALLS_STONE } from '../map/siegeMark';
 import { teammateMayMeetDefence } from '../airWing';
-import { assaultShareLines, bombardText, compassFrom, garrisonHeadline, homecoming } from './forecastWarnings';
+import { assaultShareLines, bombardText, compassFrom, garrisonHeadline, homecoming, liberationLine } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
@@ -336,7 +336,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
   if (bombard && assault?.sack_gold == null) {
     return (
       <div className="forecast-summary" data-testid="forecast-summary" data-verdict="bombard">
-        <div className="forecast-summary-line"><b className="forecast-summary-verdict">{bombard.title}</b><span>{bombard.detail}</span></div>
+        <div className="forecast-summary-line"><b className="forecast-summary-verdict">{bombard.title}</b><span>{f.liberated_to != null ? liberationLine(view, view.cities.find((c) => hexEq(c.pos, target))!.name, f.liberated_to) : bombard.detail}</span></div>
         {bombard.note && <div className="forecast-summary-shield" data-testid="forecast-bombard-note">{bombard.note}</div>}
       </div>
     );
@@ -401,7 +401,7 @@ function BombardCard({ f, view, unit, target, placed }: { f: BattleForecast; vie
       <div className={`forecast-head ${f.bombard!.camp || f.bombard!.population_lost > 0 ? 'good' : 'even'}`}>
         <span className="forecast-kind">Ranged strike</span>
         <div className="forecast-verdict" data-testid="forecast-headline">{t.title}</div>
-        <div className="forecast-outcome" data-testid="forecast-outcome">{t.detail}</div>
+        <div className="forecast-outcome" data-testid="forecast-outcome">{f.liberated_to != null && city ? liberationLine(view, city.name, f.liberated_to) : t.detail}</div>
       </div>
       {t.note && <div className="forecast-shield" data-testid="forecast-bombard-note">{t.note}</div>}
     </div>

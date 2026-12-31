@@ -234,7 +234,7 @@ fn exposed_line(view: &PlayerView, city: &CityView) -> Option<&'static str> {
             "Undefended: each hit kills 1 population, down to 1. Move a unit in: it takes the hits first."
         }
     } else if city.population <= POPULATION_FLOOR {
-        "Undefended: ranged attacks can't kill its last population. Capture it with a melee unit."
+        "Undefended: ranged attacks can't kill its last population. Move a melee unit in to take it."
     } else {
         "Undefended: each hit kills 1 population, down to 1. A melee unit can capture it."
     })

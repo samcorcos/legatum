@@ -394,7 +394,7 @@ fn validate_strike(
     match battle::target_at(state, player, target) {
         Ok(_) => match super::bombard::at_floor(state, player, target) {
             Some(c) => Err(format!(
-                "Air strikes can't kill the last population of {}. Capture it with a melee unit.",
+                "Air strikes can't kill the last population of {}. Move a melee unit in to take it.",
                 c.name
             )),
             None => Ok(()),

@@ -61,7 +61,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await hoverUntil(page, fx.lastPos, 'forecast-bombard');
     await expect(page.getByTestId('forecast-headline')).toHaveText(/^Can't hurt /);
     // At the floor of 1 population the card warns, before the order, that the shot does nothing by itself (#4380).
-    await expect(page.getByTestId('forecast-outcome')).toHaveText("Ranged attacks can't kill its last population. Capture it with a melee unit.");
+    await expect(page.getByTestId('forecast-outcome')).toHaveText("Ranged attacks can't kill its last population. Move a melee unit in to take it.");
     await expect(page.getByTestId('forecast-bombard-note')).toHaveText('The shot does nothing unless an enemy unit moves in.');
     await page.screenshot({ path: path.join(shots, `forecast-last-${width}.png`) });
 

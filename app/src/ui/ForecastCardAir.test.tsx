@@ -179,6 +179,12 @@ describe('an air strike on a walled city', () => {
     expect(container.textContent).toContain('Nicaea has fallen: this strike hits its Tank garrison (32 health).');
     expect(container.textContent).not.toContain('this shot hits');
 
+    // Your other attacks already free the city: the card says who gets it back, and that this strike adds nothing.
+    render(<ForecastCard forecast={{ ...spillForecast, spill: undefined, liberated_to: v.me, bombard: { population: 2, population_lost: 0, earlier: 1 } }} ranged view={v} unit={bomber} target={city.pos} />);
+    expect(container.textContent).toContain('Adds nothing at Nicaea');
+    expect(container.textContent).toContain('Nicaea returns to you unless a replacement arrives.');
+    expect(container.textContent).not.toMatch(/kills? the garrison|destroy the garrison|Move a melee unit in/);
+
     // Ground ranged unit still uses "shot".
     const groundForecast: BattleForecast = { ...spillForecast, spill: undefined };
     render(<ForecastCard forecast={groundForecast} ranged view={v} unit={archer} target={city.pos} />);
