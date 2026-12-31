@@ -89,9 +89,10 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Replaceable Parts | Sewing machines and reapers | Digital History |
 | Indirect Fire | First World War: guns pulled out of sight; observers; tourist maps; 32 million maps | Australian War Memorial (all); HistoryNet (the war) |
 | Indirect Fire | Hidden guns found by sound, to within 25 yards | HistoryNet; Australian War Memorial (the method) |
-| Air Power | July to October 1940; the losses; no control of the sky | BBC (all; the losses are its estimate); The Battle of Britain (the months) |
+| Air Power | July to October 1940 | BBC; Imperial War Museums |
+| Air Power | The losses (an estimate); no control of the sky; no invasion | BBC |
 | Air Power | Radar stations on the south and east coasts; low aircraft; smaller stations; observers; one headquarters; fighters sent late | RAF Benevolent Fund; The Battle of Britain (the stations) |
-| Armoured Warfare | 15 September 1916, first use of tanks; new crews; 2.3 km; Haig asks for more | The Tank Museum; National Army Museum (the date, the trenches, the secret); History of War (the date) |
+| Armoured Warfare | 15 September 1916, first use of tanks; new crews; 2.3 km; Haig asks for more | The Tank Museum; National Army Museum (the date, the trenches, the tank kept secret); History of War (the date) |
 | Armoured Warfare | 49 tanks, not all in the battle; the main street of Flers | History of War |
 | Electronics | Relays and valves; Flowers's finding | IEEE Spectrum |
 | Electronics | Colossus in use in early 1944; paper tape; ten by the end of the war | IEEE Spectrum; National Museum of Computing; Stanford University |
@@ -99,6 +100,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Mass Mobilisation | 23 August 1793; what each group had to do | HistoryNet; Fordham University |
 | Mass Mobilisation | More than a million men | HistoryNet |
 | Mass Mobilisation | Britain calls men up in 1916 | The Gazette; Encyclopedia.com |
+| Mass Mobilisation | Britain relied on volunteers before that | The Gazette |
 | Penicillin | 1928; mould on a dish of bacteria | Nobel Prize; Science History Institute |
 | Penicillin | Florey in the United States, 1941; Peoria; the melon; ready by June 1944 | University of Wisconsin–Madison; HistoryNet |
 | Penicillin | Too little for one patient; millions of doses | University of Wisconsin–Madison |
@@ -116,7 +118,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Guided Missiles | September 1944 | Australian War Memorial; National Air and Space Museum |
 | Guided Missiles | Forced labour and deaths; later rockets | National Air and Space Museum; Australian War Memorial (forced labour and deaths) |
 | Jet Engines | Whittle's patent, 1930; the Air Ministry | Air & Space Forces Magazine; Stanford University (the patent); BBC (the Air Ministry) |
-| Jet Engines | 27 August 1939 | Air & Space Forces Magazine; History of War; Stanford University |
+| Jet Engines | 27 August 1939, the first aircraft under jet power alone | Air & Space Forces Magazine; History of War; Stanford University |
 | Jet Engines | 15 May 1941 | Air & Space Forces Magazine; BBC |
 | Jet Engines | Whittle knew nothing of the German work | Air & Space Forces Magazine |
 | Jet Engines | Jet fighters on both sides | BBC (the Meteor); Stanford University (the Me 262) |
@@ -124,6 +126,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Mechanised Warfare | BMP: production in 1966; eight soldiers; firing ports; crosses water | History of War; HistoryNet; US Army (gun, missile, water) |
 | Mechanised Warfare | American, German and British vehicles after it | History of War |
 | Semiconductors | December 1947; two contacts on germanium | Computer History Museum; PBS; Nobel Prize, information technology (the date) |
+| Semiconductors | New Jersey | Computer History Museum, 75 years |
 | Semiconductors | Unreliable valves; Shockley's group; the name | Computer History Museum |
 | Semiconductors | Smaller, more reliable, less power; between a conductor and an insulator | Nobel Prize, information technology |
 | Semiconductors | Nobel Prize, 1956 | Nobel Prize, physics 1956; Nobel Prize, information technology |
@@ -144,9 +147,10 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Stealth Technology | Test aircraft, 1977; F-117, 1981; kept secret | Air & Space Forces Magazine; Lockheed Martin |
 | Stealth Technology | The coating | Lockheed Martin; PBS Frontline |
 | Stealth Technology | 42 aircraft; almost 1,300 missions | PBS Frontline |
+| Stealth Technology | The Gulf War, 1991 | Air & Space Forces Magazine, both articles |
 
 Left out because the sources disagree or only one source gave it: the first irrigation canals at Choga Mami, the year of the Han iron monopoly (117 or 119 BC), the first drawing of a sail, the date of Ramon Llull's book of chivalry, and three-field farming at St Gall in 763, bronze in Turkey by 3000 BC, and the end of cuneiform about AD 70. The claim that a third of the Uluburun tin came from Uzbekistan is disputed (*Frontiers in Earth Science*, 2023).
 
 In the second group, also left out: the date of the first Chinese army handbook with a gunpowder recipe, the Florentine order for cannon of 1326, the day of Benz's patent, the date of the test of Hall's rifles, and the first year sound ranging was accurate. Only one source we could open gave each of them. The game shows the `Steel` technology as Indirect Fire, so its article is about that.
 
-In the third group, also left out: how many of the 49 tanks fought (the museums give 15 to 32), the range of British radar in 1940, the day the Dunedin reached London (24 or 26 May 1882), the speed of Colossus, the month of the first test flight before the F-117 (April or December 1977), the first use of a guided bomb (July or August 1943), and the name of the town where the first Unimate worked (Trenton or Ewing). Some sources say a trial Unimate ran in a factory in 1959. Nuclear Fission has no article because it is leaving the game for now (#4767).
+In the third group, also left out: how many of the 49 tanks fought (the museums give 15 to 32), the range of British radar in 1940, the day the Dunedin reached London (24 or 26 May 1882), the speed of Colossus, the month of the test flight in 1977 and the decade of Ufimtsev's paper (only one listed source gives each), the first use of a guided bomb (July or August 1943), and the name of the town where the first Unimate worked (Trenton or Ewing). Some sources say a trial Unimate ran in a factory in 1959. Nuclear Fission has no article because it is leaving the game for now (#4767).

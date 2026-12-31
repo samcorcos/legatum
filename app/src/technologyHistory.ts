@@ -355,15 +355,16 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
     summary: 'Air power means using aircraft to control the sky. In the summer of 1940 Germany tried to defeat the Royal Air Force so that it could invade Britain. British radar stations along the south and east coasts gave warning of the raids. They could miss aircraft that flew low, so smaller stations and volunteer observers helped. Reports went to one headquarters. Fighters took off only when a raid was close, which spared pilots and aircraft. By one estimate Britain lost about 1,023 aircraft and Germany about 1,887. Germany did not win control of the sky, and the invasion never came.',
     sources: [
       { label: 'BBC: the Battle of Britain', url: 'https://www.bbc.co.uk/history/worldwars/wwtwo/battle_of_britain_01.shtml' },
+      { label: 'Imperial War Museums: Battle of Britain factsheet', url: 'https://www.iwm.org.uk/sites/default/files/press-release/Battle_of_Britain_and_Blitz_Factsheet.pdf' },
       { label: 'RAF Benevolent Fund: radar and the Dowding System', url: 'https://www.rafbf.org/news-and-stories/raf-history/dowding-system-and-role-radar-battle-britain' },
       { label: 'The Battle of Britain: radar stations in July 1940', url: 'https://battleofbritain1940.com/chain-home/' },
     ],
   },
   ArmouredWarfare: {
     title: 'History of Armoured Warfare', place: 'The Somme, France', period: '15 September 1916',
-    summary: 'By the end of 1914 the armies in France were stuck in trenches. Britain secretly built an armoured vehicle on tracks to break through them, and called it the tank. Tanks first fought on 15 September 1916, on the Somme. The army sent 49, but not all of them got into the battle. One drove up the main street of the village of Flers with the infantry behind it. Many of the crews had never been in a battle before. The advance that day was only about 2.3 kilometres. Even so, the British commander asked for as many more tanks as could be made.',
+    summary: 'The armies in France were stuck in trenches. Britain secretly built an armoured vehicle on tracks to break through them, and called it the tank. Tanks first fought on 15 September 1916, on the Somme. The army sent 49, but not all of them got into the battle. One drove up the main street of the village of Flers with the infantry behind it. Many of the crews had never been in a battle before. The advance that day was only about 2.3 kilometres. Even so, the British commander asked for as many more tanks as could be made.',
     sources: [
-      { label: 'The Tank Museum: tanks at Flers', url: 'https://www.livescience.com/battle-of-the-somme.html' },
+      { label: 'The Tank Museum: tanks at Flers', url: 'https://tankmuseum.org/article/tanks-at-flers' },
       { label: 'National Army Museum: attack of the tanks', url: 'https://www.nam.ac.uk/explore/attack-tanks' },
       { label: 'History of War: the Battle of Flers-Courcelette', url: 'https://www.historyofwar.org/articles/battles_flers_courcelette.html' },
     ],
@@ -379,7 +380,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   MassMobilisation: {
     title: 'History of Mass Mobilisation', place: 'France, then Britain', period: '1793 to 1916',
-    summary: 'Mass mobilisation puts a whole people to work for a war. In 1793 France was a new republic with enemy armies closing in. On 23 August its government ordered everyone to help. Young men would fight. Married men would make weapons and carry supplies. Women would sew tents and clothes, and work in hospitals. Children would turn old linen into bandages, and old men would make speeches to raise courage. The army grew to more than a million men. In 1914 Britain still relied on volunteers. In 1916, after terrible losses, it too began to call men up.',
+    summary: 'Mass mobilisation puts a whole people to work for a war. In 1793 France was a new republic with enemy armies closing in. On 23 August its government ordered everyone to help. Young men would fight. Married men would make weapons and carry supplies. Women would sew tents and clothes, and work in hospitals. Children would turn old linen into bandages, and old men would make speeches to raise courage. The army grew to more than a million men. Britain relied on volunteers at the start of the First World War. In 1916, after terrible losses, it too began to call men up.',
     sources: [
       { label: 'Fordham University: the decree of 1793', url: 'https://sourcebooks.web.fordham.edu/mod/1793levee.asp' },
       { label: 'HistoryNet: the levée en masse', url: 'https://historynet.com/laws-of-war-levee-en-masse/' },
@@ -399,7 +400,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Refrigeration: {
     title: 'History of Refrigeration', place: 'New Zealand to London', period: '1882',
-    summary: 'Fresh meat soon goes bad, so for a long time most of it was eaten near the farm. Refrigeration changed that. On 15 February 1882 the sailing ship Dunedin left New Zealand for London with the country’s first cargo of frozen meat. It carried almost 5,000 sheep and lambs, sewn into cloth bags. A cooling machine on board burned about three tons of coal a day. The machine had already broken down once, while the ship was being loaded. After 98 days at sea, only one of the animals was judged unfit to eat. Later New Zealand sent abroad about two million sheep a year.',
+    summary: 'Before refrigeration, it was difficult to send fresh meat long distances. On 15 February 1882 the sailing ship Dunedin left New Zealand for London with the country’s first cargo of frozen meat. It carried almost 5,000 sheep and lambs, sewn into cloth bags. A cooling machine on board burned about three tons of coal a day. The machine had already broken down once, while the ship was being loaded. After 98 days at sea, only one of the animals was judged unfit to eat. Later New Zealand sent abroad about two million sheep a year.',
     sources: [
       { label: 'Lloyd’s Register Foundation: the Dunedin', url: 'https://hec.lrfoundation.org.uk/whats-on/blogs/first-and-famous-dunedin' },
       { label: 'RNZ: 140 years since the first shipment', url: 'https://www.rnz.co.nz/news/country/467732/meat-industry-celebrates-140-years-since-first-frozen-shipment-to-the-uk' },
@@ -408,7 +409,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   GreenRevolution: {
     title: 'History of the Green Revolution', place: 'Mexico, India and Pakistan', period: '1944 to 1970',
-    summary: 'In 1944 the American plant expert Norman Borlaug went to Mexico to fight rust, a disease that attacks wheat. His team crossed thousands of kinds of wheat to find one that resisted it. The new wheat gave so much grain that it fell over. So they crossed it again with a short wheat from Japan, which stayed upright. By 1956 Mexico grew all the wheat it needed. In the 1960s the new wheat went to India and Pakistan, where the yield from each field doubled. Borlaug won the Nobel Peace Prize in 1970. He warned that hunger could still return.',
+    summary: 'In 1944 the American plant expert Norman Borlaug went to Mexico to fight rust, a disease that attacks wheat. His team crossed thousands of kinds of wheat to find one that resisted it. The new wheat gave so much grain that it fell over. So they crossed it again with a short wheat from Japan, which stayed upright. By 1956 Mexico grew all the wheat it needed. In the 1960s the new wheat went to India and Pakistan, where wheat yields doubled. Borlaug won the Nobel Peace Prize in 1970. He warned that hunger could still return.',
     sources: [
       { label: 'Nobel Prize: Norman Borlaug', url: 'https://www.nobelprize.org/prizes/peace/1970/borlaug/facts/' },
       { label: 'Nobel Prize: the presentation speech, 1970', url: 'https://www.nobelprize.org/prizes/peace/1970/ceremony-speech/' },
@@ -426,7 +427,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   JetEngines: {
     title: 'History of Jet Engines', place: 'Germany and Britain', period: '1930 to 1941',
-    summary: 'A jet engine drives an aircraft forward with a fast stream of hot gas instead of a propeller. In Britain Frank Whittle, a young air force officer, took out a patent for one in 1930. The Air Ministry had shown no interest. In Germany Hans von Ohain worked out his own design without help from Whittle’s. His engine flew first, in a Heinkel aircraft on 27 August 1939. Whittle’s flew on 15 May 1941. By then the two countries were fighting each other. Both had jet fighters before the war ended. Whittle had known nothing of the German work.',
+    summary: 'A jet engine drives an aircraft forward with a fast stream of hot gas instead of a propeller. In Britain Frank Whittle, a young air force officer, took out a patent for one in 1930. The Air Ministry had shown no interest. In Germany Hans von Ohain worked out his own design without help from Whittle’s. On 27 August 1939 a Heinkel He 178 with his engine became the first aircraft to fly under jet power alone. An aircraft with Whittle’s engine flew on 15 May 1941. By then the two countries were fighting each other. Both had jet fighters before the war ended. Whittle had known nothing of the German work.',
     sources: [
       { label: 'Air & Space Forces Magazine: Whittle and von Ohain', url: 'https://www.airandspaceforces.com/article/0106engines/' },
       { label: 'BBC: Frank Whittle', url: 'https://www.bbc.co.uk/history/historic_figures/whittle_frank.shtml' },
@@ -450,6 +451,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
     sources: [
       { label: 'Computer History Museum: the transistor, 1947', url: 'https://www.computerhistory.org/siliconengine/invention-of-the-point-contact-transistor/' },
       { label: 'PBS: the invention of the first transistor', url: 'https://www.pbs.org/transistor/background1/events/miraclemo.html' },
+      { label: 'Computer History Museum: 75 years of the transistor', url: 'https://computerhistory.org/blog/the-surface-state-job/' },
       { label: 'Nobel Prize: physics and information technology', url: 'https://www.nobelprize.org/prizes/physics/2000/popular-information/' },
       { label: 'Nobel Prize: physics, 1956', url: 'https://www.nobelprize.org/prizes/physics/1956/summary/' },
     ],
@@ -471,8 +473,8 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
     ],
   },
   RecursiveAi: {
-    title: 'History of Recursive AI', place: 'IBM and DeepMind', period: '1997 to 2017',
-    summary: 'Recursive AI means a computer program that improves itself. In May 1997 IBM’s computer Deep Blue beat the world chess champion, Garry Kasparov, in New York. Chess experts had advised its builders. Later the company DeepMind built AlphaGo, which learned the board game Go from millions of moves by human experts. In 2017 a new version, AlphaGo Zero, began with only the rules. It played against itself, and each round of games made its next version stronger. After three days and about five million games, it beat the earlier AlphaGo by 100 games to 0.',
+    title: 'History of Recursive AI', place: 'New York', period: '1997 to 2017',
+    summary: 'Some computer programs improve by playing against themselves. In May 1997 IBM’s computer Deep Blue beat the world chess champion, Garry Kasparov, in New York. Chess experts had advised its builders. Later the company DeepMind built AlphaGo, which learned the board game Go from millions of moves by human experts. In 2017 a new version, AlphaGo Zero, began with only the rules. It played against itself, and each round of games made its next version stronger. After three days and about five million games, it beat the earlier AlphaGo by 100 games to 0.',
     sources: [
       { label: 'IBM: Deep Blue', url: 'https://www.ibm.com/history/deep-blue' },
       { label: 'Computer History Museum: 1997', url: 'https://www.computerhistory.org/timeline/1997/' },
@@ -492,9 +494,10 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   StealthTechnology: {
     title: 'History of Stealth Technology', place: 'United States', period: '1977 to 1991',
-    summary: 'Radar finds an aircraft by the radio waves that bounce back from it. In the 1960s the Russian physicist Pyotr Ufimtsev worked out how to calculate this for flat surfaces. His own country ignored the idea. An American engineer used it in a computer program, and a test aircraft flew in 1977. The F-117 followed in 1981. Its flat panels sent radar waves off in other directions, and a coating soaked some of them up. For years the United States kept it secret. In the Gulf War of 1991, 42 of these aircraft flew almost 1,300 missions.',
+    summary: 'Radar finds an aircraft by the radio waves that bounce back from it. The Russian physicist Pyotr Ufimtsev worked out how to calculate this for flat surfaces. His own country ignored the idea. An American engineer used it in a computer program, and a test aircraft flew in 1977. Lockheed’s stealth fighter followed in 1981. Its flat panels sent radar waves off in other directions, and a coating soaked some of them up. For years the United States kept it secret. In the Gulf War of 1991, 42 of these aircraft flew almost 1,300 missions.',
     sources: [
       { label: 'Air & Space Forces Magazine: the history of stealth', url: 'https://www.airandspaceforces.com/article/history-of-stealth-from-out-of-the-shadows/' },
+      { label: 'Air & Space Forces Magazine: a strike by stealth, 1991', url: 'https://www.airandspaceforces.com/article/0392stealth/' },
       { label: 'Lockheed Martin: the F-117', url: 'https://www.lockheedmartin.com/en-us/news/features/history/f-117.html' },
       { label: 'PBS Frontline: the F-117A in the Gulf War', url: 'https://www.pbs.org/wgbh/pages/frontline/gulf/weapons/stealth.html' },
     ],
