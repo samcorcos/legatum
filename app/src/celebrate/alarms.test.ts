@@ -669,6 +669,21 @@ describe('how a Peace came about (#4606)', () => {
     expect(ours.text).toContain('You imposed this Peace. All their cities were occupied, so they couldn’t refuse.');
   });
 
+  it('says what is paid for the cities handed back: what arrived, else what was agreed', () => {
+    const concession = { payer: 0, recipient: 2, gold: 180, resource: { resource: 'Coal' as const, amount: 4 } };
+    const paid: Event = { type: 'ConcessionDelivered', proposal: 5, from: 0, to: 2, gold: 100, gold_due: 180, resource: 'Coal', due: 4, paid: 4, first: true, through: 148 };
+    for (const [kind, taken] of [['peaceImposed', true], ['peace', false]] as const) {
+      const signed = accepted({ settlement: { cities: [90], claims, concession, ...(taken ? { imposed: true } : {}) } });
+      const read = (events: Event[]) => { const [a] = alarmsForTurn(events, prev, view); expect(a!.kind).toBe(kind); return alarmFacts(view, a!); };
+      // Short: the imposed terms asked for 180 Gold, and there were 100.
+      expect(read([signed, peace(1), settled, paid])).toContainEqual(expect.objectContaining({ tone: 'bad',
+        text: expect.stringMatching(/^You paid .+ 100 of 180 Gold and the first 4 Coal\. You don’t owe the missing 80 Gold\. 4 Coal a turn through turn 148\.$/) }));
+      expect(read([signed, peace(1), settled]).map((f) => f.text)).toContain(`You pay ${taken ? 'up to ' : ''}180 Gold and 4 Coal a turn for 30 turns. War between the two sides ends it.`);
+      // Another Peace's payment is not this one's.
+      expect(read([signed, peace(1), settled, { ...paid, proposal: 6 } as Event]).map((f) => f.text).join()).not.toContain('You paid');
+    }
+  });
+
   it('an empire a Peace finished is told how it fell', () => {
     const all: Event = { type: 'WarSettled', ceded: [{ city: 90, name: 'Agra', legal: 0, holder: 2, to: 2 }], returned: [] };
     expect(fellAtPeace(view, [imposed(), peace(1), all])).toBe(`${upperFirst(withThe(who()))} imposed Peace and kept Agra. All your cities were occupied, so you couldn’t refuse.`);

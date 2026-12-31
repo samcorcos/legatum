@@ -4,7 +4,8 @@
 // and a lost city. Presentation only: every sentence about a rule comes from the turn report's own
 // line for the event (format.ts), so the same rule reads the same on every surface.
 import { goldTerm } from '../deals';
-import { demandName, offerAct, ours } from '../limitedWars';
+import { concessionTerm, demandName, offerAct, ours } from '../limitedWars';
+import { paymentNote, paymentText } from '../peacePayments';
 import { cityChangedHands, cityReturn } from '../cityChanges';
 import { itemName, pluralUnit } from '../data';
 import { bearing, empireHeadName, empireIfMet, empireMembers, empireOfPlayer, empireTitle, isTeamAlive, unmetTeam } from '../empires';
@@ -165,6 +166,16 @@ function settledBy(p: PeaceProposal, team: TeamId, events: readonly Event[], aft
     to: !p.settlement!.cities.includes(c.city) ? c.legal : c.holder === c.legal ? p.proposer : c.holder }));
 }
 
+/** What the losing side pays for the cities handed back: what arrived, for an imposed Peace can ask for more than there is. */
+function concessionFacts(p: PeaceProposal, events: readonly Event[], after: PlayerView): AlarmFact[] {
+  const c = p.settlement?.concession;
+  if (!c) return [];
+  const e = events.find((x) => x.type === 'ConcessionDelivered' && x.proposal === p.id);
+  const names = { me: after.me, who: (id: PlayerId) => (id === after.me ? 'you' : withThe(empireIfMet(after, id))) };
+  const text = e?.type === 'ConcessionDelivered' ? [`${paymentText(e, names)}.`, paymentNote(e, names)].filter(Boolean).join(' ') : concessionTerm(after, c, p.settlement!.imposed).text;
+  return [{ tone: ours(after, c.payer) ? 'bad' : ours(after, c.recipient) ? 'good' : 'neutral', text }];
+}
+
 /** How a Peace came about and on what terms: nobody should have to guess why a War ended (#4606). */
 function peaceTerms(p: PeaceProposal, team: TeamId, events: readonly Event[], before: PlayerView | null, after: PlayerView): AlarmFact[] {
   const imposed = !!p.settlement?.imposed, us = p.from === after.team;
@@ -180,7 +191,7 @@ function peaceTerms(p: PeaceProposal, team: TeamId, events: readonly Event[], be
   // Another empire's army may still hold a city of yours: this Peace doesn't settle that one.
   const still = imposed && !us ? after.cities.filter((c) => c.occupied_from != null && ours(after, c.occupied_from) && ![after.team, team].includes(after.players.find((x) => x.id === c.owner)?.team ?? -1))
     .map((c): AlarmFact => ({ tone: 'bad', text: `${c.name} is still occupied by ${withThe(empireIfMet(after, c.owner))}.` })) : [];
-  const terms = [...fates, ...still, ...paid];
+  const terms = [...fates, ...still, ...paid, ...concessionFacts(p, events, after)];
   return [how, ...(terms.length ? terms : [{ tone: 'neutral' as const, text: 'No city changed hands and nothing was paid.' }])];
 }
 

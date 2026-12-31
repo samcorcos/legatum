@@ -47,11 +47,13 @@ for (const { name, width, height } of SIZES) test(`weariness and Peace say what 
   const settled: Event = { type: 'WarSettled', ceded: mine.slice(0, 2).map((c) => row(c, sparta)), returned: mine.slice(2).map((c) => row(c, view.me)) };
   const claims = mine.map((c) => ({ city: c.id, legal: view.me, holder: sparta })), cities = mine.slice(0, 2).map((c) => c.id);
   const modal = page.getByTestId('alarm-screen');
-  for (const [kind, p] of [['peaceImposed', { settlement: { cities, claims, imposed: true } }], ['peace', { settlement: { cities, claims }, gold: 40 }]] as const) {
-    const events = [signed(p as Partial<PeaceProposal>), { type: 'PeaceEstablished', relation } as Event, settled];
+  for (const [kind, p] of [['peaceImposed', { settlement: { cities, claims, imposed: true, concession: { payer: view.me, recipient: sparta, gold: 180, resource: { resource: 'Coal', amount: 4 } } } }], ['peace', { settlement: { cities, claims }, gold: 40 }]] as const) {
+    const paid: Event = { type: 'ConcessionDelivered', proposal: 1, from: view.me, to: sparta, gold: 100, gold_due: 180, resource: 'Coal', due: 4, paid: 4, first: true, through: view.turn + 29 };
+    const events = [signed(p as Partial<PeaceProposal>), { type: 'PeaceEstablished', relation } as Event, settled, ...(kind === 'peaceImposed' ? [paid] : [])];
     await report(page, events, alarmsForTurn(events, view, view));
     await expect(modal).toHaveAttribute('data-alarm', kind);
     for (const c of mine) await expect(modal).toContainText(c.name);
+    if (kind === 'peaceImposed') await expect(modal.getByText('100 of 180 Gold and the first 4 Coal')).toBeInViewport({ ratio: 1 });
     const button = modal.locator('.alarm-primary');
     await expect(button).toBeInViewport({ ratio: 1 });
     await expect(button).toContainText(kind === 'peaceImposed' ? 'Accept the terms' : 'Continue');
