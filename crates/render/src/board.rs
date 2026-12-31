@@ -1157,6 +1157,12 @@ impl Board {
             let at = [x - a, y - b];
             all.insert(p.home, vec![plan::Taken(at, base.map_or(0., |b| b.radius))]);
         }
+        for (tile, [x, y], turn) in self.caravans.gates() {
+            let width = self.land.width();
+            let [a, b] = geom::center(tile as i32 % width, tile as i32 / width);
+            let under = plan::under_gateway([x - a, y - b], turn);
+            all.entry(tile).or_default().extend(under);
+        }
         all
     }
 
@@ -1931,6 +1937,8 @@ impl Board {
             };
             self.unbuilt.extend(self.towns.keys().filter(on));
         }
+        // Their gateways take ground in the towns.
+        self.send_out();
         self.make_way();
         // A whole new map takes many steps, and a town needs only the last.
         if self.land.raised() {
@@ -2032,8 +2040,8 @@ impl Board {
         }
     }
 
-    /// Set the caravans on their roads, and let them go on to this moment.
-    fn drive(&mut self, seconds: f32) {
+    /// Set the caravans on their roads.
+    fn send_out(&mut self) {
         if self.caravans.is_empty() {
             return;
         }
@@ -2067,16 +2075,16 @@ impl Board {
             },
             |tile, at| {
                 let city = self.cities.iter().find(|c| c.tile == tile)?;
-                // No gateway stands on a bridge.
-                if bridges::lift(&self.bridges, at, 1.) > 0. {
-                    return Some(-1.);
-                }
+                let lift = bridges::lift(&self.bridges, at, 1.);
                 let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
                 let at = [at[0] - x, at[1] - y];
                 let Some(town) = self.towns.get(&tile) else {
+                    if lift > 0. {
+                        return Some(-1.);
+                    }
                     return Some((reach(city) - at[0].hypot(at[1])).max(0.));
                 };
-                Some(town.plan.edge(at))
+                Some(town.plan.edge(at, lift))
             },
             // Nobody is seen in the fog, nor on a natural wonder, where the road has a way of its own.
             |tile| {
@@ -2084,7 +2092,6 @@ impl Board {
                 there.is_some_and(|t| t.1) && self.land.wonder(tile).is_none()
             },
         );
-        caravans.go(seconds);
         self.caravans = caravans;
     }
 
@@ -2354,7 +2361,7 @@ impl Board {
         if let Some(hexes) = unveiled {
             self.ground.write_hexes(q, &hexes);
         }
-        self.drive(seconds);
+        self.caravans.go(seconds);
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
         if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
@@ -2817,17 +2824,28 @@ impl Board {
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
             }
         }
+        // On a bridge the road is higher.
+        let over = |at: [f32; 2]| match bridges::lift(&self.bridges, at, 4.) {
+            0. => f32::MIN,
+            up => land::BANK + up,
+        };
         if let Some((pack, loaded)) = models.find(caravans::GATES) {
             for (tile, [x, y], turn) in self.caravans.gates() {
                 let Some(city) = self.cities.iter().find(|c| c.tile == tile) else {
                     continue;
                 };
                 let model = &loaded.pack.models[caravans::gateway(age(city))];
-                let body = Stand::new([x, y, land.under(x, y, 4.)], turn, live(tile));
+                let body = Stand::new(
+                    [x, y, land.under(x, y, 4.).max(over([x, y]))],
+                    turn,
+                    live(tile),
+                );
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
             }
         }
-        if let Some((pack, loaded)) = models.find(caravans::PACK) {
+        // Without the gateways one would end in a flat cut in the open, so nobody shows before they are here.
+        let hidden = models.find(caravans::GATES).is_some();
+        if let Some((pack, loaded)) = models.find(caravans::PACK).filter(|_| hidden) {
             let on_view = |tile: u32| {
                 let w = land.width();
                 let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
@@ -2855,10 +2873,6 @@ impl Board {
                     continue;
                 }
                 let model = &loaded.pack.models[c.model];
-                let over = match bridges::lift(&self.bridges, c.at, 4.) {
-                    0. => f32::MIN,
-                    up => land::BANK + up,
-                };
                 let size = caravans::size(c.model);
                 let (rows, part) = (loaded.clips.get(c.model))
                     .map_or(([0; 2], 0), |clip| clip.at(c.rolled / (clip.stride * size)));
@@ -2869,7 +2883,7 @@ impl Board {
                     tip: c.ends.map(|v| (v.clamp(-32., 32.) / 32. * 32767.) as i16),
                     tint: [128, 128, caravans::CUT, models::shows(c.share)],
                     owner: [r, g, b, part],
-                    ..Stand::new([x, y, land.under(x, y, 3.).max(over)], c.turn, true)
+                    ..Stand::new([x, y, land.under(x, y, 3.).max(over(c.at))], c.turn, true)
                 };
                 if stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.)
                     && self.drawn > 0.

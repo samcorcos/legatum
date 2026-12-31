@@ -103,6 +103,8 @@ def passage(m, deep, wide, high, wall, door, top):
     for side in (-1, 1):
         m.box((-deep, 0), sorted((side * HALF, side * wide)), (-1.2, high), wall, top)
     m.box((-deep, 0), (-HALF, HALF), (HIGH, high), wall, top)
+    # At the foot of a bridge the gateway stands as high as the road there.
+    m.box((-deep, DARK), (-wide, wide), (-4.2, -1.2), wall)
     # The piers and the lintel have no underside. The road is dark under them.
     m.face([(DARK, HALF, -1.2), (DARK, -HALF, -1.2), (DARK, -HALF, HIGH), (DARK, HALF, HIGH)], 'dark', 0.8)
     m.face([(0, -HALF, HIGH), (0, HALF, HIGH), (DARK, HALF, HIGH), (DARK, -HALF, HIGH)], 'dark', 0.6)

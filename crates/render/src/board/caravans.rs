@@ -31,10 +31,11 @@ const LANE: [f32; 2] = [1.1, 3.2];
 pub const GATES: &str = "caravan-gates";
 /// How far behind its front a gateway cuts off what is still inside: just past the dark face there.
 const DARK: f32 = 0.6;
-/// How far out of a wall one stands, how near the middle of its road a house would touch it, and how deep it is.
+/// How far out of a wall one stands, how near the middle of its road a house would touch it, and how deep the ground is that
+/// it takes (`under_gateway` in plan.rs).
 pub const WALL: f32 = 2.3;
 pub const WIDE: f32 = 4.9;
-pub const DEEP: f32 = 4.9;
+pub const DEEP: f32 = 6.5;
 /// How far from the edge of the land in sight one begins to fade.
 const FADE: f32 = 12.;
 /// The third of [`super::models::Stand::tint`] for a caravan, of which only what lies between the two ends in its `tip` shows
@@ -49,6 +50,8 @@ const FRONT: [f32; 2] = [15., 62.];
 const WIDEST: f32 = LANE[1] + 0.8;
 /// How far past a gate one that is wholly out of it gets back to its own side of the road.
 const MERGE: f32 = 16.;
+/// How far before a gate it begins to turn its front to the middle of the opening.
+const ALIGN: f32 = 14.;
 /// How quickly the passing steering look-ahead eases in and out (share of `trail` per second).
 const LOOK_RATE: f32 = 0.8;
 /// Continuous-time relaxation rate (1/s) pulling the rear-axle anchor from the look-ahead point
@@ -193,6 +196,28 @@ impl Way {
         (ends[0] < ends[1]).then_some(ends)
     }
 
+    /// The place of a part of one that has gone so far, and the way it goes there. Inside a town that is straight on from
+    /// its gateway, whatever the road does there, so that a long one is in line with the opening before it shows.
+    fn part(&self, at: f32, gone: f32) -> ([f32; 2], [f32; 2]) {
+        for &[from, to] in &self.shut {
+            let gate = if gone > (from + to) / 2. { to } else { from };
+            if (from..to).contains(&at) && gate.is_finite() {
+                let ([x, y], [a, b]) = self.on(gate);
+                return ([x + (at - gate) * a, y + (at - gate) * b], [a, b]);
+            }
+        }
+        self.on(at.clamp(0., self.long))
+    }
+
+    /// The way into the next town for one so long that has come so far, and how much of that it takes by now: all of it as
+    /// its front goes in.
+    fn aim(&self, gone: f32, half: f32) -> Option<([f32; 2], f32)> {
+        let mut gates = self.gates.iter().filter(|g| !g.out);
+        let gate = gates.find(|g| (g.at - half - ALIGN..g.at).contains(&gone))?;
+        let left = (gate.at - half - gone).max(0.);
+        Some((self.on(gate.at).0, 1. - smooth(0., ALIGN, left)))
+    }
+
     /// How much of one shows here: as it leaves the land in sight it fades, always at its full size.
     fn share(&self, gone: f32) -> f32 {
         let off = |&[from, to]: &[f32; 2]| (from - gone).max(gone - to);
@@ -321,6 +346,8 @@ pub struct Caravans {
     /// Whether the roads have to be followed anew, and whether any goods were on them before.
     stale: bool,
     begun: bool,
+    /// The gateways of [`Self::gates`]. The last ones stand until the roads are followed anew.
+    fronts: Vec<(u32, [f32; 2], f32)>,
 }
 
 impl Caravans {
@@ -371,6 +398,9 @@ impl Caravans {
             }
         }
         self.stale = true;
+        if self.routes.is_empty() {
+            self.fronts.clear();
+        }
     }
 
     /// The roads, a town or the land have changed.
@@ -418,9 +448,9 @@ impl Caravans {
                 let front = |k: usize| {
                     let to = next[k]?;
                     let out = [-1., 1.][k];
-                    let mut front = FRONT[0];
-                    for n in 0..=(2. * (FRONT[1] - FRONT[0])) as usize {
-                        let far = FRONT[0] + n as f32 / 2.;
+                    let (mut front, first) = (FRONT[0], FRONT[0] - DEEP);
+                    for n in 0..=(2. * (FRONT[1] - first)) as usize {
+                        let far = first + n as f32 / 2.;
                         let more = edge(tile, way.at(middle + out * far)).unwrap_or(0.);
                         if more < 0. {
                             front = front.min(far - 0.5);
@@ -469,6 +499,7 @@ impl Caravans {
                 w.rear = None;
             }
         }
+        self.fronts = self.fronts();
         self.every = (self.routes.iter())
             .map(|r| match r.load {
                 0 => f32::INFINITY,
@@ -651,6 +682,10 @@ impl Caravans {
     /// Every gateway in use, by its town: the middle of its front, and the way out of the town there in radians clockwise from
     /// the east.
     pub fn gates(&self) -> impl Iterator<Item = (u32, [f32; 2], f32)> {
+        self.fronts.iter().copied()
+    }
+
+    fn fronts(&self) -> Vec<(u32, [f32; 2], f32)> {
         let all = (self.ways.iter()).flat_map(|w| w.gates.iter().map(move |g| (w, g)));
         let own: BTreeMap<[u32; 2], _> = all
             .map(|(w, g)| {
@@ -658,7 +693,9 @@ impl Caravans {
                 (g.of, (at, if g.out { [a, b] } else { [-a, -b] }))
             })
             .collect();
-        (own.into_iter()).map(|(of, (at, [a, b]))| (of[0], at, b.atan2(a)))
+        (own.into_iter())
+            .map(|(of, (at, [a, b]))| (of[0], at, b.atan2(a)))
+            .collect()
     }
 
     fn place(&mut self) {
@@ -721,6 +758,13 @@ impl Caravans {
             w.gone += passed * speed;
         }
         self.out.retain(|w| w.gone < self.ways[w.route].long);
+        for w in &mut self.out {
+            // Unseen inside a town it turns to the way out.
+            let half = self.routes[w.route].kind().2 + 1.;
+            if self.ways[w.route].out(w.gone, half).is_none() {
+                (w.look, w.step, w.previous_rear, w.rear) = (None, 0., None, None);
+            }
+        }
         self.place();
     }
 
@@ -734,7 +778,7 @@ impl Caravans {
                 .filter(|_| w.gone >= 0.)?;
             let share = way.share(w.gone);
             let place = |gone: f32| {
-                let ([x, y], [a, b]) = way.on(gone.clamp(0., way.long));
+                let ([x, y], [a, b]) = way.part(gone, w.gone);
                 let mut side = w.lane;
                 // In a gateway there is no room to go round anyone.
                 let free = (way.room(gone, route.kind().2) / WIDEST).min(1.);
@@ -776,6 +820,15 @@ impl Caravans {
                     [0, 1].map(|i| (front[i] - back[i]) / distance)
                 } else {
                     w.ahead
+                };
+                let axis = match way.aim(w.gone, route.kind().2) {
+                    Some((gate, share)) => {
+                        let far = apart(gate, at).max(0.01);
+                        let to = [0, 1].map(|i| (gate[i] - at[i]) / far);
+                        let own = [0, 1].map(|i| axis[i] + share * (to[i] - axis[i]));
+                        own.map(|v| v / own[0].hypot(own[1]).max(0.01))
+                    }
+                    None => axis,
                 };
                 let anchor = [0, 1].map(|i| at[i] + blend * (front[i] - at[i]));
                 w.rear = Some([0, 1].map(|i| anchor[i] - trail * axis[i]));
@@ -1488,6 +1541,66 @@ mod tests {
         |tile, [x, _]| {
             let (_, far) = all.iter().find(|t| t.0 == tile)?;
             Some((far - (x - tile as f32 * 62.).abs()).max(0.))
+        }
+    }
+
+    /// However sharply the road turns inside a town, a long one goes in and comes out in the middle of the gateway.
+    #[test]
+    fn it_goes_straight_through_a_gateway_after_a_turn_in_the_town() {
+        for (era, rate) in [0, 3, 5, 7].into_iter().flat_map(|e| [(e, 12.), (e, 3.)]) {
+            for turn in [-120f32, -60., 0., 60., 120.] {
+                let (sin, cos) = turn.to_radians().sin_cos();
+                let at = |t: u32| match t {
+                    0..=2 => [62. * t as f32, 0.],
+                    _ => [
+                        124. + 62. * (t - 2) as f32 * cos,
+                        62. * (t - 2) as f32 * sin,
+                    ],
+                };
+                let road = |t: u32, before: Option<u32>, after: Option<u32>| {
+                    let half = |to: u32| [0, 1].map(|i| (at(t)[i] + at(to)[i]) / 2.);
+                    let ends = [before.map(half), Some(at(t)), after.map(half)];
+                    ends.into_iter().flatten().collect()
+                };
+                let edge = |t: u32, p: [f32; 2]| {
+                    let far = apart(p, at(t));
+                    [0, 2, 4].contains(&t).then(|| (15. - far).max(0.))
+                };
+                let mut c = Caravans::default();
+                c.set(vec![route(0, 4, 1, era), route(4, 0, 1, era)]);
+                c.lay(road, edge, |_| true);
+                let mut cut = 0;
+                for k in 1..(200. * rate) as usize {
+                    c.go(k as f32 / rate);
+                    let gone: Vec<_> = (c.out.iter())
+                        .filter(|w| {
+                            let half = c.routes[w.route].kind().2 + 1.;
+                            w.gone >= 0. && c.ways[w.route].out(w.gone, half).is_some()
+                        })
+                        .map(|w| (w.route, w.gone))
+                        .collect();
+                    let shown: Vec<_> = c.shown(&[]).collect();
+                    assert_eq!(gone.len(), shown.len());
+                    for ((r, gone), s) in gone.into_iter().zip(shown) {
+                        for g in &c.ways[r].gates {
+                            let ([x, y], [a, b]) = c.ways[r].on(g.at);
+                            let far = g.at - gone;
+                            if !(s.ends[0]..s.ends[1]).contains(&far) {
+                                continue;
+                            }
+                            cut += 1;
+                            let (sin, cos) = s.turn.sin_cos();
+                            let p = [s.at[0] + far * cos - x, s.at[1] + far * sin - y];
+                            let aside = along(p, [-b, a]).abs();
+                            assert!(
+                                aside < if era == 0 { 0.6 } else { 0.35 },
+                                "era {era} {rate} {turn}: {aside} {g:?} {s:?}"
+                            );
+                        }
+                    }
+                }
+                assert!(cut > 20, "{cut}");
+            }
         }
     }
 

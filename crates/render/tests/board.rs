@@ -4281,6 +4281,15 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     for era in [0, 4, 6, 8] {
         let mut board = open(true);
         assert!(!board.packs_wanted().contains(&"caravans".to_string()));
+        let row = serde_json::json!([0, [{"path": path, "load": 40, "era": era}]]);
+        board.update_caravans(&row.to_string()).unwrap();
+        gpu.install(&mut board, &["caravans".to_string()]);
+        assert!(
+            shot(&mut board, 1.) == empty,
+            "no gateways yet, so nobody shows"
+        );
+        assert_eq!(board.ambient(), 0);
+        shot(&mut board, 0.);
         send(&mut board, 40, era);
         let still = shot(&mut board, 0.);
         assert_eq!(board.ambient(), 0, "a stopped clock asks for no frames");
@@ -4323,7 +4332,7 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
             board.packs_wanted().contains(&gates),
             "no gateways for the towns"
         );
-        gpu.install(&mut board, &["caravans".to_string()]);
+        gpu.install(&mut board, &["caravans".to_string(), gates]);
         let (mut waited, mut came) = (false, false);
         let until = now + 70.;
         while now < until && !(waited && came) {
