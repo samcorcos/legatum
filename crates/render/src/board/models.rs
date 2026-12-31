@@ -1575,19 +1575,22 @@ mod tests {
         assert_eq!(strike.at(7.), ([109, 109], 0));
     }
 
-    /// Intel Gen12 (UHD 770) draws occasional triangles nondeterministically when `Solid` exceeds 6 varying locations.
+    /// Intel Gen12 (UHD 770) draws occasional triangles nondeterministically when `Solid` or `Growing` exceeds 6 varying locations.
     #[test]
     fn solid_stays_within_six_varying_locations() {
         let src = include_str!("models.wgsl");
-        let after = src
-            .split_once("struct Solid {")
-            .expect("Solid struct in models.wgsl")
-            .1;
-        let body = after.split_once('}').expect("closing brace for Solid").0;
-        let count = body.matches("@location(").count();
-        assert!(
-            (1..=6).contains(&count),
-            "Solid has {count} @location(...) varyings; keep <= 6 for Intel Gen12 determinism"
-        );
+        for name in ["Solid", "Growing"] {
+            let (_, after) = src.split_once(&format!("struct {name} {{")).unwrap();
+            let count = after
+                .split_once('}')
+                .unwrap()
+                .0
+                .matches("@location(")
+                .count();
+            assert!(
+                (1..=6).contains(&count),
+                "{name} has {count} @location(...) varyings; keep <= 6 for Intel Gen12 determinism"
+            );
+        }
     }
 }
