@@ -1803,13 +1803,17 @@ mod tests {
             watch.run(&mut c, 150., |_| ());
             c.set(routes, [5].into());
             c.lay(spoke, towns(&all), |_| true);
-            watch.run(&mut c, 30., |_| ());
-            let mut others = 0;
-            watch.run(&mut c, 60., |all| {
-                others = others.max(all.len());
-                let on = |s: &&Shown| s.at[0] > 3. * 62. && s.turn.cos() > 0.;
-                assert_eq!(all.iter().find(on), None, "era {era}");
+            let on = |s: &&Shown| s.at[0] > 3. * 62. && s.turn.cos() > 0.;
+            let far = |all: &[Shown]| all.iter().filter(on).map(|s| s.at[0]).fold(0., f32::max);
+            // One at the gate already may go in. The others wait for a gap, and come no nearer.
+            watch.run(&mut c, 12., |_| ());
+            let most = far(&watch.last) + 12.;
+            watch.run(&mut c, 80., |all| {
+                assert!(far(all) < most, "era {era}: {all:?}")
             });
+            assert_eq!(far(&watch.last), 0., "all have turned, era {era}");
+            let mut others = 0;
+            watch.run(&mut c, 60., |all| others = others.max(all.len()));
             assert!(others > 2, "the other road goes on, era {era}");
         }
     }
@@ -1871,9 +1875,9 @@ mod tests {
         // Those in its gateway go with it.
         watch.last = c.shown(&[]).collect();
         assert!(watch.last.len() > 2);
-        watch.run(&mut c, 40., |_| ());
+        watch.run(&mut c, 70., |_| ());
         assert!(
-            watch.last.iter().all(|s| s.turn.cos() < 0.),
+            (watch.last.iter()).all(|s| s.turn.cos() < 0. || s.at[0] < 62.),
             "{:?}",
             watch.last
         );

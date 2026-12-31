@@ -13,8 +13,8 @@
 **What caravans do.**
 
 - Nobody sets off on a road that leads to, from or through a closed place. Whoever is inside a town stays in.
-- Whoever is on the way there turns round on the road in a small loop, where there is room, and walks home. It does not
-  turn on a bridge, in a gateway or into another caravan.
+- Whoever is on the way there turns round on the road in a small loop and walks home. It does not turn on a bridge, in a
+  gateway or into another caravan. On a busy road it waits for a gap, and nobody else sets off until it has turned.
 - One already at the gate, with no room left to turn, goes in.
 - One that has just left the closed place walks on, away from it.
 - If the way home is closed too, it waits where it is, and others go round it.
