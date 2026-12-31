@@ -294,7 +294,7 @@ it('lets only the raze prompt itself confirm', async () => {
   const Panel = () => {
     const [asked, ask] = useState(false);
     const s = useGame(), view = s.views![0]!;
-    return <div className="city-panel">{asked ? <RazeConfirm view={view} city={view.cities[0]!} orders={[]} noGold={false} onCancel={vi.fn()} onConfirm={raze} />
+    return <div className="city-panel">{asked ? <RazeConfirm view={view} city={view.cities[0]!} orders={[]} reward="Gold" onCancel={vi.fn()} onConfirm={raze} />
       : <button onClick={() => ask(true)}>Raze city</button>}</div>;
   };
   const raze = vi.fn();
