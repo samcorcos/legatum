@@ -21,11 +21,14 @@ fn along_shore(p: vec2f) -> vec2f {
 fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, scale: f32) -> vec3f {
     if here.inland > 13. || clear <= 0. { return ground; }
     let land = grounds_at(p,scale);
-    let crag = smoothstep(.3,.6,land.hills+land.peaks);
+    // Low land has rocky stretches too.
+    let rocky = smoothstep(.17,.25,grain(p.yx+vec2(3.,151.),.011,scale)+.3*grain(p,.06,scale))*(1.-land.biome.z);
+    let crag = max(smoothstep(.3,.6,land.hills+land.peaks),rocky);
     let mid = grain(p,.21,scale);
     let fine = grain(p,.8,scale);
     let stroke = brushed_on(p,normalize(along_shore(p)+vec2(.02,0.)),vec2(5.,.7),.16,67u,scale);
-    let wide = mix(6.6+9.*grain(p,.015,scale),1.6,crag);
+    // Broad sand lies in some bays, and elsewhere the grass comes almost to the water.
+    let wide = mix(max(5.6+19.*grain(p+vec2(40.,9.),.013,scale),1.5),1.6,crag);
     let far = here.inland+2.2*mid+1.1*fine+.7*stroke.shade*stroke.cover;
     let cover = (1.-smoothstep(wide-1.,wide+.8,far))*clear;
     let b = land.biome;
@@ -60,7 +63,11 @@ fn sea_at(p: vec2f, here: Shore, scale: f32) -> vec3f {
     let shelf = smoothstep(.12,.95,here.shallow+.5*far+.3*broad+.06*long.shade);
     // Over the shelf the bottom falls away from the shore, so a pond of one hex is dark in the middle too.
     let floor = mix(pigment(134.,174.,169.),pigment(118.,159.,161.),smoothstep(6.,15.5,out));
-    var water = mix(pigment(84.,116.,132.)*(1.+.4*far+.2*broad),floor,shelf);
+    // Out on the deep, cold blue water and green water lie beside each other in long tongues, over banks that pale it.
+    let tongue = smoothstep(-.20,.24,far+.55*broad+.12*long.shade);
+    let bank = smoothstep(.16,.40,grain(p+vec2(211.,31.),.017,scale)+.4*broad);
+    let open_ = mix(pigment(54.,86.,114.),pigment(72.,113.,130.),tongue)*(1.+.30*far+.22*broad+.16*bank);
+    var water = mix(open_,floor,shelf);
     // Weed and rock on the bottom, seen through the shallows.
     let q = vec2(.8*p.x-.6*p.y,.6*p.x+.8*p.y)+26.*vec2(grain(p,.037,scale),grain(p.yx+vec2(43.,7.),.041,scale));
     let weed = smoothstep(.02,.3,grain(q+vec2(71.,23.),.05,scale)+.35*mid+.25*large);

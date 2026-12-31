@@ -3,6 +3,7 @@
 use super::packets::{Known, Sight};
 use super::peaks::Mountain;
 use super::relief::{Hill, smooth, swell};
+use super::shoreline;
 use super::wonders::{self, Shapes};
 use crate::{geom, noise};
 use legatum_core::{types::Terrain, wonders::Wonder};
@@ -15,6 +16,8 @@ pub const SEA: f32 = -1.4;
 /// The banks of every river, and its water. The channel is shallow, or a low view would lose the water behind its bank.
 pub const BANK: f32 = 4.4;
 const WATER: f32 = BANK - 0.86;
+/// The part of the map that new shores shape, then the rectangle of texels that is new and what is in it.
+pub type Run = (Rect, [u32; 4], Vec<[u8; 4]>);
 /// What a place far from any water has (`Shores::at`).
 const DRY: [f32; 3] = [16., 99., 0.];
 /// Heights are worked out in squares of this many samples.
@@ -132,7 +135,7 @@ pub fn shore_part([x, y, w, h]: [usize; 4]) -> Rect {
 
 /// From this far inland a texel in a river tells which way it runs, where others tell the depth of the sea (`DRY` in
 /// shoreField.ts, `run_at` in water.wgsl).
-const CLEAR_OF_SEA: u8 = 128 + 8 * 3;
+pub(super) const CLEAR_OF_SEA: u8 = 128 + 8 * 3;
 
 /// The shores round a bay that lies on a land hex, as the page told them.
 struct Bay {
@@ -290,6 +293,8 @@ impl Yard {
 pub struct Land {
     pub sight: Option<Sight>,
     pub wonders: Shapes,
+    /// As the page told them, and as the board runs them.
+    page: Shores,
     shores: Shores,
     hills: BTreeMap<u32, Hill>,
     /// Of every hex that has one, or lies beside one and takes its foot.
@@ -439,13 +444,14 @@ impl Land {
         all.find(|w| w.0 == tile).map(|w| w.1)
     }
 
-    /// Take a rectangle of the shores. A new map's first one has to cover all of it.
+    /// Take a rectangle of the shores. A new map's first one has to cover all of it. Returns the part of the map it shapes, and
+    /// the rectangle of the board's own shores (`shoreline`) that is new, with its texels.
     pub fn shores(
         &mut self,
         size: [u32; 2],
         place: [u32; 4],
         bytes: &[u8],
-    ) -> Result<Rect, &'static str> {
+    ) -> Result<Run, &'static str> {
         let [x, y, w, h] = place.map(|v| v as usize);
         let size = size.map(|v| v as usize);
         let fits = |at: usize, len: usize, all: usize| len > 0 && at + len <= all && all <= 8192;
@@ -460,15 +466,36 @@ impl Land {
                 size,
                 texels: vec![[0; 4]; size[0] * size[1]],
             };
+            self.page = Shores {
+                size,
+                texels: self.shores.texels.clone(),
+            };
         }
-        let new = bytes.as_chunks::<4>().0;
+        self.page.write([x, y, w, h], bytes.as_chunks::<4>().0);
+        // What is new moves the line some way round it as well.
+        let reach = shoreline::REACH;
+        let [left, top] = [x.saturating_sub(reach), y.saturating_sub(reach)];
+        let place = [
+            left,
+            top,
+            (x + w + reach).min(size[0]) - left,
+            (y + h + reach).min(size[1]) - top,
+        ];
+        let new = shoreline::run(&self.page.texels, size, place);
         for bay in self.bays.values_mut() {
-            bay.told([x, y, w, h], new);
+            bay.told(place, &new);
         }
-        self.shores.write([x, y, w, h], new);
-        let part = shore_part([x, y, w, h]);
+        self.shores.write(place, &new);
+        let part = shore_part(place);
         self.mark(part, false);
-        Ok(part)
+        Ok((part, place.map(|v| v as u32), new))
+    }
+
+    /// Take all the shores just as they are told, for a test that needs a shore nearer a hex's middle than the board's own runs.
+    #[cfg(test)]
+    pub fn shores_as_told(&mut self, size: [usize; 2], texels: Vec<[u8; 4]>) {
+        self.shores = Shores { size, texels };
+        self.mark(shore_part([0, 0, size[0], size[1]]), false);
     }
 
     pub fn shore_size(&self) -> [u32; 2] {
@@ -1382,7 +1409,8 @@ mod tests {
             .sum();
         assert_eq!(land.at(0., 0.), SEA);
         assert_eq!(land.at(400., 200.), far);
-        assert!(squares < 180 * 180, "{squares}");
+        // The patch is 120 units wide, and moves the line for 40 more (`shoreline::REACH`).
+        assert!(squares < 200 * 200, "{squares}");
     }
 
     /// A river beside a bay still runs the way the page says, and none of its bearings is taken for a depth.
@@ -1455,6 +1483,7 @@ mod tests {
         let texels: Vec<[u8; 4]> = (0..size[0] * size[1]).map(inland).collect();
         let whole = [0, 0, size[0], size[1]];
         land.shores(size, whole, texels.as_flattened()).unwrap();
+        let plain = land.shores.texels.clone();
         assert_eq!(land.open_bays().len(), 1);
         assert!(land.open_bays().is_empty(), "nothing is new");
         let middle = geom::center(2, 2);
@@ -1484,7 +1513,7 @@ mod tests {
         gone.wonders.clear();
         land.see(gone);
         land.open_bays();
-        assert!(land.shores.texels == texels);
+        assert!(land.shores.texels == plain);
     }
 
     #[test]

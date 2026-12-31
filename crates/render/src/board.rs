@@ -33,6 +33,7 @@ mod plan;
 mod relief;
 pub mod scatter;
 mod settling;
+mod shoreline;
 mod spray;
 pub mod towns;
 mod unveil;
@@ -733,8 +734,8 @@ impl Board {
         place: [u32; 4],
         texels: &[u8],
     ) -> Result<(), &'static str> {
-        let part = self.land.shores(size, place, texels)?;
-        self.ground.write_shore(d, q, size, place, texels);
+        let (part, place, texels) = self.land.shores(size, place, texels)?;
+        (self.ground).write_shore(d, q, size, place, bytemuck::cast_slice(&texels));
         self.shored(part);
         self.unsettled = true;
         Ok(())
@@ -2233,6 +2234,12 @@ impl Board {
             let open = |t: &growth::Tuft| road([t.at[0] - mx, t.at[1] - my]) > scatter::ROAD + 1.;
             own.tufts
                 .extend(tufts.chain(reeds.filter(open)).map(|t| (foot(t.at), t)));
+            let ores = tile_outcrops.contains_key(&i);
+            let off_line = |at: [f32; 2]| {
+                clear(at) && scatter::from_border([at[0] - mx, at[1] - my], self.borders[i]) > 1.5
+            };
+            let wild = growth::wild(sight, i as u32, ores, river, off_line).into_iter();
+            own.wild.extend(wild.map(|t| (foot(t.at), t)));
         }
         out.values_mut().for_each(Growth::enclose);
         out
@@ -3190,6 +3197,57 @@ impl Board {
                     }
                 }
             }
+            // Shrubs, dry grass and stones on open land.
+            let wild_models = growth::WILD.map(|name| {
+                let model = loaded.pack.models.get(name)?;
+                let (e, s) = resolve(&mut eye[0], &mut sun[0], pack, model);
+                Some((model, e, s))
+            });
+            for &(g, ref range) in &growth {
+                // From far off a whole hex of them is left out at once.
+                let nearest = near(g.feet.0);
+                if g.wild.is_empty() || nearest < 0.5 * growth::Kind::Shrub.shows()[0] {
+                    continue;
+                }
+                let near_room = &near_rooms[range.clone()];
+                for (z, wild) in &g.wild {
+                    let [x, y] = wild.at;
+                    let [from, whole] = wild.kind.shows();
+                    let size = relief::smooth(from, whole, near([x, y, *z]));
+                    if size <= 0. || covered_by_stand(near_room, [x, y], 2.) {
+                        continue;
+                    }
+                    let Some((model, eye_slots, sun_slots)) = wild_models[wild.model as usize]
+                    else {
+                        continue;
+                    };
+                    let seen = Stand::new([x, y, *z], wild.turn, live(wild.tile));
+                    let [r, gr, b] = wild.tint;
+                    let (share, own) = match wild.kind {
+                        growth::Kind::Shrub => (wind::HEDGE, 0.12),
+                        growth::Kind::Straw => (wind::GRASS, 0.3),
+                        growth::Kind::Stones => (0., 0.4),
+                    };
+                    let body = Stand {
+                        scale: wild.scale * size,
+                        owner: [128, 128, 128, (255. * own) as u8],
+                        tint: [r, gr, b, seen.tint[3]],
+                        rows: [scatter::PROP, 0],
+                        ..seen
+                    };
+                    grow_slot(
+                        &mut eye[0],
+                        &mut sun[0],
+                        &mut self.ambient,
+                        model,
+                        eye_slots,
+                        sun_slots,
+                        body,
+                        [9., 0.],
+                        share,
+                    );
+                }
+            }
             // A bush is the crown of an oak, its trunk under the ground.
             if let Some((model, eye_slots, sun_slots)) = tree_models[0] {
                 for &(g, ref range) in &growth {
@@ -3341,6 +3399,7 @@ struct Growth {
     trees: Vec<(f32, Tree)>,
     bushes: Vec<(f32, u32, growth::Bush)>,
     tufts: Vec<(f32, growth::Tuft)>,
+    wild: Vec<(f32, growth::Wild)>,
     deposits: Vec<(f32, deposits::Outcrop)>,
     /// A ball round the feet of all of it: its middle, and how far off the farthest stands.
     feet: ([f32; 3], f32),
@@ -3351,8 +3410,9 @@ impl Growth {
         let trees = self.trees.iter().map(|(z, t)| (t.at, *z));
         let bushes = self.bushes.iter().map(|(z, _, b)| (b.at, *z));
         let tufts = self.tufts.iter().map(|(z, t)| (t.at, *z));
+        let wild = self.wild.iter().map(|(z, t)| (t.at, *z));
         let deposits = self.deposits.iter().map(|(z, o)| (o.at, *z));
-        let feet: Vec<_> = (trees.chain(bushes).chain(tufts).chain(deposits))
+        let feet: Vec<_> = (trees.chain(bushes).chain(tufts).chain(wild).chain(deposits))
             .map(|([x, y], z)| glam::Vec3::new(x, y, z))
             .collect();
         if let Some(low) = feet.iter().copied().reduce(glam::Vec3::min) {

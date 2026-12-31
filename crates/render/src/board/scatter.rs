@@ -1,6 +1,7 @@
 //! Where the tabletop's trees stand. The woods are the 2D map's own ([`forest`]): the same trees on the same spots for
 //! the same land, so both maps show one country. Here each gets a solid model, and keeps clear of roads, rivers and
 //! works. Whoever draws them asks [`Tree::room`] to open the wood round a unit.
+use super::relief::swell;
 use crate::{
     forest,
     geom::{HEX_SIZE, HEX_W},
@@ -13,11 +14,28 @@ use legatum_core::types::Terrain;
 pub const TREE: u16 = 6;
 /// The same for a bush, a tuft or anything else small that belongs to the ground: it goes into the fog of war as trees do.
 pub const PROP: u16 = 16;
-/// The models of the pack `trees`.
-pub const MODELS: [&str; 6] = ["oakA", "oakB", "oakC", "oakD", "firA", "firB"];
+/// The trees of the pack `trees`. The shrubs, dry grass and stones in it are `growth`'s.
+pub const MODELS: [&str; 13] = [
+    "oakA", "oakB", "oakC", "oakD", "firA", "firB", "poplar", "pine", "olive", "spruce", "lime",
+    "young", "snag",
+];
 /// Their height and the reach of their crowns in map units, as the pack's own list has them.
-pub const HIGH: [f32; 6] = [11.6, 9.66, 12.06, 10.24, 15.12, 14.04];
-pub const REACH: [f32; 6] = [8., 8.7, 5.9, 10., 4.2, 4.8];
+pub const HIGH: [f32; MODELS.len()] = [
+    11.6, 9.66, 12.06, 10.24, 15.12, 14.04, 15.83, 12.05, 7.22, 17.64, 14.75, 6.36, 8.61,
+];
+pub const REACH: [f32; MODELS.len()] = [
+    8., 8.7, 5.9, 10., 4.2, 4.8, 3.1, 5.33, 4.52, 3.6, 6.23, 1.62, 2.44,
+];
+const OAKS: [u8; 4] = [0, 1, 2, 3];
+const FIR: u8 = 4;
+const BLUE_FIR: u8 = 5;
+const POPLAR: u8 = 6;
+const PINE: u8 = 7;
+const OLIVE: u8 = 8;
+const SPRUCE: u8 = 9;
+const LIME: u8 = 10;
+const YOUNG: u8 = 11;
+const SNAG: u8 = 12;
 
 /// Refuse a pack whose trees have another size than the placing rules count on.
 pub fn check(pack: &super::pack::Pack) -> Result<(), String> {
@@ -156,18 +174,97 @@ pub(super) fn from_border(at: [f32; 2], sides: u8) -> f32 {
         .fold(f32::MAX, f32::min)
 }
 
-/// The model, extra scale and tint that stand for one of the 2D map's painted trees.
+/// The model, extra scale and tint that stand for one of the 2D map's painted trees. Each kind of wood has several, of
+/// different build, so that it is no orchard.
 fn look(group: usize, sprite: usize) -> (u8, f32, [f32; 3]) {
     let plain = [1.; 3];
     match (group, sprite) {
-        // Blue firs in the cold, green ones and pines elsewhere.
-        (0, 0 | 2 | 5 | 7 | 9 | 11) => (5, 1., plain),
-        (0, _) => (4, 1., plain),
-        (1, k) => (k as u8 % 4, 1., plain),
+        // Blue firs and spruces in the cold, green ones and pines elsewhere.
+        (0, 0 | 5 | 9) => (BLUE_FIR, 1., plain),
+        (0, 2 | 7 | 11) => (SPRUCE, 0.85, plain),
+        (0, 1 | 4) => (PINE, 1.1, plain),
+        (0, _) => (FIR, 1., plain),
+        (1, 4 | 9) => (LIME, 0.95, plain),
+        (1, 6) => (POPLAR, 0.95, plain),
+        (1, k) => (OAKS[k % 4], 1., plain),
         // Dry country: low round crowns, olive and grey.
-        (2, k) => ([2, 3][k % 2], 0.8, [1.06, 0.98, 0.82]),
-        (_, _) => (2, 0.75, [1.1, 0.95, 0.85]),
+        (2, k) => match k % 4 {
+            0 => (OAKS[2], 0.8, [1.06, 0.98, 0.82]),
+            1 => (OAKS[3], 0.8, [1.06, 0.98, 0.82]),
+            2 => (OLIVE, 1.1, plain),
+            _ => (PINE, 0.85, [1.05, 1., 0.9]),
+        },
+        (_, k) if k % 2 == 0 => (SNAG, 1., plain),
+        _ => (OLIVE, 0.9, [1.1, 0.95, 0.85]),
     }
+}
+
+/// A size at which a tree hides no more behind it than the pack's tallest fir does, so that towns, borders and units keep the
+/// room they had.
+fn fitted(model: u8, size: f32) -> f32 {
+    let hides = |m: usize| NORMAL * HIGH[m] + 0.35 * REACH[m];
+    size.min(hides(usize::from(FIR)) / hides(usize::from(model)))
+}
+
+/// How the leaves of a whole stand differ from the next one's: warmer here, cooler there, over a hex or two.
+fn drift([x, y]: [f32; 2]) -> [f32; 3] {
+    let warm = swell(x / 74., y / 74., 981) + 0.5 * swell(x / 29., y / 29., 982);
+    let light = swell(x / 53., y / 53., 983);
+    [
+        1. + 0.24 * warm + 0.10 * light,
+        1. + 0.04 * warm + 0.12 * light,
+        1. - 0.22 * warm + 0.06 * light,
+    ]
+}
+
+/// Lone trees and small groups on open land, on a grid of the whole map's: where each stands, its model and its size. There are
+/// too few on any hex to be taken for a wood, and none where a piece stands.
+fn lone(tile: usize, w: i32, terrain: Terrain) -> Vec<([f32; 2], u8, f32)> {
+    // How much of the land has them, and which kinds.
+    let (share, kinds): (f32, [u8; 4]) = match terrain {
+        Terrain::Grassland => (0.34, [LIME, OAKS[0], POPLAR, YOUNG]),
+        Terrain::Plains => (0.26, [OLIVE, PINE, OAKS[2], YOUNG]),
+        Terrain::Hills => (0.30, [PINE, OAKS[1], YOUNG, YOUNG]),
+        Terrain::Tundra => (0.20, [SPRUCE, BLUE_FIR, SNAG, SPRUCE]),
+        _ => return vec![],
+    };
+    let [cx, cy] = [center_x(tile, w) as f32, center_y(tile, w) as f32];
+    const STEP: f32 = 7.5;
+    let cell = |v: f32| (v / STEP).floor() as i64;
+    let mut out = Vec::new();
+    for j in cell(cy - HEX_SIZE)..=cell(cy + HEX_SIZE) {
+        for i in cell(cx - 0.5 * HEX_W)..=cell(cx + 0.5 * HEX_W) {
+            let luck = |salt| rnd(i, j, salt) as f32;
+            let at = [
+                (i as f32 + 0.1 + 0.8 * luck(971)) * STEP,
+                (j as f32 + 0.1 + 0.8 * luck(972)) * STEP,
+            ];
+            let own = [at[0] - cx, at[1] - cy];
+            let side = own[0]
+                .abs()
+                .max(0.5 * own[0].abs() + 0.866_025_4 * own[1].abs());
+            if side > 0.5 * HEX_W || own[0].hypot(own[1]) < 17. {
+                continue;
+            }
+            // They stand together here and there, with bare land between.
+            let group =
+                swell(at[0] / 23., at[1] / 23., 973) + 0.6 * swell(at[0] / 97., at[1] / 97., 974);
+            let near = super::relief::smooth(0.52 - share, 0.80 - share, group);
+            if luck(975) > 0.55 * near + 0.006 {
+                continue;
+            }
+            // One kind leads in each group.
+            let lead = (swell(at[0] / 41., at[1] / 41., 976) + 0.5) * 4.;
+            let kind = if luck(977) < 0.65 {
+                lead
+            } else {
+                4. * luck(978)
+            };
+            let model = kinds[(kind as usize).min(3)];
+            out.push((at, model, 0.55 + 0.5 * luck(979)));
+        }
+    }
+    out
 }
 
 /// The trees standing on these tiles, the same every time for the same land.
@@ -212,7 +309,9 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
         if share < least {
             return None;
         }
-        let shade = 0.9 + 0.2 * luck(921);
+        let shade = 0.88 + 0.24 * luck(921);
+        let stand = drift(at);
+        let tint: [f32; 3] = std::array::from_fn(|k| tint[k] * stand[k]);
         Some(Tree {
             tile: tile as u32,
             model,
@@ -229,15 +328,33 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
         if (land.mill)(t.tile) && mill_tree(&t, w, shift(t.tile)).0 < 2 {
             continue;
         }
-        let (model, size, tint) = look(t.group, t.sprite);
-        let kind = (model, size * t.scale as f32, tint);
+        let (mut model, mut size, tint) = look(t.group, t.sprite);
+        // Undergrowth is broad: a tall narrow kind would leave gaps.
+        let bush = if model == POPLAR { OAKS[1] } else { model };
+        let grown = size;
         let at = [t.x as f32, t.y as f32];
+        let luck = |salt| rnd((at[0] * 4.) as i64, (at[1] * 4.) as i64, salt) as f32;
+        let deep = depth(t.tile, at, land);
+        if opens(at, deep, luck(927)) {
+            continue;
+        }
+        // Tall groups stand over low ones, and the edge is lower than either.
+        let tall = swell(at[0] / 33., at[1] / 33., 928);
+        size *= (1. + 0.5 * tall) * (0.78 + 0.22 * super::relief::smooth(0., 14., deep));
+        // A wood ends in young trees and low ones, and has a few old ones over the rest.
+        let rim = (land.terrain)(t.tile) != Some(Terrain::Forest);
+        if luck(925) < if rim { 0.45 } else { 0.07 } {
+            (model, size) = (YOUNG, 1.25);
+        } else if luck(926) < 0.12 {
+            size *= if rim { 0.7 } else { 1.2 };
+        }
+        let kind = (model, fitted(model, size) * t.scale as f32, tint);
         out.extend(plant(t.tile, at, kind, false));
         // Where a border runs through the wood, bushes of the same kind fill the ground up to its line.
         for at in around(t.tile, at, land) {
             let size =
-                size * (0.2 + 0.16 * rnd((at[0] * 4.) as i64, (at[1] * 4.) as i64, 924) as f32);
-            out.extend(plant(t.tile, at, (model, size, tint), true));
+                grown * (0.2 + 0.16 * rnd((at[0] * 4.) as i64, (at[1] * 4.) as i64, 924) as f32);
+            out.extend(plant(t.tile, at, (bush, size, tint), true));
         }
     }
     for &i in tiles {
@@ -252,8 +369,38 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
             let (model, size, tint) = look(1, (c + 3 * r) as usize % 4);
             out.extend(plant(i, at, (model, 1.15 * size, tint), false));
         }
+        for (at, model, size) in lone(i, w, t) {
+            out.extend(plant(i, at, (model, fitted(model, size), [1.; 3]), false));
+        }
     }
     out
+}
+
+/// How far a tree of a wood stands from open land that the seat knows. Water and unknown land are no edge.
+fn depth(tile: usize, [x, y]: [f32; 2], land: &Land) -> f32 {
+    let [w, h] = land.size;
+    let own = [x - center_x(tile, w) as f32, y - center_y(tile, w) as f32];
+    let open = |&e: &usize| {
+        let near = neighbor_index(tile, e, w, h).and_then(land.terrain);
+        !matches!(
+            near,
+            None | Some(Terrain::Forest | Terrain::Coast | Terrain::Ocean)
+        )
+    };
+    if (land.terrain)(tile) != Some(Terrain::Forest) {
+        return 0.;
+    }
+    (0..6)
+        .filter(open)
+        .map(|e| super::growth::inside(own, e))
+        .fold(99., f32::min)
+        .max(0.)
+}
+
+/// Whether the wood is open here: a small clearing here and there, and a thin edge. Its hex is still full of trees.
+fn opens([x, y]: [f32; 2], deep: f32, luck: f32) -> bool {
+    let glade = swell(x / 21., y / 21., 929) + 0.35 * swell(x / 8., y / 8., 930);
+    glade > 0.30 || luck < 0.4 * (1. - super::relief::smooth(2., 13., deep))
 }
 
 /// Where the undergrowth about one of the 2D map's trees stands: only on its own hex, and only along a border with the
@@ -301,7 +448,8 @@ impl Tree {
             return 1.;
         }
         let high = HIGH[self.model as usize] * self.scale;
-        let crown = REACH[self.model as usize] * self.scale;
+        // A narrow tree makes room over as many steps of a walking unit as a broad one, or it would pop.
+        let crown = (REACH[self.model as usize] * self.scale).max(4.);
         let mut share = 1.0_f32;
         for s in stands {
             let (dx, dy) = (self.at[0] - s.at[0], self.at[1] - s.at[1]);
@@ -366,9 +514,18 @@ mod tests {
     fn a_wood_keeps_the_2d_maps_own_trees() {
         let own = trees(&all(), &bare(&wood));
         let map = forest::trees_on(0..154, SIZE[0], SIZE[1], &wood, &none);
-        assert_eq!(own.len(), map.len());
-        for (a, b) in own.iter().zip(&map) {
-            assert_eq!((a.tile as usize, a.at), (b.tile, [b.x as f32, b.y as f32]));
+        // Every tree is one of the 2D map's, and few are left out, for clearings.
+        assert!(
+            own.len() * 10 > map.len() * 8,
+            "{} of {}",
+            own.len(),
+            map.len()
+        );
+        let mut left = map.iter();
+        for a in &own {
+            let same =
+                |b: &&forest::Tree| (b.tile, [b.x as f32, b.y as f32]) == (a.tile as usize, a.at);
+            assert!(left.any(|b| same(&b)), "{a:?} is no tree of the 2D map");
         }
         assert_eq!(own, trees(&all(), &bare(&wood)));
         // Tile by tile gives the same trees as the whole map at once.
@@ -379,6 +536,38 @@ mod tests {
             .collect();
         assert_eq!(one, trees(&[HERE], &bare(&wood)));
         assert!((30..80).contains(&one.len()), "{}", one.len());
+    }
+
+    #[test]
+    fn a_wood_is_of_many_trees_and_open_land_has_a_few() {
+        let kinds = |own: &[Tree]| {
+            let mut kinds: Vec<_> = own.iter().map(|t| t.model).collect();
+            kinds.sort_unstable();
+            kinds.dedup();
+            kinds.len()
+        };
+        let own = trees(&all(), &bare(&wood));
+        assert!(kinds(&own) >= 6, "{} kinds", kinds(&own));
+        for terrain in [Grassland, Plains, Hills, Tundra] {
+            let open = move |_: usize| Some(terrain);
+            let own = trees(&all(), &bare(&open));
+            let count = |i: usize| own.iter().filter(|t| t.tile == i as u32).count();
+            let counts: Vec<_> = all().into_iter().map(count).collect();
+            // No open hex is taken for a wood, and hexes differ.
+            let most = *counts.iter().max().unwrap();
+            assert!((2..=14).contains(&most), "{terrain:?}: {most} on a hex");
+            assert!(
+                counts.iter().filter(|&&n| n <= 1).count() > 30,
+                "{terrain:?}: {counts:?}"
+            );
+            // Hex by hex gives the same.
+            let one: Vec<_> = own
+                .iter()
+                .filter(|t| t.tile == HERE as u32)
+                .copied()
+                .collect();
+            assert_eq!(one, trees(&[HERE], &bare(&open)));
+        }
     }
 
     #[test]

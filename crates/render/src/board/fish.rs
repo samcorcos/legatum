@@ -434,7 +434,7 @@ mod tests {
         });
         let texels = [1270, 190];
         let (s, c) = way.sin_cos();
-        let shore = (0..texels[0] * texels[1]).flat_map(|k| {
+        let shore = (0..texels[0] * texels[1]).map(|k| {
             let x = 2. * (k % texels[0]) as f32 + 1. - geom::HEX_W / 2.;
             let y = 2. * (k / texels[0]) as f32 + 1. - geom::HEX_SIZE;
             let (col, row) = geom::tile_at(x, y);
@@ -442,9 +442,7 @@ mod tests {
             let inland = (x - mx) * c + (y - my) * s - off;
             [(128. + 8. * inland).clamp(0., 255.) as u8, 0, 0, 0]
         });
-        let shore: Vec<u8> = shore.collect();
-        let size = texels.map(|v| v as u32);
-        land.shores(size, [0, 0, size[0], size[1]], &shore).unwrap();
+        land.shores_as_told(texels, shore.collect());
         land.raise(usize::MAX);
         land
     }

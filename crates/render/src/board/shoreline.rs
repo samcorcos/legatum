@@ -1,0 +1,221 @@
+//! The board's own shoreline. The page's shores follow the hexes, a scallop to each, which reads as a row of copies. Here
+//! they run on over the hexes in headlands and bays. Round its middle every hex keeps what it is: land for a unit to stand
+//! on, or open water. Only what the page tells is read, so the line says nothing about land the seat does not know. Near a
+//! river the page's own line stays, and its mouth with it.
+use super::relief::{smooth, swell};
+use super::{geom, land::CLEAR_OF_SEA};
+
+/// Units to a texel.
+const PITCH: f32 = 2.;
+/// How far off, in texels, what the page tells can move the line.
+pub const REACH: usize = 20;
+/// How many texels each pass of the blur takes in to either side.
+const SOFT: usize = 4;
+/// The land and the water round a hex's middle that no bay or headland takes, in map units.
+const LAND: f32 = 25.;
+const WATER: f32 = 21.;
+/// Where the page's line is told as far off the shore as it can be.
+const FULL: f32 = 15.5;
+
+/// A blur along the rows, then along the columns.
+fn soften(field: &mut Vec<f32>, w: usize, h: usize) {
+    let wide = (2 * SOFT + 1) as f32;
+    for (count, length, step, next) in [(h, w, 1, w), (w, h, w, 1)] {
+        let mut out = vec![0.; field.len()];
+        for row in 0..count {
+            let at = |k: usize| field[row * next + k.min(length - 1) * step];
+            let mut sum: f32 = (0..=SOFT).map(at).sum::<f32>() + SOFT as f32 * at(0);
+            for k in 0..length {
+                out[row * next + k * step] = sum / wide;
+                sum += at(k + SOFT + 1) - at(k.saturating_sub(SOFT));
+            }
+        }
+        *field = out;
+    }
+}
+
+/// The shores of a rectangle of texels, `size` of them on the whole map, from all that the page told.
+pub fn run(page: &[[u8; 4]], size: [usize; 2], [x, y, w, h]: [usize; 4]) -> Vec<[u8; 4]> {
+    let [x0, y0] = [x.saturating_sub(REACH), y.saturating_sub(REACH)];
+    let [x1, y1] = [(x + w + REACH).min(size[0]), (y + h + REACH).min(size[1])];
+    let [wide, high] = [x1 - x0, y1 - y0];
+    let told = |i: usize, j: usize| page[j * size[0] + i];
+    let mut out: Vec<_> = (y..y + h)
+        .flat_map(|j| page[j * size[0] + x..j * size[0] + x + w].iter().copied())
+        .collect();
+    let inland = |t: [u8; 4]| (f32::from(t[0]) - 128.) / 8.;
+    let every = || (y0..y1).flat_map(|j| (x0..x1).map(move |i| (i, j)));
+    let mut line: Vec<f32> = every().map(|(i, j)| inland(told(i, j))).collect();
+    if line.iter().all(|&v| v > FULL) || line.iter().all(|&v| v < -FULL) {
+        return out;
+    }
+    let mut river: Vec<f32> = every()
+        .map(|(i, j)| f32::from(u8::from(told(i, j)[3] > 0)))
+        .collect();
+    for _ in 0..2 {
+        soften(&mut line, wide, high);
+        soften(&mut river, wide, high);
+    }
+    let sample = |u: f32, v: f32| {
+        let u = (u - x0 as f32).clamp(0., wide as f32 - 1.001);
+        let v = (v - y0 as f32).clamp(0., high as f32 - 1.001);
+        let k = v as usize * wide + u as usize;
+        let row = |k: usize| line[k] + (line[(k + 1).min(line.len() - 1)] - line[k]) * u.fract();
+        row(k) + (row((k + wide).min(line.len() - 1)) - row(k)) * v.fract()
+    };
+    for (n, t) in out.iter_mut().enumerate() {
+        let [i, j] = [x + n % w, y + n / w];
+        let far = line[(j - y0) * wide + i - x0];
+        let free = 1. - smooth(0.02, 0.5, river[(j - y0) * wide + i - x0]);
+        if far.abs() > FULL || free <= 0. {
+            continue;
+        }
+        let [px, py] = [
+            PITCH * i as f32 + 1. - geom::HEX_W / 2.,
+            PITCH * j as f32 + 1. - geom::HEX_SIZE,
+        ];
+        // Long bends, and small ones on them.
+        let bend = |salt: i32| {
+            14. * swell(px / 83., py / 83., salt) + 5. * swell(px / 27., py / 27., salt + 1)
+        };
+        let out_ = 11. * swell(px / 117., py / 117., 895) + 4. * swell(px / 41., py / 41., 896);
+        let mut new =
+            sample(i as f32 + bend(891) / PITCH, j as f32 + bend(893) / PITCH) * 1.15 + out_;
+        // The middles of the hexes near by, and what the page says lies on them.
+        let row = (py / geom::ROW_H).round() as i32;
+        for r in row - 1..=row + 1 {
+            let col = ((px - geom::center(0, r)[0]) / geom::HEX_W).round() as i32;
+            if r < 0 || col < 0 {
+                continue;
+            }
+            let [cx, cy] = geom::center(col, r);
+            let [u, v] = [
+                ((cx + geom::HEX_W / 2.) / PITCH) as usize,
+                ((cy + geom::HEX_SIZE) / PITCH) as usize,
+            ];
+            if u >= size[0] || v >= size[1] {
+                continue;
+            }
+            let off = (px - cx).hypot(py - cy);
+            // Past this it bounds nothing, and lies beyond `REACH`.
+            if off > 36. {
+                continue;
+            }
+            new = if told(u, v)[0] >= 128 {
+                new.max(LAND - off)
+            } else {
+                new.min(off - WATER)
+            };
+        }
+        let old = inland(*t);
+        let byte = (128. + 8. * (old + (new - old) * free))
+            .round()
+            .clamp(0., 255.) as u8;
+        // Shallow water, as along any coast, where there was land. The way a river runs is no depth.
+        if byte < CLEAR_OF_SEA && t[0] >= CLEAR_OF_SEA {
+            t[2] = 170;
+        } else if byte >= CLEAR_OF_SEA && t[0] < CLEAR_OF_SEA && t[3] > 0 {
+            continue;
+        }
+        t[0] = byte;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEXES: [i32; 2] = [12, 10];
+
+    /// What a page would tell of this land: how far each texel lies from the nearest hex of the other kind.
+    fn told(land: impl Fn(i32, i32) -> bool) -> (Vec<[u8; 4]>, [usize; 2]) {
+        let size = [390, 290];
+        let hexes: Vec<_> = (0..HEXES[1])
+            .flat_map(|r| (0..HEXES[0]).map(move |c| [c, r]))
+            .map(|[c, r]| (geom::center(c, r), land(c, r)))
+            .collect();
+        let texel = |n: usize| {
+            let at = middle([n % size[0], n / size[0]]);
+            let near = |kind| {
+                let far = |c: &[f32; 2]| (at[0] - c[0]).hypot(at[1] - c[1]);
+                let of = hexes.iter().filter(|h| h.1 == kind).map(|h| far(&h.0));
+                of.fold(999f32, f32::min)
+            };
+            let inland = 0.5 * (near(false) - near(true));
+            [(128. + 8. * inland).clamp(0., 255.) as u8, 0, 120, 0]
+        };
+        ((0..size[0] * size[1]).map(texel).collect(), size)
+    }
+    fn middle([i, j]: [usize; 2]) -> [f32; 2] {
+        [
+            PITCH * i as f32 + 1. - geom::HEX_W / 2.,
+            PITCH * j as f32 + 1. - geom::HEX_SIZE,
+        ]
+    }
+
+    #[test]
+    fn every_hex_keeps_its_land_or_its_water_round_its_middle() {
+        // A ragged coast, an isle of one hex, a pond of one hex and a strait.
+        let land = |c: i32, r: i32| match (c, r) {
+            (9, 2) => true,
+            (2, 7) => false,
+            _ => r > 4 + (c % 3) / 2 && c != 7,
+        };
+        let (page, size) = told(land);
+        let new = run(&page, size, [0, 0, size[0], size[1]]);
+        assert_ne!(new, page);
+        for (n, t) in new.iter().enumerate() {
+            let at = middle([n % size[0], n / size[0]]);
+            for r in 0..HEXES[1] {
+                for c in 0..HEXES[0] {
+                    let mid = geom::center(c, r);
+                    let off = (at[0] - mid[0]).hypot(at[1] - mid[1]);
+                    if land(c, r) {
+                        assert!(off > LAND - 1. || t[0] >= 128, "{c} {r}: water {off} off");
+                    } else {
+                        assert!(off > WATER - 1. || t[0] < 128, "{c} {r}: land {off} off");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_part_told_alone_runs_as_the_whole_map_does() {
+        let (page, size) = told(|c, r| r > 4 + (c % 3) / 2);
+        let whole = run(&page, size, [0, 0, size[0], size[1]]);
+        let part = [100, 90, 130, 80];
+        let own = run(&page, size, part);
+        for (n, t) in own.iter().enumerate() {
+            let [i, j] = [part[0] + n % part[2], part[1] + n / part[2]];
+            assert_eq!(*t, whole[j * size[0] + i], "{i} {j}");
+        }
+        // What the page tells anew changes nothing beyond its reach.
+        let mut other = page.clone();
+        for j in 140..150 {
+            other[j * size[0] + 150..j * size[0] + 160].fill([255, 0, 0, 0]);
+        }
+        let changed = run(&other, size, [0, 0, size[0], size[1]]);
+        for (n, (a, b)) in changed.iter().zip(&whole).enumerate() {
+            let [i, j] = [n % size[0], n / size[0]];
+            let near =
+                (150 - REACH..160 + REACH).contains(&i) && (140 - REACH..150 + REACH).contains(&j);
+            assert!(near || a == b, "{i} {j}");
+        }
+    }
+
+    #[test]
+    fn a_river_and_its_mouth_stay_where_the_page_has_them() {
+        let (mut page, size) = told(|_, r| r > 4);
+        for j in 0..size[1] {
+            page[j * size[0] + 190..j * size[0] + 200]
+                .iter_mut()
+                .for_each(|t| t[3] = 90);
+        }
+        let new = run(&page, size, [0, 0, size[0], size[1]]);
+        for j in 0..size[1] {
+            assert_eq!(new[j * size[0] + 195], page[j * size[0] + 195]);
+        }
+    }
+}
