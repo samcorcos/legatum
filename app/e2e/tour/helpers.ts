@@ -185,14 +185,15 @@ export async function parkMouse(page: Page) {
   await page.mouse.move(20, 25);
 }
 
-/** Wait until the camera has centred the selected unit (selection jumps glide the camera). */
+/** Wait until the camera rests on the selected unit. The game keeps open ground between it and the panels, so in a small
+ * window it rests a little off the middle (#4854): it must be near the middle and under no panel. */
 export async function centred(page: Page, id: number) {
-  await expect.poll(() => page.evaluate((id) => {
-    const w = window as unknown as GameWindow, s = w.legatum.getState(), v = s.views![s.seat];
-    const p = w.legatumMap.toScreen(v.units.find((u) => u.id === id)!.pos);
+  const at = await hexPoint(page, await posOf(page, 'unit', id));
+  expect(await page.evaluate(({ x, y }) => {
     const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
-    return Math.hypot(p.x - b.width / 2, p.y - b.height / 2);
-  }, id)).toBeLessThan(2);
+    const panel = document.elementFromPoint(x, y)?.closest('.topbar, .left-dock, .minimap, .seatbar, .hud-bottom-right, .report, .moment-lane');
+    return { panel: panel?.className ?? null, nearMiddle: Math.hypot(x - b.left - b.width / 2, y - b.top - b.height / 2) < 50 };
+  }, at)).toEqual({ panel: null, nearMiddle: true });
 }
 
 /** Pillar 9: the visible primary actions (filled buttons, and the turn's call to action unless it stepped back). */
