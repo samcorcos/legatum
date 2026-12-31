@@ -100,7 +100,7 @@ describe('a unit\'s badge', () => {
 
   it('matches each throw to the visible figure, even though the Inca use the Archer icon', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer', owner: 0 }]);
-    for (const [kind, faction, missile] of [['Archer', 'Inca', 'sling']] as const) {
+    for (const [kind, faction, missile] of [['Archer', 'Inca', 'sling'], ['CompositeArcher', 'Athens', 'javelin']] as const) {
       const man = { ...v.units[0], kind };
       for (const near of [false, true]) {
         expect(shotStart(v, man, faction, -1, near).missile).toBe(missile);

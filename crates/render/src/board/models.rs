@@ -207,6 +207,7 @@ impl Moves {
         // throwers' strike clips also carry their missile a fixed distance
         // (past an adjacent defender). Fold just those rows into the grip.
         let missile = match name {
+            "unit-peltast" => Some((19, 28, [-3.6, 9.9, 41.7])),
             "unit-warakaq" => Some((23, 27, [-18.5, 10.8, 42.5])),
             _ => None,
         };
@@ -945,7 +946,7 @@ mod tests {
 
     #[test]
     fn only_the_released_missile_leaves_the_thrower() {
-        for (name, bone, last) in [("unit-warakaq", 23, 27)] {
+        for (name, bone, last) in [("unit-peltast", 19, 28), ("unit-warakaq", 23, 27)] {
             let mut pack = Pack::read(&crate::board::pack::files(name)).unwrap();
             let before = pack.bend.as_ref().unwrap().poses.clone();
             let strike = Moves::read(name, &mut pack).unwrap().clips["strike"];
