@@ -2402,6 +2402,32 @@ fn reserves(
     out
 }
 
+/// Supporters cut off this round: units `reserves` would take for a garrisoned city, but that an
+/// enemy attacks where they stand. They give no support, so they don't stop an enemy from taking
+/// the city either (#4604). Into an empty city such a unit is still an ordinary claimant.
+fn cut_supporters(
+    state: &GameState,
+    intents: &FlatMap<UnitId, Intent>,
+    occ: &Occupancy,
+) -> BTreeSet<UnitId> {
+    intents
+        .values()
+        .filter_map(|j| match j.step {
+            Step::Attack(Target::Unit(u)) => intents.get(&u),
+            _ => None,
+        })
+        .filter(|i| {
+            let o = occ.at(i.to);
+            i.step == Step::Move
+                && i.military
+                && data::attacks_in_melee(state.units[&i.unit].kind)
+                && o.military.is_some_and(|g| state.units[&g].owner == i.owner)
+                && o.city.is_some_and(|c| state.cities[&c].owner == i.owner)
+        })
+        .map(|i| i.unit)
+        .collect()
+}
+
 /// A relief unit steps into its own city and becomes its garrison: it pays its step and emits
 /// `UnitMoved` then `CityReinforced`.
 fn enter_own_city(state: &mut GameState, i: Intent, city: CityId, events: &mut Vec<Event>) {
@@ -2438,6 +2464,8 @@ fn enter_own_city(state: &mut GameState, i: Intent, city: CityId, events: &mut V
 
 /// MoveBlocked reason for an enemy claimant of a city whose relief survived the assault.
 const CITY_REINFORCED: &str = "the city was reinforced";
+/// MoveBlocked reason for a supporter that was attacked on its own tile while its city fell.
+const SUPPORT_CUT: &str = "an enemy attack kept it out of the city";
 /// MoveBlocked reason for a relief unit behind the one that holds its city.
 pub const CITY_HELD: &str = "another of your units holds the city";
 
@@ -3280,6 +3308,11 @@ fn movement_round_cached(
         }
     }
     let at = |h: Hex| occ.at(h);
+    let cut = if has_attack_intent {
+        cut_supporters(state, intents, occ)
+    } else {
+        BTreeSet::new()
+    };
 
     // Capture pins: civilians a hostile military unit steps onto stay and are captured. An
     // attacked unit is never pinned: it takes the hit and completes its step (G21).
@@ -3489,7 +3522,11 @@ fn movement_round_cached(
             {
                 gend += 1;
             }
-            let group = &claimants[gi..gend];
+            let group: Vec<_> = claimants[gi..gend]
+                .iter()
+                .filter(|(_, _, u)| !cut.contains(u))
+                .copied()
+                .collect();
             gi = gend;
             if !military || group.len() < 2 {
                 continue;
@@ -3662,7 +3699,7 @@ fn movement_round_cached(
             let mut rivals: Vec<UnitId> = group
                 .iter()
                 .map(|&(_, _, u)| u)
-                .filter(|&u| alive(state, u))
+                .filter(|&u| alive(state, u) && !cut.contains(&u))
                 .collect();
             if rivals.is_empty()
                 || !hostile(state, state.units[&rivals[0]].owner, state.cities[&c].owner)
@@ -3723,6 +3760,12 @@ fn movement_round_cached(
             if let Some(chosen) = chosen {
                 team_captors.insert(tile, chosen);
             }
+        }
+    }
+    // A cut-off supporter never keeps the captor out.
+    for u in cut.iter().filter(|u| alive(state, **u)) {
+        if team_captors.contains_key(&intents[u].to) {
+            decided.insert(*u, SUPPORT_CUT.into());
         }
     }
     // Units of teams not at war contesting one tile: the strongest side moves in, the others
