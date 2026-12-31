@@ -2,7 +2,7 @@
 import { mkdir } from 'node:fs/promises';
 import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { openGame } from '../autosave';
+import { openGame, openSaveFile } from '../autosave';
 import { showMapOptions } from '../overlayHelpers';
 import { coreFixture } from '../../src/test/coreFixture';
 import { citiesFixture } from '../../src/test/citiesFixture';
@@ -245,6 +245,25 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
       }
       for (const over of ['body', 'head', 'width'] as const) expect.soft(fit[over], `${kind} tier ${tier} ${over} fits (${JSON.stringify(fit)})`).toBeLessThanOrEqual(1);
     }
+  });
+  // Extra moves make the line of figures longer than a short window's panel: it wraps rather than running past the edge (#4514).
+  test('a gun with four moves keeps every figure inside', async ({ page }) => {
+    test.setTimeout(120_000);
+    await openSaveFile(page, 'p892-fighter-t204-1432.current.legatum.gz', { timeout: 60_000 });
+    const id = await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      return s.views![s.seat].units.find((u) => u.owner === s.views![s.seat].me && u.kind === 'FieldCannon')!.id;
+    });
+    await selectThing(page, 'unit', id);
+    const panel = page.locator('.unit-panel');
+    await expect(panel.locator('.up-stats .move-pips i')).toHaveCount(4);
+    await page.mouse.move(20, 25);
+    await shot(page, size, 'four-moves');
+    expect(await panel.evaluate((el) => {
+      const edge = el.querySelector('.actions')!.getBoundingClientRect().right + 1;
+      return [...el.querySelectorAll('.up-stats > *, .up-stats b')].filter((e) => e.getBoundingClientRect().right > edge).map((e) => e.textContent);
+    })).toEqual([]);
+    expect(await overflow(panel)).toBeLessThanOrEqual(1);
   });
   // A damaged unit adds Heal: in a short window its three idle orders share one row.
   for (const [kind, short] of [['Spearman', 'Iron'], ['Archer', 'Iron'], ['Spearman', 'Gold']] as const) test(`promotion waiting: damaged ${kind}, short of ${short}`, async ({ page }) => {

@@ -321,6 +321,16 @@ impl<'a> Ctx<'a> {
             .map(|c| c.walls_hp)
     }
 
+    /// Whether this unit of the player's own waits for a new order after the turn.
+    fn needs_orders(&self, id: UnitId) -> bool {
+        self.me().is_some_and(|me| {
+            self.after
+                .units
+                .iter()
+                .any(|u| u.id == id && u.owner == me && u.needs_orders)
+        })
+    }
+
     /// The player's own city on this tile: a move into it was support.
     fn own_city_at(&self, h: Hex) -> Option<&'a str> {
         let me = self.me()?;
@@ -470,9 +480,8 @@ fn folded(
     volleys: &[(Target, Vec<Battle>)],
 ) -> bool {
     if let Some(b) = block(e) {
-        // A support order that stood by a second quiet turn has one line, its stop.
-        return b.toward.is_some_and(|h| ctx.own_city_at(h).is_some())
-            && !b.reason.starts_with(MOVE_STOPPED_PREFIX)
+        // A move that stops after a second blocked turn has one line, its stop.
+        return !b.reason.starts_with(MOVE_STOPPED_PREFIX)
             && ctx
                 .events
                 .iter()

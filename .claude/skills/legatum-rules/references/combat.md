@@ -389,7 +389,7 @@ apart from its health ("−40 Walls · −20 city health"; a certain result read
 city assault block shows the pooled hits and the part that carries to the garrison (`forecastWarnings.ts::assaultSummary`, "−N, M of it carried over"). The turn report
 (`app/src/format.ts::formatEvents`) gives one line per combined assault, named by place, and only
 that line says destroyed: "… was destroyed at Tessitura in a combined assault by your 3
-Spartan Hoplites; the attackers shared its counterattack: −7 each"; a city taken with its garrison in that round
+Spartan Hoplites. The attackers shared its counterattack: −7 each"; a city taken with its garrison in that round
 reads "Tessitura fell to a combined assault by …; its garrison was destroyed and the city
 captured."
 

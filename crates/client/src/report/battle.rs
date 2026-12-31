@@ -930,7 +930,7 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
     let hp_after = group.iter().map(|b| b.defender_hp_after).min().unwrap_or(0);
     let force = force(ctx, group);
     let split = format!(
-        "the attackers shared its counterattack: {}",
+        "The attackers shared its counterattack: {}",
         counter_split(group)
     );
     let text = match *b.defender {
@@ -952,7 +952,7 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
                 format!(" ({hp_after} health left)")
             };
             format!(
-                "{}{} {} a combined assault by {force}; {split}",
+                "{}{} {} a combined assault by {force}. {split}",
                 if ctx.is_me(owner) { "Your city " } else { "" },
                 ctx.city(city),
                 if hp_after <= 0 {
@@ -969,15 +969,15 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
             let place = ctx.at(b.at);
             match fallen_name(ctx, unit).filter(|_| hp_after <= 0) {
                 Some(veteran) => format!(
-                    "{veteran} ({}) was destroyed {place} in a combined assault by {force}; {split}",
+                    "{veteran} ({}) was destroyed {place} in a combined assault by {force}. {split}",
                     lower(name)
                 ),
                 None if hp_after <= 0 => format!(
-                    "{} was destroyed {place} in a combined assault by {force}; {split}",
+                    "{} was destroyed {place} in a combined assault by {force}. {split}",
                     cap(&name)
                 ),
                 None => format!(
-                    "{} held {place} ({hp_after} health left) against a combined assault by {force}; {split}",
+                    "{} held {place} ({hp_after} health left) against a combined assault by {force}. {split}",
                     cap(&name)
                 ),
             }

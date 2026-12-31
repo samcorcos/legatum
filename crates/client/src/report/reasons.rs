@@ -283,17 +283,18 @@ pub fn victory_suffix(reason: &str) -> String {
 
 /// Whether an attack's target rode away or took shelter before the attacker reached it.
 pub fn quarry_escaped(reason: &str) -> bool {
-    [
-        " rode away before your ",
-        " took shelter in a city before your ",
-    ]
-    .iter()
-    .any(|mark| {
-        reason
-            .split_once(mark)
-            .and_then(|(_, rest)| rest.strip_suffix(" reached it."))
-            .is_some_and(|unit| !unit.is_empty())
-    })
+    reason.contains("took shelter in the Mountains.")
+        || [
+            " rode away before your ",
+            " took shelter in a city before your ",
+        ]
+        .iter()
+        .any(|mark| {
+            reason
+                .split_once(mark)
+                .and_then(|(_, rest)| rest.strip_suffix(" reached it."))
+                .is_some_and(|unit| !unit.is_empty())
+        })
 }
 
 /// "(-2" as "(−2": a true minus before a number.
