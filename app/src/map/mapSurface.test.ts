@@ -636,6 +636,47 @@ it('asks for the finer models of a near town only once a picture is up, and draw
   surface.dispose();
 });
 
+it('asks again for the finer models of a unit that the renderer has let go of, and once more after a failed download', async () => {
+  const asked: string[] = [], close = 'unit-foot-close';
+  const boot = activation(async (name) => { asked.push(name); if (asked.length === 1) throw new Error('offline'); return {}; });
+  const surface = await boot.start(), drawn = () => surface.draw(frame(surface, land()));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  drawn();
+  expect(asked).toEqual([]);
+  boot.map.packs_close.mockReturnValue([close]);
+  boot.map.install_pack.mockImplementation(() => { boot.map.packs_close.mockReturnValue([]); });
+  drawn();
+  // It failed, and the map goes on without it.
+  await vi.waitFor(() => expect(console.warn).toHaveBeenCalledOnce());
+  expect(drawn()).toBe(true);
+  expect(asked).toEqual([close]);
+  window.dispatchEvent(new Event('online'));
+  await vi.waitFor(() => { drawn(); expect(boot.map.install_pack).toHaveBeenCalledOnce(); });
+  drawn();
+  expect(asked).toEqual([close, close]);
+  boot.map.packs_close.mockReturnValue([close]);
+  await vi.waitFor(() => { drawn(); expect(boot.map.install_pack).toHaveBeenCalledTimes(2); });
+  expect(asked).toHaveLength(3);
+  surface.dispose();
+});
+
+it('installs what the map needs before what only makes it finer, even if that came first', async () => {
+  const slow = pending(), asked: string[] = [];
+  const boot = activation(async (name) => { asked.push(name); await slow.wait; return {}; });
+  const surface = await boot.start();
+  boot.map.packs_close.mockReturnValue(['unit-foot-close']);
+  surface.draw(frame(surface, land()));
+  boot.map.packs_wanted.mockReturnValue(['unit-tank']);
+  surface.draw(frame(surface, land()));
+  expect(asked).toEqual(['unit-foot-close', 'unit-tank']);
+  slow.finish();
+  await new Promise((done) => setTimeout(done));
+  surface.draw(frame(surface, land()));
+  surface.draw(frame(surface, land()));
+  expect(boot.map.install_pack.mock.calls.map(([name]) => name).slice(0, 2)).toEqual(['unit-tank', 'unit-foot-close']);
+  surface.dispose();
+});
+
 /** A pack with one picture, which counts how often it is given back. */
 const pictured = () => { const close = vi.fn(); return { close, files: { 'mesh.v': new Uint8Array(1), 'paint.webp': { close } as unknown as ImageBitmap } }; };
 

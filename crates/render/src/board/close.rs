@@ -72,6 +72,7 @@ impl Board {
             .filter_map(|(_, look)| pack(&look))
             .filter(|name| self.models.find(name).is_none())
             .map(String::from)
+            .chain(self.close_units.wanted().iter().cloned())
             .collect();
         names.sort();
         names.dedup();

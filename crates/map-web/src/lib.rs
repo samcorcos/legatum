@@ -361,7 +361,12 @@ mod wasm {
             self.board.packs_wanted()
         }
 
-        /// The finer packs that the view asks for as it comes near a town. Nothing waits for them.
+        /// Whether towns and units may show their finer models from close by. Off, those are neither fetched nor drawn.
+        pub fn show_close_ups(&mut self, on: bool) {
+            self.board.close_ups = on;
+        }
+
+        /// The finer packs that the view asks for as it comes near a town or a unit. Nothing waits for them.
         pub fn packs_close(&self) -> Vec<String> {
             self.board.packs_close()
         }

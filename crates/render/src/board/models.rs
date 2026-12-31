@@ -1,4 +1,5 @@
 //! The packs of solid models, and everything that stands on the board in one frame (models.wgsl).
+use super::close_units;
 use super::flight::{self, Flight};
 use super::gpu::{self, Draw, Halver, Into, Picture, Rows};
 use super::idle::{self, Idle};
@@ -131,6 +132,9 @@ pub struct Loaded {
     corners: Buffer,
     order: Buffer,
     holds: Option<Buffer>,
+    /// Its poses, for a finer copy that bends by them, and the sheet of such a copy, to give back.
+    poses: Option<wgpu::TextureView>,
+    paint: Option<wgpu::Texture>,
     group: BindGroup,
 }
 
@@ -221,6 +225,9 @@ impl Moves {
         Ok(moves)
     }
 }
+
+/// How far the finer copy of a unit may differ from it in height and reach, in map units.
+const OUTLINE: f32 = 0.35;
 
 /// What of a piece of size 1 lies this low is its foot.
 const FOOT: f32 = 0.12;
@@ -520,24 +527,7 @@ impl Models {
         } = moves;
         // The breath or the lean came after them.
         let rows = (pack.bend.as_ref()).map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
-        let [w, h] = pack.size;
-        let paint = Picture {
-            label: name,
-            size: [w, h, 1],
-            mips: w.max(h).ilog2() + 1,
-            samples: 1,
-            format: TextureFormat::Rgba8UnormSrgb,
-            usage: TextureUsages::TEXTURE_BINDING
-                | TextureUsages::COPY_DST
-                | TextureUsages::RENDER_ATTACHMENT,
-        }
-        .make(d);
-        pictures("paint.webp", [w, h], paint.as_image_copy())
-            .map_err(|e| format!("{name}: {e}"))?;
-        let mut encoder = d.create_command_encoder(&Default::default());
-        let (halver, halve) = self.ensure_halve(d);
-        halver.run(d, &mut encoder, halve, &paint, 0, None);
-        q.submit([encoder.finish()]);
+        let paint = self.sheet(d, q, name, pack.size, pictures)?;
         let bones = pack.bend.as_ref().map_or(0, |b| b.bones);
         let mut across = 3;
         if let Some(bend) = &mut pack.bend {
@@ -589,6 +579,8 @@ impl Models {
                     BindingResource::TextureView(&poses),
                 ],
             ),
+            poses: Some(poses),
+            paint: None,
             pack: Pack { bend: None, ..pack },
         };
         let mut loaded = loaded;
@@ -598,6 +590,136 @@ impl Models {
         }
         self.put(name, loaded);
         Ok(())
+    }
+
+    /// The paint of a pack, with its smaller copies.
+    fn sheet(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        name: &str,
+        [w, h]: [u32; 2],
+        pictures: Pictures,
+    ) -> Result<wgpu::Texture, String> {
+        let paint = Picture {
+            label: name,
+            size: [w, h, 1],
+            mips: w.max(h).ilog2() + 1,
+            samples: 1,
+            format: TextureFormat::Rgba8UnormSrgb,
+            usage: TextureUsages::TEXTURE_BINDING
+                | TextureUsages::COPY_DST
+                | TextureUsages::RENDER_ATTACHMENT,
+        }
+        .make(d);
+        pictures("paint.webp", [w, h], paint.as_image_copy())
+            .map_err(|e| format!("{name}: {e}"))?;
+        let mut encoder = d.create_command_encoder(&Default::default());
+        let (halver, halve) = self.ensure_halve(d);
+        halver.run(d, &mut encoder, halve, &paint, 0, None);
+        q.submit([encoder.finish()]);
+        Ok(paint)
+    }
+
+    /// Take in the finer copy of a unit whose own pack is here, and say how many bytes of graphics memory it takes.
+    pub fn install_close(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        name: &str,
+        mut pack: Pack,
+        pictures: Pictures,
+    ) -> Result<u64, String> {
+        let (own, bend) = close_units::light(name)
+            .and_then(|own| self.find(own))
+            .zip(pack.bend.as_mut())
+            .ok_or_else(|| format!("{name}: no unit to bend with"))?;
+        let own = own.1;
+        let same = |(name, fine): (&String, &Model)| {
+            own.pack.models.get(name).is_some_and(|light| {
+                (light.high - fine.high).abs() < OUTLINE
+                    && (light.radius - fine.radius).abs() < OUTLINE
+            })
+        };
+        if bend.bones != own.bones || !pack.models.iter().all(same) {
+            return Err(format!("{name}: not the outline or the bones of its unit"));
+        }
+        if let Some(gait) = &own.gait {
+            // The paint of a track runs by a length on its own sheet.
+            if !gait.tracks.is_empty() {
+                return Err(format!("{name}: a finer track has no way to run yet"));
+            }
+            gait.hang(&mut bend.holds)
+                .map_err(|e| format!("{name}: {e}"))?;
+        }
+        let (simple, bones) = (own.simple, own.bones);
+        let poses = own.poses.clone().ok_or("A unit without poses")?;
+        let make = |contents: &[u8], usage| buffer(d, name, contents, usage);
+        let corners = make(bytemuck::cast_slice(&pack.corners), BufferUsages::VERTEX);
+        let order = make(bytemuck::cast_slice(&pack.indices), BufferUsages::INDEX);
+        let holds = make(bytemuck::cast_slice(&bend.holds), BufferUsages::VERTEX);
+        let [w, h] = pack.size.map(u64::from);
+        let bytes = corners.size() + order.size() + holds.size() + w * h * 16 / 3;
+        if bytes > close_units::ONE {
+            return Err(format!("{name}: {bytes} bytes are too many"));
+        }
+        let paint = self.sheet(d, q, name, pack.size, pictures)?;
+        let group = gpu::bind(
+            d,
+            &self.layout,
+            &[
+                BindingResource::TextureView(&paint.create_view(&Default::default())),
+                BindingResource::TextureView(&poses),
+            ],
+        );
+        let loaded = Loaded {
+            clips: BTreeMap::new(),
+            idle: None,
+            flight: None,
+            aloft: None,
+            base: None,
+            gait: None,
+            bones,
+            simple,
+            corners,
+            order,
+            holds: Some(holds),
+            poses: None,
+            paint: Some(paint),
+            group,
+            pack: Pack {
+                corners: vec![],
+                indices: vec![],
+                bend: None,
+                ..pack
+            },
+        };
+        self.put(name, loaded);
+        Ok(bytes)
+    }
+
+    /// The finer copy of a unit's model at this level, if it is here.
+    pub fn close(&self, unit: &str, model: &str, level: usize) -> Option<(usize, &Level)> {
+        let (pack, own) = self.find(&format!("{unit}-close"))?;
+        let levels = &own.pack.models.get(model)?.levels;
+        Some((pack, &levels[level.min(levels.len() - 1)]))
+    }
+
+    /// Give back the graphics memory of a finer copy. Its place among the packs stays, for when it comes again.
+    pub fn let_go(&mut self, d: &Device, name: &str) {
+        let light = close_units::light(name).and_then(|own| self.find(own));
+        let group = light.map(|(_, own)| own.group.clone());
+        if let Some((&k, group)) = self.names.get(name).zip(group) {
+            let own = &mut self.packs[k];
+            own.pack.models.clear();
+            own.group = group;
+            // A browser would keep them until it next clears up.
+            own.paint.take().inspect(wgpu::Texture::destroy);
+            let none = || buffer(d, name, &[], BufferUsages::VERTEX);
+            std::mem::replace(&mut own.corners, none()).destroy();
+            std::mem::replace(&mut own.order, none()).destroy();
+            own.holds.replace(none()).inspect(Buffer::destroy);
+        }
     }
 
     fn put(&mut self, name: &str, loaded: Loaded) {
@@ -731,6 +853,8 @@ impl Models {
             ),
             order: buffer(d, name, bytemuck::cast_slice(&indices), BufferUsages::INDEX),
             holds: None,
+            poses: None,
+            paint: None,
             group: source.group.clone(),
         };
         self.put(name, loaded);
@@ -939,10 +1063,11 @@ mod tests {
         let mut others = vec![];
         for entry in std::fs::read_dir(packs).unwrap() {
             let name = entry.unwrap().file_name().into_string().unwrap();
-            if !std::path::Path::new(packs)
-                .join(&name)
-                .join("skin.v")
-                .exists()
+            if close_units::light(&name).is_some()
+                || !std::path::Path::new(packs)
+                    .join(&name)
+                    .join("skin.v")
+                    .exists()
             {
                 continue;
             }

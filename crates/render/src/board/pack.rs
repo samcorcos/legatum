@@ -56,6 +56,7 @@ pub struct Bend {
     pub bones: u32,
     /// None in a pack with a `round`, whose corners name their own part.
     pub holds: Vec<Hold>,
+    /// None in a finer copy of a unit, which bends by the poses of the unit's own pack.
     pub poses: Vec<f32>,
 }
 
@@ -85,6 +86,9 @@ struct Listed {
     poses: usize,
     #[serde(default)]
     round: Option<f32>,
+    /// The pack by whose poses this one bends, for a finer copy of a unit (`close_units.rs`).
+    #[serde(default)]
+    poses_of: Option<String>,
 }
 #[derive(Deserialize)]
 struct ListedModel {
@@ -125,12 +129,23 @@ impl Pack {
     /// that bends may go without its skin.
     pub fn named(name: &str, files: &BTreeMap<String, Vec<u8>>) -> Result<Self, String> {
         let pack = Self::read(files)?;
+        let of = pack.manifest.get("poses_of").and_then(|v| v.as_str());
+        if of != super::close_units::light(name) {
+            return Err("Poses of another pack".into());
+        }
         match pack.round {
             Some(_) if name != "works" && !name.starts_with("landmark-") => {
                 Err("Parts that move, outside the land works and built wonders".into())
             }
             _ => Ok(pack),
         }
+    }
+
+    fn sized(size: [u32; 2]) -> Result<[u32; 2], String> {
+        if size.iter().any(|s| !(1..=SHEET).contains(s)) {
+            return Err(format!("A sheet of {size:?}"));
+        }
+        Ok(size)
     }
 
     pub fn read(files: &BTreeMap<String, Vec<u8>>) -> Result<Self, String> {
@@ -180,6 +195,25 @@ impl Pack {
             (0, Some(_)) => return Err("A round without parts".into()),
             (bones, None) => {
                 let holds = rows(files, "skin.v")?;
+                if list.poses_of.is_some() {
+                    let bend = Bend {
+                        bones,
+                        holds,
+                        poses: vec![],
+                    };
+                    if bones > BONES || !bend.holds(corners.len()) {
+                        return Err("skin.v is damaged".into());
+                    }
+                    return Self::sized(list.paint.size).map(|size| Self {
+                        models,
+                        corners,
+                        indices,
+                        bend: Some(bend),
+                        round: None,
+                        size,
+                        manifest,
+                    });
+                }
                 Some(Bend::read(files, bones, list.poses, holds, corners.len())?)
             }
             (bones, Some(_)) => {
@@ -203,10 +237,7 @@ impl Pack {
         {
             return Err("Parts that do not come round".into());
         }
-        let size = list.paint.size;
-        if size.iter().any(|s| !(1..=SHEET).contains(s)) {
-            return Err(format!("A sheet of {size:?}"));
-        }
+        let size = Self::sized(list.paint.size)?;
         Ok(Self {
             models,
             corners,
@@ -220,6 +251,15 @@ impl Pack {
 }
 
 impl Bend {
+    /// Whether each of so many corners hangs whole on bones that are there.
+    fn holds(&self, corners: usize) -> bool {
+        let held = |h: &Hold| {
+            h.bones.iter().all(|&b| u32::from(b) < self.bones)
+                && h.shares.iter().map(|&s| u32::from(s)).sum::<u32>() == 255
+        };
+        self.holds.len() == corners && self.holds.iter().all(held)
+    }
+
     fn read(
         files: &BTreeMap<String, Vec<u8>>,
         bones: u32,
@@ -227,26 +267,22 @@ impl Bend {
         holds: Vec<Hold>,
         corners: usize,
     ) -> Result<Self, String> {
-        let poses: Vec<f32> = rows(files, "poses.f32")?;
-        let held = |h: &Hold| {
-            h.bones.iter().all(|&b| u32::from(b) < bones)
-                && h.shares.iter().map(|&s| u32::from(s)).sum::<u32>() == 255
+        let own = Self {
+            bones,
+            holds,
+            poses: rows(files, "poses.f32")?,
         };
-        if holds.len() != corners || !holds.iter().all(held) {
+        if !own.holds(corners) {
             return Err("skin.v is damaged".into());
         }
         let whole = count.checked_mul(bones as usize * 12);
-        if bones > BONES || count == 0 || whole != Some(poses.len()) {
+        if bones > BONES || count == 0 || whole != Some(own.poses.len()) {
             return Err("poses.f32 does not match its list".into());
         }
-        if !poses.iter().all(|v| v.is_finite()) {
+        if !own.poses.iter().all(|v| v.is_finite()) {
             return Err("A bone lies nowhere".into());
         }
-        Ok(Self {
-            bones,
-            holds,
-            poses,
-        })
+        Ok(own)
     }
 }
 

@@ -10,6 +10,7 @@ mod campfire;
 mod caravans;
 pub mod cast;
 mod close;
+mod close_units;
 mod crops;
 mod deposits;
 mod finish;
@@ -156,6 +157,8 @@ pub struct Board {
     /// The towns laid out for a near view (`close.rs`), and whether any may be. Off, their finer pack is neither fetched nor drawn.
     closeups: BTreeMap<u32, close::Closeup>,
     pub close_ups: bool,
+    /// The same for the units that are near (`close_units.rs`).
+    close_units: close_units::CloseUnits,
     rising: bool,
     /// What grows on each hex, and the hexes that have to be planted again.
     growth: Vec<Growth>,
@@ -600,6 +603,7 @@ impl Board {
             settling: Settling::default(),
             closeups: BTreeMap::new(),
             close_ups: true,
+            close_units: Default::default(),
             rising: false,
             growth: vec![],
             bare: BTreeSet::new(),
@@ -1588,6 +1592,11 @@ impl Board {
         } else {
             None
         };
+        if close_units::light(name).is_some() {
+            let bytes = self.models.install_close(d, q, name, pack, pictures)?;
+            self.hold_close(d, name, bytes);
+            return Ok(());
+        }
         self.models.install(d, q, name, pack, pictures)?;
         if name == towns::WORKS {
             let ringed = self.cities.iter().filter(|c| c.walls > 4);
@@ -2360,6 +2369,7 @@ impl Board {
         }
         self.drive(seconds);
         self.close_up(d);
+        self.close_units(d, &view, density, &sees);
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
         if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
@@ -2592,40 +2602,46 @@ impl Board {
             let below = settling.below(kind, tile, now, high);
             below.filter(|_| live(tile))
         };
-        // `fine` is how many device pixels high a thing has to show for each finer level.
-        let mut stand =
-            |pack: usize, model: &pack::Model, stand: Stand, fine: [f32; 2], wide: f32| {
-                let middle = [
-                    stand.at[0],
-                    stand.at[1],
-                    stand.at[2] + model.high * stand.scale / 2.,
-                ];
-                let radius = (model.radius.hypot(model.high / 2.)) * stand.scale * wide;
-                let pixels = near(middle) * model.high * stand.scale;
-                let last = model.levels.len() - 1;
-                let level = copy(pixels, fine);
-                let visible = sees(middle, radius);
-                if visible {
-                    eye[0].add(pack, &model.levels[level.min(last)], stand);
+        // `fine` is how many device pixels high a thing has to show for each finer level. `close` is the finer copy that the eye
+        // sees instead.
+        let mut put = |pack: usize,
+                       model: &pack::Model,
+                       stand: Stand,
+                       fine: [f32; 2],
+                       wide: f32,
+                       close: Option<(usize, &pack::Level)>| {
+            let middle = [
+                stand.at[0],
+                stand.at[1],
+                stand.at[2] + model.high * stand.scale / 2.,
+            ];
+            let radius = (model.radius.hypot(model.high / 2.)) * stand.scale * wide;
+            let pixels = near(middle) * model.high * stand.scale;
+            let last = model.levels.len() - 1;
+            let level = copy(pixels, fine);
+            let visible = sees(middle, radius);
+            if visible {
+                let (pack, level) = close.unwrap_or((pack, &model.levels[level.min(last)]));
+                eye[0].add(pack, level, stand);
+            }
+            // The sun's picture knows nothing half there. An aircraft's shadow comes when half of it has. That of one who fell goes
+            // down into the ground, most of it as he begins to fade. A shadow shrinks but never pales: left whole, or lowered as he
+            // fades, what remains of a turret's lies as a hard dark patch on the hull that the land shows through.
+            let falls = stand.fades() && stand.tint[2] < 128;
+            let casts = !stand.fades() || falls || stand.tint[3] > 191;
+            if casts && sunlit(middle, radius) {
+                let mut stand = stand;
+                if falls {
+                    let gone = f32::from(254 - stand.tint[3]) / 127.;
+                    stand.at[2] -= (1. - (1. - gone).powi(3)) * model.high * stand.scale;
                 }
-                // The sun's picture knows nothing half there. An aircraft's shadow comes when half of it has. That of one who fell goes
-                // down into the ground, most of it as he begins to fade. A shadow shrinks but never pales: left whole, or lowered as he
-                // fades, what remains of a turret's lies as a hard dark patch on the hull that the land shows through.
-                let falls = stand.fades() && stand.tint[2] < 128;
-                let casts = !stand.fades() || falls || stand.tint[3] > 191;
-                if casts && sunlit(middle, radius) {
-                    let mut stand = stand;
-                    if falls {
-                        let gone = f32::from(254 - stand.tint[3]) / 127.;
-                        stand.at[2] -= (1. - (1. - gone).powi(3)) * model.high * stand.scale;
-                    }
-                    if stand.fades() {
-                        stand.tint[3] = 255;
-                    }
-                    sun[0].add(pack, &model.levels[(level + 1).min(last)], stand);
+                if stand.fades() {
+                    stand.tint[3] = 255;
                 }
-                visible
-            };
+                sun[0].add(pack, &model.levels[(level + 1).min(last)], stand);
+            }
+            visible
+        };
         let mut room = Vec::new();
         let mut shown = Vec::new();
         for (p, ((name, piece), [x, y], gear_at)) in self.poses.iter().zip(pieces) {
@@ -2711,7 +2727,14 @@ impl Board {
                     ..Stand::new([x, y, 0.], p.heading, true)
                 };
                 air.put(&mut body);
-                let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
+                let visible = put(
+                    pack,
+                    model,
+                    body,
+                    PIECES_FINE.map(|k| k * model.high),
+                    2.,
+                    None,
+                );
                 if let Some(flight) = loaded.flight.as_ref().filter(|_| visible) {
                     let discs = flight.discs(unit.id, &body, self.drawn);
                     self.discs.list.extend(discs);
@@ -2789,7 +2812,16 @@ impl Board {
                         lean::char(&mut body, p.share);
                     }
                 }
-                let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
+                let close = (self.close_units.level(unit.id))
+                    .and_then(|level| models.close(&name, piece, level));
+                let visible = put(
+                    pack,
+                    model,
+                    body,
+                    PIECES_FINE.map(|k| k * model.high),
+                    2.,
+                    close,
+                );
                 if let Some(lap) = lap.filter(|_| visible) {
                     self.afloat.laps.push(lap);
                     let (middle, radius) = afloat::bound(body.at, base, model.radius, model.high);
@@ -2821,9 +2853,20 @@ impl Board {
                     high: (model.high - down).max(0.),
                 });
                 let body = Stand::new([x, y, land.at(x, y) - down], 0., true);
-                stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
+                put(
+                    pack,
+                    model,
+                    body,
+                    PIECES_FINE.map(|k| k * model.high),
+                    1.,
+                    None,
+                );
             }
         }
+        let mut stand =
+            |pack: usize, model: &pack::Model, stand: Stand, fine: [f32; 2], wide: f32| {
+                put(pack, model, stand, fine, wide, None)
+            };
         if let Some((pack, loaded)) = models.find(caravans::PACK) {
             let on_view = |tile: u32| {
                 let w = land.width();

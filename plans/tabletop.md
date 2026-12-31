@@ -109,6 +109,10 @@ above 1.7 page pixels to a unit, and the dressings and the fill grow up by 2.3. 
 age**, write such a module, add it to `AGES` in `build.py` and to `close::pack`. The build refuses a house with another outline or height
 than its lighter copy.
 
+A unit can have a finer copy too (`close_units.rs`, #4543): a pack `unit-<name>-close` with a mesh, a skin and paint, and no poses, because it
+bends by those of `unit-<name>`. `packs_close` names it once such a unit is near. It is let go of after 30 seconds away. **To add one,** write
+it with `pack.py` and `poses_of`, check it with `tools/art/tabletop/close_check.py`, and add the piece to `close_units::PIECES`.
+
 Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
 `update_cities`. They stream with the wind that sways the woods (`wind.wgsl`). `ROOFS` names the places a pole can stand on
 each kind of town: picked by eye in the older ones, because the highest thing on a lot is often a tree or the cross of a church. **A new town pack, or
