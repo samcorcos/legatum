@@ -28,7 +28,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await panel.getByTestId('market-row-Machines').click();
     const amount = panel.getByRole('spinbutton', { name: 'Machines to buy' });
     await amount.fill('100');
-    await expect(panel.getByTestId('market-forecast')).toContainText('You may get fewer if other empires buy too');
+    await expect(panel.getByTestId('market-forecast')).toContainText('You should get all 100 Machines for about');
     await expect(panel.getByRole('button', { name: 'Buy 100 Machines' })).toBeInViewport({ ratio: 1 });
     await shot(page, 'buy');
     await panel.getByRole('button', { name: 'Get all 100' }).click();
@@ -92,6 +92,7 @@ test('the Inca have no world market', async ({ page }) => {
   await expect(page.getByTestId('stockpile-market-Iron')).toHaveCount(0);
   await page.evaluate(() => (window as unknown as { legatum: { getState(): { set(s: object): void } } }).legatum.getState().set({ diplomacyOpen: true, diplomacyTab: 'market' }));
   await expect(page.getByText('You use no Gold, so you can’t use the world market.')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'World market' })).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/inca-1000x600.png`, animations: 'disabled' });
 });
 

@@ -39,12 +39,16 @@ export function Amounts({ text }: { text: string | null | undefined }) {
     const s = segments[i], before = segments[i - 1], after = segments[i + 1];
     return !!s && 'amount' in s && !!before && 'text' in before && before.text.endsWith('(') && !!after && 'text' in after && after.text.startsWith(')');
   };
+  /** The mark right after an amount ("3,615 Gold,"), which would otherwise start the next line. */
+  const mark = (i: number) => {
+    const s = segments[i], after = segments[i + 1];
+    return s && 'amount' in s && !bracketed(i) && after && 'text' in after ? /^[;,.:)]/.exec(after.text)?.[0] ?? '' : '';
+  };
   return <>{segments.map((s, i) => {
-    const next = segments[i + 1];
     // "(−2 VP)": the brackets stay on the amount's line, as an inline box may break from the text beside it.
-    if (!('amount' in s)) return <Fragment key={i}>{s.text.slice(bracketed(i - 1) ? 1 : 0, bracketed(i + 1) ? -1 : undefined)}</Fragment>;
-    const amount = <Amount key={i} {...s.amount} tight={!!next && 'text' in next && /^[;,.:)]/.test(next.text)} />;
-    return bracketed(i) ? <span key={i} className="amt-bracket">({amount})</span> : amount;
+    if (!('amount' in s)) return <Fragment key={i}>{s.text.slice(bracketed(i - 1) || mark(i - 1) ? 1 : 0, bracketed(i + 1) ? -1 : undefined)}</Fragment>;
+    const amount = <Amount key={i} {...s.amount} tight={bracketed(i) || !!mark(i)} />;
+    return bracketed(i) ? <span key={i} className="amt-line">({amount})</span> : mark(i) ? <span key={i} className="amt-line">{amount}{mark(i)}</span> : amount;
   })}</>;
 }
 

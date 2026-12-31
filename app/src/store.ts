@@ -303,7 +303,8 @@ export interface State {
    * Undo"). Undo restores `before` while the seat's orders are still exactly `after`; any other
    * order edit, a seat change or a new turn clears it.
    */
-  notice: { id: number; text: string; seat: Seat; before: Order[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId } | null;
+  /** `tone: 'bad'` draws it as a warning. */
+  notice: { id: number; text: string; tone?: 'bad'; seat: Seat; before: Order[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId } | null;
   selection: Selection;
   mode: 'normal' | 'ranged' | 'move';
   /** A finished technology whose unlock card was reopened from its turn-report line (null: none). */
@@ -3107,7 +3108,7 @@ export const useGame = create<State>((set, get) => {
       // Another order can leave a queued market purchase less Gold: say so at once.
       const shrunk = shrunkPurchase(view, { orders: curOrders, errors: prevSeatErrors }, { orders: next, errors: seatErrors });
       set({ orders: o, errors: e, error, ready: r, airHeld, endTurnConfirmation: null,
-        notice: shrunk ? { id: --marketNotice, text: shrunk, seat, before: curOrders, after: next } : null });
+        notice: shrunk ? { id: --marketNotice, text: shrunk, tone: 'bad', seat, before: curOrders, after: next } : null });
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {
           pendingPurchase = { orders: JSON.stringify(next), changed };

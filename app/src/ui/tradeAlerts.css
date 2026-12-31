@@ -2,6 +2,9 @@
 .trade-alerts { display: grid; gap: 6px; padding: 6px 10px 0; margin-bottom: 6px; }
 .trade-alert { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--bad); border-left-width: 5px; background: color-mix(in srgb, var(--bad) 8%, var(--panel)); color: var(--ink); }
 .trade-alert h4 { display: flex; align-items: center; gap: 6px; margin: 0; font: 700 14px/1.2 var(--sans); color: var(--bad); }
+/* The button under the sentence, so a long title keeps its line. */
+.trade-alert.stacked { grid-template-columns: 1fr; }
+.trade-alert.stacked .btn { justify-self: start; }
 .trade-alert h4 .icon { flex: none; }
 .trade-alert p { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.3; }
 .trade-alert .btn { min-height: 26px; padding: 2px 8px; font-size: 12px; letter-spacing: 0.03em; white-space: nowrap; }

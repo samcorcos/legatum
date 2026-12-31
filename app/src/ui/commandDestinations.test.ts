@@ -25,7 +25,11 @@ it('opens each tab directly, including trade after viewing an empire', () => {
 it('opens the world market where the game has one', () => {
   find('world market')[0].go();
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTab: 'market' });
-  useGame.setState({ views: [{ ...useGame.getState().views![0]!, market: undefined }] });
+  const view = useGame.getState().views![0]!;
+  useGame.setState({ views: [{ ...view, market: undefined }] });
+  expect(find('world market')).toEqual([]);
+  // The Inca use no Gold.
+  useGame.setState({ views: [{ ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p)) }] });
   expect(find('world market')).toEqual([]);
 });
 

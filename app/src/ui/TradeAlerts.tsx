@@ -24,10 +24,10 @@ export function MarketAlerts({ view, orders, errors }: { view: PlayerView; order
   const short = shortPurchases(view, orders, errors);
   if (!short.length) return null;
   return <div className="trade-alerts" role="region" aria-label="Market orders cut short" data-testid="market-alerts">
-    {short.map((f) => <section key={f.order.kind} className="trade-alert" aria-label={shortPurchaseTitle(f)}>
+    {short.map((f) => <section key={f.order.kind} className="trade-alert stacked" aria-label={shortPurchaseTitle(f)}>
       <h4><Icon name="ui-alert" size={16} className="ui-mark" />{shortPurchaseTitle(f)}</h4>
-      <button type="button" className="btn" onClick={() => openMarket(f.order.kind)}>See the order</button>
       <p><Amounts text={shortReason(f)} /></p>
+      <button type="button" className="btn" onClick={() => openMarket(f.order.kind)}>See the order</button>
     </section>)}
   </div>;
 }

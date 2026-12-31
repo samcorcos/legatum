@@ -3670,7 +3670,7 @@ fn a_short_market_order_says_why() {
         gold: filled * 3,
         short,
     };
-    use legatum_core::events::SellShort::Stock;
+    use legatum_core::events::SellShort::{Price, Stock};
     for (event, text) in [
         (
             sold(0, 30, 0, Some(Stock)),
@@ -3686,7 +3686,23 @@ fn a_short_market_order_says_why() {
         ),
         (
             sold(0, 40, 30, None),
-            "You sold 40 Iron for 120 Gold, 30 of them by your every-turn sale",
+            "You sold 40 Iron for 120 Gold. Your every-turn sale made up 30 of them.",
+        ),
+        (
+            sold(0, 30, 10, Some(Price)),
+            "You sold 30 of 40 Iron for 90 Gold. Your every-turn sale made up 10 of them. The other 10 stayed with you, because they would have sold for less than 1 Gold each.",
+        ),
+        (
+            sold(0, 39, 39, Some(Price)),
+            "Your every-turn sale sold 39 of 40 Iron for 117 Gold. The other 1 stayed with you, because it would have sold for less than 1 Gold.",
+        ),
+        (
+            sold(0, 0, 0, Some(Price)),
+            "You sold none of the 40 Iron, because they would have sold for less than 1 Gold each.",
+        ),
+        (
+            sold(1, 30, 0, Some(Price)),
+            "India sold 30 of 40 Iron for 90 Gold. The other 10 stayed with India, because they would have sold for less than 1 Gold each.",
         ),
     ] {
         assert_eq!(format_one(&v, event).text, text);

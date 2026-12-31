@@ -7,12 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatEvents, contextFromViews, groupLines } from '../format';
 import { freeExportableResource, freeGold, mutuallyRevealedResources } from '../deals';
 import { buyForecasts, goldFor, handOrder, howToGet, marketPrice, priceText, sellable, shortReason, suggestedLimit } from '../market';
+import { answerDecision } from '../notice';
 import { requestReady } from '../turnReady';
 import { useGame } from '../store';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import { marketState } from '../test/marketState';
 import type { Order, PlayerView } from '../types';
+import { DecisionNotice } from './DecisionNotice';
+import { DiplomacyPanel } from './DiplomacyPanel';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
 import { MarketAlerts } from './TradeAlerts';
 import { WorldMarket } from './WorldMarket';
@@ -66,7 +69,7 @@ describe('buying', () => {
     type('Machines to buy', '40');
     const cost = Number(/about ([\d,]+) Gold/.exec(forecast())![1]!.replace(/,/g, ''));
     const limit = suggestedLimit(cost, 6_200);
-    expect(forecast()).toBe(`40 Machines, about ${cost.toLocaleString('en-US')} Gold, at most ${limit.toLocaleString('en-US')} Gold. You may get fewer if other empires buy too, or if you run short of Gold.`);
+    expect(forecast()).toBe(`You should get all 40 Machines for about ${cost.toLocaleString('en-US')} Gold, and never pay more than ${limit.toLocaleString('en-US')} Gold. You may get fewer if other empires buy too, or if you run short of Gold.`);
     expect(text()).toContain('Arrives next turn.');
     expect(host.querySelectorAll('.btn.primary')).toHaveLength(1);
     submit();
@@ -88,6 +91,19 @@ describe('buying', () => {
     expect(useGame.getState().errors[0]).toEqual([]);
   });
 
+  it('takes a limit above the Gold you have free, and groups the figures you are not typing', () => {
+    open();
+    pick('Machines');
+    type('Machines to buy', '10');
+    type('Most Gold you’ll pay', '9,000');
+    // The browser must not refuse the form by itself: it did, silently, for a figure above the box's `max`.
+    expect(host.querySelector('form')!.checkValidity()).toBe(true);
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Most Gold you’ll pay"]')!.value).toBe('9,000');
+    click(button('Buy 10 Machines'));
+    expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Machines', amount: 10, max_gold: 9_000 }]);
+    expect(useGame.getState().errors[0]).toEqual([]);
+  });
+
   it('says so before ordering when the limit is too low for all of it, and says it again in the report', () => {
     const before = open();
     pick('Machines');
@@ -97,7 +113,7 @@ describe('buying', () => {
     expect(expected).toBeGreaterThan(0);
     expect(button(`Buy about ${expected} Machines`)).toBeTruthy();
     const [plan] = buyForecasts(before, [{ type: 'MarketBuy', kind: 'Machines', amount: expected, max_gold: 1000 }]);
-    expect(text()).toContain(`now, ${priceText(plan!.priceAfter)} after`);
+    expect(text()).toContain(`now, ${priceText(plan!.priceAfter)} after your order`);
     submit();
     expect(text()).toContain(`Ordered: about ${expected} of 100 Machines, for at most 1,000 Gold`);
     expect(host.querySelector('[data-testid=market-row-Machines]')!.textContent).toContain(`Buying about ${expected} of 100`);
@@ -219,12 +235,31 @@ describe('buying', () => {
     expect(host.querySelector('[data-testid=market-alerts]')!.textContent).toContain(`Buying about ${expected} of 100 Machines`);
     act(() => requestReady(0));
     expect(document.querySelector('[data-testid=end-turn-market]')!.textContent!.replace(/\u00a0/g, ' ')).toContain(`only about ${expected} of the 100 Machines`);
-    act(() => useGame.setState({ endTurnConfirmation: null }));
+    // The warning leads, above what is still pending, and has its own way to the order.
+    const check = document.querySelector('.end-turn-confirmation')!;
+    const warning = check.querySelector('[data-testid=end-turn-market]')!;
+    expect(warning.compareDocumentPosition(check.querySelector('ul')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(warning.querySelector('.icon')).toBeTruthy();
+    click(warning.querySelector('button')!);
+    expect(useGame.getState()).toMatchObject({ endTurnConfirmation: null, diplomacyOpen: true, marketDraft: { kind: 'Machines' } });
+    act(() => useGame.setState({ diplomacyOpen: false, marketDraft: null }));
     click(button('See the order'));
     expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind: 'Machines' } });
     const { events, lines } = report(before, { 0: orders() });
     expect(events.find((e) => e.type === 'MarketBought')).toMatchObject({ asked: 100, filled: expected, short: 'Treasury' });
     expect(groupLines(lines)[0]!.lines[0]!.buyMore).toBeTruthy();
+  });
+
+  it('the notice of a shrunk order is a warning, also when it joins the confirmation that caused it', () => {
+    open({ change: (s) => { s.players[0]!.gold = 3_700; } });
+    const buy: Order = { type: 'MarketBuy', kind: 'Machines', amount: 100, max_gold: 3_700 };
+    act(() => { useGame.getState().editOrders(() => [buy]); root.render(<DecisionNotice />); });
+    act(() => { answerDecision('Rome gets 600 Gold.', (os) => [...os, { type: 'GiveGold', to: 1, amount: 600 }]); });
+    const notice = host.querySelector('.decision-notice')!;
+    expect(notice.classList.contains('bad')).toBe(true);
+    expect(text()).toMatch(/Rome gets 600 Gold\. Your order for 100 Machines will now get only about \d+, because less Gold is left\./);
+    act(() => { answerDecision('Order cancelled.', () => []); });
+    expect(host.querySelector('.decision-notice')!.classList.contains('bad')).toBe(false);
   });
 
   it('names a rival that bought too only once you have met it', () => {
@@ -277,7 +312,7 @@ describe('selling', () => {
     expect(orders()).toEqual([{ type: 'SetSellAbove', kind: 'Iron', above: 100 }]);
     const says = host.querySelector('[data-testid=market-standing-forecast]')!.textContent!.replace(/\u00a0/g, ' ');
     const [, sold, gold] = /This turn: (\d+) Iron for about (\d+) Gold/.exec(says)!;
-    expect(text()).toContain('Your buildings use Iron above 10.');
+    expect(text()).not.toContain('Your buildings');
     type('Sell all Iron above', '5');
     expect(text()).toContain('Your buildings only use Iron above 10. If you sell down to 5, they may have none to use.');
     type('Sell all Iron above', '100');
@@ -331,6 +366,10 @@ it('a material you lack the technology for says which one, and can’t be chosen
 it('the Inca read one line and get no orders', () => {
   open({ faction: 'Inca' });
   expect(text()).toBe('You use no Gold, so you can’t use the world market. Trade materials with other empires in deals.');
+  // Diplomacy has no tab for it, and still says why if something opens it.
+  act(() => { useGame.setState({ diplomacyOpen: true, diplomacyTab: 'market' }); root.render(<DiplomacyPanel />); });
+  expect([...document.querySelectorAll('[role=tab]')].map((t) => t.textContent)).not.toContain('World market');
+  expect(document.body.textContent).toContain('You use no Gold, so you can’t use the world market.');
 });
 
 it('says how to get more of a material: the market, a deal, or a trade for the Inca', () => {

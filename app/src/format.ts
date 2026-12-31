@@ -1622,13 +1622,17 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'MarketSold': {
       const standing = e.standing ?? 0;
-      const sold = e.filled === 0 ? `none of the ${e.asked} ${e.kind}`
+      const sold = e.filled === 0 ? (e.asked === 1 ? `no ${e.kind}` : `none of the ${e.asked} ${e.kind}`)
         : `${e.short ? `${e.filled} of ${e.asked}` : e.filled} ${e.kind} for ${e.gold} Gold`;
       const seller = standing > 0 && standing === e.filled ? `${possessive(ctx, e.player)} every-turn sale` : who(ctx, e.player);
-      const text = `${seller} sold ${sold}${standing > 0 && standing < e.filled ? `, ${standing} of them by ${e.player === ctx.me ? 'your' : possessive(ctx, e.player)} every-turn sale` : ''}`;
+      const text = `${seller} sold ${sold}`;
+      const part = standing > 0 && standing < e.filled ? `. ${possessive(ctx, e.player)} every-turn sale made up ${standing} of them` : '';
+      const left = e.asked - e.filled;
+      const price = left === 1 ? 'because it would have sold for less than 1 Gold' : 'because they would have sold for less than 1 Gold each';
       return e.short === 'Stock'
-        ? line('economy', `${text}. ${who(ctx, e.player)} had ${e.filled ? `only ${e.filled}` : 'none'} free to sell.`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false) })
-        : line('economy', e.short ? `${text}. The rest would have sold for less than 1 Gold each.` : text, { players: [e.player] });
+        ? line('economy', `${text}${part}. ${who(ctx, e.player)} had ${e.filled ? `only ${e.filled}` : 'none'} free to sell.`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false) })
+        : line('economy', !e.short ? `${text}${part}${part && '.'}` : e.filled === 0 ? `${text}, ${price}.`
+          : `${text}${part}. The other ${left} stayed with ${e.player === ctx.me ? 'you' : who(ctx, e.player)}, ${price}.`, { players: [e.player] });
     }
     case 'ItemBought':
       return line('economy', `${ctx.cityName(e.city)} bought ${builtName(e.item, ctx, e.city, ctx.playerFaction?.(e.owner))} for ${e.gold} Gold`, {

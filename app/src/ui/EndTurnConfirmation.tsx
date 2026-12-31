@@ -9,6 +9,7 @@ import { openMarket, shortPurchases } from '../marketAlerts';
 import { Amounts } from './Amounts';
 import { Icon } from './bits';
 import { useModalDialog } from './useModalDialog';
+import './tradeAlerts.css';
 import './EndTurnConfirmation.css';
 
 
@@ -74,12 +75,16 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   return <dialog {...dialogProps} className="modal end-turn-confirmation" aria-labelledby={title} aria-describedby={description}>
     <button className="icon-btn end-turn-close" onClick={close} aria-label="Keep planning" title="Keep planning (Esc)"><Icon name="ui-cross" size={14} /></button>
     <h2 id={title}>{pending.length ? 'End turn with decisions pending?' : short.length ? 'End the turn with a market order cut short?' : `End the turn without ${who}?`}</h2>
+    {short.length > 0 && <div className="trade-alerts" data-testid="end-turn-market">{short.map((f) => <section key={f.order.kind} className="trade-alert">
+      <p><Icon name="ui-alert" size={16} className="ui-mark" /> <Amounts text={shortReason(f)} /></p>
+      {/* With nothing else pending, the primary button already opens the first one. */}
+      {(first || f !== short[0]) && <button type="button" className="btn" onClick={() => { close(); openMarket(f.order.kind); }}>See the order</button>}
+    </section>)}</div>}
     <p id={description}>
       {away.length > 0 && <>{awayLine(away, 'turn')}{pending.length ? ' ' : ''}</>}
       {pending.length > 0 && <>{pending.length === 1 ? 'This still needs you.' : `These ${pending.length} still need you.`} Units without orders stay put and come back next turn.</>}
     </p>
     {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{keepTurns(d.label)}</li>)}</ul>}
-    {short.length > 0 && <ul data-testid="end-turn-market">{short.map((f) => <li key={f.order.kind}><Amounts text={shortReason(f)} /></li>)}</ul>}
     {offline && <p className="act-reason" role="status">{noConnectionReason(net)}</p>}
     <div className="end-turn-actions">
       <button ref={firstButton} className="btn primary" disabled={blocked} onClick={() => {

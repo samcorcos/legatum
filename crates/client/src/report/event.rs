@@ -468,6 +468,7 @@ fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         } => {
             let (name, who) = (kind.name(), ctx.who(*player));
             let sold = match (filled, why) {
+                (0, _) if *asked == 1 => format!("no {name}"),
                 (0, _) => format!("none of the {asked} {name}"),
                 (_, None) => format!("{filled} {name} for {gold} Gold"),
                 _ => format!("{filled} of {asked} {name} for {gold} Gold"),
@@ -479,27 +480,44 @@ fn market_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             };
             let part = if *standing > 0 && standing < filled {
                 format!(
-                    ", {standing} of them by {} every-turn sale",
-                    ctx.whose(*player)
+                    ". {} every-turn sale made up {standing} of them",
+                    ctx.possessive(*player)
                 )
             } else {
                 String::new()
             };
-            let text = format!("{seller} sold {sold}{part}");
+            let text = format!("{seller} sold {sold}");
             match why {
-                None => quiet(player, text),
+                None if part.is_empty() => quiet(player, text),
+                None => quiet(player, format!("{text}{part}.")),
                 Some(SellShort::Stock) => {
                     let free = if *filled > 0 {
                         format!("only {filled}")
                     } else {
                         "none".into()
                     };
-                    short(player, format!("{text}. {who} had {free} free to sell."))
+                    short(
+                        player,
+                        format!("{text}{part}. {who} had {free} free to sell."),
+                    )
                 }
-                Some(SellShort::Price) => quiet(
-                    player,
-                    format!("{text}. The rest would have sold for less than 1 Gold each."),
-                ),
+                Some(SellShort::Price) => {
+                    let left = asked - filled;
+                    let price = if left == 1 {
+                        "because it would have sold for less than 1 Gold"
+                    } else {
+                        "because they would have sold for less than 1 Gold each"
+                    };
+                    let keeper = if ctx.is_me(*player) { "you" } else { &who };
+                    quiet(
+                        player,
+                        if *filled == 0 {
+                            format!("{text}, {price}.")
+                        } else {
+                            format!("{text}{part}. The other {left} stayed with {keeper}, {price}.")
+                        },
+                    )
+                }
             }
         }
         _ => return None,

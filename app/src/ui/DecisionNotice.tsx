@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef } from 'react';
 import { laneDrop } from '../celebrate/laneDrop';
 import { useGame } from '../store';
 import { undoNotice, useNoticeLifetime } from '../notice';
-import { Kbd } from './bits';
+import { Amounts } from './Amounts';
+import { Icon, Kbd } from './bits';
 import { useCoarsePointer } from './useCoarsePointer';
 import './DecisionNotice.css';
 
@@ -30,8 +31,8 @@ export function DecisionNotice() {
   }, [notice?.id]);
   if (!notice) return null;
   // Tooltips stay clear of it (Tip's avoid list): a hover in the sidebar must not cover Undo.
-  return <div ref={box} className="toast decision-notice" role="status" data-tip-avoid>
-    <span>{notice.text}</span>
+  return <div ref={box} className={`toast decision-notice${notice.tone === 'bad' ? ' bad' : ''}`} role="status" data-tip-avoid>
+    <span>{notice.tone === 'bad' && <><Icon name="ui-alert" size={14} className="ui-mark" /> </>}<Amounts text={notice.text} /></span>
     <button className="btn quiet" aria-label="Undo" onClick={undoNotice}>Undo{!touch && <> <Kbd>Z</Kbd></>}</button>
   </div>;
 }

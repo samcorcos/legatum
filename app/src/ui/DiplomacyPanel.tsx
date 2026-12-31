@@ -18,7 +18,7 @@ import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive } from '../empi
 import { playerColor, playerInk } from '../theme';
 import { EmpireMark, EmpireWhere } from './EmpireIdentity';
 import { treatyDefinition } from '../treaties';
-import { FACTION_INFO } from '../data';
+import { FACTION_INFO, isNoGoldPlayer } from '../data';
 import { YIELD_COLORS } from '../theme';
 import { PortraitFrame, PortraitRoundel, StarDivider } from './premium';
 import { RelationBadge, RingMedallion, TreatyEmblem } from './ringMedallion';
@@ -309,7 +309,7 @@ export function DiplomacyPanel() {
       <div className="diplomacy-tabs" role="tablist" aria-label={`Team diplomacy, turn ${endTurn(view)}`}>
         <button role="tab" aria-selected={activeTab === 'inbox'} onClick={() => setTab('inbox')}>Empires</button>
         {showTrade && <button role="tab" aria-selected={activeTab === 'trade'} onClick={() => setTab('trade')}>Quick deals</button>}
-        {showMarket && <button role="tab" aria-selected={activeTab === 'market'} onClick={() => setTab('market')}>World market</button>}
+        {showMarket && !isNoGoldPlayer(view) && <button role="tab" aria-selected={activeTab === 'market'} onClick={() => setTab('market')}>World market</button>}
         <button role="tab" aria-selected={activeTab === 'relations'} onClick={() => setTab('relations')}>Relations</button>
       </div>
       <button ref={closeButton} className="btn quiet diplo-close" aria-label="Close diplomacy" onClick={close}>Close <Kbd>Esc</Kbd></button>
