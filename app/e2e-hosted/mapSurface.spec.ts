@@ -532,19 +532,24 @@ test.describe('optional Rust map surface', () => {
     async function hands() {
       await center();
       // Just inside, then just outside, the middle of each of the six edges, wherever the ground there shows.
-      const edges = await page.evaluate(h => {
-        const m = (window as unknown as Host).legatumMap, r = document.querySelector('[data-game-map]')!.getBoundingClientRect();
-        return [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]].map(([q, k]) => [0.48, 0.52].map(t => {
-          const p = m.toScreen({ q: h.q + q * t, r: h.r + k * t });
-          return { x: r.left + p.x, y: r.top + p.y };
-        }));
-      }, unit.pos);
       const picks: boolean[][] = [];
-      for (const pair of edges) {
+      for (const [q, r] of [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]) {
         const row: boolean[] = [];
-        for (const at of pair) {
-          await page.evaluate(() => (window as unknown as Host).legatum.getState().select(null));
-          await page.mouse.click(at.x, at.y);
+        for (const t of [0.48, 0.52]) {
+          // Picking St. Gallen can move the camera to reveal its banner. Clear the selection
+          // and project each point anew once the displayed map has caught up.
+          await page.evaluate(async () => {
+            (window as unknown as Host).legatum.getState().select(null);
+            await new Promise(requestAnimationFrame);
+          });
+          const point = await page.waitForFunction(h => {
+            const m = (window as unknown as Host).legatumMap, { x, y, zoom } = m.visibleCamera;
+            if (m.camera.x !== x || m.camera.y !== y || m.camera.zoom !== zoom) return null;
+            const p = m.toScreen(h), box = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+            return { x: box.left + p.x, y: box.top + p.y };
+          }, { q: unit.pos.q + q * t, r: unit.pos.r + r * t });
+          const { x, y } = await point.jsonValue();
+          await page.mouse.click(x, y);
           const got = await selection();
           row.push(got?.kind === 'unit' && got.id === unit.id);
         }
