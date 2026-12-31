@@ -360,7 +360,6 @@ pub fn visible_events(
                 Event::WarSettled {
                     ceded,
                     returned,
-                    forced,
                     fallen,
                 } => {
                     let told = |rows: &[crate::limited_wars::SettledCity]| -> Vec<_> {
@@ -379,7 +378,6 @@ pub fn visible_events(
                         VisibleEvent::Complete(Event::WarSettled {
                             ceded,
                             returned,
-                            forced: *forced,
                             fallen: *fallen,
                         }),
                     );
@@ -397,9 +395,9 @@ pub fn visible_events(
                 | Event::BordersClosed { .. }
                 | Event::TreatyBreached { .. }
                 | Event::AllianceBetrayed { .. }
-                | Event::Coalition { .. }
-                | Event::WarWearied { .. } => true,
+                | Event::Coalition { .. } => true,
                 Event::WarSettled { .. } => unreachable!("told above"),
+                Event::WarWearied { team, .. } => *team == before.team,
                 Event::TreatyPayment { player, .. }
                 | Event::MarketBought { player, .. }
                 | Event::MarketSold { player, .. } => teammates.contains(player),

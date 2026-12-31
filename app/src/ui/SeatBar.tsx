@@ -41,6 +41,7 @@ import { buyIsPrimary } from './CityBuy';
 import { Amounts } from './Amounts';
 import { OrderText } from './OrderText';
 import { SiegeAlerts } from './SiegeAlerts';
+import { WearyAlerts } from './WearyAlerts';
 import { TradeAlerts } from './TradeAlerts';
 import { PaymentAlerts } from './PeacePayments';
 import { useCityAlarms } from './useCityAlarms';
@@ -170,7 +171,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
 
   const held = !!remote && !!net && turnHeld(net, !!next && !ready[seat]);
 
-  let cta: { label: string; sub: string; onClick: () => void; kind: string; disabled?: boolean; act?: string };
+  let cta: { label: string; sub: string; onClick: () => void; kind: string; disabled?: boolean; act?: string; forecast?: string };
   if (view.finished && view.history) {
     cta = { label: 'Game over', sub: 'Game report', onClick: () => useGame.getState().openGameReport(), kind: 'todo' };
   } else if (view.finished) {
@@ -212,7 +213,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   } else if (next?.kind === 'siege') {
     // A city an enemy can strike next turn outranks every routine decision (user, 2026-10-08).
     const alarm = alarms.find((a) => a.cityId === next.id);
-    cta = { label: 'City under attack', sub: alarm ? `${alarm.name} · ${alarm.forecast.short}` : next.label, onClick: goToPending, kind: 'todo' };
+    cta = { label: 'City under attack', sub: alarm?.name ?? next.label, forecast: alarm?.forecast.short, onClick: goToPending, kind: 'todo' };
   } else if (next?.kind === 'treasury') {
     const kind = view.economy.bankruptcy?.disband?.kind;
     cta = { label: 'Treasury runs dry', sub: `Lose ${kind ? itemName({ kind: 'Unit', unit: kind }, view.players.find((p) => p.id === view.me)?.faction) : 'a unit'} next turn`, onClick: goToPending, kind: 'todo' };
@@ -276,6 +277,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
       {railList && <UrgentNews />}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
+      {!eliminated && <WearyAlerts />}
       <TradeAlerts view={view} />
       <PaymentAlerts view={view} />
 
@@ -338,7 +340,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
           <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || (disconnected && cta.kind !== 'todo') || cta.disabled}>
             <span className="cta-label">{cta.label}</span>
             {cta.sub && <span className="cta-sub">
-              <span><Amounts text={keepTurns(cta.sub)} /></span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || (cta.kind === 'ready' && !disconnected)) && <Kbd>Return</Kbd>}
+              <span><Amounts text={keepTurns(cta.sub)} />{cta.forecast && <span className="cta-forecast"> · {keepTurns(cta.forecast)}</span>}</span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || (cta.kind === 'ready' && !disconnected)) && <Kbd>Return</Kbd>}
             </span>}
             {cta.act && <span className="cta-act">{cta.act} {!touch && !returnOwned && !ready[seat] && <Kbd>Return</Kbd>}</span>}
           </button>

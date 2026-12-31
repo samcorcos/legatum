@@ -1,5 +1,5 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
-import { canTrade, howToGet, sellable } from '../market';
+import { canTrade, handOrder, howToGet, sellable } from '../market';
 import { cityAutomationFocus, isExploring } from '../automation';
 import { missionAt } from '../missions/model';
 import { RECURSIVE_AI_PERCENT, canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
@@ -71,7 +71,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
 }
 
 /** The first empire you could ask for a payment now: you hold a city of theirs, they have something to pay with, and your terms
- *  can be sent, as an offer, an answer to theirs or an imposed Peace. The War's last turn leaves only the last of these. */
+ *  can be sent, as an offer, an answer to theirs or an imposed Peace. */
 export function paymentFrom(v: PlayerView, orders: readonly Order[]): TeamId | undefined {
   if (!dealsOn(v)) return undefined;
   return v.diplomacy.met?.find((team) => {
@@ -226,7 +226,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson('stockpiles', `You need more ${chip.kind}`,
         `A build here costs ${amount} ${chip.kind}, once. Save up, ${howToGet(v, chip.kind) ? `or ${howToGet(v, chip.kind)}` : 'then build'}.`,
         [{ instruction: `${click} ${chip.kind} to see where it comes from${trade ? ', and to buy more' : ''}.`, target: control('stockpile', chip.kind) },
-          ...(trade ? [{ instruction: `${click} Buy or sell ${chip.kind}.`, target: control('marketOpen', chip.kind) }] : [])],
+          ...(trade ? [{ instruction: `${click} Buy ${chip.kind}.`, target: control('marketBuy', chip.kind) }] : [])],
         trade && ctx.openChip === chip.kind ? 1 : 0);
     }
   }
@@ -238,13 +238,13 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const chips = v.research.again?.gain ? v.research.again.microchips : 0;
     // Nor what a build on offer costs.
     const offered = cities.flatMap((c) => c.detail?.options ?? []).map((o) => itemCosts(v, o.item));
-    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && m.sell_price >= 100 && !waits.includes(m.kind))
+    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && handOrder(ctx.orders, m.kind)?.type !== 'MarketBuy' && m.sell_price >= 100 && !waits.includes(m.kind))
       .map((m) => ({ kind: m.kind, n: sellable(v, ctx.orders, ctx.errors ?? [], m) - Math.max(m.kind === 'Microchips' ? chips : 0, ...offered.map((costs) => amountOf(costs, m.kind))) }))
       .filter((s) => s.n >= SPARE).sort((a, b) => b.n - a.n)[0];
     if (spare) return lesson('market', `Sell extra ${spare.kind}`,
       `You have ${spare.n} ${spare.kind} you may not need. You can sell it for Gold at the world market.`,
       [{ instruction: `${click} ${spare.kind}.`, target: control('stockpile', spare.kind) },
-        { instruction: `${click} Buy or sell ${spare.kind}.`, target: control('marketOpen', spare.kind) }],
+        { instruction: `${click} Sell ${spare.kind}.`, target: control('marketSell', spare.kind) }],
       ctx.openChip === spare.kind ? 1 : 0);
   }
   // Every technology is known and there are chips to spare after this turn's orders: Science has one more use.

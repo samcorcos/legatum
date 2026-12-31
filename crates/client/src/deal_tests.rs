@@ -216,8 +216,18 @@ fn a_runaway_leader_is_named_and_the_button_against_it_declares_war() {
     let r = coalition_target(&v).expect("a lead of 4 VP is a runaway");
     assert_eq!(r.team, TeamId(1));
     assert_eq!(coalition_line(&v, &r), "The Swiss lead the race by 4 VP.");
-    let v = with_swiss_at(view(&state), 8);
+    let mut v = with_swiss_at(view(&state), 8);
     let r = coalition_target(&v).unwrap();
+    assert_eq!(
+        coalition_line(&v, &r),
+        "The Swiss have 8 VP. They can’t win yet: they have not fought a rival."
+    );
+    let fought = v
+        .standings
+        .iter()
+        .cloned()
+        .map(|s| TeamStanding { fought: true, ..s });
+    v.standings = fought.collect::<Vec<_>>().into();
     assert_eq!(coalition_line(&v, &r), "The Swiss are 2 VP from winning.");
     let allies = coalition_allies(&v, &[], &r);
     assert!(allies.is_empty());

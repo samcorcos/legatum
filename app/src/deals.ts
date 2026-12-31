@@ -7,6 +7,7 @@ import { MATERIALS, withThe } from './resources';
 import { SMALL_COST, freeStock, lumpOf, peacePaidBy, pendingOutgoingResources } from './stockpile';
 import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
 import { upperFirst, verbFor } from './plural';
+import type { ForYou } from './diplomacyTerms';
 import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, ResourceTerm, TeamId, TreatyKind, StockpileView, SupplyKind } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
@@ -402,4 +403,22 @@ export function giftForecast(view: PlayerView, to: PlayerId, amount: number, ord
   const mate = view.players.find((p) => p.id === to);
   const theirs = typeof mate?.gold === 'number' ? mate.gold + amount : null;
   return { keep, theirs };
+}
+
+/** Deals: an offer's Gold, Gold/turn and materials as terms for the viewer. */
+export function goldTerm(p: PeaceProposal, view: PlayerView): ForYou[] {
+  const g = goldForViewer(view, p);
+  const gpt = gptForViewer(view, p);
+  const out: ForYou[] = [];
+  if (g > 0) out.push({ tone: 'gain', text: `You get ${g} Gold.`, icon: 'yield-gold' });
+  else if (g < 0) out.push({ tone: 'cost', text: `You pay ${-g} Gold.`, icon: 'yield-gold' });
+  if (gpt > 0) out.push({ tone: 'gain', text: `You get ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
+  else if (gpt < 0) out.push({ tone: 'cost', text: `You pay ${-gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
+  const food = (p.from === view.team ? -1 : 1) * (p.food_per_turn ?? 0);
+  if (food) out.push({ tone: food > 0 ? 'gain' : 'cost', text: `You ${food > 0 ? 'get' : 'supply'} ${Math.abs(food)} Food a turn for ${FOOD_DEAL_TURNS} turns.`, icon: 'yield-food' });
+  for (const r of resourcesForViewer(view, p)) {
+    if (r.amount > 0) out.push({ tone: 'gain', text: `You get ${r.amount} ${r.resource}.` });
+    else if (r.amount < 0) out.push({ tone: 'cost', text: `You give ${-r.amount} ${r.resource}.` });
+  }
+  return out;
 }

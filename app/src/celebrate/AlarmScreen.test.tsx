@@ -292,3 +292,35 @@ it('separates Continue from explicit map jumps: breach Continue preserves holdRe
     vi.unstubAllGlobals();
   }
 });
+
+it('terms imposed on you wait for "Accept the terms", and one Escape cannot close a second set unseen (#4606)', async () => {
+  const view = victoryView({ vp: [4, 5, 3] });
+  const line = { icon: 'treaty-offer', tone: 'bad', text: 'Peace imposed', details: [], players: [1], weight: 2, category: 'diplomacy' };
+  const imposed = (team: number, city: string) => ({ kind: 'peaceImposed', team, events: [team], line, effectiveTurn: 6, terms: [{ tone: 'bad', text: `${city} is lost.` }] }) as unknown as Alarm;
+  const race = { kind: 'victoryNear', team: 2, events: [8], near: { vp: 8, target: 10, stance: 'rival', scored: [] }, line } as unknown as Alarm;
+  const lost = { kind: 'cityLost', team: 1, events: [9], city: { name: 'Beta', pos: { q: 7, r: 4 }, owner: 0 }, line } as unknown as Alarm;
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  try {
+    useGame.setState({ ...useGame.getInitialState(), seat: 0, views: [view], orders: [[]],
+      report: { turn: 5, hash: 'h', lines: [[]], events: [[]], moments: [[]], alarms: [[imposed(1, 'Agra'), imposed(2, 'Kashi'), race, lost]] } as never }, true);
+    act(() => root.render(<AlarmScreen />));
+    expect(host.querySelector('.alarm-primary')!.textContent).toContain('Accept the terms');
+    expect(host.querySelectorAll('.alarm-actions button')).toHaveLength(1);
+    expect(host.querySelector('.alarm-also .alarm-show')).toBeNull();
+    await act(async () => { await new Promise((r) => setTimeout(r, 650)); });
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })); });
+    expect(host.querySelector('.alarm-body')!.textContent).toContain('Kashi is lost.');
+    expect(host.querySelector('.alarm-also .alarm-show')).toBeNull();
+    act(() => host.querySelector<HTMLButtonElement>('.alarm-primary')!.click());
+    expect(host.querySelector('[data-testid="alarm-screen"]')!.getAttribute('data-alarm')).toBe('victoryNear');
+    // Past the terms, the links are back.
+    expect(host.querySelector('.alarm-also .alarm-show')).not.toBeNull();
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    useGame.setState(useGame.getInitialState(), true);
+    vi.unstubAllGlobals();
+  }
+});

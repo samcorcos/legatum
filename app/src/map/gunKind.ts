@@ -62,7 +62,14 @@ export function groundScale(kind: UnitKind, faction?: Faction): number {
   return isGunKind(kind) ? machineScale[kind] : 1;
 }
 
-/** The renderer keeps the top of a stone at its original height (base.high in the unit packs). */
+/** The stone that every unit pack was made on (`rings::STONE` in crates/render/src/board). It isn't drawn, and whatever stands on the ground
+ *  is that much lower than its pack says. A drone hangs in the air as high as on its rod. */
+export const STONE = 2.772;
+/** A boat lies deeper still (`afloat::DRAFT`). */
+export const AFLOAT = STONE + 1.3 * sizes['unit-ship'];
+export const lowered = (kind: UnitKind) => kind === 'CombatDrone' ? 0 : STONE;
+
+/** The renderer sizes a piece from the top of its stone. */
 export function onStone(high: number, scale: number): number {
-  return high * scale - (scale - 1) * 2.772;
+  return high * scale - (scale - 1) * STONE;
 }

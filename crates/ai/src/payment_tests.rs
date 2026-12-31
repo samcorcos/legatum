@@ -91,7 +91,6 @@ fn stage(w: &War) -> World {
         since: 60 - w.turns,
         units_lost: [0; 2],
         cities_destroyed: [0; 2],
-        countdown: None,
     });
     if w.points > 0 {
         let old = Conquest::plain(teams.0, 58, w.points);
@@ -1026,27 +1025,6 @@ fn a_burning_city_counts_on_the_turn_it_is_gone() {
     assert_eq!(Burnt::of(&city, v.turn), Some(burnt));
     city.occupied_from = None;
     assert_eq!(Burnt::of(&city, v.turn), None, "our own");
-}
-
-/// With the War's end announced the towns are lost unless a payment is agreed, though A's open offer
-/// gives them back for nothing.
-#[test]
-fn a_payer_still_pays_once_the_end_is_announced() {
-    let mut w = stage(&WON);
-    let toll = &mut w.s.diplomacy.as_mut().unwrap().limited.tolls[0];
-    toll.since = 10;
-    let free = Order::ProposeSettlement {
-        to: TeamId(1),
-        cities: vec![],
-        impose: false,
-        concession: None,
-    };
-    let (s, _) = resolve_turn(&w.s, &[(A, vec![free])].into());
-    let toll = &s.diplomacy.as_ref().unwrap().limited.tolls[0];
-    assert!(toll.countdown.is_some());
-    w.s = s;
-    assert!(gold_with(&w, None).unwrap() > 0);
-    assert!(signs(&w.s, B, &[], pays(50, None)));
 }
 
 /// Hard looks over its orders once more: it signs no payment the plan refused, and spends neither the

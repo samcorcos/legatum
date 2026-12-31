@@ -3,12 +3,12 @@ import { endTurn } from '../gameOutcome';
 import { useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
 import { betrayalsBy, blockedByContact, endsCall, endsOffers, incomingCalls, incomingOffers, joinLapse, notMetText, offerEnding, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
-import { activeFoodLines, activeTradeLines, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
+import { activeFoodLines, activeTradeLines, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms, goldTerm } from '../deals';
 import { tradeRoadLines } from '../undelivered';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
 import { replyReason, replyScore } from '../diplomaticReplies';
-import { actionLabel, actionLines, allianceCosts, fitsRelation, goldTerm, isPeace, joinWarLine, names, offerForecast, offerHeadline, peaceBorders, relationText, respondToOffer, RESOLUTION_RULE, scrollToTopWithin, TEAMMATE_RULE, treatyName, warLines, type ForYou } from '../diplomacyTerms';
+import { actionLabel, actionLines, allianceCosts, fitsRelation, isPeace, joinWarLine, names, offerForecast, offerHeadline, peaceBorders, relationText, respondToOffer, RESOLUTION_RULE, scrollToTopWithin, TEAMMATE_RULE, treatyName, warLines, type ForYou } from '../diplomacyTerms';
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
 import { pendingDecisions } from '../turnFlow';
 import { Tip } from './Tip';
@@ -33,7 +33,7 @@ import { peaceScope } from '../peaceScope';
 import { withThe } from '../resources';
 import { possessiveName, upperFirst } from '../plural';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
-import { actHeadline, demandName, imposable, ourAct, queuedOffer } from '../limitedWars';
+import { actHeadline, demandName, imposable, ourAct, queuedOffer, warFront, wearinessParts } from '../limitedWars';
 import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
 import { WorldMarket } from './WorldMarket';
 import { QuickTradeView, TradeCell, useTradeRows } from './QuickTradeView';
@@ -265,6 +265,7 @@ export function DiplomacyPanel() {
   const team = selected !== null && teams.some((s) => s.team === selected) ? selected : teams[0]?.team;
   const selectedStanding = team === undefined ? undefined : teams.find((s) => s.team === team);
   const relation = team === undefined ? undefined : relationWith(view, team);
+  const front = team === undefined ? undefined : warFront(view, team);
   const selectedMembers = team === undefined ? [] : empireMembers(view, team);
   const selectedLeader = selectedMembers[0];
   const selectedAiMembers = selectedMembers.filter((p) => !p.is_human);
@@ -410,7 +411,7 @@ export function DiplomacyPanel() {
             <div className="diplo-relation-summary">
               {/* A Peace or an Alliance row's own lines state its terms in one sentence; only a War keeps its definition (how a Peace ends it). */}
               {relation.state === 'War' && treatyDefinition(relation.state) && <p className="treaty-definition"><strong>{relation.state}:</strong> {treatyDefinition(relation.state)}</p>}
-              {relationText(relation, view).map((line) => <p key={line} className={line.startsWith('Protected until') ? 'diplomacy-protected' : undefined}><Amounts text={line} /></p>)}
+              {relationText(relation, view).map((line) => front && line.startsWith('War weariness') ? <Tip key={line} as="div" className="diplomacy-weariness" content={`Yours: ${wearinessParts(front.mine)}. It never ends a War.`}><Icon name="ui-alert" size={15} /><strong><Amounts text={line} /></strong></Tip> : <p key={line} className={line.startsWith('Protected until') ? 'diplomacy-protected' : undefined}><Amounts text={line} /></p>)}
               {!unmet && relation?.state !== 'War' && tradeRoadLines(view, team).map((line) => <p key={line} data-testid="trade-road-missing">{line}</p>)}
               {activeFoodLines(view, team).map((line, i) => <p key={`food-${i}`} data-testid="active-food-deal"><Amounts text={line} /></p>)}
               {activeTradeLines(view, team).map(({ sending, text }, i) =>

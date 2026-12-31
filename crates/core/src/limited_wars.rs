@@ -9,8 +9,8 @@
 //! A team with a free city of its own may impose its terms on an enemy with none left
 //! (`impose_blocker`): that Peace comes the same turn, unsigned.
 //!
-//! War weariness ends the wars nobody settles: at `WEARY` on either side, Peace is announced for
-//! the end of the second turn after, and each side then keeps what it occupied both times.
+//! War weariness takes a growing share of city Gold, more from the side that loses more. It never
+//! ends a War: only a signature, imposed terms or a side's fall does (issue 4606).
 //!
 //! Every city annexed or destroyed is `CITY_POINTS` conquest points, more for a team ahead of the
 //! others and less for one behind (`position`), for `CONQUEST_TURNS` turns. At `CONQUEST_TARGET`
@@ -28,15 +28,15 @@ use crate::types::{CityId, PlayerId, TeamId, UnitId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Weariness at which a War is given its last turns.
-pub const WEARY: i32 = 100;
+/// The most weariness counts: three quarters of city Gold (`WEARY_GOLD_DIVISOR`).
+pub const WEARY_CAP: i32 = 150;
+/// Each time weariness passes a multiple of this, its side is warned (`Event::WarWearied`).
+pub const WEARY_WARNING: i32 = 50;
 pub const WEARY_PER_TURN: i32 = 3;
 pub const WEARY_PER_UNIT: i32 = 4;
 pub const WEARY_PER_CITY: i32 = 15;
 /// City Gold lost is `weariness / WEARY_GOLD_DIVISOR`.
 pub const WEARY_GOLD_DIVISOR: i32 = 200;
-/// Full planning turns between the announcement of Peace and the Peace.
-pub const COUNTDOWN_TURNS: u32 = 2;
 /// How long a conquest is remembered.
 pub const CONQUEST_TURNS: u32 = 20;
 /// Conquest points are kept in hundredths, so a weight never has to be rounded to a whole one.
@@ -112,19 +112,6 @@ pub struct WarToll {
     pub since: u32,
     pub units_lost: [u32; 2],
     pub cities_destroyed: [u32; 2],
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub countdown: Option<Countdown>,
-}
-
-/// The Peace a weary War is heading for.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Countdown {
-    /// Peace comes at the end of this turn.
-    pub ends_turn: u32,
-    pub tired: TeamId,
-    /// The occupations when it was announced: later gains are not kept.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub held: Vec<Claim>,
 }
 
 /// What one turn's cities and payments brought a team. Its points never change afterwards.
@@ -407,8 +394,8 @@ pub(crate) fn can_dictate(state: &GameState, team: TeamId, to: TeamId) -> bool {
     overrun(city_count(state, to, team)) && city_count(state, team, to).1 > 0
 }
 
-/// Why `player` can't impose Peace on `to` now, on terms that keep `cities`. It says nothing of
-/// cities the player hasn't seen: that every city of an enemy is occupied is in its weariness.
+/// Why `player` can't impose Peace on `to` now, on terms that keep `cities`. It names no city the
+/// player hasn't seen.
 pub fn impose_blocker(
     state: &GameState,
     player: PlayerId,
@@ -420,7 +407,7 @@ pub fn impose_blocker(
         .diplomacy
         .as_ref()
         .and_then(|d| d.limited.toll(team, to));
-    if toll.is_some_and(|t| waits(state, t)) {
+    if toll.is_some_and(|t| hold_forbids(state, t)) {
         return Some("Peace can’t be imposed while either side holds its victory target");
     }
     if !overrun(city_count(state, to, team)) {
@@ -466,8 +453,7 @@ pub fn check_settlement(
 }
 
 /// Next turn with an offer naming `cities` and a payment open before `to`, in place of any other
-/// between the two, and that offer: what `to` would judge, to ask an AI before it is sent. If time
-/// alone announces the War's Peace by then, that countdown has begun.
+/// between the two, and that offer: what `to` would judge, to ask an AI before it is sent.
 pub fn draft_offer(
     state: &GameState,
     proposer: PlayerId,
@@ -499,14 +485,9 @@ pub fn draft_offer(
     let mut state = state.clone();
     let d = state.diplomacy.as_mut()?;
     offer.relation_version = d.relation(from, to)?.version;
-    offer.respond_by = answer_by(d, &offer, offer.created_turn);
     d.proposals.retain(|p| pair(p.from, p.to) != pair(from, to));
-    d.proposals.push(offer);
+    d.proposals.push(offer.clone());
     state.turn += 1;
-    let next_turn = state.turn;
-    start_countdowns(&mut state, next_turn, &mut Vec::new());
-    let open = &state.diplomacy.as_ref()?.proposals;
-    let offer = open.iter().find(|p| p.id == id)?.clone();
     Some((state, offer))
 }
 
@@ -537,26 +518,27 @@ pub(crate) fn stale(
     concessions::check(state, p.proposer, p.to, s, c, books).err()
 }
 
-/// One side's weariness of one War, by cause. The total is capped at `WEARY`.
+/// One side's weariness of one War, by cause. The total is capped at `WEARY_CAP`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Weariness {
     pub total: i32,
     pub turns: i32,
     pub units: i32,
     pub cities: i32,
-    /// Every city it owns is occupied: that alone is `WEARY`.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub overrun: bool,
 }
 
 /// `team`'s weariness of its War with `enemy`; `None` at Peace.
 pub fn weariness(state: &GameState, team: TeamId, enemy: TeamId) -> Option<Weariness> {
     let d = state.diplomacy.as_ref()?;
     let toll = d.limited.toll(team, enemy)?;
-    Some(weariness_of(state, toll, team, enemy, state.turn))
+    Some(weariness_of(state, toll, team, enemy))
 }
 
-fn weariness_of(
+fn weariness_of(state: &GameState, toll: &WarToll, team: TeamId, enemy: TeamId) -> Weariness {
+    weariness_at(state, toll, team, enemy, state.turn)
+}
+
+fn weariness_at(
     state: &GameState,
     toll: &WarToll,
     team: TeamId,
@@ -564,21 +546,17 @@ fn weariness_of(
     turn: u32,
 ) -> Weariness {
     let me = index(team, toll.a);
-    let tally = city_count(state, team, enemy);
-    let taken = u32::try_from(tally.2).unwrap_or(0);
+    let taken = u32::try_from(city_count(state, team, enemy).2).unwrap_or(0);
     let count = |n: u32, each: i32| i32::try_from(n).unwrap_or(i32::MAX).saturating_mul(each);
     let turns = count(turn.saturating_sub(toll.since), WEARY_PER_TURN);
     let units = count(toll.units_lost[me], WEARY_PER_UNIT);
     let cities = count(toll.cities_destroyed[me] + taken, WEARY_PER_CITY);
-    // Only an enemy that holds something of theirs can end it by overrunning them.
-    let overrun = overrun(tally);
     let sum = turns.saturating_add(units).saturating_add(cities);
     Weariness {
-        total: if overrun { WEARY } else { sum.min(WEARY) },
+        total: sum.min(WEARY_CAP),
         turns,
         units,
         cities,
-        overrun,
     }
 }
 
@@ -592,7 +570,7 @@ pub fn highest_weariness(state: &GameState, player: PlayerId) -> i32 {
             .filter(|t| t.a == team || t.b == team)
             .map(|t| {
                 let enemy = if t.a == team { t.b } else { t.a };
-                weariness_of(state, t, team, enemy, state.turn).total
+                weariness_of(state, t, team, enemy).total
             })
             .max()
             .unwrap_or(0)
@@ -726,7 +704,6 @@ pub(crate) fn release_occupations(state: &mut GameState, p: PlayerId, events: &m
         events.push(Event::WarSettled {
             ceded: Vec::new(),
             returned,
-            forced: false,
             fallen: Some(p),
         });
     }
@@ -764,7 +741,6 @@ pub(crate) fn annex_fallen(state: &mut GameState, fallen: PlayerId, events: &mut
         events.push(Event::WarSettled {
             ceded: ceded.into_iter().map(|(row, _)| row).collect(),
             returned: Vec::new(),
-            forced: false,
             fallen: Some(fallen),
         });
     }
@@ -901,120 +877,32 @@ fn sync_tolls(state: &GameState, d: &mut DiplomacyState, next_turn: u32) {
                 since: next_turn,
                 units_lost: [0; 2],
                 cities_destroyed: [0; 2],
-                countdown: None,
             });
         }
     }
     d.limited.tolls.sort_by_key(|t| (t.a, t.b));
 }
 
-/// The occupations a countdown's end would settle for their holders if no offer were open: those
-/// held at the announcement and still.
-fn held_since_announcement(state: &GameState, toll: &WarToll) -> Vec<Claim> {
-    let held = toll.countdown.as_ref().map_or(&[][..], |c| &c.held);
-    occupations(state, toll.a, toll.b)
-        .into_iter()
-        .filter(|c| held.contains(c))
-        .collect()
-}
-
-/// `toll` with the countdown time alone starts while an offer made now could still be open, if none
-/// runs yet: more losses only bring it sooner.
-fn with_due_countdown(state: &GameState, toll: &WarToll) -> WarToll {
-    let mut toll = toll.clone();
-    if toll.countdown.is_none() && !waits(state, &toll) {
-        let window = state.turn + 1..=state.turn + crate::diplomacy::OFFER_TURNS;
-        toll.countdown = window
-            .into_iter()
-            .find_map(|turn| tired_side(state, &toll, turn).map(|tired| (turn, tired)))
-            .map(|(turn, tired)| Countdown {
-                ends_turn: turn + COUNTDOWN_TURNS - 1,
-                tired,
-                held: occupations(state, toll.a, toll.b),
-            });
-    }
-    toll
-}
-
-/// The side at full weariness on `turn`, the lower team id first.
-fn tired_side(state: &GameState, t: &WarToll, turn: u32) -> Option<TeamId> {
-    [(t.a, t.b), (t.b, t.a)]
-        .into_iter()
-        .find(|(team, enemy)| weariness_of(state, t, *team, *enemy, turn).total >= WEARY)
-        .map(|(team, _)| team)
-}
-
-/// The cities each side keeps when a countdown runs out: `held_since_announcement`, less those the
-/// holder's own offer gives back for nothing if it is still open at the announcement.
-fn kept_at_expiry(state: &GameState, d: &DiplomacyState, toll: &WarToll) -> Vec<CityId> {
-    let announced = toll
-        .countdown
-        .as_ref()
-        .map_or(0, |c| c.ends_turn + 1 - COUNTDOWN_TURNS);
-    let mut kept = held_since_announcement(state, toll);
-    for p in d
-        .proposals
-        .iter()
-        .filter(|p| p.kind == TreatyKind::Peace && pair(p.from, p.to) == (toll.a, toll.b))
-        .filter(|p| p.respond_by >= announced)
-    {
-        // Cities offered for payment are given back only if it is agreed.
-        let Some(s) = p.settlement.as_ref().filter(|s| s.concession.is_none()) else {
-            continue;
-        };
-        if stale(state, Some(d), p, &BTreeSet::new()).is_some() {
-            continue;
-        }
-        // An open offer can only shorten what its side keeps.
-        let own = |c: &Claim| state.team_of(c.holder) == p.from;
-        kept.retain(|c| !own(c) || s.cities.contains(&c.city));
-    }
-    kept.into_iter().map(|c| c.city).collect()
-}
-
-/// The Wars whose countdown runs out at the end of `turn`.
-fn ending<'a>(
-    state: &'a GameState,
-    d: &'a DiplomacyState,
-    turn: u32,
-) -> impl Iterator<Item = &'a WarToll> {
-    d.limited.tolls.iter().filter(move |t| {
-        t.countdown.as_ref().is_some_and(|c| c.ends_turn <= turn)
-            && !waits(state, t)
-            && d.at_war(t.a, t.b)
-    })
-}
-
-/// What `team` knows this turn's end will change, whatever anyone orders: the cities each side
-/// keeps in its Wars that run out, and those its own armies finish burning down.
+/// What `team` knows this turn's end will change, whatever anyone orders: the cities its own
+/// armies finish burning down.
 pub(crate) fn certain_gains(state: &GameState, team: TeamId) -> Vec<Gain> {
-    let Some(d) = &state.diplomacy else {
-        return Vec::new();
-    };
     let burning = |c: &&City| {
         c.razing && c.population <= 1 && is_occupied(state, c) && state.team_of(c.owner) == team
     };
-    let gone = state.cities.values().filter(burning).map(|c| (c, None));
-    let wars = ending(state, d, state.turn).filter(|t| t.a == team || t.b == team);
-    let kept = wars.flat_map(|t| kept_at_expiry(state, d, t));
-    let kept = kept.map(|id| &state.cities[&id]);
-    gone.chain(kept.map(|c| (c, Some(c.owner))))
-        .map(|(c, to)| Gain::City {
+    (state.cities.values().filter(burning))
+        .map(|c| Gain::City {
             city: c.id,
             legal: legal_owner(state, c),
             holder: c.owner,
-            to,
+            to: None,
             by: state.team_of(c.owner),
-            points: match to {
-                Some(_) => city_points(c),
-                None => destroyed_points(c),
-            },
+            points: destroyed_points(c),
         })
         .collect()
 }
 
-/// The turn boundary, straight after `diplomacy::resolve_boundary` and before scoring: weary Wars end, settlements
-/// move and return cities, and the tolls and countdowns are brought up to date. Returns whether
+/// The turn boundary, straight after `diplomacy::resolve_boundary` and before scoring: settlements
+/// move and return cities, and the tolls are brought up to date. Returns whether
 /// any city moved.
 pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>) -> bool {
     let Some(mut d) = state.diplomacy.take() else {
@@ -1047,15 +935,6 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
                 ceded.push((*id, to));
             }
         }
-    }
-
-    // Wars whose countdown ran out.
-    let due: Vec<WarToll> = ending(state, &d, turn).cloned().collect();
-    for toll in &due {
-        for id in kept_at_expiry(state, &d, toll) {
-            ceded.push((id, state.cities[&id].owner));
-        }
-        crate::diplomacy::end_weary_war(&mut d, state, toll.a, toll.b, next_turn, events);
     }
 
     // Annex what was agreed, then send every other city home whose War is over.
@@ -1127,11 +1006,10 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
     }
     let changed = !reports.is_empty();
     if changed {
-        for (war, (ceded, returned)) in reports {
+        for (ceded, returned) in reports.into_values() {
             events.push(Event::WarSettled {
                 ceded,
                 returned,
-                forced: due.iter().any(|t| (t.a, t.b) == war),
                 fallen: None,
             });
         }
@@ -1143,91 +1021,30 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
         sync_tolls(state, &mut d, next_turn);
         state.diplomacy = Some(d);
     }
-    start_countdowns(state, next_turn, events);
+    warn_weary(before, state, events);
     changed
 }
 
-/// A War's clock waits while either side holds its victory target (never after the game is won).
-fn waits(state: &GameState, t: &WarToll) -> bool {
-    !state.continued_after_victory
-        && (state.vp_holds.contains_key(&t.a) || state.vp_holds.contains_key(&t.b))
-}
-
-fn start_countdowns(state: &mut GameState, next_turn: u32, events: &mut Vec<Event>) {
+/// Tell each side whose weariness of a War passed a warning step this turn.
+fn warn_weary(before: &GameState, state: &GameState, events: &mut Vec<Event>) {
     let Some(d) = state.diplomacy.as_ref() else {
         return;
     };
-    let mut new = Vec::new();
-    for (i, t) in d.limited.tolls.iter().enumerate() {
-        if t.countdown.is_some() || waits(state, t) {
-            continue;
-        }
-        if let Some(tired) = tired_side(state, t, next_turn) {
-            new.push((
-                i,
-                Countdown {
-                    ends_turn: next_turn + COUNTDOWN_TURNS - 1,
-                    tired,
-                    held: occupations(state, t.a, t.b),
-                },
-            ));
-        }
-    }
-    let d = state.diplomacy.as_mut().expect("checked above");
-    for (i, countdown) in new {
-        let t = &mut d.limited.tolls[i];
-        // A last chance to agree: a refusal just before the announcement doesn't close the talks.
-        d.peace_cooldowns
-            .retain(|c| c.kind != TreatyKind::Peace || pair(c.from, c.to) != (t.a, t.b));
-        events.push(Event::WarWearied {
-            a: t.a,
-            b: t.b,
-            tired: countdown.tired,
-            ends_turn: countdown.ends_turn,
-        });
-        let last = countdown.ends_turn;
-        // An offer made as Peace was announced says its new last day too.
-        let made = events.iter_mut().filter_map(|e| match e {
-            Event::ProposalCreated { proposal } => Some(proposal),
-            _ => None,
-        });
-        for p in d.proposals.iter_mut().chain(made) {
-            if p.kind == TreatyKind::Peace && pair(p.from, p.to) == (t.a, t.b) {
-                p.respond_by = last;
+    for t in &d.limited.tolls {
+        for (team, enemy) in [(t.a, t.b), (t.b, t.a)] {
+            let total = weariness_at(state, t, team, enemy, before.turn + 1).total;
+            let was = weariness(before, team, enemy).map_or(0, |w| w.total);
+            if total / WEARY_WARNING > was / WEARY_WARNING {
+                events.push(Event::WarWearied { team, enemy, total });
             }
         }
-        t.countdown = Some(countdown);
     }
 }
 
-/// The last turn on which `p` can be answered. In a War's last turns that is the War's own last
-/// turn, however long the offer would stand otherwise: it still counts then (`kept_at_expiry`).
-pub(crate) fn answer_by(d: &DiplomacyState, p: &PeaceProposal, turn: u32) -> u32 {
-    let last = d
-        .limited
-        .toll(p.from, p.to)
-        .filter(|_| p.kind == TreatyKind::Peace)
-        .and_then(|t| t.countdown.as_ref());
-    last.map_or(p.respond_by, |c| c.ends_turn.max(turn))
-}
-
-/// Whether the War between `a` and `b` ends this turn, so a new offer could never be answered.
-pub(crate) fn last_turn(state: &GameState, a: TeamId, b: TeamId) -> bool {
-    let d = state.diplomacy.as_ref();
-    d.and_then(|d| d.limited.toll(a, b)).is_some_and(|t| {
-        !waits(state, t)
-            && t.countdown
-                .as_ref()
-                .is_some_and(|c| c.ends_turn <= state.turn)
-    })
-}
-
-/// Why no Peace can be offered on a War's last turn.
-pub const TOO_LATE: &str = "Peace comes at the end of this turn: it’s too late for an offer";
-
-/// Whether a refused or lapsed Peace offer between these teams starts no cooldown.
-pub fn counting_down(d: &DiplomacyState, a: TeamId, b: TeamId) -> bool {
-    d.limited.toll(a, b).is_some_and(|t| t.countdown.is_some())
+/// No Peace can be imposed while either side holds its victory target (unless a won game goes on).
+fn hold_forbids(state: &GameState, t: &WarToll) -> bool {
+    !state.continued_after_victory
+        && (state.vp_holds.contains_key(&t.a) || state.vp_holds.contains_key(&t.b))
 }
 
 /// The public facts, and what each of the viewer's Wars could be settled for.
@@ -1250,6 +1067,13 @@ pub struct LimitedWarsView {
     pub wars: Vec<WarFront>,
     /// The share of city Gold the viewer loses to weariness this turn, in percent.
     pub gold_percent: i32,
+}
+
+impl LimitedWarsView {
+    /// The viewer's `highest_weariness`.
+    pub fn weariness(&self) -> i32 {
+        (self.wars.iter().map(|w| w.mine.total).max()).unwrap_or(0)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1339,20 +1163,6 @@ pub struct WarFront {
     pub enemy: TeamId,
     pub mine: Weariness,
     pub theirs: Weariness,
-    /// Peace comes at the end of this turn, whoever signs.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ends_turn: Option<u32>,
-    /// Not announced yet, but time alone brings Peace by the end of this turn, soon enough that an
-    /// offer made now could still be open then.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub due_turn: Option<u32>,
-    /// The clock waits: a side holds its victory target.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub waits: bool,
-    /// The conquests the viewer's team and the enemy will still have counted against them when that
-    /// Peace comes, announced or due.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub at_deadline: Option<[i32; 2]>,
     /// Every city the two could settle: the occupied ones, then those the viewer may ask for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cities: Vec<ClaimView>,
@@ -1388,13 +1198,6 @@ pub struct ClaimView {
     /// The usual conquest points for the empire that gets it (`LimitedWarsView::forecast` weighs
     /// them).
     pub points: i32,
-    /// Its holder keeps it if nobody signs.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub kept: bool,
-    /// Its holder's own open offer is all that gives it back then: declining that offer, or
-    /// withdrawing it, lets the holder keep it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub waived: bool,
 }
 
 /// What taking a Byzantium's capital this turn would count against the viewer's team
@@ -1565,27 +1368,16 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
         .map(|t| {
             let enemy = if t.a == team { t.b } else { t.a };
             let occupied = occupations(state, team, enemy);
-            let due = with_due_countdown(state, t);
-            let held = due
-                .countdown
-                .as_ref()
-                .map(|_| kept_at_expiry(state, d, &due));
-            let since = held_since_announcement(state, &due);
-            let row = |c: &City, legal: PlayerId, kept: bool| ClaimView {
+            let row = |c: &City, legal: PlayerId| ClaimView {
                 city: c.id,
                 name: c.name.clone(),
                 legal,
                 holder: c.owner,
                 points: city_points(c),
-                kept,
-                waived: !kept && since.iter().any(|s| s.city == c.id),
             };
             let mut cities: Vec<ClaimView> = occupied
                 .iter()
-                .map(|claim| {
-                    let kept = held.as_ref().is_none_or(|h| h.contains(&claim.city));
-                    row(&state.cities[&claim.city], claim.legal, kept)
-                })
+                .map(|claim| row(&state.cities[&claim.city], claim.legal))
                 .collect();
             cities.extend(
                 state
@@ -1594,7 +1386,7 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
                     .filter(|c| {
                         demand_blocker(state, me, enemy, c).is_none() && knows_city(state, me, c)
                     })
-                    .map(|c| row(c, c.owner, false)),
+                    .map(|c| row(c, c.owner)),
             );
             let on_table: BTreeSet<CityId> = cities.iter().map(|c| c.city).collect();
             let last_cities = (state.players.iter())
@@ -1609,24 +1401,12 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
                 enemy,
                 last_cities,
                 payments: concessions::payment_views(state, me, &occupied, &on_table),
-                mine: weariness_of(state, t, team, enemy, state.turn),
-                theirs: weariness_of(state, t, enemy, team, state.turn),
-                // Overdue once a victory hold that stopped the clock breaks: then it is this turn.
-                ends_turn: t.countdown.as_ref().map(|c| c.ends_turn.max(state.turn)),
-                due_turn: due
-                    .countdown
-                    .as_ref()
-                    .filter(|_| t.countdown.is_none())
-                    .map(|c| c.ends_turn),
-                at_deadline: due.countdown.as_ref().map(|c| {
-                    let peace = c.ends_turn.max(state.turn) + 1;
-                    [team, enemy].map(|side| points_in(&d.limited, side, peace))
-                }),
-                waits: waits(state, t),
+                mine: weariness_of(state, t, team, enemy),
+                theirs: weariness_of(state, t, enemy, team),
                 cities,
                 impose: impose_blocker(state, me, enemy, &[]).is_none(),
                 // Not their own lack of a free city, unless our army holds one: we may not know it.
-                imposed_on: !waits(state, t)
+                imposed_on: !hold_forbids(state, t)
                     && overrun(city_count(state, team, enemy))
                     && !overrun(city_count(state, enemy, team)),
                 joiners: joiners(state, d, team, enemy, team),

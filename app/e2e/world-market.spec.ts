@@ -2,11 +2,19 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
-import { shownReport } from './turnActions';
+import { dismissInterstitials, shownReport } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { marketState } from '../src/test/marketState';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
+/** Every other advisor lesson (`DISCOVERY_IDS`, whose module needs the app's bundler), so selling is the one left. */
+const LESSONS_BEFORE_MARKET = [
+  'campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal',
+  'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView',
+  'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion',
+  'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles',
+  'recursiveAiAgain',
+];
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
   const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' }); };
@@ -16,8 +24,9 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
 
     // One click from a material's chip.
     await page.locator('.supply-iron').first().click();
-    const link = page.getByTestId('stockpile-market-Iron');
+    const link = page.getByTestId('stockpile-buy-Iron');
     await expect(link).toBeVisible();
+    await expect(page.getByTestId('stockpile-sell-Iron')).toBeVisible();
     await shot(page, 'chip');
     await link.click();
     const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
@@ -89,9 +98,102 @@ test('the Inca have no world market', async ({ page }) => {
   await openGame(page, coreFixture(marketState({ faction: 'Inca' })), { turn: 120, waitTurn: false });
   await page.locator('.supply-iron').first().click();
   await expect(page.getByTestId('stockpile-tip-Iron')).toBeVisible();
-  await expect(page.getByTestId('stockpile-market-Iron')).toHaveCount(0);
+  await expect(page.getByTestId('stockpile-buy-Iron')).toHaveCount(0);
   await page.evaluate(() => (window as unknown as { legatum: { getState(): { set(s: object): void } } }).legatum.getState().set({ diplomacyOpen: true, diplomacyTab: 'market' }));
   await expect(page.getByRole('tab', { name: 'Empires' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tab', { name: 'World market' })).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/inca-1000x600.png`, animations: 'disabled' });
+});
+
+/** Whether the ring's left edge can be seen, at a point that lies inside `within`; else what is wrong. */
+const ringSeen = (page: Page, within?: string) => page.evaluate((within) => {
+  const ring = document.querySelector<HTMLElement>('[data-testid=advisor-ring]');
+  if (!ring) return 'no ring';
+  const r = ring.getBoundingClientRect(), x = r.left + 2, y = r.top + r.height / 2;
+  const box = within ? document.querySelector(within)?.getBoundingClientRect() : null;
+  if (within && !(box && x > box.left && x < box.right && y > box.top && y < box.bottom)) return 'the point is outside the tip';
+  ring.style.pointerEvents = 'auto';
+  const top = document.elementFromPoint(x, y);
+  ring.style.pointerEvents = '';
+  return top === ring ? 'seen' : `under ${top?.className}`;
+}, within);
+
+test('the lesson on selling rings the chip, then the button in its open tip', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  // Still: at the top of its swell the ring reaches past the tip, where nothing could cover it.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const seenHints = ['welcome', 'report', 'howToWin', 'researchQueue', ...LESSONS_BEFORE_MARKET];
+  await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false, hints: true, seenHints });
+  const card = page.getByTestId('advisor');
+  await expect(async () => {
+    await page.evaluate(() => (window as unknown as { legatum: { getState(): { select(s: null): void } } }).legatum.getState().select(null));
+    if (await card.getAttribute('data-advisor-id', { timeout: 1_000 }) !== 'market') await card.getByRole('button', { name: /^(Got it|Not now)/ }).first().click({ timeout: 1_000 });
+    await expect(card).toHaveAttribute('data-advisor-id', 'market', { timeout: 500 });
+  }).toPass({ timeout: 30_000 });
+  await expect(card).toContainText('Step 1 of 2');
+  await expect.poll(() => ringSeen(page)).toBe('seen');
+  await page.locator('.supply-iron').click();
+  await expect(card).toContainText('Click Sell Iron.');
+  await expect.poll(() => ringSeen(page, '.tip-pinned')).toBe('seen');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/lesson-ring-1000x600.png` });
+  // The lesson's button opens the form that sells.
+  await page.getByTestId('stockpile-sell-Iron').click();
+  await expect(page.getByRole('spinbutton', { name: 'Iron to sell' })).toBeVisible();
+});
+
+for (const [name, news, unpaid] of [['two alerts and no news', 0, true], ['two alerts and more news', 2, true], ['one alert and more news', 2, false], ['one alert and one piece of news', 1, false]] as const) test(`the console keeps its words apart with ${name}`, async ({ page }) => {
+  const shot = async (state: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-${unpaid ? 'two' : 'one'}-alert-${news}-news-${state}1000x600.png`, animations: 'disabled' }); };
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false, url: '/?client=wasm&desk=1' });
+  await page.evaluate(() => void (window as unknown as { legatum: { getState(): { toggleReady(): Promise<void> } } }).legatum.getState().toggleReady());
+  await expect(page.locator('.d-tools .last-turn')).toBeVisible({ timeout: 60_000 });
+  await dismissInterstitials(page);
+  // Render only: news that needs you, a running deal whose road is blocked, and a Peace payment that has just come up short.
+  await page.evaluate(([news, unpaid]) => {
+    const s = (window as unknown as { legatum: { getState(): { report: { lines: { text?: string; urgent?: object }[][] }; views: { me: number; turn: number; diplomacy: object }[]; set(s: object): void } } }).legatum.getState();
+    const lines = s.report.lines.map((of) => of.map((l) => ({ ...l, urgent: undefined as object | undefined })));
+    for (let i = 0; i < news; i++) lines[0]!.push({ ...lines[0]![0]!, text: 'Your Scout stopped exploring', urgent: { kind: 'stopped', label: 'Scout stopped exploring' } });
+    const views = structuredClone(s.views);
+    Object.assign(views[0]!.diplomacy, { blocked_partners: [1], gpt_deals: [{ from: 1, to: 0, gold_per_turn: 6, turns_left: 9 }] });
+    if (unpaid) Object.assign(views[0]!.diplomacy, { concessions: [{ proposal: 0, payer: 1, recipient: views[0]!.me, signed_turn: views[0]!.turn - 2, gold: 0, resource: { resource: 'Iron', amount: 6 }, returned: [], paid: [6, 2] }] });
+    s.set({ views, report: { ...s.report, lines } });
+  }, [news, unpaid] as const);
+  await expect(page.getByTestId('desk-trade-alert')).toBeVisible();
+  await expect(page.getByTestId('desk-urgent-news')).toHaveCount(news ? 1 : 0);
+  // With no news to open the report from, the report's own button stays.
+  if (!news) await expect(page.locator('.d-tools .last-turn')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('desk-payment-alert')).toHaveCount(unpaid ? 1 : 0);
+  await expect(page.getByTestId('desk-urgent-more')).toHaveCount(news > 1 && !unpaid ? 1 : 0);
+  await expect(page.locator('.d-chips > .d-more')).toBeVisible();
+  /** Chips and buttons of the console that lie over each other, or out of the console. */
+  const clashes = () => page.evaluate(() => {
+    const console = document.querySelector('.d-console')!.getBoundingClientRect();
+    const boxes = [...document.querySelectorAll('.d-chip, .d-more, .d-tools button, .d-tools .ping-hint, .d-turnbox')].map((el) => ({ name: el.textContent, r: el.getBoundingClientRect() })).filter((b) => b.r.width);
+    return [...boxes.filter((b) => b.r.top < console.top - 1.5 || b.r.bottom > console.bottom + 1.5).map((b) => `${b.name} is outside`),
+      ...boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.r.left < b.r.right - 1.5 && a.r.right > b.r.left + 1.5 && a.r.top < b.r.bottom - 1.5 && a.r.bottom > b.r.top + 1.5).map((b) => `${a.name} / ${b.name}`))];
+  });
+  await shot('');
+  expect(await clashes()).toEqual([]);
+
+  // Render only: a human teammate, who has just pinged. Their button is nowhere else, so it keeps its place.
+  await page.evaluate(() => {
+    const s = (window as unknown as { legatum: { getState(): { views: { team: number; turn: number; players: object[] }[]; set(s: object): void } } }).legatum.getState();
+    const views = structuredClone(s.views), view = views[0]!;
+    Object.assign(view.players[2]!, { team: view.team, is_human: true });
+    s.set({ views, canPing: () => true, pings: [{ from: 2, team: view.team, hex: { q: 6, r: 5 }, turn: view.turn, seq: 1 }] });
+  });
+  await expect(page.getByTestId('ping-go')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('ping-button')).toBeInViewport({ ratio: 1 });
+  await shot('ping-');
+  expect(await clashes()).toEqual([]);
+  // In a wide window the links are there too.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByTestId('desk-this-turn')).toBeVisible();
+  expect(await clashes()).toEqual([]);
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await page.getByTestId('ping-button').click();
+  await expect(page.getByTestId('ping-hint')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('ping-go')).toBeInViewport({ ratio: 1 });
+  await shot('pinging-');
+  expect(await clashes()).toEqual([]);
 });

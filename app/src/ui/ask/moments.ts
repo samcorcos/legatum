@@ -38,7 +38,7 @@ export function bigMoment(v: PlayerView, saved: TipLog, events: readonly Event[]
     war && attacked && { ...moment(war.key.replace('war:declared', 'war'), war.title, war.why, war.detail, { kind: 'tile', hex: attacked.pos }, ['defend', 'next', 'heal']), keepClear: war.keepClear },
     falls && city && moment(`falls:${city.id}`, falls.forecast.turns != null && falls.forecast.turns <= FALLS_IN ? `${city.name} is about to fall` : `${city.name} could fall soon`,
       `${falls.forecast.text}.`, `Move military units to ${city.name}.`, { kind: 'tile', hex: city.pos }, ['defend', 'heal', 'next']),
-    rival && relationWith(v, rival.team)?.state !== 'Alliance' && moment(`rival:${rival.team}`, rivalLine(v, theyCan ? rival : { ...rival, left: 0 }).replace(theyCan ? /\.$/ : / and (is|are) holding it\.$/, ''),
+    rival && relationWith(v, rival.team)?.state !== 'Alliance' && moment(`rival:${rival.team}`, rivalLine(v, rival).replace(theyCan ? /\.$/ : /\. .*$/, ''),
       theyCan ? `An empire wins by holding ${rival.target} VP for ${needed(theirs)} turns.` : 'They can’t win until they fight a rival.',
       `${atWarLine(v, rival) ?? 'Nobody is at War with them.'} If a rival capital counts for them, taking it lowers their VP.`, { kind: 'control', name: 'race' }, ['win', 'war', 'siege']),
     mine && (mine.victory_hold?.turns_held || left <= NEAR_VP) && moment('win', left > 0 && weCan ? `${shared ? 'Your team is' : 'You are'} ${left} VP from winning` : `${shared ? 'Your team has' : 'You have'} ${mine.vp} VP`,

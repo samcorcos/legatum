@@ -139,6 +139,30 @@ describe('buying', () => {
     click(button('Cancel order'));
     expect(orders()).toEqual([]);
   });
+
+  it.each([['buy', 'sell'], ['sell', 'buy']] as const)('with an order to %s placed, opening it to %s gives that form, and the new order replaces the old one', (first, second) => {
+    open();
+    const start = (side: 'buy' | 'sell') => act(() => useGame.setState({ marketDraft: { kind: 'Iron', side } }));
+    const pressed = () => host.querySelector('.trade-subtab[aria-pressed=true]')?.textContent?.toLowerCase();
+    const old: Order = first === 'buy' ? { type: 'MarketBuy', kind: 'Iron', amount: 40 } : { type: 'MarketSell', kind: 'Iron', amount: 40 };
+    act(() => useGame.setState({ orders: [[old]] }));
+    start(first);
+    // The same side shows the order, and Change keeps its side.
+    expect(host.querySelector('[data-testid=market-ordered]')).not.toBeNull();
+    click(button('Change'));
+    expect(pressed()).toBe(first);
+    expect(host.querySelector('[data-testid=market-replaces]')).toBeNull();
+    start(second);
+    expect(pressed()).toBe(second);
+    expect(host.querySelector('[data-testid=market-replaces]')!.textContent!.replace(/\u00a0/g, ' ')).toBe(`This replaces your order to ${first} 40 Iron.`);
+    click(button('Keep the old order'));
+    expect(orders()).toEqual([old]);
+    act(() => useGame.setState({ marketDraft: null }));
+    start(second);
+    submit();
+    expect(orders()).toMatchObject([{ type: second === 'buy' ? 'MarketBuy' : 'MarketSell', kind: 'Iron', amount: 10 }]);
+    expect(host.querySelector('[data-testid=market-ordered]')).not.toBeNull();
+  });
 });
 
 describe('selling', () => {
@@ -152,6 +176,11 @@ describe('selling', () => {
     type('Iron to sell', '30');
     const gold = /for ([\d,]+) Gold/.exec(button(/^Sell 30 Iron/).textContent!.replace(/\u00a0/g, ' '))![1];
     submit();
+    // The list takes the sale off what is free; the form, whose order would replace it, does not.
+    expect(host.querySelector('[data-testid=market-row-Iron] td')!.textContent).toBe('130');
+    click(button('Change'));
+    expect(button('All 160 free')).toBeDefined();
+    click(button('Keep the old order'));
     expect(report(before, { 0: orders() }).lines.map((l) => l.text)).toContain(`You sold 30 Iron for ${gold} Gold`);
   });
 
@@ -197,6 +226,14 @@ describe('selling', () => {
     expect(orders()).toEqual([{ type: 'SetSellAbove', kind: 'Iron', above: null }]);
     click(box());
     expect(orders()).toEqual([]);
+  });
+
+  it('gives way to a build that wants the same stock: the build goes ahead and the engine refuses the sale', () => {
+    const view = open({ change: (s) => { s.players[0]!.stock = { Iron: 50 }; s.cities[0]!.buildings = ['Workshop']; } });
+    const city = view.cities.find((c) => c.owner === 0)!, option = city.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Forge')!;
+    const list: Order[] = [{ type: 'MarketSell', kind: 'Iron', amount: 50 }, { type: 'SetProduction', city: city.id, item: option.item }];
+    expect(client.validate(0, list).map((e) => e.index)).toEqual([0]);
+    expect(pendingSpend(view, list).stock.find((s) => s.kind === 'Iron')).toMatchObject({ held: 50, set_aside: 50 });
   });
 
   const iron = (amount: number): Parameters<typeof marketState>[0] => ({ change: (s) => { s.players[0]!.stock = { Iron: amount, Steel: 14 }; } });

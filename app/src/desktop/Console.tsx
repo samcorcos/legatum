@@ -62,8 +62,10 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
   const second = unpaid && cut ? undefined : news[1];
   const shown = Math.max(1, CHIPS - (cut ? 1 : 0) - (unpaid ? 1 : 0) - (first ? 1 : 0) - (second ? 1 : 0));
   const more = decisions.length - shown;
+  // The row is full: where it is narrow, the links that a chip repeats give up their place (desktop.css).
+  const full = !!second || (!!first && !!(cut || unpaid));
   return (
-    <div className="d-mid">
+    <div className={`d-mid${full ? ' full' : ''}`}>
       <div className="d-chips" data-pending-decisions={decisions.length}>
         {decisions.slice(0, shown).map((d) => {
           const w = words(d);

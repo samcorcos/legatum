@@ -49,13 +49,10 @@ export function CityRow({ view, c, fate, does, mark, onClick }: { view: PlayerVi
     ? <button type="button" {...props} aria-label={[c.name, fate, does].filter(Boolean).join('. ')} onClick={onClick}>{inside}</button> : <div {...props}>{inside}</div>}</Tip>;
 }
 
-/** How tired a side is of this War: ten soldiers, one falls for every ten points. */
-export function WearinessStat({ who, w }: { who: string; w: Weariness }) {
-  const fallen = Math.min(10, Math.floor(w.total / 10));
-  return <Tip as="div" className="nt-stat" content={<><b>War weariness: {w.total} of 100</b><p>{wearinessParts(w)}</p></>}>
-    <span className="nt-soldiers" role="meter" aria-label={`${who}: war weariness`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.total}>
-      {Array.from({ length: 10 }, (_, i) => <Icon key={i} name={i < fallen ? 'ui-tally-kill' : 'ui-tally-battle'} size={13} className={i < fallen ? 'down' : ''} />)}
-    </span><b className="nt-n">{w.total}</b><span className="sr-only">War weariness of 100. {wearinessParts(w)}</span>
+/** How tired a side is of this War, and what the viewer's own weariness costs (`cost`). */
+export function WearinessStat({ w, cost }: { w: Weariness; cost?: string | null }) {
+  return <Tip as="div" className="nt-stat" content={<><b>War weariness: {w.total}</b><p>{wearinessParts(w)}</p>{cost && <p>{cost}</p>}</>}>
+    <Icon name="ui-tally-kill" size={15} /><span>{w.total} war weariness</span>
   </Tip>;
 }
 

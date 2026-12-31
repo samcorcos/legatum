@@ -142,7 +142,7 @@ If you have played *Civilization*, *Old World* or *Humankind*, you already know 
 - **Nine eras and 54 technologies,** from the first archers to modern aircraft. <!-- eras-count -->
 - **An economy that feeds your army.** Turn Iron, Coal, Oil and more into Steel, Munitions, Machines and Microchips. Save them up, spend them on units, or buy and sell them on the world market.
 - **War on land and in the air.** Infantry, cavalry, ranged and siege units, and later aircraft. Land units can cross coastal water, but there is no navy.
-- **Wars that end.** A city you capture is only occupied until a Peace decides who keeps it. War wears both sides down, and when either side reaches its limit, Peace follows two turns later.
+- **Wars that end.** A city you capture is only occupied until a Peace decides who keeps it. War weariness costs both sides more and more, but never ends a war: that takes a Peace both sides sign, or one imposed by a side that occupies every enemy city.
 - **Diplomacy.** Peace, Alliances, Open Borders and trade. Allies defend each other, and a public warning names whoever is closest to winning.
 - **Solo or online.** Play against one to seven AI empires, or host a game for up to eight players. Put two seats on the same team to play together.
 - **Help when you want it.** An advisor suggests your next step, and you can type a question about your game and get an answer.
@@ -152,7 +152,7 @@ A full game takes three to six hours. It saves as you go.
 
 ## Play it
 
-**[Play in your browser](https://playlegatum.com).** It's free, and there is nothing to install or sign up for. Legatum is made for a laptop or desktop and tested most in Chrome. Tablets work; phones don't. The 3D map needs a browser with WebGPU, and others get the 2D map.
+**[Play in your browser](https://playlegatum.com).** It's free, there is nothing to install, and you can start without an account. A free account opens all 13 factions, Large maps and games with up to 8 empires. Legatum is made for a laptop or desktop and tested most in Chrome. Tablets work; phones don't. The 3D map needs a browser with WebGPU, and others get the 2D map.
 
 **With friends:** choose Multiplayer, then Host Game, and send them the invite link. The game runs in the host's browser tab, so the host keeps it open while you play. To stop and carry on later, the host saves the game to a file and hosts it again.
 
@@ -172,7 +172,7 @@ Found a bug, or have an idea? Use Send feedback in the game, or [open an issue](
 ## Privacy
 
 - **What is uploaded:** the hosted game uploads a record of each game (the setup, orders, scores and how smoothly it ran) to improve the AI and fix bugs. Player names are replaced first. It uses no cookies and no tracking.
-- **An account is optional.** It stores your email address and your synced games, and you can delete it at any time.
+- **An account is optional.** It stores your email address and your synced games, and you can delete it at any time. We may email you about Legatum.
 - **Questions to Claude are optional.** If you agree, what you type and facts about your game go to Anthropic, which makes Claude. In solo games and games you host, we may save your typed questions and answers to improve the game.
 - **Voice feedback is optional.** Your browser's speech service turns your voice into text, and Legatum uploads the text.
 - **Send feedback is public.** It becomes an issue on this repository.

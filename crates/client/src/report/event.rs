@@ -2487,37 +2487,25 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             ceded,
             returned,
             fallen,
-            ..
         } => settled_line(ctx, ceded, returned, *fallen),
-        Event::WarWearied {
-            a,
-            b,
-            tired,
-            ends_turn,
-        } => {
-            let who = if is_own(*tired) {
-                "Your people are".into()
-            } else {
-                let name = ctx.empire(*tired);
+        // Only the tired team and an observer are told; an observer reads whose it is.
+        Event::WarWearied { team, enemy, total } => dip(
+            &[*team, *enemy],
+            if is_own(*team) {
                 format!(
-                    "{name} {}",
-                    if plural_name(&ctx.empire_label(*tired)) {
-                        "are"
-                    } else {
-                        "is"
-                    }
+                    "War weariness reached {total} in the war with {}",
+                    ctx.empire(*enemy)
                 )
-            };
-            dip(
-                &[*a, *b],
+            } else {
                 format!(
-                    "{who} tired of War: Peace {} comes at the end of turn {ends_turn}{}",
-                    ctx.between(*a, *b),
-                    imposing(ctx, *a, *b)
-                ),
-            )
-            .weight(2)
-        }
+                    "{} reached war weariness {total} in the war with {}",
+                    ctx.empire(*team),
+                    ctx.empire(*enemy)
+                )
+            },
+        )
+        .weight(2)
+        .tone(bad_if(is_own(*team))),
         Event::TreatyActivated { relation: r } => dip(
             &[r.a, r.b],
             format!(
@@ -2990,21 +2978,6 @@ fn peace_war(ctx: &Ctx, p: &PeaceProposal) -> Option<String> {
             both(&ctx.empire(p.from), &ctx.empire(p.to))
         )
     })
-}
-
-/// Limited wars: who may impose the Peace of the viewer's War between `a` and `b` this turn.
-fn imposing(ctx: &Ctx, a: TeamId, b: TeamId) -> &'static str {
-    let enemy = match ctx.own_team() {
-        Some(own) if own == a => b,
-        Some(own) if own == b => a,
-        _ => return "",
-    };
-    let limited = ctx.after.diplomacy.limited.iter();
-    match limited.flat_map(|l| &l.wars).find(|w| w.enemy == enemy) {
-        Some(w) if w.impose => " · you may impose it now",
-        Some(w) if w.imposed_on => " · they may impose it now",
-        _ => "",
-    }
 }
 
 fn answered(ctx: &Ctx, p: &PeaceProposal, answer: &str, turn: u32) -> ReportLine {

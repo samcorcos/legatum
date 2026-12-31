@@ -3,7 +3,6 @@ import { assign, campaignPlans, type CampaignPlan } from '../campaigns';
 import { isBarbarian } from '../barbarians';
 import { atWar } from '../diplomacy';
 import { distance } from '../hex';
-import { warFront } from '../limitedWars';
 import { useGame } from '../store';
 import type { Order, PlayerView } from '../types';
 import type { ArmyUnitRow } from '../armyUpgrades';
@@ -34,13 +33,7 @@ export function Campaigns({ view, orders, rows }: { view: PlayerView; orders: Or
   const draft = city && picked.length ? campaignPlans(view, assign(orders, city.id, picked)).find(p => p.group.city === city.id) : undefined;
   const description = (p: CampaignPlan) => {
     const defend = p.group.owner === view.me;
-    const enemy = defend ? view.cities.find(c => c.id === p.group.city)?.occupied_from : p.group.owner;
-    const team = view.players.find(x => x.id === enemy)?.team;
-    const war = team != null ? warFront(view, team) : undefined;
-    const due = war?.ends_turn ?? war?.due_turn;
-    return <div className="campaign-reason">{p.reason} {forecast(p, defend)}
-      {(due != null || war?.waits) && <strong> {war?.waits ? 'Peace countdown paused while a side holds its victory target.' : `Peace due on turn ${due}.`}</strong>}
-    </div>;
+    return <div className="campaign-reason">{p.reason} {forecast(p, defend)}</div>;
   };
   return <section className="campaigns" aria-label="Campaigns">
     <div className="campaign-head"><b>Campaigns</b>

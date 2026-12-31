@@ -6,6 +6,7 @@ import { headNameIfMet, headNamesIfMet, isTeamAlive, unmetTeam, upkeepPrice, upk
 import { incomingOffers, otherTeam, relationWith, warDeclaration } from './diplomacy';
 import { pointsText } from './position';
 import { thousands } from './score';
+import { hasFought } from './vp';
 import type { DiplomaticAction, Order, PactPart, PactView, PlayerView, TeamId } from './types';
 
 /** A team this many VP short of its target is "close": the near-victory warning's threshold. */
@@ -31,6 +32,9 @@ export interface RivalWin {
   /** Alliance offers to its enemies you may make now. */
   offers: { team: TeamId; action: DiplomaticAction }[];
 }
+
+/** Why you can't declare War on `people` now. A reason from the core that already says so is not said twice. */
+export const declareBlockedLine = (people: string, reason: string) => /^You can't declare War on /.test(reason) ? reason : `You cannot declare War on ${people} now: ${reason}`;
 
 /** The standing of `team` against its target, from `view`, or null for your own team or one out of the game. */
 export function rivalWin(view: PlayerView, team: TeamId): RivalWin | null {
@@ -122,12 +126,15 @@ export function coalitionLine(view: PlayerView, r: CoalitionTarget): string {
   return rivalLine(view, r);
 }
 
-/** "The Swiss are 2 VP from winning." / "The Swiss have 10 VP and are holding it." (peoples are plural, as in the alarms' headlines). */
+/** "The Swiss are 2 VP from winning." / "The Swiss have 10 VP and are holding it." (peoples are plural, as in the alarms' headlines).
+ * A team that has not fought a rival can neither win nor hold: "The Swiss have 10 VP. They can't win yet: they have not fought a rival." */
 export function rivalLine(view: PlayerView, r: RivalWin): string {
   // An empire you haven't met stays unnamed (`unmetTeam`), and takes the singular verb.
-  if (unmetTeam(view, r.team)) return r.left > 0 ? `An unknown empire is ${r.left} VP from winning.` : `An unknown empire has ${r.vp} VP and is holding it.`;
-  const name = headNameIfMet(view, r.team).replace(/^the /, 'The ');
-  return r.left > 0 ? `${name} are ${r.left} VP from winning.` : `${name} have ${r.vp} VP and are holding it.`;
+  const unmet = unmetTeam(view, r.team), name = unmet ? 'An unknown empire' : headNameIfMet(view, r.team).replace(/^the /, 'The ');
+  const standing = view.standings.find((s) => s.team === r.team);
+  if (standing && !hasFought(standing)) return `${name} ${unmet ? 'has' : 'have'} ${r.vp} VP. ${unmet ? 'It can’t win yet: it has' : 'They can’t win yet: they have'} not fought a rival.`;
+  if (r.left > 0) return `${name} ${unmet ? 'is' : 'are'} ${r.left} VP from winning.`;
+  return `${name} ${unmet ? 'has' : 'have'} ${r.vp} VP and ${unmet ? 'is' : 'are'} holding it.`;
 }
 
 /** "At War with them: you, the Celts." (null when nobody is). */
@@ -319,9 +326,10 @@ export function pactLaunchTeams(view: PlayerView, team: TeamId): TeamId[] {
 /** When the coalition against you declares War, for the tooltip on its figure. */
 export const PACT_AGAINST_YOU_RULE = 'Members who can declare War do so together when the coalition’s nearby army points match yours or you start holding your victory target.';
 
-export function pactBetrayal(view: PlayerView, pact: PactView): string | null {
+/** `joining`: you have already given the order to join. */
+export function pactBetrayal(view: PlayerView, pact: PactView, joining = false): string | null {
   return pact.betrayal_through === undefined ? null
-    : `If ${pact.members.includes(view.team) ? '' : 'you join and '}the coalition brings you into War with ${headNameIfMet(view, pact.target)} by turn ${pact.betrayal_through}, your team commits a betrayal.`;
+    : `${joining || pact.members.includes(view.team) ? '' : 'If you join, '}War on ${headNameIfMet(view, pact.target)} by turn ${pact.betrayal_through} is a betrayal.`;
 }
 
 /** What joining promises, for the Join button's tooltip. */
