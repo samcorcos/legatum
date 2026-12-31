@@ -220,37 +220,38 @@ impl Board {
         let settles = came.map(
             |came| move |k: usize| !matches!(came, Came::Lots(had) if had.contains(&numbers[k])),
         );
-        let stand = |k: usize, model: String, p: &plan::Place, stage: Option<[f32; 3]>, yields| {
-            let at = [p.at[0], p.at[1], p.foot(&ground)];
-            let was = old.and_then(|old| old.pieces.iter().find(|o| o.is(&model, at, p.turn)));
-            let fresh = match &settles {
-                Some(fresh) if !yields => fresh(k),
-                _ => {
-                    (old.is_some() || came.is_some())
-                        && was.is_none_or(|was| was.fresh && was.up < 1.)
+        let stand =
+            |k: usize, model: String, p: &plan::Place, stage: Option<[f32; 3]>, yields: bool| {
+                let at = [p.at[0], p.at[1], p.foot(&ground)];
+                let was = old.and_then(|old| old.pieces.iter().find(|o| o.is(&model, at, p.turn)));
+                let fresh = match &settles {
+                    Some(fresh) if !yields => fresh(k),
+                    _ => {
+                        (old.is_some() || came.is_some())
+                            && was.is_none_or(|was| was.fresh && was.up < 1.)
+                    }
+                };
+                // One that stood here in another shape goes on from as far as the others are.
+                let up = was.map_or_else(
+                    || old.filter(|_| !fresh).map_or(0., Closeup::caught_up),
+                    |was| was.up,
+                );
+                let over = stage.map_or([FROM, HOUSES], |[first, last, long]| {
+                    let from = first + (last - first) * dice(k, 4);
+                    [from, from + long]
+                });
+                Piece {
+                    model,
+                    at,
+                    turn: p.turn,
+                    tint: tint(k),
+                    over,
+                    up,
+                    house: stage.is_none(),
+                    yields,
+                    fresh,
                 }
             };
-            // One that stood here in another shape goes on from as far as the others are.
-            let up = was.map_or_else(
-                || old.filter(|_| !fresh).map_or(0., Closeup::caught_up),
-                |was| was.up,
-            );
-            let over = stage.map_or([FROM, HOUSES], |[first, last, long]| {
-                let from = first + (last - first) * dice(k, 4);
-                [from, from + long]
-            });
-            Piece {
-                model,
-                at,
-                turn: p.turn,
-                tint: tint(k),
-                over,
-                up,
-                house: stage.is_none(),
-                yields,
-                fresh,
-            }
-        };
         let cleared = self.cleared.get(&tile).map_or(&[][..], |c| c);
         let mut pieces = vec![];
         for (k, p) in town.plan.places.iter().enumerate() {
