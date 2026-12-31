@@ -258,7 +258,7 @@ fn stones(p: vec2f, scale: f32) -> vec3f {
 }
 // Paving in uneven rows: how much of a stone covers this place, and its shade.
 fn slabs(p: vec2f, scale: f32) -> vec2f {
-    let q = (p+.5*vec2(grain(p,.3,99.),grain(p+31.,.3,99.)))/vec2(.62,.44);
+    let q = (p+.5*vec2(grain(p,.3,99.),grain(p+31.,.3,99.)))/vec2(.5,.36);
     let row = floor(q.y);
     let x = q.x+7.*toss(vec2(i32(row),0),83u).x;
     var stone = vec2i(i32(floor(x)),i32(row));
@@ -266,10 +266,10 @@ fn slabs(p: vec2f, scale: f32) -> vec2f {
     var start = f32(stone.x)+.3*toss(stone,84u).x;
     if x < start { stone.x -= 1; start = f32(stone.x)+.3*toss(stone,84u).x; }
     let to = f32(stone.x)+1.+.3*toss(stone+vec2(1,0),84u).x;
-    let side = min(x-start,to-x)*.62;
-    let end = min(fract(q.y),1.-fract(q.y))*.44;
+    let side = min(x-start,to-x)*.5;
+    let end = min(fract(q.y),1.-fract(q.y))*.36;
     // Its corners are worn round.
-    let in_ = max(0.,.1-length(max(vec2f(.1)-vec2(side,end),vec2f(0.))));
+    let in_ = max(0.,.08-length(max(vec2f(.08)-vec2(side,end),vec2f(0.))));
     return vec2(smoothstep(0.,.07+.3/scale,in_),toss(stone,85u).z);
 }
 // A road's course at a place: how far off its middle runs, how near ways meet, half its width, and how much of it is left
@@ -413,13 +413,12 @@ fn beaten(ground: vec3f, p: vec2f, at: vec2f, yard: u32, scale: f32, near_: f32)
     earth *= 1.+.17*grain(p,.3,scale)+.15*grain(p,1.6,calm)+.07*grass.shade*grass.cover;
     earth = mix(earth,mix(vec3(140.,135.,124.),vec3(196.,190.,176.),stone.z)/255.*(1.+.22*stone.y),mix(.6,.85,near_)*stone.x);
     if near_ > 0. {
-        // The open ways are paved, and never past the Walls (`yard` in works.rs has how far they are). It gives out before the
-        // doors, and shows once a stone is a few pixels wide.
-        let within = smoothstep(.8,3.,10.2*own.w)*smoothstep(4.,8.,scale);
-        let paved = within*smoothstep(.1,1.5,far)*smoothstep(-.25,.35,grain(p,.19,scale)+.5*grain(p,.7,scale)+.12)*trodden;
+        // The open ways are paved (`Plan::paved`), worn bare in places. It shows once a stone is a few pixels wide.
+        let worn_ = smoothstep(-.35,.25,grain(p,.19,scale)+.5*grain(p,.7,scale)+.1);
+        let paved = own.w*worn_*smoothstep(4.,8.,scale);
         if paved > 0. {
             let slab = slabs(p,scale);
-            earth *= mix(1.,mix(.88,mix(.98,1.07,slab.y),slab.x),paved);
+            earth *= mix(1.,mix(.88,mix(1.,1.08,slab.y),slab.x),paved);
         }
         // So much more stands here by now that its shadows would make the whole town darker than it is from further off.
         earth *= 1.12;

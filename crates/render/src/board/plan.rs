@@ -8,6 +8,7 @@
 //! road can come in from six sides only, so every building has its place, or a few in order, before any road does. A new road
 //! moves or removes what stands in its way and nothing else.
 use super::pack::{Corner, Pack};
+use super::relief::smooth;
 use super::towns;
 use super::walls::Walls;
 use crate::geom::HEX_W;
@@ -354,6 +355,8 @@ pub fn wide(reach: f32) -> bool {
 /// Half as wide as a road and its verge.
 const ROAD: f32 = 3.1;
 const LANE: f32 = 1.3;
+/// How far the paving of a town without Walls goes from its middle.
+const OPEN: f32 = 14.;
 /// Room between two houses.
 const APART: f32 = 0.45;
 /// How near to the water a wall may stand.
@@ -1123,6 +1126,23 @@ impl Plan {
         self.places.iter().map(next).collect()
     }
 
+    /// How much of a place is paved, 0 to 1: the open ways between the houses, not up to their doors and never past the Walls. A
+    /// town without Walls is paved about its middle.
+    pub fn paved(&self, at: [f32; 2]) -> f32 {
+        let depth = match &self.walls {
+            Some(walls) => -walls.outside(at),
+            None => OPEN - at[0].hypot(at[1]),
+        };
+        let house = self
+            .places
+            .iter()
+            .fold(f32::MAX, |far, p| far.min(p.distance(at)));
+        let square = self.parade.then(|| at[0].hypot(at[1]) - PARADE);
+        let ways = self.lanes.iter().map(|way| from_way(at, way) - LANE);
+        let way = ways.chain(square).fold(f32::MAX, f32::min);
+        smooth(0.8, 3., depth) * smooth(0.2, 1.4, house) * (1. - smooth(0.2, 2.4, way))
+    }
+
     /// How far a place, counted from the hex's middle, lies from the town's trodden ground, 0 or less on it.
     pub fn distance(&self, at: [f32; 2]) -> f32 {
         // Most houses lie too far off to one side already, and need no more working out.
@@ -1289,6 +1309,7 @@ mod tests {
         let river = |[_, y]: [f32; 2]| 24. - y;
         let fine = Pack::read(&pack::files("town-ancient-close")).unwrap();
         let small = fill::small(&fine).unwrap();
+        let mut street = 0;
         for look in &LOOKS[..1] {
             let lots = town(look.0);
             for people in towns::SIZES {
@@ -1300,6 +1321,7 @@ mod tests {
                         let plan = of(&lots, look, &site);
                         let new = fill::fill(&plan, &small, &site);
                         assert_eq!(new, fill::fill(&plan, &small, &site));
+                        street += new.iter().filter(|p| small[p.lot].street).count();
                         assert!(new.len() > plan.places.len() / 3, "{look:?}: {}", new.len());
                         for (n, p) in new.iter().enumerate() {
                             let others = plan.places.iter().chain(&new[..n]);
@@ -1314,6 +1336,9 @@ mod tests {
                 }
             }
         }
+        // Carts, wells and trees on open ground, in forty towns.
+        eprintln!("{street} on open ground");
+        assert!(street > 100, "{street}");
     }
 
     #[test]

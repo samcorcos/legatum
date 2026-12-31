@@ -320,6 +320,8 @@ fn film() {
     board
         .set_view([x, y], zoom, lean, turn, [wide, high])
         .unwrap();
+    let close = board.packs_close();
+    gpu.install(&mut board, &close);
     let read = |name: &str| -> Vec<f32> {
         bytemuck::pod_collect_to_vec(&std::fs::read(folder.join(name)).unwrap())
     };
@@ -871,6 +873,12 @@ fn a_town_shows_more_only_from_close_by() {
     assert!(asks.is_empty(), "{asks:?} at play zoom");
     let (near, asks) = see(&mut board, 4.);
     assert_eq!(asks, ["town-ancient-close"]);
+    // With the switch for a lower drawing quality the ground stays as it is, too.
+    board.close_ups = false;
+    let (plain, asks_none) = see(&mut board, 4.);
+    assert!(asks_none.is_empty());
+    assert!(apart(&near, &plain) > 5_000);
+    board.close_ups = true;
     gpu.install(&mut board, &asks);
     let (fine, asks) = see(&mut board, 4.);
     assert!(asks.is_empty());
@@ -886,9 +894,8 @@ fn a_town_shows_more_only_from_close_by() {
         });
         assert_eq!(apart(&pair[0], &pair[1]), 0, "leaning by {lean}");
     }
-    // The switch for a lower drawing quality.
     board.close_ups = false;
-    assert_eq!(apart(&near, &see(&mut board, 4.).0), 0);
+    assert_eq!(apart(&plain, &see(&mut board, 4.).0), 0);
     board.close_ups = true;
     // Walls that come later stand in the near view too.
     board.update_cities(&city(0).to_string()).unwrap();
@@ -1066,26 +1073,23 @@ fn new_houses_show_at_once_from_close_by() {
             assert!(!board.rising(), "{case}: it never comes to rest");
             frames
         });
-        // Where the new houses are, and how much of that looks as it does without the finer pack.
+        // Where the new houses are, and how much of that looks as it did before they came.
         let apart = |a: &image::Rgba<u8>, b: &image::Rgba<u8>| {
             (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap()
         };
-        let new = |x, y| apart(light[0].get_pixel(x, y), light[4].get_pixel(x, y)) > 40;
         let new: Vec<_> = (0..size[0] * size[1])
             .map(|i| (i % size[0], i / size[0]))
-            .filter(|&(x, y)| new(x, y))
+            .filter(|&(x, y)| apart(light[0].get_pixel(x, y), light[4].get_pixel(x, y)) > 40)
             .collect();
         assert!(new.len() > 2000, "{case}: {} pixels are new", new.len());
-        let alike = |k: usize| {
-            let same = |&&(x, y): &&(u32, u32)| {
-                apart(fine[k].get_pixel(x, y), light[k].get_pixel(x, y)) <= 24
+        let bare = [2, 3, 4].map(|k| {
+            let bare = |&&(x, y): &&(u32, u32)| {
+                apart(fine[k].get_pixel(x, y), fine[0].get_pixel(x, y)) <= 24
             };
-            new.iter().filter(same).count() * 100 / new.len()
-        };
-        let seen = [1, 2, 3, 4].map(alike);
-        eprintln!("{case}: {seen:?}% as without the finer pack");
-        assert!(seen[..3].iter().all(|&v| v > 60), "{case}: {seen:?}");
-        assert!(seen[3] < 60, "{case}: they never turned finer, {seen:?}");
+            new.iter().filter(bare).count() * 100 / new.len()
+        });
+        eprintln!("{case}: {bare:?}% of it still bare");
+        assert!(bare.iter().all(|&v| v < 30), "{case}: {bare:?}");
     }
 }
 

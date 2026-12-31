@@ -1017,6 +1017,7 @@ impl Board {
                                 towns::ground(age(city)),
                                 |at| plan.distance(at),
                                 |at| walls.map_or(f32::MAX, |w| w.outside(at)),
+                                |at| plan.paved(at),
                             );
                             Town {
                                 of,

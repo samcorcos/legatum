@@ -17,10 +17,12 @@ const HOUSE: f32 = 0.9;
 const JOINT: f32 = 0.03;
 /// What stands on open ground comes last: from one try to the next, how clear of all else it stays and how far from another of its
 /// kind, and how far from the houses where no Walls close the town in.
-const STREET: f32 = 2.3;
-const ALONE: f32 = 0.7;
-const AGAIN: f32 = 7.;
-const OUT: f32 = 5.5;
+const STREET: f32 = 1.5;
+const ALONE: f32 = 0.35;
+const AGAIN: f32 = 5.;
+const OUT: f32 = 2.6;
+/// How much further from the middle of the road than a house: whoever marches there passes it by.
+const VERGE: f32 = 0.3;
 
 /// One of the pieces there are: half its size over the ground, and how often it is picked, against the others.
 #[derive(Deserialize)]
@@ -147,25 +149,35 @@ pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<Place> {
         let n = 3 * n + 200_000;
         let at = [0, 1].map(|k| STREET * (cell[k] as f32 + 0.7 * (dice(k as i64, n) - 0.5)));
         let far = (plan.places.iter()).fold(f32::MAX, |far, p| far.min(p.distance(at)));
-        let mut pick = whole * dice(2, n + 1);
-        let Some(&s) = own.iter().find(|&&s| {
-            pick -= small[s].share;
-            pick <= 0.
-        }) else {
-            continue;
-        };
         if plan.walls.is_none() && far > OUT {
             continue;
         }
-        let half = small[s].half.map(|h| h * site.scale);
-        let place = Place::new(s, at, 2. * PI * dice(3, n + 2), half);
-        let alone = |o: &Place| (o.at[0] - at[0]).hypot(o.at[1] - at[1]) > AGAIN;
-        let free = |o: &Place| !o.meets(&place, ALONE) && (o.lot != s || alone(o));
-        if plan.places.iter().all(|o| !o.meets(&place, ALONE))
-            && set.iter().all(free)
-            && open(&place)
-        {
-            set.push(place);
+        for go in 0..3 {
+            let mut pick = whole * dice(2 + go, n + 1);
+            let Some(&s) = own.iter().find(|&&s| {
+                pick -= small[s].share;
+                pick <= 0.
+            }) else {
+                continue;
+            };
+            let half = small[s].half.map(|h| h * site.scale);
+            let place = Place::new(s, at, 2. * PI * dice(5 + go, n + 2), half);
+            let clear = |o: &Place| !o.meets(&place, ALONE);
+            let alone = |o: &Place| {
+                small[o.lot].model != small[s].model
+                    || (o.at[0] - at[0]).hypot(o.at[1] - at[1]) > AGAIN
+            };
+            if plan.places.iter().all(clear)
+                && set.iter().all(|o| clear(o) && alone(o))
+                && open(&place)
+                && place
+                    .corners(0.)
+                    .iter()
+                    .all(|&c| from_roads(c, middle, site.roads) > ROAD + VERGE)
+            {
+                set.push(place);
+                break;
+            }
         }
     }
     set
