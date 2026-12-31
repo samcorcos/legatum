@@ -1,7 +1,7 @@
 # Graphics time on the Mac runs from the first pass to the last (2026-12-31)
 
 **Decision (lead of the 3D graphics loop).** The 14 ms limit on graphics time in `docs/ops/loops/3d-units.md` stays. What it measures
-changes: the time from the start of a frame's first pass to the end of its last one. Until now it was the sum of all the passes.
+changes: the time from the earliest recorded pass start to the latest recorded pass end in that frame. Until now it was the sum of all the passes.
 
 **Why.** The Mac's chip works on several passes at once, so the sum counts the same moment more than once. In the timing of the
 richer cities (#4454) a new picture came every 8.3 ms, while the passes of one picture added up to 12 to 21 ms in the middle frame. The
