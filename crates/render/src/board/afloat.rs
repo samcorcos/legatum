@@ -183,7 +183,6 @@ mod tests {
     #[test]
     fn a_boat_moves_a_little_and_smoothly_and_lies_in_the_water() {
         let [out, thick] = STONE;
-        let thick = thick * super::super::models::unit_scale("unit-ship");
         let mut most = 0_f32;
         let mut last = boat(1, HOME, 0.125, 1.);
         for tick in 2..2000 {
@@ -209,7 +208,8 @@ mod tests {
         let base = &pack.manifest["base"];
         let told = ["radius", "high"].map(|k| base[k].as_f64().unwrap() as f32);
         assert_eq!(told, STONE);
-        // In each copy it stands on the water, reaches so far out, and bears the whole hull.
+        let scale = super::super::models::unit_scale("unit-ship");
+        // Every level of detail stands on the same stone.
         let holds = &pack.bend.as_ref().unwrap().holds;
         for level in &pack.models["ship"].levels {
             let own = level.corners.start as usize..level.corners.end as usize;
@@ -228,9 +228,18 @@ mod tests {
             for (is, made) in measured.into_iter().zip([out, 0., thick]) {
                 assert!((is - made).abs() < 0.05, "{measured:?}");
             }
-            // The keel may be let into the stone a little, but never hangs over it.
-            let keel = -most(of(false, |p| -p[2]));
+            // The enlarged hull sits slightly into the stone. The ends can project,
+            // but most of the continuous keel must be supported, including the middle.
+            let keel = thick + (-most(of(false, |p| -p[2])) - thick) * scale;
             assert!((thick - 0.3..thick + 0.05).contains(&keel), "{keel}");
+            let hull = pack.corners[own.clone()].iter().zip(&holds[own]);
+            let feet = hull.filter(|(c, h)| h.bones[0] != 0 && c.position[2] <= thick);
+            let ends = feet.map(|(c, _)| c.position[1] * scale);
+            let stern = ends.clone().fold(f32::INFINITY, f32::min);
+            let bow = ends.fold(f32::NEG_INFINITY, f32::max);
+            assert!(stern < 0. && bow > 0.);
+            let supported = bow.min(out) - stern.max(-out);
+            assert!(supported > (bow - stern) * 0.5, "{stern}..{bow}");
         }
     }
 
