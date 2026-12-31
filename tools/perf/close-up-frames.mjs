@@ -11,6 +11,7 @@
 // pack. For 1.25x, 2.4x, 4.8x and a sway from the first to the last, in milliseconds at p50, p95 and p99:
 //   mapBetween   from one picture of the map to the next, and `over17` how many of them took more than 17.5
 //   gpu          the graphics chip's own time for all passes of a picture (`timestamp-query`), but for the passes in `missed`
+//   gpuSpan      from the start of the first of them to the end of the last. Apple's chips run passes side by side, so there it is less
 // Then the strokes and triangles of a picture, shadows included.
 import { readFileSync as read, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -34,7 +35,7 @@ const rows=[], game=currentSave(gunzipSync(read(`${app}/e2e/saves/${save}.curren
 const probe=()=>{
   // Every pass writes its start and end, read back after the frame is sent.
   const P=GPUAdapter.prototype, ask=P.requestDevice;
-  window.gpuMs=[]; window.calls=0; window.tris=0; window.watch=false; window.stamped=false; window.missed=0;
+  window.gpuMs=[]; window.gpuSpan=[]; window.calls=0; window.tris=0; window.watch=false; window.stamped=false; window.missed=0;
   P.requestDevice=async function(o={}){
     const can=this.features.has('timestamp-query'); window.stamped=can;
     const d=await ask.call(this,{...o,requiredFeatures:[...(o.requiredFeatures??[]),...(can?['timestamp-query']:[])]});
@@ -50,9 +51,9 @@ const probe=()=>{
       const e=d.createCommandEncoder(); e.resolveQuerySet(own.set,0,own.n,own.to,0); e.copyBufferToBuffer(own.to,0,own.read,0,own.n*8);
       submit.call(d.queue,[e.finish()]);
       own.read.mapAsync(GPUMapMode.READ,0,own.n*8).then(()=>{
-        const t=new BigUint64Array(own.read.getMappedRange(0,own.n*8)); let ns=0;
-        for(let k=0;k<own.n;k+=2) if(t[k+1]>t[k]) ns+=Number(t[k+1]-t[k]);
-        own.read.unmap(); own.n=0; pool.push(own); window.gpuMs.push(ns/1e6);
+        const t=new BigUint64Array(own.read.getMappedRange(0,own.n*8)); let ns=0, first=t[0], last=t[1];
+        for(let k=0;k<own.n;k+=2) if(t[k+1]>t[k]){ns+=Number(t[k+1]-t[k]); if(t[k]<first) first=t[k]; if(t[k+1]>last) last=t[k+1]}
+        own.read.unmap(); own.n=0; pool.push(own); window.gpuMs.push(ns/1e6); window.gpuSpan.push(Number(last-first)/1e6);
       },()=>{});
     };
     return d;
@@ -95,11 +96,11 @@ const run=(page,scene,seconds,hex)=>page.evaluate(async({scene,seconds,hex:[q,r]
   const go=async(for_,seen,drawn)=>{const t0=performance.now(); let last=t0, shown=0; while(last-t0<for_*1000){move((last-t0)/1000); const n=m.perf.frames; await raf(); window.closeFrame?.(); const now=performance.now(); seen?.push(now-last); if(m.perf.frames>n){if(shown) drawn?.push(now-shown); shown=now} last=now}};
   window.watch=true;
   await go(Math.min(10,seconds));
-  window.closeFrame?.(); window.gpuMs=[]; window.missed=0; window.calls=0; window.tris=0; const f0=m.perf.frames, seen=[], drawn=[];
+  window.closeFrame?.(); window.gpuMs=[]; window.gpuSpan=[]; window.missed=0; window.calls=0; window.tris=0; const f0=m.perf.frames, seen=[], drawn=[];
   await go(seconds,seen,drawn); window.watch=false;
   await new Promise(f=>setTimeout(f,300));
   const n=m.perf.frames-f0, at=(a,p)=>{a=[...a].sort((x,y)=>x-y); return +(a[Math.floor((a.length-1)*p)]??NaN).toFixed(2)}, ps=a=>[.5,.95,.99].map(p=>at(a,p));
-  return {frames:n,rafs:seen.length,mapBetween:ps(drawn),over17:drawn.filter(s=>s>17.5).length,pageBetween:ps(seen),gpu:ps(window.gpuMs),gpuFrames:window.gpuMs.length,missed:window.missed,stamped:window.stamped,calls:Math.round(window.calls/n),triangles:Math.round(window.tris/n),
+  return {frames:n,rafs:seen.length,mapBetween:ps(drawn),over17:drawn.filter(s=>s>17.5).length,pageBetween:ps(seen),gpu:ps(window.gpuMs),gpuSpan:ps(window.gpuSpan),gpuFrames:window.gpuMs.length,missed:window.missed,stamped:window.stamped,calls:Math.round(window.calls/n),triangles:Math.round(window.tris/n),
     canvas:[document.querySelector('[data-map-surface="3d"]')?.width,document.querySelector('[data-map-surface="3d"]')?.height],dpr:devicePixelRatio,shown:document.visibilityState};
 },{scene,seconds,hex});
 try{
