@@ -23,7 +23,7 @@ pub const DRAFT: f32 = 1.3;
 /// The hull where the water meets it, for the tests: half its length, half its width, and where its middle lies along the
 /// pack's y. As in afloat.wgsl.
 #[cfg(test)]
-const HULL: [f32; 3] = [17., 3.5, -1.5];
+const HULL: [f32; 3] = [17., 3.8, -1.5];
 /// How steeply the swell tips a boat, and how far it lifts one.
 const TIP: f32 = 0.034;
 const LIFT: f32 = 0.35;
@@ -178,8 +178,8 @@ mod tests {
         assert!(water.contains("let wind = vec2(.966,-.259);"));
         assert_eq!((OFTEN, WIND), (0.105, [0.966, -0.259]));
         let foam = include_str!("afloat.wgsl");
-        assert!(foam.contains("const HULL = vec3(17.,3.5,-1.5);") && foam.contains("(HULL.x+4.)"));
-        assert_eq!((HULL, FOAM), ([17., 3.5, -1.5], 4.));
+        assert!(foam.contains("const HULL = vec3(17.,3.8,-1.5);") && foam.contains("(HULL.x+4.)"));
+        assert_eq!((HULL, FOAM), ([17., 3.8, -1.5], 4.));
     }
 
     #[test]

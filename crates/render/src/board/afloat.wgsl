@@ -1,7 +1,7 @@
 // The foam round a boat, after light.wgsl and ground_shared.wgsl: a thin broken line where its hull meets the water. It
 // widens on the side that dips and draws off the side that lifts.
 // `afloat::HULL`: half its length and half its width at the water, and where its middle lies along it.
-const HULL = vec3(17.,3.5,-1.5);
+const HULL = vec3(17.,3.8,-1.5);
 struct Lap {
     @builtin(position) clip: vec4f,
     @location(0) p: vec2f,

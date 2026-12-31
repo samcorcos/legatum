@@ -8,7 +8,7 @@ import { CUE_LEAVE_FADE_MS } from './cues';
 import { CUE_MIN_MS, fallTimes, fxUnits } from './combatFx';
 import { drawTableFx } from './combatFxTable';
 import { draw, type RenderInput } from './render';
-import { badgeRadius, badgeRect, pieceSpot } from './tableMarks';
+import { badgeRadius, badgeRect, pieceSpot, STONE } from './tableMarks';
 import { tableStandIn } from './tableStandIn';
 import { unitPoser } from './unitPoses';
 import { drawUnitStandard } from './unitStandard';
@@ -72,7 +72,7 @@ function crossing(from: string, to: string, faction: string, met: boolean, share
       muzzle: vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot)!,
       start: (reach: number, high: number, side: number) => {
         const at = board.stand(cam, W, H, place), dx = shot.to.x - shot.from.x, dy = shot.to.y - shot.from.y, far = Math.hypot(dx, dy);
-        return worldToScreen(cam, W, H, at.x + (dx * reach - dy * side) / far, at.y + (dy * reach + dx * side) / far, high);
+        return worldToScreen(cam, W, H, at.x + (dx * reach - dy * side) / far, at.y + (dy * reach + dx * side) / far, high - STONE);
       } };
   });
 }
@@ -137,7 +137,7 @@ it('shoots from the weapon of one who falls later in the turn, and of no one thi
     vi.mocked(drawTableFx).mockClear();
     draw(paper(), input);
     if (!vi.mocked(drawTableFx).mock.calls.length) return null;
-    const muzzle = vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot), spot = (reach: number, side: number, high: number) => worldToScreen(cam, W, H, at.x + reach, at.y + side, high);
+    const muzzle = vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot), spot = (reach: number, side: number, high: number) => worldToScreen(cam, W, H, at.x + reach, at.y + side, high - STONE);
     return { muzzle, bow: spot(-1, 2, 27), plain: spot(14, 0, RIDER * 0.6) };
   };
   const seen = shoot(true)!;
@@ -185,7 +185,7 @@ it('projects a melee gun muzzle at contact with stack and lunge offsets, keeps i
   // At 203 ms the Musketman is stacked and at peak lunge; at 480 ms he has withdrawn significantly.
   expect(atContact.place!.x - pullingBack.place!.x).toBeGreaterThan(10);
   // Muzzle is projected at contact (including stack + lunge + barrel) and stays fixed in world space as he withdraws!
-  const want = worldToScreen(cam, W, H, atContact.place!.x + 31, atContact.place!.y - 0.3, 31.5);
+  const want = worldToScreen(cam, W, H, atContact.place!.x + 31, atContact.place!.y - 0.3, 31.5 - STONE);
   expect(atContact.muzzle).toEqual({ x: expect.closeTo(want.x, 2), y: expect.closeTo(want.y, 2), tail: false });
   expect(pullingBack.muzzle).toEqual({ x: expect.closeTo(atContact.muzzle!.x, 2), y: expect.closeTo(atContact.muzzle!.y, 2), tail: false });
   // Missing 3D model falls back to null.
