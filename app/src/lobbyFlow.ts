@@ -190,8 +190,9 @@ export function useLobbyFlow() {
   const lobby = draft.kind === 'restoring' || draft.kind === 'holding' ? null : draft.lobby;
   // Signing in or out changes which factions the room opens to guests, so a restored room is saved again
   // with that list alone changed.
-  const restored = draft.kind === 'editing' && !draft.writeSettings ? draft.restored : undefined;
-  const accessMoved = !!restored && isValidStagingSnapshot(rawStaging) && rawStaging.room_id === restoringRoomId &&
+  // Until the host edits it, a restored room keeps its own settings, even those the lobby has no control for.
+  const restored = (draft.kind === 'editing' || draft.kind === 'starting') && !draft.writeSettings ? draft.restored : undefined;
+  const accessMoved = draft.kind === 'editing' && !!restored && isValidStagingSnapshot(rawStaging) && rawStaging.room_id === restoringRoomId &&
     (rawStaging.config.human_factions ?? []).join() !== (humanFactions(access) ?? []).join();
   const writeSettings = draft.kind === 'editing' || draft.kind === 'starting' ? draft.writeSettings || accessMoved : false;
 
@@ -209,7 +210,7 @@ export function useLobbyFlow() {
       restored: draft.restored,
     });
   };
-  const { staging, synced, stop } = useStagingHost(room, lobby, access, writeSettings, accessMoved ? restored : undefined);
+  const { staging, synced, stop } = useStagingHost(room, lobby, access, writeSettings, restored);
   const reclaimedRoom = useRef<string | null>(null);
   useEffect(() => {
     if (draft.kind !== 'restoring' && draft.kind !== 'holding') return;

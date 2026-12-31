@@ -407,8 +407,8 @@ it('adds the faction list to a restored room from before accounts, and changes n
       sockets[0].open();
       sockets[0].push({ type: 'staging_taken', room_id: state.room_id, seat: 0, token: 'host-secret' });
       sockets[0].push({ type: 'staging', state });
-      await vi.advanceTimersByTimeAsync(1000);
     });
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
     const human_factions = [...posted[0].human_factions!];
     expect([...human_factions].sort()).toEqual([...STARTER_FACTIONS].sort());
     expect(posted).toEqual([{ ...config, seed, human_factions }]);
