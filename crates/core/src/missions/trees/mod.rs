@@ -5,7 +5,7 @@ use crate::types::Faction;
 
 mod prelude {
     pub(super) use super::super::grammar::{
-        Aim, Deed::*, Mission, Place, Prize, Site::*, Terms, Tree,
+        Aim, Deed::*, Mission, Place, Prize, Site::*, Terms, Tree, Want,
     };
     pub(super) use crate::types::BuildingKind::*;
     pub(super) use crate::types::ImprovementKind::*;

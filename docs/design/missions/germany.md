@@ -18,9 +18,9 @@ The ponds of about 1225 and the monastery’s wealth are in [World Heritage in t
 
 ### Take the straits castle
 
-The defeat at Helsingborg in 1362, the allies, the destruction of Copenhagen and the peace of 1370 are in [EBSCO, Danish wars of the Hanseatic League](https://ebsco.com/research-starters/history/danish-wars-hanseatic-league). The alliance of the towns in 1367 is in [Deutschlandmuseum, The Hanseatic towns against Denmark](https://www.deutschlandmuseum.de/en/?p=23573). The execution of the mayor, Johann Wittenborg, in 1363 is in [Allgemeine Deutsche Biographie, Wittenborg](https://de.wikisource.org/wiki/ADB:Wittenborg,_Johann). The siege and surrender of Helsingborg are in [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/sfz84517.html).
+The alliance of the towns in 1367 is in [Deutschlandmuseum, The Hanseatic towns against Denmark](https://www.deutschlandmuseum.de/en/?p=23573). The siege and surrender of Helsingborg are in [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/sfz84517.html). The peace of 1370 is in [EBSCO, Danish wars of the Hanseatic League](https://ebsco.com/research-starters/history/danish-wars-hanseatic-league). The four castles and two thirds of their income for fifteen years are in [Dansk Biografisk Leksikon, Valdemar 4. Atterdag](https://biografiskleksikon.lex.dk/Valdemar_4._Atterdag). The return of the castles in 1385 is in [Dansk Biografisk Leksikon, Margrete 1.](https://biografiskleksikon.lex.dk/Margrete_1.).
 
-**Disputed or uncertain** Much about the mayor’s trial is unclear, and the lost war may not have been the only charge.
+**Disputed or uncertain** The fifteen years ended in 1385. The Danish biography also credits Queen Margrete, who used quarrels among the towns and gave nothing in return.
 
 ### Save Augsburg
 
@@ -58,11 +58,11 @@ The dates of the siege, the hunger and cold, the shelling of the city from 5 Jan
 
 ## Machine
 
-### Open the line to Paris
+### Stay until they pay
 
-The railway stopped at Toul, and the dates of both surrenders, are in [Moltke, The Franco-German War](https://gutenberg.org/files/36209/36209.txt). The 341 civilian dead are in [Real Time History, The siege of Strasbourg](https://realtimehistory.net/blogs/news/this-french-general-saved-strasbourg-from-total-destruction-during-the-franco-prussian-war-1870). The annexation is in [Encyclopædia Britannica 1911, Strassburg](https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica/Strassburg).
+The occupation that lasted until France had paid is in [Musée de l’Armée, France and Germany](https://www.musee-armee.fr/expoFranceAllemagnes/visitor-itinerary.html). The treaty of March 1873 on the last payments and the evacuation is in [the American minister in Paris, Foreign Relations of the United States 1873, document 109](https://history.state.gov/historicaldocuments/frus1873p1v1/d109). The garrison leaving Verdun on 13 September 1873 is in [L’Illustration, 20 September 1873](https://www.gutenberg.org/cache/epub/47329/pg47329.txt).
 
-**Disputed or uncertain** Counts of the civilian dead in Strasbourg differ. Most are near 300. Moltke was the German commander, so his account favours his side.
+**Not the same as the deed** Germany gave back the land it occupied but kept Alsace and part of Lorraine. The card says so.
 
 ### House the miners
 

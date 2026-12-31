@@ -1,4 +1,4 @@
-//! What a player learns of a target their cavalry chased out of sight (#4642): the turn's events as
+//! What a player learns of a pursuit (#4642, #4670): the turn's events as
 //! the player gets them, and the report made of them, tell nothing of what happened to it unseen.
 
 mod common;
@@ -244,35 +244,41 @@ fn a_target_that_its_own_shot_reveals_is_not_called_out_of_sight() {
 
 #[test]
 fn a_target_seen_again_does_not_tell_where_it_was_hidden() {
-    // The Swiss Scout crosses the mountains, which stops the Horseman, and comes out beside a
-    // Scout of the player's. The tile where the way was lost stays unnamed.
-    let mut s = game_with(
-        &[0, 1],
-        &[Faction::Mongols, Faction::Switzerland],
-        RelationState::War,
-    );
-    for row in 0..s.map.height {
-        s.map.get_mut(hex(4, row)).unwrap().terrain = Terrain::Mountains;
-    }
-    for col in 3..7 {
-        s.map.get_mut(hex(col, 5)).unwrap().road = 1;
-    }
-    spawn_city(&mut s, 0, "Home", hex(1, 9));
-    spawn_city(&mut s, 1, "Home", hex(10, 9));
-    let horse = spawn_unit(&mut s, 0, UnitKind::Horseman, hex(1, 5));
+    check_blocked_pursuit(UnitKind::Horseman, 6);
+}
+
+#[test]
+fn a_blocked_spearman_does_not_name_a_tile_seen_only_in_passing() {
+    check_blocked_pursuit(UnitKind::Spearman, 6);
+}
+
+#[test]
+fn a_blocked_tank_does_not_name_a_tile_seen_only_in_passing() {
+    check_blocked_pursuit(UnitKind::Tank, 6);
+}
+
+#[test]
+fn the_spotter_can_leave_even_if_the_target_stays_put() {
+    check_blocked_pursuit(UnitKind::Tank, 5);
+}
+
+fn check_blocked_pursuit(kind: UnitKind, end_col: i32) {
+    // The Swiss Scout crosses the mountains and either stays hidden at (5, 5) or
+    // comes back into view at (6, 5). The pursuer stops on the near side.
+    let end = hex(end_col, 5);
+    let (mut s, orders, attacker, scout) = mountain_crossing(kind, end);
     spawn_unit(&mut s, 0, UnitKind::Scout, hex(8, 5));
-    let scout = spawn_unit(&mut s, 1, UnitKind::Scout, hex(3, 5));
-    for player in 0..2 {
+    for player in 0..3 {
         visibility::reveal_all_to_team(&mut s, PlayerId(player));
     }
     let before = event_visibility_view(&s, ME);
-    let go = |unit, to| vec![Order::MoveUnit { unit, to }];
-    let orders = BTreeMap::from([
-        (ME, go(horse, hex(3, 5))),
-        (PlayerId(1), go(scout, hex(6, 5))),
-    ]);
     let (after, events) = resolve_turn(&s, &orders);
-    assert_eq!(after.units[&scout].pos, hex(6, 5), "{events:?}");
+    assert_eq!(after.units[&scout].pos, end, "{events:?}");
+    assert_eq!(
+        after.units[&attacker].pos,
+        hex(3, 5),
+        "{kind:?}: {events:?}"
+    );
     let view = player_view(&after, ME);
     let seen = |h: Hex| {
         [&before, &view]
@@ -295,8 +301,68 @@ fn a_target_seen_again_does_not_tell_where_it_was_hidden() {
             _ => {}
         }
     }
-    assert_eq!(
-        outcome,
-        Some((events::PursuitOutcome::Followed, Some(hex(6, 5))))
+    let expected = if seen(end) {
+        (events::PursuitOutcome::Followed, Some(end))
+    } else {
+        (events::PursuitOutcome::LostSight, None)
+    };
+    assert_eq!(outcome, Some(expected));
+}
+
+fn mountain_crossing(
+    kind: UnitKind,
+    end: Hex,
+) -> (GameState, BTreeMap<PlayerId, Vec<Order>>, UnitId, UnitId) {
+    let mut s = game_with(
+        &[0, 1, 2],
+        &[Faction::Mongols, Faction::Switzerland, Faction::India],
+        RelationState::War,
     );
+    for row in 0..s.map.height {
+        s.map.get_mut(hex(4, row)).unwrap().terrain = Terrain::Mountains;
+    }
+    for col in 3..11 {
+        s.map.get_mut(hex(col, 5)).unwrap().road = 1;
+    }
+    spawn_city(&mut s, 0, "Home", hex(1, 9));
+    spawn_city(&mut s, 1, "Home", hex(10, 9));
+    spawn_city(&mut s, 2, "Home", hex(10, 0));
+    let attacker = spawn_unit(&mut s, 0, kind, hex(1, 5));
+    // Give the Spearman a third move so it still seeks a route after two steps.
+    if kind == UnitKind::Spearman {
+        let u = s.units.get_mut(&attacker).unwrap();
+        u.promotions.push(VeteranPerk::Vanguard);
+        u.moves_left = 3;
+    }
+    let go = |unit, to| Order::MoveUnit { unit, to };
+    let mut attack = vec![go(attacker, hex(3, 5))];
+    if kind != UnitKind::Horseman {
+        // Foot units and tanks need a spotter. The spotter sees (5, 5) only in passing.
+        let spotter = spawn_unit(&mut s, 0, UnitKind::Horseman, hex(7, 3));
+        attack.push(walk(spotter, &[hex(6, 3), hex(5, 3), hex(5, 2)]));
+    }
+    let scout = spawn_unit(&mut s, 1, UnitKind::Scout, hex(3, 5));
+    let orders = BTreeMap::from([(ME, attack), (PlayerId(1), vec![go(scout, end)])]);
+    (s, orders, attacker, scout)
+}
+
+#[test]
+fn a_blocked_pursuer_does_not_reveal_a_hidden_death() {
+    for kind in [UnitKind::Spearman, UnitKind::Tank] {
+        let (mut s, mut orders, _, scout) = mountain_crossing(kind, hex(5, 5));
+        // A third empire strikes the Scout after the spotter leaves.
+        let killer = spawn_unit(&mut s, 2, UnitKind::Horseman, hex(9, 5));
+        orders.insert(
+            PlayerId(2),
+            vec![walk(killer, &[hex(8, 5), hex(7, 5), hex(6, 5), hex(5, 5)])],
+        );
+        let alive = play(s.clone(), &orders);
+        s.units.get_mut(&scout).unwrap().hp = 1;
+        let dead = play(s, &orders);
+        assert!(alive.after.units[&scout].hp < 100);
+        assert!(!dead.after.units.contains_key(&scout));
+        assert!(alive.events.contains("LostSight"));
+        assert_eq!(alive.events, dead.events);
+        assert_eq!(alive.report, dead.report);
+    }
 }
