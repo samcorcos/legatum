@@ -66,7 +66,7 @@ export const MAX_DEAL_RESOURCE = 999;
 /** Core `data::GPT_DEAL_TURNS`: active GPT deals last 30 turns. */
 export const GPT_DEAL_TURNS = 30;
 /** When a gift arrives, in one wording for the panel and the Guide (plain-language review of PR 184). */
-export const GIFT_ARRIVES = 'It arrives next turn, after this turn’s purchases.';
+export const GIFT_ARRIVES = 'It arrives next turn, after this turn’s purchases and fighting.';
 
 /** The stepper's step for lump-sum Gold. */
 export const DEAL_GOLD_STEP = 10;
@@ -379,7 +379,7 @@ export function canGiftTo(view: PlayerView, team: TeamId): boolean {
 
 /**
  * The queued gifts to `to`: the Gold ordered, and what arrives. Core pays this turn's purchases
- * and Buy a city first, then moves gifts in list order, each capped at the Gold left (`gifts::apply_gifts`).
+ * and Buy a city first, then after combat moves gifts in list order, each capped at the Gold left (`gifts::apply_gifts`).
  */
 export function queuedGift(view: PlayerView, to: PlayerId, orders: Order[]): { promised: number; arrives: number } {
   const promised = orders.reduce((n, o) => n + (o.type === 'GiveGold' && o.to === to ? o.amount : 0), 0);

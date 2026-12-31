@@ -24,7 +24,7 @@ import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { captureForecast, citiesUnderAttack, forceText } from '../siege';
 import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
-import { queuedBuy, withoutBuy } from '../buyCity';
+import { goldForCity, queuedBuy } from '../buyCity';
 import { freeGold } from '../deals';
 import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
@@ -806,7 +806,7 @@ function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: r
 /** Byzantium: a rival city it can buy now with the Gold it has (core `buy_city`), cheapest first. */
 function buyTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
   if (queuedBuy(orders)) return null;
-  const best = (v.city_buys ?? []).filter((b) => b.buyer === v.me && !b.blocker && b.price <= freeGold(v, withoutBuy([...orders])))
+  const best = (v.city_buys ?? []).filter((b) => b.buyer === v.me && !b.blocker && b.price <= goldForCity(v, orders))
     .sort((a, b) => a.price - b.price || a.city - b.city)[0];
   const city = best && v.cities.find((c) => c.id === best.city);
   if (!best || !city) return null;
