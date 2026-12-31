@@ -92,7 +92,7 @@ describe('an air strike on a walled city', () => {
     expect(container.querySelector('[data-testid="forecast-air-defence"]')?.textContent).toBe('Air Defence stops your other strike, not this one.');
     const m = forecastModel(passes, true, v, bomber, city.pos, []);
     // A fallen city's people are hit, and the card still says why the strike lands.
-    const kills: BattleForecast = { ...passes, defender_hp: 0, bombard: { population: 3, population_lost: 1, destroys: false, camp: false } };
+    const kills: BattleForecast = { ...passes, defender_hp: 0, bombard: { population: 3, population_lost: 1, camp: false } };
     expect(forecastLines(kills, m, v, bomber, city.pos, { ranged: true }).notes.map((n) => n.key)).toContain('air-defence');
   });
 
@@ -142,8 +142,9 @@ describe('an air strike on a walled city', () => {
     expect(strikeOutcome({ ...strike, win_chance: 100, walls: undefined }, false)).toBe('Destroys it');
     expect(strikeOutcome({ ...strike, expected_damage_to_defender: 0, walls: undefined }, false)).toBe('No damage');
     // Rules 147: damage to spare after a fallen city's garrison reaches its people.
-    expect(strikeOutcome({ ...strike, win_chance: 100, spill: { population: 3, population_lost: 1, destroys: false } }, true)).toBe('Destroys the garrison · −1 population');
-    expect(strikeOutcome({ ...strike, win_chance: 100, spill: { population: 1, population_lost: 1, destroys: true } }, true)).toBe('Destroys the garrison and the city');
+    expect(strikeOutcome({ ...strike, win_chance: 100, spill: { population: 3, population_lost: 1 } }, true)).toBe('Destroys the garrison · −1 population');
+    // Its last population is out of reach.
+    expect(strikeOutcome({ ...strike, bombard: { population: 1, population_lost: 0 } }, true)).toBe("No effect: a strike can't kill the last population");
   });
 
   it('uses "strike" for aircraft, keeps one capture hint, and names population loss in full and compact forecasts', async () => {
@@ -161,7 +162,7 @@ describe('an air strike on a walled city', () => {
       defender_hp: 32,
       expected_damage_to_defender: 150,
       garrison: { unit: tank.id, owner: 2, kind: 'Tank', hp: 32, shielded: false },
-      spill: { population: 3, population_lost: 1, destroys: false },
+      spill: { population: 3, population_lost: 1 },
     };
 
     // Full card for air strike: "strike" verb, headline names population loss, single capture hint in footer only.
@@ -177,6 +178,12 @@ describe('an air strike on a walled city', () => {
     expect(container.textContent).toContain('You will destroy the garrison and kill 1 population');
     expect(container.textContent).toContain('Nicaea has fallen: this strike hits its Tank garrison (32 health).');
     expect(container.textContent).not.toContain('this shot hits');
+
+    // Your other attacks already free the city: the card says who gets it back, and that this strike adds nothing.
+    render(<ForecastCard forecast={{ ...spillForecast, spill: undefined, liberated_to: v.me, bombard: { population: 2, population_lost: 0, earlier: 1 } }} ranged view={v} unit={bomber} target={city.pos} />);
+    expect(container.textContent).toContain('Adds nothing at Nicaea');
+    expect(container.textContent).toContain('Nicaea returns to you unless a replacement arrives.');
+    expect(container.textContent).not.toMatch(/kills? the garrison|destroy the garrison|Move a melee unit in/);
 
     // Ground ranged unit still uses "shot".
     const groundForecast: BattleForecast = { ...spillForecast, spill: undefined };

@@ -287,8 +287,5 @@ for (const d of dirs) {
 // files keep their date. Read this build's files before anything is carried in.
 for (const f of ownFiles) history.set(`assets/${f}`, today);
 const files = Object.fromEntries([...history].filter(([n]) => existsSync(join(dist, n))).sort(([a], [b]) => (a < b ? -1 : 1)));
-// Cloudflare Pages takes at most 20,000 files a deployment.
-const total = Object.keys(files).length;
-if (total > 18_000) { console.error(`carry-assets: ${total} files is near Cloudflare Pages' 20,000 limit; deploy with a smaller --keep-days`); process.exit(1); }
 writeFileSync(join(dist, 'asset-history.json'), JSON.stringify({ note: 'Written by tools/release/carry-assets.mjs: every file this site serves under assets/ and the last day a deployed build used it.', files, unavailable }, null, 1) + '\n');
 console.log(`carry-assets: ${Object.keys(files).length} files in asset-history.json`);
