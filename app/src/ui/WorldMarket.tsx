@@ -2,7 +2,7 @@
 // sell the chosen one. A purchase may be filled in part, so the ticket says before ordering what the limit does.
 import { useEffect, useState } from 'react';
 import { freeGold } from '../deals';
-import { buyForecasts, goldFor, handOrder, marketLimits, MAX_LIMIT, MAX_TRADE, priceText, sellAbove, sellable, setHandOrder, setSellAbove, shortAmount, shortReason, standingQuote, suggestedLimit, tradeQuote, withoutHandOrder, type BuyForecast, type HandOrder } from '../market';
+import { buyForecasts, goldFor, handOrder, marketLimits, MAX_LIMIT, MAX_TRADE, priceText, sellAbove, sellable, sellingNow, setHandOrder, setSellAbove, shortAmount, shortReason, standingQuote, suggestedLimit, tradeQuote, withoutHandOrder, type BuyForecast, type HandOrder } from '../market';
 import { worksUse } from '../reserves';
 import { thousands } from '../score';
 import { freeStock } from '../stockpile';
@@ -53,7 +53,7 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
           <th scope="row"><button type="button" className="market-name" aria-pressed={row === chosen}>
             <SupplyIcon resource={row.kind} size={24} /><span>{row.kind}{mark && <small>{mark}</small>}</span>
           </button></th>
-          <td>{thousands(held ? Math.max(0, freeStock(held)) : 0)}</td>
+          <td>{thousands(held ? Math.max(0, freeStock(held) - sellingNow(orders, errors, row.kind)) : 0)}</td>
           <td>{priceText(row.buy_price)}</td>
           <td>{priceText(row.sell_price)}</td>
         </tr>;
@@ -149,12 +149,13 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
     </div>}
     {why ? <p className="market-refused" role="alert"><Icon name="ui-alert" size={14} className="ui-mark" /> <Amounts text={why} /></p> : next && <Forecast row={row} order={next} buy={plan} />}
     {order && side !== placed && <p className="market-replaces" data-testid="market-replaces"><Amounts text={`This replaces your order to ${placed} ${thousands(order.amount)} ${kind}.`} /></p>}
+    {order && <Arrives side={side} />}
     <div className="market-actions">
       <button type="submit" className="btn primary" disabled={!next || !!why}>
         {side === 'sell' ? 'Sell' : 'Buy'} {!valid ? '' : filled && filled < amount ? `about ${thousands(filled)} ` : `${thousands(amount)} `}{kind}
       </button>
       {order && <button type="button" className="btn quiet" onClick={() => setEditing(false)}>Keep the old order</button>}
-      <Arrives side={side} />
+      {!order && <Arrives side={side} />}
     </div>
   </form>;
 }

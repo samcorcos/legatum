@@ -1,5 +1,5 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
-import { canTrade, howToGet, sellable } from '../market';
+import { canTrade, handOrder, howToGet, sellable } from '../market';
 import { cityAutomationFocus, isExploring } from '../automation';
 import { missionAt } from '../missions/model';
 import { RECURSIVE_AI_PERCENT, canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
@@ -260,7 +260,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const waits = [...waitingBuilds(v), ...cities.flatMap((c) => c.detail?.options ?? [])].flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
     // Nor what Recursive AI again takes.
     const chips = v.research.again?.gain ? v.research.again.microchips : 0;
-    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && m.sell_price >= 100 && !waits.includes(m.kind))
+    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && handOrder(ctx.orders, m.kind)?.type !== 'MarketBuy' && m.sell_price >= 100 && !waits.includes(m.kind))
       .map((m) => ({ kind: m.kind, n: sellable(v, ctx.orders, ctx.errors ?? [], m) - (v.stockpiles?.find((s) => s.kind === m.kind)?.keep ?? 0) - (m.kind === 'Microchips' ? chips : 0) }))
       .filter((s) => s.n >= SPARE).sort((a, b) => b.n - a.n)[0];
     if (spare) return lesson('market', `Sell extra ${spare.kind}`,

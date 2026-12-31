@@ -87,6 +87,13 @@ it('the tooltip says what a Peace payment keeps back, with or without builds', (
   expect(lines(10)).toEqual([['You have', 26], ['Set aside for builds', -10], ['Kept for Peace terms', -4], ['Free to spend', 12]]);
 });
 
+it('a sale ordered this turn comes off what is free, and one the engine refuses does not', () => {
+  const v = view(2, [stockRow('Iron', 160, { aside: 10 })]), sale: Order[] = [{ type: 'MarketSell', kind: 'Iron', amount: 40 }];
+  const rows = (errors: OrderError[] = []) => { const c = stockpileChips(v, sale, errors)[0]!; return [c.free, [...dom(renderToStaticMarkup(c.tip)).querySelectorAll('.bd-row')].slice(0, 4).map((e) => e.textContent)]; };
+  expect(rows()).toEqual([110, ['You have160', 'Set aside for builds−10', 'Selling this turn−40', 'Free to spend110']]);
+  expect(rows([{ index: 0, message: 'You have 30 Iron free to sell.' }])[0]).toBe(150);
+});
+
 it('the tooltip lists the builds that hold the material', () => {
   const s = { ...stockRow('Iron', 26, { aside: 10 }), set_aside_by: [{ city: 1, item: pikeman }] };
   const lines = [...dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} />)).querySelectorAll('.bd-row')].map((e) => e.textContent);

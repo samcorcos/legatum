@@ -394,6 +394,8 @@ describe('feature discovery', () => {
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketSell', kind: 'Iron', amount: 15 }] }, others, [], {})).toBeNull();
     expect(discoveriesUsed([{ type: 'MarketSell', kind: 'Iron', amount: 15 }])).toEqual(['market']);
     expect(discoveriesUsed([{ type: 'SetSellAbove', kind: 'Iron', above: 50 }])).toEqual(['market']);
+    // Nor what you are buying this turn.
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketBuy', kind: 'Iron', amount: 15, max_gold: 90 }] }, others, [], {})?.id).not.toBe('market');
     // Never while a build is short of it: the stockpiles lesson says to keep less of it, not to sell it.
     const options = city.detail!.options;
     city.detail!.options = [{ ...options[0]!, resource_blocker: 'Needs more than 10 Iron: you have 50 free. How to earn Iron.' }];
