@@ -188,7 +188,7 @@ it("a guard that can't take your unit's tile stays: the reach, the touch card an
   expect(reachTiles(view, unit).has(tileIndex(at, view.width, view.height))).toBe(false);
   render(<Cards hover={null} />);
   const card = touch(mine, view.turn);
-  expect(card.textContent).toContain("can't change places");
+  expect(card.textContent).toMatch(/can't change places with this unit here\. Enter from another tile\./);
   expect(card.querySelector<HTMLButtonElement>('.confirm-order')!.disabled).toBe(true);
   act(() => moveSelected(at));
   const { orders, warPrompt, error } = useGame.getState();

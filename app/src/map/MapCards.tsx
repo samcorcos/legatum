@@ -189,7 +189,7 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick, orderErrors);
   // A tile the shot can't reach, or an ally's guard that can't change places with this unit: the card says why, and Confirm is off.
   const swapBlocked = useMemo(() => (warView && ownSel && activePreview && aim !== 'ranged' ? swapRefusal(warView, ownSel, activePreview.target) : null), [warView, ownSel, activePreview, aim, orders]);
-  const refusal = blockedShot ?? swapBlocked;
+  const refusal = blockedShot ?? (swapBlocked && `${swapBlocked.replace(/\.$/, '')}.`);
   // The open touch preview's note: its path line already says "N turn path." for this tile.
   const previewReinforcement = touchInfo && activePreview && !previewPeace && hexEq(activePreview.target, touchInfo.hex) && !refusal && aim !== 'ranged' && !pathInfo?.unreachable && pathInfo?.steps
     ? reinforcementAt(touchInfo.hex, true) : undefined;
