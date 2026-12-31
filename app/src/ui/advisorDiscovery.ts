@@ -489,7 +489,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       if (unitClass(e.kind) === 'Melee') return false;
       const idx = tileIndex(e.pos, v.width, v.height);
       if (idx < 0 || !v.tiles[idx]?.visible || !reach.has(idx)) return false;
-      if (v.cities.some((c) => hexEq(c.pos, e.pos) && c.hp > 0)) return false;
+      // An order onto a city tile attacks the city, whatever its health (#4642).
+      if (v.cities.some((c) => hexEq(c.pos, e.pos))) return false;
       const f = ctx.forecast?.(unit.id, e.pos, 'Melee');
       // When the forecast is available, only advise favourable or even trades (never a losing charge).
       if (f && f.expected_damage_to_defender < f.expected_damage_to_attacker) return false;
