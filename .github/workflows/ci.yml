@@ -556,6 +556,19 @@ jobs:
     env:
       LEGATUM_WEB_MAP: 1
     steps:
+      - name: Give the Mac back if another check in this run has already failed
+        # The run is red whatever happens here, and other pull requests are waiting for this Mac (issue 4759). This fails
+        # the job rather than skipping it. If the list of jobs cannot be read, the tests run.
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs?per_page=100
+        run: |
+          failed=$(gh api "$JOBS" --jq '[.jobs[] | select(.conclusion == "failure" and (.name | startswith("map-3d") | not)) | .name] | join(", ")') || {
+            echo "::warning::Could not read this run's jobs, so the 3D map tests run."; exit 0; }
+          if [ -n "$failed" ]; then
+            echo "::error::Not run, because these checks had already failed: $failed. Fix them, and the 3D map tests run again."; exit 1
+          fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
