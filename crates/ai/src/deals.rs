@@ -753,6 +753,14 @@ impl Planner<'_> {
             if !self.credible_incoming_pressure(to) || self.refuses_pact_target_tribute(to) {
                 return (0, 0);
             }
+            let v = self.view();
+            // Pay only to escape a War we are losing to this rival: its army must be the larger
+            // one, and we don't pay our way out of a War we have only just started.
+            if !self.city_falling_to(to)
+                && (strength(v, v.team) >= strength(v, to) || self.chose_fresh_war(to))
+            {
+                return (0, 0);
+            }
             let gold = self.truce_offer();
             if gold > 0 || !self.has_trade_route(to) {
                 (gold, 0)
@@ -9688,6 +9696,301 @@ mod tests {
         assert!(
             p_byz.credible_incoming_pressure(enemy),
             "walls-failing Byzantium capital must trigger credible_incoming_pressure"
+        );
+    }
+
+    #[test]
+    fn offer_terms_peace_payment_guard_covers_all_stronger_and_fresh_war_cases() {
+        let enemy = TeamId(1);
+
+        // Helper: 2-player war with active credible incoming pressure from Team 1 near P0's city
+        // (healthy city, not falling), configurable armies, declarer, and war age.
+        let active_losing_view = |ours: i32, theirs: i32, declarer: TeamId, age: u32| {
+            let mut s = war_state(40, true); // spawns P1 Spearman at (6, 6), dist 2 from (4, 6)
+            let d = s.diplomacy.as_mut().unwrap();
+            d.relations[0].declarers = vec![declarer];
+            d.relations[0].effective_turn = s.turn.saturating_sub(age);
+            let mut v = player_view(&s, PlayerId(0));
+            v.players[0].army = ours;
+            v.players[1].army = theirs;
+            v
+        };
+
+        // 1. Stronger defender with enemies near a city: free offer (catches removing strength check).
+        let v_strong_def = active_losing_view(200, 100, enemy, 10);
+        let mut p_strong_def = planner(&v_strong_def);
+        p_strong_def.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(!p_strong_def.winning_war(enemy));
+        assert!(p_strong_def.losing_war(enemy));
+        assert!(p_strong_def.credible_incoming_pressure(enemy));
+        assert!(!p_strong_def.city_falling_to(enemy));
+        assert_eq!(p_strong_def.offer_terms(enemy, TreatyKind::Peace), (0, 0));
+
+        // 2. Weaker enemy with a strong ally (side balance 54% <= LOSING_PERCENT): free
+        //    (catches using `war_balance` instead of direct two-team armies).
+        let mut s_ally = three_player_state(true);
+        spawn_unit(
+            &mut s_ally,
+            PlayerId(1),
+            UnitKind::Spearman,
+            Hex::from_offset(6, 6),
+        );
+        visibility::update_explored(&mut s_ally);
+        {
+            let d = s_ally.diplomacy.as_mut().unwrap();
+            for r in &mut d.relations {
+                if r.between(TeamId(1), TeamId(2)) {
+                    r.state = RelationState::Alliance;
+                    r.effective_turn = 1;
+                } else if r.between(TeamId(0), TeamId(1)) || r.between(TeamId(0), TeamId(2)) {
+                    r.state = RelationState::War;
+                    r.declarers = vec![TeamId(1)];
+                    r.effective_turn = 10;
+                }
+            }
+        }
+        let mut v_ally = player_view(&s_ally, PlayerId(0));
+        v_ally.players[0].army = 1130;
+        v_ally.players[1].army = 633;
+        v_ally.players[2].army = 1453;
+        let p_ally = planner(&v_ally);
+        assert_eq!(p_ally.war_balance(TeamId(1)), 54);
+        assert!(p_ally.losing_war(TeamId(1)));
+        assert!(p_ally.credible_incoming_pressure(TeamId(1)));
+        assert!(!p_ally.city_falling_to(TeamId(1)));
+        assert_eq!(p_ally.offer_terms(TeamId(1), TreatyKind::Peace), (0, 0));
+
+        // 3. Another enemy is taking a city, this one is weaker (2200405 position): free to
+        //    weaker rival, pays the enemy actually taking our city (catches `collapsing()` exit).
+        let mut s_collapse = three_player_state(true);
+        spawn_unit(
+            &mut s_collapse,
+            PlayerId(1),
+            UnitKind::Spearman,
+            Hex::from_offset(7, 6), // dist 3 from (4, 6): visible + damaged city <= 8 -> credible, outside radius-2 falling check
+        );
+        spawn_unit(
+            &mut s_collapse,
+            PlayerId(2),
+            UnitKind::Spearman,
+            Hex::from_offset(5, 6), // dist 1 from (4, 6): falling to Team 2
+        );
+        for c in s_collapse
+            .cities
+            .values_mut()
+            .filter(|c| c.owner == PlayerId(0))
+        {
+            c.hp = 50;
+        }
+        visibility::update_explored(&mut s_collapse);
+        let mut v_collapse = player_view(&s_collapse, PlayerId(0));
+        v_collapse.players[0].army = 1707;
+        v_collapse.players[1].army = 1168;
+        v_collapse.players[2].army = 2500;
+        let mut p_collapse = planner(&v_collapse);
+        p_collapse.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(!p_collapse.winning_war(TeamId(1)));
+        assert!(p_collapse.collapsing());
+        assert!(!p_collapse.city_falling_to(TeamId(1)));
+        assert!(p_collapse.city_falling_to(TeamId(2)));
+        assert!(p_collapse.credible_incoming_pressure(TeamId(1)));
+        assert_eq!(
+            p_collapse.offer_terms(TeamId(1), TreatyKind::Peace),
+            (0, 0),
+            "collapse caused by Team 2 must not make us pay weaker Team 1"
+        );
+        assert!(
+            p_collapse.offer_terms(TeamId(2), TreatyKind::Peace).0 > 0,
+            "control: still pays Team 2 whose units are taking the city"
+        );
+
+        // 4. Own War, 4 turns old, stronger rival: free. At 5 turns: pays
+        //    (catches `<` -> `<=` or dropping `chose_fresh_war`).
+        let v_fresh4 = active_losing_view(40, 100, TeamId(0), 4);
+        let p_fresh4 = planner(&v_fresh4);
+        assert!(p_fresh4.chose_fresh_war(enemy));
+        assert_eq!(p_fresh4.offer_terms(enemy, TreatyKind::Peace), (0, 0));
+
+        let v_age5 = active_losing_view(40, 100, TeamId(0), 5);
+        let p_age5 = planner(&v_age5);
+        assert!(!p_age5.chose_fresh_war(enemy));
+        assert_eq!(p_age5.offer_terms(enemy, TreatyKind::Peace), (100, 0));
+
+        // 5. Defender in a new War (age 1) against a stronger rival: pays
+        //    (catches testing war age without checking declarer).
+        let v_def_new = active_losing_view(40, 100, enemy, 1);
+        let p_def_new = planner(&v_def_new);
+        assert!(!p_def_new.chose_fresh_war(enemy));
+        assert_eq!(p_def_new.offer_terms(enemy, TreatyKind::Peace), (100, 0));
+
+        // 6. City falling to this rival, for both a stronger empire and a fresh attacker: pays
+        //    (catches moving the `city_falling_to` escape after the guard).
+        for (label, ours, declarer, age) in [
+            ("stronger empire", 200, enemy, 10),
+            ("fresh attacker", 40, TeamId(0), 1),
+        ] {
+            let mut v_fall = active_losing_view(ours, 100, declarer, age);
+            for c in v_fall.cities.iter_mut().filter(|c| c.owner == PlayerId(0)) {
+                c.hp = c.max_hp / 2;
+            }
+            let mut p_fall = planner(&v_fall);
+            p_fall.difficulty = legatum_core::AiDifficulty::Hard;
+            assert!(
+                !p_fall.winning_war(enemy),
+                "{label}: must be in losing_war branch"
+            );
+            assert!(p_fall.city_falling_to(enemy), "{label}: city_falling_to");
+            assert_eq!(
+                p_fall.offer_terms(enemy, TreatyKind::Peace),
+                (100, 0),
+                "{label}: must still pay when a city is falling to this rival"
+            );
+        }
+
+        // 7. Equal armies: free (catches `>=` -> `>`).
+        let v_equal = active_losing_view(100, 100, enemy, 10);
+        let p_equal = planner(&v_equal);
+        assert!(p_equal.losing_war(enemy));
+        assert!(p_equal.credible_incoming_pressure(enemy));
+        assert!(!p_equal.city_falling_to(enemy));
+        assert_eq!(p_equal.offer_terms(enemy, TreatyKind::Peace), (0, 0));
+
+        // 8. Coalition target and quiet front: still free even for a weaker defender on an old war
+        //    (catches placing the new check before line 745 and returning early with a price).
+        let mut v_pact = active_losing_view(40, 100, enemy, 10);
+        v_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
+            target: enemy,
+            members: vec![TeamId(0)],
+            launched: Some(40),
+            strength: 40,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        assert_eq!(
+            planner(&v_pact).offer_terms(enemy, TreatyKind::Peace),
+            (0, 0)
+        );
+        let v_quiet = quiet_war_view(40);
+        assert_eq!(
+            planner(&v_quiet).offer_terms(enemy, TreatyKind::Peace),
+            (0, 0)
+        );
+
+        // 9. Winning side: still asks for the same tribute even on our fresh war
+        //    (catches applying the guard to the winning branch).
+        let mut s_win = war_state(200, true);
+        {
+            let d = s_win.diplomacy.as_mut().unwrap();
+            d.relations[0].declarers = vec![TeamId(0)];
+            d.relations[0].effective_turn = s_win.turn - 1;
+        }
+        let mut v_win = player_view(&s_win, PlayerId(0));
+        v_win.players[0].army = 200;
+        v_win.players[1].army = 100;
+        let p_win = planner(&v_win);
+        assert!(p_win.winning_war(enemy));
+        assert!(p_win.chose_fresh_war(enemy));
+        assert_eq!(p_win.offer_terms(enemy, TreatyKind::Peace), (-125, 0));
+
+        // 10. Team of two: both teammates' armies count (catches single-player strength compare).
+        let mut s_team = three_player_state(true);
+        s_team.players[2].team = TeamId(0); // P0 + P2 share Team 0
+        spawn_unit(
+            &mut s_team,
+            PlayerId(1),
+            UnitKind::Spearman,
+            Hex::from_offset(6, 6),
+        );
+        visibility::update_explored(&mut s_team);
+        {
+            let d = s_team.diplomacy.as_mut().unwrap();
+            for r in &mut d.relations {
+                if r.between(TeamId(0), TeamId(1)) {
+                    r.state = RelationState::War;
+                    r.declarers = vec![TeamId(1)];
+                    r.effective_turn = 10;
+                }
+            }
+        }
+        let mut v_team_us = player_view(&s_team, PlayerId(0));
+        v_team_us.players[0].army = 60;
+        v_team_us.players[2].army = 60; // team 0 total = 120 >= 100
+        v_team_us.players[1].army = 100;
+        let p_team_us = planner(&v_team_us);
+        assert!(p_team_us.losing_war(TeamId(1)));
+        assert!(p_team_us.credible_incoming_pressure(TeamId(1)));
+        assert_eq!(
+            p_team_us.offer_terms(TeamId(1), TreatyKind::Peace),
+            (0, 0),
+            "combined team strength 120 >= 100 must block payment even though P0 alone has 60"
+        );
+
+        let mut s_team_them = three_player_state(true);
+        s_team_them.players[2].team = TeamId(1); // P1 + P2 share Team 1
+        spawn_unit(
+            &mut s_team_them,
+            PlayerId(1),
+            UnitKind::Spearman,
+            Hex::from_offset(6, 6),
+        );
+        visibility::update_explored(&mut s_team_them);
+        {
+            let d = s_team_them.diplomacy.as_mut().unwrap();
+            for r in &mut d.relations {
+                if r.between(TeamId(0), TeamId(1)) {
+                    r.state = RelationState::War;
+                    r.declarers = vec![TeamId(1)];
+                    r.effective_turn = 10;
+                }
+            }
+        }
+        let mut v_team_them = player_view(&s_team_them, PlayerId(0));
+        v_team_them.players[0].army = 100;
+        v_team_them.players[1].army = 60;
+        v_team_them.players[2].army = 60; // team 1 total = 120 > 100
+        let p_team_them = planner(&v_team_them);
+        assert!(p_team_them.losing_war(TeamId(1)));
+        assert!(p_team_them.credible_incoming_pressure(TeamId(1)));
+        assert_eq!(
+            p_team_them.offer_terms(TeamId(1), TreatyKind::Peace),
+            (100, 0),
+            "rival team combined strength 120 > our 100 allows payment"
+        );
+
+        // 11. Gold-per-turn offer with no cash: also blocked (catches blocking only lump sum).
+        let mut v_gpt_strong = active_losing_view(200, 100, enemy, 10);
+        v_gpt_strong.economy.gold = 0;
+        v_gpt_strong.economy.gold_per_turn.total = 20;
+        v_gpt_strong.diplomacy.commercial_partners.push(PlayerId(1));
+        let mut p_gpt_strong = planner(&v_gpt_strong);
+        p_gpt_strong.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(!p_gpt_strong.winning_war(enemy));
+        assert!(p_gpt_strong.losing_war(enemy));
+        assert_eq!(p_gpt_strong.truce_gpt_offer(), 4);
+        assert_eq!(p_gpt_strong.offer_terms(enemy, TreatyKind::Peace), (0, 0));
+
+        let mut v_gpt_fresh = active_losing_view(40, 100, TeamId(0), 2);
+        v_gpt_fresh.economy.gold = 0;
+        v_gpt_fresh.economy.gold_per_turn.total = 20;
+        v_gpt_fresh.diplomacy.commercial_partners.push(PlayerId(1));
+        assert_eq!(
+            planner(&v_gpt_fresh).offer_terms(enemy, TreatyKind::Peace),
+            (0, 0)
+        );
+
+        let mut v_gpt_weak = active_losing_view(40, 100, enemy, 10);
+        v_gpt_weak.economy.gold = 0;
+        v_gpt_weak.economy.gold_per_turn.total = 20;
+        v_gpt_weak.diplomacy.commercial_partners.push(PlayerId(1));
+        assert_eq!(
+            planner(&v_gpt_weak).offer_terms(enemy, TreatyKind::Peace),
+            (0, 4),
+            "control: weaker defender on an older war still offers 4 GPT"
         );
     }
 
