@@ -342,6 +342,20 @@ it('finishes removing the words before it says a no is stored, so a later visit 
   expect([...kept.values()].join()).not.toContain('SENTINEL');
 });
 
+it('removes the words whatever the device clock says', async () => {
+  browserStorage();
+  const { askedIn, noteAsked, saveChoice } = await import('./askedQuestions');
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-31T10:00:02Z') });
+  try {
+    saveChoice(true);
+    noteAsked(ID, { turn: 4, text: 'SENTINEL', answer: 'claude' });
+    expect(askedIn(ID)).toHaveLength(1);
+    vi.setSystemTime(Date.parse('2026-12-31T10:00:00Z'));
+    expect([saveChoice(false), saveChoice(true)]).toEqual([true, true]);
+    expect(askedIn(ID)).toEqual([]);
+  } finally { vi.useRealTimers(); }
+});
+
 it('reads only a real yes or no, and only entries that are questions', async () => {
   browserStorage();
   const { askedIn, forgetTyped, savedChoice } = await import('./askedQuestions');

@@ -19,7 +19,7 @@ let refused = false;
 
 /** The player's choice about Claude, which covers keeping what they type. Null until they have made one. */
 export function savedChoice(): boolean | null {
-  if (forgetUpTo) games();
+  if (forgetting) games();
   if (refused) {
     // Full storage may refuse the no but still let the old yes go.
     if (localSet(CHOICE, 'off').ok) refused = false; else safeRemoveItem('local', CHOICE);
@@ -32,19 +32,19 @@ export function savedChoice(): boolean | null {
 /** Whether the browser stored it. A no holds either way. A new yes covers no words from before it, so those must be gone first: an earlier visit may have left them. */
 export function saveChoice(on: boolean): boolean {
   if (!on || !savedChoice()) forgetTyped();
-  if (on && forgetUpTo) return false;
+  if (on && forgetting) return false;
   refused = !on;
   if (on) localSet(CHOICE, YES);
   return savedChoice() === on && !noWaits();
 }
 /** Whether a no, or the removal of the words it takes back, is not stored yet. */
-export const noWaits = () => refused || forgetUpTo !== '';
+export const noWaits = () => refused || forgetting;
 
 const STORED_AS = 'legatum.asked.v1';
 const MAX_GAMES = 10;
 export const MAX_ASKED = 200;
-/** Typed questions up to this time are to go, and this browser has not let them yet. */
-let forgetUpTo = '';
+/** The typed questions are to go, and this browser has not let them yet. No yes counts until they have. */
+let forgetting = false;
 
 const isAsked = (a: unknown): a is Asked => {
   const q = a as Partial<Record<'turn' | 'ts' | 'id' | 'text', unknown>> | null;
@@ -59,10 +59,10 @@ function stored(): [string, Asked[]][] {
 }
 
 function games(): [string, Asked[]][] {
-  if (!forgetUpTo) return stored();
-  const left = stored().map(([id, list]): [string, Asked[]] => [id, list.filter((a) => !('text' in a) || a.ts > forgetUpTo)]);
+  if (!forgetting) return stored();
+  const left = stored().map(([id, list]): [string, Asked[]] => [id, list.filter((a) => !('text' in a))]);
   // Storage that refuses the shorter list still lets the whole of it go.
-  if (localSet(STORED_AS, JSON.stringify(left)).ok || safeRemoveItem('local', STORED_AS)) forgetUpTo = '';
+  if (localSet(STORED_AS, JSON.stringify(left)).ok || safeRemoveItem('local', STORED_AS)) forgetting = false;
   return left;
 }
 
@@ -81,6 +81,6 @@ export function noteAsked(game: string | null, asked: NoTime<Asked>) {
 
 /** The player took their yes back: their own words, and the replies to them, leave this device, and so the next upload of each game. */
 export function forgetTyped() {
-  forgetUpTo = new Date().toISOString();
+  forgetting = true;
   games();
 }
