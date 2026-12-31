@@ -1,16 +1,24 @@
 """Repose the War Elephant and Chariot Archer after building their packs (#4436).
 
     python3 tools/art/tabletop/rests/beasts.py
+    python3 tools/art/tabletop/rests/beasts.py --verify
+
+Run after either Blender builder. Both packs must be present. Keep the existing
+walk and strike contact rows, then make the resting poses and transitions.
 
 References for the waiting team and the seated driver with his goad:
 British Museum, Parthenon north frieze, figure 73 (Room 18 large print guide).
+https://www.britishmuseum.org/sites/default/files/2020-12/Room_18_Parthenon_Large_Print_Guide.pdf#page=21
 A decorated elephant with a howdah on its back (painting, Wikimedia Commons).
+https://commons.wikimedia.org/wiki/File:A_decorated_elephant_with_a_howdah_on_its_back.jpg
 """
 
+import argparse
 import hashlib
 import json
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -256,23 +264,44 @@ def archer_fall(fall, rest):
     drop(fall)
 
 
-def build(unit):
-    folder = c.PACKS / ("unit-" + unit)
-    manifest = folder / "manifest.json"
-    info = json.loads(manifest.read_text())
-    path = folder / "poses.f32"
-    rows = np.fromfile(path, "<f4").reshape(-1, info["bones"], 3, 4)
+def made(folder, unit):
+    info = json.loads((folder / "manifest.json").read_text())
+    rows = np.fromfile(folder / "poses.f32", "<f4").reshape(-1, info["bones"], 3, 4)
     clips = {name: rows[k["first"] :][: k["count"]] for name, k in info["clips"].items()}
     rows[0] = war_elephant(clips) if unit == "elephant" else chariot(clips)
     clips["strike"][0] = clips["strike"][-1] = clips["fall"][0] = rows[0]
-    path.write_bytes(rows.tobytes())
     if unit == "elephant":
-        rows, info = idle.made(folder, unit)
-        path.write_bytes(rows.tobytes())
-    info["sha256"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    manifest.write_text(json.dumps(info, sort_keys=True) + "\n")
+        # idle.made reads row zero from disk. Keep the original intact during verification.
+        with TemporaryDirectory() as tmp:
+            write(Path(tmp), rows, info)
+            return idle.made(Path(tmp), unit)
+    info["sha256"]["poses.f32"] = hashlib.sha256(rows.tobytes()).hexdigest()
+    return rows, info
+
+
+def write(folder, rows, info):
+    (folder / "poses.f32").write_bytes(rows.tobytes())
+    (folder / "manifest.json").write_text(json.dumps(info, sort_keys=True) + "\n")
+
+
+def build(unit, verify):
+    folder = c.PACKS / ("unit-" + unit)
+    rows, info = made(folder, unit)
+    if not verify:
+        write(folder, rows, info)
+        return
+    original = json.loads((folder / "manifest.json").read_text())
+    data = (folder / "poses.f32").read_bytes()
+    had = np.frombuffer(data, "<f4")
+    if (original["clips"] != info["clips"] or original["poses"] != len(rows)
+            or original["sha256"]["poses.f32"] != hashlib.sha256(data).hexdigest()
+            or had.size != rows.size or not np.allclose(had, rows.ravel(), atol=1e-4, rtol=0)):
+        sys.exit(f"unit-{unit} differs from the rebuilt poses")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify", action="store_true", help="compare the poses and clips without changing either pack")
+    args = parser.parse_args()
     for unit in ("elephant", "chariot"):
-        build(unit)
+        build(unit, args.verify)

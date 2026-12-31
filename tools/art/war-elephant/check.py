@@ -144,6 +144,8 @@ def main(folder):
         within("top of the head", z[own("head")].max(), goal["head"])
         within("neck rider's head", z[own("mahout.head")].max(), goal["mahout_head"])
         within("top of the piece", z.max(), goal["top"])
+        tip = z[own("trunk.tip")].max()
+        say("highest point of the resting trunk tip", f"{tip:.2f}", tip < 18)
         # The painting measures the raised trunk. At rest the tusks set the forward extent.
         within("nose to tail with trunk raised", np.ptp(mesh[animal, 1]), goal["length"])
         within("body width with its cloth", np.ptp(x[own("body")]), goal["width"])
