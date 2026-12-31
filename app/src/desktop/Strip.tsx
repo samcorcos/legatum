@@ -5,7 +5,7 @@ import { techName, decadenceRules } from '../data';
 import { isIndustryMode } from '../industry';
 import { feel } from '../feel';
 import { connectionTip, connectionWord } from '../connectionWords';
-import { effectiveResearchQueue, researchGoal } from '../orders';
+import { acceptedOrders, effectiveResearchQueue, researchGoal } from '../orders';
 import { rowIsPlural } from '../raceView';
 import { counted } from '../plural';
 import { firstScienceForecast } from '../research';
@@ -79,7 +79,8 @@ function Science({ view }: { view: PlayerView }) {
 }
 
 function Research({ view }: { view: PlayerView }) {
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  // A refused choice researches nothing.
+  const orders = acceptedOrders(useGame((s) => s.orders[s.seat]) ?? [], useGame((s) => s.errors[s.seat]));
   const readOnly = useGame(isReadOnlyObserver);
   const queue = effectiveResearchQueue(orders, view.research);
   const tech = queue[0];

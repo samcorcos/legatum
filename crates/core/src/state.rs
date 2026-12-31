@@ -1163,6 +1163,9 @@ pub struct Player {
     /// out it picks what comes next (`rules::cities::follow_research_goal`); cleared once known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub research_goal: Option<TechId>,
+    /// Recursive AI researched again after the last technology (`recursive_ai`).
+    #[serde(default, skip_serializing_if = "crate::recursive_ai::Repeats::is_none")]
+    pub recursive_ai: crate::recursive_ai::Repeats,
     pub techs: KindSet<TechId>,
     /// Tiles this player has ever seen (index = map index).
     pub explored: BitSet,
@@ -1499,6 +1502,10 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     researching: None,
     research_queue: Vec::new(),
     research_goal: None,
+    recursive_ai: crate::recursive_ai::Repeats {
+        done: 0,
+        under_way: false,
+    },
     techs: KindSet::new(),
     explored: BitSet::new(0),
     tile_memory: Vec::new(),

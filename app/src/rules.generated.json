@@ -12251,6 +12251,11 @@
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
         ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "+10% Production in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
+        ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
         ],
@@ -12298,6 +12303,11 @@
         "PikeAndShot": [
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "+10% Production in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12353,6 +12363,11 @@
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
         ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "+10% Production in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
+        ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
         ],
@@ -12407,6 +12422,11 @@
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
         ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "+10% Production in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
+        ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
         ],
@@ -12458,6 +12478,11 @@
         "PikeAndShot": [
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "Food that builds makes 10% more progress in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12512,6 +12537,11 @@
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
         ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "+10% Production in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
+        ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
         ],
@@ -12558,6 +12588,11 @@
         "PikeAndShot": [
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "+10% Production in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12613,6 +12648,11 @@
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
         ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "+10% Production in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
+        ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
         ],
@@ -12666,6 +12706,11 @@
         "PikeAndShot": [
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "+10% Production in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12721,6 +12766,11 @@
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
         ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "+10% Production in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
+        ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
         ],
@@ -12774,6 +12824,11 @@
         "PikeAndShot": [
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "+10% Production in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12829,6 +12884,11 @@
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
         ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "+10% Production in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
+        ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
         ],
@@ -12882,6 +12942,11 @@
         "PikeAndShot": [
           "Pikemen can upgrade to Musketmen",
           "Crossbowmen can upgrade to Arquebusiers"
+        ],
+        "RecursiveAi": [
+          "Reveal the whole map to your team; units still need sight",
+          "+10% Production in every city",
+          "After the last technology, research it again: 10% more each time for 10 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -13810,6 +13875,7 @@
   "railwaysTambosRange": 14,
   "razeGoldPerPopulation": 10,
   "reconRadius": 2,
+  "recursiveAiPercent": 10,
   "resources": {
     "Cattle": {
       "bonus": {
