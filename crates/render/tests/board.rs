@@ -5075,8 +5075,8 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
     };
     for &(tile, kind) in &resources {
         let [mx, my] = middle(tile);
-        let center_p = across.project_point3(glam::vec3(mx, my, 2.772));
-        let edge_p = across.project_point3(glam::vec3(mx + 19.0, my, 2.772));
+        let center_p = across.project_point3(glam::vec3(mx, my, 0.));
+        let edge_p = across.project_point3(glam::vec3(mx + 19.0, my, 0.));
         let cx = (0.5 + 0.5 * center_p.x) * 1440. - 0.5;
         let cy = (0.5 - 0.5 * center_p.y) * 900. - 0.5;
         let base_px = ((0.5 + 0.5 * edge_p.x) * 1440. - 0.5 - cx).abs();
@@ -5114,7 +5114,7 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
         );
         assert_eq!(
             inside_base_diff, 0,
-            "{kind} (tile {tile}) outcrop pierced Tank base disc: {inside_base_diff} changed pixels inside base"
+            "{kind} (tile {tile}) outcrop came up under the Tank: {inside_base_diff} changed pixels inside its ring"
         );
     }
 }
