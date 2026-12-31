@@ -1,7 +1,7 @@
 // Player commands shared by the map, the action bar and keyboard shortcuts.
 import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
-import { allyCityRefusal, atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
+import { allyCityRefusal, atWar, guardGivesWay, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, relationKindOf, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitKind, UnitView, VeteranPerk } from './types';
 import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
@@ -227,15 +227,21 @@ export function moveSelected(to: Hex, waypoint = false) {
   if (lockedRefusal(u)) return;
   const shelter = shelterNotice(planned, to);
   if (shelter) return refuse(shelter);
-  const peace = u.military ? peacefulAt(view, to) : null;
+  const peace = u.military ? peacefulAt(planned, to) : null;
   if (peace) {
     // An ally's city is a place to pass through, not a target: say so. War on an ally is declared in Diplomacy.
     const ally = allyCityRefusal(view, to);
     if (ally && !warQueuedLater(view, st().orders[st().seat] ?? [], peace.team)) return refuse(ally);
     // Never a silent bounce: attacking a team at Peace is a decision, asked for explicitly.
-    if (warQueuedNow(view, st().orders[st().seat] ?? [], peace.team)) issue({ type: 'MoveUnit', unit: u.id, to });
-    else promptWar(peace.team, u.id, to);
+    promptWar(peace.team, u.id, to);
     return;
+  }
+  // A War queued this turn opens the way: the core finds the route once it starts.
+  if (u.military && peacefulAt(view, to)) return issue({ type: 'MoveUnit', unit: u.id, to });
+  // A guard that can't take this unit's tile won't change places with it: say so, and queue nothing.
+  if (u.military && !enemyAt(view, to) && guardGivesWay(view, to) && view.units.some((g) => g.military && hexEq(g.pos, to) && relationKindOf(view, g.owner) === 'Alliance')) {
+    const problem = orderProblem({ type: 'MoveUnit', unit: u.id, to });
+    if (problem) return refuse(problem);
   }
   // Reissuing an order recalculates its route. The map shows a confirmed path as submitted,
   // but feeding that old path back into previewPath would make a detour impossible to correct.

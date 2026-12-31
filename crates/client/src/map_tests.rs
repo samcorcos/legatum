@@ -899,3 +899,92 @@ fn a_selected_aircraft_stands_on_its_base() {
     );
     assert!(u.military);
 }
+
+/// A right-click by `mine`, a Pikeman of player 0, on the city of `owner` that player 2 guards (#4590).
+/// `with_guard`: how player 0 stands with player 2. Player 1 is player 0's enemy. The guard's empire is allied
+/// with `owner`, never with both sides of a War (`diplomacy::end_warring_alliances`).
+fn click_on_a_guarded_city(
+    owner: u8,
+    with_guard: RelationState,
+    far: bool,
+) -> (GameState, CityId, UnitId, UnitId, MapTap) {
+    let mut s = game_with(&[0, 1, 2], &[], RelationState::War);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        if r.between(TeamId(0), TeamId(2)) {
+            r.state = with_guard;
+        } else if owner == 1 && r.between(TeamId(1), TeamId(2)) {
+            r.state = RelationState::Alliance;
+        }
+    }
+    for owner in 0..3 {
+        city(&mut s, owner, hex(1 + 4 * i32::from(owner), 1));
+    }
+    let at = hex(5, 6);
+    let town = city(&mut s, owner, at);
+    s.cities.get_mut(&town).unwrap().hp = 0;
+    let guard = unit(&mut s, 2, UnitKind::Spearman, at);
+    let from = if far { hex(5, 9) } else { at.neighbor(0) };
+    let mine = unit(&mut s, 0, UnitKind::Pikeman, from);
+    legatum_core::visibility::reveal_all_to_team(&mut s, PlayerId(0));
+    let v = player_view(&s, PlayerId(0));
+    let u = unit_view(&v, mine);
+    let tap = map_tap(&v, &[], Some(u), None, 0, TapMode::Normal, at, true);
+    (s, town, guard, mine, tap)
+}
+
+#[test]
+fn a_guard_that_gives_way_never_asks_for_war() {
+    use RelationState::{Alliance, Peace};
+    // Your enemy's city, guarded by an empire you are at Peace with; and your own, guarded by your ally.
+    for (owner, relation) in [(1, Peace), (0, Alliance)] {
+        for far in [false, true] {
+            let case = format!("{owner} {relation:?} {far}");
+            let (mut s, town, guard, mine, tap) = click_on_a_guarded_city(owner, relation, far);
+            let MapTap::Order { order } = tap else {
+                panic!("{case}: {tap:?}")
+            };
+            let at = s.cities[&town].pos;
+            let me = PlayerId(0);
+            let v = player_view(&s, me);
+            assert_eq!(
+                crate::route::player_route(&v, &[], mine, at).risk,
+                None,
+                "{case}"
+            );
+            assert_eq!(
+                validate_orders(&s, me, std::slice::from_ref(&order)),
+                vec![],
+                "{case}"
+            );
+            // The engine does what the click promised, with no War on the guard's empire.
+            let mut orders = std::collections::BTreeMap::from([(me, vec![order])]);
+            for _ in 0..4 {
+                (s, _) = resolve_turn(&s, &orders);
+                orders.clear();
+            }
+            assert_eq!(
+                (s.cities[&town].owner, s.units[&mine].pos),
+                (me, at),
+                "{case}"
+            );
+            assert_ne!(s.units[&guard].pos, at, "{case}");
+            let relations = &s.diplomacy.as_ref().unwrap().relations;
+            let kept = relations.iter().find(|r| r.between(TeamId(0), TeamId(2)));
+            assert_eq!(kept.unwrap().state, relation, "{case}");
+        }
+    }
+}
+
+#[test]
+fn a_guarded_city_at_peace_still_asks_for_war() {
+    let (mut s, _, _, mine, _) = click_on_a_guarded_city(1, RelationState::Peace, false);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        if r.between(TeamId(0), TeamId(1)) {
+            r.state = RelationState::Peace;
+        }
+    }
+    let v = player_view(&s, PlayerId(0));
+    let u = unit_view(&v, mine);
+    let tap = map_tap(&v, &[], Some(u), None, 0, TapMode::Normal, hex(5, 6), true);
+    assert_eq!(tap, MapTap::Peaceful);
+}

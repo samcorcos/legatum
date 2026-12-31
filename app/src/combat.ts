@@ -1,6 +1,7 @@
 // Combat card projections call the same Rust functions as resolution and forecasts.
-import type { Breakdown, CityView, Faction, Hex, PlayerView, TechId, Terrain, UnitKind } from './types';
+import type { Breakdown, CityView, Faction, Hex, PlayerView, TechId, Terrain, UnitKind, UnitView } from './types';
 import { RULES, itemName } from './data';
+import { atWar } from './diplomacy';
 import { factionIfMet } from './empires';
 import { hexEq } from './hex';
 import { engineWork } from './frameTelemetry';
@@ -132,7 +133,9 @@ export function cityTileDefender(cityHp: number, garrisoned: boolean): 'City' | 
  */
 export function defenderAt(view: PlayerView, target: Hex) {
   const city = view.cities.find((c) => hexEq(c.pos, target));
-  const garrison = view.units.find((u) => hexEq(u.pos, target) && u.military);
+  // Another empire's guard at Peace steps aside from an attack on the city (core `occupation::make_way`).
+  const stepsAside = (u: UnitView) => !!city && atWar(view, city.owner) && !atWar(view, u.owner);
+  const garrison = view.units.find((u) => hexEq(u.pos, target) && u.military && !stepsAside(u));
   const unit = city
     ? (cityTileDefender(city.hp, !!garrison) === 'Garrison' ? garrison : undefined)
     : garrison ?? view.units.find((u) => hexEq(u.pos, target));

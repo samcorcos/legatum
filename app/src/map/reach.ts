@@ -2,9 +2,9 @@
 // has its full movement again, so reach starts from max_moves: the view's moves_left is what was
 // left after last turn's resolution, and a unit that spent everything would otherwise show none.
 import type { PlayerView, UnitView } from '../types';
-import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from '../diplomacy';
+import { atWar, borderSteps, canEnter, guardGivesWay, neutralBlocker, relationWith } from '../diplomacy';
 import { hexAt, tileIndex } from '../hex';
-import { isWaterTerrain, unitTileMoveCost } from '../data';
+import { isWaterTerrain, UNIT_STATS, unitTileMoveCost } from '../data';
 import { peakAttackCost, hasUnbridgedRiver, ignoresRoughTerrain, standingBonus } from '../path';
 import { neighborIndex } from './grid';
 
@@ -51,7 +51,8 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
       best.set(nb, left);
       const mayStop = !foreignCity || canEnter(view, u.kind, t.owner, true);
       const alliedUnit = (view.units ?? []).some((other) => other.pos.q === hexAt(nb, W).q && other.pos.r === hexAt(nb, W).r
-        && relationWith(view, view.players.find((p) => p.id === other.owner)?.team ?? -1)?.state === 'Alliance');
+        && relationWith(view, view.players.find((p) => p.id === other.owner)?.team ?? -1)?.state === 'Alliance'
+        && !(other.military && UNIT_STATS[u.kind].military && guardGivesWay(view, other.pos)));
       if (mayStop && !alliedUnit) out.add(nb);
       q.push(nb);
     }

@@ -44,12 +44,15 @@ pub fn enemy_at(view: &PlayerView, h: Hex) -> bool {
             .any(|u| u.pos == h && at_war(view, u.owner))
 }
 
-/// TS `peacefulAt`: a unit or city of another team not at War on the tile.
+/// TS `peacefulAt`: a unit or city of another team not at War on the tile. In a city only its owner
+/// counts: another empire's guard gives way (`rel::guard_gives_way`).
 pub fn peaceful_at(view: &PlayerView, h: Hex) -> bool {
     let peaceful =
         |owner| team_of(view, owner).is_some_and(|t| t != view.team) && !at_war(view, owner);
-    view.units.iter().any(|u| u.pos == h && peaceful(u.owner))
-        || view.cities.iter().any(|c| c.pos == h && peaceful(c.owner))
+    match view.cities.iter().find(|c| c.pos == h) {
+        Some(c) => peaceful(c.owner),
+        None => view.units.iter().any(|u| u.pos == h && peaceful(u.owner)),
+    }
 }
 
 /// TS `pointerIntent`.

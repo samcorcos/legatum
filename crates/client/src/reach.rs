@@ -10,7 +10,9 @@
 //! reach prices terrain without the Chariot Archer rule and shows it reaching past rough ground.
 
 use crate::path::{TurnStart, ViewCost};
-use crate::rel::{BorderSteps, allied_owner, at_war, can_enter, relation_with, team_of};
+use crate::rel::{
+    BorderSteps, allied_owner, at_war, can_enter, guard_gives_way, relation_with, team_of,
+};
 use legatum_core::diplomacy::RelationState;
 use legatum_core::view::{PlayerView, UnitView};
 use std::collections::{BTreeSet, VecDeque};
@@ -31,7 +33,7 @@ pub fn reach_tiles(view: &PlayerView, unit: &UnitView, moves_left: Option<i32>) 
     let cost = ViewCost::new(view, unit);
     let bonus = TurnStart::new(view, unit.owner).bonus(unit.pos);
     let city_at = city_index(view);
-    let allied_unit_at = allied_unit_tiles(view);
+    let allied_unit_at = allied_unit_tiles(view, unit.military);
     let mut best = vec![-1i32; view.tiles.len()];
     best[start] = moves_left.unwrap_or(unit.max_moves + bonus);
     let mut queue = VecDeque::from([start]);
@@ -116,11 +118,13 @@ pub(crate) fn city_index(view: &PlayerView) -> Vec<Option<usize>> {
     out
 }
 
-/// Tiles holding a unit of a team the viewer is allied with: no unit ends a move there.
-fn allied_unit_tiles(view: &PlayerView) -> Vec<bool> {
+/// Tiles holding a unit of a team the viewer is allied with: no unit ends a move there, except a
+/// soldier where the ally's guard gives way.
+fn allied_unit_tiles(view: &PlayerView, soldier: bool) -> Vec<bool> {
     let mut out = vec![false; view.tiles.len()];
     for u in view.units.iter() {
         if allied_owner(view, u.owner)
+            && !(soldier && u.military && guard_gives_way(view, u.pos))
             && let Some(i) = view.index(u.pos)
         {
             out[i] = true;
