@@ -389,6 +389,13 @@ fn taking_constantinople_says_what_is_kept_and_what_turns_barbarian() {
         said(&s),
         (format!("{hold} You keep it, {camps}"), now.clone())
     );
+    // Only Byzantium falls like this, so nothing says it before contact (#4553).
+    let mut strangers = view_of(s.clone(), 0);
+    let mut d = (*strangers.diplomacy).clone();
+    d.met.clear();
+    d.relations.clear();
+    strangers.diplomacy = d.into();
+    assert!(crate::fight::capital_fall_of(&strangers, capital).is_none());
     // Only the capital in sight.
     let mut fogged = s.clone();
     legatum_core::visibility::update_explored(&mut fogged);

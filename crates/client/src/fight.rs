@@ -346,12 +346,15 @@ fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
         && team_of(view, founder) != Some(view.team)
 }
 
-/// TS `capitalFallOf`: the fall that taking this city brings, if it is a Byzantine capital.
-fn capital_fall_of(
+/// TS `capitalFallOf`: the fall that taking this city brings, if it is the capital of a Byzantium this seat has met.
+pub(crate) fn capital_fall_of(
     view: &PlayerView,
     city: CityId,
 ) -> Option<&legatum_core::buy_city::CapitalFallView> {
-    (view.byzantine_capitals.iter()).find(|f| f.capital == Some(city))
+    let unmet = |id| {
+        (view.players.iter()).any(|p| p.id == id && crate::diplomacy::unmet_team(view, p.team))
+    };
+    (view.byzantine_capitals.iter()).find(|f| f.capital == Some(city) && !unmet(f.player))
 }
 
 /// TS `townsTurn`: what the fall does besides the capital. Empty when it does nothing more.
@@ -393,7 +396,7 @@ fn last_city_line(view: &PlayerView, city: &CityView, sacked: bool) -> Option<St
         let held = |c: &&CityView| c.occupied_from == Some(city.owner) && c.owner != city.owner;
         let mine = |c: &&CityView| held(c) && c.owner == view.me;
         let occupied = view.cities.iter().filter(mine).count();
-        let empire = with_the(&empire_if_met(view, city.owner));
+        let empire = with_the(&crate::founding::empire_of_player(view, city.owner));
         // The city goes back if its new garrison falls this turn, and then nothing else happens.
         let mut text = format!(
             "Hold {} to the end of this turn and {empire} {}.",

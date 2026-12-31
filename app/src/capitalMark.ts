@@ -1,7 +1,7 @@
 // The star that marks an original capital for the whole game, even after it is captured.
 // It follows the scoring rule (core `City::original_capital`), not the current capital (`is_capital`),
 // which moves to a replacement city that scores nothing. One place decides the mark and its words.
-import { empireIfMet, empireOfPlayer } from './empires';
+import { empireIfMet, empireOfPlayer, unmetPlayer } from './empires';
 import { playerInk } from './theme';
 import type { CityView, PlayerId, PlayerView } from './types';
 
@@ -27,8 +27,12 @@ export interface CapitalMark {
 type MarkView = Pick<PlayerView, 'me' | 'team' | 'players'>;
 const NOBODY = -1;
 
-/** The view for words that say "you" or "your" to someone who only watches: they own nothing, so every empire goes by its name. */
-export const unseated = (view: PlayerView): PlayerView => ({ ...view, me: NOBODY, team: NOBODY });
+/** The view for words that say "you" or "your" to someone who only watches: they own nothing, so every empire goes by its name.
+ * Whose contacts count is lost with the seat, so a Byzantine capital the watched empire has not met is left out here (#4553). */
+export const unseated = (view: PlayerView): PlayerView => ({
+  ...view, me: NOBODY, team: NOBODY,
+  ...(view.byzantine_capitals && { byzantine_capitals: view.byzantine_capitals.filter((f) => !unmetPlayer(view, f.player)) }),
+});
 
 /** Whether a view was made by `unseated`: its reader only watches. */
 export const isUnseated = (view: { me?: PlayerId }): boolean => view.me === NOBODY;

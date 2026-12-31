@@ -7,6 +7,8 @@
   2. A War declaration that is only queued is not contact. The map, the cards, Rivals, the leader ribbon, the Diplomacy
      panel, the notice and the battle forecast keep the empire unknown and mark the order "War queued".
   3. An Athenian city says "+1 free technology" only once you have met Athens. The reward itself is unchanged.
+     The attack forecast likewise says nothing of the fall of Constantinople before you have met Byzantium, since no other
+     empire falls that way (the text #4129 added).
   4. " · AI 2" tells two empires of one people apart only when you know both. The rules engine's own texts (treaty
      upkeep, why an order can't be given, who closed the borders) do the same, and a line that two teams read waits until
      both know both. Empire colours are unchanged.
