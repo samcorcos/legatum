@@ -232,19 +232,10 @@ class UnlikelyListTest(unittest.TestCase):
                      "forecast/assault/new.rs", "view/guest.rs", "events.rs", "new_rule.rs"):
             self.assertFalse(decision.unlikely(f"crates/core/src/{name}"), name)
 
-    def test_computer_players_who_make_offers_are_not_listed(self):
-        """A 3D test waits for Byzantium's peace offer."""
-        makers = set()
-        for name in tracked():
-            if re.match(r"crates/ai/src/.+\.rs$", name) and not re.search(r"(tests(_\w+)?|/fixture)\.rs$", name):
-                # Without its test modules, which end at the next brace in the first column, and without comments.
-                code = re.sub(r"^#\[cfg\(test\)\]\nmod \w+ \{\n.*?^\}", "", read(name), flags=re.M | re.S)
-                code = re.sub(r"//.*", "", code)
-                if re.search(r"ProposeTreaty|\bplan_diplomacy\b", code):
-                    makers.add(name)
-        self.assertLessEqual({"crates/ai/src/diplomacy.rs", "crates/ai/src/deals.rs", "crates/ai/src/scripted.rs"}, makers)
-        self.assertEqual([f for f in makers if decision.unlikely(f)], [], "These can make offers: leave them out of UNLIKELY")
-        for name in ("lib", "byzantium", "runaway", "scripted"):
+    def test_computer_players_are_listed_except_where_every_choice_passes(self):
+        for name in ("diplomacy", "deals", "settlement", "byzantium", "runaway", "search/joint_tactics"):
+            self.assertTrue(decision.unlikely(f"crates/ai/src/{name}.rs"), name)
+        for name in ("lib", "scripted"):
             self.assertFalse(decision.unlikely(f"crates/ai/src/{name}.rs"), name)
 
     def test_only_these_places_are_listed(self):

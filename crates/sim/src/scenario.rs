@@ -711,6 +711,7 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
             }
             .into(),
         ),
+        Order::JoinProvince { city: c } => (city(c), "join a province".into()),
         Order::DeclineForge { city: c } => (city(c), "no Forge".into()),
         Order::SetProductionQueue { city: c, queue } => (
             city(c),

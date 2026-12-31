@@ -117,7 +117,8 @@ export function CitiesOverview() {
   useEffect(() => setSelected([]), [view?.me]);
   const governed = !!view && provincesOn(view);
   const groups = view ? cityGroups(view, rows) : [];
-  const replacements = view ? replacementRows(view, rows) : [];
+  // From the Industrial era any province city may take the place, so each city's own panel has the choice.
+  const replacements = view && !view.provinces?.free_choice ? replacementRows(view, rows) : [];
   const automatableRows = rows.filter((row) => row.automatable !== false);
   const chosen = selected.filter((id) => automatableRows.some((row) => row.id === id));
   const close = () => set({ citiesOpen: false });
