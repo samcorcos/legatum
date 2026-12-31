@@ -1424,8 +1424,9 @@ impl Board {
                 self.pages
                     .change(land::around(tile as u32, self.size()[0], 40.));
                 // A large town reaches into the next hexes, and what fills its gaps keeps off their roads.
-                for beside in (0..6).filter_map(|e| self.beside(tile as u32, e)) {
-                    if let Some(own) = self.closeups.get_mut(&beside) {
+                for e in 0..6 {
+                    let beside = self.beside(tile as u32, e);
+                    if let Some(own) = beside.and_then(|t| self.closeups.get_mut(&t)) {
                         own.stale = true;
                     }
                 }

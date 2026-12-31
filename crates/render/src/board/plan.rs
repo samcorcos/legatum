@@ -1381,10 +1381,12 @@ mod tests {
                         })
                         .collect();
                     let beyond = |[x, y]: [f32; 2]| {
-                        let far = |&([a, b], road, strays): &_| {
-                            scatter::from_road([x - a, y - b], road, strays)
-                        };
-                        next.iter().map(far).fold(f32::MAX, f32::min)
+                        let far = next
+                            .iter()
+                            .map(|([a, b], road, strays): &([f32; 2], u8, _)| {
+                                scatter::from_road([x - a, y - b], *road, *strays)
+                            });
+                        far.fold(f32::MAX, f32::min)
                     };
                     let open = site(&lots, tile, look, roads, &river);
                     let shut = walled(look, site(&lots, tile, look, roads, &river));

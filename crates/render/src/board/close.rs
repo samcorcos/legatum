@@ -287,8 +287,10 @@ impl Board {
             })
             .collect();
         let beyond = |[a, b]: [f32; 2]| {
-            let far = |&([i, j], road, strays): &_| from_road([a - i, b - j], road, strays);
-            next.iter().map(far).fold(f32::MAX, f32::min)
+            let far = next
+                .iter()
+                .map(|([i, j], road, strays)| from_road([a - i, b - j], *road, *strays));
+            far.fold(f32::MAX, f32::min)
         };
         for (k, p) in fill::fill(&town.plan, &small, &site, beyond) {
             let model = small[p.lot].model.clone();
