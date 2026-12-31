@@ -1064,7 +1064,7 @@ describe('razed cities in the report', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 10, ordered: true, occupied: true };
     const mine = formatEvent(event, ctx);
     expect(mine.text).toBe("You razed Hollow Crown's city at this tile and gained 10 Gold");
-    expect(mine.details[0]).toContain('counts as 1 conquest');
+    expect(mine.details[0]).toContain('count it as a conquest');
     const lost = formatEvent({ ...event, from: 0, by: 2 }, ctx);
     expect(lost).toMatchObject({ category: 'losses', tone: 'bad', weight: 2 });
     expect(lost.text).toContain('razed your city at this tile');

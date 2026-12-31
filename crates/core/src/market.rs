@@ -407,8 +407,8 @@ fn share(total: i64, caps: &[i64], draw: impl FnOnce(&[usize]) -> Vec<usize>) ->
 ///   what is still free and not promised in an open offer, and a purchase at the Gold in the
 ///   treasury. Nothing is sold twice. Gold from this turn's sales pays for nothing this turn.
 /// - Before `collect`, so an empire can sell all it saw in stock before its works use any, as with
-///   deals. Goods bought are returned instead of stored: the caller adds them after `collect`, so
-///   the works don't use them before their owner has seen them arrive.
+///   deals. Goods bought are returned instead of stored: `collect` keeps their room and adds them
+///   last, so the works don't use them before their owner has seen them arrive.
 ///
 /// Scoring comes after this. Nothing trades in a game that is already over. `start` is the turn's
 /// first state: research finished this turn opens a material from next turn, so an order refused
