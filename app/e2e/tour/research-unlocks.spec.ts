@@ -399,7 +399,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await shot(p, size, '94-research-india-turn1');
       } finally { await context.close(); }
     }
-    // Egypt's Guilds card: the Workshop/Forge/Factory Production line is gone, Grand Canal stays.
+    // Egypt's Guilds card: the Workshop/Forge/Factory Production line is gone, and the Market and Bank line is there.
     {
       const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
       try {
@@ -413,7 +413,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await guilds.click();
         const benefits = p.locator('.tree-inspector .benefit-ledger');
         await expect(benefits).not.toContainText('Workshop, Forge and Factory');
-        await expect(benefits).toContainText('Grand Canal');
+        await expect(benefits).toContainText('+1 Gold for each Market and Bank');
         await p.mouse.move(5, size.height / 2);
         await shot(p, size, '95-research-egypt-medieval');
       } finally { await context.close(); }

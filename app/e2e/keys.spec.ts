@@ -170,3 +170,17 @@ test('the map does not shift under a mouse that is already moving to the next cl
   await page.waitForTimeout(700);
   expect(await camera(), 'the camera holds while the player aims').toEqual(at.cam);
 });
+
+test('a right-click on a panel over the map never opens the browser menu', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await startSolo(page);
+  await page.evaluate(() => {
+    const seen: boolean[] = [];
+    (window as unknown as { menusStopped: boolean[] }).menusStopped = seen;
+    window.addEventListener('contextmenu', (e) => seen.push(e.defaultPrevented));
+  });
+  await page.getByTestId('turn-number').click({ button: 'right' });
+  await page.locator('.seatbar').getByRole('button').first().click({ button: 'right' });
+  await page.locator('[data-game-map]').first().click({ button: 'right' });
+  expect(await page.evaluate(() => (window as unknown as { menusStopped: boolean[] }).menusStopped)).toEqual([true, true, true]);
+});

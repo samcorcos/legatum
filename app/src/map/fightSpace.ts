@@ -1,6 +1,6 @@
 // What of a fight on the 3D map its words and numbers must leave in sight: whoever strikes, where he and his flag stand then, whoever is hit or falls, and where the weapon meets.
 import type { Faction, UnitView } from '../types';
-import { deathPos, LOSS_DELAY_MS, type CombatPlan, type FxClash, type FxDeath, type FxShot, type Pt } from './combatFx';
+import { deathPos, LOSS_DELAY_MS, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxShot, type Pt } from './combatFx';
 import { HEX_SIZE } from './grid';
 import type { RenderInput } from './render';
 import { badgeRadius, badgeRect, clashStart, pieceHeight, pieceSpot, shotStart, weaponSpot } from './tableMarks';
@@ -36,8 +36,8 @@ export function fightSpaces(inp: RenderInput, plan: CombatPlan, factionOf: Reado
     const tip = weaponSpot(board.stand(cam, w, h, from), blow, start, hit && board.stand(cam, w, h, hit)), p = worldToScreen(cam, w, h, tip.x, tip.y, start.high);
     return { x: p.x - POINT * z, y: p.y - POINT * z, w: 2 * POINT * z, h: 2 * POINT * z };
   };
-  /** Whether a unit falls to the blow landing at `t`: at once, or a moment after it (`combatFx.ts`). */
-  const fallsAt = (d: FxDeath, t: number) => Math.abs(d.t - (d.atContact ? 0 : LOSS_DELAY_MS) - t) < 1;
+  /** Whether a unit falls to the blow landing at `t`: at once, or a moment after it, once he is struck back (`combatFx.ts`). */
+  const fallsAt = (d: FxDeath, t: number) => Math.abs(lossLabelAt(d) - LOSS_DELAY_MS - t) < 1;
   const falls = (t: number, ids: (number | null)[]) => plan.deaths.flatMap((d) => ids.includes(d.unit.id) && fallsAt(d, t) ? [d.unit.id] : []);
   const struck = (blow: FxClash | FxShot, from: Pt, id: number | null, t: number): { place: Pt | null; box: Box[] } => {
     const u = unit(id), death = plan.deaths.find((d) => d.unit.id === id && fallsAt(d, t));

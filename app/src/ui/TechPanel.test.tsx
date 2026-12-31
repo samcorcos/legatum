@@ -6,6 +6,7 @@ import { BreakdownTable } from './bits';
 import { TechPanel } from './TechPanel';
 import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
+import { stockRow } from '../test/stockFixture';
 import type { PlayerView, TechId } from '../types';
 import { effectiveResearchQueue } from '../orders';
 import { legalQueue, researchCatalog } from './eraResearch';
@@ -205,6 +206,83 @@ it('retains all three Science conversions and their forecasts after the final te
   act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: false }, views: [{ ...v, finished: true }] }));
   expect(container.querySelector('[data-conversion]')).toBeNull();
   expect(line()).toBe('Every technology is known. Half your Science becomes 5 Production per turn.');
+});
+it('offers Recursive AI again beside the conversions, with what it gives, takes and when it is done', async () => {
+  const v = await game(); v.research.known = v.research.catalog.map((t) => t.tech);
+  v.research.progress = 10; v.turn = 210;
+  v.economy.science_per_turn = { total: 500, parts: [['Bern', 500]] };
+  // The fixture engine still has a tree to research; this view is past it.
+  vi.spyOn(useGame.getState().client!, 'validate').mockReturnValue([]);
+  v.research.again = { percent: 10, cost: 1510, microchips: 10, under_way: false, gain: 24, turns: 3 };
+  v.stockpiles = [stockRow('Microchips', 10)];
+  render(createElement(TechPanel));
+  const again = () => button('recursive-ai-again');
+  expect(again().textContent).toContain('+24 Production per turn');
+  expect(again().textContent).toContain('10 Microchips and all your Science until turn 213, so no 250 Gold per turn. Can’t be stopped.');
+  click(again());
+  expect(orders()).toEqual([{ type: 'SetResearch', tech: 'RecursiveAi' }]);
+  expect(again().getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('.science-conversion p')!.textContent).toContain('All your Science goes to Recursive AI.');
+  expect(container.querySelector('[data-conversion="Gold"] .science-choice-mark')!.textContent).toContain('Next');
+  // What follows can still be chosen, and until the turn ends the step can be taken back.
+  click(container.querySelector('[data-conversion="Food"]')!);
+  expect(orders()).toHaveLength(2);
+  click(again());
+  expect(orders()).toEqual([{ type: 'SetScienceConversion', to: 'Food' }]);
+  // Without the chips it says what is missing.
+  act(() => useGame.setState({ views: [{ ...v, stockpiles: [stockRow('Microchips', 4)] }] }));
+  expect(again().disabled).toBe(true);
+  expect(again().textContent).toContain('Needs 10 Microchips');
+  // Under way it can't be stopped.
+  act(() => useGame.setState({ views: [{ ...v, stockpiles: [stockRow('Microchips', 0)], research: { ...v.research, current: 'RecursiveAi', queue: ['RecursiveAi'], again: { ...v.research.again!, under_way: true } } }] }));
+  expect(again().disabled).toBe(true);
+  expect(again().textContent).toContain('Under way');
+  expect(again().textContent).toContain('Takes all your Science until turn 213.');
+  // The finished tree numbers nothing.
+  expect(container.querySelector('[data-testid="tree-order-badge"]')).toBeNull();
+});
+const againView = async (faction?: 'Inca' | 'Egypt'): Promise<PlayerView> => {
+  const v = await game(); v.research.known = v.research.catalog.map((t) => t.tech);
+  if (faction) v.players.find((p) => p.id === v.me)!.faction = faction;
+  v.economy.science_per_turn = { total: 500, parts: [['Bern', 500]] };
+  v.research.again = { percent: 20, cost: 1510, microchips: 10, under_way: false, gain: 24, turns: 3 };
+  v.stockpiles = [stockRow('Microchips', 10)];
+  return v;
+};
+it.each([['Egypt', 'Surplus Food adds 20% more build progress now, and 30% after this.'], [undefined, 'Every city has +20% Production now, and +30% after this.']] as const)('explains the price and the percentages of Recursive AI again (%s)', async (faction, line) => {
+  await againView(faction);
+  render(createElement(TechPanel));
+  click(container.querySelector('[aria-label="Details of Recursive AI again"]')!);
+  const described = document.getElementById(button('recursive-ai-again').getAttribute('aria-describedby')!)!.textContent;
+  expect(described).toContain(line);
+  expect(described).toContain('Costs 1,510 Science and 10 Microchips.');
+});
+it('never offers the Inca Gold, before or during Recursive AI again', async () => {
+  const v = await againView('Inca'); v.research.science_conversion = 'Gold';
+  render(createElement(TechPanel));
+  const section = () => container.querySelector('.science-conversion')!;
+  for (const under_way of [false, true]) {
+    act(() => useGame.setState({ views: [{ ...v, research: { ...v.research, again: { ...v.research.again!, under_way } } }] }));
+    expect([...section().querySelectorAll('[data-conversion]')].map((b) => b.getAttribute('data-conversion'))).toEqual(['Food', 'Production']);
+    expect(section().textContent).not.toContain('Gold');
+  }
+});
+it('shows why Recursive AI again was refused, and lets the order be removed', async () => {
+  const v = await againView(); v.stockpiles = [stockRow('Microchips', 0)];
+  // The order that freed the chips was taken back, so the core now refuses this one.
+  useGame.setState({ orders: [[{ type: 'SetResearch', tech: 'RecursiveAi' }]], errors: [[{ index: 0, message: 'Needs 10 Microchips: you have 0. +2 a turn, ready in 5 turns.' }]] });
+  render(createElement(TechPanel));
+  const again = button('recursive-ai-again');
+  expect(again.getAttribute('aria-pressed')).toBe('false');
+  expect(again.textContent).toContain('Can’t start');
+  // The card says what is missing and how to take the order back; the details have the whole refusal.
+  expect(again.querySelector('small')!.textContent).toBe('Needs 10 Microchips: you have 0. Choose this again to remove the order.');
+  click(container.querySelector('[aria-label="Details of Recursive AI again"]')!);
+  expect(document.getElementById(again.getAttribute('aria-describedby')!)!.textContent).toContain('Needs 10 Microchips: you have 0. +2 a turn, ready in 5 turns.');
+  expect(container.querySelector('.science-conversion p')!.textContent).not.toContain('All your Science goes to Recursive AI.');
+  expect(again.disabled).toBe(false);
+  click(again);
+  expect(orders()).toEqual([]);
 });
 it('keeps the finished tree under the Science choice, with nothing left to research (#2459)', async () => {
   const v = await game(); v.research.known = v.research.catalog.map((t) => t.tech); v.research.queue = [];

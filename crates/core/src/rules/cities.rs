@@ -334,6 +334,13 @@ fn check_order(
                 return Err(reason);
             }
         }
+        Order::SetResearch {
+            tech: TechId::RecursiveAi,
+        } if p.techs.contains(&TechId::RecursiveAi) => {
+            if let Some(reason) = crate::recursive_ai::blocker(state, player) {
+                return Err(reason);
+            }
+        }
         Order::SetResearch { tech } if !economy::tech_available(state, player, tech) => {
             let rules = state.setup.rule_experiments;
             return Err(if p.techs.contains(&tech) {
@@ -584,6 +591,11 @@ fn apply_order(
                 tile,
                 gold,
             });
+        }
+        Order::SetResearch {
+            tech: TechId::RecursiveAi,
+        } if state.player(player).techs.contains(&TechId::RecursiveAi) => {
+            crate::recursive_ai::start(state, player);
         }
         Order::SetResearch { tech } => {
             // Stored science is one pool, so switching keeps it.
@@ -2389,6 +2401,7 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
     for (id, science, target) in plans {
         let player = state.player_mut(id);
         if crate::eras::all_researched(&player.techs) {
+            crate::recursive_ai::progress(state, id, science, events);
             continue;
         }
         player.science_stored = crate::validation::add_stored(player.science_stored, science);

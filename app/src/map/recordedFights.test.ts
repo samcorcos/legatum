@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { attackerUnit, type Event, type Hex, type PlayerView } from '../types';
 import recorded from '../test/fixtures/recorded-fights.json';
-import { buildCombatPlan, FLAT_PACE, fxUnits, hpAt, OWN_LOSS_MS, replayPlan, skipQueue, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash } from './combatFx';
+import { buildCombatPlan, FLAT_PACE, fxUnits, hpAt, lossShownAt, replayPlan, skipQueue, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash } from './combatFx';
 import type { RenderInput } from './render';
 import { unitPoser } from './unitPoses';
 
@@ -73,28 +73,23 @@ describe.each([['3D', SOLID_PACE, 'solid'], ['2D', FLAT_PACE, 'flat']] as const)
     for (const [sort, n] of Object.entries(seen)) expect(n, sort).toBeGreaterThan(4);
   });
 
-  if (pace.solid) it('shows what a blow cost its striker after the blow, wherever there is room', () => {
-    let clashes = 0, late = 0;
-    for (const { plan } of plans) for (const b of plan.queue?.beats ?? []) for (const c of b.plan.clashes) {
-      const e = b.events.find((e) => e.type === 'Battle' && !e.ranged && attackerUnit(e.attacker) === c.attacker && e.defender.kind === 'Unit' && e.defender.unit === c.defender);
-      if (e?.type !== 'Battle' || e.damage_to_attacker <= 0 || e.damage_to_defender <= 0) continue;
-      const at = c.t + b.start + b.lead, id = `u${c.attacker}`, loss = plan.ownLoss!.get(id);
-      clashes++;
-      if (!loss || Math.abs(loss.t - at) > 0.01) continue;
-      late++;
-      const old = hpAt({ ...plan, ownLoss: undefined }, id, at + 100)!;
-      expect(e.attacker_hp_after).toBeGreaterThan(0);
-      if (e.damage_to_attacker > 5) expect(hpAt(plan, id, at + 100)).toBeGreaterThan(old);
-      // The bar shows it with the number: not a moment before, nor a frame after.
-      const [before, now] = [-0.1, 0.1].map((ms) => hpAt(plan, id, at + OWN_LOSS_MS + ms)!);
+  if (pace.solid) it('shows what a striker lost, number and bar, in the moment he is struck back', () => {
+    let blows = 0, after = 0, earlier = 0;
+    for (const { plan } of plans) for (const b of plan.queue?.beats ?? []) for (const a of b.plan.answers ?? []) {
+      const e = b.events.find((e) => e.type === 'Battle' && !e.ranged && attackerUnit(e.attacker) === a.defender && e.defender.kind === 'Unit' && e.defender.unit === a.attacker);
+      if (e?.type !== 'Battle' || !e.attacker_at || e.attacker_hp_after <= 0) continue;
+      const at = a.t + b.start + b.lead, id = `u${a.defender}`, shown = lossShownAt(plan, e.attacker_at, a.defender);
+      blows++;
+      // His number shows since an earlier blow that he or his hex took.
+      if (shown < at - 0.01 || plan.hp.get(id)![1]!.t < shown - 0.01) { earlier++; continue; }
+      expect(shown).toBeCloseTo(at);
+      if (at > plan.cueDelay.get(`${e.attacker_at.q},${e.attacker_at.r}`)!) after++;
+      const [before, now] = [-0.1, 0.1].map((ms) => hpAt(plan, id, shown + ms)!);
       expect(now).toBeLessThan(before!);
-      expect(hpAt(plan, id, at + OWN_LOSS_MS + 100)).toBe(old);
     }
-    // The rest: he dies, his number shows since an earlier blow, or the next fight is too close.
-    expect([clashes, late]).toEqual([65, 46]);
+    // One who is struck by a unit that falls to his own blow is struck in that same moment.
+    expect([blows, after, earlier]).toEqual([61, 17, 11]);
   });
-  if (!pace.solid) it('keeps every number with its blow', () => expect(plans.every((p) => !p.plan.ownLoss?.size)).toBe(true));
-
   if (pace.solid) it('detects a late advance and checks when a vehicle actually drives in', () => {
     let advances = 0, drives = 0;
     for (const { events, view, plan } of plans) for (const c of plan.clashes) {
