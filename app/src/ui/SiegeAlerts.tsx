@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { useGame } from '../store';
 import type { CityAlarm } from '../siege';
 import { lastCitiesOccupied, lastCityWarning } from '../limitedWars';
 import { feel } from '../feel';
+import { counted } from '../plural';
 import { Icon } from './bits';
 import { Tip } from './Tip';
 import { useCityAlarms } from './useCityAlarms';
@@ -153,6 +155,7 @@ function LastCityCard() {
  */
 export function SiegeAlerts() {
   const alarms = useCityAlarms();
+  const [all, setAll] = useState(false);
   // Only the most urgent city gets the full card: a second one is cut off below the fold, even at 1440x900 (#2320).
   const [first, ...rest] = alarms;
   if (!first) return <LastCityCard />;
@@ -161,8 +164,10 @@ export function SiegeAlerts() {
     <LastCityCard />
     <div className="siege-alerts" role="region" aria-label={attacked ? 'Cities under attack' : 'Armies closing on your cities'} data-testid="siege-alerts">
       <SiegeCard key={`${first.kind}-${first.cityId}`} a={first} />
-      {rest.length > 0 && <div className="siege-rest">
+      {rest.length > 0 && <div className={`siege-rest${all ? ' all' : ''}`}>
         {rest.map((a) => <SiegeRow key={`${a.kind}-${a.cityId}`} a={a} />)}
+        {/* A short window puts two on one line; this opens the list of every city (sidebar.css). */}
+        {rest.length > 2 && <button type="button" className="link siege-more" data-testid="siege-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : counted(rest.length - 2, 'more city', 'more cities')}</button>}
       </div>}
     </div>
   </>);

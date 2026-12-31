@@ -358,15 +358,17 @@
   .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) .sidebar-turn-more summary { padding-block: 3px; }
 }
 /* The short window: who is at War is in the race table, the End turn button leaves the forecast to the alert above it, and
-   two or more other cities in danger share a line, each with its forecast on hover. */
+   two other cities in danger share a line, each with its forecast on hover. Any more are behind a button that lists all. */
 @media (max-height: 700px) {
   .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition > .rv-coalition-pact { display: none; }
   .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) {
     & .cta-forecast { display: none; }
     & .turn-details > .ph { padding-block: 2px; min-height: 0; }
-    & .siege-rest:has(> :nth-child(2)) {
+    & .siege-more { display: block; flex: none; margin-left: auto; padding: 2px 8px; font-size: 13px; white-space: nowrap; }
+    & .siege-rest:not(.all):has(> :nth-child(2)) {
       display: flex; border-top: 1px solid var(--rule-2);
       & > .siege-row-tip { flex: 0 1 auto; min-width: 0; }
+      & > .siege-row-tip:nth-child(n + 3) { display: none; }
       & .siege-row { border-top: 0; gap: 4px; padding-inline: 8px 4px; }
       & .siege-row-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       & :is(.siege-row-fact, .siege-row-chev) { display: none; }

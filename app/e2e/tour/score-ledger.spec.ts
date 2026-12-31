@@ -206,6 +206,31 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       await wholeBesideAlert(page, `${holders} allies`);
     }
   });
+  if (size.height === 600) test('every city in danger at once: two are named beside the count, and the list reaches them all', async ({ page }) => {
+    await openRace(page, 283, SEAT.mongols);
+    const danger = await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
+      const enemy = v.units.find((u) => u.owner === 0)!, own = v.cities.filter((c) => c.owner === v.me);
+      v.units.push(...own.flatMap((c, i) => [1, -1].map((dq, k) => ({ ...enemy, id: 90_000 + 2 * i + k, pos: { q: c.pos.q + dq, r: c.pos.r } }))));
+      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
+      return own.length;
+    });
+    const alerts = page.getByTestId('siege-alerts'), rows = alerts.locator('.siege-row:visible'), more = alerts.getByTestId('siege-more');
+    await expect(more).toHaveText(`${danger - 3} more cities`);
+    await expect(rows).toHaveCount(2);
+    for (const name of await rows.locator('b').all()) expect((await name.boundingBox())!.width, 'a readable name').toBeGreaterThan(30);
+    await wholeBesideAlert(page, 'an enemy, with every city in danger,');
+    await shot(page, size, '80l-race-every-city-in-danger');
+    await more.click();
+    await expect(rows).toHaveCount(danger - 1);
+    for (const row of await rows.all()) {
+      await row.click({ trial: true });
+      expect(await row.locator('.siege-row-text').evaluate((el) => el.scrollWidth - el.clientWidth), 'the row is whole').toBeLessThanOrEqual(1);
+    }
+    await shot(page, size, '80m-race-every-city-listed');
+    await more.click();
+    await expect(rows).toHaveCount(2);
+  });
   /** Takes the coalition card's own act, if it has one, and returns how many orders that gave. Each stays one step from its Cancel. */
   const actOnCoalition = async (page: Page) => {
     const strip = page.locator('.lr-coalition-card').getByTestId('coalition-strip');

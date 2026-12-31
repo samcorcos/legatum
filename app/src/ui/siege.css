@@ -44,6 +44,7 @@
 .siege-go { flex: none; min-height: 28px; padding: 3px 8px; border-color: var(--siege); font-weight: 700; white-space: nowrap; }
 .siege-rest { display: grid; border-bottom: 1px solid var(--rule-2); }
 .siege-row-tip { display: block; }
+.siege-more { display: none; }
 .siege-row {
   --siege: var(--bad);
   display: flex;
