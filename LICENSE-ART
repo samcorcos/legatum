@@ -23,8 +23,7 @@ Every original, commissioned, or generated visual asset, film, piece of
 original game writing, and brand asset created for Legatum, wherever it sits:
 
 - app/src/assets/       unit, city, era, leader, people, resource and key art, icons and heraldry
-- app/public/terrain/   terrain sprites and painted tiles (except the fonts in
-                        app/public/terrain/fonts, below)
+- app/public/terrain/   terrain sprites and painted tiles
 - app/public/wonders/   natural-wonder sprites
 - assets/tabletop/      the 3D map's solid models
 - app/public/favicon*, icon-*.png, apple-touch-icon*.png, og.jpg, desktop/icon.png  app icons and branding
@@ -61,9 +60,7 @@ What this does not cover
   and their source and reduced copies in tools/art/cow/: adapted from "Cow" by
   Josué Boisvert, CC BY 4.0. See THIRD_PARTY_NOTICES.md.
 - Fonts (Cormorant and Libre Franklin, SIL Open Font License 1.1), installed
-  from npm through `@fontsource`. The .woff faces in
-  app/public/terrain/fonts, for the Rust map,
-  have their licence texts beside them.
+  from npm through `@fontsource`.
 - Historical peoples, places, wonders and names depicted in the game, which
   are public-domain history.
 

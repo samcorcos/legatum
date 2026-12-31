@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FACTIONS } from '../data';
 import type { PlayerView } from '../types';
 
 const AUDIO = path.resolve(__dirname, '../../public/audio');
@@ -98,13 +99,20 @@ describe('event -> sound mapping', () => {
   });
 
   it('gives every people peace music beyond the title piece, and war its own pool', () => {
-    const peoples = ['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Aztecs', 'Egypt', 'Rome'] as const;
-    for (const people of peoples) {
-      const pool = sound.musicPool({ mood: 'peace', people });
-      expect(pool.length, people).toBeGreaterThanOrEqual(2);
-      expect(new Set(pool).size, people).toBe(pool.length);
-      for (const file of pool) expect(fs.existsSync(path.join(AUDIO, file)), file).toBe(true);
+    const used = new Set(sound.musicPool({ mood: 'title', people: null }));
+    for (const people of [...FACTIONS, null]) {
+      for (let era = 1; era <= 9; era++) {
+        for (const mood of ['peace', 'war'] as const) {
+          const pool = sound.musicPool({ mood, people, era });
+          const label = `${people} era ${era} ${mood}`;
+          expect(pool.length, label).toBeGreaterThanOrEqual(2);
+          expect(new Set(pool).size, label).toBe(pool.length);
+          for (const file of pool) used.add(file);
+        }
+      }
     }
+    for (const file of used) expect(fs.existsSync(path.join(AUDIO, file)), file).toBe(true);
+    expect(used).toEqual(new Set(sound.SOUND_MANIFEST.filter((e) => e.mood).map((e) => e.file)));
     expect(sound.musicPool({ mood: 'peace', people: 'Rome' })[0]).toBe('music/juno-protect-you.m4a');
     expect(sound.musicPool({ mood: 'peace', people: 'Sparta' })[0]).toBe('music/only-300-stood.m4a');
     // No people of its own (hot seat): the shared pieces only.
@@ -144,14 +152,6 @@ describe('event -> sound mapping', () => {
         'music/incoming-transmission.m4a', 'music/advanced-manufacturing.m4a', 'music/new-dawn.m4a', 'music/undisclosed-location.m4a']);
       expect(sound.musicPool({ mood: 'war', people: 'Sparta', era })).toEqual(['music/war.m4a', 'music/awakened.m4a', 'music/launch-codes.m4a']);
     }
-    // Every music file is reachable in some era, and every era has peace and war music.
-    const heard = new Set<string>();
-    for (let era = 1; era <= 9; era++) for (const mood of ['peace', 'war'] as const) for (const people of ['Rome', 'Aztecs', null] as const) {
-      const pool = sound.musicPool({ mood, people, era });
-      expect(pool.length, `${mood} ${era}`).toBeGreaterThanOrEqual(2);
-      pool.forEach((f) => heard.add(f));
-    }
-    for (const e of sound.SOUND_MANIFEST) if (e.mood && !e.peoples?.length) expect(heard, e.file).toContain(e.file);
   });
 
   it('never repeats the track that just played while the pool has another', () => {

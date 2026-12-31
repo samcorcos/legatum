@@ -198,7 +198,6 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Camera;
 
     const SIZE: [f32; 2] = [1440., 900.];
     const LEANS: [f32; 6] = [90., 89.9, 70., 50., 35., 20.];
@@ -224,13 +223,12 @@ mod tests {
     #[test]
     fn straight_down_is_the_flat_map() {
         let view = View::new([900., 700.], 1.25, 90., 0., SIZE).unwrap();
-        let flat = Camera {
-            center: view.aim,
-            zoom: view.zoom,
-        };
         for [x, y] in [[900., 700.], [640., 520.], [1300., 1010.]] {
             let a = view.project([x, y, 0.]).unwrap();
-            let b = flat.world_to_screen(x, y, SIZE[0], SIZE[1]);
+            let b = [
+                (x - view.aim[0]) * view.zoom + SIZE[0] / 2.,
+                (y - view.aim[1]) * view.zoom + SIZE[1] / 2.,
+            ];
             assert!(close(a, b, 0.02), "{a:?} {b:?}");
         }
     }
