@@ -7,6 +7,7 @@ import json
 import sys
 import unittest
 from concurrent.futures import ProcessPoolExecutor
+from unittest import mock
 
 import numpy as np
 
@@ -116,6 +117,16 @@ class Rests(unittest.TestCase):
                 ways = clip['strike'][::2, 19, :, :3] @ way  # A film frame is two rows.
                 turn = np.degrees(np.arccos(np.clip((ways[1:] * ways[:-1]).sum(1), -1, 1)))
                 self.assertLess(turn.max(), 22)  # It was 35.
+
+    def test_only_a_contact_on_the_list_passes(self):
+        folder, listed = PACKS / 'unit-infantry', shafts.KNOWN['infantry']
+        self.assertEqual([len(found) for found in shafts.check(folder)], [1, 0])
+        with mock.patch.dict(shafts.KNOWN, infantry=[]):
+            self.assertEqual([len(found) for found in shafts.check(folder)], [0, 1])
+        bone, clip, part, first, last, why = listed[0]
+        with mock.patch.dict(shafts.KNOWN, infantry=[(bone, clip, part, first + 1, last + 1, why)]):
+            # The same place at another time is new.
+            self.assertEqual([len(found) for found in shafts.check(folder)], [0, 1])
 
     def test_no_weapon_goes_through_a_man(self):
         shafted = [PACKS / f'unit-{name}' for name in BLOWS if name != 'warakaq']  # A sling is no shaft.
