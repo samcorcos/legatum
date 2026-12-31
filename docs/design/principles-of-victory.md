@@ -32,7 +32,7 @@ These are the enduring principles behind how Legatum is won. They guide how goal
 6. **A lead is something rivals can march on.**
    The claims that decide the game stand somewhere on the map, where others can reach them.
    - *Teaches:* winning makes you a target, so prepare your defence first.
-   - *Settles:* stop a runaway by giving rivals something to take, never by taxing the leader or propping up the weak. A rule that is the same for every empire, such as technology costing less once others know it, does neither. Empires may fall. The end should still be a contest between great powers.
+   - *Settles:* stop a runaway by giving rivals something to take, never by an arbitrary penalty for being ahead. Rivals uniting against the leader is fair. A rule may help those behind catch up if it makes sense in the world, leaves the leader's own progress alone and still leaves them behind: technology spreads to those who trade with the empires that know it. Empires may fall. The end should still be a contest between great powers.
 
 7. **History is written by warfare — you cannot turtle your way to victory.**
    Builders, traders, and conquerors all have a place, but this game does not encourage passive players who hide behind walls and avoid combat. Real history was shaped by warfare, and winning respects that.
