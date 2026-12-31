@@ -15,18 +15,27 @@ Twelve drawing tests, run each way one after the other on the same machine, on s
 
 So neither the number of tests at once nor our own code's optimization holds them back.
 
-## Four even jobs instead of three
+## Hand-made groups went out of balance within hours
 
-| | Slowest `render-3d` job of a run | All its jobs together |
+#4820 split the tests over four jobs in named groups, and every other test, new ones included, ran in `rest`. In two trial rounds the slowest job took 14.5 and 16.6 minutes, against 19.2 typically with three jobs. On [its own pull request](https://github.com/samcorcos/legatum/actions/runs/53032257474) `rest` took 20.0. #4814 had just added five drawing tests there, and the machine was slow as well.
+
+`render_3d_tests.sh` now shares the tests out itself: longest first, each to the job with the least work so far. New tests spread over all four jobs.
+
+All eight parts, old and new, run on each of four machines ([run](https://github.com/samcorcos/legatum/actions/runs/53046974038)). Seconds of testing, without the 3 to 4 minutes of setup:
+
+| Machine | Slowest named group | Slowest shared-out part |
 | --- | --- | --- |
-| Three jobs, 16 passing CI runs on 31 December (11 pull requests, 5 pushes to `master`) | 19.2 min (15.6 to 26.7) | about 50 min |
-| Four jobs, two rounds ([run](https://github.com/samcorcos/legatum/actions/runs/53029076202)) | 14.5 and 16.6 min | about 50 min a round |
+| 1 | 845 | 701 |
+| 2 | 951 | 766 |
+| 3 | 766 | 633 |
+| 4 | 629 | 499 |
 
-The four jobs average 12 to 13 minutes. Two rounds are few, and this only shortens a pull request when `render-3d` finishes last, which is mostly in quiet hours (`31-ci-last-job-depends-on-load.md`).
+- **It is 17% to 21% faster on the same machine,** about 2.5 minutes, for 1% more work in total. On a real run the four jobs get different machines, so the slowest machine hides part of that. In [three such rounds](https://github.com/samcorcos/legatum/actions/runs/53042532875) testing in the slowest job took 14.2, 12.8 and 17.6 minutes before, and 11.4, 14.4 and 14.1 after.
+- It only shortens a pull request when `render-3d` finishes last, which is mostly in quiet hours (`31-ci-last-job-depends-on-load.md`).
 
-## When you even the jobs out again
+## When you time or balance these jobs again
 
-- **Machines differ by almost twice.** The same tests took 327 seconds on one and 619 on another. Compare two ways on one machine, or take many runs.
-- **The time between two finished tests is not a test's length** when four run at once. Run with `RUST_TEST_THREADS=1` for real lengths. `a_game_that_grew_looks_like_the_same_game_opened_afresh` alone took 363 seconds.
-- **Even lengths do not make even jobs.** Many small tests share a machine better than a few long ones, so `rest` can hold more. Time the jobs themselves before settling.
-- `render_3d_tests.sh build` fails if a test is in no part or in two.
+- **Machines differ by almost twice.** The same tests took 327 seconds on one and 619 on another. To compare two splits, run every part of both on each machine.
+- **The time between two finished tests is not a test's length** when four run at once. `RUST_TEST_THREADS=1 tools/ci/render_3d_tests.sh all` gives real lengths, in 40 to 50 minutes. Two machines agreed on them, apart from one being 1.3 times slower overall.
+- **Refresh the `slowest` list** when one part is often last. Only tests of 30 seconds or more need to be on it.
+- **In bash, `set -e` does not reach inside `$(...)`.** A test listing that crashed there passed the check that every test runs, until each one got `|| exit`.
