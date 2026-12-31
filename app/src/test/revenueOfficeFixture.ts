@@ -1,6 +1,6 @@
 // Eight Indian cities, for the Revenue Office's screen tour and the Food advice of a city far from the capital (#4755).
 import { fromOffset } from '../hex';
-import { FixtureClient, createState, makeStandardSetup, refreshVision, spawnUnit } from './fixtureEngine';
+import { FixtureClient, createState, makeStandardSetup, refreshVision, spawnUnit, blankMap } from './fixtureEngine';
 
 /** Eight Indian cities, three of them with a Revenue Office, and one Byzantine rival far away. */
 export function eightCities() {
@@ -9,7 +9,7 @@ export function eightCities() {
   setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: (['India', 'Byzantium'] as const)[i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 1; row <= 12; row++) for (let col = 1; col <= 28; col++) s.terrain[row * s.width + col] = 'Plains';
   for (const p of s.players) { p.explored.fill(1); p.gold = 300; }
   const sites: [number, number, number][] = [[0, 3, 3], [0, 7, 3], [0, 11, 3], [0, 15, 3], [0, 3, 8], [0, 7, 8], [0, 11, 8], [0, 15, 8], [1, 25, 5]];

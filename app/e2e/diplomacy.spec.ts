@@ -165,6 +165,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) test(`Diploma
   state.setup.deals = true;
   connectForTrade(state);
   await loadSave(page, coreFixture(state), 16);
+  await page.waitForFunction(() => !!(window as unknown as { legatum: typeof useGame }).legatum.getState().views);
   await page.evaluate(() => {
     const store = (window as unknown as { legatum: typeof useGame }).legatum, s = store.getState(), v = s.views![s.seat]!;
     s.set({ views: s.views!.map((x) => (x === v ? { ...v, diplomacy: { ...v.diplomacy, upkeep_waivers: [[1, 2]] } } : x)) });

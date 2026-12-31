@@ -91,6 +91,8 @@ export interface MCity {
   resistance: number;
 }
 
+/** A city as a team remembers it (core `CityMemory`), with the fields a fixture doesn't name. */
+export type MKnownCity = Pick<MCity, 'id' | 'owner' | 'name' | 'population' | 'hp' | 'pos' | 'buildings' | 'wallsLevel' | 'isCapital'>;
 
 /** Core `missions::MissionRecord`, the fields a fixture sets. */
 export interface MMission {
@@ -184,6 +186,8 @@ export interface MState {
   roadHub?: Hex;
   /** Whether any tile carries a road (core `Map::roaded`): Station roads or a city's Roadworks. */
   roaded?: boolean;
+  /** What else each tile holds, in the core's own names. A scene that flattens the map must clear its rivers too. */
+  land?: { river?: number; terrain_improvement?: string; pillaged?: boolean }[];
   /** Owner per tile, -1 = none. */
   owner: number[];
   /** Territory city per tile, -1 = none. */
@@ -200,7 +204,12 @@ export interface MState {
   /** Last seen improvement per tile, per team (core `TileMemory::improved`). */
   knownImproved?: Record<string, number[]>;
   /** Observations only: map reveals must not manufacture sightings of enemy cities. */
-  knownCities?: Record<string, Record<number, MCity>>;
+  knownCities?: Record<string, Record<number, MCity | MKnownCity>>;
+  /** What else each team remembers of a tile, in the core's own names, like `land`. */
+  knownRest?: Record<string, (NonNullable<MState['land']>[number] | null)[]>;
+  /** The save's other top-level fields, in the core's own names: the market, aircraft, the game's history and so on. */
+  rest?: Record<string, unknown>;
+  mapRest?: Record<string, unknown>;
   winner: TeamId | null;
   finished: boolean;
   /** Core `GameState::vp_holds`: consecutive turn ends each team has held its VP target (present only while holding). */
