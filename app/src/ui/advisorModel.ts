@@ -18,6 +18,7 @@ import { emptyCampAt } from '../rangedTargets';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
 import { revealedByTech, withThe } from '../resources';
 import { pendingDecisions } from '../turnFlow';
+import { openForgeAsk } from '../governorAsk';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks } from './techCardUnlocks';
@@ -656,6 +657,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const inHand = (d: (typeof decisions)[number]) => (d.kind === 'research' && ctx.techOpen)
     || ((d.kind === 'city' || d.kind === 'unit' || d.kind === 'promotion') && ctx.selection?.kind === (d.kind === 'promotion' ? 'unit' : d.kind) && ctx.selection.id === d.id);
   for (const d of [...decisions.filter(inHand), ...decisions.filter((d) => !inHand(d))]) {
+    // A governor's question is the player's to answer.
+    if (d.kind === 'city' && d.asks) continue;
     if (d.kind === 'city') {
       const city = ownCities(v).find((c) => c.id === d.id);
       if (!city || city.detail?.colony || skipped.includes(`city:${d.id}`)) continue;
@@ -701,6 +704,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (suggestion) return withTouchPanHint(suggestion);
     }
   }
+  // Return answers a governor's open question, so it does not end the turn yet.
+  if (openForgeAsk(v, orders, [], ctx.selection)) return null;
   if (!decisions.length && learned(practice, 'endTurn') && !ctx.touch &&
       !ctx.techOpen && !ctx.placingBuild && !seen.includes('commandBar')) {
     return { id: 'commandBar', title: 'Ask a question', why: 'I can answer questions about your game. The command bar finds a city or screen by name.',

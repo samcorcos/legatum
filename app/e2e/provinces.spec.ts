@@ -30,7 +30,7 @@ function provincesSave(era = 2) {
   s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 1; row <= 18; row++) for (let col = 1; col <= 38; col++) s.terrain[row * s.width + col] = 'Plains';
   s.resource = s.terrain.map(() => null);
-  for (const p of s.players) { p.explored.fill(1); p.gold = 500; p.techs = TECHS.filter((t) => TECH_ERA[t] <= era); }
+  for (const p of s.players) { p.explored.fill(1); p.gold = 2000; p.techs = TECHS.filter((t) => TECH_ERA[t] <= era); }
   for (const [col, row] of [...HAND, ...GOVERNED]) spawnUnit(s, 0, 'Settler', fromOffset(col, row), false);
   // The first city founded is the capital, which nobody can raze.
   for (const [col, row] of [[35, 9], TAKEN] as const) spawnUnit(s, 1, 'Settler', fromOffset(col, row), false);
@@ -88,6 +88,20 @@ async function checkNotice(page: Page) {
       line.y + line.height <= box.y || line.y >= box.y + box.height, `Undo clears ${selector}`).toBe(true);
   }
 }
+/** Every decision but the governors' questions, so that Return goes to those next. */
+const toQuestions = (page: Page) => page.evaluate(() => {
+  const s = (window as unknown as GameWindow).legatum.getState(), view = s.views![s.seat]!;
+  s.select(null);
+  s.editOrders((list) => [...list, ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id })), { type: 'SetResearch' as const, tech: view.research.available[0]!.tech }]);
+});
+const answers = async (page: Page) => (await orders(page)).map((o) => o.type).filter((type) => type !== 'SkipUnit' && type !== 'SetResearch');
+const opened = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.selection?.kind === 'city' ? s.selection.id : null; });
+/** An answer counts only once the question has been up for a moment (`governorAnswer.ts::ASK_PAUSE_MS`). */
+const PAUSE = 800;
+async function sayNo(page: Page) {
+  await page.waitForTimeout(PAUSE);
+  await page.getByTestId('forge-ask').getByRole('button', { name: 'No Forge here' }).click();
+}
 async function shot(page: Page, info: TestInfo, name: string) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.waitForTimeout(SHOTS ? 1200 : 0);
@@ -105,17 +119,67 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     test.setTimeout(120_000);
     await page.setViewportSize(size);
     await openGame(page, fix.game, { turn: TURN });
-    const prompts = page.getByTestId('province-prompts');
-
-    // Two cities ask: there is Iron for both. A yes puts the Forge ahead of the governor's build, a no is an order too.
-    await expect(prompts.getByTestId('forge-ask')).toHaveCount(2);
+    // Two cities ask, with Iron for both. Each is a stop in the Return queue that opens on its build list.
+    const ask = page.getByTestId('forge-ask');
+    await toQuestions(page);
+    await expect(page.getByTestId('turn-action-dock').locator('.cta')).toContainText('Answer governor');
+    await shot(page, info, `queue-${tag}`);
+    // Tapping Return to run through the queue opens the first and never spends the Iron.
+    for (let i = 0; i < 6; i++) await page.keyboard.press('Enter');
+    // Nor does going on to hold it on the question's own focused button, for well over the pause.
+    await ask.getByRole('button', { name: 'Build Forge' }).focus();
+    for (let i = 0; i < 25; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(40); }
+    await page.keyboard.up('Enter');
+    expect(await answers(page)).toEqual([]);
+    await expect(ask).toBeInViewport({ ratio: 1 });
+    expect(await answers(page)).toEqual([]);
+    const first = await opened(page);
+    await shot(page, info, `forge-focus-${tag}`);
+    // Scrolled out of view, the question comes back before Return can answer it.
+    await page.locator('[data-game-map]').focus();
     await shot(page, info, `forge-${tag}`);
-    await prompts.getByRole('button', { name: /^No Forge in/ }).first().click();
-    await checkNotice(page);
+    await page.locator('.city-panel').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect(ask).not.toBeInViewport();
+    await page.waitForTimeout(PAUSE);
+    await page.keyboard.press('Enter');
+    await expect(ask.locator('.prod')).toBeInViewport({ ratio: 1 });
+    expect(await answers(page)).toEqual([]);
+    // The same from the focused button.
+    await ask.getByRole('button', { name: 'Build Forge' }).focus();
+    await page.locator('.city-panel').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect(ask).not.toBeInViewport();
+    await page.waitForTimeout(PAUSE);
+    await page.keyboard.press('Enter');
+    await expect(ask.locator('.prod')).toBeInViewport({ ratio: 1 });
+    expect(await answers(page)).toEqual([]);
+    await page.locator('[data-game-map]').focus();
+    // After a pause the same key builds it and goes on to the next city; Z takes it back.
+    await page.waitForTimeout(PAUSE);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => opened(page)).not.toBe(first);
+    expect(await answers(page)).toEqual(['SetProductionQueue']);
+    await expect(ask.locator('.prod')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.decision-notice')).toBeInViewport({ ratio: 1 });
     await shot(page, info, `one-answer-${tag}`);
-    await prompts.getByRole('button', { name: /^No Forge in/ }).first().click();
-    await expect(prompts).toHaveCount(0);
-    expect((await orders(page)).map((o) => o.type)).toEqual(['DeclineForge', 'DeclineForge']);
+    await page.keyboard.press('z');
+    expect(await answers(page)).toEqual([]);
+    // The city taken back is a stop again. A double click low on Build answers once, though its Buy may land under it.
+    await page.waitForTimeout(PAUSE);
+    const row = (await ask.locator('.prod').boundingBox())!;
+    await expect(ask.getByRole('button', { name: /^Buy Forge/ })).toBeEnabled();
+    await page.mouse.dblclick(row.x + 60, row.y + row.height - 3);
+    await expect.poll(() => opened(page)).toBe(first);
+    expect(await answers(page)).toEqual(['SetProductionQueue']);
+    await page.keyboard.press('z');
+    expect(await answers(page)).toEqual([]);
+    // A no moves on too.
+    await page.waitForTimeout(PAUSE);
+    await sayNo(page);
+    await expect.poll(() => opened(page)).not.toBe(first);
+    await sayNo(page);
+    await expect(ask).toHaveCount(0);
+    expect(await answers(page)).toEqual(['DeclineForge', 'DeclineForge']);
+    await expect(page.getByTestId('turn-action-dock').locator('.cta')).toContainText('End turn');
 
     // The Settler's line names the province it would join, or the new one.
     for (const [id, line] of [[fix.near, 'Joins Gallia Narbonensis. Its governor will choose what to build.'], [fix.far, /^Starts a new province, .+\. Its governor/]] as const) {
@@ -129,7 +193,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const id = fix.governed[0]!;
     const before = await detail(page, id);
     expect(before.governed).toBe(true);
-    await expect(prompts).toHaveCount(0);
+    await expect(ask).toHaveCount(0);
 
     // The province city: its name, who chose the build, a normal build list, and no Automate.
     await select(page, 'city', id);
@@ -199,10 +263,12 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await openGame(page, fix.offer, { turn: TURN });
     const offer = page.getByTestId('run-by-hand-offer');
     // One question at a time: the Forges first.
-    await expect(page.getByTestId('forge-ask').first()).toBeVisible();
+    await toQuestions(page);
     await expect(offer).toHaveCount(0);
-    for (let n = await page.getByTestId('forge-ask').count(); n > 0; n--) await page.getByRole('button', { name: /^No Forge in/ }).first().click();
+    await page.keyboard.press('Enter');
+    for (let n = 0; n < 6 && await page.getByTestId('forge-ask').count(); n++) await sayNo(page);
     await expect(offer.getByTestId('replacement').first()).toBeVisible();
+    await select(page, 'unit', fix.near);
     await checkNotice(page);
     await shot(page, info, `offer-${tag}`);
     await offer.getByRole('button', { name: /^No, / }).click();
