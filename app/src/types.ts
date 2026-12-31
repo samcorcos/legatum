@@ -1465,8 +1465,10 @@ export interface CapitalFallView {
   camps?: boolean;
   /** The conquest points your team gets if it takes the capital now, the cities it occupies included. Absent for none. */
   conquests?: number;
-  /** The teams that could then unite against you. Absent for none. */
+  /** The teams you can tell could then unite against you. Absent for none. */
   joiners?: TeamId[];
+  /** Others may be in reach too: it depends on cities you have not seen. Absent when not. */
+  others?: boolean;
 }
 
 // ---- history.rs ----

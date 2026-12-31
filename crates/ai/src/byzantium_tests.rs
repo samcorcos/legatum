@@ -178,6 +178,7 @@ fn empire(n: u32) -> PlayerView {
         camps: true,
         conquests: 0,
         joiners: Vec::new(),
+        others: false,
     }];
     v
 }
@@ -276,6 +277,7 @@ fn rivals_want_the_byzantine_towns_before_the_capital() {
             camps: true,
             conquests: 0,
             joiners: Vec::new(),
+            others: false,
         }];
     };
     towns(&mut v, 3);
@@ -525,6 +527,7 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
         camps: true,
         conquests: 0,
         joiners: Vec::new(),
+        others: false,
     }];
     let d = v.cities[0].detail.as_mut().unwrap();
     d.options = vec![
@@ -648,6 +651,7 @@ fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replac
         camps: true,
         conquests: 0,
         joiners: Vec::new(),
+        others: false,
     }];
     let mut p = hard_byz_planner(&v);
     let army: Vec<_> = p
@@ -761,6 +765,7 @@ fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
         camps: true,
         conquests: 0,
         joiners: Vec::new(),
+        others: false,
     }];
     let mut p = hard_byz_planner(&v);
     let army: Vec<_> = p
@@ -809,6 +814,7 @@ fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders
         camps: true,
         conquests: 0,
         joiners: Vec::new(),
+        others: false,
     }];
     v.units
         .iter_mut()

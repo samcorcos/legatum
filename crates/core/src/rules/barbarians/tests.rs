@@ -2128,6 +2128,24 @@ fn the_raid_on_the_conqueror_moves_to_its_next_city_and_never_to_the_new_owner()
     assert!(first_camp(&mut s).raid.is_none());
 }
 
+/// The last raider dies as the raided city changes hands, with nobody to come and no plunder: the
+/// raid is over, and no other city is told of one.
+#[test]
+fn a_spent_raid_ends_without_announcing_a_new_target() {
+    let (mut s, home) = conquest(1);
+    city(&mut s, 0, hex(1, 1), 3);
+    for _ in 0..6 {
+        camps_turn(&mut s);
+    }
+    let camp = first_camp(&mut s);
+    assert_eq!((camp.raid.as_ref().unwrap().to_spawn, camp.plunder), (0, 0));
+    let army = std::mem::take(&mut camp.raiders);
+    s.units.retain(|id, _| !army.contains(id));
+    s.cities.get_mut(&home).unwrap().owner = PlayerId(1);
+    assert!(launched(&camps_turn(&mut s)).is_empty());
+    assert!(first_camp(&mut s).raid.is_none());
+}
+
 /// Burning the conqueror's city or looting its capital doesn't end the raid on its empire.
 #[test]
 fn a_burnt_city_sends_the_raid_to_the_conquerors_next_one() {

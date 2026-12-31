@@ -5,7 +5,8 @@
   captor. Byzantium is out of the game that turn. Before this, the captor took every Byzantine city.
 - Each such camp starts with plunder for one raider of the day per population of the town, and raids the captor
   for up to 36 turns. `Raid::foe` names the captor.
-- The cities kept cost the conquest points a Peace would. `CapitalFallView::conquests` and `joiners` tell the attacker.
+- The cities kept cost the conquest points a Peace would. `CapitalFallView::conquests` and `joiners` tell the attacker,
+  and `others` says that cities it has not seen may put more teams in reach.
 - `CapitalFell::cities` lists the towns that were lost, and `camps` says whether camps stand there. `CapitalFallView`
   gains `towns`, `unseen` and `camps`. `WarSettled` gains `fallen`, and `CityRazed` gains `legal` in the full log.
 - One team is credited for each eliminated empire, for every people (`event_visibility::final_blow`).

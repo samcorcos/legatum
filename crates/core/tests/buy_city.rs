@@ -562,7 +562,12 @@ fn another_peoples_first_capital_goes_home_or_to_the_conqueror() {
         } else {
             s.player_mut(THIRD).alive = false;
         }
+        let shown = player_view(&s, SELLER).byzantine_capitals[0].conquests;
         let (next, events) = step(&s, &[]);
+        // Only a first capital nobody is left to take back counts, and the forecast says so.
+        let points = limited_wars::conquest_points(&next, next.team_of(SELLER));
+        let expected = if founder_alive { 2 } else { 4 };
+        assert_eq!((shown, points), (expected, expected), "{founder_alive}");
         let owner = if founder_alive { THIRD } else { SELLER };
         assert_eq!(next.cities[&celtic].owner, owner, "{founder_alive}");
         assert_eq!(next.cities[&celtic].is_capital, founder_alive);
@@ -1754,6 +1759,19 @@ fn the_stakes_never_tell_what_an_unseen_town_is() {
     assert_eq!(owned.0, occupied.0);
     assert_eq!((owned.1[0].towns, occupied.1[0].towns), (3, 2));
     assert_eq!(owned.1[0].capital, Some(cities[0]));
+
+    // At the edge of reach, where a hidden city that goes home would bring its owner near.
+    let (mut s, _) = collapse_world(&[]);
+    let keep = s.capital_of(SELLER).unwrap().id;
+    s.cities.retain(|id, c| c.owner != SELLER || *id == keep);
+    s.cities.get_mut(&keep).unwrap().pos = h(6, 5);
+    let third = s.capital_of(THIRD).unwrap().id;
+    s.cities.get_mut(&third).unwrap().pos = h(22, 5);
+    let hidden = city(&mut s, BYZ, h(12, 10), 4);
+    let owned = shown(&s, SELLER);
+    s.cities.get_mut(&hidden).unwrap().occupied_from = Some(THIRD);
+    assert_eq!(owned, shown(&s, SELLER));
+    assert!(owned[0].joiners.is_empty() && owned[0].others);
 }
 
 /// Provinces take in what the conqueror keeps and drop what is lost. A campaign is not told of a
@@ -1931,7 +1949,12 @@ fn who_may_unite_is_counted_from_the_cities_held_after_the_fall() {
         (s, cities)
     };
     let check = |s: &GameState, listed: bool, why: &str| {
-        let shown = player_view(s, SELLER).byzantine_capitals[0].joiners.clone();
+        let mut s = s.clone();
+        see_all(&mut s, SELLER);
+        let s = &s;
+        let fall = player_view(s, SELLER).byzantine_capitals[0].clone();
+        assert!(!fall.others, "{why}: nothing is hidden");
+        let shown = fall.joiners;
         let (next, _) = step(s, &[]);
         assert!(!next.player(BYZ).alive, "{why}");
         let (team, third) = (next.team_of(SELLER), next.team_of(THIRD));
@@ -1965,4 +1988,234 @@ fn who_may_unite_is_counted_from_the_cities_held_after_the_fall() {
     s.player_mut(THIRD).faction = Faction::Athens;
     s.cities.get_mut(&cities[0]).unwrap().original_capital = false;
     check(&s, false, "the sacked capital");
+}
+
+fn see_all(s: &mut GameState, p: PlayerId) {
+    for i in 0..s.map.len() {
+        s.player_mut(p).explored.set(i);
+    }
+}
+
+/// A random position where `SELLER` can take Constantinople this turn: who holds, founded and
+/// occupies each city, who lives, who has met whom, and the treaties all vary.
+fn random_fall(seed: u64) -> GameState {
+    let mut rng = rng::Rng::derive(seed, &[0x4641_4c4c]);
+    let mut pick = |n: usize| rng.range(0, n as i64 - 1) as usize;
+    let spots: Vec<Hex> = (0..5)
+        .flat_map(|c| (0..3).map(move |r| h(2 + 9 * c, 2 + 5 * r)))
+        .collect();
+    let mut setup = GameSetup::all_ai(11);
+    (setup.width, setup.height) = (48, 15);
+    setup.players.truncate(5);
+    let captor = [Faction::Switzerland, Faction::Celts, Faction::Mongols][pick(3)];
+    let kinds = [
+        Faction::Byzantium,
+        captor,
+        Faction::Athens,
+        Faction::India,
+        Faction::Germany,
+    ];
+    for (i, p) in setup.players.iter_mut().enumerate() {
+        (p.faction, p.team) = (kinds[i], TeamId(i as u8));
+    }
+    // Sometimes a teammate for Byzantium, or for the conqueror.
+    match pick(4) {
+        0 => setup.players[4].team = TeamId(0),
+        1 => setup.players[4].team = TeamId(1),
+        _ => {}
+    }
+    let mut s = blank_game(&setup, Map::new(48, 15, Terrain::Grassland));
+    (s.setup.barbarians, s.barbarians) = (true, Some(Default::default()));
+    let mut free = spots;
+    let mut spot = |pick: &mut dyn FnMut(usize) -> usize| free.swap_remove(pick(free.len()));
+    let fallen = PlayerId(3);
+    let gone = pick(2) == 0;
+    let teams = s.teams();
+    let d = s.diplomacy.as_mut().unwrap();
+    d.contacts = Some(Default::default());
+    for (i, a) in teams.iter().enumerate() {
+        for b in &teams[i + 1..] {
+            // Byzantium and its conqueror are at War, so they have met.
+            if (a.0, b.0) == (0, 1) || pick(5) > 0 {
+                d.meet(*a, *b);
+            }
+        }
+    }
+    for r in &mut d.relations {
+        let states = [
+            RelationState::War,
+            RelationState::War,
+            RelationState::Alliance,
+        ];
+        // Whoever occupies a city below is at War with its owner.
+        r.state = if r.a.0 == 0 || !d.contacts.as_ref().unwrap().contains(&(r.a, r.b)) {
+            RelationState::War
+        } else {
+            states[pick(3)]
+        };
+    }
+    for i in 0..5u8 {
+        let at = spot(&mut pick);
+        let id = capital(&mut s, PlayerId(i), at, 5);
+        if i == 0 && pick(3) == 0 {
+            s.cities.get_mut(&id).unwrap().original_capital = false;
+        }
+    }
+    let home = s.capital_of(fallen).unwrap().id;
+    if gone {
+        // Its first capital passed to Byzantium or to someone else for good.
+        s.player_mut(fallen).alive = false;
+        let c = s.cities.get_mut(&home).unwrap();
+        (c.owner, c.is_capital) = ([BYZ, BYZ, SELLER, THIRD][pick(4)], false);
+    } else if pick(2) == 0 {
+        // Byzantium took it in a Peace, or only occupies it.
+        let at = spot(&mut pick);
+        city(&mut s, fallen, at, 3);
+        let c = s.cities.get_mut(&home).unwrap();
+        (c.owner, c.is_capital) = (BYZ, false);
+        c.occupied_from = (pick(2) == 0).then_some(fallen);
+    }
+    for _ in 0..4 {
+        let at = spot(&mut pick);
+        match pick(5) {
+            // Byzantine, and perhaps in another army's hands.
+            0 | 1 => {
+                let id = city(&mut s, BYZ, at, 3);
+                match pick(4) {
+                    0 => occupy(&mut s, id, SELLER, 100),
+                    1 => occupy(&mut s, id, THIRD, 100),
+                    _ => {}
+                }
+            }
+            // Occupied by Byzantium.
+            2 => {
+                let id = city(&mut s, THIRD, at, 3);
+                occupy(&mut s, id, BYZ, 100);
+            }
+            _ => {
+                city(&mut s, [SELLER, THIRD][pick(2)], at, 3);
+            }
+        }
+    }
+    for id in s.cities.keys().copied().collect::<Vec<_>>() {
+        for t in s.cities[&id].pos.within(1) {
+            let owner = s.cities[&id].owner;
+            if let Some(tile) = s.map.get_mut(t) {
+                tile.owner = Some(owner);
+            }
+        }
+    }
+    let target = s.capital_of(BYZ).unwrap().clone();
+    let from = Hex::new(target.pos.q + 1, target.pos.r);
+    storm(&mut s, target.id, SELLER, from);
+    s
+}
+
+/// With the whole map in view, the forecast is the next turn's position: the points charged and
+/// exactly the teams that could then unite.
+#[test]
+fn the_forecast_of_a_random_fall_matches_the_next_turn() {
+    use legatum_core::diplomacy::pact::reach_percent;
+    let (mut falls, mut listed, mut unlisted, mut most) = (0, 0, 0, 0);
+    for seed in 0..400 {
+        let mut s = random_fall(seed);
+        see_all(&mut s, SELLER);
+        let shown = player_view(&s, SELLER).byzantine_capitals[0].clone();
+        let (next, _) = step(&s, &[]);
+        if next.player(BYZ).alive {
+            continue;
+        }
+        falls += 1;
+        let team = next.team_of(SELLER);
+        let points = limited_wars::conquest_points(&next, team);
+        assert_eq!(shown.conquests, points, "seed {seed}");
+        assert!(!shown.others, "seed {seed}: nothing is hidden");
+        let d = s.diplomacy.as_ref().unwrap();
+        let could: Vec<TeamId> = (next.teams().into_iter())
+            .filter(|t| *t != team && next.players.iter().any(|p| p.team == *t && p.alive))
+            .filter(|t| d.met(*t, team))
+            .filter(|t| d.relation(*t, team).unwrap().state != RelationState::Alliance)
+            .collect();
+        let near: Vec<TeamId> = (could.iter().copied())
+            .filter(|t| reach_percent(&next, *t, team) > 0)
+            .collect();
+        assert_eq!(shown.joiners, near, "seed {seed}");
+        (listed, unlisted) = (listed + near.len(), unlisted + could.len() - near.len());
+        most = most.max(points);
+    }
+    // The cases that matter all came up.
+    assert!(falls > 300 && listed > 100 && unlisted > 30 && most >= 5);
+}
+
+/// Nothing hidden shows through: when a change to unseen cities leaves the rest of the view as it
+/// was, the stakes stay the same too. The AI plans from this same view.
+#[test]
+fn hidden_facts_never_change_the_forecast_of_the_fall() {
+    let split = |s: &GameState| {
+        let mut view = player_view(s, SELLER);
+        let falls = std::mem::take(&mut view.byzantine_capitals);
+        (falls, serde_json::to_value(view).unwrap())
+    };
+    let (mut compared, mut uncertain) = (0, 0);
+    for seed in 0..150 {
+        let mut s = random_fall(seed);
+        let mut rng = rng::Rng::derive(seed, &[0x4849_4445]);
+        // The viewer has seen Constantinople and about half of the other cities.
+        let capital = s.capital_of(BYZ).unwrap().id;
+        for c in s.cities.values().cloned().collect::<Vec<_>>() {
+            if c.id == capital || c.owner == SELLER || rng.range(0, 1) == 0 {
+                let at = s.map.index(c.pos).unwrap();
+                s.player_mut(SELLER).explored.set(at);
+            }
+        }
+        // Half of them with the Peace table open on the War.
+        if seed % 2 == 0 {
+            s.units.values_mut().for_each(|u| u.goto = None);
+            s = step(&s, &[]).0;
+        }
+        let seen: BTreeSet<CityId> = (player_view(&s, SELLER).cities.iter())
+            .map(|c| c.id)
+            .collect();
+        let hidden: Vec<CityId> = (s.cities.keys().copied())
+            .filter(|c| !seen.contains(c))
+            .collect();
+        let before = split(&s);
+        for id in hidden {
+            for change in 0..5 {
+                let mut other = s.clone();
+                let row = rng.range(0, 14) as i32;
+                let c = other.cities.get_mut(&id).unwrap();
+                match change {
+                    0 => c.occupied_from = Some(THIRD),
+                    1 => c.occupied_from = None,
+                    // Who founded a first capital is public: the chronicle and its holder's VP.
+                    2 if !c.original_capital => c.founder = THIRD,
+                    2 => continue,
+                    3 => c.original_capital = !c.original_capital,
+                    _ => c.pos = h(rng.range(0, 47) as i32, row),
+                }
+                let after = split(&other);
+                if before.1 == after.1 {
+                    assert_eq!(before.0, after.0, "seed {seed}, change {change}");
+                    compared += 1;
+                    uncertain += usize::from(before.0[0].others);
+                }
+            }
+        }
+    }
+    assert!(compared > 300 && uncertain > 100, "{compared} {uncertain}");
+}
+
+/// A Celtic rite raises warband camps with barbarians off. The lost towns still leave none.
+#[test]
+fn a_warband_camp_does_not_bring_back_barbarians_that_are_off() {
+    let (mut s, cities) = collapse_world(&[]);
+    s.setup.barbarians = false;
+    assert!(s.barbarians.is_some());
+    assert!(!player_view(&s, SELLER).byzantine_capitals[0].camps);
+    let (next, events) = step(&s, &[]);
+    assert!(!next.player(BYZ).alive && camps(&next).is_empty());
+    assert!(cities[1..].iter().all(|c| !next.cities.contains_key(c)));
+    let fell = |e: &Event| matches!(e, Event::CapitalFell { camps: false, .. });
+    assert!(events.iter().any(fell));
 }

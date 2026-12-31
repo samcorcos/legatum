@@ -1161,6 +1161,11 @@ fn raise_camp(
     id
 }
 
+/// Whether this game has barbarians. A Celtic rite or sack raises warband camps even without them.
+pub fn on(state: &GameState) -> bool {
+    state.setup.barbarians && state.barbarians.is_some()
+}
+
 /// The nearest city of `foe` to a camp at `at` that its raiders may march on: none of an empire
 /// barbarians spare, and none they looted lately.
 fn foe_city<'a>(
@@ -1191,7 +1196,7 @@ pub fn scatter_town(
     let (from, at) = (state.cities[&town].owner, state.cities[&town].pos);
     let price = data::unit_stats(unit_kinds(state).0).cost;
     let plunder = state.cities[&town].population * price;
-    let camp = state.barbarians.is_some();
+    let camp = on(state);
     if camp {
         let guests: Vec<UnitId> = state
             .units_at(at)
@@ -1926,8 +1931,13 @@ fn muster(state: &mut GameState, barb: &mut BarbarianState, events: &mut Vec<Eve
     let price = data::unit_stats(melee).cost;
     for camp in &mut barb.camps {
         if let Some(raid) = &mut camp.raid {
+            // Nobody left to raid with, nobody still to come and no plunder to hire anyone.
+            let spent = raid.to_spawn == 0
+                && camp.raiders.is_empty()
+                && (raid.foe.is_none() || camp.plunder < price);
             // A scattered town's raid moves on when its city is lost, sold or looted.
             if let Some(foe) = raid.foe
+                && !spent
                 && !raid.on(state, &barb.looted)
             {
                 match foe_city(state, &barb.looted, foe, camp.pos) {
@@ -1955,7 +1965,7 @@ fn muster(state: &mut GameState, barb: &mut BarbarianState, events: &mut Vec<Eve
                         raid.next_spawn_turn = state.turn + RAID_SPAWN_INTERVAL;
                     }
                 }
-            } else if camp.raiders.is_empty() && (raid.foe.is_none() || camp.plunder < price) {
+            } else if spent {
                 camp.raid = None;
                 camp.next_raid_turn = state.turn + RAID_COOLDOWN;
             }

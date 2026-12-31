@@ -372,7 +372,7 @@ fn taking_constantinople_says_what_is_kept_and_what_turns_barbarian() {
     let towns = [hex(1, 2), hex(11, 9)].map(|at| city(&mut s, 1, at));
     let c = s.cities.get_mut(&capital).unwrap();
     (c.hp, c.is_capital, c.original_capital) = (1, true, true);
-    s.barbarians = Some(Default::default());
+    (s.setup.barbarians, s.barbarians) = (true, Some(Default::default()));
     let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
     let read = |view: &PlayerView| {
         let (c, ..) = card_in(view, soldier, to, AttackMode::Melee, &[]);

@@ -2110,7 +2110,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         } => line(
             Combat,
             format!(
-                "Barbarian raiders are gathering to raid {} from a camp to the {direction}",
+                "Barbarians from a camp to the {direction} are set to raid {}",
                 ctx.city(*city)
             ),
         )

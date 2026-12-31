@@ -131,6 +131,11 @@ it('says what taking Constantinople adds to your conquests, as the peace table w
   v.byzantine_capitals = [{ ...fall, conquests: 3, joiners: [2] }];
   expect(fallBacklash(v, 7)).toEqual({ team: 0, before: 1, after: 4, target: 3, joiners: [2] });
   expect(backlashText(v, fallBacklash(v, 7)!)).toMatch(/^Your conquests: 1 → 4\. Neighbours in reach may unite against you: .+\.$/);
+  // Reach that depends on cities you haven't seen is never ruled out.
+  v.byzantine_capitals = [{ ...fall, conquests: 3, joiners: [2], others: true }];
+  expect(backlashText(v, fallBacklash(v, 7)!)).toMatch(/ Others may be in reach too\.$/);
+  v.byzantine_capitals = [{ ...fall, conquests: 3, others: true }];
+  expect(backlashText(v, fallBacklash(v, 7)!)).toBe('Your conquests: 1 → 4. Neighbours in reach may unite against you, but you can’t see who is.');
   // Another city, or a capital that costs nothing (your own team's): no line.
   expect(fallBacklash(v, 8)).toBeNull();
   v.byzantine_capitals = [fall];

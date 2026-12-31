@@ -576,6 +576,7 @@ mod tests {
                 camps: true,
                 conquests: 0,
                 joiners: Vec::new(),
+                others: false,
             }];
             assert!(target(&v).is_some(), "{towns} towns");
         }

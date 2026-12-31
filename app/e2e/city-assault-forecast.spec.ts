@@ -189,7 +189,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
           players: v.players.map((p) => (p.id === owner ? { ...p, faction: 'Byzantium' as const } : p)),
           cities: v.cities.map((x) => (x.id === city ? { ...x, name: 'Constantinople', is_capital: true, original_capital: true } : x)),
           diplomacy: { ...v.diplomacy, limited: { ...v.diplomacy.limited, target: 3, conquests: [] } as never },
-          byzantine_capitals: [{ player: owner, capital: city, towns: 4, unseen: 2, camps: true, conquests: 4, joiners }],
+          byzantine_capitals: [{ player: owner, capital: city, towns: 4, unseen: 2, camps: true, conquests: 4, joiners, others: true }],
         };
       }) });
       s.select({ kind: 'unit', id }, true);
@@ -198,6 +198,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await hoverAssault(page, c, 'forecast-conquests');
     await expect(page.getByTestId('forecast-last-city')).toContainText('Bigger cities become richer camps that hire more raiders.');
     await expect(page.getByTestId('forecast-conquests')).toContainText('Your conquests: 0 → 4.');
+    await expect(page.getByTestId('forecast-conquests')).toContainText('Others may be in reach too.');
     await expectNothingCut(page.locator('.forecast'));
     await page.screenshot({ path: path.join(shots, `constantinople-${width}.png`) });
   });

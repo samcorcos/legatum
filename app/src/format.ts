@@ -2004,12 +2004,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: toneFor(e.owner, false),
       });
     case 'BarbarianRaidLaunched':
-      return line('combat', `Barbarian raiders are gathering to raid ${ctx.cityName(e.city)} from a camp to the ${e.direction}`, {
+      return line('combat', `Barbarians from a camp to the ${e.direction} are set to raid ${ctx.cityName(e.city)}`, {
         at: ctx.cityPos(e.city),
         players: [e.owner],
         weight: 2,
         tone: toneFor(e.owner, false),
-        details: ['Three raiders muster at the camp, one per turn, then head for the city. They capture Settlers, attack units in the open and pillage improvements. A city without Walls can be burned, or looted if it is a capital. Clear the camp to stop future raids.'],
+        details: ['Raiders capture Settlers, attack units in the open and pillage improvements. A city without Walls can be burned, or looted if it is a capital. Clear the camp to stop future raids.'],
       });
     case 'BarbarianCampCleared':
       if (e.unit === null) {

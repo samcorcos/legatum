@@ -201,7 +201,7 @@ pub(crate) fn reach_with(
 }
 
 /// The team that holds each city now.
-pub(crate) fn holder(state: &GameState) -> impl Fn(&City) -> Option<TeamId> {
+fn holder(state: &GameState) -> impl Fn(&City) -> Option<TeamId> {
     |c| Some(state.team_of(c.owner))
 }
 

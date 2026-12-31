@@ -15,6 +15,7 @@
 //! Every city annexed or destroyed is a conquest point for `CONQUEST_TURNS` turns. At
 //! `CONQUEST_TARGET` points a team is the coalition pact's target (`diplomacy::pact::pact_target`).
 
+use crate::buy_city::Fate;
 use crate::diplomacy::{DiplomacyState, PeaceProposal, TreatyKind, pair};
 use crate::events::Event;
 use crate::hex::Hex;
@@ -1165,48 +1166,93 @@ pub struct ClaimView {
     pub waived: bool,
 }
 
-/// What taking Byzantium's `capital` this turn would count against `me`'s team: the points its fall
-/// charges (`annex_fallen`), and who could then unite against the team, from the cities each holds
-/// after the fall. Byzantium signs no truce, so a teammate that outlives it may join too. None for
-/// Byzantium's own team.
-pub(crate) fn fall_points(
+/// What taking a Byzantium's capital this turn would count against the viewer's team
+/// (`fall_forecast`).
+#[derive(Default)]
+pub(crate) struct FallForecast {
+    pub points: i32,
+    pub joiners: Vec<TeamId>,
+    /// Teams missing from `joiners` may be in reach, by cities the viewer has not seen.
+    pub others: bool,
+}
+
+/// The points the fall of Byzantium's `capital` charges `me`'s team (`annex_fallen`), and who could
+/// then unite against it, from the cities each holds after the fall. Byzantium signs no truce, so a
+/// teammate that outlives it may join too. Built only from the cities in `known` (`me`'s view) and
+/// public facts: the neighbours the Peace table already names, who holds a rival's first capital,
+/// and city counts. None for Byzantium's own team.
+pub(crate) fn fall_forecast(
     state: &GameState,
     me: PlayerId,
     byz: PlayerId,
     capital: CityId,
-) -> Option<(i32, Vec<TeamId>)> {
+    known: &[crate::view::CityView],
+) -> Option<FallForecast> {
     let d = state.diplomacy.as_ref()?;
     let (team, theirs) = (state.team_of(me), state.team_of(byz));
     if team == theirs {
         return None;
     }
-    let held = |c: &&City| c.occupied_from == Some(byz) && state.team_of(c.owner) == team;
-    let occupied: i32 = state.cities.values().filter(held).map(city_points).sum();
-    // By then an army holds the capital, so it no longer counts as one nobody took.
     let taken = state.cities.get(&capital)?;
-    let points = occupied + 1 + i32::from(taken.original_capital);
+    let known: BTreeSet<CityId> = known.iter().map(|c| c.id).collect();
+    let sees = |c: &City| known.contains(&c.id);
+    let fate = |c: &City| crate::buy_city::fate(state, c, false, |p| p == byz);
+    // By then an army holds the capital, so it no longer counts as one nobody took.
+    let annexed = |c: &City| 1 + i32::from(c.original_capital);
+    let mut points = annexed(taken);
+    for c in state.cities.values().filter(|c| c.id != capital) {
+        if c.occupied_from == Some(byz) && state.team_of(c.owner) == team {
+            points += city_points(c);
+        } else if c.owner == byz && fate(c) == Fate::Taken {
+            // Who holds a rival's first capital is public (`scoring::capitals_held`).
+            let public = state.team_of(c.founder) != theirs;
+            points += if public || sees(c) { annexed(c) } else { 0 };
+        }
+    }
     let sacked = crate::rules::battle::celts_sack(state, me, taken);
-    // Who holds each city after the fall (`buy_city::collapse`).
     let after = |c: &City| {
         if c.id == capital {
             return (!sacked).then_some(team);
         }
+        if !sees(c) {
+            return None;
+        }
         if c.owner != byz {
             return Some(state.team_of(c.owner));
         }
-        if let Some(legal) = c.occupied_from {
-            return Some(state.team_of(legal));
+        match fate(c) {
+            Fate::Taken => Some(team),
+            Fate::Home(p) => Some(state.team_of(p)),
+            Fate::Lost => None,
         }
-        let home = c.founder != byz && state.player(c.founder).alive;
-        c.original_capital
-            .then(|| if home { state.team_of(c.founder) } else { team })
     };
-    let survives =
-        |t: TeamId| (state.players.iter()).any(|p| p.team == t && p.id != byz && p.alive);
-    let could = (state.teams().into_iter())
-        .filter(|t| *t != team && survives(*t) && may_join(state, d, *t, team, after))
-        .collect();
-    Some((points, could))
+    // Those the viewer's Peace table with Byzantium already names stay in reach: neither side of
+    // the pair loses a city.
+    let at_table = (d.limited.tolls.iter()).any(|t| pair(t.a, t.b) == pair(team, theirs));
+    let named = if at_table {
+        joiners(state, d, team, theirs, team)
+    } else {
+        Vec::new()
+    };
+    let unseen = |t: TeamId| {
+        (state.cities.values()).any(|c| !sees(c) && (c.owner == byz || state.team_of(c.owner) == t))
+    };
+    let mut out = FallForecast {
+        points,
+        ..Default::default()
+    };
+    for t in state.teams() {
+        let survives = (state.players.iter()).any(|p| p.team == t && p.id != byz && p.alive);
+        if t == team || !survives || !could_join(d, t, team) {
+            continue;
+        }
+        if named.contains(&t) || crate::diplomacy::pact::reach_with(state, t, team, after) > 0 {
+            out.joiners.push(t);
+        } else {
+            out.others |= unseen(t);
+        }
+    }
+    Some(out)
 }
 
 /// The third teams, neither `viewer` nor `enemy`, that could unite against `target`.
@@ -1225,24 +1271,17 @@ fn joiners(
                 && *t != enemy
                 && state.team_alive(*t)
                 && d.met(viewer, *t)
-                && may_join(state, d, *t, target, crate::diplomacy::pact::holder(state))
+                && could_join(d, *t, target)
+                && within_reach(state, *t, target)
         })
         .collect()
 }
 
-/// Whether `team` has met `target`, is not its ally and is in reach of it, with each city in the
-/// hands `holder` names.
-fn may_join(
-    state: &GameState,
-    d: &DiplomacyState,
-    team: TeamId,
-    target: TeamId,
-    holder: impl Fn(&City) -> Option<TeamId>,
-) -> bool {
+/// Whether `team` has met `target` and is not its ally.
+fn could_join(d: &DiplomacyState, team: TeamId, target: TeamId) -> bool {
     d.met(team, target)
         && d.relation(team, target)
             .is_none_or(|r| r.state != crate::diplomacy::RelationState::Alliance)
-        && crate::diplomacy::pact::reach_with(state, team, target, holder) > 0
 }
 
 pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {

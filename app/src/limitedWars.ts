@@ -42,7 +42,7 @@ export const conquestPoints = (view: PlayerView, team: TeamId): number => limite
 /** Points still remembered when a Peace takes effect: one signed this turn, or one offered this turn and signed next. */
 const pointsThen = (view: PlayerView, team: TeamId, when: 'at_signing' | 'at_answer'): number => limitedWars(view)?.conquests?.find((c) => c.team === team)?.[when] ?? 0;
 
-export interface Backlash { team: TeamId; before: number; after: number; target: number; joiners: TeamId[] }
+export interface Backlash { team: TeamId; before: number; after: number; target: number; joiners: TeamId[]; /** Others may be in reach, by cities you have not seen. */ others?: boolean }
 /** The terms on a table or in an offer: which cities change owner, and the player who proposes them (they get a city nobody occupies). */
 export interface Terms { cities: readonly CityId[]; claims: readonly Pick<ClaimView, 'city' | 'legal' | 'holder'>[]; proposer: PlayerId; imposed?: boolean }
 /** The empires these terms leave without a city: they are out of the game (core `check_elimination`). */
@@ -155,7 +155,7 @@ export function backlash(view: PlayerView, front: WarFront, cities: readonly Cit
 export function fallBacklash(view: PlayerView, city: CityId): Backlash | null {
   const fall = view.byzantine_capitals?.find((f) => f.capital === city), limited = limitedWars(view);
   if (!fall?.conquests || !limited) return null;
-  return { team: view.team, before: conquestPoints(view, view.team), after: pointsThen(view, view.team, 'at_signing') + fall.conquests, target: limited.target, joiners: fall.joiners ?? [] };
+  return { team: view.team, before: conquestPoints(view, view.team), after: pointsThen(view, view.team, 'at_signing') + fall.conquests, target: limited.target, joiners: fall.joiners ?? [], others: fall.others };
 }
 
 /** The Peace that ends a War before a raze of `turns` turns is done: how many of those turns still burn. Null when the raze finishes. */
@@ -199,7 +199,8 @@ export function backlashText(view: PlayerView, b: Backlash): string {
   const first = limitedWars(view)?.first_target;
   const sooner = first != null && first !== b.team ? ` ${first === view.team ? 'You are near victory and take' : `${upperFirst(headNameIfMet(view, first))} ${pluralName(headNameIfMet(view, first)) ? 'are near victory and take' : 'is near victory and takes'}`} priority as a coalition target.` : '';
   const risk = b.after < b.target ? `Neighbours may unite against ${them} at ${b.target}.`
-    : names.length ? `Neighbours in reach may unite against ${them}: ${list(names)}.${sooner}` : `No known neighbour can join against ${them} now.`;
+    : names.length ? `Neighbours in reach may unite against ${them}: ${list(names)}.${b.others ? ' Others may be in reach too.' : ''}${sooner}`
+    : b.others ? `Neighbours in reach may unite against ${them}, but you can’t see who is.${sooner}` : `No known neighbour can join against ${them} now.`;
   return `${whose}: ${b.before} → ${b.after}. ${risk}`;
 }
 
