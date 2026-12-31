@@ -3,7 +3,7 @@ import { hexEq, neighbors, tileIndex } from '../hex';
 import { siegeCover, siegeTier } from '../combat';
 import { wallsLine } from '../ui/forecastWarnings';
 import { coreFixture } from './coreFixture';
-import { spawnUnit } from './fixtureEngine';
+import { createState, FixtureClient, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { settlementScores } from '../settlement';
 import { viewFromFixture } from './fixtureEngine';
 import { settleLensFixture } from './settleLensFixture';
@@ -45,4 +45,18 @@ it('an Industrial unit covers Walls IV with built-in Siege', () => {
   // A bare Spearman beside it is still halved.
   const bare = scene.client.forecast(0, scene.bare, scene.cityAt, 'Melee');
   if (bare?.walls) expect(bare.walls.built_in).toBeUndefined();
+});
+
+it('keeps built world wonders when a save becomes an editable fixture', () => {
+  const state = createState(makeStandardSetup('1', 'Athens', 'India', 'A', 'B'));
+  const wonders: NonNullable<typeof state.landmark> = Array(state.terrain.length).fill(null);
+  wonders[4] = { building: 'GreatLibrary', city: 1, of: 0 };
+  wonders[9] = { building: 'GrandCanal', city: 1, of: 0 };
+  state.landmark = wonders;
+  const client = new FixtureClient();
+  client.load(coreFixture(state));
+  // An edit sends the editable copy back to the engine.
+  client.debugState().players[0].gold += 1;
+  client.view(0);
+  expect((JSON.parse(client.save()) as { map: { tiles: { landmark?: unknown }[] } }).map.tiles.map((t) => t.landmark ?? null)).toEqual(wonders);
 });

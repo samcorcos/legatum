@@ -1,3 +1,4 @@
+import type { Area } from './wholeMap';
 import { panned, worldToScreen, zoomed, type Camera, type Point, type Size, type Table } from './view';
 
 export type { Point } from './view';
@@ -11,23 +12,25 @@ export const LONG_PRESS_MS = 550;
 
 export type WorldBounds = { minX: number; maxX: number; minY: number; maxY: number };
 
-/** Compute a centered camera that fits the entire world bounds inside `size` with padding, as the 3D `table` stands if it is on screen. */
-export function fitWorldCamera(bounds: WorldBounds, size: Size, padding = 24, table?: Table): Camera {
+/** Compute a camera that fits the entire world bounds inside `area` of the screen (all of it by default) with padding, as the 3D `table` stands if it is on screen. */
+export function fitWorldCamera(bounds: WorldBounds, size: Size, padding = 24, table?: Table, area: Area = { left: 0, top: 0, right: size.w, bottom: size.h }): Camera {
   const worldW = Math.max(1, bounds.maxX - bounds.minX);
   const worldH = Math.max(1, bounds.maxY - bounds.minY);
-  const availW = Math.max(1, size.w - padding * 2);
-  const availH = Math.max(1, size.h - padding * 2);
+  const availW = Math.max(1, area.right - area.left - padding * 2);
+  const availH = Math.max(1, area.bottom - area.top - padding * 2);
   const fit = Math.min(availW / worldW, availH / worldH);
+  const zoom = Math.max(FIT_MIN_ZOOM, Math.min(MAX_ZOOM, fit));
+  const to = { x: (area.left + area.right) / 2, y: (area.top + area.bottom) / 2 };
   const flat = {
-    x: (bounds.minX + bounds.maxX) / 2,
-    y: (bounds.minY + bounds.maxY) / 2,
-    zoom: Math.max(FIT_MIN_ZOOM, Math.min(MAX_ZOOM, fit)),
+    x: (bounds.minX + bounds.maxX) / 2 - (to.x - size.w / 2) / zoom,
+    y: (bounds.minY + bounds.maxY) / 2 - (to.y - size.h / 2) / zoom,
+    zoom,
   };
-  return table ? fitTable({ ...flat, table }, bounds, size, availW, availH) : flat;
+  return table ? fitTable({ ...flat, table }, bounds, size, availW, availH, to) : flat;
 }
 
 /** A leaned table narrows with distance, so the view that holds its four corners is found in steps, each closer than the last. */
-function fitTable(cam: Camera, b: WorldBounds, size: Size, availW: number, availH: number): Camera {
+function fitTable(cam: Camera, b: WorldBounds, size: Size, availW: number, availH: number, to: Point): Camera {
   const corners = [[b.minX, b.minY], [b.maxX, b.minY], [b.minX, b.maxY], [b.maxX, b.maxY]] as const;
   for (let step = 0; step < 12; step++) {
     const at = corners.map(([x, y]) => worldToScreen(cam, size.w, size.h, x, y));
@@ -36,8 +39,8 @@ function fitTable(cam: Camera, b: WorldBounds, size: Size, availW: number, avail
     const by = Math.max(0.5, Math.min(2, availW / (right - left), availH / (bottom - top)));
     const middle = { x: Math.max(0, Math.min(size.w, (left + right) / 2)), y: Math.max(0, Math.min(size.h, (top + bottom) / 2)) };
     const zoom = Math.max(FIT_MIN_ZOOM, Math.min(MAX_ZOOM, cam.zoom * by));
-    if (Math.abs(zoom / cam.zoom - 1) < 0.002 && Math.hypot(middle.x - size.w / 2, middle.y - size.h / 2) < 0.5) break;
-    cam = { ...cam, ...panned(cam, size, middle, { x: size.w / 2, y: size.h / 2 }), zoom };
+    if (Math.abs(zoom / cam.zoom - 1) < 0.002 && Math.hypot(middle.x - to.x, middle.y - to.y) < 0.5) break;
+    cam = { ...cam, ...panned(cam, size, middle, to), zoom };
   }
   return cam;
 }

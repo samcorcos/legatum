@@ -37,6 +37,7 @@ beforeEach(() => {
   unregisterCamera = registerMapCamera({
     viewport: () => ({ x: center.x, y: center.y, zoom: 1, w: 800, h: 600 }),
     center: () => {},
+    wholeMap: () => {},
   });
 });
 
