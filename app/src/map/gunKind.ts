@@ -65,6 +65,8 @@ export function groundScale(kind: UnitKind, faction?: Faction): number {
 /** The stone that every unit pack was made on (`rings::STONE` in crates/render/src/board). It isn't drawn, and whatever stands on the ground
  *  is that much lower than its pack says. A drone hangs in the air as high as on its rod. */
 export const STONE = 2.772;
+/** A boat lies deeper still (`afloat::DRAFT`). */
+export const AFLOAT = STONE + 1.3 * sizes['unit-ship'];
 export const lowered = (kind: UnitKind) => kind === 'CombatDrone' ? 0 : STONE;
 
 /** The renderer sizes a piece from the top of its stone. */

@@ -1795,7 +1795,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const above = (foot: Pt, tip: Pt, rise: number, kind?: UnitKind) => {
       if (!table || !kind || !isGunKind(kind)) return worldToScreen(cam, w, h, tip.x, tip.y, rise);
       const radius = isArtilleryKind(kind) && kind !== 'RocketArtillery' ? 18 : kind === 'CombatDrone' ? 13 : 20;
-      return table.board.at(cam, w, h, tip.x, tip.y, table.board.under(foot.x, foot.y, kind === 'CombatDrone' ? radius : 0.45 * radius) + rise);
+      return table.board.at(cam, w, h, tip.x, tip.y, table.board.under(foot.x, foot.y, 0.45 * radius) + rise);
     };
     // A volley can outlive its shooter. Keep the last stand, even in a shared hex, only where this seat saw him fall.
     const shooterPlace = (id: number) => {

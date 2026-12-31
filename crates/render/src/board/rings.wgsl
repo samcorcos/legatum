@@ -17,7 +17,7 @@ struct Ring {
     @location(2) @interpolate(flat) own: vec2f,
     @location(3) @interpolate(flat) color: vec3f,
 }
-// `foot`: its middle, its radius, and how far over the land it lies.
+// `foot`: its middle, its radius, and the least height it lies at.
 @vertex fn ring(@builtin(vertex_index) i: u32, @location(0) foot: vec4f, @location(1) color: vec4f) -> Ring {
     let cell = i/6u;
     var corners = array<vec2u,6>(vec2(0u,0u),vec2(1u,0u),vec2(0u,1u),vec2(0u,1u),vec2(1u,0u),vec2(1u,1u));
@@ -26,7 +26,7 @@ struct Ring {
     let at = vec2(cos(a),sin(a))*foot.z*REACH*f32(c.y)/f32(ACROSS_IT);
     let p = foot.xy+at;
     let ground = textureSampleLevel(heights,clamped,(p+MARGIN)/vec2f(textureDimensions(heights)),0.).x;
-    let w = vec3(p,ground+.12+foot.w);
+    let w = vec3(p,max(ground,foot.w)+.12);
     var clip = board.view*vec4(w,1.);
     // The drawn ground is made of triangles and may lie a little over its true height, so the ring counts as nearer to the
     // eye than it is. Nothing moves on the screen.

@@ -5,7 +5,7 @@
 import { ARC, fallTimes, INTERCEPT_BURSTS, interceptImpacts, interceptPoses, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt, type ShotKind } from './combatFx';
 import { AIR_HEIGHT, GUNPOWDER, HEAVY, PER_SHOT, visibleAirAt, cachedSprite, drawAircraft, drawInterceptLabel, drawLootAmount, drawPlane, drawRazed, drawTrail, easeOut, playFx, washDab, type AirShade, type FxView } from './combatFxDraw';
 import { airPlanImage } from '../unitArt';
-import { groundScale, lowered, onStone } from './gunKind';
+import { AFLOAT, groundScale, lowered, onStone, STONE } from './gunKind';
 import { MACHINES, type Poses } from './unitPoses';
 import type { Missile } from './tableMarks';
 import type { Rect } from './compass';
@@ -36,8 +36,10 @@ export interface TableView extends FxView {
 
 /** How far a thing's shadow falls from it on the ground for each unit of height: the board's sun (`SUN` in crates/render/src/board/light.rs). */
 const SHADE = { x: 1.3, y: -0.7 };
-/** Heights in world units: a weapon in the hand, the middle of a struck figure, the top of a town's wall. */
-const HAND = 26, CHEST = 16, WALL = 10;
+/** Heights in world units: a weapon in the hand, the middle of a struck figure, the top of a town's wall. A figure's are counted in its pack, from the foot of the stone that isn't drawn. */
+const HAND = 26 - STONE, CHEST = 16 - STONE, WALL = 10;
+/** Where a single shot meets a boat, a rider and a shield. */
+const DECK = 9 - AFLOAT, SADDLE = 23 - STONE, SHIELD = 20 - STONE;
 
 type Thrown = Ground | 'wood' | 'metal';
 const THROWN: Record<Thrown, readonly [string, string, string]> = {
@@ -440,8 +442,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const single = s.kind === 'shot' || !!missile;
     const n = single ? 1 : volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind];
     const target = (s.fieldCannon || single) && s.hit && !s.atCity ? v.defender?.(s) : null;
-    const height = on === 'water' ? 9 : target?.kind && MACHINES.has(target.kind) ? hullHeight(target.kind, v.factionOf?.get(target.owner ?? -1))
-      : target?.kind && unitClass(target.kind) === 'Mounted' ? 23 : 20;
+    const height = on === 'water' ? DECK : target?.kind && MACHINES.has(target.kind) ? hullHeight(target.kind, v.factionOf?.get(target.owner ?? -1))
+      : target?.kind && unitClass(target.kind) === 'Mounted' ? SADDLE : SHIELD;
     const struck = target && v.up(target, height, on === 'water' ? undefined : target.kind);
     const contact = struck ? { x: struck.x - sx * hp / 6, y: struck.y - sy * hp / 6 } : null;
     if (v.far) {

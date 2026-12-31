@@ -98,7 +98,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
               <PlayerBadge id={unit.owner} /> {ownerName(observerActive ? unseated(view) : view, unit.owner)}
               {teammate && <span className="muted"> · teammate</span>}
               {unitClass(unit.kind as UnitKind) && <> · <Tip content={<ClassTip kind={unit.kind as UnitKind} bow={bow} />} className="up-class">{CLASS_NAME[unitClass(unit.kind as UnitKind)!]}</Tip></>}
-              {unit.military && <> · <Tip content={`${eraName(unitEra(unit.kind as UnitKind))} era. Every military unit shows this numeral on its base, so you can tell newer units from older ones on the map.`} className="up-era"><EraTab era={unitEra(unit.kind as UnitKind)} /></Tip></>}
+              {unit.military && <> · <Tip content={`${eraName(unitEra(unit.kind as UnitKind))} era. Select or point at a military unit on the map to see this numeral.`} className="up-era"><EraTab era={unitEra(unit.kind as UnitKind)} /></Tip></>}
             </div>
             {!veteranName && canRename && <VeteranNameRow unitId={unit.id} canRename />}
           </div>

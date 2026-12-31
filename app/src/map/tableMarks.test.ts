@@ -7,7 +7,7 @@ import type { BuildingKind, Faction, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier, type CityTier } from './cityArt';
 import type { TownLook } from './cityOrigin';
 import { AIR_BEHIND, AIR_BESIDE, AIR_BESIDE_HEADING, BESIDE_AIR, HEX_SIZE, sealRadius, townStack } from './grid';
-import { STONE } from './gunKind';
+import { AFLOAT, STONE } from './gunKind';
 import { alarmBy } from './render';
 import { badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceShape, pieceRise, pieceSpot, townPlate, restingBadges, shotStart, TOWN_REACH, townBox, townCore, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { CONTACT } from './unitPoses';
@@ -401,7 +401,10 @@ describe('a unit\'s badge', () => {
   // How board.rs lifts a stone: over a river's banks on a bridge, and onto a landmark by its pack's own number.
   const rust = (file: string, name: string) => Number(new RegExp(`const ${name}: f32 = ([\\d.]+);`).exec(readFileSync(`../crates/render/src/board/${file}.rs`, 'utf8'))![1]);
   const BANK = rust('land', 'BANK'), OVER = rust('bridges', 'OVER');
-  it('knows the stone that the board leaves out', () => expect(STONE).toBe(rust('rings', 'STONE')));
+  it('knows the stone that the board leaves out, and how deep a boat lies', () => {
+    expect(STONE).toBe(rust('rings', 'STONE'));
+    expect(AFLOAT).toBeCloseTo(STONE + rust('afloat', 'DRAFT') * sizes['unit-ship']);
+  });
   const lifts = (building: string) => (JSON.parse(readFileSync(`../assets/tabletop/landmark-${building.toLowerCase()}/manifest.json`, 'utf8')) as { place?: [number[], number] }).place?.[1] ?? 0;
 
   it('counts every landmark and natural wonder that lifts a War Elephant', () => {

@@ -2700,7 +2700,8 @@ impl Board {
             } else {
                 rings::STONE
             };
-            let feet = land.under(x, y, rings::FEET * base).max(over) + on;
+            let ground = land.under(x, y, rings::FEET * base);
+            let feet = ground.max(over) + on;
             let at = [x, y, feet - stone];
             let march = loaded.clips.get("march");
             // pose_units already rejects tiles that are only remembered.
@@ -2870,7 +2871,7 @@ impl Board {
                         at: [x, y],
                         // Wider round a machine that outgrows its stone, so that its hull never hides the colour.
                         radius: base * (1. + scale) / 2.,
-                        up: (feet - land.under(x, y, rings::FEET * base)).max(0.),
+                        floor: if feet > ground { feet } else { f32::MIN },
                         color: [r, g, b, (255. * much).round() as u8],
                     });
                 }

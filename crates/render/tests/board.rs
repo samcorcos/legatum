@@ -2426,6 +2426,69 @@ fn a_unit_stands_in_a_ring_of_its_owners_colour() {
     }
 }
 
+/// Only the land shows through what fades, never a part that the nearer parts hide: one who lies behind another, as far gone as he
+/// is, adds nothing where the nearer one covers him.
+#[test]
+fn what_fades_still_hides_what_is_behind_it() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let mut wrong = vec![];
+    for kind in ["Horseman", "Tank", "MechanisedInfantry"] {
+        let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
+        let mut board = small_board(&gpu, &land.to_string(), shore);
+        board.without_contact_shade();
+        let unit = |id, kind| serde_json::json!({"id": id, "kind": kind, "color": TEAL});
+        let units = serde_json::json!([0, [unit(1, kind), unit(2, "Spearman")]]);
+        board.update_units(&units.to_string()).unwrap();
+        gpu.packs(&mut board);
+        let home = SIZE[0] * 4 + 5;
+        let [x, y] = middle(home);
+        board
+            .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
+            .unwrap();
+        // The second lies a little farther from the eye. Both have fallen, so that no ring is left round them.
+        let mut draw = |who: &[f32], gone: f32| {
+            let rows: Vec<f32> = (who.iter())
+                .flat_map(|&k| {
+                    let (home, y) = (home as f32, y - 7. * k);
+                    [
+                        k, home, x, y, 0., 1., 4., 1., 0., 0., gone, x, y, x, y, 0., 0.,
+                    ]
+                })
+                .collect();
+            assert_eq!(board.pose_units(&rows).len(), who.len());
+            gpu.picture_at(&mut board, [320, 240], 0.)
+        };
+        let [none, rear, near, both] = [&[][..], &[1.], &[0.], &[0., 1.]].map(|who| draw(who, 0.));
+        let apart = |a: &image::RgbaImage, b: &image::RgbaImage, x, y| {
+            let [a, b] = [a, b].map(|shot| shot.get_pixel(x, y).0);
+            (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
+        };
+        let hidden: Vec<_> = none
+            .enumerate_pixels()
+            .map(|(x, y, _)| (x, y))
+            .filter(|&(x, y)| apart(&none, &rear, x, y) > 30 && apart(&none, &near, x, y) > 8)
+            .filter(|&(x, y)| apart(&near, &both, x, y) == 0)
+            .collect();
+        let leaks = [0.5, 0.7, 0.9].map(|gone| {
+            let [near, both] = [&[0.][..], &[0., 1.]].map(|who| draw(who, gone));
+            let through = |&&(x, y): &&(u32, u32)| apart(&near, &both, x, y) > 4;
+            hidden.iter().filter(through).count()
+        });
+        eprintln!(
+            "drew a {kind} over another: {} places hidden, seen through it in {leaks:?} at half, 0.7 and 0.9 gone",
+            hidden.len()
+        );
+        if hidden.len() < 200 || leaks.iter().any(|&n| n > 20) {
+            wrong.push(kind);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
 /// A lost machine is black by the time it lies there. A horse and its rider keep their colours.
 #[test]
 fn a_lost_machine_blackens_and_a_rider_does_not() {

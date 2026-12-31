@@ -37,7 +37,11 @@ pub fn without_stone(name: &str, pack: &mut Pack) {
         let own = level.corners.start as usize..level.corners.end as usize;
         let order = level.indices.start as usize..level.indices.end as usize;
         let (corners, holds) = (&pack.corners[own.clone()], &bend.holds[own]);
-        let held = |k: usize| holds[k].bones[0] == 0 && holds[k].shares[0] == 255;
+        // The full share may stand in any of the four places: the rods of two aircraft have it in the second.
+        let held = |k: usize| {
+            let h = &holds[k];
+            (h.bones.iter().zip(h.shares)).any(|(&bone, share)| bone == 0 && share == 255)
+        };
         let low = |k: usize| corners[k].position[2] < STONE + 0.03;
         let mut gone: Vec<bool> = (0..corners.len()).map(|k| held(k) && low(k)).collect();
         if flight::flies(name) {
@@ -73,8 +77,8 @@ pub fn shown(clip: Option<&str>, share: f32, fade: f32) -> f32 {
 pub struct Ring {
     pub at: [f32; 2],
     pub radius: f32,
-    /// How far over the land it lies: more only where its unit crosses a bridge.
-    pub up: f32,
+    /// It lies on the land, but nowhere lower than this: level with a unit that crosses a bridge.
+    pub floor: f32,
     /// The owner's colour, then how much of it shows.
     pub color: [u8; 4],
 }
@@ -169,7 +173,13 @@ mod tests {
                 };
                 let left = now.iter().filter(|s| s[0] != s[1]).flatten().map(high);
                 let low = left.fold(f32::MAX, f32::min);
-                assert!(low > STONE - 0.35, "{name}: something is left at {low}");
+                // An aircraft hangs well over its stone, and its rod is gone.
+                let least = if flight::flies(&name) {
+                    15.
+                } else {
+                    STONE - 0.35
+                };
+                assert!(low > least, "{name}: something is left at {low}");
             }
             seen += 1;
         }

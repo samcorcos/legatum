@@ -19,8 +19,11 @@ vi.mock('../unitArt', async (real) => ({ ...await real<object>(), airPlanImage: 
 const { drawTableFx } = await import('./combatFxTable');
 const { rnd, INTERCEPT_FALL_MS } = await import('./combatFx');
 const { MACHINES } = await import('./unitPoses');
+const { AFLOAT, STONE } = await import('./gunKind');
 
 const hull = (high: number, pack: keyof typeof sizes) => high * sizes[pack] - 2.772 * (sizes[pack] - 1) - (pack === 'unit-drones' ? 0 : 2.772);
+/** The middle of a shield on screen, for whoever stands at y = 200. */
+const SHIELD_AT = 200 * 0.77 - (20 - STONE) * 0.64;
 const KINDS: ShotKind[] = ['arrows', 'bolts', 'shot', 'stone', 'ball', 'shell', 'rocket', 'drone', 'bombs'];
 const shot = (kind: ShotKind, at: Partial<FxShot> = {}): FxShot => ({ kind, from: { x: 100, y: 200 }, to: { x: 260, y: 200 }, launch: 1000, flight: 700, hit: true, city: false, atCity: false, target: 2, shooter: 1, seed: 7, ...at });
 const plan = (over: Partial<CombatPlan>): CombatPlan => ({ volley: 0, stepMs: 400, total: 9000, shots: [], clashes: [], deaths: [], captures: [], loots: [], intercepts: [], wallBars: new Map(), breaches: [], moves: new Map(), ghosts: [], cueDelay: new Map(), hp: new Map(), ...over } as unknown as CombatPlan);
@@ -664,7 +667,7 @@ it('holds the ball on the struck side for one 30 Hz frame or two 60 Hz frames, i
     expect(frames).toHaveLength(fps / 30);
     for (const { args: a } of frames) {
       expect(a[1] + a[3] / 2).toBeCloseTo(267.5);
-      expect(a[2] + a[4] / 2).toBeCloseTo(154 - 20 * 0.64);
+      expect(a[2] + a[4] / 2).toBeCloseTo(SHIELD_AT);
       expect(a[3] * 84 / 96).toBeCloseTo(6.7, 1);
     }
   }
@@ -679,11 +682,11 @@ it('aims at the shield, rider, machine, ship or wall, leaving misses and unavail
     const a = calls(p(at), 1710, opts).find(c => keys.get(c.args[0]) === 'table-ball')!.args;
     return [a[1] + a[3] / 2, a[2] + a[4] / 2];
   };
-  for (const [kind, high] of [['Spearman', 20], ['Cavalry', 23], ['Tank', hull(13, 'unit-tank')], ['CombatDrone', hull(24, 'unit-drones')]] as const) {
+  for (const [kind, high] of [['Spearman', 20 - STONE], ['Cavalry', 23 - STONE], ['Tank', hull(13, 'unit-tank')], ['CombatDrone', hull(24, 'unit-drones')]] as const) {
     for (const y of [170, 230]) {
       const defender = { x: 275, y, kind };
       expect(point({}, { defender })[1]).toBeCloseTo(y * 0.77 - high * 0.64);
-      expect(point({}, { defender, wet: true })[1]).toBeCloseTo(y * 0.77 - 9 * 0.64);
+      expect(point({}, { defender, wet: true })[1]).toBeCloseTo(y * 0.77 - (9 - AFLOAT) * 0.64);
       expect(point({ hit: false }, { defender })).toEqual(point({}, {}));
     }
   }
@@ -699,7 +702,7 @@ it('fans a compact burst from the hit and protects nearby badges', () => {
   expect(clouds).toHaveLength(22);
   for (const { args: a } of clouds.slice(0, 18)) {
     expect(a[1] + a[3] / 2).toBeLessThan(252.5);
-    expect(Math.abs(a[2] + a[4] / 2 - 141.2)).toBeLessThan(2);
+    expect(Math.abs(a[2] + a[4] / 2 - SHIELD_AT)).toBeLessThan(2);
   }
   const badges = [{ rect: { x: 229, y: 128, w: 42, h: 40 } }];
   expect(dust(badges)).toHaveLength(0);
@@ -736,13 +739,13 @@ it('fires one small ball from the arquebus and raises only the shield puff at th
   const balls = (dt: number) => draws(dt).filter(c => c.key === 'table-ball');
   expect(balls(0)).toEqual([{ key: 'table-ball', ...view.muzzle, width: expect.closeTo(3.888) }]);
   for (const dt of [50, 120, 174]) expect(balls(dt)).toHaveLength(1);
-  expect(balls(174)[0]).toMatchObject({ x: expect.closeTo(262.7, 0), y: expect.closeTo(141.2, 0) });
+  expect(balls(174)[0]).toMatchObject({ x: expect.closeTo(262.7, 0), y: expect.closeTo(SHIELD_AT, 0) });
   expect(balls(175)).toEqual([]);
   const after = draws(185).filter(c => !c.key.includes('smoke'));
   expect(after).toHaveLength(3);
   for (const puff of after) {
     expect(puff.key).toMatch(/^table-air-earth/);
-    expect(Math.hypot(puff.x - 263.5, puff.y - 141.2)).toBeLessThan(2);
+    expect(Math.hypot(puff.x - 263.5, puff.y - SHIELD_AT)).toBeLessThan(2);
   }
   expect(draws(100, 'ball').find(c => c.key === 'table-ball')!.width).toBeGreaterThan(10);
 });
@@ -769,7 +772,7 @@ it.each(['sling', 'javelin'] as const)('shows one %s from release to the shield 
   } else expect(first!.args[3]! * 90 / 96).toBeCloseTo(Math.hypot(40, 5));
   const puff = draws(710);
   expect(puff).toHaveLength(3);
-  for (const { args: [, x, y, w, h] } of puff) expect(Math.hypot(x! + w! / 2 - 263.5, y! + h! / 2 - 141.2)).toBeLessThan(2);
+  for (const { args: [, x, y, w, h] } of puff) expect(Math.hypot(x! + w! / 2 - 263.5, y! + h! / 2 - SHIELD_AT)).toBeLessThan(2);
 });
 
 it('shows only the impact when the shooter is out of sight, even if a generic volley could be drawn', () => {
