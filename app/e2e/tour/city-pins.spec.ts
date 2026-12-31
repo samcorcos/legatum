@@ -50,6 +50,12 @@ for (const size of SIZES) test.describe(`city pins ${size.name}`, () => {
     await page.mouse.move(next.x, next.y, { steps: 3 });
     await expect(page.getByTestId('tile-note')).toBeVisible();
     await shot(page, size, '04-too-close');
+    // The open legend is painted above the card, so the card keeps clear of it (#4738).
+    const covered = await page.evaluate(() => {
+      const card = document.querySelector('.tilecard')!.getBoundingClientRect(), legend = document.querySelector('.lens-legend')!.getBoundingClientRect();
+      return Math.max(0, Math.min(card.right, legend.right) - Math.max(card.left, legend.left)) * Math.max(0, Math.min(card.bottom, legend.bottom) - Math.max(card.top, legend.top));
+    });
+    expect(covered, 'the legend covers part of the tile card').toBe(0);
     await page.mouse.click(next.x, next.y);
     expect(await stored(page)).toEqual([hex]);
 
