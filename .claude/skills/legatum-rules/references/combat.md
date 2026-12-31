@@ -13,7 +13,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 - **Attacked by an empire it can't fight.** When an empire at Peace with the guard's (or barbarians, for a Celtic guard) actually shoots at or storms the city, the guard steps to the nearest free tile it may stand on (`buy_city::nearest_outside`) before that shot or that round. It may use any tile it could be ordered to: Coast with Sailing, Mountains for the Swiss. Land comes before water at the same distance. If no such tile exists on the map, it disbands, so the city can always fall. An enemy that only stands nearby moves nobody.
 - **The Alliance is over.** At the end of the turn it moves to the nearest free tile outside a city that it can enter. At equal distance it prefers land (`occupation::leave_foreign_cities`).
 
-The map never asks for War on the guard's empire when a soldier is sent into the city (#4590): only the city's owner counts (`diplomacy.ts::peacefulAt`, `guardGivesWay`; Rust `intent.rs::peaceful_at`, `rel.rs::guard_gives_way`). The route, the reach and the cards treat the guard as giving way.
+The map never asks for War on the guard's empire when a soldier is sent into the city (#4590): only the city's owner counts (`diplomacy.ts::peacefulAt`, `guardGivesWay`). The route, the reach and the cards treat the guard as giving way.
 
 A Settler taken with the city always steps out at the end of the turn.
 
@@ -110,8 +110,7 @@ function decides what an attack on a hostile city's tile damages:
   unit inside, which may defend it), the forecast card says
   "Kills 1 population" / "Adds nothing at X" / "Can't hurt X" / "Destroys the camp" (core
   forecasts one hit alone; the app first takes off what your other shots and strikes ordered on that
-  city will kill, `bombard.ts::afterOrderedHits`, and the Rust client does this for an already empty city in
-  `crates/client/src/fight.rs`; when your other attacks kill the garrison first, only the web app's
+  city will kill, `bombard.ts::afterOrderedHits`. When your other attacks kill the garrison first,
   `map/warForecast.ts` forecasts the strike on an empty city), and the map cue after the turn
   says "−1 population" (`map/cues.ts`). A city at the floor is left out of the aircraft's target
   list and doesn't count as a shot a unit could take (`bombard.ts::cityAtFloor`). AI: `tactics::bombard_shot_value`
