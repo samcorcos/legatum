@@ -933,7 +933,7 @@ export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine 
 }
 
 /** What losing a rival's city does to its VP, on a rival's near-victory card and alarm. */
-const NEAR_RULE = 'Rival capitals and later missions score only while held. Capture a city to deny its VP. Keep a rival capital at Peace to score it yourself.';
+const NEAR_RULE = 'Capture a city to deny its VP. Keep a rival capital at Peace to score it yourself.';
 
 /** `NEAR_RULE` for a rival; for your own team or an ally, what they stand to lose, since neither is yours to attack. */
 export function nearRule(stance: 'self' | 'ally' | 'rival'): string {
