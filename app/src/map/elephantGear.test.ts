@@ -214,7 +214,8 @@ it.each([['Coast', 'Grassland'], ['Grassland', 'Coast'], ['Ocean', 'Grassland'],
     // Before it first stands on land nothing tells it from any other ship.
     if (firstLand < 0 || k < firstLand) expect(f.sent, `${f.t} ms`).toEqual(other[k]!.sent);
     // It never jumps aside: 7.2 units take several frames, on top of its own walk.
-    if (k) expect(Math.hypot(f.off.x - own[k - 1]!.off.x, f.off.y - own[k - 1]!.off.y), `${f.t} ms`).toBeLessThan(3);
+    // Between the water and the land another piece takes over, and the boat is ahead of him or behind.
+    if (k && wet(f.home) === wet(own[k - 1]!.home)) expect(Math.hypot(f.off.x - own[k - 1]!.off.x, f.off.y - own[k - 1]!.off.y), `${f.t} ms`).toBeLessThan(3);
   });
   const last = own.at(-1)!;
   if (wet(ME + 1)) expect(last.sent).toEqual(other.at(-1)!.sent);

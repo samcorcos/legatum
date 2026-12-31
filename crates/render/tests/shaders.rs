@@ -1,5 +1,6 @@
 //! Chrome's shader compiler refuses what the native one accepts: a shift beside another
-//! operator needs brackets (`(a >> 5u) & 15u`), or no 3D map starts in the browser.
+//! operator needs brackets (`(a >> 5u) & 15u`), and nothing may call an entry point, or no 3D map
+//! starts in the browser.
 
 use std::{fs, path::Path};
 
@@ -78,4 +79,45 @@ fn every_shift_beside_another_operator_has_brackets() {
         "Chrome refuses these shaders:\n{}",
         wrong.join("\n")
     );
+}
+
+/// The entry points of a shader that something in it calls.
+fn called_entries(code: &str) -> Vec<String> {
+    let code: String = (code.lines())
+        .map(|l| l.split("//").next().unwrap().to_owned() + " ")
+        .collect();
+    let name = |text: &str| -> String {
+        (text.trim_start().chars())
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect()
+    };
+    let calls = |entry: &str| {
+        code.match_indices(&format!("{entry}(")).any(|(at, _)| {
+            let before = &code[..at];
+            !before.ends_with("fn ") && !before.ends_with(|c: char| c.is_alphanumeric() || c == '_')
+        })
+    };
+    ["@vertex", "@fragment", "@compute"]
+        .into_iter()
+        .flat_map(|stage| code.split(stage).skip(1))
+        .filter_map(|rest| rest.split_once("fn ").map(|(_, rest)| name(rest)))
+        .filter(|entry| calls(entry))
+        .collect()
+}
+
+#[test]
+fn no_shader_calls_an_entry_point() {
+    let two = "@vertex fn still(c: Corner) -> Solid { return stood(c); }\n";
+    assert!(called_entries(&format!("{two}fn more() {{ let a = undistill(b); }}")).is_empty());
+    assert_eq!(
+        called_entries(&format!("{two}@vertex fn b(c: Corner) {{ still(c); }}")),
+        ["still"]
+    );
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/board");
+    for file in fs::read_dir(folder).unwrap().map(|f| f.unwrap().path()) {
+        if file.extension().is_some_and(|e| e == "wgsl") {
+            let called = called_entries(&fs::read_to_string(&file).unwrap());
+            assert!(called.is_empty(), "{}: {called:?}", file.display());
+        }
+    }
 }

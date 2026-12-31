@@ -912,6 +912,32 @@ fn a_finer_copy_that_fails_or_goes_leaves_the_map_as_it_was() {
     assert!(board.work()[0][1] > 10_000);
 }
 
+/// The Low setting for slower computers has no finer copies. The page asks what to fetch before the next picture.
+#[test]
+fn on_low_no_finer_copy_is_fetched_or_drawn() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let good = finer([12_000, 8_000], [1536, 1024]);
+    let mut board = country(&gpu, &[HOME], |_| true);
+    look(&gpu, &mut board, 4., 1.);
+    assert_eq!(board.packs_close(), [CLOSE]);
+    board.set_low_quality(&gpu.device, true);
+    assert!(board.packs_close().is_empty(), "at once");
+    let light = board.work()[0][1];
+    look(&gpu, &mut board, 4., 1.);
+    assert!(board.packs_close().is_empty());
+    board.set_low_quality(&gpu.device, false);
+    look(&gpu, &mut board, 4., 1.);
+    come(&gpu, &mut board, &good, true).unwrap();
+    settle(&gpu, &mut board);
+    assert!(board.work()[0][1] > light + 5_000);
+    // One that shows goes with the next picture.
+    board.set_low_quality(&gpu.device, true);
+    look(&gpu, &mut board, 4., 1.);
+    assert!(board.work()[0][1] <= light && board.packs_close().is_empty());
+}
+
 /// Times a close view with 1, 7 and 20 Spearmen, all of them with the budget of a finished pack, against their lighter copies.
 #[test]
 #[ignore = "takes a quiet machine"]

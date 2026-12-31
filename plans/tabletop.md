@@ -122,6 +122,9 @@ A boat rides the swell (`afloat.rs`): it tips and lifts in the beat and the way 
 rolls a little in its own time. Where its hull meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
 shows too. It lies level under way and as it goes down, and rides on through a shot. The page isn't told, so its badge stays put.
 
+Going aboard or ashore, the figure and the boat are both on the map for a moment (#4464, `31-3d-boarding-at-the-waterline.md`). The
+boat waits just off the beach, and one fades into the other past the water's edge. Where each is follows only from how far the unit has gone.
+
 The water at a finished built wonder stirs too (#3652): the Marib Dam, Grand Canal, Suez Canal, Venetian Arsenal,
 Bletchley Park, Great Library and Kennedy Space Center. `tools/art/tabletop/landmark_water.py` marks it in the packs, with
 the way it runs; run it again after rebuilding one. `stirred` in `models.wgsl` moves light over the wonder's own paint, so
@@ -152,25 +155,29 @@ Every improvement but the plain Farm has parts that move while it is in sight an
 pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for
 8 Hz while a map unit is at least a device pixel.
 
-## What is new settles into place
+## What is new comes in a puff of dust
 
-A new land improvement, a founded or grown town, a wonder and each stage of its building rise out of the ground and come to
-rest in 0.7 seconds (`crates/render/src/board/settling.rs`). What stood nowhere before comes from under the ground. What takes
-the place of something else starts at most 2 units low. In a town that grows only the new houses move, and its Walls never do:
-the page runs its light along new ones. A pennant goes up just after the roof it stands on. An upgraded improvement changes at
-once: the seat is told of its own upgrades alone, so one shows or goes as well when a city changes hands. A camp, a ruin and a
-Royal Tomb also stand there at once: their rows don't tell a tomb that moves from a new one, and the page does not hold a tomb
-back until the turn's production. Several things in one frame set off up to 0.27 seconds apart.
+A new land improvement, a founded or grown town, a wonder and each stage of its building appear behind a puff of dust
+(`crates/render/src/board/settling.rs` says when, `dust.rs` where each part of the dust is, and `spray.wgsl` draws it). Nothing
+slides, grows or is ever half out of the ground (decision `2026-12/31-3d-buildings-come-in-a-puff-of-dust.md`). The dust hides the
+place after 0.14 seconds and is gone after 1.2. Until it hides the place, what stood there before still shows: a wonder's last
+stage, another kind of work, or the whole old town with its pennants (`Models::set_aside`). A town that grows has dust all over,
+since its old houses make room for the new ones. New Walls on their own have none: the page runs its light along them. The dust
+also takes the contact shade off what it hides, or the edges of a building would show on top of it. What is painted
+on the ground, such as a farm's fields and a town's streets, changes at once, and only what stands on it waits for the dust.
+Fishing boats and other works at sea raise none. An upgraded improvement
+changes at once: the seat is told of its own upgrades alone, so one shows or goes as well when a city changes hands. A camp, a
+ruin and a Royal Tomb also stand there at once: their rows don't tell a tomb that moves from a new one, and the page does not
+hold a tomb back until the turn's production. Several things in one frame set off up to 0.15 seconds apart.
 
-The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So nothing
-settles in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
-sight while it rises is at rest when it comes back. A new wonder or town may need a pack that is still loading: it rises if
-the pack comes within 2 seconds, and otherwise simply stands there when it comes. A rise ends with what it was for: once that
-is gone, is something else, or lies hidden under a tomb or a wonder's site, nothing there rises for it. A new age counts only
-where it changes the look of a town (`towns::look`): one that brings no new house starts no rise and ends none. The page keeps
+The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So there is no
+dust in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
+sight in its dust has none when it comes back. A new wonder or town may need a pack that is still loading: it has its dust if
+the pack comes within 2 seconds, and otherwise simply stands there when it comes. Dust ends with what it was for: once that
+is gone, is something else, or lies hidden under a tomb or a wonder's site, there is none for it. A new age counts only
+where it changes the look of a town (`towns::look`): one that brings no new house starts no dust and ends none. The page keeps
 the turn's order by sending each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an
-earlier turn. While something rises in view, `Board::rising` asks for the next frame at once. On a stopped clock all is at
-rest.
+earlier turn. While dust is in view, `Board::rising` asks for the next frame at once. On a stopped clock there is none.
 
 ## Walking on the 3D map
 
@@ -181,12 +188,14 @@ A horse also goes through a full round.
 
 An ordinary march row (clip 1) carries progress and total distance in hexes, plus the distance the wheels
 have rolled. A wait splits the last hex into two parts so a foot lands at the edge. A soldier waiting for
-someone else's kill takes two steps on each half. Two other row numbers use the same march animation.
+someone else's kill takes two steps on each half. Three other row numbers use the same march animation.
 
 - Clip 6 counts single steps after a win. The renderer halves the count for a pack with `twice`. With
   time for a full advance, the winner takes two steps onto the empty hex and one more as he turns back.
 - Clip 7 closes a soldier's stride when a blow interrupts the march. The wheel travel slot carries the
   milliseconds left before the blow. Over the last 210 ms the legs ease back to the standing pose.
+- A march number below zero (-1, -6 or -7) is the same march, fading: the fade slot then says how much is gone. A unit going
+  aboard or ashore sends it, with a second row for its boat (`shoreOf` in `unitPoses.ts`).
 
 The page keeps its usual move and combat times. Legs follow the steps across bends, while the ring eases
 along the path. At either end the figure blends with its current standing pose.

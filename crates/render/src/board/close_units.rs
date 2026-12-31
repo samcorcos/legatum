@@ -187,7 +187,15 @@ impl CloseUnits {
 impl Board {
     /// The finer packs that the view asks for now. They come after everything a first picture needs.
     pub fn packs_close(&self) -> Vec<String> {
+        if !self.shows_close() {
+            return vec![];
+        }
         self.close_units.wanted().to_vec()
+    }
+
+    /// Whether any unit may show its finer copy. On Low none does, and no finer pack is fetched.
+    fn shows_close(&self) -> bool {
+        self.close_ups && self.high_quality()
     }
 
     /// Say whether a piece has a finer pack, for a test of one that is not in the game.
@@ -213,7 +221,8 @@ impl Board {
         }
         let size = scale(view, density);
         let (mut near, mut shown) = (BTreeMap::new(), BTreeMap::new());
-        let zoomed = self.close_ups && view.zoom >= ZOOM;
+        let on = self.shows_close();
+        let zoomed = on && view.zoom >= ZOOM;
         // One in the air keeps its lighter copy, whose loose parts are told apart (`flight::aloft`).
         let poses = self.poses.iter();
         for p in poses.filter(|p| zoomed && p.fade < 1. && p.air.is_none()) {
@@ -237,7 +246,7 @@ impl Board {
             }
         }
         self.close_units.shown = shown;
-        for name in self.close_units.step(&near, self.drawn, self.close_ups) {
+        for name in self.close_units.step(&near, self.drawn, on) {
             self.models.let_go(d, &name);
         }
     }
@@ -245,7 +254,7 @@ impl Board {
     /// Get the shaders of the finer copies ready, one a frame, once the map is all there: they may not hold up its first picture, nor the
     /// first zoom. The last of these frames also uses them, in a picture nobody sees (`warm.rs`).
     pub(super) fn warm_close(&mut self, d: &Device, q: &Queue) {
-        if self.close_units.warm != Warm::Begins || !self.close_ups {
+        if self.close_units.warm != Warm::Begins || !self.shows_close() {
             return;
         }
         let Some(unit) = self.offered_here().cloned() else {
@@ -255,7 +264,8 @@ impl Board {
         if self.models.ready_to_grow(d, &unit) {
             self.close_units.warm = Warm::Done;
             self.close_units.warms = Some((unit, nobody(d)));
-            self.run_unseen(d, q, Default::default(), Default::default());
+            // The final passes of High and Low were both used as the map opened, and what grows is drawn alike in both.
+            self.run_unseen(d, q, Default::default(), Default::default(), false);
             self.close_units.warms = None;
         }
     }
@@ -271,7 +281,7 @@ impl Board {
         let waits = self.close_units.warm == Warm::Waits && self.offered_here().is_some();
         if waits
             && self.ground.groups.is_some()
-            && self.close_ups
+            && self.shows_close()
             && !self.painting()
             && self.packs_wanted().is_empty()
         {

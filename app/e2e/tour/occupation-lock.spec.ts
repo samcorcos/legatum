@@ -165,7 +165,7 @@ for (const size of SIZES) test.describe(`occupation lock ${size.name}`, () => {
     await clearTurnStory(page);
     const city = await hexPoint(page, CAPTURE_AT);
     await page.mouse.move(city.x, city.y);
-    await expect(page.getByTestId('tile-city-production')).toContainText('Occupied: Vestige builds and buys nothing until Peace with');
+    await expect(page.getByTestId('tile-city-production')).toContainText('Builds and buys nothing until Peace with');
     await expect(page.locator('.tilecard')).not.toContainText('No production chosen');
     await shot(page, size, 'c2-frozen-city-tile-card');
 
