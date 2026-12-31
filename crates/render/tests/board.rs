@@ -4670,7 +4670,7 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
             "no gateways yet, so nobody shows"
         );
         assert_eq!(board.ambient(), 0);
-        shot(&mut board, 0.);
+        let bare = shot(&mut board, 0.);
         send(&mut board, 40, era);
         let still = shot(&mut board, 0.);
         assert_eq!(board.ambient(), 0, "a stopped clock asks for no frames");
@@ -4686,10 +4686,8 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         looks.push(still);
         let shut = serde_json::json!([0, [{"path": path, "load": 40, "era": era}], [from + 5]]);
         board.update_caravans(&shut.to_string()).unwrap();
-        assert!(
-            shot(&mut board, 0.) == empty,
-            "nobody goes to a fight, era {era}"
-        );
+        let closed = differ(&shot(&mut board, 0.), &bare);
+        assert_eq!(closed, 0, "nobody goes to a fight, era {era}");
     }
     // A town's pennants beside the road ask for fewer frames, and take none from the caravans.
     let mut board = open(true);
