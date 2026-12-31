@@ -1002,9 +1002,15 @@ fn finish_pursuits(
         };
         let start = chase.map(|c| c.1);
         let target_now = state.units.get(&target).map(|t| (t.owner, t.kind, t.pos));
-        // A target destroyed this turn is named from its last battle.
+        // A destroyed target may have been the attacker in its last battle.
         let who = target_now.map(|t| (t.0, t.1)).or_else(|| {
             events[first_event..].iter().rev().find_map(|e| match e {
+                Event::UnitDestroyed {
+                    unit,
+                    owner,
+                    unit_kind,
+                    ..
+                } if *unit == target => Some((*owner, *unit_kind)),
                 Event::Battle {
                     defender:
                         crate::events::Defender::Unit {
@@ -1062,7 +1068,12 @@ fn finish_pursuits(
             continue;
         }
         let Some((_, _, target_pos)) = target_now.filter(|t| !state.same_team(owner, t.0)) else {
-            // Destroyed or captured: the order is complete.
+            // A missing report would tell the player the target died out of sight.
+            // visible_events uses its last known identity and drops the line for a visible death.
+            if out_of_sight && chase.is_some() && fought.is_none() && !p.fought_escort.contains(&id)
+            {
+                report(events, PursuitOutcome::LostSight, None);
+            }
             void_pursuit(state, id);
             continue;
         };
