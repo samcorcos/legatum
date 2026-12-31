@@ -138,6 +138,13 @@ fn errors(s: &GameState, p: PlayerId, orders: &[Order]) -> Vec<String> {
         .collect()
 }
 
+/// `team`'s remembered conquest points before their weight.
+fn usual(s: &GameState, team: TeamId) -> i32 {
+    let all = s.diplomacy.iter().flat_map(|d| &d.limited.conquests);
+    let of = all.filter(|c| c.team == team);
+    of.map(|c| c.cities + c.payments).sum()
+}
+
 fn step(s: &GameState, orders: &[(PlayerId, Vec<Order>)]) -> (GameState, Vec<Event>) {
     resolve_turn(s, &orders.iter().cloned().collect::<BTreeMap<_, _>>())
 }
@@ -565,8 +572,8 @@ fn another_peoples_first_capital_goes_home_or_to_the_conqueror() {
         let shown = player_view(&s, SELLER).byzantine_capitals[0].conquests;
         let (next, events) = step(&s, &[]);
         // Only a first capital nobody is left to take back counts, and the forecast says so.
-        let points = limited_wars::conquest_points(&next, next.team_of(SELLER));
-        let expected = if founder_alive { 2 } else { 4 };
+        let points = usual(&next, next.team_of(SELLER));
+        let expected = if founder_alive { 800 } else { 1600 };
         assert_eq!((shown, points), (expected, expected), "{founder_alive}");
         let owner = if founder_alive { THIRD } else { SELLER };
         assert_eq!(next.cities[&celtic].owner, owner, "{founder_alive}");
@@ -847,7 +854,7 @@ fn byzantiums_that_take_each_others_capital_both_stand_whatever_the_unit_ids() {
         assert_eq!(next.capital_of(BYZ).map(|c| c.id), Some(ours), "{tag}");
         assert_eq!(next.capital_of(THIRD).map(|c| c.id), Some(theirs), "{tag}");
         for team in [BYZ, THIRD].map(|p| s.team_of(p)) {
-            assert_eq!(limited_wars::conquest_points(&next, team), 0, "{tag}");
+            assert_eq!(usual(&next, team), 0, "{tag}");
         }
     }
 }
@@ -877,8 +884,8 @@ fn a_fallen_byzantiums_conquest_passes_to_its_own_conqueror() {
             assert_eq!((c.owner, c.occupied_from), (SELLER, None), "{tag}");
         }
         assert_eq!(camps(&next).len(), 3, "{tag}");
-        let points = limited_wars::conquest_points(&next, s.team_of(SELLER));
-        assert_eq!(points, 4, "{tag}");
+        let points = usual(&next, s.team_of(SELLER));
+        assert_eq!(points, 1600, "{tag}");
     }
 }
 
@@ -1010,8 +1017,8 @@ fn a_conquest_that_passes_to_a_teammate_goes_home_instead() {
         assert_eq!(next.capital_of(BYZ).map(|c| c.id), Some(ours), "{tag}");
         // Only the enemy's town becomes a camp.
         assert_eq!(camps(&next), [s.cities[&other].pos], "{tag}");
-        let points = limited_wars::conquest_points(&next, s.team_of(SELLER));
-        assert_eq!(points, 2, "{tag}");
+        let points = usual(&next, s.team_of(SELLER));
+        assert_eq!(points, 800, "{tag}");
     }
 }
 
@@ -1054,7 +1061,7 @@ fn an_ally_rescues_the_capital() {
             })
             .collect();
         assert_eq!(freed, [(SELLER, BYZ, Some(THIRD))], "{friend:?}");
-        assert_eq!(limited_wars::conquest_points(&next, s.team_of(THIRD)), 0);
+        assert_eq!(usual(&next, s.team_of(THIRD)), 0);
         // It is still the capital: losing it later ends the empire.
         next.units.clear();
         storm(&mut next, cities[0], SELLER, h(4, 5));
@@ -1135,8 +1142,8 @@ fn a_conquest_that_passes_to_an_ally_goes_home_instead() {
         }
         assert_eq!(next.capital_of(BYZ).map(|c| c.id), Some(ours));
         assert_eq!(camps(&next), [s.cities[&other].pos], "first {first:?}");
-        let points = limited_wars::conquest_points(&next, s.team_of(SELLER));
-        assert_eq!(points, 2, "only THIRD's capital");
+        let points = usual(&next, s.team_of(SELLER));
+        assert_eq!(points, 800, "only THIRD's capital");
     }
 }
 
@@ -1720,7 +1727,8 @@ fn a_town_returned_the_same_turn_becomes_a_camp() {
 }
 
 /// Whether Byzantium owns or only occupies a town the viewer has not seen decides what becomes of
-/// it, so the stakes a rival is shown must not change with it.
+/// it, so the stakes a rival is shown must not change with it. Every known empire's lawful number
+/// of cities is public (`LimitedWarsView::standings`), so what the fall adds to it is compared.
 #[test]
 fn the_stakes_never_tell_what_an_unseen_town_is() {
     let (mut s, cities) = collapse_world(&[]);
@@ -1732,7 +1740,20 @@ fn the_stakes_never_tell_what_an_unseen_town_is() {
             let light = view::player_view_detail(s, p, &public, detail);
             assert_eq!(light.byzantine_capitals, view.byzantine_capitals);
         }
-        view.byzantine_capitals
+        let mut stakes = view.byzantine_capitals;
+        let known = view.diplomacy.limited.clone().unwrap().standings;
+        for f in stakes.iter().filter(|f| f.charge.is_some()) {
+            let public = conquest_charge::charge(&f.standings, view.team, f.conquests, 0);
+            assert_eq!(f.charge, Some(public));
+        }
+        for r in stakes.iter_mut().flat_map(|f| &mut f.standings) {
+            r.cities -= known.iter().find(|k| k.player == r.player).unwrap().cities;
+        }
+        // The weight follows from those public numbers, as just checked.
+        for c in stakes.iter_mut().filter_map(|f| f.charge.as_mut()) {
+            (c.position, c.points) = (position::position(&[], TeamId(0)), 0);
+        }
+        stakes
     };
     let owned = (shown(&s, SELLER), shown(&s, BYZ));
     s.cities.get_mut(&hidden).unwrap().occupied_from = Some(THIRD);
@@ -1839,16 +1860,16 @@ fn a_rescue_can_be_ordered_by_byzantium_or_a_teammate_but_not_an_ally() {
 /// the same amount of anger from other civs and coalition building against you."
 #[test]
 fn the_fall_angers_neighbours_as_much_as_a_peace_for_the_same_cities() {
-    let points = |s: &GameState, p| limited_wars::conquest_points(s, s.team_of(p));
+    let points = |s: &GameState, p| usual(s, s.team_of(p));
     let (mut s, [capital, a, b]) = {
         let (s, c) = collapse_world(&[]);
         (s, [c[0], c[1], c[2]])
     };
     s.player_mut(THIRD).faction = Faction::Athens;
     occupy(&mut s, a, SELLER, 0);
-    // The order that could take the capital says it first: 2 for an original capital, 1 for the town.
+    // The order that could take the capital says it first: 8 for an original capital, 4 for the town.
     let shown = player_view(&s, SELLER).byzantine_capitals[0].clone();
-    assert_eq!(shown.conquests, 3);
+    assert_eq!(shown.conquests, 1200);
     let (next, _) = step(&s, &[]);
     assert!(!next.player(BYZ).alive);
     assert_eq!(points(&next, SELLER), shown.conquests);
@@ -1866,6 +1887,7 @@ fn the_fall_angers_neighbours_as_much_as_a_peace_for_the_same_cities() {
         to: peace.team_of(BYZ),
         cities: vec![capital, a],
         impose: true,
+        concession: None,
     };
     // One turn for the War to be on the books.
     let (peace, _) = step(&peace, &[]);
@@ -1881,13 +1903,13 @@ fn the_fall_angers_neighbours_as_much_as_a_peace_for_the_same_cities() {
     );
     let (next, _) = step(&s, &[]);
     assert_eq!(next.cities[&b].owner, THIRD);
-    assert_eq!((points(&next, SELLER), points(&next, THIRD)), (3, 1));
+    assert_eq!((points(&next, SELLER), points(&next, THIRD)), (1200, 400));
 
     // Towns that turn barbarian cost nobody anything.
     let (s, _) = collapse_world(&[]);
     let (next, _) = step(&s, &[]);
     assert_eq!(camps(&next).len(), 2);
-    assert_eq!((points(&next, SELLER), points(&next, THIRD)), (2, 0));
+    assert_eq!((points(&next, SELLER), points(&next, THIRD)), (800, 0));
 }
 
 #[test]
@@ -2108,8 +2130,14 @@ fn the_forecast_of_a_random_fall_matches_the_next_turn() {
         }
         falls += 1;
         let team = next.team_of(SELLER);
-        let points = limited_wars::conquest_points(&next, team);
+        let points = usual(&next, team);
         assert_eq!(shown.conquests, points, "seed {seed}");
+        // And as much as they count.
+        assert_eq!(
+            shown.charge.unwrap().points,
+            limited_wars::conquest_points(&next, team),
+            "seed {seed}"
+        );
         assert!(!shown.others, "seed {seed}: nothing is hidden");
         let d = s.diplomacy.as_ref().unwrap();
         let could: Vec<TeamId> = (next.teams().into_iter())
@@ -2125,7 +2153,7 @@ fn the_forecast_of_a_random_fall_matches_the_next_turn() {
         most = most.max(points);
     }
     // The cases that matter all came up.
-    assert!(falls > 300 && listed > 100 && unlisted > 30 && most >= 5);
+    assert!(falls > 300 && listed > 100 && unlisted > 30 && most >= 2000);
 }
 
 /// Nothing hidden shows through: when a change to unseen cities leaves the rest of the view as it

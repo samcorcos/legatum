@@ -1507,8 +1507,6 @@
   },
   "cityHeal": 20,
   "cityHp": 200,
-  "cityUpkeepFree": 5,
-  "cityUpkeepRateCap": 5,
   "classBonusPercent": 40,
   "coloniaBorderReach": 2,
   "coloniaLevel": 2,
@@ -25012,8 +25010,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -25188,8 +25185,7 @@
       ],
       "Chivalry": [],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Oil Wells +1 Gold"
@@ -25362,8 +25358,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -25540,8 +25535,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -25716,8 +25710,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -25886,8 +25879,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -26235,8 +26227,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -26413,8 +26404,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -26591,8 +26581,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -26769,8 +26758,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -26947,8 +26935,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",
@@ -27125,8 +27112,7 @@
         "Cataphracts can upgrade to Knights"
       ],
       "CodeOfLaws": [
-        "Every city claims its best available ring-2 tile",
-        "1 more city is free of upkeep"
+        "Every city claims its best available ring-2 tile"
       ],
       "Combustion": [
         "Cavalry can upgrade to Early Tanks",

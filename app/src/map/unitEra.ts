@@ -9,6 +9,7 @@
 import type { Faction, PlayerView, UnitKind, UnitView } from '../types';
 import { isWaterTerrain, attacksInMelee, itemName, unitEraTier, unitStatsFor } from '../data';
 import { addFightClassBonus, unitAttackStrength, unitDefenseStrength, unitRangedStrength } from '../combat';
+import { isBarbarian } from '../barbarians';
 import { atWar } from '../diplomacy';
 import { distance, tileIndex } from '../hex';
 import { reachTiles } from './reach';
@@ -26,7 +27,9 @@ export const plaqueEra = (era: number) => Math.max(0, Math.min(ROMAN.length - 1,
 
 export const unitEra = (kind: UnitKind): number => unitEraTier(kind);
 
-/** What an Easy or Normal AI's units lose off `base` strength (core `handicap::strength_change`). */
+/** Who that loss is put down to: barbarians have no AI level of their own. */
+export const easierNote = (u: UnitView): string => (isBarbarian(u.owner) ? 'easier game' : 'easier AI');
+/** What a unit on an easier level loses off `base` strength (core `handicap::strength_change`). */
 export const handicapLoss = (u: UnitView, base: number): number => Math.floor((base * (u.handicap ?? 0) + 50) / 100);
 
 const MATCHUP_CACHE_LIMIT = 2048;

@@ -73,7 +73,7 @@ async function boot(page: Page, width: number, height: number) {
 }
 
 for (const { width, height } of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
-  test(`unmet empire stays hidden before Declare War and is named consistently once queued (${width}x${height})`, async ({ page }) => {
+  test(`unmet empire stays hidden before Declare War and once War is queued (${width}x${height})`, async ({ page }) => {
     await boot(page, width, height);
 
     // Before declaring War: city panel hides faction, uses plain Walls, and offers Declare War….
@@ -94,21 +94,24 @@ for (const { width, height } of [{ width: 1000, height: 600 }, { width: 1440, he
     const dialog = page.getByRole('dialog', { name: 'Declare War on an unknown empire?' });
     await expect(dialog).toBeVisible();
     await expect(dialog).not.toContainText(/Switzerland|Swiss/);
+    // Their army points are no more public than their name (#4553); yours still show, and the sentence fits its column.
+    const unknown = dialog.getByTestId('army-unknown');
+    await expect(unknown).toHaveText("You haven't met this empire. Its army strength is unknown.");
+    expect(await unknown.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+    await expect(dialog.getByText(/army points$/)).toHaveCount(1);
 
     if (SHOTS) {
       await page.waitForTimeout(250);
       await page.screenshot({ path: `${SHOTS}/unmet-war-prompt-${width}x${height}.png` });
     }
 
-    // Confirm Declare War: notice, city panel, and foreign city actions all name Switzerland consistently.
+    // Confirm Declare War: the order can still be cancelled, so the notice and the panel name nobody (#4553).
     await dialog.getByRole('button', { name: 'Declare War' }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator('.toast')).toContainText('War declared on Switzerland; it starts this turn');
-    await expect(panel).toContainText('Switzerland');
-    await expect(panel).toContainText('Alpine Redoubt');
-    await expect(panel).toContainText('War declared on Switzerland this turn; it starts this turn.');
-    await expect(panel.getByRole('button', { name: 'Diplomacy with Switzerland' })).toBeVisible();
-    await expect(panel).not.toContainText(/unknown empire/i);
+    await expect(page.locator('.toast')).toContainText('War declared on an unknown empire; it starts this turn');
+    await expect(panel).toContainText('War queued');
+    await expect(panel).toContainText('War declared on an unknown empire this turn; it starts this turn.');
+    await expect(panel).not.toContainText(/Switzerland|Swiss|Alpine Redoubt|Diplomacy/);
 
     // Wait until every invalidated terrain chunk around Bern has finished repainting.
     await expect.poll(() => page.evaluate(() => {
@@ -121,7 +124,7 @@ for (const { width, height } of [{ width: 1000, height: 600 }, { width: 1440, he
       await page.screenshot({ path: `${SHOTS}/after-declare-city-${width}x${height}.png` });
     }
 
-    // Hover Bern's tile: TileCard shows Switzerland, Alpine Redoubt, and "War declared" (not "Peace").
+    // Hover Bern's tile: TileCard says "War queued" (not "Peace") of an unknown empire.
     const tileCard = page.locator('.tilecard');
     await expect.poll(async () => {
       const at = await page.evaluate(() => {
@@ -134,15 +137,31 @@ for (const { width, height } of [{ width: 1000, height: 600 }, { width: 1440, he
       await page.mouse.move(at.x, at.y, { steps: 3 });
       return tileCard.isVisible();
     }, { intervals: [300, 600, 1000] }).toBe(true);
-    await expect(tileCard).toContainText('Switzerland');
-    await expect(tileCard).toContainText('Alpine Redoubt');
-    await expect(tileCard).toContainText('War declared');
-    await expect(tileCard).not.toContainText('Peace');
+    await expect(tileCard).toContainText('Unknown empire');
+    await expect(tileCard).toContainText('War queued');
+    await expect(tileCard).not.toContainText(/Switzerland|Swiss|Alpine Redoubt|Peace/);
 
     if (SHOTS) {
       await page.waitForTimeout(250);
       await page.screenshot({ path: `${SHOTS}/after-declare-tilecard-${width}x${height}.png` });
     }
+
+    // Rivals and the ribbon mark the War on an unknown row, with none of its numbers.
+    await page.getByTestId('leader-ribbon-toggle').click();
+    const row = page.locator('.rv-row.unmet');
+    await expect(row).toContainText('Unknown');
+    await expect(row).toContainText('War queued');
+    await expect(row).toContainText('Not met yet');
+    await expect(page.getByTestId('leader-ribbon')).not.toContainText(/Switzerland|Swiss/);
+    if (SHOTS) {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${SHOTS}/after-declare-rivals-${width}x${height}.png` });
+    }
+
+    // Cancelling it clears the marks, and nothing was learned.
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders(() => []));
+    await expect(row).not.toContainText('War queued');
+    await expect(page.locator('body')).not.toContainText(/Switzerland|Swiss|Alpine Redoubt/);
   });
 }
 

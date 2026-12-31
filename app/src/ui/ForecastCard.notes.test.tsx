@@ -12,7 +12,7 @@ import type { BattleForecast, CityAssaultForecast, Faction, Hex, PlayerView, Uni
 
 /** Where the card puts each line (the shot alternative and the risk line have their own layout or no testid). */
 const TESTID: Record<string, string> = {
-  'capital-vp': 'forecast-capital-vp', hold: 'forecast-hold', homecoming: 'forecast-homecoming', upkeep: 'capture-city-upkeep', sack: 'forecast-sack',
+  'capital-vp': 'forecast-capital-vp', hold: 'forecast-hold', homecoming: 'forecast-homecoming', sack: 'forecast-sack',
   outrider: 'forecast-outrider', era: 'forecast-era', aftermath: 'forecast-aftermath', lock: 'forecast-occupation-lock', 'last-city': 'forecast-last-city', conquests: 'forecast-conquests',
   garrison: 'forecast-garrison', spill: 'forecast-spill', walls: 'forecast-walls', 'city-heal': 'forecast-city-heal', counter: 'forecast-counter-split',
   'city-fire': 'forecast-city-fire', 'city-fire-elsewhere': 'forecast-city-fire-elsewhere', 'no-city-fire': 'forecast-no-city-fire', route: 'route-warning',
@@ -85,8 +85,8 @@ const scenes: Record<string, (mine?: Faction) => Promise<Scene>> = {
   },
   async constantinople() {
     const s = await scenes.lastCityCapture!(), id = s.v.cities.find((c) => c.name === 'Geneva')!.id;
-    s.v.diplomacy.limited = { target: 3, first_target: null, conquests: [], wars: [] } as never;
-    s.v.byzantine_capitals = [{ player: 2, capital: id, towns: 4, unseen: 1, camps: true, conquests: 4, joiners: [1] }];
+    s.v.diplomacy.limited = { target: 1200, first_target: null, conquests: [], wars: [] } as never;
+    s.v.byzantine_capitals = [{ player: 2, capital: id, towns: 4, unseen: 1, camps: true, conquests: 1600, charge: { cities: 1600, payments: 0, points: 1600, position: { power: 100, army: 100, cities: 100, average: 100, weight: 100 } }, joiners: [1] }];
     return s;
   },
   async spearOnRider() {
@@ -132,8 +132,7 @@ describe('the desktop forecast card shows the shared lines (issue 2142)', () => 
         if (!id) continue;
         const el = card.querySelector(`[data-testid="${id}"]`);
         expect(el, n.key).not.toBeNull();
-        // The upkeep line draws its amounts as icons and numbers (Amounts), so only its place is checked.
-        if (n.key !== 'upkeep') expect(el!.textContent, n.key).toContain(n.text);
+        expect(el!.textContent, n.key).toContain(n.text);
       }
       // Every card line with a testid from TESTID is one forecastLines gave: the card adds none of its own.
       const keys = new Set(lines.notes.map((n) => n.key));

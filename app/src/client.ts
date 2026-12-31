@@ -19,7 +19,7 @@ import type {
   TurnResult,
 } from './types';
 
-import type { SettlementScore, SettlementSite, SiteBlocker } from './types';
+import type { Concession, SettlementFill, SettlementFillRequest, SettlementScore, SettlementSite, SiteBlocker } from './types';
 
 export interface EndTurnAsyncOptions {
   /** Player seats to read PlayerViews for after resolution (ignored when `observerView` is true). */
@@ -96,8 +96,10 @@ export interface GameClient {
    * offer from `from` carrying `goldPerTurn` and strategic `resources` (positive: `from` supplies).
    */
   suggestTradeGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: import('./types').ResourceTerm[], foodPerTurn?: number): DealSuggestion;
-  /** Whether AI empire `to` would sign Peace with `from` on these cities now; null when it can't say. Local games only. */
-  settlementAnswer?(from: number, to: number, cities: readonly number[]): boolean | null;
+  /** Whether AI empire `to` would sign Peace with `from` on these cities and this payment now; null when it can't say. Local games only. */
+  settlementAnswer?(from: number, to: number, cities: readonly number[], concession?: Concession | null): boolean | null;
+  /** "What else can I get in payment?": the best payment the AI would sign that keeps what is locked. Null when it can't say. */
+  settlementFill?(from: number, request: SettlementFillRequest): SettlementFill | null;
   /** The same quote asked of an online game's host (online games only; see `canQuoteDeals`). */
   requestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: readonly import('./types').ResourceTerm[], foodPerTurn?: number): Promise<DealSuggestion>;
   /** Whether `requestDealGold` can be answered now (the host supports it and is connected). */

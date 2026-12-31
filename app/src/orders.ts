@@ -34,7 +34,7 @@ import { eligibleUpgradeTarget, pendingSpend } from './ui/productionPurchases';
 import { hasRangedShot } from './rangedTargets';
 import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
-import { actTitle, demandName, ourAct, settledCount } from './limitedWars';
+import { actTitle, demandName, ourAct, paidText, settledCount, weDemand } from './limitedWars';
 import { perkName } from './promotion';
 import { sweepNext } from './sweep';
 import { missionText } from './missions/catalog';
@@ -455,7 +455,7 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       const terms = sentOfferGold(o);
       return `${label}${cost ? `${cost} on activation` : ''}${terms ? ` · ${terms}` : ''} · arrives turn ${view.turn + 1}`;
     }
-    case 'ProposeSettlement': return `${actTitle(view, o.to, ourAct(view, o))}: ${settledCount(o.cities.length)} · ${o.impose ? 'from' : 'arrives'} turn ${view.turn + 1}`;
+    case 'ProposeSettlement': return `${actTitle(view, o.to, ourAct(view, o), weDemand(view, o))}: ${settledCount(o.cities.length)}${o.concession ? ` · ${paidText(view, o.concession, o.impose)}` : ''} · ${o.impose ? 'from' : 'arrives'} turn ${view.turn + 1}`;
     case 'RespondToProposal':
       if (call) {
         const lapse = o.accept && joinLapse(view, call);

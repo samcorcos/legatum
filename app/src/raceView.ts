@@ -25,7 +25,7 @@ export function rowRelation(
     // A surprise war starts this turn; one that breaks an Alliance starts next turn (the War plate says the same).
     const war = warDeclaration(view, row.team);
     const starts = 'action' in war && war.action.effective_turn > view.turn ? `It starts on turn ${war.action.effective_turn}.` : 'It starts this turn.';
-    return { kind: 'war', declared: true, text: 'War declared', title: `Your declaration of War. ${starts}` };
+    return { kind: 'war', declared: true, text: row.unmet ? 'War queued' : 'War declared', title: `Your declaration of War. ${starts}` };
   }
   const state = relation?.state ?? 'War';
   // An Alliance offer queued this turn shows on the empire's row too (the coalition strip queues them).
