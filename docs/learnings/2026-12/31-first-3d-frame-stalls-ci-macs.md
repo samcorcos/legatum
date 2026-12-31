@@ -7,5 +7,14 @@
 - **Where the time goes:** the first use of the two shaders that paint the ground's pages (`paint_page` and `paint_page_and_crops`). In 16 openings timed pass by pass on a GitHub Mac, the first frame took 2.1 to 3.7 seconds (middle value 2.7), nearly all of it there. The next frame finished within 0.16 seconds, even when it painted 32 pages. How the time splits between the two shaders is not clear.
 - **Why, probably:** these virtual graphics cards seem to finish compiling a shader only when something first draws with it. That fits the timings but is not proven. Each opening pays again, because it has a new graphics device.
 - **Changed after that:** the map paints one page with nothing on it as soon as it opens (`Board::warm`), so the shaders are ready sooner. It runs the real painting code, so a new ground shader is covered without a list to maintain. On an Intel graphics card, over 4 openings each way on a busy server, the middle time from Start game to the first finished 3D frame fell from 3.0 to 2.2 seconds.
+- **Measured on one GitHub Mac, 8 openings each way, in turn:**
+
+  | Middle value (longest) | Without | With |
+  | --- | --- | --- |
+  | Start game to the first finished 3D frame | 5.3 s (7.7) | 4.7 s (5.1) |
+  | The first frame's own work on the graphics card | 2.2 s (2.7) | 1.2 s (1.3) |
+  | Longest time without a new picture | 2.0 s (2.3) | 1.3 s (1.5) |
+
+  The 7.7 seconds was the first opening of the run. Without it, the middle value without the warm-up is 5.0 seconds. 7 of 8 starts with the warm-up took less than 5 seconds, against 3 of 8. The first frame still takes 1.2 seconds, so the warm-up removes about half of its cost, and what the rest is has not been measured.
 - **Tests now take a turn to open the map too:** the slow work moved from the first frame to the opening, where the turns didn't cover it.
 - **To time it:** wrap `GPUQueue.submit` and wait on `onSubmittedWorkDone` for each submission. Test durations alone don't show it.
