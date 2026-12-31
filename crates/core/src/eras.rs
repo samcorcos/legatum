@@ -86,8 +86,9 @@ const fn t(
     }
 }
 
-/// A row only Industry (Beta) plays (`INDUSTRY_ONLY`), so the README's count of Standard's
-/// technologies leaves it out (`tools/gates/public-claims.py` counts the `t` rows).
+/// A row only the Industry tree plays (`INDUSTRY_ONLY`). New games use that tree, so the README's
+/// count includes it: `tools/gates/public-claims.py` counts the `t` and `industry` rows, without
+/// the technologies in `STANDARD_ONLY`.
 const fn industry(
     id: TechId,
     name: &'static str,

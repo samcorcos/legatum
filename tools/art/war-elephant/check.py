@@ -10,6 +10,8 @@ import sys
 
 import numpy as np
 
+from moves import ARMS
+
 HERE = Path(__file__).resolve().parent
 PARTS = json.loads((HERE / "parts.json").read_text())
 CORNER = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("extra", "u1", 4)])
@@ -79,7 +81,8 @@ def weight(pack, clip, say):
     roll = np.array([-turned(m[B["body"]]) for m in rows])
     for foot in ("hind.left", "fore.left"):
         ankle = np.array(PARTS["legs"][foot][2])
-        gone = np.array([np.linalg.norm(m[B[foot + ".foot"]] @ [*ankle, 1] - ankle) for m in rows])
+        foot_bone = B[foot + ".foot"]
+        gone = np.array([np.linalg.norm((m[foot_bone] - rows[0][foot_bone]) @ [*ankle, 1]) for m in rows])
         slip = gone[roll < 15].max()
         say(f"{foot} foot slides before the roll in the fall", f"{slip:.2f}", slip < 0.25)
         knee = [np.degrees(np.arccos(np.clip((np.trace(m[B[foot + ".upper"]][:, :3].T @ m[B[foot + ".lower"]][:, :3]) - 1) / 2, -1, 1))) for m in rows]
@@ -105,23 +108,46 @@ def main(folder):
     def within(what, value, span):
         say(what, f"{value:.2f} (wanted {span[0]} to {span[1]})", span[0] <= value <= span[1])
 
+    # Gait::plant in march.rs takes the supporting legs from row zero and the body from the walk.
+    # Their hip pivots must still agree in the original body frame.
+    body = pack.poses[0, B["body"]]
+    say("body at rest keeps the walk's origin", "identity", np.array_equal(body, np.eye(3, 4)))
+    for leg, joints in PARTS["legs"].items():
+        gap = np.linalg.norm((pack.poses[0, B[leg + ".upper"]] - body) @ [*joints[0], 1])
+        say(f"{leg} hip at rest", f"{gap:.6f}", gap < 1e-4)
+    strike = pack.list["clips"]["strike"]
+    first = strike["first"]
+    for row in (first, first + strike["count"] - 1, pack.list["clips"]["fall"]["first"]):
+        say(f"row {row} starts or ends at rest", row, np.array_equal(pack.poses[0], pack.poses[row]))
+    hit = pack.poses[first+8:first+13].astype("<f4").tobytes()
+    say("charge at contact", "original rows", hashlib.sha256(hit).hexdigest() ==
+        "171f181cdbeca98dfa77cd0ceb4d07d612dd4335d4ec0251b706dd042ec86594")
+    for who in ("warrior", "mahout"):
+        wrist = np.r_[ARMS[who]["right"]["joints"][2], 1]
+        gap = (pack.poses[:, B[who+".right.fore"]] - pack.poses[:, B[who+".right.hand"]]) @ wrist
+        far = np.linalg.norm(gap, axis=1).max()
+        say(f"{who} keeps his weapon in hand", f"{far:.3f}", far < .05)
     for k in range(len(pack.levels)):
         v, faces, hold = pack.level(k)
-        p = v["p"].astype(float)
-        bone = hold[:, 0][np.arange(len(p)), hold[:, 1].argmax(1)]
+        mesh = v["p"].astype(float)
+        rest = pack.posed(k, 0)
+        bone = hold[:, 0][np.arange(len(mesh)), hold[:, 1].argmax(1)]
         own = lambda *names: np.isin(bone, [k for n, k in B.items() if n in names or n.split(".")[0] in names])  # noqa: E731
-        x, y, z = p.T
+        x, y, z = rest.T
         # What the bending costs: one look at the poses for each bone that holds a corner, no more than the pack before it.
         held = int((hold[np.unique(faces), 1] > 0).sum())
         say("bones held, over all corners", f"{held} (at most {goal['shares'][k]})", held <= goal["shares"][k])
-        print(f"level {k}: {len(faces)} triangles, {len(p)} corners")
+        print(f"level {k}: {len(faces)} triangles, {len(mesh)} corners")
         animal = own("body", "hind", "fore", "head", "ear", "trunk", "tail")
         solid = ~own("stone")
         within("top of the back", z[own("body") & (y < -8) & (y > -16)].max(), goal["back"])
         within("top of the head", z[own("head")].max(), goal["head"])
         within("neck rider's head", z[own("mahout.head")].max(), goal["mahout_head"])
         within("top of the piece", z.max(), goal["top"])
-        within("nose to tail", np.ptp(y[animal]), goal["length"])
+        tip = z[own("trunk.tip")].max()
+        say("highest point of the resting trunk tip", f"{tip:.2f}", tip < 18)
+        # The painting measures the raised trunk. At rest the tusks set the forward extent.
+        within("nose to tail with trunk raised", np.ptp(mesh[animal, 1]), goal["length"])
         within("body width with its cloth", np.ptp(x[own("body")]), goal["width"])
         far = np.hypot(x[solid], y[solid]).max()
         say("reach from the middle", f"{far:.2f}", far <= goal["reach"])
@@ -131,12 +157,12 @@ def main(folder):
         for east in (1, -1):
             for south in (1, -1):
                 foot = own(f"{'fore' if south > 0 else 'hind'}.{'left' if east > 0 else 'right'}.foot")
-                gap = z[foot].min() - top
-                edge = np.hypot(x[foot], y[foot])[z[foot] < top + 0.4].max()
+                gap = rest[foot, 2].min() - top
+                edge = np.linalg.norm(rest[foot & (rest[:, 2] < top + 0.4), :2], axis=1).max()
                 say(f"foot {'east' if east > 0 else 'west'} {'fore' if south > 0 else 'hind'}", f"{gap:+.3f} off the stone, {edge:.1f} out", abs(gap) <= goal["feet_off_stone"] and edge < 18.7)
         # An Asian elephant's ears: against its height at the shoulder, as measured on photographs from the side.
         for side in ("left", "right"):
-            q, tall = p[own(f"ear.{side}")], z[own("body")].max() - top
+            q, tall = rest[own(f"ear.{side}")], z[own("body")].max() - top
             root = np.array(PARTS["joints"][f"ear.{side}"])
             within(f"{side} ear's height", np.ptp(q[:, 2]) / tall, goal["ear"]["height"])
             within(f"{side} ear's breadth", np.linalg.norm((q - root)[:, :2], axis=1).max() / tall, goal["ear"]["breadth"])
@@ -154,32 +180,31 @@ def main(folder):
         flat = (np.ptp(n, axis=1).max(1) <= 2)[soft].mean()
         say("flat triangles", f"{flat:.1%}", flat <= goal["flat_share"])
         # A pack's cross products point inward, against the corners' own directions.
-        q = p[faces]
+        q = mesh[faces]
         cross = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
         wrong = ((cross * n.sum(1)).sum(1) > 0) & (np.linalg.norm(cross, axis=1) > 0.02)
         say("triangles that face the wrong way", f"{wrong.mean():.2%}", wrong.mean() < 0.03)
         # The howdah sits on the back along its whole length: its lowest timber is at or under the top of the cloth.
-        box, back = (dots(p, faces[own(who)[faces].all(1)], 0.5) for who in ("howdah", "body"))
+        box, back = (dots(rest, faces[own(who)[faces].all(1)], 0.5) for who in ("howdah", "body"))
         lift = []
         for at in np.linspace(box[:, 1].min() + 1, box[:, 1].max() - 1, 5):
             low, high = (who[(np.abs(who[:, 1] - at) < 0.6) & (np.abs(who[:, 0]) < 7), 2] for who in (box, back))
             lift.append(low.min() - high.max())
         say("howdah over the back, back to front", " ".join(f"{g:+.1f}" for g in lift), max(lift) <= 0.1)
-        stray = loose(p, faces)
+        stray = loose(rest, faces)
         say("loose parts", stray or "none", not stray)
         # Each rider or load, and what it rests on: pairs of corners that touch at rest must stay together. Every level moves alike.
         pairs = []
         for rider, seat in (("mahout", ("body", "head")), ("warrior", ("howdah",)), ("howdah", ("body",))):
             # The man himself: his hands may let go of what they rest on.
             mine, under = np.flatnonzero(own(rider) if rider == "howdah" else bone == B[rider]), np.flatnonzero(own(*seat))
-            apart = np.linalg.norm(p[mine][:, None] - p[under][None], axis=2)
+            apart = np.linalg.norm(rest[mine][:, None] - rest[under][None], axis=2)
             best = np.argsort(apart.min(1))[:12]
             pairs.append((rider, mine[best], under[apart.argmin(1)[best]]))
         for name, clip in pack.list["clips"].items():
             rows = range(clip["first"], clip["first"] + clip["count"], 3)
-            rest = pack.posed(k, 0)
             for rider, a, b in pairs if k == 0 else ():
-                part = max(np.abs(np.linalg.norm(q[a] - q[b], axis=1) - np.linalg.norm(p[a] - p[b], axis=1)).max() for q in (pack.posed(k, r) for r in rows))
+                part = max(np.abs(np.linalg.norm(q[a] - q[b], axis=1) - np.linalg.norm(rest[a] - rest[b], axis=1)).max() for q in (pack.posed(k, r) for r in rows))
                 say(f"{rider} leaves its seat in the {name}", f"{part:.2f}", part < 0.7)
             if k == 0:
                 # The driver's knees are behind the ears: an ear may lie against a leg, but not go into it.
@@ -204,16 +229,26 @@ def main(folder):
                 say("the soldier's spear from the driver in the strike", f"{gap:.1f}", gap > 5)
             soles = {f"{a}.{b}": (bone == B[f"{a}.{b}.foot"]) & (z < top + 0.6) for a in ("hind", "fore") for b in ("left", "right")}
             if name != "fall":
-                # A foot is on the stone in its own place, or it is in the air. In a walk each goes up once a round, a hind foot and
+                # A foot can step into a wider stance in the strike. In a walk each goes up once a round, a hind foot and
                 # then the fore foot of the same side, and two or more bear weight; in the blow one forefoot stamps.
                 up = {}
+                poses = [pack.posed(k, r) for r in range(clip["first"], clip["first"] + clip["count"])]
                 for foot, mine in soles.items():
-                    off = np.array([np.linalg.norm(pack.posed(k, r)[mine] - rest[mine], axis=1).max() for r in range(clip["first"], clip["first"] + clip["count"])])
-                    deep = min(pack.posed(k, r)[mine][:, 2].min() for r in rows) - top
+                    contact = np.array([q[mine] for q in poses])
+                    height = contact[:, :, 2].min(axis=1)
+                    deep = height.min() - top
                     say(f"{foot} foot goes into the stone in the {name}", f"{deep:+.2f}", deep > -0.25)
-                    up[foot] = off > 0.05
+                    if name == "strike":
+                        up[foot] = height - rest[mine, 2].min() > .05
+                        planted = ~(up[foot][1:] | up[foot][:-1])
+                        slide = np.linalg.norm(np.diff(contact, axis=0)[planted], axis=2).max(initial=0)
+                        say(f"{foot} slides in the strike", f"{slide:.3f}", slide < .06)
+                    else:
+                        # The walk still uses the original stride and supporting feet.
+                        stance = mesh if name == "march" else rest
+                        up[foot] = np.linalg.norm(contact - stance[mine], axis=2).max(axis=1) > .05
                 most = sum(up.values()).max()
-                say(f"feet in the air at once in the {name}", most, most <= {"march": 2, "strike": 1, "idle": 0}[name])
+                say(f"feet in the air at once in the {name}", most, most <= {"march": 2, "strike": 2, "idle": 0}[name])
                 if name == "march":
                     starts = {foot: np.flatnonzero(u & ~np.roll(u, 1)) for foot, u in up.items()}
                     once = all(len(s) == 1 for s in starts.values())

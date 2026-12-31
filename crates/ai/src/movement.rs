@@ -31,7 +31,6 @@ struct ConflictCtx<'a> {
     exits_by_owner: BTreeMap<PlayerId, Vec<i32>>,
     round_flags: [Vec<u8>; 2],
     round_flags_dirty: [Vec<usize>; 2],
-    rounds: i32,
 }
 
 impl<'a> ConflictCtx<'a> {
@@ -102,7 +101,7 @@ impl<'a> ConflictCtx<'a> {
                 hostile_flags[i] |= H_NEUTRAL_BLOCKED;
             }
         }
-        let rounds = friendly.values().map(|u| u.max_moves).max().unwrap_or(0);
+
         Self {
             friendly,
             hostile_flags,
@@ -112,7 +111,6 @@ impl<'a> ConflictCtx<'a> {
             exits_by_owner: BTreeMap::new(),
             round_flags: [vec![0u8; map.len()], vec![0u8; map.len()]],
             round_flags_dirty: [Vec::with_capacity(16), Vec::with_capacity(32)],
-            rounds,
         }
     }
 
@@ -376,12 +374,26 @@ impl Planner<'_> {
             .collect();
         let mut positions: BTreeMap<_, _> =
             ctx.friendly.iter().map(|(&id, u)| (id, u.pos)).collect();
+        let railways = view
+            .research
+            .known
+            .contains(&legatum_core::TechId::Railways);
+        let bonus = |owner, pos| {
+            view.tile(pos).map_or(0, |t| {
+                legatum_core::data::turn_start_bonus(
+                    t.road != 0,
+                    t.terrain
+                        .is_some_and(|terrain| view.rule_experiments.embarked_on(terrain)),
+                    owner == view.me && railways,
+                )
+            })
+        };
         let mut budgets: BTreeMap<_, _> = ctx
             .friendly
             .iter()
-            .map(|(&id, u)| (id, u.max_moves))
+            .map(|(&id, u)| (id, u.max_moves + bonus(u.owner, u.pos)))
             .collect();
-        let rounds = ctx.rounds;
+        let rounds = budgets.values().copied().max().unwrap_or(0);
         let mut attacked = BTreeSet::new();
         // Melee attacks sure to clear their tile (core `movement::sure_to_clear`, issue 892): the
         // attacker advances, so its tile is a free one for the friends behind it.
@@ -672,6 +684,7 @@ impl Planner<'_> {
                         map.width,
                         map.height,
                         map.has_roads(),
+                        u.owner == view.me && railways,
                         pos,
                         goto,
                         &edge_cost,
@@ -708,7 +721,7 @@ impl Planner<'_> {
                     if !foe && total <= budgets[&id] {
                         step = landing;
                         step_cost = total;
-                    } else if !foe && total <= u.max_moves {
+                    } else if !foe && total <= u.max_moves + bonus(u.owner, pos) {
                         budgets.insert(id, 0);
                         continue;
                     }
@@ -1041,6 +1054,11 @@ mod tests {
         assert!(moved(&kept(&corridor(&[4]), 8)));
         assert!(!moved(&kept(&corridor(&[4, 5]), 8)));
         assert!(!moved(&kept(&corridor(&[5]), 5)));
+        let mut road = corridor(&[4, 5]);
+        let start = road.index(off(3, 3)).unwrap();
+        road.tiles[start].road = legatum_core::roads::NODE;
+        assert!(moved(&kept(&road, 8)));
+        assert!(!moved(&kept(&road, 5)));
     }
 
     #[test]

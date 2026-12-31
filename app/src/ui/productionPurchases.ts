@@ -1,9 +1,8 @@
 import { isOccupied } from '../limitedWars';
 import type { GameClient } from '../client';
-import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, itemKey, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires } from '../data';
+import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, itemKey, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires } from '../data';
 import { isAircraft } from '../airText';
-import { canEnter } from '../diplomacy';
-import { hexEq, neighbors, tileIndex } from '../hex';
+import { hexEq, tileIndex } from '../hex';
 import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands, UNIT_ACTIONS } from '../orders';
 import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
@@ -16,41 +15,8 @@ import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
 export const ONE_PURCHASE = 'One purchase per city per turn; cancel the current purchase first.';
-const SPAWN_BLOCKER = 'No room for the new unit: move a unit away from the city';
 
 const actionUnit = (order: Order) => UNIT_ACTIONS.has(order.type) ? orderUnit(order) : null;
-
-function validDisbands(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): Set<number> {
-  const disbanded = new Set<number>();
-  if (!(view.players ?? []).find((p) => p.id === view.me)?.alive) return disbanded;
-  const units = view.units ?? [];
-  const acted = new Set<number>();
-  orders.forEach((order, index) => {
-    const unit = actionUnit(order);
-    if (unit === null || !units.some((u) => u.id === unit && u.owner === view.me) || acted.has(unit)) return;
-    // Core reserves the action even when that first order fails. An empty online error
-    // cache is not validation: ownership and action conflicts must be checked here.
-    acted.add(unit);
-    if (order.type === 'DisbandUnit' && !errors.some((e) => e.index === index)) disbanded.add(unit);
-  });
-  return disbanded;
-}
-
-function disbandFreesSpawn(city: CityView, view: PlayerView, item: ProductionItem, disbanded: Set<number>): boolean {
-  if (item.kind !== 'Unit' || isAircraft(item.unit) || !disbanded.size) return false;
-  const military = UNIT_STATS[item.unit].military;
-  const friendly = (owner: number) => view.players.find((p) => p.id === owner)?.team === view.team;
-  // Match core can_spawn_at, using only visible occupancy.
-  // Only a tile actually freed by a valid disband can invalidate the snapshot reason.
-  return [city.pos, ...neighbors(city.pos)].some((pos) => {
-    const tile = view.tiles[tileIndex(pos, view.width, view.height)];
-    if (!tile?.visible || moveCost(tile.terrain) === null || !canEnter(view, item.unit, tile.owner)) return false;
-    const units = view.units.filter((u) => hexEq(u.pos, pos));
-    return units.some((u) => disbanded.has(u.id))
-      && !view.cities.some((c) => hexEq(c.pos, pos) && !friendly(c.owner))
-      && units.every((u) => disbanded.has(u.id) || (friendly(u.owner) && u.military !== military));
-  });
-}
 
 /** How a purchase is priced: "The price is 200% of 54 Production: listed cost 60, −6 (Military Science: land units −10%). Banking takes 10% off." */
 function priceSentence(percent: number, discount: number, production: Breakdown, pendingSettlers: number): string {
@@ -236,7 +202,6 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   let remaining = view.economy?.gold ?? 0;
   const entries: SpendEntry[] = [];
   const affordableSpend = new Set<number>();
-  const disbandedUnits = validDisbands(view, orders, errors);
   const acted = new Set<number>();
   orders.forEach((order, i) => {
     const uid = actionUnit(order);
@@ -277,11 +242,12 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     const option = cities.find((c) => c.id === order.city)?.detail?.options.find((o) => sameItem(o.item, order.item));
     return { gold: option ? quotedBuyCost(option, orders, errors, index) ?? 0 : 0, supplies: itemSupplyKinds(view, order.item) };
   };
+  let heldForCity = 0;
   /** Pays for a purchase or an aircraft upgrade, unless the Gold or the materials left are short. `finishes`: it buys the city's build in progress, which gives back what it set aside. */
   const payLate = (order: Extract<SpendOrder, { type: 'BuyItem' | 'BuyTile' | 'UpgradeAircraft' }>, index: number, finishes = false) => {
     const entry: SpendEntry = { order, index, ...quoteLate(order, index) };
     const left = givenBack(stockAfter(), finishes ? entry.supplies : []);
-    if (entry.gold > remaining || (order.type === 'BuyItem' ? itemShortage(view, left, order.item, otherWorks(finishes ? order.city : null)) : materialShortage(left, entry.supplies))) return;
+    if (entry.gold > remaining - heldForCity || (order.type === 'BuyItem' ? itemShortage(view, left, order.item, otherWorks(finishes ? order.city : null)) : materialShortage(left, entry.supplies))) return;
     remaining -= entry.gold;
     affordableSpend.add(index);
     entries.push(entry);
@@ -351,7 +317,7 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
           const air = isAircraft(item.unit);
           return isAircraft(o.item.unit) === air && (air || UNIT_STATS[o.item.unit].military === UNIT_STATS[item.unit].military);
         }));
-    if (rawNoRoom && !disbandFreesSpawn(c, view, item, disbandedUnits)) return false;
+    if (rawNoRoom) return false;
     if (item.kind === 'Building' || item.kind === 'Wonder') {
       const b = item.building;
       if (b === 'UpgradeWalls') {
@@ -431,6 +397,9 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
       switchCityBuild(o.city, nextItem!, i);
     }
   });
+  // Byzantium's city purchase is set aside before the ranged phase, so aircraft upgrades spend only what it leaves.
+  const cityPrice = orders.reduce((n, o, i) => (o.type === 'BuyCity' && !rejected.has(i) ? view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price ?? 0 : n), 0);
+  if (cityPrice <= remaining) heldForCity = cityPrice;
   orders.flatMap((order, index) => (!rejected.has(index) && order.type === 'UpgradeAircraft' ? [{ order, index }] : []))
     .sort((a, b) => a.order.plane - b.order.plane || a.index - b.index)
     .forEach(({ order, index }) => payLate(order, index));
@@ -512,11 +481,11 @@ export function liveResourceBlocker(view: PlayerView, city: CityView, option: Pr
 }
 
 /**
- * The Gold left once this turn's purchases are paid. Core pays unit and Siege upgrades and city
- * purchases before Byzantium's Buy a city and Gold gifts; aircraft upgrades come after both.
+ * The Gold left once this turn's purchases are paid: unit and Siege upgrades, city purchases, then aircraft
+ * upgrades. Core pays all of them before Gold gifts and treaty payments, which wait until combat is over.
  */
 export function goldAfterPurchases(view: PlayerView, orders: readonly Order[], errors: OrderError[] = []): number {
-  const paid = pendingSpend(view, [...orders], errors).entries.filter((entry) => phase(entry.order) < 2);
+  const paid = pendingSpend(view, [...orders], errors).entries;
   return view.economy.gold - paid.reduce((n, entry) => n + entry.gold, 0);
 }
 
@@ -529,7 +498,6 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
   if (local && city.detail) {
     try { pendingErrors = local.validate(view.me, orders); } catch { pendingErrors = errors; }
   }
-  const disbanded = client?.kind === 'remote' ? validDisbands(view, orders, pendingErrors) : new Set<number>();
   const price = (option: ProductionOption, before: number) => quotedBuyCost(option, orders, pendingErrors, before);
   const spend = pendingSpend(view, orders, pendingErrors);
   const disbandingHere = spend.disbandedAircraft.filter((aircraft) => aircraft.city === city.id).length;
@@ -542,8 +510,7 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
     const index = selected ? orders.indexOf(buying!) : candidate.length - 1;
     const before = selected ? index : orders.length;
     const cost = price(o, before);
-    let viewBlocker = o.buy_blocker?.startsWith('Not enough Gold:')
-      || (o.buy_blocker === SPAWN_BLOCKER && disbandFreesSpawn(city, view, o.item, disbanded)) ? null : o.buy_blocker;
+    let viewBlocker = o.buy_blocker?.startsWith('Not enough Gold:') ? null : o.buy_blocker;
     const buy = selected ? buying! : { type: 'BuyItem' as const, city: city.id, item: o.item };
     if (!local) {
       const air = o.item.kind === 'Unit' && isAircraft(o.item.unit);

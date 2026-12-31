@@ -121,6 +121,26 @@ describe('the board as far as the turn has played', () => {
     expect(playedBoard([], { ...view(), me: 2 }, after, 0, null, null)).toBeNull();
   });
 
+  it('keeps the land of each lost town its owner\'s until that town falls, in sight or not, watched or played (#4453)', () => {
+    const NEAR = { q: 2, r: 9 }, both = [[TOWN, FIELD], [FAR, NEAR]];
+    const land = (owner: number, visible: boolean) => both.flatMap((hexes, i) => hexes.map((h): [Hex, object] => [h, { owner, visible: visible || i === 0 }]));
+    const cities = (owner: number, visible: boolean) => [{ ...town(view())!, owner }, { ...town(view())!, id: 5, pos: FAR, owner, visible }];
+    const before = { ...view({ tiles: land(0, true) }), cities: cities(0, true) } as PlayerView, after = { ...view({ tiles: land(2, false) }), cities: cities(2, false) } as PlayerView;
+    const events = [4, 5].map((city) => ({ type: 'CityCaptured', city, from: 0, to: 2 })) as unknown as Event[];
+    const falls = (first: number, second: number) => fight({ captures: [[TOWN, first], [FAR, second]].map(([h, t], i) => ({ city: 4 + i, at: spot(h as Hex), t, owner: 2, razed: false, orderedRaze: false })) as CombatPlan['captures'] });
+    const plan = falls(2000, 7000), owners = (v: PlayerView) => [TOWN, FIELD, FAR, NEAR].map((h) => v.tiles[at(h)]!.owner);
+    const moments = buildMomentPlan(events, before, after, 1000, (h) => h.q === TOWN.q ? 2000 : 7000);
+    // An observer's playback has no moments.
+    for (const m of [moments, null]) {
+      const board = playedBoard(events, before, after, 1000, plan, m)!;
+      expect([1999, 3000, 6999, 8000].map((t) => owners(board.at(t)))).toEqual([[0, 0, 0, 0], [2, 2, 0, 0], [2, 2, 0, 0], [2, 2, 2, 2]]);
+      expect(owners(board.again(falls(100, 1200)).at(1500))).toEqual([2, 2, 2, 2]);
+    }
+    // Skipped, the land's own colouring moves with it.
+    const late = playedBoard(events, before, after, 1000, plan, moments)!.again(falls(100, 1200)).moments!.tiles.map((x) => x.t);
+    expect([Math.min(...late) < 1200, Math.max(...late) < 3000]).toEqual([true, true]);
+  });
+
   it('passes the upload check only while it plays', () => {
     const before = view({ tiles: [[FIELD, { improvement: { kind: 'Farm' } }]] }), after = view({ town: null });
     const farm = JSON.stringify([0, [{ tile: at(FIELD), kind: 'Farm', pillaged: false }]]), bern = JSON.stringify([0, [[at(TOWN), 4, 1, 1, 'Mongols', 1, 0]]]);

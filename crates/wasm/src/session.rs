@@ -1152,6 +1152,40 @@ impl Session {
     }
 }
 
+/// Save before the first battle search instead of assuming a war is still active on turn 60.
+/// Seat zero becomes human in the host replay, so another seat must be fighting.
+#[cfg(test)]
+pub(crate) fn live_hard_battle() -> Session {
+    let mut setup = GameSetup::all_ai(7_100_012);
+    setup.players.truncate(4);
+    setup.width = 40;
+    setup.height = 26;
+    for p in &mut setup.players {
+        p.difficulty = AiDifficulty::Hard;
+    }
+    let mut warmup = Session::new_with_hard_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        legatum_ai::search::SearchConfig::fast_hard(),
+    );
+    warmup.history = None;
+    for _ in 0..60 {
+        warmup.plan_all_seats();
+        if warmup.brains.iter().any(|(id, (_, brain))| {
+            *id != PlayerId(0)
+                && brain
+                    .search_events()
+                    .iter()
+                    .any(|e| e.trigger == "joint_tactics")
+        }) {
+            return warmup;
+        }
+        let orders = warmup.take_ai_orders();
+        warmup.step(&orders);
+    }
+    panic!("no battle search for a non-host seat in the first 60 turns");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1198,7 +1232,9 @@ mod tests {
         session.state = legatum_core::resolve_turn(&session.state, &OrderMap::new()).0;
         let mut full = legatum_core::player_view(&session.state, me);
         assert!(full.history.take().is_some());
-        // Only the record is gone: a brain reads everything else as before.
+        // The record is gone, and so is what the seat could not know about empires it has not
+        // met (`view::unmet`). A brain reads everything else as before.
+        legatum_core::hide_unmet(&mut full);
         assert_eq!(legatum_core::ai_view(&session.state, me), full);
 
         // An AI seat's turn, a deal it prices for a player, and an absent player's stand-in.
@@ -1499,6 +1535,10 @@ mod tests {
         }
         game::spawn_unit(&mut state, PlayerId(0), UnitKind::Scout, Hex::new(5, 5));
         game::spawn_unit(&mut state, PlayerId(1), UnitKind::Spearman, Hex::new(6, 5));
+        // A hand-built state records contact only when a turn resolves; these two already see each other.
+        if let Some(d) = &mut state.diplomacy {
+            d.meet(legatum_core::TeamId(0), legatum_core::TeamId(1));
+        }
         let mut session = Session::from_state(state, |_| BrainKind::Scripted);
         // Hand-built state has no generated-map archive; this tests the actual session save path.
         session.history = None;
@@ -2424,23 +2464,7 @@ mod tests {
             3
         );
         assert!(legatum_ai::search::SearchConfig::live_hard().joint_tactics_air);
-        let mut setup = GameSetup::all_ai(7_100_005);
-        setup.players.truncate(4);
-        setup.width = 40;
-        setup.height = 26;
-        for p in &mut setup.players {
-            p.difficulty = AiDifficulty::Hard;
-        }
-        // Warm up to T60 on `fast_hard()` so armies are actively engaged across tactical theaters
-        // when all 4 paths reload onto default `live_hard()`.
-        let mut warmup = Session::new_with_hard_search(
-            &setup,
-            |_| BrainKind::Scripted,
-            legatum_ai::search::SearchConfig::fast_hard(),
-        );
-        warmup.history = None;
-        play(&mut warmup, 60);
-        let initial_save = warmup.save_json();
+        let initial_save = crate::session::live_hard_battle().save_json();
 
         let mut sync = Session::from_save_json(&initial_save, |_| BrainKind::Scripted).unwrap();
         for p in &sync.state.players {

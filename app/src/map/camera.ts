@@ -172,8 +172,8 @@ export function createCameraDriver(interrupted: () => void = () => {}): CameraDr
 
 interface Host {
   viewport(): MapViewport;
-  /** Move the camera center to a world point (`smooth`: brief ease-out glide when motion is on; false snaps 1:1). */
-  center(x: number, y: number, smooth?: boolean): void;
+  /** Move the camera center to a world point (`smooth`: brief ease-out glide when motion is on; false snaps 1:1. `byGame`: not a move of the player's). */
+  center(x: number, y: number, smooth?: boolean, byGame?: boolean): void;
 }
 
 let host: Host | null = null;
@@ -206,10 +206,10 @@ export function centerOnWorld(x: number, y: number, smooth = false): void {
   host?.center(x, y, smooth);
 }
 
-/** Slide the main map so that what is at `from` on it comes to `to` (screen px). */
+/** Slide the main map so that what is at `from` on it comes to `to` (screen px). The advisor makes room this way, so it does not count as a move of the player's. */
 export function slideMap(from: Point, to: Point): void {
   const v = mapViewport();
   if (!v) return;
   const c = panned(v, v, from, to);
-  centerOnWorld(c.x, c.y, true);
+  host?.center(c.x, c.y, true, true);
 }
