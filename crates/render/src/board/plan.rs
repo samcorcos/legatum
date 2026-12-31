@@ -1383,6 +1383,11 @@ mod tests {
                         for (n, p) in new.iter().enumerate() {
                             let others = plan.places.iter().chain(&new[..n]);
                             assert!(!others.into_iter().any(|o| o.meets(p, 0.)));
+                            // Nor on a road where it has left the hex and is still inside the Walls.
+                            for e in (0..6).filter(|e| roads >> e & 1 == 1) {
+                                let beyond = stretches(square(tile), e)[2];
+                                assert!(!beyond.meets(p, 0.), "{look:?} {tile}, side {e}");
+                            }
                             for c in p.corners(0.) {
                                 assert!(site.room.inside(c) > EDGE - 0.01 && river(c) > BANK);
                                 assert!(from_roads(c, square(tile), roads) > ROAD - 0.01);
