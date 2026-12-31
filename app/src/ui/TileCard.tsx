@@ -233,7 +233,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
           {ownerRelation && <> <RelationBadge kind={ownerRelation.kind} text={ownerRelation.text} quiet /></>}
         </div>
       )}
-      {occupied && <OccupiedRow view={contactView} me={reader.me} city={occupied} />}
+      {occupied && <OccupiedRow view={view} me={reader.me} city={occupied} />}
       {owningCity && outOfReach && <div className="tilecard-row muted" data-testid="tile-work-status">
         {recipient
           ? `${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. ${recipient.name} will take it over and work it after the next turn.`
