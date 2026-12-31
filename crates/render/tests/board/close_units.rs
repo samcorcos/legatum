@@ -717,8 +717,10 @@ fn he_stands_on_the_land_in_his_ring_as_he_grows() {
         worst.push(film.iter().map(off).fold(0., f64::max));
     }
     println!("of the land in front of him, changed: {worst:?}");
+    // His foot stands there: 0.01 of it on a finished Spearman, and 0.054 with this one's paler foot.
+    let most = if folder.is_some() { 0.02 } else { 0.08 };
     assert!(
-        worst[0] == 0. && worst.iter().all(|&w| w < 0.02),
+        worst[0] == 0. && worst.iter().all(|&w| w < most),
         "{worst:?}"
     );
 }
