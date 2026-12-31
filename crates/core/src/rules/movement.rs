@@ -966,7 +966,9 @@ fn aim_pursuits(
             None if p.chases.contains_key(&id)
                 && !state.units.contains_key(&target)
                 && !fell_to_team(state, owner, target, events) => {}
-            None => void_pursuit(state, id),
+            // Stop now. finish_pursuits decides whether the team knows the target fell
+            // before setting the saved order prompt.
+            None => end_pursuit(state, id),
             Some(at)
                 if p.chases.contains_key(&id)
                     || team_sees(state, &mut sight, owner, Some(u_pos), at) =>
@@ -1024,7 +1026,15 @@ fn finish_pursuits(
             })
         });
         let report = |events: &mut Vec<Event>, outcome, target_at| {
-            if let Some((target_owner, target_kind)) = who {
+            let identity = match outcome {
+                PursuitOutcome::LostSight | PursuitOutcome::ChasedOutOfSight => p
+                    .chases
+                    .get(&id)
+                    .map(|c| (c.target_owner, c.target_kind))
+                    .or(who),
+                _ => who,
+            };
+            if let Some((target_owner, target_kind)) = identity {
                 events.push(Event::AttackPursuit {
                     unit: id,
                     owner,
@@ -1043,48 +1053,24 @@ fn finish_pursuits(
         }
         let out_of_sight = match target_now {
             Some((_, _, pos)) => !team_sees(state, &mut sight, owner, Some(at), pos),
-            None => !fell_to_team(state, owner, target, &events[first_event..]),
+            // Orders waiting for war have not begun a pursuit.
+            None => chase.is_some() && !fell_to_team(state, owner, target, &events[first_event..]),
         };
-        if let Some(chase) = p.chases.get(&id).filter(|_| out_of_sight) {
-            // Nothing here tells whether the target was destroyed or captured out of sight. A
-            // player who does see it fall isn't told this (`event_visibility::visible_events`).
+        // A missing report or an extra order prompt would reveal an unseen death.
+        // visible_events drops the report if the team saw another empire kill the target.
+        if out_of_sight {
             end_pursuit(state, id);
             if fought.is_none() && !p.fought_escort.contains(&id) {
-                events.push(Event::AttackPursuit {
-                    unit: id,
-                    owner,
-                    at,
-                    target,
-                    target_owner: chase.target_owner,
-                    target_kind: chase.target_kind,
-                    target_at: None,
-                    outcome: if at == chase.from {
-                        PursuitOutcome::LostSight
-                    } else {
-                        PursuitOutcome::ChasedOutOfSight
-                    },
-                });
+                let outcome = if p.chases.get(&id).is_some_and(|c| c.from != at) {
+                    PursuitOutcome::ChasedOutOfSight
+                } else {
+                    PursuitOutcome::LostSight
+                };
+                report(events, outcome, None);
             }
-            continue;
-        }
-        // A distant horse that left sight may have died unseen. End the order the same
-        // way in either case. visible_events drops this line if the team saw it fall.
-        if out_of_sight
-            && p.outrider.contains(&id)
-            && fought.is_none()
-            && !p.fought_escort.contains(&id)
-        {
-            end_pursuit(state, id);
-            report(events, PursuitOutcome::LostSight, None);
             continue;
         }
         let Some((_, _, target_pos)) = target_now.filter(|t| !state.same_team(owner, t.0)) else {
-            // A missing report would tell the player the target died out of sight.
-            // visible_events uses its last known identity and drops the line for a visible death.
-            if out_of_sight && chase.is_some() && fought.is_none() && !p.fought_escort.contains(&id)
-            {
-                report(events, PursuitOutcome::LostSight, None);
-            }
             void_pursuit(state, id);
             continue;
         };
@@ -1092,7 +1078,7 @@ fn finish_pursuits(
         // sees adjacent tiles. Otherwise name only the target's visible final tile.
         let (told, withheld) = match p.blocked.get(&id) {
             Some(Event::MoveBlocked { toward, .. })
-                if (out_of_sight || *toward != target_pos) && at.distance(*toward) > 1 =>
+                if *toward != target_pos && at.distance(*toward) > 1 =>
             {
                 (None, true)
             }
@@ -1120,11 +1106,6 @@ fn finish_pursuits(
                     "The {adjective} {name} rode away before your {attacker_name} reached it."
                 ),
             });
-            continue;
-        }
-        if !team_sees(state, &mut sight, owner, Some(at), target_pos) {
-            end_pursuit(state, id);
-            report(events, PursuitOutcome::LostSight, None);
             continue;
         }
         if p.awaiting.contains(&id) {
