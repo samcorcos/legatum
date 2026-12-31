@@ -3405,7 +3405,38 @@ impl Planner<'_> {
         // Deals (rules 61): Gold a mission asks for, and Normal's aid to a partner fighting the
         // leader.
         let declaring = self.war_before_gifts(&decisions);
-        if deals && let Some(gift) = self.plan_coalition_gift(&declaring) {
+        let ours_pending = |p: &&legatum_core::diplomacy::PeaceProposal| {
+            p.kind == TreatyKind::Alliance && p.from == v.team
+        };
+        let allying: Vec<TeamId> = decisions
+            .iter()
+            .filter_map(|o| match o {
+                Order::ProposeTreaty {
+                    to,
+                    kind: TreatyKind::Alliance,
+                    ..
+                } => Some(*to),
+                Order::RespondToProposal {
+                    proposal,
+                    accept: true,
+                    ..
+                } => v
+                    .diplomacy
+                    .proposals
+                    .iter()
+                    .find(|p| p.id == *proposal && p.kind == TreatyKind::Alliance)
+                    .map(|p| v.diplomacy.counterparty(p, v.team)),
+                _ => None,
+            })
+            .chain(
+                v.diplomacy
+                    .proposals
+                    .iter()
+                    .filter(ours_pending)
+                    .map(|p| p.to),
+            )
+            .collect();
+        if deals && let Some(gift) = self.plan_coalition_gift_with(&declaring, &allying) {
             decisions.push(gift);
         }
         if let Some(pledge) = pledge {

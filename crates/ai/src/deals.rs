@@ -2370,6 +2370,33 @@ impl Planner<'_> {
         })
     }
 
+    /// The empire our coalition is about to declare War on for us, by what everyone can see: it has
+    /// launched, or will as this turn resolves (core's `pact::launch_reason`).
+    fn coalition_war_due(&self) -> Option<TeamId> {
+        let v = self.view();
+        let pact = v.diplomacy.pact.as_ref()?;
+        let attacked = v.diplomacy.relations.iter().any(|r| {
+            let member = if r.a == pact.target { r.b } else { r.a };
+            r.state == RelationState::War
+                && r.between(member, pact.target)
+                && pact.members.contains(&member)
+                && legatum_core::diplomacy::defender_in(r, member)
+        });
+        let strong = pact.parts.iter().filter(|p| p.counted).count() >= 2
+            && i64::from(pact.strength) * 100
+                >= i64::from(pact.target_strength) * i64::from(pact.launch_percent);
+        let due = pact.launched.is_some()
+            || attacked
+            || strong
+            || crate::hold::rival_hold_of(v, pact.target).is_some();
+        let declare = Order::DeclareWar {
+            against: pact.target,
+            breach: false,
+        };
+        (due && pact.members.contains(&v.team) && self.diplomatic_action_legal(&declare))
+            .then_some(pact.target)
+    }
+
     /// Coalition and mission Gold gifts:
     /// - Ordinary coalition Gold (Normal only, `gift == 0`, every `GIFT_EVERY_TURNS` turns): strict
     ///   public-Gold DAG comparing our start-of-turn `v.economy.gold` against the recipient
@@ -2379,7 +2406,7 @@ impl Planner<'_> {
     ///   mission progress from the turn after that mission begins.
     /// - Mission `Deed::Gift` Gold (every difficulty, `gift > 0`): keeps every legal met
     ///   Gold-using recipient eligible so a lone rival never blocks completion, ranking candidates
-    ///   by `(tier, subtier, ally_shirking, wealth, eff_army, vp_pct, max_gold, t)`:
+    ///   by `(tier, subtier, ally_shirking, eff_army + max_gold, vp_pct, max_gold, t)`:
     ///   - tier 0: the harmless non-contender team without an active `Deed::Gift`/`Deed::Subsidy`
     ///     that we already started gifting for this mission, kept only while
     ///     `max_gold <= v.economy.gold` and `!no_visible_front`;
@@ -2396,15 +2423,22 @@ impl Planner<'_> {
     ///
     ///   Within tiers 1 and 2, teams without an active `Deed::Gift`/`Deed::Subsidy` come first
     ///   (`subtier`, preventing swaps). Within a `(tier, subtier)`, shared-vision Allies with
-    ///   `no_visible_front` (`ally_shirking`) rank behind other partners, followed by `wealth`
-    ///   (`0` when `max_gold <= v.economy.gold`, else `max_gold`, so among equal `(tier, subtier,
-    ///   ally_shirking)` candidates poorer partners beat richer ones, and a chosen partner whose
-    ///   first gift pushed it slightly above us drops out of tier 0 but still beats even richer
-    ///   rivals).
+    ///   `no_visible_front` (`ally_shirking`) rank behind other partners, and then the least army
+    ///   plus Gold comes first: Gold buys army, so the two count together.
+    ///
+    ///   Never paid: an empire at War with one of our allies, and for a `Deed::Subsidy` one whose
+    ///   only useful enemies we go to War with this turn, as that payment would not count. If nobody
+    ///   else qualifies, the mission waits.
     ///
     /// `declaring` lists the teams our own declarations put at War with us before core resolves
-    /// gifts (`war_before_gifts`): a gift to one of them would fail.
-    pub(crate) fn plan_coalition_gift(&mut self, declaring: &[TeamId]) -> Option<Order> {
+    /// gifts (`war_before_gifts`): a gift to one of them would fail. `allying` lists the teams that
+    /// may become our allies this turn: we offer them an Alliance, have an offer waiting or accept
+    /// theirs.
+    pub(crate) fn plan_coalition_gift_with(
+        &mut self,
+        declaring: &[TeamId],
+        allying: &[TeamId],
+    ) -> Option<Order> {
         let active_gift = self.active_gift_mission();
         let (gift_slot, gift) = match active_gift {
             Some((slot_key, need)) => (Some(slot_key), need),
@@ -2462,6 +2496,22 @@ impl Planner<'_> {
                     .find(|s| s.team == team && s.target > 0)
                     .map_or(0, |s| s.vp.saturating_mul(100) / s.target)
             };
+            let allied = |t: TeamId| {
+                v.diplomacy
+                    .relations
+                    .iter()
+                    .any(|r| r.between(v.team, t) && r.state == RelationState::Alliance)
+            };
+            // The empire our coalition may take us to War with as this turn resolves.
+            let coalition_war = self.coalition_war_due();
+            // The living empires `t` is fighting.
+            let foes = |t: TeamId| {
+                v.standings.iter().map(|s| s.team).filter(move |&e| {
+                    e != t
+                        && v.teams_at_war(t, e)
+                        && v.players.iter().any(|p| p.team == e && p.alive)
+                })
+            };
             let chosen = v
                 .diplomacy
                 .met
@@ -2471,7 +2521,16 @@ impl Planner<'_> {
                     if t == v.team
                         || v.teams_at_war(v.team, t)
                         || declaring.contains(&t)
-                        || (subsidy > 0 && !self.subsidized(t))
+                        || coalition_war == Some(t)
+                        || foes(t).any(|e| allied(e) || allying.contains(&e))
+                        // As core's `fights_for_us` will see it once our declarations stand.
+                        || (subsidy > 0
+                            && !foes(t).any(|e| {
+                                e != v.team
+                                    && !v.teams_at_war(v.team, e)
+                                    && !declaring.contains(&e)
+                                    && coalition_war != Some(e)
+                            }))
                     {
                         return None;
                     }
@@ -2492,11 +2551,7 @@ impl Planner<'_> {
                     let started_gifting = gift_slot
                         .is_some_and(|k| self.campaigns.plan.mission_gift_target == Some((k, t)));
                     let is_co_belligerent = self.shared_leader_war(t).is_some();
-                    let is_ally = v
-                        .diplomacy
-                        .relations
-                        .iter()
-                        .any(|r| r.between(v.team, t) && r.state == RelationState::Alliance);
+                    let is_ally = allied(t);
                     let shared_enemies: Vec<TeamId> = self
                         .active_war_teams()
                         .into_iter()
@@ -2552,25 +2607,18 @@ impl Planner<'_> {
                             let sub = (u8::from(vp_pct >= 60) << 1) | u8::from(rival_gift_mission);
                             (2u8, sub, army)
                         };
-                    // Among otherwise equal partners, don't make a richer rival richer still.
-                    let wealth = if max_gold > v.economy.gold {
-                        max_gold
-                    } else {
-                        0
-                    };
                     Some((
                         tier,
                         subtier,
                         ally_shirking,
-                        wealth,
-                        eff_army,
+                        eff_army + max_gold,
                         vp_pct,
                         max_gold,
                         t,
                     ))
                 })
                 .min()?;
-            (chosen.7, base_amount)
+            (chosen.6, base_amount)
         } else {
             let my_gold = v.economy.gold;
             let chosen =
@@ -2651,6 +2699,12 @@ impl Planner<'_> {
         }
         self.gold_left -= amount;
         Some(Order::GiveGold { to, amount })
+    }
+
+    /// [`Self::plan_coalition_gift_with`] on a turn that signs no Alliance.
+    #[cfg(test)]
+    pub(crate) fn plan_coalition_gift(&mut self, declaring: &[TeamId]) -> Option<Order> {
+        self.plan_coalition_gift_with(declaring, &[])
     }
 
     /// Whether an incoming `kind` proposal from `from_team` can legally receive an acceptance
