@@ -870,7 +870,7 @@ impl Planner<'_> {
     /// The melee support pass misses a lone Archer. Give a doomed garrison
     /// one reachable replacement, keeping other city guards and commitments in place.
     pub(crate) fn protect_occupations(&mut self) {
-        if !self.view().rule_experiments.limited_wars || !self.hard_defense() {
+        if !self.hard_defense() {
             return;
         }
         let v = self.view();
@@ -1881,10 +1881,6 @@ mod tests {
         v.units[0].hp = 1;
         let mut p = planner(&v);
         p.protect_occupations();
-        assert!(p.orders.is_empty());
-        v.rule_experiments.limited_wars = true;
-        let mut p = planner(&v);
-        p.protect_occupations();
         assert!(
             p.orders.contains(&Order::MoveUnit {
                 unit: UnitId(2),
@@ -1906,11 +1902,6 @@ mod tests {
             unit: UnitId(2),
             to: at,
         };
-        let mut p = planner(&v);
-        p.orders.push(charge.clone());
-        p.protect_occupations();
-        assert_eq!(p.orders, vec![charge.clone()]);
-        v.rule_experiments.limited_wars = true;
         let mut p = planner(&v);
         p.orders.push(charge.clone());
         p.protect_occupations();
@@ -2523,6 +2514,42 @@ mod tests {
         assert!(!threat(Sparta, 20, 0), "off: small lobbies only");
         assert!(!threat(Sparta, 45, 45), "the window has closed");
         assert!(!threat(Germany, 20, 45));
+    }
+
+    #[test]
+    fn an_unmet_empire_guards_the_capital_by_chance_not_by_its_people() {
+        use crate::fixture::off;
+        let lobby = |faction: legatum_core::Faction, unmet: bool| {
+            let mut v = ViewBuilder::new(30, 8).city(0, ME, off(2, 3), 3).build();
+            for p in v.players.iter_mut().filter(|p| p.id != ME) {
+                p.faction = faction;
+                p.unmet = unmet;
+            }
+            v.turn = 20;
+            v
+        };
+        let threat = |v: &legatum_core::PlayerView, percent: i32| {
+            let mut p = planner(v);
+            p.decisions.rush_prior_percent = percent;
+            p.rush_walls_threat(off(2, 3))
+        };
+        use legatum_core::Faction::{Germany, Sparta};
+        for percent in [0, 50, 101] {
+            assert_eq!(
+                threat(&lobby(Sparta, true), percent),
+                threat(&lobby(Germany, true), percent),
+                "the hidden people changed the answer at {percent}"
+            );
+        }
+        assert!(threat(&lobby(Germany, true), 50));
+        assert!(!threat(&lobby(Sparta, true), 101));
+        // Once everyone is met there is nothing left to guess.
+        assert_eq!(
+            crate::opponents::unmet_rusher_percent(&lobby(Germany, false)),
+            0
+        );
+        assert!(!threat(&lobby(Germany, false), 50));
+        assert!(threat(&lobby(Sparta, false), 101));
     }
 
     #[test]

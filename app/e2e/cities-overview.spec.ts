@@ -202,7 +202,7 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await load(page, (f) => {
       beginWonder(f, 0, f.cities.find((c) => c.name === 'Bern')!.id);
       f.players[0].techs.push('IronWorking');
-      f.resource![f.owner.indexOf(0)] = 'Iron';
+      f.players[0].stock = { Iron: 10 };
     });
     const data = await facts(page);
     const bern = data.find((c) => c.name === 'Bern')!;
@@ -234,7 +234,7 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
       beginGreatDeed(f, 0, f.cities.find((c) => c.name === 'Zurich')!.id);
       beginWonder(f, 0, f.cities.find((c) => c.name === 'Bern')!.id);
       f.players[0].techs.push('Combustion');
-      f.resource![f.owner.indexOf(0)] = 'Oil';
+      f.players[0].stock = { Oil: 10 };
     });
     // With Oil too, Bern and Zurich could both build a Stock Exchange.
     const bern = (await facts(page)).find((c) => c.name === 'Bern')!;
@@ -341,14 +341,14 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await expect(card).toContainText('Oil');
     await expect(card.getByTestId('where-to-build')).toHaveCount(0);
     await shot(page, size, '12-no-oil-card');
-    // Zurich is already making one.
-    await load(page, (f) => { bankCities(f); zurichBuilds(f); });
+    // Zurich is already making one and has the only 10 Oil set aside.
+    await load(page, (f) => { bankCities(f); zurichBuilds(f); f.players[0].stock = { Oil: 10 }; });
     await select(page, bern.id);
     await card.scrollIntoViewIfNeeded();
     await expect(card.getByTestId('where-line')).toHaveText(/^Best city for this: Zurich, done in \d+ turns?\.$/);
     await card.locator('[data-testid="where-to-build"] > summary').click();
     const row = card.locator(`[data-testid="wtb-row"][data-city="${bern.id}"]`);
-    await expect(row).toContainText('Needs Oil');
+    await expect(row).toContainText('Needs 10 Oil');
     await expect(card.getByRole('button', { name: /^Build here/ })).toHaveCount(0);
     await card.scrollIntoViewIfNeeded();
     await shot(page, size, '13-no-oil-where-to-build');

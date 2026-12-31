@@ -9,7 +9,9 @@ import { useGame } from '../store';
 import { useAdvisor } from './advisorModel';
 import { RemoteClient } from '../remote';
 import { tileIndex } from '../hex';
-import type { PlayerView, UnitView } from '../types';
+import type { Event, PlayerView, UnitView } from '../types';
+import { buildCombatPlan, fightsOver } from '../map/combatFx';
+import { useCombatFx } from '../feel';
 import { stockRow } from '../test/stockFixture';
 import { unitsNeedingOrders } from '../orders';
 import { foundCitySelected, healBlocker, healForecast, upgradeSelected } from '../commands';
@@ -77,9 +79,9 @@ it('says how much Gold a turn disbanding saves, from the engine', async () => {
   expect(own.length).toBeGreaterThan(0);
   expect(own.every((u) => u.disband_saves === 0)).toBe(true);
   expect(view.units.filter((u) => u.owner !== view.me).every((u) => u.disband_saves === undefined)).toBe(true);
-  expect(disbandTip(0)).toBe('Remove this unit permanently. It costs no upkeep.');
-  expect(disbandTip(3)).toBe('Remove this unit permanently. Saves 3 Gold a turn.');
-  expect(disbandTip(undefined)).toBe('Remove this unit permanently.');
+  expect(disbandTip(0)).toBe('Disband this unit after this turn’s fighting. It costs no upkeep.');
+  expect(disbandTip(3)).toBe('Disband this unit after this turn’s fighting. Saves 3 Gold a turn.');
+  expect(disbandTip(undefined)).toBe('Disband this unit after this turn’s fighting.');
 });
 
 it('offers the newest researched upgrade for the summed step price', async () => {
@@ -228,6 +230,9 @@ it('puts Gold and material costs beside the benefit, keeping the treasury foreca
   expect(row.querySelector('.improve-supply [data-amount="Iron"]')).not.toBeNull();
   expect(row.querySelector('.improve-supply .amt-iron .amt-n')?.textContent).toBe('−10');
   expect(row.querySelector('.improve-supply .amt-iron .amt-icon')).not.toBeNull();
+  const info = row.querySelector<HTMLButtonElement>('.tip-info')!;
+  act(() => info.click());
+  expect(document.getElementById(info.getAttribute('aria-controls')!)!.textContent).toContain('Iron: 30 → 20.');
 });
 
 it('names Siege once when only Siege is short of Iron', async () => {
@@ -350,7 +355,7 @@ it('a unit locked in a captured city says it is the garrison once, and offers no
   const labels = [...container.querySelectorAll<HTMLButtonElement>('button.act')].map((b) => b.textContent ?? '');
   expect(container.querySelectorAll('[data-testid="occupation-lock"]')).toHaveLength(1);
   expect(container.querySelector('[data-testid="occupation-lock"]')!.textContent).toMatch(/^\s*Garrisoning .+ until Peace with /);
-  expect(container.querySelector('[data-testid="occupation-lock-note"]')!.textContent).toMatch(/people will not accept your rule while .+ still fights\. This unit cannot leave, shoot, or disband\.$/);
+  expect(container.querySelector('[data-testid="occupation-lock-note"]')!.textContent).toMatch(/people will not accept your rule while .+ still fights\. This unit cannot leave, shoot, or disband\. If it falls, replace it by the end of movement or lose the city\.$/);
   expect(container.textContent).not.toContain('Needs orders');
   for (const label of ['Move', 'Ranged Attack', 'Auto-fire', 'Disband', 'Fortify', 'Skip', 'Auto-explore']) expect(labels.some((l) => l.startsWith(label)), label).toBe(false);
   expect(container.textContent!.match(/garrisoning/gi)).toHaveLength(1);
@@ -941,3 +946,39 @@ it('shows Inca Hills/Forest 1-move tooltip with river caveat for Scout and Settl
   }
 });
 
+
+it('keeps the health and battles from before until the unit\'s own fights are over, and every order on the new state (#4453)', async () => {
+  const { view, unit } = await spearman({ tech: true, owned: true, gold: 100 });
+  useCombatFx.getState().update({ enabled: true });
+  const foe = { ...unit, id: 902, owner: 1, pos: { q: unit.pos.q + 1, r: unit.pos.r } };
+  const before = { ...view, units: [{ ...unit, hp: 100, record: undefined }, foe] } as PlayerView;
+  const hurt = { ...unit, hp: 40, record: { battles: 1, kills: 0, cities: 0 } } as unknown as UnitView;
+  const after = { ...view, units: [hurt, foe] } as PlayerView;
+  const events = [{ type: 'Battle', attacker: unit.id, attacker_owner: view.me, defender: { kind: 'Unit', unit: 902, owner: 1, unit_kind: 'Spearman' }, at: foe.pos, attacker_at: unit.pos,
+    damage_to_attacker: 60, damage_to_defender: 10, attacker_hp_after: 40, defender_hp_after: 90, ranged: false, meeting: false }] as unknown as Event[];
+  const plan = buildCombatPlan(events, before, after, { queue: true })!, over = fightsOver(plan, unit.id)!;
+  expect(over).toBeGreaterThan(0);
+  expect(fightsOver(plan, 12345)).toBeNull();
+  const show = (anim: object | null) => act(() => { useGame.setState({ views: [after], seat: 0, orders: [[]], anim: anim as never }); root.render(<UnitPanel unit={hurt} view={after} />); });
+  const seen = () => ({ health: container.querySelector('.hp-bar + b')!.textContent, battles: !!container.querySelector('[data-testid="unit-battle-record"]') });
+  const buttons = () => [...container.querySelectorAll<HTMLButtonElement>('.actions button')].map((b) => `${b.textContent} ${b.disabled}`);
+  const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null, before };
+  show(null);
+  expect(seen()).toEqual({ health: '40', battles: true });
+  const offered = buttons();
+  expect(offered.some((b) => b.startsWith('Heal'))).toBe(true);
+  show({ ...anim, hold: true });
+  act(() => vi.advanceTimersByTime(over + 1000));
+  expect(seen()).toEqual({ health: '100', battles: false });
+  show({ ...anim, start: performance.now() });
+  act(() => vi.advanceTimersByTime(over - 50));
+  expect(seen()).toEqual({ health: '100', battles: false });
+  expect(buttons()).toEqual(offered);
+  act(() => vi.advanceTimersByTime(100));
+  expect(seen()).toEqual({ health: '40', battles: true });
+  // With map animations off there is nothing to wait for.
+  act(() => useCombatFx.getState().update({ enabled: false }));
+  show({ ...anim, start: performance.now() });
+  expect(seen()).toEqual({ health: '40', battles: true });
+  act(() => useCombatFx.getState().update({ enabled: true }));
+});

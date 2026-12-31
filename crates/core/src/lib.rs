@@ -42,6 +42,7 @@ pub mod path;
 pub mod projects;
 pub mod province_names;
 pub mod provinces;
+pub mod recursive_ai;
 pub mod research;
 pub mod resources;
 pub mod rivers;
@@ -276,6 +277,7 @@ pub use types::*;
 pub use view::{
     PlayerView, PublicView, ViewDetail, ai_view, player_view, player_view_cached,
     player_view_detail, player_view_with, public_view, tactical_public_view, tactical_view,
+    unmet::hide_unmet,
 };
 pub use yields_cache::ViewCache;
 
@@ -285,6 +287,8 @@ mod aztecs_tests;
 mod industry_tests;
 #[cfg(test)]
 mod pillage_tests;
+#[cfg(test)]
+mod recursive_ai_tests;
 #[cfg(test)]
 mod rome_tests;
 #[cfg(test)]

@@ -35,7 +35,7 @@ use legatum_core::{
     AiDifficulty, CityId, Faction, Hex, Order, ProductionItem, TeamId, UnitId, UnitKind,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The containment term the search adds past its rollout horizon (`search_decision_with`).
 const LEADER_RACE: &str = "leader's race";
@@ -54,6 +54,15 @@ const DEFENDER_ARRIVAL_SCALE: i32 = 100;
 const MAX_ALLY_EXTRA_ARRIVAL_PERMILLE: i32 = 250;
 /// Conservative staging-city reach allowance relative to visible combat-unit reach (percent).
 const STAGING_CITY_REACH_PERCENT: i32 = 60;
+/// Bounded side-war opportunity-cost penalty in `new_war_terms` when a living rival holds an
+/// active `VictoryHold` and `team` is not a rival holder (Hard only). Discourages routine side
+/// wars and Settler snipes while letting decisive captures (own-Hold closeouts, capitals,
+/// large goal swings) still clear.
+pub(crate) const RIVAL_HOLD_SIDE_WAR_PENALTY: i32 = 500;
+/// Smaller bounded side-war opportunity-cost penalty in `new_war_terms` below Hold when a
+/// living met rival is 1 VP short of victory (`vp + 1 >= target`, no active rival Hold) and
+/// `team` has observable fighting or meaningful combat deployment against that leader (Hard only).
+pub(crate) const IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY: i32 = 200;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "plan", rename_all = "snake_case")]
@@ -530,6 +539,31 @@ pub struct PlanMemory {
     /// keyed by `(slot_key, recipient_team)`. Cleared once no `Deed::Gift` need is active.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mission_gift_target: Option<(u8, TeamId)>,
+    /// Direct allies observed on `last_seen_turn`, mapped to `SecurityTreaty::started_turn`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prev_allies: BTreeMap<TeamId, u32>,
+    /// Whole Alliance side (`v.diplomacy.side(v.team)`) observed on `last_seen_turn`, used to
+    /// detect `end_warring_alliances` dissolutions without blaming a partner.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub prev_side: BTreeSet<TeamId>,
+    /// Direct allies to which we issued `BreakTreaty(Security)` on `last_seen_turn`.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub self_broke_allies: BTreeSet<TeamId>,
+    /// Public city counts per team observed on `last_seen_turn`, used to exempt a partner that
+    /// lost a city from quick-exit attribution.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prev_city_counts: BTreeMap<TeamId, usize>,
+    /// Whether our team was the public leader, `pact.target`, near victory, or on a Victory Hold
+    /// on `last_seen_turn` (Principle 6 exemption).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prev_was_leader: bool,
+    /// Last turn on which Alliance memory was reconciled (guards same-turn replans and gaps).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen_turn: Option<u32>,
+    /// Recorded quick Alliance exits by each partner team: `(exit_turn, weight_pct)` where
+    /// `weight_pct` is `1..=100`. Pruned once the decay window (`60` turns) expires.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub quick_alliance_exits: BTreeMap<TeamId, Vec<(u32, u8)>>,
 }
 
 /// A searched lean on the scripted knobs, held until the next search (Hard+Search only).
@@ -1202,6 +1236,159 @@ impl Planner<'_> {
         }
     }
 
+    /// Whether declaring war on peaceful `target` is a credible defensive necessity right now:
+    /// visible non-Scout military units of `target` staging inside our borders within 3 hexes of
+    /// an own city (`>= 2`), or massed within 3 hexes of an own city with threat power exceeding
+    /// local defense plus half the city's power. Strictly `PlayerView`-only.
+    pub(crate) fn defensive_war_necessity(&self, target: TeamId) -> bool {
+        let v = self.view();
+        if target == v.team {
+            return false;
+        }
+        self.ctx.own_cities.iter().any(|c| {
+            let mut inside_border_count = 0usize;
+            let mut near_threat = 0i32;
+            for u in v.units.iter().filter(|u| {
+                !u.owner.is_barbarian()
+                    && v.team_of(u.owner) == target
+                    && u.military
+                    && u.kind != UnitKind::Scout
+                    && !data::is_aircraft(u.kind)
+                    && u.pos.distance(c.pos) <= 3
+            }) {
+                if v.tile(u.pos)
+                    .is_some_and(|t| t.owner.is_some_and(|o| v.team_of(o) == v.team))
+                {
+                    inside_border_count += 1;
+                }
+                near_threat += crate::analysis::threat_power(v, u);
+            }
+            inside_border_count >= 2
+                || near_threat > self.local_defense(c) + crate::analysis::city_power(v, c) / 2
+        })
+    }
+
+    /// Whether `actor` has observable fighting or meaningful combat deployment against `leader`
+    /// using strictly public/visible `PlayerView` data and `#4157`-safe contact rules.
+    /// Never grants immunity for paper War or coalition-pact membership alone: requires `actor`
+    /// and `leader` to be met and at War, plus either `>= 2` visible non-Scout military units of
+    /// `actor` actively pressing `leader` (inside `leader` territory, `<= 5` hexes of a known
+    /// `leader` city, or `<= 4` hexes of a visible `leader` non-Scout military unit), or `>= 1`
+    /// such unit accompanied by visible battle damage (damaged `actor` unit, damaged nearby
+    /// `leader` city, or damaged nearby `leader` military unit).
+    pub(crate) fn observably_fighting_leader(&self, actor: TeamId, leader: TeamId) -> bool {
+        let v = self.view();
+        if actor == leader
+            || actor == v.team
+            || leader == v.team
+            || !v.diplomacy.met.contains(&actor)
+            || !v.diplomacy.met.contains(&leader)
+            || !v.teams_at_war(actor, leader)
+        {
+            return false;
+        }
+        let mut pressing_units = 0usize;
+        let mut battle_evidence = false;
+        for u in v.units.iter().filter(|u| {
+            !u.owner.is_barbarian()
+                && v.team_of(u.owner) == actor
+                && u.military
+                && u.kind != UnitKind::Scout
+                && !data::is_aircraft(u.kind)
+        }) {
+            let in_leader_land = v.tile(u.pos).is_some_and(|t| {
+                t.owner
+                    .is_some_and(|o| !o.is_barbarian() && v.team_of(o) == leader)
+            });
+            let mut near_city = false;
+            let mut damaged_city = false;
+            for c in v.cities.iter().filter(|c| {
+                !c.owner.is_barbarian()
+                    && v.team_of(c.owner) == leader
+                    && u.pos.distance(c.pos) <= 5
+            }) {
+                near_city = true;
+                if c.visible
+                    && (c.hp < c.max_hp || (c.walls_max_hp > 0 && c.walls_hp < c.walls_max_hp))
+                {
+                    damaged_city = true;
+                }
+            }
+            let mut near_unit = false;
+            let mut damaged_unit = false;
+            for e in v.units.iter().filter(|e| {
+                !e.owner.is_barbarian()
+                    && v.team_of(e.owner) == leader
+                    && e.military
+                    && e.kind != UnitKind::Scout
+                    && !data::is_aircraft(e.kind)
+                    && u.pos.distance(e.pos) <= 4
+            }) {
+                near_unit = true;
+                if e.hp < 100 {
+                    damaged_unit = true;
+                }
+            }
+            if in_leader_land || near_city || near_unit {
+                pressing_units += 1;
+                if u.hp < 100 || damaged_city || damaged_unit {
+                    battle_evidence = true;
+                }
+                if pressing_units >= 2 || battle_evidence {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Bounded opportunity-cost penalty for opening a discretionary new side war while a rival is
+    /// on an active `VictoryHold`, or below Hold against a rival observably fighting a 1-VP-short
+    /// public leader (Hard only).
+    /// - Preserves attacks against EVERY rival Hold holder, existing wars, credible defensive
+    ///   necessities, and attacks on any 1-VP-short rival.
+    /// - Bounded (not a hard veto) so decisive captures (own-Hold closeouts, capitals, large goal
+    ///   swings) still clear.
+    pub(crate) fn imminent_victory_side_war_penalty(
+        &self,
+        team: TeamId,
+    ) -> Option<(&'static str, i32)> {
+        if self.difficulty != AiDifficulty::Hard {
+            return None;
+        }
+        let v = self.view();
+        if team == v.team || v.teams_at_war(v.team, team) || self.defensive_war_necessity(team) {
+            return None;
+        }
+        if crate::hold::rival_hold(v).is_some() {
+            if crate::hold::rival_hold_of(v, team).is_some() {
+                return None;
+            }
+            return Some(("rival hold side war", -RIVAL_HOLD_SIDE_WAR_PENALTY));
+        }
+        // Below Hold: never shield a rival that is itself 1 VP short of victory.
+        let target_imminent = v
+            .standings
+            .iter()
+            .any(|s| s.team == team && s.target > 0 && s.vp.saturating_add(1) >= s.target);
+        if target_imminent {
+            return None;
+        }
+        let fighting_imminent_leader = v.standings.iter().any(|s| {
+            s.team != v.team
+                && s.team != team
+                && s.target > 0
+                && s.victory_hold.is_none()
+                && s.vp.saturating_add(1) >= s.target
+                && alive(v, s.team)
+                && self.observably_fighting_leader(team, s.team)
+        });
+        fighting_imminent_leader.then_some((
+            "side war on leader fighter",
+            -IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY,
+        ))
+    }
+
     /// Terms for opening a new war: the visible aggressor attracts containment, a war on
     /// top of another splits the army, and a fresh peace given up loses its value.
     pub(crate) fn new_war_terms(&self, team: TeamId, chance: i32, terms: &mut Vec<(String, i32)>) {
@@ -1243,6 +1430,9 @@ impl Planner<'_> {
                     -chance * 5 * left / (100 * horizon as i32),
                 ));
             }
+        }
+        if let Some((label, penalty)) = self.imminent_victory_side_war_penalty(team) {
+            terms.push((label.into(), penalty));
         }
     }
 
@@ -2641,7 +2831,7 @@ impl Planner<'_> {
         let v = self.view();
         if v.units
             .iter()
-            .any(|u| u.pos == city.pos && u.military && u.owner == city.owner)
+            .any(|u| crate::analysis::defends_city(v, u, city))
         {
             return None;
         }
@@ -2694,7 +2884,7 @@ impl Planner<'_> {
                 let garrisoned = v
                     .units
                     .iter()
-                    .any(|u| u.pos == c.pos && u.military && u.owner == c.owner);
+                    .any(|u| crate::analysis::defends_city(v, u, c));
                 let bought = self
                     .bought_defender(c)
                     .map_or(0, |u| crate::analysis::threat_power(v, &u));

@@ -210,6 +210,7 @@ impl ViewBuilder {
                 lead_percent: 0,
                 decadence_percent: 0,
                 wild_called_turn: None,
+                unmet: false,
             })
             .collect();
         let mut b = Self {
@@ -303,6 +304,7 @@ impl ViewBuilder {
                     turns_left: None,
                     known: Vec::new(),
                     skipped: Vec::new(),
+                    again: None,
                     goal: None,
                     available: Vec::new(),
                     catalog: Vec::new(),
@@ -587,6 +589,7 @@ impl ViewBuilder {
             revenue_office_upkeep_savings: None,
             occupation_lock: foreign_team.then_some(owner),
             occupied_from: None,
+            last_city: false,
             freed_for: None,
             construction: None,
             walls_building: false,

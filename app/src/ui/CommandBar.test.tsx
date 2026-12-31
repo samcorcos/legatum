@@ -110,7 +110,7 @@ it('presses the selected card’s own buttons, and gives a blocked one’s reaso
   cleanup();
   const pressed = vi.fn(), card = document.createElement('div');
   card.className = 'unit-panel';
-  card.innerHTML = '<button>Fortify<kbd>F</kbd></button><button class="ask-link">Where is Troy?</button><button disabled aria-describedby="why">Found city</button><p id="why">Too close to Bern</p>';
+  card.innerHTML = '<button>Fortify<kbd>F</kbd></button><button class="ask-link">Where is Troy?</button><button disabled aria-describedby="why price">Found city</button><p id="why">Too close to Bern</p>';
   card.querySelector('button')!.addEventListener('click', pressed);
   document.body.append(card);
   render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
@@ -294,7 +294,7 @@ it('lets only the raze prompt itself confirm', async () => {
   const Panel = () => {
     const [asked, ask] = useState(false);
     const s = useGame(), view = s.views![0]!;
-    return <div className="city-panel">{asked ? <RazeConfirm view={view} city={view.cities[0]!} orders={[]} noGold={false} onCancel={vi.fn()} onConfirm={raze} />
+    return <div className="city-panel">{asked ? <RazeConfirm view={view} city={view.cities[0]!} orders={[]} reward="Gold" onCancel={vi.fn()} onConfirm={raze} />
       : <button onClick={() => ask(true)}>Raze city</button>}</div>;
   };
   const raze = vi.fn();

@@ -1,4 +1,4 @@
-// Limited wars (Beta, core `limited_wars`): what a Peace settles, in words. Shared by the
+// Limited wars (core `limited_wars`): what a Peace settles, in words. Shared by the
 // peace table and every surface that reads an offer. Pure: the browser tests import it without a bundler.
 import type { ForYou } from './diplomacyTerms';
 import { relationWith, treatyLabel } from './diplomacy';
@@ -267,7 +267,8 @@ export function noDealText(view: PlayerView, front: WarFront, draft?: readonly C
   }
   const most = Math.max(front.mine.total, front.theirs.total);
   const returns = !!draft && (front.cities ?? []).some((c) => c.holder !== c.legal && ours(view, c.holder) && !draft.includes(c.city));
-  return `At 100 weariness on either side (now ${most}), Peace comes two turns later. Each side keeps what it occupies${returns ? ', except what its open offer returns' : ''}.`;
+  // The Diplomacy panel lists both sides' weariness just above this line.
+  return `At 100 weariness${draft ? ` on either side (now ${most})` : ''}, Peace comes two turns later. Each side keeps what it occupies${returns ? ', except what its open offer returns' : ''}.`;
 }
 
 /** How long `them` can answer a Peace offered now ("the Spartans"): the War's own end moves the usual three turns. */
@@ -319,6 +320,28 @@ export function occupiedLine(view: PlayerView, city: Pick<CityView, 'occupied_fr
   if (city.occupied_from == null) return null;
   const owner = city.occupied_from === view.me ? 'you' : headNameIfMet(view, teamOf(view, city.occupied_from) ?? -1);
   return `Occupied. It belongs to ${owner} until Peace settles it, and pays nobody.`;
+}
+
+/** Your cities when armies occupy every one of them: you are still in the game, but Peace may end it for you. Capital first. */
+export function lastCitiesOccupied(view: PlayerView): CityView[] {
+  if (view.players.find((p) => p.id === view.me)?.alive === false || view.cities.some((c) => c.owner === view.me && !isOccupied(c))) return [];
+  return view.cities.filter((c) => c.occupied_from === view.me).sort((a, b) => Number(!!b.original_capital) - Number(!!a.original_capital) || a.id - b.id);
+}
+/** What the warning in This Turn says about them: what can end your game, what can save it, and the city its button goes to. */
+export function lastCityWarning(view: PlayerView, held: readonly CityView[]): { title: string; danger: string; hope: string; city: CityView } {
+  const one = held.length === 1, what = one ? held[0].name : 'your cities';
+  const taker = held.find((c) => warFront(view, teamOf(view, c.owner) ?? -1)?.imposed_on) ?? held[0];
+  const team = teamOf(view, taker.owner) ?? -1, who = upperFirst(headNameIfMet(view, team));
+  const now = !!warFront(view, team)?.imposed_on;
+  // They can keep only what they hold: another empire's army in a second city leaves you that one.
+  const theirs = held.filter((c) => teamOf(view, c.owner) === team), all = theirs.length === held.length;
+  return {
+    title: one ? 'Your last city is occupied' : 'All your cities are occupied',
+    danger: now ? `${who} may impose Peace this turn and keep ${all ? what : list(theirs.map((c) => c.name))}. ${all ? 'You would be out of the game.' : 'You are out of the game once Peace takes your last city.'}` : `If Peace takes ${what}, you are out of the game.`,
+    hope: now ? `To stop that this turn, retake ${one ? 'it' : 'one'}, have an ally retake ${one ? 'it' : 'one'}, or found a city.`
+      : `You stay in if you found a city or get ${one ? 'it' : 'one'} back before or at Peace.`,
+    city: taker,
+  };
 }
 
 /** A queued settlement in a line: what it does to the occupied cities. */

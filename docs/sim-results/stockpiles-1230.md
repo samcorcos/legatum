@@ -126,6 +126,23 @@ This does not hold the merge. The gate limits changes to Hard's defaults, not de
   - Units that rested to take Siege end up in other places. From turn 105 two units stay by the Mongol city 25 in the saved game and leave it in the emptied one. On turn 108 enemies near that city press with 31 against a defense of 11 in the emptied game, so the Mongols count as endangered, plan for Peace and offer it. In the saved game the defense is 67 against 61, so they fight on.
   - Emptying only the Mongols' stock brings the offer back on turn 108, but Sparta, with its own stock, then declares war on Byzantium instead of Athens.
 
+### With Limited wars as the standard rules (2026-12-30, #4166)
+
+The same three parts, for stockpiles on top of Limited wars. Baseline: `c66010c3c0` (#4169) merged with master `203e26beb3`, a local merge that was not pushed. Candidate: `df7230e31f`. Both include #4336, so only stockpiles differ.
+
+| Part | Limited wars | Limited wars and stockpiles | Gate |
+|---|---:|---:|---|
+| Recorded games, hybrid counter | 18.0% | 19.1% | PASS (all recorded games) |
+| Recorded games, storm counter | 27.7% | 27.7% | |
+| Proxy stopped by Hard | 16 of 16 | 16 of 16 | PASS |
+| Checkpoints held or won | 127 of 224 | 110 of 224 (1 gained, 18 lost) | no verdict; a FAIL by the tool's rule |
+| - defense | 96 of 96 | 96 of 96 | |
+| - stop the leader | 31 of 64 | 14 of 64 | |
+| - timing push | 0 of 64 | 0 of 64 | |
+
+- The tool gave no verdict on the checkpoints because the two builds load different starting states, as above. The raw results were paired ignoring only the state hash.
+- 16 of the 18 lost runs are `war-swiss-tepid-t220`, 16 of 16 before and 0 of 16 now. It is held out, so it was not traced and the cause is unknown. The other two are `war-sparta-next-door-t101`, which also gained one: 15 of 16 before, 14 of 16 now.
+
 ## Stock held and uses, by people (means)
 
 Turn 100:

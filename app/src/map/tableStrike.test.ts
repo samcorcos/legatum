@@ -47,15 +47,19 @@ describe('people and riders on the 3D map', () => {
 
 describe('an archer on the 3D map', () => {
   // Bone 24 is the arrow. The map launches its volley at 0.35 of the strike (#3561).
-  it.each(['archer', 'composite-archer', 'barbarian-archer'])('%s holds the arrow until the volley leaves, then shows none in flight', (unit) => {
+  it.each(['archer', 'composite-archer', 'barbarian-archer'])('%s takes one arrow from the quiver, holds it until release and rests empty-handed', (unit) => {
     const { bones, clips: { strike } } = JSON.parse(readFileSync(join(packs, `unit-${unit}`, 'manifest.json'), 'utf8'));
     const raw = readFileSync(join(packs, `unit-${unit}`, 'poses.f32'));
     const poses = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
     const row = (i: number) => poses.subarray(((strike.first + i) * bones + 24) * 12, ((strike.first + i) * bones + 25) * 12);
-    const size = (i: number) => Math.hypot(row(i)[0], row(i)[4], row(i)[8]);
+    // The shaft lies nearly along y. Only the part clear of the quiver shows.
+    const length = (i: number) => Math.hypot(row(i)[1], row(i)[5], row(i)[9]);
+    const reach = unit === 'barbarian-archer' ? 6 : 4, nock = 12;
     const loose = Math.floor(0.35 * (strike.count - 1)) + 1;
-    for (let i = 0; i <= loose; i++) expect(size(i), `row ${i}`).toBeCloseTo(1, 3);
-    for (let i = loose + 1; i < loose + 9; i++) expect(size(i), `row ${i}`).toBeLessThan(0.01);
-    expect(size(strike.count - 1)).toBeCloseTo(1, 3);
+    for (let i = 0; i < strike.count; i++) {
+      if (i < reach || i > loose) expect(length(i), `row ${i}`).toBeLessThan(0.01);
+      else if (i < nock) expect(length(i), `row ${i}`).toBeGreaterThan(length(i - 1));
+      else expect(length(i), `row ${i}`).toBeCloseTo(1, 3);
+    }
   });
 });

@@ -324,7 +324,22 @@ describe('feature discovery', () => {
     expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe(saves('Steel'));
     for (const reason of ['Needs more than 10 Niter: you have 4 free. How to earn Niter.', 'Needs more Niter: your other buildings take 2 a turn. How to earn Niter.'])
       expect(why('Niter', reason, false, { kind: 'Building', building: 'MunitionsWorks' }))
-        .toBe('A Munitions Works uses Niter every turn. Earn more first.');
+        .toBe('Your buildings only use Niter above 10. You can lower that amount or get more.');
+  });
+
+  it('protects the Steel a unit needs even when a Factory is also short', async () => {
+    const { ctx, view, city } = await fixture();
+    const option = city.detail!.options[0]!;
+    view.stockpiles = [stockRow('Steel', 4)];
+    ctx.selection = { kind: 'city', id: city.id };
+    city.detail!.producing = option.item;
+    city.detail!.options = [{ ...option, item: { kind: 'Building', building: 'Factory' }, resource_blocker: 'Needs more than 10 Steel: you have 4 free.' }];
+    const other = { ...structuredClone(city), id: 200 };
+    other.detail!.producing = null;
+    other.detail!.production_queue = [option.item];
+    other.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Steel: you have 4.' }];
+    view.cities.push(other);
+    expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})?.title).toBe('You need more Steel');
   });
 
   it('teaches raising what buildings leave when more waits for a resource than they leave', async () => {
@@ -352,6 +367,42 @@ describe('feature discovery', () => {
     ctx.selection = { kind: 'city', id: city.id };
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
     expect(discoveriesUsed([{ type: 'SetReserve', kind: 'Iron', keep: 20 }])).toEqual(['worksReserve']);
+  });
+
+  it('points at Research when Recursive AI can be researched again', async () => {
+    const { ctx, view } = await fixture();
+    const others = [...seen, ...DISCOVERY_IDS.filter((id) => id !== 'recursiveAiAgain')];
+    const offered = () => discoverySuggestion(ctx, others, [], {});
+    view.stockpiles = [stockRow('Microchips', 10)];
+    expect(offered()?.id).not.toBe('recursiveAiAgain');
+    view.research.again = { percent: 10, cost: 1510, microchips: 10, under_way: false, gain: 12, turns: 5 };
+    expect(offered()).toMatchObject({ id: 'recursiveAiAgain', title: 'Research Recursive AI again',
+      why: 'Each time adds 10% Production in every city. It costs 10 Microchips and all your Science until it is done.',
+      steps: [{ target: { kind: 'control', name: 'research' } }] });
+    view.stockpiles = [stockRow('Microchips', 9)];
+    expect(offered()?.id).not.toBe('recursiveAiAgain');
+    view.stockpiles = [stockRow('Microchips', 10)];
+    for (const change of [{ under_way: true }, { gain: 0 }, { turns: null }]) {
+      view.research.again = { percent: 10, cost: 1510, microchips: 10, under_way: false, gain: 12, turns: 5, ...change };
+      expect(offered()?.id, JSON.stringify(change)).not.toBe('recursiveAiAgain');
+    }
+    // This turn's orders can free chips the turn began without: what is free now decides.
+    view.research.again = { percent: 10, cost: 1510, microchips: 10, under_way: false, gain: 12, turns: 5, blocker: 'Needs 10 Microchips: you have 0' };
+    expect(offered()?.id).toBe('recursiveAiAgain');
+    // Urgent decisions come first, and once dismissed or used it stays away.
+    view.cities = []; view.units = [];
+    const advised = (known = others, skipped: string[] = []) => advisorSuggestion(ctx, known, skipped)?.id;
+    expect(advised()).toBe('recursiveAiAgain');
+    const { actions } = view;
+    view.actions = { ...actions, free_techs: { pending: 1, from: null, choices: [] } };
+    expect(advised()).toBe('answer:freeTechs:');
+    view.actions = actions;
+    expect(advised(others, ['recursiveAiAgain'])).not.toBe('recursiveAiAgain');
+    expect(advised([...others, 'recursiveAiAgain'])).not.toBe('recursiveAiAgain');
+    ctx.orders = [{ type: 'SetResearch', tech: 'RecursiveAi' }];
+    expect(advised()).not.toBe('recursiveAiAgain');
+    expect(discoveriesUsed([{ type: 'SetResearch', tech: 'RecursiveAi' }])).toEqual(['recursiveAiAgain']);
+    expect(discoveriesUsed([{ type: 'SetResearch', tech: 'Writing' }])).toEqual([]);
   });
 
   it('discovers projects, map yields, batch cities and available siege equipment', async () => {

@@ -526,7 +526,6 @@ fn inca_receive_food_for_razing_and_swiss_capture() {
             c.founder = P1;
             c.original_capital = false;
             c.is_capital = false;
-            c.occupied_from = Some(P1);
             c.resistance = 0;
         }
         s.turn = 3;

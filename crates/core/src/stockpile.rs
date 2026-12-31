@@ -295,10 +295,10 @@ pub fn works_inputs(
 }
 
 /// Whether new works have an input: what comes in each turn ([`comes_in`]), or what is free above the
-/// [`KEPT`] that works leave alone, is more than the works that stand or are being built take in
+/// [`reserve`] that works leave alone, is more than the works that stand or are being built take in
 /// a turn (`claimed`).
-pub fn has_input(free: i32, comes_in: i32, claimed: i32) -> bool {
-    (free - KEPT).max(comes_in) > claimed
+pub fn has_input(free: i32, keep: i32, comes_in: i32, claimed: i32) -> bool {
+    (free - keep).max(comes_in) > claimed
 }
 
 /// What comes in of `kind` (`comes_in`, from its row) beside `plants` Haber–Bosch Plants being built
@@ -405,7 +405,9 @@ fn input_shortage<R: Reason>(
                 claimed(state, p, kind, except),
             )
         })
-        .filter(|&(_, free, claimed)| !has_input(free, 0, claimed))
+        .filter(|&(kind, free, claimed)| {
+            !has_input(free, reserve(state.player(p), kind), 0, claimed)
+        })
         .collect();
     if low.is_empty() {
         return None;
@@ -427,21 +429,26 @@ fn input_shortage<R: Reason>(
     let (row, free, claimed) = rows.iter().find_map(|row| {
         let &(_, free, claimed) = low.iter().find(|(kind, ..)| *kind == row.kind)?;
         let comes_in = comes_in_beside(row.kind, row.comes_in, steel, plants);
-        (!has_input(free, comes_in, claimed)).then_some((row, free, claimed))
+        (!has_input(free, row.keep, comes_in, claimed)).then_some((row, free, claimed))
     })?;
-    Some(R::word(|| input_text(row.kind, free, claimed, &row.hint)))
+    Some(R::word(|| {
+        input_text(row.kind, free, row.keep, claimed, &row.hint)
+    }))
 }
 
-/// "Needs more than 10 Niter: you have 4 free. Bring a Niter deposit inside your borders." When
-/// other works take it: "Needs more Niter: your other buildings take 2 a turn. …" Shared with the
-/// client.
-pub fn input_text(kind: SupplyKind, free: i32, claimed: i32, hint: &str) -> String {
+/// Explain the amount kept and any earlier claim on this input. Shared with the client.
+pub fn input_text(kind: SupplyKind, free: i32, keep: i32, claimed: i32, hint: &str) -> String {
     let kind = kind.name();
-    if claimed > 0 {
-        format!("Needs more {kind}: your other buildings take {claimed} a turn. {hint}")
+    let why = if claimed > 0 {
+        format!("Needs more {kind}: your other buildings take {claimed} a turn.")
     } else {
         let free = free.max(0);
-        format!("Needs more than {KEPT} {kind}: you have {free} free. {hint}")
+        format!("Needs more than {keep} {kind}: you have {free} free.")
+    };
+    if keep == 0 {
+        format!("{why} {hint}")
+    } else {
+        format!("{why} Your buildings only use {kind} above {keep}. {hint}")
     }
 }
 
@@ -456,6 +463,11 @@ pub(crate) fn upgrade_shortage<R: Reason>(
 ) -> Option<R> {
     let kinds = industry::upgrade_supply_needs(state.setup.rule_experiments, from, to);
     shortage(state, p, &kinds, None, rows)
+}
+
+/// Why the empire can't pay for one use of Microchips (`recursive_ai`).
+pub(crate) fn microchips_shortage(state: &GameState, p: PlayerId) -> Option<String> {
+    shortage(state, p, &[SupplyKind::Microchips], None, None)
 }
 
 pub(crate) fn siege_shortage<R: Reason>(
@@ -517,7 +529,7 @@ pub fn shortage_text(
     if income > 0 {
         let turns = (COST - held + set_aside + income - 1) / income;
         text += &format!(
-            "+{income} a turn, ready in {turns} turn{}.",
+            "+{income}\u{a0}a\u{a0}turn, ready in {turns} turn{}.",
             if turns == 1 { "" } else { "s" }
         );
     } else {

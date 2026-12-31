@@ -4868,23 +4868,7 @@ mod tests {
             3
         );
         assert!(legatum_ai::search::SearchConfig::live_hard().joint_tactics_air);
-        let mut setup = GameSetup::all_ai(7_100_005);
-        setup.players.truncate(4);
-        setup.width = 40;
-        setup.height = 26;
-        for p in &mut setup.players {
-            p.difficulty = legatum_core::AiDifficulty::Hard;
-        }
-        let mut warmup = Session::new_with_hard_search(
-            &setup,
-            |_| BrainKind::Scripted,
-            legatum_ai::search::SearchConfig::fast_hard(),
-        );
-        warmup.history = None;
-        for _ in 0..60 {
-            let orders = warmup.ai_orders();
-            warmup.step(&orders);
-        }
+        let mut warmup = crate::session::live_hard_battle();
         // Convert seat 0 to human so Host runs 1 live human seat + 3 active mid-war Hard AI seats.
         warmup.state.setup.players[0].is_human = true;
         warmup.state.players[0].is_human = true;

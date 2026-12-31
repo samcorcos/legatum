@@ -391,6 +391,18 @@ impl Map {
         self.get(h).is_some_and(Tile::is_road)
     }
 
+    /// Full-turn bonus at this tile, including when a crossing must wait until next turn.
+    pub(crate) fn turn_start_bonus(
+        &self,
+        h: Hex,
+        rules: &crate::experiments::RuleExperiments,
+        railways: bool,
+    ) -> i32 {
+        self.get(h).map_or(0, |t| {
+            data::turn_start_bonus(t.is_road(), rules.embarked_on(t.terrain), railways)
+        })
+    }
+
     /// Mark a river edge symmetrically between `a` and `a.neighbor(dir)`.
     pub fn set_river_edge(&mut self, a: Hex, dir: usize) {
         let dir = dir % 6;
@@ -1151,6 +1163,9 @@ pub struct Player {
     /// out it picks what comes next (`rules::cities::follow_research_goal`); cleared once known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub research_goal: Option<TechId>,
+    /// Recursive AI researched again after the last technology (`recursive_ai`).
+    #[serde(default, skip_serializing_if = "crate::recursive_ai::Repeats::is_none")]
+    pub recursive_ai: crate::recursive_ai::Repeats,
     pub techs: KindSet<TechId>,
     /// Tiles this player has ever seen (index = map index).
     pub explored: BitSet,
@@ -1487,6 +1502,10 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     researching: None,
     research_queue: Vec::new(),
     research_goal: None,
+    recursive_ai: crate::recursive_ai::Repeats {
+        done: 0,
+        under_way: false,
+    },
     techs: KindSet::new(),
     explored: BitSet::new(0),
     tile_memory: Vec::new(),
@@ -1555,6 +1574,12 @@ impl GameState {
     /// The moves `u` gets a turn.
     pub fn unit_moves_of(&self, u: &Unit) -> i32 {
         self.unit_stats_of(u).moves + crate::rules::promotion::movement_bonus(&u.promotions)
+    }
+
+    pub(crate) fn knows_railways(&self, owner: PlayerId) -> bool {
+        self.players
+            .get(owner.0 as usize)
+            .is_some_and(|p| p.techs.contains(&TechId::Railways))
     }
 
     /// Whether `owner` has researched Coast embarkation (`data::EMBARK_TECH`).

@@ -63,8 +63,9 @@ async function autosave(page: Page): Promise<{ client: string; turn: number; gam
 // Longest test first so parallel workers overlap it with shorter specs instead of stranding one worker.
 test('Research: an ordered queue advances through saved turns', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
-  // Use the ordinary six-turn opening below. A wonder granting 50 Science would skip the queue's first saved turn: Athens finds one on turn 2 from this seed.
-  await startSolo(page, '424242', 'Switzerland');
+  // Use the ordinary six-turn opening below. A wonder granting 50 Science would skip the queue's first saved turn: Athens finds one on turn 2 from seed 424242.
+  // From that seed Sparta besieges the idle Swiss on turn 21, before the queue finishes.
+  await startSolo(page, '424247', 'Switzerland');
   await chooseCapitalProduction(page);
   await endTurn(page, 2);
   if (await page.getByRole('button', { name: 'Close report', exact: true }).isVisible()) await page.getByRole('button', { name: 'Close report', exact: true }).click();

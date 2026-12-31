@@ -120,7 +120,7 @@ fn a_pikeman_starts_only_with_ten_iron_and_says_why_not() {
     let reason = start_blocker(&s, &s.cities[&id], PIKEMAN).unwrap();
     assert_eq!(
         reason,
-        "Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns."
+        "Needs 10 Iron: you have 4. +2\u{a0}a\u{a0}turn, ready in 3 turns."
     );
     let v = player_view(&s, P0);
     let option = v.cities[0]
@@ -990,7 +990,6 @@ fn a_deposit_that_pays_nothing_says_why() {
         format!("Clear the enemy from the Iron deposit near {name} to use its Iron.")
     );
     s.units.remove(&raider);
-    s.setup.rule_experiments.limited_wars = true;
     s.cities.get_mut(&city).unwrap().occupied_from = Some(P1);
     assert_eq!(iron_view(&s).income.total, 0);
     assert_eq!(

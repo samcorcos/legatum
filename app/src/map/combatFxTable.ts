@@ -207,7 +207,7 @@ function shareOf(plan: CombatPlan): Map<FxShot | FxClash, number> {
   const known = shares.get(plan);
   if (known) return known;
   const out = new Map<FxShot | FxClash, number>(), at = new Map<string, number>();
-  for (const blow of [...plan.shots, ...plan.clashes]) {
+  for (const blow of [...plan.shots, ...plan.clashes, ...plan.answers ?? []]) {
     const key = `${Math.round(blow.to.x)},${Math.round(blow.to.y)}`, n = at.get(key) ?? 0;
     out.set(blow, 1 / (1 + 0.6 * n));
     at.set(key, n + 1);

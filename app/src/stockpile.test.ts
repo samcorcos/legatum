@@ -12,8 +12,8 @@ it('writes a cost as 10 of each material', () => {
 it('says what you have, what is set aside, and when there will be enough', () => {
   const steel = stockRow('Steel', 14, { aside: 10, income: 2 });
   expect(freeStock(steel)).toBe(4);
-  expect(shortageText(steel)).toBe('Needs 10 Steel: you have 4 free. +2 a turn, ready in 3 turns.');
-  expect(shortageText(stockRow('Iron', 9, { income: 3 }))).toBe('Needs 10 Iron: you have 9. +3 a turn, ready in 1 turn.');
+  expect(shortageText(steel)).toBe('Needs 10 Steel: you have 4 free. +2\u00a0a\u00a0turn, ready in 3 turns.');
+  expect(shortageText(stockRow('Iron', 9, { income: 3 }))).toBe('Needs 10 Iron: you have 9. +3\u00a0a\u00a0turn, ready in 1 turn.');
   // Nothing comes in: the core's hint says how to earn it.
   expect(shortageText(stockRow('Coal', 0, { hint: 'Bring a Coal deposit inside your borders.' }))).toBe('Needs 10 Coal: you have 0. Bring a Coal deposit inside your borders.');
 });
@@ -34,8 +34,10 @@ it('reads the material out of a refusal', () => {
 
 it('new works need more of each input than the other works take, coming in or free above what works leave', () => {
   const niter = (held: number, over = {}) => inputShortage([stockRow('Niter', held, { hint: 'Trade for Niter.', ...over }), stockRow('Coal', 11)], ['Niter', 'Coal']);
-  expect(niter(10)).toBe('Needs more than 10 Niter: you have 10 free. Trade for Niter.');
+  expect(niter(10)).toBe('Needs more than 10 Niter: you have 10 free. Your buildings only use Niter above 10. Trade for Niter.');
   expect(niter(11)).toBeNull();
+  expect(niter(50, { keep: 100 })).toContain('Your buildings only use Niter above 100.');
+  expect(niter(1, { keep: 0 })).toBeNull();
   expect(niter(0, { income: 1 })).toBeNull();
   // Steel made only from Iron in stock is not coming in.
   expect(niter(0, { income: 1, comes_in: 0 })).toMatch(/^Needs more than 10 Niter/);
@@ -43,7 +45,7 @@ it('new works need more of each input than the other works take, coming in or fr
   expect(niter(14, { aside: 10 })).toMatch(/^Needs more than 10 Niter: you have 4 free/);
   // Standing works take 2 a turn: 2 coming in is all theirs, whatever the net is, and so is 12 in stock.
   const taken = { works_take: 2 };
-  expect(niter(12, taken)).toBe('Needs more Niter: your other buildings take 2 a turn. Trade for Niter.');
+  expect(niter(12, taken)).toBe('Needs more Niter: your other buildings take 2 a turn. Your buildings only use Niter above 10. Trade for Niter.');
   expect(niter(13, taken)).toBeNull();
   expect(niter(0, { ...taken, income: [['Niter near Bern', 2], ['Made into Munitions', -2]] })).toMatch(/^Needs more Niter: your other/);
   expect(niter(0, { ...taken, income: [['Niter near Bern', 3], ['Made into Munitions', -3]] })).toBeNull();

@@ -116,7 +116,7 @@ describe('ForecastCard', () => {
     for (let i = 0; i < 6; i++) addCity(v, 0, `Own ${i}`, at(2 + i, 2));
     const forecast = charge(horse, addUnit(v, 2, 'Spearman', at(target.q + 1, target.r)));
     render(<ForecastCard forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
-    expect(byTestId('capture-city-upkeep').textContent).toBe('If you take it, upkeep rises 7 Gold a turn (your 7th city).');
+    expect(byTestId('capture-city-upkeep').textContent).toBe('If you keep it, upkeep rises 7 Gold a turn (your 7th city).');
     v.players.find((p) => p.id === v.me)!.faction = 'Celts';
     for (const Card of [ForecastSummary, ForecastCard]) {
       v.rule_experiments = {};
@@ -130,14 +130,14 @@ describe('ForecastCard', () => {
     render(<ForecastCard forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
     expect(container.querySelector('[data-testid="capture-city-upkeep"]')).toBeNull();
   });
-  it('shows the held point for capturing a rival original capital, even one taken before', async () => {
+  it('shows the point for keeping a rival original capital, even one taken before', async () => {
     const { v, horse, target } = await scene();
     const city = addCity(v, 2, 'Nara', target);
     city.original_capital = true;
     city.original_capital_of = 2;
     const forecast = charge(horse, addUnit(v, 2, 'Spearman', at(target.q + 1, target.r)));
     render(<ForecastCard forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
-    expect(byTestId('forecast-capital-vp').querySelector(':scope > span:last-child')!.textContent).toBe('+1 VP while you hold Nara');
+    expect(byTestId('forecast-capital-vp').querySelector(':scope > span:last-child')!.textContent).toBe('+1 VP if you keep Nara at Peace');
     expect(byTestId('forecast-capital-vp').querySelector('.vh-seal')).not.toBeNull();
     // A point scored on an earlier capture does not stop the next one: the point follows the city.
     v.players.find((p) => p.id === v.me)!.vp_sources.push([{ kind: 'CapitalTaken', capital: city.id }, 1]);
@@ -178,7 +178,7 @@ describe('ForecastCard', () => {
     expect(line.getAttribute('data-risk')).toBe('Likely lost');
     expect(line.textContent).toMatch(/Nara's walls \(−\d+\) and 2 Spearmen \(−\d+ each, \+\d+ vs mounted\) can reach it\. Likely lost\.$/);
     expect(line.textContent).toContain(`+${classBonusStrength(unitStatsFor('India', 'Spearman').strength)} vs mounted`);
-    const card = container.querySelector('.forecast')!;
+    const card = container.querySelector('.forecast-result')!;
     // Header, then the aftermath, before the sides.
     expect(card.children[0].className).toContain('forecast-head');
     expect(card.children[1]).toBe(line);
@@ -193,7 +193,7 @@ describe('ForecastCard', () => {
     const line = byTestId('forecast-aftermath');
     expect(line.getAttribute('data-risk')).toBe('Safe');
     expect(line.className).not.toContain('severe');
-    expect(container.querySelector('.forecast')!.children[1]).not.toBe(line);
+    expect(container.querySelector('.forecast-figures .forecast-sides ~ .forecast-aftermath')).toBe(line);
   });
 
   it('the touch summary carries both lines too', async () => {

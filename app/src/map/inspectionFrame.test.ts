@@ -26,3 +26,13 @@ it('keeps the larger framing stationary when it already fits', () => {
   expect(inspectionFrame(p, 36*4.8, {...area,right:1432,bottom:892},
     [{left:370,right:634,top:695,bottom:894}])).toEqual(p);
 });
+
+it('keeps a tall town\'s sign clear of the panels too, and the ring alone where both do not fit', () => {
+  const r = 36 * 3, sign = {left:95, right:95, top:210, bottom:-120}, from = {x:520, y:250};
+  expect(inspectionFrame(from, r, area, panels)).toEqual(from);
+  const both = inspectionFrame(from, r, area, panels, sign)!;
+  expect(both).toEqual({x:520, y:136 + 210});
+  expect(both.y + r).toBeLessThan(area.bottom);
+  expect(inspectionFrame(both, r, area, panels, sign)).toEqual(both);
+  expect(inspectionFrame(from, r, area, panels, {...sign, top:400})).toEqual(from);
+});

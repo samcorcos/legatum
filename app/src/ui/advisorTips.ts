@@ -23,8 +23,8 @@ import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { captureForecast, citiesUnderAttack, forceText } from '../siege';
 import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
-import { queuedBuy, withoutBuy } from '../buyCity';
-import { dealsOn, freeGold } from '../deals';
+import { goldForCity, queuedBuy } from '../buyCity';
+import { dealsOn } from '../deals';
 import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
 import { isIndustryMode } from '../industry';
@@ -400,7 +400,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
       : dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === material) ? ` Wait, or buy ${material} in a deal.` : ` Wait for more ${material}.`;
     return { key, kind: 'siege', title: `Get ${material} to equip Siege`, why: `${walls} Siege costs ${COST} ${material}.`, steps: [{ instruction: lack + wait, target: null }] };
   }
-  const home = outside && nearest(cities.filter((c) => !(v.diplomacy.limited && isOccupied(c))), outside.pos);
+  const home = outside && nearest(cities.filter((c) => !isOccupied(c)), outside.pos);
   if (outside && home) {
     const name = itemName({ kind: 'Unit', unit: outside.kind }, faction);
     return { key, kind: 'siege', title: 'Equip Siege at home',
@@ -803,7 +803,7 @@ function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: r
 /** Byzantium: a rival city it can buy now with the Gold it has (core `buy_city`), cheapest first. */
 function buyTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
   if (queuedBuy(orders)) return null;
-  const best = (v.city_buys ?? []).filter((b) => b.buyer === v.me && !b.blocker && b.price <= freeGold(v, withoutBuy([...orders])))
+  const best = (v.city_buys ?? []).filter((b) => b.buyer === v.me && !b.blocker && b.price <= goldForCity(v, orders))
     .sort((a, b) => a.price - b.price || a.city - b.city)[0];
   const city = best && v.cities.find((c) => c.id === best.city);
   if (!best || !city) return null;

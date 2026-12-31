@@ -68,6 +68,7 @@ pub(crate) struct Stock {
 
 #[derive(Clone, Copy, Default)]
 struct Row {
+    keep: i32,
     free: i32,
     income: i32,
     /// What comes in before any works take from it.
@@ -85,6 +86,7 @@ impl Stock {
             .map(|s| {
                 let row = Row {
                     free: s.free(),
+                    keep: s.keep,
                     income: s.income.total,
                     comes_in: s.comes_in,
                     claimed: s.works_take,
@@ -179,7 +181,7 @@ impl Stock {
             .all(|kind| {
                 let row = self.row(kind);
                 let comes_in = comes_in_beside(kind, row.comes_in, steel, self.plants);
-                has_input(row.free, comes_in, row.claimed)
+                has_input(row.free, row.keep, comes_in, row.claimed)
             })
     }
 
@@ -285,7 +287,21 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
     let needs =
         |item: Option<ProductionItem>| item.map_or_else(Vec::new, |item| item_needs(view, item));
     for (order, keep) in orders.iter().zip(&mut keep) {
+        if let Order::SetResearch {
+            tech: legatum_core::TechId::RecursiveAi,
+        } = order
+            && view.research.again.is_some()
+        {
+            *keep = stock.pay(&[SupplyKind::Microchips]);
+            continue;
+        }
         let (id, item, buy) = match order {
+            Order::SetReserve { kind, keep } => {
+                if let Some(row) = stock.rows.as_mut().and_then(|rows| rows.get_mut(kind)) {
+                    row.keep = *keep;
+                }
+                continue;
+            }
             Order::SetProduction { city, item } => (*city, Some(*item), false),
             Order::SetProductionQueue { city, queue } => (*city, queue.first().copied(), false),
             Order::BuyItem { city, item } => (*city, Some(*item), true),
@@ -438,6 +454,16 @@ mod tests {
         };
         // Works leave the last 10 alone, so 10 in stock with nothing coming in feeds none.
         assert!(within_budget(&stocks(10, 0), vec![set(1, works)]).is_empty());
+        let save = Order::SetReserve {
+            kind: SupplyKind::Niter,
+            keep: 30,
+        };
+        let build = set(1, works);
+        let orders = vec![save.clone(), build.clone()];
+        assert_eq!(within_budget(&stocks(20, 0), orders.clone()), orders[..1]);
+        assert_eq!(within_budget(&stocks(20, 1), orders.clone()), orders);
+        let later = vec![build, save];
+        assert_eq!(within_budget(&stocks(20, 0), later.clone()), later);
         let both = vec![set(1, works), set(2, works)];
         // The first works take up to 2 of each a turn, so the second need more than that.
         for (niter, income, fed) in [(12, 0, 1), (13, 0, 2), (0, 2, 1), (0, 3, 2)] {

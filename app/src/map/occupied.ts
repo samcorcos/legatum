@@ -1,4 +1,4 @@
-// Limited wars (Beta): the land of cities held by an army that does not own them, for the map's stripes.
+// Limited wars: the land of cities held by an army that does not own them, for the map's stripes.
 import type { CityView, PlayerId, PlayerView } from '../types';
 import { distance, hexAt, tileIndex } from '../hex';
 

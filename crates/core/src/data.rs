@@ -245,6 +245,17 @@ pub const RAILWAY_MOVES: i32 = 2;
 /// Extra moves for an embarked unit that starts its turn on `Terrain::Coast`.
 pub const COAST_MOVES: i32 = 1;
 
+/// Extra movement for a turn starting here. A road takes precedence over embarkation.
+pub fn turn_start_bonus(road: bool, embarked: bool, railways: bool) -> i32 {
+    if road {
+        if railways { RAILWAY_MOVES } else { ROAD_MOVES }
+    } else if embarked {
+        COAST_MOVES
+    } else {
+        0
+    }
+}
+
 pub const UNIT_SIGHT: i32 = 2;
 pub const CITY_SIGHT: i32 = 3;
 /// Extra sight for a unit or city on Hills.
@@ -1205,6 +1216,17 @@ fn industry_card_effects(tech: TechId) -> Option<&'static [(&'static str, CardEf
             Other,
         )],
         ReplaceableParts => &[("Riflemen can upgrade to Trench Infantry", Other)],
+        RecursiveAi => &[
+            (
+                "Reveal the whole map to your team; units still need sight",
+                Other,
+            ),
+            ("+10% Production in every city", Production),
+            (
+                "After the last technology, research it again: 10% more each time for 10 Microchips",
+                Other,
+            ),
+        ],
         Combustion => &[("Oil Wells +1 Gold", Gold)],
         Automobile => &[("Cavalry can upgrade to Early Tanks", HorseUpgrade)],
         MassMobilisation => &[
@@ -1313,6 +1335,9 @@ fn tech_card_effects_for_rules(
         match tech {
             TechId::Guilds => effects.push("+1 Gold per Market family"),
             TechId::AssemblyLine => effects.push("+1 Gold per Bank family"),
+            TechId::RecursiveAi if rules.industry => {
+                effects.insert(1, "Food that builds makes 10% more progress in every city")
+            }
             _ => {}
         }
     }

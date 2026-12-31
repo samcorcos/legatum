@@ -19,7 +19,7 @@ pub struct PlannedStock<'v> {
     techs: KindSet<TechId>,
     /// The viewer's stockpiles as the turn began: their income and hint word the refusals. Empty in a view built
     /// without them, where nothing is refused.
-    rows: &'v [StockpileView],
+    rows: std::borrow::Cow<'v, [StockpileView]>,
     held: Stock,
     /// The treasury left. An order the Gold can't pay for spends no materials either.
     gold: i32,
@@ -42,13 +42,19 @@ impl<'v> PlannedStock<'v> {
         Self {
             rules: view.rule_experiments,
             techs: view.research.known.iter().copied().collect(),
-            rows: &view.stockpiles,
+            rows: std::borrow::Cow::Borrowed(&view.stockpiles),
             held: view.stockpiles.iter().map(|s| (s.kind, s.held)).collect(),
             gold: view.economy.gold,
             builds: own
                 .filter_map(|c| Some((c.id, c.detail.as_ref()?.producing?)))
                 .collect(),
             bought: Vec::new(),
+        }
+    }
+
+    pub(crate) fn set_reserve(&mut self, kind: SupplyKind, keep: i32) {
+        if let Some(row) = self.rows.to_mut().iter_mut().find(|r| r.kind == kind) {
+            row.keep = keep;
         }
     }
 
@@ -141,6 +147,7 @@ impl<'v> PlannedStock<'v> {
             inputs.contains(&row.kind)
                 && !stockpile::has_input(
                     self.free(row.kind, except),
+                    row.keep,
                     stockpile::comes_in_beside(row.kind, row.comes_in, steel, plants),
                     self.claimed(row, except),
                 )
@@ -153,6 +160,7 @@ impl<'v> PlannedStock<'v> {
             Some(stockpile::input_text(
                 row.kind,
                 self.free(row.kind, except),
+                row.keep,
                 self.claimed(row, except),
                 &row.hint,
             ))
@@ -198,6 +206,15 @@ impl<'v> PlannedStock<'v> {
     pub fn siege_blocker(&self) -> Option<String> {
         let kind = industry::siege_supply_kind(self.rules)?;
         self.shortage(&[kind], None)
+    }
+
+    /// Why Recursive AI can't be researched again for want of Microchips.
+    pub(crate) fn microchips_blocker(&self) -> Option<String> {
+        self.shortage(&[SupplyKind::Microchips], None)
+    }
+
+    pub(crate) fn pay_microchips(&mut self) {
+        self.pay(&[SupplyKind::Microchips]);
     }
 
     /// What `city` builds from now on. The old build's materials are free again.
@@ -352,11 +369,24 @@ impl<'v> PlannedStock<'v> {
             .filter_map(|c| Some((c.id, c.detail.as_ref()?.production_queue.clone())))
             .collect();
         let mut bought: BTreeSet<CityId> = BTreeSet::new();
+        // Recursive AI is paid for once: another start is refused, chips or not.
+        let mut repeating = (view.research.again.as_ref()).is_some_and(|again| again.under_way);
         for (index, order) in orders.iter().enumerate() {
             if refused.contains(&index) {
                 continue;
             }
             match order {
+                Order::SetReserve { kind, keep } => self.set_reserve(*kind, *keep),
+                Order::SetResearch {
+                    tech: TechId::RecursiveAi,
+                } if view.research.again.is_some() && !repeating => match self.microchips_blocker()
+                {
+                    Some(reason) => short.push(Shortage { index, reason }),
+                    None => {
+                        self.pay_microchips();
+                        repeating = true;
+                    }
+                },
                 Order::SetProduction { city, item } if queues.contains_key(city) => {
                     if self.start(*city, Some(*item), index, short) {
                         queues.insert(*city, Vec::new());
@@ -580,6 +610,44 @@ mod tests {
         );
     }
 
+    /// Recursive AI again (`legatum_core::recursive_ai`) takes 10 Microchips from the same stock.
+    #[test]
+    fn a_step_of_recursive_ai_and_a_weapon_share_the_microchips() {
+        let (mut s, [a, _], _) = fixture();
+        s.setup.rule_experiments.industry = true;
+        s.player_mut(ME).techs.extend(TechId::ALL);
+        s.cities.get_mut(&a).unwrap().buildings = [BuildingKind::Factory].into();
+        let again = Order::SetResearch {
+            tech: TechId::RecursiveAi,
+        };
+        let build = Order::SetProduction {
+            city: a,
+            item: ProductionItem::Unit {
+                unit: UnitKind::CombatDrone,
+            },
+        };
+        for orders in [
+            [again.clone(), build.clone()],
+            [build.clone(), again.clone()],
+        ] {
+            for (chips, refused) in [(20, vec![]), (10, vec![1]), (9, vec![0, 1])] {
+                let mut s = s.clone();
+                stock(&mut s, 0, &[(SupplyKind::Microchips, chips)]);
+                assert_as_the_engine(&s, &orders, &refused, &format!("{orders:?}, {chips}"));
+            }
+        }
+        // The engine refuses a second start because one is under way, and it pays no chips.
+        let orders = [again.clone(), again, build];
+        for (chips, refused, short) in [(20, vec![1], vec![]), (10, vec![1, 2], vec![2])] {
+            stock(&mut s, 0, &[(SupplyKind::Microchips, chips)]);
+            let engine = legatum_core::rules::validate_orders(&s, ME, &orders);
+            assert_eq!(engine.iter().map(|e| e.index).collect::<Vec<_>>(), refused);
+            assert!(engine[0].message.contains("already researching"));
+            let (_, planned) = PlannedStock::after(&view_of(s.clone(), 0), &orders, &[]);
+            assert_eq!(planned.iter().map(|s| s.index).collect::<Vec<_>>(), short);
+        }
+    }
+
     /// With enough for the first order only, the second is refused and spends no materials.
     #[test]
     fn an_order_the_gold_cannot_pay_for_spends_no_materials() {
@@ -666,7 +734,7 @@ mod tests {
         }
     }
 
-    /// What the works are told to leave changes how much Steel is made, not whether a Factory may start.
+    /// Keeping Steel affects a Factory start in order. Keeping Iron affects only this turn’s output.
     #[test]
     fn a_changed_reserve_never_makes_the_plan_disagree_with_the_engine_about_a_factory() {
         let (mut s, [a, _], _) = fixture();
@@ -680,6 +748,13 @@ mod tests {
             building: BuildingKind::Factory,
         };
         let factory = Order::SetProduction { city: a, item };
+        stock(&mut s, 0, &[(SupplyKind::Steel, 50)]);
+        let save = Order::SetReserve {
+            kind: SupplyKind::Steel,
+            keep: 100,
+        };
+        assert_as_the_engine(&s, &[save.clone(), factory.clone()], &[1], "keep first");
+        assert_as_the_engine(&s, &[factory.clone(), save], &[], "start first");
         for before in [10, 20] {
             s.player_mut(ME).reserve = [(SupplyKind::Iron, before)].into();
             for (steel, refused) in [(0, vec![1]), (11, vec![])] {

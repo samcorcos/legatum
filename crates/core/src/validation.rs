@@ -111,6 +111,23 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
         if !(0..=MAX_STORED).contains(&p.science_stored) {
             return Err(format!("Player {} stored Science is out of range", p.id.0));
         }
+        let again = p.recursive_ai;
+        if !(0..=crate::recursive_ai::MAX_STEPS).contains(&again.done)
+            || (again.under_way && again.done == crate::recursive_ai::MAX_STEPS)
+        {
+            return Err(format!(
+                "Player {} repeats of Recursive AI are out of range",
+                p.id.0
+            ));
+        }
+        if !again.is_none()
+            && (!state.setup.rule_experiments.industry || !crate::eras::all_researched(&p.techs))
+        {
+            return Err(format!(
+                "Player {} repeats Recursive AI before it is possible",
+                p.id.0
+            ));
+        }
         if !(0..=MAX_STORED).contains(&p.settlers_trained)
             || !(0..=100).contains(&p.decadence_percent)
         {
@@ -454,15 +471,6 @@ fn check_references(state: &GameState) -> Result<(), String> {
         }
     }
     use crate::history::Chronicle;
-    if !crate::limited_wars::enabled(state)
-        && state
-            .history
-            .chronicle
-            .iter()
-            .any(|c| matches!(c, Chronicle::Liberated { .. }))
-    {
-        return fail("a garrison loss can return a city only in Limited Wars (Beta)");
-    }
     let chronicle_ok = |c: &Chronicle| match c {
         Chronicle::Founded { player: p, .. }
         | Chronicle::Era { player: p, .. }
@@ -502,24 +510,6 @@ mod tests {
         }
         check_state(&state).expect("a resolved game is a valid save");
         serde_json::to_value(&state).unwrap()
-    }
-
-    #[test]
-    fn garrison_returns_belong_only_to_limited_wars() {
-        let mut state = crate::new_game(&GameSetup::all_ai(11));
-        state
-            .history
-            .chronicle
-            .push(crate::history::Chronicle::Liberated {
-                turn: state.turn,
-                by: crate::PlayerId(0),
-                from: crate::PlayerId(1),
-                city: "Brasslock".into(),
-                freed_by: None,
-            });
-        assert!(check_state(&state).unwrap_err().contains("Limited Wars"));
-        state.setup.rule_experiments.limited_wars = true;
-        check_state(&state).unwrap();
     }
 
     fn first_key(v: &Value) -> String {

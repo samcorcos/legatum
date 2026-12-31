@@ -456,7 +456,7 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<PlayerId>,
     },
-    /// Limited wars, told to both empires: a soldier guarding an ally's freed city left it without
+    /// Told to both empires: a soldier guarding an ally's freed city left it without
     /// its player's order. `at` is the city; where the soldier went is only in its `UnitMoved`, which
     /// each reader gets as far as it can see. `lost`: no tile was free, so it was disbanded.
     GuardLeft {
@@ -499,7 +499,7 @@ pub enum Event {
         name: String,
     },
     /// Seen by both empires' teams: Gold one empire gave another (`Order::GiveGold`, after this
-    /// turn's purchases; `amount` is what moved, capped at the Gold the giver had left), or Gold
+    /// turn's purchases and combat; `amount` is what moved, capped at the Gold the giver had left), or Gold
     /// paid in a deal when its treaty took effect (deals, rules 61).
     GoldGiven {
         from: PlayerId,
@@ -587,7 +587,7 @@ pub enum Event {
         seller: PlayerId,
         paid: i32,
     },
-    /// Limited wars (Beta): a War's cities found their owners, by treaty, by exhaustion (`forced`)
+    /// A War's cities found their owners, by treaty, by exhaustion (`forced`)
     /// or because their occupier had no War with their owner.
     WarSettled {
         /// Cities that changed legal owner.
@@ -599,7 +599,7 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         forced: bool,
     },
-    /// Limited wars (Beta): `tired` can fight no longer, so Peace comes at the end of `ends_turn`.
+    /// `tired` can fight no longer, so Peace comes at the end of `ends_turn`.
     WarWearied {
         a: TeamId,
         b: TeamId,
@@ -627,6 +627,11 @@ pub enum Event {
     TechResearched {
         player: PlayerId,
         tech: TechId,
+    },
+    /// Recursive AI was researched again (`recursive_ai`). `percent` is the empire's whole bonus now.
+    RecursiveAiAgain {
+        player: PlayerId,
+        percent: i32,
     },
     /// An empire finished the last technology of its era and entered the next (`eras`). Public.
     /// `era` is the era entered, **1-based** like the VP model (2 Classical .. 9 Future; the

@@ -4,7 +4,7 @@ import { CounterDelta } from '../celebrate/MomentLane';
 import { isReadOnlyObserver, useGame } from '../store';
 import { CALENDAR_NOTE, effectiveTurnLimit, showsTurnLimit, calendarLabel, decadenceRules, techName } from '../data';
 import { isIndustryMode } from '../industry';
-import { effectiveResearchQueue, pendingResearchQueue, researchGoal } from '../orders';
+import { acceptedOrders, effectiveResearchQueue, pendingResearchQueue, researchGoal } from '../orders';
 import { firstScienceForecast } from '../research';
 import { allResearched, eraName, eraNumeral, queueSchedule } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
@@ -39,7 +39,7 @@ import { thousands } from '../score';
  * An online game's connection keeps only its coloured mark from the 'online' step (a banner over the map says when the
  * seat is taken or the game is reconnecting; its tooltip says every state).
  * The steps after 'words' are for desktop windows of 700 to about 860 px (#2535): Ask drops its label to its icon,
- * the connection mark closes up, the treasury warning drops its coin; then the calendar year goes, and the turn number stays. Last of all, each chip's figure goes under its icon and its income hides.
+ * the connection mark closes up, the treasury warning drops its coin; then the calendar year goes, and the turn number stays. Last of all, each chip's figure goes under its icon and its income hides; on touch, one Materials button lists them instead (#4353).
  * The research cell truncates only after the last step. Measured, not media queries, because what the
  * bar holds varies (0 to 9 material chips, the treasury warning, a one- or two-line research plan).
  */
@@ -110,11 +110,13 @@ export function TopBar() {
   const bankruptcy = readOnly ? null : bankruptcyWarning(view);
   const noScience = firstScienceForecast(view);
   const r = view.research;
-  const pending = pendingResearchQueue(orders ?? []);
-  const queue = effectiveResearchQueue(orders ?? [], r);
+  // A refused choice researches nothing.
+  const accepted = acceptedOrders(orders ?? [], errors);
+  const pending = pendingResearchQueue(accepted);
+  const queue = effectiveResearchQueue(accepted, r);
   const researching = queue[0];
   // With nothing queued, a goal fills the queue when the turn ends: nothing to choose.
-  const goal = researchGoal(orders ?? [], r);
+  const goal = researchGoal(accepted, r);
   const complete = allResearched(r);
   const forecasts = queueSchedule(r, queue, e.science_per_turn.total, view.turn);
   const mePublic = view.players.find((p) => p.id === view.me);

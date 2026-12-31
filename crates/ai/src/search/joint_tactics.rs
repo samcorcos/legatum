@@ -440,6 +440,17 @@ fn arena_land_passable(state: &GameState, owner: PlayerId, pos: Hex) -> bool {
         && state.tile_move_cost_for(owner, pos).is_some()
 }
 
+/// The treaties between teams, without their wars' costs or open offers.
+pub(crate) fn relations_only(
+    state: &GameState,
+    relations: &[legatum_core::diplomacy::Relation],
+) -> legatum_core::diplomacy::DiplomacyState {
+    let teams = state.players.iter().map(|p| p.team);
+    let mut d = legatum_core::diplomacy::DiplomacyState::new(teams);
+    d.relations = relations.to_vec();
+    d
+}
+
 impl Arena {
     /// Local tactical arena built strictly from `PlayerView`.
     fn from_view(view: &PlayerView, theater: &Theater, seed: u64, arena_window: i32) -> Self {
@@ -454,6 +465,20 @@ impl Arena {
                 && view.at_war(me, owner)
         };
         let is_combatant = |owner: PlayerId| owner == me || is_hostile(owner);
+        // Another empire's soldier in a combatant's city. It comes into the arena with its treaties,
+        // so it fights beside the city or steps aside for an empire at Peace with it, as in the game.
+        let guards: BTreeSet<UnitId> = view
+            .units
+            .iter()
+            .filter(|u| {
+                u.military
+                    && !u.owner.is_barbarian()
+                    && !is_combatant(u.owner)
+                    && window.holds(u.pos)
+                    && (view.cities.iter()).any(|c| c.pos == u.pos && is_combatant(c.owner))
+            })
+            .map(|u| u.id)
+            .collect();
 
         // Cities inside the window belonging to me or at-war enemies.
         let mut cities = FlatMap::new();
@@ -572,14 +597,16 @@ impl Arena {
         for ps in &mut setup.players {
             ps.name.clear();
         }
-        setup.legacy_all_war = true;
+        let all_war = std::mem::replace(&mut setup.legacy_all_war, true);
         setup.barbarians = false;
         // Local coordinates have no continental boundary.
         setup.rule_experiments.colonies = false;
         setup.width = w;
         setup.height = h;
 
+        // The arena drops the treaties, not the game's rule that a captured city is occupied.
         let mut s = blank_game(&setup, map);
+        s.setup.legacy_all_war = all_war;
         s.turn = view.turn;
         let my_techs: KindSet<_> = view.research.known.iter().copied().collect();
         let tiles_len = s.map.len();
@@ -606,7 +633,10 @@ impl Arena {
         let mut next_unit = 1u32;
         for u in &view.units {
             next_unit = next_unit.max(u.id.0 + 1);
-            if !is_combatant(u.owner) || !window.holds(u.pos) || data::is_aircraft(u.kind) {
+            if !(is_combatant(u.owner) || guards.contains(&u.id))
+                || !window.holds(u.pos)
+                || data::is_aircraft(u.kind)
+            {
                 continue;
             }
             let mut unit = determinize::unit_from_view(u, view);
@@ -616,7 +646,7 @@ impl Arena {
             s.units.insert(unit.id, unit);
             // Import visible enemy garrison occupation lock when the occupying war is between
             // active arena combatants (`from` alive in arena, different team from `u.owner`).
-            // Never flips non-combatant `player.alive` and does not touch `CityView.occupation_lock`.
+            // A third empire's lock comes with its city's public `occupied_from`, below.
             if is_hostile(u.owner)
                 && let Some(from) = u.occupation_lock
                 && is_combatant(from)
@@ -630,26 +660,25 @@ impl Arena {
                 city.occupied_from = Some(from);
             }
         }
-        // Import visible ungarrisoned liberation lock (`I12-5`): for a genuine current
-        // `PlayerView` of an at-war hostile city, core `occupation::entering_lock` sets
-        // `CityView.occupation_lock = None` iff `city.occupied_from` already belongs to our
-        // team (`crates/core/src/view.rs:3875`, `rules::occupation::entering_lock`).
-        // Runs AFTER the A3 garrison-lock pass so any explicit garrison record keeps precedence.
-        // `Some(me)` is team-equivalent for recapture (`rules::battle::capture_one` compares
-        // teams). Never infer from fogged (`!c.visible`) cities or non-hostile owners; requires
-        // a real current at-war view (never a synthetic war-projection view).
-        for c in &view.cities {
-            if c.visible
-                && is_hostile(c.owner)
-                && c.occupation_lock.is_none()
-                && window.holds(c.pos)
-                && let Some(city) = s.cities.get_mut(&c.id)
-                && city.owner == c.owner
-                && city.occupied_from.is_none()
-            {
-                city.occupied_from = Some(me);
-            }
+        // A city held from an empire outside the arena, a teammate or a third one: its garrison is
+        // locked while the two are at War, and the city goes home when that garrison falls or a
+        // friend of its owner takes it. That needs the empire alive and the real treaties, as a
+        // guard does; the rest of its army stays out of the arena.
+        let absent: BTreeSet<PlayerId> = s
+            .cities
+            .values()
+            .filter_map(|c| c.occupied_from)
+            .chain(guards.iter().map(|id| s.units[id].owner))
+            .filter(|p| !s.player(*p).alive && view.players.iter().any(|v| v.id == *p && v.alive))
+            .collect();
+        for p in &absent {
+            s.player_mut(*p).alive = true;
+            s.player_mut(*p).explored = legatum_core::bitset::BitSet::new(tiles_len);
         }
+        if !absent.is_empty() && !view.diplomacy.legacy {
+            s.diplomacy = Some(relations_only(&s, &view.diplomacy.relations));
+        }
+
         // Recent remembered fog threats inside the window (on non-visible tiles).
         for o in &view.observed_threats {
             next_unit = next_unit.max(o.unit.0 + 1);
@@ -969,7 +998,7 @@ fn heal_arena_cities(state: &mut GameState) {
         let cpos = c.pos;
         let cowner = c.owner;
         let adjacent_enemy = state.units.values().any(|u| {
-            u.owner != cowner
+            state.at_war(cowner, u.owner)
                 && is_military(u.kind)
                 && !data::is_aircraft(u.kind)
                 && u.pos.distance(cpos) == 1
@@ -2239,8 +2268,8 @@ fn score_arena(
         }
         let now_city = end.cities.get(&c.id);
         let now_owner = now_city.map(|e| e.owner);
-        let returned = profile.roster_only
-            && !was_mine
+        // Freed for a friend, it goes back to them: as good as taken.
+        let returned = !was_mine
             && c.occupied_from
                 .is_some_and(|p| Some(p) == now_owner && !start.at_war(me, p));
         let now_mine = now_owner == Some(me) || returned;
@@ -2361,7 +2390,8 @@ fn score_arena(
     for u in start
         .units
         .values()
-        .filter(|u| is_combat_unit(u.kind) && (u.owner != me || counted(u.id)))
+        .filter(|u| is_combat_unit(u.kind))
+        .filter(|u| (u.owner == me && counted(u.id)) || start.at_war(me, u.owner))
     {
         let u_faction = start.player(u.owner).faction;
         let stats = data::unit_stats_for(u_faction, u.kind);
@@ -2371,20 +2401,28 @@ fn score_arena(
             u.xp,
         );
         let cost = preservation.effective_cost(stats.cost, u_level);
-        let army_val = stats.strength.max(stats.ranged) * 10;
         let end_u = end.units.get(&u.id).filter(|e| e.owner == u.owner);
+        if value_ctx.is_some() {
+            // PositionFeatures starts from the public army score. Subtract the same
+            // rounded contributions, including remaining HP and promotions.
+            let delta = end_u.map_or(0, |e| legatum_core::army::unit_value(end, e))
+                - legatum_core::army::unit_value(start, u);
+            if u.owner == me {
+                d_own_army += delta;
+            } else {
+                d_enemy_army += delta;
+            }
+        }
         if u.owner == me {
             match end_u {
                 None => {
                     total -= (cost + 25) * preservation.own_loss_pct / 100;
-                    d_own_army -= army_val;
                 }
                 Some(e) => {
                     let hp_lost = i64::from(u.hp - e.hp);
                     total -= (cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100))
                         * preservation.own_loss_pct
                         / 100;
-                    d_own_army -= army_val * (u.hp - e.hp) / data::UNIT_HP;
                     // Small positional progress incentive on Attack so units don't stall.
                     if theater.kind == TheaterKind::Attack && attack_siege_live {
                         let progress =
@@ -2397,12 +2435,10 @@ fn score_arena(
             match end_u {
                 None => {
                     total += cost + 25;
-                    d_enemy_army -= army_val;
                 }
                 Some(e) => {
                     let hp_lost = i64::from(u.hp - e.hp);
                     total += cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100);
-                    d_enemy_army -= army_val * (u.hp - e.hp) / data::UNIT_HP;
                 }
             }
         }
@@ -2844,6 +2880,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             researching,
             research_queue,
             research_goal,
+            recursive_ai,
             techs,
             explored,
             tile_memory,
@@ -2884,6 +2921,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.science_conversion = *science_conversion;
         dp.researching = *researching;
         dp.research_goal = *research_goal;
+        dp.recursive_ai = *recursive_ai;
         dp.techs = techs.clone();
         dp.ruins_explored = *ruins_explored;
         dp.settlers_trained = *settlers_trained;
@@ -3219,15 +3257,11 @@ impl Rollouts<'_> {
 
             if let Some(cid) = theater.city {
                 let owner = s.cities.get(&cid).map(|c| c.owner);
-                let liberated = self.profile.roster_only
-                    && self
-                        .arena
-                        .cities
-                        .get(&cid)
-                        .and_then(|c| c.occupied_from)
-                        .is_some_and(|p| {
-                            (owner == Some(p) || owner == Some(me)) && !self.arena.at_war(me, p)
-                        });
+                let liberated = (self.arena.cities.get(&cid))
+                    .and_then(|c| c.occupied_from)
+                    .is_some_and(|p| {
+                        (owner == Some(p) || owner == Some(me)) && !self.arena.at_war(me, p)
+                    });
                 let done = match theater.kind {
                     TheaterKind::Attack => owner == Some(me) || owner.is_none() || liberated,
                     TheaterKind::Defend => owner != Some(me),
@@ -4815,7 +4849,7 @@ impl SafeCandidateTracker {
     }
 }
 
-/// Teams we are proposing or accepting `TreatyKind::Peace` with this turn (empty when `!deep`).
+/// Teams we are proposing or accepting Peace with this turn, with city terms or without (empty when `!deep`).
 fn peace_teams_for_turn(
     view: &PlayerView,
     scripted: &[Order],
@@ -4831,7 +4865,8 @@ fn peace_teams_for_turn(
                 to,
                 kind: legatum_core::diplomacy::TreatyKind::Peace,
                 ..
-            } => Some(*to),
+            }
+            | Order::ProposeSettlement { to, .. } => Some(*to),
             Order::RespondToProposal {
                 proposal,
                 accept: true,
@@ -6205,6 +6240,56 @@ mod tests {
             log_a, log_b,
             "hidden true-state unit position must not alter search log"
         );
+    }
+
+    #[test]
+    fn score_arena_uses_public_army_points_for_losses_and_damage() {
+        use crate::search::value_fn::{PositionFeatures, tactical_calibration_bonus};
+        use legatum_core::{GameSetup, game::spawn_unit, scoring::army_strength};
+
+        let foe = PlayerId(1);
+        let mut setup = GameSetup::all_ai(11);
+        setup.players.truncate(2);
+        setup.legacy_all_war = true;
+        let mut start = legatum_core::new_game(&setup);
+        assert!(start.at_war(ME, foe));
+        start.units.clear();
+        let center = start.cities.values().next().unwrap().pos;
+        let own = spawn_unit(&mut start, ME, UnitKind::Knight, center);
+        spawn_unit(&mut start, ME, UnitKind::Spearman, center.neighbors()[1]);
+        let enemy = spawn_unit(&mut start, foe, UnitKind::Archer, center.neighbors()[0]);
+        start.units.get_mut(&own).unwrap().hp = 47;
+        start.units.get_mut(&enemy).unwrap().xp = 50;
+        let mut end = start.clone();
+        end.units.remove(&own);
+        end.units.get_mut(&enemy).unwrap().hp = 61;
+
+        let theater = Theater {
+            kind: TheaterKind::Field,
+            center,
+            city: None,
+            enemy: foe,
+            units: vec![own],
+        };
+        let score = |features| {
+            score_arena(
+                &start,
+                &end,
+                ME,
+                &theater,
+                center,
+                None,
+                features,
+                PreservationWeights::from_decisions(&crate::DecisionParams::default()),
+                TacticsProfile::from_depth(0),
+                &BTreeSet::new(),
+            )
+        };
+        let base = PositionFeatures::extract(&legatum_core::player_view(&start, ME));
+        let delta = |p| army_strength(&end, p) - army_strength(&start, p);
+        let expected = tactical_calibration_bonus(&base, 0, 0, delta(ME), 0, delta(foe), 0);
+        assert_ne!(expected, 0);
+        assert_eq!(score(Some(&base)) - score(None), expected);
     }
 
     #[test]
@@ -8304,38 +8389,40 @@ mod tests {
         v.cities[0].walls_max_hp = 100;
 
         let brain = ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Hard);
-        let peace_scripted = vec![
-            Order::ProposeTreaty {
-                to: v.team_of(ENEMY),
-                kind: legatum_core::diplomacy::TreatyKind::Peace,
-                gold: 0,
-                gold_per_turn: 0,
-                food_per_turn: 0,
-                resources: Vec::new(),
-            },
-            Order::SkipUnit { unit: UnitId(1) },
-            Order::SkipUnit { unit: UnitId(2) },
-            Order::SkipUnit { unit: UnitId(3) },
-            Order::SkipUnit { unit: UnitId(4) },
-            Order::SkipUnit { unit: UnitId(5) },
-        ];
-        for spec in ["k=0,jt,jtd=2", "k=0,jt,jtd=3"] {
-            let cfg = SearchConfig::parse(spec).unwrap();
-            let (out, ev) = choose(
-                &brain,
-                &cfg,
-                &v,
-                peace_scripted.clone(),
-                &crate::OperationAllocation::default(),
-            );
-            assert_eq!(
-                out, peace_scripted,
-                "{spec} must not override units to storm a rival we are proposing Peace to"
-            );
-            assert!(
-                ev.is_none(),
-                "{spec} must skip the Attack theater when proposing Peace"
-            );
+        let plain = Order::ProposeTreaty {
+            to: v.team_of(ENEMY),
+            kind: legatum_core::diplomacy::TreatyKind::Peace,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let with_terms = Order::ProposeSettlement {
+            to: v.team_of(ENEMY),
+            cities: Vec::new(),
+            impose: false,
+        };
+        for offer in [plain, with_terms] {
+            let mut peace_scripted = vec![offer];
+            peace_scripted.extend((1..=5).map(|id| Order::SkipUnit { unit: UnitId(id) }));
+            for spec in ["k=0,jt,jtd=2", "k=0,jt,jtd=3"] {
+                let cfg = SearchConfig::parse(spec).unwrap();
+                let (out, ev) = choose(
+                    &brain,
+                    &cfg,
+                    &v,
+                    peace_scripted.clone(),
+                    &crate::OperationAllocation::default(),
+                );
+                assert_eq!(
+                    out, peace_scripted,
+                    "{spec} must not override units to storm a rival we are proposing Peace to"
+                );
+                assert!(
+                    ev.is_none(),
+                    "{spec} must skip the Attack theater when proposing Peace"
+                );
+            }
         }
     }
 
@@ -12268,6 +12355,9 @@ mod tests {
         let foe_gar_p2 = place_test_unit(&mut st, PlayerId(1), UnitKind::Archer, off(11, 4));
         // Add an extra friendly scout near (11,4) so foe_gar_p2 is visible to Player 0.
         let _scout = place_test_unit(&mut st, PlayerId(0), UnitKind::Scout, off(10, 4));
+        let archer = place_test_unit(&mut st, PlayerId(0), UnitKind::Archer, off(9, 4));
+        st.cities.get_mut(&foe_city_vs_p2).unwrap().hp = 0;
+        st.units.get_mut(&foe_gar_p2).unwrap().hp = 1;
 
         legatum_core::visibility::update_explored(&mut st);
         let view = player_view(&st, PlayerId(0));
@@ -12307,14 +12397,38 @@ mod tests {
             "enemy garrison locked against me must be locked in Arena"
         );
         assert!(
+            legatum_core::limited_wars::is_occupied(
+                &arena.state,
+                &arena.state.cities[&foe_city_vs_me]
+            ),
+            "the Arena plays the game's occupation rule"
+        );
+        assert!(
             occupation::ranged_refusal(&arena.state, &arena.state.units[&foe_gar_me]).is_some(),
             "locked enemy archer garrison cannot shoot out in Arena"
         );
 
-        // Non-combatant lock (from Player 2) is NOT imported and Player 2 stays !alive.
-        assert_eq!(arena.state.cities[&foe_city_vs_p2].occupied_from, None);
-        assert!(!arena.state.player(PlayerId(2)).alive);
-        assert!(occupation::lock(&arena.state, &arena.state.units[&foe_gar_p2]).is_none());
+        // So is the lock of a third empire, whose army stays out of the arena.
+        assert_eq!(
+            arena.state.cities[&foe_city_vs_p2].occupied_from,
+            Some(PlayerId(2))
+        );
+        assert!(occupation::lock(&arena.state, &arena.state.units[&foe_gar_p2]).is_some());
+        assert!(
+            occupation::ranged_refusal(&arena.state, &arena.state.units[&foe_gar_p2]).is_some()
+        );
+        assert!(arena.state.units.values().all(|u| u.owner != PlayerId(2)));
+        // When that garrison falls the city goes home to its owner, as in the game.
+        let target = arena.state.cities[&foe_city_vs_p2].pos;
+        for (state, target) in [(&st, off(11, 4)), (&arena.state, target)] {
+            let shot = Order::RangedAttack {
+                unit: archer,
+                target,
+            };
+            let orders = BTreeMap::from([(PlayerId(0), vec![shot])]);
+            let (after, _) = legatum_core::rules::resolve_tactical_turn(state, &orders);
+            assert_eq!(after.cities[&foe_city_vs_p2].owner, PlayerId(2));
+        }
     }
 
     #[test]
@@ -12758,8 +12872,7 @@ mod tests {
     }
 
     #[test]
-    fn arena_i12_5_imports_ungarrisoned_visible_liberation_lock_with_a3_precedence_and_fog_controls()
-     {
+    fn arena_cities_keep_their_legal_owner_with_garrison_locks_and_fog_controls() {
         use legatum_core::{GameSetup, TeamId, player_view};
 
         let mut setup = GameSetup::all_ai(98);
@@ -12790,8 +12903,7 @@ mod tests {
         st.cities.get_mut(&lib_own).unwrap().occupied_from = Some(PlayerId(0));
         st.cities.get_mut(&lib_own).unwrap().hp = 0;
 
-        // 2. Visible ungarrisoned P2 city formerly teammate P1's -> should import `Some(PlayerId(0))`
-        //    (team-equivalent: recapture by P0 leaves zero lock in both core and Arena).
+        // 2. Visible ungarrisoned P2 city formerly teammate P1's -> stays P1's, to go home when freed.
         let lib_ally = place_test_city(&mut st, PlayerId(2), off(8, 9));
         st.cities.get_mut(&lib_ally).unwrap().occupied_from = Some(PlayerId(1));
 
@@ -12799,20 +12911,18 @@ mod tests {
         let ordinary_enemy = place_test_city(&mut st, PlayerId(2), off(11, 6));
 
         // 4. Visible P2 city formerly teammate P1's WITH a visible garrison carrying lock `Some(P1)`:
-        //    P1 is not an arena combatant (`!is_combatant(P1)`), so A3 skips `Some(P1)` and I12-5
-        //    imports the team-equivalent active arena combatant `Some(PlayerId(0))`, preserving BOTH
-        //    enemy garrison lock and team-recapture parity.
+        //    P1's army stays out of the arena, but its claim and the garrison's lock hold.
         let a3_city = place_test_city(&mut st, PlayerId(2), off(11, 9));
         st.cities.get_mut(&a3_city).unwrap().occupied_from = Some(PlayerId(1));
         let _a3_gar = place_test_unit(&mut st, PlayerId(2), UnitKind::Spearman, off(11, 9));
 
         // 5. Visible P2 city formerly neutral P3's WITH a visible garrison carrying lock `Some(P3)`:
-        //    P3 is on another team -> `CityView.occupation_lock == Some(P2)` -> MUST stay `None`!
+        //    we are at Peace with P3, so taking it sends it home: no lock for us, and P3 stays its owner.
         let third_party_city = place_test_city(&mut st, PlayerId(2), off(14, 9));
         st.cities.get_mut(&third_party_city).unwrap().occupied_from = Some(PlayerId(3));
         let _tp_gar = place_test_unit(&mut st, PlayerId(2), UnitKind::Spearman, off(14, 9));
 
-        // 6. Fogged P2 city formerly P0's -> `!c.visible`, `occupation_lock == None` (redaction) -> MUST stay `None`!
+        // 6. Fogged P2 city formerly P0's -> `!c.visible`, but who owns a known city is public.
         let fogged_lib = place_test_city(&mut st, PlayerId(2), off(20, 6));
         st.cities.get_mut(&fogged_lib).unwrap().occupied_from = Some(PlayerId(0));
 
@@ -12841,10 +12951,7 @@ mod tests {
             vc(ordinary_enemy).visible && vc(ordinary_enemy).occupation_lock == Some(PlayerId(2))
         );
         assert!(vc(a3_city).visible && vc(a3_city).occupation_lock.is_none());
-        assert!(
-            vc(third_party_city).visible
-                && vc(third_party_city).occupation_lock == Some(PlayerId(2))
-        );
+        assert!(vc(third_party_city).visible && vc(third_party_city).occupation_lock.is_none());
         assert!(!vc(fogged_lib).visible && vc(fogged_lib).occupation_lock.is_none());
 
         let theater = Theater {
@@ -12861,21 +12968,23 @@ mod tests {
         );
         assert_eq!(
             arena.state.cities[&lib_ally].occupied_from,
-            Some(PlayerId(0))
+            Some(PlayerId(1))
         );
         assert_eq!(arena.state.cities[&ordinary_enemy].occupied_from, None);
         assert_eq!(
             arena.state.cities[&a3_city].occupied_from,
+            Some(PlayerId(1)),
+            "a teammate's city keeps its legal owner"
+        );
+        assert_eq!(
+            arena.state.cities[&third_party_city].occupied_from,
+            Some(PlayerId(3)),
+            "a third party's city keeps its legal owner"
+        );
+        assert_eq!(
+            arena.state.cities[&fogged_lib].occupied_from,
             Some(PlayerId(0)),
-            "former teammate city imports team-equivalent active arena combatant Some(me)"
-        );
-        assert_eq!(
-            arena.state.cities[&third_party_city].occupied_from, None,
-            "third-party occupation (`occupation_lock == Some(enemy)`) must stay None"
-        );
-        assert_eq!(
-            arena.state.cities[&fogged_lib].occupied_from, None,
-            "fogged city with redacted occupation_lock == None must never infer liberation"
+            "who owns a known city is public, in fog too"
         );
 
         assert!(vc(p3_home).visible && vc(p3_home).occupation_lock.is_none());
@@ -12898,7 +13007,7 @@ mod tests {
             Some(PlayerId(0))
         );
 
-        // Verify Arena reset preserves I12-5 `occupied_from`.
+        // Verify Arena reset preserves `occupied_from`.
         let mut scratch = arena.state.clone();
         scratch.cities.get_mut(&lib_own).unwrap().occupied_from = None;
         reset_arena_state(&mut scratch, &arena.state, 1);
@@ -12930,5 +13039,213 @@ mod tests {
         assert_eq!(arena_after.cities[&lib_own].owner, PlayerId(0));
         assert_eq!(real_after.cities[&lib_own].occupied_from, None);
         assert_eq!(arena_after.cities[&lib_own].occupied_from, None);
+    }
+
+    /// A friend's city goes home whole, so Sparta gets no conquest healing, and the search counts
+    /// it as a success whether the friend is a teammate or an ally.
+    #[test]
+    fn a_city_freed_for_a_friend_plays_and_scores_alike_in_the_arena_and_the_game() {
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::{Faction, GameSetup, TeamId, player_view};
+        let gained = [TeamId(0), TeamId(1)].map(|friend| {
+            let mut setup = GameSetup::all_ai(98);
+            setup.players.truncate(3);
+            for (p, t) in setup.players.iter_mut().zip([TeamId(0), friend, TeamId(2)]) {
+                p.team = t;
+            }
+            setup.players[0].faction = Faction::Sparta;
+            (setup.width, setup.height) = (24, 14);
+            setup.legacy_all_war = false;
+            setup.barbarians = false;
+            let mut st = blank_game(&setup, Map::new(24, 14, Terrain::Plains));
+            st.turn = 45;
+            set_test_war(&mut st, TeamId(0), TeamId(2));
+            if friend != TeamId(0) {
+                set_test_war(&mut st, friend, TeamId(2));
+                set_test_war(&mut st, TeamId(0), friend);
+                let d = st.diplomacy.as_mut().unwrap();
+                let ours =
+                    |r: &&mut legatum_core::diplomacy::Relation| r.between(TeamId(0), friend);
+                d.relations.iter_mut().find(ours).unwrap().state = RelationState::Alliance;
+            }
+            place_test_city(&mut st, PlayerId(0), off(3, 6));
+            place_test_city(&mut st, PlayerId(1), off(3, 2));
+            place_test_city(&mut st, PlayerId(2), off(14, 9));
+            let lost = place_test_city(&mut st, PlayerId(2), off(8, 6));
+            let c = st.cities.get_mut(&lost).unwrap();
+            (c.occupied_from, c.hp) = (Some(PlayerId(1)), 0);
+            let captor = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(7, 6));
+            let hurt = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(7, 7));
+            st.units.get_mut(&hurt).unwrap().hp = 40;
+            legatum_core::visibility::update_explored(&mut st);
+            let theater = Theater {
+                kind: TheaterKind::Attack,
+                center: off(8, 6),
+                city: Some(lost),
+                enemy: PlayerId(2),
+                units: vec![captor, hurt],
+            };
+            let arena = Arena::from_view(&player_view(&st, PlayerId(0)), &theater, 1, 12);
+            let play = |s: &GameState, to: Hex| {
+                let step = Order::MoveUnit { unit: captor, to };
+                let mut after = s.clone();
+                let orders = BTreeMap::from([(PlayerId(0), vec![step])]);
+                legatum_core::rules::play_tactical_turn(&mut after, &orders);
+                after
+            };
+            let there = arena.to_arena(off(8, 6)).unwrap();
+            let (real, copy) = (play(&st, off(8, 6)), play(&arena.state, there));
+            let seen = |s: &GameState| {
+                let c = &s.cities[&lost];
+                (c.owner, c.occupied_from, c.resistance, s.units[&hurt].hp)
+            };
+            assert_eq!(seen(&copy), seen(&real), "{friend:?}");
+            assert_eq!(seen(&real), (PlayerId(1), None, 0, 50), "{friend:?}");
+            score_arena(
+                &arena.state,
+                &copy,
+                PlayerId(0),
+                &theater,
+                there,
+                Some(1),
+                None,
+                PreservationWeights::from_decisions(&crate::DecisionParams::default()),
+                TacticsProfile::from_depth(1),
+                &BTreeSet::new(),
+            )
+        });
+        assert!(gained[0] >= 600, "{gained:?}");
+        assert_eq!(gained[0], gained[1]);
+    }
+
+    /// Another empire's soldier guards an ally's city: it fights an attacker at War with it and
+    /// steps aside for one at Peace, in both battle searches as in the game.
+    #[test]
+    fn an_allys_guard_holds_or_leaves_a_city_alike_in_both_arenas_and_the_game() {
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::{GameSetup, TeamId, player_view};
+        let (attacker, owner, ally) = (PlayerId(0), PlayerId(1), PlayerId(2));
+        let mut taken = Vec::new();
+        for third in [RelationState::War, RelationState::Peace] {
+            for shot in [false, true] {
+                let mut setup = GameSetup::all_ai(98);
+                setup.players.truncate(3);
+                for (i, p) in setup.players.iter_mut().enumerate() {
+                    (p.team, p.faction) = (TeamId(i as u8), Faction::Switzerland);
+                }
+                (setup.width, setup.height) = (24, 14);
+                (setup.legacy_all_war, setup.barbarians) = (false, false);
+                let mut st = blank_game(&setup, Map::new(24, 14, Terrain::Plains));
+                st.turn = 45;
+                for (a, b, r) in [
+                    (0, 1, RelationState::War),
+                    (0, 2, third),
+                    (1, 2, RelationState::Alliance),
+                ] {
+                    set_test_war(&mut st, TeamId(a), TeamId(b));
+                    let d = st.diplomacy.as_mut().unwrap();
+                    let pair = |x: &&mut legatum_core::diplomacy::Relation| {
+                        x.between(TeamId(a), TeamId(b))
+                    };
+                    d.relations.iter_mut().find(pair).unwrap().state = r;
+                }
+                place_test_city(&mut st, attacker, off(3, 6));
+                place_test_city(&mut st, ally, off(20, 3));
+                place_test_city(&mut st, owner, off(20, 10));
+                let target = place_test_city(&mut st, owner, off(8, 6));
+                let c = st.cities.get_mut(&target).unwrap();
+                (c.hp, c.population) = (0, 4);
+                let guard = place_test_unit(&mut st, ally, UnitKind::Spearman, off(8, 6));
+                let spear = place_test_unit(&mut st, attacker, UnitKind::Spearman, off(7, 6));
+                let archer = place_test_unit(&mut st, attacker, UnitKind::Archer, off(6, 6));
+                let home = place_test_unit(&mut st, owner, UnitKind::Spearman, off(9, 8));
+                legatum_core::visibility::update_explored(&mut st);
+                let play = |s: &GameState, to: Hex| {
+                    let order = if shot {
+                        Order::RangedAttack {
+                            unit: archer,
+                            target: to,
+                        }
+                    } else {
+                        Order::MoveUnit { unit: spear, to }
+                    };
+                    let mut after = s.clone();
+                    let orders = BTreeMap::from([(attacker, vec![order])]);
+                    legatum_core::rules::play_tactical_turn(&mut after, &orders);
+                    after
+                };
+                let seen = |s: &GameState, centre: Hex| {
+                    let hp = |id| s.units.get(&id).map(|u| u.hp);
+                    let c = &s.cities[&target];
+                    let stays = s.units.get(&guard).map(|u| u.pos == centre);
+                    (c.owner, c.hp, stays, hp(guard), hp(spear))
+                };
+                let real = seen(&play(&st, off(8, 6)), off(8, 6));
+                taken.push((real.0 == attacker, real.2));
+                for (me, enemy, units) in [
+                    (attacker, owner, vec![spear, archer]),
+                    (owner, attacker, vec![home]),
+                ] {
+                    let kind = if me == attacker {
+                        TheaterKind::Attack
+                    } else {
+                        TheaterKind::Defend
+                    };
+                    let theater = Theater {
+                        kind,
+                        center: off(8, 6),
+                        city: Some(target),
+                        enemy,
+                        units,
+                    };
+                    let arena = Arena::from_view(&player_view(&st, me), &theater, 1, 12);
+                    let there = arena.to_arena(off(8, 6)).unwrap();
+                    let after = play(&arena.state, there);
+                    assert_eq!(seen(&after, there), real, "{me:?} {third:?} {shot}");
+                    // Its owner's ally gains nothing when the guard falls.
+                    if me == owner {
+                        let score = |end: &GameState| {
+                            score_arena(
+                                &arena.state,
+                                end,
+                                me,
+                                &theater,
+                                there,
+                                None,
+                                None,
+                                PreservationWeights::from_decisions(
+                                    &crate::DecisionParams::default(),
+                                ),
+                                TacticsProfile::from_depth(1),
+                                &BTreeSet::new(),
+                            )
+                        };
+                        let mut dead = arena.state.clone();
+                        dead.units.remove(&guard);
+                        assert_eq!(score(&dead), score(&arena.state));
+                    }
+                    let battle = crate::training::find_battles(&st, me, 3).remove(0);
+                    assert_eq!(battle.city, Some(target));
+                    let cut = Arena::cut(&st, &battle);
+                    let there = cut.to_arena(off(8, 6)).unwrap();
+                    let after = play(&cut.state, there);
+                    assert_eq!(
+                        seen(&after, there),
+                        real,
+                        "{me:?} {third:?} {shot} training"
+                    );
+                }
+            }
+        }
+        // At War the guard holds the fallen city; at Peace it is gone before the assault.
+        assert_eq!(
+            taken,
+            [
+                (false, Some(true)),
+                (false, Some(true)),
+                (true, Some(false)),
+                (false, Some(false))
+            ]
+        );
     }
 }

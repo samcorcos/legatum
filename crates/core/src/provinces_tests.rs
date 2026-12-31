@@ -281,6 +281,38 @@ fn an_empty_queue_hands_the_city_back() {
 }
 
 #[test]
+fn the_governor_skips_a_factory_when_the_player_keeps_the_steel() {
+    use crate::industry::SupplyKind::Steel;
+    let (mut s, _, rest) = empire(&[(5, 9)]);
+    s.setup.rule_experiments.industry = true;
+    let id = rest[0];
+    s.player_mut(ME).techs.extend(TechId::ALL);
+    s.player_mut(ME).stock.insert(Steel, 50);
+    let city = s.cities.get_mut(&id).unwrap();
+    city.population = 10;
+    economy::install_building(city, BuildingKind::Forge);
+    let factory = ProductionItem::Building {
+        building: BuildingKind::Factory,
+    };
+    assert!(governor::can_start(&s, &s.cities[&id], factory));
+    let (next, _) = play(
+        &s,
+        vec![Order::SetReserve {
+            kind: Steel,
+            keep: 100,
+        }],
+    );
+    let city = &next.cities[&id];
+    assert!(!governor::can_start(&next, city, factory));
+    assert_ne!(
+        city.governor_pick.expect("another build or project"),
+        factory
+    );
+    assert_eq!(city.producing, city.governor_pick);
+    assert_eq!(next.player(ME).stock[&Steel], 50);
+}
+
+#[test]
 fn the_governor_never_picks_what_is_the_players_to_order() {
     let (mut s, _, rest) = empire(&[(5, 9)]);
     for t in TechId::ALL {
@@ -365,6 +397,7 @@ fn a_city_taken_in_war_keeps_its_place_until_peace() {
 
     // Peace settles the loss: the bordering province city is offered, the far one is not.
     war(&mut s, false);
+    keep(&mut s, hand[0]);
     reconcile(&mut s, &mut vec![]);
     let near = s.cities[&rest[0]].pos;
     for n in near.within(3) {
@@ -396,6 +429,7 @@ fn a_city_taken_in_war_keeps_its_place_until_peace() {
     // Taken again later, the lost city finds its place filled.
     war(&mut s, true);
     battle::capture_city(&mut s, hand[0], ME, &mut vec![]);
+    keep(&mut s, hand[0]);
     reconcile(&mut s, &mut vec![]);
     assert!(s.player(ME).provinces.of(hand[0]).is_some());
 }
@@ -414,13 +448,21 @@ fn a_small_empire_without_provinces_fills_its_own_places() {
     assert_eq!(s.player(ME).provinces.hand_run, [a, c]);
 }
 
+/// A Peace leaves `city` to the army that holds it.
+fn keep(s: &mut GameState, city: CityId) {
+    s.cities.get_mut(&city).unwrap().occupied_from = None;
+}
+
 #[test]
-fn a_captured_city_joins_a_province_at_once() {
+fn a_captured_city_joins_a_province_once_a_peace_keeps_it() {
     let (mut s, ..) = empire(&[(5, 9)]);
     let town = add_city(&mut s, FOE, (8, 9), 4);
     reconcile(&mut s, &mut vec![]);
     war(&mut s, true);
     battle::capture_city(&mut s, town, ME, &mut vec![]);
+    reconcile(&mut s, &mut vec![]);
+    assert!(s.player(ME).provinces.of(town).is_none());
+    keep(&mut s, town);
     reconcile(&mut s, &mut vec![]);
     let own = &s.player(ME).provinces;
     assert_eq!(own.of(town).map(|p| p.id), Some(own.provinces[0].id));

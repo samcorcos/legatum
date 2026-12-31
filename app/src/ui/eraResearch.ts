@@ -36,6 +36,8 @@ export interface QueueSlot {
  */
 export function queueSchedule(r: ResearchView, queue: readonly TechId[], science: number, turn: number): QueueSlot[] {
   const price = new Map(r.catalog.map((t) => [t.tech, t.cost.total]));
+  // Again after the last technology, at its own flat price.
+  if (r.again) price.set('RecursiveAi', r.again.cost);
   let cumulative = 0;
   let last = 0;
   let stuck = false;

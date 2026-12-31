@@ -1074,10 +1074,15 @@ fn an_old_gun_sets_off_and_arrives_in_pose_zero() {
     list.remove("gait");
     let clips = list["clips"].as_object_mut().unwrap();
     clips.remove("idle");
-    // On this march nobody moves, so whatever differs comes from how they stand.
+    // Its crew rested as the mesh is stored, which is also how a march without a gait plants their legs. The pack has another
+    // resting pose now (`rests/gunner.py`), so put the old one back. On this march nobody moves, so whatever differs comes from
+    // how they stand.
     let march = ["first", "count"].map(|k| clips["march"][k].as_u64().unwrap() as usize);
     let bend = pack.bend.as_mut().unwrap();
     let width = bend.bones as usize * 12;
+    for bone in bend.poses[..width].as_chunks_mut::<12>().0 {
+        *bone = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
+    }
     for row in march[0]..march[0] + march[1] {
         bend.poses.copy_within(..width, row * width);
     }
@@ -1472,8 +1477,8 @@ fn a_declared_track_runs_by_the_ground_under_it() {
     }
 }
 
-/// Without his clip for standing, which this takes out, the Barbarian Spearman breathes. Once his list says how he walks, nothing
-/// may move the feet it names, whichever bones they are: he stands still, and sets off and stops from there.
+/// Without an idle clip or a gait, the Barbarian Spearman gets a generated breath. Declaring a gait must
+/// suppress that breath even when a bone it would move is named as a foot.
 #[test]
 fn a_declared_foot_never_breathes() {
     let Some(gpu) = gpu() else {
@@ -1484,8 +1489,9 @@ fn a_declared_foot_never_breathes() {
         .map(|name| (name.to_owned(), std::fs::read(folder.join(name)).unwrap()))
         .into();
     let mut list: serde_json::Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
-    // A clip of his own would hide what this is about.
+    // Start with neither of the shipped declarations, then add only the test gait below.
     list["clips"].as_object_mut().unwrap().remove("idle");
+    list.as_object_mut().unwrap().remove("gait");
     let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
     let tile = 5 * SIZE[0] + 5;
     let [x, y] = middle(tile);

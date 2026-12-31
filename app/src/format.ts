@@ -1630,6 +1630,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: mine(e.player) ? 1 : 0,
         tone: toneFor(e.player),
       });
+    case 'RecursiveAiAgain':
+      return line('science', `${who(ctx, e.player)} researched Recursive AI again: ${ctx.playerFaction?.(e.player) === 'Egypt' ? `Food that builds now makes ${e.percent}% more progress` : `cities now make ${e.percent}% more Production`}`, {
+        players: [e.player],
+        weight: mine(e.player) ? 2 : 0,
+        tone: toneFor(e.player),
+      });
     case 'ResearchQueueAdvanced':
       return line('science', e.next ? (e.player === ctx.me ? `Next research: ${techName(e.next, ctx.industry)}` : `${who(ctx, e.player)}: next research is ${techName(e.next, ctx.industry)}`) : `${mine(e.player) ? '' : `${who(ctx, e.player)}: `}Research queue finished: choose next`, {
         players: [e.player],
@@ -1986,7 +1992,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: e.at,
         players: ctx.team,
         weight: 1,
-        details: [`Destroy its guard, then move a military unit onto the camp for ${CAMP_CLEAR_GOLD} ${ctx.noGold ? 'Food in your nearest city' : 'Gold'}. ${ctx.playerFaction?.(ctx.me) === 'Celts' ? "Barbarians don't attack you." : 'Its scouts bring raiders to cities they find.'}`],
+        details: [`Destroy its guard, then move a military unit onto the camp for ${CAMP_CLEAR_GOLD} ${ctx.noGold ? 'Food if you have an unoccupied city' : 'Gold'}. ${ctx.playerFaction?.(ctx.me) === 'Celts' ? "Barbarians don't attack you." : 'Its scouts bring raiders to cities they find.'}`],
       });
     case 'BarbarianScoutSpotted':
       // A scout destroyed the same turn takes its report with it: keep the history, drop the chase.

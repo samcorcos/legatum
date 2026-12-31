@@ -16,6 +16,8 @@ use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub mod actions;
+#[cfg(test)]
+mod after_combat_tests;
 pub mod air;
 #[cfg(test)]
 mod air_promotion_tests;
@@ -135,9 +137,11 @@ pub(crate) struct PreCityUnitProjection {
     pub(crate) diplomacy_errors: Vec<OrderError>,
     pub(crate) ranged_state: Option<GameState>,
     pub(crate) after_units: Option<GameState>,
+    /// Units on the map validly ordered to disband: they leave after combat.
+    pub(crate) disbanding: Vec<UnitId>,
 }
 
-/// Validate unit-phase orders and project the pre-city `GameState` (after valid unit disbands,
+/// Validate unit-phase orders and project the pre-city `GameState` (after valid aircraft disbands,
 /// upgrades, and Siege purchases update treasury, unit roster, and strategic supply).
 /// Shared by [`validate_orders`] and [`cities::projected_raze_lost_aircraft`]. `state` is `given`
 /// carrying what the player's deals deliver (`deal_start`); proposals are checked against `given`,
@@ -223,6 +227,7 @@ pub(crate) fn project_unit_orders_before_cities(
     // `resolve_units` (including resources freed by earlier upgrades or removed Siege) so later
     // upgrades, purchases, and city builds see the exact resulting gold, supply, and unit forms.
     let mut projected: Option<GameState> = None;
+    let mut disbanding = Vec::new();
     for (index, order) in orders.iter().enumerate() {
         if units::order_unit(order).is_none() {
             if let Some(plane) = air::mission_plane(order)
@@ -248,8 +253,10 @@ pub(crate) fn project_unit_orders_before_cities(
             &mut vision,
             &mut views,
         );
-        if let Err(message) = result {
-            errors.push(OrderError { index, message });
+        match (result, order) {
+            (Err(message), _) => errors.push(OrderError { index, message }),
+            (Ok(()), Order::DisbandUnit { unit }) => disbanding.push(*unit),
+            _ => {}
         }
     }
     let after_units = projected;
@@ -258,6 +265,7 @@ pub(crate) fn project_unit_orders_before_cities(
         diplomacy_errors,
         ranged_state,
         after_units,
+        disbanding,
     }
 }
 
@@ -286,6 +294,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         diplomacy_errors,
         ranged_state,
         after_units,
+        ..
     } = project_unit_orders_before_cities(given, state, player, orders);
     // The city check also projects the state after the valid unit and city orders, which aircraft
     // upgrades (paid later, in the ranged phase) spend from.
@@ -471,8 +480,6 @@ pub fn resolve_turn(
     // Reserve Gold for city purchases before gifts and upkeep so a validated purchase forecast
     // holds even under negative net income; transfer and seller payout settle after diplomacy.
     let reserved_city_buys = crate::buy_city::reserve_orders(state, &mut s, &orders, &mut events);
-    // Gifts between teammates move after every purchase, so a teammate spends them next turn.
-    gifts::apply_gifts(&mut s, &orders, &mut events);
     // 2. Ranged attacks.
     let held = air::resolve_ranged_phase_with_evacuations(
         &mut s,
@@ -534,6 +541,9 @@ pub fn resolve_turn(
         }
     }
     units::check_elimination(&mut s, &mut events);
+    // What a player gives up leaves only after combat, so it cannot be used to dodge a loss.
+    units::leave_disbanded(&mut s, &plan.disband, &mut events);
+    gifts::apply_gifts(&mut s, &orders, &mut events);
     units::heal_and_fortify(&mut s);
     if s.setup.rule_experiments.campaigns {
         for p in &mut s.players {
@@ -564,11 +574,11 @@ pub fn resolve_turn(
     );
     // 10.5. Byzantine city purchases and gradual razing settle before scoring:
     // - `boundary_war_pairs` evaluates the authoritative diplomacy boundary result so any
-    //   same-turn War declaration or accepted Call to Arms vetoes reserved purchases while
-    //   keeping `scoring` strictly before `diplomacy::resolve_boundary`.
+    //   same-turn War declaration or accepted Call to Arms vetoes reserved purchases, though
+    //   `diplomacy::resolve_boundary` itself only runs below.
     // - Legal purchases transfer ownership and clear `city.razing`, cancelling that turn's tick.
-    // - `cities::process_razing` ticks remaining razing cities and refreshes supply on any shrink
-    //   or destruction before `scoring` evaluates final capitals, wonders, and goal holdings.
+    // - `cities::process_razing` ticks remaining razing cities before `scoring` evaluates final
+    //   capitals, wonders, and goal holdings.
     // Snapshot pre-sale state only when a city purchase is pending, so diplomacy funding gates
     // (breach cost, deal Gold/GPT/resources) are identical in both `boundary_war_pairs` and
     // `diplomacy::resolve_boundary` (a city sale can never fund a breach war or paid alliance
@@ -584,13 +594,8 @@ pub fn resolve_turn(
     if raze_outcome.destroyed {
         units::check_elimination(&mut s, &mut events);
     }
-    // 11. Scoring, then diplomacy (so an eliminated team or ended game cannot activate treaties,
-    // and coalition dissolution sees final VP standings).
-    // Limited wars settle first: a treaty moves cities, so victory is judged once, below.
-    let limited = crate::limited_wars::enabled(&s);
-    if !limited {
-        scoring::update(&mut s, &mut events, &capitals);
-    }
+    // 11. Diplomacy, then settlements, then stockpiles, then scoring: a treaty moves cities, so
+    // victory is judged once, after them, and coalition dissolution sees final VP standings.
     let sight_shares = |st: &GameState| -> Vec<(crate::TeamId, crate::TeamId)> {
         st.diplomacy
             .as_ref()
@@ -606,12 +611,11 @@ pub fn resolve_turn(
     let sight_before = sight_shares(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
-    // After the deals, so an empire can sell all it saw in stock before its works use any.
+    // After the deals, so an empire can sell all it saw in stock before its works use any, and after
+    // the settlements, so a city that changes hands pays its new owner.
     crate::stockpile::collect(&mut s);
-    if limited {
-        scoring::update(&mut s, &mut events, &capitals);
-        crate::diplomacy::pact::finalize(&mut s, &mut events);
-    }
+    scoring::update(&mut s, &mut events, &capitals);
+    crate::diplomacy::pact::finalize(&mut s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.
@@ -679,9 +683,7 @@ pub fn resolve_turn(
                 );
                 crate::campaigns::settled(&mut s, returned, "The city returned to its owner.");
             }
-            if crate::limited_wars::enabled(&s)
-                && let Event::CityRazed { city, from, by, .. } = *event
-            {
+            if let Event::CityRazed { city, from, by, .. } = *event {
                 let before = state.cities.get(&city);
                 let legal = before.map(|c| crate::limited_wars::legal_owner(state, c));
                 let holder = before.map(|c| c.owner);
@@ -771,6 +773,7 @@ fn tactical_phases(
     if !plan.found.is_empty() {
         let _ = units::found_city_candidates(s, &plan.found, events);
     }
+    units::leave_disbanded(s, &plan.disband, events);
     units::heal_and_fortify(s);
     units::wake_healed(s, events);
     units::finish_automation(s, &plan);
@@ -1027,6 +1030,12 @@ pub(crate) mod test_support {
         id
     }
 
+    /// `captor` takes `city` and keeps it in a Peace: theirs by law, still in resistance.
+    pub fn annex(s: &mut GameState, city: CityId, captor: PlayerId) {
+        super::battle::capture_city(s, city, captor, &mut Vec::new());
+        s.cities.get_mut(&city).expect("kept").occupied_from = None;
+    }
+
     /// A city with Walls: only walled cities fire (city strike).
     pub fn walled_city(s: &mut GameState, owner: u8, at: Hex, pop: i32) -> CityId {
         let id = city(s, owner, at, pop);
@@ -1064,6 +1073,7 @@ pub(crate) mod test_support {
         );
         occupation::return_unrelieved(&mut s, &mut events);
         let _ = units::found_city_candidates(&s, &plan.found, &mut events);
+        units::leave_disbanded(&mut s, &plan.disband, &mut events);
         units::heal_and_fortify(&mut s);
         units::wake_healed(&mut s, &mut events);
         units::finish_automation(&mut s, &plan);

@@ -1029,7 +1029,7 @@ fn sim_city_yields_with_tile_bonus(
     item: Option<ProductionItem>,
     faction: Faction,
     known_techs: &KindSet<TechId>,
-    science_conversion: ScienceConversion,
+    science_conversion: Option<ScienceConversion>,
     tomb_stopped: bool,
     inca_food_upkeep: i32,
     decadence_percent: i32,
@@ -1092,8 +1092,19 @@ fn sim_city_yields_with_tile_bonus(
         capital_distance,
         silk_road: d.silk_road,
         decadence_percent,
-        all_researched: legatum_core::eras::all_researched(known_techs),
-        science_conversion,
+        converts_science: science_conversion.is_some()
+            && legatum_core::eras::all_researched(known_techs),
+        recursive_ai_percent: view.research.again.as_ref().map_or_else(
+            || {
+                legatum_core::recursive_ai::percent(
+                    view.rule_experiments,
+                    known_techs.contains(&TechId::RecursiveAi),
+                    0,
+                )
+            },
+            |again| again.percent,
+        ),
+        science_conversion: science_conversion.unwrap_or_default(),
         tomb_work: tomb_stopped,
         inca_food_upkeep,
         corridor_export,
@@ -1112,7 +1123,7 @@ fn sim_city_yields(
     item: Option<ProductionItem>,
     faction: Faction,
     known_techs: &KindSet<TechId>,
-    science_conversion: ScienceConversion,
+    science_conversion: Option<ScienceConversion>,
     tomb_stopped: bool,
     inca_food_upkeep: i32,
     decadence_percent: i32,
@@ -2351,8 +2362,7 @@ pub(crate) enum RazeForecast {
 
 /// TS `projectedPopulationForRaze` (`app/src/razeLosses.ts`) with fog-safe hidden-resource
 /// uncertainty detection: projects whether `city` survives this turn's raze tick, accounting for
-/// pre-city disbands/upgrades (freed spawn tiles, stockpiles with upgrade-target fallback,
-/// treasury, and lower live Settler count), queued city orders (`SetProduction`,
+/// pre-city upgrades (stockpiles with upgrade-target fallback, treasury), disbands (after combat), queued city orders (`SetProduction`,
 /// `SetProductionQueue`, `BuyItem`, `BuyTile`, `SetScienceConversion`), Phase 1 validated actions
 /// (`Tomb`, `RetireVeteran`, `ChooseFreeTechs` including `CodeOfLaws` claims and
 /// `FusionPower` waivers, `CallTheWild`), Phase 2 air rebases and aircraft upgrades (plus an
@@ -2412,7 +2422,6 @@ fn raze_forecast_internal(
     let mut units: Vec<(Option<UnitId>, PlayerId, Hex, bool)> = view
         .units
         .iter()
-        .filter(|u| !disbanded_units.contains(&u.id))
         .map(|u| (Some(u.id), u.owner, u.pos, u.military))
         .collect();
     let mut own_units: BTreeMap<UnitId, (Hex, UnitKind)> = view
@@ -2442,13 +2451,7 @@ fn raze_forecast_internal(
         .iter()
         .filter(|u| u.owner == view.me && u.kind == UnitKind::Settler)
         .count() as i32;
-    let mut live_settlers = view
-        .units
-        .iter()
-        .filter(|u| {
-            u.owner == view.me && u.kind == UnitKind::Settler && !disbanded_units.contains(&u.id)
-        })
-        .count() as i32;
+    let mut live_settlers = initial_live_settlers;
 
     let mut own_cities: Vec<&CityView> =
         view.cities.iter().filter(|c| c.owner == view.me).collect();
@@ -2530,7 +2533,10 @@ fn raze_forecast_internal(
         legatum_core::missions::ProjectedMissions::from_view(view, faction);
     let initial_tomb_working = projected_missions.work.tomb_work;
     let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
-    let original_conversion = view.research.science_conversion;
+    // None while Recursive AI is researched again: it takes all the Science.
+    let again = view.research.again.as_ref();
+    let original_conversion =
+        (!again.is_some_and(|a| a.under_way)).then_some(view.research.science_conversion);
     let mut effective_conversion = original_conversion;
 
     for order in orders {
@@ -2545,8 +2551,17 @@ fn raze_forecast_internal(
                 if legatum_core::eras::all_researched(&known_techs)
                     && !(*to == ScienceConversion::Gold && no_gold)
                 {
-                    effective_conversion = *to;
+                    effective_conversion = effective_conversion.and(Some(*to));
                 }
+            }
+            Order::SetResearch {
+                tech: TechId::RecursiveAi,
+            } if effective_conversion.is_some()
+                && again.is_some()
+                && stock.microchips_blocker().is_none() =>
+            {
+                stock.pay_microchips();
+                effective_conversion = None;
             }
             Order::PursueMission {
                 chapter,
@@ -2557,6 +2572,7 @@ fn raze_forecast_internal(
                     sim_mission_city_eligible(view, &sim_cities, me_team, faction, slot, cid)
                 });
             }
+            Order::SetReserve { kind, keep } => stock.set_reserve(*kind, *keep),
             Order::SetProduction { city: cid, item } => {
                 if !sim_cities.contains_key(cid) {
                     continue;
@@ -3257,12 +3273,21 @@ fn raze_forecast_internal(
                 && view.rule_experiments.egypt_construction();
             let sim = sim_cities.get_mut(&c.id).expect("own city");
             let before = sim.producing;
-            sim.schedule_governor(d.governor_next, egypt);
+            let next = d.governor_next.filter(|&item| stock.can_start(c.id, item));
+            sim.schedule_governor(next, egypt);
             if sim.producing != before {
                 stock.set_build(c.id, sim.producing);
             }
         }
     }
+
+    // A disbanding unit keeps its tile until combat is over (`units::leave_disbanded`).
+    units.retain(|&(id, ..)| id.is_none_or(|id| !disbanded_units.contains(&id)));
+    live_settlers -= view
+        .units
+        .iter()
+        .filter(|u| u.kind == UnitKind::Settler && disbanded_units.contains(&u.id))
+        .count() as i32;
 
     // Phase 6 production in CityId order up to `city.id` (mirrors `process_cities_recorded`,
     // `process_city_step`, and `produce` in `crates/core/src/rules/cities.rs`).
@@ -3372,16 +3397,16 @@ fn raze_forecast_internal(
                 let delta = y.science / 2;
                 if was_all {
                     match original_conversion {
-                        ScienceConversion::Food => y.food -= delta,
-                        ScienceConversion::Production => y.production -= delta,
-                        ScienceConversion::Gold => {}
+                        Some(ScienceConversion::Food) => y.food -= delta,
+                        Some(ScienceConversion::Production) => y.production -= delta,
+                        Some(ScienceConversion::Gold) | None => {}
                     }
                 }
                 if now_all {
                     match effective_conversion {
-                        ScienceConversion::Food => y.food += delta,
-                        ScienceConversion::Production => y.production += delta,
-                        ScienceConversion::Gold => {}
+                        Some(ScienceConversion::Food) => y.food += delta,
+                        Some(ScienceConversion::Production) => y.production += delta,
+                        Some(ScienceConversion::Gold) | None => {}
                     }
                 }
             }
@@ -5239,16 +5264,14 @@ mod tests {
 
             // Oil for one more Fighter or Early Tank.
             stock(&mut s, 0, &[(SupplyKind::Oil, 10)]);
-            let settler_cost = economy::production_cost(&s, p0, settler);
-            {
-                let o = s.cities.get_mut(&base).unwrap();
-                o.resistance = 0;
-                o.occupied_from = None;
+            for c in [base, dest] {
+                s.cities.get_mut(&c).unwrap().occupied_from = None;
             }
+            let settler_cost = economy::production_cost(&s, p0, settler);
+            s.cities.get_mut(&base).unwrap().resistance = 0;
             {
                 let d = s.cities.get_mut(&dest).unwrap();
                 d.resistance = 0;
-                d.occupied_from = None;
                 d.razing = true;
                 d.population = 2;
                 d.producing = None;
@@ -5367,6 +5390,7 @@ mod tests {
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
             // 10 Machines, and Steel for a second Factory beside the one in `dest`. `home` has a Forge, not a Factory, so Fighter is NOT in
             // `home`'s initial view options.

@@ -1,5 +1,5 @@
 // Screen tour, Inca Tambos and Grand Canal build cards (the Grand Canal's Gold is Food for the Inca): the Inca have no Gold, so the card says +1 Food and the Tambos range, and
-// its More text describes only the Tambos. Run alone with `npx playwright test e2e/tour/inca-tambos`.
+// its details describe only the Tambos. Run alone with `npx playwright test e2e/tour/inca-tambos`.
 // Shots land in test-results/screen-tour/<size>/inca-tambos/.
 import { test, expect } from '../fixtures';
 import { endPlanning } from '../turnActions';
@@ -46,15 +46,11 @@ async function tambosCard(page: import('@playwright/test').Page, size: { name: s
   await expect(card).not.toContainText('Gold');
   await parkMouse(page);
   await shot(page, size as never, '01-tambos-card');
-  const more = card.getByText('More', { exact: false }).first();
-  if (await more.count()) {
-    await more.click();
-    await page.waitForTimeout(300);
-    await expect(card).not.toContainText("Warak'aq");
-    await card.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    await parkMouse(page);
-    await shot(page, size as never, '02-tambos-card-more');
-  }
+  await card.locator('.tip-info').click();
+  const details = page.locator('.tip-bubble:not([hidden])');
+  await expect(details).toContainText('heal 10 more health');
+  await expect(details).not.toContainText("Warak'aq");
+  await shot(page, size as never, '02-tambos-card-details');
 }
 
 /** The Grand Canal card: its +2 Gold is +2 Food for the Inca. */

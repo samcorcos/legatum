@@ -17,6 +17,9 @@ use std::sync::Arc;
 
 #[cfg(test)]
 mod forecast_tests;
+pub mod unmet;
+#[cfg(test)]
+mod unmet_tests;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TileView {
@@ -1246,10 +1249,13 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
 pub struct CityView {
     pub id: CityId,
     pub owner: PlayerId,
-    /// Limited wars (Beta): the empire this city belongs to while `owner`'s army occupies it.
+    /// The empire this city belongs to while `owner`'s army occupies it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occupied_from: Option<PlayerId>,
-    /// Limited wars: the friend this city goes back to if the viewer takes it (`rules::occupation::freed_for`).
+    /// The only city its empire owns by law: destroying it ends that empire.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub last_city: bool,
+    /// The friend this city goes back to if the viewer takes it (`rules::occupation::freed_for`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freed_for: Option<PlayerId>,
     pub name: String,
@@ -1346,6 +1352,7 @@ impl CityView {
             id: self.id,
             owner: self.owner,
             occupied_from: self.occupied_from,
+            last_city: self.last_city,
             freed_for: self.freed_for,
             name: String::new(),
             pos: self.pos,
@@ -1403,6 +1410,7 @@ impl CityView {
             id: city.id,
             owner: city.owner,
             occupied_from: None,
+            last_city: false,
             freed_for: None,
             name: city.name.clone(),
             pos,
@@ -1554,6 +1562,10 @@ pub struct PlayerPublic {
     /// next call waits `goals::WILD_COOLDOWN_TURNS` after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wild_called_turn: Option<u32>,
+    /// Only in a view a brain plans from: this seat has not met the empire, so only its VP, seat and
+    /// life are real. Its people is a placeholder and its numbers are guesses (`unmet::hide_unmet`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unmet: bool,
 }
 
 fn capital_stands_default() -> bool {
@@ -1662,6 +1674,9 @@ pub struct ResearchView {
     /// exclude them.
     #[serde(default)]
     pub skipped: Vec<TechId>,
+    /// Researching Recursive AI again, once every technology is known (`recursive_ai`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<crate::recursive_ai::AgainView>,
     /// The tech tree's goal (`Player::research_goal`), if any.
     #[serde(default)]
     pub goal: Option<TechId>,
@@ -2938,6 +2953,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                 lead_percent: scoring::lead_percent(state, p.id),
                 decadence_percent: scoring::decadence_percent(state, p.id),
                 wild_called_turn: p.wild_called_turn,
+                unmet: false,
             }
         })
         .collect();
@@ -3034,6 +3050,7 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     lead_percent: 0,
                     decadence_percent: 0,
                     wild_called_turn: p.wild_called_turn,
+                    unmet: false,
                 }
             })
             .collect(),
@@ -3144,10 +3161,12 @@ pub fn player_view_with(state: &GameState, me: PlayerId, public: &PublicView) ->
 }
 
 /// `player_view` for a brain (a deal quote, a stand-in, a rollout): the same view without the charts'
-/// record, `PlayerView::history`. An AI seat's own turn uses `ViewDetail::Decisions`, which has none either.
+/// record, `PlayerView::history`, and without what no screen shows of an unmet empire (`unmet::hide_unmet`).
+/// An AI seat's own turn uses `ViewDetail::Decisions`, which has neither.
 pub fn ai_view(state: &GameState, me: PlayerId) -> PlayerView {
     let mut view = player_view(state, me);
     view.history = None;
+    unmet::hide_unmet(&mut view);
     view
 }
 
@@ -3156,8 +3175,9 @@ pub fn ai_view(state: &GameState, me: PlayerId) -> PlayerView {
 pub enum ViewDetail {
     /// Everything a human sees: labelled breakdowns, previews and forecasts.
     Full,
-    /// Only what AI decisions read (the AI seats of a game, simulations). Every field the AI
-    /// reads is identical to `Full`; the rest is left empty:
+    /// Only what AI decisions read (the AI seats of a game, simulations). An empire this seat has
+    /// not met shows only its VP (`unmet::hide_unmet`). Every other field the AI reads is identical
+    /// to `Full`; the rest is left empty:
     /// - `CityYields::sources` and `focus_reason` (labels) in city details, build previews
     ///   and tech unlocks (totals, worked tiles on `CityDetail::yields`, and focus are kept);
     /// - `ProductionOption::yields.worked` and `CityDetail::idle_yields.worked` (only
@@ -3222,7 +3242,11 @@ pub fn player_view_cached(
         ViewDetail::Decisions => BuildMode::Decisions,
         ViewDetail::Map => BuildMode::Map,
     };
-    build_player_view(state, me, public, mode, Some(cache))
+    let mut view = build_player_view(state, me, public, mode, Some(cache));
+    if detail == ViewDetail::Decisions {
+        unmet::hide_unmet(&mut view);
+    }
+    view
 }
 
 fn build_player_view(
@@ -3787,9 +3811,27 @@ fn build_player_view(
     let stored = player.science_stored;
     let has_education = player.techs.contains(&TechId::Education);
     let extra_cities = (own_city_count as i32 - 2).max(0);
-    let current_cost = player.researching.map(|t| {
+    // Recursive AI again shows as the current research, at its own flat price.
+    let again = player
+        .recursive_ai
+        .under_way
+        .then(|| crate::recursive_ai::cost(state.setup.rule_experiments));
+    let current = if again.is_some() {
+        Some(TechId::RecursiveAi)
+    } else {
+        player.researching
+    };
+    let current_cost = again.or_else(|| {
+        let t = player.researching?;
         let known_by = economy::tech_known_by(state, me, t);
-        economy::tech_cost_total(state, me, t, known_by, has_education, extra_cities)
+        Some(economy::tech_cost_total(
+            state,
+            me,
+            t,
+            known_by,
+            has_education,
+            extra_cities,
+        ))
     });
     let option = |tech: TechId| {
         let known_by = economy::tech_known_by(state, me, tech);
@@ -3840,7 +3882,7 @@ fn build_player_view(
         }
     };
     let queue: Vec<TechId> = if player.research_queue.is_empty() {
-        player.researching.into_iter().collect()
+        current.into_iter().collect()
     } else {
         player.research_queue.clone()
     };
@@ -3849,7 +3891,7 @@ fn build_player_view(
         let mut cumulative = 0;
         let mut previous: Option<i32> = None;
         for tech in &queue {
-            let cost = economy::tech_cost(state, me, *tech).total;
+            let cost = again.unwrap_or_else(|| economy::tech_cost(state, me, *tech).total);
             cumulative += cost;
             // The engine completes one technology per turn, so each arrives at least a turn after
             // the one before it however much Science is stored.
@@ -3884,13 +3926,21 @@ fn build_player_view(
         era_known: era_techs().filter(|t| player.techs.contains(t)).count() as u32,
         era_firsts: state.era_firsts.iter().map(|(e, p)| (*e, *p)).collect(),
         schedule,
-        current: player.researching,
+        current,
         queue,
         progress: stored,
         cost: current_cost,
         turns_left: current_cost.and_then(|cost| turns_needed(cost - stored, science)),
         known: player.techs.iter().copied().collect(),
         skipped: skipped.clone(),
+        again: crate::recursive_ai::view(
+            state,
+            me,
+            turns_needed(
+                crate::recursive_ai::cost(state.setup.rule_experiments) - stored,
+                science,
+            ),
+        ),
         goal: player.research_goal,
         catalog,
         unlocks: crate::research::tech_unlocks_for(state, me, full, cache),
@@ -4051,6 +4101,9 @@ fn add_city_facts(
     observed.occupied_from = c
         .occupied_from
         .filter(|_| crate::limited_wars::is_occupied(state, c));
+    let legal = crate::limited_wars::legal_owner(state, c);
+    observed.last_city = !(state.cities.values())
+        .any(|o| o.id != c.id && crate::limited_wars::legal_owner(state, o) == legal);
     observed.freed_for = crate::rules::occupation::freed_for(state, c, me);
     // Freeing a city takes no prize.
     observed.greece_captive_tech &= observed.freed_for.is_none();

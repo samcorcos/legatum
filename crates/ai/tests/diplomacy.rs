@@ -3012,3 +3012,897 @@ fn offensive_call_to_arms_declined_when_unreachable_and_accepted_with_ground_or_
         "air-reachable offensive CallToArms (Bomber in range) must be accepted on Hard"
     );
 }
+
+#[test]
+fn quick_alliance_exit_save_reload_replan_quote_parity_and_monotonicity() {
+    use legatum_ai::DealSuggestion;
+    use legatum_core::diplomacy::{Agreement, SecurityTreaty};
+    use legatum_core::game::blank_game;
+    use legatum_core::state::Map;
+
+    let build_game = || {
+        let mut setup = GameSetup::all_ai(88);
+        setup.width = 32;
+        setup.height = 20;
+        setup.players.truncate(3);
+        setup.players[0].faction = Faction::Germany;
+        setup.players[1].faction = Faction::Rome;
+        setup.players[2].faction = Faction::Sparta;
+        setup.deals = true;
+        let mut s = blank_game(&setup, Map::new(32, 20, Terrain::Grassland));
+        for (p, pos) in [(0, h(4, 10)), (1, h(12, 10)), (2, h(22, 10))] {
+            let settler = spawn_unit(&mut s, PlayerId(p), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        // Connect P0 and P1 by road so Deals quotes can transfer Gold.
+        roads::connect(&mut s.map, h(4, 10), &[h(12, 10)]);
+        for p in &mut s.players {
+            p.gold = 999;
+            for i in 0..s.map.tiles.len() {
+                p.explored.set(i);
+            }
+        }
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        // Active Alliance between Team 0 and Team 1 started on Turn 30 (`protected_until = 40`);
+        // both are at War with Team 2 so a normal re-Alliance is strongly desired.
+        s.turn = 40;
+        {
+            let r01 = relation_mut(&mut s, 0, 1);
+            r01.state = RelationState::Alliance;
+            r01.effective_turn = 30;
+            r01.version = 2;
+            r01.security = Some(SecurityTreaty {
+                id: 1,
+                started_turn: 30,
+                protected_until: 40,
+                coalition_target: None,
+            });
+        }
+        for (a, b) in [(0, 2), (1, 2)] {
+            let r = relation_mut(&mut s, a, b);
+            r.state = RelationState::War;
+            r.effective_turn = 32;
+            r.war_id = Some(1);
+            r.declarers = vec![TeamId(2)];
+        }
+        visibility::update_explored(&mut s);
+        s
+    };
+
+    let mut s40 = build_game();
+    // Make started_turn = 31 (protected_until = 41) so breaking on T40 resolves at T41
+    // with duration = 10t => exact 100% weight => -30 penalty (+300g).
+    {
+        let r01 = relation_mut(&mut s40, 0, 1);
+        r01.effective_turn = 31;
+        r01.security.as_mut().unwrap().started_turn = 31;
+        r01.security.as_mut().unwrap().protected_until = 41;
+    }
+    let mut brain =
+        ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), AiDifficulty::Hard);
+    let _ = brain.orders(&player_view(&s40, PlayerId(0)));
+
+    let mut ord40 = common::skip_all_units(&s40);
+    ord40
+        .entry(PlayerId(1))
+        .or_default()
+        .push(Order::BreakTreaty {
+            with: TeamId(0),
+            agreement: Agreement::Security,
+        });
+    let (s41, events41) = resolve_turn(&s40, &ord40);
+    assert!(
+        !events41
+            .iter()
+            .any(|e| matches!(e, Event::AllianceBetrayed { .. })),
+        "leaving at effective_turn == protected_until must be a free clean exit"
+    );
+
+    // Turn 41 (immediately after drop):
+    // 1. Quote BEFORE calling `orders` AND live `orders` both reconcile 40 -> 41 identically.
+    //    Check on a view where hysteresis does not mask the score term (e.g., an active prior
+    //    Peace truce guarantee_until >= effective_turn + PEACE_TRUCE_TURNS) so quote == live
+    //    immediately on the turn after the drop!
+    let mut s41_no_hyst = s41.clone();
+    relation_mut(&mut s41_no_hyst, 0, 1).guarantee_until = 41 + diplomacy::PEACE_TRUCE_TURNS;
+    let v41_nh = player_view(&s41_no_hyst, PlayerId(0));
+    let clean_ctrl =
+        ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), AiDifficulty::Hard);
+    let quote_clean_t41 =
+        clean_ctrl.suggest_deal_gold(&v41_nh, TeamId(1), TreatyKind::Alliance, 0, 999, 999);
+    let quote_before_orders =
+        brain.suggest_deal_gold(&v41_nh, TeamId(1), TreatyKind::Alliance, 0, 999, 999);
+    let (
+        DealSuggestion::Accepted { gold: q_clean, .. },
+        DealSuggestion::Accepted { gold: q_pen, .. },
+    ) = (&quote_clean_t41, &quote_before_orders)
+    else {
+        panic!(
+            "expected accepted Alliance quotes on T41 (no hyst): clean={quote_clean_t41:?}, pen={quote_before_orders:?}"
+        );
+    };
+    let (q_clean, q_pen) = (*q_clean, *q_pen);
+    assert_eq!(
+        q_pen,
+        q_clean + 300,
+        "Turn-41 quote BEFORE orders() must already include the exact -30 (+300g) quick-exit penalty"
+    );
+
+    // Verify live acceptance parity on Turn 41 immediately after drop (before orders()):
+    // accept at `q_pen`, decline at `q_pen - 1` with visible quick-exit reason.
+    let mut s41_prop_ok = s41_no_hyst.clone();
+    let pid_ok = ProposalId(701);
+    let ver = s41_prop_ok
+        .diplomacy
+        .as_ref()
+        .unwrap()
+        .relation(TeamId(0), TeamId(1))
+        .unwrap()
+        .version;
+    s41_prop_ok
+        .diplomacy
+        .as_mut()
+        .unwrap()
+        .proposals
+        .push(diplomacy::PeaceProposal {
+            settlement: None,
+            explanation: None,
+            id: pid_ok,
+            kind: TreatyKind::Alliance,
+            from: TeamId(1),
+            to: TeamId(0),
+            proposer: PlayerId(1),
+            created_turn: 41,
+            respond_by: 43,
+            relation_version: ver,
+            gold: q_pen,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+            consents: vec![TeamId(1)],
+            needs: vec![TeamId(0)],
+            required_teams: vec![TeamId(1), TeamId(0)],
+        });
+    let mut brain_ok = brain.rollout_copy();
+    let orders_ok = brain_ok.orders(&player_view(&s41_prop_ok, PlayerId(0)));
+    assert!(orders_ok.iter().any(|o| matches!(
+        o,
+        Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid_ok
+    )));
+
+    let mut s41_prop_short = s41_prop_ok.clone();
+    s41_prop_short.diplomacy.as_mut().unwrap().proposals[0].gold = q_pen - 1;
+    let mut brain_short = brain.rollout_copy();
+    let orders_short = brain_short.orders(&player_view(&s41_prop_short, PlayerId(0)));
+    let declined_explanation = orders_short
+        .iter()
+        .find_map(|o| match o {
+            Order::RespondToProposal {
+                proposal,
+                accept: false,
+                explanation,
+            } if *proposal == pid_ok => explanation.as_ref(),
+            _ => None,
+        })
+        .expect("q_pen - 1 must be declined on T41");
+    assert!(
+        declined_explanation
+            .reasons
+            .iter()
+            .any(|r| r == "Left a recent Alliance early: -30"),
+        "declined explanation must expose the quick-exit score term: {declined_explanation:?}"
+    );
+
+    // 2. Normal Turn 41 (with 5-turn cooldown active): double same-turn replan must NOT double-count!
+    let v41 = player_view(&s41, PlayerId(0));
+    assert_eq!(
+        brain.suggest_deal_gold(&v41, TeamId(1), TreatyKind::Alliance, 0, 999, 999),
+        DealSuggestion::Refused { reason: None },
+        "5-turn Alliance exit hysteresis stays unchanged on T41"
+    );
+    let _ = brain.orders(&v41);
+    let _ = brain.orders(&v41); // Second same-turn replan via planning_campaigns!
+    let quote_after_double_replan =
+        brain.suggest_deal_gold(&v41_nh, TeamId(1), TreatyKind::Alliance, 0, 999, 999);
+    assert_eq!(
+        quote_after_double_replan,
+        DealSuggestion::Accepted {
+            gold: q_pen,
+            affordable: true,
+        },
+        "double same-turn replan must never double-count quick-exit penalty"
+    );
+
+    // 3. Mid-cooldown save/reload round-trip at Turn 42 + legacy old-save load compatibility.
+    let (s42, _) = resolve_turn(&s41, &common::skip_all_units(&s41));
+    let _ = brain.orders(&player_view(&s42, PlayerId(0)));
+    let saved_json = serde_json::to_value(brain.opponent_memory().unwrap()).unwrap();
+
+    // Legacy save (strip all new PlanMemory fields) must load cleanly without false incidents.
+    let mut legacy_json = saved_json.clone();
+    let plan_obj = legacy_json["campaigns"]["plan"].as_object_mut().unwrap();
+    for key in [
+        "prev_allies",
+        "prev_side",
+        "self_broke_allies",
+        "prev_city_counts",
+        "prev_was_leader",
+        "last_seen_turn",
+        "quick_alliance_exits",
+    ] {
+        plan_obj.remove(key);
+    }
+    let mut legacy_loaded =
+        ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), AiDifficulty::Hard);
+    legacy_loaded.restore_opponent_memory(serde_json::from_value(legacy_json).unwrap());
+
+    let mut reloaded =
+        ScriptedBrain::with_difficulty(Faction::Germany, 42, PlayerId(0), AiDifficulty::Hard);
+    reloaded.restore_opponent_memory(serde_json::from_value(saved_json).unwrap());
+
+    // Advance turn-by-turn through cooldown to Turn 46 (effective_turn 41 + 5).
+    let mut cur = s42;
+    for _ in 0..4 {
+        let (next, _) = resolve_turn(&cur, &common::skip_all_units(&cur));
+        cur = next;
+        let v = player_view(&cur, PlayerId(0));
+        let _ = reloaded.orders(&v);
+        let _ = legacy_loaded.orders(&v);
+    }
+    assert_eq!(cur.turn, 46);
+    let v46 = player_view(&cur, PlayerId(0));
+    let quote_reloaded_46 =
+        reloaded.suggest_deal_gold(&v46, TeamId(1), TreatyKind::Alliance, 0, 999, 999);
+    let quote_legacy_46 =
+        legacy_loaded.suggest_deal_gold(&v46, TeamId(1), TreatyKind::Alliance, 0, 999, 999);
+    let (
+        DealSuggestion::Accepted {
+            gold: q_reloaded, ..
+        },
+        DealSuggestion::Accepted { gold: q_legacy, .. },
+    ) = (&quote_reloaded_46, &quote_legacy_46)
+    else {
+        panic!(
+            "expected accepted post-cooldown Alliance quotes on T46: reloaded={quote_reloaded_46:?}, legacy={quote_legacy_46:?}"
+        );
+    };
+    let (q_reloaded, q_legacy) = (*q_reloaded, *q_legacy);
+    assert_eq!(
+        q_reloaded,
+        q_legacy + 300,
+        "mid-cooldown save/reload must preserve the -30 (+300g) penalty after cooldown expires"
+    );
+
+    // 4. Full -999..=999 Gold monotonicity on live Turn-46 proposals with quick-exit penalty.
+    let mut prev_accepted = false;
+    let mut first_accept = None;
+    for gold in -999..=999 {
+        let check = gold == -999
+            || gold == 0
+            || gold == 999
+            || gold % 50 == 0
+            || (gold - q_reloaded).abs() <= 5;
+        if !check {
+            continue;
+        }
+        let mut s_probe = cur.clone();
+        let pid = ProposalId(800);
+        let ver46 = s_probe
+            .diplomacy
+            .as_ref()
+            .unwrap()
+            .relation(TeamId(0), TeamId(1))
+            .unwrap()
+            .version;
+        s_probe
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .proposals
+            .push(diplomacy::PeaceProposal {
+                settlement: None,
+                explanation: None,
+                id: pid,
+                kind: TreatyKind::Alliance,
+                from: TeamId(1),
+                to: TeamId(0),
+                proposer: PlayerId(1),
+                created_turn: 46,
+                respond_by: 48,
+                relation_version: ver46,
+                gold,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![TeamId(1)],
+                needs: vec![TeamId(0)],
+                required_teams: vec![TeamId(1), TeamId(0)],
+            });
+        let mut probe_brain = reloaded.rollout_copy();
+        let orders = probe_brain.orders(&player_view(&s_probe, PlayerId(0)));
+        let accepted = orders.iter().any(|o| {
+            matches!(
+                o,
+                Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid
+            )
+        });
+        assert!(
+            !prev_accepted || accepted,
+            "monotonicity violation at gold={gold} after earlier accept (quote={q_reloaded})"
+        );
+        if accepted && first_accept.is_none() {
+            first_accept = Some(gold);
+        }
+        prev_accepted = accepted;
+    }
+    assert_eq!(
+        first_accept,
+        Some(q_reloaded),
+        "live Turn-46 acceptance threshold must match suggest_deal_gold exactly"
+    );
+
+    // 5. Live resolve_turn confirmation: partner submits `q_reloaded` on T46 -> accepted on T47!
+    let mut ord46 = common::skip_all_units(&cur);
+    ord46
+        .entry(PlayerId(1))
+        .or_default()
+        .push(Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::Alliance,
+            gold: q_reloaded,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        });
+    let (s47, _) = resolve_turn(&cur, &ord46);
+    let v47 = player_view(&s47, PlayerId(0));
+    let pid47 = v47
+        .diplomacy
+        .proposals
+        .iter()
+        .find(|p| p.kind == TreatyKind::Alliance && p.from == TeamId(1))
+        .expect("pending T47 Alliance offer")
+        .id;
+    let orders47 = reloaded.orders(&v47);
+    assert!(
+        orders47.iter().any(|o| matches!(
+            o,
+            Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid47
+        )),
+        "live T47 answer must accept the T46 quoted Gold ({q_reloaded}g): {orders47:?}"
+    );
+}
+
+#[test]
+fn quick_alliance_exit_self_break_in_live_orders_carries_no_penalty() {
+    use legatum_ai::DealSuggestion;
+    use legatum_core::diplomacy::{Agreement, SecurityTreaty};
+    use legatum_core::game::blank_game;
+    use legatum_core::state::Map;
+
+    // Live end-to-end test for `ScriptedBrain::finish_logged` -> `note_self_broke_allies(&orders)`:
+    // Team 0 (Germany) itself emits `BreakTreaty(Security)` against Team 1 (Rome) on Turn 40
+    // because their Alliance's coalition target (Team 2) has lapsed (`coalition_pressure == 0`).
+    // Neither side is leader, neither loses a city, and the Alliance duration at T41 is 10 turns
+    // (100% penalty weight if misattributed). After `resolve_turn`, Team 0's Turn-41 quote MUST
+    // match a clean control brain with zero penalty (fails with +300g penalty if
+    // `note_self_broke_allies` is removed from `finish_logged`).
+    let mut setup = GameSetup::all_ai(43);
+    setup.width = 32;
+    setup.height = 20;
+    setup.players.truncate(3);
+    setup.players[0].faction = Faction::Germany;
+    setup.players[1].faction = Faction::Rome;
+    setup.players[2].faction = Faction::Sparta;
+    setup.deals = true;
+    let mut s40 = blank_game(&setup, Map::new(32, 20, Terrain::Grassland));
+    for (p, pos) in [(0, h(4, 10)), (1, h(12, 10)), (2, h(22, 10))] {
+        let settler = spawn_unit(&mut s40, PlayerId(p), UnitKind::Settler, pos);
+        rules::cities::found_city(&mut s40, settler, &mut vec![]).unwrap();
+    }
+    roads::connect(&mut s40.map, h(4, 10), &[h(12, 10)]);
+    for p in &mut s40.players {
+        p.gold = 999;
+        for i in 0..s40.map.tiles.len() {
+            p.explored.set(i);
+        }
+    }
+    let teams = s40.teams();
+    s40.diplomacy.as_mut().unwrap().meet_all(&teams);
+    s40.turn = 40;
+    {
+        let r01 = relation_mut(&mut s40, 0, 1);
+        r01.state = RelationState::Alliance;
+        r01.effective_turn = 31;
+        r01.version = 2;
+        r01.security = Some(SecurityTreaty {
+            id: 1,
+            started_turn: 31,
+            // Free BreakTreaty on Turn 40 (`turn >= protected_until`), duration 10t at T41.
+            protected_until: 40,
+            coalition_target: Some(TeamId(2)),
+        });
+    }
+    visibility::update_explored(&mut s40);
+
+    let mut brain =
+        ScriptedBrain::with_difficulty(Faction::Germany, 43, PlayerId(0), AiDifficulty::Hard);
+    let orders40 = brain.orders(&player_view(&s40, PlayerId(0)));
+    assert!(
+        orders40.iter().any(|o| matches!(
+            o,
+            Order::BreakTreaty {
+                with: TeamId(1),
+                agreement: Agreement::Security,
+            }
+        )),
+        "expected Germany's live orders() to emit BreakTreaty(Security) on lapsed coalition target: {orders40:?}"
+    );
+
+    let mut turn40 = common::skip_all_units(&s40);
+    turn40.insert(PlayerId(0), orders40);
+    let (mut s41, _) = resolve_turn(&s40, &turn40);
+    assert_eq!(
+        s41.diplomacy
+            .as_ref()
+            .unwrap()
+            .relation(TeamId(0), TeamId(1))
+            .unwrap()
+            .state,
+        RelationState::Peace,
+        "self-issued BreakTreaty(Security) must transition Team 0 and Team 1 to Peace on T41"
+    );
+
+    // Clear the 5-turn exit hysteresis on a Turn-41 quote view (same pattern as the parity test)
+    // and ensure a shared war gives an affordable positive/small Alliance quote on both brains.
+    relation_mut(&mut s41, 0, 1).guarantee_until = 41 + diplomacy::PEACE_TRUCE_TURNS;
+    for (a, b) in [(0, 2), (1, 2)] {
+        let r = relation_mut(&mut s41, a, b);
+        r.state = RelationState::War;
+        r.effective_turn = 35;
+        r.war_id = Some(9);
+        r.declarers = vec![TeamId(2)];
+    }
+    let v41 = player_view(&s41, PlayerId(0));
+    let clean_ctrl =
+        ScriptedBrain::with_difficulty(Faction::Germany, 43, PlayerId(0), AiDifficulty::Hard);
+    let quote_clean =
+        clean_ctrl.suggest_deal_gold(&v41, TeamId(1), TreatyKind::Alliance, 0, 999, 999);
+    let quote_self = brain.suggest_deal_gold(&v41, TeamId(1), TreatyKind::Alliance, 0, 999, 999);
+    assert!(
+        matches!(quote_clean, DealSuggestion::Accepted { .. }),
+        "expected accepted baseline Alliance quote on T41, got {quote_clean:?}"
+    );
+    assert_eq!(
+        quote_self, quote_clean,
+        "AI's own BreakTreaty(Security) recorded in finish_logged must carry zero quick-exit penalty on T41"
+    );
+}
+
+#[test]
+fn d2_pre_hold_9vp_leader_peace_premium_blocks_free_peace_and_clears_monotonically_with_tribute() {
+    use legatum_ai::DealSuggestion;
+    use legatum_ai::search::SearchConfig;
+    use legatum_core::game::blank_game;
+    use legatum_core::missions::{HELD_FROM, Slot};
+    use legatum_core::state::Map;
+
+    // 3-empire Deals game where Team 0 (Byzantium) is actively fighting Team 2 (Athens, 9/10 VP,
+    // pre-Hold) in a 20-turn-old war (past fresh-war window) while Team 1 (Germany, also 9/10 VP,
+    // lower TeamId so the routed plan focuses on Team 1) presses Team 0's southern city
+    // (`endangered() == true`, healthy HP so `!collapsing()` and `!endangered_by(Team 2)`).
+    // Without D2, `peace_terms(Team 2)` is +21 (free Peace accepted); with D2 (-30), free Peace
+    // is refused while substantial tribute clears monotonically across -999..=999 Gold.
+    // Build the 3-empire fixture with a configurable position for Team 0's forward Spearman so we
+    // can test BOTH hidden-position Pillar 5 quote invariance (`h(13,8)` vs `h(14,8)`, both absent
+    // from Team 2's view) AND the proposer-visible positive control (`h(18,8)`, present in Team
+    // 2's view, within unobstructed CITY_SIGHT=3 of Team 2's city at `h(20,8)`).
+    let build_state = |forward_spearman_pos: Hex| {
+        let mut setup = GameSetup::all_ai(88);
+        setup.width = 34;
+        setup.height = 20;
+        setup.players.truncate(3);
+        setup.players[0].faction = Faction::Byzantium;
+        setup.players[1].faction = Faction::Germany;
+        setup.players[2].faction = Faction::Athens;
+        setup.deals = true;
+        let mut s = blank_game(&setup, Map::new(34, 20, Terrain::Grassland));
+        for (p, pos) in [
+            (0, h(4, 8)),
+            (0, h(4, 15)),
+            (1, h(16, 15)),
+            (1, h(22, 15)),
+            (2, h(20, 8)),
+            (2, h(26, 8)),
+        ] {
+            let settler = spawn_unit(&mut s, PlayerId(p), UnitKind::Settler, pos);
+            rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        spawn_unit(
+            &mut s,
+            PlayerId(0),
+            UnitKind::Spearman,
+            forward_spearman_pos,
+        );
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(4, 8));
+        spawn_unit(&mut s, PlayerId(1), UnitKind::Knight, h(7, 15));
+        spawn_unit(&mut s, PlayerId(1), UnitKind::Knight, h(8, 15));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(20, 8));
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, h(26, 8));
+        for c in s.cities.values_mut().filter(|c| c.owner == PlayerId(2)) {
+            c.buildings.insert(BuildingKind::Walls);
+        }
+        for p in &mut s.players {
+            p.gold = 999;
+            for i in 0..s.map.tiles.len() {
+                p.explored.set(i);
+            }
+        }
+        let give_vp = |state: &mut GameState, player: PlayerId, vp: u32| {
+            let early = Slot::all().filter(|sl| sl.chapter < HELD_FROM).count() as u32;
+            legatum_core::missions::fixture::score(state, player, vp.min(early));
+            let rec = state
+                .player(player)
+                .missions
+                .values()
+                .next()
+                .expect("mission record")
+                .clone();
+            for sl in Slot::all()
+                .filter(|sl| sl.held())
+                .take(vp.saturating_sub(early) as usize)
+            {
+                state
+                    .player_mut(player)
+                    .missions
+                    .insert(sl.key(), rec.clone());
+            }
+        };
+        give_vp(&mut s, PlayerId(1), 9);
+        give_vp(&mut s, PlayerId(2), 9);
+        s.fought.extend([TeamId(0), TeamId(1), TeamId(2)]);
+        visibility::update_explored(&mut s);
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        s.turn = 140;
+        {
+            let r01 = relation_mut(&mut s, 0, 1);
+            r01.state = RelationState::War;
+            r01.effective_turn = 120;
+            r01.war_id = Some(1);
+            r01.declarers = vec![TeamId(1)];
+        }
+        {
+            let r02 = relation_mut(&mut s, 0, 2);
+            r02.state = RelationState::War;
+            r02.effective_turn = 120; // age 20 (fresh-war penalty expired)
+            r02.war_id = Some(2);
+            r02.declarers = vec![TeamId(2)];
+        }
+        s
+    };
+
+    let make_hard = || {
+        ScriptedBrain::with_difficulty(Faction::Byzantium, 19, PlayerId(0), AiDifficulty::Hard)
+            .with_search(SearchConfig::fast_hard())
+    };
+
+    // 0. Pillar 5 hidden-troop regression: moving Team 0's forward Spearman from h(13,8) to
+    //    h(14,8) (absent from Team 2's PlayerView in BOTH positions) MUST keep Team 2's Peace
+    //    quote identical (0g -> 0g, zero fog leak!).
+    let s_hidden_a = build_state(h(13, 8));
+    let s_hidden_b = build_state(h(14, 8));
+    assert!(
+        !player_view(&s_hidden_a, PlayerId(2))
+            .units
+            .iter()
+            .any(|u| u.owner == PlayerId(0)),
+        "precondition: Team 0 Spearman at h(13,8) must be hidden from Team 2"
+    );
+    assert!(
+        !player_view(&s_hidden_b, PlayerId(2))
+            .units
+            .iter()
+            .any(|u| u.owner == PlayerId(0)),
+        "precondition: Team 0 Spearman at h(14,8) must be hidden from Team 2"
+    );
+    let q_hidden_a = make_hard().suggest_deal_gold(
+        &player_view(&s_hidden_a, PlayerId(0)),
+        TeamId(2),
+        TreatyKind::Peace,
+        0,
+        999,
+        999,
+    );
+    let q_hidden_b = make_hard().suggest_deal_gold(
+        &player_view(&s_hidden_b, PlayerId(0)),
+        TeamId(2),
+        TreatyKind::Peace,
+        0,
+        999,
+        999,
+    );
+    assert_eq!(
+        q_hidden_a, q_hidden_b,
+        "moving a hidden own troop must not change Peace quote (Pillar 5): {q_hidden_a:?} vs {q_hidden_b:?}"
+    );
+    assert_eq!(
+        q_hidden_a,
+        DealSuggestion::Accepted {
+            gold: 0,
+            affordable: true
+        },
+        "hidden troop outside Team 2 sight must not trigger D2 continuation premium"
+    );
+
+    // 0b. Pillar 5 hidden-route regression: Spearman at h(18,8) on Team 2 territory with column 19
+    //     entirely Mountains and h(19,19) cleared from Team 2's exploration/memory. Changing ONLY
+    //     Team 0's knowledge of distant h(19,19) MUST NOT change Team 2's Peace quote (0g -> 0g).
+    let mut s_route_known = build_state(h(18, 8));
+    if let Some(i) = s_route_known.map.index(h(18, 8)) {
+        s_route_known.map.tiles[i].owner = Some(PlayerId(2));
+    }
+    for row in 0..20 {
+        let pos = h(19, row);
+        if let Some(i) = s_route_known.map.index(pos) {
+            s_route_known.map.tiles[i].terrain = Terrain::Mountains;
+        }
+    }
+    let idx_19_19 = s_route_known.map.index(h(19, 19)).expect("h(19,19)");
+    let clear_tile_knowledge = |state: &mut GameState, player: PlayerId, idx: usize| {
+        let n = state.map.tiles.len();
+        let p = state.player_mut(player);
+        let mut fresh = legatum_core::bitset::BitSet::new(n);
+        for i in p.explored.iter_ones() {
+            if i != idx {
+                fresh.set(i);
+            }
+        }
+        p.explored = fresh;
+        if let Some(slot) = p.tile_memory.get_mut(idx) {
+            *slot = None;
+        }
+    };
+    clear_tile_knowledge(&mut s_route_known, PlayerId(2), idx_19_19);
+    let mut s_route_fog = s_route_known.clone();
+    clear_tile_knowledge(&mut s_route_fog, PlayerId(0), idx_19_19);
+    assert!(
+        !player_view(&s_route_known, PlayerId(2)).tiles[idx_19_19].explored,
+        "precondition: h(19,19) must be unexplored for Team 2"
+    );
+    let q_route_known = make_hard().suggest_deal_gold(
+        &player_view(&s_route_known, PlayerId(0)),
+        TeamId(2),
+        TreatyKind::Peace,
+        0,
+        999,
+        999,
+    );
+    let q_route_fog = make_hard().suggest_deal_gold(
+        &player_view(&s_route_fog, PlayerId(0)),
+        TeamId(2),
+        TreatyKind::Peace,
+        0,
+        999,
+        999,
+    );
+    assert_eq!(
+        q_route_known, q_route_fog,
+        "changing only Team 0's fog knowledge of distant h(19,19) must not change Peace quote: {q_route_known:?} vs {q_route_fog:?}"
+    );
+    assert_eq!(
+        q_route_known,
+        DealSuggestion::Accepted {
+            gold: 0,
+            affordable: true
+        },
+        "mountain column 19 must block D2 continuation premium regardless of distant fog"
+    );
+
+    // 0c. Pillar 5 hidden-city-damage regression: move Team 2's Spearman to h(12,8), change Team 0's
+    //     forward unit at h(13,8) to a Scout, and damage Team 0's unseen city at h(4,8) by 1 HP.
+    //     Team 2 cannot see h(4,8), so D2's `has_active_war_front` MUST NOT fire (`peace_diagnosis`
+    //     stays identical with no `pre-hold leader continuation`, and Team 2's required Peace
+    //     payment `suggest_deal_gold(..., 0, 999, 0)` stays `0g -> 0g`, never jumping to `+60g`).
+    let mut s_city_full = build_state(h(13, 8));
+    for u in s_city_full.units.values_mut() {
+        if u.owner == PlayerId(0) && u.pos == h(13, 8) {
+            u.kind = UnitKind::Scout;
+        } else if u.owner == PlayerId(2) && u.pos == h(20, 8) {
+            u.pos = h(12, 8);
+        }
+    }
+    let mut s_city_dmg = s_city_full.clone();
+    let home_city = s_city_dmg
+        .cities
+        .values_mut()
+        .find(|c| c.owner == PlayerId(0) && c.pos == h(4, 8))
+        .expect("Team 0 home city at h(4,8)");
+    home_city.hp -= 1;
+    assert!(
+        !player_view(&s_city_dmg, PlayerId(2))
+            .cities
+            .iter()
+            .any(|c| c.pos == h(4, 8) && c.visible),
+        "precondition: Team 0 city at h(4,8) must be unseen by Team 2"
+    );
+    let v_city_full = player_view(&s_city_full, PlayerId(0));
+    let v_city_dmg = player_view(&s_city_dmg, PlayerId(0));
+    let diag_city_full = make_hard().peace_diagnosis(&v_city_full, TeamId(2));
+    let diag_city_dmg = make_hard().peace_diagnosis(&v_city_dmg, TeamId(2));
+    assert_eq!(
+        diag_city_full, diag_city_dmg,
+        "1-HP damage on an unseen own city must not change Peace terms (Pillar 5): {diag_city_full:?} vs {diag_city_dmg:?}"
+    );
+    assert!(
+        !diag_city_dmg
+            .terms
+            .iter()
+            .any(|&(k, _)| k == "pre-hold leader continuation"),
+        "Scout contact + unseen 1-HP city damage must not trigger D2 continuation premium: {diag_city_dmg:?}"
+    );
+    let q_city_full =
+        make_hard().suggest_deal_gold(&v_city_full, TeamId(2), TreatyKind::Peace, 0, 999, 0);
+    let q_city_dmg =
+        make_hard().suggest_deal_gold(&v_city_dmg, TeamId(2), TreatyKind::Peace, 0, 999, 0);
+    assert_eq!(
+        q_city_full, q_city_dmg,
+        "1-HP damage on an unseen own city must not raise Team 2's Peace quote (Pillar 5): {q_city_full:?} vs {q_city_dmg:?}"
+    );
+    assert_eq!(
+        q_city_full,
+        DealSuggestion::Accepted {
+            gold: 0,
+            affordable: true
+        },
+        "Scout contact + unseen 1-HP city damage must keep Team 2's required Peace payment at 0g"
+    );
+
+    // 0d. Pillar 5 fogged-city-memory regression: place Team 0's Spearman at h(17,8) (dist 3 from
+    //     Team 2's city at h(20,8), so Team 0 cannot currently see h(20,8)) and move Team 2's
+    //     Spearman from h(20,8) to h(24,8). Clearing ONLY Team 0's exploration and tile memory of
+    //     h(20,8) MUST NOT change Team 2's Peace quote (0g -> 0g).
+    let mut s_fog_city_mem = build_state(h(17, 8));
+    for u in s_fog_city_mem.units.values_mut() {
+        if u.owner == PlayerId(2) && u.pos == h(20, 8) {
+            u.pos = h(24, 8);
+        }
+    }
+    let idx_20_8 = s_fog_city_mem.map.index(h(20, 8)).expect("h(20,8)");
+    let mut s_fog_city_unexp = s_fog_city_mem.clone();
+    clear_tile_knowledge(&mut s_fog_city_unexp, PlayerId(0), idx_20_8);
+    let v_fog_mem = player_view(&s_fog_city_mem, PlayerId(0));
+    let v_fog_unexp = player_view(&s_fog_city_unexp, PlayerId(0));
+    assert!(
+        !v_fog_mem.tiles[idx_20_8].visible,
+        "precondition: h(20,8) must be fogged (not currently visible) to Team 0 from h(17,8)"
+    );
+    let q_fog_mem =
+        make_hard().suggest_deal_gold(&v_fog_mem, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    let q_fog_unexp =
+        make_hard().suggest_deal_gold(&v_fog_unexp, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    assert_eq!(
+        q_fog_mem, q_fog_unexp,
+        "toggling Team 0's fogged memory of h(20,8) must not change Team 2's Peace quote (Pillar 5): {q_fog_mem:?} vs {q_fog_unexp:?}"
+    );
+    assert_eq!(
+        q_fog_mem,
+        DealSuggestion::Accepted {
+            gold: 0,
+            affordable: true
+        },
+        "fogged city memory at dist 3 must not trigger D2 continuation premium"
+    );
+
+    // 1. Visible positive control: Team 0 Spearman at h(18,8) IS visible in Team 2's view
+    //    (dist 2 <= CITY_SIGHT=3 of Team 2 city at h(20,8)) with an open path -> D2 (-50) fires!
+    let s = build_state(h(18, 8));
+    assert!(
+        player_view(&s, PlayerId(2))
+            .units
+            .iter()
+            .any(|u| u.owner == PlayerId(0) && u.pos == h(18, 8)),
+        "precondition: Team 0 Spearman at h(18,8) must be visible in Team 2's PlayerView"
+    );
+    let v0 = player_view(&s, PlayerId(0));
+    let diag = make_hard().peace_diagnosis(&v0, TeamId(2));
+    assert!(
+        diag.terms
+            .iter()
+            .any(|&(k, val)| k == "pre-hold leader continuation" && val == -50),
+        "peace_diagnosis must show -50 pre-hold leader continuation term: {diag:?}"
+    );
+    let out_orders = make_hard().orders(&v0);
+    assert!(
+        !out_orders.iter().any(|o| matches!(
+            o,
+            Order::ProposeTreaty { to, kind: TreatyKind::Peace, .. } if *to == TeamId(2)
+        )),
+        "actively fighting Hard empire must NOT offer free Peace to 9-VP leader: {out_orders:?}"
+    );
+
+    // 2. Quote is strictly positive (blocks 0-Gold free Peace) AND substantial tribute clears
+    //    monotonically across -999..=999 Gold!
+    let quote = make_hard().suggest_deal_gold(&v0, TeamId(2), TreatyKind::Peace, 0, 999, 999);
+    let DealSuggestion::Accepted {
+        gold: quoted_gold,
+        affordable: true,
+    } = quote
+    else {
+        panic!(
+            "expected substantial tribute to clear pre-Hold Peace premium, got {quote:?} (diag={diag:?})"
+        );
+    };
+    assert!(
+        quoted_gold > 0,
+        "free Peace (0g) must be refused against 9-VP leader; quoted {quoted_gold}g (diag={diag:?})"
+    );
+
+    let mut prev_accepted = false;
+    let mut first_accept: Option<i32> = None;
+    for gold in -999..=999 {
+        let check = gold == -999
+            || gold == 0
+            || gold == 999
+            || gold % 50 == 0
+            || (gold - quoted_gold).abs() <= 5
+            || (gold - (quoted_gold - 50)).abs() <= 5;
+        if !check {
+            continue;
+        }
+        let mut s_probe = s.clone();
+        let pid = diplomacy::ProposalId(600);
+        let ver = s_probe
+            .diplomacy
+            .as_ref()
+            .unwrap()
+            .relation(TeamId(0), TeamId(2))
+            .unwrap()
+            .version;
+        s_probe
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .proposals
+            .push(diplomacy::PeaceProposal {
+                settlement: None,
+                explanation: None,
+                id: pid,
+                kind: TreatyKind::Peace,
+                from: TeamId(2),
+                to: TeamId(0),
+                proposer: PlayerId(2),
+                created_turn: s.turn - 2, // non-fresh reply -> exact 0-grace parity with quote!
+                respond_by: s.turn + 5,
+                relation_version: ver,
+                gold,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+                consents: vec![TeamId(2)],
+                needs: vec![TeamId(0)],
+                required_teams: vec![TeamId(2), TeamId(0)],
+            });
+        let vp = player_view(&s_probe, PlayerId(0));
+        let accepted = make_hard().orders(&vp).iter().any(|o| {
+            matches!(
+                o,
+                Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid
+            )
+        });
+        assert!(
+            !prev_accepted || accepted,
+            "D2 Peace monotonicity violation at gold={gold} after earlier accept (quote={quoted_gold}g)"
+        );
+        if accepted && first_accept.is_none() {
+            first_accept = Some(gold);
+        }
+        prev_accepted = accepted;
+    }
+    assert_eq!(
+        first_accept,
+        Some(quoted_gold),
+        "live non-fresh deal_response threshold must match suggest_deal_gold identically"
+    );
+}

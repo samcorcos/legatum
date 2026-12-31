@@ -14,26 +14,34 @@
 //!   and the rest is garrisoned at cities;
 //! - rival treasuries scale ours by their public economy value; rival technology is
 //!   approximated from our known technologies;
-//! - rival cities hold no buildings beyond the Walls levels we've seen.
+//! - rival cities hold no buildings beyond the Walls levels we've seen;
+//! - an empire we have not met plays a people drawn from those we have not met, and its public VP
+//!   come from missions of that people. Its other numbers are the view's guesses
+//!   (`legatum_core::view::unmet`).
 
 use crate::winchance::WinFacts;
 use legatum_core::bitset::BitSet;
 use legatum_core::data;
-use legatum_core::diplomacy::DiplomacyState;
+use legatum_core::diplomacy::{DiplomacyState, RelationState, pair};
 use legatum_core::flat_map::FlatMap;
+use legatum_core::history::Chronicle;
 use legatum_core::kind_set::KindSet;
+use legatum_core::limited_wars::{self, Conquest, Countdown, LimitedWars, Stormed, WarToll};
 use legatum_core::rng::Rng;
 use legatum_core::rules::barbarians::{BarbarianState, Camp};
 use legatum_core::state::{City, CityMemory, Map, TileMemory, Unit};
-use legatum_core::view::{CityView, UnitView};
+use legatum_core::view::{CityView, PlayerPublic, UnitView};
 use legatum_core::{
-    AiDifficulty, BuildingKind, CityId, GameSetup, GameState, Hex, PlayerId, PlayerSetup,
+    AiDifficulty, BuildingKind, CityId, Faction, GameSetup, GameState, Hex, PlayerId, PlayerSetup,
     PlayerView, TeamId, TechId, UnitId, UnitKind, game, mapgen,
 };
 use std::collections::BTreeSet;
 
 /// RNG stream for determinization draws.
 const STREAM: u64 = 0x5EA4_C401;
+
+/// RNG stream for the peoples of empires we have not met.
+const PEOPLES_STREAM: u64 = 0x5EA4_C402;
 
 /// Stands for the city of a lost mission when the view does not say which it was. No city has it.
 const UNKNOWN_CITY: CityId = CityId(u32::MAX);
@@ -44,13 +52,128 @@ pub struct Prior {
     pub starts: Vec<Hex>,
 }
 
+/// What the Wars have cost and how close each is to its end, rebuilt from what the seat is told.
+/// `state` holds the sampled cities. Another two teams' War is known only by when it began.
+fn war_record(state: &GameState, view: &PlayerView) -> LimitedWars {
+    let mut record = LimitedWars::default();
+    let Some(known) = view.diplomacy.limited.as_ref() else {
+        return record;
+    };
+    let wars = (view.diplomacy.relations.iter()).filter(|r| r.state == RelationState::War);
+    for (a, b, began) in wars.map(|r| (r.a, r.b, r.effective_turn)) {
+        let mut toll = WarToll {
+            a,
+            b,
+            since: began,
+            units_lost: [0; 2],
+            cities_destroyed: [0; 2],
+            countdown: None,
+        };
+        let front = known
+            .wars
+            .iter()
+            .find(|w| pair(view.team, w.enemy) == (a, b));
+        if let Some(w) = front {
+            let sides = if a == view.team {
+                [&w.mine, &w.theirs]
+            } else {
+                [&w.theirs, &w.mine]
+            };
+            let count = |n: i32| u32::try_from(n).unwrap_or(0);
+            let held = limited_wars::occupations(state, a, b);
+            toll.since = view.turn - count(sides[0].turns / limited_wars::WEARY_PER_TURN);
+            toll.units_lost = sides.map(|s| count(s.units / limited_wars::WEARY_PER_UNIT));
+            // The weariness counts cities held as well as destroyed; the map says which are held.
+            for (i, team) in [a, b].into_iter().enumerate() {
+                let taken = held.iter().filter(|c| state.team_of(c.legal) == team);
+                toll.cities_destroyed[i] = count(sides[i].cities / limited_wars::WEARY_PER_CITY)
+                    .saturating_sub(taken.count() as u32);
+            }
+            toll.countdown = w.ends_turn.map(|ends_turn| Countdown {
+                ends_turn,
+                tired: if sides[0].total >= limited_wars::WEARY {
+                    a
+                } else {
+                    b
+                },
+                held: (held.into_iter())
+                    .filter(|h| (w.cities.iter()).any(|c| c.city == h.city && (c.kept || c.waived)))
+                    .collect(),
+            });
+        }
+        record.tolls.push(toll);
+    }
+    record.tolls.sort_by_key(|t| (t.a, t.b));
+    // The view says when its own team's conquests are forgotten, and which of another team's are in
+    // the next two turns; the rest of those count as new.
+    for c in &known.conquests {
+        let forgotten_on = |turn: u32| turn.saturating_sub(limited_wars::CONQUEST_TURNS);
+        let ledger = if c.fades.is_empty() {
+            vec![
+                (forgotten_on(view.turn + 1), c.points - c.at_signing),
+                (forgotten_on(view.turn + 2), c.at_signing - c.at_answer),
+                (view.turn, c.at_answer),
+            ]
+        } else {
+            (c.fades.iter())
+                .map(|(t, points)| (forgotten_on(*t), *points))
+                .collect()
+        };
+        for (turn, points) in ledger {
+            if points > 0 {
+                record.conquests.push(Conquest {
+                    team: c.team,
+                    turn,
+                    points,
+                });
+            }
+        }
+    }
+    // A city held now was halved when it fell: taking it back costs no more people.
+    record.stormed = (state.cities.values())
+        .filter(|c| c.occupied_from.is_some())
+        .map(|c| Stormed {
+            city: c.id,
+            by: state.team_of(c.owner),
+        })
+        .collect();
+    record
+}
+
 /// The sampled planet for unexplored tiles: a fresh map of the same size and setup.
 pub fn prior_map(view: &PlayerView, seed: u64) -> Prior {
     let (map, starts) = mapgen::generate(&setup_for(view, seed));
     Prior { map, starts }
 }
 
+/// A people for each empire we have not met, drawn from those no empire we know plays.
+fn drawn_peoples(view: &PlayerView, seed: u64) -> Vec<(PlayerId, Faction)> {
+    let mut left: Vec<Faction> = Faction::ALL
+        .into_iter()
+        .filter(|f| !view.players.iter().any(|p| !p.unmet && p.faction == *f))
+        .collect();
+    let mut rng = Rng::derive(seed, &[PEOPLES_STREAM, view.me.0 as u64]);
+    view.players
+        .iter()
+        .filter(|p| p.unmet)
+        .map(|p| {
+            if left.is_empty() {
+                left = Faction::ALL.to_vec();
+            }
+            let pick = rng.range(0, left.len() as i64 - 1) as usize;
+            (p.id, left.swap_remove(pick))
+        })
+        .collect()
+}
+
 pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
+    let drawn = drawn_peoples(view, seed);
+    let people = |p: &PlayerPublic| {
+        drawn
+            .iter()
+            .find(|(id, _)| *id == p.id)
+            .map_or(p.faction, |(_, f)| *f)
+    };
     GameSetup {
         rule_experiments: view.rule_experiments,
         seed,
@@ -61,7 +184,7 @@ pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
             .iter()
             .map(|p| PlayerSetup {
                 name: p.name.clone(),
-                faction: p.faction,
+                faction: people(p),
                 team: p.team,
                 is_human: p.is_human,
                 difficulty: if p.is_human {
@@ -200,6 +323,10 @@ pub(crate) fn determinize_with(
     state.winner = view.winner;
     state.finished = view.finished;
     state.continued_after_victory = view.continued_after_victory;
+    // A held victory target also stops the war clock.
+    state.vp_holds = (view.standings.iter())
+        .filter_map(|s| Some((s.team, s.victory_hold.as_ref()?.turns_held)))
+        .collect();
     for p in &view.players {
         let player = state.player_mut(p.id);
         player.alive = p.alive;
@@ -228,8 +355,21 @@ pub(crate) fn determinize_with(
         player.military_purchases = view.economy.military_purchases;
         player.cities_bought = view.cities_bought;
         player.science_stored = view.research.progress;
-        player.researching = view.research.current;
-        player.research_queue = view.research.queue.clone();
+        player.researching = view
+            .research
+            .current
+            .filter(|tech| !view.research.known.contains(tech));
+        // Recursive AI under way again is shown in the queue, but it is a known technology.
+        player.research_queue = (view.research.queue.iter().copied())
+            .filter(|tech| !view.research.known.contains(tech))
+            .collect();
+        player.science_conversion = view.research.science_conversion;
+        if let Some(again) = &view.research.again {
+            player.recursive_ai = legatum_core::recursive_ai::Repeats {
+                done: again.percent / legatum_core::recursive_ai::PERCENT - 1,
+                under_way: again.under_way,
+            };
+        }
         player.techs = my_techs.clone();
         player.failed_city_sites = view.failed_city_sites.clone();
         player.observed_threats = view.observed_threats.clone();
@@ -292,6 +432,7 @@ pub(crate) fn determinize_with(
         .map(|id| id.0 + 1)
         .max()
         .unwrap_or(0);
+    let first_unseen = CityId(next_city);
     // Unseen rival cities, by public count.
     let seen: Vec<bool> = view.tiles.iter().map(|t| t.visible).collect();
     let (width, height) = (view.width, view.height);
@@ -370,7 +511,7 @@ pub(crate) fn determinize_with(
                     tiles_claimed: 0,
                     grown_tiles: Vec::new(),
                     is_capital: capital,
-                    original_capital: capital,
+                    original_capital: false,
                     greece_captive_paid: Default::default(),
                     occupied_from: None,
                     walls_breached_by: None,
@@ -384,10 +525,11 @@ pub(crate) fn determinize_with(
         }
     }
     state.next_city_id = next_city;
+    place_unseen_capitals(&mut state, &mut cities, view, first_unseen);
 
     // Finished missions score in a rollout too. Work under way is left out: it restarts there.
     for m in &view.missions {
-        use legatum_core::missions::{MissionRecord, Slot, Status};
+        use legatum_core::missions::{Slot, Status};
         let Some(slot) = Slot::new(m.chapter, m.route) else {
             continue;
         };
@@ -406,26 +548,33 @@ pub(crate) fn determinize_with(
                 .map(|c| c.id)
                 .min_by_key(|&id| (seen(id), id))
         });
-        state.player_mut(m.player).missions.insert(
-            slot.key(),
-            MissionRecord {
-                city: city.unwrap_or(UNKNOWN_CITY),
-                city_name: m.city_name.clone().unwrap_or_default(),
-                started: m.since.unwrap_or(view.turn),
-                base_population: 0,
-                base_gold: 0,
-                active: false,
-                done: m.since,
-                scoring,
-                counts: Vec::new(),
-                ran: None,
-                auto: false,
-                targets: Vec::new(),
-                travellers: Default::default(),
-                gifts: Default::default(),
-                done_in: None,
-            },
-        );
+        let name = m.city_name.clone().unwrap_or_default();
+        let record = finished_mission(city.unwrap_or(UNKNOWN_CITY), name, m.since, scoring, view);
+        state
+            .player_mut(m.player)
+            .missions
+            .insert(slot.key(), record);
+    }
+    // Of an empire we have not met we know the VP, not what they came from: the first missions of its
+    // tree stand for them, in a city of its own.
+    for p in view.players.iter().filter(|p| p.unmet && p.alive) {
+        let Some(home) = cities
+            .values()
+            .filter(|c| c.owner == p.id)
+            .map(|c| c.id)
+            .min()
+        else {
+            continue;
+        };
+        let mut left = p.vp;
+        for slot in legatum_core::missions::Slot::all() {
+            if slot.vp() == 0 || slot.vp() > left {
+                continue;
+            }
+            left -= slot.vp();
+            let record = finished_mission(home, String::new(), Some(view.turn), true, view);
+            state.player_mut(p.id).missions.insert(slot.key(), record);
+        }
     }
 
     // Territory: our own cities' lists; every other known owned tile goes to its owner's
@@ -844,6 +993,7 @@ pub(crate) fn determinize_with(
             }
         }
         s.contacts = Some(met);
+        s.limited = war_record(&state, view);
         state.diplomacy = Some(s);
     }
 
@@ -949,6 +1099,33 @@ pub(crate) fn determinize_with(
     state
 }
 
+/// The record of a finished mission in a determinized state.
+fn finished_mission(
+    city: CityId,
+    city_name: String,
+    since: Option<u32>,
+    scoring: bool,
+    view: &PlayerView,
+) -> legatum_core::missions::MissionRecord {
+    legatum_core::missions::MissionRecord {
+        city,
+        city_name,
+        started: since.unwrap_or(view.turn),
+        base_population: 0,
+        base_gold: 0,
+        active: false,
+        done: since,
+        scoring,
+        counts: Vec::new(),
+        ran: None,
+        auto: false,
+        targets: Vec::new(),
+        travellers: Default::default(),
+        gifts: Default::default(),
+        done_in: None,
+    }
+}
+
 /// Keep in sight, for this turn only, each rival unit the view shows on a visible tile that nothing
 /// rebuilt here sees, such as one that attacked us from the fog. Uses the rules' own one-tile,
 /// one-turn sight (`visibility::settle_attack_reveals`), so a playout can return fire and then loses it.
@@ -998,6 +1175,51 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
     }
 }
 
+/// Whose original capital stands is public, and a capitals victory turns on it. One we have not
+/// seen is an unseen city of its founder's, else one an enemy of theirs holds.
+fn place_unseen_capitals(
+    state: &mut GameState,
+    cities: &mut FlatMap<CityId, City>,
+    view: &PlayerView,
+    first_unseen: CityId,
+) {
+    for p in view.players.iter().filter(|p| p.alive) {
+        if !p.capital_stands {
+            // With no founding on record, an empire counts as not having had a capital yet.
+            state.history.chronicle.push(Chronicle::Founded {
+                turn: 1,
+                player: p.id,
+                city: String::new(),
+            });
+            continue;
+        }
+        let known = cities.values().any(|c| {
+            c.original_capital
+                && c.founder == p.id
+                && view.team_of(c.occupied_from.unwrap_or(c.owner)) == p.team
+        });
+        if known {
+            continue;
+        }
+        let free = |c: &&City| c.id >= first_unseen && !c.original_capital;
+        let site = (cities.values().filter(free))
+            .find(|c| c.owner == p.id)
+            .or_else(|| (cities.values().filter(free)).find(|c| view.at_war(p.id, c.owner)))
+            .map(|c| c.id);
+        let seated = cities.values().any(|c| c.owner == p.id && c.is_capital);
+        if let Some(c) = site.and_then(|id| cities.get_mut(&id)) {
+            c.original_capital = true;
+            c.founder = p.id;
+            if c.owner == p.id {
+                c.is_capital |= !seated;
+            } else {
+                c.occupied_from = Some(p.id);
+                c.is_capital = false;
+            }
+        }
+    }
+}
+
 pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
     let mut buildings: KindSet<BuildingKind> = KindSet::new();
     if c.walls {
@@ -1016,11 +1238,7 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         last_attacked_turn: None,
         id: c.id,
         owner: c.owner,
-        founder: c
-            .detail
-            .as_ref()
-            .and_then(|d| d.former_owner)
-            .unwrap_or(c.owner),
+        founder: c.founder.unwrap_or(c.owner),
         name: c.name.clone(),
         pos: c.pos,
         population: c.population.max(1),
@@ -1043,9 +1261,7 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         tiles_claimed: 0,
         grown_tiles: Vec::new(),
         is_capital: c.is_capital,
-        original_capital: c.original_capital
-            || c.detail.as_ref().is_some_and(|d| d.original_capital)
-            || c.is_capital,
+        original_capital: c.original_capital,
         greece_captive_paid: if !c.greece_captive_tech && c.owner != me {
             [me].into_iter().collect()
         } else {
@@ -1269,13 +1485,14 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
     {
         let target = view.economy_of(p.id);
         let techs = state.player(p.id).techs.clone();
+        let faction = state.player(p.id).faction;
         let allowed: Vec<BuildingKind> = ECONOMY_BUILDINGS
             .into_iter()
             .filter(|b| {
                 state
                     .setup
                     .rule_experiments
-                    .building_stats_for(p.faction, *b)
+                    .building_stats_for(faction, *b)
                     .requires
                     .is_none_or(|t| techs.contains(&t))
             })
@@ -1311,6 +1528,42 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 mod tests {
     use super::*;
     use legatum_core::{GameSetup, Hex, PlayerId, Terrain, view};
+
+    /// The search's own empire finishes Recursive AI again, then converts as the player chose.
+    #[test]
+    fn a_repeat_of_recursive_ai_ends_in_the_conversion_the_player_chose() {
+        let mut real = game::new_game(&GameSetup::all_ai(42));
+        real.setup.rule_experiments.industry = true;
+        let me = PlayerId(0);
+        let cost = legatum_core::recursive_ai::cost(real.setup.rule_experiments);
+        let player = real.player_mut(me);
+        player.techs.extend(legatum_core::TechId::ALL);
+        player.science_conversion = legatum_core::ScienceConversion::Production;
+        player.recursive_ai = legatum_core::recursive_ai::Repeats {
+            done: 1,
+            under_way: true,
+        };
+        player.science_stored = cost;
+        let prior = Prior {
+            map: real.map.clone(),
+            starts: Vec::new(),
+        };
+        let state = determinize(&view::player_view(&real, me), &prior, 1);
+        let mine = state.player(me);
+        assert!(mine.research_queue.is_empty());
+        assert_eq!(mine.recursive_ai, real.player(me).recursive_ai);
+        assert_eq!(legatum_core::validation::check_state(&state), Ok(()));
+        let (next, _) = legatum_core::resolve_turn(&state, &Default::default());
+        let mine = next.player(me);
+        assert_eq!(
+            (mine.recursive_ai.done, mine.recursive_ai.under_way),
+            (2, false)
+        );
+        assert_eq!(
+            mine.science_conversion,
+            legatum_core::ScienceConversion::Production
+        );
+    }
 
     #[test]
     fn determinize_keeps_fog_boundary_river_edges_symmetric_for_wet_and_dry_known_sides() {

@@ -565,7 +565,7 @@ fn unseen_wartime_army_is_sampled_on_the_approach() {
 fn rollouts_replay_exactly_and_score_the_seat() {
     let state = game_at(3_600_003, 20);
     let me = PlayerId(1);
-    let view = player_view(&state, me);
+    let view = legatum_core::ai_view(&state, me);
     let det = determinize(&view, &prior_map(&view, 0), 8);
     let brain =
         || ScriptedBrain::with_difficulty(state.player(me).faction, 4, me, AiDifficulty::Hard);
@@ -1435,4 +1435,31 @@ fn rollout_continuation_macro_refined_replays_deterministically() {
     assert_eq!(a.orders(&view), b.orders(&view));
     assert_eq!(a.opponent_memory(), b.opponent_memory());
     assert_eq!(a.search_events(), b.search_events());
+}
+
+/// Rollouts draw a people for an empire this seat has not met, whatever people the view names, and give it its
+/// public VP (issue 4157).
+#[test]
+fn an_unmet_empire_is_drawn_not_known() {
+    use legatum_core::Faction;
+    let setup = GameSetup::standard(7, [Faction::Athens, Faction::Rome]);
+    let mut state = legatum_core::new_game(&setup);
+    state.diplomacy.as_mut().unwrap().contacts = Some(Default::default());
+    let me = PlayerId(0);
+    let mut view = legatum_core::ai_view(&state, me);
+    // Seats 0 and 1 are one team; the other six are strangers.
+    let mates = [Faction::Athens, Faction::Rome];
+    assert!(view.players[2..].iter().all(|p| p.unmet));
+    view.players[2].vp = 2;
+    let drawn: std::collections::BTreeSet<Vec<Faction>> = (0..20u64)
+        .map(|seed| {
+            let s = determinize(&view, &prior_map(&view, 1), seed);
+            assert_eq!([s.players[0].faction, s.players[1].faction], mates);
+            let people: Vec<Faction> = s.players[2..].iter().map(|p| p.faction).collect();
+            assert!(!people.iter().any(|f| mates.contains(f)));
+            assert_eq!(legatum_core::scoring::vp_total(&s, PlayerId(2)), 2);
+            people
+        })
+        .collect();
+    assert!(drawn.len() > 10, "each sample draws its own peoples");
 }
