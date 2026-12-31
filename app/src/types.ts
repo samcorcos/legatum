@@ -861,8 +861,10 @@ export interface TechOption {
   /** Unknown technologies in `foundation_era` and earlier that still block this technology. */
   missing_foundations?: TechId[];
   income_change?: YieldSource[];
-  /** Other living empires that know it (its diffusion discount). */
+  /** How many other living empires know it. Public, wherever they are: not the discount (`cheaper_from`). */
   known_by: number;
+  /** Players that know it and are joined to you by an open trade road: each makes it cheaper. Missing when none. */
+  cheaper_from?: number[];
 }
 
 export interface TechUnlock {

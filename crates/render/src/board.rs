@@ -9,6 +9,7 @@ mod bridges;
 mod campfire;
 mod caravans;
 pub mod cast;
+mod close;
 mod close_units;
 mod crops;
 mod deposits;
@@ -25,6 +26,7 @@ mod land;
 mod landmarks;
 mod lean;
 mod light;
+pub mod lone;
 mod march;
 mod models;
 pub mod pack;
@@ -99,6 +101,7 @@ struct Uniform {
     shadow_texel: f32,
     reach: [f32; 4],
     marks: [f32; 4],
+    near: [f32; 4],
     windows: [[f32; 4]; windows::MOST],
 }
 
@@ -165,7 +168,18 @@ pub struct Board {
     ambient: u8,
     /// What has just been built and still has its dust, that dust, and whether the last frame showed any of it.
     settling: Settling,
-    /// The units seen from close by (`close_units.rs`), and whether any may be. Off, their finer packs are neither fetched nor drawn.
+    /// The towns laid out for a near view (`close.rs`).
+    closeups: BTreeMap<u32, close::Closeup>,
+    /// Towns that come near are laid out a step a frame, so that none of them holds up a picture. Off, all are there at once.
+    pub spread: bool,
+    /// The one that is under way, whether more are to come, and what the last frame did for them.
+    coming: Option<close::Coming>,
+    more_to_come: bool,
+    pub close_work: close::Work,
+    /// A pack came in since the last frame, which is work enough for the next.
+    took_in: bool,
+    /// The units seen from close by and the finer packs of all that has one (`close_units.rs`), and whether anything may show from close
+    /// by. Off, those packs are neither fetched nor drawn.
     pub close_ups: bool,
     close_units: close_units::CloseUnits,
     dust: Vec<dust::Cloud>,
@@ -691,6 +705,12 @@ impl Board {
             drawn: 0.,
             ambient: 0,
             settling: Settling::default(),
+            closeups: BTreeMap::new(),
+            spread: false,
+            coming: None,
+            more_to_come: false,
+            close_work: Default::default(),
+            took_in: false,
             close_ups: true,
             close_units: Default::default(),
             dust: Vec::new(),
@@ -786,6 +806,10 @@ impl Board {
                 self.models.raze(d, &built_town(tile));
                 self.models.raze(d, &built_walls(tile));
             }
+            self.coming = None;
+            for tile in std::mem::take(&mut self.closeups).into_keys() {
+                self.models.raze(d, &close::built_ring(tile));
+            }
             for tile in std::mem::take(&mut self.outgrown) {
                 self.models.raze(d, &old_town(tile));
                 self.models.raze(d, &old_walls(tile));
@@ -828,8 +852,16 @@ impl Board {
                 self.replant(tile, forest::REACH);
             }
         }
+        self.repaint();
         self.unsettled = true;
         Ok(())
+    }
+
+    /// Paint again wherever hills and mountains were made anew.
+    fn repaint(&mut self) {
+        for part in reshaped(&mut self.land) {
+            self.pages.change(part);
+        }
     }
 
     /// Plant this hex again, and those so many hexes about it.
@@ -1121,6 +1153,7 @@ impl Board {
                                 towns::ground(age(city)),
                                 |at| plan.distance(at),
                                 |at| walls.map_or(f32::MAX, |w| w.outside(at)),
+                                |at| plan.paved(at),
                             );
                             Town {
                                 of,
@@ -1213,7 +1246,16 @@ impl Board {
 
     /// Make a town's meshes, or let go of them if it is gone.
     fn put_together(&mut self, d: &Device, tile: u32) {
+        self.start_over(tile);
         let city = self.cities.iter().find(|c| c.tile == tile);
+        match self.closeups.get_mut(&tile) {
+            Some(own) if city.is_some() => own.stale = true,
+            Some(_) => {
+                self.closeups.remove(&tile);
+                self.models.raze(d, &close::built_ring(tile));
+            }
+            None => {}
+        }
         let name = built_town(tile);
         let rings = built_walls(tile);
         let w = self.size()[0];
@@ -1258,8 +1300,9 @@ impl Board {
             }
         } else {
             self.flags.set(tile, vec![]);
-            self.models.raze(d, &name);
-            self.models.raze(d, &rings);
+            for name in [name, rings] {
+                self.models.raze(d, &name);
+            }
         }
     }
 
@@ -1521,6 +1564,15 @@ impl Board {
                 self.replant(tile as u32, 1);
                 self.pages
                     .change(land::around(tile as u32, self.size()[0], 40.));
+                // A large town reaches into the next hexes, and what fills its gaps keeps off their roads.
+                for e in 0..6 {
+                    let beside = self.beside(tile as u32, e);
+                    let Some(beside) = beside else { continue };
+                    self.start_over(beside);
+                    if let Some(own) = self.closeups.get_mut(&beside) {
+                        own.stale = true;
+                    }
+                }
             }
             (self.hexes_changed, self.bridges_changed) = (true, true);
             self.land.pave(edges);
@@ -1735,6 +1787,7 @@ impl Board {
                     .change(seen_from(land::around(tile, self.size()[0], 44.)));
                 self.replant(tile, 1);
             }
+            self.repaint();
             (self.hexes_changed, self.unsettled) = (true, true);
         }
         // Read before the models go in: a pack without its place is no pack, and stays wanted.
@@ -1744,15 +1797,16 @@ impl Board {
         } else {
             None
         };
-        let lots = if name.starts_with("town-") && name != towns::WORKS {
+        let lots = if name.starts_with("town-") && name != towns::WORKS && !close::is(name) {
             Some(plan::lots(&pack).map_err(|e| format!("{name}: {e}"))?)
         } else {
             None
         };
-        if close_units::light(name).is_some() {
+        if close::is(name) || close_units::light(name).is_some() {
             return self.install_close(d, q, name, pack, pictures);
         }
         self.models.install(d, q, name, pack, pictures)?;
+        self.took_in = true;
         self.warm_pack(d, q, name);
         if name == towns::WORKS {
             let ringed = self.cities.iter().filter(|c| c.walls > 4);
@@ -2235,7 +2289,9 @@ impl Board {
                     // `BARE_SEA` there.
                     let sea = matches!(terrain, Terrain::Coast | Terrain::Ocean);
                     let bare = 16 * u16::from(sea && wonder == 0 && !worked.contains(&(i as u32)));
-                    let seen = 1 + u16::from(live) + burnt + edge + bare;
+                    // `LONE` there.
+                    let lone = 32 * u16::from(self.land.lone(i as u32));
+                    let seen = 1 + u16::from(live) + burnt + edge + bare + lone;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
                     let square = match town {
@@ -2523,6 +2579,12 @@ impl Board {
                 view.depth() * density,
             ],
             marks: self.marks,
+            near: [
+                if self.shows_close() { view.zoom } else { 0. },
+                density,
+                0.,
+                0.,
+            ],
             windows: self.windows.rows(),
         }
     }
@@ -2608,6 +2670,7 @@ impl Board {
         }
         self.caravans.go(seconds);
         self.close_units(d, &view, density, &sees);
+        self.close_up(d);
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
         if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
@@ -2696,15 +2759,16 @@ impl Board {
                 .draw(&mut pass, &self.crowds[usize::from(sun)], sun, groups);
             self.ground
                 .draw(&mut pass, &self.shown[usize::from(sun)], sun);
+            if let Some((own, nobody)) = &self.close_units.warms {
+                self.models
+                    .warm_growing(&mut pass, own, nobody, groups, sun);
+            }
             if !sun {
                 self.flags.draw(&mut pass);
                 self.fish.draw(&mut pass, groups);
                 self.afloat.draw(&mut pass, groups);
                 self.rings.draw(&mut pass, groups);
                 self.models.draw_fading(&mut pass, &self.crowds[0], groups);
-                if let Some((unit, nobody)) = &self.close_units.warms {
-                    self.models.warm_growing(&mut pass, unit, nobody, groups);
-                }
                 self.discs.draw(&mut pass);
                 self.spray.draw(&mut pass);
                 self.campfires.draw(&mut pass);
@@ -2826,7 +2890,7 @@ impl Board {
         sunlit: &impl Fn([f32; 3], f32) -> bool,
     ) {
         self.ambient = 0;
-        self.rising = self.close_units.rising();
+        self.rising = self.more_to_come || self.close_units.rising();
         self.falls.clear();
         self.dust.clear();
         self.afloat.laps.clear();
@@ -2844,6 +2908,7 @@ impl Board {
             .collect();
         let near = scale(view, density);
         let shows = |middle, radius| sees(middle, radius) || sunlit(middle, radius);
+        let fine = self.shows_close();
         let (eye, sun) = self.crowds.split_at_mut(1);
         let (land, models) = (&self.land, &self.models);
         let live = |tile: u32| {
@@ -3269,6 +3334,7 @@ impl Board {
             });
         }
         self.windows = windows::Windows::find(view.eye_at(), &tall, &shown);
+        let mut grows = false;
         for city in &self.cities {
             let [x, y] = geom::center(
                 city.tile as i32 % land.width(),
@@ -3297,11 +3363,55 @@ impl Board {
                 }
             }
             let windows = self.windows.of(city.tile).map(|n| n as i16);
-            let names = match settling.hidden(Kind::Town, city.tile, now) {
+            let old = settling.hidden(Kind::Town, city.tile, now);
+            let close = close::nearness(
+                view.depth() / glam::Vec3::from(view.eye_at()).distance(at.into()),
+                near(at),
+                view.zoom,
+            );
+            // While the dust does not hide the change yet, the old town still stands there.
+            let close = (self.closeups.get(&city.tile))
+                .filter(|own| fine && own.stale == old)
+                .zip(close);
+            if let Some((own, near)) = close {
+                // Its small pieces also make way for a gateway of the caravans.
+                let gates = self.caravans.gates().filter(|g| g.0 == city.tile);
+                let gates = gates.map(|(_, at, turn)| windows::Piece {
+                    at: plan::gateway(at, turn),
+                    base: plan::GATEWAY,
+                    high: 0.,
+                });
+                let others: Vec<_> = shown.iter().copied().chain(gates).collect();
+                let here = close::Here {
+                    at,
+                    live: live(city.tile),
+                    near,
+                    roofs,
+                    burnt: city.burnt,
+                    others: &others,
+                };
+                own.each(models, &here, |pack, model, body| {
+                    stand(pack, model, body, ONE_COPY, 1.);
+                });
+                // Also while nothing of it is out of the lighter houses yet: the first frame shows none.
+                grows |= own.rises() && sees(at, towns::MOST);
+            }
+            let [whole, rings] = match old {
                 true => [old_town(city.tile), old_walls(city.tile)],
                 false => [built_town(city.tile), built_walls(city.tile)],
             };
-            for name in names {
+            // The lighter town sinks as the finer one grows, whose Walls are a mesh of their own.
+            let sunk = close.map_or(Some(0.), |(own, near)| own.sunk(near));
+            let ring = close.map_or(0., |(own, near)| own.ring(near));
+            let parts = [
+                (whole, 1., sunk),
+                (rings, 1., Some(0.)),
+                (close::built_ring(city.tile), ring, Some(0.)),
+            ];
+            for (name, grown, sunk) in parts {
+                let Some(sunk) = sunk.filter(|_| grown > 0.) else {
+                    continue;
+                };
                 let Some((pack, own)) = models.find(&name) else {
                     continue;
                 };
@@ -3310,6 +3420,7 @@ impl Board {
                     let body = Stand {
                         rows,
                         tip: windows,
+                        grow: [grown, sunk].map(|v| (v * f32::from(models::GROWN)) as i16),
                         ..Stand::new(at, 0., live(city.tile))
                     };
                     stand(pack, model, body, [1.8 * model.high, 0.], 1.);
@@ -3480,6 +3591,7 @@ impl Board {
                 }
             }
         }
+        self.rising |= grows;
         // What grows on a hex that neither the eye nor the sun sees is left out, and the rest looks only at the pieces near it.
         let mut near_rooms: Vec<scatter::Stand> = Vec::new();
         let mut growth: Vec<(&Growth, std::ops::Range<usize>)> = Vec::new();
@@ -3787,6 +3899,17 @@ fn seen_from([x0, y0, x1, y1]: land::Rect) -> land::Rect {
     [x0 - 24., y0 - 24., x1 + 24., y1 + 24.]
 }
 
+/// The ground to paint again because hills or mountains on it were made anew, whether one was found or lost, or a natural wonder
+/// took its place. A mountain that stands alone no more, or does so now, changes on every hex it reaches, up to two from there.
+fn reshaped(land: &mut land::Land) -> Vec<land::Rect> {
+    let wide = land.width();
+    let hex = |tile| seen_from(land::around(tile, wide, geom::HEX_SIZE));
+    std::mem::take(&mut land.reshaped)
+        .into_iter()
+        .map(hex)
+        .collect()
+}
+
 /// Whether a unit stand covers `[x, y]` within `s.base + pad`, using an exact bounding-box reject before `hypot`.
 fn covered_by_stand(near_room: &[scatter::Stand], [x, y]: [f32; 2], pad: f32) -> bool {
     !near_room.is_empty()
@@ -3924,6 +4047,21 @@ fn age(city: &City) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The page builds the heaviest pipelines before the board asks for them. With another size the browser refuses them all, and
+    /// nobody sees more than a slower start.
+    #[test]
+    fn the_page_knows_the_size_of_what_every_shader_reads() {
+        let page = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../app/src/map/mapSurface.ts"
+        );
+        let size = format!("minBindingSize: {} ", size_of::<Uniform>());
+        assert!(
+            std::fs::read_to_string(page).unwrap().contains(&size),
+            "{size}"
+        );
+    }
 
     /// Every mark that stands in the place of a town's fires tells the shader one thing only.
     #[test]
@@ -5463,6 +5601,128 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// What the paint reads of each sample of the land: its height, its lie with the stone on it, and whether it takes that for
+    /// a lone mountain's (`alone_at` in lone.wgsl).
+    fn painted(land: &land::Land, peaks: &[u32]) -> Vec<(f32, [u8; 4], bool)> {
+        let [w, h] = land.grid;
+        let lies = land.lay([0, 0, w, h]);
+        let look = |k: usize| {
+            let at = [k % w, k / w].map(|v| v as f32 + 0.5 - land::MARGIN);
+            let far = |&t: &u32| {
+                let [x, y, ..] = land::around(t, land.width(), 0.);
+                (x - at[0]).hypot(y - at[1])
+            };
+            let near = peaks.iter().filter(|t| far(t) < lone::REACH);
+            let near = near.min_by(|a, b| far(a).total_cmp(&far(b)));
+            let lone = lies[k][3] > 0 && near.is_some_and(|&t| land.lone(t));
+            (land.sample(k % w, k / w), lies[k], lone)
+        };
+        (0..w * h).map(look).collect()
+    }
+
+    #[test]
+    fn a_mountain_found_or_lost_or_turned_wonder_leaves_no_stale_paint() {
+        use Terrain::*;
+        assert!(include_str!("board/lone.wgsl").contains(&format!("= {:.0}.;", lone::REACH)));
+        const HERE: usize = 4 * 9 + 4;
+        let files = pack::files("wonders");
+        let wonders = pack::Pack::named("wonders", &files).unwrap();
+        let shapes = || wonders::Shapes::read(&wonders, &files).unwrap();
+        let mut most = 0f32;
+        for game in 0..12usize {
+            let toss = |i: usize| crate::noise::rnd(i as i64, game as i64, 11);
+            // Few mountains, so that many stand alone but for this one, or enough for some ranges.
+            let share = [0.12, 0.3][game % 2];
+            let tiles = |here: Option<Terrain>| -> Vec<_> {
+                let land = |i| match toss(i) {
+                    _ if i == HERE => here,
+                    t if t < share => Some(Mountains),
+                    t if t < 0.5 => Some(Hills),
+                    _ => Some(Plains),
+                };
+                (0..81).map(|i| land(i).map(|t| (t, true, 0))).collect()
+            };
+            let sight = |here, wonders| Sight {
+                format: 1,
+                seat: legatum_core::types::PlayerId(0),
+                size: [9, 9],
+                tiles: tiles(here),
+                wonders,
+                resources: vec![],
+            };
+            let fuji = || vec![(HERE as u32, legatum_core::wonders::Wonder::MountFuji)];
+            // Found, lost, and a wonder whose shape comes after the land.
+            for change in 0..3 {
+                let (before, after) = match change {
+                    0 => (sight(None, vec![]), sight(Some(Mountains), vec![])),
+                    1 => (sight(Some(Mountains), vec![]), sight(Some(Plains), vec![])),
+                    _ => (
+                        sight(Some(Mountains), fuji()),
+                        sight(Some(Mountains), fuji()),
+                    ),
+                };
+                let raised = |sight, shaped: bool| {
+                    let mut land = land::Land::default();
+                    if shaped {
+                        land.shape(shapes());
+                    }
+                    land.see(sight);
+                    land.raise(usize::MAX);
+                    land
+                };
+                let (mut land, fresh) = (raised(before, false), raised(after.clone(), change == 2));
+                let peaks = |here: bool| -> Vec<u32> {
+                    let all = (0..81).filter(|&i| toss(i) < share && i != HERE);
+                    all.chain(here.then_some(HERE)).map(|i| i as u32).collect()
+                };
+                let old = painted(&land, &peaks(change > 0));
+                // Every page round the place is painted, and then those that the change reaches.
+                let view = View::new(geom::center(4, 4), 4., 50., 0., [1440., 900.]);
+                let view = view.unwrap();
+                let mut pages = pages::Pages::default();
+                let mut paint = |changed: Vec<land::Rect>| {
+                    changed.into_iter().for_each(|part| pages.change(part));
+                    let mut keys = BTreeSet::new();
+                    loop {
+                        let bounds = [-60., -60., 620., 500.];
+                        let next = pages.next(&view, 1., bounds, std::iter::empty(), |_| false);
+                        keys.extend(next.iter().map(|n| n.0));
+                        if next.is_empty() {
+                            return keys;
+                        }
+                    }
+                };
+                reshaped(&mut land);
+                let all = paint(vec![]);
+                match change {
+                    2 => drop(land.shape(shapes())),
+                    _ => drop(land.see(after)),
+                }
+                let again = paint(reshaped(&mut land));
+                land.raise(usize::MAX);
+                let new = painted(&land, &peaks(change == 0));
+                assert!(new == painted(&fresh, &peaks(change == 0)));
+                let [x, y] = geom::center(4, 4);
+                for k in (0..old.len()).filter(|&k| old[k] != new[k]) {
+                    let at = [k % land.grid[0], k / land.grid[0]];
+                    let [px, py] = at.map(|v| v as f32 + 0.5 - land::MARGIN);
+                    most = most.max((px - x).abs()).max((py - y).abs());
+                    for level in 0..pages::LEVELS {
+                        let cell = |v: f32| ((v + pages::LEAD) / pages::side(level)).floor() as i32;
+                        // Paint also reads the heights 17 off (`raised` in ground.wgsl).
+                        for [a, b] in [[0., 0.], [17., 0.], [-17., 0.], [0., 17.], [0., -17.]] {
+                            let page = (level, cell(px + a), cell(py + b));
+                            let stale = all.contains(&page) && !again.contains(&page);
+                            assert!(!stale, "{game} {change}: {page:?} at {px} {py}");
+                        }
+                    }
+                }
+            }
+        }
+        // Further than a hex and its foot, or this tested nothing.
+        assert!(most > 100., "{most}");
     }
 
     #[test]

@@ -928,14 +928,17 @@ export function Advisor() {
               }
             }
           }
-          // A narrow window has no place clear of the side panels too: the control the step rings still wins.
-          if (nextLeft === null && target && (step?.target?.kind === 'control' ? cardCovers([target], fallback) : !slotFits([target]))) {
+          // A narrow window has no place clear of the side panels too: the control the step rings still wins, and so does
+          // anything else the player must answer or press (#4822), though never by covering what the step is about.
+          const press = [feedback, connection, legend, legend && tools].filter((r): r is DOMRect => !!r && r.width > 0);
+          const missesTarget = !!target && (step?.target?.kind === 'control' ? cardCovers([target], fallback) : !slotFits([target]));
+          if (nextLeft === null && (missesTarget || cardCovers(press, fallback))) {
             // A tile gives up the clear ring around it before the tile itself is covered.
-            const tight = [[target]];
-            if (step?.target?.kind === 'tile') tight.push([new DOMRect(target.x + target.width / 4, target.y + target.height / 4, target.width / 2, target.height / 2)]);
-            else if (selectedTile) tight.unshift([target, selectedTile]);
-            last: for (const rects of tight) {
-              for (const edgeTop of edgeTops) {
+            const tight = target ? [[target]] : [];
+            if (target && step?.target?.kind === 'tile') tight.push([new DOMRect(target.x + target.width / 4, target.y + target.height / 4, target.width / 2, target.height / 2)]);
+            else if (selectedTile) tight.unshift([...(target ? [target] : []), selectedTile]);
+            last: for (const rects of [...tight.map((r) => [...r, ...press]), ...(missesTarget ? tight : target ? [] : [press])]) {
+              for (const edgeTop of [...edgeTops, ...press.map((r) => Math.ceil(r.bottom + 8)).filter((top) => top >= 64 && top <= floor)]) {
                 const candidate = cardEdgePosition(rects, box.width, box.height, innerWidth, edgeTop);
                 if (candidate !== null) {
                   nextLeft = candidate;

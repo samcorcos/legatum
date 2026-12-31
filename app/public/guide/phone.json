@@ -736,7 +736,7 @@
     },
     {
      "k": "p",
-     "t": "A technology costs its listed Science, less tech diffusion. Each other empire that already knows it takes 10% off its cost, up to 50%, and the cost breakdown lists the discount. Once you know Education, a technology another empire knows costs a further 5% less. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
+     "t": "A technology costs its listed Science, less tech diffusion. Each empire you have met takes 10% off its cost if it knows the technology and an open trade road joins you, up to 50% in all. An Alliance gives nothing without a road, and War closes the road. Once you know Education, a technology with this discount costs a further 5% less. Research names the empires that make a technology cheaper. A road that opens or closes changes prices from the next turn. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
     },
     {
      "k": "dt",
@@ -760,7 +760,7 @@
     },
     {
      "k": "dd",
-     "t": "Feudalism unlocks Pikemen (from Phalangites) and Mills. Machinery unlocks Crossbowmen and Lumber Mills, and lets Siege do full damage to Walls up to level II. It also reveals Coal. Guilds unlocks the Grand Canal and adds 1 Production for each Workshop, Forge and Factory. Chivalry unlocks Knights and Sparta’s Agoge. Education unlocks Universities and takes a further 5% off technologies another empire knows. Crop Rotation upgrades Farms and Pastures and adds 1 Food per Granary."
+     "t": "Feudalism unlocks Pikemen (from Phalangites) and Mills. Machinery unlocks Crossbowmen and Lumber Mills, and lets Siege do full damage to Walls up to level II. It also reveals Coal. Guilds unlocks the Grand Canal and adds 1 Production for each Workshop, Forge and Factory. Chivalry unlocks Knights and Sparta’s Agoge. Education unlocks Universities and takes a further 5% off technologies that trade roads make cheaper. Crop Rotation upgrades Farms and Pastures and adds 1 Food per Granary."
     },
     {
      "k": "dt",
@@ -780,7 +780,7 @@
     },
     {
      "k": "p",
-     "t": "Stored Science carries over when you switch research. Each other empire that knows a technology makes it 10% cheaper for you, up to an ordinary diffusion cap of 50% (or 55% combined once you know Education). This is tech diffusion. Ruins give the first explorer a one-time reward: Gold, Science, population or a free Scout. Every ruin also gives Athens 20 Science."
+     "t": "Stored Science carries over when you switch research. Ruins give the first explorer a one-time reward: Gold, Science, population or a free Scout. Every ruin also gives Athens 20 Science."
     },
     {
      "k": "p",
@@ -1146,7 +1146,7 @@
     },
     {
      "k": "p",
-     "t": "Food and trade can cross neutral territory without Open Borders. An empire at War with either trading partner cuts every route through its territory, even on empty roads. A hostile unit on a road can also block it. A second route keeps supplies moving."
+     "t": "Technologies spread along open trade roads too: one costs you less if an empire you have met at the other end knows it. Food and trade can cross neutral territory without Open Borders. An empire at War with either trading partner cuts every route through its territory, even on empty roads. A hostile unit on a road can also block it. A second route keeps supplies moving."
     },
     {
      "k": "p",
@@ -2426,7 +2426,7 @@
     },
     {
      "k": "p",
-     "t": "Warak'aq replaces the Archer: +20% ranged strength from Hills. Tambos replaces Roadworks: 70 Production, +1 Food. Needs Engineering. Roads link cities within 10 tiles (14 with Railways) for trade and shared Food. Friendly units resting here heal 10 more health."
+     "t": "Warak'aq replaces the Archer: +20% ranged strength from Hills. Tambos replaces Roadworks: 70 Production, +1 Food. Needs Engineering. Roads link cities within 10 tiles (14 with Railways) for trade, cheaper technologies and shared Food. Friendly units resting here heal 10 more health."
     },
     {
      "k": "p",

@@ -79,7 +79,7 @@ export function stateFromCore(save: string): MState {
   return {
     version: 2, setup: raw.setup, turn: raw.turn, world_age: raw.world_age, width, height,
     terrain: tiles.map((t) => t.terrain), ruin: tiles.map((t) => t.ruin ? 1 : 0),
-    wonder: tiles.map((t) => t.wonder ?? null), resource: tiles.map((t) => t.resource ?? null),
+    wonder: tiles.map((t) => t.wonder ?? null), landmark: tiles.map((t) => t.landmark ?? null), resource: tiles.map((t) => t.resource ?? null),
     improved: tiles.map((t) => t.improved ? 1 : 0), road: tiles.map((t) => t.road ?? 0),
     roadHub: raw.map.road_hub, roaded: raw.map.roaded,
     owner: tiles.map((t) => t.owner ?? -1), tileCity: tiles.map((t) => t.city ?? -1),

@@ -12,7 +12,7 @@ use legatum_core::{
     BuildingKind as B, CityId, Faction, Hex, ImprovementKind, IndustryProject, Order, PlayerId,
     ProductionItem as Item, Terrain, UnitKind, data,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// City quotes predate mission orders. Check them last so a refused build cannot
 /// change another city's budget or which orders Very Easy forgets.
@@ -256,22 +256,56 @@ fn road_land(v: &PlayerView, h: Hex) -> bool {
     })
 }
 
-/// The fewest steps from `from` to every tile within `limit` of it, by `step`.
-fn steps(from: Hex, limit: i32, step: impl Fn(Hex, Hex) -> bool) -> BTreeMap<Hex, i32> {
-    let mut seen = BTreeMap::from([(from, 0)]);
-    let mut edge = std::collections::VecDeque::from([(from, 0)]);
-    while let Some((h, n)) = edge.pop_front() {
-        if n >= limit {
-            continue;
+/// The fewest steps from one tile to others, reused from city to city.
+struct Steps<'a> {
+    map: &'a legatum_core::state::Map,
+    /// By map index; `None` where not reached.
+    count: Vec<Option<i32>>,
+    /// The tiles reached, nearest first.
+    reached: Vec<(Hex, usize)>,
+}
+
+impl<'a> Steps<'a> {
+    fn new(map: &'a legatum_core::state::Map) -> Self {
+        Self {
+            map,
+            count: vec![None; map.len()],
+            reached: Vec::new(),
         }
-        for to in h.neighbors() {
-            if !seen.contains_key(&to) && step(h, to) {
-                seen.insert(to, n + 1);
-                edge.push_back((to, n + 1));
+    }
+
+    /// Count the steps to every tile within `limit` of `from`, by `step`.
+    fn walk(&mut self, from: Hex, limit: i32, step: impl Fn(Hex, Hex) -> bool) {
+        for (_, i) in self.reached.drain(..) {
+            self.count[i] = None;
+        }
+        let Some(start) = self.map.index(from) else {
+            return;
+        };
+        self.count[start] = Some(0);
+        self.reached.push((from, start));
+        let mut next = 0;
+        while let Some(&(h, i)) = self.reached.get(next) {
+            next += 1;
+            let n = self.count[i].unwrap_or(0);
+            if n >= limit {
+                break;
+            }
+            for to in h.neighbors() {
+                if let Some(j) = self.map.index(to)
+                    && self.count[j].is_none()
+                    && step(h, to)
+                {
+                    self.count[j] = Some(n + 1);
+                    self.reached.push((to, j));
+                }
             }
         }
     }
-    seen
+
+    fn to(&self, h: Hex) -> Option<i32> {
+        self.count[self.map.index(h)?]
+    }
 }
 
 fn building(b: B) -> Item {
@@ -1122,23 +1156,33 @@ impl Planner<'_> {
                 joined: vec![vec![false; n]; n],
                 near: vec![vec![false; n]; n],
             };
+            // Roadworks that stand and have not joined two cities never will.
+            let unbuilt: Vec<bool> = (0..n).map(|i| !self.has_roadworks(i)).collect();
+            let mut walked = Steps::new(map);
             for a in 0..n {
-                let net = steps(own[a].pos, i32::MAX, |x, y| {
+                let from = own[a].pos;
+                walked.walk(from, i32::MAX, |x, y| {
                     roads::linked(map, x, y) && road_land(v, y)
                 });
+                links.joined[a] = own.iter().map(|c| walked.to(c.pos).is_some()).collect();
+                let near = |b: usize| {
+                    b != a && unbuilt[a] && unbuilt[b] && from.distance(own[b].pos) <= range
+                };
+                if !(0..n).any(near) {
+                    continue;
+                }
                 // A road takes a short way, whoever's land that is, so ours has to be as short.
-                let around = own[a].pos;
-                let limit = 2 * range;
-                let any = steps(around, limit, |_, h| land(h));
-                let ours = steps(around, limit, |_, h| land(h) && road_land(v, h));
-                for b in 0..n {
-                    let to = own[b].pos;
-                    links.joined[a][b] = net.contains_key(&to);
-                    links.near[a][b] = own[a].pos.distance(to) <= range
-                        && ours.get(&to).is_some_and(|n| any.get(&to) == Some(n))
-                        // One that stands and has not joined them never will.
-                        && !self.has_roadworks(a)
-                        && !self.has_roadworks(b);
+                walked.walk(from, 2 * range, |_, h| land(h));
+                let short: Vec<_> = (0..n)
+                    .filter(|&b| near(b))
+                    .filter_map(|b| Some((b, walked.to(own[b].pos)?)))
+                    .collect();
+                let Some(farthest) = short.iter().map(|&(_, steps)| steps).max() else {
+                    continue;
+                };
+                walked.walk(from, farthest, |_, h| land(h) && road_land(v, h));
+                for (b, steps) in short {
+                    links.near[a][b] = walked.to(own[b].pos) == Some(steps);
                 }
             }
             links

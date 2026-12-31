@@ -7,7 +7,7 @@ import { sanitizeLiveFeedback, type LiveFeedbackEntry } from '../liveFeedback';
 import { historyToRecord, uploadsGames } from '../platform/gameUpload';
 import { sessionGet, sessionRemove, sessionSet } from '../platform/storage';
 import { loadWasmModule } from '../wasmClient';
-import { BrowserHost, type HostEngine, type RelayRefusal, type RoomAnnounce, type RoomKey, type TunnelState } from './browserHost';
+import { BrowserHost, type HostEngine, type RelayRefusal, type RoomAnnounce, type RoomKey, type TunnelState, type TurnTime } from './browserHost';
 
 /** Per tab: a reload resumes hosting the same room; another tab or a new visit does not. */
 const HOSTING_KEY = 'legatum.online.hosting';
@@ -190,6 +190,8 @@ export interface HostingEvents {
   tunnel?(state: TunnelState): void;
   /** The relay would not list the room again after forgetting it; hosting keeps trying. */
   refused?(refusal: RelayRefusal): void;
+  /** The host's own play time and counts for the turn that just resolved. */
+  turnTime?(turn: number): TurnTime | null;
   /** A game history could not be kept. */
   error?(message: string): void;
 }
@@ -269,6 +271,7 @@ export function startHosting(relay: string, announce: RoomAnnounce, resume: Host
         onRefused: (r) => {
           if (hosting.kind === 'running' && hosting.host === createdHost) events.refused?.(r);
         },
+        turnTime: (turn) => (hosting.kind === 'running' && hosting.host === createdHost ? events.turnTime?.(turn) ?? null : null),
         publicRecordings: uploadsGames(),
         onRecording: (json) => {
           const current = () => hosting.kind !== 'idle' && hosting.host === createdHost;

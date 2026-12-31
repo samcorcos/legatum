@@ -8,6 +8,7 @@ import { openGame, openSaveFile } from './autosave';
 import { endPlanning } from './turnActions';
 import { diplomacyCoreSave, diplomacyState } from '../src/test/diplomacyFixture';
 import { coreFixture } from '../src/test/coreFixture';
+import { connectForTrade } from '../src/test/fixtureEngine';
 import { allianceCoreSave, callToArmsCoreSave, leaderAllianceOfferCoreSave } from '../src/test/allianceFixture';
 import { setMapSeed } from './mapSeed';
 import { openRivals } from './rivalsDrawer';
@@ -154,6 +155,29 @@ test('Diplomacy: a human offers an alliance and sees the AI decision and its rea
   await openDiplomacy(page);
   const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
   await expect(panel).toContainText(/(accepted|declined) your Alliance offer/);
+});
+
+// The button that removes the Alliance narrows its row: the note beside its name still shows whole (#4804).
+for (const [width, height] of [[1440, 900], [1000, 600]] as const) test(`Diplomacy: an Alliance offer being written shows its waived upkeep whole (${width}×${height})`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height });
+  // Only an empire you can also trade with lets you take the Alliance off the table again.
+  const state = diplomacyState(16, { met: true });
+  state.setup.deals = true;
+  connectForTrade(state);
+  await loadSave(page, coreFixture(state), 16);
+  await page.evaluate(() => {
+    const store = (window as unknown as { legatum: typeof useGame }).legatum, s = store.getState(), v = s.views![s.seat]!;
+    s.set({ views: s.views!.map((x) => (x === v ? { ...v, diplomacy: { ...v.diplomacy, upkeep_waivers: [[1, 2]] } } : x)) });
+  });
+  await openDiplomacy(page);
+  await page.getByTestId('make-deal').click();
+  const table = page.getByTestId('deal-table'), give = table.getByTestId('deal-you-give');
+  await expect(table.getByTestId('deal-kind-Alliance')).toHaveAttribute('aria-pressed', 'true');
+  await expect(give.getByRole('button', { name: /^Remove Alliance/ })).toBeVisible();
+  const note = give.getByText('No upkeep for now');
+  await expect(note).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('waived-offer.png') });
+  expect(await note.evaluate((el) => el.getBoundingClientRect().right <= el.closest('.nt-what')!.getBoundingClientRect().right), 'the note fits its row').toBe(true);
 });
 
 // Playtest 3 (G19): "there should be a way to use keyboard to accept or decline instead of making me

@@ -5,7 +5,7 @@ import type { TechId } from '../../src/types';
 import { test, expect, soloContext } from '../fixtures';
 import { endPlanning, skipEraFilm } from '../turnActions';
 import { coreFixture } from '../../src/test/coreFixture';
-import { researchFixture } from '../../src/test/researchFixture';
+import { joinByRoad, researchFixture } from '../../src/test/researchFixture';
 import { eraTechs, TECHS } from '../../src/data';
 import { momentsForTurn } from '../../src/celebrate/moments';
 import { contextFromViews, formatEvents } from '../../src/format';
@@ -45,6 +45,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await inspectTech(page, 'Writing');
     await expect(research.locator('.tree-inspector[data-tech="Writing"] .benefit-ledger')).toContainText('Library');
     await expect(research.locator('.tree-inspector[data-tech="Writing"] .benefit-ledger')).not.toContainText(/salvage/i);
+    // Others know it, but no road joins them: no discount, and only how many know it.
+    await expect(research.getByTestId('tree-discount')).toHaveText('2 other empires know it. Meet one of them and open a trade road to make this cheaper.');
     await shot(page, size, '60-research-byzantium');
 
     // The Mongols never raise Walls (rules 57): Masonry's card lists only its Quarry bonus for them.
@@ -139,8 +141,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
 
   test('eras: the research screen with a forecast, the era-up card and a rival\'s era notice', async ({ page, browser, baseURL }) => {
     test.setTimeout(120_000);
-    // Ancient: two techs known, Currency and Writing discounted by diffusion, Masonry researching with Writing queued behind it.
+    // Ancient: two techs known, Masonry researching with Writing queued behind it. A road joins the Mongols, so Writing is cheaper;
+    // the third empire knows it too, but no road goes there.
     const ancient = researchFixture('India');
+    joinByRoad(ancient, ancient.cities.findIndex((c) => c.owner === 0), ancient.cities.findIndex((c) => c.owner === 1));
     ancient.players[0].research = 'Masonry';
     ancient.players[0].research_queue = ['Masonry', 'Writing'];
     await loadFixture(page, coreFixture(ancient), 2);
@@ -149,6 +153,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(research.locator('.tree-node')).toHaveCount(TECHS.length);
     await expect(research.getByTestId('tree-order-badge')).toHaveText(['1', '2']);
     await research.locator('.tree-node[data-tech="Writing"]').click();
+    await expect(research.getByTestId('tree-discount')).toHaveText('The Mongols make this 10% cheaper. 1 more empire knows it: meet that empire and open a trade road to save more.');
+    await shot(page, size, '89-research-trade-road-discount');
     await research.locator('.tree-inspector summary').filter({ hasText: /^Research cost$/ }).click();
     // gate-allow: data.ts still says it
     await expect(research.locator('.tree-inspector')).toContainText(/Tech diffusion/);

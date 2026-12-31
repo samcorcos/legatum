@@ -239,7 +239,7 @@ fn science_credits_the_threshold_find_with_actual_income_not_an_already_funded_t
                 },
             })
             .collect();
-        super::super::cities::process_research(&mut s, &mut es);
+        super::super::test_support::process_research(&mut s, &mut es);
         let pivotal: Vec<_> = es
             .iter()
             .enumerate()
