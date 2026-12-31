@@ -111,21 +111,30 @@ fn stripes([x, y]: [f32; 2], way: [f32; 2], size: f32, salt: i32) -> [f32; 2] {
     [sum[0] / long, -sum[1] / long]
 }
 
-/// How far a place lies from a line, and the way there from its nearest point.
-fn off([a, b]: [[f32; 2]; 2], at: [f32; 2]) -> (f32, [f32; 2], f32) {
+/// How far a place lies from a line, the way there from its nearest point, at its full length, and how far along the line
+/// that point is. A mountain asks this of every crest at every sample. A build for size would make it a call, at almost
+/// twice the time for the whole land.
+#[inline(always)]
+fn from_line([a, b]: [[f32; 2]; 2], at: [f32; 2]) -> (f32, [f32; 2], f32) {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let t = ((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / (dx * dx + dy * dy);
     let t = t.clamp(0., 1.);
     let (x, y) = (at[0] - a[0] - t * dx, at[1] - a[1] - t * dy);
-    let far = length(x, y);
-    (far, [x, y].map(|v| v / far.max(0.001)), t)
+    (length(x, y), [x, y], t)
+}
+
+/// The same, with the way there 1 long, or shorter within 0.001 of the line.
+fn off(line: [[f32; 2]; 2], at: [f32; 2]) -> (f32, [f32; 2], f32) {
+    let (far, [x, y], t) = from_line(line, at);
+    (far, [x / far.max(0.001), y / far.max(0.001)], t)
 }
 
 /// A height, how it changes to the east and to the south, and how far off its crest is.
 type Lie = [f32; 4];
 
 fn mix(a: Lie, b: Lie, t: f32) -> Lie {
-    std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t)
+    let at = |k: usize| a[k] + (b[k] - a[k]) * t;
+    [at(0), at(1), at(2), at(3)]
 }
 
 /// The higher of two, one running into the other. With `soft` less than 0, the lower.
@@ -139,14 +148,16 @@ fn joined(a: Lie, b: Lie, soft: f32) -> Lie {
 impl Crest {
     /// The ground here, unless it lies too far under `lie` to change it.
     fn over(&self, lie: Lie, at: [f32; 2], past: f32) -> Lie {
-        let line = [self.from, self.to].map(|p| [p[0], p[1]]);
-        let (far, [x, y], t) = off(line, at);
+        let ([a, b, _], [c, d, _]) = (self.from, self.to);
+        let (far, [x, y], t) = from_line([[a, b], [c, d]], at);
         let eased = far.min(EASED);
         let high = self.from[2] + (self.to[2] - self.from[2]) * t;
         let high = high - self.fall * far + EASE * eased * (2. * far - eased) - past;
         if high <= lie[0] - SOFT {
             return lie;
         }
+        // Most crests lie too far under, so the way is worked out only now.
+        let (x, y) = (x / far.max(0.001), y / far.max(0.001));
         let steep = self.fall - 2. * EASE * eased;
         joined(lie, [high, -steep * x, -steep * y, far], SOFT)
     }
@@ -350,7 +361,7 @@ impl Mountain {
     pub fn at(&self, at: [f32; 2]) -> Rise {
         // Two hexes side by side see the same edges within a hex's side of the one they share, and maybe others beyond.
         let nearest = |edges: &[Edge]| {
-            let all = edges.iter().map(|&e| off(e, at).0);
+            let all = edges.iter().map(|&e| from_line(e, at).0);
             all.fold(HEX_SIZE, f32::min)
         };
         // How far inside the foot of the mountain this is. It reaches out in tongues.

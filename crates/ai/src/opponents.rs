@@ -200,7 +200,10 @@ impl OpponentAssessments {
                         view.units
                             .iter()
                             .filter(|u| {
-                                u.owner == player.id && u.military && u.pos.distance(city.pos) <= 1
+                                (u.owner == player.id
+                                    && u.military
+                                    && u.pos.distance(city.pos) <= 1)
+                                    || crate::analysis::defends_city(view, u, city)
                             })
                             .map(unit_power)
                             .sum()

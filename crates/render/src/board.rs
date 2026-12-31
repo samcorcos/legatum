@@ -399,6 +399,8 @@ struct Pose {
     /// Number of steps on this road.
     steps: f32,
     fade: f32,
+    /// How much further it has gone on its road than its steps show, in hexes: a crew bends and gets up in its own time.
+    ahead: f32,
     /// Where its siege gear stands, if it has any.
     gear: [f32; 2],
     /// Its place without the lunge it makes or the blow it takes, but with any step aside for another.
@@ -414,7 +416,7 @@ impl Pose {
     /// place of its siege gear, its own without a lunge or a blow, and how it leans.
     ///
     /// An aircraft in the air has [`ALOFT`] more for its clip. It covers no ground, so of how much says how high its stand would
-    /// be, and the distance rolled how far it banks. It doesn't lean.
+    /// be, and the distance rolled how far it banks. It doesn't lean. Nobody fades on a march, which has [`Pose::ahead`] there.
     fn read(row: &[f32; POSE]) -> Option<Self> {
         let &[
             unit,
@@ -453,6 +455,7 @@ impl Pose {
             4. => (Some("fall"), done),
             _ => return None,
         };
+        let marches = clip == Some("march");
         Some(Self {
             unit: unit as usize,
             home: home as u32,
@@ -463,7 +466,8 @@ impl Pose {
             share: share.clamp(0., 1.),
             rolled,
             steps: total,
-            fade: fade.clamp(0., 1.),
+            fade: if marches { 0. } else { fade.clamp(0., 1.) },
+            ahead: if marches { fade } else { 0. },
             gear: [gear_x, gear_y],
             rest: [rest_x, rest_y],
             air,
@@ -482,7 +486,11 @@ impl Pose {
     /// ground, and is lifted only as it sets off, or as it lunges or is struck well away from every place to rest.
     fn lifted(&self, width: i32) -> f32 {
         if self.clip == Some("march") {
-            return relief::smooth(0., 0.15, self.share.min(1. - self.share) * self.steps);
+            let gone = self.share * self.steps + self.ahead;
+            // One that has arrived may still be getting up.
+            if self.ahead == 0. || gone < self.steps - 1e-3 {
+                return relief::smooth(0., 0.15, gone.min(self.steps - gone));
+            }
         }
         let [a, b] = geom::center(self.home as i32 % width, self.home as i32 / width);
         relief::smooth(20., 26., (self.at[0] - a).hypot(self.at[1] - b))
@@ -3508,7 +3516,7 @@ mod tests {
             turn: 0.,
             model: "bridge2",
         };
-        let up = |clip: f32, done: f32, along: f32| {
+        let goes = |clip: f32, done: f32, ahead: f32, along: f32| {
             let row = [
                 0.,
                 34.,
@@ -3520,7 +3528,7 @@ mod tests {
                 done,
                 1.,
                 0.,
-                0.,
+                ahead,
                 x,
                 y,
                 x,
@@ -3531,6 +3539,7 @@ mod tests {
             let pose = Pose::read(&row).unwrap();
             pose.lifted(8) * bridges::lift(std::slice::from_ref(&bridge), pose.at, 20.)
         };
+        let up = |clip: f32, done: f32, along: f32| goes(clip, done, 0., along);
         assert!(bridges::lift(std::slice::from_ref(&bridge), [x, y], 20.) > 1.);
         for (clip, done) in [
             (0., 0.),
@@ -3556,6 +3565,25 @@ mod tests {
             up(1., k, share * geom::HEX_W)
         };
         assert!((0..200).all(|n| (walk(n + 1) - walk(n)).abs() < 0.8));
+        // It stands on the ground while its rack comes up.
+        for n in 0..=20 {
+            let left = 0.125 * n as f32 / 20.;
+            assert_eq!(goes(1., 1. - left, left, 0.), 0., "{left}");
+        }
+        // Cut off on the bridge, it keeps its lift until it has slid off.
+        assert_eq!(goes(1., 0.875, 0.125, 28.), up(0., 0., 28.));
+        assert!(up(0., 0., 28.) > 2.8);
+        // A gun that folds for the road has its steps in another time (`FOLDS` in `unitPoses.ts`), and is lifted as any other.
+        for n in 1..200 {
+            let k = n as f32 / 200.;
+            let done = if k < 0.3 {
+                k / 2.4
+            } else {
+                0.125 + (k - 0.3) / 0.7 * 0.75
+            };
+            let gun = goes(1., done, k - done, 24.);
+            assert!((gun - up(1., k, 24.)).abs() < 1e-3, "{k}");
+        }
     }
 
     #[test]
