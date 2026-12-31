@@ -191,8 +191,7 @@ fn a_strike_that_could_do_nothing_is_refused_with_the_reason() {
     };
     let reason = refusal(1, false, 0).expect("refused");
     assert!(
-        reason.starts_with("Air strikes can't kill the last population of ")
-            && reason.ends_with(". Move a melee unit in to take it."),
+        reason.ends_with(" is at 1 population. Only a melee unit can take it."),
         "{reason}"
     );
     // Anything the strike can still hurt keeps it legal.

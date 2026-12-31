@@ -394,7 +394,7 @@ fn validate_strike(
     match battle::target_at(state, player, target) {
         Ok(_) => match super::bombard::at_floor(state, player, target) {
             Some(c) => Err(format!(
-                "Air strikes can't kill the last population of {}. Move a melee unit in to take it.",
+                "{} is at 1 population. Only a melee unit can take it.",
                 c.name
             )),
             None => Ok(()),
@@ -2187,7 +2187,7 @@ mod tests {
         let (next, events) = resolve_tactical_turn(&s2, &strike(plane, hex(7, 4)));
         assert_eq!(next.cities[&b].population, 1);
         assert!(events.iter().any(|e| matches!(e,
-            Event::OrderFailed { reason, .. } if reason.contains("can't kill the last population"))));
+            Event::OrderFailed { reason, .. } if reason.contains("is at 1 population"))));
     }
 
     /// Rules 141: an empty barbarian camp can be blown up from the air, for no Gold.
