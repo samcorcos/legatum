@@ -165,6 +165,15 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const asks = page.getByRole('button', { name: /^No Forge in/ });
     for (let n = await page.getByTestId('forge-ask').count(); n > 0; n--) await asks.first().click();
     const id = industrial.hand[3]!, panel = page.locator('.city-panel');
+    // A city too far from the province names the new one it would start, inside the panel.
+    await select(page, 'city', industrial.hand[2]!);
+    const join = panel.getByTestId('join-province');
+    await expect(join).toContainText('Start a new province, ');
+    for (const name of [null, 'Lower Rhenish–Westphalian Circle']) {
+      if (name) await join.evaluate((el, n) => { el.textContent = `Start a new province, ${n}`; }, name);
+      expect(await join.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1)).toBe(true);
+      await shot(page, info, `${name ? 'long-name' : 'new-province'}-${tag}`);
+    }
     await select(page, 'city', id);
     await expect(panel.getByTestId('city-give')).toContainText('Join Gallia Narbonensis');
     await shot(page, info, `give-${tag}`);

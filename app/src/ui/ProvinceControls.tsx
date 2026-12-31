@@ -1,7 +1,7 @@
 // Provinces (Beta): what a province puts first, the province card in one of its cities, and the choice of a city to run
 // by hand. The Cities screen, the city panel and the questions on the map share them, so each says and orders the same thing.
 import { feel } from '../feel';
-import { beforeRunByHand, effectiveFocus, FOCUS_RULE, joinLabel, mayJoinProvince, mayRunByHand, movesThisTurn, PROVINCE_FOCUSES, provinceJoins, provinceOf, withoutMove, withoutRunByHand, withProvinceFocus, withRunByHand } from '../provinces';
+import { effectiveFocus, FOCUS_RULE, joinLabel, mayJoinProvince, mayRunByHand, movesThisTurn, PROVINCE_FOCUSES, provinceJoins, provinceOf, withoutMove, withoutRunByHand, withProvinceFocus, withRunByHand } from '../provinces';
 import type { CityRow } from '../citiesOverview';
 import { useGame } from '../store';
 import type { CityView, Order, PlayerView, Province } from '../types';
@@ -34,7 +34,7 @@ export function CityRunner({ view, city, orders, disabled }: { view: PlayerView;
   // Another city on the move this turn may take the last place in that province.
   const joins = orders.some((o) => o.type === 'JoinProvince' || (o.type === 'RunByHand' && o.city !== null)) ? null : provinceJoins(view, city.pos);
   return <div className="pv-give" data-testid="city-give">
-    <button type="button" className="btn" disabled={disabled} data-testid="join-province" onClick={() => send((list) => beforeRunByHand(list, { type, city: city.id }))}>{joinLabel(joins)}</button>
+    <button type="button" className="btn" disabled={disabled} data-testid="join-province" data-advisor="joinProvince" onClick={() => send((list) => [...list, { type, city: city.id }])}>{joinLabel(joins)}</button>
     <span className="pv-note">Its governor will choose what to build.</span>
   </div>;
 }

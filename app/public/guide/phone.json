@@ -692,7 +692,7 @@
     },
     {
      "k": "p",
-     "t": "From your Industrial era, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. What it is building goes on, except a project. To take a city back, select it and choose Run this city yourself. You can run up to five."
+     "t": "From your Industrial era, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. Any build in progress finishes first. A project stops, so the governor can choose. To run any province city yourself, select it and choose Run this city yourself. You can run up to five."
     },
     {
      "k": "h",

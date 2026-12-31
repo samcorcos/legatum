@@ -2094,7 +2094,13 @@ describe('a province city', () => {
     press('Join a province');
     expect(useGame.getState().orders[0]).toEqual([{ type: 'JoinProvince', city: city.id }]);
     expect(container.textContent).toContain('A governor runs this city from next turn.');
-    show({ provinces: [], hand_run: [city.id] });
+    // A project ordered first stays ahead of the move, which ends it; a city coming back this turn changes nothing.
+    show({ free_choice: true, provinces: [], hand_run: [city.id] });
+    const before = [{ type: 'RunByHand' as const, city: 99 }, { type: 'SetProductionQueue' as const, city: city.id, queue: [{ kind: 'Project' as const, project: 'Gold' as const }] }];
+    act(() => useGame.setState({ orders: [before] }));
+    press('Join a province');
+    expect(useGame.getState().orders[0]).toEqual([...before, { type: 'JoinProvince', city: city.id }]);
+    show({ free_choice: false, provinces: [], hand_run: [city.id] });
     expect(container.textContent).not.toContain('Join a province');
   });
 

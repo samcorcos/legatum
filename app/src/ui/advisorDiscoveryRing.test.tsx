@@ -41,6 +41,12 @@ it('rings the real Automate and production queue controls', () => {
   // With a mouse there is no + Queue button: the lesson rings the card's Build, which Shift+click queues.
   expect(targetElement({ kind: 'control', name: 'queueBuild', value: itemKey(item) })?.getAttribute('aria-label')).toMatch(/^Build /);
 });
+it('rings the button that gives a city to a province', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const own = { ...view, rule_experiments: { ...view.rule_experiments, provinces: true }, provinces: { hand_run: [city.id], provinces: [], next_name: null, replacements: [], offer: false, free_choice: true } };
+  render(<CityPanel city={city} view={own} />);
+  expect(targetElement({ kind: 'control', name: 'joinProvince' })?.textContent).toBe('Join a province');
+});
 it('on a touch screen the queue lesson rings + Queue, not Build', () => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), addEventListener: () => {}, removeEventListener: () => {} }));
   const city = view.cities.find((c) => c.owner === view.me)!;
