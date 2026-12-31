@@ -10,7 +10,7 @@ import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
-import { isThreat, peacefulAt } from '../diplomacy';
+import { atWar, isThreat, peacefulAt, queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
 import { canImpose, lastCitiesOccupied, warFront } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -112,6 +112,8 @@ function opensWar(v: PlayerView, plan: Order[], o: Order): boolean {
 }
 const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.faction ?? 'Switzerland';
 const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.find((p) => p.id === owner)?.team !== v.team;
+/** The unit an order to `at` attacks. An ally's never is: it may guard a city it freed for you. */
+const enemyAt = (v: PlayerView, at: Hex) => v.units.find((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
 // Match the technologies the Hard planner prioritizes under threat (`crates/ai/src/research.rs::is_military_tech`).
 const DEFENCE_TECHS = new Set<TechId>(['Masonry', 'Mathematics', 'Feudalism', 'Machinery', 'Chivalry', 'Gunpowder', 'PikeAndShot', 'Metallurgy', 'MilitaryEngineering', 'Rifling', 'MilitaryScience', 'Cannonry', 'ReplaceableParts', 'Combustion', 'Automobile', 'Steel', 'Flight', 'Robotics', 'StealthTechnology']);
 function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>, view: PlayerView): string {
@@ -259,11 +261,13 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
   if (order.type === 'SleepUnit') return unit && canUnitFortify(view, unit) ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place. A nearby enemy can wake it.';
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') && unit) {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
-    const enemy = view.units.find((u) => hexEq(u.pos, at) && otherSide(view, u.owner));
+    const enemy = enemyAt(view, at);
     const enemyCity = view.cities.find((c) => hexEq(c.pos, at) && otherSide(view, c.owner));
     if (enemy || enemyCity) {
       // An empty city at 0 health is taken by walking in; a shot kills population instead (rules 141).
-      if (enemyCity && enemyCity.hp <= 0 && !enemy) {
+      // Only its own side's unit, or one at War with you by the time you attack, defends it: any other steps aside (core `bombard::garrisoned`).
+      const wars = withQueuedWars(view, queuedWarTeams(view, queuedOrders ?? []));
+      if (enemyCity && cityExposed(view, enemyCity) && !view.units.some((u) => u.military && hexEq(u.pos, at) && atWar(wars, u.owner))) {
         // A Celtic capture burns the city: "sacks", as the forecast says (#2180).
         const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : enemyCity.freed_for != null ? 'frees' : 'captures';
         if (order.type !== 'RangedAttack') return `Walking in ${takes} ${enemyCity.name}.`;
@@ -315,6 +319,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (unit.kind === 'Scout') return 'Exploring finds city sites, ruins and rivals.';
     // Moving into your own undefended city at 0 health (rules 141): every hit there now kills population.
     const fallen = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, at) && cityExposed(view, c));
+    if (fallen && view.units.some((u) => u.military && u.id !== unit.id && hexEq(u.pos, at))) return `Guard ${fallen.name}.`;
     if (fallen) return fallen.population <= 1 ? `${fallen.name} is undefended: an enemy melee unit can capture it. A unit inside defends it.`
       : `Each hit on ${fallen.name} now kills 1 population, down to 1. A unit inside takes the hits first.`;
     // In sight and empty: a camp only remembered may have its guard.
@@ -408,7 +413,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: ctx.touch ? `Tap ${idleAction}, or move it, or tap Skip this turn.` : `Click ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
   if (order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
-    const enemy = ctx.view.units.find((u) => hexEq(u.pos, at) && otherSide(ctx.view, u.owner));
+    const enemy = enemyAt(ctx.view, at);
     const targetCity = ctx.view.cities.find((c) => hexEq(c.pos, at) && otherSide(ctx.view, c.owner));
     const targetLabel = targetCity?.name ?? (enemy ? `the ${unitName(ctx.view, enemy)}` : 'the ringed tile');
     const ranged = order.type === 'RangedAttack';
