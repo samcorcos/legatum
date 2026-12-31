@@ -617,10 +617,14 @@ impl Planner<'_> {
             .any(|(_, d)| v.team_of(d.payer) == enemy && self.wins_payment(d))
     }
 
-    /// Whether a mission asks a payer for `resource`.
-    pub(crate) fn mission_wants(&self, resource: legatum_core::resources::Resource) -> bool {
+    /// Whether a mission asks `payer` for `resource`.
+    pub(crate) fn mission_wants(
+        &self,
+        payer: PlayerId,
+        resource: legatum_core::resources::Resource,
+    ) -> bool {
         self.demands()
-            .any(|(_, d)| d.resource.is_some_and(|t| t.resource == resource))
+            .any(|(_, d)| d.payer == payer && d.resource.is_some_and(|t| t.resource == resource))
     }
 
     /// Whether a Peace that keeps `cities` and brings `pay` counts for a mission that asks for a

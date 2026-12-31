@@ -630,7 +630,7 @@ impl Planner<'_> {
                 &Locks::default(),
             );
             if v.team_of(row.recipient) == v.team {
-                let terms = self.wanted(row.recipient, terms);
+                let terms = self.wanted(pair, terms);
                 let limits = if us.front.impose {
                     self.imposed_limits(pair, returned, terms)
                 } else if self.accepts(them, cities, None)
@@ -654,11 +654,15 @@ impl Planner<'_> {
 
     /// `terms` without the resources that are worth nothing to `recipient`, on our side, however much of
     /// them it gets. What a mission of ours asks for is worth having.
-    fn wanted(&self, recipient: PlayerId, terms: Vec<Option<Goods>>) -> Vec<Option<Goods>> {
+    fn wanted(
+        &self,
+        [payer, recipient]: [PlayerId; 2],
+        terms: Vec<Option<Goods>>,
+    ) -> Vec<Option<Goods>> {
         let v = self.view();
         let any = |resource| {
             if recipient == v.me {
-                self.mission_wants(resource)
+                self.mission_wants(payer, resource)
                     || self.resource_want_gold(resource, MAX_DEAL_RESOURCE * TURNS as i32) > 0
             } else {
                 self.short_of(v.team, resource)
