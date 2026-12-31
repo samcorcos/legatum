@@ -108,8 +108,25 @@ fn out((mut corner, hold): (Corner, Hold), by: f32) -> (Corner, Hold) {
     (corner, hold)
 }
 
+/// How far it is from a corner straight in to the other side of the mesh.
+fn thick(from: &Corner, corners: &[(Corner, Hold)], sides: &[[u16; 3]]) -> f32 {
+    let p = glam::Vec3::from(from.position);
+    let [x, y, z] = [0, 1, 2].map(|k| -f32::from(from.normal[k]));
+    let way = glam::vec3(x, y, z).normalize_or_zero();
+    let met = |side: &[u16; 3]| {
+        let [a, b, c] = side.map(|k| glam::Vec3::from(corners[usize::from(k)].0.position));
+        let across = way.cross(c - a);
+        let by = 1. / (b - a).dot(across);
+        let turned = (p - a).cross(b - a);
+        let [u, v, far] =
+            [(p - a).dot(across), way.dot(turned), (c - a).dot(turned)].map(|v| v * by);
+        (u >= 0. && v >= 0. && u + v <= 1. && far > 0.02).then_some(far)
+    };
+    sides.iter().filter_map(met).fold(f32::INFINITY, f32::min)
+}
+
 /// A level that grows out of this one: finer, with bumps so high. As tools/art/tabletop/grow.py lays them, each copy lies just under the
-/// other where that one shows.
+/// other where that one shows, and the coarser one goes in as deep as the dips, but not through a thin part.
 fn grow(coarse: &(Vec<(Corner, Hold)>, Vec<[u16; 3]>), triangles: usize, high: f32) -> Grows {
     let bump = |c: &Corner| {
         let wave = c.position.map(|v| (2.5 * v).sin());
@@ -125,7 +142,9 @@ fn grow(coarse: &(Vec<(Corner, Hold)>, Vec<[u16; 3]>), triangles: usize, high: f
         // Its open sky says by its sign that it is the coarser copy's.
         let mut start = c;
         start.0.normal[3] = -start.0.normal[3].max(1);
-        [out(c, bump(&c.0) - 0.04), start]
+        let place = out(c, bump(&c.0));
+        let deep = (high + bump(&c.0)).min(0.4 * thick(&c.0, &fine, &sides));
+        [out(place, -0.04 - deep), start]
     }));
     let under = |side: &[u16; 3]| side.map(|k| u16::try_from(first + usize::from(k)).unwrap());
     sides.extend(coarse.1.iter().map(under));

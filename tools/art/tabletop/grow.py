@@ -14,6 +14,8 @@ SIDE = 2.           # What it costs, in square map units, to start on a surface 
 LIMB = 4.           # And on one that hangs on other bones.
 STRETCH = 0.12      # Map units a starting triangle may leave the coarser surface.
 UNDER = 0.04        # Map units that a hidden surface lies under the one that shows.
+DEEP = 0.8          # The most that a corner of the underlay goes in at the end, so that it stands out nowhere past the finer outline.
+THICK = 0.4         # And the most of the thickness there, or it would come out on the other side.
 BORDER = 0.3        # And that a border between two paints may start away from where the coarser copy has it.
 CELL = 1.5          # And the size of what grows out of one point.
 BLOCK = 64
@@ -236,7 +238,61 @@ def lay(pool, one, held, other, other_held):
         look = mixed(other, other_held, others, only[k], share)
         for key in ('normal', 'open', 'uv', 'extra'):
             there[key][here] = look[key]
-    return out, there, int(apart.sum())
+    return out, there, int(apart.sum()), (place, t, s, corner, alone)
+
+
+def _through(job):
+    p, way, tri = job
+    low, high = np.minimum(p, p + way * DEEP / THICK).min(0), np.maximum(p, p + way * DEEP / THICK).max(0)
+    a, b, c = tri[((tri.min(1) <= high) & (tri.max(1) >= low)).all(1)].transpose(1, 0, 2)
+    out = np.full(len(p), np.inf)
+    if len(a):
+        # Where the line from each place along its way meets each triangle.
+        across = np.cross(way[:, None], (c - a)[None])
+        whole = np.einsum('td,ntd->nt', b - a, across)
+        by = 1 / np.where(abs(whole) < 1e-9, np.inf, whole)
+        off = p[:, None] - a[None]
+        u, turned = np.einsum('ntd,ntd->nt', off, across) * by, np.cross(off, (b - a)[None])
+        v, far = np.einsum('nd,ntd->nt', way, turned) * by, np.einsum('td,ntd->nt', c - a, turned) * by
+        met = (by != 0) & (u >= 0) & (v >= 0) & (u + v <= 1) & (far > 0.02)
+        out = np.where(met, far, np.inf).min(1)
+    return out
+
+
+def thick(pool, p, inward, tri):
+    """How far it is from each place to the other side, up to DEEP / THICK."""
+    order = np.lexsort((p * 1.).round(0).T)
+    cut = [order[i:i + BLOCK] for i in range(0, len(order), BLOCK)]
+    out = np.zeros(len(p))
+    for i, found in zip(cut, pool.imap(_through, ((p[i], inward[i], tri) for i in cut), chunksize=4)):
+        out[i] = found
+    return out
+
+
+def hide(pool, fine, coarse, on, there):
+    """How far each corner of the coarser mesh has to go in at the end, beyond its goal, to lie under all of the finer one. Every finer
+    corner knows its place on the coarser mesh. Also how many of them it lay over before, and lies over after."""
+    (_, t, s, _, _), place = on, there[0]
+    at = coarse['tris'][t]
+    where, inward = place['pos'] - UNDER * place['normal'], -place['normal']
+    most = np.minimum(THICK * thick(pool, place['pos'], inward, fine['pos'][fine['tris']].astype(float)), DEEP)
+    depth = np.zeros(len(where))
+
+    def lies():
+        spot = np.einsum('nk,nkd->nd', s, (where + depth[:, None] * inward)[at])
+        by = ((spot - fine['pos']) * fine['normal']).sum(1)
+        along = np.einsum('nk,nkd,nd->n', s, -inward[at], fine['normal']) > 0.3
+        return np.where(along & (np.linalg.norm(spot - fine['pos'], axis=1) < 1.5), by, -1.)
+
+    first = lies()
+    for _ in range(8):
+        need = lies() + UNDER
+        more = np.zeros(len(where))
+        for k in range(3):
+            held = (need > 0.005) & (s[:, k] > 0.05)
+            np.maximum.at(more, at[held, k], need[held])
+        depth = np.minimum(depth + more, most)
+    return depth, [int((first > 0).sum()), int((lies() > 0).sum())]
 
 
 def grow(fine, coarse, bones):
@@ -245,13 +301,16 @@ def grow(fine, coarse, bones):
     fine, coarse = ({k: np.asarray(l[k] if k in l else np.zeros((len(l['pos']), 4))) for k in KEYS} | {'tris': np.asarray(l['tris'], int)} for l in (fine, coarse))
     fh, ch = dense(fine, bones), dense(coarse, bones)
     with Pool(4) as pool:
-        own, start, points = lay(pool, fine, fh, coarse, ch)
-        under, goal, points2 = lay(pool, coarse, ch, fine, fh)
+        own, start, points, on = lay(pool, fine, fh, coarse, ch)
+        under, goal, points2, there = lay(pool, coarse, ch, fine, fh)
+        depth, over = hide(pool, fine, coarse, on, there)
     for hidden in (start, goal):
         hidden['pos'] = hidden['pos'] - UNDER * hidden['normal']
+    place, _, _, corner, alone = there
+    goal['pos'] = goal['pos'] - np.where(alone, 0., depth[corner])[:, None] * place['normal'][corner]
     n = len(own['pos'])
     level = {k: np.concatenate([own[k], goal[k]]) for k in KEYS} | {'tris': np.concatenate([own['tris'], n + under['tris']]), 'under': len(under['tris'])}
     start = {k: np.concatenate([start[k], under[k]]) for k in KEYS}
     start['late'] = late(start['pos'])
-    done = {'triangles': [len(fine['tris']), len(under['tris'])], 'corners': [len(fine['pos']), n, len(under['pos'])], 'points': [points, points2]}
+    done = {'triangles': [len(fine['tris']), len(under['tris'])], 'corners': [len(fine['pos']), n, len(under['pos'])], 'points': [points, points2], 'over': over}
     return level, start, done
