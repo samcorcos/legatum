@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { hexAt } from '../hex';
 import type { Event, PlayerView, UnitView } from '../types';
-import { buildCombatPlan, FLAT_PACE, fxUnits, lossLabelAt, SOLID_FALL, SOLID_PACE, type Pace } from './combatFx';
+import { buildCombatPlan, fightsOver, FLAT_PACE, fxUnits, lossLabelAt, SOLID_FALL, SOLID_PACE, type Pace } from './combatFx';
 import { POSE_WIDTH } from './poseWidth';
 import type { RenderInput } from './render';
 import { unitPoser } from './unitPoses';
@@ -37,6 +37,8 @@ function played(events: Event[], after = scene(), before = scene(), pace: Pace =
 it('has the defender strike back right after the blow, and the attacker reel from it without breaking off his own', () => {
   const { plan, at, blow } = played([melee(1, 2, 20)]), calm = played([melee(1, 2, 0)]);
   expect(plan.answers!.map(a => [a.attacker, a.defender, a.t - blow])).toEqual([[2, 1, 200]]);
+  // The attacker's panel keeps his old health until then.
+  expect(fightsOver(plan, 1)).toBe(blow + 200);
   let landed = -1;
   for (let dt = -400; dt < 900; dt += 5) {
     const now = at(blow + dt), was = calm.at(blow + dt), a = now.get(1)!, b = now.get(2)!;
