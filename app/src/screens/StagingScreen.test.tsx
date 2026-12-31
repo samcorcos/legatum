@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { newLobby, setSlot } from '../lobby';
 import { EVERYTHING, STARTERS_ONLY } from '../access';
-import { setAccountsUrlForTest } from '../platform/accounts';
+import { resetAccountStateForTest, setAccountsUrlForTest } from '../platform/accounts';
 import { rememberedSeat } from '../remote';
 import { configFromLobby, type StagingState } from '../staging';
 import { useGame } from '../store';
@@ -399,5 +399,48 @@ it('limits a guest without an account to the starters only when the host has non
     expect(locks()).toBe(0);
   } finally {
     setAccountsUrlForTest(null);
+  }
+});
+
+it('asks a guest left on a locked faction to sign up in place of Ready, and takes back a Ready given before', () => {
+  setAccountsUrlForTest('https://accounts.example');
+  const setStagingReady = vi.fn();
+  try {
+    const show = (faction: 'Rome' | 'Athens' | 'Random', ready: boolean) => {
+      const room = makeRoom(true);
+      const { human_factions } = configFromLobby(newLobby('host', '7'), STARTERS_ONLY);
+      room.config = { ...room.config, human_factions };
+      room.config.seats[1]!.kind = 'open';
+      room.occupants[1] = { name: 'Guest', faction, connected: true, ready, is_host: false };
+      useGame.setState({
+        screen: 'staging', staging: room, stagingSeat: 1, stagingConnected: true, stagingLeaving: false, setStagingReady,
+        net: { status: { mode: 'server', has_game: false, turn: 0, seats: [], is_local: false, staging: room }, mySeat: null, seats: [], conn: 'closed' },
+      });
+      act(() => root.render(<StagingScreen />));
+    };
+    const go = () => host.querySelector<HTMLButtonElement>('.lobby-go')!;
+    show('Rome', true);
+    expect(setStagingReady.mock.calls).toEqual([[false]]);
+    show('Rome', false);
+    expect(go().textContent).toContain('Create a free account');
+    expect(host.querySelector('.lobby-dock-note')?.textContent).toContain('Playing as Rome needs a free account.');
+    act(() => go().click());
+    expect(setStagingReady).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[data-testid="account-dialog"]')).not.toBeNull();
+    for (const open of ['Athens', 'Random'] as const) {
+      show(open, false);
+      expect(go().textContent).toContain('Ready');
+    }
+    // A guest with an account may play Rome, and still sees what the room's Random draws from.
+    localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'a'.repeat(64), account: { id: 'me', email: 'me@example.com' } }));
+    act(() => resetAccountStateForTest());
+    show('Rome', false);
+    expect(go().textContent).toContain('Ready');
+    show('Random', false);
+    expect(host.querySelectorAll('.seat-row.mine .fs-random-seal')).toHaveLength(6);
+  } finally {
+    localStorage.removeItem('legatum.account.v1');
+    setAccountsUrlForTest(null);
+    act(() => resetAccountStateForTest());
   }
 });

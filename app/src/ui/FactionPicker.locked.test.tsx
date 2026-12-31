@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FactionPicker } from './FactionPicker';
 import { resetAccountStateForTest, setAccountsUrlForTest, verifySignInCode } from '../platform/accounts';
+import { STARTER_FACTIONS } from '../access';
 import type { Faction } from '../types';
 
 let host: HTMLElement;
@@ -32,7 +33,7 @@ it('groups the factions that need an account, and reads them without choosing th
   expect(onChange).not.toHaveBeenCalled();
   // Its sheet opens to read, with the way to get it; the seat keeps its faction.
   expect(host.querySelector('[data-testid="faction-sheet"]')?.getAttribute('data-faction')).toBe('Rome');
-  expect(host.querySelector('[data-testid="fs-unlock"]')?.textContent).toContain('Create a free account to play as Rome.');
+  expect(host.querySelector('[data-testid="fs-unlock"]')?.textContent).toContain('Playing as Rome needs a free account.');
   // The button names the seat's real choice, never the faction being read.
   expect(host.querySelector('[data-testid="faction-confirm"]')?.textContent).toContain('Play as Athens');
   act(() => tile('Sparta').click());
@@ -59,6 +60,7 @@ it('signs up from the faction being read, and then plays it', async () => {
   expect(onChange).toHaveBeenCalledWith('Rome');
   expect(host.querySelector('[data-testid="account-dialog"]')).toBeNull();
   expect(host.querySelector<HTMLDialogElement>('[data-testid="faction-stage"]')!.open).toBe(true);
+  expect(document.activeElement).toBe(host.querySelector('[data-testid="faction-confirm"]'));
 });
 
 it('mentions no account when nothing is locked', () => {
@@ -69,9 +71,8 @@ it('mentions no account when nothing is locked', () => {
 
 const randomSeals = () => [...host.querySelectorAll('.fs-random-seal b')].map((b) => b.textContent);
 
-it('lists only drawable factions on a locked seat\'s Random sheet, and every one on an unlocked seat', () => {
-  const locked = (f: Faction) => !['Athens', 'Germany', 'India', 'Switzerland', 'Sparta', 'Aztecs'].includes(f);
-  act(() => root.render(createElement(FactionPicker, { value: 'Random', onChange: () => {}, label: 'Your faction', locked })));
+it('lists only drawable factions on a limited seat\'s Random sheet, and every one on any other seat', () => {
+  act(() => root.render(createElement(FactionPicker, { value: 'Random', onChange: () => {}, label: 'Your faction', randomFrom: STARTER_FACTIONS })));
   expect(randomSeals()).toHaveLength(6);
   act(() => root.render(createElement(FactionPicker, { value: 'Random', onChange: () => {}, label: 'Seat 2 faction' })));
   expect(randomSeals().length).toBeGreaterThan(6);

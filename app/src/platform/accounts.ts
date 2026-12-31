@@ -729,6 +729,15 @@ function setSession(next: AccountSession | null, byPlayer = false): void {
   });
 }
 
+// Another tab signed in, signed out or changed accounts: this one follows, so it neither keeps using a session that has
+// ended nor goes on offering what only an account opens.
+function followOtherTabs(e: StorageEvent): void {
+  if (e.key !== SESSION_KEY && e.key !== null) return; // null: all storage was cleared
+  const stored = readStoredSession();
+  if (stored?.token !== snapshot.session?.token) setSession(stored, true);
+}
+if (typeof window !== 'undefined') window.addEventListener('storage', followOtherTabs);
+
 export function getAccountSnapshot(): AccountSnapshot {
   return snapshot;
 }

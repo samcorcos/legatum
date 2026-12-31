@@ -4,6 +4,7 @@
 // it the seat's faction at once and shows its sheet. There is no hover preview. The one button names the choice
 // ("Play as Germany"); it, Return and Esc all close the dialog and the choice stays.
 import { useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useMissionTree } from '../missions/catalog';
 import { MISSION_ICON } from '../missions/model';
 import { FACTIONS, FACTION_INFO } from '../data';
@@ -39,6 +40,7 @@ export function FactionPicker({
   own = false,
   disabled,
   locked,
+  randomFrom = FACTIONS,
 }: {
   value: FactionChoice;
   onChange: (f: FactionChoice) => void;
@@ -49,6 +51,8 @@ export function FactionPicker({
   /** A human seat without an account (`access.ts`): factions that need one stand in their own group with a lock. A click
    *  opens the sheet to read, with a button to sign up, and does not become the seat's choice until the player has. */
   locked?: (f: Faction) => boolean;
+  /** What this seat's Random draws from. An online room's list, whatever the guest's own account opens. */
+  randomFrom?: readonly Faction[];
 }) {
   const [open, setOpen] = useState(false);
   /** A faction that needs an account, opened to read its sheet: shown, never chosen. */
@@ -60,6 +64,7 @@ export function FactionPicker({
   const withAccount = everyone.filter(isLocked);
   const choices = [...openTo, ...withAccount];
   const [signingUp, setSigningUp] = useState(false);
+  const confirmButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const sheetId = useId();
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
@@ -112,9 +117,13 @@ export function FactionPicker({
 
   /** The faction being read becomes the seat's choice: it is what the player signed up for. */
   const signedUp = () => {
-    setSigningUp(false);
-    if (preview) onChange(preview);
-    setPreview(null);
+    // The button that opened the form is gone now, so the focus goes to the one that finishes the choice.
+    flushSync(() => {
+      setSigningUp(false);
+      if (preview) onChange(preview);
+      setPreview(null);
+    });
+    confirmButton.current?.focus({ preventScroll: true });
   };
 
   const tile = (f: FactionChoice) => {
@@ -179,7 +188,7 @@ export function FactionPicker({
       >
         <header className="fs-head">
           <h1 id={titleId}>{own ? 'Choose your empire' : 'Choose an empire'}</h1>
-          <button className={`btn fs-confirm${shownLocked ? '' : ' primary'}`} onClick={close} data-testid="faction-confirm">
+          <button ref={confirmButton} className={`btn fs-confirm${shownLocked ? '' : ' primary'}`} onClick={close} data-testid="faction-confirm">
             {confirm} {!touch && <Kbd>Return</Kbd>}
           </button>
         </header>
@@ -210,7 +219,7 @@ export function FactionPicker({
               <section className="fs-random-candidates" aria-label="Possible factions">
                 <div className="fs-random-label">Could be any of these</div>
                 <div className="fs-random-seals">
-                  {FACTIONS.filter((f) => !FACTION_SHEETS[f].beta && !isLocked(f)).map((f) => <span key={f} className="fs-random-seal">
+                  {randomFrom.filter((f) => !FACTION_SHEETS[f].beta).map((f) => <span key={f} className="fs-random-seal">
                     <PortraitRoundel faction={f} size={52} />
                     <span className="fs-random-seal-text">
                       <b>{FACTION_INFO[f].name}</b>
@@ -258,7 +267,7 @@ export function FactionSheetView({
           <div className="fs-sheet-motto">{sheet.identity}</div>
           {onSignUp && (
             <div className="fs-unlock" data-testid="fs-unlock">
-              <span><Icon name="mark-lock" size={12} className="ui-mark" /> Create a free account to play as {info.name}.</span>
+              <span><Icon name="mark-lock" size={12} className="ui-mark" /> Playing as {info.name} needs a free account.</span>
               <button className="btn primary" data-sign-up onClick={onSignUp}>Create a free account</button>
             </div>
           )}

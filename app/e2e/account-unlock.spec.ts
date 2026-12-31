@@ -49,16 +49,23 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test.describe
     expect(await gallery.evaluate((el) => el.scrollHeight - el.clientHeight), 'every faction shows without scrolling').toBeLessThanOrEqual(0);
     await snap(page, `${at}-picker`);
     await stage.locator('[data-faction="Rome"]').click();
-    await expect(stage.getByTestId('fs-unlock')).toContainText('to play as Rome');
+    await expect(stage.getByTestId('fs-unlock')).toContainText('Playing as Rome needs a free account.');
     await expect(stage.getByTestId('faction-confirm')).toContainText('Play as Athens');
     await snap(page, `${at}-rome`);
-    await stage.getByTestId('fs-unlock').getByRole('button').click();
+    const unlock = stage.getByTestId('fs-unlock').getByRole('button');
+    await unlock.click();
     await snap(page, `${at}-sign-up`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('account-dialog')).toHaveCount(0);
+    await expect(unlock).toBeFocused();
+    await page.keyboard.press('Enter');
     await signUp(page);
     await expect(stage.getByTestId('faction-confirm')).toContainText('Play as Rome');
+    await expect(stage.getByTestId('faction-confirm')).toBeFocused();
     await expect(stage.locator('.fs-tile-lock')).toHaveCount(0);
     await snap(page, `${at}-unlocked`);
-    await stage.getByTestId('faction-confirm').click();
+    await page.keyboard.press('Enter');
+    await expect(stage).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Start game/ })).toBeEnabled();
   });
 
@@ -76,7 +83,11 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test.describe
     await expect(page.locator('.seat-row:not(.head)')).toHaveCount(8);
     await expect(page.getByRole('button', { name: /^Start game/ })).toBeEnabled();
     // Signed out in another tab.
-    await page.evaluate(async () => { const p = '/src/platform/accounts.ts'; await (await import(p)).signOut(); });
+    const other = await page.context().newPage();
+    await other.route('https://account.invalid/**', (route) => route.fulfill({ json: { saves: [] } }));
+    await other.goto('/?client=wasm');
+    await other.evaluate(async () => { const p = '/src/platform/accounts.ts'; await (await import(p)).signOut(); });
+    await other.close();
     await expect(page.locator('.lobby-dock-status')).toContainText('Large maps need a free account.');
     await expect(page.getByRole('button', { name: /^Start game/ })).toBeDisabled();
     await snap(page, `${at}-signed-out`);

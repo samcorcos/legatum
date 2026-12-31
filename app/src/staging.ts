@@ -2,7 +2,7 @@
 import { FACTIONS } from './data';
 import { currentAccess, humanFactions, type Access } from './access';
 import type { AiDifficulty, Faction } from './types';
-import { MAP_SIZES, levelFields, levelOf, mapDimensions, type AiLevel, type Lobby, type MapSizeId, type Slot } from './lobby';
+import { MAP_SIZES, levelFields, levelOf, lockedFor, mapDimensions, type AiLevel, type Lobby, type MapSizeId, type Slot } from './lobby';
 import { apiFetch, joinCodeToSend, rememberSeat, rememberedSeatFor, socketRoom, defaultWsUrl, defaultSocketFactory, serverBase, type ServerStatus, type SocketFactory, type SocketLike } from './remote';
 
 // ---- Flag ----
@@ -138,6 +138,12 @@ export type StagingServerMsg =
 
 // ---- Lobby -> room config ----
 
+/** The same settings, with the list of factions this browser's account opens to the room (`access.ts`). */
+export function withHumanFactions({ human_factions: _, ...config }: StagingConfig, access: Access): StagingConfig {
+  const open = humanFactions(access);
+  return open ? { ...config, human_factions: open } : config;
+}
+
 const KIND: Record<string, StagingSeatKind> = { you: 'host', human: 'open', ai: 'ai', closed: 'closed' };
 
 export function configFromLobby(l: Lobby, access: Access = currentAccess()): StagingConfig {
@@ -208,6 +214,11 @@ export function withOccupants(l: Lobby, st: StagingState): Lobby {
 /** Every open seat is taken by a connected, Ready player (the host needs no Ready). */
 export function everyoneReady(st: StagingState): boolean {
   return st.config.seats.every((s, i) => s.kind !== 'open' || (!!st.occupants[i]?.connected && !!st.occupants[i]?.ready));
+}
+
+/** Which factions a guest may not play: only a room that lists its factions limits its guests, and never one with an account. */
+export function guestLock(st: StagingState, access: Access): ((f: Faction) => boolean) | undefined {
+  return st.config.human_factions?.length ? lockedFor({ kind: 'human' }, access) : undefined;
 }
 
 /** Only empty seats are public; a saved credential restores a reservation automatically. */

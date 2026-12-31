@@ -7,8 +7,8 @@ import { listAutosaves } from './platform/autosaveStore';
 import { hostNextGameWithFeedback } from './net/hosting';
 import { rememberedSeat, rememberSeat, type ServerStatus } from './remote';
 import { buildSetup, newLobby, problems, rememberDifficulty, levelOf, setSlot, trimSeatName, type Lobby, type LobbyMode } from './lobby';
-import { closeStaging, configFromLobby, everyoneReady, isValidStagingSnapshot, lobbyFromStaging, withOccupants, stagingEnabled, startStaging, settingsAcknowledged, StagingSettingsWriter, type StagingConfig, type StagingState } from './staging';
-import { useAccess, type Access } from './access';
+import { closeStaging, configFromLobby, everyoneReady, isValidStagingSnapshot, lobbyFromStaging, withOccupants, stagingEnabled, startStaging, settingsAcknowledged, withHumanFactions, StagingSettingsWriter, type StagingConfig, type StagingState } from './staging';
+import { humanFactions, useAccess, type Access } from './access';
 import { randomSeed } from './screens/lobby/randomSeed';
 
 export { isValidStagingSnapshot };
@@ -41,8 +41,9 @@ export interface Replacing { label: string; turn: number }
 export type LobbyDraftState =
   | { kind: 'restoring'; roomId: string }
   | { kind: 'holding'; roomId: string }
-  | { kind: 'editing'; lobby: Lobby; writeSettings: boolean; restoredRoomId?: string }
-  | { kind: 'starting'; lobby: Lobby; writeSettings: boolean; restoredRoomId?: string }
+  /** `restored`: the room's settings as it holds them, some of which the lobby has no control for. */
+  | { kind: 'editing'; lobby: Lobby; writeSettings: boolean; restoredRoomId?: string; restored?: StagingConfig }
+  | { kind: 'starting'; lobby: Lobby; writeSettings: boolean; restoredRoomId?: string; restored?: StagingConfig }
   | { kind: 'closing'; lobby: Lobby | null; roomId: string | undefined };
 
 /** Observable host-room phase derived from draft + live staging sync state. */
@@ -59,7 +60,7 @@ export type HostRoomPhase =
 export type RestoreResolution =
   | { kind: 'wait' }
   | { kind: 'hold'; roomId: string }
-  | { kind: 'restored'; roomId: string; lobby: Lobby }
+  | { kind: 'restored'; roomId: string; lobby: Lobby; config: StagingConfig }
   | { kind: 'reset'; reason: 'missing' | 'credential-lost' | 'invalid-snapshot' };
 
 /**
@@ -86,7 +87,7 @@ export function resolveRestoreSnapshot(input: {
   if (liveRoomId && liveRoomId !== restoringRoomId) {
     if (stagingSeat === 0 && stagingRoomId === liveRoomId && rawStaging?.seed !== undefined && isValidStagingSnapshot(rawStaging)) {
       try {
-        return { kind: 'restored', roomId: liveRoomId, lobby: lobbyFromStaging(rawStaging, false) };
+        return { kind: 'restored', roomId: liveRoomId, lobby: lobbyFromStaging(rawStaging, false), config: { ...rawStaging.config, seed: rawStaging.seed } };
       } catch {
         return { kind: 'hold', roomId: liveRoomId };
       }
@@ -100,7 +101,7 @@ export function resolveRestoreSnapshot(input: {
         : { kind: 'reset', reason: 'invalid-snapshot' };
     }
     try {
-      return { kind: 'restored', roomId: rawStaging.room_id, lobby: lobbyFromStaging(rawStaging, false) };
+      return { kind: 'restored', roomId: rawStaging.room_id, lobby: lobbyFromStaging(rawStaging, false), config: { ...rawStaging.config, seed: rawStaging.seed } };
     } catch {
       return draftKind === 'holding'
         ? { kind: 'wait' }
@@ -187,10 +188,11 @@ export function useLobbyFlow() {
       : undefined;
   const room = mode === 'host' && (draft.kind === 'restoring' || draft.kind === 'holding' || draft.kind === 'closing' || !!restoringRoomId || stagingEnabled(status));
   const lobby = draft.kind === 'restoring' || draft.kind === 'holding' ? null : draft.lobby;
-  // Signing in or out changes which factions the room opens to guests, so a restored room is saved again for it too.
-  const accessMoved = draft.kind === 'editing' && isValidStagingSnapshot(rawStaging) &&
-    rawStaging.room_id === draft.restoredRoomId &&
-    JSON.stringify(rawStaging.config.human_factions) !== JSON.stringify(configFromLobby(draft.lobby, access).human_factions);
+  // Signing in or out changes which factions the room opens to guests, so a restored room is saved again
+  // with that list alone changed.
+  const restored = draft.kind === 'editing' && !draft.writeSettings ? draft.restored : undefined;
+  const accessMoved = !!restored && isValidStagingSnapshot(rawStaging) && rawStaging.room_id === restoringRoomId &&
+    (rawStaging.config.human_factions ?? []).join() !== (humanFactions(access) ?? []).join();
   const writeSettings = draft.kind === 'editing' || draft.kind === 'starting' ? draft.writeSettings || accessMoved : false;
 
   const setLobby = (next: Lobby) => {
@@ -204,9 +206,10 @@ export function useLobbyFlow() {
       lobby: next,
       writeSettings: draft.writeSettings || JSON.stringify(configFromLobby(next)) !== JSON.stringify(configFromLobby(draft.lobby)),
       restoredRoomId: draft.restoredRoomId,
+      restored: draft.restored,
     });
   };
-  const { staging, synced, stop } = useStagingHost(room, lobby, access, writeSettings);
+  const { staging, synced, stop } = useStagingHost(room, lobby, access, writeSettings, accessMoved ? restored : undefined);
   const reclaimedRoom = useRef<string | null>(null);
   useEffect(() => {
     if (draft.kind !== 'restoring' && draft.kind !== 'holding') return;
@@ -223,7 +226,7 @@ export function useLobbyFlow() {
       if (resolution.roomId !== draft.roomId) forgetHostRoom(draft.roomId);
       // Wait for the host-only snapshot. Posting public settings or new defaults would
       // replace the seed; copying guests' choices into config would reset their Ready flags.
-      setDraft({ kind: 'editing', lobby: resolution.lobby, writeSettings: false, restoredRoomId: resolution.roomId });
+      setDraft({ kind: 'editing', lobby: resolution.lobby, writeSettings: false, restoredRoomId: resolution.roomId, restored: resolution.config });
     } else if (resolution.kind === 'hold') {
       // Protect any active live room: discard the stale credential and hold with writes disabled
       // without calling goto('title') (which would stop this tab's live BrowserHost and drop guests).
@@ -327,10 +330,10 @@ export function useLobbyFlow() {
     const current = draft.lobby;
     if (mode === 'host') hostNextGameWithFeedback(current.liveFeedback === true);
     if (room) {
-      setDraft({ kind: 'starting', lobby: current, writeSettings: draft.writeSettings, restoredRoomId: draft.restoredRoomId });
+      setDraft({ kind: 'starting', lobby: current, writeSettings: draft.writeSettings, restoredRoomId: draft.restoredRoomId, restored: draft.restored });
       set({ busy: 'Starting…', error: null });
       startStaging().catch((e) => {
-        setDraft((d) => (d.kind === 'starting' ? { kind: 'editing', lobby: d.lobby, writeSettings: d.writeSettings, restoredRoomId: d.restoredRoomId } : d));
+        setDraft((d) => (d.kind === 'starting' ? { kind: 'editing', lobby: d.lobby, writeSettings: d.writeSettings, restoredRoomId: d.restoredRoomId, restored: d.restored } : d));
         set({ busy: null, error: `Could not start: ${e instanceof Error ? e.message : String(e)}` });
       });
       return;
@@ -367,10 +370,10 @@ export function useLobbyFlow() {
 }
 
 /** Host side of the staging room: open it, keep its settings in sync, and sit in the host seat. */
-function useStagingHost(room: boolean, lobby: Lobby | null, access: Access, writeSettings: boolean) {
+function useStagingHost(room: boolean, lobby: Lobby | null, access: Access, writeSettings: boolean, restored?: StagingConfig) {
   const staging = useGame((s) => s.staging);
   const mySeat = useGame((s) => s.stagingSeat);
-  const config = useMemo(() => lobby ? configFromLobby(lobby, access) : null, [lobby, access]);
+  const config = useMemo(() => !lobby ? null : restored ? withHumanFactions(restored, access) : configFromLobby(lobby, access), [lobby, access, restored]);
   const [acknowledged, setAcknowledged] = useState<StagingConfig | null>(null);
   const writer = useRef<StagingSettingsWriter | null>(null);
   useEffect(() => {
