@@ -886,30 +886,22 @@ test.describe('optional Rust map surface', () => {
         s.editOrders(() => attackers.map(unit => ({ type: 'MoveUnit' as const, unit, to: cityPos })));
         s.select({ kind: 'unit', id: rightmost }, true);
       }, { attackers, cityPos, rightmost });
-      // Where the city shows, once the picture has caught up with the camera. The 3D map can hold its last picture while
-      // the camera glides to the selected unit, so a picture that stands still is not enough.
-      const point = () => page.evaluate(async h => {
-        for (let i = 0; i < 2; i++) await new Promise(resolve => requestAnimationFrame(resolve));
-        const m = (window as unknown as Host).legatumMap, { x, y, zoom } = m.visibleCamera;
-        if (m.camera.x !== x || m.camera.y !== y || m.camera.zoom !== zoom) return null;
-        const p = m.toScreen(h);
+      const point = () => page.evaluate(h => {
+        const p = (window as unknown as Host).legatumMap.toScreen(h);
         const box = document.querySelector('[data-game-map]')!.getBoundingClientRect();
         return { x: box.left + p.x, y: box.top + p.y };
       }, cityPos);
-      let at = { x: 0, y: 0 };
       await expect.poll(async () => {
-        const aim = await point();
-        if (!aim) return false;
-        // More than 8 pixels of mouse movement also calls off the glide that clears the unit of the panels.
-        await page.mouse.move(aim.x + 12, aim.y + 12);
-        await page.mouse.move(aim.x, aim.y);
+        const { x, y } = await point();
         await page.waitForTimeout(100);
         const next = await point();
-        if (next?.x !== aim.x || next.y !== aim.y) return false;
-        at = aim;
+        if (next.x !== x || next.y !== y) return false;
+        await page.mouse.move(x + 3, y + 3);
+        await page.mouse.move(x, y);
         return page.locator('.forecast').isVisible();
       }).toBe(true);
       await expect(page.getByTestId('route-warning')).toHaveCount(0);
+      const at = await point();
       await page.mouse.click(at.x, at.y, { button: 'right' });
       await expect.poll(async () => (await snapshot(page)).orders[0]).toContainEqual(
         { type: 'MoveUnitPath', unit: rightmost, to: cityPos, path: [free, cityPos] });
