@@ -6,6 +6,7 @@ import { attacksInMelee, costYield, itemName, pluralUnit, sameItem, wallLevelLab
 import { Game } from '../wasm-pkg/legatum.js';
 import { effectiveProduction } from '../orders';
 import { allyCityAt, atWar, barbariansSpareMe, isThreat } from '../diplomacy';
+import { capitalFallOf, townsTurn, townsTurnBrief } from '../buyCity';
 import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
@@ -53,8 +54,29 @@ export function occupationLockWarning(view: PlayerView, mover: UnitView | undefi
 }
 
 /** A captured city is still its owner's until Peace, so only a Celtic sack eliminates an empire, and only if it owns no other city, occupied or not (core `CityView::last_city`). Its army then turns barbarian rebel (rules 134). */
-export function lastCityWarning(view: PlayerView, city: CityView | undefined): string | null {
-  if (!city?.last_city || city.owner === view.me || !celticSack(view, city, view.me)) return null;
+export function lastCityWarning(view: PlayerView, city: CityView | undefined, pooled = false): string | null {
+  if (!city || city.owner === view.me) return null;
+  // `pooled`: under a list of attacks the card needs the room, so it is said shorter and the Guide has the rule about rich camps.
+  // Byzantium's capital ends the empire whatever else it holds (core `buy_city::collapse`).
+  const fall = capitalFallOf(view, city.id);
+  if (fall) {
+    const empire = unmetPlayer(view, city.owner) ? UNKNOWN_EMPIRE : withThe(ownerName(view, city.owner));
+    const held = view.cities.filter((c) => c.occupied_from === city.owner && c.owner !== city.owner);
+    const mine = held.filter((c) => c.owner === view.me).length;
+    // The city goes back if its new garrison falls this turn, and then nothing else happens.
+    const falls = `Hold ${city.name} ${pooled ? 'this turn' : 'to the end of this turn'} and ${empire} ${verbFor(empire, 'fall')}.`;
+    const sack = celticSack(view, city, view.me), spared = barbariansSpareMe(view);
+    const others = held.length > mine ? 'Other armies keep the cities they hold.' : '';
+    if (pooled) {
+      const kept = mine && !sack ? 'Each army keeps its cities.' : others, lost = townsTurnBrief(fall, spared, !!kept);
+      return [falls, kept, lost && `${lost}.`].filter(Boolean).join(' ');
+    }
+    const rest = townsTurn(fall, spared);
+    const keep = sack ? '' : `You keep it${mine ? ` and the ${mine === 1 ? 'city' : `${mine} cities`} you occupy` : ''}`;
+    const rich = rest && fall.camps && !spared ? 'Bigger cities become richer camps that hire more raiders.' : '';
+    return [falls, keep || rest ? `${[keep, rest].filter(Boolean).join(', but ')}.` : '', rich, others].filter(Boolean).join(' ');
+  }
+  if (!city.last_city || !celticSack(view, city, view.me)) return null;
   const fallen = city.occupied_from ?? city.owner;
   const fate = barbariansSpareMe(view) ? 'turns barbarian, but leaves the Celts alone' : 'turns barbarian and raids the cities taken from them';
   return `Taking ${city.name} eliminates ${unmetPlayer(view, fallen) ? UNKNOWN_EMPIRE : withThe(ownerName(view, fallen))}. Their army ${fate}.`;

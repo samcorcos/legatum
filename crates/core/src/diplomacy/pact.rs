@@ -17,6 +17,7 @@
 //! at the start of the next turn. The pact dissolves when the target is no longer the race
 //! panel's target (its lead is gone), when it is eliminated, or when no member is left.
 use super::*;
+use crate::state::City;
 
 /// The lead, in VP on a 10-VP race, at which the race leader becomes a coalition target. The
 /// same line as the race panel's "Join the coalition" strip (`app/src/rivalWin.ts`).
@@ -186,7 +187,22 @@ fn nearest_to_victory(state: &GameState, teams: &[(TeamId, u32, u32)]) -> Option
 /// How much of `helper`'s army can reach `enemy`: 100 when one of its cities is within
 /// `FULL_REACH` tiles of one of `enemy`'s, falling to 0 at `NO_REACH`.
 pub fn reach_percent(state: &GameState, helper: TeamId, enemy: TeamId) -> i32 {
-    reach_at(city_distance(state, helper, enemy))
+    reach_with(state, helper, enemy, holder(state))
+}
+
+/// `reach_percent` if `holder` named the team that holds each city (`None`: the city is gone).
+pub(crate) fn reach_with(
+    state: &GameState,
+    helper: TeamId,
+    enemy: TeamId,
+    holder: impl Fn(&City) -> Option<TeamId>,
+) -> i32 {
+    reach_at(city_distance(state, helper, enemy, holder))
+}
+
+/// The team that holds each city now.
+fn holder(state: &GameState) -> impl Fn(&City) -> Option<TeamId> {
+    |c| Some(state.team_of(c.owner))
 }
 
 /// `reach_percent` when the two nearest cities are this far apart.
@@ -199,14 +215,15 @@ pub fn reach_at(distance: Option<i32>) -> i32 {
 }
 
 /// Tiles from `helper`'s nearest city to one of `enemy`'s (`None` when either has none).
-fn city_distance(state: &GameState, helper: TeamId, enemy: TeamId) -> Option<i32> {
+fn city_distance(
+    state: &GameState,
+    helper: TeamId,
+    enemy: TeamId,
+    holder: impl Fn(&City) -> Option<TeamId>,
+) -> Option<i32> {
     let of = |team: TeamId| -> Vec<crate::hex::Hex> {
-        state
-            .cities
-            .values()
-            .filter(|c| state.team_of(c.owner) == team)
-            .map(|c| c.pos)
-            .collect()
+        let held = |c: &&City| holder(c) == Some(team);
+        state.cities.values().filter(held).map(|c| c.pos).collect()
     };
     let theirs = of(enemy);
     of(helper)
@@ -687,7 +704,7 @@ pub(crate) fn view_with_target(
                 } else {
                     0
                 };
-                let distance = city_distance(state, m, pact.target);
+                let distance = city_distance(state, m, pact.target, holder(state));
                 let has_city =
                     |t: TeamId| state.cities.values().any(|c| state.team_of(c.owner) == t);
                 let no_city = if !counted || distance.is_some() {

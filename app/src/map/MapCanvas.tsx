@@ -65,7 +65,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { motionStill } from '../ui/motion';
 import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
-import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, plainGlide, stepNow, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
+import { captureTime, cueLeave, cueShownAt, fxLive, fxUnits, glideMoveMotion, plainGlide, stepNow, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
@@ -1464,17 +1464,19 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // Both maps show the board as far as the turn has played. Orders given meanwhile, or a new view of the same turn
       // (a teammate's diplomacy online), don't end it; another turn, seat or watcher's view does.
       const staged = f.anim?.board, ends = staged?.after;
-      const played = !still && staged && ends!.turn === f.view.turn && ends!.me === f.view.me && !ends!.observer === !f.view.observer && animT < staged.total ? staged : null;
-      const mplan = !still ? f.anim?.board?.moments || f.anim?.moments || null : null;
-      const mT = mplan && f.anim ? animT : -1;
+      // A skip brings what waited for the fights forward.
+      const turnT = animT + (f.anim?.plan?.queue?.jump ?? 0);
+      const played = !still && staged && ends!.turn === f.view.turn && ends!.me === f.view.me && !ends!.observer === !f.view.observer && turnT < staged.total ? staged : null;
+      const mplan = !still ? f.anim?.moments ?? null : null;
+      const mT = mplan && f.anim ? turnT : -1;
       const momentsRunning = !!mplan && momentsLive(mplan, mT);
       const glideRunning = !plan && !still && !!f.anim && (f.anim.paths.size > 0 || !!f.anim.edge) && animT < f.anim.duration + 50;
       const animating = fxRunning || momentsRunning || glideRunning || !!played;
       // On the 3D table only a selected piece's badge breathes: the mark on the page lies still.
       const pulse = !still && !!f.selection && (!onTable || !!lastRing) && t - lastPulse > 33;
       const cueList = onTable ? f.cues?.table : f.cues?.list;
-      const cueDelay = plan ? (hex: Hex) => plan.cueDelay.get(`${hex.q},${hex.r}`) ?? 0 : undefined;
-      const cueSpan = CUE_HOLD_MS + CUE_FADE_MS + 100 + (plan ? Math.max(0, ...plan.cueDelay.values()) : 0);
+      const cueDelay = plan ? (hex: Hex, blow: MapCue['blow']) => cueShownAt(plan, hex, blow) : undefined;
+      const cueSpan = CUE_HOLD_MS + CUE_FADE_MS + 100 + (plan ? Math.max(0, ...plan.cueDelay.values(), ...(plan.answers ?? []).map((a) => a.t)) : 0);
       // When combat playback is active, evaluate battle cues on the same rate-scaled clock as `plan.cueDelay`
       // so damage/destroyed tags pop in on impact even at 2×/4× speed or across mid-combat speed changes.
       const cueElapsed = f.cues ? (plan && f.anim ? animT : t - f.cues.start) : 0;
@@ -1670,7 +1672,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       }
       const input: RenderInput = {
         hostBusy: !!surface.current && useGame.getState().busy !== null,
-        view: played ? f.withOrders(played.at(animT)) : f.view,
+        view: played ? f.withOrders(played.at(turnT)) : f.view,
         cam: cam.current,
         viewMoves,
         width: size.current.w,
