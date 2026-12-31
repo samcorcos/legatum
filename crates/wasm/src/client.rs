@@ -135,8 +135,6 @@ enum Request {
     },
     /// What an order at the world market costs or pays if nobody else trades (`legatum_client::market`). Needs no view.
     Market(legatum_client::market::MarketAsk),
-    /// Each material's income after the queued orders (`legatum_client::supply::stock_income`). Needs no view.
-    StockIncome(legatum_client::supply::StockIncomeAsk),
     /// Your teammates a gift can reach, each with the forecast of a gift of `amount` (`legatum_client::diplomacy`).
     TeamGifts {
         #[serde(default)]
@@ -173,10 +171,6 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
     let request: Request = serde_json::from_str(request_json).map_err(|e| e.to_string())?;
     if let Request::Market(ask) = request {
         return serde_json::to_string(&legatum_client::market::answer(ask))
-            .map_err(|e| e.to_string());
-    }
-    if let Request::StockIncome(ask) = request {
-        return serde_json::to_string(&legatum_client::supply::stock_income(ask))
             .map_err(|e| e.to_string());
     }
     if let Request::GameReport { neutral } = request {
@@ -387,7 +381,7 @@ fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
                 .collect::<Vec<_>>(),
             "cities": legatum_client::look::city_words(view, &orders, attacker),
         }),
-        Request::GameReport { .. } | Request::Market(_) | Request::StockIncome(_) => {
+        Request::GameReport { .. } | Request::Market(_) => {
             unreachable!("handled before parsing full PlayerView")
         }
         Request::TeamGifts { orders, amount } => json!(

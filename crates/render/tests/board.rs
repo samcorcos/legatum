@@ -3396,10 +3396,16 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
     let pens = [3 * SIZE[0] + 3, 3 * SIZE[0] + 6, 5 * SIZE[0] + 4];
     let (size, _) = shores(&land(|_| true).1, 4., [0; 4]);
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    // A road runs from west to east through the second pen, and three meet in the third, which leaves only a close one room.
     let start = |ground: &str| {
         let tiles = vec![(ground, true, 0); count];
         let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
-        small_board(&gpu, &land.to_string(), (size, inland.clone()))
+        let mut board = small_board(&gpu, &land.to_string(), (size, inland.clone()));
+        let mut roads = vec![0; count];
+        roads[pens[1] as usize] = 0b001001;
+        roads[pens[2] as usize] = 0b010101;
+        board.update_roads(&roads).unwrap();
+        board
     };
     // Straight down, 8 pixels to a unit.
     let look = |board: &mut Board| {
@@ -3416,8 +3422,14 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
         look(board)
     };
     let darker = |a: &image::RgbaImage, b: &image::RgbaImage, [x, y]: [u32; 2]| {
-        let [a, b] = [a, b].map(|p| p.get_pixel(x, y).0);
-        (0..3).all(|i| a[i] > b[i].saturating_add(18))
+        // All three colours together: a brown roof has hardly any blue to lose.
+        let sum = |p: &image::RgbaImage| {
+            p.get_pixel(x, y).0[..3]
+                .iter()
+                .map(|&c| u32::from(c))
+                .sum::<u32>()
+        };
+        sum(a) > sum(b) + 54
     };
     // Squares two units across, by their middles, and the pixels of one.
     let squares: Vec<[f32; 2]> = (-18..18)
@@ -3446,8 +3458,9 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
             far.fold(f32::MAX, f32::min)
         };
         let clear: Vec<_> = within.filter(|&at| away(at) > 10.).collect();
+        // The pen where three roads meet is a close one.
         assert!(
-            work.len() > 100 && clear.len() > 60,
+            work.len() > [100, 100, 30][n] && clear.len() > 60,
             "{tile}: {} and {}",
             work.len(),
             clear.len()
@@ -5032,8 +5045,13 @@ fn fish_beside_a_coast_keep_to_the_water_of_their_hex_on_a_plain_screen() {
                 .filter(|&(x, y, p)| p != without.get_pixel(x, y))
             {
                 changed += 1;
-                let (at, on) = board.pick([px as f32 + 0.5, py as f32 + 0.5]).unwrap();
-                assert!(on == tile as u32 && at[0] > shore, "{at:?} at {seconds} s");
+                // Along the crest of a bank that hides the water behind it, one pixel shows some of both: the next one is water.
+                let water = |[i, j]: [f32; 2]| {
+                    let spot = board.pick([px as f32 + 0.5 + i, py as f32 + 0.5 + j]);
+                    spot.is_some_and(|(at, on)| on == tile as u32 && at[0] > shore)
+                };
+                let beside = [[0., 0.], [1., 0.], [-1., 0.], [0., 1.], [0., -1.]];
+                assert!(beside.into_iter().any(water), "{px}, {py} at {seconds} s");
             }
             assert!(changed > 40, "{changed} pixels at {zoom}x, lean {lean}");
         }

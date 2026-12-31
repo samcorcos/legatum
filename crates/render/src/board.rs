@@ -64,8 +64,8 @@ use wgpu::{
 
 /// The sides a hex's road leaves by, a bit for each, and how far it strays from the middle ([`scatter::strays`]).
 type Way = (u8, [f32; 2]);
-/// A work's model, the roads it was turned for, the towns next door with their size then, and its turn.
-type Turned = (&'static str, Way, Vec<(u32, f32)>, f32);
+/// A work's model, the roads it was turned for, the towns next door with their size then, and how it stands.
+type Turned = (&'static str, Way, Vec<(u32, f32)>, works::Placed);
 
 /// How far from its middle a hex may colour the ground, to each side: the hexes that `grounds_at` in ground.wgsl weighs lie
 /// up to 62.4 units off, the edges wander by 13, and a stroke takes its colour from up to 8.5 units aside.
@@ -179,7 +179,8 @@ pub struct Board {
     work_z: BTreeMap<u32, f32>,
     /// Cached center and slope factor of every known hill and mountain tile for `wanted_pages`.
     steep: Vec<([f32; 2], f32)>,
-    /// Which way a model faces on a hex with these roads. The rivers by it count too, so new ones empty its place.
+    /// How a work is laid out and which way it faces on a hex with these roads. The rivers by it count too, so new ones empty its
+    /// place.
     turns: BTreeMap<u32, Turned>,
     /// The lots of each town pack that is here.
     lots: BTreeMap<String, Vec<plan::Lot>>,
@@ -953,8 +954,10 @@ impl Board {
             let next_door = self.cities.iter().filter(|c| beside.contains(&c.tile));
             let towns: Vec<_> = next_door.map(|c| (c.tile, reach(c))).collect();
             let afloat = matches!(terrain, Terrain::Ocean | Terrain::Coast);
-            let turn = match self.turns.get(&tile) {
-                Some((of, by, near, turn)) if (*of, *by) == (model, way) && *near == towns => *turn,
+            let (model, turn) = match self.turns.get(&tile) {
+                Some((of, by, near, placed)) if (*of, *by) == (model, way) && *near == towns => {
+                    *placed
+                }
                 _ => {
                     // Off the water and off a town beside it, and with room for that as large as it may ever grow.
                     let taken = |[a, b]: [f32; 2]| {
@@ -969,9 +972,9 @@ impl Board {
                             [now.min(far - t.1), later.min(far - towns::MOST)]
                         })
                     };
-                    let turn = feet.turn(model, tile as usize, way, taken);
-                    self.turns.insert(tile, (model, way, towns, turn));
-                    turn
+                    let placed = feet.place(model, tile as usize, way, taken);
+                    self.turns.insert(tile, (model, way, towns, placed));
+                    placed
                 }
             };
             let work = Work {
@@ -5556,7 +5559,7 @@ mod tests {
             let ruin = serde_json::json!([0, [{"tile": RUIN, "kind": "Ruin"}]]);
             board.update_sites(&ruin.to_string()).unwrap();
             let mut roads = [0u8; 56];
-            roads[RUIN] = 0b010101;
+            roads[RUIN] = 0b101010;
             board.update_roads(&roads).unwrap();
             board.prepare(d, q);
         };

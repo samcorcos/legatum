@@ -450,8 +450,7 @@ pub enum BuildingKind {
     KennedySpaceCenter,
     FertilizerWorks,
     HaberBoschPlant,
-    /// Industry (Beta) (#3691): independent converter building turning `1 Niter + 1 Coal` into
-    /// `1 Munitions`, twice a turn.
+    /// Independent Industry building that makes two Munitions a turn.
     MunitionsWorks,
     /// Independent Industry building that makes two Microchips a turn.
     ChipFab,

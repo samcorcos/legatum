@@ -20,7 +20,6 @@
 
 use crate::scripted::Planner;
 use legatum_core::data;
-use legatum_core::industry::SupplyKind;
 use legatum_core::{Faction, Order, ScienceConversion, TechId};
 
 /// Value every technology has for opening the next era, so no technology is worth nothing.
@@ -165,7 +164,7 @@ impl Planner<'_> {
         if signals.urgent || signals.arms_race || signals.war_plan {
             return false;
         }
-        let chips = self.stock_left().uses(SupplyKind::Microchips);
+        let chips = self.stock_left().times(legatum_core::recursive_ai::COST);
         let forgone = turns * converted;
         let payback = turns + (forgone + again.gain - 1) / again.gain;
         let expected = legatum_core::data::EXPECTED_GAME_TURNS as i32 - v.turn as i32;
@@ -334,9 +333,11 @@ impl Planner<'_> {
         let proactive = (self.decisions.air_offense & 1) != 0;
         if proactive {
             let has = |kind| {
-                v.stockpiles
-                    .iter()
-                    .any(|s| s.kind == kind && (s.affordable() > 0 || !s.deposits.is_empty()))
+                v.stockpiles.iter().any(|s| {
+                    s.kind == kind
+                        && (s.free() >= legatum_core::industry::SMALL_COST
+                            || !s.deposits.is_empty())
+                })
             };
             let has_oil = has(legatum_core::SupplyKind::Oil);
             let has_silicon = has(legatum_core::SupplyKind::Silicon);
@@ -1323,11 +1324,16 @@ mod tests {
         view.diplomacy.legacy = false;
         view.rule_experiments.industry = true;
         view.economy.science_per_turn.total = 300;
-        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, chips, 0)].into();
+        view.stockpiles = vec![crate::fixture::stockpile(
+            legatum_core::SupplyKind::Microchips,
+            chips,
+            0,
+        )]
+        .into();
         view.research.again = Some(legatum_core::recursive_ai::AgainView {
             percent: 10,
             cost: 1510,
-            microchips: 10,
+            microchips: 30,
             under_way: false,
             blocker: None,
             gain,
@@ -1347,27 +1353,27 @@ mod tests {
     #[test]
     fn recursive_ai_is_repeated_only_when_it_pays_and_chips_for_a_weapon_are_left() {
         // Six turns without 150 converted Science, repaid at 30 Production a turn: 36 turns.
-        assert!(repeats(&finished_view(20, 30)));
-        assert!(!repeats(&finished_view(19, 30)));
-        assert!(!repeats(&finished_view(20, 9)));
-        assert!(!repeats(&finished_view(20, 0)));
+        assert!(repeats(&finished_view(60, 30)));
+        assert!(!repeats(&finished_view(59, 30)));
+        assert!(!repeats(&finished_view(60, 9)));
+        assert!(!repeats(&finished_view(60, 0)));
         // The older fixtures' empires are all at War.
-        let mut war = finished_view(20, 30);
+        let mut war = finished_view(60, 30);
         war.diplomacy.legacy = true;
         assert!(!repeats(&war));
-        let mut late = finished_view(20, 30);
+        let mut late = finished_view(60, 30);
         late.turn = 265;
         assert!(!repeats(&late));
-        let mut ending = finished_view(20, 30);
+        let mut ending = finished_view(60, 30);
         ending.turn_limit = Some(220);
         assert!(!repeats(&ending));
-        let mut under_way = finished_view(20, 30);
+        let mut under_way = finished_view(60, 30);
         under_way.research.again.as_mut().unwrap().under_way = true;
         assert!(!repeats(&under_way));
-        let mut blocked = finished_view(20, 30);
-        blocked.research.again.as_mut().unwrap().blocker = Some("Needs 10 Microchips".into());
+        let mut blocked = finished_view(60, 30);
+        blocked.research.again.as_mut().unwrap().blocker = Some("Needs 30 Microchips".into());
         assert!(!repeats(&blocked));
-        let mut older = finished_view(20, 30);
+        let mut older = finished_view(60, 30);
         older.research.again = None;
         assert!(!repeats(&older));
     }
@@ -1381,7 +1387,7 @@ mod tests {
             .city(2, ME, off(5, 9), 3)
             .city(3, ME, off(5, 13), 3)
             .build();
-        let finished = finished_view(20, 1);
+        let finished = finished_view(60, 1);
         view.diplomacy.legacy = false;
         view.rule_experiments = finished.rule_experiments;
         view.stockpiles = finished.stockpiles.clone();

@@ -2179,8 +2179,7 @@ mod tests {
     #[test]
     fn forecast_escort_crosses_a_shooter_or_siege_buyer() {
         use legatum_core::{
-            Event, PlayerId, TechId, Terrain, game::spawn_unit, industry, player_view,
-            resolve_turn, stockpile,
+            Event, PlayerId, TechId, Terrain, game::spawn_unit, industry, player_view, resolve_turn,
         };
         let (mut state, settler, escort, middle, to) = escort_position();
         let target = Hex::new(13, 22);
@@ -2191,8 +2190,8 @@ mod tests {
         spawn_unit(&mut state, PlayerId::BARBARIAN, UnitKind::Spearman, target);
         state.map.get_mut(middle).unwrap().owner = Some(ME);
         state.player_mut(ME).techs.insert(TechId::Mathematics);
-        if let Some(kind) = industry::siege_supply_kind(state.setup.rule_experiments) {
-            state.player_mut(ME).stock.insert(kind, stockpile::COST);
+        if let Some(cost) = industry::siege_cost(state.setup.rule_experiments) {
+            state.player_mut(ME).stock.insert(cost.kind, cost.amount);
         }
         let v = player_view(&state, ME);
         let troop = |id| v.units.iter().find(|u| u.id == id).unwrap();

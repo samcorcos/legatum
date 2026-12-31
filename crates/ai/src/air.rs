@@ -892,6 +892,9 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .and_then(|d| d.options.iter().find(|o| o.item == *item))
                 .and_then(|o| o.buy_cost)
                 .unwrap_or(0),
+            Order::MarketBuy { kind, amount } => crate::market::row(view, *kind)
+                .and_then(|m| legatum_core::market::buy_total(*kind, m.q, *amount))
+                .unwrap_or(0),
             Order::BuyTile { city, tile } => view
                 .cities
                 .iter()
@@ -986,7 +989,7 @@ fn hold_or_upgrade(
             || data::unit_stats(to).range > data::unit_stats(plane.kind).range
             || (to == UnitKind::StealthFighter
                 && view.cities.iter().any(|c| view.at_war(view.me, c.owner))))
-        && stock.pay(&legatum_core::industry::upgrade_supply_needs(
+        && stock.pay(&legatum_core::industry::upgrade_costs(
             view.rule_experiments,
             plane.kind,
             to,
@@ -1238,14 +1241,14 @@ mod tests {
             factory_cities: vec![legatum_core::CityId(2)],
             ..Default::default()
         });
-        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, 10, 0)].into();
+        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, 30, 0)].into();
         upgradable(&mut view.aircraft[0], UnitKind::JetBomber, 140);
         let upgrade = |view: &PlayerView| {
             let mut stock = crate::supply::Stock::of(view);
             hold_or_upgrade(view, &view.aircraft[0], 500, 0, 0, &mut stock, false, false)
         };
         assert!(upgrade(&view).is_some());
-        view.stockpiles[0].held = 9;
+        view.stockpiles[0].held = 29;
         assert!(upgrade(&view).is_none());
     }
 

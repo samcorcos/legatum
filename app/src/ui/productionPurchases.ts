@@ -6,11 +6,11 @@ import { hexEq, tileIndex } from '../hex';
 import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands, UNIT_ACTIONS } from '../orders';
 import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
-import type { Breakdown, BuildingKind, CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, StockpileView, SupplyKind, UnitKind, UnitView } from '../types';
-import { itemSupplyKinds, upgradeSupplyKinds } from '../resources';
-import { COST, freeStock, inputShortage, materialShortage, shortKind } from '../stockpile';
-import { isIndustryMode, worksInputs, worksTake } from '../industry';
-import { withWorksIncome } from '../reserves';
+import type { Breakdown, BuildingKind, CityView, Cost, Order, OrderError, PlayerView, ProductionItem, ProductionOption, StockpileView, SupplyKind, UnitKind, UnitView } from '../types';
+import { itemCosts, upgradeCosts } from '../resources';
+import { SMALL_COST, amountOf, freeStock, materialShortage, shortKind } from '../stockpile';
+import { isIndustryMode } from '../industry';
+import { purchaseCost } from '../market';
 import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
@@ -38,9 +38,10 @@ const quotedBuyCost = (option: ProductionOption, orders: readonly Order[], error
   return Math.floor(prod * quote.gold_percent * (100 - (quote.discount_percent ?? 0)) / 10000);
 };
 
-type SpendOrder = Extract<Order, { type: 'UpgradeUnit' | 'UpgradeSiege' | 'UpgradeAircraft' | 'BuyItem' | 'BuyTile' }>;
+type SpendOrder = Extract<Order, { type: 'UpgradeUnit' | 'UpgradeSiege' | 'UpgradeAircraft' | 'BuyItem' | 'BuyTile' | 'MarketBuy' }>;
+type LateOrder = Exclude<SpendOrder, { type: 'UpgradeUnit' | 'UpgradeSiege' }>;
 const phase = (order: SpendOrder) => order.type === 'UpgradeUnit' || order.type === 'UpgradeSiege' ? 0
-  : order.type === 'BuyItem' || order.type === 'BuyTile' ? 1 : 2;
+  : order.type === 'UpgradeAircraft' ? 2 : 1;
 
 /** "you have N", or, when queued orders already reserve part of the treasury, "N left after your queued orders". */
 export const goldOnHand = (gold: number, view: PlayerView) => gold === view.economy.gold ? `you have ${thousands(gold)}` : `${thousands(gold)} left after your queued orders`;
@@ -52,9 +53,9 @@ const isConstructedItem = (item: ProductionItem): boolean =>
   item.kind === 'Building' || item.kind === 'Wonder' || item.kind === 'Improvement';
 
 /** What an upgrade to `to` costs in materials: the view's own answer for `upgrade_to`, the exported table for an earlier step. */
-const upgradeKinds = (unit: UnitView, view: PlayerView, to: UnitKind): readonly SupplyKind[] => {
-  if (to !== unit.upgrade_to) return upgradeSupplyKinds(unit.kind, to, isIndustryMode(view));
-  return unit.upgrade_supply_needs?.length ? unit.upgrade_supply_needs : unit.upgrade_need ? [unit.upgrade_need] : [];
+const upgradeNeeds = (unit: UnitView, view: PlayerView, to: UnitKind): readonly Cost[] => {
+  if (to !== unit.upgrade_to) return upgradeCosts(unit.kind, to, isIndustryMode(view));
+  return unit.upgrade_supply_needs?.length ? unit.upgrade_supply_needs : unit.upgrade_need ? [{ kind: unit.upgrade_need, amount: SMALL_COST }] : [];
 };
 
 /** The upgrade a unit can take from `stock` (core `rules::units::supplied_upgrade_plan`). */
@@ -63,11 +64,11 @@ export interface ResolvedUpgradePlan {
   steps: UnitKind[];
   cost: number | null;
   breakdown: Breakdown | null;
-  /** The materials it costs, `COST` of each. */
-  needs: readonly SupplyKind[];
+  /** What it costs in materials. */
+  needs: readonly Cost[];
   blocker: string | null;
   /** The newer unit the stockpiles can't pay for, and why. */
-  heldBack: { to: UnitKind; need: SupplyKind; reason: string } | null;
+  heldBack: { to: UnitKind; need: SupplyKind; amount: number; reason: string } | null;
 }
 
 export function resolveUpgradePlan(unit: UnitView, view: PlayerView, stock: Stock = view.stockpiles ?? []): ResolvedUpgradePlan | null {
@@ -79,13 +80,17 @@ export function resolveUpgradePlan(unit: UnitView, view: PlayerView, stock: Stoc
   const cost = noGold ? unit.upgrade_cost ?? breakdown?.total ?? null : breakdown?.total ?? unit.upgrade_cost ?? null;
   const held = unit.upgrade_held_back;
   const plan: ResolvedUpgradePlan = {
-    to: newest, steps, cost, breakdown, needs: upgradeKinds(unit, view, newest),
+    to: newest, steps, cost, breakdown, needs: upgradeNeeds(unit, view, newest),
     // Orders only ever spend materials before an upgrade, so the core's own refusal always stands.
     blocker: unit.upgrade_supply_blocker ?? null,
-    heldBack: held ? { to: held.to, need: held.supply_need ?? held.need, reason: held.reason } : null,
+    heldBack: null,
   };
+  if (held) {
+    const need = held.supply_need ?? held.need;
+    plan.heldBack = { to: held.to, need, amount: amountOf(upgradeNeeds(unit, view, held.to), need), reason: held.reason };
+  }
   if (plan.blocker) return plan;
-  const short = (to: UnitKind) => materialShortage(stock, upgradeKinds(unit, view, to));
+  const short = (to: UnitKind) => materialShortage(stock, upgradeNeeds(unit, view, to));
   const reason = short(newest);
   if (!reason) return plan;
   // Earlier orders took the materials: the core then upgrades as far as what is left allows.
@@ -93,11 +98,11 @@ export function resolveUpgradePlan(unit: UnitView, view: PlayerView, stock: Stoc
   for (let k = steps.length - 1; stepCosts && k >= 1; k--) {
     const to = steps[k - 1]!;
     if (short(to)) continue;
-    const need = plan.needs.find((kind) => materialShortage(stock, [kind]))!;
+    const need = plan.needs.find((c) => materialShortage(stock, [c]))!;
     return {
-      ...plan, to, steps: steps.slice(0, k), needs: upgradeKinds(unit, view, to),
+      ...plan, to, steps: steps.slice(0, k), needs: upgradeNeeds(unit, view, to),
       cost: noGold ? cost : stepCosts.slice(0, k).reduce((sum, v) => sum + v, 0),
-      heldBack: { to: newest, need, reason },
+      heldBack: { to: newest, need: need.kind, amount: need.amount, reason },
     };
   }
   return { ...plan, blocker: reason };
@@ -138,29 +143,15 @@ export function eligibleUpgradeTarget(unit: UnitView, view: PlayerView, gold: nu
 /** One change to a stockpile: `held` spent, or `aside` set aside (or given back) for a build. */
 interface Move { phase: number; at: number; kind: SupplyKind; held: number; aside: number; by?: { city: number; item: ProductionItem } }
 
-/** `stock` with `COST` of each kind in `back` no longer set aside. */
-const givenBack = (stock: Stock, back: readonly SupplyKind[]): Stock =>
-  back.length ? stock.map((s) => (back.includes(s.kind) ? { ...s, set_aside: Math.max(0, (s.set_aside ?? 0) - COST) } : s)) : stock;
+/** `stock` with `back` no longer set aside. */
+const givenBack = (stock: Stock, back: readonly Cost[]): Stock =>
+  back.length ? stock.map((s) => (amountOf(back, s.kind) ? { ...s, set_aside: Math.max(0, (s.set_aside ?? 0) - amountOf(back, s.kind)) } : s)) : stock;
 
-/** `stock` with what `works` would take each turn added to what the standing works take (core `stockpile::claimed`). */
-function withWorks(view: PlayerView, stock: Stock, works: readonly (ProductionItem | null)[]): Stock {
-  const takes = works.map((item) => worksTake(item, view.research?.known ?? [], isIndustryMode(view)));
-  // Each Haber–Bosch Plant stops 1 of the Steel that comes in, and Machines are made of Steel (core `stockpile::comes_in_beside`).
-  const plants = works.filter((item) => item?.kind === 'Building' && item.building === 'HaberBoschPlant').length;
-  const steel = (stock.find((s) => s.kind === 'Steel')?.comes_in ?? 0) - plants;
-  return stock.map((s) => {
-    const more = takes.reduce((n, take) => n + (take[s.kind] ?? 0), 0);
-    const comesIn = plants && s.kind === 'Machines' ? Math.max(0, Math.min(s.comes_in ?? 0, steel)) : s.comes_in;
-    return more || comesIn !== s.comes_in ? { ...s, works_take: (s.works_take ?? 0) + more, comes_in: comesIn } : s;
-  });
-}
-
-/** Why `stock` can't start or buy `item`: a material it costs, or an input a new works lacks beside the `others` being built or bought. */
-const itemShortage = (view: PlayerView, stock: Stock, item: ProductionItem | null, others: readonly (ProductionItem | null)[]): string | null =>
-  materialShortage(stock, itemSupplyKinds(view, item)) ?? inputShortage(withWorks(view, stock, others), worksInputs(item, view.research?.known ?? [], isIndustryMode(view)));
+/** Why `stock` can't start or buy `item`: a material it costs. */
+const itemShortage = (view: PlayerView, stock: Stock, item: ProductionItem | null): string | null => materialShortage(stock, itemCosts(view, item));
 
 /** One queued order this turn's Gold and materials pay for. */
-export interface SpendEntry { order: SpendOrder; index: number; gold: number; supplies: readonly SupplyKind[] }
+export interface SpendEntry { order: SpendOrder; index: number; gold: number; supplies: readonly Cost[] }
 
 /** Core `rules/mod.rs::resolve_turn`: unit orders (including Siege and land upgrades), `cities::apply_city_orders` in
  * list order, then `air::resolve_ranged_phase` upgrades by plane id. Purchases, upgrades and Siege pay their materials
@@ -175,11 +166,11 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   const rank = (order: SpendOrder, index: number): [number, number] => [phase(order), order.type === 'UpgradeAircraft' ? order.plane : index];
   const earlier = (ap: number, an: number, bp: number, bn: number) => ap < bp || (ap === bp && an < bn);
 
-  let rows: Stock = view.stockpiles ?? [];
+  const rows: Stock = view.stockpiles ?? [];
   const moves: Move[] = [];
-  const pay = (order: SpendOrder, index: number, kinds: readonly SupplyKind[]) => {
+  const pay = (order: SpendOrder, index: number, costs: readonly Cost[]) => {
     const [p, at] = rank(order, index);
-    for (const kind of kinds) moves.push({ phase: p, at, kind, held: -COST, aside: 0 });
+    for (const { kind, amount } of costs) moves.push({ phase: p, at, kind, held: -amount, aside: 0 });
   };
   /** The stockpiles after the moves that `counts` picks. */
   const stockAfter = (counts: (m: Move) => boolean = () => true): StockpileView[] => {
@@ -211,10 +202,10 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
       acted.add(unit.id);
     }
     if (order.type === 'RemoveSiege' && unit?.siege && !rejected.has(i)) {
-      for (const kind of siegeSupplyKinds(view)) moves.push({ phase: 0, at: i, kind, held: COST, aside: 0 });
+      for (const { kind, amount } of siegeCosts(view)) moves.push({ phase: 0, at: i, kind, held: amount, aside: 0 });
     }
     if (rejected.has(i) || (order.type !== 'UpgradeUnit' && order.type !== 'UpgradeSiege')) return;
-    let gold: number, supplies: readonly SupplyKind[];
+    let gold: number, supplies: readonly Cost[];
     if (order.type === 'UpgradeUnit') {
       const plan = unit ? resolveUpgradePlan(unit, view, stockBefore(0, i)) : null;
       if (plan?.blocker) return;
@@ -222,7 +213,7 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
       supplies = plan?.needs ?? [];
     } else {
       gold = unit?.siege_offer?.price.total ?? 0;
-      supplies = siegeSupplyKinds(view);
+      supplies = siegeCosts(view);
     }
     if (gold > remaining || materialShortage(stockBefore(0, i), supplies)) return;
     remaining -= gold;
@@ -232,22 +223,23 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
 
   // Purchases and aircraft upgrades against the treasury the unit orders leave. Air validation checks the starting
   // treasury; at resolution it runs after city spending, so a later unaffordable order reserves nothing.
-  const quoteLate = (order: Extract<SpendOrder, { type: 'BuyItem' | 'BuyTile' | 'UpgradeAircraft' }>, index: number): Pick<SpendEntry, 'gold' | 'supplies'> => {
+  const quoteLate = (order: LateOrder, index: number): Pick<SpendEntry, 'gold' | 'supplies'> => {
     if (order.type === 'UpgradeAircraft') {
       const plane = view.aircraft?.find((a) => a.id === order.plane);
       const option = plane?.upgrade_options?.find((o) => (order.to ? o.via === order.to : true));
-      return { gold: option?.cost ?? plane?.upgrade_cost ?? 0, supplies: plane && option ? upgradeSupplyKinds(plane.kind, option.to, industry) : [] };
+      return { gold: option?.cost ?? plane?.upgrade_cost ?? 0, supplies: plane && option ? upgradeCosts(plane.kind, option.to, industry) : [] };
     }
+    if (order.type === 'MarketBuy') return { gold: purchaseCost(view, order.kind, order.amount) ?? 0, supplies: [] };
     if (order.type === 'BuyTile') return { gold: cities.find((c) => c.id === order.city)?.detail?.buyable_tiles.find((b) => hexEq(b.tile, order.tile))?.price ?? 0, supplies: [] };
     const option = cities.find((c) => c.id === order.city)?.detail?.options.find((o) => sameItem(o.item, order.item));
-    return { gold: option ? quotedBuyCost(option, orders, errors, index) ?? 0 : 0, supplies: itemSupplyKinds(view, order.item) };
+    return { gold: option ? quotedBuyCost(option, orders, errors, index) ?? 0 : 0, supplies: itemCosts(view, order.item) };
   };
   let heldForCity = 0;
   /** Pays for a purchase or an aircraft upgrade, unless the Gold or the materials left are short. `finishes`: it buys the city's build in progress, which gives back what it set aside. */
-  const payLate = (order: Extract<SpendOrder, { type: 'BuyItem' | 'BuyTile' | 'UpgradeAircraft' }>, index: number, finishes = false) => {
+  const payLate = (order: LateOrder, index: number, finishes = false) => {
     const entry: SpendEntry = { order, index, ...quoteLate(order, index) };
     const left = givenBack(stockAfter(), finishes ? entry.supplies : []);
-    if (entry.gold > remaining - heldForCity || (order.type === 'BuyItem' ? itemShortage(view, left, order.item, otherWorks(finishes ? order.city : null)) : materialShortage(left, entry.supplies))) return;
+    if (entry.gold > remaining - heldForCity || materialShortage(left, entry.supplies)) return;
     remaining -= entry.gold;
     affordableSpend.add(index);
     entries.push(entry);
@@ -258,11 +250,6 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   // (core `rules/cities.rs`): buying the active building, wonder or improvement finishes it
   // immediately and advances the queue to the first startable item.
   const effectiveProducing = new Map<number, ProductionItem | null>();
-  /** What is being built outside city `except`, and what is bought: new works count what these take. */
-  const otherWorks = (except: number | null): (ProductionItem | null)[] => [
-    ...[...effectiveProducing].flatMap(([id, item]) => (id === except ? [] : [item])),
-    ...entries.flatMap(({ order }) => (order.type === 'BuyItem' ? [order.item] : [])),
-  ];
   const effectiveQueue = new Map<number, ProductionItem[]>();
   const effectiveAutomation = new Map<number, string | null>();
   const effectiveAutoQueued = new Map<number, ProductionItem | null>();
@@ -301,9 +288,9 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   const switchCityBuild = (cityId: number, nextItem: ProductionItem | null, at: number): boolean => {
     const prev = effectiveProducing.get(cityId) ?? null;
     if (sameItem(prev, nextItem)) return true;
-    if (itemShortage(view, givenBack(stockAfter(), itemSupplyKinds(view, prev)), nextItem, otherWorks(cityId))) return false;
-    for (const kind of itemSupplyKinds(view, prev)) moves.push({ phase: 1, at, kind, held: 0, aside: -COST, by: { city: cityId, item: prev! } });
-    for (const kind of itemSupplyKinds(view, nextItem)) moves.push({ phase: 1, at, kind, held: 0, aside: COST, by: { city: cityId, item: nextItem! } });
+    if (itemShortage(view, givenBack(stockAfter(), itemCosts(view, prev)), nextItem)) return false;
+    for (const { kind, amount } of itemCosts(view, prev)) moves.push({ phase: 1, at, kind, held: 0, aside: -amount, by: { city: cityId, item: prev! } });
+    for (const { kind, amount } of itemCosts(view, nextItem)) moves.push({ phase: 1, at, kind, held: 0, aside: amount, by: { city: cityId, item: nextItem! } });
     effectiveProducing.set(cityId, nextItem);
     return true;
   };
@@ -340,20 +327,19 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     } else if (item.kind === 'Unit') {
       if (item.unit === 'Settler' && c.population < 2) return false;
     }
-    const kinds = itemSupplyKinds(view, item);
-    if (item.kind === 'Unit' && kinds.includes('Machines') && !runningFactories.has(c.id)) return false;
-    return !itemShortage(view, stockAfter((m) => m.phase === 0 || (m.phase === 1 && m.at <= at)), item, otherWorks(c.id));
+    if (item.kind === 'Unit' && amountOf(itemCosts(view, item), 'Machines') > 0 && !runningFactories.has(c.id)) return false;
+    return !itemShortage(view, stockAfter((m) => m.phase === 0 || (m.phase === 1 && m.at <= at)), item);
   };
+  const again: Cost = { kind: 'Microchips', amount: view.research?.again?.microchips ?? 0 };
   let repeating = !!view.research?.again?.under_way;
   orders.forEach((o, i) => {
     if (rejected.has(i)) return;
-    if (o.type === 'SetReserve') rows = rows.map((s) => s.kind === o.kind ? { ...s, keep: o.keep } : s);
     // Recursive AI again pays its Microchips once, with the city orders (core `recursive_ai::start`).
-    if (o.type === 'SetResearch' && o.tech === 'RecursiveAi' && view.research?.again && !repeating && !materialShortage(stockAfter(), ['Microchips'])) {
+    if (o.type === 'SetResearch' && o.tech === 'RecursiveAi' && view.research?.again && !repeating && !materialShortage(stockAfter(), [again])) {
       repeating = true;
-      moves.push({ phase: 1, at: i, kind: 'Microchips', held: -COST, aside: 0 });
+      moves.push({ phase: 1, at: i, kind: again.kind, held: -again.amount, aside: 0 });
     }
-    if (o.type === 'BuyItem' || o.type === 'BuyTile') {
+    if (o.type === 'BuyItem' || o.type === 'BuyTile' || o.type === 'MarketBuy') {
       const finishes = o.type === 'BuyItem' && isConstructedItem(o.item) && sameItem(effectiveProducing.get(o.city) ?? null, o.item);
       payLate(o, i, finishes);
     }
@@ -411,8 +397,6 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     .forEach(({ order, index }) => payLate(order, index));
 
   const gold = remaining;
-  const planned = withWorksIncome(view, orders.filter((_, i) => !rejected.has(i)), stockAfter());
-  rows = rows.map((s, i) => ({ ...s, income: planned[i]!.income }));
   const stock = stockAfter();
   /** Gold and stockpiles when this action pays, after the queued ones that pay first. */
   const before = (order: SpendOrder, index = orders.length) => {
@@ -443,40 +427,26 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     const then = stockBefore(0, orders.length);
     return { gold, stock: then.map((s, i) => (freeStock(s) <= freeStock(stock[i]!) ? s : stock[i]!)) };
   };
-  return { gold, stock, entries, before, available, disbandedAircraft, effectiveProducing, otherWorks };
+  return { gold, stock, entries, before, available, disbandedAircraft, effectiveProducing };
 }
 export type PendingSpend = ReturnType<typeof pendingSpend>;
 
-/** Free Steel that would feed a Factory if the player let buildings use all of it. */
-export function keptSteel(view: PlayerView, pending: PendingSpend, city: CityView) {
-  const steel = withWorks(view, pending.stock, pending.otherWorks(city.id)).find((s) => s.kind === 'Steel');
-  return steel && steel.keep > 0 && !inputShortage([{ ...steel, keep: 0 }], ['Steel']) ? steel : null;
-}
-
-/** What Siege costs in materials (core `industry::siege_supply_kind`). */
-export const siegeSupplyKinds = (view: Pick<PlayerView, 'industry' | 'rule_experiments'>): readonly SupplyKind[] =>
-  !SIEGE_USES_IRON ? [] : isIndustryMode(view) ? ['Steel'] : ['Iron'];
+/** What Siege costs in materials (core `industry::siege_cost`). */
+export const siegeCosts = (view: Pick<PlayerView, 'industry' | 'rule_experiments'>): readonly Cost[] =>
+  SIEGE_USES_IRON ? [{ kind: isIndustryMode(view) ? 'Steel' : 'Iron', amount: SMALL_COST }] : [];
 
 /**
  * Why `city` can't pay for `option` in materials once this turn's queued orders are counted. The core's own `base`
  * refusal stands word for word unless an order changed what is free. `credit`: how much of each material the city
  * would get back, before and after the orders.
  */
-function liveShortage(view: PlayerView, city: CityView, option: ProductionOption, pending: PendingSpend, base: string | null, credit: { start: ProductionItem | null; now: ProductionItem | null }): string | null {
+function liveShortage(view: PlayerView, option: ProductionOption, pending: PendingSpend, base: string | null, credit: { start: ProductionItem | null; now: ProductionItem | null }): string | null {
   // "Needs a working Factory" and other refusals about this city, not the stockpiles.
   if (base && !shortKind(base)) return base;
-  const kinds = option.supply_needs?.length ? option.supply_needs : itemSupplyKinds(view, option.item);
-  const inputs = worksInputs(option.item, view.research?.known ?? [], isIndustryMode(view));
-  const start = itemSupplyKinds(view, credit.start), now = itemSupplyKinds(view, credit.now);
-  const given = (stock: Stock, back: readonly SupplyKind[]) => stock.filter((s) => kinds.includes(s.kind) || inputs.includes(s.kind)).map((s) => ({
-    ...s,
-    set_aside: Math.max(0, (s.set_aside ?? 0) - (back.includes(s.kind) ? COST : 0)),
-  }));
-  const building = view.cities.flatMap((c) => (c.owner !== view.me || (credit.start && c.id === city.id) ? [] : [c.detail?.producing ?? null]));
-  const before = given(withWorks(view, view.stockpiles ?? [], building), start);
-  const after = given(withWorks(view, pending.stock, pending.otherWorks(credit.now ? city.id : null)), now);
-  if (after.every((s, i) => s.keep === before[i]!.keep && freeStock(s) === freeStock(before[i]!) && s.works_take === before[i]!.works_take && s.comes_in === before[i]!.comes_in)) return base;
-  return materialShortage(after, kinds) ?? inputShortage(after, inputs);
+  const costs = option.supply_needs?.length ? option.supply_needs : itemCosts(view, option.item);
+  const free = (stock: Stock, back: ProductionItem | null) => givenBack(stock.filter((s) => amountOf(costs, s.kind)), itemCosts(view, back));
+  const before = free(view.stockpiles ?? [], credit.start), after = free(pending.stock, credit.now);
+  return after.every((s, i) => freeStock(s) === freeStock(before[i]!)) ? base : materialShortage(after, costs);
 }
 
 /**
@@ -484,7 +454,7 @@ function liveShortage(view: PlayerView, city: CityView, option: ProductionOption
  * Siege. The build it replaces gives its own materials back.
  */
 export function liveResourceBlocker(view: PlayerView, city: CityView, option: ProductionOption, pending: PendingSpend): string | null {
-  return liveShortage(view, city, option, pending, option.resource_blocker ?? null, { start: city.detail?.producing ?? null, now: pending.effectiveProducing.get(city.id) ?? null });
+  return liveShortage(view, option, pending, option.resource_blocker ?? null, { start: city.detail?.producing ?? null, now: pending.effectiveProducing.get(city.id) ?? null });
 }
 
 /**
@@ -526,8 +496,8 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
       if (hangarFreed || !viewBlocker || o.buy_block === 'resource') {
         // Buying a building in progress uses what it set aside; a bought unit leaves the build in progress alone.
         const building = (item: ProductionItem | null | undefined) => (item && o.item.kind !== 'Unit' && sameItem(item, o.item) ? item : null);
-        // A selected purchase already paid against the setting in force at its place in the list.
-        viewBlocker = selectedOwnBuy ? null : liveShortage(view, city, o, spend, o.buy_block === 'resource' ? o.buy_blocker ?? null : hangarFreed ? o.resource_blocker ?? null : null, {
+        // A selected purchase has already paid.
+        viewBlocker = selectedOwnBuy ? null : liveShortage(view, o, spend, o.buy_block === 'resource' ? o.buy_blocker ?? null : hangarFreed ? o.resource_blocker ?? null : null, {
           start: building(city.detail?.producing), now: building(spend.effectiveProducing.get(city.id)),
         });
       }

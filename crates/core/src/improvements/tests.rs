@@ -608,7 +608,7 @@ fn bare_hill_mine_seamlessly_becomes_strategic_mine_on_reveal() {
     );
     assert_eq!(
         crate::rules::test_support::income(&s, P0, crate::industry::SupplyKind::Iron),
-        crate::resources::SUPPLY_PER_DEPOSIT + crate::resources::SUPPLY_PER_MINE
+        crate::resources::SUPPLY_PER_MINE
     );
 
     // Reveal Coal: tile is already improved, so it seamlessly yields Coal Mine (+3 Prod with IronWorking) and +1 Coal a turn!
@@ -624,7 +624,7 @@ fn bare_hill_mine_seamlessly_becomes_strategic_mine_on_reveal() {
     );
     assert_eq!(
         crate::rules::test_support::income(&s, P0, crate::industry::SupplyKind::Coal),
-        crate::resources::SUPPLY_PER_DEPOSIT + crate::resources::SUPPLY_PER_MINE
+        crate::resources::SUPPLY_PER_MINE
     );
 }
 
@@ -847,7 +847,7 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
     );
     assert_eq!(
         crate::rules::test_support::income(&s, P0, crate::industry::SupplyKind::Oil),
-        crate::resources::SUPPLY_PER_DEPOSIT
+        0
     );
     let c = s.cities[&id].clone();
     assert_eq!(blocker(&s, &c, ImprovementKind::OilWell, oil_grass), None);
@@ -861,7 +861,7 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
     assert_eq!(s.map.get(oil_grass).unwrap().terrain_improvement, None);
     assert_eq!(
         crate::rules::test_support::income(&s, P0, crate::industry::SupplyKind::Oil),
-        crate::resources::SUPPLY_PER_DEPOSIT + crate::resources::SUPPLY_PER_MINE
+        crate::resources::SUPPLY_PER_MINE
     );
 
     // Revealing Niter on a Plains Farm keeps the Farm yielding +1 Food and lets SaltpetreWorks build.
@@ -901,7 +901,7 @@ fn hidden_resource_reveal_preserves_mismatched_terrain_improvements_until_replac
     );
     assert_eq!(
         crate::rules::test_support::income(&s, P0, crate::industry::SupplyKind::Coal),
-        crate::resources::SUPPLY_PER_DEPOSIT
+        0
     );
     assert_eq!(blocker(&s, &c, ImprovementKind::Mine, coal_forest), None);
 
@@ -975,7 +975,7 @@ fn ownership_transfers_buy_city_and_release_then_claim_never_turn_farm_into_oil_
     );
     assert_eq!(
         crate::rules::test_support::income(&s, p1, crate::industry::SupplyKind::Oil),
-        crate::resources::SUPPLY_PER_DEPOSIT
+        0
     );
 
     // 2. Simulate release-then-claim (tile becomes unowned, then claimed by P1).

@@ -1,7 +1,7 @@
 import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
-import { RESOURCE_INFO, withThe } from './resources';
+import { RESOURCE_INFO, aWorks, withThe } from './resources';
 import { concessionText } from './limitedWars';
 import { pointsText, positionParts, weightReason } from './position';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
@@ -13,7 +13,7 @@ import { STOP_REASON } from './automation';
 // Turn report: events -> human-readable lines, grouped and filterable. Battles are explained
 // with the numbers that decided them (pillar 5: no hidden math).
 import { improvementName, improvementTitle } from './improvements';
-import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeaceProposal, PlayerId, PlayerView, ProductionItem, Resource, SettledCity, SupplyKind, TechId, UnitKind, UpkeepPreview } from './types';
+import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeaceProposal, PlayerId, PlayerView, ProductionItem, Resource, SettledCity, TechId, UnitKind, UpkeepPreview } from './types';
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
@@ -35,7 +35,7 @@ import { othersLost, renameSeats } from './buyCity';
 import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from './plural';
 import { demanded, isOccupied, offerAct, type Demanded, type PeaceAct } from './limitedWars';
 import { DEMAND_GOLD, droppedWords, missionText, payerWords, prizeGiven } from './missions/catalog';
-import { COST } from './stockpile';
+import { SMALL_COST } from './stockpile';
 import { endedNote, endedText, isShort, paidGoods, paymentNote, paymentText, type PaidGood } from './peacePayments';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
@@ -94,8 +94,6 @@ export interface ReportLine {
   openInboxTeam?: number;
   /** Opens Quick deals → Buy pre-filtered to this strategic resource (e.g. Find Oil). */
   findResource?: Resource;
-  /** Your market order was not filled: opens the world market with the rest filled in. */
-  buyMore?: { kind: SupplyKind; amount: number; /** Nothing arrived, so it is no "more". */ none?: boolean };
   /** News that needs you and has no card of its own: This Turn names it in one line (`urgentNews.ts`). */
   urgent?: Urgent;
   /** Your own finished technology: clicking the line shows its unlock card again. */
@@ -1646,38 +1644,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'CityBought': case 'CapitalFell':
       return buyCityLine(e, ctx, mine);
-    case 'MarketBought': {
-      const you = e.player === ctx.me;
-      const opts = { players: [e.player] };
-      if (!e.short) return line('economy', `${who(ctx, e.player)} bought ${e.asked} ${e.kind} for ${e.gold} Gold`, opts);
-      const got = e.filled > 0 ? `only ${e.filled} of ${e.asked} ${e.kind} for ${e.gold} Gold` : e.asked === 1 ? `no ${e.kind}` : `none of the ${e.asked} ${e.kind}`;
-      const met = (e.rivals ?? []).filter((p) => (ctx.empireOf?.(p) ?? ctx.playerName(p)) !== UNKNOWN_EMPIRE);
-      const rivals = met.map((p) => whom(ctx, p));
-      const limit = e.short === 'Limit', shared = e.short === 'Shared';
-      // Units that did not divide evenly always went to another buyer.
-      if (e.unmet_rivals || met.length < (e.rivals ?? []).length || (shared && !rivals.length)) rivals.push(rivals.length ? 'others' : 'other empires');
-      // More than two names make the sentence too long to read.
-      if (rivals.length > 2) rivals.splice(1, rivals.length, 'others');
-      const why = limit ? `${e.asked === 1 ? '1' : `all ${e.asked}`} cost more than ${you ? 'your' : 'the'} limit of ${e.max_gold} Gold`
-        : shared ? 'the last ones went to them' : `${whom(ctx, e.player)} ran out of Gold`;
-      return line('economy', `${who(ctx, e.player)} got ${got}: ${rivals.length ? `${andList(rivals)} bought too, ${limit ? 'so' : 'and'} ${why}` : why}.`, {
-        ...opts, weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...(you ? { buyMore: { kind: e.kind, amount: e.asked - e.filled, ...(e.filled === 0 ? { none: true } : {}) } } : {}),
-        ...urgent(e.player, 'failed', e.filled > 0 ? `Bought ${e.filled} of ${e.asked} ${e.kind}` : `No ${e.kind} bought`),
-      });
-    }
+    case 'MarketBought':
+      return line('economy', `${who(ctx, e.player)} bought ${e.amount} ${e.kind} for ${e.gold} Gold`, { players: [e.player] });
     case 'MarketSold': {
       const standing = e.standing ?? 0;
-      const sold = e.filled === 0 ? (e.asked === 1 ? `no ${e.kind}` : `none of the ${e.asked} ${e.kind}`)
-        : `${e.short ? `${e.filled} of ${e.asked}` : e.filled} ${e.kind} for ${e.gold} Gold`;
-      const seller = standing > 0 && standing === e.filled ? `${possessive(ctx, e.player)} every-turn sale` : who(ctx, e.player);
-      const text = `${seller} sold ${sold}`;
-      const part = standing > 0 && standing < e.filled ? `. ${possessive(ctx, e.player)} every-turn sale made up ${standing} of them` : '';
-      const left = e.asked - e.filled;
-      const price = left === 1 ? 'because it would have sold for less than 1 Gold' : 'because they would have sold for less than 1 Gold each';
-      return e.short === 'Stock'
-        ? line('economy', `${text}${part}. ${who(ctx, e.player)} had ${e.filled ? `only ${e.filled}` : 'none'} free to sell.`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...urgent(e.player, 'failed', e.filled ? `Sold ${e.filled} of ${e.asked} ${e.kind}` : `No ${e.kind} sold`) })
-        : line('economy', !e.short ? `${text}${part}${part && '.'}` : e.filled === 0 ? `${text}, ${price}.`
-          : `${text}. ${who(ctx, e.player)} kept ${left}, which would have sold for less than 1 Gold${left === 1 ? '' : ' each'}.`, { players: [e.player] });
+      const seller = standing === e.amount ? `${possessive(ctx, e.player)} every-turn sale` : who(ctx, e.player);
+      const mixed = standing > 0 && standing < e.amount;
+      return line('economy', `${seller} sold ${e.amount} ${e.kind} for ${e.gold} Gold${mixed ? `. ${possessive(ctx, e.player)} every-turn sale made up ${standing} of them.` : ''}`, { players: [e.player] });
     }
     case 'ItemBought':
       return line('economy', `${ctx.cityName(e.city)} bought ${builtName(e.item, ctx, e.city, ctx.playerFaction?.(e.owner))} for ${e.gold} Gold`, {
@@ -1996,14 +1969,16 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const oilCrisis = Boolean(ctx.industry && e.resource === 'Oil');
       return e.city === null
         ? line('discoveries', oilCrisis
-          ? `${tech ? techName(tech, ctx.industry) : 'Research'} reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit.`
+          ? `${tech ? techName(tech, ctx.industry) : 'Research'} reveals Oil: you have no Oil deposit inside your borders yet. Tanks and aircraft cost Oil. Buy some at the World Market or claim a deposit.`
           : `${tech ? techName(tech, ctx.industry) : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. Bring one inside to get ${name}.`, {
           players: [e.player],
           weight: mine(e.player) ? 1 : 0,
           tone: toneFor(e.player),
           ...(oilCrisis && mine(e.player) ? { findResource: 'Oil' as const } : {}),
         })
-        : line('economy', `${name} found near ${ctx.cityName(e.city)}: +${e.supply} ${name} a turn`, {
+        : line('economy', e.supply === 0
+          ? `${name} found near ${ctx.cityName(e.city)}. Build ${aWorks(e.resource)} on it to get ${name}.`
+          : `${name} found near ${ctx.cityName(e.city)}: +${e.supply} ${name} a turn`, {
           players: [e.player],
           weight: mine(e.player) ? 2 : 0,
           tone: toneFor(e.player),
@@ -2017,7 +1992,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });
     case 'SiegeRemoved':
-      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} removed Siege: +${COST} ${ctx.industry ? 'Steel' : 'Iron'}`, {
+      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} removed Siege: +${SMALL_COST} ${ctx.industry ? 'Steel' : 'Iron'}`, {
         players: [e.owner],
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });
@@ -2517,12 +2492,10 @@ export function filterLines(lines: ReportLine[], filter: ReportFilter, ctx: Repo
 }
 
 export function groupLines(lines: ReportLine[]): { category: EventCategory; lines: ReportLine[] }[] {
-  // Your own market order that was cut short leads the report: the plan it was for may have just lost a turn (#4202).
-  const cut = (l: ReportLine) => (l.buyMore ? 1 : 0);
   return CATEGORY_ORDER.map((category) => ({
     category,
-    lines: lines.filter((l) => l.category === category).sort((a, b) => cut(b) - cut(a) || b.weight - a.weight),
-  })).filter((g) => g.lines.length).sort((a, b) => cut(b.lines[0]!) - cut(a.lines[0]!));
+    lines: lines.filter((l) => l.category === category).sort((a, b) => b.weight - a.weight),
+  })).filter((g) => g.lines.length);
 }
 
 /** Unit paths per unit from UnitMoved events, in order, for the slide animation. */

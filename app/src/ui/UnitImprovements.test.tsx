@@ -190,7 +190,7 @@ it('lists Gold and each material when both are short, and enables the upgrade on
   view.research.known.push('CompositeArmour');
   view.stockpiles = [stockRow('Machines', 4, { income: 1 })];
   view.economy.gold = 0;
-  Object.assign(unit, { kind: 'Cavalry', pos: { ...city.pos }, upgrade_to: 'MainBattleTank', upgrade_need: null, upgrade_supply_needs: ['Machines'],
+  Object.assign(unit, { kind: 'Cavalry', pos: { ...city.pos }, upgrade_to: 'MainBattleTank', upgrade_need: null, upgrade_supply_needs: [{ kind: 'Machines', amount: 10 }],
     upgrade_cost: null, upgrade_breakdown: { total: 160, parts: [['Base upgrade Gold', 160]] }, upgrade_supply_blocker: MACHINES_SHORT });
   const short = upgradeCheck(unit, view, 0);
   expect(short?.blocker).toBe('Needs 160 Gold (you have 0)');

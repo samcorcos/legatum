@@ -853,7 +853,11 @@ pub(crate) mod tests {
         let mut p = fixture::planner(&v, 1);
         p.decisions.modernization_upgrade = 100;
         assert!(v.research.known.contains(&legatum_core::TechId::Gunpowder));
-        assert!(v.stockpiles.iter().all(|s| s.affordable() == 0));
+        assert!(
+            v.stockpiles
+                .iter()
+                .all(|s| s.free() < legatum_core::industry::SMALL_COST)
+        );
         p.plan_modernization();
         assert!(
             !p.orders

@@ -2,7 +2,7 @@
 //! many deals it had signed at each listed turn. It never touches orders, RNG, saves or hashes.
 
 use legatum_core::experiments::RuleExperiments;
-use legatum_core::industry::{self, SupplyKind};
+use legatum_core::industry::{self, Cost, SupplyKind};
 use legatum_core::kind_set::KindSet;
 use legatum_core::{
     Event, GameState, PlayerId, Resource, TeamId, TechId, UnitId, UnitKind, stockpile,
@@ -23,7 +23,7 @@ pub struct StockRow {
     /// The change at the end of the next turn as things stand.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub income: BTreeMap<SupplyKind, i32>,
-    /// Uses paid for (`stockpile::COST` each): finished items, upgrades and Siege.
+    /// The amount spent on finished items, upgrades and Siege.
     pub used: BTreeMap<SupplyKind, u32>,
     /// Accepted deals that moved Gold, Food or materials, and the part that moved materials.
     pub deals: u32,
@@ -72,14 +72,11 @@ impl Observer {
     }
 
     pub fn observe_event(&mut self, turn: u32, event: &Event) {
-        let (owner, kinds) = match event {
+        let (owner, costs) = match event {
             // A purchase reports its own completion too, so each item counts once.
             Event::ProductionCompleted { owner, item, .. } => {
                 let techs = self.techs.get(&owner.0).cloned().unwrap_or_default();
-                (
-                    owner,
-                    industry::item_supply_kinds(self.rules, &techs, *item),
-                )
+                (owner, industry::item_costs(self.rules, &techs, *item))
             }
             Event::UnitUpgraded {
                 owner, unit, to, ..
@@ -89,13 +86,11 @@ impl Observer {
                 *last = turn;
                 *most = (*most).max(*count);
                 let from = self.kinds.insert(*unit, *to).unwrap_or(*to);
-                (owner, industry::upgrade_supply_needs(self.rules, from, *to))
+                (owner, industry::upgrade_costs(self.rules, from, *to))
             }
             Event::SiegeBought { owner, .. } => (
                 owner,
-                industry::siege_supply_kind(self.rules)
-                    .into_iter()
-                    .collect(),
+                industry::siege_cost(self.rules).into_iter().collect(),
             ),
             Event::ProposalAccepted { proposal, .. } => {
                 let materials = !proposal.resources.is_empty();
@@ -116,13 +111,13 @@ impl Observer {
             }
             _ => return,
         };
-        for kind in kinds {
+        for Cost { kind, amount } in costs {
             *self
                 .used
                 .entry(owner.0)
                 .or_default()
                 .entry(kind)
-                .or_default() += 1;
+                .or_default() += amount as u32;
             if let Some(i) = Resource::STRATEGIC
                 .iter()
                 .position(|&r| Some(r) == kind.as_resource())
@@ -173,12 +168,9 @@ fn short_cities(state: &GameState, seat: PlayerId) -> BTreeMap<SupplyKind, i32> 
             .options
             .iter()
             .filter(|o| o.resource_blocker.is_some())
-            .flat_map(|o| {
-                let mut kinds = industry::item_supply_kinds(rules, techs, o.item);
-                kinds.extend(stockpile::works_inputs(rules, techs, o.item));
-                kinds
-            })
-            .filter(|&kind| stockpile::affordable(state, seat, kind, None) == 0)
+            .flat_map(|o| industry::item_costs(rules, techs, o.item))
+            .filter(|cost| stockpile::free(state, seat, cost.kind, None) < cost.amount)
+            .map(|cost| cost.kind)
             .collect();
         for kind in short {
             *cities.entry(kind).or_default() += 1;
@@ -236,7 +228,7 @@ mod tests {
         o.observe_resolved_turn(EVERY, &state);
         let row = &o.finish()[&0][&EVERY];
         assert_eq!(row.held[&SupplyKind::Iron], 34);
-        assert_eq!(row.used, BTreeMap::from([(SupplyKind::Iron, 2)]));
+        assert_eq!(row.used, BTreeMap::from([(SupplyKind::Iron, 20)]));
         assert_eq!(row.most_upgrades, 1);
         assert_eq!(o.first_use[&0][0], Some(40));
     }

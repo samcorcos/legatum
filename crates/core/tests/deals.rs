@@ -815,29 +815,6 @@ fn a_signed_deal_moves_a_lump_once_and_leaves_nothing_running() {
 }
 
 #[test]
-fn the_works_leave_what_an_open_offer_promises() {
-    let mut s = game(3, true);
-    s.setup.industry = true;
-    s.setup = legatum_core::industry::apply(&s.setup.clone());
-    for p in &mut s.players {
-        p.techs.insert(TechId::IronWorking);
-    }
-    let city = s.cities_of(PlayerId(0)).next().unwrap().id;
-    let forge = legatum_core::BuildingKind::Forge;
-    economy::install_building(s.cities.get_mut(&city).unwrap(), forge);
-    give(&mut s, 0, SupplyKind::Iron, 50);
-    let steel = |s: &GameState| held(s.player(PlayerId(0)), SupplyKind::Steel);
-    assert_eq!(steel(&step(&s, &[]).0), 1, "the Forge runs");
-
-    // All 50 are offered: the Forge waits while the offer is open, and signs before it runs.
-    let (s, _) = step(&s, &[(0, vec![iron_trade(1, -50, 50)])]);
-    assert_eq!((iron(&s, 0), steel(&s)), (50, 0));
-    let id = proposal_id(&s);
-    let (s, _) = step(&s, &[(1, vec![accept(id)])]);
-    assert_eq!((iron(&s, 0), iron(&s, 1), steel(&s)), (0, 50, 0));
-}
-
-#[test]
 fn a_deal_swaps_one_resource_for_another() {
     let mut s = game(2, true);
     for p in &mut s.players {
@@ -896,7 +873,7 @@ fn a_deal_moves_every_material() {
 
 #[test]
 fn goods_in_a_deal_follow_the_rules_of_raw_resources() {
-    use SupplyKind::{Machines, Oil, Steel};
+    use SupplyKind::{Machines, Steel};
     let mut s = industry_game();
     give(&mut s, 0, Machines, 12);
     give(&mut s, 1, Machines, 7);
@@ -929,15 +906,9 @@ fn goods_in_a_deal_follow_the_rules_of_raw_resources() {
         assert_eq!(seen(&s), None);
     }
 
-    // The works and the market leave alone what an open offer promises.
-    let city = s.cities_of(PlayerId(0)).next().unwrap().id;
-    economy::install_building(s.cities.get_mut(&city).unwrap(), BuildingKind::Factory);
+    // The market leaves alone what an open offer promises.
     give(&mut s, 0, Steel, 30);
-    give(&mut s, 0, Oil, 30);
-    let machines = |s: &GameState| held(s.player(PlayerId(0)), Machines);
-    assert!(machines(&step(&s, &[]).0) > 12, "the Factory runs");
     let (s, _) = step(&s, &[(0, vec![one_trade(1, Steel, 30)])]);
-    assert_eq!(machines(&s), 12);
     assert_eq!(market::can_sell(&s, PlayerId(0), Steel), 0);
 }
 
