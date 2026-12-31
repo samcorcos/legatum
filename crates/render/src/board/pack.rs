@@ -39,6 +39,10 @@ pub struct Hold {
 pub struct Level {
     pub corners: Range<u32>,
     pub indices: Range<u32>,
+    /// How many of the last indices are only drawn while it grows: its coarser copy, on the way to it (`Pack::from`).
+    pub under: u32,
+    /// Whether what it grows out of is in the other pack (`Pack::grows_from`), and not the next level of this one.
+    pub out: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -66,6 +70,12 @@ pub struct Pack {
     pub corners: Vec<Corner>,
     pub indices: Vec<u16>,
     pub bend: Option<Bend>,
+    /// Where each corner starts from, on the coarser copy that its level grows out of (`growing` in models.wgsl), and in a pack that
+    /// bends, how that place hangs. Empty in a pack that does not grow. The last byte says how late a corner goes.
+    pub from: Vec<Corner>,
+    pub from_holds: Vec<Hold>,
+    /// The pack with the lighter copy of these models, for one that grows.
+    pub grows_from: Option<String>,
     /// How its parts move, where it has any: the seconds in which they all come round, and the steps those take. The poses
     /// have a row more than that, the first one again.
     pub round: Option<(f32, u8)>,
@@ -89,6 +99,9 @@ struct Listed {
     /// The pack by whose poses this one bends, for a finer copy of a unit (`close_units.rs`).
     #[serde(default)]
     poses_of: Option<String>,
+    /// The pack out of which the models of this one grow, in format 2.
+    #[serde(default)]
+    grows_from: Option<String>,
 }
 #[derive(Deserialize)]
 struct ListedModel {
@@ -100,6 +113,8 @@ struct ListedModel {
 struct ListedLevel {
     corners: [u32; 2],
     indices: [u32; 2],
+    #[serde(default)]
+    under: u32,
 }
 #[derive(Deserialize)]
 struct ListedPaint {
@@ -153,7 +168,7 @@ impl Pack {
         let manifest: serde_json::Value =
             serde_json::from_slice(list).map_err(|e| format!("manifest.json: {e}"))?;
         let list = Listed::deserialize(&manifest).map_err(|e| format!("manifest.json: {e}"))?;
-        if list.format != 1 {
+        if !matches!(list.format, 1 | 2) || (list.format == 2) != list.grows_from.is_some() {
             return Err(format!("Pack format {} is not known", list.format));
         }
         let corners: Vec<Corner> = rows(files, "mesh.v")?;
@@ -161,19 +176,38 @@ impl Pack {
         if !corners.iter().flat_map(|c| c.position).all(f32::is_finite) {
             return Err("A corner lies nowhere".into());
         }
+        let grows = list.grows_from.is_some();
+        let from: Vec<Corner> = if grows {
+            rows(files, "from.v")?
+        } else {
+            vec![]
+        };
+        if grows
+            && (from.len() != corners.len()
+                || !from.iter().flat_map(|c| c.position).all(f32::is_finite))
+        {
+            return Err("from.v is damaged".into());
+        }
         let mut models = BTreeMap::new();
         for (name, m) in list.models {
             let level = |l: ListedLevel| {
                 let own = Level {
                     corners: within(l.corners, corners.len())?,
                     indices: within(l.indices, indices.len())?,
+                    under: l.under,
+                    out: false,
                 };
                 let named = &indices[own.indices.start as usize..own.indices.end as usize];
                 let whole = named.len().is_multiple_of(3)
+                    && l.under.is_multiple_of(3)
+                    && l.under < l.indices[1]
                     && named.iter().all(|&i| u32::from(i) < l.corners[1]);
                 whole.then_some(own)
             };
-            let levels: Option<Vec<_>> = m.levels.into_iter().map(level).collect();
+            let mut levels: Option<Vec<_>> = m.levels.into_iter().map(level).collect();
+            if let Some(last) = levels.as_mut().and_then(|l| l.last_mut()) {
+                last.out = true;
+            }
             let levels = levels
                 .filter(|l| !l.is_empty() && m.radius > 0. && m.high > 0.)
                 .ok_or_else(|| format!("{name} is damaged"))?;
@@ -190,6 +224,9 @@ impl Pack {
         if models.is_empty() {
             return Err("An empty pack".into());
         }
+        if grows && list.bones > 0 && list.poses_of.is_none() {
+            return Err("Only a copy that bends by another pack's poses can grow".into());
+        }
         let bend = match (list.bones, list.round) {
             (0, None) => None,
             (0, Some(_)) => return Err("A round without parts".into()),
@@ -201,14 +238,30 @@ impl Pack {
                         holds,
                         poses: vec![],
                     };
-                    if bones > BONES || !bend.holds(corners.len()) {
-                        return Err("skin.v is damaged".into());
+                    let from_holds = if grows {
+                        rows(files, "from.s")?
+                    } else {
+                        vec![]
+                    };
+                    let was = Bend {
+                        bones,
+                        holds: from_holds,
+                        poses: vec![],
+                    };
+                    if bones > BONES
+                        || !bend.holds(corners.len())
+                        || !was.holds(if grows { corners.len() } else { 0 })
+                    {
+                        return Err("skin.v or from.s is damaged".into());
                     }
                     return Self::sized(list.paint.size).map(|size| Self {
                         models,
                         corners,
                         indices,
                         bend: Some(bend),
+                        from,
+                        from_holds: was.holds,
+                        grows_from: list.grows_from,
                         round: None,
                         size,
                         manifest,
@@ -243,6 +296,9 @@ impl Pack {
             corners,
             indices,
             bend,
+            from,
+            from_holds: vec![],
+            grows_from: list.grows_from,
             round: list.round.map(|seconds| (seconds, steps)),
             size,
             manifest,

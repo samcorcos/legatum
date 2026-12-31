@@ -1,5 +1,5 @@
 //! Units seen from close by (`board/close_units.rs`), with a finer copy that the test makes from the unit's own pack: more and
-//! smaller triangles on the very same shape.
+//! smaller triangles, which grow bumps and another colour out of it.
 use super::*;
 use legatum_render::board::pack::{Corner, Hold};
 use std::collections::BTreeSet;
@@ -92,6 +92,45 @@ fn refine(corners: &mut Vec<(Corner, Hold)>, sides: &mut Vec<[u16; 3]>, triangle
     }
 }
 
+/// One level of a finer copy: its corners, each with the place it starts from, its triangles, and how many of the last are the coarser
+/// copy.
+struct Grows {
+    corners: Vec<[(Corner, Hold); 2]>,
+    sides: Vec<[u16; 3]>,
+    under: usize,
+}
+
+/// The same corner so far out along its normal.
+fn out((mut corner, hold): (Corner, Hold), by: f32) -> (Corner, Hold) {
+    for k in 0..3 {
+        corner.position[k] += by * f32::from(corner.normal[k]) / 127.;
+    }
+    (corner, hold)
+}
+
+/// A level that grows out of this one: finer, with bumps so high. As tools/art/tabletop/grow.py lays them, each copy lies just under the
+/// other where that one shows.
+fn grow(coarse: &(Vec<(Corner, Hold)>, Vec<[u16; 3]>), triangles: usize, high: f32) -> Grows {
+    let bump = |c: &Corner| {
+        let wave = c.position.map(|v| (2.5 * v).sin());
+        high * (wave[0] + wave[1] + wave[2]) / 3.
+    };
+    let (mut fine, mut sides) = coarse.clone();
+    refine(&mut fine, &mut sides, triangles);
+    let mut corners: Vec<_> = (fine.iter())
+        .map(|&c| [out(c, bump(&c.0)), out(c, -0.04)])
+        .collect();
+    let first = corners.len();
+    corners.extend((coarse.0.iter()).map(|&c| [out(c, bump(&c.0) - 0.04), c]));
+    let under = |side: &[u16; 3]| side.map(|k| u16::try_from(first + usize::from(k)).unwrap());
+    sides.extend(coarse.1.iter().map(under));
+    Grows {
+        corners,
+        sides,
+        under: coarse.1.len(),
+    }
+}
+
 /// A finer copy of the Spearman, its levels at least so fine.
 fn finer(triangles: [usize; 2], paint: [u32; 2]) -> Files {
     let (_, mut files) = light();
@@ -105,39 +144,112 @@ fn finer(triangles: [usize; 2], paint: [u32; 2]) -> Files {
     let holds: Vec<Hold> = bytemuck::pod_collect_to_vec(&files["skin.v"]);
     let indices: Vec<u16> = bytemuck::pod_collect_to_vec(&files["mesh.i"]);
     let own: Vec<_> = corners.into_iter().zip(holds).collect();
-    let (mut mesh, mut skin, mut order) = (vec![], vec![], Vec::<u16>::new());
-    let levels = triangles.map(|least| {
-        let mut corners = own[part("corners")].to_vec();
-        let mut sides = indices[part("indices")].as_chunks::<3>().0.to_vec();
-        refine(&mut corners, &mut sides, least);
-        let first = [mesh.len(), order.len()];
-        mesh.extend(corners.iter().map(|c| c.0));
-        skin.extend(corners.iter().map(|c| c.1));
-        order.extend(sides.as_flattened());
-        serde_json::json!({"corners": [first[0], corners.len()], "indices": [first[1], 3 * sides.len()]})
+    let light = (
+        own[part("corners")].to_vec(),
+        indices[part("indices")].as_chunks::<3>().0.to_vec(),
+    );
+    let first = grow(&light, triangles[1], 0.3);
+    let whole = first.sides.len() - first.under;
+    let named = usize::from(*first.sides[..whole].as_flattened().iter().max().unwrap()) + 1;
+    let grown = first.corners[..named].iter().map(|c| c[0]).collect();
+    let finest = grow(&(grown, first.sides[..whole].to_vec()), triangles[0], 0.3);
+    let (mut mesh, mut order) = (Vec::<[(Corner, Hold); 2]>::new(), Vec::<u16>::new());
+    let levels = [finest, first].map(|level| {
+        let from = [mesh.len(), order.len()];
+        mesh.extend(&level.corners);
+        order.extend(level.sides.as_flattened());
+        serde_json::json!({"corners": [from[0], level.corners.len()], "indices": [from[1], 3 * level.sides.len()], "under": 3 * level.under})
     });
     list["models"]["foot"]["levels"] = levels.to_vec().into();
     list["paint"]["size"] = paint.to_vec().into();
+    list["format"] = 2.into();
     list["poses_of"] = "unit-foot".into();
+    list["grows_from"] = "unit-foot".into();
     for key in ["poses", "clips", "gait", "base"] {
         list.as_object_mut().unwrap().remove(key);
     }
     files.remove("poses.f32");
-    files.insert("mesh.v".into(), bytemuck::cast_slice(&mesh).to_vec());
-    files.insert("skin.v".into(), bytemuck::cast_slice(&skin).to_vec());
+    for (k, names) in [["mesh.v", "skin.v"], ["from.v", "from.s"]]
+        .iter()
+        .enumerate()
+    {
+        let corners: Vec<Corner> = mesh.iter().map(|c| c[k].0).collect();
+        let mut starts = corners.clone();
+        // In a start, the last byte is how late the corner goes.
+        starts.iter_mut().for_each(|c| c.extra[3] = 0);
+        let holds: Vec<Hold> = mesh.iter().map(|c| c[k].1).collect();
+        let corners = if k == 0 { corners } else { starts };
+        files.insert(names[0].into(), bytemuck::cast_slice(&corners).to_vec());
+        files.insert(names[1].into(), bytemuck::cast_slice(&holds).to_vec());
+    }
     files.insert("mesh.i".into(), bytemuck::cast_slice(&order).to_vec());
     files.insert("manifest.json".into(), list.to_string().into_bytes());
     files
 }
 
-fn come(gpu: &Gpu, board: &mut Board, files: &Files, paint: bool) -> Result<(), String> {
+/// The finer copy that `LEGATUM_CLOSE_PACK` names, packed by tools/art/tabletop/pack.py, or the test's own.
+fn given() -> (Option<PathBuf>, Files) {
+    let Some(folder) = std::env::var_os("LEGATUM_CLOSE_PACK").map(PathBuf::from) else {
+        return (None, finer([40_000, 15_000], [2048, 1024]));
+    };
+    let files = std::fs::read_dir(&folder).unwrap().map(|e| {
+        let e = e.unwrap();
+        (
+            e.file_name().into_string().unwrap(),
+            std::fs::read(e.path()).unwrap(),
+        )
+    });
+    let files = files.collect();
+    (Some(folder), files)
+}
+
+/// The finer copy comes. Its sheet is the lighter one's with red and blue changed over, or the one in this folder.
+fn come_from(
+    gpu: &Gpu,
+    board: &mut Board,
+    folder: Option<&Path>,
+    files: &Files,
+    paint: bool,
+) -> Result<(), String> {
     let (d, q) = (&gpu.device, &gpu.queue);
     board.install_pack(d, q, CLOSE, files, &|file, [w, h], to| {
-        let picture = image::open(light().0.join(file)).map_err(|e| e.to_string())?;
+        let from = folder.map_or_else(|| light().0, Path::to_path_buf);
+        let picture = image::open(from.join(file)).map_err(|e| e.to_string())?;
         let picture = picture.resize_exact(w, h, image::imageops::FilterType::Triangle);
-        gpu.send(to, &picture.to_rgba8());
+        let mut picture = picture.to_rgba8();
+        if folder.is_none() {
+            picture.pixels_mut().for_each(|p| p.0.swap(0, 2));
+        }
+        gpu.send(to, &picture);
         paint.then_some(()).ok_or("no picture".into())
     })
+}
+
+fn come(gpu: &Gpu, board: &mut Board, files: &Files, paint: bool) -> Result<(), String> {
+    come_from(gpu, board, None, files, paint)
+}
+
+/// Let a copy that has just come catch up with the view.
+fn settle(gpu: &Gpu, board: &mut Board) {
+    (0..32).for_each(|n| drop(look(gpu, board, 4.8, n as f32 / 10.)));
+}
+
+/// The zoom at which the view first takes more triangles than this.
+fn turning_point(gpu: &Gpu, board: &mut Board, mut zoom: [f32; 2], triangles: usize) -> [f32; 2] {
+    while zoom[1] - zoom[0] > 1e-4 {
+        let half = f32::midpoint(zoom[0], zoom[1]);
+        look(gpu, board, half, 5.);
+        zoom[usize::from(board.work()[0][1] > triangles)] = half;
+    }
+    zoom
+}
+
+/// How far two pictures are apart, in the mean over all their pixels.
+fn change(a: &image::RgbaImage, b: &image::RgbaImage) -> f64 {
+    let off = |(a, b): (&image::Rgba<u8>, &image::Rgba<u8>)| {
+        (0..3).map(|k| u64::from(a[k].abs_diff(b[k]))).sum::<u64>()
+    };
+    a.pixels().zip(b.pixels()).map(off).sum::<u64>() as f64 / f64::from(a.width() * a.height())
 }
 
 /// Open land with a Spearman on each of these hexes.
@@ -228,7 +340,8 @@ fn a_unit_asks_for_its_finer_copy_only_from_close_by() {
     .unwrap();
     assert!(asks(&mut board, 1.8).is_empty(), "it is here");
     assert_eq!(board.work(), few, "not near enough to show it");
-    // It comes at 2.1x, stays down to 1.9x and doesn't change back and forth between.
+    settle(&gpu, &mut board);
+    // Its detail begins to grow at 2.1x, and goes the same way back.
     let mut triangles = |zoom| {
         look(&gpu, &mut board, zoom, 0.);
         board.work()
@@ -237,10 +350,9 @@ fn a_unit_asks_for_its_finer_copy_only_from_close_by() {
     let near = triangles(2.4);
     assert!(near[0][1] > far[0][1] + 3_000, "{far:?} {near:?}");
     assert_eq!(near[1], far[1], "the shadow is still the lighter copy's");
-    assert_eq!(triangles(2.)[0][1], near[0][1]);
-    assert!(triangles(4.8)[0][1] > near[0][1] + 5_000);
-    assert_eq!(triangles(1.8)[0][1], far[0][1]);
-    assert_eq!(triangles(2.)[0][1], far[0][1]);
+    assert!(triangles(4.)[0][1] > near[0][1] + 5_000);
+    assert_eq!(triangles(2.4), near);
+    assert_eq!(triangles(2.), far);
     board.close_ups = false;
     look(&gpu, &mut board, 4.8, 0.);
     assert!(board.packs_close().is_empty(), "switched off");
@@ -260,29 +372,34 @@ fn only_a_unit_in_sight_and_on_the_screen_asks_for_its_finer_copy() {
     assert!(board.packs_close().is_empty(), "off the screen");
 }
 
+/// Standing, on the march, in the middle of a blow and falling, each seen from three sides. As a level begins to grow it is the coarser
+/// copy, to the eye.
 #[test]
-fn the_finer_copy_moves_and_looks_as_the_lighter_one() {
+fn a_finer_copy_starts_as_the_lighter_one_however_it_moves() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
     let mut board = country(&gpu, &[HOME], |_| true);
-    let moments = [
+    let clips = [
         (0., 0.),
         (1., 0.3),
         (2., 0.35),
         (2., 0.7),
         (4., 0.4),
-        (4., 1.),
+        (4., 0.8),
     ];
-    let mut film = |fine: bool| {
-        board.close_ups = fine;
-        moments.map(|(clip, share)| {
-            assert_eq!(stand(&mut board, &[HOME], clip, share, 0.9), 1);
-            let picture = look(&gpu, &mut board, 4., 5.);
-            (picture, board.work()[0][1])
-        })
+    let moments: Vec<_> = (clips.iter())
+        .flat_map(|&(clip, share)| [0.4, 2.5, 4.6].map(|turn| (clip, share, turn)))
+        .collect();
+    let film = |board: &mut Board, zoom: f32| -> Vec<_> {
+        let picture = |&(clip, share, turn): &(f32, f32, f32)| {
+            assert_eq!(stand(board, &[HOME], clip, share, turn), 1);
+            (look(&gpu, board, zoom, 5.), board.work()[0][1])
+        };
+        moments.iter().map(picture).collect()
     };
-    let before = film(true);
+    look(&gpu, &mut board, 2., 5.);
+    let light = board.work()[0][1];
     come(
         &gpu,
         &mut board,
@@ -290,23 +407,105 @@ fn the_finer_copy_moves_and_looks_as_the_lighter_one() {
         true,
     )
     .unwrap();
-    let mut film = |fine: bool| {
-        board.close_ups = fine;
-        moments.map(|(clip, share)| {
-            stand(&mut board, &[HOME], clip, share, 0.9);
-            let picture = look(&gpu, &mut board, 4., 5.);
-            (picture, board.work()[0][1])
-        })
-    };
-    let after = film(true);
-    for (k, (a, b)) in before.iter().zip(&after).enumerate() {
-        assert!(b.1 > a.1 + 10_000, "{k}: the finer copy is not drawn");
-        let off = apart(&a.0, &b.0);
-        assert!(off < 250, "{k}: {off} pixels");
+    settle(&gpu, &mut board);
+    let first = turning_point(&gpu, &mut board, [1.9, 2.4], light);
+    look(&gpu, &mut board, 2.4, 5.);
+    let coarser = board.work()[0][1];
+    let second = turning_point(&gpu, &mut board, [2.8, 3.6], coarser);
+    for [before, after] in [first, second] {
+        let (a, b) = (film(&mut board, before), film(&mut board, after));
+        for (k, (a, b)) in a.iter().zip(&b).enumerate() {
+            let far = apart(&a.0, &b.0);
+            println!(
+                "{:?} at {after}: {far} pixels, {:.4}",
+                moments[k],
+                change(&a.0, &b.0)
+            );
+            assert!(b.1 > a.1, "{:?}: the finer copy is not drawn", moments[k]);
+            assert!(far <= 12, "{:?} at {after}: {far} pixels", moments[k]);
+        }
     }
-    // Switched off, all is as it was.
-    let off = film(false);
-    assert!(before.iter().zip(&off).all(|(a, b)| apart(&a.0, &b.0) == 0));
+    // Grown, it is another.
+    let grown = film(&mut board, 4.9);
+    board.close_ups = false;
+    let plain = film(&mut board, 4.9);
+    assert!(
+        grown
+            .iter()
+            .zip(&plain)
+            .all(|(a, b)| apart(&a.0, &b.0) > 2_000)
+    );
+}
+
+/// A slow zoom in, a hundredth nearer in each frame, with the finer copy and without.
+#[test]
+fn no_frame_of_a_slow_zoom_changes_much_more_than_those_round_it() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = country(&gpu, &[HOME], |_| true);
+    let mut zooms = vec![1.9_f32];
+    while zooms[zooms.len() - 1] < 5. {
+        zooms.push(zooms[zooms.len() - 1] * 1.01);
+    }
+    let film =
+        |board: &mut Board| -> Vec<_> { zooms.iter().map(|&z| look(&gpu, board, z, 5.)).collect() };
+    let steps = |film: &[image::RgbaImage]| -> Vec<_> {
+        film.windows(2).map(|w| change(&w[0], &w[1])).collect()
+    };
+    let light = film(&mut board);
+    come(
+        &gpu,
+        &mut board,
+        &finer([20_000, 10_000], [1536, 1024]),
+        true,
+    )
+    .unwrap();
+    settle(&gpu, &mut board);
+    let fine = film(&mut board);
+    // What the zoom alone changes is in both.
+    let more: Vec<_> = steps(&fine)
+        .iter()
+        .zip(steps(&light))
+        .map(|(a, b)| a - b)
+        .collect();
+    for k in 2..more.len() - 2 {
+        let round = [k - 2, k - 1, k + 1, k + 2].map(|n| more[n]);
+        let most = round.into_iter().fold(0., f64::max);
+        assert!(
+            more[k] < most + 0.12,
+            "at {}: {:.3} among {round:.3?}",
+            zooms[k],
+            more[k]
+        );
+    }
+    let apart = change(&fine[fine.len() - 1], &light[light.len() - 1]);
+    assert!(apart > 0.5, "it grew nothing: {apart}");
+}
+
+#[test]
+fn a_finer_copy_that_comes_late_grows_from_the_lighter_one() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = country(&gpu, &[HOME], |_| true);
+    let before = look(&gpu, &mut board, 4.8, 5.);
+    come(
+        &gpu,
+        &mut board,
+        &finer([20_000, 10_000], [1536, 1024]),
+        true,
+    )
+    .unwrap();
+    let film: Vec<_> = (0..70).map(|_| look(&gpu, &mut board, 4.8, 5.)).collect();
+    let whole = change(&before, &film[69]);
+    let mut last = &before;
+    for (k, picture) in film.iter().enumerate() {
+        let step = change(last, picture);
+        assert!(step < whole / 6., "frame {k}: {step:.3} of {whole:.3}");
+        last = picture;
+    }
+    assert_eq!(change(&film[68], &film[69]), 0., "it is still growing");
 }
 
 #[test]
@@ -328,6 +527,11 @@ fn a_finer_copy_that_fails_or_goes_leaves_the_map_as_it_was() {
         ("a file missing", {
             let mut files = good.clone();
             files.remove("skin.v");
+            files
+        }),
+        ("no starts", {
+            let mut files = good.clone();
+            files.remove("from.v");
             files
         }),
         ("another skeleton", relisted(&|l| l["bones"] = 22.into())),
@@ -360,7 +564,7 @@ fn a_finer_copy_that_fails_or_goes_leaves_the_map_as_it_was() {
     assert_eq!(apart(&before, &look(&gpu, &mut board, 4., 1.)), 0);
     assert_eq!(board.packs_close(), [CLOSE]);
     come(&gpu, &mut board, &good, true).unwrap();
-    look(&gpu, &mut board, 4., 1.);
+    settle(&gpu, &mut board);
     assert!(board.work()[0][1] > 10_000);
 }
 
@@ -369,7 +573,7 @@ fn a_finer_copy_that_fails_or_goes_leaves_the_map_as_it_was() {
 #[ignore = "takes a quiet machine"]
 fn close_unit_timings() {
     let gpu = gpu().unwrap();
-    let fine = finer([40_000, 15_000], [2048, 1024]);
+    let (folder, fine) = given();
     let [x, y] = middle(HOME);
     let away = |t: &i32| (middle(*t)[0] - x).hypot(middle(*t)[1] - y);
     let mut near: Vec<i32> = (0..SIZE[0] * SIZE[1]).collect();
@@ -377,7 +581,7 @@ fn close_unit_timings() {
     assert_eq!(near.iter().collect::<BTreeSet<_>>().len(), near.len());
     for count in [1, 7, 20] {
         let mut board = country(&gpu, &near[..count], |_| true);
-        let views = [(4.8, 2), (2.4, 2), (4.8, 1)];
+        let views = [(4.9, 2), (4., 2), (2.6, 2), (4.8, 1)];
         for (zoom, density) in views {
             let size = [1440 * density, 900 * density];
             board
@@ -385,8 +589,9 @@ fn close_unit_timings() {
                 .unwrap();
             gpu.picture_at(&mut board, size, 1.);
             if board.packs_close() == [CLOSE] {
-                come(&gpu, &mut board, &fine, true).unwrap();
+                come_from(&gpu, &mut board, folder.as_deref(), &fine, true).unwrap();
             }
+            (0..32).for_each(|n| drop(gpu.picture_at(&mut board, size, n as f32 / 10.)));
             let target = gpu.target(size).create_view(&Default::default());
             let mut times = [vec![], vec![]];
             let mut work = [[[0; 2]; 2]; 2];
@@ -411,6 +616,61 @@ fn close_unit_timings() {
                 "{count:2} units, {zoom}x at {size:?}: light {:.1} (95%: {:.1}) ms, {} triangles; fine {:.1} (95%: {:.1}) ms, {} triangles",
                 light[0], light[1], work[0][0][1], fine[0], fine[1], work[1][0][1]
             );
+        }
+    }
+}
+
+/// Films a slow zoom from 1.25x to 4.8x and back, into the folder `LEGATUM_FILM`, and lists how much each frame changes with the finer
+/// copy and with the lighter one alone.
+#[test]
+#[ignore = "makes films"]
+fn close_unit_films() {
+    let gpu = gpu().unwrap();
+    let to = PathBuf::from(std::env::var_os("LEGATUM_FILM").unwrap());
+    let (folder, fine) = given();
+    let bring = |board: &mut Board| come_from(&gpu, board, folder.as_deref(), &fine, true).unwrap();
+    let frames = 180;
+    for density in [1, 2] {
+        for (what, clip) in [("stands", 0.), ("marches", 1.), ("late", 0.)] {
+            let late = what == "late";
+            let mut boards = [0, 1].map(|_| country(&gpu, &[HOME], |_| true));
+            let mut last: [Option<image::RgbaImage>; 2] = [None, None];
+            let name = format!("{what}-{density}");
+            let own = to.join(&name);
+            std::fs::create_dir_all(&own).unwrap();
+            let mut list = String::from("frame,zoom,fine,light\n");
+            for n in 0..2 * frames {
+                let near = 1. - (n as f32 / frames as f32 - 1.).abs();
+                let zoom = if late {
+                    4.8
+                } else {
+                    1.25 * (4.8_f32 / 1.25).powf(near)
+                };
+                let seconds = 1. + n as f32 / 30.;
+                let steps = [0, 1].map(|k| {
+                    let board = &mut boards[k];
+                    stand(board, &[HOME], clip, (n as f32 / 30.).fract(), 0.9);
+                    let [x, y] = middle(HOME);
+                    board
+                        .set_view([x, y - 14.], zoom, 50., 0., [400., 340.])
+                        .unwrap();
+                    let picture = gpu.picture_at(board, [400 * density, 340 * density], seconds);
+                    if k == 0 && !board.packs_close().is_empty() && (!late || n == 20) {
+                        bring(board);
+                    }
+                    let step = last[k].as_ref().map_or(0., |l| change(l, &picture));
+                    if k == 0 {
+                        picture.save(own.join(format!("{n:04}.png"))).unwrap();
+                    }
+                    last[k] = Some(picture);
+                    step
+                });
+                list += &format!("{n},{zoom:.4},{:.4},{:.4}\n", steps[0], steps[1]);
+                if late && n == 80 {
+                    break;
+                }
+            }
+            std::fs::write(to.join(format!("{name}.csv")), list).unwrap();
         }
     }
 }

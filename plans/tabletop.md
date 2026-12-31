@@ -110,7 +110,8 @@ age**, write such a module, add it to `AGES` in `build.py` and to `close::pack`.
 than its lighter copy.
 
 A unit can have a finer copy too (`close_units.rs`, #4543): a pack `unit-<name>-close` with a mesh, a skin and paint, and no poses, because it
-bends by those of `unit-<name>`. `packs_close` names it once such a unit is near. It is let go of after 30 seconds away. **To add one,** write
+bends by those of `unit-<name>`. It grows out of the lighter copy with the zoom, and never cuts over (`growing` in `models.wgsl`): each corner
+also has a start on the coarser copy, which `grow.py` works out as the pack is written. `packs_close` names it once such a unit is near. It is let go of after 30 seconds away. **To add one,** write
 it with `pack.py` and `poses_of`, check it with `tools/art/tabletop/close_check.py`, and add the piece to `close_units::PIECES`.
 
 Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of

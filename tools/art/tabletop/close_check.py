@@ -13,7 +13,7 @@ from pack import CORNER, SKIN
 
 BYTES = 2_000_000       # A pack file, by the repository's gate.
 MEMORY = 32 << 20       # The whole pack on the graphics card, as close_units.rs has it.
-TRIANGLES = {True: (40_000, 15_000), False: (80_000, 30_000)}  # On foot, then everything wider.
+TRIANGLES = {True: (40_000, 15_000), False: (55_000, 18_000)}  # On foot, then everything wider.
 FOOT = 14.              # The widest base of somebody on foot.
 OUTLINE = 0.35          # Map units.
 OWNER = 0.05            # Of the whole surface.
@@ -31,6 +31,7 @@ class Copy:
     def level(self, model, k):
         level = self.list['models'][model]['levels'][k]
         (c, n), (i, m) = level['corners'], level['indices']
+        m -= level.get('under', 0)
         return self.v[c:c + n], self.skin[c:c + n], self.i[i:i + m].reshape(-1, 3)
 
 
@@ -91,7 +92,7 @@ def check(folder, light=None):
         return [f'{name}: the folder must be unit-<name>-close']
     unit = name.removesuffix('-close')
     light = Copy(light or Path(__file__).parents[3] / 'assets/tabletop' / unit)
-    missing = [f for f in ('manifest.json', 'mesh.v', 'mesh.i', 'skin.v', 'paint.webp') if not (folder / f).exists()]
+    missing = [f for f in ('manifest.json', 'mesh.v', 'mesh.i', 'skin.v', 'from.v', 'from.s', 'paint.webp') if not (folder / f).exists()]
     if missing:
         return [f'missing files: {missing}']
     close = Copy(folder)
@@ -114,7 +115,11 @@ def check(folder, light=None):
     paint = Image.open(folder / 'paint.webp').size
     if list(paint) != own['paint']['size']:
         fail(f'the paint is {paint}, the manifest says {own["paint"]["size"]}')
-    memory = sizes['mesh.v'] + sizes['mesh.i'] + sizes['skin.v'] + paint[0] * paint[1] * 16 // 3
+    if own['format'] != 2 or own.get('grows_from') != unit:
+        fail('the pack does not grow: write it again with pack.py')
+    if (sizes['from.v'], sizes['from.s']) != (sizes['mesh.v'], sizes['skin.v']):
+        fail('from.v and from.s do not fit the corners')
+    memory = 2 * (sizes['mesh.v'] + sizes['skin.v']) + sizes['mesh.i'] + paint[0] * paint[1] * 16 // 3
     if memory > MEMORY:
         fail(f'{memory / 2**20:.0f} MB on the graphics card, the most is {MEMORY >> 20}')
     print(f'{name}: {sum(sizes.values()):,} bytes, {memory / 2**20:.1f} MB on the graphics card, paint {paint}')

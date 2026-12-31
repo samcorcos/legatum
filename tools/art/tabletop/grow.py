@@ -1,0 +1,210 @@
+"""Work out how a finer mesh of a unit grows out of its next coarser one.
+
+Every corner of the finer mesh gets a start: a place just under the coarser surface, with that surface's own direction, paint and bones.
+The coarser mesh comes along as an underlay, whose corners go the same way: from their own places to just under the finer surface. At the
+start only the underlay shows, which is the coarser copy to the last corner, in every pose. At the end only the finer mesh shows.
+
+- A triangle whose corners start on parts that lie apart would stretch between them. It starts as a point instead.
+- A corner on a seam of the other mesh's paint is split, so that each side starts with its own paint."""
+from multiprocessing import Pool
+import numpy as np
+
+SIDE = 2.           # What it costs, in square map units, to start on a surface that faces the other way.
+LIMB = 4.           # And on one that hangs on other bones.
+STRETCH = 0.12      # Map units a starting triangle may leave the coarser surface.
+UNDER = 0.04        # Map units that a hidden surface lies under the one that shows.
+BLOCK = 64
+
+
+def on_triangles(p, a, b, c):
+    """The nearest place on each triangle to each point: shares of its corners and the squared distance. Shapes broadcast."""
+    ab, ac, ap = b - a, c - a, p - a
+    dot = lambda x, y: np.einsum('...i,...i->...', x, y)
+    d00, d01, d11, d20, d21 = dot(ab, ab), dot(ab, ac), dot(ac, ac), dot(ap, ab), dot(ap, ac)
+    whole = np.maximum(d00 * d11 - d01 * d01, 1e-12)
+    v, w = (d11 * d20 - d01 * d21) / whole, (d00 * d21 - d01 * d20) / whole
+    inside = (v >= 0) & (w >= 0) & (v + w <= 1)
+    # Else on one of its sides.
+    t1 = np.clip(d20 / np.maximum(d00, 1e-12), 0, 1)
+    t2 = np.clip(d21 / np.maximum(d11, 1e-12), 0, 1)
+    bc = c - b
+    t3 = np.clip(dot(p - b, bc) / np.maximum(dot(bc, bc), 1e-12), 0, 1)
+    nil = np.zeros_like(t1)
+    vs, ws = np.stack([v, t1, nil, 1 - t3]), np.stack([w, nil, t2, t3])
+    off = ap[None] - vs[..., None] * ab[None] - ws[..., None] * ac[None]
+    far = dot(off, off)
+    far[0] = np.where(inside, far[0], np.inf)
+    k = far.argmin(0)[None]
+    v, w, far = (np.take_along_axis(x, k, 0)[0] for x in (vs, ws, far))
+    return np.stack([1 - v - w, v, w], -1), far
+
+
+def _block(job):
+    p, n, limb, tri, facing, limbs, most = job
+    low, high = p.min(0), p.max(0)
+    gap = (np.maximum(np.maximum(tri.min(1) - high, low - tri.max(1)), 0) ** 2).sum(1)
+    # Nothing further than the nearest corner and all that can be added can win, nor anything that costs more than a middle.
+    reach = np.linalg.norm(tri[:, 0] - (low + high) / 2, axis=1).min() + np.linalg.norm(high - low) / 2
+    near = np.nonzero(gap <= reach ** 2 + most)[0]
+
+    def added(near):
+        cost = 0.
+        if n is not None:
+            cost = cost + SIDE * (1 - n @ facing[near].T) / 2
+        if limb is not None:
+            cost = cost + LIMB * ~limbs[near][:, limb].T
+        return cost
+
+    middle = tri[near].mean(1)
+    rough = ((p[:, None] - middle[None]) ** 2).sum(-1) + added(near)
+    near = near[gap[near] <= rough.min(1).max() + 1e-9]
+    share, far = on_triangles(p[:, None], *(tri[near, k][None] for k in range(3)))
+    cost = far + added(near)
+    k = cost.argmin(1)
+    row = np.arange(len(p))
+    return near[k], share[row, k], far[row, k]
+
+
+def nearest(pool, p, tri, n=None, facing=None, limb=None, limbs=None):
+    """For each point the triangle it belongs to, its shares of the corners and how far it is."""
+    span = np.ptp(p, axis=0).max() + 1e-9
+    cell = ((p - p.min(0)) / span * 31).astype(int)
+    order = np.argsort(sum(((cell[:, k] >> b) & 1) << (3 * b + k) for b in range(5) for k in range(3)), kind='stable')
+    most = (SIDE if n is not None else 0) + (LIMB if limb is not None else 0)
+    cut = [order[i:i + BLOCK] for i in range(0, len(order), BLOCK)]
+    take = lambda x, i: None if x is None else x[i]
+    jobs = ((p[i], take(n, i), take(limb, i), tri, facing, limbs, most) for i in cut)
+    out = [np.zeros(len(p), int), np.zeros((len(p), 3)), np.zeros(len(p))]
+    for i, found in zip(cut, pool.imap(_block, jobs, chunksize=4)):
+        for whole, own in zip(out, found):
+            whole[i] = own
+    return out[0], out[1], np.sqrt(out[2])
+
+
+def unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
+
+
+def patches(tris, corners):
+    """The triangles that hang together by their corners, by number: paint and direction run on without a break in each."""
+    own = np.arange(corners)
+    while True:
+        low = own[tris].min(1)
+        new = own.copy()
+        for k in range(3):
+            np.minimum.at(new, tris[:, k], low)
+        new = new[new]
+        if (new == own).all():
+            return own[tris[:, 0]]
+        own = new
+
+
+def dense(level, bones):
+    out = np.zeros((len(level['pos']), bones))
+    np.add.at(out, (np.arange(len(out))[:, None], level['bones']), level['weights'])
+    return out
+
+
+def four(shares):
+    """The four largest shares of each row, adding up to 1."""
+    k = np.argsort(-shares, 1, kind='stable')[:, :4]
+    if k.shape[1] < 4:
+        k = np.pad(k, ((0, 0), (0, 4 - k.shape[1])))
+    top = np.take_along_axis(shares, k, 1)
+    top[:, 1:][k[:, 1:] == k[:, :1]] = 0
+    return k, top / top.sum(1, keepdims=True)
+
+
+KEYS = ('pos', 'normal', 'open', 'uv', 'extra', 'bones', 'weights')
+
+
+def mixed(level, held, tris, tri, share):
+    """The corner that the surface of a level has at each place."""
+    at = tris[tri]
+    mix = lambda v: np.einsum('nk,nk...->n...', share, v[at])
+    out = {k: mix(np.asarray(level[k], float)) for k in ('pos', 'normal', 'open', 'uv', 'extra')}
+    flat = np.linalg.norm(out['normal'], axis=1) < 0.1  # Between two faces that look apart.
+    out['normal'][flat] = level['normal'][at[flat, 0]]
+    out['normal'] = unit(out['normal'])
+    out['extra'] = out['extra'].round()
+    out['open'], out['uv'] = out['open'].clip(0, 1), out['uv'].clip(0, 1)
+    out['bones'], out['weights'] = four(mix(held))
+    return out
+
+
+def late(pos):
+    """When in the growth a corner goes, from 0 to 1: a slow wave through the figure, so that it never changes all at once."""
+    x, y, z = pos.T
+    return 0.5 + 0.5 * np.sin(0.31 * z + 1.3 * np.sin(0.23 * x + 0.17 * y)) * np.cos(0.19 * x - 0.27 * y + 0.11 * z)
+
+
+def lay(pool, one, held, other, other_held):
+    """Where the corners of one mesh lie on the other. Gives back the mesh with its corners split, and the places."""
+    tris, others = one['tris'], other['tris']
+    tri = other['pos'][others].astype(float)
+    facing, limbs = unit(other['normal'][others].mean(1)), other_held[others].max(1) > 0.2
+    patch = patches(others, len(other['pos']))
+    # Corners in one place go to one place, whatever their paint, or the mesh would open there.
+    _, weld = np.unique(np.c_[one['pos'].round(4), held.argmax(1)], axis=0, return_inverse=True)
+    weld = weld.reshape(-1)
+    first = np.unique(weld, return_index=True)[1]
+    faces = np.zeros((len(first), 3))
+    np.add.at(faces, weld, one['normal'])
+    t, s, _ = nearest(pool, one['pos'][first].astype(float), tri, unit(faces), facing, held[first].argmax(1), limbs)
+    t, s = t[weld], s[weld]
+    place = mixed(other, other_held, others, t, s)
+    # The patch of paint that each triangle lies on.
+    turned, limb = unit(one['normal'][tris].mean(1)), held[tris].sum(1).argmax(1)
+    p = place['pos'][tris]
+    # Most lie on one triangle whole.
+    own, wide = t[tris[:, 0]].copy(), np.nonzero((t[tris] != t[tris[:, :1]]).any(1))[0]
+    apart = np.zeros(len(tris), bool)
+    if len(wide):
+        p = p[wide]
+        own[wide] = nearest(pool, p.mean(1), tri, turned[wide], facing, limb[wide], limbs)[0]
+        # One that spans two parts: the middles of its sides lie off the surface.
+        test = np.concatenate([p.mean(1), *((p[:, k] + p[:, (k + 1) % 3]) / 2 for k in range(3))])
+        apart[wide] = nearest(pool, test, tri)[2].reshape(4, -1).max(0) > STRETCH
+    # A corner for each patch it lies on, and one of its own for each triangle that shrinks to a point.
+    alone_by = -1 - np.repeat(np.arange(len(tris)), 3)
+    pairs = np.c_[tris.reshape(-1), np.where(np.repeat(apart, 3), alone_by, np.repeat(patch[own], 3))]
+    pairs, index = np.unique(pairs, axis=0, return_inverse=True)
+    corner, on = pairs.T
+    out = {k: one[k][corner] for k in KEYS} | {'tris': index.reshape(-1, 3)}
+    there = {k: place[k][corner] for k in KEYS}
+    alone = on < 0
+    if alone.any():
+        which = -1 - on[alone]
+        middle = one['pos'][tris[which]].mean(1).astype(float)
+        point = mixed(other, other_held, others, *nearest(pool, middle, tri, turned[which], facing, limb[which], limbs)[:2])
+        for k in KEYS:
+            there[k][alone] = point[k]
+    # Paint and direction come from its own patch, also where the nearest place is on another.
+    strange = np.nonzero(~alone & (patch[t[corner]] != on))[0]
+    for part in np.unique(on[strange]):
+        here, only = strange[on[strange] == part], np.nonzero(patch == part)[0]
+        found = [on_triangles(there['pos'][here[i:i + 256], None], *(tri[only, k][None] for k in range(3))) for i in range(0, len(here), 256)]
+        k = np.concatenate([far.argmin(1) for _, far in found])
+        share = np.concatenate([share[np.arange(len(share)), far.argmin(1)] for share, far in found])
+        look = mixed(other, other_held, others, only[k], share)
+        for key in ('normal', 'open', 'uv', 'extra'):
+            there[key][here] = look[key]
+    return out, there, int(apart.sum())
+
+
+def grow(fine, coarse, bones):
+    """The finer mesh and then its underlay as one level, whose last `under` triangles are the underlay, the starts of its corners (another
+    level with as many, and `late`), and what was done. The levels are as pack.py has them."""
+    fine, coarse = ({k: np.asarray(l[k] if k in l else np.zeros((len(l['pos']), 4))) for k in KEYS} | {'tris': np.asarray(l['tris'], int)} for l in (fine, coarse))
+    fh, ch = dense(fine, bones), dense(coarse, bones)
+    with Pool(4) as pool:
+        own, start, points = lay(pool, fine, fh, coarse, ch)
+        under, goal, points2 = lay(pool, coarse, ch, fine, fh)
+    for hidden in (start, goal):
+        hidden['pos'] = hidden['pos'] - UNDER * hidden['normal']
+    n = len(own['pos'])
+    level = {k: np.concatenate([own[k], goal[k]]) for k in KEYS} | {'tris': np.concatenate([own['tris'], n + under['tris']]), 'under': len(under['tris'])}
+    start = {k: np.concatenate([start[k], under[k]]) for k in KEYS}
+    start['late'] = late(start['pos'])
+    done = {'triangles': [len(fine['tris']), len(under['tris'])], 'corners': [len(fine['pos']), n, len(under['pos'])], 'points': [points, points2]}
+    return level, start, done

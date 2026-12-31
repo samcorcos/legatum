@@ -2572,7 +2572,7 @@ impl Board {
         sunlit: &impl Fn([f32; 3], f32) -> bool,
     ) {
         self.ambient = 0;
-        self.rising = false;
+        self.rising = self.close_units.rising();
         self.falls.clear();
         self.afloat.laps.clear();
         self.discs.list.clear();
@@ -2609,7 +2609,7 @@ impl Board {
                        stand: Stand,
                        fine: [f32; 2],
                        wide: f32,
-                       close: Option<(usize, &pack::Level)>| {
+                       close: Option<((usize, &pack::Level), i16)>| {
             let middle = [
                 stand.at[0],
                 stand.at[1],
@@ -2621,8 +2621,12 @@ impl Board {
             let level = copy(pixels, fine);
             let visible = sees(middle, radius);
             if visible {
-                let (pack, level) = close.unwrap_or((pack, &model.levels[level.min(last)]));
-                eye[0].add(pack, level, stand);
+                if let Some(((pack, level), grown)) = close {
+                    let grow = [grown, 0];
+                    eye[0].add(pack, level, Stand { grow, ..stand });
+                } else {
+                    eye[0].add(pack, &model.levels[level.min(last)], stand);
+                }
             }
             // The sun's picture knows nothing half there. An aircraft's shadow comes when half of it has. That of one who fell goes
             // down into the ground, most of it as he begins to fade. A shadow shrinks but never pales: left whole, or lowered as he
@@ -2813,7 +2817,7 @@ impl Board {
                     }
                 }
                 let close = (self.close_units.level(unit.id))
-                    .and_then(|level| models.close(&name, piece, level));
+                    .and_then(|(level, grown)| Some((models.close(&name, piece, level)?, grown)));
                 let visible = put(
                     pack,
                     model,
