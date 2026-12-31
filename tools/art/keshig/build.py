@@ -3,9 +3,9 @@
 Run from the repository root with Python, NumPy and Pillow. Both source packs are read from Git, so the same versions give the same
 bytes twice (NumPy 1.26.4 on x86-64 Linux made the committed ones). It takes a few minutes, on four processes.
 
-The pack it writes has no standing clip, the one difference from the committed pack. Then run
-`python3 tools/art/tabletop/idle.py keshig`, which adds it, and `python3 tools/art/tabletop/idle.py --verify`,
-which checks it.
+The pack it writes stands with the bow drawn and has no standing clip. Then run
+`python3 tools/art/tabletop/rests/riders.py keshig`, which adds both, and `python3 tools/art/tabletop/rests/riders.py --verify`,
+which checks them.
 
 Units are map units: x east, y south, z up. The horse faces +y, so the rider's left is +x.
 """
