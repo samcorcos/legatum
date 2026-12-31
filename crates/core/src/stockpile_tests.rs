@@ -598,3 +598,32 @@ fn the_same_orders_leave_the_same_stockpiles() {
     *other.player_mut(P0).stock.entry(Iron).or_default() += 1;
     assert_ne!(other.hash(), one.hash());
 }
+
+#[test]
+fn a_planned_income_is_the_one_the_turn_pays() {
+    let (mut s, _) = works(&[BuildingKind::Factory, BuildingKind::ChipFab]);
+    for (i, r) in Resource::STRATEGIC.into_iter().enumerate() {
+        deposit(&mut s, hex(4, 4).neighbors()[i], r);
+    }
+    let kinds = [Iron, Steel, Oil, Silicon, Machines, Microchips];
+    stock(&mut s, P0, &kinds.map(|k| (k, 40)));
+    let techs = s.player(P0).techs.clone();
+    let faction = s.player(P0).faction;
+    let views = stockpile::views(&s, P0);
+    let standing = [(Steel, 1), (Machines, 1), (Microchips, 1)].into();
+    // Nothing changed, one material gone, then all of them: each time what the engine shows for that stock.
+    for left in [[40; 6], [0, 40, 40, 40, 40, 40], [0; 6]] {
+        let of = |kind| kinds.iter().position(|&k| k == kind).map_or(0, |i| left[i]);
+        let rows = views.iter().map(|v| stockpile::PlannedRow {
+            kind: v.kind,
+            left: of(v.kind),
+            keep: v.keep,
+            income: v.income.clone(),
+        });
+        let planned = stockpile::planned_income(&techs, faction, rows.collect(), &standing);
+        stock(&mut s, P0, &kinds.map(|k| (k, of(k))));
+        for v in stockpile::views(&s, P0) {
+            assert_eq!(planned[&v.kind], v.income, "{:?} with {left:?}", v.kind);
+        }
+    }
+}
