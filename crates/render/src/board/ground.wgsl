@@ -471,11 +471,19 @@ const CELL = 2.9;
 fn brushed_on(p: vec2f, way: vec2f, size: vec2f, scatter: f32, salt: u32, scale: f32) -> Stroke {
     let home = vec2i(floor(p/CELL));
     let soft = clamp(1.6/(size.y*scale),.12,1.);
+    // How far off, across the map and down it, the middle of a stroke can lie and still reach this place. Most cells round it
+    // hold none that do, and are left out before anything of theirs is worked out.
+    let along = .601*size.x;
+    let beside = .501*(1.+soft)*size.y;
+    let turned = abs(way)+scatter*abs(way.yx);
+    let reach = along*turned+beside*turned.yx;
+    let first = max(vec2i(floor((p-reach)/CELL)),home-1);
+    let last = min(vec2i(floor((p+reach)/CELL)),home+1);
     var out: Stroke;
     var all_ = 1e-6;
-    for (var k = 0; k < 27; k++) {
-        let cell = home+vec2(k%3-1,(k/3)%3-1);
-        let r = toss(cell,salt+u32(k/9));
+    for (var layer = 0u; layer < 3u; layer++) { for (var j = first.y; j <= last.y; j++) { for (var i = first.x; i <= last.x; i++) {
+        let cell = vec2(i,j);
+        let r = toss(cell,salt+layer);
         let off = (vec2f(cell)+r.xy)*CELL-p;
         let lean = (r.z-.5)*2.*scatter;
         let a = way+vec2(-way.y,way.x)*lean;
@@ -494,7 +502,7 @@ fn brushed_on(p: vec2f, way: vec2f, size: vec2f, scatter: f32, salt: u32, scale:
         out.light += w*v*dot(vec2(a.y,-a.x),board.sun.xy);
         out.cover += cover;
         all_ += w;
-    }
+    } } }
     out.away /= all_;
     out.shade /= all_;
     out.light = out.light/all_*(1.-soft*.7);
