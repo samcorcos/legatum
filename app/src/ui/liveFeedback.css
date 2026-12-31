@@ -41,6 +41,14 @@
   }
 }
 
+/* The smallest windows: all of the gap between an open city panel and the leader faces, or its buttons spill out (#4822). */
+@media (max-width: 800px) {
+  .lf-pill.lf-consent {
+    left: calc(50% + 72px);
+    max-width: calc(100vw - 550px);
+  }
+}
+
 .lf-consent-text {
   font-size: 11.5px;
   line-height: 1.35;
