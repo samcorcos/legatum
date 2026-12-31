@@ -1,62 +1,34 @@
-// Parity of the shared Rust turn report (`crates/client/src/report`, through `Game.client_call`) with `format.ts`:
-// every line's words, section, tone, weight, place, players and icon. Real turns come from the fixture saves; every event
-// type is also constructed, alone and among others, since some never happen in a save. A `case` added to `format.ts`
-// without a builder here, or without a line in Rust, fails.
+// `format.ts` on every kind of turn: each event type is constructed, alone and among others, over views of fixture
+// saves, since some never happen in a save. A `case` added to `format.ts` without a builder here fails, and so does a line
+// that speaks to a watcher as if they were playing.
 import { currentGame } from './test/currentSave.mjs';
+import { copyIssuesIn } from './test/textArtifacts';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BUILDING_NAME, FACTIONS, IMPROVEMENT_KINDS, TECH_NAME, UNIT_NAME } from './data';
-import { contextFromViews, formatEvents, turnLines, type ReportLine } from './format';
+import { BUILDING_NAME, IMPROVEMENT_KINDS, TECH_NAME, UNIT_NAME } from './data';
+import { contextFromViews, formatEvents, turnLines } from './format';
 import { distance, hexAt } from './hex';
-import { CATEGORY_ICON } from './reportIcons';
 import { RESOURCE_INFO } from './resources';
-import type { BuildingKind, Event, Faction, Hex, MissionDemand, MissionDrop, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, Wonder } from './types';
+import type { BuildingKind, Event, Hex, MissionDemand, MissionDrop, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, Wonder } from './types';
 import { WasmClient } from './wasmClient';
 import { WONDER_INFO } from './wonders';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
 const available = existsSync(fileURLToPath(pkg));
-type GameInstance = { view(player: number): string; free(): void };
-type GameStatics = {
-  new (setup: string): GameInstance;
-  client_call(view: string, request: string): string;
-  standard_setup(seed: string, f1: string, f2: string, n1: string, n2: string): string;
-};
-let Game: GameStatics;
 let client: WasmClient;
 
 type Type = Event['type'];
 // Not Extract: some members of Event name several types.
 type Of<T extends Type, E = Event> = E extends { type: infer U } ? (T extends U ? E : never) : never;
-type Line = Pick<ReportLine, 'category' | 'text' | 'at' | 'players' | 'weight' | 'tone' | 'icon'>;
-interface Turn { before: PlayerView | null; after: PlayerView; turns: Event[][] }
-
-/** Compares both reports for every turn; the number of lines read. */
-function compare({ before, after, turns }: Turn, label: string, seen?: Set<Type>): number {
-  const rust = JSON.parse(Game.client_call(JSON.stringify(after), JSON.stringify({ m: 'report_lines', before, turns }))) as Line[][];
-  const ctx = contextFromViews(before, after);
-  let lines = 0;
-  turns.forEach((events, i) => {
-    const ts = formatEvents(events, ctx).map((l) => ({
-      category: l.category, text: l.text, at: l.at ?? null, players: l.players, weight: l.weight, tone: l.tone, icon: l.icon ?? CATEGORY_ICON[l.category],
-    } satisfies Line));
-    expect(rust[i], `${label}, events ${JSON.stringify(events)}`).toEqual(ts);
-    if (ts.length) for (const e of events) seen?.add(e.type);
-    lines += ts.length;
-  });
-  return lines;
-}
 
 const plainSaves = new URL('../../crates/wasm/tests/fixtures/saves/', import.meta.url);
 const zippedSaves = new URL('../e2e/saves/', import.meta.url);
-/** Late positions whose turns the Rust report words differently, until #4591. */
-const LATER = /^sim-9233-race-/;
 /** Every current-rules fixture save's game. */
-function saves(): { name: string; game: string }[] {
-  const read = (dir: URL, end: string, text: (data: Buffer) => string) => readdirSync(fileURLToPath(dir)).filter((f) => f.endsWith(end) && !LATER.test(f))
-    .map((name) => ({ name, game: (JSON.parse(text(readFileSync(fileURLToPath(new URL(name, dir))))) as { game: string }).game }));
+function saves(): string[] {
+  const read = (dir: URL, end: string, text: (data: Buffer) => string) => readdirSync(fileURLToPath(dir)).filter((f) => f.endsWith(end))
+    .map((name) => (JSON.parse(text(readFileSync(fileURLToPath(new URL(name, dir))))) as { game: string }).game);
   return [
     ...read(plainSaves, '.current.legatum', (d) => d.toString('utf8')),
     ...read(zippedSaves, '.current.legatum.gz', (d) => gunzipSync(d).toString('utf8')),
@@ -381,21 +353,21 @@ const GOALS: Type[] = ['MissionCompleted', 'MissionTarget', 'MissionCancelled', 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 /** Views a fixture seldom has: nobody met, a teammate, twin factions, an ally. */
-function variants(before: PlayerView, after: PlayerView): { name: string; before: PlayerView | null; after: PlayerView }[] {
-  const edit = (name: string, change: (v: PlayerView) => void) => {
-    const views = { name, before: copy(before), after: copy(after) };
+function variants(before: PlayerView, after: PlayerView): { before: PlayerView | null; after: PlayerView }[] {
+  const edit = (change: (v: PlayerView) => void) => {
+    const views = { before: copy(before), after: copy(after) };
     change(views.before);
     change(views.after);
     return views;
   };
   const rival = after.players.find((p) => p.team !== after.team)!;
   return [
-    { name: 'as played', before, after },
-    { name: 'no view before', before: null, after },
-    edit('nobody met', (v) => { v.diplomacy.met = []; v.diplomacy.relations = []; }),
-    edit('a teammate', (v) => { v.players.find((p) => p.id === rival.id)!.team = v.team; }),
-    edit('twin factions and like names', (v) => v.players.forEach((p, i) => { p.name = i === 1 ? 'AI 1' : `AI 1${i}`; p.faction = v.players[i % 2].faction; })),
-    edit('an ally', (v) => {
+    { before, after },
+    { before: null, after },
+    edit((v) => { v.diplomacy.met = []; v.diplomacy.relations = []; }),
+    edit((v) => { v.players.find((p) => p.id === rival.id)!.team = v.team; }),
+    edit((v) => v.players.forEach((p, i) => { p.name = i === 1 ? 'AI 1' : `AI 1${i}`; p.faction = v.players[i % 2].faction; })),
+    edit((v) => {
       const [a, b] = [v.team, rival.team].sort((x, y) => x - y);
       v.diplomacy.relations = [...v.diplomacy.relations.filter((r) => r.a !== a || r.b !== b),
         { a, b, state: 'Alliance', effective_turn: 1, guarantee_until: 0, version: 1, war_id: null, declarers: [], security: { id: 1, started_turn: 1, protected_until: 11 } }];
@@ -403,19 +375,41 @@ function variants(before: PlayerView, after: PlayerView): { name: string; before
   ];
 }
 
-describe.skipIf(!available)('the Rust turn report says what format.ts says', () => {
-  const list = available ? saves() : [];
-  /** Event types that gave a line, in real turns and constructed ones. */
-  const seen = new Set<Type>();
-  const views: { name: string; before: PlayerView; after: PlayerView }[] = [];
+describe.skipIf(!available)('the turn report over every event type', () => {
+  const views: { before: PlayerView; after: PlayerView }[] = [];
+  /** Every living empire's lines over the saves' next three turns. */
+  const played: string[] = [];
+  /** What each technology's line tells an empire that researched it, by its people. */
+  const researched = new Map<string, Set<string>>();
 
   beforeAll(async () => {
     const path = './wasm-pkg/legatum.js';
     const mod = await import(/* @vite-ignore */ path);
     await mod.default({ module_or_path: readFileSync(fileURLToPath(new URL('./wasm-pkg/legatum_bg.wasm', import.meta.url))) });
-    Game = mod.Game as GameStatics;
     client = new WasmClient(mod.Game);
-  });
+    for (const game of saves()) {
+      client.load(currentGame(game));
+      const start = client.view(living(client.view(0))[0]);
+      // A finished game has no turn to play: its view is for the constructed events.
+      if (start.finished) views.push({ before: start, after: start });
+      for (let turn = 0, over = start.finished; turn < 3 && !over; turn++) {
+        const before = living(client.view(0)).map((p) => client.view(p));
+        const result = client.endTurn({});
+        before.forEach((b, i) => {
+          const after = client.view(b.me);
+          if (turn === 0 && i === 0) views.push({ before: b, after });
+          const ctx = contextFromViews(b, after);
+          for (const l of formatEvents(result.events_by_player?.[b.me] ?? [], ctx)) played.push(l.text, ...l.details);
+          if (turn > 0) return;
+          const faction = after.players.find((q) => q.id === b.me)!.faction;
+          const lines = researched.get(faction) ?? new Set();
+          for (const tech of TECHS) for (const l of formatEvents([{ type: 'TechResearched', player: b.me, tech }], ctx)) lines.add(l.text);
+          researched.set(faction, lines);
+        });
+        over = !!result.finished;
+      }
+    }
+  }, 300_000);
 
   it('builds an event for every case in format.ts', () => {
     const cases = formatCases();
@@ -423,43 +417,28 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
     expect(cases.filter((t) => !TYPES.includes(t)), 'cases with no builder in this test').toEqual([]);
   });
 
-  for (const save of list) {
-    it(`${save.name}: three real turns, or up to the game's end, read the same for every living empire`, () => {
-      client.load(currentGame(save.game));
-      const start = client.view(living(client.view(0))[0]);
-      if (start.finished) {
-        // A finished game has no turn to play: its view is for the constructed events.
-        views.push({ name: save.name, before: start, after: start });
-        return;
-      }
-      let lines = 0;
-      for (let turn = 0; turn < 3; turn++) {
-        const players = living(client.view(0));
-        const before = new Map(players.map((p) => [p, client.view(p)]));
-        const result = client.endTurn({});
-        const events = result.events_by_player ?? {};
-        for (const p of players) {
-          const after = client.view(p);
-          lines += compare({ before: before.get(p)!, after, turns: [events[p] ?? []] }, `player ${p}, turn ${turn}`);
-          if (turn === 0 && p === players[0]) views.push({ name: save.name, before: before.get(p)!, after });
-        }
-        if (result.finished) break;
-      }
-      expect(lines).toBeGreaterThan(0);
-    }, 300_000);
-  }
+  it('reads well on real turns, for every living empire (#4591)', () => {
+    expect(played.length).toBeGreaterThan(1000);
+    expect([...new Set(played.flatMap((text) => copyIssuesIn(text)))]).toEqual([]);
+    expect(played).toContain('You demanded cities from the Celts · they answer by turn 281');
+  });
 
-  it('reads the same for constructed events of every type, alone and together', () => {
-    expect(views.length, 'the real turns ran first').toBe(list.length);
-    expect(views.some((v) => v.before !== v.after), 'at least one save played real turns').toBe(true);
+  it('names what a technology unlocks for the empire that researched it (#4591)', () => {
+    for (const [faction, lines] of researched) {
+      expect(lines.size, faction).toBeGreaterThanOrEqual(TECHS.length);
+      expect([...lines].flatMap((text) => copyIssuesIn(text)), faction).toEqual([]);
+    }
+    expect(researched.get('Byzantium')).toContain('You researched Automobile · unlocks Early Tank');
+  });
+
+  it('gives a line for some event of every case', () => {
+    expect(views.some((v) => v.before !== v.after), 'at least one save played a turn').toBe(true);
+    const seen = new Set<Type>();
     views.forEach((real, n) => {
-      for (const { name, before, after } of variants(real.before, real.after)) {
+      for (const { before, after } of variants(real.before, real.after)) {
         const p = new Chooser(after, before ?? after, 1000 + n);
-        const turns: Event[][] = TYPES.flatMap((type) => Array.from({ length: 12 }, () => [build(type, p)]));
-        for (const pool of [LINKED, GOALS, TYPES]) {
-          for (let i = 0; i < 250; i++) turns.push(Array.from({ length: 2 + p.int(6) }, () => build(p.of(pool), p)));
-        }
-        compare({ before, after, turns }, `${real.name}, ${name}`, seen);
+        const ctx = contextFromViews(before, after);
+        for (const type of TYPES) for (let i = 0; i < 12; i++) if (formatEvents([build(type, p)], ctx).length) seen.add(type);
       }
     });
     expect(formatCases().filter((t) => !seen.has(t)), 'cases that never gave a line').toEqual([]);
@@ -482,14 +461,4 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
     });
     expect([...you.values()].slice(0, 40)).toEqual([]);
   }, 600_000);
-
-  it('names what every technology unlocks as every faction does', () => {
-    for (const faction of FACTIONS as Faction[]) {
-      const game = new Game(Game.standard_setup('7', faction, faction === 'India' ? 'Rome' : 'India', 'A', 'B'));
-      const view = JSON.parse(game.view(0)) as PlayerView;
-      game.free();
-      const lines = compare({ before: view, after: view, turns: TECHS.map((tech) => [{ type: 'TechResearched', player: view.me, tech }]) }, faction);
-      expect(lines).toBe(TECHS.length);
-    }
-  }, 120_000);
 });

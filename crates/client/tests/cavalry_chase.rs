@@ -1,10 +1,9 @@
-//! What a player learns of a pursuit (#4642, #4670): the turn's events as
-//! the player gets them, and the report made of them, tell nothing of what happened to it unseen.
+//! What a player learns of a pursuit (#4642, #4670): the turn's events as the player gets them
+//! tell nothing of what happened to the target unseen. The turn report is made from these events.
 
 mod common;
 
 use common::{game_with, hex, spawn_city, spawn_unit};
-use legatum_client::report::format_events;
 use legatum_core::diplomacy::RelationState;
 use legatum_core::event_visibility::{event_visibility_view, visible_events};
 use legatum_core::*;
@@ -47,7 +46,6 @@ struct Seen {
     after: GameState,
     /// The player's own events, as sent to them.
     events: String,
-    report: Vec<String>,
 }
 
 fn play(mut s: GameState, orders: &BTreeMap<PlayerId, Vec<Order>>) -> Seen {
@@ -63,14 +61,9 @@ fn play(mut s: GameState, orders: &BTreeMap<PlayerId, Vec<Order>>) -> Seen {
     assert!(failed.is_empty(), "{failed:?}");
     let view = player_view(&after, ME);
     let told = visible_events(&events, &before, &view);
-    let report = format_events(Some(&before), &view, &told)
-        .into_iter()
-        .map(|l| l.text)
-        .collect();
     Seen {
         after,
         events: serde_json::to_string_pretty(&told).unwrap(),
-        report,
     }
 }
 
@@ -107,15 +100,8 @@ fn an_upgrade_out_of_sight_stays_hidden() {
         seen
     };
     let (same, upgraded) = (run(false), run(true));
-    assert!(
-        same.report
-            .iter()
-            .any(|l| l == "Your Horseman chased Rome's Archer out of sight without catching it. Needs orders."),
-        "{:?}",
-        same.report
-    );
+    assert!(same.events.contains("ChasedOutOfSight"), "{}", same.events);
     assert_eq!(same.events, upgraded.events);
-    assert_eq!(same.report, upgraded.report);
 }
 
 /// A Scout runs to `end`, where India's Horseman strikes it. A second Horseman of the player's sees
@@ -162,14 +148,7 @@ fn a_death_glimpsed_only_in_passing_stays_hidden() {
     assert!(alive.after.units[&scout].hp < 100, "it was struck");
     assert!(!dead.after.units.contains_key(&scout));
     assert_eq!(alive.events, dead.events);
-    assert_eq!(alive.report, dead.report);
-    assert!(
-        dead.report
-            .iter()
-            .any(|l| l.contains("out of sight without catching it")),
-        "{:?}",
-        dead.report
-    );
+    assert!(dead.events.contains("ChasedOutOfSight"), "{}", dead.events);
     let (a, d) = (&alive.after.units[&horse], &dead.after.units[&horse]);
     assert_eq!(
         (a.pos, a.moves_left, a.needs_orders),
@@ -233,13 +212,13 @@ fn a_target_that_its_own_shot_reveals_is_not_called_out_of_sight() {
         view.units.iter().any(|u| u.id == archer),
         "its shot shows it"
     );
-    let line = |l: &&String| l.contains("Horseman") && l.contains("Archer");
-    let told: Vec<_> = seen.report.iter().filter(line).collect();
-    assert_eq!(told.len(), 1, "{:?}", seen.report);
-    assert!(
-        told[0].starts_with("Your Horseman couldn't reach Rome's Archer"),
-        "{told:?}"
+    assert_eq!(
+        seen.events.matches("AttackPursuit").count(),
+        1,
+        "{}",
+        seen.events
     );
+    assert!(seen.events.contains("OutOfReach"), "{}", seen.events);
 }
 
 #[test]
@@ -367,7 +346,6 @@ fn a_blocked_pursuer_does_not_reveal_a_hidden_death() {
             dead.after.units[&attacker].needs_orders
         );
         assert_eq!(alive.events, dead.events);
-        assert_eq!(alive.report, dead.report);
     }
 }
 
@@ -409,15 +387,7 @@ fn an_escaping_horse_can_die_unseen() {
     assert!(!a.needs_orders);
     assert_eq!((a.pos, a.needs_orders), (d.pos, d.needs_orders));
     assert_eq!(alive.events, dead.events);
-    assert_eq!(alive.report, dead.report);
-    assert!(
-        alive
-            .report
-            .iter()
-            .any(|line| line.contains("your Spearman lost sight of it")),
-        "{:?}",
-        alive.report
-    );
+    assert!(alive.events.contains("LostSight"), "{}", alive.events);
 }
 
 #[test]
@@ -426,12 +396,8 @@ fn a_witnessed_horse_death_is_not_an_escape() {
     assert!(!dead.after.units.contains_key(&horse));
     assert!(dead.events.contains("UnitDestroyed"));
     assert!(!dead.events.contains("AttackPursuit"));
-    assert!(
-        !dead
-            .report
-            .iter()
-            .any(|line| line.contains("rode away") || line.contains("lost sight"))
-    );
+    assert!(!dead.events.contains("LostSight"));
+    assert!(!dead.events.contains(" rode away before your "));
 }
 
 #[test]
@@ -493,13 +459,13 @@ fn no_pursuer_reveals_a_hidden_loss() {
             };
             assert!(
                 removed(&alive, other) && removed(&lost, target),
-                "{case}: {:?}",
-                lost.report
+                "{case}: {}",
+                lost.events
             );
             assert!(
                 alive.events.contains("AttackPursuit"),
-                "{case}: {:?}",
-                alive.report
+                "{case}: {}",
+                alive.events
             );
             let a = &alive.after.units[&attacker];
             let b = &lost.after.units[&attacker];
@@ -509,7 +475,6 @@ fn no_pursuer_reveals_a_hidden_loss() {
                 "{case}"
             );
             assert_eq!(alive.events, lost.events, "{case}");
-            assert_eq!(alive.report, lost.report, "{case}");
             assert!(
                 player_view(&alive.after, ME) == player_view(&lost.after, ME),
                 "{case}: player views differ"
@@ -570,6 +535,5 @@ fn a_friend_behind_stopped_pursuers_cannot_reveal_a_hidden_death() {
     // If the team saw the kill, the destination clears and the detour stays available.
     assert_eq!(seen.after.units[&friend].pos, hex(4, 6));
     assert_eq!(alive.events, dead.events);
-    assert_eq!(alive.report, dead.report);
     assert!(seen.events.contains("UnitDestroyed"));
 }

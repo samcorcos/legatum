@@ -2134,7 +2134,7 @@ impl Game {
         js(guard(|| self.player_game_report_json(player, neutral)))
     }
 
-    /// Market quotes, finished games and turn reports. Each request selects one answer.
+    /// Market quotes and finished games. Each request selects one answer.
     pub fn client_call(view_json: &str, request_json: &str) -> Result<String, BindErr> {
         js(guard(|| client::client_call(view_json, request_json)))
     }
