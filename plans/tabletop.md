@@ -218,7 +218,7 @@ steady pace, and one sets off only at a moment when its whole way will be clear 
 leave who goes the same way (`compare`, `clear`). A road between busy ones may so send fewer than its share. They keep to the
 right, make way for one coming towards them and bear out round a piece. They follow the course the ground paints (`bridges::course`). They are drawn only on hexes in sight, and not on a
 natural wonder, whose road has a course of its own. While one that moves is in view it asks for 12 frames a second, and while a
-road with goods is in view with nobody on it, for 3, so that the next one sets off. Those that stand before a closed hex ask for none.
+road with goods is in view with nobody on it, for 3, so that the next one sets off. A closed road with nobody left on it asks for none.
 
 Each has one size, which never changes (`caravans::size`). It leaves and enters a town through a covered gateway (#4440), one on each side of
 the town that goods use. `Caravans::lay` finds the place: past the last house beside the road, in the wall of a walled town, and
@@ -231,8 +231,9 @@ the lorry through the World War era and the semi after it. `tools/art/caravans/t
 the legs of the Horseman's march, at the stride their speed asks for.
 
 Nobody goes to or from a place that is fought over or besieged (#4465). The page works out which hexes those are from the seat's own view
-and events (`app/src/map/shutRoads.ts`) and sends them with the routes. Nobody sets off on a road through one, and whoever is on the way
-there rolls to a free place at the side of the road (`Caravans::spot`) and waits while others go by. Those on a road that goods no longer take finish their trip. Decision: `docs/design/decisions/2026-12/31-3d-caravans-keep-away-from-fights.md`.
+and events (`app/src/map/shutRoads.ts`) and sends them with the routes. Nobody sets off on a road through one. Whoever is on the way
+there ends its trip in the nearest open town on its road. If that is behind, it turns round in a loop where there is room
+(`Caravans::turn_back`) and drives back on a road of its own (`Way::back`). Those on a road that goods no longer take finish their trip. Decision: `docs/design/decisions/2026-12/31-3d-caravans-keep-away-from-fights.md`.
 
 ## Fish
 

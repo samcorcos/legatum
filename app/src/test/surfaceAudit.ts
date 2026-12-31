@@ -189,7 +189,7 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
       const [x, y] = [a, b].map((id) => view.players.find((p) => p.id === id)?.team);
       return x !== y && (!!legacy || !!relations?.some((r) => r.state === 'War' && !r.queued && (r.a === x && r.b === y || r.a === y && r.b === x)));
     };
-    const camped = !!town && view.units.some((u) => u.military && u.hp > 0 && near(u.pos) && foes(u.owner, town.owner));
+    const camped = !!town && view.units.some((u) => u.military && u.hp > 0 && at(u.pos) !== tile && near(u.pos) && foes(u.owner, town.owner));
     if (!tiles[tile]?.explored || !fought && !camped && !town?.detail?.attacked_last_turn) found.push(`caravans kept away from tile ${tile} for nothing the view shows`);
   }
   for (const row of rows) {

@@ -7,7 +7,7 @@ import { hostile } from './watch';
 /**
  * The tiles no caravan goes to this turn, in order: where a fight was seen, and every town under attack. That is the rule for work on
  * Walls (core `rules::cities::walls_work_blocked`): it was attacked in the turn that just ended, or an enemy military unit stands next to it.
- * Only what this seat sees counts, so a caravan that waits never gives away a unit in the fog.
+ * Only what this seat sees counts, so a caravan that turns round never gives away a unit in the fog.
  */
 export function shutTiles(view: PlayerView, events: readonly Event[]): number[] {
   const { width, height, tiles, cities, units } = view;

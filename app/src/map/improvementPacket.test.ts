@@ -163,6 +163,7 @@ it('lets an army close a town to caravans only if it is at War with the owner, a
   expect(shut({ military: false }), 'a Settler').toBe(1);
   expect(shut({ pos: { q: 5, r: 0 } }), 'two hexes away').toBe(1);
   expect(shut({ owner: 0 }), 'its own garrison').toBe(1);
+  expect(shut({ pos: { q: 3, r: 0 } }), 'in the town, not beside it').toBe(1);
   const theirs = { cities: [{ id: 1, owner: 2, pos: { q: 3, r: 0 } }] };
   expect(shut({}, [war(1, 2)], theirs), 'two others at War').toBe(0);
   expect(shut({}, [war(1, 2)], { ...theirs, diplomacy: { met: [0, 1], relations: [war(1, 2)] } }), 'one of them not met').toBe(1);

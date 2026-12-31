@@ -3238,7 +3238,6 @@ impl Board {
                 };
                 if stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.)
                     && self.drawn > 0.
-                    && !c.rests
                 {
                     self.ambient = self.ambient.max(caravans::RATE);
                 }

@@ -5003,7 +5003,7 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         board
     };
     let send = |board: &mut Board, load: i32, era: u8| {
-        let row = serde_json::json!([0, [{"path": path, "load": load, "era": era}]]);
+        let row = serde_json::json!([0, [{"path": path, "load": load, "era": era}], []]);
         board.update_caravans(&row.to_string()).unwrap();
         gpu.packs(board);
     };
@@ -5015,7 +5015,7 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     for era in [0, 4, 6, 8] {
         let mut board = open(true);
         assert!(!board.packs_wanted().contains(&"caravans".to_string()));
-        let row = serde_json::json!([0, [{"path": path, "load": 40, "era": era}]]);
+        let row = serde_json::json!([0, [{"path": path, "load": 40, "era": era}], []]);
         board.update_caravans(&row.to_string()).unwrap();
         gpu.install(&mut board, &["caravans".to_string()]);
         assert!(
@@ -5037,38 +5037,32 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         assert!(differ(&there, &still) > 50, "nobody moves");
         assert!(looks.iter().all(|l| differ(l, &still) > 200), "era {era}");
         looks.push(still);
-        let shut = serde_json::json!([0, [{"path": path, "load": 40, "era": era}], [from + 5]]);
-        board.update_caravans(&shut.to_string()).unwrap();
-        let closed = shot(&mut board, 0.);
-        board.update_caravans("[0, []]").unwrap();
-        let bare = shot(&mut board, 0.);
-        assert!(differ(&closed, &bare) > 50, "they wait on the road, {era}");
-        assert!(
-            differ(&bare, &empty) < differ(&closed, &empty),
-            "all gone, {era}"
-        );
-        // Once all of them stand, the board asks for no more frames until the road is opened.
+        // Once the town is under attack all drive home, and the board asks for no more frames until the road is opened.
         board.look_away();
         board.update_caravans(&row.to_string()).unwrap();
         shot(&mut board, 0.);
         let mut now = 0.;
         gpu.picture_at(&mut board, [72, 45], 0.1);
+        let shut = serde_json::json!([0, [{"path": path, "load": 40, "era": era}], [from + 5]]);
         board.update_caravans(&shut.to_string()).unwrap();
-        gpu.picture_at(&mut board, [72, 45], 0.2);
-        while board.ambient() > 0 {
-            assert!(now < 90., "they never stand, {era}");
-            now += 1. / f32::from(board.ambient());
-            gpu.picture_at(&mut board, [72, 45], now + 0.2);
+        while board.ambient() > 0 || now == 0. {
+            assert!(now < 150., "they never arrive, {era}");
+            now += 1. / f32::from(board.ambient().max(12));
+            gpu.picture_at(&mut board, [72, 45], now + 0.1);
         }
-        let waiting = shot(&mut board, now + 0.2);
-        assert!(differ(&waiting, &bare) > 50, "they stand in sight, {era}");
+        assert!(now > 20., "they drive, {era}");
+        let gone = shot(&mut board, now + 0.1);
+        assert!(differ(&gone, &empty) < 50, "all are home, {era}");
         board.update_caravans(&row.to_string()).unwrap();
-        shot(&mut board, now + 0.3);
-        assert_eq!(board.ambient(), 12, "they go on, {era}");
+        shot(&mut board, now + 0.2);
+        assert!(board.ambient() > 0, "the next set off, {era}");
         // An earlier turn has nobody of this one.
         board.look_away();
-        board.update_caravans("[0, []]").unwrap();
-        assert!(shot(&mut board, 0.) == bare, "gone at once, {era}");
+        board.update_caravans("[0, [], []]").unwrap();
+        assert!(
+            differ(&shot(&mut board, 0.), &empty) < 50,
+            "gone at once, {era}"
+        );
     }
     // A town's pennants beside the road ask for fewer frames, and take none from the caravans.
     let mut board = open(true);
@@ -5088,7 +5082,7 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     let mut board = open(true);
     let mut now = 0.;
     for again in [false, true] {
-        board.update_caravans("[0, []]").unwrap();
+        board.update_caravans("[0, [], []]").unwrap();
         shot(&mut board, now + 0.1);
         // Whoever is still on the road arrives first, and then the board asks for no more frames.
         assert_eq!(board.ambient() > 0, again);
@@ -5099,7 +5093,7 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
             gpu.picture_at(&mut board, [72, 45], now + 0.1);
         }
         // So short a road is empty for a while between two.
-        let row = serde_json::json!([0, [{"path": path[..2], "load": 1, "era": 8}]]);
+        let row = serde_json::json!([0, [{"path": path[..2], "load": 1, "era": 8}], []]);
         board.update_caravans(&row.to_string()).unwrap();
         let gates = "caravan-gates".to_string();
         // Once here, they stay.
@@ -5174,7 +5168,7 @@ fn a_gateway_gives_way_to_a_bridge_at_once() {
     board
         .update_cities(&serde_json::json!([0, towns]).to_string())
         .unwrap();
-    let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 3}]]);
+    let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 3}], []]);
     board.update_caravans(&row.to_string()).unwrap();
     gpu.packs(&mut board);
     board
