@@ -21,7 +21,7 @@ use wgpu::Device;
 /// Page pixels to a map unit from which a town grows finer, and device pixels below which nobody could tell: on a screen with
 /// fewer to a page pixel it all comes later.
 const FROM: f32 = 1.6;
-const SHARP: f32 = 2.2;
+const SHARP: f32 = 1.8;
 /// Where the houses and Walls have their whole shape.
 const HOUSES: f32 = 2.5;
 /// What stands on and beside the houses: the first of it starts to come up here, the last there, and each takes so long.
@@ -103,6 +103,8 @@ impl Board {
     /// The finer packs that the view asks for now. They come after everything a first picture needs.
     pub fn packs_close(&self) -> Vec<String> {
         let mut names: Vec<_> = (self.near_towns())
+            // It grows out of the lighter pack, which has to be here first.
+            .filter(|(_, look)| self.models.find(look).is_some())
             .filter_map(|(_, look)| pack(&look))
             .filter(|name| self.models.find(name).is_none())
             .map(String::from)
@@ -411,8 +413,8 @@ mod tests {
         assert_eq!(nearness(1.25, 2.5), None);
         assert_eq!(nearness(1.6, 3.2), None);
         // A screen too coarse to show it, and later one that shows it from where the pixels are as small.
-        assert_eq!(nearness(2., 2.), None);
-        assert!(nearness(2.3, 2.3).unwrap() < 1.7);
+        assert_eq!(nearness(1.75, 1.75), None);
+        assert!(nearness(1.85, 1.85).unwrap() < 1.7);
         // The lighter town starts as it is and goes in before it goes down. Nothing jumps on the way.
         assert_eq!(sunk(0.), Some(0.));
         assert_eq!(sunk(0.6), Some(0.5));

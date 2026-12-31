@@ -226,13 +226,13 @@ class Mesh:
 
     # ---- done
 
-    def level(self, low=0.74):
+    def level(self, low=0.86):
         """As `pack.py` takes it, with how much of the sky each corner sees past the rest of the piece. The houses round it are not
         known here, so everything near the ground is darker, from `low`."""
         pos, normal = np.array(self.pos), np.array(self.normal)
         sky = seen(pos, normal, np.array(self.tris))
         high = low + (1 - low) * np.clip(pos[:, 2] / 9, 0, 1)
-        open_ = np.clip(sky ** 0.9 * high * np.array(self.shade), self.least, 1)
+        open_ = np.clip(sky ** 0.72 * high * np.array(self.shade), self.least, 1)
         return dict(pos=pos, normal=normal, open=open_, uv=np.array(self.uv), extra=np.zeros((len(pos), 4), 'u1'), tris=np.array(self.tris))
 
 
