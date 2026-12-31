@@ -160,7 +160,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   for (const city of view.cities) rows.push(row(city.name, (city.owner === view.me ? 'Your city' : 'City') + ' · ' + city.pos.q + ', ' + city.pos.r,
     city.is_capital ? 'capital' : '', () => s.select({ kind: 'city', id: city.id }, true)));
   for (const { team } of view.standings) {
-    if (view.diplomacy.legacy || team === view.team || !isTeamAlive(view, team) || hiddenEmpire(view, team, orders, errors)) continue;
+    if (view.diplomacy.legacy || team === view.team || !isTeamAlive(view, team) || hiddenEmpire(view, team)) continue;
     rows.push(row(empireTitle(view, team), 'Empire · Diplomacy', 'civilization faction', diplomacy('inbox', team)));
   }
   rows.push(...topics(s));
