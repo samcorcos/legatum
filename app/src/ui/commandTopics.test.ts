@@ -112,10 +112,10 @@ it('explains what the unit needs before opening Research', () => {
   expect(says('Chip Fab')).toContain('Makes 3 Microchips each turn');
   expect(says('Spearman')).not.toContain('Costs 10');
   expect(says('which units use Oil?')).toMatch(/Each of these costs Oil: 10 for Tanks/);
-  expect(says('what units need Niter?')).toMatch(/Musketmen, Arquebusiers, Riflemen.*use Munitions made with Niter/);
+  expect(says('what units need Niter?')).toContain('A Munitions Works costs 50 Niter, once.');
   load(true, 'Germany');
   expect(says('Knight')).toMatch(/Costs 10 Steel\./);
-  expect(says('which units need Iron?')).toMatch(/Steel for your .*Knights.*Machines for your .*Panzers/);
+  expect(says('which units need Iron?')).toContain('A Ruhr Foundry costs 50 Iron, once.');
   load(true, 'Inca');
   expect(says('Tank')).toContain('Build in a city with a working Factory');
   load(true, 'Inca', ['inca_mita']);
