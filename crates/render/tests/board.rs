@@ -2271,6 +2271,7 @@ fn going<'a>(
     kind: &str,
     color: [u8; 4],
     clip: f32,
+    (facing, fall): (f32, f32),
     contact_shade: bool,
 ) -> impl FnMut(f32) -> image::RgbaImage + 'a {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
@@ -2292,15 +2293,27 @@ fn going<'a>(
         .unwrap();
     move |gone| {
         // An aircraft's height stands where the others have the length of their walk, and a fall is over.
-        let (done, total) = if clip == 8. { (0., 12.) } else { (1., 1.) };
-        let home = home as f32;
+        let (done, total) = if clip == 8. { (0., 12.) } else { (1., fall) };
+        let (home, turn) = (home as f32, facing.to_radians());
         let row = [
-            0., home, x, y, 0., 1., clip, done, total, 0., gone, x, y, x, y, 0., 0.,
+            0., home, x, y, turn, 1., clip, done, total, 0., gone, x, y, x, y, 0., 0.,
         ];
         assert_eq!(board.pose_units(&row), [1]);
         gpu.picture_at(&mut board, [320, 240], 0.)
     }
 }
+
+/// Toward the camera, with the first of the falls: all that this asks of whoever has only one.
+const AHEAD: (f32, f32) = (0., 0.);
+/// The six ways a unit can face, in degrees, and which of a rider's falls the page asks for then (`unitPoses.ts`): E, SE, SW, W, NW and NE.
+const FACINGS: [(f32, f32); 6] = [
+    (-90., 0.),
+    (-30., 0.),
+    (30., 1.),
+    (90., 1.),
+    (150., 2.),
+    (-150., 0.),
+];
 
 /// Whatever goes fades whole over the land behind it: an aircraft in the air without its stone, and one who fell with it. Half
 /// gone every part of it shows by half, so that no leg, shield or stone outlasts the rest, and gone it leaves nothing.
@@ -2320,8 +2333,8 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         // Contact shade goes sooner than he does, so his own fading is measured without it (the next test but one has the shade).
         // What goes out in the last frame is measured with it, as it is seen.
         let [gone, late, half, whole] =
-            [1., 0.9, 0.5, 0.].map(going(&gpu, kind, TEAL, clip, false));
-        let [land, last] = [1., 0.95].map(going(&gpu, kind, TEAL, clip, true));
+            [1., 0.9, 0.5, 0.].map(going(&gpu, kind, TEAL, clip, AHEAD, false));
+        let [land, last] = [1., 0.95].map(going(&gpu, kind, TEAL, clip, AHEAD, true));
         let (mut seen, mut off, mut even, mut left) = (0, 0., 0, 0.);
         let (mut all, mut between) = (0, 0);
         for (x, y, a) in gone.enumerate_pixels() {
@@ -2377,7 +2390,7 @@ fn what_fades_still_hides_its_own_parts() {
     let mut wrong = vec![];
     for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
         let [one, two] = [TEAL, [230, 60, 30, 255]]
-            .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, 4., true)));
+            .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, 4., AHEAD, true)));
         let apart = |k: usize, x, y| {
             let [a, b] = [&one, &two].map(|shots| shots[k].get_pixel(x, y).0);
             (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
@@ -2471,8 +2484,11 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
     };
     let sum = |p: &image::Rgba<u8>| p.0[..3].iter().map(|&v| f32::from(v)).sum::<f32>();
     let mut wrong = vec![];
-    for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
-        let mut draw = going(&gpu, kind, TEAL, 4., true);
+    let others = ["Spearman", "Tank", "MechanisedInfantry"].map(|kind| (kind, AHEAD));
+    // A rider's fall goes by the way he faces. No unit faces the camera, but that view of the fall to his left is the darkest.
+    let rides = FACINGS.into_iter().chain([(0., 1.)]);
+    for (kind, way) in (others.into_iter()).chain(rides.map(|way| ("Horseman", way))) {
+        let mut draw = going(&gpu, kind, TEAL, 4., way, true);
         let shots: Vec<_> = (0..=frames).map(|k| draw(share(k))).collect();
         let (whole, gone, last) = (&shots[0], &shots[frames], draw(0.95));
         // Where a trace of him is left at the end he lay himself. The rest that was darker lay in his shadow.
@@ -2498,12 +2514,12 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
             patch = patch.max(dark.count() as f32 / body.len() as f32);
         }
         eprintln!(
-            "drew a {kind}: its shadow goes by {most} in one frame at most, and lies on {patch} of it, {} and {} places",
+            "drew a {kind} {way:?}: its shadow goes by {most} in one frame at most, and lies on {patch} of it, {} and {} places",
             body.len(),
             shade.len()
         );
         if body.len() < 500 || shade.len() < 500 || most > 0.35 || patch > 0.05 {
-            wrong.push(kind);
+            wrong.push((kind, way));
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
