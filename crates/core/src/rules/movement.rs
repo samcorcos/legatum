@@ -3786,10 +3786,15 @@ fn movement_round_cached(
         if garrison.is_some_and(|g| !may_leave(state, intents, g)) {
             continue;
         }
-        let assault: Vec<UnitId> = fights
-            .iter()
-            .filter(|f| f.at == *tile && f.kind != FightKind::Ranged)
-            .map(|f| f.attacker)
+        // Asked of the steps, not the fights: a meeting names its attacker by unit id.
+        let assault: Vec<UnitId> = intents
+            .values()
+            .filter(|j| {
+                j.to == *tile
+                    && hostile(state, j.owner, queue[0].owner)
+                    && matches!(j.step, Step::Attack(_) | Step::Meet(_))
+            })
+            .map(|j| j.unit)
             .collect();
         let terrain = state.map.get(*tile).map_or(Terrain::Plains, |t| t.terrain);
         let strongest = queue

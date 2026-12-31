@@ -953,6 +953,36 @@ fn a_garrison_meeting_the_enemy_coming_in_fights_alone_whatever_the_unit_ids() {
     }
 }
 
+/// Which supporter takes over depends on the enemy coming in, not on unit ids: against a Horseman
+/// that kills the garrison in their own fight, the Spearman soaks more than the Horseman.
+#[test]
+fn the_relief_for_a_garrison_killed_meeting_the_enemy_is_the_same_whatever_the_unit_ids() {
+    let at = hex(5, 4);
+    for enemy_first in [false, true] {
+        let mut s = game(&[0, 1]);
+        let c = city(&mut s, 1, at, 3);
+        s.cities.get_mut(&c).unwrap().hp = 0;
+        let add_enemy = |s: &mut GameState| unit(s, 0, UnitKind::Horseman, at.neighbor(3));
+        let early = enemy_first.then(|| add_enemy(&mut s));
+        let garrison = unit(&mut s, 1, UnitKind::Spearman, at);
+        let enemy = early.unwrap_or_else(|| add_enemy(&mut s));
+        let spear = unit(&mut s, 1, UnitKind::Spearman, at.neighbor(0));
+        let horse = unit(&mut s, 1, UnitKind::Horseman, at.neighbor(1));
+        s.units.get_mut(&garrison).unwrap().hp = 1;
+        goto(&mut s, garrison, at.neighbor(3));
+        for u in [enemy, spear, horse] {
+            goto(&mut s, u, at);
+        }
+        let (next, events) = resolve_units(&s, &no_orders());
+        assert!(!next.units.contains_key(&garrison));
+        assert_eq!(
+            reinforced(&events),
+            vec![(spear, c)],
+            "enemy first: {enemy_first}"
+        );
+    }
+}
+
 /// A garrison attacks an enemy that tries to retreat onto a tile its own friend holds, so nobody
 /// leaves and the garrison stays in its city.
 fn blocked_sortie() -> (GameState, CityId, [UnitId; 2]) {
