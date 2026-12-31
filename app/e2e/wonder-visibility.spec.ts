@@ -200,7 +200,7 @@ for (const size of SIZES) {
     await expect(card.locator('.tilecard-lead-name')).toHaveText('Iron');
     await expect(card.locator('.tilecard-lead-kind')).toHaveText('Strategic resource');
     // What a Mine adds, how much Iron comes in, and what uses it.
-    await expect(card.locator('.tilecard-benefits li')).toHaveText([/with a Mine$/, /^\+2 Iron a turn inside your borders/, /^Used by/]);
+    await expect(card.locator('.tilecard-benefits li')).toHaveText([/with a Mine$/, /^\+1 Iron a turn with a Mine$/, /^Used by/]);
     await expect(card.getByTestId('tile-improvement')).toContainText('Unclaimed: bring it inside your borders');
     await expect(card.locator('.tilecard-terrain')).toHaveText('Forest');
     const r = (await card.boundingBox())!;

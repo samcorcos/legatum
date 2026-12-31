@@ -1204,10 +1204,7 @@ fn industry_card_effects(tech: TechId) -> Option<&'static [(&'static str, CardEf
             ("Upgrade Gold costs −50%", Gold),
         ],
         ScientificMethod => &[("+10% Science in cities with a University", CityScience)],
-        NuclearFission => &[(
-            "Chip Fabs no longer need extra Oil. Machines still need Oil.",
-            Other,
-        )],
+        NuclearFission => &[("+1 Microchips a turn from each Chip Fab", Other)],
         ReplaceableParts => &[("Riflemen can upgrade to Trench Infantry", Other)],
         RecursiveAi => &[
             (
@@ -1216,7 +1213,7 @@ fn industry_card_effects(tech: TechId) -> Option<&'static [(&'static str, CardEf
             ),
             ("+10% Production in every city", Production),
             (
-                "After the last technology, research it again: 10% more each time for 10 Microchips",
+                "After the last technology, research it again: 10% more each time for 30 Microchips",
                 Other,
             ),
         ],
@@ -1367,9 +1364,9 @@ pub fn tech_card_effects_in(
     match tech {
         TechId::SteamPower => {
             effects.push(if faction == Faction::Germany {
-                "Each improved Iron deposit gives 4 more Iron a turn"
-            } else {
                 "Each improved Iron deposit gives 2 more Iron a turn"
+            } else {
+                "Each improved Iron deposit gives 1 more Iron a turn"
             });
         }
         TechId::FusionPower => {

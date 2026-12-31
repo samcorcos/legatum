@@ -119,7 +119,7 @@ fn is_city_order(order: &Order) -> bool {
             | Order::SetResearchQueue { .. }
             | Order::SetResearchGoal { .. }
             | Order::SetScienceConversion { .. }
-            | Order::SetReserve { .. }
+            | Order::MarketBuy { .. }
             | Order::SetSellAbove { .. }
             | Order::PursueMission { .. }
     ) || crate::provinces::is_province_order(order)
@@ -381,16 +381,11 @@ fn check_order(
                 }
             }
         }
-        Order::SetReserve { keep, .. } => {
-            if !state.setup.rule_experiments.industry {
-                return Err("Your buildings use no resources in this game.".into());
-            }
-            if !(0..=crate::validation::MAX_STORED).contains(&keep) {
-                return Err("Your buildings can't leave that amount.".into());
-            }
+        Order::MarketBuy { kind, amount } => {
+            crate::market::check_purchase(state, player, kind, amount)?;
         }
         Order::SetSellAbove { .. } => {
-            crate::market::check_order(state, player, order, &mut BTreeSet::new())?;
+            crate::market::check_rule(state, player, order)?;
         }
         Order::SetResearchGoal { tech: Some(tech) } if p.techs.contains(&tech) => {
             return Err(format!(
@@ -622,13 +617,8 @@ fn apply_order(
         Order::SetScienceConversion { to } => {
             state.player_mut(player).science_conversion = to;
         }
-        Order::SetReserve { kind, keep } => {
-            let reserve = &mut state.player_mut(player).reserve;
-            if keep == crate::stockpile::KEPT {
-                reserve.remove(&kind);
-            } else {
-                reserve.insert(kind, keep);
-            }
+        Order::MarketBuy { kind, amount } => {
+            crate::market::buy(state, player, kind, amount, events);
         }
         Order::SetSellAbove { kind, above } => {
             let rules = &mut state.player_mut(player).sell_above;

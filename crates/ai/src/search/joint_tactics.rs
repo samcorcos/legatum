@@ -2934,7 +2934,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             free_techs_pool,
             veterans_retired,
             stock,
-            reserve,
+            arriving,
             sell_above,
             cities_bought,
             campaigns: _,
@@ -2998,8 +2998,8 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         if dp.stock != *stock {
             dp.stock.clone_from(stock);
         }
-        if dp.reserve != *reserve {
-            dp.reserve.clone_from(reserve);
+        if dp.arriving != *arriving {
+            dp.arriving.clone_from(arriving);
         }
         if dp.sell_above != *sell_above {
             dp.sell_above.clone_from(sell_above);

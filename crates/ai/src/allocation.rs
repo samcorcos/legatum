@@ -299,7 +299,6 @@ pub(crate) mod tests {
             | Order::SetResearchQueue { .. }
             | Order::SetResearchGoal { .. }
             | Order::SetScienceConversion { .. }
-            | Order::SetReserve { .. }
             | Order::MarketBuy { .. }
             | Order::MarketSell { .. }
             | Order::SetSellAbove { .. }

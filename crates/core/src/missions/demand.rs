@@ -11,7 +11,7 @@
 
 use super::*;
 use crate::concessions::{self, Concession, RATE_PER_CITY, Record, Term};
-use crate::industry::{self, SupplyKind};
+use crate::industry::{self, Cost, SupplyKind};
 use crate::resources::{self, Resource};
 use crate::stockpile;
 use std::cmp::Reverse;
@@ -229,15 +229,16 @@ fn owed(state: &GameState, p: PlayerId, payer: PlayerId, resource: Resource) -> 
 }
 
 /// The resources `p` is short of for one use of something it could build or upgrade to now, the
-/// greatest shortage first. A unit whose goods are in stock lacks nothing.
+/// greatest shortage first. A works makes its goods from nothing, so only its own cost counts here.
 fn shortages(state: &GameState, p: PlayerId) -> Vec<(Resource, i32)> {
     let rules = state.setup.rule_experiments;
     let player = state.player(p);
     let era = state.era_of(p);
-    let mut kinds: BTreeSet<SupplyKind> = BTreeSet::new();
+    let mut most: BTreeMap<SupplyKind, i32> = BTreeMap::new();
     for item in data::production_items() {
-        let needs = industry::item_supply_kinds(rules, &player.techs, item);
-        if needs.iter().all(|k| kinds.contains(k)) {
+        let costs = industry::item_costs(rules, &player.techs, item);
+        let known = |c: &Cost| most.get(&c.kind).is_some_and(|n| *n >= c.amount);
+        if costs.iter().all(known) {
             continue;
         }
         let open = match item {
@@ -251,22 +252,17 @@ fn shortages(state: &GameState, p: PlayerId) -> Vec<(Resource, i32)> {
                 .any(|c| crate::economy::can_produce(state, c, item)),
         };
         if open {
-            kinds.extend(needs);
-        }
-    }
-    // Goods it has none of are made from these.
-    let free = |kind| stockpile::free(state, p, kind, None).max(0);
-    let mut lacks: BTreeSet<SupplyKind> = BTreeSet::new();
-    let mut open: Vec<SupplyKind> = kinds.into_iter().collect();
-    while let Some(kind) = open.pop() {
-        if free(kind) < stockpile::COST && lacks.insert(kind) {
-            open.extend(stockpile::made_from(player, kind));
+            for Cost { kind, amount } in costs {
+                let n = most.entry(kind).or_default();
+                *n = amount.max(*n);
+            }
         }
     }
     let mut out: Vec<(Resource, i32)> = (Resource::STRATEGIC.into_iter())
         .filter_map(|r| {
-            let kind = SupplyKind::from_resource(r).filter(|k| lacks.contains(k))?;
-            Some((r, stockpile::COST - free(kind)))
+            let kind = SupplyKind::from_resource(r)?;
+            let lacks = most.get(&kind)? - stockpile::free(state, p, kind, None).max(0);
+            (lacks > 0).then_some((r, lacks))
         })
         .collect();
     // Of two as short, the order of `STRATEGIC`.

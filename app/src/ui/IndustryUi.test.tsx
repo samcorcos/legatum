@@ -14,12 +14,13 @@ import { CityPanel } from './CityPanel';
 import { AirWing } from './AirWing';
 import { shortReason } from '../whereToBuild';
 import { shortKind } from '../stockpile';
-import { upgradeSupplyKinds } from '../resources';
+import { upgradeCosts } from '../resources';
 import { TileCard } from './TileCard';
 import { Settings } from '../screens/lobby/Settings';
 import { drawCorridorCutMarkers, visibleCorridors } from '../map/corridorOverlay';
 import { itemSummary, availableToPlayer } from '../data';
-import { MUNITIONS_UNITS, STEEL_UNITS, unitIndustrySupplyKinds } from '../industry';
+import { MUNITIONS_UNITS, STEEL_UNITS, unitIndustryCosts } from '../industry';
+import { costText } from '../stockpile';
 import type { Lobby } from '../lobby';
 
 function makeView(over: Partial<PlayerView> = {}): PlayerView {
@@ -149,28 +150,29 @@ function makeView(over: Partial<PlayerView> = {}): PlayerView {
   };
 }
 
-const upgradeKinds = (from: UnitView['kind'], to: UnitView['kind']) => upgradeSupplyKinds(from, to, true);
+const upgradeKinds = (from: UnitView['kind'], to: UnitView['kind']) => costText(upgradeCosts(from, to, true));
+const kinds = (costs: readonly { kind: string }[]) => costs.map((c) => c.kind);
 
 describe('Industry (Beta) Web UI', () => {
   it('shows the same requirements for both sides of each Industry upgrade', () => {
     expect(STEEL_UNITS).toEqual(['Crossbowman', 'Knight', 'Cuirassier', 'Cavalry']);
     expect(MUNITIONS_UNITS).toEqual(['Musketman', 'Arquebusier', 'Rifleman', 'FieldCannon', 'TrenchInfantry', 'Howitzer', 'Infantry', 'Artillery', 'Bomber', 'RocketArtillery', 'JetBomber', 'StealthBomber']);
-    for (const unit of MUNITIONS_UNITS) expect(unitIndustrySupplyKinds(unit)).toContain('Munitions');
-    expect(upgradeKinds('Biplane', 'Bomber')).toEqual(['Munitions']);
-    expect(upgradeKinds('Bomber', 'JetBomber')).toEqual(['Microchips']);
-    expect(unitIndustrySupplyKinds('StealthBomber')).toEqual(['Microchips', 'Munitions']);
-    expect(upgradeKinds('Crossbowman', 'Arquebusier')).toEqual(['Munitions']);
-    expect(upgradeKinds('Musketman', 'Rifleman')).toEqual([]);
-    expect(unitIndustrySupplyKinds('Tank')).toEqual(['Machines']);
-    expect(unitIndustrySupplyKinds('StealthFighter')).toEqual(['Microchips']);
+    for (const unit of MUNITIONS_UNITS) expect(kinds(unitIndustryCosts(unit))).toContain('Munitions');
+    expect(upgradeKinds('Biplane', 'Bomber')).toBe('10 Machines · 30 Munitions');
+    expect(upgradeKinds('Bomber', 'JetBomber')).toBe('30 Microchips');
+    expect(costText(unitIndustryCosts('StealthBomber'))).toBe('30 Microchips · 30 Munitions · 10 Oil');
+    expect(upgradeKinds('Crossbowman', 'Arquebusier')).toBe('10 Munitions');
+    expect(upgradeKinds('Musketman', 'Rifleman')).toBe('10 Munitions');
+    expect(costText(unitIndustryCosts('Tank'))).toBe('30 Machines · 10 Oil');
+    expect(costText(unitIndustryCosts('StealthFighter'))).toBe('30 Microchips · 10 Oil');
   });
 
-  it('says how each works turns materials into goods, with one less Oil after Nuclear Fission', () => {
+  it('says what each works makes, with one more Microchips after Nuclear Fission', () => {
     const fab = { kind: 'Building', building: 'ChipFab' } as const;
-    expect(itemSummary(fab, 'Germany', true)).toContain('1 Machines + 1 Oil + 1 Silicon → 2 Microchips each turn');
-    expect(itemSummary(fab, 'Germany', true, ['NuclearFission'])).toContain('1 Machines + 1 Silicon → 2 Microchips each turn');
-    expect(itemSummary({ kind: 'Building', building: 'Forge' }, 'Rome', true)).toContain('1 Iron → 1 Steel each turn');
-    expect(itemSummary({ kind: 'Building', building: 'Factory' }, 'Rome', true, ['Combustion'])).toContain('1 Steel + 1 Oil → 1 Machines each turn');
+    expect(itemSummary(fab, 'Germany', true)).toContain('Makes 2 Microchips each turn');
+    expect(itemSummary(fab, 'Germany', true, ['NuclearFission'])).toContain('Makes 3 Microchips each turn');
+    expect(itemSummary({ kind: 'Building', building: 'Forge' }, 'Rome', true)).toContain('Makes 1 Steel each turn');
+    expect(itemSummary({ kind: 'Building', building: 'Factory' }, 'Rome', true, ['Combustion'])).toContain('Makes 1 Machines each turn');
   });
 
   it('shows when Coal appears', () => {
@@ -183,7 +185,7 @@ describe('Industry (Beta) Web UI', () => {
 
   it('names the technology that opens a good’s first unit, then the units it is for', () => {
     const works = { kind: 'Building', building: 'MunitionsWorks' } as const;
-    expect(itemSummary(works, 'Germany', true)).toBe('1 Niter + 1 Coal → 1 Munitions, up to 2 times each turn · Pike and Shot unlocks Musketmen and Arquebusiers. Each costs 10 Munitions.');
+    expect(itemSummary(works, 'Germany', true)).toBe('Makes 2 Munitions each turn · Pike and Shot unlocks Musketmen and Arquebusiers. Each costs 10 Munitions.');
     const known = itemSummary(works, 'Germany', true, ['PikeAndShot']);
     expect(known).toContain('Musketmen through Infantry');
     expect(known).not.toContain('Pike and Shot');
@@ -234,7 +236,9 @@ describe('Industry (Beta) Web UI', () => {
     expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('It makes no Steel while the plant is being built');
     city.detail!.producing = null;
     city.detail!.buildings.push('HaberBoschPlant');
-    expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('plus ');
+    const panel = document.createElement('div');
+    panel.innerHTML = renderToStaticMarkup(<CityPanel city={city} view={view} />);
+    expect(panel.textContent).toContain('Factory: Makes 1 Machines and 2 Niter each turn');
   });
 
   it('shows working Factory, blocked Tank refusal, and road-corridor transfer lines in CityPanel', () => {
@@ -245,9 +249,9 @@ describe('Industry (Beta) Web UI', () => {
       return div.textContent ?? '';
     };
     const donorText = textOf(renderToStaticMarkup(<CityPanel city={view.cities[0]!} view={view} />));
-    expect(donorText).toContain('Factory: 1 Iron → 1 Steel, then 1 Steel + 1 Oil → 1 Machines each turn');
+    expect(donorText).toContain('Factory: Makes 1 Machines and 1 Steel each turn');
     expect(donorText).toContain('Sending 12 Production by road to Munich');
-    expect(donorText).toContain('10 Machines');
+    expect(donorText).toContain('20 Machines 10 Oil');
 
     const recipText = textOf(renderToStaticMarkup(<CityPanel city={view.cities[1]!} view={view} />));
     expect(recipText).toContain('+12 Production by road from Berlin');
@@ -377,13 +381,16 @@ describe('Industry (Beta) Web UI', () => {
     // The build in progress has the 10 Munitions, so a second Musketman can't be bought.
     const buy = purchasePreviews({ kind: 'remote' } as never, city, view, [{ type: 'SetProduction', city: 1, item: musketman }], []);
     expect(buy.options.get('u:Musketman')?.reason).toBe('Needs 10 Munitions: you have 0 free. +2\u00a0a\u00a0turn, ready in 5 turns.');
-    // The city may still switch it to a Rifleman, which costs the same.
-    expect(liveResourceBlocker(view, city, opt(rifleman), pendingSpend(view, [{ type: 'SetProduction', city: 1, item: musketman }]))).toBeNull();
+    // The city may still switch it to a Rifleman: its own 10 come back, so the engine's answer stands.
+    const needs = 'Needs 20 Munitions: you have 19. How to earn Munitions.';
+    const switching = (held: number, blocker: string | null) => { const v = { ...view, stockpiles: [stockRow('Munitions', held)] }; return liveResourceBlocker(v, city, { ...opt(rifleman), resource_blocker: blocker }, pendingSpend(v, [{ type: 'SetProduction', city: 1, item: musketman }])); };
+    expect(switching(20, null)).toBeNull();
+    expect(switching(19, needs)).toBe(needs);
 
     const cataphract: UnitView = {
       id: 51, owner: 0, kind: 'Cataphract', pos: { q: 1, r: 1 }, hp: 100, moves_left: 3, max_moves: 3,
       goto: null, fortify: 0, strength: 22, ranged: 0, range: 0, military: true,
-      upgrade_to: 'Knight', upgrade_supply_needs: ['Steel'], upgrade_cost: 60, upgrade_steps: ['Knight'],
+      upgrade_to: 'Knight', upgrade_supply_needs: [{ kind: 'Steel', amount: 10 }], upgrade_cost: 60, upgrade_steps: ['Knight'],
     };
     const army = makeView({ units: [cataphract, { ...cataphract, id: 52, pos: { q: 2, r: 1 } }], stockpiles: [stockRow('Steel', 10)] });
     army.research.known.push('Chivalry');

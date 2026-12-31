@@ -4,15 +4,11 @@
 // from the core's `StockpileView`; the orders queued this turn are already taken off.
 import { Fragment, type ReactNode } from 'react';
 import { itemName, sameItem } from '../data';
-import { canTrade, sellable, sellingNow, soldAtMarket } from '../market';
-import { acceptedOrders } from '../orders';
-import { setReserve, worksUse } from '../reserves';
-import { isReadOnlyObserver, useGame } from '../store';
-import './GoldStepper.css';
+import { canTrade, ruleSale, sellable, sellingNow } from '../market';
+import { useGame } from '../store';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, eraResource } from '../resources';
-import { thousands } from '../score';
-import { COST, KEPT, freeStock, peaceReserve, shortKind } from '../stockpile';
+import { SMALL_COST, freeStock, peaceReserve, shortKind } from '../stockpile';
 import type { Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
 import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
@@ -40,7 +36,7 @@ export function chipStockpiles(view: PlayerView, stock: readonly StockpileView[]
   const works: Partial<Record<SupplyKind, readonly number[] | undefined>> = {
     Steel: iv?.forge_cities, Munitions: iv?.munitions_cities, Machines: iv?.factory_cities, Microchips: iv?.chip_fab_cities,
   };
-  return stock.filter((s) => s.revealed && (isRaw(s.kind) || s.keep !== KEPT || s.held > 0 || s.income.parts.length > 0 || !!works[s.kind]?.length));
+  return stock.filter((s) => s.revealed && (isRaw(s.kind) || s.held > 0 || s.income.parts.length > 0 || !!works[s.kind]?.length));
 }
 
 /** The materials that stop something the player chose: an order the engine refused, or the next build of a city with nothing under way. */
@@ -55,22 +51,6 @@ export const waitingBuilds = (view: PlayerView): ProductionOption[] => view.citi
   const option = next && c.detail!.options.find((o) => sameItem(o.item, next));
   return option?.resource_blocker ? [option] : [];
 });
-
-/** "Your buildings only use Iron above 10", in steps of 10: raise it to save up a material they would use. */
-function ReserveStepper({ row }: { row: StockpileView }) {
-  const editOrders = useGame((s) => s.editOrders);
-  const standing = useGame((s) => s.views?.[s.seat]?.stockpiles?.find((r) => r.kind === row.kind)?.keep ?? row.keep);
-  const playing = useGame((s) => !isReadOnlyObserver(s) && !s.views?.[s.seat]?.finished);
-  const change = (by: number) => editOrders((orders) => setReserve(orders, row, Math.max(0, row.keep + by), standing), 'queue');
-  return <div className="bd-row stock-keep" data-testid={`stockpile-keep-${row.kind}`}>
-    <span>Your buildings only use {row.kind} above</span>
-    {playing ? <span className="gold-stepper">
-      <button type="button" className="gold-step" aria-label={`${COST} ${row.kind} less`} disabled={row.keep <= 0} onClick={() => change(-COST)}>−</button>
-      <output className="gold-step-value">{row.keep}</output>
-      <button type="button" className="gold-step" aria-label={`${COST} ${row.kind} more`} onClick={() => change(COST)}>+</button>
-    </span> : <span>{row.keep}</span>}
-  </div>;
-}
 
 /** One click from a material's chip to the form that buys it, or sells it while there is some to sell. */
 function MarketLinks({ kind, sell }: { kind: SupplyKind; sell: boolean }) {
@@ -97,7 +77,7 @@ export function StockpileTip({ s, view, selling = 0, ruleSells = 0, children }: 
       {i === 1 && !!s.set_aside && (s.set_aside_by ?? []).map(({ city, item }) => { const c = view.cities.find((x) => x.id === city);
         return c && <div className="bd-row stock-aside" key={city}><span>{c.name}: {itemName(item, view.players.find((p) => p.id === c.owner)?.faction ?? 'India')}</span></div>; })}
     </Fragment>)}
-    {ruleSells > 0 && <div className="bd-row" data-testid="stockpile-rule-sale"><span>Your market rule will sell</span><span>about {thousands(ruleSells)}</span></div>}
+    {ruleSells > 0 && <div className="bd-row" data-testid="stockpile-rule-sale"><span>Your market rule will sell</span><span>{ruleSells}</span></div>}
     {parts.length > 0 && <>
       <div className="bd-row bd-total"><span>{signed(total)} a turn</span></div>
       {parts.map(([label, n], i) => <div className="bd-row" key={`${label}-${i}`}><span>{label}</span><span>{signed(n)}</span></div>)}
@@ -111,19 +91,13 @@ export function StockpileTip({ s, view, selling = 0, ruleSells = 0, children }: 
 export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []) {
   const blocked = blockingKinds(view, errors);
   const stock = pendingSpend(view, orders, errors).stock;
-  const accepted = acceptedOrders(orders, errors);
   return chipStockpiles(view, stock).map((s) => {
     const selling = sellingNow(orders, errors, s.kind);
     const free = Math.max(0, freeStock(s) - selling);
-    const income = s.income.total;
     const market = canTrade(view, s.kind) && view.market?.find((m) => m.kind === s.kind);
-    // A lost Factory must not strand the setting that prevents its replacement.
-    const adjustable = worksUse(view, s.kind) || s.keep !== KEPT
-      || view.stockpiles?.some((r) => r.kind === s.kind && r.keep !== KEPT)
-      || view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) =>
-        o.resource_blocker?.startsWith('Needs more ') && shortKind(o.resource_blocker) === s.kind));
+    const income = s.income.total;
     return {
-      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view} selling={selling} ruleSells={soldAtMarket(view, accepted, s).byRule}>{adjustable && <ReserveStepper row={s} />}{market && <MarketLinks kind={s.kind} sell={sellable(view, orders, errors, market) > 0} />}</StockpileTip>,
+      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view} selling={selling} ruleSells={market ? ruleSale(view, orders, errors, market)?.sold : 0}>{market && <MarketLinks kind={s.kind} sell={sellable(view, orders, errors, market) > 0} />}</StockpileTip>,
       label: `${s.kind}: ${free} free, ${signed(income)} a turn`,
       summary: `${s.kind}: ${free} free, ${signed(income)} a turn. ${coarsePointer() ? 'Tap' : 'Click'} to see where it comes from.`,
     };
@@ -136,7 +110,7 @@ export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders
   if (!chips.length) return null;
   const era = eraResource(view.research.era);
   const many = chips.length > 5;
-  const content = (c: (typeof chips)[number]) => <Fragment>{c.tip}<AskNudge id="iron" when={c.kind === 'Iron' && c.free < COST} /></Fragment>;
+  const content = (c: (typeof chips)[number]) => <Fragment>{c.tip}<AskNudge id="iron" when={c.kind === 'Iron' && c.free < SMALL_COST} /></Fragment>;
   const figures = (c: (typeof chips)[number], testid?: string) => <>
     <SupplyIcon resource={c.kind} size={24} />
     <span className="supply-name">{c.kind}</span>

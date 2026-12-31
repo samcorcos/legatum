@@ -21,8 +21,8 @@
 //!   worked tiles can be improved; tiles claimed beyond that block rivals and yield nothing).
 //! - An improved resource tile yields its resource bonus, plus its upgrade bonus once the owner
 //!   knows the improvement's upgrade technology (`upgrade_tech`).
-//! - Stockpile income: a known strategic deposit inside the borders pays 2 a turn, 3 with a Mine on
-//!   it (`resources::SUPPLY_PER_DEPOSIT`, `SUPPLY_PER_MINE`; Germany gets double).
+//! - Stockpile income: a known strategic deposit inside the borders pays 1 a turn once it has
+//!   its Mine (`resources::SUPPLY_PER_MINE`; Germany gets double).
 //! - Razing a city or founding a city on an improved tile clears `Tile::improved`; a captured
 //!   city's improved land passes to the captor.
 

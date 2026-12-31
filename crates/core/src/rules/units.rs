@@ -424,20 +424,11 @@ pub(crate) fn upgrade_held_back(
     let reason =
         crate::stockpile::upgrade_shortage::<String>(state, player, unit.kind, newest, rows)?;
     let headline = supply_headline(&reason);
-    let candidates = crate::industry::upgrade_supply_needs(rules, to, newest);
-    let fallback_candidates = crate::industry::upgrade_supply_needs(rules, unit.kind, newest);
-    let supply_kind = candidates
-        .iter()
-        .chain(fallback_candidates.iter())
-        .copied()
-        .find(|k| reason.contains(k.name()))
-        .or_else(|| candidates.into_iter().next())
-        .or_else(|| fallback_candidates.into_iter().next())
-        .or_else(|| {
-            crate::industry::unit_supply_kinds(rules, newest)
-                .into_iter()
-                .next()
-        })?;
+    // The refusal is about what this upgrade costs, so one of these is named in it.
+    let supply_kind = crate::industry::upgrade_costs(rules, unit.kind, newest)
+        .into_iter()
+        .map(|cost| cost.kind)
+        .find(|kind| reason.contains(kind.name()))?;
     let fallback_raw = supply_kind.as_resource().unwrap_or(match supply_kind {
         crate::industry::SupplyKind::Steel => crate::resources::Resource::Iron,
         crate::industry::SupplyKind::Munitions => crate::resources::Resource::Coal,

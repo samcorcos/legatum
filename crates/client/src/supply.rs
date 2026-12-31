@@ -5,15 +5,13 @@
 
 use legatum_core::improvements;
 use legatum_core::industry::SupplyKind;
-use legatum_core::kind_set::KindSet;
 use legatum_core::orders::{Order, OrderError};
 use legatum_core::resources::{self, Resource};
-use legatum_core::stockpile::{self, PlannedRow, StockpileView};
-use legatum_core::types::{Breakdown, ProductionItem};
+use legatum_core::stockpile::StockpileView;
+use legatum_core::types::ProductionItem;
 use legatum_core::view::PlayerView;
-use legatum_core::{BuildingKind, Faction, Hex, TechId};
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use legatum_core::{BuildingKind, Faction, Hex};
+use serde::Serialize;
 
 use crate::city::bearing;
 use crate::pickers::item_name;
@@ -65,10 +63,6 @@ fn germany(faction: Option<Faction>) -> i32 {
     } else {
         1
     }
-}
-
-pub fn supply_per_deposit(faction: Option<Faction>) -> i32 {
-    resources::SUPPLY_PER_DEPOSIT * germany(faction)
 }
 
 pub fn supply_per_mine(faction: Option<Faction>) -> i32 {
@@ -173,21 +167,6 @@ fn chip_stockpiles(view: &PlayerView) -> Vec<&StockpileView> {
         .collect()
 }
 
-/// What the web asks once queued orders change what the works can use (TS `app/src/reserves.ts::withWorksIncome`).
-#[derive(Clone, Debug, Deserialize)]
-pub struct StockIncomeAsk {
-    known: KindSet<TechId>,
-    faction: Faction,
-    rows: Vec<PlannedRow>,
-    /// How many runs of each good the standing works could make.
-    standing: BTreeMap<SupplyKind, i32>,
-}
-
-/// Each material's income this turn, from the engine's own works.
-pub fn stock_income(ask: StockIncomeAsk) -> BTreeMap<SupplyKind, Breakdown> {
-    stockpile::planned_income(&ask.known, ask.faction, ask.rows, &ask.standing)
-}
-
 /// Every chip with its tip, after the orders queued this turn. `errors` are the engine's refusals, which spend nothing.
 pub fn stockpile_tips(
     view: &PlayerView,
@@ -220,7 +199,10 @@ pub fn stockpile_tips(
                     income,
                 },
                 held,
-                income: (!s.income.parts.is_empty()).then(|| format!("{} a turn", signed(income))),
+                income: (!s.income.parts.is_empty()).then(|| match income {
+                    0 => "0 a turn".into(),
+                    n => format!("{} a turn", signed(n)),
+                }),
                 sources: s.income.parts.clone(),
                 hint: (income <= 0).then(|| s.hint.clone()),
             }
@@ -274,7 +256,7 @@ mod tests {
         assert_eq!((tip.chip.free, tip.chip.income), (0, 0));
         assert_eq!(tip.held, [("You have", 0)]);
         assert_eq!((&tip.income, tip.sources.len()), (&None, 0));
-        let hint = "Bring an Iron deposit inside your borders.";
+        let hint = "Bring an Iron deposit inside your borders and build a Mine on it.";
         assert_eq!(tip.hint.as_deref(), Some(hint));
 
         stock(&mut s, 0, &[(SupplyKind::Iron, 24)]);
@@ -283,10 +265,10 @@ mod tests {
         mine.improved = true;
         let view = view_of(s, 0);
         let tip = iron(&view, &[], &[]);
-        assert_eq!((tip.chip.free, tip.chip.income), (24, 3));
+        assert_eq!((tip.chip.free, tip.chip.income), (24, 1));
         assert_eq!(tip.held, [("You have", 24)]);
-        assert_eq!(tip.income.as_deref(), Some("+3 a turn"));
-        assert_eq!(tip.sources.iter().map(|s| s.1).sum::<i32>(), 3);
+        assert_eq!(tip.income.as_deref(), Some("+1 a turn"));
+        assert_eq!(tip.sources.iter().map(|s| s.1).sum::<i32>(), 1);
         assert_eq!(tip.hint, None);
 
         // A build queued this turn sets its Iron aside at once, unless the engine refused the order.
@@ -327,8 +309,6 @@ mod tests {
         );
         let tip = iron(&owing, &build, &[]);
         assert_eq!((tip.chip.free, tip.held.len()), (9, 4));
-        let (stock, _) = PlannedStock::after(&owing, &build, &[]);
-        assert_eq!(stock.affordable(SupplyKind::Iron), 0, "one build is all");
     }
 
     /// Only revealed materials get a chip, and goods only once you hold, make or can make them.
