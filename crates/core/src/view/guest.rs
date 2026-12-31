@@ -546,7 +546,6 @@ fn stranger(p: &PlayerPublic) -> PlayerPublic {
         science: 0,
         power: 0,
         lead_percent: 0,
-        decadence_percent: 0,
         wild_called_turn: None,
     }
 }
