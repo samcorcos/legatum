@@ -3958,20 +3958,18 @@ fn movement_round_cached(
         if !military && !has_civilian_intents {
             continue;
         }
-        // Final military positions, known once the military pass is done.
-        let military_final: BTreeMap<Hex, Vec<(UnitId, PlayerId)>> = if military {
-            BTreeMap::new()
-        } else {
-            let mut m: BTreeMap<Hex, Vec<(UnitId, PlayerId)>> = BTreeMap::new();
-            for u in state.units.values().filter(|u| is_military(u.kind)) {
-                let pos = if succeeded.binary_search(&u.id).is_ok() {
-                    intents[&u.id].to
-                } else {
-                    u.pos
-                };
-                m.entry(pos).or_default().push((u.id, u.owner));
-            }
-            m
+        // Whether another team's military unit ends on `to`; known once the military pass is done.
+        let blocked = |to: Hex, owner: PlayerId| {
+            state.units.values().any(|u| {
+                is_military(u.kind)
+                    && to
+                        == if succeeded.binary_search(&u.id).is_ok() {
+                            intents[&u.id].to
+                        } else {
+                            u.pos
+                        }
+                    && !state.same_team(owner, u.owner)
+            })
         };
         // Candidate -> the friendly unit it depends on leaving its target.
         ok.clear();
@@ -4125,10 +4123,7 @@ fn movement_round_cached(
                     continue;
                 }
             }
-            if !military
-                && let Some(blockers) = military_final.get(&i.to)
-                && blockers.iter().any(|(_, o)| !state.same_team(i.owner, *o))
-            {
+            if !military && blocked(i.to, i.owner) {
                 reasons.insert(i.unit, "enemy in the way".into());
                 continue;
             }
