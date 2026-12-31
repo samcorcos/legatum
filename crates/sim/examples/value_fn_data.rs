@@ -10,7 +10,7 @@
 //!       --games 350 --seed 2001 --out /tmp/value_fn_train.csv
 
 use legatum_ai::search::value_fn::{FEATURE_NAMES, NUM_FEATURES, PositionFeatures};
-use legatum_core::{AiDifficulty, Faction, GameSetup, TeamId, player_view};
+use legatum_core::{AiDifficulty, Faction, GameSetup, TeamId};
 use legatum_wasm::session::{BrainKind, Session};
 use rayon::prelude::*;
 use std::io::Write;
@@ -54,7 +54,7 @@ fn play_one(seed: u64, players: usize, cap: u32) -> (bool, Vec<(SampleRow, bool)
     while !s.state.finished && s.state.turn <= cap {
         if SAMPLE_TURNS.contains(&s.state.turn) {
             for p in s.state.players.iter().filter(|p| p.alive) {
-                let view = player_view(&s.state, p.id);
+                let view = legatum_core::ai_view(&s.state, p.id);
                 let feats = PositionFeatures::extract(&view);
                 samples.push(SampleRow {
                     seed,

@@ -13,12 +13,12 @@ import { fromOffset } from '../hex';
 import { FixtureClient, beginGreatDeed, beginWonder, keepAliveCity } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { neighbors, tileIndex } from '../hex';
-import { FIRST_GROWTH, TECHS, upgradeWallsCost } from '../data';
+import { FIRST_GROWTH, TECHS, sameItem, upgradeWallsCost } from '../data';
 import { projectRate } from '../cityProgress';
 import { WALLS_UNDER_ATTACK_NOTE } from '../format';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { pickerClick } from '../map/tilePickers';
-import type { CityView, Faction, PlayerView } from '../types';
+import type { CityView, Faction, Order, PlayerView, ProductionItem } from '../types';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -35,6 +35,12 @@ afterEach(() => {
   container.remove();
   vi.unstubAllGlobals();
 });
+
+/** Opens a build row's ⓘ, as a click, a tap or the keyboard does, and reads the details (they render outside the panel). */
+function openDetails(name: string) {
+  act(() => container.querySelector<HTMLButtonElement>(`[aria-label="Details of ${name}"], [aria-label^="Details of ${name},"]`)!.click());
+  return document.querySelector('.tip-bubble:not([hidden])')?.textContent ?? '';
+}
 
 async function renderCity(faction: Faction = 'Switzerland', gold?: number, population = 1) {
   const client = new FixtureClient();
@@ -214,6 +220,8 @@ it('shows razing and Swiss capture rewards in Food for moneyless Inca Mit’a', 
   city.original_capital = false;
   city.detail!.captured = true;
   city.detail!.raze_blocker = undefined;
+  const home = { ...city, id: 92, name: 'Cusco', detail: null } as CityView;
+  view.cities = [city, home];
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).not.toContain('Gold');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
@@ -229,7 +237,7 @@ it('shows razing and Swiss capture rewards in Food for moneyless Inca Mit’a', 
 
   // Enemy Swiss city with a capture_bounty on the view must not advertise Gold to Inca.
   const swissCity = { ...city, id: 91, owner: 1, visible: true, capture_bounty: 240, detail: null };
-  view.cities = [swissCity];
+  view.cities = [swissCity, home];
   view.diplomacy.met = view.players.map((p) => p.team);
   act(() => root.render(<CityPanel city={swissCity} view={view} />));
   expect(container.textContent).toMatch(/Capture bounty.*Food/);
@@ -242,6 +250,44 @@ it('shows razing and Swiss capture rewards in Food for moneyless Inca Mit’a', 
   expect(container.textContent).toMatch(/Capture bounty.*240 Gold/);
   act(() => root.render(<TileCard view={view} hex={swissCity.pos} />));
   expect(container.textContent).toMatch(/Capture bounty.*240 Gold/);
+});
+
+it('promises the Inca no Food when no city of theirs can take it (#4434)', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const { city, view } = await renderCity();
+  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : { ...p, faction: 'Switzerland', team: view.team + 1 }));
+  Object.assign(city, { population: 3, original_capital: false, occupied_from: 1, razing: false });
+  Object.assign(city.detail!, { captured: true, raze_blocker: undefined });
+  const home = { ...city, id: 92, name: 'Cusco', occupied_from: undefined, detail: null } as unknown as CityView;
+  const text = (cities: CityView[], orders: Order[] = []) => {
+    useGame.setState({ orders: [orders] });
+    act(() => root.render(<CityPanel city={city} view={{ ...view, cities }} />));
+    return container.textContent!;
+  };
+  const start: Order = { type: 'Raze', city: city.id, razing: true };
+  expect(text([city, home])).toContain('+10 Food a turn');
+  expect(text([city, home], [start])).toContain('+10 Food/turn');
+  // Nothing left but this city, an occupied home, or one being razed or ordered to be.
+  const none: [CityView[], Order[]][] = [
+    [[city], []], [[city, { ...home, owner: 1, occupied_from: view.me }], []], [[city, { ...home, occupied_from: 1 }], []],
+    [[city, { ...home, razing: true }], []], [[city, home], [{ type: 'Raze', city: home.id, razing: true }]],
+  ];
+  for (const [cities, orders] of none) {
+    expect(text(cities, orders)).not.toContain('10 Food');
+    expect(text(cities, [...orders, start])).not.toContain('10 Food');
+  }
+  text([city]);
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('You gain no Food: no other city of yours can take it.');
+
+  const swiss = { ...home, id: 91, owner: 1, visible: true, capture_bounty: 240 } as CityView;
+  const lost = { ...view, cities: [swiss, { ...home, owner: 1, occupied_from: view.me }] };
+  lost.diplomacy = { ...view.diplomacy, met: view.players.map((p) => p.team) };
+  act(() => root.render(<CityPanel city={swiss} view={lost} />));
+  expect(container.querySelector('[data-testid="no-bounty"]')!.textContent).toBe('You gain no Food for capturing it: you have no unoccupied city.');
+  expect(container.querySelector('.cp-bounty')).toBeNull();
+  act(() => root.render(<TileCard view={lost} hex={swiss.pos} />));
+  expect(container.textContent).not.toContain('Capture bounty');
 });
 
 it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is switched off', async () => {
@@ -261,7 +307,15 @@ it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is sw
   expect(text()).toMatch(/once its guard is gone/);
   view.barbarian_camps = [{ pos: campPos, visible: true }];
   view.units = [...view.units, { ...view.units[0], id: 9999, owner: 255, kind: 'Spearman', pos: campPos }];
-  expect(text()).toMatch(/once its guard is gone/);
+  expect(text()).toMatch(/for 50\s*Gold once its guard is gone/);
+  // The Inca get Food only while a city of theirs can take it.
+  view.rule_experiments = { ...view.rule_experiments, faction_rules_off: [] } as typeof view.rule_experiments;
+  expect(text()).toMatch(/for 50\s*Food in your nearest city once its guard is gone/);
+  view.cities = view.cities.map((c) => ({ ...c, occupied_from: 1 }));
+  for (const visible of [true, false]) {
+    view.barbarian_camps = [{ pos: campPos, visible }];
+    expect(text()).toContain('Clear it with a military unit once its guard is gone.');
+  }
 });
 
 it('shows public identity but no remembered city health or population under fog', async () => {
@@ -576,7 +630,7 @@ it('shows an Indian Revenue Office upkeep saving inside its build card only when
   expect(card.querySelector('[data-testid="office-city-upkeep"]')?.textContent)
     .toBe('City upkeep: saves 2 Gold a turn');
   expect(card.querySelector('.prod-upkeep.gain')).not.toBeNull();
-  expect(card.querySelector('.production-more')?.textContent).not.toContain('saves');
+  expect(card.textContent!.match(/saves/g)).toHaveLength(1);
   city.revenue_office_upkeep_savings = 0;
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="office-city-upkeep"]')).toBeNull();
@@ -782,6 +836,34 @@ it('a queued Buy is named under Now producing with its price and when it arrives
   expect(container.querySelector('[data-testid="pending-purchase"]')).toBeNull();
 });
 
+it('a Buy names every material it takes, but not those the build in progress already set aside', async () => {
+  const { client, city, view } = await renderCity('Switzerland', 5000);
+  // As an online guest, whose prices come from the view: this engine would refuse the staged builds.
+  useGame.setState({ client: Object.create(client, { kind: { value: 'remote' } }) });
+  const spearman = city.detail!.options.find((o) => sameItem(o.item, { kind: 'Unit', unit: 'Spearman' }))!;
+  const show = (item: ProductionItem, producing = false) => {
+    useGame.setState({ notice: null });
+    const next = structuredClone(view), c = next.cities.find((x) => x.id === city.id)!;
+    next.rule_experiments = { ...next.rule_experiments, industry: true };
+    next.stockpiles = [stockRow('Microchips', 20), stockRow('Munitions', 20), stockRow('Iron', 20)];
+    c.detail!.options = [{ ...spearman, item }];
+    c.detail!.unavailable = [];
+    if (producing) c.detail!.producing = item;
+    useGame.setState({ views: [next], orders: [[]] });
+    act(() => root.render(<CityPanel city={c} view={next} />));
+    act(() => container.querySelector<HTMLButtonElement>('.production-choice .btn-buy')!.click());
+    return useGame.getState().notice?.text;
+  };
+  expect(show({ kind: 'Unit', unit: 'JetBomber' })).toMatch(/ for \d+ Gold, 10 Microchips and 10 Munitions\.$/);
+  expect(container.querySelector('[data-testid="pending-purchase"]')!.textContent).toMatch(/ Gold, 10 Microchips and 10 Munitions\. It arrives when the turn ends\./);
+  const forge: ProductionItem = { kind: 'Building', building: 'Forge' };
+  expect(show(forge)).toMatch(/ for \d+ Gold and 10 Iron\.$/);
+  expect(show(forge, true)).toMatch(/ for \d+ Gold\.$/);
+  show({ kind: 'Unit', unit: 'JetBomber' });
+  // The materials stand side by side with no dot, which would end a line when they wrap.
+  expect(container.querySelector('.prod-supply-need')!.textContent).toBe('10 Microchips 10 Munitions');
+});
+
 it('a Buy names the city in a notice with Undo, and Undo takes the purchase back (misclick guard)', async () => {
   const { city } = await renderCity('Switzerland', 5000);
   const buy = container.querySelector<HTMLButtonElement>('.production-choice[data-item="u:Spearman"] .btn-buy')!;
@@ -863,10 +945,12 @@ it('with a mouse, Shift+click Build queues: no + Queue buttons, a heading hint, 
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   const { city } = await renderCity();
   expect(container.querySelector('button.queue-add')).toBeNull();
-  expect(container.querySelector('[data-testid="queue-hint"]')?.textContent).toBe('Shift+click to queue');
+  // Nothing to queue behind yet: the hint waits for a build.
+  expect(container.querySelector('[data-testid="queue-hint"]')).toBeNull();
   const shift = (label: string) => act(() => container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!
     .dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Spearman"]')!.click());
+  expect(container.querySelector('[data-testid="queue-hint"]')?.textContent).toBe('Shift+click to queue');
   shift('Build Scout');
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [
     { kind: 'Unit', unit: 'Spearman' }, { kind: 'Unit', unit: 'Scout' },
@@ -1147,13 +1231,57 @@ it('does not fund a waiting newer unit with active progress when its own product
   expect(container.querySelector('.queue-turns')!.textContent).toBe('no output');
 });
 
+it('an idle city is one heading with what is stored, and gets its build and queue back once something is ordered', async () => {
+  const { city, view } = await renderCity();
+  Object.assign(city.detail!, { producing: null, production_queue: [], production_stored: 28, idle_production_cap: 60, idle_production_waste: 0 });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('[data-testid="city-stored"]')!.textContent).toBe('28/60 stored');
+  expect(container.querySelector('.cp-now')!.childElementCount).toBe(0);
+  expect(container.querySelector('[data-testid="production-queue"]')).toBeNull();
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Spearman"]')!.click());
+  expect(container.querySelector('.cp-now')!.childElementCount).toBeGreaterThan(0);
+  expect(container.querySelector('[data-testid="production-queue"]')).not.toBeNull();
+});
+
+it('an occupied city with nothing in production never asks for a build, though your own idle city does', async () => {
+  const { city, view } = await renderCity();
+  Object.assign(city.detail!, { producing: null, production_queue: [], production_stored: 28, idle_production_cap: 60, idle_production_waste: 0 });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('[data-testid="city-stored"]')).not.toBeNull();
+  expect(container.querySelector('.cp-choose-title')).not.toBeNull();
+  act(() => root.render(<CityPanel city={{ ...city, occupied_from: 1 }} view={view} />));
+  expect(container.querySelector('[data-testid="occupied-city-card"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="city-stored"]')).toBeNull();
+  expect(container.querySelector('.cp-choose-title')).toBeNull();
+});
+
+it('a build row keeps its class and action, and its ⓘ holds what the class beats and the upkeep', async () => {
+  await renderCity();
+  const card = container.querySelector('.production-choice[data-item="u:Spearman"]')!;
+  expect(card.querySelector('.class-label')!.textContent).toBe('Melee line');
+  expect(card.querySelector('.prod-go')!.textContent).toContain('Build');
+  expect(card.textContent).not.toMatch(/beats/i);
+  const details = openDetails('Spearman');
+  expect(details).toMatch(/beats mounted units/i);
+  expect(details).toMatch(/upkeep/i);
+});
+
+it("a unit's details leave out the line its row already shows", async () => {
+  await renderCity('Switzerland', undefined, 2);
+  expect(container.querySelector('.production-choice[data-item="u:Settler"] .prod-effect')!.textContent).toBe('Founds a city. Costs 1 population.');
+  const details = openDetails('Settler');
+  expect(details).toContain('Founds a new city.');
+  expect(details).not.toContain('Founds a city.');
+});
+
 it('counts repeats on the Queue button and the queue list, inserting no line and stacking no badges', async () => {
   const { city } = await renderCity();
   vi.useFakeTimers();
   try {
     const queue = () => container.querySelector<HTMLButtonElement>('[aria-label="Queue Scout"]')!;
     const card = () => container.querySelector('.production-choice[data-item="u:Scout"]')!;
-    expect(container.querySelector('[data-testid="production-queue"]')!.textContent).toContain('add from the list below');
+    // An idle city with nothing queued draws no empty queue.
+    expect(container.querySelector('[data-testid="production-queue"]')).toBeNull();
     act(() => queue().click());
     expect(queue().textContent).toBe(' Queued #1');
     expect(card().querySelector('.production-notice')).toBeNull();
@@ -1304,12 +1432,15 @@ it('lists the Improvements group by tile and lights the hovered tile on the map'
   // Only the Wheat: the Iron is hidden until IronWorking, so it can't be targeted.
   expect(group.querySelectorAll('.production-choice').length).toBe(1);
   expect(group.textContent).toMatch(/Farm, Wheat1\u00a0tile\u00a0(N|NE|E|SE|S|SW|W|NW)/);
-  expect(group.textContent).toContain('+2 Food when built');
-  // The card's own line says what it adds, not a generic sentence (user, 2026-11-01).
-  expect(group.querySelector('.prod-effect')!.getAttribute('title')).toBe('+2 Food');
-  expect(group.textContent).toContain('Later: Irrigated Farm with Crop Rotation, +1 Food');
+  // The row says what it adds, not a generic sentence (user, 2026-11-01); the rest is behind its ⓘ.
+  expect(group.querySelector('.prod-effect')!.textContent).toMatch(/^\+2\s?Food$/);
+  expect(group.querySelector('.prod-effect')!.hasAttribute('title')).toBe(false);
   expect(group.textContent).not.toContain('Food · unlocks');
-  expect(group.textContent).toContain('No upkeep');
+  expect(group.textContent).not.toContain('No upkeep');
+  const details = openDetails('Farm');
+  expect(details).toContain('+2 Food when built');
+  expect(details).toContain('Later: Irrigated Farm with Crop Rotation, +1 Food');
+  expect(details).toContain('No upkeep');
   expect(group.textContent).toContain('1 tile to improve');
   expect(group.textContent).not.toMatch(/\(-?\d+, ?-?\d+\)/);
   // Hovering the row sets the map highlight, leaving clears it.

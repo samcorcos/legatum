@@ -8,25 +8,28 @@ import { effectiveRazing, projectedPopulationForRaze, razeLossLines, razeLosses 
 import { useGame } from '../store';
 import type { CityView, Order, PlayerView } from '../types';
 
-export function RazeForecast({ turns, noGold, occupied = false, burns }: { turns: number; noGold: boolean; occupied?: boolean; burns?: number }) {
+export function RazeForecast({ turns, reward, occupied = false, burns }: { turns: number; reward: 'Gold' | 'Food' | null; occupied?: boolean; burns?: number }) {
   return <>
     {burns === undefined ? `Gone in ${turns} ${turns === 1 ? 'turn' : 'turns'}` : `Loses ${burns} population before Peace`}
-    <> · <span className="raze-income">+{RULES.razeGoldPerPopulation} {noGold ? 'Food' : 'Gold'} a turn</span></>
+    {reward && <> · <span className="raze-income">+{RULES.razeGoldPerPopulation} {reward} a turn</span></>}
     {occupied && burns === undefined && ' · counts as 1 conquest'}
   </>;
 }
+
+/** The Inca, with no city that can take the Food. */
+const NO_FOOD_CITY = 'You gain no Food: no other city of yours can take it.';
 
 interface Props {
   view: PlayerView;
   city: CityView;
   orders: readonly Order[];
-  noGold: boolean;
+  reward: 'Gold' | 'Food' | null;
   onCancel: () => void;
   onConfirm: () => void;
   disabled?: boolean;
 }
 
-export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, disabled = false }: Props) {
+export function RazeConfirm({ view, city, orders, reward, onCancel, onConfirm, disabled = false }: Props) {
   const client = useGame((s) => s.client);
   // Subscribe to forecastTick so online aircraft loss counts update if they arrive after opening.
   useGame((s) => s.forecastTick);
@@ -74,7 +77,7 @@ export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, d
       )}
       {occupied && <p>{cut ? 'Your army must hold it until then.' : 'Your army must hold it until then. If you lose it or sign Peace first, the razing stops.'} You gain no land and no VP.</p>}
       {conquest && <p data-testid="raze-conquest"><b>Neighbours count it as a conquest.</b> {backlashText(view, conquest)}</p>}
-      <p>+{razeGold} {noGold ? 'Food in all, sent to your nearest city that is not being razed' : 'Gold in all'}.</p>
+      <p>{reward ? `+${razeGold} ${reward} in all${reward === 'Food' ? ', sent to your nearest city that is not occupied or being razed' : ''}.` : NO_FOOD_CITY}</p>
       <div className="raze-buttons">
         <button type="button" className="btn" data-testid="raze-keep" autoFocus onClick={onCancel}>
           Keep it

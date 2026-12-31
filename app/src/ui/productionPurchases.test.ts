@@ -68,14 +68,10 @@ function fixture() {
   return { client, s, city, unit, disband, buy };
 }
 
-function foreignSpawnFixture(relation: 'Peace' | 'War') {
+/** `fixture` with one free tile beside the city, so a bought unit has room. */
+function roomyFixture() {
   const f = fixture();
-  f.unit.pos = neighbors(f.city.pos)[0];
-  const tile = idxOf(f.s, f.unit.pos);
-  f.s.terrain[tile] = 'Grassland';
-  f.s.owner[tile] = 2;
-  f.s.diplomacy!.relations.find((r) => r.a === 0 && r.b === 1)!.state = relation;
-  spawnUnit(f.s, 0, 'Spearman', f.city.pos, false);
+  f.s.terrain[idxOf(f.s, neighbors(f.city.pos)[0])] = 'Grassland';
   return f;
 }
 
@@ -143,7 +139,7 @@ describe('purchase previews', () => {
   });
 
   it('blocks a new city buy when the queued aircraft upgrade needs the remaining Gold', () => {
-    const { client, disband } = fixture();
+    const { client, disband } = roomyFixture();
     const view = client.view(0);
     const option = view.cities[0].detail!.options.find((o) => sameItem(o.item, spearman))!;
     view.aircraft = [{ id: 900, owner: 0, kind: 'Fighter', city: 1, hp: 100, upgrade_cost: 200, upgrade_options: [{ via: 'StealthFighter', to: 'StealthFighter', cost: 200 }] }];
@@ -332,144 +328,19 @@ describe('purchase previews', () => {
     // Siege and the Pikeman cost 10 Iron each, the stealth aircraft 10 Silicon.
     expect(forecast.stock).toMatchObject([{ kind: 'Iron', held: 10 }, { kind: 'Silicon', held: 0 }]);
   });
-  it.each(['Peace', 'War'] as const)('checks borders before a disband frees the only foreign spawn tile at %s', (relation) => {
-    const { client, disband, buy } = foreignSpawnFixture(relation);
-    const blocked = relation === 'Peace';
-    expect(client.validate(0, [disband, buy])).toEqual(blocked ? [{ index: 1, message: spawnBlocker }] : []);
+  it('keeps the no-room refusal when the unit on the tile is disbanding: it stays until after combat', () => {
+    const { client, disband, buy } = fixture();
     const view = client.view(0);
-    for (const orders of [[disband], [disband, buy], [buy, disband]]) {
-      expect(previews(remote(), view, orders).get(itemKey(spearman))?.reason).toBe(blocked ? spawnBlocker : null);
-    }
-  });
-
-  it('allows a remote purchase when a valid disband frees the only spawn tile', () => {
-    const { client, city, disband, buy } = fixture();
-    const view = client.view(0);
-    const cityView = view.cities.find((c) => c.id === city.id)!;
-    const remoteClient = remote();
-    expect(client.validate(0, [buy])).toEqual([{ index: 0, message: expect.stringContaining('No room for the new unit') }]);
-    expect(client.validate(0, [disband, buy])).toEqual([]);
-    expect(client.validate(0, [buy, disband])).toEqual([]);
-    const preview = purchasePreviews(remoteClient, cityView, view, [disband], client.validate(0, [disband]));
-    expect(preview.options.get(itemKey(spearman))?.reason).toBeNull();
     for (const orders of [[disband, buy], [buy, disband]]) {
-      expect(previews(remoteClient, view, orders).get(itemKey(spearman))).toMatchObject({ reason: null, selected: true });
+      expect(client.validate(0, orders)).toEqual([{ index: orders.indexOf(buy), message: spawnBlocker }]);
+      expect(previews(remote(), view, orders).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
+      expect(previews(client, view, orders).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
     }
-  });
-
-  it('restores the blocker when the disband is cancelled, including for an already selected purchase', () => {
-    const { client, disband, buy } = fixture();
-    const view = client.view(0);
-    const before = JSON.stringify(view);
-    expect(previews(remote(), view, []).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-    expect(previews(remote(), view, [disband]).get(itemKey(spearman))?.reason).toBeNull();
-    expect(previews(remote(), view, []).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-    expect(previews(remote(), view, [buy]).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-    expect(JSON.stringify(view)).toBe(before);
-  });
-
-  it.each([1, 2])('does not disband a visible foreign unit owned by player %i without cached errors', (owner) => {
-    const { client, unit, disband, buy } = fixture();
-    unit.owner = owner;
-    const view = client.view(0);
-    expect(view.units.some((u) => u.id === unit.id)).toBe(true);
-    expect(client.validate(0, [disband, buy]).map((e) => e.index)).toEqual([0, 1]);
     expect(previews(remote(), view, [disband]).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
   });
 
-  it('does not accept a missing unit or a known rejected disband', () => {
-    const { client, disband } = fixture();
-    const view = client.view(0);
-    expect(previews(remote(), view, [{ type: 'DisbandUnit', unit: 9999 }]).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-    expect(previews(remote(), view, [disband], [{ index: 0, message: 'Disband rejected' }]).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-  });
-
-  it.each(['SleepUnit', 'FoundCity', 'MoveUnit', 'MoveUnitPath', 'SetAutomation', 'RangedAttack', 'UpgradeUnit', 'SkipUnit'] as const)(
-    'does not free a unit already given %s, even before validation arrives', (type) => {
-      const { client, unit, disband, buy } = fixture();
-      const first = { type, unit: unit.id, to: { q: -100, r: -100 }, path: [], automation: 'Explore', target: unit.pos } as unknown as Order;
-      const orders = [first, disband];
-      expect(client.validate(0, [...orders, buy]).some((e) => e.index === 1)).toBe(true);
-      expect(previews(remote(), client.view(0), orders).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-      // An invalid first action still reserves the unit, per authoritative validation.
-      expect(previews(remote(), client.view(0), orders, client.validate(0, orders)).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-    },
-  );
-
-  it('keeps the first valid disband when a later duplicate action is invalid', () => {
-    const { client, disband, buy } = fixture();
-    const orders = [disband, disband, buy];
-    const errors = client.validate(0, orders);
-    expect(errors.map((e) => e.index)).toEqual([1]);
-    expect(previews(remote(), client.view(0), orders, errors).get(itemKey(spearman))?.reason).toBeNull();
-  });
-
-  it('does not free space for an eliminated empire', () => {
-    const { client, s, disband, buy } = fixture();
-    s.players[0].alive = false;
-    expect(client.validate(0, [disband, buy])).toHaveLength(2);
-    expect(previews(remote(), client.view(0), [disband]).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-  });
-
-  it.each([
-    ['Spearman', 'Scout', 0, true],
-    ['Settler', 'Settler', 0, true],
-    ['Spearman', 'Settler', 0, false],
-    ['Settler', 'Scout', 1, false],
-    ['Spearman', 'Settler', 2, true],
-    ['Settler', 'Scout', 2, true],
-  ] as const)('checks remaining occupancy when buying %s beside %s owned by %i', (kind, remaining, owner, blocked) => {
-    const { client, s, city, unit, disband } = fixture();
-    unit.kind = kind;
-    spawnUnit(s, owner, remaining, city.pos, false);
-    const item: ProductionItem = { kind: 'Unit', unit: kind };
-    const orders: Order[] = [disband, { type: 'BuyItem', city: city.id, item }];
-    expect(client.validate(0, orders).some((e) => e.index === 1)).toBe(blocked);
-    expect(previews(remote(), client.view(0), [disband]).get(itemKey(item))?.reason).toBe(blocked ? spawnBlocker : null);
-  });
-
-  it('can free an adjacent tile while the city center stays occupied', () => {
-    const { client, s, city, unit, disband, buy } = fixture();
-    unit.pos = neighbors(city.pos)[0];
-    s.terrain[idxOf(s, unit.pos)] = 'Grassland';
-    spawnUnit(s, 0, 'Spearman', city.pos, false);
-    expect(client.validate(0, [buy])).toHaveLength(1);
-    expect(client.validate(0, [disband, buy])).toEqual([]);
-    expect(previews(remote(), client.view(0), [disband]).get(itemKey(spearman))?.reason).toBeNull();
-  });
-
-  it.each(['Mountains', 'Coast', 'Ocean'] as const)('cannot create a spawn tile on %s', (terrain) => {
-    const { client, s, city, disband, buy } = fixture();
-    s.terrain[idxOf(s, city.pos)] = terrain;
-    expect(client.validate(0, [disband, buy])).toEqual([{ index: 1, message: spawnBlocker }]);
-    expect(previews(remote(), client.view(0), [disband]).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-  });
-
-  it('cannot free a tile containing a hostile city', () => {
-    const { client, s, city, unit, disband, buy } = fixture();
-    unit.pos = neighbors(city.pos)[0];
-    s.terrain[idxOf(s, unit.pos)] = 'Grassland';
-    s.cities[1].pos = unit.pos;
-    s.cities[1].owner = 2;
-    spawnUnit(s, 0, 'Spearman', city.pos, false);
-    expect(client.validate(0, [disband, buy])).toEqual([{ index: 1, message: spawnBlocker }]);
-    expect(previews(remote(), client.view(0), [disband]).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-  });
-
-  it('does not infer free space from fog or an unrelated disband', () => {
-    const { client, s, city, disband } = fixture();
-    const view = client.view(0);
-    view.tiles[idxOf(s, city.pos)].visible = false;
-    expect(previews(remote(), view, [disband]).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-    view.tiles[idxOf(s, city.pos)].visible = true;
-    view.tiles[idxOf(s, city.pos)].terrain = null;
-    expect(previews(remote(), view, [disband]).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-    const other = spawnUnit(s, 0, 'Spearman', s.cities[1].pos, false);
-    expect(previews(remote(), client.view(0), [{ type: 'DisbandUnit', unit: other.id }]).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-  });
-
-  it('still requires gold after a disband removes the spawn blocker, including a selected purchase with no cached errors', () => {
-    const { client, s, disband, buy } = fixture();
+  it('still requires gold, including for a selected purchase with no cached errors', () => {
+    const { client, s, disband, buy } = roomyFixture();
     s.players[0].gold = 0;
     expect(client.validate(0, [disband, buy])).toEqual([{ index: 1, message: expect.stringContaining('Not enough Gold:') }]);
     for (const orders of [[disband], [disband, buy]]) {
@@ -478,7 +349,7 @@ describe('purchase previews', () => {
   });
 
   it('retains population, resistance and already-purchased restrictions', () => {
-    const { client, city, s, disband } = fixture();
+    const { client, city, s, disband } = roomyFixture();
     city.population = 1;
     // A Settler at population 1 is not offered at all: its greyed-out card says why instead.
     expect(previews(remote(), client.view(0), [disband]).get(itemKey(settler))).toBeUndefined();
@@ -491,7 +362,7 @@ describe('purchase previews', () => {
   });
 
   it('keeps prerequisites in the offered options', () => {
-    const { client, s, disband } = fixture();
+    const { client, s, disband } = roomyFixture();
     s.players[0].techs = [];
     const pikeman: ProductionItem = { kind: 'Unit', unit: 'Pikeman' };
     expect(previews(remote(), client.view(0), [disband]).has(itemKey(pikeman))).toBe(false);
@@ -500,7 +371,7 @@ describe('purchase previews', () => {
   });
 
   it('does not make Great Works purchasable', () => {
-    const { client, s, city, disband } = fixture();
+    const { client, s, city, disband } = roomyFixture();
     city.buildings = ['Library'];
     const site = idxOf(s, relay.kind === 'Wonder' ? relay.tile : city.pos);
     s.terrain[site] = 'Grassland'; s.owner[site] = city.owner; s.tileCity[site] = city.id;
@@ -512,7 +383,7 @@ describe('purchase previews', () => {
   });
 
   it('does not replace another purchase in the same city', () => {
-    const { client, disband, buy } = fixture();
+    const { client, disband, buy } = roomyFixture();
     const orders = [disband, buy];
     const options = previews(remote(), client.view(0), orders);
     expect(options.get(itemKey(spearman))?.reason).toBeNull();
@@ -521,7 +392,7 @@ describe('purchase previews', () => {
   });
 
   it('preserves every unrelated snapshot blocker and selected server error', () => {
-    const { client, disband, buy } = fixture();
+    const { client, disband, buy } = roomyFixture();
     const view = client.view(0);
     const option = view.cities[0].detail!.options.find((o) => itemKey(o.item) === itemKey(spearman))!;
     for (const reason of ['Requires Feudalism', 'A new server restriction']) {
@@ -535,16 +406,13 @@ describe('purchase previews', () => {
   });
 
   it('keeps local previews on synchronous validation, regardless of stale supplied errors', () => {
-    const { client, disband, buy } = fixture();
+    const { client, disband, buy } = roomyFixture();
     const view = client.view(0);
-    expect(previews(client, view, []).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-    expect(previews(client, view, [disband], [{ index: 0, message: 'stale' }]).get(itemKey(spearman))?.reason).toBeNull();
-    expect(previews(client, view, [buy]).get(itemKey(spearman))?.reason).toBe(spawnBlocker);
-    expect(previews(client, view, [buy, disband]).get(itemKey(spearman))?.reason).toBeNull();
+    expect(previews(client, view, [disband, buy], [{ index: 1, message: 'stale' }]).get(itemKey(spearman))?.reason).toBeNull();
   });
 
   it('does not send orders, query remote validation, or mutate the asynchronous validation cache during previews', () => {
-    const { client, disband, buy } = fixture();
+    const { client, disband, buy } = roomyFixture();
     const view = client.view(0);
     const socket = new FakeSocket('ws://unused/ws');
     const remoteClient = new RemoteClient(0, 'P0', socket.url, () => socket);
@@ -583,25 +451,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  it.each(['Peace', 'War'] as const)('matches Rust validation and resolution when disbanding the only foreign spawn tile at %s', (relation) => {
-    const { client, s, unit, disband, buy } = foreignSpawnFixture(relation);
-    const core = makeCore();
-    core.load(coreFixture(s));
-    const blocked = relation === 'Peace';
-    for (const engine of [core, client]) {
-      const orders = [disband, buy];
-      expect(engine.validate(0, orders)).toEqual(blocked ? [{ index: 1, message: spawnBlocker }] : []);
-      const view = engine.view(0);
-      expect(previews(remote(), view, [disband]).get(itemKey(spearman))?.reason).toBe(blocked ? spawnBlocker : null);
-      expect(previews(remote(), view, orders).get(itemKey(spearman))?.reason).toBe(blocked ? spawnBlocker : null);
-      const { events } = engine.endTurn({ 0: orders });
-      expect(events).toContainEqual(expect.objectContaining({ type: 'UnitDisbanded', unit: unit.id }));
-      expect(events.some((e) => e.type === 'ItemBought')).toBe(!blocked);
-      expect(events.some((e) => e.type === 'OrderFailed')).toBe(blocked);
-    }
-  });
-
-  it.each(['Spearman', 'Settler'] as UnitKind[])('validates and resolves disband plus %s purchase in either order', (kind) => {
+  it.each(['Spearman', 'Settler'] as UnitKind[])('refuses a %s purchase onto the tile of a disbanding one, in either order', (kind) => {
     for (const disbandFirst of [true, false]) {
       const { client, s, unit, disband } = fixture();
       unit.kind = kind;
@@ -611,16 +461,11 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       const buy: Order = { type: 'BuyItem', city: 1, item };
       const orders = disbandFirst ? [disband, buy] : [buy, disband];
       for (const engine of [core, client]) {
-        expect(engine.validate(0, [buy])).toEqual([{ index: 0, message: spawnBlocker }]);
-        expect(engine.validate(0, orders)).toEqual([]);
-        const view = engine.view(0);
-        expect(previews(remote(), view, [disband]).get(itemKey(item))?.reason).toBeNull();
-        expect(previews(engine, view, orders).get(itemKey(item))?.reason).toBeNull();
+        expect(engine.validate(0, orders)).toEqual([{ index: orders.indexOf(buy), message: spawnBlocker }]);
+        expect(previews(engine, engine.view(0), orders).get(itemKey(item))?.reason).toBe(spawnBlocker);
         const { events } = engine.endTurn({ 0: orders });
-        expect(events.filter((e) => e.type === 'OrderFailed')).toEqual([]);
-        expect(events).toContainEqual(expect.objectContaining({ type: 'ItemBought', city: 1, item }));
+        expect(events.some((e) => e.type === 'ItemBought')).toBe(false);
         expect(events).toContainEqual(expect.objectContaining({ type: 'UnitDisbanded', unit: unit.id }));
-        expect(engine.view(0).units.some((u) => u.id !== unit.id && u.kind === kind && u.owner === 0)).toBe(true);
       }
     }
   });
@@ -713,13 +558,13 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(core.validate(0, [...buy, { type: 'SetProduction', city: 1, item: pikeman }]).map((e) => e.index)).toEqual([1]);
   });
 
-  it('a disband makes room for the unit waiting in the queue', () => {
+  it('a disband makes no room this turn for the unit waiting in the queue', () => {
     const centre = fromOffset(4, 4), spots = [centre, ...neighbors(centre)];
     const core = makeCore(), { s, ids } = world({ Iron: 10 }, { units: spots.map((pos) => ({ kind: 'Spearman', pos })) });
     core.load(coreFixture(s));
     const orders: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [building('Workshop'), pikeman] }, { type: 'BuyItem', city: 1, item: building('Workshop') }];
     agree(core, orders, pikeman, 'Iron', 10, null);
-    agree(core, [{ type: 'DisbandUnit', unit: ids.at(-1)! }, ...orders], pikeman, 'Iron', 0, pikeman);
+    agree(core, [{ type: 'DisbandUnit', unit: ids.at(-1)! }, ...orders], pikeman, 'Iron', 10, null);
   });
 
   it('turning off a city’s automation drops the build it queued, and only that one', () => {
@@ -973,7 +818,7 @@ describe('tile purchases', () => {
     // Before buying in City 1, City 2 can buy Musketman.
     expect(purchasePreviews(remote(), c2, view, [], []).options.get(itemKey(musket))?.reason).toBeNull();
     // After queueing BuyItem in City 1, City 2's Buy is blocked, while City 1's selected Buy stays cancellable.
-    expect(purchasePreviews(remote(), c2, view, buyC1, []).options.get(itemKey(musket))?.reason).toBe('Needs 10 Niter: you have 0. +2 a turn, ready in 5 turns.');
+    expect(purchasePreviews(remote(), c2, view, buyC1, []).options.get(itemKey(musket))?.reason).toBe('Needs 10 Niter: you have 0. +2\u00a0a\u00a0turn, ready in 5 turns.');
     expect(purchasePreviews(remote(), c1, view, buyC1, []).options.get(itemKey(musket))).toMatchObject({ selected: true, reason: null });
     // Cancelling City 1's Buy restores City 2's Buy.
     expect(purchasePreviews(remote(), c2, view, [], []).options.get(itemKey(musket))?.reason).toBeNull();

@@ -58,7 +58,9 @@ it('offers Remove Siege for equipped Siege at home only, and queues the order', 
     expect(row(true)).toBeNull();
     const button = row()!;
     expect(button.textContent).toContain('Remove Siege');
-    expect(container.querySelector('.improve-cost')?.textContent).toBe('');
+    const cost = container.querySelector('.improve-cost')!;
+    expect(cost.textContent).toBe('+10 Iron');
+    expect(cost.getAttribute('aria-label')).toBe('Gives back 10 Iron');
     act(() => button.click());
     expect(useGame.getState().orders[0]).toContainEqual({ type: 'RemoveSiege', unit: unit.id });
   } finally {
@@ -80,7 +82,7 @@ it('counts what an earlier upgrade spends in the requirement list', async () => 
   view.stockpiles = [stockRow('Iron', 14)];
   expect(upgradeCheck(unit, view, 100)?.blocker).toBeNull();
   const check = upgradeCheck(unit, view, 100, [stockRow('Iron', 4, { income: 2 })]);
-  expect(check?.blocker).toBe('Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.');
+  expect(check?.blocker).toBe('Needs 10 Iron: you have 4. +2\u00a0a\u00a0turn, ready in 3 turns.');
   expect(check?.needs.at(-1)).toEqual({ label: '10 Iron (you have 4 free)', met: false });
 });
 
