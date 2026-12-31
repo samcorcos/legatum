@@ -12,8 +12,8 @@
 //! - unseen rival units: remembered sightings stay where they were last seen; wartime rivals
 //!   and the top threat place a weighted share of the remaining public army toward a front,
 //!   and the rest is garrisoned at cities;
-//! - rival treasuries scale ours by their public economy value; rival technology is
-//!   approximated from our known technologies;
+//! - rival treasuries scale ours by their public economy value; rivals know our technologies, plus
+//!   those the view says they make cheaper for us (`TechOption::cheaper_from`);
 //! - rival cities hold no buildings beyond the Walls levels we've seen;
 //! - an empire we have not met plays a people drawn from those we have not met, and its public VP
 //!   come from missions of that people. Its other numbers are the view's guesses
@@ -387,6 +387,15 @@ pub(crate) fn determinize_with(
             .collect();
     }
     // Teammates share our research view only through what's public: treat like rivals.
+    // The view names every empire that makes a technology cheaper for us, so those know it, and what
+    // we know of its requirements. A requirement we lack is named too, or they don't have it.
+    for option in &view.research.catalog {
+        for &giver in &option.cheaper_from {
+            let techs = &mut state.player_mut(giver).techs;
+            let path = legatum_core::eras::research_path(view.rule_experiments, techs, option.tech);
+            techs.extend((path.into_iter()).filter(|t| *t == option.tech || my_techs.contains(t)));
+        }
+    }
 
     // Cities: our own with full detail, every other city we see or remember.
     let mut cities: FlatMap<CityId, City> = FlatMap::new();
@@ -1812,6 +1821,106 @@ mod tests {
         for _ in 0..2 {
             s = legatum_core::resolve_turn(&s, &Default::default()).0;
             assert!(rivals_record(&s).scoring);
+        }
+    }
+
+    const WRITING: TechId = TechId::Writing;
+
+    /// Three empires at Peace, joined by roads. The first, whose view is sampled, lacks Writing.
+    fn joined_empires() -> GameState {
+        let s = crate::fixture::peaceful_deals_game(3);
+        assert!((s.players.iter()).all(|p| !p.techs.contains(&WRITING)));
+        s
+    }
+
+    fn price(v: &PlayerView, tech: TechId) -> &view::TechOption {
+        let mut listed = v.research.catalog.iter();
+        listed.find(|o| o.tech == tech).expect("every technology")
+    }
+
+    /// The view of the first empire, and the view it has of the state sampled from it.
+    fn sampled(real: &GameState) -> (PlayerView, GameState, PlayerView) {
+        let me = PlayerId(0);
+        let pv = view::player_view(real, me);
+        let state = determinize(&pv, &prior_map(&pv, 7), 7);
+        let again = view::player_view(&state, me);
+        (pv, state, again)
+    }
+
+    /// The search pays what the player would (#4797).
+    #[test]
+    fn a_sampled_technology_costs_what_the_view_says() {
+        let mut real = joined_empires();
+        let (undiscounted, _, _) = sampled(&real);
+        for givers in 1..=2 {
+            real.player_mut(PlayerId(givers)).techs.insert(WRITING);
+            let (pv, _, again) = sampled(&real);
+            let (shown, paid) = (price(&pv, WRITING), price(&again, WRITING));
+            assert_eq!(shown.cheaper_from.len(), givers as usize);
+            assert!(shown.cost.total < price(&undiscounted, WRITING).cost.total);
+            assert_eq!(paid.cost.total, shown.cost.total);
+            assert_eq!(paid.cheaper_from, shown.cheaper_from);
+        }
+    }
+
+    /// The public count says how many others know a technology, never which. An empire no road joins
+    /// is not given it, and with nobody to make anything cheaper every rival knows what we know.
+    #[test]
+    fn a_sampled_rival_knows_only_what_the_view_names() {
+        let mut real = joined_empires();
+        let (pv, state, again) = sampled(&real);
+        for rival in [PlayerId(1), PlayerId(2)] {
+            assert_eq!(state.player(rival).techs, real.player(PlayerId(0)).techs);
+        }
+        assert_eq!(price(&again, WRITING).cost, price(&pv, WRITING).cost);
+
+        // Both rivals know Writing. The road to the second is gone.
+        let far = real.cities_of(PlayerId(2)).next().unwrap().pos;
+        real.map.get_mut(far).unwrap().road = 0;
+        for rival in [PlayerId(1), PlayerId(2)] {
+            real.player_mut(rival).techs.insert(WRITING);
+        }
+        let (pv, state, again) = sampled(&real);
+        assert_eq!(price(&pv, WRITING).known_by, 2);
+        assert_eq!(price(&pv, WRITING).cheaper_from, [PlayerId(1)]);
+        assert!(state.player(PlayerId(1)).techs.contains(&WRITING));
+        assert!(!state.player(PlayerId(2)).techs.contains(&WRITING));
+        assert_eq!(price(&again, WRITING).cost, price(&pv, WRITING).cost);
+    }
+
+    /// A later technology comes with its requirements: the view names those we lack, and a teammate
+    /// also gets those we know. One the view doesn't name is not made up.
+    #[test]
+    fn a_sampled_empire_has_what_its_technologies_require() {
+        use legatum_core::eras;
+        let (me, other, late) = (PlayerId(0), PlayerId(1), TechId::Engineering);
+        for teammate in [false, true] {
+            let mut real = joined_empires();
+            if teammate {
+                let team = real.team_of(me);
+                real.player_mut(other).team = team;
+                real.setup.players[1].team = team;
+            }
+            let rules = real.setup.rule_experiments;
+            let path = eras::research_path(rules, &real.player(other).techs, late);
+            assert!(path.len() > 1);
+            real.player_mut(other).techs.extend(path.iter().copied());
+            let (pv, state, again) = sampled(&real);
+            for tech in &path {
+                assert_eq!(price(&pv, *tech).cheaper_from, [other]);
+                assert_eq!(price(&again, *tech).cost, price(&pv, *tech).cost);
+            }
+            let techs = &state.player(other).techs;
+            assert!(
+                (path.iter()).all(|t| eras::missing_prerequisites(rules, techs, *t).is_empty())
+            );
+
+            let mut pv = pv;
+            let unnamed = path[0];
+            let listed = pv.research.catalog.iter_mut().find(|o| o.tech == unnamed);
+            listed.unwrap().cheaper_from.clear();
+            let state = determinize(&pv, &prior_map(&pv, 7), 7);
+            assert!(!state.player(other).techs.contains(&unnamed));
         }
     }
 }
