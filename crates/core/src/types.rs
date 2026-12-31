@@ -826,6 +826,12 @@ impl Breakdown {
             self.total = self.total.saturating_add(amount);
         }
     }
+
+    /// Adds a row that is shown even when it is 0.
+    pub fn add_shown(&mut self, label: impl Into<String>, amount: i32) {
+        self.parts.push((label.into(), amount));
+        self.total = self.total.saturating_add(amount);
+    }
 }
 /// Persisted intent; all exploration decisions are made from PlayerView by the client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
