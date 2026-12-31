@@ -241,7 +241,7 @@ fn army_value_matches_core_for_ranged_promoted_units() {
     assert_eq!(crate::hold::army_value(&unit), 342);
     assert_eq!(
         crate::hold::army_value(&unit),
-        legatum_core::army::combat_value(77, 98, 50, 2)
+        legatum_core::army::combat_value(77, 98, 50, 2, 0)
     );
     unit.military = false;
     assert_eq!(crate::hold::army_value(&unit), 0);

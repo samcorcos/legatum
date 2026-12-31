@@ -1086,6 +1086,7 @@ fn sim_city_yields_with_tile_bonus(
         capital_distance,
         silk_road: d.silk_road,
         decadence_percent,
+        handicap_percent: legatum_core::handicap::in_view(view, view.me).yields,
         converts_science: science_conversion.is_some()
             && legatum_core::eras::all_researched(known_techs),
         recursive_ai_percent: view.research.again.as_ref().map_or_else(

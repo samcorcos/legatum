@@ -353,6 +353,7 @@ fn fighter<'a>(view: &PlayerView, u: &'a crate::view::UnitView, at: Hex) -> comb
         homeland: crate::data::is_cossack_rules(off, made_by, u.kind)
             && view_in_or_adjacent_own_territory(view, u.owner, at),
         barbarian: u.owner.is_barbarian(),
+        handicap: u.handicap,
     }
 }
 
@@ -563,6 +564,7 @@ pub(crate) fn aircraft_strike_unit(
         fortify: 0,
         created_turn: None,
         strength: stats.strength,
+        handicap: crate::handicap::in_view(view, a.owner).strength,
         ranged: stats.ranged,
         range: stats.range,
         military: true,
@@ -636,6 +638,7 @@ fn air_defence_forecast(
         phalanx: false,
         homeland: false,
         barbarian: false,
+        handicap: crate::handicap::in_view(view, city.owner).strength,
     };
     let plane_fighter = fighter(view, plane, plane.pos);
     let striker = plane_fighter.attack::<true>(combat::Attack {

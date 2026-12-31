@@ -14,7 +14,7 @@ export const GUIDE_ALIASES: Record<string, string> = {
   'Eras and prerequisites': 'age diffusion', 'Three classes, one triangle': 'counter counters', 'Sight and terrain': 'vision fog view',
   Veterans: 'experience xp promotion promotions level', 'Rest and make space': 'heal healing stacking', 'Walls levels': 'defence defense',
   'Winning · hold the target': 'win', 'The victory race': 'vp points score', 'Diplomacy: Peace, Alliance or War': 'treaty truce',
-  'AI level': 'difficulty easy normal hard', Bankruptcy: 'bankrupt debt deficit treasury negative disband', 'Aircraft (Machine Age on)': 'plane planes airplane airplanes',
+  'AI level': 'difficulty very easy normal hard', Bankruptcy: 'bankrupt debt deficit treasury negative disband', 'Aircraft (Machine Age on)': 'plane planes airplane airplanes',
   'Coming from other 4X games': 'civ religion faith culture tourism loyalty happiness amenity amenities housing spy spies espionage navy ship ships boat boats district districts',
 };
 

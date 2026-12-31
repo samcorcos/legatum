@@ -275,6 +275,9 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   resisting.cities.find((c) => c.id === city.id)!.detail!.resistance = 3;
   const [held] = momentsForTurn([taken], 0, view, resisting);
   expect(held.effect).toBe(`Captured from ${empireOfPlayer(view, rival.id)} · Makes\u00a0nothing\u00a0for\u00a03\u00a0turns`);
+  // An occupied city makes nothing until Peace, however many turns of resistance are left (#4547).
+  resisting.cities.find((c) => c.id === city.id)!.occupied_from = rival.id;
+  expect(momentsForTurn([taken], 0, view, resisting)[0].effect).toBe(`Captured from ${empireOfPlayer(view, rival.id)} · Makes\u00a0nothing\u00a0until\u00a0Peace`);
   expect(soundHooksForMoments([gain], [taken])).toEqual({ cityCaptured: 'sting.major' });
   const lost: Event = { type: 'CityCaptured', city: city.id, from: 0, to: rival.id };
   const [loss] = map([lost]);
