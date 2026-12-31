@@ -96,7 +96,7 @@ class Mesh:
             self.normal.append(N[k] / np.linalg.norm(N[k]))
             self.uv.append(self.paint.uv(paint, *uvs[k]))
             self.shade.append(shade[k] if np.ndim(shade) else shade)
-            self.least.append(0.5 if paint in self.paint.leaves else 0.08)
+            self.least.append(0.5 if paint in self.paint.leaves else 0.14)
 
     def sheet(self, rows, normals, uvs, paint, shade=1.0):
         """A curved skin of rows of corners, each shared by the faces round it. Faces without a size are left out."""
@@ -232,7 +232,7 @@ class Mesh:
         pos, normal = np.array(self.pos), np.array(self.normal)
         sky = seen(pos, normal, np.array(self.tris))
         high = low + (1 - low) * np.clip(pos[:, 2] / 9, 0, 1)
-        open_ = np.clip(sky ** 0.72 * high * np.array(self.shade), self.least, 1)
+        open_ = np.clip(sky ** 0.66 * high * np.array(self.shade), self.least, 1)
         return dict(pos=pos, normal=normal, open=open_, uv=np.array(self.uv), extra=np.zeros((len(pos), 4), 'u1'), tris=np.array(self.tris))
 
 

@@ -146,16 +146,17 @@ PAINT = Paint(
     dict(red=cloth(MADDER, ((0.1, 0.16, CREAM), (0.84, 0.9, CREAM))), stripe=cloth(CREAM, tuple((k / 4, k / 4 + 0.125, MADDER) for k in range(4))),
          blue=cloth(INDIGO, ((0.08, 0.13, OCHRE), (0.87, 0.92, OCHRE))), bars=cloth(CREAM, tuple((k / 4, k / 4 + 0.125, INDIGO) for k in range(4))),
          gold=cloth(OCHRE, ((0.1, 0.18, MADDER), (0.82, 0.9, MADDER))), cream=cloth(CREAM, ((0.45, 0.55, (176, 120, 84)),)),
-         reed=cloth((186, 160, 108), tuple((k / 10, k / 10 + 0.03, (128, 104, 68)) for k in range(10))), rust=cloth((178, 104, 62)),
+         reed=cloth((186, 160, 108), tuple((k / 10, k / 10 + 0.03, (128, 104, 68)) for k in range(10))), rust=cloth((182, 128, 92)),
          olive=leaves((118, 128, 84), (138, 146, 100), (92, 106, 66)), green=leaves((102, 130, 68), (124, 148, 78), (84, 112, 60)),
-         bloom=leaves((190, 66, 74), (206, 92, 92), (170, 52, 64), (118, 134, 70)), palm=leaves((146, 160, 88), (166, 176, 102), (124, 142, 76)),
+         bloom=leaves((186, 106, 104), (200, 128, 118), (124, 142, 80), (108, 128, 70)), palm=leaves((146, 160, 88), (166, 176, 102), (124, 142, 76)),
          crop=leaves((132, 146, 76), (112, 132, 66), (152, 156, 86)), grain=plain((208, 172, 96)), dates=plain((150, 82, 44)), dark=plain(DARK),
          clay=plain((172, 104, 70)), pot=plain((196, 142, 100)), door=planks((134, 98, 64)), reddoor=planks((142, 68, 50)), water=plain((82, 116, 122)),
          teeth=frieze(LIME, MADDER, INDIGO, 'teeth'), cones=frieze((206, 180, 138), INDIGO, MADDER, 'cones'), glaze=frieze((74, 106, 130), CREAM, OCHRE, 'cones'),
          bronze=plain((168, 122, 62))),
     ('olive', 'green', 'bloom', 'palm', 'crop'))
 COATS = ('mud', 'pale', 'warm', 'mud')
-CLOTHS = ('red', 'stripe', 'blue', 'bars', 'gold', 'cream', 'rust')
+# Strong dyes are for the temple, the palace and the market. On every house they are specks all over the town, and it looks like noise.
+CLOTHS = ('rust', 'stripe', 'reed', 'bars', 'gold', 'cream', 'rust')
 
 
 # ---- Parts -----------------------------------------------------------------------------------------------------------------
@@ -590,7 +591,7 @@ def upper(coat):
             line(m, (-1.25, 0.95), (0.55, 0.95), 1.8 - SINK, other, 'cream', cloth)
         return make
     top = on_roof(-0.55, -0.35, 1.75, 1.75, 3.1 - SINK)
-    return body, [terrace('blue', 'gold'), lambda m: (terrace('red', 'bars')(m), top[1](m)), lambda m: (terrace('reed', 'rust')(m), top[3](m))]
+    return body, [terrace('reed', 'gold'), lambda m: (terrace('rust', 'bars')(m), top[1](m)), lambda m: (terrace('cream', 'rust')(m), top[3](m))]
 
 
 def yard(w, d, coat, house, plant):
@@ -615,7 +616,7 @@ def yard(w, d, coat, house, plant):
             canopy(m, -x + 1.0, y - 0.82, 1.15, 0.95, 1.25, cloth, 0.12)
             oven(m, 0.15, 0.62, 0.27)
         return make
-    return body, [more(plant, 'reed', 0.62), more('bloom', 'red', 0.56), more('green', 'bars', 0.6)]
+    return body, [more(plant, 'reed', 0.62), more('bloom', 'rust', 0.56), more('green', 'bars', 0.6)]
 
 
 def straw(w, d, high, rise, coat, hip=0.0):
@@ -857,7 +858,7 @@ def manor(base, coat, wing):
             tree(m, side * 1.98, -1.75, 0.5, plant, 0.5, top)
             tree(m, -side * 1.98, -0.3, 0.42, 'bloom', 0.35, top)
         return make
-    return body, [lived(0, 'olive', 'red'), lived(2, 'green', 'bars'), lived(3, 'bloom', 'gold')]
+    return body, [lived(0, 'olive', 'rust'), lived(2, 'green', 'bars'), lived(3, 'olive', 'gold')]
 
 
 def pen():
@@ -913,7 +914,7 @@ LOTS = {
     'thatch-a': straw(3.2, 2.4, 1.4, 1.5, 0), 'thatch-b': straw(2.8, 2.3, 1.3, 1.6, 2, 0.5), 'thatch-c': straw(2.4, 2.2, 1.4, 1.4, 0),
     'hut-a': huts((0, 0, 1.35)), 'hut-b': huts((-0.85, 0, 1.0), (1.1, 0.2, 0.75)), 'granaries': granaries(),
     'shrine~b': manor('mud', 1, 1), 'shrine~c': manor('warm', 0, -1), 'shrine~d': manor('mud', 3, 0), 'shrine~e': manor('warm', 2, -1),
-    'flat-a~b': flat(3.0, 2.5, 2.1, 1, front='blue'), 'flat-a~c': flat(3.0, 2.5, 2.1, 2, SIDE, 'gold'), 'flat-a~d': flat(3.0, 2.5, 2.1, 3, front='red'),
+    'flat-a~b': flat(3.0, 2.5, 2.1, 1, front='blue'), 'flat-a~c': flat(3.0, 2.5, 2.1, 2, SIDE, 'gold'), 'flat-a~d': flat(3.0, 2.5, 2.1, 3, front='rust'),
     'pen': pen(), 'plot-a': plot(), 'plot-b': plot(('green', 'crop', 'bloom')),
     **{f'olive-{k}': OLIVES[k % 2] for k in range(5)}, **{f'date-{k}': DATE for k in range(4)}, 'well': well(),
 }
@@ -972,7 +973,7 @@ def shaded_oven(m):
 
 
 def rack(m):
-    line(m, (-0.75, 0), (0.75, 0.1), 0.0, 'red', 'cream', 'blue')
+    line(m, (-0.75, 0), (0.75, 0.1), 0.0, 'rust', 'cream', 'bars')
 
 
 def heap(m):
@@ -984,11 +985,11 @@ JOINS = ('shed-a', 'shed-b', 'shed-c', 'shed-d')
 FILL = [
     ('shed-a', (0.98, 0.93), 1.5, shed(1.7, 1.55, 1.55, 0, DOOR, 1)), ('shed-b', (1.1, 0.98), 1.4, shed(1.95, 1.65, 1.8, 1, SIDE, 3)),
     ('shed-c', (0.95, 0.9), 1.3, shed(1.6, 1.5, 1.4, 2, DOOR, 2)), ('shed-d', (1.25, 0.95), 1.3, shed(2.25, 1.6, 1.65, 3, DOOR, 0)),
-    ('court-a', (1.36, 1.16), 1.6, court('mud', 'red', 'bloom')), ('court-b', (1.36, 1.16), 1.4, court('pale', 'bars', 'green')),
+    ('court-a', (1.36, 1.16), 1.6, court('mud', 'rust', 'bloom')), ('court-b', (1.36, 1.16), 1.4, court('pale', 'bars', 'green')),
     ('stall-a', (0.94, 0.74), 0.55, stall('stripe', ('dates', 'grain', 'rust'))), ('stall-b', (0.94, 0.74), 0.5, stall('blue', ('grain', 'crop', 'dates'))),
     ('stall-c', (0.94, 0.74), 0.45, stall('gold', ('rust', 'dates', 'grain'))), ('bed', (1.13, 0.78), 0.6, garden),
     ('palm-a', (0.42, 0.42), 0.5, lambda m: palm(m, 0, 0, 3.1)), ('palm-b', (0.42, 0.42), 0.4, lambda m: palm(m, 0, 0, 2.4, 9, 0.95)),
-    ('bloom', (0.45, 0.45), 1.5, lambda m: tree(m, 0, 0, 0.72, 'bloom', 0.45)), ('fig', (0.45, 0.45), 0.9, lambda m: tree(m, 0, 0, 0.62, 'green', 0.5)),
+    ('bloom', (0.45, 0.45), 0.5, lambda m: tree(m, 0, 0, 0.72, 'bloom', 0.45)), ('fig', (0.45, 0.45), 0.9, lambda m: tree(m, 0, 0, 0.62, 'green', 0.5)),
     ('jars', (0.5, 0.52), 0.9, jars), ('oven', (0.7, 0.5), 0.5, shaded_oven), ('rack', (0.82, 0.2), 0.7, rack), ('heap', (0.62, 0.62), 0.35, heap),
     ('shrub', (0.32, 0.32), 0.7, lambda m: bush(m, 0, 0, 0.32, 'olive')),
 ]
