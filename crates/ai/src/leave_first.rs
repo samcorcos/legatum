@@ -93,6 +93,11 @@ fn enemies(view: &PlayerView, action: &DiplomaticAction) -> BTreeSet<TeamId> {
 /// Take back every declaration in `orders` that our units inside hold up, and send those units
 /// out instead. `view` is the real one, not `as_if_outside`.
 pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &mut Vec<Order>) {
+    let land_of = |h: Hex| {
+        view.tile(h)
+            .and_then(|t| t.owner)
+            .map(|owner| view.team_of(owner))
+    };
     let mut enemy_teams = BTreeSet::new();
     let mut leaving: BTreeSet<UnitId> = BTreeSet::new();
     // A coalition declares for its members by itself, but not for one with units inside.
@@ -111,6 +116,10 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
         if wanted {
             orders.retain(|o| *o != action.order);
             enemy_teams.extend(enemies(view, action));
+            // The forecast doesn't name everyone who defends an empire we haven't met, but a unit
+            // that holds the War up always stands in the land of one of its enemies.
+            let inside = view.units.iter().filter(|u| units.contains(&u.id));
+            enemy_teams.extend(inside.filter_map(|u| land_of(u.pos)));
             leaving.extend(units);
         }
     }
@@ -129,11 +138,6 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
     if leaving.is_empty() && staging.is_none() {
         return;
     }
-    let land_of = |h: Hex| {
-        view.tile(h)
-            .and_then(|t| t.owner)
-            .map(|owner| view.team_of(owner))
-    };
     // Nothing walks into the land, or strikes it, before the War. An army that is only waiting
     // for its moment gathers outside the border, so it never has to walk out again.
     orders.retain(|o| {
@@ -597,6 +601,51 @@ mod tests {
                 Some(PlayerId(2))
             );
         }
+    }
+
+    /// The empire about to win may be one we haven't met, and its ally's land one we have.
+    #[test]
+    fn a_war_on_an_unmet_empire_waits_only_when_it_may_be_declared() {
+        let (mut s, unit) = defended();
+        let d = s.diplomacy.as_mut().unwrap();
+        d.contacts = Some(Default::default());
+        d.meet_all(&[TeamId(0), TeamId(2), TeamId(3)]);
+        let held = |v: &PlayerView| {
+            v.diplomacy
+                .units_inside
+                .iter()
+                .any(|u| u.order == declare())
+        };
+        // Not the coalition's target: a planner may not declare on it, units inside or not.
+        let view = legatum_core::ai_view(&s, ME);
+        assert!(held(&player_view(&s, ME)) && !held(&view));
+        let planned = as_if_outside(Cow::Borrowed(&view));
+        let action = (planned.diplomacy.actions.iter()).find(|a| a.order == declare());
+        assert!(action.unwrap().blocked_reason.is_some());
+        // The coalition's target: the unit leaves the defender's land, then the War is open.
+        s.diplomacy.as_mut().unwrap().pact = Some(legatum_core::diplomacy::pact::CoalitionPact {
+            target: TeamId(1),
+            members: BTreeMap::new(),
+            formed_turn: s.turn,
+            launched: None,
+        });
+        let view = legatum_core::ai_view(&s, ME);
+        assert!(held(&view) && view.unmet_team(TeamId(1)));
+        let mut orders = vec![declare()];
+        leave_first(&view, None, &mut orders);
+        let [Order::MoveUnitPath { unit: moved, .. }] = &orders[..] else {
+            panic!("{orders:?}")
+        };
+        assert_eq!(*moved, unit);
+        let turns = engine_turns_out(&s, unit, &[2]).expect("a way out");
+        let mut now = s;
+        for _ in 0..turns {
+            let view = legatum_core::ai_view(&now, ME);
+            let mut orders = vec![declare()];
+            leave_first(&view, None, &mut orders);
+            now = resolve_turn(&now, &BTreeMap::from([(ME, orders)])).0;
+        }
+        assert!(outside(&now, now.units[&unit].pos, &[2]));
     }
 
     /// Mountains on every tile within one of `open` except `open` itself and the rival's city.

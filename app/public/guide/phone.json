@@ -266,11 +266,15 @@
     },
     {
      "k": "li",
-     "t": "**Raiders want Gold.** They capture Settlers, attack units in the open, and pillage your improvements. Each pillage carries Gold back to their camp."
+     "t": "**Raiders want Gold.** They capture Settlers, kill units in the open, and pillage your improvements. Each pillage, and each kill they survive, carries Gold back to their camp. A kill is worth 50% of the unit’s Production cost, and you don’t pay it."
     },
     {
      "k": "li",
-     "t": "**Raiders attack cities with no working Walls.** A city they break into is burned. A capital or original capital is looted instead: you lose up to 20 Gold per population and 1 population. Barbarians then leave it alone for 20 turns. Raiders keep away from cities whose Walls still stand and pillage what they can reach."
+     "t": "**Raiders weigh the danger.** They attack when the Gold is worth the risk, so a lone unit is a better target than an army. Several raiders together take on more."
+    },
+    {
+     "k": "li",
+     "t": "**Raiders attack cities with no working Walls** when enough of them are close to break in. A city they break into is burned. A capital or original capital is looted instead: you lose up to 20 Gold per population and 1 population. Barbarians then leave it alone for 20 turns. Raiders keep away from cities whose Walls still stand and pillage what they can reach."
     },
     {
      "k": "li",
@@ -278,7 +282,11 @@
     },
     {
      "k": "li",
-     "t": "**Wounded barbarians retreat** to their camp when below 40 health. They heal only beside their camp, or by pillaging a Farm or Pasture."
+     "t": "**Wounded barbarians retreat** to a camp when below 80 health, unless there is an easy prize in reach. Once healed, they attack again. They heal only beside a camp, or by pillaging a Farm or Pasture."
+    },
+    {
+     "k": "li",
+     "t": "**If no camp is left on the map,** barbarians stop retreating and fight to the death."
     },
     {
      "k": "li",
@@ -552,7 +560,7 @@
     },
     {
      "k": "p",
-     "t": "The top bar shows a chip for each resource: what you can spend now, and what the next turn adds. Click it to see where it comes from. An alert on it means something you chose is waiting for it. The Research screen shows which technology reveals your era’s resource."
+     "t": "The top bar shows a chip for each resource: what you can spend now, and what the next turn adds. Click it to see where it comes from. An alert on it means something you chose is waiting for it. If the top bar shows Materials, open it and choose a resource. The Research screen shows which technology reveals your era’s resource."
     },
     {
      "k": "p",
@@ -568,7 +576,7 @@
     },
     {
      "k": "p",
-     "t": "Some buildings turn resources into goods at the end of every turn. They only use what you have above 10 of each resource or good, and never what you have offered in a deal. To change the 10, open its chip in the top bar. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
+     "t": "Some buildings turn resources into goods at the end of every turn. They only use what you have above 10 of each resource or good, and never what you have offered in a deal. To change the 10, open that resource or good in the top bar. Universities, Banks, Stock Exchanges and Research Labs cost no resource."
     },
     {
      "k": "p",
