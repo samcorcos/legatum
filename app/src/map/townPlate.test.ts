@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { hexToPixel, tileIndex } from '../hex';
 import type { PlayerView } from '../types';
-import { HEX_SIZE } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, HEX_SIZE, townStack } from './grid';
 import { drawBanner } from './sprites';
 import { BANNER_FOCUS_ALPHA, BANNER_HEALTH_MIN_ALPHA, BANNER_OVERLAP_ALPHA, bannerReach, cityBanners, draw, type RenderInput } from './render';
 import { drawSiegeBadge, siegeRingBox } from './siegeMark';
@@ -18,7 +18,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const some = { addColorStop() {}, setTransform() {} }, pixels = () => ({ data: new Uint8ClampedArray(16) });
 /** Rome alone on a small map, seen on the leaned table. */
 function rome(city: object = {}, era = 1, lean = 45) {
-  const ctx = new Proxy({ canvas: { width: 1000, height: 600 }, measureText: () => ({ width: 20 }), createLinearGradient: () => some, createRadialGradient: () => some, createPattern: () => some, getImageData: pixels, createImageData: pixels } as Record<PropertyKey, unknown>, { get: (o, k) => o[k] ?? (() => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
+  const ctx = new Proxy({ canvas: { width: 1000, height: 600 }, getTransform: () => ({ a: 1 }), measureText: () => ({ width: 20 }), createLinearGradient: () => some, createRadialGradient: () => some, createPattern: () => some, getImageData: pixels, createImageData: pixels } as Record<PropertyKey, unknown>, { get: (o, k) => o[k] ?? (() => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
   vi.stubGlobal('OffscreenCanvas', undefined);
   vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} arc() {} });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
@@ -73,6 +73,32 @@ it('the plate, and the wonder label beside, make room for the towers of a late c
 
 const shot = (o: ReturnType<typeof rome>, more: object = {}) => draw(o.ctx, { view: o.view, cam: o.cam, width: 1000, height: 600, dpr: 1, time: 0, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null,
   pendingLines: [], pendingMarks: new Map(), rangedTiles: null, unitPos: new Map(), seatColor: '#8c3a32', reducedMotion: true, ...more } as unknown as RenderInput);
+
+it.each([false, true])('keeps the wing disc, count and order clear of the selected bomber (capital %s)', (capital) => {
+  for (const zoom of [1.25, 2.4]) for (const count of [0, 1, 2]) {
+    const o = rome({ population: 14, original_capital: capital, original_capital_of: capital ? 0 : null }, 7, 50);
+    const { cam, view, ctx } = o, pos = view.cities[0]!.pos, at = hexToPixel(pos, HEX_SIZE);
+    cam.zoom = zoom;
+    cam.table!.board.look(cam, 1440, 900);
+    view.aircraft = [{ id: 9, owner: 0, city: 1, kind: 'JetBomber', hp: 100 }];
+    view.units = ['Tank', 'Settler'].slice(0, count).map((kind, id) => ({ id, kind, owner: 0, pos, military: !id, hp: 100, level: 0 })) as PlayerView['units'];
+    const place = (slot: number) => ({ x: at.x + townStack(slot).x, y: at.y + townStack(slot).y });
+    const modeledUnits = new Map([[0, place(count === 1 ? 1 : 0)], [1, place(1)], [9, count ? place(count === 1 ? AIR_BESIDE : AIR_BEHIND) : at]]);
+    const arcs: number[][] = [];
+    Object.defineProperty(ctx, 'arc', { value: (x: number, y: number, r: number) => arcs.push([x, y, r]) });
+    const frame = (selectedAir: number | null) => {
+      arcs.length = 0;
+      const result = shot(o, { width: 1440, height: 900, selectedAir, modeledUnits, modeledCities: new Set([14]), wingMarks: new Map([[1, 'guard']]) });
+      const i = arcs.findIndex((a, k) => a[2] === 12 && arcs[k + 1]?.[2] === 6 && arcs[k + 2]?.[2] === 7);
+      expect(i).toBeGreaterThanOrEqual(0);
+      return { ...result, marks: arcs.slice(i, i + 3) };
+    };
+    const normal = frame(null), selected = frame(9), flag = selected.unitHits.find(u => u.id === 9)!.rect;
+    const gap = ([x, y, r]: number[]) => Math.hypot(Math.max(flag.x - x!, 0, x! - flag.x - flag.w), Math.max(flag.y - y!, 0, y! - flag.y - flag.h)) - r!;
+    expect(Math.min(...selected.marks.map(gap)), `zoom ${zoom}, ${count} units`).toBeGreaterThan(0);
+    if (normal.marks.every(m => gap(m) > 1)) expect(selected.marks).toEqual(normal.marks);
+  }
+});
 
 it.each([false, true])('the room kept for a city\'s sign is where the 3D map draws it (under attack: %s)', (attacked) => {
   for (const [era, population, lean] of [[1, 3, 45], [9, 13, 25], [9, 13, 60]]) {

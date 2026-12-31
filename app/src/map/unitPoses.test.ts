@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
+import sizes from '../../../crates/render/unitScale.json';
 import { afterEach, expect, it } from 'vitest';
 import { aircraftAsUnit } from '../airWing';
 import { playedBoard } from './playedBoard';
 import { hexAt, hexToPixel } from '../hex';
 import type { Event, UnitView } from '../types';
 import { buildCombatPlan, DEATH_MS, fallTimes, FLAT_PACE, fxUnits, glideEase, lungeTimes, SOLID_PACE, world, type CombatPlan } from './combatFx';
-import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, townStack } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, AIR_BESIDE_HEADING, BESIDE_AIR, HEX_SIZE, townStack } from './grid';
 import { defenderAtContact, type RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
-import { pieceHeight, pieceSpot, restingBadges } from './tableMarks';
+import { pieceShape, pieceSpot, restingBadges } from './tableMarks';
 import { tableStandIn } from './tableStandIn';
 import { contactPlace, unitPoser, type Walk } from './unitPoses';
 import { Board } from './view';
@@ -184,13 +185,17 @@ it('gives the selected aircraft a place clear of whoever is in its city, at ever
   const places = (zoom: number, ...others: UnitView[]) => {
     const { view, cam } = frame(plan(), 0, v => Object.assign(v, { units: others, cities: [{ id: 70, pos: hex(50), owner: 0 }], aircraft: [{ id: 7, kind: 'Bomber', owner: 0, city: 70, hp: 100 }] }));
     const p = player(), rows = p.show({ view, cam: { ...cam, zoom }, selectedAir: 7, unitPos: new Map() } as unknown as RenderInput);
+    if (others.length === 1) {
+      expect(rows.get(7)!.facing).toBeCloseTo(AIR_BESIDE_HEADING);
+      expect(rows.get(7)!.turned).toBe(1);
+    }
     const at = [7, ...others.map(u => u.id)].map(id => ({ x: rows.get(id)!.x - pt(50).x, y: rows.get(id)!.y - pt(50).y }));
     // Its badge keeps to where it stands, so the town's plate can fade over both.
     const c = { ...pt(50), zoom, table: { lean: 50, turn: 0, board: new Board(tableStandIn(16, 5, 0)) } }, plane = aircraftAsUnit(view.aircraft![0]!, view.cities[0]!);
     const boxes = restingBadges(view, c, 1000, 600, new Map(), new Map(others.length ? [[`${hex(50).q},${hex(50).r}`, { sorted: others }] as const] : []), plane);
     expect(boxes.map(b => b.id)).toEqual([...others.map(u => u.id), 7]);
     [...others.map(u => u.id), 7].forEach((id, i) => {
-      const { badge } = pieceSpot(c, 1000, 600, rows.get(id)!, pieceHeight(view, id === 7 ? plane : others[i]!, undefined));
+      const { badge } = pieceSpot(c, 1000, 600, rows.get(id)!, pieceShape(view, id === 7 ? plane : others[i]!, undefined));
       expect(boxes[i]!.badge.x + boxes[i]!.badge.w / 2, `${id}`).toBeGreaterThan(badge.x - 12);
       expect(boxes[i]!.badge.x + boxes[i]!.badge.w / 2, `${id}`).toBeLessThan(badge.x + 12);
       expect(boxes[i]!.badge.y).toBeLessThan(badge.y);
@@ -204,6 +209,25 @@ it('gives the selected aircraft a place clear of whoever is in its city, at ever
     expect(places(zoom)).toEqual([[0, 0]]);
     expect(places(zoom, gun)).toEqual([at(AIR_BESIDE), at(BESIDE_AIR)]);
     expect(places(zoom, gun, settler)).toEqual([at(AIR_BEHIND), at(0), at(1)]);
+  }
+});
+
+it('slides the aircraft between town places when a Settler joins or leaves the garrison', () => {
+  const { view, cam } = frame(plan(), 0, v => Object.assign(v, { cities: [{ id: 70, pos: hex(50), owner: 0 }], aircraft: [{ id: 7, kind: 'Bomber', owner: 0, city: 70, hp: 100 }] }));
+  const tank = unit(1, 'Tank', 0, 50), settler = { ...unit(2, 'Settler', 0, 50), military: false };
+  const input = (units: UnitView[]) => ({ view: { ...view, units }, cam, selectedAir: 7, unitPos: new Map() }) as unknown as RenderInput;
+  const p = player(), alone = input([tank]), together = input([tank, settler]);
+  let last = p.show(alone).get(7)!;
+  for (const next of [together, alone]) {
+    for (let i = 0; i < 50; i++) {
+      const row = p.show(next).get(7)!;
+      expect(Math.hypot(row.x - last.x, row.y - last.y)).toBeLessThan(9);
+      expect(Math.abs(row.turned - last.turned)).toBeLessThan(0.3);
+      last = row;
+    }
+    const target = townStack(next === together ? AIR_BEHIND : AIR_BESIDE);
+    expect(last.x - pt(50).x).toBeCloseTo(target.x);
+    expect(last.y - pt(50).y).toBeCloseTo(target.y);
   }
 });
 
@@ -1135,7 +1159,10 @@ it('folds a machine for the road as it sets off and brings it up once it stands,
       if (r.t > 160 && r.t <= ends) expect(folded(r), who).toBeCloseTo(1, 5);
       if (r.t >= ends + 300) expect(r.clip, who).toBe(REST);
       // It goes as far, as soon, and turns its wheels as any other.
-      expect([r.x, r.y, r.rolled, r.facing, r.turned], who).toEqual([tank[i]!.x, tank[i]!.y, tank[i]!.rolled, tank[i]!.facing, tank[i]!.turned]);
+      expect([r.x, r.y, r.rolled, r.turned], who).toEqual([tank[i]!.x, tank[i]!.y, tank[i]!.rolled, tank[i]!.turned]);
+      // Artillery turns through a larger angle from its own rest to the same eastward heading.
+      const share = (way: number, rest: number) => (way - rest) / (-Math.PI / 2 - rest);
+      expect(share(r.facing, kind === 'Artillery' ? -0.55 : RESTS), who).toBeCloseTo(share(tank[i]!.facing, RESTS), 5);
     });
     expect(rows.filter(r => r.t > ends && r.clip === WALK).length, who).toBeGreaterThan(200 / dt);
     expect(rows.at(-1)!.settling).toBe(false);
@@ -1721,6 +1748,40 @@ it('gives only a man on foot two steps over the last half hex, half as many agai
   expect(steps('Spearman', p => p.moves.get(1)!.push({ t0: next, t1: next + 470, path, from: path[0]!, to: path[1]! }))).toBe(1);
 });
 
+it.each(['MainBattleTank', 'Tank'])('holds opposing %s barrels apart from rest through firing and back', kind => {
+  const p = plan(), run = player();
+  Object.assign(p.clashes[0]!, { lunge: false, vehicle: 'stay', guns: true, armour: true });
+  const f = frame(p, 0, v => {
+    v.players.forEach((seat, team) => Object.assign(seat, { team, faction: 'Germany' }));
+    v.units = [unit(1, kind, 0, 33), unit(2, kind, 1, 34)];
+  });
+  const rest = { ...f, fx: null };
+  const check = (input: RenderInput) => {
+    const rows = run.show(input, 20);
+    expect(wrap(drawnWay(rows.get(1)!) + Math.PI / 2)).toBeCloseTo(Math.PI / 36, 5);
+    expect(wrap(drawnWay(rows.get(2)!) - Math.PI / 2)).toBeCloseTo(Math.PI / 36, 5);
+  };
+  check(rest);
+  for (let t = 0; t <= p.total; t += 20) check(f.at(t));
+  check(rest);
+});
+
+it('keeps the defending barrel out of the firing line in a tank duel', () => {
+  for (const tile of [34, 48]) {
+    const p = plan(), run = player();
+    Object.assign(p.clashes[0]!, { to: pt(tile), lunge: false, vehicle: 'stay', guns: true, armour: true });
+    const f = frame(p, 0, v => { v.units = [unit(1, 'MainBattleTank', 0, 33), unit(2, 'MainBattleTank', 1, tile)]; });
+    for (let t = 1000; t < 1700; t += 20) run.show(f.at(t), 20);
+    const rows = run.show(f.at(1700), 20), a = rows.get(1)!, b = rows.get(2)!;
+    const line = Math.atan2(a.x - b.x, b.y - a.y);
+    // Each muzzle is about three units to its own right of the line between the two stands.
+    const reach = 26.2 * sizes['unit-main-battle-tank'];
+    expect(reach * Math.sin(drawnWay(a) - line)).toBeGreaterThan(3);
+    expect(reach * Math.sin(drawnWay(b) - line)).toBeLessThan(-3);
+    expect(contactPlace(f.at(1700), p.clashes[0]!, 'defender')).toMatchObject({ kind: 'MainBattleTank', owner: 1 });
+  }
+});
+
 it('fires from the starting hex and drives in after a kill or capture, on the same clash and turn clocks', () => {
   for (const kind of ['EarlyTank', 'Tank', 'MainBattleTank', 'AutonomousArmour', 'MechanisedInfantry', 'HunterKiller']) for (const result of ['stay', 'kill', 'capture']) {
     const city = result === 'capture', advance = result !== 'stay';
@@ -1967,7 +2028,8 @@ it('holds a winning vehicle on its own hex until it drives in, and turns it back
       rest = row.facing * row.turned;
     }
     // It keeps to its line until it slows down, and turns on after it stands.
-    turnedAt = ways.findIndex(way => Math.abs(way - ways[73]!) > 0.02) * 10;
+    expect(ways[0]! - ways[73]!, kind).toBeCloseTo(kind === 'MainBattleTank' ? Math.PI / 36 : 0, 2);
+    turnedAt = ways.findIndex((way, i) => i >= 73 && Math.abs(way - ways[73]!) > 0.02) * 10;
     expect(turnedAt, kind).toBeGreaterThan(1250);
     expect(turnedAt, kind).toBeLessThan(1500);
     expect(Math.abs(rest - ways[143]!), kind).toBeGreaterThan(0.3);
