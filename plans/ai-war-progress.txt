@@ -535,12 +535,24 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-30 (ChatGPT, #4125 / PR #4248): Applied the existing Peace price and score allowances on arrival. Kept live quotes exact and preserved nearby threats across visible retreats. Added resolve_turn regressions for both sides of the deal.
 
+2026-12-30 (Claude, #4380): Ranged fire stops at 1 population. The AI gives no value to shots or strikes at a city's last population (shots already ordered count), lets a bomber clear the garrison of a 1-population city its melee can enter, and production favours a unit that can capture when only ranged units stand at a fallen city (`captor_missing`). No balance campaign: they are paused.
+
 2026-12-30 (Claude, #4284 / PR #4312): Easy and Normal Rome found cities with veterans; mission units abroad are assigned before scouting and ordinary military planning, and stay. Give land to the poor 13% to 42% on Normal, 18% to 38% on Easy (400 paired games each, 274f5e9680, before the roadless-offer fix). Paid Open Borders only work along a road; completion of missions abroad did not measurably improve because partners are scarce.
 
 2026-12-30 (Claude, #4273): Sparta prices its great deed by missing experience and retires veterans one at a time. 64 Hard games of an earlier variant that also sorted archers differently: mission begun 33 to 16, veterans retired 7 to 15, deed finished 2 to 3. Training soldiers for it made things worse and was dropped. Balance unmeasured.
+
+2026-12-30 (Claude, #4202): Every level trades at the world market (`crates/ai/src/market.rs`): one value for a material, buy below it, sell above it, remember unused purchases, keep direct deals inside the market's two prices. Raw resources and goods share the value curve. Direct purchases refuse only empires at War with us or on our attack list; missing guard Fighters count as a use (#4278). Checked with tests and smoke games; no win rates measured.
+
+2026-12-31 (ChatGPT, #4443): Live Hard counts the change in aircraft army points during tactical search. In a turn 140 position with a visible defending Fighter it held a Bomber and sent Infantry. Strength unmeasured.
 
 2026-12-31 (ChatGPT, #4423): Battle search now measures map-unit losses in public army points. Fast Hard won 49 to 52 of 300 paired games (25 gained, 22 lost, p = 0.77). No measured loss. The full human gate passed. Live Hard was not benchmarked.
 
 2026-12-31 (Claude, #4387): Estimates of who defends a city count an ally's guard at War with the attacker: the city-risk forecast behind buying defence, Rome's garrison checks and city softness. No new parameters. `human_bench.py` Gate: PASS on 3f27cb9ae9 against 46bbb3f590; 1 of 1,008 paired runs changed. 1,000 hosted Hard games: 4 changed winner. Real games rarely reach it (3 city-turns in 48 Hard games).
 
+2026-12-31 (ChatGPT, #4471, #4493) Hard checks line of sight when revisiting rival cities. Scripted AI drops building orders made invalid by an earlier mission change. No new parameters or strength claim.
+
 2026-12-31 (Claude, #3766): AI empires research Recursive AI again after the last technology, at Peace, with 20 Microchips free and when it repays the unconverted Science before turn 300. Legal and simple, no tuning. Unit tests only; balance simulations are paused.
+
+2026-12-31 (Claude, #4470): The AI fetches a visible, unguarded captive Settler near its cities, on a camp or not, before the campaign gathers loose soldiers. Over 128 Hard games, captives freed within 5 turns of the first safe chance rose from 7 of 64 to 26 of 60. Head-to-head over 1,600 paired games shows no strength change (1,597 wins to 1,603, p = 0.78). `human_bench.py` Gate: PASS. See docs/status/ai-landings/2026-12/31-fetch-captive-settlers.md.
+
+2026-12-31 (ChatGPT, #4564) The Settler visibility experiment stopped two loops. The standard human gate passed, but both counters fell and independent review rejected changing the stricter rule after the run. Neither change shipped. See docs/status/ai-landings/2026-12/31-settler-site-visibility.md.

@@ -15,6 +15,7 @@ import { setTouchInfo } from '../map/mapTouch';
 import { setOverlay } from '../map/overlays';
 import { setMapProjector } from '../map/screenPos';
 import { NORMAL, setStance, useStance } from '../map/stance';
+import { useAsk } from './ask/askState';
 import { CitiesButton } from './CitiesOverview';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
@@ -225,6 +226,9 @@ it('logs a tip when it shows, and Not now puts it away for the turn', () => {
   render(<Advisor />);
   expect(screen.getByTestId('advisor').dataset.advisorId).toBe('tip:gold');
   expect(useAdvisor.getState().tips.gold).toBe(30);
+  // A tip can be asked about, as a recommendation can; the command bar gets it.
+  expect(screen.getByTestId('advisor-reply').textContent).toBe('Ask about this');
+  expect(useAsk.getState().advice?.said.id).toBe('tip:gold');
   // A tip with a ring is dismissed by a quiet Not now; the ring is the call to action.
   fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
   expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('tip:gold');

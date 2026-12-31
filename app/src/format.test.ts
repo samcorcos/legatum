@@ -397,7 +397,7 @@ describe('event formatting', () => {
   it('headlines a stopped move under Orders with what blocks it; ordinary blocks stay movement detail', () => {
     const stopped = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 },
       reason: `${MOVE_STOPPED_PREFIX}blocked by Saint Veyra's Scout at 2,1` }, ctx);
-    expect(stopped).toMatchObject({ category: 'orders', text: "Your Spearman stopped and needs orders: blocked by Saint Veyra's Scout", tone: 'bad' });
+    expect(stopped).toMatchObject({ category: 'orders', text: "Your Spearman stopped and needs orders: blocked by Saint Veyra's Scout", tone: 'neutral' });
     expect(stopped.weight).toBeGreaterThan(0);
     // Core's map coordinates never reach the player: the tile is named by the nearest city.
     const nobody = { type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: `${MOVE_STOPPED_PREFIX}blocked at 32,18` } as const;
@@ -405,6 +405,31 @@ describe('event formatting', () => {
     expect(formatEvent(nobody, { ...ctx, place: () => 'Bern' }).text).toBe('Your Spearman stopped and needs orders: blocked at Bern');
     const once = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: 'enemy in the way' }, ctx);
     expect(once.category).toBe('movement');
+  });
+
+  it('names a blocked move that asks for orders at once, in one neutral line, and leaves a wait alone (#4132)', () => {
+    const waits = { ...ctx, needsOrders: (id: number) => id === 7 };
+    const block = (reason: string, unit = 7): Event => ({ type: 'MoveBlocked', unit, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason });
+    const urgent = { kind: 'stopped', label: 'Spearman stopped moving' };
+    for (const [reason, why] of [
+      ['confirmed route is blocked', 'the route you gave it is blocked'],
+      ["blocked by Saint Veyra's Spearman, which stayed to attack", "blocked by Saint Veyra's Spearman, which stayed to attack"],
+      ["Allied units can pass through Lyon but can't stop there.", "Allied units can pass through Lyon but can't stop there"],
+    ]) expect(formatEvent(block(reason), waits)).toMatchObject({ category: 'orders', tone: 'neutral', weight: 2, urgent, text: `Your Spearman stopped at this tile and needs orders: ${why}` });
+    // The order is gone, so the unit waits for a new one.
+    expect(formatEvent(block('no route to the destination'), ctx)).toMatchObject({ category: 'orders', urgent });
+    // Still on its way: it tries again next turn.
+    for (const reason of ['enemy in the way', "blocked by Saint Veyra's Spearman, which did not move"]) expect(formatEvent(block(reason), ctx).urgent).toBeUndefined();
+    // The second blocked turn has one line, the stop.
+    const second = formatEvents([block('confirmed route is blocked'), block(`${MOVE_STOPPED_PREFIX}blocked by Saint Veyra's Scout at 2,1`)], waits);
+    expect(second.map((l) => [l.text, l.urgent])).toEqual([["Your Spearman stopped and needs orders: blocked by Saint Veyra's Scout", urgent]]);
+    // A blocked attack and its missed target are one stop.
+    const missed: Event = { type: 'AttackPursuit', unit: 7, owner: 0, at: { q: 1, r: 1 }, target: 9, target_owner: 3, target_kind: 'Scout', target_at: { q: 4, r: 1 }, outcome: 'OutOfReach' };
+    expect(formatEvents([block('confirmed route is blocked'), missed], waits).filter((l) => l.urgent)).toHaveLength(1);
+    // Two units that step onto one tile: the one on a confirmed route asks.
+    const bounce: Event = { type: 'Bounce', units: [7, 9], tile: { q: 2, r: 1 } };
+    expect(formatEvent(bounce, waits)).toMatchObject({ category: 'orders', urgent, text: '2 units tried to enter this tile at once, so all stayed where they were. Your Spearman needs orders.' });
+    expect(formatEvent(bounce, ctx)).toMatchObject({ category: 'movement' });
   });
 
   it('says when an attacker held because going round the enemies in front would walk it away', () => {
@@ -427,13 +452,13 @@ describe('event formatting', () => {
   it('reports an Outrider escape as the order result', () => {
     const reason = 'The Swiss Horseman rode away before your Spearman reached it.';
     const result = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason }, ctx);
-    expect(result).toMatchObject({ category: 'orders', text: reason, tone: 'bad', weight: 2 });
+    expect(result).toMatchObject({ category: 'orders', text: reason, tone: 'neutral', weight: 2 });
   });
 
   it('reports a pursued civilian sheltering in a city as the order result', () => {
     const reason = 'The Swiss Settler took shelter in a city before your Spearman reached it.';
     const result = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason }, ctx);
-    expect(result).toMatchObject({ category: 'orders', text: reason, tone: 'bad', weight: 2 });
+    expect(result).toMatchObject({ category: 'orders', text: reason, tone: 'neutral', weight: 2 });
   });
 
   it('G2: a move onto a unit of a team at Peace is an Orders headline naming it, never hidden movement', () => {
@@ -1147,7 +1172,7 @@ describe('upgrade report', () => {
   });
 });
 
-describe('air strike volleys and bombardment city destruction (#1719)', () => {
+describe('air strike volleys and bombardment (#1719)', () => {
   const b = (total: number) => ({ total, parts: [] });
   const strike = (attacker: number, damage: number, hpAfter: number): Event => ({
     type: 'Battle',
@@ -1258,7 +1283,7 @@ describe('air strike volleys and bombardment city destruction (#1719)', () => {
     expect(unknownCityLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's city Tithe Station at this tile: 75 total damage (0 health left)");
   });
 
-  it('keeps surviving-city bombardment loss and folds last-population bombardment with bombed CityRazed, covering killing-strike overkill', () => {
+  it('reports bombardment losses, killing-strike overkill, and a shot at the last population', () => {
     const surviving: Event[] = [
       { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 2, overkill: 1 },
     ];
@@ -1267,16 +1292,25 @@ describe('air strike volleys and bombardment city destruction (#1719)', () => {
     expect(survivingLines[0].text).toBe("Hollow Crown's city Tithe Station lost 1 population to your air strikes spilling past its garrison: 2 left");
     expect(survivingLines[0].details[0]).toContain('damage to spare');
 
-    const fatal: Event[] = [
-      { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 0, overkill: 1 },
-      { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, bombed: true },
-    ];
-    const fatalLines = formatEvents(fatal, ctx);
-    expect(fatalLines).toHaveLength(1);
-    expect(fatalLines[0].text).toBe("You destroyed Hollow Crown's city Tithe Station: its last population killed by air strikes spilling past its garrison");
-    expect(fatalLines[0].details[0]).toContain('damage to spare');
+    const last = formatEvent({ type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }, ctx);
+    expect(last.text).toBe("Hollow Crown's city Tithe Station lost no population to your bombardment: ranged attacks can't kill the last one");
+    expect(last.details[0]).toBe('Move a melee unit in to take it.');
+    const ours = formatEvent({ type: 'CityBombarded', city: 1, owner: 0, by: 2, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }, ctx);
+    expect(ours.details[0]).toBe('An enemy melee unit can capture it. Move a unit in.');
+    const watched = formatEvent({ type: 'CityBombarded', city: 1, owner: 2, by: 3, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }, ctx);
+    expect(watched.details[0]).toBe('Only a melee unit can take it.');
+    // A shot that did nothing gets no line of its own; without the city's line, it takes no health off.
+    const wasted: Event = { type: 'Battle', attacker: 10, attacker_owner: 0, defender: { kind: 'City', city: 1, owner: 2 }, at: { q: 2, r: 2 }, attacker_at: { q: 0, r: 0 },
+      attacker_strength: { total: 30, parts: [] }, defender_strength: { total: 20, parts: [] }, attacker_roll: 0, defender_roll: 0, meeting: false,
+      damage_to_attacker: 0, damage_to_defender: 0, attacker_hp_after: 100, defender_hp_after: 0, ranged: true };
+    const lines = formatEvents([wasted, { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }], { ...ctx, cityHpBefore: () => 0 });
+    expect(lines.map((l) => l.text)).toEqual([last.text]);
+    const alone = formatEvents([wasted], { ...ctx, cityHpBefore: () => 0 })[0];
+    expect(alone.text).toMatch(/: no damage \(already at 0 health\)$/);
+    expect(alone.hp).toBeUndefined();
+    expect(alone.tone).toBe('neutral');
 
-    // Non-bombardment raze stays separate from CityBombarded.
+    // A sack the same turn is its own line.
     const sack: Event[] = [
       { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 1 },
       { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 100 },

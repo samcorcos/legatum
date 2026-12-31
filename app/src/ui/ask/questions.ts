@@ -1,4 +1,6 @@
 // The questions the command bar answers, each from the player's own view. No JSX, no order: an answer may only point at a control.
+import { dealsOn } from '../../deals';
+import { canTrade, howToGet } from '../../market';
 import { isExploring } from '../../automation';
 import { siegeTier } from '../../combat';
 import { plannedGrowth } from '../../citiesOverview';
@@ -22,7 +24,8 @@ import { pendingDecisions } from '../../turnFlow';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnitView } from '../../types';
 import { FIGHT_RULE, FIGHT_TO_WIN, hasFought } from '../../vp';
 import { holdOf, holdRule, HOLD_TURNS } from '../../victoryHold';
-import type { AdvisorTarget } from '../advisorModel';
+import type { AdvisorTarget, Suggestion } from '../advisorModel';
+import { adviceLines, adviceQuestion, framing, settlerErrand } from './advice';
 import { waitingTag } from '../forecastWarnings';
 import { unitLines } from '../productionChoices';
 import { productionAdvice, type ProductionFacts } from '../productionAdvice';
@@ -37,6 +40,8 @@ export interface AskContext {
   production?: ProductionFacts | null;
   /** What the turn button knows besides the view (alarms already opened), so both count the same decisions. */
   local?: Parameters<typeof pendingDecisions>[3];
+  /** What the advisor suggests, or suggested when this chat began. */
+  advice?: Suggestion | null;
   /** The turn is already handed in. */
   ready?: boolean;
 }
@@ -45,7 +50,7 @@ export interface Show { label: string; go(s: State): void; ring?: AdvisorTarget 
 export interface Answer { text: string[]; show?: Show; next: string[] }
 interface Question {
   id: string;
-  ask(c: Pick<AskContext, 'city'>): string;
+  ask(c: Partial<Pick<AskContext, 'city' | 'view' | 'advice'>>): string;
   /** Words that mark this question, and weaker ones that only settle a tie. */
   words: string; weak?: string;
   answer(c: AskContext): Answer;
@@ -285,16 +290,18 @@ function win({ view: v }: AskContext): Answer {
   return { text, show: race, next: ['next', 'capture', 'settle'] };
 }
 
+/** For the Settler named, since the map's marks are for the one in hand. */
+const goodSites = (unit?: number): Show => ({ label: 'Show me good sites', go: (s) => {
+  // An open city would cover the map.
+  s.select(unit === undefined ? null : { kind: 'unit', id: unit });
+  window.dispatchEvent(new CustomEvent('legatum:choose-lens', { detail: 'settle' }));
+} });
 function settle({ view: v }: AskContext): Answer {
   const rome = factionOf(v) === 'Rome';
   return {
     text: [`${factionOf(v) === 'Egypt' ? 'Look for Food, Gold and resources you need. Egypt builds with surplus Food.' : 'Look for Food and Production nearby, and for resources you need.'} The Settle lens shades good sites on the map and rings the best three.`,
       rome ? 'Rome trains no Settlers. A full-health melee veteran founds a city.' : 'A city needs 2 population to train a Settler, and gives up 1 when it is done.'],
-    show: { label: 'Show me good sites', go: (s) => {
-      // An open city would cover the map.
-      s.select(null);
-      window.dispatchEvent(new CustomEvent('legatum:choose-lens', { detail: 'settle' }));
-    } },
+    show: goodSites(),
     next: ['food', 'production', 'defend'],
   };
 }
@@ -330,7 +337,32 @@ function iron({ view: v, orders, errors }: AskContext): Answer {
   const next = ['siege', 'upgrade', 'settle'];
   if (!s?.revealed) return { text: [`You can’t see Iron yet. ${s?.hint ?? ''}`.trim()], show: s?.revealed_by ? tech(s.revealed_by) : undefined, next };
   const income = s.income.total;
-  return { text: [`You have ${freeStock(s)} Iron free and get ${income > 0 ? income : 'none'} a turn. A unit or building that needs Iron costs ${COST}.`, s.hint, 'You can also buy it from another empire in a deal.'], next };
+  return { text: [`You have ${freeStock(s)} Iron free and get ${income > 0 ? income : 'none'} a turn. A unit or building that needs Iron costs ${COST}.`, s.hint,
+    ...(canTrade(v, 'Iron') ? [`You can also buy it at the world market in Diplomacy${dealsOn(v) ? ', or from another empire in a deal' : ''}.`]
+      : howToGet(v, 'Iron') ? [`You can also ${howToGet(v, 'Iron', 'it')} with another empire.`] : [])], next };
+}
+
+/** The advisor's own suggestion, explained. */
+/** Points at what the advisor's card rings, opening the place it is in first: the card may be gone by then. */
+function pointAt(target: AdvisorTarget, city: number | undefined, said: Suggestion, first?: Show): Show | undefined {
+  if (!target || (target.kind === 'control' && target.name === 'closeResearch')) return undefined;
+  return { label: 'Show me', ring: target, go: (s) => {
+    first?.go(s);
+    if (target.kind === 'tile') s.jumpTo(framing(said, target.hex), true);
+    else if (target.name === 'tech' || target.name === 'queueTech') s.set({ techOpen: true });
+    else if (target.name === 'build' && city !== undefined) s.select({ kind: 'city', id: city }, true);
+  } };
+}
+function why({ view: v, orders, advice }: AskContext): Answer {
+  if (!advice) return { text: ['I have no suggestion for you right now.'], next: ['next', 'win', 'settle'] };
+  const about = advice.about, site = about && 'site' in about ? about.site : undefined, unit = site && v.units.find((u) => u.id === site.unit);
+  const errand = !!site && !!unit && settlerErrand(v, unit, site.pos) !== null;
+  const target: AdvisorTarget = errand ? { kind: 'tile', hex: site.pos } : advice.steps[advice.current]?.target ?? null;
+  const point = pointAt(target, about && 'item' in about ? about.city : undefined, advice);
+  // The site itself, with the Settle view shading the land round it.
+  const show = site && !errand ? pointAt({ kind: 'tile', hex: site.pos }, undefined, advice, goodSites(site.unit)) : point;
+  return { text: adviceLines(v, orders, advice), show,
+    next: advice.next ?? (!about ? ['next', 'defend', 'win'] : 'site' in about ? ['food', 'defend', 'win'] : 'tech' in about ? ['next', 'win'] : ['production', 'next', 'defend']) };
 }
 
 function todo({ view: v, orders, errors, local, ready }: AskContext): Answer {
@@ -342,6 +374,7 @@ function todo({ view: v, orders, errors, local, ready }: AskContext): Answer {
 }
 
 export const QUESTIONS: Question[] = [
+  { id: 'advice', ask: (c) => c.advice ? c.advice.about ? adviceQuestion(c.view, c.advice) : c.advice.next ? c.advice.title : 'Why do you suggest that?' : 'What do you suggest?', words: 'suggest recommend advise advice advisor reason', weak: 'why here there best', answer: why },
   { id: 'siege', ask: () => 'What units are good for attacking cities?', words: 'attack siege wall besiege assault take conquer break catapult', weak: 'unit city good best', answer: siege },
   { id: 'capture', ask: () => 'How do I capture a city?', words: 'capture take conquer raze seize', weak: 'city', answer: capture },
   { id: 'production', ask: (c) => c.city ? `How can ${c.city.name} build faster?` : 'How can my cities build faster?', words: 'production build faster hammer construct quicker improve slow', weak: 'city', answer: production },
@@ -359,7 +392,7 @@ export const QUESTIONS: Question[] = [
 
 /** Asked first with nothing typed: what the player has open, then what most turns raise. */
 export function suggested(c: AskContext): string[] {
-  const ids = c.production ? ['production', 'food'] : ['next'];
+  const ids = [...(c.advice ? ['advice'] : []), ...(c.production ? ['production', 'food'] : ['next'])];
   if (c.view.cities.some((x) => x.owner !== c.view.me && atWar(c.view, x.owner))) ids.push('siege');
   return [...new Set([...ids, 'win', 'gold', 'siege'])].slice(0, 4);
 }

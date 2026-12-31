@@ -104,6 +104,27 @@ fn mongols(turn: u32, vp: u32, target: u32) -> PlayerView {
     v
 }
 
+// With only three cities, the Mongols cannot visit three other cities from
+// home. For a live Station order the tour must already be complete.
+fn after_tour(mut v: PlayerView) -> PlayerView {
+    use legatum_core::missions::{Deed, Slot};
+    let m = &mut v.missions[0];
+    let slot = Slot::new(m.chapter, m.route).unwrap();
+    for (deed, progress) in slot
+        .mission(Faction::Mongols)
+        .deeds
+        .iter()
+        .zip(&mut m.deeds)
+    {
+        if let Deed::Tour(n) = *deed {
+            progress.have = n + 1; // Three visits and the return home.
+            progress.need = n + 1;
+            progress.done = true;
+        }
+    }
+    v
+}
+
 fn set_hall(v: &mut PlayerView, of: PlayerId, holder: PlayerId, city: u32) {
     v.courier_halls = vec![legatum_core::view::CourierHallView {
         tile: None,
@@ -229,7 +250,7 @@ fn one_hall_only_and_never_a_second_while_it_stands_in_a_rivals_hands() {
 
 #[test]
 fn the_brain_starts_the_hall_in_the_chosen_city() {
-    let v = mongols(70, 12, 16);
+    let v = after_tour(mongols(70, 12, 16));
     let site = planner(&v).hall_site().unwrap().id;
     let item = hall_item(&v, site);
     let orders = brain(&v);
@@ -242,7 +263,7 @@ fn the_brain_starts_the_hall_in_the_chosen_city() {
 
 #[test]
 fn the_goal_pass_buys_the_hall_when_the_gold_is_there() {
-    let mut v = mongols(70, 12, 16);
+    let mut v = after_tour(mongols(70, 12, 16));
     v.economy.gold = 2000;
     let site = planner(&v).hall_site().unwrap().id;
     let item = hall_item(&v, site);
@@ -588,7 +609,7 @@ fn a_hall_that_wins_the_game_replaces_the_unit_its_city_keeps_building() {
     let drone = ProductionItem::Unit {
         unit: UnitKind::Spearman,
     };
-    let mut v = mongols(100, 8, 10);
+    let mut v = after_tour(mongols(100, 8, 10));
     for c in &mut v.cities {
         if let Some(d) = c.detail.as_mut() {
             d.producing = Some(drone);

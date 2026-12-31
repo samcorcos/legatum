@@ -11,11 +11,11 @@ import { STOP_REASON } from './automation';
 // Turn report: events -> human-readable lines, grouped and filterable. Battles are explained
 // with the numbers that decided them (pillar 5: no hidden math).
 import { improvementName, improvementTitle } from './improvements';
-import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeaceProposal, PlayerId, PlayerView, ProductionItem, Resource, SettledCity, TechId, UnitKind, UpkeepPreview } from './types';
+import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeaceProposal, PlayerId, PlayerView, ProductionItem, Resource, SettledCity, SupplyKind, TechId, UnitKind, UpkeepPreview } from './types';
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
+import { ageName, attacksInMelee, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
 import { isIndustryMode } from './industry';
 import { unseated } from './capitalMark';
 import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
@@ -41,6 +41,14 @@ export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
 export const CITY_HELD_REASON = 'another of your units holds the city';
 /** Core `FRIEND_BLOCK_PREFIX`: a step into a friend's tile that the friend did not leave; the rest names it. */
 export const FRIEND_BLOCK_PREFIX = 'blocked by ';
+/** Core's short reasons for a blocked step, in a sentence that says why the unit stopped. */
+const BLOCK_WORDS: Record<string, string> = {
+  'confirmed route is blocked': 'the route you gave it is blocked',
+  'no route to the destination': 'there is no route to its destination',
+  'enemy in the way': 'an enemy is in the way',
+  'tile occupied': 'the next tile is occupied',
+  'cannot attack from closed foreign territory': "it can't attack from closed borders",
+};
 /** Core `movement::ENEMIES_IN_THE_WAY`: an attacker held because going round the enemies in front of it would walk it away from its target. */
 export const ENEMIES_IN_THE_WAY = 'enemies block the way to its target';
 /** Core `PEACE_BLOCK_PREFIX`: a move onto a unit of a team at Peace; the rest names that unit. */
@@ -83,6 +91,10 @@ export interface ReportLine {
   openInboxTeam?: number;
   /** Opens Quick deals → Buy pre-filtered to this strategic resource (e.g. Find Oil). */
   findResource?: Resource;
+  /** Your market order was not filled: opens the world market with the rest filled in. */
+  buyMore?: { kind: SupplyKind; amount: number; /** Nothing arrived, so it is no "more". */ none?: boolean };
+  /** News that needs you and has no card of its own: This Turn names it in one line (`urgentNews.ts`). */
+  urgent?: Urgent;
   /** Your own finished technology: clicking the line shows its unlock card again. */
   reopenTech?: TechId;
   /** Your own era-up: clicking the line shows the takeover again (`era` is the 1-based `EraEntered.era`). */
@@ -109,6 +121,11 @@ export interface ReportLine {
   /** A newly earned promotion, shown with the same insignia as its unit. */
   promotion?: { level: number; faction?: Faction };
 }
+
+/** The kinds of news This Turn names, most urgent first. Rare news leads, so frequent failed orders never hide it. */
+export const URGENT_ORDER = ['peace', 'settler', 'raid', 'scout', 'disbanded', 'failed', 'stopped'] as const;
+/** What This Turn calls a line of `ReportLine.urgent`: "Settler captured", "Hymnal stopped building Settler". */
+export interface Urgent { kind: (typeof URGENT_ORDER)[number]; label: string }
 
 /** What the victory-hold card needs about one team's hold: the event's own numbers. */
 export interface HoldCard { team: number; vp: number; target: number; turnsNeeded: number; /** True for the near-victory warning (two VP short) rather than a started countdown. */ near?: boolean }
@@ -166,6 +183,8 @@ export interface ReportContext {
   turn?: number;
   /** Whether the viewer knows a barbarian camp on this tile. */
   campAt?(hex: Hex): boolean;
+  /** Whether this unit of the viewer's own waits for a new order after the turn. */
+  needsOrders?(id: number): boolean;
   /** Where the viewer last saw one of its units (before or after the turn), for naming it by place. */
   unitPos?(id: number): Hex | null;
   cityName(id: number): string;
@@ -248,6 +267,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     unitKind: (id) => units.get(id) ?? null,
     turn: before?.turn ?? after.turn - 1,
     campAt: (hex) => [before, after].some((v) => v?.barbarian_camps?.some((c) => hexEq(c.pos, hex))),
+    needsOrders: (id) => after.units.some((u) => u.id === id && u.owner === after.me && !!u.needs_orders),
     unitPos: (id) => unitPos.get(id) ?? null,
     cityName: (id) => cities.get(id)?.name ?? `a city`,
     cityPos: (id) => cities.get(id)?.pos ?? null,
@@ -278,7 +298,7 @@ export function watcherContext(before: PlayerView | null, after: PlayerView): Re
   const reader = unseated(after);
   return {
     ...ctx, watching: true, me: reader.me, team: [], teamId: reader.team, noGold: false, teamName: ctx.empireName,
-    allied: () => false, ownCityAt: () => null,
+    allied: () => false, ownCityAt: () => null, needsOrders: () => false,
     renamePlayers: (text) => renamePlayers(reader, text, empireOfPlayer), renameSubject: (text) => renameSubject(reader, text, empireOfPlayer),
   };
 }
@@ -312,6 +332,7 @@ const location = (ctx: ReportContext, hex: Hex) => {
   const place = ctx.place?.(hex) ?? 'this tile';
   return place.includes(' of ') ? `the tile ${place}` : place;
 };
+const andList = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Core writes unit owners by player name ("blocked by AI 3's Scout"); say "your" or the empire instead. */
@@ -432,10 +453,12 @@ function combinedAssaults(events: Event[]): Map<string, Battle[]> {
   for (const [key, group] of groups) if (group.length < 2) groups.delete(key);
   return groups;
 }
+/** A shot that found a fallen, empty city at its last population (#4380): it did no damage at all. */
+const didNothing = (b: Battle) => b.ranged && b.defender.kind === 'City' && b.damage_to_defender === 0 && b.defender_hp_after <= 0;
 /** Ranged battles grouped by defender, kept only for simultaneous multi-attacker volleys (distinct attackers sharing final defender HP). */
 function rangedVolleys(events: Event[]): Map<string, Battle[]> {
   const groups = new Map<string, Battle[]>();
-  for (const e of events) if (e.type === 'Battle' && e.ranged && typeof e.attacker === 'number') {
+  for (const e of events) if (e.type === 'Battle' && e.ranged && typeof e.attacker === 'number' && !didNothing(e)) {
     const key = assaultKey(e.defender);
     groups.set(key, [...(groups.get(key) ?? []), e]);
   }
@@ -706,7 +729,9 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
     : e.damage_to_attacker;
   const cityAlloc = cityBattleAllocation(e, ctx);
   const s = cityAlloc?.strike ?? null;
-  const totalOnly = cityAlloc !== null && (!cityAlloc.splitKnown || (s!.walls === 0 && s!.hp === 0));
+  // A shot at a city already on its last population did nothing (#4380): no health to take off.
+  const harmless = didNothing(e);
+  const totalOnly = harmless || cityAlloc !== null && (!cityAlloc.splitKnown || (s!.walls === 0 && s!.hp === 0));
   const wallsHit = !totalOnly && s !== null && s.walls > 0;
   const toDefWalls = wallsHit ? wallsLoss(s!.walls, d.owner, e.attacker_owner, mine, wallsWord) : null;
   const toDefHp = !totalOnly && !omitDefDebit && (s ? s.hp > 0 : true)
@@ -721,7 +746,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const tail = e.ranged ? ". A ranged attack, so the target couldn't hit back." : `, took ${e.damage_to_attacker}.`;
   const carryNote = s && s.past > 0 ? ` (${s.past} carried past 0 health)` : '';
   const damageDetail = totalOnly
-    ? `Dealt ${e.damage_to_defender} damage${cityAlloc!.splitKnown ? ' (city already at 0 health)' : ''}${tail}`
+    ? `Dealt ${e.damage_to_defender} damage${harmless || cityAlloc!.splitKnown ? ' (city already at 0 health)' : ''}${tail}`
     : wallsHit && s!.hp > 0
       ? `Dealt ${s!.walls} to Walls (breached) and ${s!.hp} to city health${carryNote}${tail}`
       : wallsHit
@@ -736,7 +761,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const involved = mine(e.attacker_owner) || mine(d.owner);
   const base = {
     at: e.at, from: e.attacker_at ?? null, players: [e.attacker_owner, d.owner],
-    weight: involved ? 2 as const : 1 as const, tone: battleTone(e, mine), details,
+    weight: involved ? 2 as const : 1 as const, tone: harmless ? 'neutral' as const : battleTone(e, mine), details,
   };
   const both = e.attacker_hp_after > 0 && e.defender_hp_after > 0;
   // Your unit destroyed by a rival (defending, or attacking and falling): the one line for that loss, under Losses (#2097).
@@ -753,8 +778,8 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
       return line('combat', `${atk} bombarded ${def}${where}${from && `,${from}`}: destroyed`, base);
     }
     let rangedOutcome: string;
-    if (totalOnly && cityAlloc!.splitKnown) {
-      rangedOutcome = `${defLossText} (already at 0 health)`;
+    if (harmless || (totalOnly && cityAlloc!.splitKnown)) {
+      rangedOutcome = `${harmless ? 'no damage' : defLossText} (already at 0 health)`;
     } else if (e.defender_hp_after <= 0) {
       rangedOutcome = `${defLossText}, ${d.kind === 'City' ? 'the city fell to 0 health' : 'destroyed'}`;
     } else if (wallsHit && s!.hp === 0) {
@@ -898,7 +923,7 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
   const plain = (text: string) => plainFor(text)
     .replace(/\.? Needs orders\.?$/, '').replace(/ and needs orders(?=:|$)/, '')
     .replace('your own rite', 'its own rite').replace('another of your units', 'another of its units').replace('enemy unit you can see', 'enemy unit in sight')
-    .replace(/\bYou got\b/, `${cap(name)} got`).replace(/\byour\b/g, whose);
+    .replace(/\bYou got\b/, `${cap(name)} got`).replace(/\byou ran out\b/, `${name} ran out`).replace(/\byour\b/g, whose);
   let text = plain(l.text);
   if (e.type === 'ResourcesRevealed' && e.city === null) text = `${text.slice(0, text.indexOf(':'))}: no deposit inside ${whose} borders yet`;
   if (e.type === 'ResearchQueueAdvanced' && !e.next) text = `${whose} research queue is finished`;
@@ -953,6 +978,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   });
   const mine = (p: PlayerId) => p === ctx.me || ctx.team.includes(p);
   const toneFor = (p: PlayerId, good = true) => (mine(p) ? (good ? 'good' : 'bad') : 'neutral');
+  // Only the player's own news: a teammate's failed order is theirs to fix, and a watcher has none.
+  const urgent = (owner: PlayerId, kind: Urgent['kind'], label: string) => (owner === ctx.me && !ctx.watching ? { urgent: { kind, label } } : {});
   const treaty = (id: number) => ctx.treatyKind?.(id) ?? 'Treaty';
   // Treaties and offers are named by the empires involved, never by their internal ids.
   const between = (a: number, b: number) => a === ctx.teamId ? `with ${empire(b)}` : b === ctx.teamId ? `with ${empire(a)}` : `between ${both(empire(a), empire(b))}`;
@@ -1012,41 +1039,21 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   switch (e.type) {
     case 'CityBombarded': {
       const whose = e.owner === ctx.me ? 'Your city' : `${possessiveOf(who(ctx, e.owner))} city`;
-      const killed = e.population_lost === 1 ? '1 population' : `${e.population_lost} population`;
+      const none = e.population_lost === 0;
+      const killed = `${none ? 'no' : e.population_lost} population`;
       // Rules 147: air strikes that outlasted the garrison (including the killing strike with damage to spare).
       const over = e.overkill ?? 0;
       const how = over > 0 && over === e.population_lost ? 'air strikes spilling past its garrison' : 'bombardment';
-      const overRule = 'An air strike that kills a fallen city\'s garrison with damage to spare, or a later strike that turn, kills 1 population.';
-      return line('combat', `${whose} ${ctx.cityName(e.city)} lost ${killed} to ${e.by === ctx.me ? 'your' : possessiveOf(who(ctx, e.by))} ${how}: ${e.population_left} left`, {
+      const overRule = 'An air strike that kills a fallen city\'s garrison with damage to spare, or a later strike that turn, kills 1 population, but never the last.';
+      return line('combat', `${whose} ${ctx.cityName(e.city)} lost ${killed} to ${e.by === ctx.me ? 'your' : possessiveOf(who(ctx, e.by))} ${how}: ${none ? "ranged attacks can't kill the last one" : `${e.population_left} left`}`, {
         at: e.at, players: [e.by, e.owner], weight: mine(e.owner) ? 2 : 1,
-        tone: mine(e.owner) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
+        tone: none ? 'neutral' : mine(e.owner) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
         details: [over > 0
           ? (mine(e.owner) ? `${overRule} Fighters or an Air Defence stop strikes.` : overRule)
-          : mine(e.owner) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population.'],
+          : none ? (mine(e.owner) ? 'An enemy melee unit can capture it. Move a unit in.' : mine(e.by) ? 'Move a melee unit in to take it.' : 'Only a melee unit can take it.') : mine(e.owner) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population, but never its last.'],
       });
     }
     case 'CityRazed': {
-      if (e.bombed) {
-        const cityLabel = ctx.cityName(e.city) === 'a city' ? at(ctx, e.at) : ctx.cityName(e.city);
-        const bombed = ctx.events?.find((x): x is Extract<Event, { type: 'CityBombarded' }> => x.type === 'CityBombarded' && x.city === e.city);
-        const over = bombed?.overkill ?? 0;
-        const killed = bombed && bombed.population_lost > 1 ? `its last ${bombed.population_lost} population` : 'its last population';
-        const how = bombed
-          ? (over > 0 && over === bombed.population_lost ? 'air strikes spilling past its garrison' : 'bombardment')
-          : null;
-        const reason = how ? `${killed} killed by ${how}` : 'its last population was killed';
-        const overRule = 'An air strike that kills a fallen city\'s garrison with damage to spare, or a later strike that turn, kills 1 population.';
-        const details = bombed
-          ? [over > 0
-            ? (mine(e.from) ? `${overRule} Fighters or an Air Defence stop strikes.` : overRule)
-            : mine(e.from) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population.']
-          : undefined;
-        return line(mine(e.from) && !mine(e.by) ? 'losses' : 'combat', `${who(ctx, e.by)} destroyed ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${cityLabel}: ${reason}`, {
-          at: e.at, players: [e.by, e.from], weight: 2,
-          tone: mine(e.from) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
-          ...(details ? { details } : {}),
-        });
-      }
       if (e.ordered) return line(e.occupied && mine(e.from) ? 'losses' : 'combat', `${who(ctx, e.by)} razed ${e.occupied ? `${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ` : ''}${at(ctx, e.at)}${e.food ? ` and gained ${e.food} Food` : e.sack_gold === undefined ? '' : ` and gained ${e.sack_gold} Gold`}`, {
         at: e.at, players: [e.by, e.from], weight: mine(e.by) || (e.occupied && mine(e.from)) ? 2 : 1,
         tone: mine(e.by) ? 'neutral' : 'bad',
@@ -1258,7 +1265,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         for (const r of rows) out.set(r.to, [...(out.get(r.to) ?? []), r.name]);
         return [...out];
       };
-      const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+      const listed = andList;
       const parts = [...groups(e.ceded).map(([to, names]) => `${listed(names)} now ${names.length === 1 ? 'belongs' : 'belong'} to ${whom(ctx, to)}`),
         ...groups(e.returned).map(([to, names]) => `${listed(names)} ${names.length === 1 ? 'goes' : 'go'} back to ${whom(ctx, to)}`)];
       const all = [...e.ceded, ...e.returned];
@@ -1273,7 +1280,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const enemy = e.a === ctx.teamId ? e.b : e.a, by = [e.a, e.b].includes(ctx.teamId ?? -1) ? ctx.imposing?.(enemy) : null;
       const who = e.tired === ctx.teamId ? 'Your people are' : `${empire(e.tired)} ${pluralName(label(e.tired)) ? 'are' : 'is'}`;
       return diplomacyLine(`${who} tired of War: Peace ${between(e.a, e.b)} comes at the end of turn ${e.ends_turn}${
-        by ? ` · ${by === 'ours' ? 'you' : 'they'} may impose it now` : ''}`, { weight: 2, ...(by ? { openInboxTeam: enemy } : {}) });
+        by ? ` · ${by === 'ours' ? 'you' : 'they'} may impose it now` : ''}`, { weight: 2,
+        // The countdown has no card: it is the last chance to agree terms, or to win back a city before Peace is imposed.
+        ...([e.a, e.b].includes(ctx.teamId ?? -1) ? urgent(ctx.me, 'peace', by === 'theirs' ? `${cap(empire(enemy))} may impose Peace`
+          : by === 'ours' ? `You may impose Peace on ${empire(enemy)}` : `War with ${empire(enemy)} ends on turn ${e.ends_turn}`) : {}), ...(by ? { openInboxTeam: enemy } : {}) });
     }
     case 'ProposalCreated': return diplomacyLine(`${demanded(e.proposal) ?? offerFrom(e.proposal)}${dealGold(e.proposal)} · ${answerWords(e.proposal)} by turn ${e.proposal.respond_by}`, { weight: 1, details: peaceDetails(e.proposal), ...(ctx.teamId === e.proposal.to ? { openInboxTeam: e.proposal.from } : {}) });
     case 'ProposalAccepted': case 'ProposalRejected': case 'ProposalWithdrawn': case 'ProposalExpired':
@@ -1287,7 +1297,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         return diplomacyLine(`${us ? 'you' : empire(to)} surrendered to ${from === ctx.teamId ? 'you' : empire(from)} · turn ${e.effective_turn}`, { weight: 2, tone: us ? 'bad' : 'good', details: peaceDetails(e.proposal, true) });
       }
       return diplomacyLine(`${(e.type !== 'ProposalAccepted' && demands(e.proposal)) || offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
-    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${demands(e.proposal) ?? offerFrom(e.proposal)} answered with a counter-offer` : `${demands(e.proposal) ?? offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1 });
+    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${demands(e.proposal) ?? offerFrom(e.proposal)} answered with a counter-offer` : `${demands(e.proposal) ?? offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1,
+      // Accepted, then held up by units inside a rival's land: neither side has the Alliance it agreed to.
+      ...(e.reason === ALLIANCE_WAR_WAITS && [e.proposal.from, e.proposal.to].includes(ctx.teamId ?? -1) ? urgent(ctx.me, 'failed', 'Alliance not signed') : {}) });
     case 'OrderSuperseded': return diplomacyLine(`${possessive(ctx, e.decision.player)} diplomatic order was dropped; ${whom(ctx, e.decision.winner)} gave the order that was used`, {
       weight: 1, players: [e.decision.player, e.decision.winner], details: [
         `The lower-numbered seat's order is used. ${e.decision.winner_order.type} was used; ${e.decision.order.type} was dropped.`,
@@ -1304,17 +1316,19 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'MoveBlocked':
       // A pursuit whose quarry rode away or took shelter in a city: an orders line, not a block.
-      if (/ (rode away|took shelter in a city) before your .+ reached it\.$/.test(e.reason)) {
+      if (/ (rode away|took shelter in a city) before your .+ reached it\.$|took shelter in the Mountains\./.test(e.reason)) {
         return line('orders', rename(e.reason), {
           at: e.at,
           players: [e.owner],
           weight: mine(e.owner) ? 2 : 0,
-          tone: toneFor(e.owner, false),
+          ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} didn’t attack`),
         });
       }
-      // Supported defence: a move into your own held city supports it when the city is attacked, and stands by otherwise.
+      // Supported defence: a melee or mounted unit's move into your own held city supports it when the city is attacked,
+      // and stands by otherwise. A ranged unit's or a civilian's is an ordinary blocked move.
       {
-        const supported = e.owner === ctx.me && e.toward ? ctx.ownCityAt?.(e.toward) ?? null : null;
+        const mover = ctx.unitKind(e.unit);
+        const supported = e.owner === ctx.me && e.toward && (!mover || (UNIT_STATS[mover].military && attacksInMelee(mover))) ? ctx.ownCityAt?.(e.toward) ?? null : null;
         if (supported && e.reason === CITY_HELD_REASON) {
           return line('combat', `${unitLabel(ctx, e.unit, e.owner)} supported ${supported} from beside it`, {
             at: e.at, players: [e.owner], weight: 1,
@@ -1322,11 +1336,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           });
         }
         if (supported && (e.reason.startsWith(MOVE_STOPPED_PREFIX) || e.reason.startsWith(FRIEND_BLOCK_PREFIX))) {
-          const stopped = e.reason.startsWith(MOVE_STOPPED_PREFIX);
+          // It asks for orders after a second quiet turn, or at once when it was sent on a confirmed route.
+          const stopped = e.reason.startsWith(MOVE_STOPPED_PREFIX) || !!ctx.needsOrders?.(e.unit);
           return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stayed beside ${supported}: nobody attacked it${stopped ? '. Needs orders' : ''}`, {
             at: e.at, players: [e.owner], weight: stopped ? 2 : 1, tone: 'neutral',
             details: [stopped ? 'Support lasts one turn. Order it again while enemies can reach the city.'
               : 'Support lasts one turn. The order ends after a second quiet turn.'],
+            ...(stopped ? urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} stopped supporting ${supported}`) : {}),
           });
         }
       }
@@ -1338,7 +1354,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           at: e.at,
           players: [e.owner],
           weight: mine(e.owner) ? 2 : 0,
-          tone: toneFor(e.owner, false),
+          ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} stopped moving`),
         });
       }
       // A move onto a unit of a team at Peace never attacks it: say so plainly, never as hidden movement.
@@ -1348,7 +1364,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         const why = isCity ? `${atPeace} with its owner` : `${rename(e.reason.slice(PEACE_BLOCK_PREFIX.length))} is there and ${atPeace}`;
         const kind = ctx.unitKind(e.unit);
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${why}`, {
-          at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
+          at: e.at, players: [e.owner], weight: 2, tone: 'neutral', ...urgent(e.owner, 'failed', `${unitName(ctx, e.unit, e.owner)} couldn’t move`),
           details: e.owner !== ctx.me ? [] : [kind && !UNIT_STATS[kind].military ? 'Give this unit a new order.'
             : 'A move never attacks at Peace. Declare War to attack, or give this unit a new order.'],
         });
@@ -1357,9 +1373,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       if (e.reason.startsWith(OUTMATCHED_PREFIX)) {
         const reason = rename(e.reason.slice(OUTMATCHED_PREFIX.length)).replace(/([ (])-(\d)/g, '$1−$2');
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${reason}`, {
-          at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
+          at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral', ...urgent(e.owner, 'failed', `${unitName(ctx, e.unit, e.owner)} couldn’t move`),
           details: [mine(e.owner)
-            ? 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put and keeps its order; give it a new route.'
+            ? `Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put${ctx.needsOrders?.(e.unit) ? '. Give' : ' and keeps its order; give'} it a new route.`
             : 'Empires not at War never fight over a tile: the stronger side moves in. This unit stayed put.'],
         });
       }
@@ -1368,8 +1384,15 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         const place = e.toward ? ctx.place?.(e.toward) : null;
         const target = !place ? 'its target' : place.includes(' of ') ? `its target, ${place}` : place;
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} held: enemies block the way to ${target}. Needs orders.`, {
-          at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral',
+          at: e.at, players: [e.owner], weight: mine(e.owner) ? 2 : 0, tone: 'neutral', ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} didn’t attack`),
           ...(mine(e.owner) ? { details: ['An attack never walks away from its target. Attack the enemy in the way, or give a new order.'] } : {}),
+        });
+      }
+      // A confirmed route that is blocked, or a route that is gone, asks for orders at once: news, not a wait.
+      if (e.owner === ctx.me && !ctx.watching && (ctx.needsOrders?.(e.unit) || e.reason === 'no route to the destination')) {
+        const why = BLOCK_WORDS[e.reason] ?? rename(e.reason).replace(/\.$/, '');
+        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stopped${e.at ? ` ${at(ctx, e.at)}` : ''} and needs orders: ${why}`, {
+          at: e.at, players: [e.owner], weight: 2, ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} stopped moving`),
         });
       }
       // A friend held a tile on the route (core `stayed_reason`): name it, from the viewer's side.
@@ -1392,16 +1415,17 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const own = unitLabel(ctx, e.unit, e.owner).replace(/^Your /, 'your ');
       const where = e.target_at ? ` ${at(ctx, e.target_at)}` : '';
       const base = { at: e.target_at ?? e.at, players: [e.owner, e.target_owner] };
+      const missed = urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} didn’t attack`);
       switch (e.outcome) {
         case 'Followed': return line('orders', `${prey} slipped away; ${own} followed but couldn't reach it this turn. Needs orders.`, {
-          ...base, at: e.at, weight: 2, tone: toneFor(e.owner, false), details: [ONE_TURN_ATTACK],
+          ...base, at: e.at, weight: 2, details: [ONE_TURN_ATTACK], ...missed,
         });
         case 'OutOfReach': return line('orders', `${cap(own)} couldn't reach ${prey}${where} this turn. Needs orders.`, {
-          ...base, at: e.at, weight: 2, details: [ONE_TURN_ATTACK],
+          ...base, at: e.at, weight: 2, details: [ONE_TURN_ATTACK], ...missed,
         });
         case 'Attacked': return line('combat', `${prey} slipped away; ${own} followed and attacked it${where}`, { ...base, weight: 1 });
         case 'LostSight': return line('orders', `${prey} slipped away; ${own} lost sight of it and needs orders`, {
-          ...base, at: e.at, weight: 2, tone: toneFor(e.owner, false),
+          ...base, at: e.at, weight: 2, ...missed,
         });
         case 'AwaitingWar': return line('combat', `${own.replace(/^your /, 'Your ')} will attack ${prey}${where} when War starts next turn`, { ...base, weight: 1 });
       }
@@ -1425,11 +1449,15 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         details: ['A unit stepping into its own city arrives before an enemy attack on it and becomes the garrison that attack meets: the city\'s health absorbs first, then the garrison fights.'],
       });
     }
-    case 'Bounce':
-      return line('movement', `${e.units.length} units tried to enter ${location(ctx, e.tile)} at once, so all stayed where they were`, {
-        at: e.tile,
+    case 'Bounce': {
+      // One of yours on a confirmed route asks for orders at once.
+      const waiting = e.units.filter((id) => ctx.needsOrders?.(id));
+      const names = waiting.map((id, i) => (i ? unitLabel(ctx, id, ctx.me).replace(/^Your /, 'your ') : unitLabel(ctx, id, ctx.me)));
+      return line(waiting.length ? 'orders' : 'movement', `${e.units.length} units tried to enter ${location(ctx, e.tile)} at once, so all stayed where they were${waiting.length ? `. ${names.join(' and ')} ${waiting.length > 1 ? 'need' : 'needs'} orders.` : ''}`, {
+        at: e.tile, ...(waiting.length ? { weight: 2, ...urgent(ctx.me, 'stopped', `${unitName(ctx, waiting[0], ctx.me)} stopped moving`) } : {}),
         details: ['They couldn\'t all fit on that tile, so none of them moved in. Each keeps its destination.'],
       });
+    }
     case 'Battle': return battleLine(e, ctx, mine);
     case 'UnitDestroyed': {
       // Name who did it and from where, from this turn's battle, when the viewer saw it.
@@ -1469,11 +1497,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'HealStopped':
       return line('orders', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} stopped healing: closed foreign territory. Needs orders.`, {
-        at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
+        at: e.at, players: [e.owner], weight: 2, tone: 'neutral', ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner, e.unit_kind)} stopped healing`),
       });
     case 'AutomationStopped':
       return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stopped auto-explore: ${STOP_REASON[e.reason]}. Needs orders.`, {
-        at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
+        at: e.at, players: [e.owner], weight: 2, tone: 'neutral', ...urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} stopped exploring`),
       });
     case 'ProvinceFormed':
       return line('cities', `${who(ctx, e.owner)} formed a new province, ${e.name}, at ${ctx.cityName(e.city)}`, {
@@ -1484,6 +1512,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('orders', `${unitLabel(ctx, e.unit, e.owner)} was disbanded${e.reason === 'Disbanded by order' ? '' : `: ${e.reason}`}`, {
         players: [e.owner],
         tone: toneFor(e.owner, false),
+        ...(e.reason === 'Disbanded by order' ? {} : urgent(e.owner, 'disbanded', `${cap(unitName(ctx, e.unit, e.owner))} disbanded`)),
       });
     case 'SettlerCaptured':
       if (isBarbarian(e.from)) {
@@ -1496,6 +1525,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.from, e.to],
         weight: 2,
         tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
+        ...urgent(e.from, 'settler', 'Settler captured'),
       });
     case 'CityFounded':
       return line('cities', `${who(ctx, e.owner)} founded ${e.name}`, {
@@ -1537,6 +1567,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           : ': the Alliance ended';
       return line('combat', `${guard} left ${ctx.cityName(e.city)}${why}${e.lost ? '. No tile was free, so it disbanded' : ''}`, {
         at: e.at, players: [e.owner, e.city_owner], weight: 1, tone: e.lost ? toneFor(e.owner, false) : 'neutral',
+        ...(e.lost ? urgent(e.owner, 'disbanded', `${unitName(ctx, e.unit, e.owner, e.unit_kind)} disbanded`) : {}),
       });
     }
     case 'CityCaptured': {
@@ -1601,6 +1632,39 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'CityBought': case 'CapitalFell':
       return buyCityLine(e, ctx, mine);
+    case 'MarketBought': {
+      const you = e.player === ctx.me;
+      const opts = { players: [e.player] };
+      if (!e.short) return line('economy', `${who(ctx, e.player)} bought ${e.asked} ${e.kind} for ${e.gold} Gold`, opts);
+      const got = e.filled > 0 ? `only ${e.filled} of ${e.asked} ${e.kind} for ${e.gold} Gold` : e.asked === 1 ? `no ${e.kind}` : `none of the ${e.asked} ${e.kind}`;
+      const met = (e.rivals ?? []).filter((p) => (ctx.empireOf?.(p) ?? ctx.playerName(p)) !== UNKNOWN_EMPIRE);
+      const rivals = met.map((p) => whom(ctx, p));
+      const limit = e.short === 'Limit', shared = e.short === 'Shared';
+      // Units that did not divide evenly always went to another buyer.
+      if (e.unmet_rivals || met.length < (e.rivals ?? []).length || (shared && !rivals.length)) rivals.push(rivals.length ? 'others' : 'other empires');
+      // More than two names make the sentence too long to read.
+      if (rivals.length > 2) rivals.splice(1, rivals.length, 'others');
+      const why = limit ? `${e.asked === 1 ? '1' : `all ${e.asked}`} cost more than ${you ? 'your' : 'the'} limit of ${e.max_gold} Gold`
+        : shared ? 'the last ones went to them' : `${whom(ctx, e.player)} ran out of Gold`;
+      return line('economy', `${who(ctx, e.player)} got ${got}: ${rivals.length ? `${andList(rivals)} bought too, ${limit ? 'so' : 'and'} ${why}` : why}.`, {
+        ...opts, weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...(you ? { buyMore: { kind: e.kind, amount: e.asked - e.filled, ...(e.filled === 0 ? { none: true } : {}) } } : {}),
+        ...urgent(e.player, 'failed', e.filled > 0 ? `Bought ${e.filled} of ${e.asked} ${e.kind}` : `No ${e.kind} bought`),
+      });
+    }
+    case 'MarketSold': {
+      const standing = e.standing ?? 0;
+      const sold = e.filled === 0 ? (e.asked === 1 ? `no ${e.kind}` : `none of the ${e.asked} ${e.kind}`)
+        : `${e.short ? `${e.filled} of ${e.asked}` : e.filled} ${e.kind} for ${e.gold} Gold`;
+      const seller = standing > 0 && standing === e.filled ? `${possessive(ctx, e.player)} every-turn sale` : who(ctx, e.player);
+      const text = `${seller} sold ${sold}`;
+      const part = standing > 0 && standing < e.filled ? `. ${possessive(ctx, e.player)} every-turn sale made up ${standing} of them` : '';
+      const left = e.asked - e.filled;
+      const price = left === 1 ? 'because it would have sold for less than 1 Gold' : 'because they would have sold for less than 1 Gold each';
+      return e.short === 'Stock'
+        ? line('economy', `${text}${part}. ${who(ctx, e.player)} had ${e.filled ? `only ${e.filled}` : 'none'} free to sell.`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...urgent(e.player, 'failed', e.filled ? `Sold ${e.filled} of ${e.asked} ${e.kind}` : `No ${e.kind} sold`) })
+        : line('economy', !e.short ? `${text}${part}${part && '.'}` : e.filled === 0 ? `${text}, ${price}.`
+          : `${text}. ${who(ctx, e.player)} kept ${left}, which would have sold for less than 1 Gold${left === 1 ? '' : ' each'}.`, { players: [e.player] });
+    }
     case 'ItemBought':
       return line('economy', `${ctx.cityName(e.city)} bought ${builtName(e.item, ctx, e.city, ctx.playerFaction?.(e.owner))} for ${e.gold} Gold`, {
         at: ctx.cityPos(e.city),
@@ -1928,7 +1992,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       if (production) {
         const at = ctx.cityNamed?.(production.city) ?? null;
         return line('cities', e.player === ctx.me ? production.text : `${who(ctx, e.player)}: ${production.text}`, {
-          at, players: [e.player], weight: mine(e.player) ? 1 : 0, tone: toneFor(e.player, false),
+          at, players: [e.player], weight: mine(e.player) ? 1 : 0, tone: toneFor(e.player, false), ...urgent(e.player, 'failed', production.label),
         });
       }
       // Core names units by id ("Settler 62 could not found a city"): name them by kind and place.
@@ -1936,7 +2000,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         const pos = ctx.unitPos?.(id);
         return `${unitLabel(ctx, id, e.player)}${pos ? ` ${at(ctx, pos)}` : ''}`;
       };
-      const named = (text: string) => rename(text.replace(/\b(?:Settler|[Uu]nit) (\d+)\b/g, (_, id: string) => unit(Number(id)).replace(/^Your /, 'your ')));
+      const named = (text: string) => rename(text.replace(/\b(?:Settler|[Uu]nit|aircraft) (\d+)\b/g, (_, id: string) => unit(Number(id)).replace(/^Your /, 'your ')));
       // A reason that starts with the unit is the whole sentence: "Your Settler at Brasslock could not found a city: …".
       const lead = /^(?:Settler|Unit) (\d+)(:?) (.*)$/s.exec(e.reason);
       const text = lead ? `${unit(Number(lead[1]))}${lead[2]} ${named(lead[3])}`
@@ -1945,6 +2009,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player],
         weight: mine(e.player) ? 1 : 0,
         tone: toneFor(e.player, false),
+        ...urgent(e.player, 'failed', failedOrderLabel(e.reason, (id) => cap(unitName(ctx, id, e.player)))),
       });
     }
     case 'PlayerEliminated': {
@@ -2008,6 +2073,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.owner],
         weight: 2,
         tone: toneFor(e.owner, false),
+        ...urgent(e.owner, 'scout', `Barbarian scout spotted ${ctx.cityName(e.city)}`),
       });
     case 'BarbarianRaidLaunched':
       return line('combat', `Barbarian raiders are gathering to raid ${ctx.cityName(e.city)} from a camp to the ${e.direction}`, {
@@ -2015,6 +2081,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.owner],
         weight: 2,
         tone: toneFor(e.owner, false),
+        ...urgent(e.owner, 'raid', `Barbarians will raid ${ctx.cityName(e.city)}`),
         details: ['Three raiders muster at the camp, one per turn, then head for the city. They capture Settlers, attack units in the open and pillage improvements. A city without Walls can be burned, or looted if it is a capital. Clear the camp to stop future raids.'],
       });
     case 'BarbarianCampCleared':
@@ -2065,22 +2132,36 @@ const plainBlocker = (reason: string) => reason
   .replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())
   .replace(/\.+$/, ''); // the caller adds the full stop ("build Upgrade Walls instead.." read twice)
 
+/** Core `diplomacy::ALLIANCE_WAR_WAITS`: it doesn't say whose units are in the way. */
+const ALLIANCE_WAR_WAITS = "This Alliance would start a War that can't begin yet";
+
+/** A failed order's name in This Turn: whose it was, or what didn't happen. The report has the reason. */
+function failedOrderLabel(reason: string, unit: (id: number) => string): string {
+  const what = /^(City not bought|Gold gift not given)\b/.exec(reason);
+  if (what) return what[1]!;
+  // Units inside a rival's land hold up a War (core `diplomacy::held_up`).
+  const held = /^You can't (declare|join) (?:this )?War while /.exec(reason)?.[1];
+  if (held) return held === 'declare' ? 'War not declared' : 'War not joined';
+  const id = /\b(?:Settler|unit|aircraft) (\d+)\b/i.exec(reason);
+  return id ? `${unit(Number(id[1]))}’s order failed` : 'An order failed';
+}
+
 /**
  * Core reports a city's production changes it didn't choose as OrderFailed: "Hymnal can no longer
  * produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked", and
  * "Hymnal skipped queued Pikeman: Needs 10 Iron …; kept in queue". These read as city news, not a
  * failed order, and say what happens to the progress and what to do next.
  */
-function cityProductionFailure(reason: string): { city: string; text: string } | null {
+function cityProductionFailure(reason: string): { city: string; text: string; label: string } | null {
   const stopped = /^(.+?) can no longer produce (.+?): (.+?)(?:; its (\d+) Production stays banked)?$/s.exec(reason);
   if (stopped) {
     const [, city, item, why, banked] = stopped;
-    return { city, text: `${city} can no longer build ${item}: ${plainBlocker(why)}. ${banked ? `Its ${banked} Production is kept for the ${item}. ` : ''}Choose a new build.` };
+    return { city, label: `${city} stopped building ${item}`, text: `${city} can no longer build ${item}: ${plainBlocker(why)}. ${banked ? `Its ${banked} Production is kept for the ${item}. ` : ''}Choose a new build.` };
   }
   const skipped = /^(.+?) skipped queued (.+?): (.+?)(; kept in queue)?$/s.exec(reason);
   if (skipped) {
     const [, city, item, why, kept] = skipped;
-    return { city, text: kept
+    return { city, label: kept ? `${city}: ${item} is waiting` : `${city} dropped ${item}`, text: kept
       ? `${city}'s queued ${item} is waiting: ${plainBlocker(why).replace(/: move a unit away from the city$/, '')}. It stays in the queue and starts by itself once it can.`
       : `${city} dropped ${item} from its plan: ${plainBlocker(why)}.` };
   }
@@ -2141,6 +2222,7 @@ function siegeLines(events: Event[], ctx: ReportContext): ReportLine[] {
 export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] {
   ctx = { ...ctx, events };
   const out: ReportLine[] = siegeLines(events, ctx);
+  const named = new Set<unknown>();
   const moved = new Map<number, { idx: number; steps: number; to: Hex; owner: PlayerId }>();
   // Split counterattack: one line per defender that several units attacked, and only that line
   // says whether it was destroyed. A captured city's line is its CityCaptured line.
@@ -2151,11 +2233,11 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
   for (const e of events) {
     // The Age line tells who entered the era first, so the first empire's own entry line folds into it.
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;
-    // When bombardment destroys a city, CityRazed carries the loss in one line.
-    if (e.type === 'CityBombarded' && events.some((x) => x.type === 'CityRazed' && x.bombed && x.city === e.city)) continue;
     // A support order that stood by a second quiet turn has one line, its stop.
-    if (e.type === 'MoveBlocked' && e.toward && !e.reason.startsWith(MOVE_STOPPED_PREFIX) && ctx.ownCityAt?.(e.toward)
+    if (e.type === 'MoveBlocked' && !e.reason.startsWith(MOVE_STOPPED_PREFIX) // So has any other move that stops.
       && events.some((x) => x.type === 'MoveBlocked' && x.unit === e.unit && x.reason.startsWith(MOVE_STOPPED_PREFIX))) continue;
+    // The city's own line says what the bombardment did, so a shot that did nothing has none.
+    if (e.type === 'Battle' && didNothing(e) && events.some((x) => x.type === 'CityBombarded' && hexEq(x.at, e.at))) continue;
     if (e.type === 'UnitDestroyed') {
       const unitKey = assaultKey({ kind: 'Unit', unit: e.unit, owner: e.owner, unit_kind: e.unit_kind });
       const inAssault = assaults.has(unitKey) || !!volleys.get(unitKey)?.some((b) => b.defender_hp_after <= 0);
@@ -2324,7 +2406,13 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       }
       moved.set(e.unit, { idx: out.length, steps: 1, to: e.to, owner: e.owner });
     }
-    out.push(formatEvent(e, ctx));
+    const l = formatEvent(e, ctx);
+    // Two events can tell of one stop (a blocked attack, then its missed target): the first, which has the cause, names it.
+    if (l.urgent?.kind === 'stopped' && 'unit' in e) {
+      if (named.has(e.unit)) delete l.urgent;
+      named.add(e.unit);
+    }
+    out.push(l);
   }
   return out;
 }
@@ -2344,9 +2432,9 @@ export function settlerSiteLines(before: PlayerView | null, after: PlayerView, c
     const settler = `${unitLabel(ctx, u.id, u.owner, u.kind)} ${at(ctx, u.pos)}`;
     return [hexEq(u.pos, dest)
       ? line('orders', `${settler} stopped at its destination, but no city can be founded there now: ${why}`, {
-        at: dest, players: [u.owner], weight: 2, tone: 'bad', details: ['Pick another site: the Settle lens shows the best spots.'] })
+        at: dest, players: [u.owner], weight: 2, tone: 'bad', urgent: { kind: 'failed', label: 'Settler needs a new city site' }, details: ['Pick another site: the Settle lens shows the best spots.'] })
       : line('orders', `${settler} is heading for a site where no city can be founded now: ${why}`, {
-        at: dest, players: [u.owner], weight: 2, tone: 'bad', details: ['It keeps moving there until you give it a new destination. The Settle lens shows the best spots.'] })];
+        at: dest, players: [u.owner], weight: 2, tone: 'bad', urgent: { kind: 'failed', label: 'Settler needs a new city site' }, details: ['It keeps moving there until you give it a new destination. The Settle lens shows the best spots.'] })];
   });
 }
 
@@ -2380,10 +2468,12 @@ export function filterLines(lines: ReportLine[], filter: ReportFilter, ctx: Repo
 }
 
 export function groupLines(lines: ReportLine[]): { category: EventCategory; lines: ReportLine[] }[] {
+  // Your own market order that was cut short leads the report: the plan it was for may have just lost a turn (#4202).
+  const cut = (l: ReportLine) => (l.buyMore ? 1 : 0);
   return CATEGORY_ORDER.map((category) => ({
     category,
-    lines: lines.filter((l) => l.category === category).sort((a, b) => b.weight - a.weight),
-  })).filter((g) => g.lines.length);
+    lines: lines.filter((l) => l.category === category).sort((a, b) => cut(b) - cut(a) || b.weight - a.weight),
+  })).filter((g) => g.lines.length).sort((a, b) => cut(b.lines[0]!) - cut(a.lines[0]!));
 }
 
 /** Unit paths per unit from UnitMoved events, in order, for the slide animation. */

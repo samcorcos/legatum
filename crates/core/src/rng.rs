@@ -27,6 +27,8 @@ pub mod purpose {
     pub const UNIT_CONTEST: u64 = 13;
     /// Which AI teams start allied (`GameSetup::ai_alliance_pairs`).
     pub const AI_ALLIANCES: u64 = 14;
+    /// Who gets the units left over when a market trade is shared (`market::settle`).
+    pub const MARKET: u64 = 15;
 }
 
 /// `items` in a seeded random order, the same for the same `(seed, parts)` whatever order they

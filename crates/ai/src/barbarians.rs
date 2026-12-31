@@ -36,15 +36,7 @@ impl Planner<'_> {
     /// safe route. Against a guarded camp, a ranged unit shoots the guard; otherwise two units
     /// close in when their strength beats the guard's, so the usual attack pass can take it.
     pub(crate) fn clear_barbarian_camps(&mut self, army: &[&UnitView]) {
-        // A Celts that wants its Wild keeps one camp in every city (`wild_wanted`) and clears only
-        // the doubles; rivals go farther, and first, for the camps of a Celts that scores them.
-        // Gene `celts_playbook` part 2: Normal Celts keep camps in their land all game; Hard Celts
-        // pay `Feed the warbands` (6 Gold/turn per camp within 3 tiles, rules 101) so they only
-        // keep own camps once the Wild window is open or the goal is actively held.
-        let goal_held = self.view().faction_goal.as_ref().is_some_and(|g| g.done);
-        let keep_own = self.wild_wanted()
-            || (self.celts_playbook(crate::celts_playbook::WILD)
-                && (!self.hard_defense() || goal_held));
+        let keep_own = self.keeps_own_camps();
         let mut own_left: std::collections::BTreeMap<legatum_core::CityId, usize> =
             std::collections::BTreeMap::new();
         if keep_own {
@@ -219,6 +211,72 @@ impl Planner<'_> {
             }
         }
     }
+
+    /// A Celts that wants its Wild keeps one camp in every city (`wild_wanted`) and clears only
+    /// the doubles; rivals go farther, and first, for the camps of a Celts that scores them.
+    /// Gene `celts_playbook` part 2: Normal Celts keep camps in their land all game; Hard Celts
+    /// pay `Feed the warbands` (6 Gold/turn per camp within 3 tiles, rules 101) so they only
+    /// keep own camps once the Wild window is open or the goal is actively held.
+    fn keeps_own_camps(&self) -> bool {
+        let goal_held = self.view().faction_goal.as_ref().is_some_and(|g| g.done);
+        self.wild_wanted()
+            || (self.celts_playbook(crate::celts_playbook::WILD)
+                && (!self.hard_defense() || goal_held))
+    }
+
+    /// Send one spare unit for each visible captive Settler near our cities that stands
+    /// unguarded and out of enemy reach, on a camp or not. Runs before the campaign gathers
+    /// loose soldiers, or the rescuer is called away halfway. Committed troops and units
+    /// standing in a city stay where they are.
+    pub(crate) fn fetch_captives(&mut self, army: &[&UnitView]) {
+        let mut captives: Vec<(i32, Hex)> = self
+            .ctx
+            .enemy_units
+            .iter()
+            .filter(|e| e.owner.is_barbarian() && !e.military)
+            .filter_map(|e| Some((self.ctx.nearest_own_city(e.pos)?.pos.distance(e.pos), e.pos)))
+            .filter(|&(home, _)| home <= CAMP_RANGE)
+            .collect();
+        captives.sort();
+        captives.dedup();
+        for (_, pos) in captives {
+            let kept_camp = self.keeps_own_camps()
+                && self.view().barbarian_camps.iter().any(|c| c.pos == pos)
+                && self.territory_city(pos).is_some();
+            let guarded = self
+                .ctx
+                .enemy_units
+                .iter()
+                .any(|e| e.pos == pos && e.military);
+            if kept_camp || guarded || !self.safe_campaign_tile(pos) {
+                continue;
+            }
+            let mut spare: Vec<&UnitView> = self
+                .free(army)
+                .into_iter()
+                .filter(|u| {
+                    u.hp >= CLEAR_MIN_HP
+                        && u.pos.distance(pos) <= CLEAR_SEARCH
+                        && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
+                        && self.ctx.reachable(u.pos, pos)
+                        && !self.in_strike(u)
+                })
+                .collect();
+            spare.sort_by_key(|u| (u.pos.distance(pos), u.id));
+            // The captive holds its tile, so no route may end there (`free_tile_for`):
+            // step in when in reach, else close up beside it.
+            if let Some((u, to)) = spare.into_iter().find_map(|u| {
+                if self.reaches_this_turn(u, pos) {
+                    Some((u, pos))
+                } else {
+                    self.campaign_staging_spot(u, pos, 1).map(|to| (u, to))
+                }
+            }) {
+                self.go_to(u, to);
+                self.mil_dest.insert(pos);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -276,6 +334,114 @@ mod tests {
                 p.orders,
             );
         }
+    }
+
+    /// Seed 7102, turns 110 to 154: an unguarded Settler stood on a camp four tiles from
+    /// Munich. A Composite Archer one to three tiles away walked at the camp while fog hid the
+    /// captive and turned back as soon as it saw it. Seed 7232: with no camp left, a captive
+    /// stood beside a German city for 69 turns.
+    #[test]
+    fn a_nearby_unit_fetches_a_visible_unguarded_captive() {
+        use legatum_core::view::BarbarianCampView;
+        use legatum_core::{Order, PlayerId, UnitId, UnitKind};
+
+        let at = off(9, 6);
+        for on_camp in [true, false] {
+            let sent = |faction, from, extra: &[(UnitKind, legatum_core::Hex)]| {
+                let mut b = ViewBuilder::new(20, 14)
+                    .faction(faction)
+                    .city(1, ME, off(5, 6), 3)
+                    .unit(1, ME, UnitKind::CompositeArcher, from)
+                    .unit(2, PlayerId::BARBARIAN, UnitKind::Settler, at);
+                for (id, (kind, pos)) in (3..).zip(extra) {
+                    b = b.unit(id, PlayerId::BARBARIAN, *kind, *pos);
+                }
+                let mut v = b.build();
+                if on_camp {
+                    v.barbarian_camps.push(BarbarianCampView {
+                        pos: at,
+                        visible: true,
+                    });
+                }
+                let knobs = Knobs::for_faction(faction);
+                let mut p = Planner::new(&v, knobs, faction, 1);
+                p.difficulty = AiDifficulty::Hard;
+                let army: Vec<_> = p.ctx.own_units.clone();
+                p.fetch_captives(&army);
+                p.orders.iter().find_map(|o| match o {
+                    Order::MoveUnit { unit, to } if *unit == UnitId(1) => Some(*to),
+                    _ => None,
+                })
+            };
+            assert_eq!(
+                sent(Faction::Germany, off(8, 6), &[]),
+                Some(at),
+                "beside it: steps in"
+            );
+            let closer = sent(Faction::Germany, off(5, 7), &[]).expect("four tiles away: sets out");
+            assert_eq!(closer.distance(at), 1, "closes up beside it");
+            let guard = [(UnitKind::Spearman, at)];
+            assert_eq!(sent(Faction::Germany, off(8, 6), &guard), None, "guarded");
+            if !on_camp {
+                // Barbarians never attack the Celts, so a guard is no danger to them.
+                assert_eq!(sent(Faction::Celts, off(8, 6), &[]), Some(at));
+                assert_eq!(sent(Faction::Celts, off(8, 6), &guard), None, "guarded");
+            }
+            let raider = [(UnitKind::Spearman, off(11, 6))];
+            assert_eq!(
+                sent(Faction::Germany, off(8, 6), &raider),
+                None,
+                "a raider in reach: not safe"
+            );
+        }
+    }
+
+    /// The campaign has not ordered its troops yet when captives are fetched, so its committed
+    /// soldiers are left to it. A unit standing in a city stays there.
+    #[test]
+    fn a_captive_never_takes_a_committed_soldier_or_a_garrison() {
+        use legatum_core::{CityId, PlayerId, UnitId, UnitKind};
+
+        let at = off(9, 6);
+        let fetchers = |v: &legatum_core::view::PlayerView, committed: Vec<UnitId>| {
+            let knobs = Knobs::for_faction(Faction::Germany);
+            let mut p = Planner::new(v, knobs, Faction::Germany, 1);
+            p.difficulty = AiDifficulty::Hard;
+            p.campaigns.active = Some(crate::campaign::Campaign {
+                target: CityId(9),
+                start_turn: v.turn,
+                committed,
+                deadline: None,
+                expected_value: 100,
+                target_was_unwalled: true,
+                target_owner: None,
+            });
+            let army: Vec<_> = p.ctx.own_units.clone();
+            p.fetch_captives(&army);
+            [UnitId(1), UnitId(2)].map(|u| p.has_acted(u))
+        };
+        let field = |one, two| {
+            ViewBuilder::new(20, 14)
+                .faction(Faction::Germany)
+                .city(1, ME, off(5, 6), 3)
+                .unit(1, ME, UnitKind::Spearman, one)
+                .unit(2, ME, UnitKind::Spearman, two)
+                .unit(3, PlayerId::BARBARIAN, UnitKind::Settler, at)
+        };
+        let v = field(off(8, 6), off(5, 8)).build();
+        assert_eq!(fetchers(&v, vec![]), [true, false], "the nearest unit goes");
+        assert_eq!(
+            fetchers(&v, vec![UnitId(1)]),
+            [false, true],
+            "the committed soldier stays with his campaign; the spare one goes"
+        );
+
+        let v = field(off(5, 6), off(5, 8)).build();
+        assert_eq!(
+            fetchers(&v, vec![UnitId(2)]),
+            [false, false],
+            "unit 1 holds the city"
+        );
     }
 
     #[test]

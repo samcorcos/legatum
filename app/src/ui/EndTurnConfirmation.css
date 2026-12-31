@@ -9,6 +9,10 @@ dialog.end-turn-confirmation {
 .end-turn-confirmation p { line-height: 1.5; }
 .end-turn-confirmation ul { max-height: 35dvh; overflow-y: auto; padding-left: 24px; }
 .end-turn-confirmation li { margin: 8px 0; }
+.end-turn-confirmation .trade-alerts { padding: 0; margin: 12px 0; }
+.end-turn-confirmation .trade-alert { grid-template-columns: 1fr; gap: 8px; padding: 10px 12px; }
+.end-turn-confirmation .trade-alert p { color: var(--bad); font-size: 14px; line-height: 1.4; }
+.end-turn-confirmation .trade-alert .btn { justify-self: start; min-height: 32px; }
 .end-turn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .end-turn-actions .btn { min-height: 44px; }
 .end-turn-confirmation { position: relative; }

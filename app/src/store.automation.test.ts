@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { activeMapTool, useGame } from './store';
+import { urgentNews } from './urgentNews';
 import { FixtureClient } from './test/fixtureEngine';
 import { explorationFixture } from './test/explorationFixture';
 import { explorationCoreSave } from './test/explorationFixture';
@@ -64,7 +65,9 @@ it('stops on a finite frontier, reports the ruin and stop, and returns the scout
   expect(found).toBe(true); expect(stopped).toBe(true);
   const s = useGame.getState();
   expect(s.report!.lines[0].some((l) => l.text.includes('stopped auto-explore'))).toBe(true);
-  expect(s.reportOpen).toBe(true);
+  // The report stays closed (#4132): This Turn names the stop.
+  expect(s.reportOpen).toBe(false);
+  expect(urgentNews(s.report, 0).map((l) => l.urgent!.label)).toContain('Scout stopped exploring');
   expect(unitsNeedingOrders(s.views![0], []).some((u) => u.id === 0)).toBe(true);
 });
 

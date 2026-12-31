@@ -3,7 +3,7 @@ import type { useGame } from '../src/store';
 import type { Event, Hex } from '../src/types';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
-import { endPlanning } from './turnActions';
+import { endPlanning, shownReport } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { createState, makeStandardSetup } from '../src/test/fixtureEngine';
 import { turnReportFixture } from '../src/test/turnReportFixture';
@@ -21,17 +21,6 @@ const shots = process.env.REPORT_SHOTS;
 
 async function start(page: Page) {
   await openGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
-}
-
-/** The report, opened if the turn's celebration is holding it back. */
-async function shownReport(page: Page) {
-  const report = page.getByRole('complementary', { name: 'Turn report' });
-  await expect.poll(async () => {
-    // A moment card holds the report back; L opens it (the card has no Turn report button).
-    if (await page.getByTestId('moment-lane').locator('.moment-card').isVisible()) await page.keyboard.press('l');
-    return report.isVisible();
-  }).toBe(true);
-  return report;
 }
 
 /** Order the Archer to fire on the enemy Spearman, end the turn, and return the turn and the shot. */
@@ -62,6 +51,8 @@ test('end a turn with combat, close the report, reopen it from Last turn, step b
   }, setup.archer);
   expect(shot.from).toEqual(archer);
 
+  // A turn with a fight in it leaves the map alone: the report waits to be asked for (#4132).
+  expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(false);
   let report = await shownReport(page);
   const line = report.locator('.rline', { hasText: 'Your Archer bombarded' });
   await expect(line).toHaveAttribute('data-tone', 'good');
@@ -73,9 +64,7 @@ test('end a turn with combat, close the report, reopen it from Last turn, step b
   // A second, quieter turn: the combat turn is now one step back.
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('4');
-  if (await page.getByRole('complementary', { name: 'Turn report' }).isVisible()) {
-    await page.getByRole('button', { name: 'Close report' }).click();
-  }
+  await expect(page.getByRole('complementary', { name: 'Turn report' })).toHaveCount(0);
   const lastTurn = page.locator('.seatbar .last-turn');
   await expect(lastTurn).toContainText('Turn report');
   await expect(lastTurn).toContainText('L');
