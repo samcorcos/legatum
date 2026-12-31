@@ -1,4 +1,4 @@
-import type { Faction } from '../types';
+import type { Faction, WarFront } from '../types';
 
 /**
  * How each people greets an empire it meets for the first time (celebrate/MeetingTakeover.tsx). `native` is a real
@@ -33,7 +33,7 @@ export const GREETING: Record<Faction, Greeting> = {
 };
 
 /** Short lines spoken by the other people at the peace table and on receiving a declaration. */
-export const PEACE_OFFER: Record<Faction, string> = {
+const PEACE_OFFER: Record<Faction, string> = {
   Rome: 'Let the Senate set its seal to peace, and our soldiers return to their fields.',
   Athens: 'Let reason settle what spears could not. We offer a peace both cities can keep.',
   Sparta: 'Enough. Let each people hold what is theirs, and put down the spear.',
@@ -48,6 +48,13 @@ export const PEACE_OFFER: Record<Faction, string> = {
   India: 'Let the court record an end to this war, and our people tend their fields.',
   Russia: 'Enough blood has been spent on the snow. Let our peoples keep their borders in peace.',
 };
+
+/** Use losses in this war only. Turns alone add weariness too. */
+export function peaceOfferLine(faction: Faction, front?: Pick<WarFront, 'mine' | 'theirs'>): string {
+  return front && [front.mine, front.theirs].some((side) => side.units > 0 || side.cities > 0)
+    ? PEACE_OFFER[faction]
+    : 'We propose Peace. Will you agree to these terms?';
+}
 
 export const WAR_REPLY: Record<Faction, string> = {
   Rome: 'The Senate will remember who crossed the border first.',

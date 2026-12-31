@@ -174,7 +174,7 @@
     },
     {
      "k": "p",
-     "t": "You can also give Gold to any empire you have met and are not at War with, from its row in Diplomacy. Both empires must use Gold (the Inca use no Gold). It arrives next turn, after this turn’s purchases."
+     "t": "You can also give Gold to any empire you have met and are not at War with, from its row in Diplomacy. Both empires must use Gold (the Inca use no Gold). It arrives next turn, after this turn’s purchases and fighting."
     },
     {
      "k": "p",
@@ -190,7 +190,7 @@
     },
     {
      "k": "p",
-     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. You can give Gold to a teammate from the Your team section of the diplomacy panel. It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
+     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. You can give Gold to a teammate from the Your team section of the diplomacy panel. It arrives next turn, after this turn's purchases and fighting, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
     },
     {
      "k": "p",
@@ -425,6 +425,10 @@
     {
      "k": "p",
      "t": "Your first two military units cost no upkeep. Each extra one costs 1 Gold a turn (3 for Switzerland). Scouts and Settlers never cost upkeep and never use up a free unit. Every empire starts with 60 Gold in its treasury. Switzerland’s income: Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest. Capturing a Swiss city takes a share of its owner’s treasury that matches the city’s share of that owner’s population. The share is doubled for a capital and never more than the whole treasury. The Inca receive that much Food in their nearest city that is not occupied."
+    },
+    {
+     "k": "p",
+     "t": "**Disbanding.** A unit on the map leaves after this turn’s fighting. Until then it holds its tile and defends itself, so an enemy can still destroy or capture it. Disbanding won’t make room for a purchase this turn. An aircraft leaves its city at once."
     },
     {
      "k": "p",
