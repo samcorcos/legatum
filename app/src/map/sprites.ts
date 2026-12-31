@@ -110,15 +110,16 @@ export function drawToken(
   animFrame?: UnitAnimFrame | null,
   seated = false,
 ) {
-  const q = Math.round(w * 2) / 2;
+  // A unit that fades is drawn within the fade of all its marks.
+  const q = Math.round(w * 2) / 2, under = ctx.globalAlpha;
   if (animFrame) {
     const base = cached(`animbase|${look}|${color}|${q}|${dpr}`, () =>
       animatedTokenBase(color, q, dpr),
     );
     drawAnimatedFigure(ctx, base, animFrame, x, y, q, alpha);
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = under * alpha;
     if (owner !== null) drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, dpr, faction);
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = under;
     return;
   }
   const icon = unitIconName(kind, faction);
@@ -129,10 +130,10 @@ export function drawToken(
     : cached(`tok|${look}|${icon}|${color}|${military}|${q}|${dpr}`, () =>
       atlasToken(icon, color, military, q, dpr),
     );
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha = under * alpha;
   ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
   if (owner !== null) drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, dpr, faction);
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = under;
 }
 
 /**
@@ -274,7 +275,7 @@ export function animatedFigureRect(meta: UnitAnimFrame['meta'], x: number, y: nu
 function drawAnimatedFigure(ctx: CanvasRenderingContext2D, base: Sprite, animFrame: UnitAnimFrame, x: number, y: number, q: number, alpha: number) {
   const r = animatedFigureRect(animFrame.meta, x, y, q);
   ctx.save();
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha *= alpha;
   ctx.drawImage(base.c, x - base.ax, y - base.ay, base.w, base.h);
   ctx.drawImage(animFrame.image, animFrame.sx, animFrame.sy, animFrame.sw, animFrame.sh, r.x, r.y, r.w, r.h);
   ctx.restore();
