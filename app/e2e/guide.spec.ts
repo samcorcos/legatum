@@ -119,7 +119,7 @@ test('in-game guide contains keys; advisor moves on and its switch persists', as
 });
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
-  test(`a resource's card opens its history article (${width}×${height})`, async ({ page }) => {
+  test(`a resource's card and a technology's card open their history articles (${width}×${height})`, async ({ page }) => {
     const shot = async (name: string) => { if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' }); };
     await page.setViewportSize({ width, height });
     await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false });
@@ -141,5 +141,16 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     expect(await guide(page).locator('.guide-nav').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.keyboard.press('Escape');
     await expect(guide(page)).toBeHidden();
+    // A technology's card in the tree opens its article too.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('t');
+    await page.locator('.tree-node[data-tech="Masonry"]').click();
+    const techLink = page.getByRole('button', { name: 'History of Masonry', exact: true });
+    await expect(techLink).toBeInViewport({ ratio: 1 });
+    await shot('history-tech-card');
+    await techLink.click();
+    await expect(article('Masonry').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });
+    await expect(article('Masonry')).toContainText('Unlocks');
+    await shot('history-masonry');
   });
 }

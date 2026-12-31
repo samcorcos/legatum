@@ -16,7 +16,9 @@ import { Amount, Amounts } from './Amounts';
 import type { AmountUnit } from './amountParts';
 import { YIELD_LABEL } from './yieldKeys';
 import { BreakdownTable } from './bits';
+import { TECHNOLOGY_HISTORY } from '../technologyHistory';
 import { IndiaForecastNote, UnlockDetail } from './TechDetail';
+import { HistoryLink } from './WonderHistory';
 import { techTreeLayout, treeMetrics, TREE_CARD_WIDTH as W, TREE_COLUMN_STEP } from './techTreeLayout';
 import type { TechCardUnlock } from './techCardUnlocks';
 import { techDiscountText } from './techDiscount';
@@ -310,6 +312,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
         </div>
         <div className="tree-detail-scroll">
           <h4>{watching ? 'What it gives' : 'What you gain'}</h4><BenefitLedger entries={entries} faction={faction} />
+          <HistoryLink article={TECHNOLOGY_HISTORY[choice]} />
           {!!directMissing.length && <section className="tree-requirements"><h4>Needs these technologies</h4><p>{directMissing.map(t => tName(t)).join(', ')}</p></section>}
           {!!foundationsMissing.length && <details className="tree-requirements"><summary>Complete {foundationsMissing.length} older {foundationsMissing.length === 1 ? 'technology' : 'technologies'}</summary><p>{foundationsMissing.map(t => tName(t)).join(', ')}</p></details>}
           {!known && <details><summary>Research cost</summary><BreakdownTable b={option.cost} title="Research cost" unit="Science" /><p>Forecasts use today’s Science and discounts. Stored Science carries over; at most one technology finishes per turn.</p></details>}
