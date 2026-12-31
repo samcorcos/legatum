@@ -818,6 +818,15 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     2,
                     Tone::Neutral,
                 ),
+                PursuitOutcome::ChasedOutOfSight => (
+                    Orders,
+                    format!(
+                        "{prey} got out of sight; {own} chased it but couldn't catch it this turn. Needs orders."
+                    ),
+                    *at,
+                    2,
+                    Tone::Neutral,
+                ),
                 PursuitOutcome::AwaitingWar => (
                     Combat,
                     format!(

@@ -499,7 +499,7 @@ pub(crate) fn resolve_movement_with_standby_dirty(
         borders.reset_for_turn();
         let mut prev_seen: Option<BTreeMap<TeamId, crate::bitset::BitSet>> = None;
         loop {
-            aim_pursuits(state, &pursuit, &mut stopped);
+            aim_pursuits(state, &mut pursuit, &mut stopped);
             let Some(seen) = movement_round_cached(
                 state,
                 round,
@@ -547,10 +547,9 @@ pub(crate) fn resolve_movement_with_standby_dirty(
 }
 
 /// This turn's melee attacks on units (`Unit::attack_target`). Normally the attack follows the
-/// unit: each round a pursuer's goto is re-aimed at its target. A distant melee attack on a
-/// pre-Modern horse keeps its original aim; if the horse moves, the attack ends. Every round
-/// still resolves from one
-/// snapshot, so an attacker that starts a round adjacent pins its target (contact pins) and
+/// unit: each round a pursuer's goto is re-aimed at its target, out of sight too for a horse
+/// (#4642). A distant melee attack on a pre-Modern horse keeps its original aim; if the horse
+/// moves, the attack ends. Every round still resolves from one snapshot, so an attacker that starts a round adjacent pins its target (contact pins) and
 /// nobody gains from unit ids or seats. The order lasts this turn only (G18): whether it
 /// attacked, lost its target or could not reach it, it ends when movement is over, except
 /// while it waits for a War declared this turn.
@@ -574,13 +573,25 @@ struct Pursuit {
     /// Pursuers that fought the escort screening their target, whether or not the escort fell:
     /// the battle explains why the order stopped.
     fought_escort: BTreeSet<UnitId>,
-    /// The city or peak that stopped each pursuit. A fleeing civilian
+    /// The city or peak that stopped each pursuit. A fleeing target
     /// might leave it again before the end of movement.
     sheltered: BTreeMap<UnitId, Hex>,
     /// Surviving units that attacked this turn (including meeting participants and assaults on
     /// an ungarrisoned 0-HP city). Their order ends after movement: one attack per order, never
     /// a standing re-attack (G18, rules 121).
     engaged: BTreeSet<UnitId>,
+    /// Horse-mounted pursuers: they keep chasing a target that leaves sight (#4642).
+    chases: BTreeMap<UnitId, Chase>,
+    /// Pursuers in `chases` whose target their team doesn't see at the start of this round.
+    /// No event may name that target's tile or say what became of it.
+    hidden: BTreeSet<UnitId>,
+}
+
+/// Where a mounted pursuer set off, and its target as the player saw it then.
+struct Chase {
+    from: Hex,
+    target_owner: PlayerId,
+    target_kind: UnitKind,
 }
 
 /// One attack per order (G18, rules 121): every surviving unit that attacked drops its
@@ -845,7 +856,7 @@ fn start_pursuits(
         } else {
             false
         };
-        let (at, target_owner) = (t.pos, t.owner);
+        let (at, target_owner, target_kind) = (t.pos, t.owner, t.kind);
         let horse_mounted = data::is_horse_mounted(u.kind);
         let start_hex = u.pos;
         if escapes {
@@ -862,9 +873,17 @@ fn start_pursuits(
             }
             continue;
         }
-        if team_sees(state, &mut sight, owner, Some(start_hex), at) {
+        if horse_mounted || team_sees(state, &mut sight, owner, Some(start_hex), at) {
             aim_at(state, id, at);
             if horse_mounted {
+                p.chases.insert(
+                    id,
+                    Chase {
+                        from: start_hex,
+                        target_owner,
+                        target_kind,
+                    },
+                );
                 let occ = occ_start.get_or_insert_with(|| occupancy(state));
                 if can_reach_at_turn_start(state, occ, id, at) {
                     p.harrying.insert(id);
@@ -879,10 +898,24 @@ fn start_pursuits(
     p
 }
 
-/// Before each round: aim pursuers at their target's current tile. A pursuer whose target
-/// left its team's sight stops (reported at the end), never walking on into the unknown.
-fn aim_pursuits(state: &mut GameState, p: &Pursuit, stopped: &mut BTreeSet<UnitId>) {
+/// Before each round: aim pursuers at their target's current tile. A horse keeps after a target
+/// that left its team's sight (#4642); any other pursuer stops (reported at the end).
+fn aim_pursuits(state: &mut GameState, p: &mut Pursuit, stopped: &mut BTreeSet<UnitId>) {
     let mut sight = BTreeMap::new();
+    for &id in p.chases.keys() {
+        let Some(u) = state.units.get(&id) else {
+            continue;
+        };
+        // A target that died out of sight stays hidden: the horse rides on to its last tile.
+        let Some(t) = state.units.get(&p.chasing[&id].0) else {
+            continue;
+        };
+        if team_sees(state, &mut sight, u.owner, Some(u.pos), t.pos) {
+            p.hidden.remove(&id);
+        } else {
+            p.hidden.insert(id);
+        }
+    }
     for (&id, &(target, _)) in &p.chasing {
         let Some(u) = state.units.get(&id) else {
             continue;
@@ -909,8 +942,12 @@ fn aim_pursuits(state: &mut GameState, p: &Pursuit, stopped: &mut BTreeSet<UnitI
             .filter(|t| !state.same_team(owner, t.owner))
             .map(|t| t.pos)
         {
+            None if p.hidden.contains(&id) => {}
             None => void_pursuit(state, id),
-            Some(at) if team_sees(state, &mut sight, owner, Some(u_pos), at) => {
+            Some(at)
+                if p.chases.contains_key(&id)
+                    || team_sees(state, &mut sight, owner, Some(u_pos), at) =>
+            {
                 aim_at(state, id, at)
             }
             Some(_) => {
@@ -974,6 +1011,32 @@ fn finish_pursuits(
         let fought = p.fought.get(&id).copied();
         if fought.is_some() && fought != start {
             report(PursuitOutcome::Attacked, fought);
+        }
+        let out_of_sight = match target_now {
+            Some((_, _, pos)) => !team_sees(state, &mut sight, owner, Some(at), pos),
+            None => p.hidden.contains(&id),
+        };
+        if let Some(chase) = p.chases.get(&id).filter(|_| out_of_sight) {
+            // The target is named as last seen: nothing here tells whether it was destroyed or
+            // captured out of sight.
+            end_pursuit(state, id);
+            if fought.is_none() && !p.fought_escort.contains(&id) {
+                events.push(Event::AttackPursuit {
+                    unit: id,
+                    owner,
+                    at,
+                    target,
+                    target_owner: chase.target_owner,
+                    target_kind: chase.target_kind,
+                    target_at: None,
+                    outcome: if at == chase.from {
+                        PursuitOutcome::LostSight
+                    } else {
+                        PursuitOutcome::ChasedOutOfSight
+                    },
+                });
+            }
+            continue;
         }
         let Some((_, _, target_pos)) = target_now.filter(|t| !state.same_team(owner, t.0)) else {
             // Destroyed or captured: the order is complete.
@@ -2845,6 +2908,11 @@ fn movement_round_cached(
         };
         let u = &state.units[&id];
         let Some(mut to) = route.as_ref().and_then(StepRoute::first) else {
+            // No way on to a target out of sight: a block here would name its tile.
+            if pursuit.hidden.contains(&id) {
+                stopped.insert(id);
+                continue;
+            }
             let held = routing.held.contains(&id);
             events.push(Event::MoveBlocked {
                 unit: id,
@@ -3061,8 +3129,10 @@ fn movement_round_cached(
             } else {
                 o.civilian == Some(target) && !o.city.iter().any(hostile_city)
             };
-            if !hits_target {
-                if o.civilian == Some(target) && o.city.iter().any(hostile_city) {
+            // A horse chases its target up to a city, never into it, whatever the city's HP (#4642).
+            let at_city = pursuit.chases.contains_key(&id) && o.city.iter().any(hostile_city);
+            if !hits_target || at_city {
+                if at_city || o.civilian == Some(target) && o.city.iter().any(hostile_city) {
                     pursuit.sheltered.insert(id, goto);
                 }
                 stopped.insert(id);

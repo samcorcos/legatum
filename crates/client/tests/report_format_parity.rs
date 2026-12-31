@@ -1663,6 +1663,10 @@ fn pursuit_outcomes_order_failed_and_fog_crossings() {
         "Rome's Scout slipped away; your Spearman lost sight of it and needs orders"
     );
     assert_eq!(
+        format_one(&v, pursuit(PursuitOutcome::ChasedOutOfSight, None)).text,
+        "Rome's Scout got out of sight; your Spearman chased it but couldn't catch it this turn. Needs orders."
+    );
+    assert_eq!(
         format_one(&v, pursuit(PursuitOutcome::Attacked, Some(hex(3, 1)))).text,
         "Rome's Scout slipped away; your Spearman followed and attacked it at this tile"
     );

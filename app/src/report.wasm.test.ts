@@ -252,7 +252,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   Bounce: (p) => ({ units: [p.unit(), p.unit()], tile: p.tile() }),
   AttackPursuit: (p) => ({
     unit: p.unit(), owner: p.player(), at: p.tile(), target: p.unit(), target_owner: p.player(), target_kind: p.kind(), target_at: p.chance() ? p.tile() : null,
-    outcome: p.of(['Followed', 'Attacked', 'LostSight', 'AwaitingWar', 'OutOfReach'] as const),
+    outcome: p.of(['Followed', 'Attacked', 'LostSight', 'AwaitingWar', 'OutOfReach', 'ChasedOutOfSight'] as const),
   }),
   Battle: (p) => {
     const air = p.chance(0.2), dead = () => (p.chance(0.3) ? 0 : 5 + p.int(90));

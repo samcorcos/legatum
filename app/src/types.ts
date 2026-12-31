@@ -430,7 +430,7 @@ export type ExploreStopReason = 'Complete' | 'Threatened' | 'Damaged' | 'Blocked
 /** Core `PursuitOutcome`: how an attack order on a unit ended this turn (it lasts one turn, G18). */
 /** The rule that settled two empires buying one tile on the same turn: closer city, larger, older, higher price, then a draw. */
 export type TileContestRule = 'Closer' | 'Larger' | 'Older' | 'PaidMore' | 'Draw';
-export type PursuitOutcome = 'Followed' | 'Attacked' | 'LostSight' | 'AwaitingWar' | 'OutOfReach';
+export type PursuitOutcome = 'Followed' | 'Attacked' | 'LostSight' | 'AwaitingWar' | 'OutOfReach' | 'ChasedOutOfSight';
 
 export interface UnitView {
   id: UnitId;
