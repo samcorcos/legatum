@@ -19,6 +19,7 @@ OUTLINE = 0.35          # Map units that a part of the lighter copy's outline ma
 DETAIL = 1.             # And that new detail may stand out from it. It grows out little by little.
 OWNER = 0.05            # Of the whole surface.
 STEP = 0.1              # Map units to a pixel of the outlines compared.
+GAP = 0.08              # Map units that corners in one place may part while their copy shows, less than a pixel.
 SPECK = 0.3             # An area, in square map units, too small to count as a change of outline.
 
 
@@ -76,6 +77,26 @@ def compare(job):
             b = outline(p, t, np.radians(turn), np.radians(50), size)
             for area, what in ((beyond(b, a, WIDE), 'sticks out'), (beyond(a, b, DISC), 'is missing')):
                 worst[k] = max(worst[k], (area, f'{when}, turned {turn}: {area:.1f} square units {what}'))
+    return worst
+
+
+def widest_gap(folder, level):
+    """How far corners that lie in one place part on the way, in the copy that shows then: the coarser one until half way, then the finer.
+    As `growth_of_unit` in models.wgsl moves them."""
+    c, n = level['corners']
+    to, start = (np.fromfile(folder / f, CORNER)[c:c + n] for f in ('mesh.v', 'from.v'))
+    coarser, late, worst = start['open'] < 0, start['extra'][:, 3] > 127, 0.
+    for these, rest, times in ((coarser, start, (.2, .3, .4, .5)), (~coarser, to, (.5, .6, .7, .8))):
+        place = np.unique(rest['pos'][these].round(3), axis=0, return_inverse=True)[1].reshape(-1)
+        a, b = start['pos'][these], to['pos'][these]
+        for done in times:
+            alone = max(2 * done - 1, 0) if rest is start else min(2 * done, 1)
+            by = np.where(late[these], alone, done)[:, None]
+            at = a + (b - a) * by * by * (3 - 2 * by)
+            low, high = np.full((place.max() + 1, 3), np.inf), np.full((place.max() + 1, 3), -np.inf)
+            np.minimum.at(low, place, at)
+            np.maximum.at(high, place, at)
+            worst = max(worst, np.linalg.norm(high - low, axis=1).max())
     return worst
 
 
@@ -150,6 +171,9 @@ def check(folder, light=None):
             v, s, t = close.level(model, k)
             share = owner_share(v, t)
             print(f'  {model} level {k}: {len(t):,} triangles, {len(v):,} corners, owner colour {share:.3f} ({unit} {owner:.3f})')
+            gap = widest_gap(folder, listed['levels'][k])
+            if gap > GAP:
+                fail(f'{model} level {k}: corners that meet part by {gap:.2f} as it grows. Write it again with pack.py')
             if len(t) > limit:
                 fail(f'{model} level {k}: {len(t):,} triangles, the most is {limit:,}')
             if abs(share - owner) > OWNER:

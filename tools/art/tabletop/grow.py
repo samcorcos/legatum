@@ -300,21 +300,35 @@ def hide(pool, fine, coarse, on, there):
     return depth, [int((first > 0).sum()), int((lies() > 0).sum())]
 
 
+def meeting(pos):
+    """The number of the place that each corner is in."""
+    return np.unique(np.asarray(pos).round(3), axis=0, return_inverse=True)[1].reshape(-1)
+
+
+def most_at(places, value):
+    """For each corner the most that any in its place has."""
+    out = np.zeros(places.max() + 1)
+    np.maximum.at(out, places, value)
+    return out[places]
+
+
 def grow(fine, coarse, bones):
     """The finer mesh and then its underlay as one level, whose last `under` triangles are the underlay, the starts of its corners (another
-    level with as many, and `late`, 1 for one that starts or ends in a point), and what was done. The levels are as pack.py has them."""
+    level with as many, and `late`, 1 for one that starts or ends in a point or meets one that does), and what was done. The levels are as pack.py has them."""
     fine, coarse = ({k: np.asarray(l[k] if k in l else np.zeros((len(l['pos']), 4))) for k in KEYS} | {'tris': np.asarray(l['tris'], int)} for l in (fine, coarse))
     fh, ch = dense(fine, bones), dense(coarse, bones)
     with Pool(4) as pool:
         own, start, points, on = lay(pool, fine, fh, coarse, ch)
         under, goal, points2, there = lay(pool, coarse, ch, fine, fh)
         depth, over = hide(pool, fine, coarse, on, there)
+    depth = most_at(meeting(coarse['pos']), depth)
     for hidden in (start, goal):
         hidden['pos'] = hidden['pos'] - UNDER * hidden['in']
     place, _, _, corner, alone = there
     goal['pos'] = goal['pos'] - np.where(alone, 0., depth[corner])[:, None] * place['normal'][corner]
-    # Such corners take their own time (`growth_of_unit` in models.wgsl).
-    start['late'], under_late = on[4].astype(float), alone.astype(float)
+    # Such corners take their own time (`growth_of_unit` in models.wgsl), and so do all that meet them. Else the copy that shows would open
+    # there, and the contact shade makes a dark dot of the depth behind so small a gap.
+    start['late'], under_late = (most_at(meeting(l['pos']), a.astype(float)) for l, a in ((own, on[4]), (under, alone)))
     n = len(own['pos'])
     level = {k: np.concatenate([own[k], goal[k]]) for k in KEYS} | {'tris': np.concatenate([own['tris'], n + under['tris']]), 'under': len(under['tris'])}
     start = {k: np.concatenate([start[k], under[k]]) for k in KEYS} | {'late': np.concatenate([start['late'], under_late])}

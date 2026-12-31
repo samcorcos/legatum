@@ -19,6 +19,10 @@
   so that bits of both show for fewer frames.
 - At a hard edge two faces meet in one place, and a corner there may start with the light of the wrong one. The whole edge then went dark
   half way. `grow.py` now takes the direction from the face that looks the same way.
+- Corners that meet have to go the same way at the same time, also where a triangle that shrinks into a point meets one that moves on. Else
+  the copy that shows opens there by up to 4 pixels. The contact shade takes the depth behind the gap for a hollow, and its smoothing makes
+  a soft dark dot of it, far larger than the gap. `grow.py` gives all corners in one place one timing and one depth, and `close_check.py`
+  measures the gaps.
 - Tests that only looked at the start of each level passed all of this. `nothing_strange_shows_while_a_unit_grows` looks at every frame,
   in bent poses too, for colours that none of the copies has near there.
 - A shadow from the lighter copy puts dark spots on the finer one wherever that lies a little lower: 10 to 15% of its sunlit surface has the
