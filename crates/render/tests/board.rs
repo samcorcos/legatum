@@ -935,7 +935,7 @@ fn a_town_never_changes_all_at_once() {
     // Only its flags still move.
     assert!(steps[47] * 4 < most, "it goes on: {steps:?}");
     // Zoomed in on: nothing shows at the first step, from any side, and no step after it is large.
-    let mut pair = |board: &mut Board, zoom, turn| {
+    let pair = |board: &mut Board, zoom, turn| {
         look(board, zoom, turn);
         let fine = gpu.picture(board, size);
         board.close_ups = false;
