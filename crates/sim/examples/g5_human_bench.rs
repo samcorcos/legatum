@@ -1842,7 +1842,7 @@ fn run_branch(
                     {
                         cap20 = true;
                     }
-                    // Automatic sack on capture (e.g. Celts) or bombardment destruction emits
+                    // Automatic sack on capture (e.g. Celts) emits
                     // CityRazed without CityCaptured — still counts as attacker taking/destroying target.
                     Event::CityRazed { city, by, .. }
                         if *city == target_city && next.player(*by).team == atk_team =>

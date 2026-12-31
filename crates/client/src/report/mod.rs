@@ -415,6 +415,14 @@ pub fn format_events_watching(
             continue;
         }
         let l = if let Some(b) = ctx.battles.iter().find(|b| b.i == i) {
+            // The city's own line says what the bombardment did, so a shot that did nothing has none.
+            if battle::did_nothing(b)
+                && ctx
+                    .complete()
+                    .any(|x| matches!(x, Event::CityBombarded { at, .. } if *at == b.at))
+            {
+                continue;
+            }
             let target = b.target();
             let by_unit = b.attacker.unit().is_some();
             if let Some(g) = battle::group(&volleys, target).filter(|_| by_unit && b.ranged) {
@@ -498,10 +506,6 @@ fn folded(
         } => ctx
             .complete()
             .any(|x| matches!(x, Event::AgeBegan { era: a, .. } if a == era)),
-        // When bombardment destroys a city, its destruction carries the loss.
-        Event::CityBombarded { city, .. } => ctx
-            .complete()
-            .any(|x| matches!(x, Event::CityRazed { bombed: true, city: c, .. } if c == city)),
         Event::UnitDestroyed {
             unit,
             owner,

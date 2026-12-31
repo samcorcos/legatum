@@ -450,10 +450,12 @@ function combinedAssaults(events: Event[]): Map<string, Battle[]> {
   for (const [key, group] of groups) if (group.length < 2) groups.delete(key);
   return groups;
 }
+/** A shot that found a fallen, empty city at its last population (#4380): it did no damage at all. */
+const didNothing = (b: Battle) => b.ranged && b.defender.kind === 'City' && b.damage_to_defender === 0 && b.defender_hp_after <= 0;
 /** Ranged battles grouped by defender, kept only for simultaneous multi-attacker volleys (distinct attackers sharing final defender HP). */
 function rangedVolleys(events: Event[]): Map<string, Battle[]> {
   const groups = new Map<string, Battle[]>();
-  for (const e of events) if (e.type === 'Battle' && e.ranged && typeof e.attacker === 'number') {
+  for (const e of events) if (e.type === 'Battle' && e.ranged && typeof e.attacker === 'number' && !didNothing(e)) {
     const key = assaultKey(e.defender);
     groups.set(key, [...(groups.get(key) ?? []), e]);
   }
@@ -724,7 +726,9 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
     : e.damage_to_attacker;
   const cityAlloc = cityBattleAllocation(e, ctx);
   const s = cityAlloc?.strike ?? null;
-  const totalOnly = cityAlloc !== null && (!cityAlloc.splitKnown || (s!.walls === 0 && s!.hp === 0));
+  // A shot at a city already on its last population did nothing (#4380): no health to take off.
+  const harmless = didNothing(e);
+  const totalOnly = harmless || cityAlloc !== null && (!cityAlloc.splitKnown || (s!.walls === 0 && s!.hp === 0));
   const wallsHit = !totalOnly && s !== null && s.walls > 0;
   const toDefWalls = wallsHit ? wallsLoss(s!.walls, d.owner, e.attacker_owner, mine, wallsWord) : null;
   const toDefHp = !totalOnly && !omitDefDebit && (s ? s.hp > 0 : true)
@@ -739,7 +743,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const tail = e.ranged ? ". A ranged attack, so the target couldn't hit back." : `, took ${e.damage_to_attacker}.`;
   const carryNote = s && s.past > 0 ? ` (${s.past} carried past 0 health)` : '';
   const damageDetail = totalOnly
-    ? `Dealt ${e.damage_to_defender} damage${cityAlloc!.splitKnown ? ' (city already at 0 health)' : ''}${tail}`
+    ? `Dealt ${e.damage_to_defender} damage${harmless || cityAlloc!.splitKnown ? ' (city already at 0 health)' : ''}${tail}`
     : wallsHit && s!.hp > 0
       ? `Dealt ${s!.walls} to Walls (breached) and ${s!.hp} to city health${carryNote}${tail}`
       : wallsHit
@@ -754,7 +758,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const involved = mine(e.attacker_owner) || mine(d.owner);
   const base = {
     at: e.at, from: e.attacker_at ?? null, players: [e.attacker_owner, d.owner],
-    weight: involved ? 2 as const : 1 as const, tone: battleTone(e, mine), details,
+    weight: involved ? 2 as const : 1 as const, tone: harmless ? 'neutral' as const : battleTone(e, mine), details,
   };
   const both = e.attacker_hp_after > 0 && e.defender_hp_after > 0;
   // Your unit destroyed by a rival (defending, or attacking and falling): the one line for that loss, under Losses (#2097).
@@ -771,8 +775,8 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
       return line('combat', `${atk} bombarded ${def}${where}${from && `,${from}`}: destroyed`, base);
     }
     let rangedOutcome: string;
-    if (totalOnly && cityAlloc!.splitKnown) {
-      rangedOutcome = `${defLossText} (already at 0 health)`;
+    if (harmless || (totalOnly && cityAlloc!.splitKnown)) {
+      rangedOutcome = `${harmless ? 'no damage' : defLossText} (already at 0 health)`;
     } else if (e.defender_hp_after <= 0) {
       rangedOutcome = `${defLossText}, ${d.kind === 'City' ? 'the city fell to 0 health' : 'destroyed'}`;
     } else if (wallsHit && s!.hp === 0) {
@@ -1032,41 +1036,21 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   switch (e.type) {
     case 'CityBombarded': {
       const whose = e.owner === ctx.me ? 'Your city' : `${possessiveOf(who(ctx, e.owner))} city`;
-      const killed = e.population_lost === 1 ? '1 population' : `${e.population_lost} population`;
+      const none = e.population_lost === 0;
+      const killed = `${none ? 'no' : e.population_lost} population`;
       // Rules 147: air strikes that outlasted the garrison (including the killing strike with damage to spare).
       const over = e.overkill ?? 0;
       const how = over > 0 && over === e.population_lost ? 'air strikes spilling past its garrison' : 'bombardment';
-      const overRule = 'An air strike that kills a fallen city\'s garrison with damage to spare, or a later strike that turn, kills 1 population.';
-      return line('combat', `${whose} ${ctx.cityName(e.city)} lost ${killed} to ${e.by === ctx.me ? 'your' : possessiveOf(who(ctx, e.by))} ${how}: ${e.population_left} left`, {
+      const overRule = 'An air strike that kills a fallen city\'s garrison with damage to spare, or a later strike that turn, kills 1 population, but never the last.';
+      return line('combat', `${whose} ${ctx.cityName(e.city)} lost ${killed} to ${e.by === ctx.me ? 'your' : possessiveOf(who(ctx, e.by))} ${how}: ${none ? "ranged attacks can't kill the last one" : `${e.population_left} left`}`, {
         at: e.at, players: [e.by, e.owner], weight: mine(e.owner) ? 2 : 1,
-        tone: mine(e.owner) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
+        tone: none ? 'neutral' : mine(e.owner) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
         details: [over > 0
           ? (mine(e.owner) ? `${overRule} Fighters or an Air Defence stop strikes.` : overRule)
-          : mine(e.owner) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population.'],
+          : none ? (mine(e.owner) ? 'An enemy melee unit can capture it. Move a unit in.' : mine(e.by) ? 'Move a melee unit in to take it.' : 'Only a melee unit can take it.') : mine(e.owner) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population, but never its last.'],
       });
     }
     case 'CityRazed': {
-      if (e.bombed) {
-        const cityLabel = ctx.cityName(e.city) === 'a city' ? at(ctx, e.at) : ctx.cityName(e.city);
-        const bombed = ctx.events?.find((x): x is Extract<Event, { type: 'CityBombarded' }> => x.type === 'CityBombarded' && x.city === e.city);
-        const over = bombed?.overkill ?? 0;
-        const killed = bombed && bombed.population_lost > 1 ? `its last ${bombed.population_lost} population` : 'its last population';
-        const how = bombed
-          ? (over > 0 && over === bombed.population_lost ? 'air strikes spilling past its garrison' : 'bombardment')
-          : null;
-        const reason = how ? `${killed} killed by ${how}` : 'its last population was killed';
-        const overRule = 'An air strike that kills a fallen city\'s garrison with damage to spare, or a later strike that turn, kills 1 population.';
-        const details = bombed
-          ? [over > 0
-            ? (mine(e.from) ? `${overRule} Fighters or an Air Defence stop strikes.` : overRule)
-            : mine(e.from) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population.']
-          : undefined;
-        return line(mine(e.from) && !mine(e.by) ? 'losses' : 'combat', `${who(ctx, e.by)} destroyed ${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ${cityLabel}: ${reason}`, {
-          at: e.at, players: [e.by, e.from], weight: 2,
-          tone: mine(e.from) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
-          ...(details ? { details } : {}),
-        });
-      }
       if (e.ordered) return line(e.occupied && mine(e.from) ? 'losses' : 'combat', `${who(ctx, e.by)} razed ${e.occupied ? `${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ` : ''}${at(ctx, e.at)}${e.food ? ` and gained ${e.food} Food` : e.sack_gold === undefined ? '' : ` and gained ${e.sack_gold} Gold`}`, {
         at: e.at, players: [e.by, e.from], weight: mine(e.by) || (e.occupied && mine(e.from)) ? 2 : 1,
         tone: mine(e.by) ? 'neutral' : 'bad',
@@ -2213,11 +2197,11 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
   for (const e of events) {
     // The Age line tells who entered the era first, so the first empire's own entry line folds into it.
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;
-    // When bombardment destroys a city, CityRazed carries the loss in one line.
-    if (e.type === 'CityBombarded' && events.some((x) => x.type === 'CityRazed' && x.bombed && x.city === e.city)) continue;
     // A support order that stood by a second quiet turn has one line, its stop.
     if (e.type === 'MoveBlocked' && !e.reason.startsWith(MOVE_STOPPED_PREFIX) // So has any other move that stops.
       && events.some((x) => x.type === 'MoveBlocked' && x.unit === e.unit && x.reason.startsWith(MOVE_STOPPED_PREFIX))) continue;
+    // The city's own line says what the bombardment did, so a shot that did nothing has none.
+    if (e.type === 'Battle' && didNothing(e) && events.some((x) => x.type === 'CityBombarded' && hexEq(x.at, e.at))) continue;
     if (e.type === 'UnitDestroyed') {
       const unitKey = assaultKey({ kind: 'Unit', unit: e.unit, owner: e.owner, unit_kind: e.unit_kind });
       const inAssault = assaults.has(unitKey) || !!volleys.get(unitKey)?.some((b) => b.defender_hp_after <= 0);

@@ -470,8 +470,19 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             overkill,
         } => {
             let how = bombard_how(*overkill, *population_lost);
+            let none = *population_lost == 0;
+            let lost = if none {
+                "no".into()
+            } else {
+                population_lost.to_string()
+            };
+            let left = if none {
+                "ranged attacks can't kill the last one".into()
+            } else {
+                format!("{population_left} left")
+            };
             let text = format!(
-                "{} city {} lost {population_lost} population to {} {how}: {population_left} left",
+                "{} city {} lost {lost} population to {} {how}: {left}",
                 cap(&ctx.whose(*owner)),
                 ctx.city(*city),
                 ctx.whose(*by),
@@ -480,14 +491,15 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 .at(*at)
                 .players([*by, *owner])
                 .weight(ctx.news_weight(*owner))
-                .tone(if mine(*owner) {
+                .tone(if none {
+                    Tone::Neutral
+                } else if mine(*owner) {
                     Tone::Bad
                 } else {
                     ctx.tone_for(*by, true)
                 })
         }
         Event::CityRazed {
-            city,
             from,
             by,
             at,
@@ -496,7 +508,6 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             camp,
             ordered,
             occupied,
-            bombed,
             ..
         } => {
             let category = if mine(*from) && !mine(*by) {
@@ -516,35 +527,6 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     .weight(2)
                     .tone(tone)
             };
-            if *bombed {
-                let shot = ctx.complete().find_map(|x| match x {
-                    Event::CityBombarded {
-                        city: c,
-                        population_lost,
-                        overkill,
-                        ..
-                    } if c == city => Some((*population_lost, *overkill)),
-                    _ => None,
-                });
-                let why = match shot {
-                    None => "its last population was killed".into(),
-                    Some((lost, over)) => {
-                        let last = if lost > 1 {
-                            format!("its last {lost} population")
-                        } else {
-                            "its last population".into()
-                        };
-                        format!("{last} killed by {}", bombard_how(over, lost))
-                    }
-                };
-                let text = format!(
-                    "{} destroyed {} city {}: {why}",
-                    who(*by),
-                    ctx.whose(*from),
-                    ctx.city_or_place(*city, *at)
-                );
-                return Some(base(category, text));
-            }
             let place = ctx.at(*at);
             if *ordered {
                 let gold = sack_gold

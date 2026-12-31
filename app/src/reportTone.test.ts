@@ -197,8 +197,6 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CityRazed: [
     ['yours sacked', ev({ type: 'CityRazed', city: 1, from: 0, by: 2, at }), 'bad'],
     ['you sacked', ev({ type: 'CityRazed', city: 1, from: 2, by: 0, at }), 'good'],
-    ['yours bombarded to ruins', ev({ type: 'CityRazed', city: 1, from: 0, by: 2, at, bombed: true }), 'bad'],
-    ['you bombarded theirs to ruins', ev({ type: 'CityRazed', city: 1, from: 2, by: 0, at, bombed: true }), 'good'],
   ],
   CityRazeTick: [
     ['you razing', ev({ type: 'CityRazeTick', city: 1, owner: 0, from: 2, at, population_left: 2, gold: 10 }), 'neutral'],
@@ -242,6 +240,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CityBombarded: [
     ['your city bombarded', ev({ type: 'CityBombarded', city: 1, owner: 0, by: 2, at, population_lost: 1, population_left: 2 }), 'bad'],
     ['you bombarded theirs', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 1, population_left: 1 }), 'good'],
+    ['you shot at their last population', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 0, population_left: 1 }), 'neutral'],
     ['your strikes outlasted their garrison', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 2, population_left: 1, overkill: 2 }), 'good'],
   ],
   CityLooted: [

@@ -1148,7 +1148,6 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
                 camp: None,
                 ordered: true,
                 occupied,
-                bombed: false,
             });
         } else {
             shrink_territory(state, city, events);
