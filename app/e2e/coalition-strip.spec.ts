@@ -80,6 +80,41 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   });
 }
 
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`the pact shows no army of an empire you haven't met at ${width}x${height} (#4644)`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await open(page);
+  const { leader, enemy } = await stage(page);
+  // You, an empire you know and one you have not met; then the leader itself unmet.
+  const pledge = (unmetLeader: boolean) => page.evaluate(({ leader, enemy, unmetLeader }) => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    const v: PlayerView = structuredClone(s.views![s.seat]!);
+    const stranger = v.standings.map((x) => x.team).find((t) => ![v.team, leader, enemy].includes(t))!;
+    const hidden = unmetLeader ? leader : stranger;
+    v.diplomacy.met = v.standings.map((x) => x.team).filter((t) => t !== hidden);
+    v.diplomacy.relations = v.diplomacy.relations.filter((r) => r.a !== hidden && r.b !== hidden);
+    const part = (team: number, army: number, reach: number) => ({ team, army, reach, counted: true, points: (army * reach) / 100, ...(reach < 100 ? { distance: 12 } : {}) });
+    const parts = [part(v.team, 520, 100), part(enemy, 600, 50), ...(unmetLeader ? [] : [part(stranger, 7776, 50)])];
+    v.diplomacy.pact = { target: leader, members: parts.map((p) => p.team), strength: parts.reduce((n, p) => n + p.points, 0), target_strength: 8888, launch_percent: 100, parts };
+    store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+  }, { leader, enemy, unmetLeader });
+  await openRivals(page);
+  const line = page.getByTestId('coalition-pact');
+  const tip = page.locator('[role="tooltip"]').filter({ hasText: 'army points' });
+  for (const unmetLeader of [false, true]) {
+    await page.mouse.move(5, height / 2);
+    await pledge(unmetLeader);
+    await expect(line).toContainText(unmetLeader ? "You haven't met the leader. Its army strength is unknown." : "at least 820\u00a0of\u00a08,888. You haven't met every member.");
+    await line.locator('.rv-coalition-tip').hover();
+    await expect(tip).toContainText(`so you can't tell how close they are to declaring War.`);
+    await expect(tip).not.toContainText(unmetLeader ? /8,888|Total|tiles/ : /7,776|3,888|4,708|Total/);
+    const box = (await tip.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-unmet-${unmetLeader ? 'leader' : 'member'}.png` });
+  }
+});
+
 test('the advisor points at Join the coalition the first time it appears', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
