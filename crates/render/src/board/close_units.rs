@@ -182,6 +182,11 @@ impl CloseUnits {
 }
 
 impl Board {
+    /// The finer packs that the view asks for now. They come after everything a first picture needs.
+    pub fn packs_close(&self) -> Vec<String> {
+        self.close_units.wanted().to_vec()
+    }
+
     /// Say whether a piece has a finer pack, for a test of one that is not in the game.
     pub fn offer_close(&mut self, piece: &str, has: bool) {
         let name = format!("unit-{piece}");

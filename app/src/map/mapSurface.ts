@@ -48,8 +48,6 @@ interface WebMap extends TableRenderer, PageHost {
   packs_wanted(): string[];
   /** The packs this seat will probably need next, by what it knows. */
   packs_ahead(): string[];
-  /** The finer packs for what the view is near. */
-  packs_close(): string[];
   install_pack(name: string, files: PackFiles): void;
   /** Does a small part of the work a new map brings, and says whether all of it is done. */
   get_ready(): boolean;

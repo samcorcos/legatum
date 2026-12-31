@@ -279,8 +279,7 @@ fn screen(other: &str) -> [f32; 3] {
 }
 
 /// Draws the packets in the folder `LEGATUM_BOARD`. `LEGATUM_SCREEN` is its screen: how wide, how high and how
-/// sharp, "1440 900 2" if it doesn't say. With `LEGATUM_LIGHT=1` each view has a
-/// second picture, `-light`, in which towns keep their lighter models from close by.
+/// sharp, "1440 900 2" if it doesn't say.
 #[test]
 #[ignore = "draws pictures to look at"]
 fn pictures() {
@@ -288,23 +287,14 @@ fn pictures() {
     let gpu = gpu().unwrap();
     let [wide, high, density] = screen("1440 900 2");
     let mut board = packets(&gpu, &folder);
-    let ways = match std::env::var("LEGATUM_LIGHT") {
-        Ok(_) => &[(true, ""), (false, "-light")][..],
-        Err(_) => &[(true, "")],
-    };
-    let size = [wide, high].map(|v| (v * density) as u32);
     for (name, [x, y, zoom, lean, turn]) in views(&folder) {
         board
             .set_view([x, y], zoom, lean, turn, [wide, high])
             .unwrap();
-        for &(close_ups, tail) in ways {
-            board.close_ups = close_ups;
-            let close = board.packs_close();
-            gpu.install(&mut board, &close);
-            gpu.picture(&mut board, size)
-                .save(folder.join(format!("{name}{tail}.png")))
-                .unwrap();
-        }
+        let size = [wide, high].map(|v| (v * density) as u32);
+        gpu.picture(&mut board, size)
+            .save(folder.join(format!("{name}.png")))
+            .unwrap();
     }
 }
 
@@ -434,7 +424,6 @@ impl Timed {
 /// Times the packets in `LEGATUM_BOARD`, and the same game after a hex and after a turn, at the size of a full screen.
 /// Run it on a quiet machine. `LEGATUM_FRAMES` is how many frames each movement takes, and `LEGATUM_NEXT` holds the
 /// packets of the same game a turn later. With `LEGATUM_ROAM` it only roams, for the pass mark in `plans/tabletop.md`.
-/// With `LEGATUM_NEAR`, a view as "x y zoom lean", it times that one alone, with the towns' lighter and finer models in turn.
 #[test]
 #[ignore = "takes a quiet machine"]
 fn timings() {
@@ -483,24 +472,6 @@ fn timings() {
     board
         .install_page(d, q, [2048; 2], [0.; 2], [3400.; 2], send)
         .unwrap();
-    if let Ok(near) = std::env::var("LEGATUM_NEAR") {
-        let mut near = near.split(' ').map(|n| n.parse::<f32>().unwrap());
-        let view: [f32; 4] = std::array::from_fn(|_| near.next().unwrap());
-        board.set_view([view[0], view[1]], view[2], view[3], 0., [1440., 900.]);
-        let close = board.packs_close();
-        gpu.install(&mut board, &close);
-        for _ in 0..3 {
-            for (fine, name) in [(false, "light"), (true, "fine")] {
-                board.close_ups = fine;
-                for moves in ["hold", "pan", "zoom"] {
-                    let name = format!("{name} {moves}");
-                    run(&mut board, moves, view, true, nothing).report(&name);
-                }
-                println!("strokes and triangles {:?}", board.work());
-            }
-        }
-        return;
-    }
     if std::env::var("LEGATUM_ROAM").is_ok() {
         for _ in 0..3 {
             run(&mut board, "roam", [1700., 700., 1.25, 50.], true, nothing).report("roam");
@@ -846,54 +817,6 @@ fn another_player_never_sees_the_ground_of_the_last() {
             );
         }
     }
-}
-
-/// The finer models of a town are asked for only by a near view, and change nothing from further off or without them.
-#[test]
-fn a_town_shows_more_only_from_close_by() {
-    let Some(gpu) = gpu() else {
-        return eprintln!("skipped: no graphics here");
-    };
-    let (packet, known) = land(|_| true);
-    let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
-    let mut board = small_board(&gpu, &packet, shores(&known, 4., [128, 0, 0, 0]));
-    let city = |walls: u8| serde_json::json!([0, [(tile, 10, 1, 1, "Rome", walls, 1, 0)]]);
-    board.update_cities(&city(1).to_string()).unwrap();
-    let mut roads = vec![0; known.len()];
-    roads[tile as usize] = 1;
-    board.update_roads(&roads).unwrap();
-    gpu.packs(&mut board);
-    let see = |board: &mut Board, zoom: f32| {
-        board
-            .set_view(middle(tile), zoom, 50., 0., [480., 300.])
-            .unwrap();
-        let asks = board.packs_close();
-        (gpu.picture(board, [960, 600]), asks)
-    };
-    let apart = |a: &image::RgbaImage, b: &image::RgbaImage| {
-        let far =
-            |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..3).any(|k| a[k].abs_diff(b[k]) > 8);
-        a.pixels().zip(b.pixels()).filter(far).count()
-    };
-    let (off, asks) = see(&mut board, 1.5);
-    assert!(asks.is_empty(), "{asks:?} at play zoom");
-    let (near, asks) = see(&mut board, 4.);
-    assert_eq!(asks, ["town-ancient-close"]);
-    gpu.install(&mut board, &asks);
-    let (fine, asks) = see(&mut board, 4.);
-    assert!(asks.is_empty());
-    assert!(apart(&near, &fine) > 20_000, "{}", apart(&near, &fine));
-    assert_eq!(apart(&off, &see(&mut board, 1.5).0), 0);
-    // The switch for a lower drawing quality.
-    board.close_ups = false;
-    assert_eq!(apart(&near, &see(&mut board, 4.).0), 0);
-    board.close_ups = true;
-    // Walls that come later stand in the near view too.
-    board.update_cities(&city(0).to_string()).unwrap();
-    let open = see(&mut board, 4.).0;
-    assert!(apart(&fine, &open) > 5_000);
-    board.update_cities(&city(1).to_string()).unwrap();
-    assert_eq!(apart(&fine, &see(&mut board, 4.).0), 0);
 }
 
 /// Nor do the last player's Walls stand round a town whose own models have yet to come.

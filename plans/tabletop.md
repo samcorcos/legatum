@@ -102,14 +102,7 @@ the body still snaps.
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
 
-From close by a town is drawn from a second, finer pack (`close.rs`, #4454): `town-ancient-close` so far. It has a model of the same name,
-outline and height for every lot, dressings that stick out of it (`lot+a` to `lot+d`), the pieces of the Walls, and a list `fill` of what stands
-in the gaps (`plan/fill.rs`). The page fetches it when a view first comes near such a town (`packs_close`), after a picture is up. It shows
-above 1.7 page pixels to a unit, and the dressings and the fill grow up by 2.3. `tools/art/tabletop/cities/ancient_close.py` makes it. **For another
-age**, write such a module, add it to `AGES` in `build.py` and to `close::pack`. The build refuses a house with another outline or height
-than its lighter copy.
-
-A unit can have a finer copy too (`close_units.rs`, #4543): a pack `unit-<name>-close` with a mesh, a skin and paint, and no poses, because it
+A unit can have a finer copy (`close_units.rs`, #4543): a pack `unit-<name>-close` with a mesh, a skin and paint, and no poses, because it
 bends by those of `unit-<name>`. It grows out of the lighter copy with the zoom, and never cuts over (`growing` in `models.wgsl`): each corner
 also has a start on the coarser copy, which `grow.py` works out as the pack is written. `packs_close` names it once such a unit is near. It is let go of after 30 seconds away. **To add one,** write
 it with `pack.py` and `poses_of`, check it with `tools/art/tabletop/close_check.py`, and add the piece to `close_units::PIECES`.

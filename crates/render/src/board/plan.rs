@@ -18,7 +18,6 @@ use std::cell::{Cell, OnceCell};
 use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_3, PI, TAU};
 
-pub mod fill;
 mod grid;
 
 /// What a lot of a late city is to its streets (`grid.rs`).
@@ -1314,39 +1313,6 @@ mod tests {
                                 from_roads(c, square(tile), roads) > ROAD - 0.01,
                                 "{look:?} {roads:b}"
                             );
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// What a near view adds stays off everything a player reads: houses, lanes, roads, the wall and the water.
-    #[test]
-    fn what_fills_the_gaps_keeps_clear_of_all_that_stands() {
-        let river = |[_, y]: [f32; 2]| 24. - y;
-        let fine = Pack::read(&pack::files("town-ancient-close")).unwrap();
-        let small = fill::small(&fine).unwrap();
-        for look in &LOOKS[..1] {
-            let lots = town(look.0);
-            for people in towns::SIZES {
-                let look = (look.0, look.1, people);
-                for (tile, roads) in [(3, 0), (40, 0b1), (77, 0b1001), (512, 0b10110), (9, 63)] {
-                    let open = site(&lots, tile, look, roads, &river);
-                    let shut = walled(look, site(&lots, tile, look, roads, &river));
-                    for site in [open, shut] {
-                        let plan = of(&lots, look, &site);
-                        let new = fill::fill(&plan, &small, &site);
-                        assert_eq!(new, fill::fill(&plan, &small, &site));
-                        assert!(new.len() > plan.places.len() / 3, "{look:?}: {}", new.len());
-                        for (n, p) in new.iter().enumerate() {
-                            let others = plan.places.iter().chain(&new[..n]);
-                            assert!(!others.into_iter().any(|o| o.meets(p, 0.)));
-                            for c in p.corners(0.) {
-                                assert!(site.room.inside(c) > EDGE - 0.01 && river(c) > BANK);
-                                assert!(from_roads(c, square(tile), roads) > ROAD - 0.01);
-                                assert!(plan.walls.as_ref().is_none_or(|w| w.holds(c)));
-                            }
                         }
                     }
                 }

@@ -87,11 +87,6 @@ impl Settling {
         }
     }
 
-    /// Whether a town has yet to come to rest.
-    pub fn moves(&self, tile: u32) -> bool {
-        self.town(tile).is_some()
-    }
-
     /// How a town that has not come to rest came to its hex.
     pub fn town(&self, tile: u32) -> Option<&Came> {
         let key = (Kind::Town, tile);
