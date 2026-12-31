@@ -294,15 +294,17 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
       {city && (() => { const site = tombSiteAt(view, city.id); return site ? <div className="tilecard-row tilecard-goal-city planned" data-testid="tile-goal-tomb-site"><Icon name={GOAL_CITY_ICON.tomb} size={14} /> {tombSiteLine(reader, site)}</div> : null; })()}
       {/* Production is private (pillar 6): only your own city's banner meter gets this tooltip line. */}
       {city && city.visible && city.owner === view.me && (() => {
-        const p = productionProgress(city, faction);
+        // This turn's orders applied: a build a mission takes from the governor loses its bonus.
+        const planned = cityAfterOrders(view, city, orders);
+        const p = productionProgress(planned, faction);
         if (!p) return null;
         const name = p.item ? itemName(p.item, faction) : null;
         // A choice made this turn shows at once, as it does on the banner beside this card.
         const chosen = pendingProduction(orders, city.id);
-        const option = chosen && !sameItem(chosen, city.detail?.producing ?? null) ? cityAfterOrders(view, city, orders).detail?.options.find((o) => sameItem(o.item, chosen)) : undefined;
+        const option = chosen && !sameItem(chosen, city.detail?.producing ?? null) ? planned.detail?.options.find((o) => sameItem(o.item, chosen)) : undefined;
         const chosenText = chosen && option ? `Chosen this turn: ${itemName(chosen, faction)}${option.turns > 0 ? ` · ${option.turns} turn${option.turns === 1 ? '' : 's'}` : ''}` : null;
         // A project never finishes, so it shows its per-turn result, never a fraction of a zero cost.
-        const d = city.detail!;
+        const d = planned.detail!;
         // Grow with an item queued after it ends when the city grows, so the line names what starts next.
         const next = isGrow(p.item) ? productionQueue(orders, city.id, d.producing, d.production_queue)[1] : undefined;
         const ongoing = p.item?.kind === 'Project' ? projectRate(p.item.project, d.yields, faction, city.population, d) : null;

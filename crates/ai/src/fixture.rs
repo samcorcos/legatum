@@ -682,6 +682,7 @@ impl ViewBuilder {
             colony: false,
             province: None,
             governed: false,
+            normal_speed: None,
             governor_next: None,
             asks_forge: false,
 

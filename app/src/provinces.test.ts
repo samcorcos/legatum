@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { provincePattern } from './map/provinceDots';
 import { productionQueue } from './orders';
-import { beforeRunByHand, effectiveFocus, FORGE, forgeAnswer, governedNote, joinsText, onlyGovernor, runByHandAnswer, withForge, withProvinceFocus, withRunByHand } from './provinces';
-import type { Order, ProductionItem, Province } from './types';
+import { beforeRunByHand, cityAfterTakeover, effectiveFocus, FORGE, forgeAnswer, governedNote, joinsText, onlyGovernor, runByHandAnswer, withForge, withProvinceFocus, withRunByHand } from './provinces';
+import type { CityView, Order, PlayerView, ProductionItem, Province } from './types';
 
 const P: Province = { id: 7, name: 'Raetia', focus: 'Food', cities: [3] };
 
@@ -56,4 +56,22 @@ it('puts a focus and a declined Forge before the city you take over, whose provi
   const taken = withRunByHand([], 3);
   expect(withProvinceFocus(taken, P, 'Gold').map((o) => o.type)).toEqual(['SetProvinceFocus', 'RunByHand']);
   expect(beforeRunByHand(taken, { type: 'DeclineForge', city: 3 }).map((o) => o.type)).toEqual(['DeclineForge', 'RunByHand']);
+});
+
+it('drops the governor’s boost from a build a mission or the player takes over', () => {
+  const gold: ProductionItem = { kind: 'Project', project: 'Gold' }, science: ProductionItem = { kind: 'Project', project: 'Science' };
+  const yields = (g: number, food = 10) => ({ total: { food, production: 20, gold: g, science: 0 }, sources: [] });
+  const city = { id: 3, owner: 0, population: 4, detail: { governed: true, producing: gold, yields: yields(11), idle_yields: yields(5), normal_speed: { yields: yields(10), turns: null },
+    turns_to_complete: null, turns_to_grow: 1, food_stored: 0, growth_threshold: 9, resistance: 0 } } as unknown as CityView;
+  const view = (next: ProductionItem) => ({ me: 0, missions: [{ player: 0, chapter: 7, route: 2, status: 'available', cities: [{ city: 3, next }] }] }) as unknown as PlayerView;
+  const begin: Order = { type: 'PursueMission', chapter: 7, route: 2, city: 3 };
+  const after = (orders: Order[], next = gold) => cityAfterTakeover(view(next), city, orders).detail!;
+  expect(after([])).toBe(city.detail);
+  // The Mongols’ tank brigade, begun where the governor already runs its Gold project.
+  expect(after([begin])).toMatchObject({ governed: false, producing: gold, yields: yields(10), turns_to_grow: 5 });
+  expect(after([begin], science)).toBe(city.detail);
+  expect(after([{ ...begin, city: 4 }])).toBe(city.detail);
+  // Run by hand, the governor's project ends and the city waits for a choice.
+  expect(after([{ type: 'RunByHand', city: 3 }])).toMatchObject({ governed: false, producing: null, yields: yields(5) });
+  expect(after([{ type: 'RunByHand', city: null }])).toBe(city.detail);
 });

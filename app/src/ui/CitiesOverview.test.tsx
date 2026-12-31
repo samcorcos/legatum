@@ -83,6 +83,14 @@ it('groups cities by who runs them, sets a province’s focus, and offers no Aut
   expect(host.querySelector('[data-testid="run-by-hand-chosen"]')!.textContent).toContain('Second city');
 });
 
+it.each([['Inca', ['Balanced', 'Food', 'Industry', 'Science']], ['Egypt', ['Balanced', 'Food', 'Gold', 'Science']]] as const)('offers %s only what its governors can put first', async (faction, offered) => {
+  const view = await citiesView(), mine = view.cities.filter((c) => c.owner === view.me);
+  view.players.find((p) => p.id === view.me)!.faction = faction;
+  view.provinces = { hand_run: [], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [mine[1]!.id] }], next_name: null, replacements: [], offer: false };
+  await openOverview(view);
+  expect([...host.querySelectorAll('[data-testid="province-focus"] button')].map((b) => b.textContent)).toEqual(offered);
+});
+
 const rowIds = () => [...host.querySelectorAll<HTMLElement>('[data-testid="city-row"]')].map((row) => Number(row.dataset.city));
 
 it('sorts a column ascending and reverses it on the next click', async () => {

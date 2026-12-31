@@ -927,6 +927,14 @@ fn taken_on(state: &GameState, c: &City, turn: u32) -> bool {
     })
 }
 
+/// A governor's build at normal speed (`CityDetail::normal_speed`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NormalSpeed {
+    pub yields: CityYields,
+    /// Turns to finish; None for a project or with no output.
+    pub turns: Option<i32>,
+}
+
 /// Full detail, only for this player's own cities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityDetail {
@@ -1065,6 +1073,10 @@ pub struct CityDetail {
     /// Provinces: the governor picked the active build, so it is built with the boost.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub governed: bool,
+    /// Provinces: the active build without the governor's boost, for a player or a mission that
+    /// takes it over. Only in a person's full view of a `governed` city.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal_speed: Option<NormalSpeed>,
     /// Provinces: what the governor builds after the active item if nobody orders anything. Only
     /// in a person's own full view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3181,6 +3193,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         colony: state.overseas(c.pos) && !crate::limited_wars::is_occupied(state, c),
         province: crate::provinces::province_of(state, c).map(|p| p.id),
         governed: crate::provinces::boosted(c, c.producing),
+        normal_speed: None,
         governor_next: None,
         asks_forge: false,
     }
@@ -4708,7 +4721,7 @@ fn city_detail(
     } else {
         0
     };
-    let production_turns = |remaining| {
+    let turns_at = |surplus: i32, production: i32, remaining| {
         if c.resistance > 0 {
             None
         } else {
@@ -4724,6 +4737,28 @@ fn city_detail(
             turns_needed(remaining, rate)
         }
     };
+    let production_turns = |remaining| turns_at(surplus, production, remaining);
+    let normal_speed = (full && crate::provinces::boosted(c, c.producing)).then(|| {
+        let mut plain = c.clone();
+        plain.governor_pick = None;
+        let mut yields = economy::city_yields_for_item_with_export(
+            state,
+            &plain,
+            c.producing,
+            &base,
+            full,
+            corridor_out,
+        );
+        apply_food(&mut yields, c.producing);
+        let turns = production_cost.and_then(|cost| {
+            turns_at(
+                yields.total.food - FOOD_PER_POP * c.population,
+                yields.total.production,
+                cost - c.production_stored,
+            )
+        });
+        NormalSpeed { yields, turns }
+    });
     // Items whose only missing requirement is population: they could continue at their
     // minimum size (a Settler's population gate also applies while it is built).
     let population_unlocks: Vec<PopulationUnlock> = if full {
@@ -5160,6 +5195,7 @@ fn city_detail(
         colony: state.overseas(c.pos) && !crate::limited_wars::is_occupied(state, c),
         province: crate::provinces::province_of(state, c).map(|p| p.id),
         governed: crate::provinces::boosted(c, c.producing),
+        normal_speed,
         governor_next: crate::provinces::province_of(state, c)
             .filter(|_| state.player(c.owner).is_human)
             .and_then(|p| crate::governor::choose(state, c, p.focus, c.producing)),

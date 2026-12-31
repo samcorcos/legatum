@@ -665,6 +665,8 @@ export interface CityDetail {
   province?: number;
   /** The governor picked the current build, so it gets +10% Production. */
   governed?: boolean;
+  /** That build without the governor's bonus, for when you or a mission take it over. */
+  normal_speed?: { yields: CityYields; turns: number | null };
   /** What the governor builds next if nobody orders anything. */
   governor_next?: ProductionItem;
   /** The governor asks whether to build a Forge here. */

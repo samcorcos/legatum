@@ -169,7 +169,7 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 
 **No surprise endings.** The race is public and winning claims stand on the map where rivals can march on them ([Principles of Victory](principles-of-victory.md)).
 
-**Setup options:** map size, permanent teams, AI level, optional rule betas (Provinces, Campaigns, Colonies).
+**Setup options:** map size, permanent teams, AI level, optional rule betas (Campaigns, Colonies).
 
 A 40-turn mode, Blitz, was removed for now ([2026-12-29 decision](decisions/2026-12/29-remove-blitz.md)).
 

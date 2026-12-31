@@ -214,6 +214,26 @@ fn a_mission_takes_over_what_the_governor_was_already_making() {
     }
     let c = s.cities.get_mut(&city).unwrap();
     (c.producing, c.governor_pick) = (Some(gold), Some(gold));
+    // The view says what the project makes with the governor's boost, and without it.
+    let detail = |s: &GameState| {
+        let v = player_view(s, ME);
+        v.cities
+            .into_iter()
+            .find(|c| c.id == city)
+            .unwrap()
+            .detail
+            .unwrap()
+    };
+    let mut plain = s.clone();
+    plain.cities.get_mut(&city).unwrap().governor_pick = None;
+    let (with, without) = (detail(&s), detail(&plain));
+    let normal = with.normal_speed.as_ref().unwrap();
+    assert!(with.governed && with.yields != normal.yields);
+    assert_eq!(
+        (&normal.yields, normal.turns),
+        (&without.yields, without.turns_to_complete)
+    );
+    assert_eq!(without.normal_speed, None);
     let begin = Order::PursueMission {
         chapter: slot.chapter,
         route: slot.route,

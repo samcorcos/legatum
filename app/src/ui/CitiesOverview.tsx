@@ -173,7 +173,7 @@ export function CitiesOverview() {
             {groups.map((g) => <tbody key={g.key} data-testid={g.title ? 'city-group' : undefined}>
               {g.title && <tr className="co-group"><th scope="rowgroup" colSpan={visibleColumns.length + 1}><div>
                 <b>{g.title}</b><span className="co-sub">{g.rows.length} {g.rows.length === 1 ? 'city' : 'cities'}</span>
-                {g.province && <FocusPicker province={g.province} orders={orders ?? []} disabled={readOnly} />}
+                {g.province && <FocusPicker province={g.province} faction={faction} orders={orders ?? []} disabled={readOnly} />}
               </div></th></tr>}
               {g.rows.map((row) => (
                 <tr key={row.id} data-testid="city-row" data-city={row.id} className={row.idle && !tomb ? 'idle' : undefined} onClick={() => go(row)}>

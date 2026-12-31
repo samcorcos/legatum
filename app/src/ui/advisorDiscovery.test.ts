@@ -1448,6 +1448,13 @@ describe('feature discovery', () => {
       steps: [{ target: { kind: 'tile', hex: city.pos } }, { target: { kind: 'control', name: 'provinceFocus' } }] });
     ctx.selection = { kind: 'city', id: city.id };
     expect(discoverySuggestion(ctx, left, [], {})?.current).toBe(1);
+    // It names only what this people's governors can put first.
+    const me = view.players.find((p) => p.id === view.me)!, people = me.faction;
+    for (const [faction, list] of [['Rome', 'Food, Industry, Gold or Science'], ['Inca', 'Food, Industry or Science'], ['Egypt', 'Food, Gold or Science']] as const) {
+      me.faction = faction;
+      expect(JSON.stringify(discoverySuggestion(ctx, left, [], {}))).toContain(`Choose what comes first: ${list}.`);
+    }
+    me.faction = people;
     expect(discoveriesUsed([{ type: 'SetProvinceFocus', province: 0, focus: 'Industry' }])).toContain('provinceFocus');
     expect(discoverySuggestion(ctx, left, ['provinceFocus'], {})?.id).not.toBe('provinceFocus');
     view.turn = 120;

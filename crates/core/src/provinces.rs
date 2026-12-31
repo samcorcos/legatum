@@ -240,7 +240,7 @@ pub(crate) fn reconcile(state: &mut GameState, events: &mut Vec<Event>) {
 /// hand. Largest first, then the older city.
 pub fn replacements(state: &GameState, player: PlayerId) -> Vec<CityId> {
     let own = &state.player(player).provinces;
-    if own.hand_run.len() >= HAND_RUN_CITIES {
+    if own.provinces.is_empty() || own.hand_run.len() >= HAND_RUN_CITIES {
         return Vec::new();
     }
     let by_hand = |c: CityId| {

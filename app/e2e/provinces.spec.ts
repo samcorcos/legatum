@@ -1,4 +1,4 @@
-// Provinces (Beta, issue #4107) on the real engine: five cities you run, a province whose governor builds, its focus,
+// Provinces (issue #4107) on the real engine: five cities you run, a province whose governor builds, its focus,
 // the Settler's preview, the Forge question, the offer of a city to run by hand, and an occupied city.
 // PROVINCES_SHOTS=<dir> keeps the pictures.
 import { mkdirSync } from 'node:fs';

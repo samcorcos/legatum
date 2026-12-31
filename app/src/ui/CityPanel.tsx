@@ -71,7 +71,7 @@ import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, factoryNote, industryBuildingRecipe, isIndustryMode } from '../industry';
 import { FocusPicker } from './ProvinceControls';
 import { isOccupied, occupiedLine, settleButton } from '../limitedWars';
-import { foodEaten, governedNote, governorNext, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runsItself } from '../provinces';
+import { foodEaten, governedNote, governorNext, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runByHandAnswer, runsItself } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -560,7 +560,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const whyUnavailable = (u: UnavailableOption) => unavailableText(u, city.name, city.population, growth, itemName(u.item, faction), foodTaken?.short);
   const standingQueue = [...(d.producing ? [d.producing] : []), ...(d.production_queue ?? [])];
   const queueSig = queue.map(itemKey).join('|');
-  const changeQueue = (items: ProductionItem[]) => { setQueueNotice(null); editOrders((o) => setProductionQueue(o, city.id, playerQueue(city, queue, items), standingQueue), 'queue'); };
+  const changeQueue = (items: ProductionItem[]) => { setQueueNotice(null); editOrders((o) => setProductionQueue(o, city.id, playerQueue(standing, queue, items), standingQueue), 'queue'); };
   const refuseQueueEdit = (text: string) => { feel.invalid(); setQueueNotice({ city: city.id, queueSig, text }); };
   const queueEditCtx = { producing: d.producing, buildings: d.buildings, options: listOptions, unavailable: listUnavailable, nameOf: placedName };
   const append = (item: ProductionItem, from?: Element | null) => {
@@ -1215,7 +1215,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />}
 
         {province && d.governed && !buildChanged && <div className="cp-now-mission" data-testid="now-governed">{governedNote(faction, d.producing)}</div>}
-        {province && !producing && !waitingQueue && <div className="cp-now-mission">The governor picks at turn end.</div>}
+        {province && runByHandAnswer(orders) !== city.id && !producing && !waitingQueue && <div className="cp-now-mission">The governor picks at turn end.</div>}
         {missionNote && <div className="cp-now-mission" data-testid="now-mission"><Icon name={MISSION_ICON} size={12} className="ui-mark" />{missionNote}</div>}
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
 
@@ -1355,7 +1355,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
 
       {province && <section className="cp-block pv-card" data-testid="city-province" aria-label={province.name}>
         <div className="pv-card-head"><b>{province.name}</b><small>Its governor puts first:</small></div>
-        <FocusPicker province={province} orders={orders} disabled={observerActive || view.finished} />
+        <FocusPicker province={province} faction={faction} orders={orders} disabled={observerActive || view.finished} />
       </section>}
       {!held && nowBlock}
 

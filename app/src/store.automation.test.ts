@@ -94,4 +94,3 @@ it('excludes persisted automation from the idle cycle and rejects planning for t
   const teammate = { ...view, me: 1 } as PlayerView;
   expect(JSON.parse(explore_step(JSON.stringify(teammate), 0))).toBeNull();
 });
-

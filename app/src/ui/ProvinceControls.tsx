@@ -1,18 +1,18 @@
 // Provinces: what a province puts first, the province card in one of its cities, and the choice of a city to run
 // by hand. The Cities screen, the city panel and the questions on the map share them, so each says and orders the same thing.
 import { feel } from '../feel';
-import { effectiveFocus, FOCUS_RULE, PROVINCE_FOCUSES, withoutRunByHand, withProvinceFocus, withRunByHand } from '../provinces';
+import { effectiveFocus, FOCUS_RULE, provinceFocuses, withoutRunByHand, withProvinceFocus, withRunByHand } from '../provinces';
 import type { CityRow } from '../citiesOverview';
 import { useGame } from '../store';
-import type { Order, PlayerView, Province } from '../types';
+import type { Faction, Order, PlayerView, Province } from '../types';
 import { signed, YieldIcon } from './bits';
 import './ProvinceControls.css';
 
-/** The five things a governor can put first. */
-export function FocusPicker({ province, orders, disabled }: { province: Province; orders: readonly Order[]; disabled: boolean }) {
+/** The things this people's governors can put first. */
+export function FocusPicker({ province, faction, orders, disabled }: { province: Province; faction: Faction | undefined; orders: readonly Order[]; disabled: boolean }) {
   const focus = effectiveFocus(province, orders);
   return <div className="pv-focus" role="radiogroup" aria-label={`What ${province.name} puts first`} title={FOCUS_RULE} data-testid="province-focus" data-advisor="provinceFocus">
-    {PROVINCE_FOCUSES.map((f) => <button key={f} type="button" role="radio" aria-checked={focus === f} className={focus === f ? 'on' : ''} disabled={disabled}
+    {provinceFocuses(faction).map((f) => <button key={f} type="button" role="radio" aria-checked={focus === f} className={focus === f ? 'on' : ''} disabled={disabled}
       onClick={() => { useGame.getState().editOrders((list) => withProvinceFocus(list, province, f), 'commit'); feel.select(); }}>{f}</button>)}
   </div>;
 }

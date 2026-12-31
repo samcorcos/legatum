@@ -1,7 +1,8 @@
 /** One-time lessons for useful optional controls, independent of the AI's chosen orders. */
 import { canTrade, handOrder, howToGet, sellable } from '../market';
 import { isExploring } from '../automation';
-import { missionAt } from '../missions/model';
+import { missionAt, orList } from '../missions/model';
+import { provinceFocuses } from '../provinces';
 import { RECURSIVE_AI_PERCENT, canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../deals';
@@ -204,7 +205,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const province = !ctx.placingBuild && available('provinceFocus') ? v.provinces?.provinces[0] : undefined;
   const governed = province && cities.find((c) => province.cities.includes(c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
   if (governed) return lesson('provinceFocus', `Guide ${province.name}`,
-    'A governor develops this province for you. Choose what comes first: Food, Industry, Gold or Science.',
+    `A governor develops this province for you. Choose what comes first: ${orList(provinceFocuses(faction).filter((f) => f !== 'Balanced'))}.`,
     [
       { instruction: `${click} ${governed.name}.`, target: { kind: 'tile', hex: governed.pos } },
       { instruction: `${click} what comes first.`, target: control('provinceFocus') },
