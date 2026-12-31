@@ -56,6 +56,19 @@ const orders = () => useGame.getState().orders[0];
 const pay = (over: Partial<Concession>): Concession => ({ payer: THEM, recipient: 0, ...over });
 const coal = (n: number) => ({ resource: { resource: 'Coal' as const, amount: n } });
 
+it('says what a mission of yours needs from this Peace, and nothing before the army did its part', async () => {
+  const asks = (taken: CityId[], claimed?: CityId[]) => ({ player: 0, chapter: 5, route: 1, status: 'active', demand: { payer: THEM, gold: 100, fought: true, taken, claimed } }) as never;
+  await open({});
+  expect($('settle-mission')).toBeNull();
+  const show = (m: never) => act(() => useGame.setState({ views: [{ ...view, players: view.players.map((p) => (p.id === 0 ? { ...p, faction: 'Germany' } : p)), missions: [m] } as PlayerView] }));
+  show(asks([]));
+  expect($('settle-mission')).toBeNull();
+  show(asks([10]));
+  expect($('settle-mission')!.textContent).toMatch(/^Mission “Stay until they pay”: give back .+ for 100 Gold\.$/);
+  show(asks([10], [11]));
+  expect($('settle-mission')!.textContent).toMatch(/, but not .+: that would count for an older mission\.$/);
+});
+
 it('keeps a city and what is locked, and fills in only the rest', async () => {
   await open({});
   expect($('deal-verdict')!.textContent).toContain('You ask for nothing yet.');

@@ -4,12 +4,16 @@ use crate::rules::cities::tests::{P0, P1, at, found, test_game};
 use crate::{resolve_turn, scoring, validate_orders};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The payment a mission asks for in a Peace.
+mod demand;
 /// The rival cities a mission names.
 mod named;
 /// Limited wars: what an army holds before a Peace gives it the city.
 mod occupied;
 /// What the design review of 2026-12-27 found could go wrong in play.
 mod play;
+/// Which rival cities an army can get to.
+mod reach;
 /// Prizes and the supply they use.
 /// What an independent review reproduced on 2026-12-28.
 mod review;
@@ -126,6 +130,7 @@ fn problems(f: Faction) -> Vec<String> {
         note("", "title over 40 or ambition over 130 characters".into());
     }
     let (mut work, mut garrison, mut great, mut peace, mut wonder, mut fights) = (0, 0, 0, 0, 0, 0);
+    let mut concessions = 0;
     let mut keeps: Vec<u8> = Vec::new();
     let mut fights_in = [0; CHAPTERS as usize];
     let mut sets: BTreeMap<String, &str> = BTreeMap::new();
@@ -225,6 +230,15 @@ fn problems(f: Faction) -> Vec<String> {
             > 1
         {
             say("one mission names one set of cities".into());
+        }
+        if let Some((_, want)) = super::demand::want(m) {
+            concessions += 1;
+            if m.deeds.iter().any(|d| matches!(d, Deed::Take { .. })) {
+                say("one War for two sets of cities".into());
+            }
+            if want != Want::Resource && f == Faction::Inca {
+                say("the Inca have no Gold".into());
+            }
         }
         if matches!(m.prize, Prize::Units { .. }) && !fight {
             say("units for a mission without a fight".into());
@@ -386,6 +400,11 @@ fn problems(f: Faction) -> Vec<String> {
                 "{work} projects, {garrison} garrisons, {great} great deeds, {peace} of Peace, {wonder} wonders, {fights} that need a fight"
             ),
         );
+    }
+    // One Peace never pays for two missions, and Gold paid in it counts as tribute too.
+    let tribute = deeds(f).any(|(_, m)| m.deeds.iter().any(|d| matches!(d, Deed::Tribute(_))));
+    if concessions > 1 || (concessions > 0 && tribute) {
+        note("", format!("{concessions} concessions, tribute: {tribute}"));
     }
     keeps.sort_unstable();
     if keeps.len() > 2 || keeps.windows(2).any(|w| w[1] - w[0] < 2) {
@@ -832,7 +851,8 @@ fn giving_up_a_second_go_does_not_score_the_new_city() {
     s.cities.get_mut(&town).unwrap().owner = P1;
     update(&mut s, &mut Vec::new());
     for city in [Some(third), None] {
-        apply_order(&mut s, P0, 4, 1, city, None, &mut Vec::new());
+        let seen = s.clone();
+        apply_order(&mut s, &seen, P0, 4, 1, city, None, &mut Vec::new());
         update(&mut s, &mut Vec::new());
     }
     assert_eq!(status(&s, P0, x), Status::Lost);
@@ -1057,7 +1077,7 @@ fn two_missions_at_a_time_and_no_more() {
     );
     begin(&mut s, slot(3, 2), town);
     assert_eq!(
-        check_order(&s, P0, 1, 2, Some(third)).unwrap_err(),
+        check_order(&s, &s, P0, 1, 2, Some(third)).unwrap_err(),
         "2 missions are under way: finish or stop one first"
     );
 }
@@ -1191,7 +1211,17 @@ fn stopping_a_great_deed_drops_the_work_on_it() {
     begin(&mut s, x, capital);
     let p = s.player_mut(P0);
     (p.tomb_work, p.tomb_turns) = (true, 14);
-    apply_order(&mut s, P0, x.chapter, x.route, None, None, &mut Vec::new());
+    let seen = s.clone();
+    apply_order(
+        &mut s,
+        &seen,
+        P0,
+        x.chapter,
+        x.route,
+        None,
+        None,
+        &mut Vec::new(),
+    );
     let p = s.player(P0);
     assert_eq!((p.tomb_work, p.tomb_turns), (false, 0));
 }
@@ -1391,7 +1421,8 @@ fn the_view_says_a_lost_missions_prize_is_already_given() {
     update(&mut s, &mut ev);
     assert!(matches!(ev[..], [Event::MissionLost { vp: 1, .. }]));
     assert_eq!((shown(&s, P0), ledger(&s)), (Some((Status::Lost, true)), 0));
-    apply_order(&mut s, P0, 4, 1, Some(third), None, &mut Vec::new());
+    let seen = s.clone();
+    apply_order(&mut s, &seen, P0, 4, 1, Some(third), None, &mut Vec::new());
     assert_eq!(shown(&s, P0), Some((Status::Active, true)));
     let rival = shown(&s, P1);
     assert_eq!(
@@ -1508,8 +1539,10 @@ fn a_humans_city_starts_at_once_and_an_ais_does_not() {
     for human in [false, true] {
         let mut s = s.clone();
         s.player_mut(P0).is_human = human;
+        let seen = s.clone();
         apply_order(
             &mut s,
+            &seen,
             P0,
             x.chapter,
             x.route,
@@ -1609,8 +1642,10 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
     c.population = 10;
     c.food_stored = 50;
     c.producing = Some(old);
+    let seen = s.clone();
     apply_order(
         &mut s,
+        &seen,
         P0,
         x.chapter,
         x.route,

@@ -28,6 +28,9 @@ describe('the price', () => {
   });
   it('names players by their empire, never their seat', () => {
     expect(renameSeats(view(0), 'You are at War with AI 2')).toBe('You are at War with Sparta');
+    // A guest is not sent the names of empires it has not met.
+    const unnamed = { players: [...view(0).players, { ...view(0).players[0], id: 9, name: '' }] };
+    expect(renameSeats(unnamed, 'Needs 100 Gold: you have 40')).toBe('Needs 100 Gold: you have 40');
     expect(renameSeats(view(0), 'War between AI 1 and AI 2')).toBe('War between Byzantium and Sparta');
   });
   it('queues one purchase per turn, decodes it from storage and counts its Gold as promised', () => {
@@ -127,7 +130,7 @@ describe('report lines', () => {
     expect(lines(1, [{ type: 'CapitalFell', player: 0, captor: 1, capital: 1, cities: [2] }]))
       .toEqual(['You took Constantinople and Byzantium fell: 1 other city was destroyed']);
     const row = { city: 2, name: 'Nicaea', legal: 0, holder: 1, to: 1 };
-    const settled = { type: 'WarSettled' as const, ceded: [row], returned: [], forced: false, fallen: 0 };
+    const settled = { type: 'WarSettled' as const, ceded: [row], returned: [], fallen: 0 };
     expect(lines(1, [settled])).toEqual(['After Byzantium fell: Nicaea now belongs to you']);
     expect(lines(0, [settled])).toEqual(['After your empire fell: Nicaea now belongs to Sparta']);
     expect(eventIcon(settled)).toBe('emblem-captured');

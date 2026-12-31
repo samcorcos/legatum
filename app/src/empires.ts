@@ -19,7 +19,7 @@ export function isTeamAlive(view: Pick<PlayerView, 'players'>, team: TeamId): bo
   return view.players.some((p) => p.team === team && p.alive);
 }
 
-type Named = Pick<PlayerPublic, 'id' | 'name' | 'faction' | 'team'>;
+type Named = Pick<PlayerPublic, 'id' | 'name' | 'faction' | 'team' | 'unmet'>;
 
 /** A view for naming empires. Without the reader's team and contacts, everyone in it counts as met. */
 type NamingView = Pick<PlayerView, 'players'> & Partial<Pick<PlayerView, 'team' | 'diplomacy' | 'finished'>>;
@@ -53,7 +53,7 @@ const twinSuffix = (p: Named, everyone: Named[]): string => {
  * A two-empire team: "India & Byzantium".
  */
 export function empireNameOf(members: Named[], everyone: Named[] = members): string {
-  return members.map((p) => `${factionName(p.faction)}${twinSuffix(p, everyone)}`).join(' & ');
+  return members.map((p) => (p.unmet ? UNKNOWN_EMPIRE : `${factionName(p.faction)}${twinSuffix(p, everyone)}`)).join(' & ');
 }
 
 export function empireTitle(view: PlayerView, team: TeamId): string {
@@ -87,9 +87,11 @@ export function unmetPlayer(view: Pick<PlayerView, 'team' | 'diplomacy' | 'playe
   return !!p && unmetTeam(view, p.team);
 }
 
-/** True while the seat has met no empire of this people, though one plays. */
+/** True while the seat has met no empire of this people, though one plays (or may play: an online guest is not told). */
 export function unmetFaction(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players'>, faction: Faction): boolean {
-  const theirs = view.players.filter((p) => p.faction === faction);
+  const theirs = view.players.filter((p) => !p.unmet && p.faction === faction);
+  // An online guest is not told which peoples the empires it has not met play.
+  if (!theirs.length) return view.players.some((p) => p.unmet);
   return theirs.length > 0 && theirs.every((p) => unmetTeam(view, p.team));
 }
 
@@ -307,7 +309,7 @@ export const PEOPLE_NAME: Record<Faction, string> = {
 /** A people's plural name in a headline, such as "the Swiss and the Indians"; "the Swiss · AI 2" when another team plays them too. */
 export function empireHeadName(view: PlayerView, team: TeamId): string {
   const known = knownPlayers(view);
-  const names = empireMembers(view, team).map((p) => `the ${PEOPLE_NAME[p.faction]}${twinSuffix(p, known)}`);
+  const names = empireMembers(view, team).map((p) => (p.unmet ? UNKNOWN_EMPIRE : `the ${PEOPLE_NAME[p.faction]}${twinSuffix(p, known)}`));
   return names.length ? names.join(' and ') : `Team ${team}`;
 }
 

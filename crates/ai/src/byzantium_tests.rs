@@ -1426,6 +1426,7 @@ fn a_city_bought_for_a_mission_is_worth_more() {
         .find(|s| s.mission(Faction::Byzantium).deeds.iter().any(buys))
         .expect("Byzantium buys a city for a mission");
     let mut mission = MissionView {
+        demand: None,
         targets: Vec::new(),
         travellers: Default::default(),
         player: ME,

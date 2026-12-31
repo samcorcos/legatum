@@ -56,7 +56,7 @@ const POINT_COST: i32 = 25;
 const WAR_COST: i32 = 100;
 /// Far more than all cities together, and small enough to be counted in Gold.
 const MOST_COST: i32 = 1_000_000;
-/// What keeping a city is worth on top, when a mission asks for exactly that.
+/// What keeping a city, or a payment, is worth on top when a mission asks for exactly that.
 const MISSION_CITY: i32 = 30;
 
 /// One side's reading of a War's possible ends.
@@ -499,7 +499,24 @@ impl Planner<'_> {
         pay: Option<&Concession>,
     ) -> i32 {
         let points = pay.map_or(0, |c| self.payment_points(o.team, c));
-        self.value_at(o, cities, points) + pay.map_or(0, |c| self.payment_worth(o.team, c))
+        self.value_at(o, cities, points)
+            + pay.map_or(0, |c| {
+                self.payment_worth(o.team, c) + self.mission_worth(o.team, cities, c)
+            })
+    }
+
+    /// What `c` is worth in Gold on top of what arrives, if it finishes a mission of ours.
+    pub(crate) fn mission_worth(
+        &self,
+        team: TeamId,
+        cities: &BTreeSet<CityId>,
+        c: &Concession,
+    ) -> i32 {
+        if team == self.view().team && self.finishes_mission(cities, c) {
+            MISSION_CITY * GOLD_PER_VALUE
+        } else {
+            0
+        }
     }
 
     /// `terms_value` in Gold for a side that gets `extra` usual conquest points with the cities.
@@ -1141,7 +1158,9 @@ impl Planner<'_> {
         } else {
             front.mine.total >= TIRED_AT
         };
-        if !wanted {
+        // A mission waits for the payment this Peace could bring, and for no other Peace.
+        let collects = self.mission_collects(enemy);
+        if !wanted && !collects {
             return None;
         }
         let (cities, concession) = if any {
@@ -1149,6 +1168,10 @@ impl Planner<'_> {
         } else {
             (Vec::new(), None)
         };
+        let kept: BTreeSet<CityId> = cities.iter().copied().collect();
+        if !wanted && !concession.is_some_and(|c| self.finishes_mission(&kept, &c)) {
+            return None;
+        }
         Some(Order::ProposeSettlement {
             to: enemy,
             cities,

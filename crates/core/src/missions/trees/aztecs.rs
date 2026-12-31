@@ -42,17 +42,10 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Leave the king in place",
-                why: "Camp on his land until the king gives in, then give him back his city to run for you.",
+                why: "Camp on his land until the king gives in, then return his city in exchange for tribute.",
                 history: "In the 1430s the Mexica conquered Cuauhnahuac, now Cuernavaca, and made it pay in cotton cloth. A modern study finds that its royal family went on ruling. One early account says the Mexica king removed its lords.",
                 site: &[Provincial],
-                deeds: &[
-                    Take {
-                        aim: Aim::Nearest,
-                        cities: 1,
-                        terms: Terms::Return,
-                    },
-                    Encamp { units: 2, turns: 3 },
-                ],
+                deeds: &[Concession(Want::Gold), Encamp { units: 2, turns: 3 }],
                 prize: Prize::Units {
                     unit: UnitKind::Pikeman,
                     count: 2,

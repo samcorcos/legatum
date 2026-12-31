@@ -125,7 +125,7 @@ captures that can heal nearby regiments and stages the opening assault after eme
 home defense but before routine garrisons; rival AI values Walls against this rush. Sparta uses the ordinary recovery policy (`tactics.rs::recover_wounded`) and values capture healing during sieges.
 A wounded Spartan unit in safe land heals at the normal rate; Scouts use the shared exploration recovery pass (`crates/ai/src/exploration.rs`).
 India's distance penalty is linear corruption: scoring and AI building valuation use the same capped linear rule (`crates/core/src/economy.rs::city_yields_with_research`,
-`settlement.rs::analyze_sites_with_travel`, `crates/ai/src/victory.rs::building_gain`).
+`settlement.rs::analyze_sites_with_travel`, `crates/ai/src/production.rs::halved_corruption_value`).
 Swiss AI keeps its hoard once held (`victory.rs::hoard_held`: the ordinary Gold reserve is the reserve itself, so it does not spend below it), and rivals value knocking it down (`hoard_denial_value`: capturing a Swiss city drops the treasury through the public bounty and takes the VP away). It reserves Gold for its treasury goal, including any projected deficit before the
 same-turn award (`crates/ai/src/victory.rs::plan_victory`, `production.rs::plan_buy`). World wonders cannot be bought; Swiss routine purchases use the same legal item list as every empire.
 While saving for the hoard (`victory.rs::saving_for_goal`: income would reach 5,000 within

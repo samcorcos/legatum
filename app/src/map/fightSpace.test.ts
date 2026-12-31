@@ -48,6 +48,7 @@ const NAMES = Object.keys(DIRS) as Dir[];
 const PACKS: Record<string, string> = { Spearman: 'foot', Cuirassier: 'cuirassier', Archer: 'archer', Tank: 'tank', Artillery: 'artillery' };
 /** Others whose size differs from their pack. */
 const SIZED: Record<string, string> = { EarlyTank: 'landship', MainBattleTank: 'main-battle-tank', AutonomousArmour: 'autonomous-armour' };
+const AIR: Record<string, string> = { CombatDrone: 'drones', Biplane: 'biplane', Fighter: 'fighter', JetFighter: 'jet-fighter', StealthFighter: 'stealth-fighter', Bomber: 'bomber', JetBomber: 'jet-bomber', StealthBomber: 'stealth-bomber' };
 const cut = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /** A figure's middle level of detail in any pose. Bone 0 is its base, which is left out. */
@@ -86,23 +87,24 @@ const disc = (p: { x: number; y: number }, r: number): Mask => { const s: Mask =
 const covered = (mask: Mask, by: Box[]) => { let n = 0; for (const k of mask) { const x = k % 4096 + 0.5, y = Math.floor(k / 4096) + 0.5; if (by.some((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) n++; } return mask.size ? n / mask.size : 0; };
 
 interface Case { kind: string; what: 'kill' | 'hurt' | 'city' | 'dies'; scene?: string; loss: number; dir: Dir; zoom: number }
-/** A unit strikes a Spearman or a city to its `dir`. In the scene `iron` every tile has a resource. It `slips`: whoever is struck then goes out of sight. It `raids`: a rival strikes, and then goes out of sight. Without `figures`, only the labels and the medallions. At `times` (ms) after the blow: the labels as drawn, and how much of each part of the fight they cover. */
+/** A unit strikes a Spearman or a city to its `dir`. In the scene `iron` every tile has a resource. It `slips`: whoever is struck then goes out of sight. It `raids`: a rival strikes, and then goes out of sight. A Settler stands `beside us` or `beside them`. The attacker `marched` there first. Without `figures`, only the labels and the medallions. At `times` (ms) after the blow: the labels as drawn, and how much of each part of the fight they cover. */
 function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[], figures = true) {
   const kills = what === 'kill', town = what === 'city', di = NAMES.indexOf(dir), turned = (n: number) => DIRS[NAMES[(di + n) % 6]!], side = turned(2), ranged = kind === 'Archer' || kind === 'Artillery', far = ranged ? 2 : 1, back = ranged ? 0 : what === 'dies' ? 100 : loss;
-  const iron = scene.startsWith('iron'), slips = scene.endsWith('slips'), raids = scene.endsWith('raids'), me = scene.includes('raid') ? 1 : 0;
+  const iron = scene.startsWith('iron'), marched = scene.endsWith('marched'), slips = scene.endsWith('slips'), raids = scene.endsWith('raids'), hills = scene.startsWith('hills'), me = scene.includes('raid') ? 1 : 0;
   const by = (p: { q: number; r: number }, [q, r]: readonly [number, number], n: number) => ({ q: p.q + q * n, r: p.r + r * n }), home = by(AT, DIRS[dir], -far);
   const unit = (id: number, owner: number, kind: string, pos: object, hp = 100) => ({ id, owner, kind, military: true, siege: false, pos, hp, moves_left: 2, max_moves: 2, strength: 20, level: 0, xp: 0 });
   const crowd = scene === 'crowd' ? NAMES.flatMap((n, i) => n === NAMES[(di + 3) % 6] ? [] : [unit(20 + i, i % 2, 'Spearman', by(AT, DIRS[n], 1))]) : [];
   const view = (units: object[]) => ({
     me, team: me, turn: 5, width: SIZE, height: SIZE, finished: false, diplomacy: { met: [0, 1], strangers: [], relations: [] },
-    tiles: Array.from({ length: SIZE * SIZE }, () => ({ explored: true, visible: true, terrain: scene === 'hills' ? 'Hills' : scene === 'sea' ? 'Ocean' : 'Plains', owner: null, resource: iron ? 'Iron' : null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
-    players: [{ id: 0, name: 'Russia', faction: 'Russia', era: 3, team: 0, alive: true }, { id: 1, name: 'Byzantium', faction: 'Byzantium', era: 3, team: 1, alive: true }], units: [...units, ...crowd],
+    tiles: Array.from({ length: SIZE * SIZE }, () => ({ explored: true, visible: true, terrain: hills ? 'Hills' : scene === 'sea' ? 'Ocean' : 'Plains', owner: null, resource: iron ? 'Iron' : null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
+    players: [{ id: 0, name: 'Russia', faction: 'Russia', era: 3, team: 0, alive: true }, { id: 1, name: 'Byzantium', faction: 'Byzantium', era: 3, team: 1, alive: true }], units: [...units, ...crowd, ...scene.endsWith('beside us') ? [{ ...unit(30, 0, 'Settler', home), military: false }] : scene.endsWith('beside them') ? [{ ...unit(31, 1, 'Settler', AT), military: false }] : []],
     cities: town ? [{ id: 50, owner: 1, name: 'Nicaea', pos: AT, hp: 160, max_hp: 200, population: 5, visible: true, capital: false, buildings: [], tiles: [], walls: 0, walls_hp: 0, strength: 20 }] : [], barbarian_camps: [], research: { known: [] }, aircraft: [],
   }) as unknown as PlayerView;
   const pairs = [0, ...scene === 'two' ? [1] : scene === 'three' ? [1, -1] : []].map((n, i) => ({ a: 7 + 2 * i, d: 8 + 2 * i, foe: by(AT, side, n), from: by(home, side, n) }));
-  const before = view(pairs.flatMap((p) => [unit(p.a, 0, kind, p.from), ...town ? [] : [unit(p.d, 1, 'Spearman', p.foe)]]));
+  const before = view(pairs.flatMap((p) => [unit(p.a, 0, kind, marched ? by(p.from, DIRS[dir], -1) : p.from), ...town ? [] : [unit(p.d, 1, 'Spearman', p.foe)]]));
   const after = view(pairs.flatMap((p) => [...what === 'dies' || raids ? [] : [unit(p.a, 0, kind, kills && !ranged ? p.foe : p.from, 100 - back)], ...kills || town || slips ? [] : [unit(p.d, 1, 'Spearman', p.foe, 62)]]));
   const events = [
+    ...marched ? pairs.map((p) => ({ type: 'UnitMoved', unit: p.a, owner: 0, from: by(p.from, DIRS[dir], -1), to: p.from })) : [],
     ...pairs.map((p) => ({ type: 'Battle', attacker: p.a, attacker_owner: 0, defender: town ? { kind: 'City', city: 50, owner: 1 } : { kind: 'Unit', unit: p.d, owner: 1, unit_kind: 'Spearman' }, at: p.foe, attacker_at: p.from, attacker_strength: { total: 30, parts: [] }, defender_strength: { total: 10, parts: [] },
       damage_to_attacker: back, damage_to_defender: kills ? 100 : 38, attacker_roll: 0, defender_roll: 0, attacker_hp_after: 100 - back, defender_hp_after: town ? 160 : kills ? 0 : 62, ranged, meeting: false })),
     ...pairs.flatMap((p) => [...kills ? [{ type: 'UnitDestroyed', unit: p.d, owner: 1, unit_kind: 'Spearman', at: p.foe }] : what === 'dies' ? [{ type: 'UnitDestroyed', unit: p.a, owner: 0, unit_kind: kind, at: p.from }] : [], ...kills && !ranged ? [{ type: 'UnitMoved', unit: p.a, owner: 0, from: p.from, to: p.foe }] : []]),
@@ -110,11 +112,11 @@ function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[
   ] as unknown as Event[];
   const plan = buildCombatPlan(events, before, after, { queue: true, pace: SOLID_PACE })!, clash = plan.clashes.find((c) => c.attacker === 7), shot = plan.shots.find((s) => s.shooter === 7), hit = clash ? clash.t : shot!.launch + shot!.flight;
   const mid = hexToPixel(AT, HEX_SIZE), [ex, ey] = scene === 'left' ? [W / 2 - 30, 0] : scene === 'right' ? [30 - W / 2, 0] : scene === 'foot' ? [0, 40 - H / 2] : [0, 0];
-  const board = new Board(tableStandIn(SIZE, SIZE, scene === 'hills' ? 14 : 0, undefined, true)), cam: Camera = { x: mid.x + ex! / zoom, y: mid.y + ey! / zoom / 0.77, zoom, table: { board, lean: 50, turn: 0 } };
+  const board = new Board(tableStandIn(SIZE, SIZE, hills ? 14 : 0, undefined, true)), cam: Camera = { x: mid.x + ex! / zoom, y: mid.y + ey! / zoom / 0.77, zoom, table: { board, lean: 50, turn: 0 } };
   board.look(cam, W, H);
   const poser = unitPoser(), cues = battleCues(events, after, '3d'), start = hexToPixel(home, HEX_SIZE), away = Math.hypot(mid.x - start.x, mid.y - start.y), short = town ? 22 : 0;
   const shotAt = clash ? [] : [worldToScreen(cam, W, H, mid.x - (mid.x - start.x) / away * short, mid.y - (mid.y - start.y) / away * short, town ? 8 : 26)];
-  let list: { id: number }[] = [], points: { x: number; y: number }[] = [], input!: RenderInput;
+  let list: { id: number }[] = [], points: { x: number; y: number }[] = [], targets: { x: number; y: number }[] = [], input!: RenderInput;
   const frames = times.map((dt) => {
     const t = Math.max(0, hit + dt), u = fxUnits(plan, t), on = t < plan.total, edge = on ? edgeOfPlan(plan) : undefined, labels: (Box & { text: string; alpha: number })[] = [], medallions: string[] = [];
     input = { view: after, cam, width: W, height: H, dpr: 1, time: t, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null,
@@ -128,14 +130,15 @@ function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[
     } });
     vi.mocked(drawTableFx).mockClear();
     const flags = draw(ctx, input).unitHits.map((h) => ({ ...h.rect })), look = vi.mocked(drawTableFx).mock.calls[0]?.[3];
-    for (let o = 0; figures && o < r.length; o += 17) { const id = list[r[o]!]!.id; if (id > 12 || id % 2 === 0 && r[o + 10]! >= 0.9) continue; parts[id % 2 ? 'attacker' : 'body']!.push(pixels(scene === 'sea' ? 'ship' : id % 2 ? PACKS[kind] ?? SIZED[kind]! : 'foot', r as Float32Array, o, cam)); }
+    for (let o = 0; figures && o < r.length; o += 17) { const id = list[r[o]!]!.id; if (id > 12 || id % 2 === 0 && r[o + 10]! >= 0.9) continue; parts[id % 2 ? 'attacker' : 'body']!.push(pixels(scene === 'sea' ? 'ship' : id % 2 ? PACKS[kind] ?? SIZED[kind] ?? AIR[kind]! : 'foot', r as Float32Array, o, cam)); }
     // Where the blows land and the shots leave: the same places for the whole fight.
     const now = [...plan.clashes.flatMap((c) => look?.muzzle?.(c, look.defender?.(c) ?? undefined) ?? []), ...plan.shots.flatMap((s) => s.shooter === 7 ? look?.muzzle?.(s) ?? [] : [])];
     if (now.length > points.length) points = now;
+    if (dt === 0) targets = [...plan.clashes, ...plan.shots].flatMap((s) => look?.defender?.(s) ?? []);
     return { dt, labels, medallions, flags, parts };
   });
   const weapon = [...points, ...shotAt].map((p) => disc(p, Math.round(10 * zoom)));
-  return { plan, input, frames: frames.map(({ dt, labels, medallions, flags, parts }) => {
+  return { plan, input, points, targets, frames: frames.map(({ dt, labels, medallions, flags, parts }) => {
     const on = labels.filter((l) => l.alpha > 0.3), most = (m: Mask[]) => Math.max(0, ...m.map((k) => covered(k, on)));
     return { dt, labels, medallions, parts, shares: { body: most(parts.body!), attacker: most(parts.attacker!), weapon: most(weapon), flag: Math.max(0, ...flags.flatMap((f) => on.map((l) => cut(l, f) / (f.w * f.h)))) } };
   }) };
@@ -149,6 +152,47 @@ it.each(['Spearman', 'Cuirassier', 'Tank', ...Object.keys(SIZED), 'boat'])('know
   }));
   expect(Math.min(...inside)).toBeGreaterThan(0.88);
   expect(inside.reduce((a, b) => a + b) / inside.length).toBeGreaterThan(0.955);
+});
+
+it.each(Object.keys(AIR))('knows how much room an aircraft takes, and keeps little more: %s', (kind) => {
+  const shares: number[] = [];
+  for (const zoom of [1, 1.25]) for (const dir of NAMES) {
+    const { frames, input, plan } = fight({ kind, what: 'hurt', loss: 12, dir, zoom }, [0]), space = fightSpaces(input, plan, new Map([[0, 'Russia'], [1, 'Byzantium']]));
+    const mask = frames[0]!.parts.attacker![0]!, own = space[0]!.boxes[1]!, xs = [...mask].map((k) => k % 4096);
+    expect(mask.size, `${dir} ${zoom}`).toBeGreaterThan(100);
+    expect(covered(mask, [own]), `${dir} ${zoom}`).toBeGreaterThan(0.95);
+    shares.push((Math.max(...xs) - Math.min(...xs) + 1) / own.w);
+  }
+  expect(Math.max(...shares)).toBeGreaterThan(0.7);
+});
+
+it('knows how wide a boat is as a foot unit goes down with it', () => {
+  for (const zoom of [1, 1.25]) for (const dir of NAMES) {
+    const { frames, input, plan } = fight({ kind: 'Spearman', what: 'kill', scene: 'sea', loss: 12, dir, zoom }, [100, 300, 500]), [space] = fightSpaces(input, plan, new Map([[0, 'Russia'], [1, 'Byzantium']]));
+    // Up and down the screen it is pushed as far as a boat that stays afloat.
+    for (const { dt, parts } of frames) expect(covered(parts.body![0]!, [{ ...space!.boxes[0]!, y: 0, h: H }]), `${dir} ${zoom} at ${dt}`).toBeGreaterThan(0.95);
+  }
+});
+
+it.each(['Artillery', 'Howitzer', 'Tank', 'EarlyTank', 'Archer', 'Crossbowman', 'Spearman'])('keeps the place where the weapon is drawn on a slope: %s', (kind) => {
+  for (const scene of ['hills', 'hills beside us', 'hills beside them', 'hills marched']) for (const zoom of [1, 1.25]) for (const dir of NAMES) {
+    const name = `${scene} ${dir} ${zoom}`, { input, plan, points, targets } = fight({ kind, what: 'hurt', scene, loss: 12, dir, zoom }, [-150, 0], false), spaces = fightSpaces(input, plan, new Map([[0, 'Russia'], [1, 'Byzantium']]));
+    expect([points.length > 0, targets.length], name).toEqual([true, 1]);
+    // The room for who is hit is about where he is drawn.
+    const hit = worldToScreen(input.cam, W, H, targets[0]!.x, targets[0]!.y), them = spaces.find((s) => s.defender === 8)!.boxes[0]!;
+    expect(Math.abs(them.x + them.w / 2 - hit.x), name).toBeLessThan(0.01);
+    for (const p of points) expect(Math.min(...spaces.flatMap((s) => s.boxes).filter((b) => Math.abs(b.w - 20 * zoom) < 0.01 && Math.abs(b.h - 20 * zoom) < 0.01).map((b) => Math.hypot(b.x + b.w / 2 - p.x, b.y + b.h / 2 - p.y))), name).toBeLessThan(0.01);
+  }
+});
+
+it('says Destroyed of a dying attacker only once the defender has struck him, for as long as of anyone', () => {
+  for (const dir of NAMES) {
+    const times = Array.from({ length: 160 }, (_, i) => i * 10), { frames, plan } = fight({ kind: 'Spearman', what: 'dies', loss: 100, dir, zoom: 1.25 }, times, false);
+    const struck = plan.answers![0]!.t - plan.clashes[0]!.t, on = frames.filter((f) => f.labels.some((l) => l.text === 'Destroyed' && l.alpha > 0)).map((f) => f.dt);
+    expect(struck).toBe(200);
+    expect(on[0], dir).toBe(struck + 60);
+    expect(on.at(-1)! - on[0]!, dir).toBeGreaterThanOrEqual(1180);
+  }
 });
 
 it.each(NAMES)('keeps every label off the body, the attacker, his weapon and his flag, striking %s', (dir) => {
@@ -218,7 +262,7 @@ it.each(['iron slips', 'iron raids'])('covers no more than a tenth of anyone whe
 
 it('leaves the word of an attacker who falls where he fell', () => {
   for (const dir of NAMES) {
-    const { frames, input, plan } = fight({ kind: 'Spearman', what: 'dies', loss: 100, dir, zoom: 1.25 }, [100, 300, 500, 700, 900]), words = frames.flatMap((f) => f.labels.filter((l) => l.text === 'Destroyed'));
+    const { frames, input, plan } = fight({ kind: 'Spearman', what: 'dies', loss: 100, dir, zoom: 1.25 }, [300, 500, 700, 900, 1100]), words = frames.flatMap((f) => f.labels.filter((l) => l.text === 'Destroyed'));
     expect(words, dir).toHaveLength(5);
     expect(new Set(words.map((l) => `${l.x.toFixed(2)},${l.y.toFixed(2)}`)).size, dir).toBe(1);
     expect(besideFight(fightSpaces(input, plan, new Map()), 7, true)).toMatchObject({ own: [{}, {}, {}, {}], from: null });

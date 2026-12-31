@@ -7,6 +7,7 @@ import { useSettlementDraft } from '../settlementDraft';
 import { goldTerm } from '../deals';
 import { offerForecast, offerHeadline, respondToOffer } from '../diplomacyTerms';
 import { empireMembers, empireOfPlayer, empireTitle } from '../empires';
+import { peaceTerms } from '../missions/model';
 import { pluralName, possessiveName, upperFirst } from '../plural';
 import { withThe } from '../resources';
 import { sameConcession, type Payment } from '../settlementPayment';
@@ -67,6 +68,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const accept = offer && replyAction(view, offer.id, true), decline = offer && replyAction(view, offer.id, false);
   const reply = (a: DiplomaticAction) => { close(); respondToOffer(offer!, a, plannedView(view), chain); };
   const back = () => { typed.clear(); next(); if (asking) toDeal(); else { d.reset(); stop(); } };
+  const mission = peaceTerms(view, team);
   const imposing = imposeText(view, front), garrisons = garrisonsText(view, front);
   // The empires these terms put out of the game: theirs as they wrote them, or yours.
   const fallen = reading ? (offer.settlement ? fallenLines(view, team, { ...offer.settlement, proposer: offer.proposer }).map((l) => l.text) : []) : d.fallen;
@@ -118,6 +120,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
       <div className="pt-terms">
         <CityList view={view} d={d} cities={listed} name={name} fixed={fixed} quick={pays ? [] : quickTreaties(d)}
           onSwitch={(c: ClaimView, on) => change(on ? [...d.cities, c.city] : d.cities.filter((id) => id !== c.city))} onQuick={(t) => change(t.cities)} />
+        {mission && <p className="pt-mission" data-testid="settle-mission">{mission}</p>}
         {fixed && !listed.length && !theirPay && <p className="pt-note">Peace only. No city changes hands.</p>}
         {d.side && (!fixed || theirPay) && <PaymentRows view={view} d={d} theirs={offer && !reading && pays ? theirPay : null} They={They} fixed={fixed} sync={typed.sync.all} onInvalidChange={typed.onInvalidChange} />}
       </div>

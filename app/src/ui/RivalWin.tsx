@@ -6,22 +6,31 @@ export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
 import { queueDiplomacy } from '../diplomacy';
 import { headNameIfMet, headNamesIfMet, nameIfMet } from '../empires';
 import { withThe } from '../resources';
-import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareWithAlliesHint, joinButtonLabel, pactAgainst, pactBetrayal, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
+import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareWithAlliesHint, joinButtonLabel, PACT_UNKNOWN_LEADER, PACT_UNKNOWN_MEMBER, pactAgainst, pactBetrayal, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { BreakdownTable, Icon } from './bits';
 import { Amounts } from './Amounts';
 import { Tip } from './Tip';
 import type { PactView, PlayerView } from '../types';
 
-/** The pact figure's breakdown, for a tooltip: each member's army points near the target, the total and the launch line. */
+/** The pact figure's breakdown, for a tooltip: each member's army points near the target, the total and the launch line. With an unmet empire in it, only the armies you know and no total. */
 export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView }) {
   const b = pactBreakdown(view, pact);
   if (!b) return null;
   const againstYou = pact.target === view.team;
+  const title = b.need === null ? 'Members’ army points' : againstYou ? 'Their pledged army points near you' : 'Pledged army points near them';
   return <>
-    <BreakdownTable b={{ total: b.total, parts: b.rows }} title={againstYou ? 'Their pledged army points near you' : 'Pledged army points near them'} plain />
-    {!againstYou && <div className="bd-note">Needed to declare War together: {b.need.toLocaleString('en-US')} army points, as many as they have.</div>}
-    <div className="bd-note">{pactReachRule(againstYou)}</div>
+    {b.total !== null
+      ? <BreakdownTable b={{ total: b.total, parts: b.rows.map(([label, points]) => [label, points ?? 0]) }} title={title} plain />
+      : <div className="bd">
+        <div className="bd-title">{title}</div>
+        {b.rows.map(([label, points]) => <div className={`bd-row${points ? '' : ' muted'}`} key={label}>
+          <span>{label}</span><span>{points === null ? '?' : points.toLocaleString('en-US')}</span>
+        </div>)}
+      </div>}
+    {!againstYou && b.need !== null && <div className="bd-note">Needed to declare War together: {b.need.toLocaleString('en-US')} army points, as many as they have.</div>}
+    {b.total === null && <div className="bd-note">{b.need === null ? PACT_UNKNOWN_LEADER : PACT_UNKNOWN_MEMBER}</div>}
+    {b.need !== null && <div className="bd-note">{pactReachRule(againstYou)}</div>}
   </>;
 }
 
