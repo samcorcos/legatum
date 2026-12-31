@@ -16,7 +16,7 @@ import type { GoalPreview } from '../goalActions';
 import { isWaterTerrain, unitIconName, itemIcon, itemName, sameItem, unitClass } from '../data';
 import { isFighter } from '../airText';
 import { capitalStar } from '../capitalMark';
-import { hexEq, hexCorner, hexToPixel, pixelToHex, neighbors, tileIndex } from '../hex';
+import { hexEq, hexAt, hexCorner, hexToPixel, pixelToHex, neighbors, tileIndex } from '../hex';
 import { unmetSeats } from '../empires';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
@@ -810,6 +810,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => !solidTowns?.has(tile) && !view.tiles[tile]?.visible, true);
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => !solidTowns?.has(tile) && !!view.tiles[tile]?.visible);
     terrain.standWorks(ctx, cam, w, h, dpr, solidWorks);
+  }
+  // Before the wonders, improvements and roads, and behind the towns, so no stripe strikes through them.
+  if (!table && vc.occupied.length) {
+    const striped = (tile: number) => vc.occupied.some((o) => o.tiles.has(tile));
+    const near = (tile: number) => striped(tile) || neighbors(hexAt(tile, view.width)).some((n) => striped(tileIndex(n, view.width, view.height)));
+    drawBehindTowns(ctx, w, h, dpr, maskTowns, near, (g) => {
+      g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - cam.x * z), dpr * (h / 2 - cam.y * z));
+      drawOccupied(g, view, 1 / z);
+    });
   }
   // The table has it on its page, under the pieces.
   if (!table) drawWonderArt(ctx, view, cam, w, h, dpr, inp.lens, overlays.yields, maskTowns);
@@ -2044,6 +2053,49 @@ export function drawTargets(ctx: CanvasRenderingContext2D, view: PlayerView, { v
 }
 
 /**
+ * Limited wars: occupied land keeps the occupier's tint, under bold stripes in the colour of the empire it belongs to.
+ * Each stripe has a pale or ink edge, so a grey or ground-coloured one never reads as shadow (#4607).
+ * World transform. Under towns, roads and medallions on the 2D map; on the page the 3D table lays on its land.
+ */
+function drawOccupied(ctx: CanvasRenderingContext2D, view: PlayerView, px: number) {
+  const W = view.width, H = view.height;
+  for (const { legal, tiles } of viewCacheOf(view).occupied) {
+    const theirs = mapPlayerColor(legal), edge = markEdge(theirs);
+    ctx.save();
+    ctx.beginPath();
+    for (const i of tiles) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE);
+    ctx.clip();
+    ctx.beginPath();
+    // One set of lines for the whole map, so stripes run unbroken from tile to tile.
+    const step = HEX_SIZE * 0.5;
+    for (const i of tiles) {
+      const cx = centerX(i, W), cy = centerY(i, W), r = HEX_SIZE;
+      const from = Math.ceil((cx + cy - 2 * r) / step), to = Math.floor((cx + cy + 2 * r) / step);
+      for (let k = from; k <= to; k++) {
+        const sum = k * step;
+        ctx.moveTo(sum - (cy + r), cy + r);
+        ctx.lineTo(sum - (cy - r), cy - r);
+      }
+    }
+    const wide = HEX_SIZE * 0.13;
+    ctx.strokeStyle = rgba(edge, 0.75);
+    ctx.lineWidth = wide + 2 * Math.max(HEX_SIZE * 0.03, 0.75 * px);
+    ctx.stroke();
+    ctx.strokeStyle = rgba(theirs, 0.85);
+    ctx.lineWidth = wide;
+    ctx.stroke();
+    ctx.restore();
+    ctx.beginPath();
+    tracePolylines(ctx, boundary(tiles, (i) => tiles.has(i), W, H, HEX_SIZE * 0.95));
+    ctx.strokeStyle = rgba(theirs, 0.95);
+    ctx.lineWidth = 2 * px;
+    ctx.setLineDash([6 * px, 4 * px]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+/**
  * Everything drawn on the land in world pixels: reach, ranges, claims, candidates, camps, the hover mark and a proposed
  * city. `ctx` is already in world pixels; `z` is screen px per world px, so lines keep their width.
  */
@@ -2084,42 +2136,7 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
     airLabels?.();
   }
 
-  // Limited wars: occupied land keeps the occupier's tint, under bold stripes in the colour of the empire it belongs to.
-  // Each stripe has a pale or ink edge, so a grey or ground-coloured one never reads as shadow (#4607).
-  for (const { legal, tiles } of vc.occupied) {
-    const theirs = mapPlayerColor(legal), edge = markEdge(theirs);
-    ctx.save();
-    ctx.beginPath();
-    for (const i of tiles) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE);
-    ctx.clip();
-    ctx.beginPath();
-    // One set of lines for the whole map, so stripes run unbroken from tile to tile.
-    const step = HEX_SIZE * 0.5;
-    for (const i of tiles) {
-      const cx = centerX(i, W), cy = centerY(i, W), r = HEX_SIZE;
-      const from = Math.ceil((cx + cy - 2 * r) / step), to = Math.floor((cx + cy + 2 * r) / step);
-      for (let k = from; k <= to; k++) {
-        const sum = k * step;
-        ctx.moveTo(sum - (cy + r), cy + r);
-        ctx.lineTo(sum - (cy - r), cy - r);
-      }
-    }
-    const wide = HEX_SIZE * 0.13;
-    ctx.strokeStyle = rgba(edge, 0.75);
-    ctx.lineWidth = wide + 2 * Math.max(HEX_SIZE * 0.03, 0.75 * px);
-    ctx.stroke();
-    ctx.strokeStyle = rgba(theirs, 0.85);
-    ctx.lineWidth = wide;
-    ctx.stroke();
-    ctx.restore();
-    ctx.beginPath();
-    tracePolylines(ctx, boundary(tiles, (i) => tiles.has(i), W, H, HEX_SIZE * 0.95));
-    ctx.strokeStyle = rgba(theirs, 0.95);
-    ctx.lineWidth = 2 * px;
-    ctx.setLineDash([6 * px, 4 * px]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
+  if (table) drawOccupied(ctx, view, px);
 
   if (vc.provinces.length) {
     const settling = ownSel?.kind === 'Settler';

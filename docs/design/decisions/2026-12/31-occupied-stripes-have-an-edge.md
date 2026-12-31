@@ -5,6 +5,7 @@ User, 31 December 2026, playing Germany after Athens took Munich: “The reason 
 **Decided.** The [approved look](29-imposed-peace.md) stays: a dashed border in the holder's colour, stripes in the legal owner's colour. What changes is the contrast.
 
 - Each stripe has a thin edge, pale round a dark colour and ink round a light one, whichever contrasts more. The stripe itself is nearly opaque. The edge comes from the stripe's own colour, so every pair of empires works on any ground, in 2D and 3D.
+- On the 2D map the stripes lie on the land, under natural wonders, improvements, roads and medallions, and behind the towns. Drawn over them, the stronger stripes looked like the town was crossed out.
 - The tile card adds a line for land of an occupied city: “Munich: occupied by Athens, belongs to you”, with the owner's colour and seal, the same colour as the stripes.
 - The city's sign says “Occupied” to everyone, even while the city is out of sight. Before, only the holder saw the word, so the empire that lost the city did not.
 
