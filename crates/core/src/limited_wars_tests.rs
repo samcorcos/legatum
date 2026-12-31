@@ -123,6 +123,14 @@ fn take(s: &mut GameState, city: CityId, by: PlayerId) {
     }
 }
 
+/// `team`'s remembered conquest points before their weight.
+fn usual(s: &GameState, team: TeamId) -> i32 {
+    let all = s.diplomacy.iter().flat_map(|d| &d.limited.conquests);
+    all.filter(|c| c.team == team)
+        .map(|c| c.cities + c.payments)
+        .sum()
+}
+
 fn turn(s: &GameState, orders: &[(PlayerId, Order)]) -> (GameState, Vec<Event>) {
     let mut by: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
     for (p, o) in orders {
@@ -283,8 +291,8 @@ fn a_settlement_keeps_the_named_cities_and_returns_the_rest() {
     assert_eq!(owner(keep), (A, None));
     assert_eq!(owner(back), (B, None));
     assert_eq!(owner(mine), (A, None));
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 4);
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(B)), 0);
+    assert_eq!(usual(&s, s.team_of(A)), 400);
+    assert_eq!(usual(&s, s.team_of(B)), 0);
     let settled = events.iter().find_map(|e| match e {
         Event::WarSettled {
             ceded,
@@ -355,7 +363,7 @@ fn a_city_no_army_holds_may_be_demanded_and_counts_double() {
     take(&mut w.s, held, A);
     let (s, _) = settle(&w.s, A, B, &[held, asked]);
     assert_eq!((s.cities[&held].owner, s.cities[&asked].owner), (A, A));
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 12);
+    assert_eq!(usual(&s, s.team_of(A)), 1200);
     assert_eq!(limited_wars::conquest_target(&s), Some(s.team_of(A)));
     assert_eq!(crate::diplomacy::pact::pact_target(&s), Some(s.team_of(A)));
 }
@@ -601,11 +609,7 @@ fn conquest_is_forgotten_and_ties_go_to_the_lower_team() {
             .unwrap()
             .limited
             .conquests
-            .push(Conquest {
-                team,
-                turn,
-                points: 12,
-            });
+            .push(Conquest::plain(team, turn, 1200));
     }
     assert_eq!(limited_wars::conquest_target(&w.s), Some(ta.min(tb)));
     w.s.turn = 31;
@@ -676,8 +680,8 @@ fn the_view_prices_each_city_and_names_who_could_join() {
             .find(|c| c.city == id)
             .map(|c| (c.points, c.kept))
     };
-    assert_eq!(row(town), Some((4, true)));
-    assert_eq!(row(w.b[2]), Some((8, false)));
+    assert_eq!(row(town), Some((400, true)));
+    assert_eq!(row(w.b[2]), Some((800, false)));
     assert_eq!(row(w.b[0]), None, "a free capital can't be demanded");
     assert!(!front.joiners.contains(&v.team));
     assert!(
@@ -729,11 +733,7 @@ fn conqueror() -> World {
         .unwrap()
         .limited
         .conquests
-        .push(Conquest {
-            team,
-            turn,
-            points: 12,
-        });
+        .push(Conquest::plain(team, turn, 1200));
     w
 }
 
@@ -1161,16 +1161,15 @@ fn the_view_counts_the_conquests_still_remembered_when_a_peace_takes_effect() {
     let team = w.s.team_of(A);
     w.s.turn = 40;
     let turn = 42 - limited_wars::CONQUEST_TURNS;
-    let points = 4;
     let d = w.s.diplomacy.as_mut().unwrap();
-    d.limited.conquests.push(Conquest { team, turn, points });
+    d.limited.conquests.push(Conquest::plain(team, turn, 400));
     let l = player_view(&w.s, A).diplomacy.limited.clone().unwrap();
     let c = &l.conquests[0];
-    assert_eq!((c.points, c.at_signing, c.at_answer), (4, 4, 0));
-    assert_eq!((c.remembered(41), c.remembered(42)), (4, 0));
+    assert_eq!((c.points, c.at_signing, c.at_answer), (400, 400, 0));
+    assert_eq!((c.remembered(41), c.remembered(42)), (400, 0));
     // When a rival's are forgotten is not told.
     let l = player_view(&w.s, B).diplomacy.limited.clone().unwrap();
-    assert!(l.conquests[0].fades.is_empty());
+    assert!(l.conquests[0].earned.is_empty());
 }
 
 #[test]
@@ -1404,11 +1403,11 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
         }
         assert!(!s.cities.contains_key(&city));
         assert_eq!((destroyed(&s, A, C), destroyed(&s, B, C)), (0, 1));
-        assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 4);
+        assert_eq!(usual(&s, s.team_of(C)), 400);
         assert!(s.diplomacy.unwrap().limited.destroyed.is_empty());
     }
     assert!(!own.cities.contains_key(&city));
-    assert_eq!(limited_wars::conquest_points(&own, own.team_of(B)), 0);
+    assert_eq!(usual(&own, own.team_of(B)), 0);
     assert_eq!((destroyed(&own, A, B), destroyed(&own, B, A)), (0, 0));
 }
 
@@ -1571,8 +1570,8 @@ fn the_celts_free_a_city_unless_at_war_with_its_owner() {
         let (s, events) = turn(&w.s, &[(A, Order::MoveUnit { unit: one, to: at })]);
         let owner = s.cities.get(&town).map(|c| (c.owner, c.occupied_from));
         assert_eq!(owner, (!enemy).then_some((C, None)), "{events:?}");
-        let points = limited_wars::conquest_points(&s, s.team_of(A));
-        assert_eq!(points, 4 * i32::from(enemy));
+        let points = usual(&s, s.team_of(A));
+        assert_eq!(points, 400 * i32::from(enemy));
     }
 }
 
@@ -1738,7 +1737,7 @@ fn an_occupied_city_burns_one_population_a_turn_until_it_is_gone() {
             Event::CityRazeTick { from: B, owner: A, population_left, gold: 10, .. }
                 if *population_left == left
         )));
-        assert_eq!(limited_wars::conquest_points(&next, next.team_of(A)), 0);
+        assert_eq!(usual(&next, next.team_of(A)), 0);
         // Its legal owner hears of it with nobody near.
         let seen = |p| {
             let (before, after) = (player_view(&s, p), player_view(&next, p));
@@ -1766,7 +1765,7 @@ fn an_occupied_city_burns_one_population_a_turn_until_it_is_gone() {
         }
     )));
     // One conquest, one lost city for its owner, no land for anyone.
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 4);
+    assert_eq!(usual(&s, s.team_of(A)), 400);
     assert_eq!((destroyed(&s, B, A), destroyed(&s, A, B)), (1, 0));
     assert!(s.map.tiles.iter().all(|t| t.city != Some(town)));
     // The army is free, and asks for orders.
@@ -1776,7 +1775,7 @@ fn an_occupied_city_burns_one_population_a_turn_until_it_is_gone() {
     // Peace doesn't count it a second time.
     let (s, _) = settle(&s, A, B, &[]);
     assert!(!at_war(&s, A, B));
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 4);
+    assert_eq!(usual(&s, s.team_of(A)), 400);
 }
 
 #[test]
@@ -1821,7 +1820,7 @@ fn a_raze_stops_when_ordered_and_keeps_the_people_left() {
         (c.population, c.razing, c.occupied_from),
         (2, false, Some(B))
     );
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 0);
+    assert_eq!(usual(&s, s.team_of(A)), 0);
 }
 
 #[test]
@@ -1853,10 +1852,7 @@ fn peace_stops_a_raze_whoever_gets_the_city() {
         let c = &s.cities[&town];
         assert_eq!(c.owner, if kept { A } else { B });
         assert_eq!((c.occupied_from, c.razing, c.population), (None, false, 2));
-        assert_eq!(
-            limited_wars::conquest_points(&s, s.team_of(A)),
-            4 * i32::from(kept)
-        );
+        assert_eq!(usual(&s, s.team_of(A)), 400 * i32::from(kept));
     }
 }
 
@@ -1891,7 +1887,7 @@ fn razing_an_empires_last_city_ends_it_and_the_war() {
             .iter()
             .any(|e| matches!(e, Event::PlayerEliminated { player: B, .. }))
     );
-    assert_eq!(limited_wars::conquest_points(&s, a), 4);
+    assert_eq!(usual(&s, a), 400);
     assert!(s.diplomacy.as_ref().unwrap().limited.tolls.is_empty());
     let told = crate::event_visibility::visible_events(&events, &before, &player_view(&s, A));
     assert!(

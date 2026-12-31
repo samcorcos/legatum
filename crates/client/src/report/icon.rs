@@ -67,6 +67,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::TileBought { .. }
         | E::TreatyPayment { .. }
         | E::GoldGiven { .. } => "yield-gold",
+        E::ConcessionDelivered { resource, .. } | E::ConcessionCancelled { resource, .. } => {
+            return Some(format!("resource-{resource:?}").to_lowercase());
+        }
         E::TileBuyLost { .. } | E::CityLooted { .. } | E::CityBombarded { .. } => "ui-alert",
         E::TilePillaged {
             raider,
@@ -112,6 +115,7 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::PeaceEstablished { .. }
         | E::TreatyActivated { .. }
         | E::WarSettled { .. }
+        | E::ConquestsCounted { .. }
         | E::WarWearied { .. } => "treaty-peace",
         E::TreatyEnded { .. }
         | E::TreatyBreached { .. }

@@ -293,8 +293,8 @@ pub trait Brain: Send {
         &self,
         _view: &PlayerView,
         _offer: &legatum_core::diplomacy::PeaceProposal,
-        _recipient: PlayerId,
-        _terms: &[Option<legatum_core::diplomacy::ResourceTerm>],
+        _recipient: legatum_core::PlayerId,
+        _terms: &[Option<payment::Goods>],
     ) -> Option<Vec<payment::GoldLimit>> {
         None
     }

@@ -1888,7 +1888,7 @@ impl Planner<'_> {
                 } = &counter
                 {
                     self.note_offered(other, cities, *concession, false);
-                    self.gold_left -= concession.map_or(0, |c| c.gold);
+                    self.commit_payment(*concession);
                 }
                 decisions.push(counter);
                 handled.insert(other);
@@ -1916,15 +1916,7 @@ impl Planner<'_> {
                 if matches!(order, Order::RespondToProposal { accept: true, .. }) {
                     let pays_us = if p.from == other { p.gold } else { -p.gold };
                     self.gold_left -= (-pays_us).max(0);
-                    if let Some(c) = (p.settlement.as_ref())
-                        .and_then(|s| s.concession)
-                        .filter(|c| c.payer == v.me)
-                    {
-                        self.gold_left -= c.gold;
-                        if let Some(t) = c.resource {
-                            *self.resource_committed.entry(t.resource).or_insert(0) += t.amount;
-                        }
-                    }
+                    self.commit_payment(p.settlement.as_ref().and_then(|s| s.concession));
                     let gpt_pays_us = if p.from == other {
                         p.gold_per_turn
                     } else {
@@ -2106,8 +2098,7 @@ impl Planner<'_> {
                 } = &order
                 {
                     self.note_offered(enemy, cities, *concession, *impose);
-                    let ours = concession.filter(|c| c.payer == v.me);
-                    self.gold_left -= ours.map_or(0, |c| c.gold);
+                    self.commit_payment(*concession);
                 }
                 decisions.push(order);
                 handled.insert(enemy);
@@ -2407,6 +2398,7 @@ impl Planner<'_> {
                         + if coalition { 5 * expansion.min(3) } else { 0 }
                         + (hubs / 5).min(20)
                         + (bounty / 20).min(40)
+                        + self.relief(against)
                         + denial / 5
                         + (ratio - 100).clamp(-50, 50) / 2
                         + war_land_value(nearest_known(v, against), progress(v, against))

@@ -2,6 +2,7 @@ import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
 import { RESOURCE_INFO, withThe } from './resources';
+import { pointsText, positionParts, weightReason } from './position';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
 import { COUNTERED } from './offerStatus';
@@ -1050,7 +1051,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       if (e.ordered) return line(e.occupied && mine(e.from) ? 'losses' : 'combat', `${who(ctx, e.by)} razed ${e.occupied ? `${e.from === ctx.me ? 'your' : possessiveOf(who(ctx, e.from))} city ` : ''}${at(ctx, e.at)}${e.food ? ` and gained ${e.food} Food` : e.sack_gold === undefined ? '' : ` and gained ${e.sack_gold} Gold`}`, {
         at: e.at, players: [e.by, e.from], weight: mine(e.by) || (e.occupied && mine(e.from)) ? 2 : 1,
         tone: mine(e.by) ? 'neutral' : 'bad',
-        ...(e.occupied && mine(e.by) ? { details: ['It counts as 1 conquest. The unit that held it can move again.'] } : {}),
+        ...(e.occupied && mine(e.by) ? { details: ['Neighbours count it as a conquest. The unit that held it can move again.'] } : {}),
       });
       const took = [
         ...(e.sack_gold === undefined ? [] : [`carried off ${e.sack_gold} Gold`]),
@@ -1724,6 +1725,21 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.from, e.to], weight: 2, tone: e.to === ctx.me ? 'good' : 'neutral',
       });
     }
+    case 'ConcessionDelivered': {
+      const giver = e.from === ctx.me ? 'You' : cap(who(ctx, e.from)), taker = whom(ctx, e.to), name = RESOURCE_INFO[e.resource].name;
+      const text = e.at_once ? `${giver} gave ${taker} ${e.paid < e.due ? `${e.paid} of the ${e.due} ${name} asked` : `${e.paid} ${name}`} for Peace`
+        : e.paid < e.due ? `${giver} paid ${taker} ${e.paid} of the ${e.due} ${name} due this turn. The rest is not owed later`
+        : `${giver} paid ${taker} the full ${e.due} ${name} again`;
+      return line('economy', text, { players: [e.from, e.to], weight: 2, tone: e.to !== ctx.me ? 'neutral' : e.paid < e.due ? 'bad' : 'good' });
+    }
+    case 'ConcessionCancelled':
+      return line('economy', `${e.from === ctx.me ? 'Your' : cap(possessiveOf(who(ctx, e.from)))} ${RESOURCE_INFO[e.resource].name} payments to ${whom(ctx, e.to)} have ended with ${e.left} ${e.left === 1 ? 'turn' : 'turns'} left`, {
+        players: [e.from, e.to], weight: 2, tone: e.to === ctx.me ? 'bad' : 'neutral',
+      });
+    case 'ConquestsCounted':
+      return line('diplomacy', `Your conquests: +${pointsText(e.conquest.points)} points, now ${pointsText(e.total)} of 12`, {
+        weight: 1, details: [weightReason(e.position), positionParts(e.position)].filter(Boolean),
+      });
     case 'CapitalLost':
       return line('victory', `${who(ctx, e.player)} no longer ${e.player === ctx.me ? 'hold' : verbFor(who(ctx, e.player), 'hold')} the original capital ${e.name}: −1 VP`, {
         at: ctx.cityPos(e.capital), players: [e.player], weight: 2, tone: e.player === ctx.me ? 'bad' : 'neutral',

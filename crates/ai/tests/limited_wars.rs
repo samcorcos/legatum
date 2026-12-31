@@ -181,11 +181,7 @@ fn a_neighbor_pledges_against_a_conqueror_at_every_level() {
             .unwrap()
             .limited
             .conquests
-            .push(Conquest {
-                team: TeamId(0),
-                points: 4,
-                turn,
-            });
+            .push(Conquest::plain(TeamId(0), turn, 400));
     }
     let (s, _) = resolve_turn(&s, &Default::default());
     let pact = player_view(&s, C)
@@ -354,9 +350,11 @@ fn reinforce(s: &mut GameState, who: PlayerId) {
 fn volunteers(s: &GameState, city: CityId) -> bool {
     let mut s = s.clone();
     let turn = s.turn;
-    let (team, points) = (TeamId(0), 4);
+    let (team, points) = (TeamId(0), 400);
     let d = s.diplomacy.as_mut().unwrap();
-    d.limited.conquests.push(Conquest { team, points, turn });
+    d.limited
+        .conquests
+        .push(Conquest::plain(team, turn, points));
     d.limited.tolls[0].since = 1;
     let (s, _) = resolve_turn(&s, &Default::default());
     [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard].map(|level| {
@@ -1112,8 +1110,10 @@ fn three_taken(points: i32, c_fights: bool) -> World {
     let d = s.diplomacy.as_mut().unwrap();
     if points > 0 {
         let team = TeamId(0);
-        let points = 4 * points;
-        d.limited.conquests.push(Conquest { team, points, turn });
+        let points = 400 * points;
+        d.limited
+            .conquests
+            .push(Conquest::plain(team, turn, points));
     }
     if c_fights {
         for r in &mut d.relations {
@@ -1253,11 +1253,9 @@ fn launched_pact_refuses_voluntary_limited_wars_settlement_on_missed_draw_and_ke
             countdown: None,
         }];
         if with_launched_pact {
-            d.limited.conquests.push(Conquest {
-                team: TeamId(1),
-                points: 12,
-                turn: 40,
-            });
+            d.limited
+                .conquests
+                .push(Conquest::plain(TeamId(1), 40, 1200));
             let r12 = d
                 .relations
                 .iter_mut()
@@ -1452,11 +1450,9 @@ fn launched_pact_uses_team_defenders_across_all_limited_wars_peace_paths() {
             cities_destroyed: [0; 2],
             countdown: None,
         }];
-        d.limited.conquests.push(Conquest {
-            team: TeamId(1),
-            points: 12,
-            turn: 40,
-        });
+        d.limited
+            .conquests
+            .push(Conquest::plain(TeamId(1), 40, 1200));
         d.pact = Some(CoalitionPact {
             target: TeamId(1),
             members: [(TeamId(0), 39), (TeamId(2), 39)].into_iter().collect(),
@@ -1606,14 +1602,10 @@ fn a_rollout_starts_from_the_wars_as_they_stand() {
         held: claims,
     });
     // One conquest is forgotten next turn, the other later.
-    let conquest = |turn, points| Conquest {
-        team: TeamId(0),
-        turn,
-        points,
-    };
+    let conquest = |turn, points| Conquest::plain(TeamId(0), turn, points);
     limited.conquests = vec![
-        conquest(turn + 1 - limited_wars::CONQUEST_TURNS, 1),
-        conquest(turn - 5, 2),
+        conquest(turn + 1 - limited_wars::CONQUEST_TURNS, 100),
+        conquest(turn - 5, 200),
     ];
     for me in [A, B] {
         let view = player_view(&w.s, me);

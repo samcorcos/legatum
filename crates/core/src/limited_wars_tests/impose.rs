@@ -88,11 +88,7 @@ fn an_empire_with_no_free_city_cannot_refuse() {
         w.b.iter().map(|c| owner(&s, *c)).collect::<Vec<_>>(),
         [(B, None), (A, None), (A, None), (B, None)]
     );
-    assert_eq!(
-        limited_wars::conquest_points(&s, s.team_of(A)),
-        8,
-        "counted once"
-    );
+    assert_eq!(usual(&s, s.team_of(A)), 800, "counted once");
     let settled = events
         .iter()
         .filter(|e| matches!(e, Event::WarSettled { .. }));
@@ -319,7 +315,7 @@ fn the_last_turn_is_not_too_late_and_the_clock_adds_nothing() {
     assert_eq!(front(&s, A, B).ends_turn, Some(s.turn));
     refused(&s, A, proposes(&s, B, &[]));
     let (s, events) = turn(&s, &[(A, impose(&s, B, &w.b[1..2]))]);
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 4);
+    assert_eq!(usual(&s, s.team_of(A)), 400);
     assert_eq!(owner(&s, w.b[0]), (B, None));
     assert_eq!(
         events
@@ -388,7 +384,7 @@ fn keeping_every_city_ends_the_empire() {
     let (s, _) = turn(&w.s, &[(A, impose(&w.s, B, &w.b))]);
     assert!(!s.player(B).alive);
     assert!(w.b.iter().all(|c| owner(&s, *c) == (A, None)));
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 20);
+    assert_eq!(usual(&s, s.team_of(A)), 2000);
 }
 
 /// `WarFront::last_cities` names an empire exactly when taking every city on the table ends it.
@@ -469,7 +465,7 @@ fn an_ally_that_frees_a_city_stops_the_terms() {
             [(A, Some(B)), (B, None), (A, Some(B)), (A, Some(B))]
         );
         for p in [A, B, C] {
-            assert_eq!(limited_wars::conquest_points(&s, s.team_of(p)), 0);
+            assert_eq!(usual(&s, s.team_of(p)), 0);
         }
         assert!(!front(&s, A, B).impose);
     }
@@ -489,8 +485,8 @@ fn a_city_freed_on_the_last_turn_is_not_kept() {
         w.b.iter().map(|c| owner(&s, *c)).collect::<Vec<_>>(),
         [(A, None), (B, None), (A, None), (A, None)]
     );
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 16);
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 0);
+    assert_eq!(usual(&s, s.team_of(A)), 1600);
+    assert_eq!(usual(&s, s.team_of(C)), 0);
     let at = s.cities[&w.b[1]].pos;
     assert!(s.units_at(at).any(|u| u.owner == C), "the guard stays");
 }
@@ -514,7 +510,7 @@ fn an_allys_guns_can_still_destroy_it() {
     };
     let (s, _) = turn(&w.s, &[(C, shot)]);
     assert!(!s.cities.contains_key(&city));
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 4);
+    assert_eq!(usual(&s, s.team_of(C)), 400);
 }
 
 /// Two empires left, A in every city of B, each with an original capital.

@@ -1227,7 +1227,16 @@ fn settlement_fill(session: &Session, from: PlayerId, r: &FillRequest) -> Option
     let pair = [r.payer, r.recipient];
     let cities = r.cities.iter().copied().collect();
     let row = (front.payments.iter()).find(|p| [p.payer, p.recipient] == pair)?;
-    let terms = legatum_ai::payment::choices(row, &front.cities, &cities, from, &r.locks);
+    let stock = view.diplomacy.spare_supply.get(&r.payer);
+    let terms = legatum_ai::payment::choices(
+        row,
+        &front.cities,
+        &cities,
+        from,
+        &stock.cloned().unwrap_or_default(),
+        r.impose,
+        &r.locks,
+    );
     let limits = if r.impose {
         None
     } else {

@@ -1251,7 +1251,7 @@ impl ScriptedBrain {
         view: &PlayerView,
         offer: &legatum_core::diplomacy::PeaceProposal,
         recipient: PlayerId,
-        terms: &[Option<legatum_core::diplomacy::ResourceTerm>],
+        terms: &[Option<crate::payment::Goods>],
     ) -> Option<Vec<crate::payment::GoldLimit>> {
         self.settling(view, |p| p.payment_limits(offer, recipient, terms))
     }
@@ -1265,7 +1265,7 @@ impl ScriptedBrain {
         enemy: legatum_core::TeamId,
         cities: &BTreeSet<legatum_core::CityId>,
         pair: [PlayerId; 2],
-        terms: Vec<Option<legatum_core::diplomacy::ResourceTerm>>,
+        terms: Vec<Option<crate::payment::Goods>>,
         limits: Option<Vec<crate::payment::GoldLimit>>,
         locks: &crate::payment::Locks,
     ) -> Option<Option<legatum_core::concessions::Concession>> {
@@ -1833,7 +1833,7 @@ impl Brain for ScriptedBrain {
         view: &PlayerView,
         offer: &legatum_core::diplomacy::PeaceProposal,
         recipient: PlayerId,
-        terms: &[Option<legatum_core::diplomacy::ResourceTerm>],
+        terms: &[Option<crate::payment::Goods>],
     ) -> Option<Vec<crate::payment::GoldLimit>> {
         ScriptedBrain::payment_limits(self, view, offer, recipient, terms)
     }

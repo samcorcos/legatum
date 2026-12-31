@@ -6,7 +6,8 @@
 //! who could join, as a share of the conqueror's own (`danger`), and more than any city once they
 //! are as strong as it is, when a pact attacks. So a winner beside strong
 //! neighbours returns cities, one beside weak ones keeps more, and a loser signs when that brings
-//! cities home or it can't win them back.
+//! cities home or it can't win them back. Points count at the weight the terms leave a side with
+//! (`legatum_core::position`), so the strongest keeps less than the weakest.
 //!
 //! A payment for a city handed back (`payment.rs`) is weighed on the same scale: this is all the
 //! war score there is, and no player sees it.
@@ -21,8 +22,10 @@ use legatum_core::diplomacy::pact::{LAUNCH_PERCENT, reach_at};
 use legatum_core::diplomacy::{PeaceProposal, TreatyKind};
 use legatum_core::experiments::FactionRule;
 use legatum_core::limited_wars::{
-    CITY_POINTS, CONQUEST_TARGET, ClaimView, ConquestView, WEARY_PER_TURN, WarFront,
+    CITY_POINTS, CONQUEST_TARGET, ClaimView, ConquestView, LimitedWarsView, WEARY_PER_TURN,
+    WarFront,
 };
+use legatum_core::position::{self, Standing, weighed};
 use legatum_core::view::{CityView, PlayerPublic};
 use legatum_core::{CityId, Faction, Order, PlayerId, TeamId, UnitKind};
 use std::cmp::Reverse;
@@ -58,6 +61,8 @@ pub(crate) struct Outlook<'a> {
     /// Its conquests still remembered when these terms take effect, and when the deadline comes.
     points: i32,
     waited_points: i32,
+    /// What our other Wars may still bring it by then.
+    pending: Pending,
     /// The army of the neighbours a conquest would unite against it, as a percent of its own.
     danger: i32,
     weariness: i32,
@@ -71,6 +76,25 @@ pub(crate) struct Outlook<'a> {
     paths: Vec<Path>,
 }
 
+/// What settling other Wars may bring a side: the usual conquest points, and where every empire
+/// then stands.
+#[derive(Clone)]
+struct Pending {
+    points: i32,
+    standings: Vec<Standing>,
+}
+
+impl Pending {
+    /// How much of its usual points `team` is counted once `moves` are made too.
+    fn weight(
+        &self,
+        team: TeamId,
+        moves: impl IntoIterator<Item = (PlayerId, Option<PlayerId>)>,
+    ) -> i32 {
+        position::position(&position::after(&self.standings, moves), team).weight
+    }
+}
+
 /// What the Peace we plan with one enemy means for one city we occupy (`Planner::peace_plan`).
 pub(crate) struct PeacePlan {
     /// The city would become ours.
@@ -81,6 +105,8 @@ pub(crate) struct PeacePlan {
     pub weariness: i32,
     /// Our conquests without this city, once it could be destroyed.
     points: i32,
+    /// What its own points would count, in percent.
+    weight: i32,
     /// The army of the neighbours it would unite against us, as a percent of ours.
     danger: i32,
 }
@@ -88,8 +114,9 @@ pub(crate) struct PeacePlan {
 impl PeacePlan {
     /// What destroying the city costs in city value, with `burning` others destroyed before it.
     pub(crate) fn conquest_cost(&self, burning: i32) -> i32 {
-        let before = self.points + burning * CITY_POINTS;
-        backlash(self.danger, before, before + CITY_POINTS)
+        let city = weighed(CITY_POINTS, self.weight);
+        let before = self.points + burning * city;
+        backlash(self.danger, before, before + city)
     }
 }
 
@@ -146,15 +173,19 @@ impl Planner<'_> {
         let limited = v.diplomacy.limited.as_ref()?;
         let ours = limited.conquests.iter().find(|c| c.team == v.team);
         let end = front.ends_turn.or(front.due_turn).filter(|_| !front.waits);
+        let pending = self.pending(enemy);
+        let others = || gained.iter().filter(|c| c.city != city);
+        let moves = others().map(|c| (c.legal, Some(c.holder)));
+        let burnt = front.cities.iter().find(|c| c.city == city);
+        let burnt = burnt.map(|c| (c.legal, None));
+        let usual = pending.points + others().map(|c| c.points).sum::<i32>();
         Some(PeacePlan {
             kept: gained.iter().any(|c| c.city == city),
             last_turn: end.map(|t| t as i32),
             weariness: front.mine.total.max(front.theirs.total),
             points: ours.map_or(0, |c| c.remembered(destroyed))
-                + self.committed(enemy)
-                + (gained.iter().filter(|c| c.city != city))
-                    .map(|c| c.points)
-                    .sum::<i32>(),
+                + weighed(usual, pending.weight(v.team, moves.clone())),
+            weight: pending.weight(v.team, moves.chain(burnt)),
             danger: self.danger(front, v.team),
         })
     }
@@ -240,7 +271,14 @@ impl Planner<'_> {
         }
         let limited = v.diplomacy.limited.as_ref();
         let conquests = limited.and_then(|l| l.conquests.iter().find(|c| c.team == team));
-        let committed = if mine { self.committed(front.enemy) } else { 0 };
+        let pending = if mine {
+            self.pending(front.enemy)
+        } else {
+            Pending {
+                points: 0,
+                standings: self.standings(),
+            }
+        };
         // Older conquests may be forgotten by the turn after this one.
         let points_at = |turn: u32| {
             let points = |c: &ConquestView| {
@@ -250,15 +288,16 @@ impl Planner<'_> {
                     c.at_signing
                 }
             };
-            conquests.map_or(0, points) + committed
+            conquests.map_or(0, points)
         };
         Outlook {
             front,
             team,
             points: points_at(at),
-            waited_points: front.at_deadline.map_or(points_at(at), |[ours, theirs]| {
-                committed + if mine { ours } else { theirs }
+            waited_points: (front.at_deadline).map_or(points_at(at), |[ours, theirs]| {
+                if mine { ours } else { theirs }
             }),
+            pending,
             danger: self.danger(front, team),
             weariness,
             default_cities,
@@ -322,7 +361,7 @@ impl Planner<'_> {
     fn value_with(&self, o: &Outlook, cities: &BTreeSet<CityId>, before: i32, extra: i32) -> i32 {
         let v = self.view();
         let mut value = 0;
-        let mut points = before + extra;
+        let mut points = o.pending.points + extra;
         for c in o.front.cities.iter().filter(|c| cities.contains(&c.city)) {
             let worth = self.settled_value(c.city);
             if v.team_of(c.legal) == o.team {
@@ -337,7 +376,14 @@ impl Planner<'_> {
                 points += c.points;
             }
         }
-        value - backlash(o.danger, before, points)
+        if points == 0 {
+            return value;
+        }
+        let moves = LimitedWarsView::moves(o.front, cities, o.asker);
+        let moves = moves.map(|(c, to)| (c.legal, Some(to)));
+        let without = weighed(o.pending.points, o.pending.weight(o.team, []));
+        let with = weighed(points, o.pending.weight(o.team, moves));
+        value - backlash(o.danger, before + without, before + with)
     }
 
     /// Whether the outlook's side should agree to these terms: nothing it can't afford to lose, and
@@ -533,23 +579,40 @@ impl Planner<'_> {
             })
     }
 
-    /// The most conquest points our other Wars may still bring us.
-    fn committed(&self, enemy: TeamId) -> i32 {
+    fn standings(&self) -> Vec<Standing> {
+        let limited = self.view().diplomacy.limited.as_ref();
+        limited.map_or(Vec::new(), |l| l.standings.clone())
+    }
+
+    /// The most conquest points our other Wars may still bring us, and the cities that move with them.
+    fn pending(&self, enemy: TeamId) -> Pending {
         let v = self.view();
-        let gain = |w: &WarFront, path: &Path| -> i32 {
-            let ours = |c: &&ClaimView| {
-                let to = path.iter().find_map(|(_, titles)| titles.get(&c.city));
-                v.team_of(c.legal) != v.team && to.is_some_and(|to| v.team_of(*to) == v.team)
+        let mut points = 0;
+        let mut moves = Vec::new();
+        for w in self.other_wars(enemy) {
+            let gain = |path: &Path| {
+                let moved = |c: &ClaimView| {
+                    let to = path.iter().find_map(|(_, titles)| titles.get(&c.city))?;
+                    Some((c.points, c.legal, *to))
+                };
+                let moved: Vec<_> = w.cities.iter().filter_map(moved).collect();
+                let ours = |(_, legal, to): &&(i32, PlayerId, PlayerId)| {
+                    v.team_of(*legal) != v.team && v.team_of(*to) == v.team
+                };
+                let points: i32 = moved.iter().filter(ours).map(|(n, ..)| n).sum();
+                (points, moved)
             };
-            w.cities.iter().filter(ours).map(|c| c.points).sum()
-        };
-        self.other_wars(enemy)
-            .map(|w| {
-                let endings = self.endings(w, v.turn);
-                let cities = endings.iter().map(|e| gain(w, e)).max().unwrap_or(0);
-                cities + self.paid_points(w.enemy)
-            })
-            .sum()
+            let endings = self.endings(w, v.turn);
+            // The first of those worth as much, so the order of the list decides.
+            let most = endings.iter().map(gain).rev().max_by_key(|(n, _)| *n);
+            let (cities, moved) = most.unwrap_or_default();
+            points += cities + self.paid_points(w.enemy);
+            moves.extend(moved.into_iter().map(|(_, legal, to)| (legal, Some(to))));
+        }
+        Pending {
+            points,
+            standings: position::after(&self.standings(), moves),
+        }
     }
 
     /// Every city that has changed owner by the end of `turn`.

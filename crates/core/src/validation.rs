@@ -425,7 +425,7 @@ fn check_references(state: &GameState) -> Result<(), String> {
                 || !player(c.recipient)
                 || c.payer == c.recipient
                 || !(0..=crate::diplomacy::MAX_DEAL_GOLD).contains(&c.gold)
-                || (c.gold == 0 && c.resource.is_none())
+                || (c.resource.is_none() && (c.gold == 0 || c.at_once))
                 || c.resource.is_some_and(|t| {
                     !crate::resources::is_strategic(t.resource)
                         || !(1..=crate::diplomacy::MAX_DEAL_RESOURCE).contains(&t.amount)

@@ -12,13 +12,15 @@
 //! War weariness ends the wars nobody settles: at `WEARY` on either side, Peace is announced for
 //! the end of the second turn after, and each side then keeps what it occupied both times.
 //!
-//! Every city annexed or destroyed is `CITY_POINTS` conquest points for `CONQUEST_TURNS` turns. At
-//! `CONQUEST_TARGET` points a team is the coalition pact's target (`diplomacy::pact::pact_target`).
+//! Every city annexed or destroyed is `CITY_POINTS` conquest points, more for a team ahead of the
+//! others and less for one behind (`position`), for `CONQUEST_TURNS` turns. At `CONQUEST_TARGET`
+//! points a team is the coalition pact's target (`diplomacy::pact::pact_target`).
 
 use crate::concessions::{self, Books, Concession};
 use crate::diplomacy::{DiplomacyState, PeaceProposal, TreatyKind, pair};
 use crate::events::Event;
 use crate::hex::Hex;
+use crate::position::{self, Forecast, Standing};
 use crate::state::{City, GameState};
 use crate::types::{CityId, PlayerId, TeamId, UnitId};
 use serde::{Deserialize, Serialize};
@@ -35,10 +37,12 @@ pub const WEARY_GOLD_DIVISOR: i32 = 200;
 pub const COUNTDOWN_TURNS: u32 = 2;
 /// How long a conquest is remembered.
 pub const CONQUEST_TURNS: u32 = 20;
-/// Conquest points for an ordinary city. A payment is worth less (`concessions::points`), so points
-/// count in quarters of a city.
-pub const CITY_POINTS: i32 = 4;
-/// Conquest points that unite the neighbours: three cities.
+/// Conquest points are kept in hundredths, so a weight never has to be rounded to a whole one.
+pub const POINT: i32 = 100;
+/// The usual conquest points for an ordinary city, before `Position::weight`. A payment brings fewer
+/// (`concessions::points`).
+pub const CITY_POINTS: i32 = 4 * POINT;
+/// Conquest points that unite the neighbours: three cities for an average team.
 pub const CONQUEST_TARGET: i32 = 3 * CITY_POINTS;
 
 /// Why a settlement lapses or can't be sent.
@@ -116,12 +120,40 @@ pub struct Countdown {
     pub held: Vec<Claim>,
 }
 
+/// What one turn's cities and payments brought a team. Its points never change afterwards.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Conquest {
     pub team: TeamId,
     pub turn: u32,
+    /// What counts: `cities` and `payments` at `weight` percent.
     pub points: i32,
+    /// The usual points of the cities annexed or destroyed, and of what was paid for others.
+    pub cities: i32,
+    #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+    pub payments: i32,
+    pub weight: i32,
 }
+
+impl Conquest {
+    pub fn new(team: TeamId, turn: u32, cities: i32, payments: i32, weight: i32) -> Conquest {
+        Conquest {
+            team,
+            turn,
+            points: position::weighed(cities + payments, weight),
+            cities,
+            payments,
+            weight,
+        }
+    }
+
+    /// `points` that count in full.
+    pub fn plain(team: TeamId, turn: u32, points: i32) -> Conquest {
+        Conquest::new(team, turn, points, 0, 100)
+    }
+}
+
+/// What this turn has brought each team so far: the usual points of its cities, and of its payments.
+type Gains = BTreeMap<TeamId, (i32, i32)>;
 
 /// One city a settlement covers: who owns it by law and whose army holds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -575,7 +607,7 @@ fn points_in(limited: &LimitedWars, team: TeamId, turn: u32) -> i32 {
         .sum()
 }
 
-/// The conquest points `city` costs whoever annexes it by a settlement.
+/// The usual conquest points `city` costs whoever annexes it by a settlement.
 pub fn city_points(city: &City) -> i32 {
     CITY_POINTS * (1 + i32::from(city.original_capital) + i32::from(city.occupied_from.is_none()))
 }
@@ -685,8 +717,35 @@ pub(crate) fn release_occupations(state: &mut GameState, p: PlayerId, events: &m
     }
 }
 
-pub(crate) fn add_points(d: &mut DiplomacyState, team: TeamId, turn: u32, points: i32) {
-    d.limited.conquests.push(Conquest { team, turn, points });
+/// Write down what this turn brought each team, weighed once by where it stands with every change of
+/// this turn made: its Power and army as last published, and the cities as they are now.
+fn count_gains(
+    before: &GameState,
+    state: &GameState,
+    d: &mut DiplomacyState,
+    gains: Gains,
+    events: &mut Vec<Event>,
+) {
+    let turn = before.turn + 1;
+    for (team, (cities, payments)) in gains {
+        if cities + payments == 0 || !state.team_alive(team) {
+            continue;
+        }
+        let mut rows = position::known(before, team);
+        rows.retain(|r| state.player(r.player).alive);
+        for r in &mut rows {
+            r.cities = position::legal_cities(state, r.player);
+        }
+        let position = position::position(&rows, team);
+        let conquest = Conquest::new(team, turn, cities, payments, position.weight);
+        d.limited.conquests.push(conquest.clone());
+        events.push(Event::ConquestsCounted {
+            team,
+            conquest,
+            position,
+            total: points_in(&d.limited, team, turn),
+        });
+    }
 }
 
 /// `unit` of `owner` falls in battle, and `by` had a part in it: once for each such enemy.
@@ -734,7 +793,7 @@ pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) 
 }
 
 /// Count the units each side lost to the other this turn, and the cities it destroyed.
-fn record_losses(d: &mut DiplomacyState, turn: u32) {
+fn record_losses(d: &mut DiplomacyState, gains: &mut Gains) {
     let dead = std::mem::take(&mut d.limited.fallen);
     let destroyed = std::mem::take(&mut d.limited.destroyed);
     let mut at = |victim: TeamId, by: TeamId, f: &dyn Fn(&mut WarToll, usize)| {
@@ -750,7 +809,7 @@ fn record_losses(d: &mut DiplomacyState, turn: u32) {
         at(c.legal, c.by, &|t, i| t.cities_destroyed[i] += 1);
     }
     for c in destroyed {
-        add_points(d, c.by, turn, c.points);
+        gains.entry(c.by).or_default().0 += c.points;
     }
 }
 
@@ -854,7 +913,12 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
     let next_turn = turn + 1;
     // First, so a War declared this turn counts this turn's losses.
     sync_tolls(state, &mut d, next_turn);
-    record_losses(&mut d, next_turn);
+    let mut gains = Gains::new();
+    record_losses(&mut d, &mut gains);
+    for r in d.concessions.iter().filter(|r| r.signed_turn == turn) {
+        let team = state.team_of(r.terms.recipient);
+        gains.entry(team).or_default().1 += r.points();
+    }
 
     // Settlements signed this turn, in the order they were signed.
     let mut ceded: Vec<(CityId, PlayerId)> = Vec::new();
@@ -908,7 +972,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
             holder: c.owner,
             to,
         };
-        add_points(&mut d, state.team_of(to), next_turn, city_points(c));
+        gains.entry(state.team_of(to)).or_default().0 += city_points(c);
         if c.occupied_from.is_some() {
             // Peace stops a raze, whoever gets the city.
             let c = state.cities.get_mut(&id).expect("checked");
@@ -973,6 +1037,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
         crate::diplomacy::tidy_after_settlements(state, next_turn, events);
     }
     if let Some(mut d) = state.diplomacy.take() {
+        count_gains(before, state, &mut d, gains, events);
         sync_tolls(state, &mut d, next_turn);
         state.diplomacy = Some(d);
     }
@@ -1066,6 +1131,9 @@ pub fn counting_down(d: &DiplomacyState, a: TeamId, b: TeamId) -> bool {
 /// The public facts, and what each of the viewer's Wars could be settled for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LimitedWarsView {
+    /// The living empires the viewer has met, and its own: what its conquests are weighed against.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub standings: Vec<Standing>,
     /// Every team with remembered conquests, the most first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conquests: Vec<ConquestView>,
@@ -1090,16 +1158,76 @@ pub struct ConquestView {
     /// turn (a turn later): older conquests may be forgotten first.
     pub at_signing: i32,
     pub at_answer: i32,
-    /// The viewer's own team only: the turns on which conquests are forgotten, and their points.
+    /// The viewer's own team only: each turn's conquests, forgotten `memory` turns after.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub fades: Vec<(u32, i32)>,
+    pub earned: Vec<Conquest>,
 }
 
 impl ConquestView {
     /// The viewer's points still remembered on `turn`.
     pub fn remembered(&self, turn: u32) -> i32 {
-        let gone = self.fades.iter().filter(|(t, _)| *t <= turn);
-        self.points - gone.map(|(_, points)| points).sum::<i32>()
+        let gone = (self.earned.iter()).filter(|c| c.turn + CONQUEST_TURNS <= turn);
+        self.points - gone.map(|c| c.points).sum::<i32>()
+    }
+}
+
+impl LimitedWarsView {
+    /// The team of an empire in `standings`.
+    fn team_of(&self, p: PlayerId) -> Option<TeamId> {
+        let row = self.standings.iter().find(|r| r.player == p)?;
+        Some(row.team)
+    }
+
+    /// The owner of each listed city of `front` by law now, and under terms from `asker` that name
+    /// `cities`: a city nobody took goes to `asker`.
+    pub fn moves<'a>(
+        front: &'a WarFront,
+        cities: &'a BTreeSet<CityId>,
+        asker: PlayerId,
+    ) -> impl Iterator<Item = (&'a ClaimView, PlayerId)> {
+        (front.cities.iter())
+            .filter(|c| cities.contains(&c.city))
+            .map(move |c| (c, if c.holder == c.legal { asker } else { c.holder }))
+    }
+
+    /// The conquest points `team` would get from terms from `asker` with `enemy`, at the position
+    /// they leave it in. `payment` is what it is paid (`Concession::points`), and `answered` whether
+    /// the terms still need an answer next turn. Another Peace on the same turn can change it.
+    pub fn forecast(
+        &self,
+        enemy: TeamId,
+        team: TeamId,
+        asker: PlayerId,
+        cities: &BTreeSet<CityId>,
+        payment: i32,
+        answered: bool,
+    ) -> Option<Forecast> {
+        let front = self.wars.iter().find(|w| w.enemy == enemy)?;
+        let moves: Vec<_> = Self::moves(front, cities, asker).collect();
+        let gained: Vec<&ClaimView> = (moves.iter())
+            .filter(|(_, to)| self.team_of(*to) == Some(team))
+            .map(|(c, _)| *c)
+            .collect();
+        let usual = gained.iter().map(|c| c.points).sum();
+        let rows = position::after(
+            &self.standings,
+            moves.iter().map(|(c, to)| (c.legal, Some(*to))),
+        );
+        let position = position::position(&rows, team);
+        let points = position::weighed(usual + payment, position.weight);
+        let row = self.conquests.iter().find(|c| c.team == team);
+        let before = row.map_or(0, |c| if answered { c.at_answer } else { c.at_signing });
+        Some(Forecast {
+            team,
+            cities: usual,
+            payment,
+            position,
+            points,
+            before,
+            after: before + points,
+            estimate: enemy == team,
+            gained: gained.iter().map(|c| c.city).collect(),
+        })
     }
 }
 
@@ -1155,7 +1283,8 @@ pub struct ClaimView {
     pub name: String,
     pub legal: PlayerId,
     pub holder: PlayerId,
-    /// Conquest points for the empire that gets it.
+    /// The usual conquest points for the empire that gets it (`LimitedWarsView::forecast` weighs
+    /// them).
     pub points: i32,
     /// Its holder keeps it if nobody signs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1200,9 +1329,9 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
             points: points_in(&d.limited, t, state.turn),
             at_signing: points_in(&d.limited, t, state.turn + 1),
             at_answer: points_in(&d.limited, t, state.turn + 2),
-            fades: (d.limited.conquests.iter())
+            earned: (d.limited.conquests.iter())
                 .filter(|c| t == team && c.team == t && state.turn < c.turn + CONQUEST_TURNS)
-                .map(|c| (c.turn + CONQUEST_TURNS, c.points))
+                .cloned()
                 .collect(),
         })
         .filter(|c| c.points > 0)
@@ -1286,6 +1415,7 @@ pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {
         })
         .collect();
     Some(LimitedWarsView {
+        standings: position::known(state, team),
         conquests,
         target: CONQUEST_TARGET,
         memory: CONQUEST_TURNS,

@@ -1224,7 +1224,7 @@ impl Brain for SearchBrain {
         view: &PlayerView,
         offer: &legatum_core::diplomacy::PeaceProposal,
         recipient: PlayerId,
-        terms: &[Option<legatum_core::diplomacy::ResourceTerm>],
+        terms: &[Option<crate::payment::Goods>],
     ) -> Option<Vec<crate::payment::GoldLimit>> {
         self.inner.payment_limits(view, offer, recipient, terms)
     }

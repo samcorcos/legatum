@@ -63,8 +63,27 @@ fn set_aside(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<Ci
 }
 
 /// What is left of `kind` after the builds in progress take theirs. Never negative in play.
-pub fn free(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<CityId>) -> i32 {
+pub(crate) fn loose(
+    state: &GameState,
+    p: PlayerId,
+    kind: SupplyKind,
+    except: Option<CityId>,
+) -> i32 {
     held(state.player(p), kind) - set_aside(state, p, kind, except)
+}
+
+/// What of `loose` a Peace has already promised for this turn (`concessions::reserve`).
+fn promised_away(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<CityId>) -> i32 {
+    match crate::concessions::reserve(state, p, kind) {
+        0 => 0,
+        due => due.min(loose(state, p, kind, except).max(0)),
+    }
+}
+
+/// What `p` can spend of `kind` now: not what builds in progress set aside, nor what a Peace takes
+/// this turn. Never negative in play.
+pub fn free(state: &GameState, p: PlayerId, kind: SupplyKind, except: Option<CityId>) -> i32 {
+    loose(state, p, kind, except) - promised_away(state, p, kind, except)
 }
 
 /// How many more things that need `kind` the empire can start now.
@@ -491,7 +510,7 @@ fn shortage<R: Reason>(
             shortage_text(
                 kind,
                 held(state.player(p), kind),
-                set_aside(state, p, kind, except),
+                set_aside(state, p, kind, except) + promised_away(state, p, kind, except),
                 income,
                 hint,
             )
@@ -696,7 +715,7 @@ fn income_from(
             let promised = kind
                 .as_resource()
                 .map_or(0, |r| crate::diplomacy::promised(state, p, r));
-            (kind, self::free(state, p, kind, None) - promised + gain)
+            (kind, loose(state, p, kind, None) - promised + gain)
         })
         .collect();
     for good in GOODS {

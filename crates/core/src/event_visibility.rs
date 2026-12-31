@@ -289,6 +289,7 @@ pub fn visible_events(
                 | Event::WarWearied { .. } => true,
                 Event::WarSettled { .. } => unreachable!("told above"),
                 Event::TreatyPayment { player, .. } => teammates.contains(player),
+                Event::ConquestsCounted { team, .. } => *team == before.team,
                 // Gold between two empires (a gift or a deal) is private to their teams.
                 Event::GoldGiven { from, to, .. }
                 | Event::ConcessionDelivered { from, to, .. }

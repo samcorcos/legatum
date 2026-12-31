@@ -40,6 +40,7 @@ pub mod mapgen;
 pub mod missions;
 pub mod orders;
 pub mod path;
+pub mod position;
 pub mod projects;
 pub mod province_names;
 pub mod provinces;

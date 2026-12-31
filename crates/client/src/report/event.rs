@@ -20,6 +20,7 @@ use legatum_core::events::{
 };
 use legatum_core::goals::TOMB_TURNS;
 use legatum_core::industry;
+use legatum_core::position::points_text;
 use legatum_core::resources;
 use legatum_core::rules::movement::{
     CITY_HELD, ENEMIES_IN_THE_WAY, FRIEND_BLOCK_PREFIX, MOVE_STOPPED_PREFIX, OUTMATCHED_PREFIX,
@@ -1581,6 +1582,82 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     Tone::Neutral
                 })
         }
+        Event::ConcessionDelivered {
+            from,
+            to,
+            resource,
+            due,
+            paid,
+            at_once,
+            ..
+        } => {
+            let giver = if is_me(*from) {
+                "You".into()
+            } else {
+                cap(&who(*from))
+            };
+            let taker = ctx.whom(*to);
+            let name = resources::name(*resource);
+            let text = match (*at_once, paid < due) {
+                (true, false) => format!("{giver} gave {taker} {paid} {name} for Peace"),
+                (true, true) => {
+                    format!("{giver} gave {taker} {paid} of the {due} {name} asked for Peace")
+                }
+                (false, true) => {
+                    format!(
+                        "{giver} paid {taker} {paid} of the {due} {name} due this turn. The rest is not owed later"
+                    )
+                }
+                (false, false) => format!("{giver} paid {taker} the full {due} {name} again"),
+            };
+            line(Economy, text)
+                .players([*from, *to])
+                .weight(2)
+                .tone(if !is_me(*to) {
+                    Tone::Neutral
+                } else if paid < due {
+                    Tone::Bad
+                } else {
+                    Tone::Good
+                })
+        }
+        Event::ConcessionCancelled {
+            from,
+            to,
+            resource,
+            left,
+            ..
+        } => {
+            let name = resources::name(*resource);
+            let payer = if is_me(*from) {
+                "Your".into()
+            } else {
+                cap(&ctx.possessive(*from))
+            };
+            let turns = if *left == 1 { "turn" } else { "turns" };
+            line(
+                Economy,
+                format!(
+                    "{payer} {name} payments to {} have ended with {left} {turns} left",
+                    ctx.whom(*to)
+                ),
+            )
+            .players([*from, *to])
+            .weight(2)
+            .tone(if is_me(*to) { Tone::Bad } else { Tone::Neutral })
+        }
+        Event::ConquestsCounted {
+            conquest, total, ..
+        } => line(
+            Category::Diplomacy,
+            format!(
+                "Your conquests: +{} points, now {} of {}",
+                points_text(conquest.points),
+                points_text(*total),
+                points_text(legatum_core::limited_wars::CONQUEST_TARGET),
+            ),
+        )
+        .weight(1),
         Event::EraEntered { player, era, first } => {
             let first_word = if *first { " first" } else { "" };
             line(
