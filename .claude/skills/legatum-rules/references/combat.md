@@ -264,7 +264,7 @@ function decides what an attack on a hostile city's tile damages:
     `rules/standby_tests.rs`.
   - **Supporters stay where they are.** They take their share on their own tiles and stay there,
     wounded, with `MoveBlocked` "another of your units holds the city" while the garrison lives.
-  - **Backfill.** If the garrison dies (or steps out), the supporter left alive that can soak the
+  - **Backfill.** If the garrison dies (or leaves, by a plain step or by attacking out and winning), the supporter left alive that can soak the
     most enters as the new garrison (`UnitMoved`, `CityReinforced`; enemy claimants get
     `MoveBlocked` "the city was reinforced"). Soak (`battle::soak`, designer 2026-11-15: "a
     warrior in the late game might have the most HP, but they can't absorb it") is the unit's HP
@@ -335,8 +335,12 @@ function decides what an attack on a hostile city's tile damages:
   `rules/rival_assault_tests.rs`.
 - **Garrison moving out the same turn:** during the ranged phase it is still shielded. In a
   movement round where it steps out while an attacker steps in, a city with HP takes the hit and
-  the garrison leaves unharmed (no overflow reaches it); at 0 HP it takes a parting hit without fortification (G21). The
-  attacker does not advance that round (the snapshot holder blocks it).
+  the garrison leaves unharmed (no overflow reaches it); at 0 HP it takes a parting hit without fortification (G21).
+  A garrison also leaves when it attacks out and wins, because it advances (`movement.rs::may_leave`, #4807).
+  Either way, if the city is at 0 HP after the round's fights, a living supporter takes over, and without one an
+  enemy melee unit ordered in captures the city that round. If the garrison's step or attack
+  fails, it still holds the city. If the garrison and the enemy coming in attack each other and the
+  garrison dies, the same applies. That one fight's damage is not shared with supporters.
 - **Civilians in the city** are never targets; on capture they are captured as before.
 - **Visibility:** at 0 HP a shot hits
   the empty-looking city instead (`rules/battle.rs::ranged_target`). Melee in movement uses the
