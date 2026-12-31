@@ -9,6 +9,8 @@
 
 The rule is the same on the 2D map, the 3D map and in replays.
 
+**The 2D map draws by the same mark (#4626).** On the 2D map, a shot marked `unseen` shows no missile, muzzle flash or smoke at its source, near or zoomed out. Its impact still shows. Air strikes keep their existing animation (#2097).
+
 **Why.** The sound came at the moment of the shot and seemed to tell the player what stood in the fog. The game doesn't know that itself: the plan guesses the weapon from the empire's era, so the sound could also be wrong. The report doesn't name the unit, and the attack forecast lists only units in sight.
 
 **How.** `buildCombatPlan` marks such a shot `unseen` once, from the same lookup that gives a seen shooter its weapon, and `launchSeen` in `app/src/map/airFlights.ts` answers for every kind of shot. For aircraft it asks the test that the 3D map draws them by.
