@@ -1549,7 +1549,7 @@ test.describe('optional Rust map surface', () => {
       await choice.click();
       await expect(choice).toHaveAttribute('aria-pressed', 'true');
       if (target === '3d') {
-        await expect(page.getByText('High is the default. Only you can change it.')).toBeVisible();
+        await expect(page.getByText('Choose Low if the map runs slowly. It shows less detail.')).toBeVisible();
         await expect(quality.getByRole('button', { name: 'High' })).toHaveAttribute('aria-pressed', 'true');
         await quality.getByRole('button', { name: 'Low' }).click();
       } else {

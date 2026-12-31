@@ -34,7 +34,7 @@ export function DisplaySettings() {
           {level === 'high' ? 'High' : 'Low'}
         </button>)}
       </div>
-      <p id="graphics-quality-help">High is the default. Only you can change it.</p>
+      <p id="graphics-quality-help">Choose Low if the map runs slowly. It shows less detail.</p>
     </div>}
     {canFullscreen && <div className="settings-row">
       <span id="full-screen-label" className="lbl">Full screen</span>

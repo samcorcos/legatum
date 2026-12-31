@@ -73,7 +73,7 @@ Quality may cost time, triangles, draw calls and download (maintainer, 2026-12-3
 | Frames on the maintainer's Mac (M3 Max, `2880 × 1800`, High) | the 60-frames-a-second target, measured as p95 `<= 17 ms` and p99 `<= 20 ms` between frames, in every scene: dense late game, a turn with many fights, panning, zooming, and a close view of the largest city |
 | Room to spare on that Mac | graphics-chip time p95 `<= 14 ms` a frame, to leave room for a crowded moment or a warm machine |
 | Game start to first map draw | p90 `<= 5 s` on desktop. Close-up detail loads after the map can be played, and never holds it up |
-| Built-in Intel graphics (UHD 770, `1440 × 900`, Low) | 30 a second: p95 `<= 33 ms`. This starts to apply when the graphics quality setting ships ([#4455](https://github.com/samcorcos/legatum/issues/4455)); getting there is [#3820](https://github.com/samcorcos/legatum/issues/3820) |
+| Built-in Intel graphics (UHD 770, `1440 × 900`, Low) | 30 a second: p95 `<= 33 ms`. It applies since the graphics quality setting shipped ([#4455](https://github.com/samcorcos/legatum/issues/4455)). On 2026-12-31 the turn 203 view measured 30.0 ms still and 34.9 ms panning, so panning still misses it. The rest is [#3820](https://github.com/samcorcos/legatum/issues/3820). |
 
 The 60 frames a second is the maintainer's. The lead chose the 14 ms, the Intel limit and the 5% below; they can change with evidence.
 

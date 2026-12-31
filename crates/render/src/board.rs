@@ -101,6 +101,7 @@ struct Light {
     /// With the sun's picture, and without it, for the pass that makes it.
     lit: BindGroup,
     blind: BindGroup,
+    shadow: wgpu::Texture,
     dark: TextureView,
     casters: light::Casters,
     lit_layout: wgpu::BindGroupLayout,
@@ -568,7 +569,8 @@ impl Light {
             format: gpu::DEPTH,
             usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
         };
-        let dark = picture.make(d).create_view(&Default::default());
+        let shadow = picture.make(d);
+        let dark = shadow.create_view(&Default::default());
         let casters = light::Casters::new(d, &blind, &dark, side);
         let whole = uniform.as_entire_binding();
         let resources = [
@@ -582,6 +584,7 @@ impl Light {
             lit: gpu::bind(d, &lit, &resources),
             blind: gpu::bind(d, &blind, &[whole]),
             uniform,
+            shadow,
             dark,
             casters,
             lit_layout: lit,
@@ -1682,6 +1685,7 @@ impl Board {
     pub fn set_low_quality(&mut self, d: &Device, low: bool) {
         let light = &self.light;
         if light.low != low {
+            light.shadow.destroy();
             self.light = Light::new(
                 d,
                 light.uniform.clone(),
