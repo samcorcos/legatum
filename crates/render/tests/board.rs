@@ -1647,7 +1647,7 @@ fn a_ruin_gleams_only_in_sight() {
     assert!(remembered.iter().all(|&n| n == 0), "{remembered:?}");
 }
 
-/// Every improvement but a plain Farm has parts that move while the seat sees it. A pillaged work keeps still, so does a
+/// Every improvement but the plain Farm has parts that move in sight. A pillaged work keeps still, so does a
 /// remembered one, and so does every one while the clock stands at 0, too far off to be seen moving, or out of view.
 #[test]
 fn a_work_is_worked_only_in_sight() {
@@ -1674,9 +1674,15 @@ fn a_work_is_worked_only_in_sight() {
         ("FishingBoats", false),
         ("Aquaculture", false),
     ];
-    for (kind, upgraded) in kinds {
+    // The inland farm dips a bucket into its well instead of turning a wheel.
+    let sites = kinds.map(|(kind, upgraded)| (kind, upgraded, kind == "Farm"));
+    for (kind, upgraded, riverside) in sites.into_iter().chain([("Farm", true, false)]) {
         for (live, pillaged) in [(true, false), (true, true), (false, false)] {
-            let tiles = vec![("Grassland", live, 0); count as usize];
+            let mut tiles = vec![("Grassland", live, 0); count as usize];
+            if riverside {
+                tiles[tile as usize].2 = 1;
+                tiles[tile as usize + 1].2 = 8;
+            }
             let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
             let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
             let work = serde_json::json!([0, [{"tile": tile, "kind": kind, "upgraded": upgraded, "pillaged": pillaged}]]);
@@ -1692,15 +1698,24 @@ fn a_work_is_worked_only_in_sight() {
             let (still, asked) = look(near, 0.);
             assert_eq!(asked, 0, "a stopped clock");
             let busy = live && !pillaged;
+            let mut lifts_water = false;
             let changed = [4., 9., 15.].map(|seconds| {
                 let (then, asked) = look(near, seconds);
                 assert_eq!(asked, if busy { 8 } else { 0 }, "{kind}");
+                // Wind changes the light on the crops by less than the pole or wheel
+                // moving against the ground.
+                if kind == "Farm" && busy {
+                    lifts_water |= still
+                        .enumerate_pixels()
+                        .any(|(x, y, _)| differs(&still, &then, [x, y], 48));
+                }
                 still
                     .pixels()
                     .zip(then.pixels())
                     .filter(|(a, b)| a != b)
                     .count()
             });
+            assert_eq!(lifts_water, busy && kind == "Farm", "riverside {riverside}");
             println!("{kind} {upgraded} {live} {pillaged}: {changed:?}");
             // Some of them rest for a while.
             let most = changed.into_iter().max().unwrap();
@@ -1984,7 +1999,7 @@ fn a_gust_leaves_a_road_alone_through_a_farm_just_found() {
         for (x, y, _) in still.enumerate_pixels() {
             let most = moves.iter().map(|m| apart(m, still, x, y)).max().unwrap();
             // The bed brightens the field. The banks and dust darken it. In roaded()
-            // dust reaches 4.7 units past the bed, beyond clear_of()'s 2.5 still units.
+            // dust reaches 4.7 units past the bed. The rough edge can reach beyond that.
             // A little crop light there can round to one green step on Mesa.
             let change = i16::from(still.get_pixel(x, y)[1]) - i16::from(plain.get_pixel(x, y)[1]);
             if change > 24 {
@@ -3636,6 +3651,229 @@ fn land_with_no_known_land_beside_it_is_not_black() {
     let mut middle = (690..750).flat_map(|x| (420..480).map(move |y| (x, y)));
     let dark = middle.find(|&(x, y)| picture.get_pixel(x, y)[0] < 90);
     assert_eq!(dark, None);
+}
+
+/// A map all of one terrain without a river, with what the seat knows of each hex: nothing, or whether it has it in sight.
+/// `under` is on every texel of a hex it does not know, right up to its edge.
+fn plain(gpu: &Gpu, terrain: &str, sight: impl Fn(i32) -> Option<bool>, under: [u8; 4]) -> Board {
+    let size = shore_size();
+    let here = if terrain == "Coast" { 8 } else { 248 };
+    let texel = |at: u32| {
+        let x = 2. * (at % size[0]) as f32 + 1. - 62.353_83 / 2.;
+        let y = 2. * (at / size[0]) as f32 + 1. - 36.;
+        let away = |t: &i32| (middle(*t)[0] - x).hypot(middle(*t)[1] - y);
+        let on = (0..SIZE[0] * SIZE[1]).min_by(|a, b| away(a).total_cmp(&away(b)));
+        sight(on.unwrap()).map_or(under, |_| [here, 0, 90, 0])
+    };
+    let texels = (0..size[0] * size[1]).flat_map(texel).collect();
+    bare_board(gpu, &one_terrain(terrain, sight), (size, texels))
+}
+
+fn one_terrain(terrain: &str, sight: impl Fn(i32) -> Option<bool>) -> String {
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|t| sight(t).map(|live| (terrain, live, 0)))
+        .collect();
+    serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []})
+        .to_string()
+}
+
+/// The fog lies deepest over bare sea. What is under it there changes no pixel either, however wide it fades.
+#[test]
+fn unseen_land_under_the_edge_of_the_sea_changes_no_pixel() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let sight = |t: i32| (t * 7 % 11 > 2 && t % SIZE[0] < 12).then_some(t % 3 != 0);
+    let mut boards = [[0, 0, 0, 0], [255, 255, 255, 255], [128, 200, 30, 90]]
+        .map(|under| plain(&gpu, "Coast", sight, under));
+    for view in VIEWS {
+        let [first, rest @ ..] = boards.each_mut().map(|b| see(&gpu, b, view));
+        for (k, other) in rest.iter().enumerate() {
+            let differ = first.pixels().zip(other.pixels()).filter(|(a, b)| a != b);
+            assert_eq!(differ.count(), 0, "{view:?} tells of unknown land ({k})");
+        }
+    }
+}
+
+/// A road that goes out of sight pales with the land it lies in, not at the side of the hex.
+#[test]
+fn a_road_goes_softly_out_of_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tile = 4 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let side = x + 62.353_83 / 2.;
+    let mut roads = vec![0; (SIZE[0] * SIZE[1]) as usize];
+    // East out of one hex and west out of the next.
+    (roads[tile as usize], roads[tile as usize + 1]) = (0b1001, 0b1001);
+    for terrain in ["Grassland", "Desert"] {
+        let gone = |t: i32| Some(t % SIZE[0] <= tile % SIZE[0]);
+        let mut boards = [
+            &(|_| Some(true)) as &dyn Fn(i32) -> _,
+            &|_| Some(false),
+            &gone,
+        ]
+        .map(|sight| plain(&gpu, terrain, sight, [0; 4]));
+        let [live, old, both] = boards.each_mut().map(|b| {
+            b.update_roads(&roads).unwrap();
+            see(&gpu, b, [side, y, 4.8, 90., 0.])
+        });
+        // How far the road has gone from in sight to remembered, in a strip a unit wide, so many units past the side. The
+        // strokes over remembered land are left out (`hatched` in ground.wgsl): they come in sooner than the wash, and one
+        // strip has more of them than the next.
+        let at = |past: f32| {
+            let [mut on, mut all] = [0.; 2];
+            for i in 0..9 {
+                for j in -10..=10 {
+                    let [px, py] = [720. + past * 9.6 + i as f32 - 4., 450. + j as f32];
+                    let stroke = (side + y + (px - 720. + py - 450.) / 9.6) / 8.;
+                    if (stroke - stroke.round()).abs() * 8. < 1. {
+                        continue;
+                    }
+                    on += apart(&live, &both, px as u32, py as u32);
+                    all += apart(&live, &old, px as u32, py as u32);
+                }
+            }
+            on / all
+        };
+        let line = [-14., -1.5, -0.5, 0.5, 1.5, 14.].map(at);
+        println!("{terrain}: the road is remembered {line:?}");
+        assert!(line[0] < 0.1 && line[5] > 0.9, "{terrain}: {line:?}");
+        // It goes on past the side at the pace it had before it.
+        let pace = (line[2] - line[1]).max(line[4] - line[3]);
+        assert!(line[3] - line[2] < pace + 0.04, "{terrain}: {line:?}");
+    }
+}
+
+/// However little is known round it, the middle of a known hex is clear of fog on land and nearly so on bare sea.
+#[test]
+fn the_middle_of_a_known_hex_is_clear_of_fog() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    // Hexes that know all their neighbours, some of them or none.
+    let alone = |t: i32| (t % SIZE[0] % 3 == 1 && t / SIZE[0] % 2 == 1).then_some(true);
+    let some = |t: i32| (t * 7 % 11 > 4).then_some(true);
+    for (terrain, most) in [("Grassland", 0.02), ("Coast", 0.11)] {
+        let mut boards = [
+            plain(&gpu, terrain, |_| Some(true), [0; 4]),
+            plain(&gpu, terrain, |_| None, [0; 4]),
+            plain(&gpu, terrain, alone, [0; 4]),
+            plain(&gpu, terrain, some, [0; 4]),
+        ];
+        let view = [380., 240., 1.25, 90., 0.];
+        let [clear, fog, holes @ ..] = boards.each_mut().map(|b| see(&gpu, b, view));
+        for (picture, known) in holes.iter().zip([&alone as &dyn Fn(i32) -> _, &some]) {
+            let mut worst = (0., 0);
+            let mut n = 0;
+            for t in (0..SIZE[0] * SIZE[1]).filter(|&t| known(t).is_some()) {
+                let at = [0, 1].map(|i| [720., 450.][i] + (middle(t)[i] - view[i]) * 2.5);
+                if !(20. ..1420.).contains(&at[0]) || !(20. ..880.).contains(&at[1]) {
+                    continue;
+                }
+                let [x, y] = at.map(|v| v as u32);
+                let near = || (x - 8..=x + 8).flat_map(|x| (y - 8..=y + 8).map(move |y| (x, y)));
+                let far = |a, b| near().map(|(x, y)| apart(a, b, x, y)).sum::<f32>();
+                let veil = far(picture, &clear) / far(&fog, &clear);
+                worst = if veil > worst.0 { (veil, t) } else { worst };
+                n += 1;
+            }
+            println!(
+                "{terrain}: {n} hexes, at most {} of fog on {}",
+                worst.0, worst.1
+            );
+            assert!(n > 5 && worst.0 <= most, "{terrain}: {worst:?} of {n}");
+        }
+    }
+}
+
+/// A hex that goes out of sight is washed and striped as if all round it were, also alone, and the ground beside it goes over
+/// into it softly. Both are painted anew when it goes and when it comes back.
+#[test]
+fn a_lone_remembered_hex_is_washed_and_its_neighbours_are_painted_with_it() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tile = 4 * SIZE[0] + 6;
+    let [x, y] = middle(tile);
+    for terrain in ["Grassland", "Desert", "Coast"] {
+        let seen = |_| Some(true);
+        let gone = |t: i32| Some(t != tile);
+        let mut boards = [
+            plain(&gpu, terrain, seen, [0; 4]),
+            plain(&gpu, terrain, |_| Some(false), [0; 4]),
+            plain(&gpu, terrain, gone, [0; 4]),
+        ];
+        let view = [x, y, 2.4, 90., 0.];
+        let [live, old, alone] = boards.each_mut().map(|b| see(&gpu, b, view));
+        // How far it has gone from in sight to remembered, in a ring so many units from its middle.
+        let ring = |far: f32| {
+            let at = (0..360).map(|k| {
+                let (sin, cos) = (k as f32).to_radians().sin_cos();
+                let [x, y] = [720. + far * 4.8 * cos, 450. + far * 4.8 * sin].map(|v| v as u32);
+                let to = |a, b| apart(a, b, x, y);
+                [to(&live, &alone), to(&live, &old)]
+            });
+            let [on, all] = at.fold([0.; 2], |s, a| [s[0] + a[0], s[1] + a[1]]);
+            on / all
+        };
+        let rings = [4., 12., 20., 26., 31., 36., 42., 61.].map(ring);
+        println!("{terrain}: remembered {rings:?}");
+        assert!(rings[0] > 0.97 && rings[1] > 0.9, "{terrain}: {rings:?}");
+        assert!(rings[7] < 0.02, "{terrain}: {rings:?}");
+        // No step anywhere: at its sides it is on its way.
+        let steps = rings.windows(2).map(|r| r[0] - r[1]);
+        assert!(steps.fold(0., f32::max) < 0.5, "{terrain}: {rings:?}");
+        assert!((0.2..0.8).contains(&rings[4]), "{terrain}: {rings:?}");
+        // The board that saw it go shows what a new one does, and so does it when the hex comes back.
+        for (sight, as_new) in [(&gone as &dyn Fn(i32) -> _, &alone), (&seen, &live)] {
+            boards[0]
+                .update(&gpu.device, &one_terrain(terrain, sight))
+                .unwrap();
+            let picture = see(&gpu, &mut boards[0], view);
+            assert_eq!(
+                differ(&picture, as_new, 0),
+                0,
+                "{terrain}: old paint is left"
+            );
+        }
+    }
+}
+
+/// How many pixels differ by more than rounding, from this row of the picture down.
+fn differ(a: &image::RgbaImage, b: &image::RgbaImage, from: u32) -> usize {
+    a.enumerate_pixels()
+        .zip(b.pixels())
+        .filter(|((_, y, a), b)| *y >= from && (0..3).any(|k| a[k].abs_diff(b[k]) > 1))
+        .count()
+}
+
+/// Where land in sight meets remembered land, a hex that goes out of sight changes the paint far beyond its own sides. All of it
+/// is painted anew (`SIGHT_REACH` in board.rs).
+#[test]
+fn no_old_paint_is_left_far_from_a_hex_that_goes_out_of_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    // The finest pages are 24 units wide. Here one begins 44 units below the middle of the hex.
+    let tile = 6 * SIZE[0] + 6;
+    let [x, y] = middle(tile);
+    let before = |t: i32| Some(t == tile || middle(t)[0] > x + 1.);
+    let after = |t: i32| Some(middle(t)[0] > x + 1.);
+    let mut boards =
+        [&before as &dyn Fn(i32) -> _, &after].map(|sight| plain(&gpu, "Grassland", sight, [0; 4]));
+    let view = [x, y + 40., 4.8, 90., 0.];
+    let [old, new] = boards.each_mut().map(|b| see(&gpu, b, view));
+    // From 45 units below the middle of the hex.
+    let far = differ(&old, &new, 450 + 48);
+    println!("{far} pixels change more than 45 units away");
+    assert!(far > 1000, "only {far} pixels change that far away");
+    boards[0]
+        .update(&gpu.device, &one_terrain("Grassland", after))
+        .unwrap();
+    let picture = see(&gpu, &mut boards[0], view);
+    assert_eq!(differ(&picture, &new, 0), 0, "old paint is left");
 }
 
 /// Remembered land looks plainly different from the same land in sight.

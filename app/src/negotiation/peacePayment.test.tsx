@@ -57,14 +57,14 @@ const pay = (over: Partial<Concession>): Concession => ({ payer: THEM, recipient
 const coal = (n: number) => ({ resource: { resource: 'Coal' as const, amount: n } });
 
 it('says what a mission of yours needs from this Peace, and nothing before the army did its part', async () => {
-  const asks = (taken: CityId[], claimed?: CityId[]) => ({ player: 0, chapter: 5, route: 1, status: 'active', demand: { payer: THEM, gold: 100, fought: true, taken, claimed } }) as never;
+  const asks = (taken: CityId[], claimed?: CityId[]) => ({ player: 0, chapter: 5, route: 1, status: 'active', demand: { payer: THEM, gold: 100, gold_per_turn: 5, fought: true, taken, claimed } }) as never;
   await open({});
   expect($('settle-mission')).toBeNull();
   const show = (m: never) => act(() => useGame.setState({ views: [{ ...view, players: view.players.map((p) => (p.id === 0 ? { ...p, faction: 'Germany' } : p)), missions: [m] } as PlayerView] }));
   show(asks([]));
   expect($('settle-mission')).toBeNull();
   show(asks([10]));
-  expect($('settle-mission')!.textContent).toMatch(/^Mission “Stay until they pay”: give back .+ for 100 Gold\.$/);
+  expect($('settle-mission')!.textContent).toMatch(/^Mission “Stay until they pay”: give back .+ for 100 Gold, or 5 Gold a turn\.$/);
   show(asks([10], [11]));
   expect($('settle-mission')!.textContent).toMatch(/, but not .+: that would count for an older mission\.$/);
 });
@@ -98,12 +98,51 @@ it('keeps a city and what is locked, and fills in only the rest', async () => {
   expect(orders()).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10], concession: pay({ gold: 170, ...coal(4) }) }]);
 });
 
+it('asks for Gold each turn: a switch like the resource’s, its own limit, lock and terms', async () => {
+  await open({});
+  const switched = (id: string) => $(id)!.getAttribute('aria-pressed') === 'true';
+  expect([switched('gold-once'), switched('gold-turn')]).toEqual([true, false]);
+  expect($('pay-gold')!.textContent).toContain('up to 340');
+  click('gold-turn');
+  // Looking at the other form asks for nothing yet. Two cities go back, so ten a turn at most.
+  expect([switched('gold-turn'), amount('pay-gold'), locked('lock-gold')]).toEqual([true, 0, false]);
+  expect($('pay-gold')!.textContent).toContain('up to 10 a turn');
+  for (let i = 0; i < 12; i++) act(() => $('pay-gold')!.querySelector<HTMLButtonElement>('button[aria-label="1 Gold more"]')?.click());
+  expect([amount('pay-gold'), locked('lock-gold')]).toEqual([10, true]);
+  expect($('pay-terms')!.textContent).toContain('10 Gold a turn for 30 turns, up to 300 Gold. It stops if War returns.');
+  fills = { concession: pay({ gold_per_turn: 10, ...coal(4) }) };
+  click('settle-ask');
+  expect(asked).toMatchObject([{ locks: { gold: { amount: 10, each_turn: true } } }]);
+  expect($('pay-terms')!.textContent).toContain('10 Gold and 4 Coal a turn for 30 turns. It stops if War returns.');
+  click('settle-10-yes');
+  expect(amount('pay-gold')).toBe(5);
+  click('settlement-propose');
+  expect(orders()).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10], concession: pay({ gold_per_turn: 5, ...coal(4) }) }]);
+});
+
+it('fills in Gold each turn when that is what they would pay, and names it', async () => {
+  await open({});
+  fills = { concession: pay({ gold_per_turn: 8 }) };
+  click('settle-ask');
+  expect($('gold-turn')!.getAttribute('aria-pressed')).toBe('true');
+  expect($('deal-verdict')!.textContent).toContain('8 Gold a turn added.');
+});
+
+it('an imposed Peace can ask an empire without Gold to pay each turn', async () => {
+  await open({ impose: true });
+  act(() => { view = { ...view, players: view.players.map((p) => (p.id === THEM ? { ...p, gold: 0 } : p)) }; useGame.setState({ views: [view] }); });
+  click('gold-turn');
+  act(() => $('pay-gold')!.querySelector<HTMLButtonElement>('button[aria-label="1 Gold more"]')!.click());
+  click('settlement-propose');
+  expect(orders()).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [], impose: true, concession: pay({ gold_per_turn: 1 }) }]);
+});
+
 it('an empty row can be locked: it is not asked for', async () => {
   await open({});
   click('lock-gold');
   expect($('pay-gold')!.textContent).toContain('You won’t ask for Gold');
   click('settle-ask');
-  expect(asked).toMatchObject([{ locks: { gold: 0 } }]);
+  expect(asked).toMatchObject([{ locks: { gold: { amount: 0 } } }]);
   click('lock-resource');
   expect($('pay-resource')!.textContent).toContain('You won’t ask for one');
 });
@@ -178,6 +217,25 @@ it('the loser reads the payment asked of them, and can offer less', async () => 
   expect($('deal-verdict')!.textContent).toContain('You offer 3 Coal a turn instead of 4.');
   click('settlement-propose');
   expect(orders()).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [], concession: { payer: 0, recipient: THEM, ...coal(3) } }]);
+});
+
+it('the loser reads what its own income leaves free, and the limit for each city apart', async () => {
+  const mine = (gold_free: number) => ({ cities: [city(12, 0, THEM)], payments: payments(0, THEM)!.map((r) => ({ ...r, gold_free })) });
+  const note = () => $('pay-gold')!.querySelector('small')!.textContent;
+  await open(mine(40), demand({ payer: 0, recipient: THEM, gold_per_turn: 5 }));
+  expect(note()).toBe('a turn for 30 turns. You have 40 a turn free');
+  click('answer-change');
+  expect(note()).toBe('Up to 5 a turn');
+  act(() => $('pay-gold')!.querySelector<HTMLButtonElement>('button[aria-label="1 Gold less"]')!.click());
+  expect(note()).toMatch(/ asked for 5 a turn\. Up to 5 a turn$/);
+});
+
+it('the loser with less income than the limit reads what it has', async () => {
+  await open({ cities: [city(12, 0, THEM)], payments: payments(0, THEM)!.map((r) => ({ ...r, gold_free: 3 })) }, demand({ payer: 0, recipient: THEM, ...coal(4) }));
+  click('answer-change');
+  click('gold-turn');
+  more('pay-gold', '1 Gold');
+  expect($('pay-gold')!.querySelector('small')!.textContent).toMatch(/ asked for no Gold\. You have 3 a turn free$/);
 });
 
 /** Their offer to hand your city back, asking for nothing. */

@@ -615,7 +615,8 @@ pub enum Event {
         /// The Gold an imposed Peace asked for, when there was less.
         #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
         gold_due: i32,
-        /// None when the Peace asked only for Gold.
+        /// None when the Peace asked only for Gold. Without `at_once`, `due` and `paid` are then the
+        /// Gold of a payment each turn.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resource: Option<crate::resources::Resource>,
         #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
@@ -648,7 +649,9 @@ pub enum Event {
         proposal: crate::diplomacy::ProposalId,
         from: PlayerId,
         to: PlayerId,
-        resource: crate::resources::Resource,
+        /// None for Gold each turn.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resource: Option<crate::resources::Resource>,
         left: u32,
         /// The empire that fell. None when War ended them.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -774,7 +777,7 @@ pub enum Event {
         first: PlayerId,
     },
     /// Mission trees (`missions`): an empire began a mission in `city`, called `name`. `asks` is
-    /// the rival it wants a payment from in a Peace, and the resource a turn, or 100 Gold. Own team
+    /// the rival it wants a payment from in a Peace, and what would do. Own team
     /// only, and the team of that rival, which learns the city only if it knows it.
     MissionBegun {
         player: PlayerId,
@@ -783,7 +786,7 @@ pub enum Event {
         city: CityId,
         name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        asks: Option<(PlayerId, Option<crate::concessions::Term>)>,
+        asks: Option<(PlayerId, crate::missions::Ask)>,
     },
     /// A mission was completed in `city`, or (`again`) a finished one scores once more. Public.
     MissionCompleted {

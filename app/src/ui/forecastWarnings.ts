@@ -530,13 +530,13 @@ const REINFORCE_THREAT_RANGE = 3;
  * Core "reinforcing your own city goes first" (user, 2026-10-04), as a forecast note on a move into
  * your own ungarrisoned city that a visible enemy could attack this turn: your unit arrives before
  * that attack and becomes the garrison it meets. Into your own garrisoned city, it supports it instead.
- * Null when the rule doesn't apply: ranged units (they can't hold a city), an ally's city, or no enemy near.
+ * Null when the rule doesn't apply: an ally's city, or no enemy near.
  * `reachTurns`: the turn the drawn route arrives (1 = this turn). A later arrival promises nothing this turn:
  * the note gives the arrival instead, and support (which needs the unit beside the city now) shows no note.
  * `turnsShown`: the card already says the route's turn count, so a later arrival doesn't repeat it (#1651).
  */
 export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner' | 'military' | 'ranged' | 'kind' | 'pos'>, target: Hex, reachTurns?: number, turnsShown = false): string | null {
-  if (!unit.military || !attacksInMelee(unit.kind) || unit.owner !== view.me) return null;
+  if (!unit.military || unit.owner !== view.me) return null;
   const city = view.cities.find((c) => hexEq(c.pos, target) && c.owner === unit.owner);
   if (!city || hexEq(unit.pos, target)) return null;
   const threats = view.units.filter((u) => u.military && isThreat(view, u.owner) && distance(u.pos, target) <= REINFORCE_THREAT_RANGE);

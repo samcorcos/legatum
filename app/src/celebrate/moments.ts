@@ -13,7 +13,7 @@ import { empireIfMet, empireLocation, empireNameOf, empireOfPlayer, empireTitle,
 import { isBarbarian } from '../barbarians';
 import { distance, fromOffset, hexAt, hexEq } from '../hex';
 import { turnsWord } from '../victoryHold';
-import { allianceTerms } from '../treaties';
+import { allianceUpkeep } from '../treaties';
 import { unlockCardFor, type UnlockCard } from './unlockCard';
 import { eraUpCardFor, type EraUpCard } from './eraUp';
 import { droppedWords, missionText, missionTree, payerWords, prizeGiven, type MissionText } from '../missions/catalog';
@@ -109,7 +109,7 @@ export interface TreatyCard {
   theirs: { id: PlayerId; faction: Faction };
   /** Deals: the Gold that changed hands, from the viewer's side ("+40 Gold from Athens", "−40 Gold to the Celts"). */
   gold?: { amount: number; received: boolean; text: string };
-  /** An Alliance: the Gold a turn the viewer starts paying now (one per city, minimum one); 0 while it is waived. */
+  /** An Alliance: the Gold a turn the viewer starts paying now; 0 while it is waived. */
   upkeep?: number;
 }
 
@@ -156,9 +156,9 @@ export function treatyMoment(events: readonly Event[], index: number, viewer: Pl
   const title = act === 'annex' ? (onUs ? `${upperFirst(name)} annexed you` : `You annexed ${name}`)
     : act === 'surrender' ? (p.to === other ? `${upperFirst(name)} surrendered` : `You surrendered to ${name}`)
     : onUs ? `Peace imposed by ${name}` : imposed ? `Peace imposed on ${name}` : `${kind === 'OpenBorders' ? 'Open Borders' : kind === 'Trade' ? 'Trade deal' : kind} with ${name}`;
-  // The Alliance upkeep that starts now, priced as Diplomacy prices it (one Gold a turn per city, minimum one). Why it is
+  // The Alliance upkeep that starts now, priced as Diplomacy prices it. Why it is
   // waived stays in Diplomacy: at 1000x600 a second line is cut off by the card.
-  const upkeep = kind !== 'Alliance' || isNoGoldPlayer(after) ? undefined : upkeepWaiver(after, other) ? 0 : allianceTerms(after.cities.filter((c) => c.owner === viewer && !isOccupied(c)).length).upkeep;
+  const upkeep = kind !== 'Alliance' || isNoGoldPlayer(after) ? undefined : upkeepWaiver(after, other) ? 0 : allianceUpkeep(after, other);
   // An Alliance is a big moment (the framed card); Peace and Open Borders stay small. No kicker: the title names the event.
   return { tier: kind === 'Alliance' ? 'major' : 'notable', at: null, title, effect, lore: '', details: [],
     deltas: gold && (paid!.to === viewer || paid!.from === viewer) ? [{ counter: 'gold', amount: gold.received ? gold.amount : -gold.amount }] : [],
@@ -683,8 +683,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         // When a builder loses or regains their own world wonder city, one card names the wonder.
         const taken = events.flatMap((x) => x.type === 'GreatWorkCompleted' && x.again && x.player === e.to ? [x] : []);
         const lost = events.flatMap((x) => x.type === 'GreatWorkLost' && x.player === e.from ? [x] : []);
-        const here = (b: string) => after.tiles.some((t) => t.landmark?.city === e.city && t.landmark.building === b);
-        const works = (team.has(e.to) && !team.has(e.from) ? taken : team.has(e.from) && !team.has(e.to) ? lost : []).filter((w) => here(w.building));
+        const here = (w: { building: string; of: PlayerId }) => after.tiles.some((t) => t.landmark?.city === e.city && t.landmark.building === w.building && t.landmark.of === w.of);
+        const works = (team.has(e.to) && !team.has(e.from) ? taken : team.has(e.from) && !team.has(e.to) ? lost : []).filter(here);
         if (works.length && !returned) {
           const gain = team.has(e.to);
           const names = works.map((w) => BUILDING_NAME[w.building]);
@@ -721,7 +721,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (e.type === 'GreatWorkCompleted' && !e.again) break;
         const gain = e.type === 'GreatWorkCompleted';
         // A capture whose city holds this wonder's tile has already told it (above); otherwise the wonder tells itself.
-        const sitedAt = after.tiles.find((t) => t.landmark?.building === e.building)?.landmark?.city;
+        const sitedAt = after.tiles.find((t) => t.landmark?.building === e.building && t.landmark.of === e.of)?.landmark?.city;
         if (events.some((x) => x.type === 'CityCaptured' && x.city === sitedAt && (gain ? x.to === e.player : x.from === e.player))) break;
         const razed = events.find((x): x is Extract<Event, { type: 'CityRazed' }> => x.type === 'CityRazed' && x.from === e.player);
         // The city the wonder stands in, as the built card names it: its tile, else the city that changed hands with it.

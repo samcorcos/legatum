@@ -230,10 +230,10 @@ function UnitBody({ h, faction }: { h: UnitHover; faction: Faction }) {
           : <>Upgrade from {h.replaces.name}: <Amount n={h.upgradeCost} unit="Gold" /> in your territory</>
         : <>Upgrades from {h.replaces.name}</>}</span>
     </div>}
-    {h.locked ? <div className="uc-foot"><span className="uc-locked" data-testid="uc-locked">{h.locked}</span></div> : <div className="uc-foot">
+    <div className="uc-foot">
       <span><span className="uc-foot-label">Build</span> <Amount n={costInFactionYield(faction, h.cost)} unit={costYield(faction)} /></span>
       {h.buyCost !== null && <span><span className="uc-foot-label">Buy</span> <Amount n={h.buyCost} unit="Gold" /></span>}
-    </div>}
+    </div>
   </>;
 }
 
@@ -253,12 +253,12 @@ function BuildingBody({ h, faction, icon, art, item }: { h: BuildingHover; facti
       {(h.yields.length > 0 || h.rule) && <p className="uc-gives-line">{h.yields.length > 0 ? <YieldAmounts yields={Object.fromEntries(h.yields)} /> : <Amounts text={h.rule} />}{h.yields.length > 0 && h.cityStrength > 0 ? `, +${h.cityStrength} city strength` : ''}</p>}
       <p className="uc-why" data-testid="uc-why"><b>Why build it:</b> <Amounts text={h.why} /></p>
     </div>
-    {item && !h.locked && <WhereToBuildLine item={item} />}
-    {h.locked ? <div className="uc-foot"><span className="uc-locked" data-testid="uc-locked">{h.locked}</span></div> : <div className="uc-foot">
+    {item && <WhereToBuildLine item={item} />}
+    <div className="uc-foot">
       <span><span className="uc-foot-label">Build</span> <Amount n={costInFactionYield(faction, h.cost)} unit={costYield(faction)} /></span>
       {h.buyCost !== null ? <span><span className="uc-foot-label">Buy</span> <Amount n={h.buyCost} unit="Gold" /></span> : <span><span className="uc-foot-label">Buy</span> not for sale</span>}
       {h.minPopulation ? <span><span className="uc-foot-label">Needs</span> population {h.minPopulation}</span> : null}
-    </div>}
+    </div>
   </>;
 }
 

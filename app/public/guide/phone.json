@@ -150,7 +150,7 @@
     },
     {
      "k": "li",
-     "t": "**Alliance**. Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders. Each ally pays Gold a turn for its cities, but neither pays while either is at War with an empire close to winning."
+     "t": "**Alliance**. Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders."
     },
     {
      "k": "li",
@@ -202,7 +202,7 @@
     },
     {
      "k": "p",
-     "t": "An Alliance gives shared sight and open borders. Each side’s units may enter the other’s land and pass through allied units of the same class, but cannot end on their tiles. Allied cities are also transit-only. It also changes how wars work (see below). Each empire pays 1 Gold per owned city each turn, and never less than 1 Gold in all. Its Gold breakdown lists the total as Treaty upkeep."
+     "t": "An Alliance gives shared sight and open borders. Each side’s units may enter the other’s land and pass through allied units of the same class, but cannot end on their tiles. Allied cities are also transit-only. It also changes how wars work (see below). Each empire pays 1 Gold a turn for each city of the smallest empire in the Alliance, and never less than 1 Gold in all. If an empire with 8 cities allies with one that has 4, both pay 4. Occupied cities don’t count. The Inca pay nothing, but their cities still count toward the other side’s price. The Gold breakdown lists the total as Treaty upkeep."
     },
     {
      "k": "p",
@@ -664,11 +664,11 @@
     },
     {
      "k": "p",
-     "t": "**Payments for Peace.** When you hand a city back, you can ask its owner for Gold, for one strategic resource, or both. Both of you must know the resource. Gold is paid at once. The resource is paid either at once from their stock, or every turn for 30 turns. Each turn it can be at most 4 for each city handed back, and no more than the land they have after Peace gives, less what they already owe. Cities you hand back count. You can’t ask for Coal each turn from a city you keep. A payment usually brings 1 conquest point. It brings 2 if you take more than 200 Gold, 3 or more of a resource a turn, more than 20 at once, or both Gold and a resource."
+     "t": "**Payments for Peace.** When you hand a city back, you can ask its owner for Gold, for one strategic resource, or both. Both of you must know the resource. Each is paid either at once, or every turn for 30 turns. Gold a turn can be at most 5 for each city handed back. A resource a turn can be at most 4 for each city handed back, and no more than the land they have after Peace gives, less what they already owe. Cities you hand back count. You can’t ask for Coal each turn from a city you keep. A payment usually brings 1 conquest point. It brings 2 if you take more than 200 Gold, 3 or more of a resource a turn, more than 20 at once, or both Gold and a resource. Gold a turn counts as all 30 payments together."
     },
     {
      "k": "p",
-     "t": "Payments come first each turn, before new builds. Materials already set aside for a build are safe. If the payer has too little or the recipient’s store is full, less is paid. Both of you are told, and the rest is not owed later. War between your two sides ends the payments, and the truce after Peace lasts 10 turns. In an imposed Peace you can take up to 100 Gold for each city handed back, but never more than half of their Gold. A resource paid at once is limited to 40 for each city."
+     "t": "Payments come first each turn, before new builds. Materials already set aside for a build are safe. Gold a turn is paid after upkeep and before Gold deals, starting the turn after the Peace. You can’t see what a rival earns, so it may not have enough every turn. If the payer has too little or the recipient’s store is full, less is paid. Both of you are told, and the rest is not owed later. War between your two sides ends the payments, and the truce after Peace lasts 10 turns. In an imposed Peace you can take up to 100 Gold at once for each city handed back, but never more than half of their Gold. A resource paid at once is limited to 40 for each city."
     },
     {
      "k": "p",
@@ -1306,11 +1306,11 @@
     },
     {
      "k": "p",
-     "t": "**Supporting a city.** Order a melee unit next to your own city to move into it. A melee unit you buy in a city that already has a garrison appears next to the city and supports it that turn without an order. If an enemy attacks the city that turn, the unit supports it from its own tile. The garrison and every supporter share the damage that gets past the city, and each of them fights back. If the garrison dies, the supporter best able to take the hits becomes the new garrison. The city falls only when the garrison and every supporter are destroyed. A supporter that is attacked itself gives no support that turn. Support lasts one turn: if nobody attacks, the unit stays put, and after a second quiet turn it needs new orders. Attacking out of a threatened city instead leaves its garrison to fight alone."
+     "t": "**Supporting a city.** Order a military unit next to your own city to move into it. A melee unit you buy in a city that already has a garrison appears next to the city and supports it that turn without an order. If an enemy attacks the city that turn, the unit supports it from its own tile. The garrison and every supporter share the damage that gets past the city, and each of them fights back. If the garrison dies or leaves, the supporter best able to take the hits becomes the new garrison. If the garrison and an enemy moving in attack each other, they fight that fight alone. An enemy melee unit can take the city at 0 health only if no garrison or supporter is left to defend it. A supporter that is attacked itself gives no support that turn. Support lasts one turn: if nobody attacks, the unit stays put, and after a second quiet turn it needs new orders. Attacking out of a threatened city instead leaves its garrison to fight alone."
     },
     {
      "k": "p",
-     "t": "Once a city starts a round at 0 health, attacks hit its garrison directly. A melee unit can march into a fallen city that has no garrison. A ranged unit or two in a threatened city put up a real fight even without Walls. The city soaks up attacks while they shoot every turn. Cities have 200 health and regain 20 health at the end of each turn. They do not regain it if they took damage that turn or an enemy military unit is next to them. Healing from empty to full takes 10 turns."
+     "t": "Once a city starts a round at 0 health, attacks hit its garrison directly. A melee unit can march into a fallen city that has no garrison. A garrison that attacks out and wins moves onto the enemy’s tile, so an enemy can take the city behind it. A ranged unit or two in a threatened city put up a real fight even without Walls. The city soaks up attacks while they shoot every turn. Cities have 200 health and regain 20 health at the end of each turn. They do not regain it if they took damage that turn or an enemy military unit is next to them. Healing from empty to full takes 10 turns."
     },
     {
      "k": "p",
@@ -1472,7 +1472,7 @@
     },
     {
      "k": "p",
-     "t": "**A payment.** Some missions ask a rival to pay you. The card names the rival, and either 100 Gold or a resource you lack. Both can change until you begin the mission, then they stay. After the turn you begin, fight that rival and take one of its cities. Then make a Peace that gives a city you took back and brings the payment. Gold must be paid at once. A resource must be paid each turn, and the first turn’s delivery finishes the mission. A Peace you impose takes at most half the rival’s Gold. If a Peace falls short, you can try again in another War. The mission is cancelled if that rival falls, becomes your ally, or loses the deposits it was to pay from. One Peace counts for one mission."
+     "t": "**A payment.** Some missions ask a rival to pay you. The card names the rival and what it must pay: Gold at once, Gold a turn, either of the two, or a resource you lack. These can change until you begin the mission, then they stay. After the turn you begin, fight that rival and take one of its cities. Then make a Peace that gives a city you took back and brings the payment. Gold a turn finishes the mission as soon as the Peace is made. A resource must be paid each turn, and the first turn’s delivery finishes it. A Peace you impose takes at most half the Gold a rival has, but it can always ask for Gold a turn. If a Peace falls short, you can try again in another War. The mission is cancelled if that rival falls, becomes your ally, or loses the deposits it was to pay from. One Peace counts for one mission."
     },
     {
      "k": "p",
@@ -1500,7 +1500,7 @@
     },
     {
      "k": "p",
-     "t": "**World wonders.** One of your missions asks for a world wonder. Build it in that mission’s city, from the city’s build list, where you also pick its tile. You can have one world wonder at a time. Other empires building one doesn’t stop you."
+     "t": "**World wonders.** One of your missions asks for a world wonder. Build it in that mission’s city, from the city’s build list, where you also pick its tile. You can’t build the same wonder twice while it stands. If a rival takes your wonder, retake its city. If the mission accepts any wonder, you can build a different one elsewhere. Other empires building one doesn’t stop you."
     },
     {
      "k": "p",

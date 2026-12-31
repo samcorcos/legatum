@@ -37,10 +37,8 @@ pub struct BorderTelemetry {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Collector {
     pub telemetry: BorderTelemetry,
-    /// Seats that paid for an Alliance in the turn being resolved (breaches or upkeep).
+    /// Seats that paid Gold for an Alliance in the turn being resolved (breaches or upkeep).
     paid_treaty: BTreeSet<u8>,
-    /// Seats in an Alliance at the last observation: they pay upkeep in the next turn.
-    allied_seats: BTreeSet<u8>,
     disbanded: BTreeMap<u8, u32>,
     /// Last resolved turn each team pair (lower id first) was allied.
     last_allied: BTreeMap<(u8, u8), u32>,
@@ -57,7 +55,9 @@ impl Collector {
             }
             Event::TreatyPayment { player, gold, .. } => {
                 *t.treaty_spend.entry(player.0).or_default() += i64::from(*gold);
-                self.paid_treaty.insert(player.0);
+                if *gold > 0 {
+                    self.paid_treaty.insert(player.0);
+                }
             }
             Event::AllianceBetrayed { betrayal } => {
                 *t.betrayals.entry(betrayal.by.0).or_default() += 1;
@@ -82,25 +82,24 @@ impl Collector {
         }
     }
 
+    /// The Gold each empire was charged for its Alliances in the turn just resolved, from the
+    /// engine: a founding, a loss or a War that turn has already changed it. Call before
+    /// `observe_resolved_turn`.
+    pub fn observe_alliance_upkeep(&mut self, charged: &BTreeMap<PlayerId, i32>) {
+        for (seat, gold) in charged.iter().filter(|(_, gold)| **gold > 0) {
+            *self.telemetry.treaty_spend.entry(seat.0).or_default() += i64::from(*gold);
+            self.paid_treaty.insert(seat.0);
+        }
+    }
+
     /// Call once after each step, with the turn number from before the step.
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
-        for seat in &self.allied_seats {
-            let player = PlayerId(*seat);
-            if state.player(player).alive {
-                let upkeep = legatum_core::diplomacy::TreatyKind::Alliance.upkeep_for_cities(
-                    legatum_core::limited_wars::owned_cities(state, player).count(),
-                );
-                *self.telemetry.treaty_spend.entry(*seat).or_default() += i64::from(upkeep);
-            }
-        }
-        self.paid_treaty.extend(self.allied_seats.iter().copied());
         for (seat, n) in std::mem::take(&mut self.disbanded) {
             if self.paid_treaty.contains(&seat) {
                 *self.telemetry.treaty_turn_disbands.entry(seat).or_default() += n;
             }
         }
         self.paid_treaty.clear();
-        self.allied_seats.clear();
         if let Some(d) = &state.diplomacy {
             for r in d
                 .relations
@@ -109,13 +108,6 @@ impl Collector {
             {
                 let pair = (r.a.0.min(r.b.0), r.a.0.max(r.b.0));
                 self.last_allied.insert(pair, resolved_turn);
-                for p in state
-                    .players
-                    .iter()
-                    .filter(|p| p.alive && (p.team == r.a || p.team == r.b))
-                {
-                    self.allied_seats.insert(p.id.0);
-                }
             }
         }
         if SNAPSHOT_TURNS.contains(&resolved_turn) {
@@ -132,5 +124,119 @@ impl Collector {
             }
             self.telemetry.owned_tiles_at.insert(resolved_turn, owned);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::diplomacy::TreatyKind;
+    use legatum_core::game::{blank_game, spawn_unit};
+    use legatum_core::state::Map;
+    use legatum_core::{GameSetup, Hex, Order, TeamId, Terrain, UnitId, UnitKind, rules};
+
+    type Orders = Vec<(u8, Order)>;
+
+    fn at(col: i32, row: i32) -> Hex {
+        Hex::from_offset(col, row)
+    }
+
+    fn found(s: &mut GameState, p: u8, pos: Hex) {
+        let settler = spawn_unit(s, PlayerId(p), UnitKind::Settler, pos);
+        rules::cities::found_city(s, settler, &mut Vec::new()).expect("a legal site");
+    }
+
+    /// Three empires on their own teams; the first two are allied, with 5 and 4 cities.
+    fn allied() -> GameState {
+        let mut setup = GameSetup::all_ai(19);
+        (setup.width, setup.height) = (30, 16);
+        setup.players.truncate(3);
+        for (i, p) in setup.players.iter_mut().enumerate() {
+            p.team = TeamId(i as u8);
+        }
+        let mut s = blank_game(&setup, Map::new(30, 16, Terrain::Grassland));
+        for (p, cities) in [(0, 5), (1, 4), (2, 1)] {
+            for i in 0..cities {
+                found(&mut s, p, at(2 + i * 5, 2 + i32::from(p) * 5));
+            }
+        }
+        for p in &mut s.players {
+            p.gold = 500;
+        }
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        let offer = Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: TreatyKind::Alliance,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let s = rules::resolve_turn(&s, &[(PlayerId(0), vec![offer])].into()).0;
+        let accept = Order::RespondToProposal {
+            proposal: s.diplomacy.as_ref().unwrap().proposals[0].id,
+            accept: true,
+            explanation: None,
+        };
+        rules::resolve_turn(&s, &[(PlayerId(1), vec![accept])].into()).0
+    }
+
+    /// Resolve a turn in which the first empire also loses a unit to an empty treasury.
+    fn turn(c: &mut Collector, s: &GameState, orders: Orders) -> GameState {
+        let orders = orders
+            .into_iter()
+            .map(|(p, o)| (PlayerId(p), vec![o]))
+            .collect();
+        let (next, events, upkeep) = rules::resolve_turn_with_upkeep(s, &orders);
+        for e in &events {
+            c.observe_event(s.turn, e);
+        }
+        c.observe_event(
+            s.turn,
+            &Event::UnitDisbanded {
+                unit: UnitId(9_999),
+                owner: PlayerId(0),
+                reason: "Treasury ran dry, 1 Gold short of upkeep".into(),
+            },
+        );
+        c.observe_alliance_upkeep(&upkeep);
+        c.observe_resolved_turn(s.turn, &next);
+        next
+    }
+
+    #[test]
+    fn alliance_spend_is_what_the_turn_really_charged() {
+        let mut s = allied();
+        let settler = spawn_unit(&mut s, PlayerId(1), UnitKind::Settler, at(22, 7));
+        let mut c = Collector::default();
+        let spent = |c: &Collector| {
+            let t = &c.telemetry;
+            let of = |p| t.treaty_spend.get(&p).copied().unwrap_or(0);
+            (of(0), of(1), t.treaty_turn_disbands.get(&0).copied())
+        };
+        // The ally founds its fifth city this turn, and the charge that follows counts it.
+        let gold = s.player(PlayerId(0)).gold;
+        assert_eq!(legatum_core::economy::upkeep(&s, PlayerId(0)), 4);
+        let mut s = turn(&mut c, &s, vec![(1, Order::FoundCity { unit: settler })]);
+        assert_eq!(s.cities_of(PlayerId(1)).count(), 5);
+        assert_eq!(spent(&c), (5, 5, Some(1)));
+        assert!(!c.telemetry.treaty_spend.contains_key(&2));
+        let income = s.player(PlayerId(0)).gold - gold;
+        // At War with an empire on a victory hold the Alliance is free, so a disband that turn
+        // is not one that happened while paying for it.
+        let relation = s.diplomacy.as_mut().unwrap().relations.iter_mut();
+        relation
+            .filter(|r| (r.a, r.b) == (TeamId(0), TeamId(2)))
+            .for_each(|r| r.state = RelationState::War);
+        s.vp_holds.insert(TeamId(2), 1);
+        let gold = s.player(PlayerId(0)).gold;
+        let mut s = turn(&mut c, &s, Vec::new());
+        assert_eq!(spent(&c), (5, 5, Some(1)));
+        assert_eq!(s.player(PlayerId(0)).gold - gold, income + 5);
+        // Once nobody is close to winning, it is charged again.
+        s.vp_holds.clear();
+        turn(&mut c, &s, Vec::new());
+        assert_eq!(spent(&c), (10, 10, Some(2)));
     }
 }

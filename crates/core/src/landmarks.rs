@@ -7,6 +7,7 @@ use crate::{
     types::*,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Landmark {
@@ -145,8 +146,6 @@ pub fn site(
                     }
                 }
             }
-        } else if data::is_great_work(building) && player.great_work_completed != Some(building) {
-            return None;
         }
     }
     state.map.tiles.iter().enumerate().find_map(|(i, t)| {
@@ -157,6 +156,21 @@ pub fn site(
 
 pub fn find(state: &GameState, of: PlayerId, building: BuildingKind) -> Option<(Hex, PlayerId)> {
     site(state, of, building).and_then(|(tile, owner)| Some((tile, owner?)))
+}
+
+/// Whether the wonder `of` built still stands, in its own hands or a rival's.
+pub fn built(state: &GameState, of: PlayerId, building: BuildingKind) -> bool {
+    find(state, of, building).is_some()
+}
+
+/// Every world wonder that stands: who built it and which it is, to who holds it now.
+pub(crate) fn world_wonders(state: &GameState) -> BTreeMap<(PlayerId, BuildingKind), PlayerId> {
+    (state.map.tiles.iter())
+        .filter_map(|t| {
+            let site = t.landmark.filter(|l| data::is_great_work(l.building))?;
+            Some(((site.of, site.building), t.owner?))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -246,7 +260,6 @@ mod tests {
             .buildings
             .insert(BuildingKind::GreatLibrary);
         complete(&mut s, id, BuildingKind::GreatLibrary, at(6, 5));
-        s.player_mut(P0).great_work_completed = Some(BuildingKind::GreatLibrary);
         crate::rules::battle::capture_city(&mut s, id, P1, &mut Vec::new());
         assert!(s.map.get(at(6, 5)).unwrap().landmark.is_none());
     }
@@ -267,7 +280,6 @@ mod tests {
             .buildings
             .insert(BuildingKind::GreatLibrary);
         complete(&mut s, first, BuildingKind::GreatLibrary, tile);
-        s.player_mut(P0).great_work_completed = Some(BuildingKind::GreatLibrary);
         crate::rules::cities::settle_territory(&mut s, first, &mut Vec::new());
         assert!(s.map.get(tile).unwrap().landmark.is_some());
         assert_eq!(s.map.get(tile).unwrap().city, Some(first));

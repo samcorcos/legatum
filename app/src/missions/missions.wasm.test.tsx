@@ -154,6 +154,12 @@ describe('named cities', () => {
     const gold: MissionDemand = { payer: payer.id, gold: 100, city: home, way: { cost: 6 } };
     const iron: MissionDemand = { ...gold, gold: undefined, resource: { resource: 'Iron', amount: 4 }, lacks: 7, output: 4 };
     expect(nameDemand(v, gold)).toBe(`It will ask ${name} for 100 Gold in a Peace.`);
+    const either = { ...gold, gold_per_turn: 5 }, each = { ...either, gold: undefined };
+    expect(nameDemand(v, either)).toBe(`It will ask ${name} for 100 Gold, or 5 Gold a turn in a Peace.`);
+    expect(nameDemand(v, each)).toBe(`It will ask ${name} for 5 Gold a turn for 30 turns in a Peace.`);
+    expect(demandNotes(v, either).join()).toContain('Gold a turn needs nothing in their treasury.');
+    // What they earn is not yours to know, and what they hold doesn't matter.
+    expect(demandNotes(v, each)).toEqual(['The mission is done when the Peace is made. Gold paid all at once does not count.']);
     expect(nameDemand(v, iron)).toBe(`It will ask ${name} for 4 Iron a turn in a Peace.`);
     expect(demandWords(v, gold)).toBe(`The nearest city is ${town.name}. By land`);
     expect(demandWords(v, { ...gold, city: undefined, way: undefined })).toBe(`No known way to a city of ${name} now`);

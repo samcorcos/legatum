@@ -1504,7 +1504,7 @@ fn promotions_disbands_and_move_blocked_variants() {
     );
     assert_eq!(format_one(&v, route_blocked()).category, Category::Movement);
 
-    // Only a unit that attacks in melee supports a city: an Archer's stop is an ordinary one (#4132).
+    // A ranged unit supports a city like any other military unit (#4787).
     let mut shooter = v.clone();
     shooter
         .units
@@ -1525,7 +1525,7 @@ fn promotions_disbands_and_move_blocked_variants() {
     assert!(
         archer_stopped
             .text
-            .contains(" stopped and needs orders: blocked by Rome's Scout"),
+            .contains(" stayed beside Bern: nobody attacked it"),
         "{}",
         archer_stopped.text
     );
@@ -3757,6 +3757,28 @@ fn peace_payments_name_who_pays_and_who_is_paid() {
             "Germany paid 180 Gold for Peace",
             Good,
         ),
+        // Without a resource, a payment each turn is Gold.
+        (
+            3,
+            0,
+            r#"{"resource":null,"due":5,"paid":5,"first":true}"#,
+            "Germany paid the first 5 Gold",
+            Good,
+        ),
+        (
+            0,
+            3,
+            r#"{"resource":null,"due":5,"paid":2}"#,
+            "You paid Germany 2 of 5 Gold",
+            Bad,
+        ),
+        (
+            3,
+            0,
+            r#"{"resource":null,"due":5,"paid":5,"total":147}"#,
+            "Germany made the last Gold payment",
+            Good,
+        ),
     ];
     for (from, to, more, text, tone) in cases {
         let more = serde_json::from_str(more).unwrap();
@@ -3793,6 +3815,11 @@ fn peace_payments_name_who_pays_and_who_is_paid() {
         ended(3, 1, Some(3)),
         "Germany was eliminated, so the Coal payments to India ended"
     );
+
+    let gold_ended = say(serde_json::json!({
+        "type": "ConcessionCancelled", "proposal": 4, "from": 3, "to": 0, "left": 18
+    }));
+    assert_eq!(gold_ended.text, "War with Germany ended the Gold payments");
 
     // The Gold that moved has no line of its own beside the payment it belongs to.
     let gold = |amount| Event::GoldGiven {

@@ -136,18 +136,17 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   // Explain technologies that have no buildings or units to unlock.
   if (tech === 'ScientificMethod') return `${label} adds 10% Science in cities with a University.`;
   if (tech === 'Penicillin') return `${label} helps your resting land units heal faster.`;
-  const unlock = unlocks.find((u) => u.kind !== 'Effect' && !u.locked);
+  const unlock = unlocks.find((u) => u.kind !== 'Effect');
   if (!unlock) return RESEARCH_FALLBACK;
   const main = unlock.yields.find(([key]) => key === 'food' || key === 'production' || key === 'gold' || key === 'science');
   return `${label} unlocks the ${unlock.label}${main ? `: +${main[1]} ${YIELD_LABEL[main[0]]} in a city` : ''}.`;
 }
 const nearestCity = (v: PlayerView, at: Hex) => ownCities(v).sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
 /**
- * The own city a move into supports (rules, combat "Supported defence"): another of your military units holds it, the
- * mover fights in melee, and an enemy can reach it this turn. A support move is advice, never a routine step.
+ * The own city a move into supports (rules, combat "Supported defence"): another of your military units holds it, and an enemy can reach it this turn. A support move is advice, never a routine step.
  */
 export function supportedCity(view: PlayerView, unit: UnitView, to: Hex): CityView | null {
-  if (!unit.military || !attacksInMelee(unit.kind) || hexEq(unit.pos, to)) return null;
+  if (!unit.military || hexEq(unit.pos, to)) return null;
   const city = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, to));
   if (!city || !view.units.some((u) => u.owner === view.me && u.military && u.id !== unit.id && hexEq(u.pos, to))) return null;
   return view.units.some((u) => u.military && isThreat(view, u.owner) && otherSide(view, u.owner) && distance(u.pos, to) <= 2) ? city : null;

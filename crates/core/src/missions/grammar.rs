@@ -118,10 +118,12 @@ impl Deed {
 #[serde(rename_all = "lowercase")]
 pub enum Want {
     /// The resource you are shortest of, each turn, from the nearest rival that can supply it. If
-    /// none can, Gold.
+    /// none can, Gold each turn.
     Resource,
-    /// `demand::GOLD` at once, from the nearest rival.
+    /// `demand::GOLD` at once or `demand::GOLD_RATE` each turn, from the nearest rival.
     Gold,
+    /// `demand::GOLD_RATE` each turn, from the nearest rival.
+    Tribute,
     /// The same, from the rival with the most Gold, however far.
     Richest,
 }

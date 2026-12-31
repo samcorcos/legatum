@@ -397,17 +397,22 @@ impl Planner<'_> {
         }
     }
 
+    /// The Gold a turn our open offers promise.
+    pub(crate) fn gpt_pending(&self) -> i32 {
+        let v = self.view();
+        let open = v.diplomacy.proposals.iter().filter(|p| p.proposer == v.me);
+        open.map(|p| {
+            let peace = crate::payment::ours(p.settlement.as_ref(), v.me);
+            p.gold_per_turn.max(0) + peace.map_or(0, |c| c.gold_per_turn)
+        })
+        .sum()
+    }
+
     /// Positive net Gold per turn available for new GPT deal commitments (excluding open outgoing
     /// offers, suspended contracts that can resume and commitments made this turn).
     pub(crate) fn available_gpt(&self) -> i32 {
         let v = self.view();
-        let pending: i32 = v
-            .diplomacy
-            .proposals
-            .iter()
-            .filter(|p| p.proposer == v.me && p.gold_per_turn > 0)
-            .map(|p| p.gold_per_turn)
-            .sum();
+        let pending = self.gpt_pending();
         // The income forecast excludes payments on interrupted routes. Those
         // promises still count against our budget when the route reopens.
         let suspended = v
@@ -3397,6 +3402,10 @@ mod tests {
         crate::fixture::connect_markets(&mut s);
         s
     }
+
+    /// Cities that bring seats 0 and 1 of `three_player_state` to three each: an Alliance then costs both 3 Gold a turn.
+    const THREE_CITIES_EACH: [(u8, i32, i32); 4] =
+        [(0, 4, 10), (0, 4, 14), (1, 18, 4), (1, 18, 10)];
 
     fn push_incoming(
         s: &mut GameState,
@@ -6994,10 +7003,11 @@ mod tests {
     fn alliance_upkeep_funding_rescue_uses_public_floor_hides_private_income_and_matches_live() {
         use legatum_core::AiDifficulty;
 
-        // Build a 3-player connected state where Team 0 owns 3 cities (upkeep = 3, public floor = 60).
+        // Build a 3-player connected state where Teams 0 and 1 own 3 cities each (upkeep = 3, public floor = 60).
         let mut s = three_player_state(false);
-        for pos in [Hex::from_offset(4, 10), Hex::from_offset(4, 14)] {
-            let settler = spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, pos);
+        for (p, x, y) in THREE_CITIES_EACH {
+            let pos = Hex::from_offset(x, y);
+            let settler = spawn_unit(&mut s, PlayerId(p), UnitKind::Settler, pos);
             rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
         }
         visibility::update_explored(&mut s);
@@ -7192,8 +7202,9 @@ mod tests {
         // 3. When negative base_score requires MORE than 60g (no shared enemy), quote is
         //    max(floor, -10 * base_score), NEVER floor + (-10 * base_score).
         let mut s_peace = three_player_state(false);
-        for pos in [Hex::from_offset(4, 10), Hex::from_offset(4, 14)] {
-            let settler = spawn_unit(&mut s_peace, PlayerId(0), UnitKind::Settler, pos);
+        for (p, x, y) in THREE_CITIES_EACH {
+            let pos = Hex::from_offset(x, y);
+            let settler = spawn_unit(&mut s_peace, PlayerId(p), UnitKind::Settler, pos);
             rules::cities::found_city(&mut s_peace, settler, &mut vec![]).unwrap();
         }
         visibility::update_explored(&mut s_peace);
@@ -7368,8 +7379,9 @@ mod tests {
         let mut retained = Vec::new();
         for target_gpt in [0, 1, 2] {
             let mut s = three_player_state(false);
-            for pos in [Hex::from_offset(4, 10), Hex::from_offset(4, 14)] {
-                let settler = spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, pos);
+            for (p, x, y) in THREE_CITIES_EACH {
+                let pos = Hex::from_offset(x, y);
+                let settler = spawn_unit(&mut s, PlayerId(p), UnitKind::Settler, pos);
                 rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
             }
             s.player_mut(PlayerId(0)).gold = 5;
@@ -7491,8 +7503,9 @@ mod tests {
         // Genuine total of -100 on a funded rescue (base_score = -106, gold = 60 => -100) must
         // keep `"Deal terms: +6"` rather than collapsing into `"Deal terms force refusal: -100"`.
         let mut s_gen = three_player_state(false);
-        for pos in [Hex::from_offset(4, 10), Hex::from_offset(4, 14)] {
-            let settler = spawn_unit(&mut s_gen, PlayerId(0), UnitKind::Settler, pos);
+        for (p, x, y) in THREE_CITIES_EACH {
+            let pos = Hex::from_offset(x, y);
+            let settler = spawn_unit(&mut s_gen, PlayerId(p), UnitKind::Settler, pos);
             rules::cities::found_city(&mut s_gen, settler, &mut vec![]).unwrap();
         }
         visibility::update_explored(&mut s_gen);

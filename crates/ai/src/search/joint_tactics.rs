@@ -1127,7 +1127,8 @@ fn can_fire_from_state(
 }
 
 /// Whether `u` can step into an already-garrisoned own city as a city-defense supporter.
-/// Matches `crates/core/src/rules/movement.rs::reserves`, which requires `attacks_in_melee`.
+/// Melee-capable units only, by choice: `movement.rs::reserves` also takes a ranged unit, but it is
+/// worth more shooting.
 fn can_step_into_city_supporter(
     arena: &Arena,
     u: &UnitView,
@@ -2034,8 +2035,8 @@ fn fast_tactical_orders_state_v2(
             continue;
         }
 
-        // Emergency garrisoning / city support (supporters into an occupied city must be
-        // `attacks_in_melee` per `rules::movement::reserves`).
+        // Emergency garrisoning / city support (only melee-capable units support an
+        // occupied city here: a ranged unit is worth more shooting).
         if let Some((cpos, city_occupied)) = urgent_own_city
             && u.hp >= 40
             && u.pos.distance(cpos) <= moves
@@ -2918,8 +2919,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             power_history,
             provinces,
             missions,
-            great_work_completed,
-            great_work_holder,
             faction_goal_done,
             hall_city,
             diwan_city,
@@ -2952,8 +2951,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.settlers_trained = *settlers_trained;
         dp.military_purchases = *military_purchases;
         dp.provinces.clone_from(provinces);
-        dp.great_work_completed = *great_work_completed;
-        dp.great_work_holder = *great_work_holder;
         dp.faction_goal_done = *faction_goal_done;
         dp.hall_city = *hall_city;
         dp.diwan_city = *diwan_city;

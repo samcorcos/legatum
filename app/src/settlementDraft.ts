@@ -120,12 +120,12 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
     fill: () => {
       const got = pair && client?.settlementFill?.(view.me, { cities, payer: pair.payer, recipient: pair.recipient, impose, locks: locksOf(payment) });
       if (got?.kind !== 'filled') return;
-      const now = paymentOf(got.concession), gold = payment.goldLock ? payment.gold : now.gold;
+      const now = paymentOf(got.concession), coins = payment.goldLock ? payment : now, gold = coins.gold;
       const goods = payment.resourceLock ? payment : now;
-      const next: Payment = { ...payment, gold, resource: goods.resource, amount: goods.amount, atOnce: goods.resource ? goods.atOnce : payment.atOnce,
+      const next: Payment = { ...payment, gold, goldEach: gold ? coins.goldEach : payment.goldEach, resource: goods.resource, amount: goods.amount, atOnce: goods.resource ? goods.atOnce : payment.atOnce,
         goldAdded: !payment.goldLock && gold > 0, resourceAdded: !payment.resourceLock && !!goods.resource };
       setAsked({ payment: next, pair });
-      setFilled({ line: !!got.below_line, added: [...(next.goldAdded ? [`${gold} Gold`] : []), ...(next.resourceAdded ? [`${next.amount} ${next.resource} ${next.atOnce ? 'at once' : 'a turn'}`] : [])] });
+      setFilled({ line: !!got.below_line, added: [...(next.goldAdded ? [`${gold} Gold${next.goldEach ? ' a turn' : ''}`] : []), ...(next.resourceAdded ? [`${next.amount} ${next.resource} ${next.atOnce ? 'at once' : 'a turn'}`] : [])] });
     },
     backlash: backlash(view, front, cities, impose ? 'at_signing' : 'at_answer', concession),
     propose: () => {
