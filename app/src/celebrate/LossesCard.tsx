@@ -48,7 +48,7 @@ function usePlaybackLeft(still: boolean): boolean {
   }
   useEffect(() => {
     const wait = left();
-    if (wait === Infinity || wait <= 0) return;
+    if (wait <= 0) return;
     const timer = setTimeout(() => setSeen((s) => s.anim === anim && s.still === still ? { ...s, playing: false } : s), wait);
     return () => clearTimeout(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- left reads only `anim` and `still`

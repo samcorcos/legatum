@@ -40,9 +40,7 @@ export function useFightsPlaying(): boolean {
  */
 export function useStoryWaits(): boolean {
   const replay = useGame((s) => !!s.anim?.plan?.queue?.replay);
-  const playing = useFightsPlaying();
-  const still = motionStill(useReducedMotion(), useCombatFx().enabled);
-  return !still && playing && !replay;
+  return useFightsPlaying() && !replay;
 }
 
 /** Whether a fight you asked to see again (the Losses card, the turn report) is playing: a timed story card and a desktop rival notice step aside for it. */

@@ -59,7 +59,6 @@ export function useRaidFilm(dismiss: () => void, onFilmDone?: () => void): {
   useEffect(() => {
     if (!src || phase !== 'waiting-combat') return;
     const wait = raidFilmWaitMs(anim, performance.now());
-    if (wait === Infinity) return;
     if (wait <= 0) { setPhase('playing'); return; }
     const timer = setTimeout(() => setPhase('playing'), wait);
     return () => clearTimeout(timer);
