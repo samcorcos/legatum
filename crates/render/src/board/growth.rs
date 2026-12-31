@@ -267,14 +267,24 @@ pub const WILD: [&str; 7] = [
 ];
 
 impl Kind {
-    /// Device pixels to a map unit from which it begins to show, and shows whole: smaller, it would only flicker.
+    /// Device pixels to a map unit from which the first of its kind begin to show, and the last: smaller, they would only
+    /// flicker.
     pub fn shows(self) -> [f32; 2] {
         match self {
-            Self::Shrub => [0.85, 1.2],
-            Self::Straw => [1.7, 2.6],
-            Self::Stones => [1., 1.5],
+            Self::Shrub => [0.6, 0.95],
+            Self::Straw => [1.5, 2.4],
+            Self::Stones => [0.9, 1.4],
         }
     }
+}
+/// The same for the tufts of grass.
+pub const TUFTS_SHOW: [f32; 2] = [2.6, 3.6];
+
+/// How much of its full size a small plant has at `near` device pixels to a map unit. Each begins at a point of its own, by the
+/// way it is `turn`ed, and grows until the map is 1.8 times as near, so that no moment of a slow zoom switches them on.
+pub fn grown([first, last]: [f32; 2], turn: f32, near: f32) -> f32 {
+    let from = first + (last - first) * (turn / std::f32::consts::TAU).rem_euclid(1.);
+    super::relief::smooth(from, 1.8 * from, near)
 }
 
 /// What grows wild on a known hex, where `clear` lets it. It stands on grids over the whole map, so nothing of it tells where a
@@ -539,5 +549,25 @@ mod tests {
         // The same place in its oblong for each plot's middle, and the same numbers behind it.
         assert!(paint.contains("(vec2f(cell)+.5+STRAY*(toss(cell,77u).xy-.5))"));
         assert_eq!(numbers("RAGGED"), [RAGGED]);
+    }
+
+    #[test]
+    fn small_plants_come_up_one_by_one_as_the_map_comes_nearer() {
+        let kinds = [Kind::Shrub, Kind::Straw, Kind::Stones].map(Kind::shows);
+        for range in kinds.into_iter().chain([TUFTS_SHOW]) {
+            let mut before = 0.;
+            for step in 0..200 {
+                let near = range[0] * 1.015f32.powi(step - 20);
+                let all =
+                    (0..64).map(|k| grown(range, k as f32 / 64. * std::f32::consts::TAU, near));
+                let share = all.sum::<f32>() / 64.;
+                assert!(
+                    (before..before + 0.05).contains(&share),
+                    "{range:?} {near} {share}"
+                );
+                before = share;
+            }
+            assert_eq!(before, 1.);
+        }
     }
 }

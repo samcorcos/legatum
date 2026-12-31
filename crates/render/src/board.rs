@@ -3290,8 +3290,7 @@ impl Board {
                 let near_room = &near_rooms[range.clone()];
                 for (z, wild) in &g.wild {
                     let [x, y] = wild.at;
-                    let [from, whole] = wild.kind.shows();
-                    let size = relief::smooth(from, whole, near([x, y, *z]));
+                    let size = growth::grown(wild.kind.shows(), wild.turn, near([x, y, *z]));
                     if size <= 0. || covered_by_stand(near_room, [x, y], 2.) {
                         continue;
                     }
@@ -3308,7 +3307,8 @@ impl Board {
                     };
                     let body = Stand {
                         scale: wild.scale * size,
-                        owner: [128, 128, 128, (255. * own) as u8],
+                        // It comes up in the ground's own colour.
+                        owner: [128, 128, 128, (255. * (1. - (1. - own) * size)) as u8],
                         tint: [r, gr, b, seen.tint[3]],
                         rows: [scatter::PROP, 0],
                         ..seen
@@ -3382,14 +3382,14 @@ impl Board {
             }
             // Skip the entire hex's tufts when even the closest point on its bounding sphere stays below the fade-in threshold.
             let min_d = eye_pos.distance(g.feet.0.into()) - g.feet.1;
-            if min_d > 0. && depth <= min_d * 2.99 {
+            if min_d > 0. && depth <= min_d * 0.99 * growth::TUFTS_SHOW[0] {
                 continue;
             }
             let near_room = &near_rooms[range.clone()];
             for (z, tuft) in &g.tufts {
                 let [x, y] = tuft.at;
                 // They sink into the grass before they are only a few pixels high.
-                let size = relief::smooth(3., 4.5, near([x, y, *z]));
+                let size = growth::grown(growth::TUFTS_SHOW, tuft.turn, near([x, y, *z]));
                 if size <= 0. || covered_by_stand(near_room, [x, y], 1.5) {
                     continue;
                 }
