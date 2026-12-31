@@ -1504,7 +1504,7 @@ fn promotions_disbands_and_move_blocked_variants() {
     );
     assert_eq!(format_one(&v, route_blocked()).category, Category::Movement);
 
-    // Only a unit that attacks in melee supports a city: an Archer's stop is an ordinary one (#4132).
+    // A ranged unit supports a city like any other military unit (#4787).
     let mut shooter = v.clone();
     shooter
         .units
@@ -1525,7 +1525,7 @@ fn promotions_disbands_and_move_blocked_variants() {
     assert!(
         archer_stopped
             .text
-            .contains(" stopped and needs orders: blocked by Rome's Scout"),
+            .contains(" stayed beside Bern: nobody attacked it"),
         "{}",
         archer_stopped.text
     );

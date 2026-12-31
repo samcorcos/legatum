@@ -20,7 +20,7 @@ fn decide(state: &GameState, scout: UnitId) -> Vec<Order> {
     let me = state.units[&scout].owner;
     // Recreate the brain on every decision, as after loading a save.
     unit_orders(
-        brain(state, me, AiDifficulty::Normal).orders(&player_view(state, me)),
+        brain(state, me, AiDifficulty::Easy).orders(&player_view(state, me)),
         scout,
     )
 }

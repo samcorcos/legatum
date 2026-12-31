@@ -1,4 +1,4 @@
-/** The advisor explains one decision from a Hard plan made from this seat's own view. */
+/** The advisor explains one decision from an AI plan made from this seat's own view. */
 import { isIndustryMode, MICROCHIPS_PER_FAB, MICROCHIPS_WITH_FISSION, MUNITIONS_PER_WORKS } from '../industry';
 import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
@@ -98,7 +98,7 @@ const RESEARCH_FALLBACK = 'Research gives your empire new choices.';
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
 const ownUnits = (v: PlayerView) => v.units.filter((u) => u.owner === v.me);
 /**
- * A planned move into the land of a team the same plan declares War on this turn (core G20; the Hard contest pass
+ * A planned move into the land of a team the same plan declares War on this turn (core G20; the AI contest pass
  * clearing a Celtic goal camp). The advisor does not teach that declaration, and the move alone is refused at Peace,
  * so the unit gets its own advice instead.
  */
@@ -113,7 +113,7 @@ const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.facti
 const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.find((p) => p.id === owner)?.team !== v.team;
 /** The unit an order to `at` attacks. An ally's never is: it may guard a city it freed for you. */
 const enemyAt = (v: PlayerView, at: Hex) => v.units.find((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
-// Match the technologies the Hard planner prioritizes under threat (`crates/ai/src/research.rs::is_military_tech`).
+// Match the technologies the AI planner prioritizes under threat (`crates/ai/src/research.rs::is_military_tech`).
 const DEFENCE_TECHS = new Set<TechId>(['Masonry', 'Mathematics', 'Feudalism', 'Machinery', 'Chivalry', 'Gunpowder', 'PikeAndShot', 'Metallurgy', 'MilitaryEngineering', 'Rifling', 'MilitaryScience', 'Cannonry', 'ReplaceableParts', 'Combustion', 'Automobile', 'Steel', 'Flight', 'Robotics', 'StealthTechnology']);
 function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>, view: PlayerView): string {
   const tech = order.type === 'SetResearch' ? order.tech : order.techs[0];
@@ -143,11 +143,10 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
 }
 const nearestCity = (v: PlayerView, at: Hex) => ownCities(v).sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
 /**
- * The own city a move into supports (rules, combat "Supported defence"): another of your military units holds it, the
- * mover fights in melee, and an enemy can reach it this turn. A support move is advice, never a routine step.
+ * The own city a move into supports (rules, combat "Supported defence"): another of your military units holds it, and an enemy can reach it this turn. A support move is advice, never a routine step.
  */
 export function supportedCity(view: PlayerView, unit: UnitView, to: Hex): CityView | null {
-  if (!unit.military || !attacksInMelee(unit.kind) || hexEq(unit.pos, to)) return null;
+  if (!unit.military || hexEq(unit.pos, to)) return null;
   const city = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, to));
   if (!city || !view.units.some((u) => u.owner === view.me && u.military && u.id !== unit.id && hexEq(u.pos, to))) return null;
   return view.units.some((u) => u.military && isThreat(view, u.owner) && otherSide(view, u.owner) && distance(u.pos, to) <= 2) ? city : null;
@@ -346,7 +345,7 @@ function advisorUnitLabel(v: PlayerView, u: UnitView): string {
 }
 const selected = (ctx: AdvisorContext, kind: string, id: number) => ctx.selection?.kind === kind && ctx.selection.id === id;
 
-/** The Hard plan can pick a world wonder's tile that isn't the one holding its progress. The advisor names the tile that holds it, as the build card and the map's chip do. */
+/** The AI's plan can pick a world wonder's tile that isn't the one holding its progress. The advisor names the tile that holds it, as the build card and the map's chip do. */
 function onHeldTile(city: CityView, item: ProductionItem): ProductionItem {
   if (item.kind !== 'Wonder' || !city.detail) return item;
   const held = siteOption(city.detail.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === item.building), () => false, city.detail.producing);
@@ -448,7 +447,7 @@ export function howToWin(v: PlayerView): Suggestion {
     steps: [{ instruction: missionsOpen(v) ? 'Missions and rival capitals score VP. “See all” opens your mission tree.' : 'Rival capitals score VP now. Missions open in the Classical Age.', target: control('missionTree') }] };
 }
 
-/** A new era's most useful choices, read from the Hard plan and the view's own unlocks. */
+/** A new era's most useful choices, read from the AI's plan and the view's own unlocks. */
 function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion | null {
   const { view: v, eraUp } = ctx;
   if (!eraUp || eraUp.era <= 1 || eraUp.era !== v.research.era + 1) return null;
@@ -564,7 +563,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     return { id: 'closeResearch', title: 'Close Research', why: heading ? `You are heading for ${techName(heading, industry)}. Your other decisions are on the map.` : tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
   }
-  // A city alarm is answered on the map: when the Hard plan supports the city, that order comes before the alarm.
+  // A city alarm is answered on the map: when the AI's plan supports the city, that order comes before the alarm.
   if (welcomeSeen && !ctx.techOpen && !ctx.placingBuild) {
     const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan);
     if (support && !skipped.includes(support.id) && (!ctx.selection || support.current > 0)) return support;

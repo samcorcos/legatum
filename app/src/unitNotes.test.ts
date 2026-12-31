@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { UNIT_STATS } from './data';
-import { lostClassBonus } from './unitNotes';
+import { CLASS_NOTE, NO_CLASS_BONUS, UNIT_STATS } from './data';
+import { classRule, lostClassBonus } from './unitNotes';
 
 it('only melee-line and mounted units from the World War era on have lost a class bonus', () => {
   expect(['Infantry', 'Tank', 'HunterKiller', 'Cavalry', 'EarlyTank', 'Artillery', 'Fighter'].filter((k) => lostClassBonus(k as never))).toEqual(['Infantry', 'Tank', 'HunterKiller']);
@@ -13,4 +13,10 @@ it("a World War unit's blurb adds to its one-line summary instead of repeating i
     const shared = [...words(UNIT_STATS[kind].blurb)].filter((w) => summary.has(w));
     expect(shared, kind).toEqual(kind === 'Infantry' ? ['infantry'] : ['armour']);
   }
+});
+
+it('explains the class bonus only while the unit has one', () => {
+  expect(classRule('Settler')).toBeNull();
+  expect(classRule('Cavalry')).toEqual({ name: 'Mounted', rule: CLASS_NOTE.Mounted });
+  expect(classRule('Tank')).toEqual({ name: 'Mounted', rule: NO_CLASS_BONUS });
 });

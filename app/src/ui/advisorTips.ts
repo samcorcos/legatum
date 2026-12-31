@@ -154,7 +154,7 @@ export const EARLY_WAR_ENEMY_RANGE = 6, EARLY_WAR_OWN_RANGE = 3;
 /**
  * An empire declared War on your team early in the game: the card names the city closest to its army, forecasts what
  * that army does if it all attacks (the city alarm's `captureForecast`, as if every unit stood beside the city), and
- * points at one defence: the Hard plan's defender or Walls there, else the first unit or Walls the city can start.
+ * points at one defence: the AI's planned defender or Walls there, else the first unit or Walls the city can start.
  * It shows only on the turn the declaration arrives, so once per declaration, and skips the tips' rationing.
  */
 const earlyWarTip = (v: PlayerView, ...rest: DropFirst<Parameters<typeof warDeclaredTip>>): Tip | null => v.turn > EARLY_WAR_TURNS ? null : warDeclaredTip(v, ...rest);
@@ -468,14 +468,14 @@ const shownBefore = (log: TipLog, key: string, kind: TipKind, turn: number) => (
 export const SUPPORT_EXPLAINED = 2;
 
 /**
- * Supported defence (rules, combat "Supported defence"): the Hard plan for this seat steps a melee unit into its own
+ * Supported defence (rules, combat "Supported defence"): the AI's plan for this seat steps a military unit into its own
  * garrisoned city that enemies can strike this turn. Support lasts one turn, so this shows every turn it holds,
  * unrationed, until the player orders it; the first showings explain what support does and how it differs from attacking.
  */
 export function supportMove(v: PlayerView, plan: readonly Order[] | null, orders: readonly Order[]): { unit: UnitView; city: CityView; enemies: UnitView[] } | null {
   for (const o of plan ?? []) {
     if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') continue;
-    const unit = v.units.find((u) => u.id === o.unit && u.owner === v.me && u.military && attacksInMelee(u.kind) && u.occupation_lock == null);
+    const unit = v.units.find((u) => u.id === o.unit && u.owner === v.me && u.military && u.occupation_lock == null);
     const city = unit && v.cities.find((c) => c.owner === v.me && hexEq(c.pos, o.to) && c.occupation_lock == null);
     if (!unit || !city || hexEq(unit.pos, city.pos) || !garrisoned(v, city, unit.id)) continue;
     // Walled-city fire that destroys the unit before anyone moves: it never arrives to support (#1647).
@@ -506,7 +506,7 @@ function supportTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kin
 }
 
 /**
- * Only the garrison stands between a closing enemy army and the city, and the Hard plan builds or buys a melee unit
+ * Only the garrison stands between a closing enemy army and the city, and the AI's plan builds or buys a melee unit
  * there: that unit appears beside the city (its tile is taken) and can support it. A bought one arrives before combat
  * and supports the city that same turn without an order (rules 95); a built one appears after combat. The support tip
  * takes over once it stands there.
@@ -516,7 +516,7 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     if (city.occupation_lock != null || !garrisoned(v, city)) continue;
     const enemies = strikers(v, city, 3);
     if (enemies.length < 2) continue;
-    if (v.units.some((u) => u.owner === v.me && u.military && attacksInMelee(u.kind) && distance(u.pos, city.pos) === 1)) continue;
+    if (v.units.some((u) => u.owner === v.me && u.military && distance(u.pos, city.pos) === 1)) continue;
     const meleeOption = (item: ProductionItem | undefined) => item?.kind === 'Unit' && UNIT_STATS[item.unit].military && attacksInMelee(item.unit)
       && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && canStart(o));
     const bought = plan?.flatMap((o) => (o.type === 'BuyItem' && o.city === city.id ? [o.item] : []))[0];
@@ -614,7 +614,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   // A mission under way asks for this Gold to be saved.
   if (savingFor(v, orders)) return null;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
-  // What the Hard plan would buy for this seat, when the city can buy it now.
+  // What the AI's plan would buy for this seat, when the city can buy it now.
   const buy = plan?.flatMap((o) => {
     if (o.type !== 'BuyItem') return [];
     const city = buildCities(v).find((c) => c.id === o.city && c.occupation_lock == null);
@@ -639,7 +639,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
 }
 
 /**
- * The Hard plan upgrades one of your units and you can afford it now (core `rules::units::upgrade`). The upgrade
+ * The AI's plan upgrades one of your units and you can afford it now (core `rules::units::upgrade`). The upgrade
  * button sits in the unit's Improve section, so players who never select an old unit never see it.
  */
 function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
@@ -744,7 +744,7 @@ const goldAsked = (price: number | 'refused' | null) => (typeof price === 'numbe
 /** `act` after another step in the same sentence. */
 const thenAct = (act: string) => act.charAt(0).toLowerCase() + act.slice(1).replace(/\.$/, '');
 
-/** The Hard plan offers Peace to an empire you are at War with (core `diplomacy`; AI `wants_peace`). */
+/** The AI's plan offers Peace to an empire you are at War with (core `diplomacy`; AI `wants_peace`). */
 function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null, dealPrice: DealPrice = unknownPrice): Tip | null {
   const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }> => (o.type === 'ProposeSettlement' || (o.type === 'ProposeTreaty' && o.kind === 'Peace'))
     && relationWith(v, o.to)?.state === 'War'
@@ -769,9 +769,9 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
     steps: diplomacySteps(touch, offer.to, name, thenAct(act)) };
 }
 
-/** The Hard plan offers an Alliance (AI `diplomacy`: allies against the race leader, or for safety). */
+/** The AI's plan offers an Alliance (AI `diplomacy`: allies against the race leader, or for safety). */
 function allyTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null, dealPrice: DealPrice = unknownPrice): Tip | null {
-  // The Hard plan declares War on the race panel's coalition target and offers an Alliance to one of its enemies: that
+  // The AI's plan declares War on the race panel's coalition target and offers an Alliance to one of its enemies: that
   // is the strip's Join the coalition, one confirm for both (`RivalWin.tsx`).
   const coalition = coalitionTarget(v);
   if (coalition && !v.finished && !v.continued_after_victory && coalition.declare && 'action' in coalition.declare && coalition.offers.length > 0
@@ -804,7 +804,7 @@ function allyTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: 
 
 const teamsAtWar = (v: PlayerView, a: TeamId, b: TeamId) => !!v.diplomacy?.relations.some((r) => ((r.a === a && r.b === b) || (r.a === b && r.b === a)) && r.state === 'War');
 
-/** Hard's coalition Gold (AI `plan_coalition_gift`): a little Gold to a partner at War with the race leader. */
+/** The AI's coalition Gold (AI `plan_coalition_gift`): a little Gold to a partner at War with the race leader. */
 function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
   const leader = raceLeader(v);
   if (!leader) return null;

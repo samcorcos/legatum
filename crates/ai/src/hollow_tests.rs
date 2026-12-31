@@ -118,7 +118,7 @@ fn the_hollow_leader_is_containable_and_wars_on_it_persist() {
     let v = hollow_view(30);
     let enemy = v.team_of(ENEMY);
     let mut p = crate::fixture::planner(&v, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     assert_eq!(p.contain_leader(), Some(enemy));
     // Persistence follows the read only with `persist_hollow`.
     let third = v.team_of(THIRD);

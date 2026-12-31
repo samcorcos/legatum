@@ -24,7 +24,7 @@ use legatum_rl::encoder::{
     GLOBAL_LEN, MAX_HEIGHT, MAX_TILES, MAX_WIDTH, SPATIAL_CHANNELS, SPATIAL_LEN, encode_observation,
 };
 use legatum_rl::env::{
-    MAX_ENVS, NUM_PLAYERS, SEAT_MODE_HARD_SCRIPTED, SEAT_MODE_NEURAL, VectorEnv, six_player_setup,
+    MAX_ENVS, NUM_PLAYERS, SEAT_MODE_NEURAL, SEAT_MODE_NORMAL_SCRIPTED, VectorEnv, six_player_setup,
 };
 use legatum_rl::ffi;
 use std::collections::BTreeMap;
@@ -866,18 +866,18 @@ fn vec_env_determinism_reset_seat_mode_refresh_and_rayon_counts() {
         assert_eq!(snap_dones, a.dones_slice());
     }
 
-    // Regression: switching a seat from HARD_SCRIPTED back to NEURAL must immediately refresh
+    // Regression: switching a seat from NORMAL_SCRIPTED back to NEURAL must immediately refresh
     // its spatial/global/masks observations rather than leaving stale turn-1 buffers.
     let mut env = VectorEnv::new(1, 8080, 48, 32, Some(30));
     env.set_seat_modes(&[
         SEAT_MODE_NEURAL,
-        SEAT_MODE_HARD_SCRIPTED,
-        SEAT_MODE_HARD_SCRIPTED,
-        SEAT_MODE_HARD_SCRIPTED,
-        SEAT_MODE_HARD_SCRIPTED,
-        SEAT_MODE_HARD_SCRIPTED,
+        SEAT_MODE_NORMAL_SCRIPTED,
+        SEAT_MODE_NORMAL_SCRIPTED,
+        SEAT_MODE_NORMAL_SCRIPTED,
+        SEAT_MODE_NORMAL_SCRIPTED,
+        SEAT_MODE_NORMAL_SCRIPTED,
     ])
-    .expect("set hard scripted");
+    .expect("set scripted Normal seats");
     for _ in 0..4 {
         env.step(None).expect("step with scripted seats");
     }

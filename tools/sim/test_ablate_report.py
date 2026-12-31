@@ -495,11 +495,27 @@ class ValidationRejections(unittest.TestCase):
             cyclic = write_run(root, "cyclic", seeds=range(1, 11), extra_flags=("--all-factions",))
             self._assert_report_rejected(root, cyclic, off, "--all-factions")
 
-    def test_rejects_non_hard_difficulty(self):
+    def test_rejects_levels_below_normal(self):
         with tempfile.TemporaryDirectory() as root:
-            control = write_run(root, "control", seeds=range(1, 11), difficulty="normal", player_difficulty="Normal")
             off = write_run(root, "off", seeds=range(1, 11), rule_off="germany_goal")
-            self._assert_report_rejected(root, control, off, "--difficulty hard")
+            easy = write_run(root, "easy", seeds=range(1, 11), difficulty="easy", player_difficulty="Normal")
+            self._assert_report_rejected(root, easy, off, "--difficulty normal or hard")
+            # Before 2026-12-31 `normal` meant Easy, so the seats say "Normal", not "Hard".
+            old = write_run(root, "old", seeds=range(1, 11), difficulty="normal", player_difficulty="Normal")
+            self._assert_report_rejected(root, old, off, "must be 6 Normal AI seats")
+
+    def test_accepts_difficulty_normal_with_normal_seats(self):
+        with tempfile.TemporaryDirectory() as root:
+            control = write_run(root, "control", seeds=range(1, 11), difficulty="normal")
+            off = write_run(root, "off", seeds=range(1, 11), rule_off="germany_goal", difficulty="normal")
+            out = os.path.join(root, "README.md")
+            args = types.SimpleNamespace(
+                faction="germany", control=control, arm=[f"germany_goal={off}"],
+                out=out, commit=COMMIT_A, seed=1, games=10, date="2026-12-31",
+            )
+            with patch("builtins.print"):
+                ar.report(args)
+            self.assertTrue(os.path.exists(out))
 
     def test_rejects_control_with_rule_off_or_arm_with_wrong_rule_off(self):
         with tempfile.TemporaryDirectory() as root:

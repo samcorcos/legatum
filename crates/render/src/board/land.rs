@@ -46,6 +46,20 @@ struct Shores {
     texels: Vec<[u8; 4]>,
 }
 
+/// `grain` in ground_shared.wgsl, from close by.
+fn grain(x: f32, y: f32, frequency: f32) -> f32 {
+    let (u, v) = (x * frequency, y * frequency);
+    let seed = |a: i32, b: i32| {
+        let (i, j) = ((u.floor() as i32 + a) as u32, (v.floor() as i32 + b) as u32);
+        let h = (i.wrapping_mul(374_761_393)).wrapping_add(j.wrapping_mul(668_265_263));
+        let h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+        (h ^ (h >> 16)) as f32 / 4_294_967_296. - 0.5
+    };
+    let (s, t) = (smooth(0., 1., u - u.floor()), smooth(0., 1., v - v.floor()));
+    let row = |b| seed(0, b) + (seed(1, b) - seed(0, b)) * s;
+    row(0) + (row(1) - row(0)) * t
+}
+
 impl Shores {
     /// How far inland a place lies, how far from the water of a river, less than 0 in it, and how near its source, where
     /// it is thin, from 0 to 1.
@@ -1007,6 +1021,28 @@ impl Land {
     /// How far inland a place lies, less than 0 in the sea.
     pub fn inland(&self, x: f32, y: f32) -> f32 {
         self.shores.at(x, y)[0]
+    }
+
+    /// How far a place lies from the sand of a beach, less than 0 on it: the line that `beached` in water.wgsl paints, as it is close
+    /// by. Its rocky stretches, where sand is narrow, are told apart only where no desert is near (`desert`).
+    pub fn off_sand(&self, x: f32, y: f32, desert: bool) -> f32 {
+        let inland = self.inland(x, y);
+        if inland > 13. {
+            return inland;
+        }
+        let rocky = match desert {
+            true => 0.,
+            false => smooth(
+                0.08,
+                0.34,
+                grain(y + 3., x + 151., 0.011) + 0.08 * grain(x, y, 0.06),
+            ),
+        };
+        let wide = (5.6 + 19. * grain(x + 40., y + 9., 0.013)).max(1.5);
+        let wide = wide + (1.6 - wide) * rocky;
+        let ragged = 2.2 * grain(x, y, 0.21) + 1.1 * grain(x, y, 0.8);
+        // The wash runs up over low land wherever it is.
+        (inland + ragged - wide).min(inland - 4.7)
     }
 
     /// Whether grass grows here: dry land, clear of the water, and no bare rock.

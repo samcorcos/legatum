@@ -4,7 +4,7 @@
 Hashes:
 - Cargo workspace manifests (`Cargo.toml`, `Cargo.lock`), `.cargo/`, `rust-toolchain*`, and build scripts
 - Every file in the crate's wasm32 normal/build workspace dependency closure
-- Every file embedded from outside `crates/` via `include_str!` / `include_bytes!` (e.g. `app/src/map/cityScale.json`)
+- Every file embedded from outside `crates/` via `include_str!` / `include_bytes!`
 - Profile args, `LEGATUM_WASM_NO_OPT`, toolchain versions (`rustc`, `wasm-pack`, `wasm-bindgen`, `wasm-opt`),
   and relevant Cargo/Rust/C build environment variables (excluding `LEGATUM_WASM_CACHE_DIR` / `LEGATUM_WASM_CACHE_PRUNE`)
 

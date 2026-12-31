@@ -1503,10 +1503,10 @@ pub struct PlayerPublic {
     pub faction: Faction,
     pub team: TeamId,
     pub is_human: bool,
-    /// The AI level selected at game creation. Normal is omitted for old-view compatibility.
-    #[serde(default, skip_serializing_if = "AiDifficulty::is_normal")]
+    /// The AI level selected at game creation. Easy is omitted for old-view compatibility.
+    #[serde(default, skip_serializing_if = "AiDifficulty::is_easy")]
     pub difficulty: AiDifficulty,
-    /// Hard + Search uses rollouts; only meaningful for a Hard AI.
+    /// Normal + Search uses rollouts; only meaningful for a Normal AI.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
     pub alive: bool,
@@ -1523,6 +1523,10 @@ pub struct PlayerPublic {
     #[serde(default = "capital_stands_default")]
     pub capital_stands: bool,
     pub cities: u32,
+    /// How many of `cities` it only occupies: no price counts them (`limited_wars::owned_cities`).
+    /// `GameHistory` shows the cities each empire you know owns, so this tells nothing new.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero_u32")]
+    pub occupied_cities: u32,
     pub faction_goal_done: bool,
     /// This empire is building its royal tomb (public): none of its cities builds or grows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1556,9 +1560,6 @@ pub struct PlayerPublic {
     pub power: i32,
     #[serde(default)]
     pub lead_percent: i32,
-    /// Decadence, the percent cut from every yield of the empire's cities.
-    #[serde(default)]
-    pub decadence_percent: i32,
     /// The turn this Celtic empire last raised the warbands (public: `Event::WildCalled`); the
     /// next call waits `goals::WILD_COOLDOWN_TURNS` after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1958,6 +1959,16 @@ impl PlayerView {
             return true;
         }
         self.teams_at_war(self.team_of(a), self.team_of(b))
+    }
+
+    /// Gold per turn each empire pays for a treaty between our team and `partner`, before any
+    /// waiver. Mirrors `diplomacy::upkeep_between`.
+    pub fn treaty_upkeep(&self, kind: crate::diplomacy::TreatyKind, partner: TeamId) -> i32 {
+        kind.upkeep_for(
+            (self.players.iter())
+                .filter(|p| p.alive && (p.team == self.team || p.team == partner))
+                .map(|p| p.cities - p.occupied_cities),
+        )
     }
 
     /// The team that would waive an Alliance's upkeep between `a` and `b` this turn, from public
@@ -2917,6 +2928,12 @@ pub struct PublicView {
 
 type GapTilesCache = (i32, Vec<(Hex, usize)>);
 
+fn occupied_cities(state: &GameState, p: PlayerId) -> u32 {
+    (state.cities_of(p))
+        .filter(|c| crate::limited_wars::is_occupied(state, c))
+        .count() as u32
+}
+
 pub fn public_view(state: &GameState) -> PublicView {
     let wonders = economy::map_wonders(state);
     let incomes = economy::player_incomes_all(state, &wonders);
@@ -2963,6 +2980,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                 capitals_taken: scoring::capitals_held(state, p.id),
                 capital_stands: scoring::capital_stands(state, p.id),
                 cities: state.cities_of(p.id).count() as u32,
+                occupied_cities: occupied_cities(state, p.id),
                 faction_goal_done: p.faction_goal_done,
                 tomb_work: p.tomb_work,
                 tomb_turns: p.tomb_turns,
@@ -2982,7 +3000,6 @@ pub fn public_view(state: &GameState) -> PublicView {
                 science,
                 power: scoring::power(state, p.id),
                 lead_percent: scoring::lead_percent(state, p.id),
-                decadence_percent: scoring::decadence_percent(state, p.id),
                 wild_called_turn: p.wild_called_turn,
                 unmet: false,
                 wears: None,
@@ -3068,6 +3085,7 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     capitals_taken: Vec::new(),
                     capital_stands,
                     cities,
+                    occupied_cities: occupied_cities(state, p.id),
                     faction_goal_done: p.faction_goal_done,
                     tomb_work: p.tomb_work,
                     tomb_turns: p.tomb_turns,
@@ -3079,7 +3097,6 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     science: 0,
                     power: 0,
                     lead_percent: 0,
-                    decadence_percent: 0,
                     wild_called_turn: p.wild_called_turn,
                     unmet: false,
                     wears: None,
@@ -3130,7 +3147,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         yields: economy::CityYields::empty(),
         idle_yields: None,
         food_stored: c.food_stored,
-        growth_threshold: economy::growth_threshold(state, c).total,
+        growth_threshold: data::growth_threshold(c.population),
         growth_breakdown: Breakdown::default(),
         turns_to_grow: None,
         producing: c.producing,
@@ -4578,7 +4595,7 @@ fn city_detail(
         production_cost
     };
     // Builds change only the build-dependent lines (focus, Germany's industry projects, the
-    // Nile, decadence): derive every preview from the build-independent base.
+    // Nile): derive every preview from the build-independent base.
     let full = detail == ViewDetail::Full;
     let mut cached = cache.take(state, c);
     let base = cached.base(state, c, full);
@@ -4664,7 +4681,7 @@ fn city_detail(
             &crate::rules::cities::buy_candidates_among(c, claims),
         )
     });
-    let growth_breakdown = economy::growth_threshold(state, c);
+    let growth_breakdown = economy::growth_threshold(c);
     let growth_threshold = growth_breakdown.total;
     let surplus = yields.total.food - FOOD_PER_POP * c.population;
     let production = yields.total.production;

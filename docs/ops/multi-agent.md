@@ -461,9 +461,9 @@ When no higher-priority PR review, fix, handoff, or `agent:ready` implementation
 
 ## Milestones (grouping multi-ticket initiatives)
 
-Use **GitHub Milestones** (not GitHub Projects v2) to group ongoing multi-PR initiatives such as `Cinematics`, `Performance`, and `Hard AI`:
+Use **GitHub Milestones** (not GitHub Projects v2) to group ongoing multi-PR initiatives such as `Cinematics`, `Performance`, and `Normal AI`:
 
-- **When to use a Milestone:** An effort spans 3+ issues/PRs or iterates over multiple days/budgets (e.g., era cinematics, UI performance, Hard AI improvements). Single standalone fixes do not need a milestone.
+- **When to use a Milestone:** An effort spans 3+ issues/PRs or iterates over multiple days/budgets (e.g., era cinematics, UI performance, Normal AI improvements). Single standalone fixes do not need a milestone.
 - **Structure:** Attach all related issues to the Milestone (`gh issue edit <N> --milestone "<Name>"`). For broad roadmaps, keep **one parent tracking issue** (never labeled `agent:ready`) holding the master checklist and scope, and file small, self-contained child issues labeled `agent:ready` + `lane:*` as each piece becomes actionable.
 - **Querying:** Check existing milestones before creating a new one (`gh api repos/samcorcos/legatum/milestones --jq '.[].title'`), and filter work with `gh issue list --milestone "<Name>"`.
 - **Keep labels as the execution state:** Milestones organize *what initiative* an issue belongs to; labels (`agent:ready`, `claimed:*`, `needs-review`, `status:handoff`, `needs-human`) remain the sole source of truth for execution state.

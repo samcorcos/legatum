@@ -37,7 +37,7 @@ describe('staging room model', () => {
     vi.unstubAllGlobals();
   });
 
-  it('a room that says Training reads as Hard for players, and is sent on as Hard', () => {
+  it('a room that says Training reads as Normal for players, and is sent on as Normal', () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
     try {
       const l = setSlot(newLobby('host', '77'), 1, { kind: 'ai' });

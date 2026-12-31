@@ -588,7 +588,7 @@ impl Guess {
             advancement,
             science,
             power,
-            level: level.unwrap_or(AiDifficulty::Hard),
+            level: level.unwrap_or(AiDifficulty::Normal),
             capital_stands,
         }
     }
@@ -618,6 +618,7 @@ impl Guess {
             } else {
                 0
             },
+            occupied_cities: 0,
             faction_goal_done: false,
             tomb_work: false,
             tomb_turns: 0,
@@ -629,7 +630,6 @@ impl Guess {
             science: living(self.science),
             power: living(self.power),
             lead_percent: 0,
-            decadence_percent: 0,
             wild_called_turn: None,
         }
     }

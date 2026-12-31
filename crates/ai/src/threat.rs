@@ -138,7 +138,7 @@ pub struct ThreatTracker {
 
 /// Public signs that the strict VP leader `team` is running away economically (gene
 /// `runaway_read`; playtest 8.9.2 Switzerland: 4 VP to 2 from T78, the 1,000-Gold goal live and
-/// a Power lead that set decadence at 12 to 18%, yet no AI named him a threat until T132).
+/// a large Power lead, yet no AI named him a threat until T132).
 /// A live faction goal and the public Power lead over the average empire; 0 for anyone who is
 /// not the strict leader.
 ///
@@ -171,41 +171,6 @@ pub(crate) fn runaway_signs(view: &PlayerView, team: TeamId, hollow_floor: i32) 
         return 0;
     }
     economic_signs(view, team) + hollow
-}
-
-/// How heavy a rival's lead penalty is: its decadence (the cut from every yield)
-/// weighted by `decadence_weight`.
-fn burden(view: &PlayerView, rival: PlayerId, genes: &crate::DecisionParams) -> i32 {
-    if view.rule_experiments.decadence_slope() == 0 {
-        return 0;
-    }
-    view.players
-        .iter()
-        .find(|p| p.id == rival)
-        .map_or(0, |p| p.decadence_percent * genes.decadence_weight / 100)
-}
-
-/// Whether an opted-in decadence rule cuts a rival's yields enough to meet the strain threshold.
-fn strained(view: &PlayerView, rival: PlayerId, genes: &crate::DecisionParams) -> bool {
-    genes.strain_percent > 0
-        && view
-            .players
-            .iter()
-            .any(|p| p.id == rival && p.team != view.team && p.alive)
-        && burden(view, rival, genes) >= genes.strain_percent
-}
-
-/// How hard a rival's strain pulls a campaign towards its cities: its burden percent times
-/// `strain_priority` per hundred.
-pub(crate) fn strain_value(
-    view: &PlayerView,
-    rival: PlayerId,
-    genes: &crate::DecisionParams,
-) -> i32 {
-    if !strained(view, rival, genes) {
-        return 0;
-    }
-    burden(view, rival, genes) * genes.strain_priority / 100
 }
 
 /// A held mission and a quarter of the public Power lead.
@@ -906,9 +871,9 @@ use crate::scripted::Planner;
 use legatum_core::view::CityView;
 
 impl Planner<'_> {
-    /// Threat responses are Hard decisions: harder by deciding better, never by seeing more.
+    /// Threat responses are Normal decisions: harder by deciding better, never by seeing more.
     pub(crate) fn threat_aware(&self) -> bool {
-        self.difficulty == legatum_core::AiDifficulty::Hard
+        self.difficulty == legatum_core::AiDifficulty::Normal
     }
 
     pub(crate) fn top_threat(&self) -> Option<&RivalThreat> {
@@ -940,7 +905,7 @@ impl Planner<'_> {
     }
 
     fn fall_warning(&self, city: &CityView, alarm: bool) -> i32 {
-        if !self.hard_defense() || self.decisions.neighbour_fall == 0 {
+        if !self.normal_defense() || self.decisions.neighbour_fall == 0 {
             return 0;
         }
         let Some(model) = self.opponents else {
@@ -1341,7 +1306,7 @@ impl<'a> Planner<'a> {
     pub(crate) fn walls_beat_arrival(&self, c: &CityView) -> bool {
         use legatum_core::{BuildingKind, ProductionItem};
         let aztec_walls = self.aztec_walls_playbook();
-        if !(self.hard_defense() || aztec_walls) {
+        if !(self.normal_defense() || aztec_walls) {
             return false;
         }
         let walls = ProductionItem::Building {
@@ -1586,9 +1551,9 @@ impl<'a> Planner<'a> {
                     && o.buy_cost
                         .is_some_and(|cost| cost > 0 && self.gold_left - cost >= keep)
             };
-            // On Hard, Walls in progress are the durable answer, so finish them with
+            // On Normal, Walls in progress are the durable answer, so finish them with
             // Production; a shooter two hexes out still covers the city.
-            let walls_kept = self.hard_defense();
+            let walls_kept = self.normal_defense();
             if walls_kept
                 && !c.walls
                 && let Some(ProductionItem::Building { building }) = d.producing
@@ -1624,7 +1589,7 @@ impl<'a> Planner<'a> {
                         _ => true,
                     })
                     .max_by_key(|o| {
-                        if self.difficulty != legatum_core::AiDifficulty::Hard {
+                        if self.difficulty != legatum_core::AiDifficulty::Normal {
                             return -(crate::composition::RANGED_LADDER
                                 .iter()
                                 .position(|unit| o.item == ProductionItem::Unit { unit: *unit })
@@ -1766,7 +1731,7 @@ impl<'a> Planner<'a> {
                                         d.options.iter().find(|o| o.item == item && affordable(o))
                                     })
                                     .max_by_key(|o| {
-                                        if self.difficulty != legatum_core::AiDifficulty::Hard {
+                                        if self.difficulty != legatum_core::AiDifficulty::Normal {
                                             return -(l
                                                 .iter()
                                                 .position(|unit| {
@@ -2011,30 +1976,6 @@ mod tests {
     }
 
     #[test]
-    fn a_rival_with_heavy_decadence_is_strained_too() {
-        let genes = crate::DecisionParams::default();
-        let mut v = ViewBuilder::new(6, 6).view;
-        v.rule_experiments.decadence_slope = Some(45);
-        let mut players = v.players.to_vec();
-        let enemy = players.iter().position(|p| p.id == ENEMY).unwrap();
-        // Decadence is weighted: 9% reads as an 18% burden, 10% as 20%.
-        players[enemy].decadence_percent = 9;
-        v.players = players.clone().into();
-        assert!(!strained(&v, ENEMY, &genes));
-        v.rule_experiments.decadence_slope = None;
-        assert_eq!(burden(&v, ENEMY, &genes), 0);
-        v.rule_experiments.decadence_slope = Some(45);
-        players[enemy].decadence_percent = 10;
-        v.players = players.clone().into();
-        assert!(strained(&v, ENEMY, &genes));
-        assert_eq!(burden(&v, ENEMY, &genes), 20);
-        assert_eq!(
-            strain_value(&v, ENEMY, &genes),
-            20 * genes.strain_priority / 100
-        );
-    }
-
-    #[test]
     fn transfers_between_empires_at_war_are_captures_and_eliminations() {
         let mut v = world();
         let mut model = OpponentAssessments::default();
@@ -2156,7 +2097,7 @@ mod tests {
         let city = p.ctx.own_cities[0];
         assert!(p.neighbour_fall_power(city) > 0);
         assert_eq!(p.threat_exposure(city), 1);
-        p.prepare_hard_defense();
+        p.prepare_normal_defense();
         assert!(p.ctx.threat[0] > 0);
         let mut peer_army = v.clone();
         crate::fixture::set_army(&mut peer_army, ME, 80);
@@ -2296,7 +2237,7 @@ mod tests {
         faction: Faction,
     ) -> Planner<'a> {
         let mut p = Planner::new(v, Knobs::for_faction(faction), faction, 9);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.opponents = Some(model);
         p
     }
@@ -2376,12 +2317,12 @@ mod tests {
             "{:?}",
             p.orders
         );
-        // Normal does not read the threat model at all.
-        let mut normal = planner(&walled, &model, Faction::India);
-        normal.difficulty = AiDifficulty::Normal;
-        assert_eq!(normal.threat_exposure(normal.ctx.own_cities[0]), 0);
-        normal.plan_threat_defense();
-        assert!(normal.orders.is_empty());
+        // Easy does not read the threat model at all.
+        let mut easy = planner(&walled, &model, Faction::India);
+        easy.difficulty = AiDifficulty::Easy;
+        assert_eq!(easy.threat_exposure(easy.ctx.own_cities[0]), 0);
+        easy.plan_threat_defense();
+        assert!(easy.orders.is_empty());
     }
 
     #[test]
@@ -2538,7 +2479,7 @@ mod tests {
         };
         let (v, model) = conqueror_next_door_with(&[TechId::Masonry]);
         let v = ViewBuilder { view: v }.producing(1, walls, 9999).build();
-        // On Hard, Walls under way keep their place in the queue.
+        // On Normal, Walls under way keep their place in the queue.
         let mut p = planner(&v, &model, Faction::India);
         p.plan_threat_defense();
         assert!(p.orders.is_empty(), "{:?}", p.orders);

@@ -23,7 +23,7 @@ leave ordinary game pacing unchanged while keeping long-run arithmetic within ra
 **Upkeep**: 2 free military units/empire; each extra costs 1 Gold/turn (3 for Switzerland).
 **Feed the warbands (Celts, rules 101):** an upkeep line, 6 Gold a turn (`data::CELTS_WARBAND_FEED_GOLD`) for every barbarian camp within 3 tiles (`CELTS_WARBAND_FEED_RADIUS`) of one of the empire's cities, each camp counted once, their own Raise the Warbands camps included; "Feeding the warbands (N camps x 6 Gold)" in the Gold breakdown (`economy.rs::warband_feed_camps`, `upkeep_breakdown`; ablation `celts_feed_warbands`; `factions.md`). Other factions and games with barbarians off pay nothing.
 **War weariness:** a "War weariness" line takes up to three quarters of city Gold (`limited_wars::gold_cut`; the Inca, without Gold, pay in army Food upkeep, its own "War weariness" line in each city's Food). An occupied city yields, costs, supplies and buys nothing. See `diplomacy.md` "Limited wars".
-**No city upkeep** (removed 2026-12-31, #4587; it ran from rules 63): owning more cities costs no Gold. Upkeep is military units, Alliances and the Celts' warbands (`economy.rs::upkeep_breakdown_with_military`). Two costs still grow with city count: the Settler price and Alliance upkeep. Why it went: `docs/design/decisions/2026-12/31-no-city-upkeep.md`.
+**No city upkeep** (removed 2026-12-31, #4587; it ran from rules 63): owning more cities costs no Gold. Upkeep is military units, Alliances and the Celts' warbands (`economy.rs::upkeep_breakdown_with_military`). The Settler price still grows with city count, and Alliance upkeep with the cities of the smallest empire in the Alliance. Why it went: `docs/design/decisions/2026-12/31-no-city-upkeep.md`.
 **Byzantine thin levies (retired 2026-11-26, replaced by Buy a city).** Aircraft pay no Gold upkeep and use none of the two free upkeep slots (`economy.rs::upkeep_unit_count`, `upkeep_breakdown`, `forecast/cities.rs::forecast_cities`, `view.rs::unit_upkeep_preview`); Scouts, Settlers and the Heir count toward neither.
 **Scouts and civilians (Settlers) never pay upkeep and never use a free slot, in any faction
 (user decision 2026-10-06, after a Switzerland playtest where an Archer, a Spearman and a ruin's free
@@ -33,7 +33,7 @@ Scout bankrupted a 0 Gold treasury on turn 6; Civ 6 Scouts are free too)**
 which is absent for a Scout so its card reads "No upkeep"). The scripted
 AI counts only `pays_upkeep` units in its upkeep, runway and disband maths (`ai/production.rs::upkeep_unit_count`).
 The Disband tooltip states the Gold a turn that disbanding the unit frees: `UnitView::disband_saves` (own units only, 0 for a unit that is not `pays_upkeep`), built from `economy.rs::disband_upkeep_saving`, the upkeep breakdown at the forecast's unit count minus the same at one unit fewer, so the free allowance, faction rate and rounding apply (`view.rs::unit_view`; `ui/UnitPanel.tsx::disbandTip`). No rule changed; the order itself is the same `DisbandUnit`.
-Each active Alliance adds 1 Gold/turn per owned city (minimum 1) in a game under the calls-to-arms rules (§5; `economy.rs::treaty_upkeep`, a "Treaty upkeep: Alliance with X" line in the Gold breakdown), except on a turn the Alliance is at War with a team close to winning (below, §5 "Alliance upkeep waiver"). No technology discounts military upkeep any more (Strategic Logistics was removed; Military Engineering halves unit upgrade Gold instead). A negative treasury can force a disband
+Each active Alliance costs 1 Gold/turn for each city of the smallest empire in it (minimum 1; #4752) in a game under the calls-to-arms rules (§5; `economy.rs::treaty_upkeep`, a "Treaty upkeep: Alliance with X" line in the Gold breakdown), except on a turn the Alliance is at War with a team close to winning (below, §5 "Alliance upkeep waiver"). No technology discounts military upkeep any more (Strategic Logistics was removed; Military Engineering halves unit upgrade Gold instead). A negative treasury can force a disband
 (`crates/core/src/data.rs::paid_military_upkeep_rules`, `economy.rs::upkeep_breakdown`,
 `rules/cities.rs::pay_gold`). The bankruptcy forecast includes upkeep (`economy.rs::player_income`,
 `forecast/cities.rs`).
@@ -44,11 +44,8 @@ per turn**. Nobody may buy world wonders, initial Walls, or the Walls of Constan
 Swiss interest adds one Gold per 100 Gold held at the economy phase and has **no maximum**
 (user, 2026-10-17: the old cap of 5 is gone; interest is floor(treasury / 100) a turn, so a hoard
 compounds at about 1% a turn). It is a line of its own in the Gold breakdown ("Switzerland:
-interest") and **decadence cuts it** like any other income (user, 2026-10-17): the empire's rate on the
-gross interest, to the nearest Gold, shown as its own line "Decadence −N% of interest: luxury" next to
-the gross line when decadence is enabled. It is still not a city yield, so it does not count toward Power. Forecast and
-resolution use the same current treasury and the same rate (`economy.rs::swiss_interest_gross`,
-`swiss_interest_cut`, `swiss_interest` = gross minus cut, `player_income`,
+interest"). It is not a city yield, so it does not count toward Power. Forecast and
+resolution use the same current treasury (`economy.rs::swiss_interest`, `player_income`,
 `rules/cities.rs::process_cities`). A captured Swiss city pays the captor current treasury ×
 city population / total owned population, doubled for the capital, capped at the whole treasury;
 the city view exposes this public bounty (`economy.rs::swiss_capture_bounty`,
@@ -69,7 +66,7 @@ Plains or Hills, Copper +2 Gold on Hills, Fish +2 Food on Coast, placed sparsely
 | Oil | Desert, Tundra, Plains | +1 Production +1 Gold | Combustion | armour and aircraft | Machine Age, World War and Modern units and aircraft, Stock Exchange, Research Lab |
 | Silicon | Desert, Hills | +1 Production +1 Science | Semiconductors (Autonomous Systems) | Chip Fab | Future units and aircraft |
 
-**Reveals** (`resources::revealed_by`, `known_to`): until its technology is known, a resource is hidden and its deposits pay nothing. Every technology whose unlock uses a resource requires the revealing technology (rules 140). `Event::ResourcesRevealed{player, resource, city, sources, supply}` drives one card per resource with the explored deposits within five hexes of the player's cities and inside their borders. Hard adds gene `reveal_tech_bonus` to the revealing technology's research value.
+**Reveals** (`resources::revealed_by`, `known_to`): until its technology is known, a resource is hidden and its deposits pay nothing. Every technology whose unlock uses a resource requires the revealing technology (rules 140). `Event::ResourcesRevealed{player, resource, city, sources, supply}` drives one card per resource with the explored deposits within five hexes of the player's cities and inside their borders. The AI adds gene `reveal_tech_bonus` to the revealing technology's research value.
 
 **Stockpiles (#4200; `stockpile`).** Strategic resources and the goods made from them pile up each turn and are spent when something is built. Nothing that stands uses any, works included (#4641). There is no cap, only the save bound `validation::MAX_STORED` (1,000,000).
 - **Income** (`resources::deposit_supply_for`, `deposit_row`, `stockpile::collect`): every known deposit on a tile the empire owns pays 1 a turn (`SUPPLY_PER_MINE`) once it has its improvement or a city stands on it, and nothing before (Sam, 2026-12-31, #4641). It pays worked or not, inside the work radius or not. Germany gets 2 (`GermanyDoubleSupply`). In Industry, Steam Power adds 1 for each improved Iron deposit, 2 for Germany (`industry::STEAM_POWER_IRON_MINE_BONUS`). A pillaged deposit pays nothing until repaired. A deposit pays 0 while an enemy unit or barbarian camp stands on it (`resources::tile_occupied_by_enemy`; the tile's yields stop too) or while it belongs to a city occupied in a limited war (`limited_wars::deposit_suppressed`).

@@ -187,7 +187,7 @@ impl ViewBuilder {
                 faction: Faction::Switzerland,
                 team: TeamId(team),
                 is_human: false,
-                difficulty: AiDifficulty::Hard,
+                difficulty: AiDifficulty::Normal,
                 search: false,
                 alive: true,
                 vp: 0,
@@ -195,6 +195,7 @@ impl ViewBuilder {
                 capitals_taken: Vec::new(),
                 capital_stands: true,
                 cities: 0,
+                occupied_cities: 0,
                 faction_goal_done: true,
                 tomb_work: false,
                 tomb_turns: 0,
@@ -206,7 +207,6 @@ impl ViewBuilder {
                 science: 0,
                 power: 0,
                 lead_percent: 0,
-                decadence_percent: 0,
                 wild_called_turn: None,
                 unmet: false,
                 wears: None,
@@ -942,7 +942,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                     "city purchase the view refuses: {city:?}"
                 );
             }
-            // Deals (rules 61): Hard's coalition Gold, only with deals on.
+            // Deals (rules 61): Normal's coalition Gold, only with deals on.
             Order::GiveGold { to, amount } => {
                 assert!(
                     view.diplomacy.deals,

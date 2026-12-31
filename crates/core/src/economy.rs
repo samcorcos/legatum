@@ -615,7 +615,6 @@ fn yields_for_item<const FULL: bool>(
         corridor_export,
         inca_food_upkeep,
         inca_weary_food,
-        crate::scoring::decadence_percent(state, city.owner),
         crate::handicap::of(state, city.owner).yields,
         crate::recursive_ai::converts_science(owner),
         recursive_ai_percent(state, owner, research),
@@ -628,7 +627,7 @@ fn yields_for_item<const FULL: bool>(
 }
 
 /// Apply all build-dependent and empire-wide city yield modifiers in core's exact order:
-/// Egypt Nile, Inca Mit'a (+25% Production and army Food upkeep), Industry projects, Decadence,
+/// Egypt Nile, Inca Mit'a (+25% Production and army Food upkeep), Industry projects,
 /// post-tech-tree Science conversion (Food / Production / Gold), Royal Tomb, and Inca no-Gold.
 /// Shared by [`yields_for_item`] and [`city_totals_from_tiles`].
 #[allow(clippy::too_many_arguments)]
@@ -640,7 +639,6 @@ fn apply_yields_item_modifiers<const FULL: bool>(
     corridor_export: i32,
     inca_food_upkeep: i32,
     inca_weary_food: i32,
-    decadence_pct: i32,
     handicap_pct: i32,
     converts_science: bool,
     recursive_ai_percent: i32,
@@ -707,31 +705,9 @@ fn apply_yields_item_modifiers<const FULL: bool>(
         }
     }
     if handicap_pct > 0 {
-        let cut = decadence_cut(y.y.total, handicap_pct);
+        let cut = handicap_cut(y.y.total, handicap_pct);
         if cut != Yields::ZERO {
             y.add(|| crate::handicap::label(handicap_pct), Yields::ZERO - cut);
-        }
-    }
-    if decadence_pct > 0 {
-        let cut = decadence_cut(y.y.total, decadence_pct);
-        let lines = [
-            (
-                Yields::new(0, -cut.production, 0, 0),
-                "of Production: sloth",
-            ),
-            (Yields::new(0, 0, -cut.gold, 0), "of Gold: luxury"),
-            (
-                Yields::new(0, 0, 0, -cut.science),
-                "of Science: complacency",
-            ),
-        ];
-        for (taken, why) in lines {
-            if taken != Yields::ZERO {
-                y.add(
-                    || format!("Decadence \u{2212}{decadence_pct}% {why}"),
-                    taken,
-                );
-            }
         }
     }
     if converts_science {
@@ -963,15 +939,12 @@ fn nile<const FULL: bool>(
     }
 }
 
-/// What decadence takes from a city's Production, Gold and Science at `pct`
-/// percent, each rounded to the nearest whole point. Food is not cut here: a city's few spare
-/// Food would round to nothing, so decadence slows growth through the growth cost instead
-/// (`decadence_growth`), by exactly the same share.
-pub fn decadence_cut(total: Yields, pct: i32) -> Yields {
-    // An opted-in rate past 100% takes everything, never more.
+/// What an easier AI's handicap takes from a city's Production, Gold and Science at `pct`
+/// percent, each rounded to the nearest whole point. Food is not cut.
+pub(crate) fn handicap_cut(total: Yields, pct: i32) -> Yields {
     let share = |v: i32| {
         let v = v.max(0);
-        ((i64::from(v) * i64::from(pct) + 50) / 100).clamp(0, i64::from(v)) as i32
+        ((i64::from(v) * i64::from(pct) + 50) / 100) as i32
     };
     Yields::new(
         0,
@@ -979,17 +952,6 @@ pub fn decadence_cut(total: Yields, pct: i32) -> Yields {
         share(total.gold),
         share(total.science),
     )
-}
-
-/// The Food a city needs to grow once decadence has made its people have fewer children: the
-/// threshold scaled so the same surplus grows the city `pct` percent slower (`100 / (100 - pct)`
-/// as much Food per citizen), rounded to the nearest point.
-pub fn decadence_growth(threshold: i32, pct: i32) -> i32 {
-    if pct <= 0 {
-        return threshold;
-    }
-    let keep = i64::from((100 - pct).max(1));
-    ((i64::from(threshold) * 100 + keep / 2) / keep) as i32
 }
 
 /// Everything in a city's yields that doesn't depend on the build (`yields_for_item` adds
@@ -1473,7 +1435,6 @@ pub struct CityYieldInputs<'a> {
     pub capital_distance: Option<i32>,
     /// `silk_road`: roads join this Mongol city to another of the empire.
     pub silk_road: bool,
-    pub decadence_percent: i32,
     /// `handicap::Handicap::yields`.
     pub handicap_percent: i32,
     /// `recursive_ai::converts_science`.
@@ -1540,7 +1501,6 @@ pub fn city_totals_from_tiles(
         inputs.corridor_export,
         inputs.inca_food_upkeep,
         0,
-        inputs.decadence_percent,
         inputs.handicap_percent,
         inputs.converts_science,
         inputs.recursive_ai_percent,
@@ -1553,7 +1513,7 @@ pub fn city_totals_from_tiles(
 }
 
 /// Gold paid each turn by this empire for its team's active Alliances, by partner. Every empire
-/// on both teams pays until the Alliance ends, except on a turn its members are at War with a
+/// on both teams pays the same, one for each city of the smallest of them, until the Alliance ends, except on a turn its members are at War with a
 /// team close to winning (`diplomacy::upkeep_waived_by`): the waiver is its own line.
 pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     let mut b = Breakdown::default();
@@ -1571,7 +1531,7 @@ pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     {
         let other = if r.a == team { r.b } else { r.a };
         let kind = crate::diplomacy::TreatyKind::Alliance;
-        let upkeep = kind.upkeep_for_cities(crate::limited_wars::owned_cities(state, p).count());
+        let upkeep = crate::diplomacy::upkeep_between(state, kind, team, other);
         let partner = crate::diplomacy::empire_label(state, d, &[team], other);
         b.add(format!("{kind:?} with {partner}"), upkeep);
         if let Some(winner) = crate::diplomacy::upkeep_waived_by(state, team, other) {
@@ -1683,8 +1643,8 @@ pub(crate) fn upkeep_breakdown_with_military(
     b
 }
 
-/// Food a city needs to grow, less decadence (rounding down once).
-pub fn growth_threshold(state: &GameState, city: &City) -> Breakdown {
+/// Food a city needs to grow (`data::growth_threshold`), with its label.
+pub fn growth_threshold(city: &City) -> Breakdown {
     let mut b = Breakdown::default();
     b.add(
         if city.population <= 1 {
@@ -1694,22 +1654,7 @@ pub fn growth_threshold(state: &GameState, city: &City) -> Breakdown {
         },
         data::growth_threshold(city.population),
     );
-    let pct = crate::scoring::decadence_percent(state, city.owner);
-    if pct > 0 {
-        b.add(
-            format!("Decadence \u{2212}{pct}% growth: smaller families"),
-            decadence_growth(b.total, pct) - b.total,
-        );
-    }
     b
-}
-
-/// `growth_threshold(..).total` without the labelled breakdown.
-pub fn growth_threshold_total(state: &GameState, city: &City) -> i32 {
-    decadence_growth(
-        data::growth_threshold(city.population),
-        crate::scoring::decadence_percent(state, city.owner),
-    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1722,8 +1667,9 @@ pub struct PlayerIncome {
     pub science: Breakdown,
 }
 
-/// Interest before decadence: 1 Gold a turn for every 100 Gold held, with no maximum.
-pub fn swiss_interest_gross(state: &GameState, p: PlayerId) -> i32 {
+/// Interest paid at the start of the economy phase: 1 Gold a turn for every 100 Gold held, with no
+/// maximum. It is not a city yield, so it does not count toward Power.
+pub fn swiss_interest(state: &GameState, p: PlayerId) -> i32 {
     if state.player(p).faction != Faction::Switzerland
         || state
             .setup
@@ -1733,23 +1679,6 @@ pub fn swiss_interest_gross(state: &GameState, p: PlayerId) -> i32 {
         return 0;
     }
     state.player(p).gold.max(0) / SWISS_INTEREST_THRESHOLD
-}
-
-/// What decadence takes from this turn's interest (user, 2026-10-17: everything that feels like
-/// income is taxed): the empire's rate on the gross interest, to the nearest Gold, like a city's
-/// yields. It is a cut from income, not a city yield, so it does not count toward Power.
-pub fn swiss_interest_cut(state: &GameState, p: PlayerId) -> i32 {
-    decadence_cut(
-        Yields::new(0, 0, swiss_interest_gross(state, p), 0),
-        crate::scoring::decadence_percent(state, p),
-    )
-    .gold
-}
-
-/// Interest paid at the start of the economy phase, after decadence. It is not a city yield, so it
-/// does not count toward Power.
-pub fn swiss_interest(state: &GameState, p: PlayerId) -> i32 {
-    swiss_interest_gross(state, p) - swiss_interest_cut(state, p)
 }
 
 /// Public payout at current treasury and population, before the captured city's population falls.
@@ -1824,17 +1753,7 @@ fn base_player_income_inner(
             science.total / 2,
         );
     }
-    gold.add("Switzerland: interest", swiss_interest_gross(state, p));
-    let interest_cut = swiss_interest_cut(state, p);
-    if interest_cut > 0 {
-        gold.add(
-            format!(
-                "Decadence \u{2212}{}% of interest: luxury",
-                crate::scoring::decadence_percent(state, p)
-            ),
-            -interest_cut,
-        );
-    }
+    gold.add("Switzerland: interest", swiss_interest(state, p));
     if !data::no_gold_rules(
         state.setup.rule_experiments.faction_rules_off,
         state.player(p).faction,
@@ -4169,7 +4088,6 @@ mod tests {
                     .count() as i32,
                 capital_distance: Some(0),
                 silk_road: silk_road(&s, c),
-                decadence_percent: crate::scoring::decadence_percent(&s, p0),
                 handicap_percent: crate::handicap::of(&s, p0).yields,
                 converts_science: crate::recursive_ai::converts_science(owner),
                 recursive_ai_percent: recursive_ai_percent(&s, owner, None),

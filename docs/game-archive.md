@@ -95,7 +95,7 @@ No seat credentials, authorization headers, tokens, pending socket messages or c
 addresses enter the recording. Archives intentionally contain full game information for the
 owner's analysis, including information hidden by fog in the player UI.
 
-`stand_ins` lists the online turns a Hard AI played a human seat whose player was away, one `{turn, seats}` row
+`stand_ins` lists the online turns an AI played a human seat whose player was away, one `{turn, seats}` row
 per such turn (`seats` are player ids; absent when it never happened). The seat is still `human` in the metadata,
 so analysis of human play skips those seats on those turns.
 

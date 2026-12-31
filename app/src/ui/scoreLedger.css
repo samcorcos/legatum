@@ -42,7 +42,6 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
 /* Darker than the gilt, which is too faint behind small print. */
 .sl-hold.mine { background: color-mix(in srgb, var(--gilt) 72%, var(--ink)); }
 .sl-gold { margin-top: 2px; font: 600 10.5px/1.2 var(--sans); color: var(--ink-2); white-space: nowrap; }
-.sl-decadence { margin-top: 3px; font: 600 9.5px/1.2 var(--sans); color: var(--bad); white-space: nowrap; }
 
 /* Your column is gilt, top to bottom. */
 .sl-col.mine, .sl-table td.mine { background: color-mix(in srgb, var(--gilt) 9%, var(--panel)); }
@@ -121,7 +120,6 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
   .sl-pips { margin-top: 2px; }
   .sl-pips i { width: 5px; height: 5px; }
   .sl-col.team .sl-pips i { width: 3px; }
-  .sl-decadence { margin-top: 1px; font-size: 9px; }
   .sl-corner { padding-top: 2px !important; padding-bottom: 2px !important; }
   .sl-corner-sub { margin-top: 1px; }
   .sl-section th { height: 20px; padding-top: 1px !important; padding-bottom: 0 !important; border-bottom: 1px solid var(--rule-2); }

@@ -212,7 +212,7 @@ class RatchetCensusTest(unittest.TestCase):
             self.assertEqual(meta["random_lobbies"], 2)
             self.assertEqual(meta["census_lobbies"], 1)
             status = rc.describe_sample_status(rows, meta)
-            self.assertIn("six-player Hard FFA roster not verified", status)
+            self.assertIn("six-player Normal FFA roster not verified", status)
             self.assertIn("random all-faction draw not verified", status)
 
     def test_dispatch_defaults_to_six_player_randomized_census(self) -> None:

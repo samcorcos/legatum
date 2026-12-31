@@ -611,7 +611,7 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
     facts.push({ tone: a.line.tone, strong: true, text: a.kind === 'allianceEnded' ? `Both teams return to Peace from turn ${a.effectiveTurn}, unless a separate War began.` : a.line.text });
     facts.push(...(a.terms ?? []));
     // A capture's details are a combined assault's battles, then the capture rule (always last).
-    for (const d of a.line.details) facts.push({ tone: a.kind === 'alliance' && d.startsWith('Each empire') ? 'bad' : 'neutral', text: d });
+    for (const d of a.line.details) facts.push({ tone: a.kind === 'alliance' && /^You pay \d/.test(d) ? 'bad' : 'neutral', text: d });
     if (a.kind === 'peace') {
       const continuing = peaceScope(view, { from: view.team, to: a.team }).reason;
       if (continuing) facts.push({ tone: 'neutral', text: continuing });
