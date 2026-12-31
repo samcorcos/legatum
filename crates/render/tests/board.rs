@@ -3270,10 +3270,16 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
     let pens = [3 * SIZE[0] + 3, 3 * SIZE[0] + 6, 5 * SIZE[0] + 4];
     let (size, _) = shores(&land(|_| true).1, 4., [0; 4]);
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    // A road runs from west to east through the second pen, and three meet in the third, which leaves only a close one room.
     let start = |ground: &str| {
         let tiles = vec![(ground, true, 0); count];
         let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
-        small_board(&gpu, &land.to_string(), (size, inland.clone()))
+        let mut board = small_board(&gpu, &land.to_string(), (size, inland.clone()));
+        let mut roads = vec![0; count];
+        roads[pens[1] as usize] = 0b001001;
+        roads[pens[2] as usize] = 0b010101;
+        board.update_roads(&roads).unwrap();
+        board
     };
     // Straight down, 8 pixels to a unit.
     let look = |board: &mut Board| {

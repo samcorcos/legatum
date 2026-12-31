@@ -165,8 +165,8 @@ pub struct Board {
     work_z: BTreeMap<u32, f32>,
     /// Cached center and slope factor of every known hill and mountain tile for `wanted_pages`.
     steep: Vec<([f32; 2], f32)>,
-    /// Which way a model faces on a hex with these roads. The rivers by it count too, so new ones empty its place.
-    turns: BTreeMap<u32, (&'static str, Way, Vec<u32>, f32)>,
+    /// How a model is laid out and which way it faces on a hex with these roads. The rivers by it count too, so new ones empty its place.
+    turns: BTreeMap<u32, (&'static str, Way, Vec<u32>, works::Placed)>,
     /// The lots of each town pack that is here.
     lots: BTreeMap<String, Vec<plan::Lot>>,
     /// How each town is laid out. New water by it empties its place, as with `turns`.
@@ -877,8 +877,10 @@ impl Board {
             let towns: Vec<u32> = (self.cities.iter().map(|c| c.tile))
                 .filter(|t| beside.contains(t))
                 .collect();
-            let turn = match self.turns.get(&tile) {
-                Some((of, by, near, turn)) if (*of, *by) == (model, way) && *near == towns => *turn,
+            let (model, turn) = match self.turns.get(&tile) {
+                Some((of, by, near, placed)) if (*of, *by) == (model, way) && *near == towns => {
+                    *placed
+                }
                 _ => {
                     // It leaves room for a town beside it, as large as that may ever grow.
                     let most = towns::MOST;
@@ -887,11 +889,12 @@ impl Board {
                             let [c, d] = geom::center(t as i32 % w, t as i32 / w);
                             (x + a - c).hypot(y + b - d) - most
                         });
-                        far.fold(self.land.river_from(x + a, y + b), f32::min)
+                        far.fold(f32::MAX, f32::min)
                     };
-                    let turn = feet.turn(model, tile as usize, way, taken);
-                    self.turns.insert(tile, (model, way, towns, turn));
-                    turn
+                    let river = |[a, b]: [f32; 2]| self.land.river_from(x + a, y + b);
+                    let placed = feet.place(model, tile as usize, way, river, taken);
+                    self.turns.insert(tile, (model, way, towns, placed));
+                    placed
                 }
             };
             let work = Work {

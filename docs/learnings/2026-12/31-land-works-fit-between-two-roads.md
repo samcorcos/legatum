@@ -1,0 +1,10 @@
+## 2026-12-31: a land work fits any road if it fits between two roads
+
+- Roads leave a hex through the middles of its sides, and a work is laid out round a corner. So a layout that is clear between two
+  neighbouring roads is clear for all 64 sets of roads by turning alone. There is no need to search for places or to store an offset.
+- That room is about 14 units wide at 25 units from the hex's middle, with the bends a road takes. `CLOSE` in
+  `tools/art/tabletop/works.py` puts a compact layout there.
+- The ground shader reads a work's place in `WORN` from 5 bits, so there is room for 31 entries. 30 are used. One more kind of work
+  with a compact layout needs another bit.
+- `legatum-run` sends a render test to this machine's own queue as graphics work. For the tests that draw nothing, use
+  `--anywhere --out FOLDER`, with a folder inside the repository.

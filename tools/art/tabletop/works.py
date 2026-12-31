@@ -48,19 +48,21 @@ def boat(w, at, long, turn, rolls, heaves, drift=0., sail=False):
 def farm(w, irrigated):
     if irrigated:
         w.house((-11.5, -21, 0), (6.6, 5, 3.5, 2.8), 'rubble', 'tile', -.5, chimney=True)
-        w.house((-3.8, -24, 0), (5.2, 4, 2.9, 2.3), 'board', 'tile', .1)
+        with w.loose():
+            w.house((-3.8, -24, 0), (5.2, 4, 2.9, 2.3), 'board', 'tile', .1)
         # The lifting wheel over its trough.
-        hub = np.array([9, -23.2, 4.7])
+        x, y = (-8.6, -14.6) if w.close else (9, -23.2)
+        hub = np.array([x, y, 4.7])
         rim = [hub + [4 * np.cos(t), 0, 4 * np.sin(t)] for t in np.arange(12) * np.pi / 6]
         with w.moving(lambda t: spin(hub, [0, 1, 0], 4 * np.pi * t), over=True):
             for k, on in enumerate(rim):
                 w.beam(on, rim[(k + 1) % 12], (1, .6), tint=.8)
                 if k < 6:
                     w.beam(on, rim[k + 6], .4, tint=.7, fine=k % 2 == 1)
-        w.box((9, -21.2, -1), (12, 1.6, 2), 'ashlar', 0, .9)
-        w.box((9, -21.2, 1), (11.4, 1, .12), 'iron', tint=[.35, .75, .85])
-        for x in (6.5, 11.5):
-            w.beam((x, -24.4, -1), (9, -24.4, 5.1), .6)
+        w.box((x, y + 2, -1), (12, 1.6, 2), 'ashlar', 0, .9)
+        w.box((x, y + 2, 1), (11.4, 1, .12), 'iron', tint=[.35, .75, .85])
+        for k in (-2.5, 2.5):
+            w.beam((x + k, y - 1.2, -1), (x, y - 1.2, 5.1), .6)
     else:
         w.house((-10, -21.5, 0), (6.4, 4.9, 3., 3.), 'board', 'thatch', -.4)
         w.round((-1.5, -23, 0), [(-1, 2.), (1.1, 2.1), (2.8, 1.4), (4.2, .3)], 'straw')
@@ -82,7 +84,8 @@ def frame(w, at, foot, top, high, paint, girts, thick=.75, tint=.9):
 
 def lumber_mill(w, _):
     w.house((-1, -22.5, 0), (12, 6.4, 4., 3.2), 'board', 'shingle', open_=True)
-    w.house((-9.4, -21.7, 0), (5, 6, 3.8, 3), 'board', 'shingle', np.pi / 2)
+    with w.loose():
+        w.house((-9.4, -21.7, 0), (5, 6, 3.8, 3), 'board', 'shingle', np.pi / 2)
     w.box((0, -22.5, -1), (7.4, 1.4, 2.3), 'board', tint=.8)
     # The log goes slowly through the saw, then back for the next cut, twice a round.
     fed = keyed((0, 0), (8, 4.6), (9, 4.6), (12, 0))
@@ -98,9 +101,12 @@ def lumber_mill(w, _):
             if k < 4:
                 w.beam(on, rim[k + 4], .4, 'timber', 1., fine=k % 2 == 1)
     # The trunks as they come from the wood, the largest thing here, and the sawn planks, stacked to dry.
-    w.logs((16, -17.5, 0), 11, 5, .55, 1.75, 'bark')
-    w.logs((23.5, -5.5, 0), 9, 3, 1.25, 1.75, 'bark')
-    for (x, y), turn, high in (((-19, -13.5), -.95, 5), ((-24, -5.5), -1.25, 3)):
+    if w.close:
+        w.logs((5.6, -13.4, 0), 9, 3, .2, 1.75, 'bark')
+    else:
+        w.logs((16, -17.5, 0), 11, 5, .55, 1.75, 'bark')
+        w.logs((23.5, -5.5, 0), 9, 3, 1.25, 1.75, 'bark')
+    for (x, y), turn, high in (((-4.4, -14), -.1, 4),) if w.close else (((-19, -13.5), -.95, 5), ((-24, -5.5), -1.25, 3)):
         for k in range(high):
             w.box((x, y, .72 * k), (7.6, 3, .55), 'timber', turn + .03 * (k % 2), 1.25, grain=[np.cos(turn), np.sin(turn), 0])
 
@@ -126,12 +132,16 @@ def oil(w, deep):
     beat = lambda t: np.cos(12 * np.pi * t)
     with w.moving(moved(lambda t: [0, 0, .9 - .9 * beat(t)])):
         w.box((0, -21, -1.6), (.8, .8, 18), 'iron', tint=.6)
-    w.house((-12.4, -18.2, 0), (6.2, 4.8, 3.4, 2.3), 'board', 'tin' if deep else 'shingle', -.75)
-    # The pit that the first oil runs into, in its bank of earth.
-    x, y, r = (20.2, -6.4, 4.6) if deep else (19.4, -9.6, 5.4)
-    w.round((x, y, 0), [(-1, r + 1.7), (.9, r + .3)], 'soil', 11, 1.3)
-    w.round((x, y, 0), [(.8, r - .1), (.95, r - .1)], 'oil', 11)
-    if deep:
+    with w.loose():
+        w.house((-12.4, -18.2, 0), (6.2, 4.8, 3.4, 2.3), 'board', 'tin' if deep else 'shingle', -.75)
+        # The pit that the first oil runs into, in its bank of earth.
+        x, y, r = (20.2, -6.4, 4.6) if deep else (19.4, -9.6, 5.4)
+        w.round((x, y, 0), [(-1, r + 1.7), (.9, r + .3)], 'soil', 11, 1.3)
+        w.round((x, y, 0), [(.8, r - .1), (.95, r - .1)], 'oil', 11)
+    if deep and w.close:
+        for at in ((9.4, -20.8, 0), (3.6, -11.6, 0)):
+            vat(w, at, 3.2, 5, 'iron')
+    elif deep:
         for at, r in (((11.2, -19.4, 0), 3.7), ((17.6, -14.9, 0), 3.2)):
             vat(w, at, r, 5, 'iron')
         w.beam((4, -20, 1.), (9, -19.6, 1.), .7, 'iron')
@@ -159,7 +169,8 @@ def oil(w, deep):
         with w.moving(moved(lambda t: [0, 0, tip(t)])):
             w.beam(end + [0, 0, .8], end + [0, 0, 8], .4, 'iron')
         w.box((*end[:2], -1), (3, 2.2, 2.4), 'board', np.arctan2(out[1], out[0]), .75)
-        vat(w, (11.6, -22, 0), 3.7, 5.2, 'board')
+        with w.loose():
+            vat(w, (11.6, -22, 0), 3.7, 5.2, 'board')
 
 
 def sweep(w, foot, tub):
@@ -202,12 +213,16 @@ def bed(w, at, turn, long, wide=1.7, high=2.2):
 def saltpetre(w, more):
     w.house((-3.4, -23, 0), (11, 6.4, 3.3, 3.1), 'board', 'thatch', 0, open_=True)
     w.hull([(-3.4 + x * k, -23 + y * k, z) for x, y in ((-4.9, -2.2), (4.9, -2.2), (4.9, 2.2), (-4.9, 2.2)) for k, z in ((1, -1), (1, .5), (.6, 2))], 'soil')
-    w.house((-14.4, -18, 0), (6, 4.8, 3.4, 2.6), 'rubble', 'tile', -.65, chimney=True)
+    with w.loose():
+        w.house((-14.4, -18, 0), (6, 4.8, 3.4, 2.6), 'rubble', 'tile', -.65, chimney=True)
     # The lye is drawn from the tubs, and dries to white crystals in the pans.
-    for x, y, r in ((7.6, -22.4, 1.9), (11.6, -24.2, 1.7)):
+    for x, y, r in ((7.6, -22.4, 1.9), (11.6, -24.2, 1.7))[:1 if w.close else 2]:
         barrel(w, (x, y, 0), r, 2.4)
         w.round((x, y, 2.4), [(0, .72 * r), (.12, .72 * r)], 'salt', 9)
-    sweep(w, np.array([14, -23.4, 0]), np.array([7.6, -22.4, 0]))
+    sweep(w, np.array([7.2, -16.4, 0] if w.close else [14, -23.4, 0]), np.array([7.6, -22.4, 0]))
+    if w.close:
+        pan(w, (0, -14.8), .05, 8.6, 5.6)
+        return
     pan(w, (12.4, -15.6), .62, 8.6, 5.6)
     pan(w, (20.4, -9.6), .95, 8.6, 5.6)
     for k in range(3):
@@ -247,20 +262,22 @@ def cone(w, at, reach, high, paint, tint=1.):
 
 def quartz(w, more):
     # The great pale heap, and what is tipped beside it.
-    cone(w, (7.6, -21.6, 0), 8.7, 8.6, 'quartz')
-    cone(w, (18, -14, 0), 6.4, 4.9, 'quartz', .95)
-    # The vein it is dug from.
-    for a, b, r, high in ((21.8, -5.4, 3., 5.4), (24.2, -1.2, 2.4, 3.6), (18.8, -4.6, 1.7, 2.6)):
-        w.rock((a, b, 0), (r, r, high), 'quartz', [1.05, 1.14, 1.32], 10)
+    top = np.array([4.4, -22.6, 0] if w.close else [7.6, -21.6, 0])
+    cone(w, top, *((6.6, 7) if w.close else (8.7, 8.6)), 'quartz')
+    with w.loose():
+        cone(w, (18, -14, 0), 6.4, 4.9, 'quartz', .95)
+        # The vein it is dug from.
+        for a, b, r, high in ((21.8, -5.4, 3., 5.4), (24.2, -1.2, 2.4, 3.6), (18.8, -4.6, 1.7, 2.6)):
+            w.rock((a, b, 0), (r, r, high), 'quartz', [1.05, 1.14, 1.32], 10)
     # The screening house on its legs, and the long belt up to the top of the heap.
-    x, y = -15.6, -16.6
+    x, y = (-3.6, -13) if w.close else (-15.6, -16.6)
     for a in (-3, 3):
         for b in (-2.2, 2.2):
             w.beam((.8 * a + x, .8 * b + y, -1), (.8 * a + x, .8 * b + y, 4), .7, 'iron')
     w.box((x, y, 3.7), (6.8, 5.2, 2.9), 'tin')
     for k in (-1, 1):
         w.hull([(x + a, y + b, z - d) for a in (-4, 4) for b, z in ((0, 8.9), (3.3 * k, 6.5)) for d in (0, .4)], 'tin', [1, 0, 0])
-    low, high = np.array([x + 3.1, y - .6, 4.4]), np.array([5.9, -21.3, 11.1])
+    low, high = np.array([x + 3.1, y - .6, 4.4]), top + ([-1, .6, 9.4] if w.close else [-1.7, .3, 11.1])
     turn = np.arctan2(*(high - low)[1::-1])
     w.beam(low, high, (1.9, .8), 'iron', .8)
     # Sand rides up it and falls on the heap, three loads after one another, each three times a round.
@@ -273,10 +290,12 @@ def quartz(w, more):
         for e in (-1, 1):
             w.beam((at + 1.7 * e * side) * [1, 1, 0], at + .6 * e * side, .6, 'iron')
     if more:
-        for a, b in ((-22.6, -10.2), (-24.6, -4.2)):
+        # A store for the sifted sand, and a second.
+        for a, b in ((4.8, -12.2),) if w.close else ((-22.6, -10.2), (-24.6, -4.2)):
             w.round((a, b, 0), [(-1, 2.7), (8.6, 2.7)], 'tin', 12)
             w.round((a, b, 0), [(8.6, 2.8), (10., .5)], 'tin', 12, .9)
-        w.house((21.6, 6.4, 0), (7, 4.8, 3.6, 2), 'tin', 'tin', 1.75)
+        with w.loose():
+            w.house((23.4, 3.6, 0), (7, 4.8, 3.6, 2), 'tin', 'tin', .15)
 
 
 def fishing_boats(w, _):
@@ -343,7 +362,29 @@ WORKS = {
     **tomb.TOMBS,
 }
 
-STEP = 3.
+# All of a land work or a fishing place is this much smaller than it is written above, so that its sheds are of a size with a
+# town's houses. It is the same for every one of them, wherever it stands.
+SIZE = .62
+SITES = ('camp', 'ruin', *tomb.TOMBS)
+# How far north the middle of a close layout lies: as far from the road on either side as from the sides of the hex.
+CLOSE = 24.9
+STEP = 2.
+# These need no close layout: a farm's few buildings fit anywhere, and no road runs over water.
+ALONE = ('farm', 'fishing-boats', 'aquaculture')
+
+
+def build(name):
+    make, more = WORKS[name.removesuffix('-close')]
+    w = Work(sum(map(ord, make.__name__)), name.endswith('-close'))
+    make(w, more)
+    if name in SITES:
+        return w
+    on = np.concatenate([on[:, :2] for on, *_ in w.faces])
+    low, high = SIZE * on.min(0), SIZE * on.max(0)
+    # What is narrow stands as a close layout does. What is wide lies round the unit in the middle.
+    narrow = w.close or np.linalg.norm(high - low) < 2 * 7.8
+    w.resize(SIZE, -(low + high) / 2 - [0, CLOSE] if narrow else [-(low + high)[0] / 2, -9])
+    return w
 
 
 def feet(name, work):
@@ -375,10 +416,8 @@ def poses(works):
 
 if __name__ == '__main__':
     works = {}
-    for n in sys.argv[2:] or WORKS:
-        make, more = WORKS[n]
-        works[n] = Work(sum(map(ord, make.__name__)))
-        make(works[n], more)
+    for n in sys.argv[2:] or [*WORKS, *(f'{n}-close' for n in WORKS if n not in (*SITES, *ALONE))]:
+        works[n] = build(n)
     models, sheet = bake(works, 2048, 2048 if len(works) < 8 else 4608)
     # Five texels a unit: the closest view shows 4.8 pixels of one.
     sheet = sheet.resize([v * 5 // 8 for v in sheet.size], Image.LANCZOS)

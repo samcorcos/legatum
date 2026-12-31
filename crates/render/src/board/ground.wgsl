@@ -327,16 +327,17 @@ fn worn(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec4f {
     if (ways&TOWN) != 0u { return vec4(settled(ground,p,at,yard,scale),1.); }
     let turn = (f32(yard&7u)-1.)*1.0471976;
     let q = vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x);
+    // Its margins are as much smaller than they are written here as the works are (`SIZE` in works.py).
     let own = textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.).xy;
     let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
     let rough = 1.7*grain(p,.15,scale)+1.1*grain(p,.5,scale)+.8*grass.shade*grass.cover;
     // It wears out before the hex ends, so no yard is cut off straight at the edge.
     let inside = 31.177-max(abs(at.x),.5*abs(at.x)+.8660254*abs(at.y));
-    let trodden = (1.-smoothstep(.6,4.6,own.x*18.214-2.+2.*rough))*smoothstep(.3,3.6,inside-.9*rough);
+    let trodden = (1.-smoothstep(.6,4.6,own.x*29.377-3.226+2.*rough))*smoothstep(.3,3.6,inside-.9*rough);
     let side = abs(q.x-2.2*sin(q.y*.21+f32(yard)));
     let lost = select(smoothstep(-15.,-1.,q.y+3.*rough),0.,(ways&63u) != 0u);
-    let lane = (1.-smoothstep(1.4,2.9,max(side,max(q.y+1.,-21.-q.y))+.8*rough))*(1.-lost);
-    let ruts = lane*(1.-smoothstep(.2,.65,abs(side-1.1)+.25*rough));
+    let lane = (1.-smoothstep(.9,1.9,max(side,max(q.y+1.,-21.-q.y))+.8*rough))*(1.-lost);
+    let ruts = lane*(1.-smoothstep(.13,.4,abs(side-.7)+.16*rough));
     var earth = mix(vec3(196.,184.,156.),vec3(158.,133.,97.),smoothstep(0.,.42,own.y));
     // Dark earth is dark only on grass. On sand, dry plains and snow it takes on the ground's own tone, or it looks burnt.
     let dark = smoothstep(.42,.9,own.y);
@@ -354,9 +355,9 @@ fn burnt(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec3f {
     if yard == 0u { return ground; }
     let turn = (f32(yard&7u)-1.)*1.0471976;
     let q = vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x);
-    // A farm's fields burn with it: `WORN` in works.rs lists the two farms first.
-    let field = select(1e3,length(at)-20.,(yard>>3u) < 2u);
-    let off = min(textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.).x*18.214-4.,field);
+    // A farm's fields burn with it: `WORN` in works.rs lists the farms first.
+    let field = select(1e3,length(at)-20.,(yard>>3u) < 3u);
+    let off = min(textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.).x*29.377-5.226,field);
     // It goes out before the hex ends, so no burn is cut off straight at a side.
     let inside = 31.177-max(abs(at.x),.5*abs(at.x)+.8660254*abs(at.y));
     let far = max(off,14.-2.2*inside);

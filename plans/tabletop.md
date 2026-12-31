@@ -62,7 +62,9 @@ and judge the normal view, the unit size and the controls. The full set of looks
 
 The packs are in `assets/tabletop/`, and only a build with 3D copies them into the site. `app/src/assets/PROVENANCE.md` says how each
 was made, and which script made it where that script is here. `tools/art/tabletop/natural_wonders.py` builds a natural wonder anew
-inside the finished pack, and `works.py` beside it builds the whole pack of land works. What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
+inside the finished pack, and `works.py` beside it builds the whole pack of land works.
+Its `SIZE` brings them all to the scale of the towns' houses. A work whose name ends in `-close` is the compact layout for a hex where
+roads and rivers leave no room for all of it (`Feet::place` in `crates/render/src/board/works.rs`). What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
 
 Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
 (`crates/render/src/board/cast.rs::piece`): the Russian Cossack (as the Cavalry), and the barbarian Scout, Pikeman,
@@ -213,7 +215,7 @@ checks its sight again: remembered water has none. The school goes round open wa
 the Fishing Boats and the pens of Aquaculture. That search is kept for each hex, and done again only when its ground,
 its work or the seat's sight of it changes. A ship on the hex hides the fish under it. Now and then a faint ring spreads from
 one of the fish. There is no jump: it would last about five frames of the slow clock. On a stopped clock the fish are there and
-hold still. Far off they fade away as they get shorter than about five of the page's pixels (not the screen's, so that a plain
+hold still. Far off they fade away as they get shorter than about three of the page's pixels (not the screen's, so that a plain
 screen and a sharp one show the same). While any show, `Board::ambient` asks for 8 Hz, also where the flat map is too far
 out to count its water. Once they are gone they ask for no frame. Beside
 unknown land they go into the fog of war with the water.
