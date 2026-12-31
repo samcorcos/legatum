@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { POSE_WIDTH } from '../src/map/poseWidth';
 import { leaks } from '../src/test/surfaceAudit';
 
-type Audit = { leaks: string[]; stale: string[]; paints: number; draws: number; recorded: number; frozen: boolean; longestHold: number };
+type Audit = { leaks: string[]; stale: string[]; paints: number; draws: number; recorded: number; frozen: boolean; longestHold: number; waiting: boolean };
 type Monitored = Window & { mapAudit?: Audit };
 
 /**
@@ -38,6 +38,11 @@ export async function monitorSurface(page: Page, modulePath: string) {
     /** The old picture was never painted for the new view, or, when it was deliberately kept, the checks saw it. */
     async verdict(kept: boolean) {
       if (kept) await expect.poll(async () => (await read()).stale.length, 'the kept picture is reported').toBeGreaterThan(0);
+      else {
+        // A picture still held is not a pass yet: wait for a later paint with none, or for the hold to run out and be reported.
+        const { paints } = await read();
+        await expect.poll(async () => { const now = await read(); return now.paints > paints && !now.waiting; }, 'nothing is still held').toBe(true);
+      }
       const audit = await read();
       expect(audit.leaks).toEqual([]);
       expect(audit.draws).toBeGreaterThan(0);
@@ -58,12 +63,12 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
   type Sent = Record<string, unknown[]>;
   type Game = Monitored & {
     mapCanvases: WeakMap<object, HTMLCanvasElement>;
-    legatum: { subscribe(changed: () => void): void; getState(): { views: View[] | null; seat: number; observer: { active: boolean; perspective: unknown }; spectator: { watching: boolean; perspective: unknown };
+    legatum: { subscribe(changed: () => void): void; getState(): { client: unknown; views: View[] | null; seat: number; observer: { active: boolean; perspective: unknown }; spectator: { watching: boolean; perspective: unknown };
       report: { turn: number; events: NonNullable<Told['events']>[] } | null; anim: { start: number; offset?: number; rate?: number; hold?: boolean; moments?: { total: number } | null } | null } };
     legatumMap?: { banners: { city: number }[]; playedFrom?: View };
   };
   const w = window as unknown as Game;
-  const audit: Audit = w.mapAudit = { leaks: [], stale: [], paints: 0, draws: 0, recorded: 0, frozen: false, longestHold: 0 };
+  const audit: Audit = w.mapAudit = { leaks: [], stale: [], paints: 0, draws: 0, recorded: 0, frozen: false, longestHold: 0, waiting: false };
   w.mapCanvases = new WeakMap();
   const uploads = new WeakMap<object, Sent>(), shown = new Map<HTMLCanvasElement, Sent>(), drawnFor = new Map<HTMLCanvasElement, string>(), held = new Map<string, number>();
   const HOLD = 30; // paints
@@ -71,12 +76,14 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
   const view = () => { const s = w.legatum.getState(); return s.views?.[s.seat]; };
   const before = () => w.legatumMap?.playedFrom;
   // The player's own view of the turn before, kept here so that the check doesn't take the game's word for it.
-  let newest = view(), previous: View | undefined;
+  let newest = view(), previous: View | undefined, game = w.legatum.getState().client, sameGame = true;
   w.legatum.subscribe(() => {
-    const v = view();
+    const v = view(), { client } = w.legatum.getState();
     if (v === newest) return;
     previous = v && newest?.me === v.me && newest.turn === v.turn - 1 ? newest : undefined;
     newest = v;
+    sameGame = client === game;
+    game = client;
   });
   const claiming = () => {
     const { anim } = w.legatum.getState();
@@ -135,6 +142,8 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
   new ResizeObserver(() => {
     const v = view(), old = before();
     audit.paints++;
+    audit.waiting = false;
+    let groundHeld = false;
     if (!v) {
       if ([...shown.keys()].some((c) => c.isConnected)) note(audit.stale, 'no game', ['a 3D layer is still up']);
       return;
@@ -145,18 +154,15 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
       if (!canvas.isConnected || (last?.[0] === sent && last[1] === v && last[2] === old && last[3] === now.last)) continue;
       const found = Object.entries(sent).flatMap(([method, args]) => check(v, method, args, old, now, poseWidth).map((x) => `${method}: ${x}`));
       const turns = held.get(where) ?? 0;
-      if (found.length && drawnFor.get(canvas) === viewer() && turns < HOLD) { held.set(where, turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); continue; }
+      if (found.length && drawnFor.get(canvas) === viewer() && turns < HOLD) { held.set(where, turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); audit.waiting = true; groundHeld ||= where === 'layer'; continue; }
       held.delete(where);
       checked.set(canvas, [sent, v, old, now.last]);
       note(audit.stale, where, found);
     }
     const known = new Set([...v.cities, ...old?.cities ?? []].map((c) => c.id));
     const gone = (w.legatumMap?.banners ?? []).filter((b) => !known.has(b.city));
-    // A city that fell this turn keeps its banner until the next draw, as the ground under it does.
-    const waits = gone.every((b) => previous?.cities.some((c) => c.id === b.city)) && [...drawnFor].some(([canvas, who]) => canvas.isConnected && who === viewer());
-    const turns = held.get('banners') ?? 0;
-    if (gone.length && waits && turns < HOLD) { held.set('banners', turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); return; }
-    held.delete('banners');
+    // A city that fell this turn keeps its banner only while the ground under it is held too.
+    if (groundHeld && sameGame && gone.every((b) => previous?.cities.some((c) => c.id === b.city))) return;
     note(audit.stale, 'banners', gone.map((b) => `city ${b.city}`));
   }).observe(probe);
   document.body.append(probe);
