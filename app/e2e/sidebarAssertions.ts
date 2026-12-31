@@ -85,21 +85,7 @@ export async function expectSidebarReachable(page: Page) {
     // Reset after hover so Playwright's scroll-into-view during hover cannot satisfy the wheel check.
     await scroll.evaluate(el => { el.scrollTop = 0; });
     await page.mouse.wheel(0, 2000);
-    await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1);
-    // Drag the native desktop scrollbar thumb back up to verify .sidebar-scroll receives pointer input. It starts where
-    // the wheel left it: after a reset from code, a press within a frame still finds the thumb in its old place (#4701).
-    const bottom = await scroll.evaluate(el => el.scrollTop);
-    const box = await scroll.boundingBox();
-    const barWidth = await scroll.evaluate(el => (el as HTMLElement).offsetWidth - el.clientWidth);
-    if (box && barWidth >= 4) {
-      const thumbX = box.x + box.width - barWidth / 2;
-      const thumbY = box.y + box.height - Math.min(24, box.height / 4);
-      await page.mouse.move(thumbX, thumbY);
-      await page.mouse.down();
-      await page.mouse.move(thumbX, Math.max(box.y + 8, thumbY - 75), { steps: 6 });
-      await page.mouse.up();
-      await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeLessThan(bottom);
-    }
+    await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
   }
   // Open map space below the left side of the wider Leader Ribbon (outside .sidebar-scroll) stays click-through.
   const ribbonBox = await sidebar.locator('.leader-ribbon').boundingBox();
@@ -127,6 +113,31 @@ export async function expectSidebarReachable(page: Page) {
   await focusTarget.focus();
   await page.keyboard.press('Tab');
   expect(await sidebar.evaluate(el => el.contains(document.activeElement))).toBe(true);
+}
+
+/** The player can drag the sidebar's scrollbar. Only for a spec that shows scrollbars and a sidebar that overflows. */
+export async function expectSidebarScrollbarDrags(page: Page) {
+  const scroll = page.getByRole('complementary', { name: 'Empire sidebar' }).locator('.sidebar-scroll');
+  const fromBottom = () => scroll.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+  const { client, content, bar } = await scroll.evaluate(el => ({ client: el.clientHeight, content: el.scrollHeight, bar: (el as HTMLElement).offsetWidth - el.clientWidth }));
+  expect(content, 'the sidebar overflows').toBeGreaterThan(client + 1);
+  expect(bar, 'scrollbar width').toBeGreaterThanOrEqual(4);
+  // The wheel puts the thumb at the bottom. After a scroll from code, a press at once can find it in its old place (#4701).
+  await scroll.locator('.hud-card, .sidebar-goal').first().hover();
+  await page.mouse.wheel(0, content);
+  await expect.poll(fromBottom).toBeLessThanOrEqual(1);
+  const box = (await scroll.boundingBox())!;
+  // The middle of the thumb, allowing for an arrow button as tall as the bar is wide at each end.
+  const x = box.x + box.width - bar / 2, y = box.y + box.height - bar - (client - 2 * bar) * client / content / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, Math.max(box.y + 1, y - 75), { steps: 6 });
+  await expect.poll(fromBottom, 'dragging the thumb up scrolls up').toBeGreaterThan(1);
+  // Only a held thumb comes back with the pointer: a press on the track beside it scrolls up and stays there.
+  // A few pixels past the start, since the way back can round to just short of the bottom.
+  await page.mouse.move(x, y + 8, { steps: 6 });
+  await expect.poll(fromBottom, 'dragging the thumb back down returns to the bottom').toBeLessThanOrEqual(1);
+  await page.mouse.up();
 }
 
 /** Navigate through the real disclosure before interacting with its controls. */
