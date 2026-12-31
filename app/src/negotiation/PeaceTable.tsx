@@ -2,11 +2,13 @@
 // paid for the ones handed back, the coalition risk, and their answer (settlementDraft.ts, peaceParts.tsx).
 // With an offer of theirs open it is your counter-offer; with no free city left to them, it imposes Peace.
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { answerWindow, concessionText, fallenLines, garrisonsText, IMPOSE_WHEN, imposeText, noDealLine, noDealText, offerBacklash, offerClaims, ours, riskOf } from '../limitedWars';
+import { concessionText, fallenLines, garrisonsText, IMPOSE_WHEN, imposeText, offerBacklash, offerClaims, ours, riskOf, wearinessCost } from '../limitedWars';
 import { useSettlementDraft } from '../settlementDraft';
-import { goldTerm, offerForecast, offerHeadline, respondToOffer } from '../diplomacyTerms';
+import { goldTerm } from '../deals';
+import { offerForecast, offerHeadline, respondToOffer } from '../diplomacyTerms';
 import { empireMembers, empireOfPlayer, empireTitle } from '../empires';
-import { possessiveName, upperFirst } from '../plural';
+import { peaceTerms } from '../missions/model';
+import { pluralName, possessiveName, upperFirst } from '../plural';
 import { withThe } from '../resources';
 import { sameConcession, type Payment } from '../settlementPayment';
 import { useGame } from '../store';
@@ -66,14 +68,14 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const accept = offer && replyAction(view, offer.id, true), decline = offer && replyAction(view, offer.id, false);
   const reply = (a: DiplomaticAction) => { close(); respondToOffer(offer!, a, plannedView(view), chain); };
   const back = () => { typed.clear(); next(); if (asking) toDeal(); else { d.reset(); stop(); } };
+  const mission = peaceTerms(view, team);
   const imposing = imposeText(view, front), garrisons = garrisonsText(view, front);
   // The empires these terms put out of the game: theirs as they wrote them, or yours.
   const fallen = reading ? (offer.settlement ? fallenLines(view, team, { ...offer.settlement, proposer: offer.proposer }).map((l) => l.text) : []) : d.fallen;
-  const at = d.title.indexOf(them);
+  const at = d.title.indexOf(them), answers = `${They} ${pluralName(name) ? 'have' : 'has'} up to 3 turns to answer.`;
   useEffect(() => { if (!reading) focusStep(primary.current); }, []);
   const send = () => { if (!invalid && d.propose()) close(); };
-  const lead = empireMembers(view, team)[0], gold = offer ? goldTerm(offer, view) : [], mine = { draft: d.blocked || reading || d.impose ? undefined : d.cities, pays: !!d.concession };
-  const everyCity = noDealText(view, front, mine.draft, mine.pays);
+  const lead = empireMembers(view, team)[0], gold = offer ? goldTerm(offer, view) : [];
 
   const added = d.filled?.added.length ? `${d.filled.added.join(' and ')} added.` : '';
   const stopped = d.filled?.line ? 'More payment would take you over the coalition line.' : '';
@@ -109,15 +111,16 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
 
   return <Table view={view} team={team} tone="peace" label={offer ? `Peace talks with ${them}` : `Peace with ${them}`} testId={offer ? 'peace-talks' : 'deal-table'} onClose={close}
     titleId="answer-headline" title={reading ? offerHeadline(offer, view) : at < 0 ? d.title : <>{d.title.slice(0, at)}{keepNameTogether(them)}{d.title.slice(at + them.length)}</>}
-    facts={<><Tip className="nt-fact pt-end" content={<>{reading && lead && <p>“{peaceOfferLine(lead.faction, front)}”</p>}<p>{everyCity}</p>{warFacts(view, team).map((f) => <p key={f}>{f}.</p>)}</>}><span data-testid="settle-no-deal">{noDealLine(view, front, mine.draft, mine.pays)}<span className="sr-only"> {everyCity}</span></span></Tip>
+    facts={<><Tip className="nt-fact pt-end" content={<>{reading && lead && <p>“{peaceOfferLine(lead.faction, front)}”</p>}{warFacts(view, team).map((f) => <p key={f}>{f}.</p>)}</>}><span data-testid="settle-no-deal">Without a deal, the War goes on.</span></Tip>
       {!reading && gold.length > 0 && <span className="nt-fact" data-testid="answer-theirs">Their offer: Peace. {gold.map((t) => t.text).join(' ')}</span>}</>}
-    us={<><WearinessStat who="You" w={front.mine} /><ArmyStat view={view} team={view.team} /></>}
-    them={<><WearinessStat who={They} w={front.theirs} /><ArmyStat view={view} team={team} /></>}>
+    us={<><WearinessStat w={front.mine} cost={wearinessCost(view, front)} /><ArmyStat view={view} team={view.team} /></>}
+    them={<><WearinessStat w={front.theirs} /><ArmyStat view={view} team={team} /></>}>
     <div className="nt-deal" data-testid={offer ? 'answer-table' : 'settlement-table'} data-editing={(offer && !reading) || undefined}>
       {imposing && !d.impose && <p className="nt-strip hot long"><Icon name="ui-alert" size={14} /><span><span data-testid="settle-impose">{imposing}</span>{garrisons && <small data-testid="settle-garrisons">{garrisons}</small>}</span></p>}
       <div className="pt-terms">
         <CityList view={view} d={d} cities={listed} name={name} fixed={fixed} quick={pays ? [] : quickTreaties(d)}
           onSwitch={(c: ClaimView, on) => change(on ? [...d.cities, c.city] : d.cities.filter((id) => id !== c.city))} onQuick={(t) => change(t.cities)} />
+        {mission && <p className="pt-mission" data-testid="settle-mission">{mission}</p>}
         {fixed && !listed.length && !theirPay && <p className="pt-note">Peace only. No city changes hands.</p>}
         {d.side && (!fixed || theirPay) && <PaymentRows view={view} d={d} theirs={offer && !reading && pays ? theirPay : null} They={They} fixed={fixed} sync={typed.sync.all} onInvalidChange={typed.onInvalidChange} />}
       </div>
@@ -133,7 +136,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
           {countering && !left && <Act data-testid="answer-back" onClick={back}>Back to their offer</Act>}
         </div>}
         {!reading && (!blocked || (countering && !!left)) && <div className="nt-window">{crosses && !d.blocked && <b className="pt-over">This deal takes you over the coalition line. </b>}
-          {!blocked && <Tip content={d.impose ? IMPOSE_WHEN : answerWindow(front, them)}><span data-testid="deal-window">{d.impose ? IMPOSE_WHEN : <>Sent when you end the turn.{countering && ` It replaces ${possessiveName(them)} offer.`}<span className="sr-only"> {answerWindow(front, them)}</span></>}</span></Tip>}
+          {!blocked && <Tip content={d.impose ? IMPOSE_WHEN : answers}><span data-testid="deal-window">{d.impose ? IMPOSE_WHEN : <>Sent when you end the turn.{countering && ` It replaces ${possessiveName(them)} offer.`}<span className="sr-only"> {answers}</span></>}</span></Tip>}
           {countering && left && <button type="button" className="nt-link" data-testid="answer-back" onClick={back}>Back to their offer</button>}</div>}
       </section>
     </div>

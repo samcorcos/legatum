@@ -78,9 +78,16 @@ export function eventFeedback(some: readonly Event[], events: readonly Event[], 
       case 'GreatWorkCompleted':
         if (e.player === viewer.me && !e.again) calls.add('greatWork');
         break;
+      // A rival's mission wants a payment from you.
+      case 'MissionBegun':
+        if (e.asks?.[0] === viewer.me) calls.add('warning');
+        break;
       // A rival's mission has named a city of yours.
       case 'MissionTarget':
         if (e.owner === viewer.me && e.player !== viewer.me) calls.add('warning');
+        break;
+      case 'MissionCancelled': case 'MissionCutOff':
+        if (e.player === viewer.me) calls.add('warning');
         break;
       case 'MissionLost':
         if (e.player === viewer.me) calls.add(e.vp > 0 ? 'vpLost' : 'warning');
@@ -110,7 +117,10 @@ export function eventFeedback(some: readonly Event[], events: readonly Event[], 
         calls.add(e.team === viewer.team || allied ? 'vpLost' : 'vpGained');
         break;
       }
+      case 'WarWearied': if (e.team === viewer.team) calls.add('warning'); break;
       case 'ProposalAccepted':
+        // Terms imposed on you are no lift.
+        if (e.proposal.settlement?.imposed && e.proposal.to === viewer.team) { calls.add('warning'); break; }
         // A treaty took effect for the viewer's team (Peace, an Alliance, Open Borders): its card's small lift.
         if (e.proposal.from === viewer.team || e.proposal.to === viewer.team) calls.add('vpGained');
         break;

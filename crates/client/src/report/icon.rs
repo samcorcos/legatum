@@ -128,11 +128,11 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::PeaceEstablished { .. }
         | E::TreatyActivated { .. }
         | E::ConquestsCounted { .. }
-        | E::WarSettled { fallen: None, .. }
-        | E::WarWearied { .. } => "treaty-peace",
+        | E::WarSettled { fallen: None, .. } => "treaty-peace",
         E::TreatyEnded { .. }
         | E::TreatyBreached { .. }
         | E::AllianceBetrayed { .. }
+        | E::WarWearied { .. }
         | E::Coalition { .. }
         | E::VictoryHoldBroken { .. } => "ui-alert",
         E::ProposalCreated { .. }
@@ -142,7 +142,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::ProposalExpired { .. }
         | E::ProposalInvalidated { .. } => "treaty-offer",
         E::PlayerEliminated { .. } => "ui-cross",
-        E::MissionLost { .. } => "ui-trend-down",
+        E::MissionLost { .. } | E::MissionCancelled { .. } | E::MissionCutOff { .. } => {
+            "ui-trend-down"
+        }
         E::MissionTarget { .. } => "emblem-captured",
         E::MissionBegun { .. }
         | E::MissionCompleted { .. }

@@ -13,7 +13,7 @@ Slots are `<Age 1 to 8>-<route 1 or 2>`, with 1 the Classical Age and 8 the Futu
 | byzantium-3-2 | Buy back the hill town | OpenAI (#4190) |
 | byzantium-4-1 | Hold the Danube fort | OpenAI (#4190) |
 | byzantium-4-2 | Speak for the sultan | existing (Masters of languages), moved from 5-1 |
-| byzantium-5-1 | Take Edirne back | OpenAI (#4190) |
+| byzantium-5-1 | Settle for a share | OpenAI (#4507) |
 | byzantium-5-2 | Shut the straits | OpenAI (#4190) |
 | byzantium-6-1 | Throw them off the pass | OpenAI (#4190) |
 | byzantium-6-2 | Feed the starving port | OpenAI (#4190) |
@@ -82,9 +82,6 @@ Mystras in the Peloponnese about 1400. A small knot of townspeople seen from beh
 ### byzantium-4-1: Hold the Danube fort
 Silistra on the lower Danube, 1854. Two Ottoman infantrymen from behind in dark navy short jackets and loose blue trousers, red fezzes with dark tassels. One sits on an ammunition chest, one looks out over a worn defensive earthwork of woven wicker gabions and sandbags. A long wood stocked percussion musket leans against the parapet. Broad river glimpsed at right beyond flat floodplain under a clouded sky. No action or wounded.
 
-### byzantium-5-1: Take Edirne back
-Edirne in July 1913. Deserted dusty Ottoman street on the approach to the Selimiye Mosque. One monumental central lead-grey dome flanked by exactly four exceptionally tall slender pointed minarets, each with three balconies. Low timber and plaster Ottoman houses with closed wooden shutters, tiled roofs. In foreground a single overturned empty wooden handcart. Flat dry summer light, sober sense of evacuation. No people, spectacle, smoke, banners or signs.
-
 ### byzantium-5-2: Shut the straits
 Gallipoli peninsula 1915. An empty narrow First World War Ottoman trench bends out of sight through dry scrub on a hillside above the Dardanelles. Rough timber revetments, pale sandbags, a dented metal water flask and abandoned folded brown army blanket. Across the still blue-grey strait lies the low hazy Asian shore. Dull cloud cover, entirely sober. No people, theatrical light, explosions, monuments or flags.
 
@@ -96,3 +93,10 @@ Piraeus, occupied Greece in late 1941. Turkish relief grain arriving by cargo st
 
 Edit of the 768×512 painting, without the shared suffix:
 Remove the visible Acropolis temple and its hill from the left background. Replace with a low horizon of plain dockside warehouses under the same grey sky. Keep the two workers, grain sacks, rope sling and steamer exactly as before. No letters, signs, numbers or flags. 3:2.
+
+## OpenAI painting for #4507
+
+2026-12-31 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+### byzantium-5-1: Settle for a share
+The frontier settlement, Mosul Iraq June 1926. From a shaded east-bank veranda looking across blue green Tigris to sunlit old Mosul, tawny flat roofs and the subtly leaning slim brick minaret. The striking bridge of boats, dark wooden pontoons carrying a low timber roadway, crosses diagonally. In close foreground two anonymous civilian officials seen over the shoulder, in 1920s charcoal and tobacco lounge suits, bareheaded with neat dark side parted hair, lean together over a wide unfolded cream survey map on a wooden table. One points to a single winding thin red boundary through fine unlabelled terrain, other watches. Make the lit map and pointing gesture central at mid height. A visual allegory of disputed territory, no signing ceremony, no oil derricks, no European city, no labels or writing. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.

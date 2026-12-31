@@ -5,13 +5,15 @@
 
 use legatum_core::improvements;
 use legatum_core::industry::SupplyKind;
+use legatum_core::kind_set::KindSet;
 use legatum_core::orders::{Order, OrderError};
 use legatum_core::resources::{self, Resource};
-use legatum_core::stockpile::StockpileView;
-use legatum_core::types::ProductionItem;
+use legatum_core::stockpile::{self, PlannedRow, StockpileView};
+use legatum_core::types::{Breakdown, ProductionItem};
 use legatum_core::view::PlayerView;
-use legatum_core::{BuildingKind, Faction, Hex};
-use serde::Serialize;
+use legatum_core::{BuildingKind, Faction, Hex, TechId};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use crate::city::bearing;
 use crate::pickers::item_name;
@@ -169,6 +171,21 @@ fn chip_stockpiles(view: &PlayerView) -> Vec<&StockpileView> {
                     || works(s.kind))
         })
         .collect()
+}
+
+/// What the web asks once queued orders change what the works can use (TS `app/src/reserves.ts::withWorksIncome`).
+#[derive(Clone, Debug, Deserialize)]
+pub struct StockIncomeAsk {
+    known: KindSet<TechId>,
+    faction: Faction,
+    rows: Vec<PlannedRow>,
+    /// How many runs of each good the standing works could make.
+    standing: BTreeMap<SupplyKind, i32>,
+}
+
+/// Each material's income this turn, from the engine's own works.
+pub fn stock_income(ask: StockIncomeAsk) -> BTreeMap<SupplyKind, Breakdown> {
+    stockpile::planned_income(&ask.known, ask.faction, ask.rows, &ask.standing)
 }
 
 /// Every chip with its tip, after the orders queued this turn. `errors` are the engine's refusals, which spend nothing.

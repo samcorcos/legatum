@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { useGame } from '../store';
 import type { CityAlarm } from '../siege';
 import { lastCitiesOccupied, lastCityWarning } from '../limitedWars';
 import { feel } from '../feel';
+import { counted } from '../plural';
 import { Icon } from './bits';
 import { Tip } from './Tip';
 import { useCityAlarms } from './useCityAlarms';
@@ -60,8 +62,8 @@ function defenses(a: CityAlarm) {
 
 const fullStory = (a: CityAlarm) => <>{a.forecast.text}. {whoLine(a)}<br />{a.stake && <>{a.stake}<br /></>}{a.forecast.detail}</>;
 
-/** A row's hover opens with the numbers the card shows. */
-function RowStory({ a }: { a: CityAlarm }) {
+/** A one-line alarm's hover opens with the numbers the full card shows, last turn's loss included. */
+function AlarmStory({ a }: { a: CityAlarm }) {
   const { now, max, unit } = defenses(a), lost = lostText(a);
   return <>{a.kind === 'attack' && <><b>{now}/{max} {unit}</b>{lost && <> · {lost}</>}<br /></>}{fullStory(a)}</>;
 }
@@ -71,10 +73,10 @@ function SiegeRow({ a }: { a: CityAlarm }) {
   const go = useGoToCity(a);
   const fact = a.kind === 'attack' ? compactForecast(a) : `Army ${approachTime(a)}`;
   return (
-    <Tip content={<RowStory a={a} />} className="siege-row-tip" placement="top">
+    <Tip content={<AlarmStory a={a} />} className="siege-row-tip" placement="top">
       <button className={`siege-row ${a.kind}`} data-city={a.cityId} data-kind={a.kind} onClick={go} aria-label={`${alarmTitle(a)}. ${fact}. Go to ${a.name}`}>
         <span className="siege-mark" aria-hidden="true"><Icon name={a.kind === 'attack' ? 'ui-siege' : 'ui-alert'} size={14} /></span>
-        <span className="siege-row-text"><b>{a.name}</b> · {fact}</span>
+        <span className="siege-row-text"><b>{a.name}</b><span className="siege-row-fact"> · {fact}</span></span>
         <span className="siege-row-chev" aria-hidden="true">›</span>
       </button>
     </Tip>
@@ -115,10 +117,10 @@ function SiegeCard({ a }: { a: CityAlarm }) {
         <button className="btn siege-go" onClick={go} aria-label={`Go to ${a.name}`}><span className="siege-go-full">Go to city</span><span className="siege-go-short">Go</span></button>
       </div>
       {/* The short window's card: the deciding facts on one line, with who is attacking and the full forecast on hover. */}
-      <Tip content={fullStory(a)} className="siege-compact-tip" placement="top">
+      <Tip content={<AlarmStory a={a} />} className="siege-compact-tip" placement="top">
         <span className="siege-compact-facts">{approachingWhen
-          ? <><b>{approachingWhen}</b> · {whoLine(a)}</>
-          : <><b>{now}/{max} {unit}</b>{lost && <> · {lost}</>} · {compactForecast(a)}</>}</span>
+          ? <><b>{approachingWhen}</b> · <span className="siege-compact-who">{whoLine(a)}</span><span className="siege-compact-army">{a.approaching.length} units from {a.from}</span></>
+          : <><b>{now}/{max} {unit}</b>{lost && <span className="siege-compact-lost"> · {lost}</span>} · {compactForecast(a)}</>}</span>
       </Tip>
     </section>
   );
@@ -154,6 +156,7 @@ function LastCityCard() {
  */
 export function SiegeAlerts() {
   const alarms = useCityAlarms();
+  const [all, setAll] = useState(false);
   // Only the most urgent city gets the full card: a second one is cut off below the fold, even at 1440x900 (#2320).
   const [first, ...rest] = alarms;
   if (!first) return <LastCityCard />;
@@ -162,8 +165,10 @@ export function SiegeAlerts() {
     <LastCityCard />
     <div className="siege-alerts" role="region" aria-label={attacked ? 'Cities under attack' : 'Armies closing on your cities'} data-testid="siege-alerts">
       <SiegeCard key={`${first.kind}-${first.cityId}`} a={first} />
-      {rest.length > 0 && <div className="siege-rest">
+      {rest.length > 0 && <div className={`siege-rest${all ? ' all' : ''}`}>
         {rest.map((a) => <SiegeRow key={`${a.kind}-${a.cityId}`} a={a} />)}
+        {/* A short window puts two on one line; this opens the list of every city (sidebar.css). */}
+        {rest.length > 2 && <button type="button" className="link siege-more" data-testid="siege-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : counted(rest.length - 2, 'more city', 'more cities')}</button>}
       </div>}
     </div>
   </>);

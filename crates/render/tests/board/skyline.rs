@@ -5,6 +5,11 @@ const TOWN: i32 = 5 * SIZE[0] + 5;
 
 /// A large Future city on open land, and these pieces: a kind and a hex each.
 fn city(gpu: &Gpu, units: &[(&str, i32)]) -> Board {
+    city_of(gpu, units, [20, 80, 200, 255])
+}
+
+/// The same with pieces of this colour.
+fn city_of(gpu: &Gpu, units: &[(&str, i32)], color: [u8; 4]) -> Board {
     let known = vec![true; (SIZE[0] * SIZE[1]) as usize];
     let (size, _) = shores(&[known[1..].to_vec(), vec![false]].concat(), 4., [0; 4]);
     let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
@@ -14,7 +19,7 @@ fn city(gpu: &Gpu, units: &[(&str, i32)]) -> Board {
     let cities = serde_json::json!([0, [[TOWN, 7, 3, 9, "Rome", 0, 0, 0, [200, 40, 40]]]]);
     board.update_cities(&cities.to_string()).unwrap();
     let rows: Vec<_> = (units.iter().enumerate())
-        .map(|(id, (kind, _))| serde_json::json!({"id": id, "kind": kind, "color": [20, 80, 200, 255]}))
+        .map(|(id, (kind, _))| serde_json::json!({"id": id, "kind": kind, "color": color}))
         .collect();
     board
         .update_units(&serde_json::json!([0, rows]).to_string())
@@ -100,15 +105,22 @@ fn towers_never_hide_a_piece() {
             "{named}: it crawls"
         );
         // Every pixel of the piece itself: the empty land with it and without it. Where the land only grows darker lies its
-        // shadow, which falls on a city's houses instead. Ordinary houses may stand before the front of a garrison's base.
-        let rows = if home == TOWN { 305 } else { 519 };
+        // shadow, which falls on a city's houses instead. The ring lies on the ground, where houses may stand before it, so what
+        // changes with the owner's colour does not count.
         let mut open = city(&gpu, &unit);
         open.update_cities("[0,[]]").unwrap();
         let alone = look(&gpu, &mut open, lean, turn);
+        let mut other = city_of(&gpu, &unit, [230, 60, 30, 255]);
+        other.update_cities("[0,[]]").unwrap();
+        let recoloured = look(&gpu, &mut other, lean, turn);
         open.pose_units(&[]);
         let land = look(&gpu, &mut open, lean, turn);
         let own: Vec<_> = (differ(&alone, &land).into_iter().enumerate())
-            .filter(|&(k, differs)| differs && k < 720 * rows && !same_color(&alone, k, &land, k))
+            .filter(|&(k, differs)| {
+                let pixel = |a: &image::RgbaImage| a.as_raw()[4 * k..4 * k + 4].to_vec();
+                let own = pixel(&alone) == pixel(&recoloured) && !same_color(&alone, k, &land, k);
+                differs && k < 720 * 519 && own
+            })
             .map(|own| own.0)
             .collect();
         let whole = own.len();

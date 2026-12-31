@@ -3,21 +3,23 @@
 // the turn report, Civ 6 style; lighter versions cover an ally's war, a treaty broken against you
 // and a lost city. Presentation only: every sentence about a rule comes from the turn report's own
 // line for the event (format.ts), so the same rule reads the same on every surface.
-import { demandName } from '../limitedWars';
+import { goldTerm } from '../deals';
+import { concessionTerm, demandName, offerAct, ours } from '../limitedWars';
+import { paymentNote, paymentText } from '../peacePayments';
 import { cityChangedHands, cityReturn } from '../cityChanges';
 import { itemName, pluralUnit } from '../data';
-import { bearing, empireHeadName, empireMembers, empireOfPlayer, empireTitle, isTeamAlive, unmetTeam } from '../empires';
+import { bearing, empireHeadName, empireIfMet, empireMembers, empireOfPlayer, empireTitle, isTeamAlive, unmetTeam } from '../empires';
 import { andList, NEAR_VP } from '../rivalWin';
 import { contextFromViews, formatEvent, nearRule, victoryNearLine, type HoldCard, type ReportLine } from '../format';
 import { distance, hexEq } from '../hex';
-import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
+import type { Event, Hex, PeaceProposal, PlayerId, PlayerView, SettledCity, TeamId } from '../types';
 import { FIGHT_TO_WIN, hasFought } from '../vp';
 import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
 import { peaceScope } from '../peaceScope';
-import { counted } from '../plural';
+import { counted, upperFirst } from '../plural';
 import { listEmpires, withThe } from '../resources';
 
-type AlarmKind = 'war' | 'warByYou' | 'peace' | 'peaceDeclined' | 'peaceExpired' | 'alliance' | 'allianceEnded' | 'callJoined' | 'callDeclined' | 'victoryHold' | 'victoryNear' | 'breach' | 'cityLost' | 'allyWar';
+type AlarmKind = 'war' | 'warByYou' | 'peaceImposed' | 'peace' | 'peaceDeclined' | 'peaceExpired' | 'alliance' | 'allianceEnded' | 'callJoined' | 'callDeclined' | 'victoryHold' | 'victoryNear' | 'breach' | 'cityLost' | 'allyWar';
 
 /** Whose hold it is, from the viewer's side: their own team, a team they have an Alliance with, or a rival. */
 type HoldStance = 'self' | 'ally' | 'rival';
@@ -64,13 +66,17 @@ export interface Alarm {
   near?: { stance: HoldStance; vp: number; target: number; scored: ReportLine[] };
   /** war: the coalition against you launched this turn, or allies joined against the War you declared: the other empires' wars, shown on this one card. */
   coalition?: Alarm[];
+  /** peace: the viewer's team imposed it, so nobody signed. */
+  dictated?: boolean;
+  /** peace, peaceImposed: how the Peace came about, then its terms. */
+  terms?: AlarmFact[];
   /** peaceDeclined / peaceExpired: the rejected or unanswered Peace offer's terms. */
   peaceOffer?: { proposalId: number; gold: number; proposer: PlayerId; /** "your demands": what it was, when it asked for cities. */ demands?: string };
 }
 
-// A team starting its win countdown comes right after a war on you: it decides the game.
+// Terms imposed on you come first of all, so one Escape can never close them unseen. A team starting its win countdown comes right after a war on you: it decides the game.
 const RANK: Record<AlarmKind, number> = {
-  war: 0, victoryHold: 1, victoryNear: 2, allyWar: 3, warByYou: 4, callJoined: 5,
+  peaceImposed: -1, war: 0, victoryHold: 1, victoryNear: 2, allyWar: 3, warByYou: 4, callJoined: 5,
   cityLost: 6, breach: 7, allianceEnded: 8, peace: 9, peaceDeclined: 10, peaceExpired: 11,
   alliance: 12, callDeclined: 13,
 };
@@ -136,6 +142,79 @@ function ownCityAttacked(events: readonly Event[], before: PlayerView | null, af
   });
 }
 
+/** Who has each city this Peace settled, from the viewer's side: "Bern now belongs to the Celts.", "Geneva is yours again." */
+function cityFates(rows: readonly SettledCity[], after: PlayerView): AlarmFact[] {
+  const groups = new Map<string, { row: SettledCity; names: string[] }>();
+  for (const r of rows) {
+    const key = `${r.to}:${r.to === r.legal}`;
+    groups.set(key, { row: r, names: [...(groups.get(key)?.names ?? []), r.name] });
+  }
+  return [...groups.values()].map(({ row, names }) => {
+    const one = names.length === 1, again = row.to === row.legal ? ' again' : '';
+    const whose = row.to === after.me ? `${one ? 'is' : 'are'}${again ? '' : ' now'} yours` : `${again ? '' : 'now '}${one ? 'belongs' : 'belong'} to ${withThe(empireIfMet(after, row.to))}`;
+    return { tone: ours(after, row.to) ? 'good' : ours(after, row.legal) ? 'bad' : 'neutral', text: `${andList(names)} ${whose}${again}.` };
+  });
+}
+
+/** The cities a signed or imposed Peace with `team` settled: as they went home or changed owner, else as the offer named them. */
+function settledBy(p: PeaceProposal, team: TeamId, events: readonly Event[], after: PlayerView): SettledCity[] {
+  const teamOf = (id: PlayerId) => after.players.find((x) => x.id === id)?.team;
+  const rows = events.flatMap((x) => (x.type === 'WarSettled' && x.fallen == null ? [...x.ceded, ...x.returned] : []))
+    .filter((r) => [r.legal, r.holder, r.to].every((id) => [after.team, team].includes(teamOf(id) ?? -1)));
+  if (rows.length) return rows;
+  return (p.settlement?.claims ?? []).map((c) => ({ ...c, name: after.cities.find((x) => x.id === c.city)?.name ?? 'A city',
+    to: !p.settlement!.cities.includes(c.city) ? c.legal : c.holder === c.legal ? p.proposer : c.holder }));
+}
+
+/** What the losing side pays for the cities handed back: what arrived, for an imposed Peace can ask for more than there is. */
+function concessionFacts(p: PeaceProposal, events: readonly Event[], after: PlayerView): AlarmFact[] {
+  const c = p.settlement?.concession;
+  if (!c) return [];
+  const e = events.find((x) => x.type === 'ConcessionDelivered' && x.proposal === p.id);
+  const names = { me: after.me, who: (id: PlayerId) => (id === after.me ? 'you' : withThe(empireIfMet(after, id))) };
+  const text = e?.type === 'ConcessionDelivered' ? [`${paymentText(e, names)}.`, paymentNote(e, names)].filter(Boolean).join(' ') : concessionTerm(after, c, p.settlement!.imposed).text;
+  return [{ tone: ours(after, c.payer) ? 'bad' : ours(after, c.recipient) ? 'good' : 'neutral', text }];
+}
+
+/** How a Peace came about and on what terms: nobody should have to guess why a War ended (#4606). */
+function peaceTerms(p: PeaceProposal, team: TeamId, events: readonly Event[], before: PlayerView | null, after: PlayerView): AlarmFact[] {
+  const imposed = !!p.settlement?.imposed, us = p.from === after.team;
+  const act = before ? offerAct(before, p) : 'offer';
+  const you = empireMembers(after, after.team).length > 1 ? 'Your team' : 'You';
+  const what = act === 'surrender' ? 'demand for surrender' : act === 'demand' ? 'demands' : 'Peace offer';
+  const how: AlarmFact = imposed
+    ? us ? { tone: 'good', text: 'You imposed this Peace. All their cities were occupied, so they couldn’t refuse.' }
+      : { tone: 'bad', strong: true, text: 'All your cities were occupied, so you couldn’t refuse.' }
+    : { tone: 'neutral', text: us ? `They accepted your ${what}.` : `${you} accepted their ${what}.` };
+  const fates = cityFates(settledBy(p, team, events, after), after);
+  const paid = goldTerm(p, before ?? after).map((t): AlarmFact => ({ tone: t.tone === 'gain' ? 'good' : 'bad', text: t.text }));
+  // Another empire's army may still hold a city of yours: this Peace doesn't settle that one.
+  const still = imposed && !us ? after.cities.filter((c) => c.occupied_from != null && ours(after, c.occupied_from) && ![after.team, team].includes(after.players.find((x) => x.id === c.owner)?.team ?? -1))
+    .map((c): AlarmFact => ({ tone: 'bad', text: `${c.name} is still occupied by ${withThe(empireIfMet(after, c.owner))}.` })) : [];
+  const terms = [...fates, ...still, ...paid, ...concessionFacts(p, events, after)];
+  return [how, ...(terms.length ? terms : [{ tone: 'neutral' as const, text: 'No city changed hands and nothing was paid.' }])];
+}
+
+/** Why the viewer's own empire fell, when a Peace took its last city this turn: its Defeat screen says so. */
+export function fellAtPeace(view: PlayerView, events: readonly Event[]): string | null {
+  const out: string[] = [];
+  let dictated = false;
+  for (const e of events) {
+    if (e.type !== 'ProposalAccepted' || !e.proposal.settlement) continue;
+    const p = e.proposal, dictate = !!e.proposal.settlement.imposed, team = p.from === view.team ? p.to : p.to === view.team ? p.from : null;
+    if (team === null) continue;
+    const lost = settledBy(p, team, events, view).filter((r) => r.legal === view.me && r.to !== view.me);
+    if (!lost.length) continue;
+    const who = upperFirst(withThe(empireTitle(view, team))), names = andList(lost.map((r) => r.name));
+    const imposed = dictate && p.to === view.team;
+    dictated ||= imposed;
+    out.push(imposed ? `${who} imposed Peace and kept ${names}.`
+      : `Your last ${lost.length === 1 ? 'city' : 'cities'}, ${names}, went to ${withThe(empireTitle(view, team))} in the Peace you signed.`);
+  }
+  if (dictated) out.push('All your cities were occupied, so you couldn’t refuse.');
+  return out.join(' ') || null;
+}
+
 /** `ordered`: the teams this player declared War on with this turn's own orders. They confirmed it then, so it raises no alarm (#4450). */
 export function alarmsForTurn(events: readonly Event[], before: PlayerView | null, after: PlayerView, ordered: readonly TeamId[] = []): Alarm[] {
   const me = after.team;
@@ -176,7 +255,15 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
         out.push({ kind: 'allyWar', team: e.ally, enemy, events: [i], line: line(e), citiesSafe: !ownCityAttacked(events, before, after) });
       }
     } else if (e.type === 'PeaceEstablished' && [e.relation.a, e.relation.b].includes(me)) {
-      out.push({ kind: 'peace', team: e.relation.a === me ? e.relation.b : e.relation.a, events: [i], line: line(e), effectiveTurn: e.relation.effective_turn });
+      const team = e.relation.a === me ? e.relation.b : e.relation.a;
+      // The offer this Peace came from: the one accepted just before it.
+      const from = events.findLastIndex((x, n) => n < i && x.type === 'ProposalAccepted' && (x.proposal.kind ?? 'Peace') === 'Peace'
+        && [x.proposal.from, x.proposal.to].includes(me) && [x.proposal.from, x.proposal.to].includes(team));
+      const cause = events[from];
+      const p = cause?.type === 'ProposalAccepted' ? cause.proposal : null;
+      const imposed = !!p?.settlement?.imposed && p.to === me;
+      out.push({ kind: imposed ? 'peaceImposed' : 'peace', team, events: p ? [from, i] : [i], line: { ...line(imposed ? cause! : e), details: line(e).details },
+        effectiveTurn: e.relation.effective_turn, ...(p?.settlement?.imposed && !imposed ? { dictated: true } : {}), ...(p ? { terms: peaceTerms(p, team, events, before, after) } : {}) });
     } else if ((e.type === 'ProposalRejected' || e.type === 'ProposalExpired')
       && (e.proposal.kind ?? 'Peace') === 'Peace' && e.proposal.from === me) {
       const p = e.proposal;
@@ -325,6 +412,7 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[]): strin
   const who = cap(head(top.team));
   switch (top.kind) {
     case 'warByYou': return `You declare war on ${head(top.team)}`;
+    case 'peaceImposed': return `${who} impose Peace on you`;
     case 'peace': return `Peace with ${head(top.team)}`;
     case 'peaceDeclined': return `${who} declined ${top.peaceOffer?.demands ?? 'your Peace offer'}`;
     case 'peaceExpired': return `${who} did not answer ${top.peaceOffer?.demands ?? 'your Peace offer'}`;
@@ -507,6 +595,10 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
     facts.push({ tone: 'neutral', text: 'At War, both sides can attack and enter each other’s territory.' });
     if (a.broke) facts.push({ tone: 'bad', text: a.broke.text });
     if (theirAllies.length) facts.push({ tone: 'neutral', text: `Allied with ${listEmpires(theirAllies.map(name))}, who may be called to join their war.` });
+  } else if (a.kind === 'peaceImposed') {
+    facts.push(...(a.terms ?? []), { tone: 'neutral', text: `The war is over from turn ${a.effectiveTurn}.` }, ...a.line.details.map((text): AlarmFact => ({ tone: 'neutral', text })));
+    const continuing = peaceScope(view, { from: view.team, to: a.team }).reason;
+    if (continuing) facts.push({ tone: 'neutral', text: continuing });
   } else if (a.kind === 'peaceDeclined' || a.kind === 'peaceExpired') {
     facts.push(...peaceOfferFacts(view, a));
   } else if (a.kind === 'allyWar') {
@@ -517,6 +609,7 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
     for (const d of a.line.details) facts.push({ tone: 'neutral', text: d });
   } else {
     facts.push({ tone: a.line.tone, strong: true, text: a.kind === 'allianceEnded' ? `Both teams return to Peace from turn ${a.effectiveTurn}, unless a separate War began.` : a.line.text });
+    facts.push(...(a.terms ?? []));
     // A capture's details are a combined assault's battles, then the capture rule (always last).
     for (const d of a.line.details) facts.push({ tone: a.kind === 'alliance' && d.startsWith('Each empire') ? 'bad' : 'neutral', text: d });
     if (a.kind === 'peace') {
@@ -539,10 +632,12 @@ export function alarmKicker(a: Alarm): string {
   if (a.kind === 'victoryHold') return { self: 'You reached the VP target', ally: 'An ally reached the VP target', rival: 'A rival reached the VP target' }[race!.stance];
   if (a.kind === 'victoryNear') return { self: 'You are close to victory', ally: 'An ally is close to victory', rival: 'A rival is close to victory' }[race!.stance];
   if (a.peaceOffer?.demands) return a.kind === 'peaceDeclined' ? 'Demands declined' : 'Demands unanswered';
+  // You dictated it: nobody signed.
+  if (a.kind === 'peace' && a.dictated) return 'Peace imposed';
   return ALARM_KICKER[a.kind];
 }
 const ALARM_KICKER: Record<Exclude<AlarmKind, 'victoryHold' | 'victoryNear'>, string> = {
-  war: 'Declaration of war', warByYou: 'Declaration of war', peace: 'Peace signed',
+  war: 'Declaration of war', warByYou: 'Declaration of war', peaceImposed: 'Peace imposed', peace: 'Peace signed',
   peaceDeclined: 'Peace offer declined', peaceExpired: 'Peace offer unanswered',
   alliance: 'Alliance formed', allianceEnded: 'Alliance ended', callJoined: 'Call to arms answered',
   callDeclined: 'Call to arms declined', breach: 'A treaty broken', cityLost: 'A city is lost', allyWar: 'You join the war',

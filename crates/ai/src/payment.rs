@@ -2,7 +2,7 @@
 //!
 //! Everything is counted in Gold: [`GOLD_PER_VALUE`] for a point of city value, the price of a deal
 //! for a resource (`deals.rs`; not the world market's, which moves with every trade). The payer's budget (`Planner::payment_budget`) is what signing saves
-//! it over waiting for the War's end, and never more than most of the worth of the cities it gets
+//! it over fighting on, and never more than most of the worth of the cities it gets
 //! back. Any mix within the budget will do. The side that is paid picks the mix worth most to it,
 //! after what the payment's conquest points cost (`settlement::package_value`).
 //!
@@ -25,6 +25,7 @@ use legatum_core::concessions::{
 use legatum_core::diplomacy::{MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, PEACE_TRUCE_TURNS, PeaceProposal};
 use legatum_core::industry::SupplyKind;
 use legatum_core::limited_wars::{CONQUEST_TARGET, Settlement};
+use legatum_core::missions::DemandView;
 use legatum_core::resources::Resource;
 use legatum_core::stockpile::COST;
 use legatum_core::{CityId, Order, PlayerId, TeamId};
@@ -384,6 +385,19 @@ impl Planner<'_> {
             .max(0)
     }
 
+    /// Whether the cities a mission of ours took are worth what it asks for them: a payer gives at
+    /// most `BUDGET_PERCENT` of their worth.
+    pub(crate) fn worth_the_payment(&self, d: &DemandView) -> bool {
+        let home: i32 = d.taken.iter().map(|c| self.settled_value(*c)).sum();
+        let goods = d.resource.map(|t| Goods {
+            resource: t.resource,
+            amount: t.amount,
+            at_once: false,
+        });
+        let asked = d.gold + goods.map_or(0, |g| self.giving_cost(d.payer, self.view().me, g));
+        home * GOLD_PER_VALUE * BUDGET_PERCENT / 100 >= asked
+    }
+
     /// The Gold `payer` has for a deal: our own less what we keep and offer others, a rival's whole
     /// treasury.
     fn payable_gold(&self, payer: PlayerId) -> i32 {
@@ -508,7 +522,10 @@ impl Planner<'_> {
             self.value_at(o, cities, points)
         });
         self.best_by(pair, limits, locks, allowed, |c, points| {
-            value[(points / POINTS) as usize] + c.map_or(0, |c| self.payment_worth(o.team, c))
+            let paid = c.map_or(0, |c| {
+                self.payment_worth(o.team, c) + self.mission_worth(o.team, cities, c)
+            });
+            value[(points / POINTS) as usize] + paid
         })
         .map(|(_, c)| c)
     }
@@ -613,7 +630,7 @@ impl Planner<'_> {
                 &Locks::default(),
             );
             if v.team_of(row.recipient) == v.team {
-                let terms = self.wanted(row.recipient, terms);
+                let terms = self.wanted(pair, terms);
                 let limits = if us.front.impose {
                     self.imposed_limits(pair, returned, terms)
                 } else if self.accepts(them, cities, None)
@@ -636,12 +653,17 @@ impl Planner<'_> {
     }
 
     /// `terms` without the resources that are worth nothing to `recipient`, on our side, however much of
-    /// them it gets.
-    fn wanted(&self, recipient: PlayerId, terms: Vec<Option<Goods>>) -> Vec<Option<Goods>> {
+    /// them it gets. What a mission of ours asks for is worth having.
+    fn wanted(
+        &self,
+        [payer, recipient]: [PlayerId; 2],
+        terms: Vec<Option<Goods>>,
+    ) -> Vec<Option<Goods>> {
         let v = self.view();
         let any = |resource| {
             if recipient == v.me {
-                self.resource_want_gold(resource, MAX_DEAL_RESOURCE * TURNS as i32) > 0
+                self.mission_wants(payer, resource)
+                    || self.resource_want_gold(resource, MAX_DEAL_RESOURCE * TURNS as i32) > 0
             } else {
                 self.short_of(v.team, resource)
             }
@@ -769,9 +791,8 @@ impl Planner<'_> {
         let s = p.settlement.as_ref()?;
         let asked = s.concession.filter(|c| c.payer == v.me)?;
         let front = &self.offered_front(p, other)?;
-        let last = front.ends_turn.is_some_and(|t| t <= v.turn);
         let ours_to_offer = s.claims.iter().all(|c| c.legal != c.holder);
-        if last || !ours_to_offer || !self.settles_for_team() || self.settlement_vetoed(other) {
+        if !ours_to_offer || !self.settles_for_team() || self.settlement_vetoed(other) {
             return None;
         }
         let cities: BTreeSet<CityId> = s.cities.iter().copied().collect();

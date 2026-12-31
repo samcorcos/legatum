@@ -590,7 +590,7 @@ pub enum Event {
         seller: PlayerId,
         paid: i32,
     },
-    /// A War's cities found their owners, by treaty, by exhaustion (`forced`)
+    /// A War's cities found their owners, by treaty
     /// or because their occupier had no War with their owner. `fallen`: no Peace, that empire fell.
     WarSettled {
         /// Cities that changed legal owner.
@@ -599,8 +599,6 @@ pub enum Event {
         /// Occupied cities that went home.
         #[serde(default)]
         returned: Vec<crate::limited_wars::SettledCity>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        forced: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fallen: Option<PlayerId>,
     },
@@ -656,12 +654,11 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fallen: Option<PlayerId>,
     },
-    /// `tired` can fight no longer, so Peace comes at the end of `ends_turn`.
+    /// `team`'s weariness of its War with `enemy` passed a warning step; told to `team` alone.
     WarWearied {
-        a: TeamId,
-        b: TeamId,
-        tired: TeamId,
-        ends_turn: u32,
+        team: TeamId,
+        enemy: TeamId,
+        total: i32,
     },
     /// Public: the fall of Constantinople (`buy_city::collapse`). `captor` took Byzantium
     /// `player`'s capital, so the empire fell and its `cities` are gone (each also reported as its
@@ -776,13 +773,17 @@ pub enum Event {
         era: u8,
         first: PlayerId,
     },
-    /// Mission trees (`missions`): an empire began a mission in `city`, called `name`. Own team only.
+    /// Mission trees (`missions`): an empire began a mission in `city`, called `name`. `asks` is
+    /// the rival it wants a payment from in a Peace, and the resource a turn, or 100 Gold. Own team
+    /// only, and the team of that rival, which learns the city only if it knows it.
     MissionBegun {
         player: PlayerId,
         chapter: u8,
         route: u8,
         city: CityId,
         name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asks: Option<(PlayerId, Option<crate::concessions::Term>)>,
     },
     /// A mission was completed in `city`, or (`again`) a finished one scores once more. Public.
     MissionCompleted {
@@ -798,8 +799,9 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         prize: Option<crate::missions::Prize>,
     },
-    /// A mission names a rival city to take: `city` of `owner`, in place of `old`. Without a city
-    /// there is none to name now. Told to the empire's team and to the named owner's.
+    /// A mission begun names a rival city to take: `city` of `owner`. Without a city it no longer
+    /// names `old`, and enough others are left. Told to the empire's team, and the first kind to the
+    /// named owner's.
     MissionTarget {
         player: PlayerId,
         chapter: u8,
@@ -813,6 +815,24 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         old: Option<String>,
         why: crate::missions::Retarget,
+    },
+    /// A mission ended by itself because it can't be done any more: the cities it named that `lost`
+    /// lists left too few, or `payer` can never pay it. Told to the empire's own team.
+    MissionCancelled {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lost: Vec<(String, crate::missions::Retarget)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        payer: Option<(PlayerId, crate::missions::Retarget)>,
+    },
+    /// No known route leads an army to the cities a mission names any more. It goes on. Told to the
+    /// empire's own team, once each time the way closes.
+    MissionCutOff {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
     },
     /// The city `name` of a mission was lost: with `vp` 0 the unfinished work ends (own team
     /// only); otherwise its VP is gone until the city is retaken (public).

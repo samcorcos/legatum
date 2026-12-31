@@ -358,6 +358,9 @@ select.lobby-select option {
   color: var(--primary-ink);
   background: var(--primary-bg);
 }
+.seg-sub .ui-mark {
+  margin-right: 4px;
+}
 .seg-sub {
   font: italic 400 12px/1 var(--display);
   color: var(--muted);

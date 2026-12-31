@@ -91,7 +91,7 @@ function clearSpot(raw: { x: number; y: number }, w: number, h: number, bounds: 
 }
 
 /** Screen-space label plates, in ring order. Occupied plates become obstacles for later rings. While the 3D view moves, `hold` keeps each at its bearing. */
-export function airLabelLayout(ov: AirOverlay, toScreen: (x: number, y: number) => { x: number; y: number }, measure: (label: string) => number, bounds: { w: number; h: number }, avoid: readonly Rect[] = [], hold: Hold = afresh) {
+export function airLabelLayout(ov: AirOverlay, toScreen: (x: number, y: number) => { x: number; y: number }, measure: (label: string) => number, bounds: { w: number; h: number }, avoid: readonly Rect[] = [], hold: Hold = afresh, units: readonly Rect[] = []) {
   const center = hexToPixel(ov.center, HEX_SIZE);
   // The base city's own tile (its painting and the aircraft token on it) is never under a label.
   const a = toScreen(center.x - HEX_SIZE, center.y - HEX_SIZE), b = toScreen(center.x + HEX_SIZE, center.y + HEX_SIZE);
@@ -104,11 +104,23 @@ export function airLabelLayout(ov: AirOverlay, toScreen: (x: number, y: number) 
     // A ring can be mostly off screen. First seek a bearing on screen, then use
     // the nearest clear edge slot; never draw a label over a banner or a peer.
     const spot = hold((ov.center.q * 1000 + ov.center.r) * 10 + i, 1, () => {
-      for (let step = 0; step < LABEL_ANGLES.length; step++) {
-        const angle = LABEL_ANGLES[(i + step) % LABEL_ANGLES.length], raw = on(angle);
+      // Units are a preference only. Keep the first legal bearing in reserve
+      // so even a packed army never costs a label or expands clearSpot's search.
+      let reserve;
+      const angles = LABEL_ANGLES.map((_, step) => LABEL_ANGLES[(i + step) % LABEL_ANGLES.length]);
+      for (const angle of angles) {
+        const raw = on(angle);
         if (raw.x < w / 2 + 4 || raw.x > bounds.w - w / 2 - 4 || raw.y < 14 || raw.y > bounds.h - 14) continue;
-        if (!occupied.some((b) => overlaps(raw.x, raw.y, w, 18, b))) return { angle, dx: 0, dy: 0 };
+        if (occupied.some((b) => overlaps(raw.x, raw.y, w, 18, b))) continue;
+        const candidate = { angle, dx: 0, dy: 0 };
+        if (!units.some((b) => overlaps(raw.x, raw.y, w, 18, b))) return candidate;
+        if (!reserve) {
+          reserve = candidate;
+          // Between side panels only one bearing may fit. Try just to either side of it last.
+          angles.push(angle + 10, angle - 10, angle + 7.5, angle - 7.5);
+        }
       }
+      if (reserve) return reserve;
       const angle = LABEL_ANGLES[i % LABEL_ANGLES.length], raw = on(angle), at = clearSpot(raw, w, 18, bounds, occupied);
       return at && { angle, dx: at.x - raw.x, dy: at.y - raw.y };
     });
@@ -122,12 +134,12 @@ export function airLabelLayout(ov: AirOverlay, toScreen: (x: number, y: number) 
 }
 
 /** The ring labels, in screen space: a small vellum plate with ink text and the ring colour's rim. Returns the plates, which the compass keeps clear of. */
-export function drawAirLabels(ctx: CanvasRenderingContext2D, ov: AirOverlay, toScreen: (x: number, y: number) => { x: number; y: number }, color: string, font: string, bounds: { w: number; h: number }, avoid: readonly Rect[] = [], hold: Hold = afresh): Rect[] {
+export function drawAirLabels(ctx: CanvasRenderingContext2D, ov: AirOverlay, toScreen: (x: number, y: number) => { x: number; y: number }, color: string, font: string, bounds: { w: number; h: number }, avoid: readonly Rect[] = [], hold: Hold = afresh, units: readonly Rect[] = []): Rect[] {
   ctx.save();
   ctx.font = `700 11px ${font}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const placed = airLabelLayout(ov, toScreen, (label) => ctx.measureText(label).width, bounds, avoid, hold);
+  const placed = airLabelLayout(ov, toScreen, (label) => ctx.measureText(label).width, bounds, avoid, hold, units);
   for (const { ring, x, y, w } of placed) {
     ctx.fillStyle = 'rgba(247,241,227,0.94)';
     ctx.strokeStyle = rgba(ring.line === 'dashed' ? GUARD_INK : color, 0.95);

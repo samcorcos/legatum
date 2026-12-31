@@ -280,6 +280,23 @@ pub fn visible_events(
                     }
                     return Some(VisibleEvent::Complete(told));
                 }
+                // The empire that is to pay learns who wants what.
+                Event::MissionBegun {
+                    player,
+                    name,
+                    asks: Some((payer, _)),
+                    ..
+                } if !teammates.contains(player) && teammates.contains(payer) => {
+                    let known = known_names.contains(name.as_str());
+                    let mut told = event.clone();
+                    if let Event::MissionBegun { city, name, .. } = &mut told
+                        && !known
+                    {
+                        *city = crate::CityId(0);
+                        name.clear();
+                    }
+                    return Some(VisibleEvent::Complete(told));
+                }
                 // The empire whose city is named learns that, not what was named before.
                 Event::MissionTarget {
                     player,
@@ -365,7 +382,6 @@ pub fn visible_events(
                 Event::WarSettled {
                     ceded,
                     returned,
-                    forced,
                     fallen,
                 } => {
                     let told = |rows: &[crate::limited_wars::SettledCity]| -> Vec<_> {
@@ -384,7 +400,6 @@ pub fn visible_events(
                         VisibleEvent::Complete(Event::WarSettled {
                             ceded,
                             returned,
-                            forced: *forced,
                             fallen: *fallen,
                         }),
                     );
@@ -402,9 +417,9 @@ pub fn visible_events(
                 | Event::BordersClosed { .. }
                 | Event::TreatyBreached { .. }
                 | Event::AllianceBetrayed { .. }
-                | Event::Coalition { .. }
-                | Event::WarWearied { .. } => true,
+                | Event::Coalition { .. } => true,
                 Event::WarSettled { .. } => unreachable!("told above"),
+                Event::WarWearied { team, .. } => *team == before.team,
                 Event::TreatyPayment { player, .. }
                 | Event::MarketBought { player, .. }
                 | Event::MarketSold { player, .. } => teammates.contains(player),
@@ -445,6 +460,8 @@ pub fn visible_events(
                 Event::OrderSuperseded { decision } => decision.team == before.team,
                 Event::MissionBegun { player, .. }
                 | Event::MissionTarget { player, .. }
+                | Event::MissionCancelled { player, .. }
+                | Event::MissionCutOff { player, .. }
                 | Event::MissionLost { player, vp: 0, .. } => teammates.contains(player),
                 Event::AgeBegan { .. }
                 | Event::MissionCompleted { .. }

@@ -65,6 +65,16 @@ it('on touch, more than five chips also come as one button, which says when one 
   } finally { vi.unstubAllGlobals(); }
 });
 
+it('the tooltip buys the material, and sells it only while there is some to sell', () => {
+  const links = (can_sell: number, orders: Order[] = []) => [...dom(renderToStaticMarkup(stockpileChips({ ...view(2, [stockRow('Iron', 26)]), market: [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell }] }, orders)[0]!.tip)).querySelectorAll('.market-links button')].map((b) => b.textContent);
+  expect(links(26)).toEqual(['Buy Iron', 'Sell Iron']);
+  expect(links(0)).toEqual(['Buy Iron']);
+  // Some is free, but an offer promises it.
+  expect(links(20, [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 20 }] }])).toEqual(['Buy Iron']);
+  // A sale already ordered can still be changed.
+  expect(links(20, [{ type: 'MarketSell', kind: 'Iron', amount: 20 }])).toEqual(['Buy Iron', 'Sell Iron']);
+});
+
 it('the tooltip says what you have, what is set aside and one line per source', () => {
   const s = stockRow('Iron', 26, { aside: 10, income: [['Iron near Lugano, with a Mine', 3], ['Made into Steel', -1]], hint: 'Bring an Iron deposit inside your borders.' });
   const lines = [...dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} />)).querySelectorAll('.bd-title, .bd-row, .bd-note')].map((e) => e.textContent);
@@ -75,6 +85,20 @@ it('the tooltip says what a Peace payment keeps back, with or without builds', (
   const lines = (aside: number) => heldLines({ ...stockRow('Iron', 26, { aside }), peace_reserve: 4 });
   expect(lines(0)).toEqual([['You have', 26], ['Kept for Peace terms', -4], ['Free to spend', 22]]);
   expect(lines(10)).toEqual([['You have', 26], ['Set aside for builds', -10], ['Kept for Peace terms', -4], ['Free to spend', 12]]);
+});
+
+it('a sale ordered this turn comes off what is free, and one the engine refuses does not', () => {
+  const v = view(2, [stockRow('Iron', 160, { aside: 10 })]), sale: Order[] = [{ type: 'MarketSell', kind: 'Iron', amount: 40 }];
+  const rows = (errors: OrderError[] = []) => { const c = stockpileChips(v, sale, errors)[0]!; return [c.free, [...dom(renderToStaticMarkup(c.tip)).querySelectorAll('.bd-row')].slice(0, 4).map((e) => e.textContent)]; };
+  expect(rows()).toEqual([110, ['You have160', 'Set aside for builds−10', 'Selling this turn−40', 'Free to spend110']]);
+  expect(rows([{ index: 0, message: 'You have 30 Iron free to sell.' }])[0]).toBe(150);
+});
+
+it('what the market rule will sell has its own line, outside what is free to spend', () => {
+  const s = stockRow('Iron', 160, { aside: 10 });
+  const lines = (ruleSells: number) => [...dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} ruleSells={ruleSells} />)).querySelectorAll('.bd-row')].map((e) => e.textContent);
+  expect(lines(1100)).toEqual(['You have160', 'Set aside for builds−10', 'Free to spend150', 'Your market rule will sellabout 1,100']);
+  expect(lines(0)).toEqual(['You have160', 'Set aside for builds−10', 'Free to spend150']);
 });
 
 it('the tooltip lists the builds that hold the material', () => {

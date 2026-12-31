@@ -29,3 +29,5 @@ onto towns from the front; their colours are painted onto solid buildings.
 
 **Condition (user, from the goal for this work).** 60 frames a second at full resolution, without lowering the picture's quality. Early timings of the ground
 painted once are promising, but were taken on a busy machine and outside the browser. Issue #2353. Plan: `plans/tabletop.md`.
+
+**Replaced in part (2026-12-31)** by `31-3d-rings-of-light.md`: the stone bases went, and a ring of light took over.

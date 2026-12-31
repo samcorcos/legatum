@@ -11,3 +11,5 @@ a small loss.
 
 **From far away** a loss is a pale puff a little larger than that of a blow, so that the eye finds it. A machine keeps a dark column over it, and
 a boat its spray. The shot itself stays a small dot of one size at every distance.
+
+**Replaced in part (2026-12-31)** by `31-3d-rings-of-light.md`: the stone base went, and a ring of light took over.

@@ -66,7 +66,8 @@ export function GoalActionRow() {
     {tomb && <TombMeter view={view} />}
     {wild && <p className="goal-action-note goal-action-progress" data-testid="wild-progress">{progress}</p>}
     {st.ordered && <p className="goal-action-note" role="status">Ordered: it happens when the turn ends.</p>}
-    {why && <p className="goal-action-why">{why}</p>}
+    {/* A short window shows the reason in the button's place, so it carries the button's hover. */}
+    {why && <Tip as="div" className="goal-action-why" content={buttonTip}>{why}</Tip>}
   </section>;
 }
 
@@ -130,12 +131,13 @@ function RetireProgressRow({ view, orders }: { view: PlayerView; orders: readonl
   const statusText = `${r.shrines.length ? `${r.shrines.length} Agoge ${r.shrines.length === 1 ? 'city' : 'cities'}` : 'no Agoge yet'} · ${r.veterans.length ? `${r.veterans.length} ${r.veterans.length === 1 ? 'veteran' : 'veterans'} at level ${r.level}+${ready ? `, ${ready} in place` : ''}` : `no veteran at level ${r.level} yet`}`;
   const progressText = `${retiredText} · ${statusText}`;
   const whyText = r.veterans.some((v) => !v.blocker) ? 'Every ready veteran is already retiring with honour this turn.' : r.veterans[0]?.blocker ?? (r.shrines.length ? `Promote a veteran to level ${r.level} and move it to an Agoge city.` : 'Build an Agoge and promote a veteran.');
+  const buttonTip = <><p>{goal.rule()}.</p>{!readyVeteran && <p>{whyText}</p>}<p>{progressText}</p><p className="muted">{forMission(view)} · retire a veteran here or from its unit panel, in a city with an Agoge.</p></>;
   return <section className="goal-action" aria-label={`${goal.name}: your mission`} data-goal-action="Retire">
     <Tip as="div" className="goal-action-head" content={<><p>{goal.rule()}.</p><p className="muted">{forMission(view)} · retire a veteran here or from its unit panel, in a city with an Agoge.</p></>}>
       <RingMedallion icon={goal.icon} tone={r.retired ? 'gilt' : 'hollow'} size={28} />
       <h3>{goal.name}</h3>
     </Tip>
-    <Tip as="div" className="goal-action-btn-wrap" content={<><p>{goal.rule()}.</p>{!readyVeteran && <p>{whyText}</p>}<p>{progressText}</p><p className="muted">{forMission(view)} · retire a veteran here or from its unit panel, in a city with an Agoge.</p></>}>
+    <Tip as="div" className="goal-action-btn-wrap" content={buttonTip}>
       <button className="btn goal-action-btn" disabled={!readyVeteran} onClick={() => { if (readyVeteran) useGame.getState().set({ goalDialog: 'RetireVeteran', goalDialogUnit: readyVeteran.unit }); }}>{ordered ? 'Retire another veteran' : 'Retire this veteran'} {!touch && <Kbd>G</Kbd>}</button>
     </Tip>
     {/* The retired count as a pip per veteran owed (the confirm draws the same track); the rest of the status below.
@@ -152,7 +154,7 @@ function RetireProgressRow({ view, orders }: { view: PlayerView; orders: readonl
       </Tip>
     </div>
     <p className="goal-action-note goal-action-progress" data-testid="retire-progress">{statusText}</p>
-    {!readyVeteran && <p className="goal-action-why">{whyText}</p>}
+    {!readyVeteran && <Tip as="div" className="goal-action-why" content={buttonTip}>{whyText}</Tip>}
   </section>;
 }
 

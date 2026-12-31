@@ -15,8 +15,9 @@
 use crate::analysis::defense_power;
 use crate::purchase_defense::purchased_defender;
 use crate::scripted::Planner;
+use crate::settlement::GIVES_UP_AT;
 use legatum_core::ProductionItem;
-use legatum_core::limited_wars::{WEARY, WEARY_PER_TURN};
+use legatum_core::limited_wars::WEARY_PER_TURN;
 use legatum_core::view::CityView;
 
 /// Turns of a kept city's output the decision counts.
@@ -215,8 +216,7 @@ impl Planner<'_> {
     /// Whether to burn city `i`, which we only occupy; `burning` are those that burn already. A city the
     /// Peace we plan would leave us is worth its output from then on. One that would go home, or
     /// that we lose first, is worth half as much to its owner. Burning it denies that, pays Gold
-    /// and frees the garrison, and costs a conquest, dearly if that unites the neighbours. It is
-    /// started only if there is time to finish it.
+    /// and frees the garrison, and costs a conquest, dearly if that unites the neighbours.
     pub(crate) fn raze_occupied(
         &self,
         i: usize,
@@ -233,17 +233,8 @@ impl Planner<'_> {
         else {
             return false;
         };
-        if plan
-            .last_turn
-            .is_some_and(|end| turns > end - v.turn as i32 + 1)
-        {
-            return false;
-        }
-        let wait = plan
-            .last_turn
-            .map_or((WEARY - plan.weariness).max(0) / WEARY_PER_TURN, |end| {
-                (end - v.turn as i32).max(0)
-            });
+        // Peace is likely once the War has cost enough for both sides to settle.
+        let wait = (GIVES_UP_AT - plan.weariness).max(0) / WEARY_PER_TURN;
         let value = |from: i32| {
             let horizon = (self.turns_remaining().min(HORIZON) - from).max(0);
             self.captured_output(city, horizon).1
@@ -388,6 +379,7 @@ mod tests {
         use legatum_core::missions::{HELD_FROM, MissionView, Status};
         let mut v = view(&[]);
         v.missions = vec![MissionView {
+            demand: None,
             targets: Vec::new(),
             travellers: Default::default(),
             player: ME,

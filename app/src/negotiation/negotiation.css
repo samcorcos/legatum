@@ -35,9 +35,6 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-stat { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
 .nt-stat.unknown { text-wrap: balance; } .nt-lead.them .nt-stat.unknown { text-align: right; }
 .nt-stat .cost { color: #ff9d83; } .nt-stat .gain { color: #a9d98c; }
-.nt-soldiers { display: inline-flex; gap: 1px; }
-.nt-soldiers .down { color: #f08a70; }
-.nt-n { font-size: 17px; }
 
 /* Gold and Food stand free, like the painted towns. */
 .nt .trade-yield { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; object-fit: contain; }
@@ -219,6 +216,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 
 .pt-foot .pt-acts { display: grid; grid-template-columns: 1.5fr 1fr; }
 .nt .pt-foot .btn.nt-act.primary { font-variant-numeric: lining-nums; }
+.pt-mission { padding: 7px 16px; border-bottom: 1px solid var(--rule); font: 600 13.5px/1.35 var(--sans); }
 .pt-most { align-self: center; font: 600 14px/1.2 var(--sans); color: var(--ink-2); }
 .pt-over { color: var(--bad); }
 .pt-foot .nt-window .nt-link { margin-left: 8px; }
@@ -254,7 +252,6 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .nt-plate h2 { font-size: 26px; gap: 8px; }
   .nt-plate h2 .medallion { zoom: .84; }
   .nt-stat { font-size: 13.5px; gap: 6px; }
-  .nt-soldiers { gap: 0; zoom: .9; }
   .nt-pacts { gap: 6px; margin: 0 14px 8px; }
   .nt .nt-pact { min-height: 38px; padding: 3px 9px; gap: 7px; }
   .nt-pact b { font-size: 16px; }
@@ -290,6 +287,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .nt-reply .kbd { margin-left: 5px; }
   .nt-window, .nt-starts-on { font-size: 12px; }
   .pt-terms h2 { padding: 4px 10px 3px; font-size: 18px; } .pt-terms h2 small { font-size: 12px; }
+  .pt-mission { padding: 3px 10px 4px; font-size: 12.5px; }
   .nt .pt-city { min-height: 36px; } .pt-city .nt-pic { width: 54px; } .nt .more .pt-city { min-height: 33px; }
   .nt .pt-seg button { min-height: 24px; padding: 2px 6px; font-size: 11px; }
   .nt .pt-lock { width: 70px; height: 28px; font-size: 11.5px; }

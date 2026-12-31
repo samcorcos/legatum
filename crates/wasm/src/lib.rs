@@ -2230,7 +2230,6 @@ mod tests {
             since: 50,
             units_lost: [0; 2],
             cities_destroyed: [0; 2],
-            countdown: None,
         });
         capture_city(&mut state, town, me, &mut Vec::new());
         let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
@@ -2434,34 +2433,6 @@ mod tests {
             assert!(said[0], "{turns} turns: it would sign {free}");
             assert!(said.contains(&false), "{turns} turns");
         }
-    }
-
-    /// With the War's end announced, a payer still pays for what it would otherwise lose, though we
-    /// have an offer open that gives the town back for nothing.
-    #[test]
-    fn a_fill_still_finds_a_payment_once_the_end_is_announced() {
-        let (mut game, _) = won_war(legatum_core::AiDifficulty::Hard);
-        let free = Order::ProposeSettlement {
-            to: TeamId(1),
-            cities: vec![],
-            impose: false,
-            concession: None,
-        };
-        let state = &mut game.session.state;
-        let turn = state.turn;
-        let toll = &mut state.diplomacy.as_mut().unwrap().limited.tolls[0];
-        toll.since = turn - 45;
-        *state = legatum_core::resolve_turn(state, &[(PlayerId(0), vec![free])].into()).0;
-        let toll = &state.diplomacy.as_ref().unwrap().limited.tolls[0];
-        assert!(toll.countdown.is_some(), "{toll:?}");
-        let request = serde_json::json!({ "cities": [], "payer": 1, "recipient": 0 });
-        let said = fill(&game, request);
-        assert!(
-            said["concession"]["gold"].as_i64().unwrap_or(0) > 0,
-            "{said}"
-        );
-        let signs = game.settlement_answer_json(0, 1, "[]", &said["concession"].to_string());
-        assert_eq!(signs.unwrap(), "true");
     }
 
     /// A human who would have to sign is not spoken for. One who has no say pays what the rules let
@@ -2974,13 +2945,13 @@ mod tests {
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
-                6_198_084_797_893_933_255u64,
-                3_194_386_163_850_731_353u64,
+                6_204_840_197_336_337_064u64,
+                3_197_200_913_618_383_838u64,
             ),
             (
                 true,
-                18_361_335_800_755_505_883u64,
-                13_737_451_225_492_581_653u64,
+                18_360_491_375_825_229_060u64,
+                13_732_666_150_887_553_506u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);

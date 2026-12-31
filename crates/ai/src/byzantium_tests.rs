@@ -324,11 +324,14 @@ fn rivals_want_the_byzantine_towns_before_the_capital() {
     assert_eq!(strong, crate::production::city_keep_value(&v.cities[1]));
 }
 
-/// The game weighs all we gain in a turn once: a Peace due the turn Constantinople falls can take us
+/// The game weighs all we gain in a turn once: a Peace we have offered for the turn Constantinople falls can take us
 /// over the coalition's line, though neither does alone.
 #[test]
-fn the_fall_is_weighed_with_a_peace_due_the_same_turn() {
-    use legatum_core::limited_wars::{ClaimView, LimitedWarsView, WarFront, Weariness};
+fn the_fall_is_weighed_with_a_peace_offered_the_same_turn() {
+    use legatum_core::diplomacy::{PeaceProposal, ProposalId, TreatyKind};
+    use legatum_core::limited_wars::{
+        Claim, ClaimView, LimitedWarsView, Settlement, WarFront, Weariness,
+    };
     use legatum_core::position::Standing;
     let (c, d, byz) = (PlayerId(1), PlayerId(2), PlayerId(3));
     let mut v = ViewBuilder::new(40, 24)
@@ -363,18 +366,12 @@ fn the_fall_is_weighed_with_a_peace_due_the_same_turn() {
         enemy: v.team_of(c),
         mine: Weariness::default(),
         theirs: Weariness::default(),
-        ends_turn: Some(v.turn),
-        due_turn: None,
-        waits: false,
-        at_deadline: Some([0, 0]),
         cities: vec![ClaimView {
             city: CityId(20),
             name: "Bern".into(),
             legal: c,
             holder: ME,
             points: 400,
-            kept: true,
-            waived: false,
         }],
         impose: false,
         imposed_on: false,
@@ -406,17 +403,41 @@ fn the_fall_is_weighed_with_a_peace_due_the_same_turn() {
     }];
     let points = |v: &PlayerView| planner(v).points_with_fall(&v.byzantine_capitals[0]);
     let cost = |v: &PlayerView| planner(v).byz_conquest_cost(&v.cities[2]);
-    // 4 points at 106%, or all 12 at 106%: over the line of 12.
+    // While the War goes on, the city we hold in it brings nothing: 8 points at 92%.
+    assert_eq!(points(&v), [0, 736]);
+    assert_eq!(cost(&v), 0, "under the line");
+    // We ask to keep it: 4 points at 106%, or all 12 at 106%, over the line of 12.
+    let (city, us, them) = (CityId(20), v.team, v.team_of(c));
+    v.diplomacy.proposals.push(PeaceProposal {
+        explanation: None,
+        id: ProposalId(7),
+        kind: TreatyKind::Peace,
+        from: us,
+        to: them,
+        proposer: ME,
+        created_turn: v.turn,
+        respond_by: v.turn + 3,
+        relation_version: 1,
+        gold: 0,
+        gold_per_turn: 0,
+        food_per_turn: 0,
+        resources: Vec::new(),
+        consents: vec![us],
+        settlement: Some(Settlement {
+            cities: vec![city],
+            claims: vec![Claim {
+                city,
+                legal: c,
+                holder: ME,
+            }],
+            imposed: false,
+            concession: None,
+        }),
+        needs: vec![them],
+        required_teams: Vec::new(),
+    });
     assert_eq!(points(&v), [424, 1272]);
     assert!(cost(&v) > 0);
-    // A Peace that comes a turn later is weighed by itself: 8 at 92%, then 4 at 106%.
-    let wars = |v: &mut PlayerView, end| {
-        v.diplomacy.limited.as_mut().unwrap().wars[0].ends_turn = end;
-    };
-    let later = v.turn + 1;
-    wars(&mut v, Some(later));
-    assert_eq!(points(&v), [424, 736 + 424]);
-    assert_eq!(cost(&v), 0, "under the line");
     // A city that burns down this turn counts now, whenever its War ends, and nobody has it after.
     (v.cities[1].population, v.cities[1].razing) = (1, true);
     assert_eq!(points(&v), [368, 1200]);
@@ -1405,6 +1426,7 @@ fn a_city_bought_for_a_mission_is_worth_more() {
         .find(|s| s.mission(Faction::Byzantium).deeds.iter().any(buys))
         .expect("Byzantium buys a city for a mission");
     let mut mission = MissionView {
+        demand: None,
         targets: Vec::new(),
         travellers: Default::default(),
         player: ME,

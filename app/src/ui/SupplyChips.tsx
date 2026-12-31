@@ -4,12 +4,14 @@
 // from the core's `StockpileView`; the orders queued this turn are already taken off.
 import { Fragment, type ReactNode } from 'react';
 import { itemName, sameItem } from '../data';
-import { canTrade } from '../market';
+import { canTrade, sellable, sellingNow, soldAtMarket } from '../market';
+import { acceptedOrders } from '../orders';
 import { setReserve, worksUse } from '../reserves';
 import { isReadOnlyObserver, useGame } from '../store';
 import './GoldStepper.css';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, eraResource } from '../resources';
+import { thousands } from '../score';
 import { COST, KEPT, freeStock, peaceReserve, shortKind } from '../stockpile';
 import type { Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
 import { AskNudge } from './ask/AskLink';
@@ -70,29 +72,32 @@ function ReserveStepper({ row }: { row: StockpileView }) {
   </div>;
 }
 
-/** One click from a material's chip to its prices. */
-function MarketLink({ kind }: { kind: SupplyKind }) {
-  return <button type="button" className="btn market-open" data-testid={`stockpile-market-${kind}`}
-    onClick={() => useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind } })}>Buy or sell {kind}</button>;
+/** One click from a material's chip to the form that buys it, or sells it while there is some to sell. */
+function MarketLinks({ kind, sell }: { kind: SupplyKind; sell: boolean }) {
+  const link = (side: 'buy' | 'sell') => <button type="button" className="btn" data-testid={`stockpile-${side}-${kind}`}
+    onClick={() => useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind, side } })}>{side === 'buy' ? 'Buy' : 'Sell'} {kind}</button>;
+  return <div className="market-links">{link('buy')}{sell && link('sell')}</div>;
 }
 
-/** What you hold, and how much of it is free to spend when builds or a Peace payment keep some (Rust `supply::stockpile_tips`). The last figure is always the chip's own. */
-export function heldLines(s: StockpileView): [string, number][] {
+/** What you hold, and how much of it is free to spend when builds, a Peace payment or this turn's sale keep some (Rust `supply::stockpile_tips`, before any sale). The last figure is always the chip's own. */
+export function heldLines(s: StockpileView, selling = 0): [string, number][] {
   const have: [string, number] = ['You have', s.held], owed = peaceReserve(s);
-  const kept: [string, number][] = [...(s.set_aside ? [['Set aside for builds', -s.set_aside] as [string, number]] : []), ...(owed ? [['Kept for Peace terms', -owed] as [string, number]] : [])];
-  return kept.length ? [have, ...kept, ['Free to spend', Math.max(0, freeStock(s))]] : [have];
+  const kept: [string, number][] = [...(s.set_aside ? [['Set aside for builds', -s.set_aside] as [string, number]] : []), ...(owed ? [['Kept for Peace terms', -owed] as [string, number]] : []),
+    ...(selling ? [['Selling this turn', -selling] as [string, number]] : [])];
+  return kept.length ? [have, ...kept, ['Free to spend', Math.max(0, freeStock(s) - selling)]] : [have];
 }
 
-/** What a chip opens: the same lines on every screen. */
-export function StockpileTip({ s, view, children }: { s: StockpileView; view: PlayerView; children?: ReactNode }) {
+/** What a chip opens: the same lines on every screen. `ruleSells` is said apart from the sum: builds can still use that stock first. */
+export function StockpileTip({ s, view, selling = 0, ruleSells = 0, children }: { s: StockpileView; view: PlayerView; selling?: number; ruleSells?: number; children?: ReactNode }) {
   const { total, parts } = s.income;
   return <div className="bd supply-tip" data-testid={`stockpile-tip-${s.kind}`}>
     <div className="bd-title">{s.kind}</div>
-    {heldLines(s).map(([label, n], i) => <Fragment key={label}>
+    {heldLines(s, selling).map(([label, n], i) => <Fragment key={label}>
       <div className="bd-row"><span>{label}</span><span>{n < 0 ? signed(n) : n}</span></div>
       {i === 1 && !!s.set_aside && (s.set_aside_by ?? []).map(({ city, item }) => { const c = view.cities.find((x) => x.id === city);
         return c && <div className="bd-row stock-aside" key={city}><span>{c.name}: {itemName(item, view.players.find((p) => p.id === c.owner)?.faction ?? 'India')}</span></div>; })}
     </Fragment>)}
+    {ruleSells > 0 && <div className="bd-row" data-testid="stockpile-rule-sale"><span>Your market rule will sell</span><span>about {thousands(ruleSells)}</span></div>}
     {parts.length > 0 && <>
       <div className="bd-row bd-total"><span>{signed(total)} a turn</span></div>
       {parts.map(([label, n], i) => <div className="bd-row" key={`${label}-${i}`}><span>{label}</span><span>{signed(n)}</span></div>)}
@@ -106,16 +111,19 @@ export function StockpileTip({ s, view, children }: { s: StockpileView; view: Pl
 export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []) {
   const blocked = blockingKinds(view, errors);
   const stock = pendingSpend(view, orders, errors).stock;
+  const accepted = acceptedOrders(orders, errors);
   return chipStockpiles(view, stock).map((s) => {
-    const free = Math.max(0, freeStock(s));
+    const selling = sellingNow(orders, errors, s.kind);
+    const free = Math.max(0, freeStock(s) - selling);
     const income = s.income.total;
+    const market = canTrade(view, s.kind) && view.market?.find((m) => m.kind === s.kind);
     // A lost Factory must not strand the setting that prevents its replacement.
     const adjustable = worksUse(view, s.kind) || s.keep !== KEPT
       || view.stockpiles?.some((r) => r.kind === s.kind && r.keep !== KEPT)
       || view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) =>
         o.resource_blocker?.startsWith('Needs more ') && shortKind(o.resource_blocker) === s.kind));
     return {
-      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view}>{adjustable && <ReserveStepper row={s} />}{canTrade(view, s.kind) && <MarketLink kind={s.kind} />}</StockpileTip>,
+      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view} selling={selling} ruleSells={soldAtMarket(view, accepted, s).byRule}>{adjustable && <ReserveStepper row={s} />}{market && <MarketLinks kind={s.kind} sell={sellable(view, orders, errors, market) > 0} />}</StockpileTip>,
       label: `${s.kind}: ${free} free, ${signed(income)} a turn`,
       summary: `${s.kind}: ${free} free, ${signed(income)} a turn. ${coarsePointer() ? 'Tap' : 'Click'} to see where it comes from.`,
     };

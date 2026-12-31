@@ -2144,6 +2144,12 @@ fn sim_mission_city_eligible(
         .iter()
         .find(|m| m.player == view.me && m.chapter == slot.chapter && m.route == slot.route)
         .and_then(|m| m.cities.iter().find(|mc| mc.city == cid));
+    // Core `blocker_seeing`: a mission to take a city needs enough of them to name.
+    if legatum_core::missions::targets::take(mission).is_some()
+        && listed.is_some_and(|mc| mc.targets.is_empty())
+    {
+        return false;
+    }
     if listed.is_some_and(|mc| {
         mission.deeds.iter().zip(&mc.deeds).any(|(d, now)| {
             use legatum_core::missions::Deed;
@@ -3288,6 +3294,8 @@ fn raze_forecast_internal(
     // `process_city_step`, and `produce` in `crates/core/src/rules/cities.rs`).
     // Snapshot EVERY own city's yields ONCE before ANY city grows, starves, or produces.
 
+    let weariness = (view.diplomacy.limited.as_ref())
+        .map_or(0, legatum_core::limited_wars::LimitedWarsView::weariness);
     let mut pre_phase_yields: BTreeMap<CityId, Yields> = BTreeMap::new();
     let mut pre_phase_inca_upkeep: BTreeMap<CityId, i32> = BTreeMap::new();
     for c in &own_cities {
@@ -3302,6 +3310,7 @@ fn raze_forecast_internal(
             &view.rule_experiments,
             faction,
             upkeep_units,
+            weariness,
             active_city_pops.iter().copied(),
             c.id,
         );
@@ -3382,6 +3391,7 @@ fn raze_forecast_internal(
                 &view.rule_experiments,
                 faction,
                 initial_upkeep_units,
+                weariness,
                 initial_active_city_pops.iter().copied(),
                 c.id,
             );

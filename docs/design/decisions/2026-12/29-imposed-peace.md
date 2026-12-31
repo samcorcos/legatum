@@ -1,5 +1,7 @@
 # Limited wars (Beta): impose Peace on an enemy with no free city
 
+**Changed 31 December 2026:** the War deadline mentioned below is gone ([decision](31-weariness-never-ends-a-war.md)). Imposing Peace is now the only way a war ends without the loser's signature.
+
 User, 29 December 2026: “The end-of-war negotiations are going to be really important, especially thinking about AI behavior and what they will agree to. […] In Europa Universalis, if you basically control all of their cities, you can impose whatever terms you want, and the cost of those terms is really just the probability of everyone else immediately declaring war on you.” (issue 4124; extends [limited wars](29-limited-wars.md).)
 
 **Decided.** When armies hold every city an enemy team owns, one of them yours, and your team still has a free city, you can impose Peace on it. It can’t refuse.
@@ -25,7 +27,7 @@ User, 29 December 2026: “The end-of-war negotiations are going to be really im
 
 The first two also say “Germany loses its last city and is out of the game.” That is what the engine does: an empire that owns no city is eliminated at the end of that turn, and its army turns rebel. A team of two is annexed only when both empires lose their last city; if one does, the line names that one. If a third army holds one of its cities, the terms don't end it and the table doesn't say so. One helper, `peaceAct` in `app/src/limitedWars.ts`, names them on every screen.
 
-**The occupied-city look is approved.** User, 29 December 2026, after seeing the Limited wars map in 2D and 3D: “yes, the stripes look good to me for occupied cities”. That is a dashed border in the holder's colour, with stripes in the legal owner's colour. Don't restyle it.
+**The occupied-city look is approved.** User, 29 December 2026, after seeing the Limited wars map in 2D and 3D: “yes, the stripes look good to me for occupied cities”. That is stripes and a dashed outline in the legal owner's colour, over the holder's tint and border. Don't restyle it. (Corrected 2026-12-31: this first said the dashed outline was in the holder's colour.)
 
 **The desktop peace table is temporary.** The same day he rejected its look (“this view feels more like a prototype than a final product”). A redesign of every desktop negotiation screen is separate work, so this change adds only what the new rules need there. The rules and wording live in `app/src/settlementDraft.ts` and `app/src/limitedWars.ts` for the redesign to reuse.
 

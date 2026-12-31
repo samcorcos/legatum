@@ -13,7 +13,7 @@ let host: HTMLDivElement, root: Root, view: PlayerView;
 /** What they would sign, and what the engine would fill in. */
 let signs: (cities: CityId[], pay: Concession | null) => boolean, fills: { concession: Concession | null; below_line?: boolean }, asked: unknown[];
 const THEM = 2, tired = { total: 40, turns: 40, units: 0, cities: 0 };
-const city = (id: number, legal: number, holder: number): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points: 400, kept: legal !== holder });
+const city = (id: number, legal: number, holder: number): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points: 400 });
 const goods = { Coal: 8 };
 const payments = (payer: number, recipient: number) => [{ payer, recipient, elsewhere: goods, cities: [], owed: {} }] as unknown as WarFront['payments'];
 const demand = (concession: Concession): PeaceProposal => ({ id: 7, kind: 'Peace', from: 1, to: 0, proposer: THEM, created_turn: 1, respond_by: 4, relation_version: 0, consents: [1],
@@ -55,6 +55,19 @@ const locked = (id: string) => $(id)!.getAttribute('aria-pressed') === 'true';
 const orders = () => useGame.getState().orders[0];
 const pay = (over: Partial<Concession>): Concession => ({ payer: THEM, recipient: 0, ...over });
 const coal = (n: number) => ({ resource: { resource: 'Coal' as const, amount: n } });
+
+it('says what a mission of yours needs from this Peace, and nothing before the army did its part', async () => {
+  const asks = (taken: CityId[], claimed?: CityId[]) => ({ player: 0, chapter: 5, route: 1, status: 'active', demand: { payer: THEM, gold: 100, fought: true, taken, claimed } }) as never;
+  await open({});
+  expect($('settle-mission')).toBeNull();
+  const show = (m: never) => act(() => useGame.setState({ views: [{ ...view, players: view.players.map((p) => (p.id === 0 ? { ...p, faction: 'Germany' } : p)), missions: [m] } as PlayerView] }));
+  show(asks([]));
+  expect($('settle-mission')).toBeNull();
+  show(asks([10]));
+  expect($('settle-mission')!.textContent).toMatch(/^Mission “Stay until they pay”: give back .+ for 100 Gold\.$/);
+  show(asks([10], [11]));
+  expect($('settle-mission')!.textContent).toMatch(/, but not .+: that would count for an older mission\.$/);
+});
 
 it('keeps a city and what is locked, and fills in only the rest', async () => {
   await open({});
@@ -191,11 +204,11 @@ it('a counter-offer never holds a free city of yours that they asked for', async
   expect(orders()).toMatchObject([{ cities: [], concession: { gold: 10 } }]);
 });
 
-it('without a deal your own cities are not yours for free either, once you offer to pay', async () => {
-  await open({ cities: [city(10, THEM, 0), city(12, 0, THEM)], payments: [...payments(THEM, 0)!, ...payments(0, THEM)!], ends_turn: 2 }, gift());
+it('says the War goes on without a deal, whatever you offer to pay', async () => {
+  await open({ cities: [city(10, THEM, 0), city(12, 0, THEM)], payments: [...payments(THEM, 0)!, ...payments(0, THEM)!] }, gift());
   click('answer-change');
   more('pay-gold', '10 Gold');
-  expect($('settle-no-deal')!.textContent).toContain('each side keeps what it holds');
+  expect($('settle-no-deal')!.textContent).toBe('Without a deal, the War goes on.');
 });
 
 /** Their team is two empires, 2 and 3, and you hold a city of each. */

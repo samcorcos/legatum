@@ -1011,12 +1011,12 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
         let rise = select(0.,smoothstep(5.,13.,v.at.z),wonder_of(own.hex) == FUJI);
         mark *= 1.-max(stony(p,lie.w,zoom),rise)*(1.-smoothstep(.5,.85,mark.a));
     }
-    // A road keeps most of its own pale earth under a country's tint, or it takes on a colour no road has. The border's line
-    // still crosses it.
+    // A road keeps most of its own pale earth under a country's tint, or it takes on a colour no road has. It stays whole under the
+    // stripes on occupied land too (`drawOccupied` in render.ts). The border's line, which is opaque, still crosses it.
     if mark.a > 0. && (own.hex.w&63u) != 0u {
         let road = course(p-middle(own.at),own.hex,wonder_of(own.hex),0.,1./zoom,from_walls(p-middle(own.at),own.hex));
         let bed = road.on*(1.-smoothstep(road.half_,road.half_+1.5,road.way-1.8*road.meets));
-        mark *= 1.-.75*bed*(1.-smoothstep(.5,.85,mark.a));
+        mark *= 1.-.75*bed*(1.-smoothstep(.88,.96,mark.a));
     }
     mark += hidden_line(vec3(p,v.at.z))*(1.-mark.a);
     // Fine unevenness of the paint itself.

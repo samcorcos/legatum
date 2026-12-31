@@ -5,6 +5,7 @@ import type { useGame } from '../../src/store';
 import { openGame, readSaveFile } from '../autosave';
 import { test, expect } from '../fixtures';
 import { PAY_WAR, paymentWar } from '../limitedWarSave';
+import { active, key } from '../missionSave';
 import { SIZES, shot } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
@@ -51,8 +52,6 @@ const ally = 3;
 const allied: War['edit'] = (s, held) => {
   for (const p of [s.players[ally], s.setup.players[ally]]) (p as unknown as { team: number }).team = loser;
   for (const id of held.slice(1, 3)) s.cities[id]!.occupied_from = ally;
-  const { tolls } = s.diplomacy.limited as { tolls: { countdown: { held: { city: number; legal: number }[] } }[] };
-  for (const claim of tolls[0]!.countdown.held) if (held.slice(1, 3).includes(claim.city)) claim.legal = ally;
 };
 
 for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
@@ -81,6 +80,25 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     const gold = Number(await t.id('pay-gold').locator('input').inputValue());
     await t.id('settlement-propose').click();
     expect(await t.orders()).toEqual([{ type: 'ProposeSettlement', to: loser, cities: [t.held[0]], concession: { payer: loser, recipient: winner, ...(gold && { gold }), resource: { resource: 'Coal', amount: 4 } } }]);
+  });
+
+  test('a mission of yours that this Peace can pay', async ({ page }) => {
+    // The Swiss mission 3-1 asks for 100 Gold for a city its army took; here it took two.
+    const t = await table(page, { edit: (s, held) => {
+      const people = (p: unknown) => Object.assign(p as object, { faction: 'Switzerland' });
+      people(s.setup.players[winner]);
+      const war = (s.diplomacy.relations.find((r) => r.a === winner && r.b === loser) as unknown as { war_id: number }).war_id;
+      Object.assign(people(s.players[winner]), { missions: { [key(3, 1)]: { ...active(2, 'Delhi', 3, []), started: turn - 9, demand: { payer: loser, war, fought: true, taken: held.slice(0, 2).sort((a, b) => a - b) } } } });
+    } });
+    await expect(t.id('settle-mission')).toHaveText(/^Mission “.+”: give back (Dresden or Munich|Munich or Dresden) for 100 Gold\.$/);
+    await whole(page);
+    await shot(page, size, '01b-a-mission-to-pay');
+    await coal(t);
+    await t.id('settle-ask').click();
+    await t.ready();
+    await expect(t.id('settle-mission')).toBeInViewport({ ratio: 1 });
+    await whole(page);
+    await shot(page, size, '03b-a-mission-with-a-payment');
   });
 
   test('locked terms they refuse', async ({ page }) => {

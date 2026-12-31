@@ -30,7 +30,11 @@ export function parseHeaders(text) {
   return rules;
 }
 
-const matches = (pattern, path) => (pattern.endsWith('*') ? path.startsWith(pattern.slice(0, -1)) : path === pattern);
+/** A pattern holds at most one `*`, which stands for any characters, slashes too. */
+const matches = (pattern, path) => {
+  const [start, end] = pattern.split('*');
+  return end === undefined ? path === pattern : path.length >= start.length + end.length && path.startsWith(start) && path.endsWith(end);
+};
 
 /** Serve `dir` on 127.0.0.1:`port` (0 picks a free one). Resolves to { url, close }. */
 export async function startStaticServer(port, dir) {

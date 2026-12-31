@@ -26,7 +26,7 @@ use legatum_core::diplomacy::{DiplomacyState, RelationState, pair};
 use legatum_core::flat_map::FlatMap;
 use legatum_core::history::Chronicle;
 use legatum_core::kind_set::KindSet;
-use legatum_core::limited_wars::{self, Conquest, Countdown, LimitedWars, Stormed, WarToll};
+use legatum_core::limited_wars::{self, Conquest, LimitedWars, Stormed, WarToll};
 use legatum_core::rng::Rng;
 use legatum_core::rules::barbarians::{BarbarianState, Camp};
 use legatum_core::state::{City, CityMemory, Map, TileMemory, Unit};
@@ -52,7 +52,7 @@ pub struct Prior {
     pub starts: Vec<Hex>,
 }
 
-/// What the Wars have cost and how close each is to its end, rebuilt from what the seat is told.
+/// What the Wars have cost, rebuilt from what the seat is told.
 /// `state` holds the sampled cities. Another two teams' War is known only by when it began.
 fn war_record(state: &GameState, view: &PlayerView) -> LimitedWars {
     let mut record = LimitedWars::default();
@@ -67,7 +67,6 @@ fn war_record(state: &GameState, view: &PlayerView) -> LimitedWars {
             since: began,
             units_lost: [0; 2],
             cities_destroyed: [0; 2],
-            countdown: None,
         };
         let front = known
             .wars
@@ -89,17 +88,6 @@ fn war_record(state: &GameState, view: &PlayerView) -> LimitedWars {
                 toll.cities_destroyed[i] = count(sides[i].cities / limited_wars::WEARY_PER_CITY)
                     .saturating_sub(taken.count() as u32);
             }
-            toll.countdown = w.ends_turn.map(|ends_turn| Countdown {
-                ends_turn,
-                tired: if sides[0].total >= limited_wars::WEARY {
-                    a
-                } else {
-                    b
-                },
-                held: (held.into_iter())
-                    .filter(|h| (w.cities.iter()).any(|c| c.city == h.city && (c.kept || c.waived)))
-                    .collect(),
-            });
         }
         record.tolls.push(toll);
     }
@@ -1110,7 +1098,9 @@ fn finished_mission(
         counts: Vec::new(),
         ran: None,
         auto: false,
+        cut_off: false,
         targets: Vec::new(),
+        demand: None,
         travellers: Default::default(),
         gifts: Default::default(),
         done_in: None,
@@ -1728,6 +1718,7 @@ mod tests {
         }
         v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().cities = 2;
         v.missions.push(MissionView {
+            demand: None,
             targets: Vec::new(),
             travellers: Default::default(),
             player: ENEMY,

@@ -530,6 +530,24 @@ it('shows the wonder selected on the same turn as its mission instead of the sta
   }
 });
 
+it('says who occupies a tile’s city and whose it is, to its owner, its holder and anyone else (#4607)', async () => {
+  const occupied = (me: number, holder: number, legal: number, tile = { q: 2, r: 1 }) => {
+    const v = view('Germany');
+    v.me = me;
+    v.players = (['Germany', 'Athens', 'Mongols'] as const).map((faction, id) => ({ id, team: id, faction, name: faction })) as never;
+    v.tiles.forEach((t) => { t.owner = holder; });
+    // The card reads tile 1,1: the city's centre, or land beside it.
+    v.cities = [{ id: 27, name: 'Munich', owner: holder, occupied_from: legal, pos: tile, population: 1, hp: 20, strength: 9, visible: true } as never];
+    return card(v);
+  };
+  expect(await occupied(0, 1, 0)).toMatch(/Athens.*War.*Munich: occupied by Athens, belongs to you/);
+  expect(await occupied(0, 1, 0, { q: 1, r: 1 })).toContain('Munich: occupied by Athens, belongs to you');
+  const mine = await occupied(0, 0, 1);
+  expect(mine).toContain('Munich: occupied by you, belongs to Athens');
+  expect(mine).not.toContain('Your territory');
+  expect(await occupied(0, 1, 2)).toContain('Munich: occupied by Athens, belongs to the Mongols');
+});
+
 it("shows an easier AI's unit at the strength it fights with", async () => {
   const v = view('India');
   const unit = { id: 1, owner: 0, kind: 'Spearman', pos: { q: 1, r: 1 }, hp: 100, strength: 20, ranged: 0, military: true, fortify: 0, level: 0 };
@@ -558,4 +576,32 @@ it("counts a rival's own numbers only once you have met it (#4553)", async () =>
   expect(await strength('India', 'Knight', 0, true)).toBe(45);
   // The level's cut comes off the ordinary unit too.
   for (const f of ['Aztecs', 'Rome'] as const) expect(await strength(f, 'Spearman', 20, false)).toBe(16);
+});
+
+it("leaves out a veteran's name until you have met its empire (#4677)", async () => {
+  const v = view('Rome');
+  const seat = (met: number[]) => ({ ...v, team: 0, diplomacy: { met, relations: [], proposals: [], actions: [], deals: false },
+    players: [v.players[0], { id: 1, team: 1, faction: 'Egypt', name: 'AI 1' }],
+    units: [{ id: 1, owner: 1, kind: 'Spearman', name: 'Falcons of Memphis', pos: { q: 1, r: 1 }, hp: 100, strength: 20, ranged: 0, military: true, fortify: 0, level: 3 }],
+  }) as unknown as PlayerView;
+  expect(await card(seat([1]))).toContain('Falcons of Memphis');
+  const stranger = await card(seat([]));
+  expect(stranger).toContain('Rival Spearman');
+  expect(stranger).not.toContain('Falcons');
+  // The end of the game names everyone, as on the map.
+  const over = await card({ ...seat([]), finished: true });
+  expect(over).toContain('Falcons of Memphis');
+  expect(over).toContain('Egyptian');
+});
+
+it('shows a level 6 unit as level 5 until you have met Sparta, the only people with a sixth level (#4677)', async () => {
+  const v = view('Rome');
+  const seat = (met: number[], level: number) => ({ ...v, team: 0, diplomacy: { met, relations: [], proposals: [], actions: [], deals: false },
+    players: [v.players[0], { id: 1, team: 1, faction: 'Sparta', name: 'AI 1' }],
+    units: [{ id: 1, owner: 1, kind: 'Spearman', pos: { q: 1, r: 1 }, hp: 100, strength: 20, ranged: 0, military: true, fortify: 0, level }],
+  }) as unknown as PlayerView;
+  expect(await card(seat([1], 6))).not.toBe(await card(seat([1], 5)));
+  const stranger = await card(seat([], 6));
+  expect(stranger).toContain('Rival Spearman');
+  expect(stranger).toBe(await card(seat([], 5)));
 });

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { openLedger } from '../missions/state';
 import { useGame } from '../store';
 import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPrompt';
@@ -5,23 +6,33 @@ import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPro
 export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
 import { queueDiplomacy } from '../diplomacy';
 import { headNameIfMet, headNamesIfMet, nameIfMet } from '../empires';
+import { counted } from '../plural';
 import { withThe } from '../resources';
-import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareWithAlliesHint, joinButtonLabel, pactAgainst, pactBetrayal, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
+import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, PACT_UNKNOWN_LEADER, PACT_UNKNOWN_MEMBER, pactAgainst, pactBetrayal, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { BreakdownTable, Icon } from './bits';
 import { Amounts } from './Amounts';
 import { Tip } from './Tip';
 import type { PactView, PlayerView } from '../types';
 
-/** The pact figure's breakdown, for a tooltip: each member's army points near the target, the total and the launch line. */
+/** The pact figure's breakdown, for a tooltip: each member's army points near the target, the total and the launch line. With an unmet empire in it, only the armies you know and no total. */
 export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView }) {
   const b = pactBreakdown(view, pact);
   if (!b) return null;
   const againstYou = pact.target === view.team;
+  const title = b.need === null ? 'Members’ army points' : againstYou ? 'Their pledged army points near you' : 'Pledged army points near them';
   return <>
-    <BreakdownTable b={{ total: b.total, parts: b.rows }} title={againstYou ? 'Their pledged army points near you' : 'Pledged army points near them'} plain />
-    {!againstYou && <div className="bd-note">Needed to declare War together: {b.need.toLocaleString('en-US')} army points, as many as they have.</div>}
-    <div className="bd-note">{pactReachRule(againstYou)}</div>
+    {b.total !== null
+      ? <BreakdownTable b={{ total: b.total, parts: b.rows.map(([label, points]) => [label, points ?? 0]) }} title={title} plain />
+      : <div className="bd">
+        <div className="bd-title">{title}</div>
+        {b.rows.map(([label, points]) => <div className={`bd-row${points ? '' : ' muted'}`} key={label}>
+          <span>{label}</span><span>{points === null ? '?' : points.toLocaleString('en-US')}</span>
+        </div>)}
+      </div>}
+    {!againstYou && b.need !== null && <div className="bd-note">Needed to declare War together: {b.need.toLocaleString('en-US')} army points, as many as they have.</div>}
+    {b.total === null && <div className="bd-note">{b.need === null ? PACT_UNKNOWN_LEADER : PACT_UNKNOWN_MEMBER}</div>}
+    {b.need !== null && <div className="bd-note">{pactReachRule(againstYou)}</div>}
   </>;
 }
 
@@ -59,7 +70,7 @@ export function RivalWin({ view, rival }: { view: PlayerView; rival: Rival }) {
   return <div className="rival-win" data-testid="rival-win">
     {at && <p className="rival-win-line muted">{at}</p>}
     {pledged && !view.finished && <p className="rival-win-line muted" data-testid="rival-pledge-queued">You join the coalition next turn.</p>}
-    {blocked && <p className="rival-win-line muted" data-testid="rival-declare-blocked">You cannot declare War on {people} now: <Amounts text={blocked} /></p>}
+    {blocked && <p className="rival-win-line muted" data-testid="rival-declare-blocked"><Amounts text={declareBlockedLine(people, blocked)} /></p>}
     <div className="rival-win-actions">
       <AllianceOffers view={view} offers={rival.offers} />
       <button className="link" onClick={openLedger}>Score ledger</button>
@@ -73,7 +84,7 @@ export function RivalWin({ view, rival }: { view: PlayerView; rival: Rival }) {
  * to the coalition pact in one confirmation; with none, it is the pledge alone, and declaring War is a quieter link.
  * Already at War with it, the strip offers the Alliances alone.
  */
-export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coalition }) {
+export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; rival: Coalition; /** The race column's card: opens the race table, which has the lines a short window leaves out here. */ onDetails?: () => void }) {
   const orders = useGame((s) => s.orders[s.seat] ?? []);
   const editOrders = useGame((s) => s.editOrders);
   const people = headNameIfMet(view, rival.team);
@@ -107,18 +118,27 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const joins = declareLabel === DECLARE_AND_JOIN;
   const pledged = !!(pledge && pledge.type === 'Coalition' && pledge.join);
   const quietDeclare = pledgeOffered || pledged || (!allies.length && member);
+  // A short window folds two or more queued lines into a count, and its link leads to every Cancel.
+  const given = (declared ? 1 + rival.offers.filter((o) => offered(o.team)).length : 0) + (pledge ? 1 : 0);
+  const folds = !!onDetails && given > 1;
+  const offers = !declared && !canDeclare && rival.offers.length > 0;
+  const idle = !given && !pledgeOffered && !canDeclare;
+  const holding = !!view.standings.find((s) => s.team === rival.team)?.victory_hold;
+  const details = useRef<HTMLButtonElement>(null);
+  // The queued War's Cancel takes the focus where it shows; folded away, the link does.
+  useEffect(() => { if (justJoined && folds) details.current?.focus(); }, [justJoined, folds]);
   const reason = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;
-  return <div className="rv-coalition" data-testid="coalition-strip" role="group" aria-label={`Against ${people}`}>
-    <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{coalitionLine(view, rival)}</p>
-    {!declared && (!pactText || (others.length > 0 && pact?.launched === undefined)) && <p className="rv-coalition-line muted">{atWar}</p>}
-    {pactText && <p className="rv-coalition-line muted" data-testid="coalition-pact">
+  return <div className={`rv-coalition${folds ? ' rv-coalition-folds' : idle ? ' rv-coalition-idle' : ''}`} data-testid="coalition-strip" role="group" aria-label={`Against ${people}`} tabIndex={-1}>
+    <p className={`rv-coalition-line${holding ? ' rv-coalition-holding' : ''}`}><Icon name="ui-alert" size={13} />{coalitionLine(view, rival)}</p>
+    {!declared && (!pactText || (others.length > 0 && pact?.launched === undefined)) && <p className="rv-coalition-line muted rv-coalition-wars">{atWar}</p>}
+    {pactText && <p className="rv-coalition-line muted rv-coalition-pact" data-testid="coalition-pact">
       {pact?.parts?.length ? <Tip placement="left" className="rv-coalition-tip" content={<PactBreakdown view={view} pact={pact} />}>{pactText}</Tip> : pactText}
       {!view.finished && member && !pledge && pact?.launched === undefined && <> <button className="link" data-testid="leave-coalition" onClick={() => setPledge(false)}>Leave</button></>}
     </p>}
     {!view.finished && pact && (pledgeOffered || pledged || member) && pact.betrayal_through !== undefined &&
-      <p className="rv-coalition-line"><Icon name="ui-alert" size={13} />{pactBetrayal(view, pact)}</p>}
-    {!view.finished && joinBlocked && <p className="rv-coalition-line muted" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={reason(joinBlocked)} /></p>}
-    {blocked && !view.finished && <p className="rv-coalition-line muted" data-testid="rival-declare-blocked">You cannot declare War on {people} now: <Amounts text={blocked} /></p>}
+      <p className="rv-coalition-line rv-coalition-betrayal"><Icon name="ui-alert" size={13} />{pactBetrayal(view, pact, pledged)}</p>}
+    {!view.finished && joinBlocked && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={reason(joinBlocked)} /></p>}
+    {blocked && !view.finished && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="rival-declare-blocked"><Amounts text={declareBlockedLine(people, blocked)} /></p>}
     {!view.finished && declared && <>
       <QueuedDiplomacyLine name={`War on ${withThe(nameIfMet(view, rival.team))}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
         {warStarts}
@@ -130,14 +150,16 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
     {!view.finished && pledge && <QueuedDiplomacyLine name={pledge.type === 'Coalition' && pledge.join ? 'Joining the coalition' : 'Leaving the coalition'} testId="coalition-queued-pledge" onCancel={() => setPledge(null)}>
       starts next turn
     </QueuedDiplomacyLine>}
-    {!view.finished && !declared && <div className="rv-coalition-actions">
-      {pledgeOffered && <Tip placement="left" content={pactRule(pact!)}>
+    {!view.finished && (!declared || onDetails) && <div className="rv-coalition-actions">
+      {!declared && pledgeOffered && <Tip placement="left" content={pactRule(pact!)}>
         <button className="btn" data-testid="pledge-coalition" onClick={() => setPledge(true)}>Join the coalition</button>
       </Tip>}
-      {canDeclare && <button className={quietDeclare ? 'link' : 'btn'} data-testid="join-coalition" title={allies.length ? declareWithAlliesHint(people, allies.map((t) => headNameIfMet(view, t)), joins) : undefined} onClick={() => (allies.length ? openJoinCoalition(view, rival.team, allies) : openDeclareWar(view, rival.team))}>
+      {!declared && canDeclare && <button className={quietDeclare ? 'link' : 'btn'} data-testid="join-coalition" title={allies.length ? declareWithAlliesHint(people, allies.map((t) => headNameIfMet(view, t)), joins) : undefined} onClick={() => (allies.length ? openJoinCoalition(view, rival.team, allies) : openDeclareWar(view, rival.team))}>
         {declareLabel}
       </button>}
-      {!canDeclare && <AllianceOffers view={view} offers={rival.offers} />}
+      {offers && <AllianceOffers view={view} offers={rival.offers} />}
+      {folds && <span className="rv-coalition-given">{counted(given, 'order')} given.</span>}
+      {onDetails && <button ref={details} type="button" className="link rv-coalition-details" data-testid="coalition-details" onClick={onDetails}>{folds ? 'See or cancel' : offers ? 'Details and offers' : 'Full details'}</button>}
     </div>}
   </div>;
 }

@@ -5,6 +5,7 @@ use crate::composition;
 use crate::purchase_defense::purchased_defender;
 use crate::scripted::{Planner, tag};
 use crate::settlement::Burnt;
+use crate::supply_value::production_worth;
 use legatum_core::data;
 use legatum_core::view::{CityDetail, CityView, ProductionOption, UnitView};
 use legatum_core::{
@@ -1947,16 +1948,40 @@ impl Planner<'_> {
 
     /// `air_guard_fighters`: how many guard aircraft are still missing while enemy aircraft are
     /// known. Fighters, Biplanes (they upgrade) and those being built or bought this turn count.
+    /// A Biplane doesn't once we can build a better guard but lack the materials to upgrade it: with
+    /// Jet Engines and no Microchips it stays a Biplane, which guards a smaller area than a Fighter.
+    /// Each Biplane is checked alone, so materials for one upgrade keep them all counted.
     pub(crate) fn guard_fighters_missing(&self) -> i32 {
         let want = self.decisions.air_guard_fighters;
         if want <= 0 || self.difficulty == AiDifficulty::Easy || !self.air_front() {
             return 0;
         }
         let v = self.view();
+        let builds_better = self
+            .ctx
+            .own_cities
+            .iter()
+            .filter_map(|c| c.detail.as_ref())
+            .flat_map(|d| &d.options)
+            .any(|o| matches!(o.item, ProductionItem::Unit { unit } if crate::air::front::is_guard(unit)));
+        let stock = builds_better.then(|| crate::supply::Stock::of(v));
+        let stuck = |a: &legatum_core::view::AircraftView| {
+            a.kind == UnitKind::Biplane
+                && stock
+                    .as_ref()
+                    .zip(a.upgrade_options.first())
+                    .is_some_and(|(stock, o)| {
+                        !stock.covers(&legatum_core::industry::upgrade_supply_needs(
+                            v.rule_experiments,
+                            a.kind,
+                            o.to,
+                        ))
+                    })
+        };
         let based = v
             .aircraft
             .iter()
-            .filter(|a| a.owner == v.me && data::is_fighter(a.kind))
+            .filter(|a| a.owner == v.me && data::is_fighter(a.kind) && !stuck(a))
             .count();
         let is_fighter_item = |item: &ProductionItem| matches!(item, ProductionItem::Unit { unit } if data::is_fighter(*unit));
         let building = self
@@ -4574,6 +4599,39 @@ impl Planner<'_> {
         }
     }
 
+    /// What India's Revenue Office is worth to `c` beyond a Market, at the rate at which `market`
+    /// prices a Market's Gold: the corruption it halves, from the engine's own yields with it
+    /// built. 0 in a city without corruption.
+    fn halved_corruption_value(&self, c: &CityView, office: ProductionItem, market: i32) -> i32 {
+        let ProductionItem::Building { building } = office else {
+            return 0;
+        };
+        if self.faction != Faction::India {
+            return 0;
+        }
+        let after = self
+            .view()
+            .research
+            .unlocks
+            .iter()
+            .find(|u| u.item == office)
+            .and_then(|u| u.cities.iter().find(|u| u.city == c.id));
+        let now = c.detail.as_ref().and_then(|d| d.idle_yields.as_ref());
+        let (Some(after), Some(now)) = (after, now) else {
+            return 0;
+        };
+        let plain = production_worth(
+            self.view()
+                .rule_experiments
+                .building_stats_for(self.faction, building)
+                .yields,
+        );
+        // Without corruption, a Market's 3 Gold and Printing Press's 4 Gold have the same production
+        // worth. Easier-level yield cuts can only lower it.
+        let gain = production_worth(after.yields_after.total - now.total);
+        market * (gain - plain).max(0) / plain
+    }
+
     fn item_base_value(&self, ci: usize, c: &CityView, opt: &ProductionOption, t: &Tally) -> i32 {
         let k = self.knobs;
         let ctx = &self.ctx;
@@ -5895,7 +5953,10 @@ impl Planner<'_> {
                             {
                                 base /= 3;
                             }
-                            base + toll + self.swiss_market_priority() + goal
+                            base + toll
+                                + self.swiss_market_priority()
+                                + goal
+                                + self.halved_corruption_value(c, opt.item, base)
                         }
                         BuildingKind::Library => 80 + k.science * 4,
                         BuildingKind::YamRelayStation => self.hall_value(c, opt.turns),
@@ -9002,6 +9063,97 @@ mod india_office_tests {
         );
     }
 
+    /// The Office's score in India's city `distance` tiles from the capital, less a plain
+    /// Market's, from the view the AI plays on, and the yields the engine says it adds.
+    fn office_beyond_a_market(distance: i32, printing_press: bool) -> (i32, legatum_core::Yields) {
+        use legatum_core::{Hex, PlayerId, TechId, UnitKind, ViewDetail, game, rules, view};
+        let mut s = crate::fixture::peaceful_deals_game(2);
+        let me = PlayerId(1);
+        s.setup.players[1].faction = Faction::India;
+        s.players[1].faction = Faction::India;
+        s.players[1].techs.insert(TechId::Currency);
+        if printing_press {
+            s.players[1].techs.insert(TechId::PrintingPress);
+        }
+        let capital = s.capital_of(me).unwrap().pos;
+        let (col, row) = capital.to_offset();
+        let at = Hex::from_offset(col + distance, row);
+        let settler = game::spawn_unit(&mut s, me, UnitKind::Settler, at);
+        rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        let city = s.cities.values_mut().find(|c| c.pos == at).unwrap();
+        city.population = 8;
+        city.buildings
+            .extend([BuildingKind::Workshop, BuildingKind::Forge]);
+        let id = city.id;
+        legatum_core::visibility::update_explored(&mut s);
+        let public = view::public_view(&s);
+        let v = view::player_view_detail(&s, me, &public, ViewDetail::Decisions);
+        let p = crate::fixture::planner(&v, 7);
+        let office = ProductionItem::Building {
+            building: BuildingKind::Market,
+        };
+        let c = v.cities.iter().find(|c| c.id == id).unwrap();
+        let ci = p.ctx.own_cities.iter().position(|c| c.id == id).unwrap();
+        let d = c.detail.as_ref().unwrap();
+        let opt = d.options.iter().find(|o| o.item == office).unwrap();
+        let tally = Tally {
+            army: 3,
+            rangers: 1,
+            scouts: 1,
+            settler_pipeline: 0,
+            relay_started: false,
+            sites: 0,
+        };
+        let mut plain = v.clone();
+        plain.research.unlocks.retain(|u| u.item != office);
+        let market = crate::fixture::planner(&plain, 7).item_base_value(ci, c, opt, &tally);
+        assert!(market > 0);
+        let mut built = s.clone();
+        built
+            .cities
+            .get_mut(&id)
+            .unwrap()
+            .buildings
+            .insert(BuildingKind::Market);
+        let yields = |s: &legatum_core::GameState| {
+            legatum_core::economy::city_yields_for(s, &s.cities[&id], None).total
+        };
+        let quoted = v
+            .research
+            .unlocks
+            .iter()
+            .find(|u| u.item == office)
+            .unwrap();
+        let quoted = quoted.cities.iter().find(|u| u.city == id).unwrap();
+        assert_eq!(quoted.yields_after.total, yields(&built));
+        (
+            p.item_base_value(ci, c, opt, &tally) - market,
+            yields(&built) - yields(&s),
+        )
+    }
+
+    #[test]
+    fn an_office_near_the_capital_scores_as_a_market() {
+        for printing_press in [false, true] {
+            let (extra, adds) = office_beyond_a_market(4, printing_press);
+            let gold = 3 + i32::from(printing_press);
+            assert_eq!(adds, legatum_core::Yields::new(0, 0, gold, 0));
+            assert_eq!(extra, 0);
+        }
+    }
+
+    #[test]
+    fn an_office_far_from_the_capital_also_scores_the_corruption_it_halves() {
+        let (far, adds) = office_beyond_a_market(9, false);
+        assert!(
+            adds.food > 0 && adds.production > 0 && adds.science > 0,
+            "{adds:?}"
+        );
+        let (farther, more) = office_beyond_a_market(12, false);
+        assert!(more.food > adds.food, "{more:?}");
+        assert!(far > 0 && farther > far, "{far} {farther}");
+    }
+
     #[test]
     fn provincial_office_values_diwan_preparation() {
         let mut view = ViewBuilder::new(24, 16)
@@ -11229,6 +11381,48 @@ mod obsolete_and_thrashing_tests {
         }];
         p.keep_guard_builds();
         assert!(p.orders.is_empty(), "the Fighter under way is finished");
+    }
+
+    /// With Jet Engines a Biplane becomes a Jet Fighter, which needs Microchips.
+    #[test]
+    fn a_biplane_that_cannot_upgrade_is_no_guard_once_fighters_can_be_built() {
+        let guards = |offered: UnitKind, chips: i32, planes: UnitKind| {
+            let mut v = sparta_industrial_view(off(8, 8), &[(offered, 400, 8)]);
+            let seen = ViewBuilder::new(28, 18)
+                .city(1, ME, off(8, 8), 6)
+                .aircraft(30, planes, 1)
+                .aircraft(31, planes, 1)
+                .build();
+            v.aircraft = seen.aircraft;
+            v.rule_experiments.industry = true;
+            for a in &mut v.aircraft {
+                a.upgrade_options = vec![legatum_core::view::AircraftUpgradeOption {
+                    via: UnitKind::Fighter,
+                    to: UnitKind::JetFighter,
+                    cost: 130,
+                }];
+            }
+            let mut rival = v.cities[0].clone();
+            rival.id = legatum_core::CityId(9);
+            rival.owner = ENEMY;
+            rival.pos = off(13, 8);
+            rival.detail = None;
+            v.cities.push(rival);
+            v.air_sightings.push(legatum_core::view::AirSighting {
+                owner: ENEMY,
+                kind: UnitKind::Bomber,
+                city: legatum_core::CityId(9),
+            });
+            v.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, chips, 0)].into();
+            let mut p = hard_planner(&v);
+            p.decisions.air_guard_fighters = 5;
+            p.guard_fighters_missing()
+        };
+        use UnitKind::{Biplane, Fighter};
+        assert_eq!(guards(Fighter, 0, Biplane), 5, "stuck Biplanes");
+        assert_eq!(guards(Fighter, 10, Biplane), 3, "they can upgrade");
+        assert_eq!(guards(Biplane, 0, Biplane), 3, "nothing better to build");
+        assert_eq!(guards(Fighter, 0, Fighter), 3, "Fighters always count");
     }
 
     /// On Hard, a top-scored aircraft may take the Oil a ground unit under way holds (unless
