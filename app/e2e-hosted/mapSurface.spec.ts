@@ -1046,13 +1046,15 @@ test.describe('optional Rust map surface', () => {
           if (started && anim && queue?.replay) {
             const end = queue.end, giveUp = performance.now() + 20_000;
             queue.end = 60_000;
-            while (!visible && performance.now() < giveUp) {
+            while (!visible && store.getState().anim === anim && performance.now() < giveUp) {
               await new Promise(requestAnimationFrame);
               const strip = document.querySelector('[data-testid="fight-strip"]');
               visible = !!strip?.checkVisibility({ visibilityProperty: true }) && strip.clientWidth > 0 && strip.clientHeight > 0;
             }
             queue.end = end;
-            store.setState({ anim: { ...anim, start: performance.now() } });
+            // A replay that something else ended or replaced is not started again: that is a failure.
+            visible &&= store.getState().anim === anim;
+            if (visible) store.setState({ anim: { ...anim, start: performance.now() } });
           }
           return { lines: s.report!.lines[s.seat], events: s.report!.events[s.seat], replay: started && queue?.replay, visible };
         }, open.pos);
