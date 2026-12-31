@@ -139,8 +139,11 @@ change) or to CI, build scripts, dependencies, network or security code always w
 3. **Pinned tapes.** Recorded game tapes and their hashes live in `crates/sim/tests/fixtures/`. A rule
    change that is meant to change their outcomes also changes the hashes: regenerate them with
    `tools/sim/repin.sh`, review the diff, and say in the pull request why games changed. No test fails when
-   the AI plays differently, so a pull request that touches `crates/core` or `crates/ai` includes the table
-   from `tools/sim/compare_games.py --base origin/master`, and says why any listed game changed.
+   the AI plays differently, so a pull request that touches `crates/core` or `crates/ai` says why any
+   listed game changed. The Changed games workflow puts the list in its run summary: the pull request
+   merged with master, against master. `tools/sim/compare_games.py --base origin/master` prints the same
+   kind of table locally, for your branch against the most recent common ancestor of your branch and
+   `origin/master`.
 4. **Saves carry a rules version.** Any change to the rules or to the serialized state bumps
    `legatum_core::RULES_VERSION` by adding one new `crates/core/rules-changes/<date>-<slug>.md` file.
    Use lowercase letters, digits and hyphens. Explain the change there. A revert adds another file.

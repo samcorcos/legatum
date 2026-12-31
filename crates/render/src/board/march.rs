@@ -30,6 +30,9 @@ pub struct Foot {
     /// The share of the round at which it leaves the stone, and for how much of the round it is off it.
     pub lift: f32,
     pub swing: f32,
+    /// Two swings in one round of the upper body, evenly spaced.
+    #[serde(default)]
+    pub twice: bool,
 }
 
 /// One that turns by the ground it covers, on the march and as the piece turns on its spot. Every other movement of its bone
@@ -80,7 +83,8 @@ pub fn rolled(ground: f32) -> [u8; 2] {
 impl Foot {
     /// How much of the clip it takes at a point of the round. It bears weight where that is 0.
     fn lifted(&self, phase: f32) -> f32 {
-        let k = (phase - self.lift).rem_euclid(1.) / self.swing;
+        let period = if self.twice { 0.5 } else { 1. };
+        let k = (phase - self.lift).rem_euclid(period) / self.swing;
         // It lands and lifts on a row, though a third or a 48th is never quite one in these numbers.
         let edge = k.min(1. - k);
         if edge < 1e-3 {
@@ -107,10 +111,23 @@ impl Gait {
             return Err("a gait that ends a hex in the middle of a step".into());
         }
         let whole = |f: &Foot| {
-            !f.bones.is_empty() && (0. ..1.).contains(&f.lift) && f.swing > 0. && f.swing <= 0.5
+            !f.bones.is_empty()
+                && (0. ..1.).contains(&f.lift)
+                && f.swing > 0.
+                && f.swing <= if f.twice { 0.25 } else { 0.5 }
         };
         if !self.feet.iter().all(whole) {
             return Err("a foot that is off the ground too long, or never".into());
+        }
+        if self.feet.iter().any(|f| f.twice)
+            && !(self.passes
+                && self.cycles == 0.5
+                && self.feet.len() == 2
+                && self.feet.iter().all(|f| f.twice))
+        {
+            return Err(
+                "a two-step walk needs two passing feet, each lifting twice in two hexes".into(),
+            );
         }
         if self.passes && self.feet.is_empty() {
             return Err("a walk without feet".into());
@@ -227,8 +244,13 @@ impl Gait {
     }
 }
 
-/// Foot soldiers take one step per hex unless their pack says otherwise (`Gait::cycles`). A horse needs the full cycle to
-/// bring its hind legs through. Both blend over the outer quarter-step.
+/// A blow can start in mid-step. Keep the existing idle blend and ease what remains of the walk back to rest.
+pub fn close(rest: u8, ms: f32) -> u8 {
+    255 - (f32::from(255 - rest) * relief::smooth(0., 210., ms)).round() as u8
+}
+
+/// The caller counts half rounds using [`Gait::cycles`]. A soldier with [`Foot::twice`] takes two steps
+/// per half round. A horse without a gait needs a full round per hex to bring its hind legs through.
 pub fn step(share: f32, steps: f32, bones: u32) -> (f32, u8) {
     let steps = if bones == 32 { 2. * steps } else { steps };
     let edge = steps * share.min(1. - share);
@@ -599,6 +621,56 @@ mod tests {
         let walk = &all[first..first + count];
         let foot = |f: &Foot| f.bones[0];
 
+        // A hit on the march used to put the Scout's feet back under him in a single frame (18 px).
+        // Check the approach as well as that last frame. East at 1.25x, 30 Hz, with eight frame offsets.
+        if gait.feet[0].twice {
+            let screen = |v: DVec3| {
+                let (s, c) = 50_f64.to_radians().sin_cos();
+                let f = 500. / 19.8_f64.to_radians().tan();
+                glam::dvec2(v.y, -v.x * s - v.z * c) * (f / (f / 1.25 + v.x * c - v.z * s))
+            };
+            let level = pack.models.values().next().unwrap().levels.last().unwrap();
+            for k in gait.feet.iter().map(foot) {
+                let soles: Vec<_> = level
+                    .corners
+                    .clone()
+                    .map(|i| i as usize)
+                    .filter(|&i| {
+                        share(&b.holds[i], &[k]) == 255 && pack.corners[i].position[2] < 3.802
+                    })
+                    .map(|i| DVec3::from(pack.corners[i].position.map(f64::from)))
+                    .collect();
+                assert!(!soles.is_empty(), "{name} foot {k}");
+                let standing = all[usize::from(idle.first)][k];
+                for end in [225., 250., 300., 375., 425.] {
+                    for offset in 0..8 {
+                        let mut last = standing;
+                        for tick in 0..=14 {
+                            let left = (tick as f32 - offset as f32 / 8.).max(0.) * 1000. / 30.;
+                            let (phase, rest) = step((end - left).max(0.) / 500., 1., 0);
+                            let ([a, b], part) = march.at(phase);
+                            let weight = f64::from(close(rest, left)) / 255.;
+                            let (a, b) = (all[usize::from(a)][k], all[usize::from(b)][k]);
+                            let t = f64::from(part) / 255.;
+                            let now = (
+                                (a.0 * (1. - t) + b.0 * t) * (1. - weight) + standing.0 * weight,
+                                a.1.lerp(b.1, t).lerp(standing.1, weight),
+                            );
+                            for p in &soles {
+                                let px = screen(last.0 * *p + last.1)
+                                    .distance(screen(now.0 * *p + now.1));
+                                assert!(
+                                    px < 5.,
+                                    "{name} foot {k}, interrupted at {end} ms: {px} px"
+                                );
+                            }
+                            last = now;
+                        }
+                    }
+                }
+            }
+        }
+
         for (i, row) in walk.iter().enumerate() {
             for k in gait.feet.iter().map(foot) {
                 let (now, next) = (row[k].0, walk[(i + 1) % count][k].0);
@@ -753,6 +825,7 @@ mod tests {
             bones: vec![bone],
             lift,
             swing: 0.5,
+            twice: false,
         };
         let short = Clip { count: 8, ..clip };
         // So is one that lands on the row where the next lifts, wherever that row is.
