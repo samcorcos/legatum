@@ -339,7 +339,7 @@ function roundsOf(events: Event[], ordered: boolean): Rounds {
 /** Every fight and move of `events` on one clock: the ranged phase, then the movement rounds with their clashes. */
 function planFor(events: Event[], before: PlayerView | null, after: PlayerView, pace: Pace, ordered = false, rush = 0): CombatPlan {
   // A bombarding hit (rules 141) does no health damage but lands: show its impact like a hit.
-  const bombarded = (at: Hex) => events.some((x) => (x.type === 'CityBombarded' || (x.type === 'CityRazed' && x.bombed) || (x.type === 'BarbarianCampCleared' && x.bombed)) && x.at.q === at.q && x.at.r === at.r);
+  const bombarded = (at: Hex) => events.some((x) => (x.type === 'CityBombarded' || (x.type === 'BarbarianCampCleared' && x.bombed)) && x.at.q === at.q && x.at.r === at.r);
   const unitOf = (id: number | null): UnitView | null => id == null ? null
     : after.units.find((u) => u.id === id) ?? before?.units.find((u) => u.id === id) ?? null;
   const cityOf = (id: number) => after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id) ?? null;

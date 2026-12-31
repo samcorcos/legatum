@@ -578,6 +578,11 @@ dialog.diplomacy-takeover::backdrop {
   .diplo-hero-portrait { --pw: 66px; --ph: 82px; }
   .diplo-hero-name { font-size: 22px; }
   .empire-detail { padding: 14px 16px 16px; }
+  /* A War's longest text (who started it, weariness) still leaves Make a deal in view. */
+  .diplo-empire-hero { padding-bottom: 8px; }
+  .diplo-relation-summary { padding: 4px 0 2px; }
+  .diplo-relation-summary > p { margin: 2px 0; }
+  .diplo-actions-ledger { margin-top: 4px; padding-top: 6px; }
 }
 
 /* Narrow desktop / tablet (1000px wide) */
@@ -736,6 +741,8 @@ dialog.diplomacy-takeover::backdrop {
 
 /* The leader screen: what they would agree to, then a few clear actions */
 .leader-agree { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
+/* First in the ledger, it has the ledger's own rule above it. */
+.diplo-actions-ledger > .leader-agree:first-child { padding-top: 0; border-top: 0; }
 .leader-agree h4 { margin: 0; }
 .leader-agree-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); gap: 8px 18px; align-items: center; }
 .leader-agree-kind { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }

@@ -1373,7 +1373,7 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
     }
     let unit = spawn_unit(&mut sacked, C, UnitKind::Tank, at.neighbors()[0]);
     let (sacked, _) = turn(&sacked, &[(C, Order::MoveUnit { unit, to: at })]);
-    // Anyone may shell it once it stands empty, B included.
+    // Anyone may shell it once it stands empty, B included, but nobody destroys it that way.
     let shelled = |by: PlayerId| {
         let mut s = w.s.clone();
         for id in &garrison {
@@ -1382,23 +1382,20 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
         let unit = spawn_unit(&mut s, by, UnitKind::Archer, at.neighbors()[0]);
         turn(&s, &[(by, Order::RangedAttack { unit, target: at })]).0
     };
-    let own = shelled(B);
-    for (s, by) in [(sacked, C), (shelled(C), C), (own.clone(), B)] {
-        for p in [A, B, by] {
-            let stopped = s.player(p).campaigns[0].stopped.as_deref();
-            assert_eq!(stopped, Some(crate::campaigns::DESTROYED), "{p:?}");
-        }
-        if by == B {
-            continue;
-        }
-        assert!(!s.cities.contains_key(&city));
-        assert_eq!((destroyed(&s, A, C), destroyed(&s, B, C)), (0, 1));
-        assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 1);
-        assert!(s.diplomacy.unwrap().limited.destroyed.is_empty());
+    for by in [B, C] {
+        let s = shelled(by);
+        assert_eq!(s.cities[&city].population, 1, "{by:?}");
+        assert_eq!(limited_wars::conquest_points(&s, s.team_of(by)), 0);
+        assert_eq!((destroyed(&s, A, by), destroyed(&s, B, C)), (0, 0));
     }
-    assert!(!own.cities.contains_key(&city));
-    assert_eq!(limited_wars::conquest_points(&own, own.team_of(B)), 0);
-    assert_eq!((destroyed(&own, A, B), destroyed(&own, B, A)), (0, 0));
+    for p in [A, B, C] {
+        let stopped = sacked.player(p).campaigns[0].stopped.as_deref();
+        assert_eq!(stopped, Some(crate::campaigns::DESTROYED), "{p:?}");
+    }
+    assert!(!sacked.cities.contains_key(&city));
+    assert_eq!((destroyed(&sacked, A, C), destroyed(&sacked, B, C)), (0, 1));
+    assert_eq!(limited_wars::conquest_points(&sacked, sacked.team_of(C)), 1);
+    assert!(sacked.diplomacy.unwrap().limited.destroyed.is_empty());
 }
 
 #[test]
@@ -1420,26 +1417,27 @@ fn a_plane_shot_down_before_its_base_falls_counts_for_the_fighter_only() {
     let mut w = world();
     war(&mut w.s, B, C);
     let home = w.b[1];
-    w.s.cities.get_mut(&home).unwrap().population = 1;
     w.s.cities.get_mut(&home).unwrap().hp = 0;
     let near = add_city(&mut w.s, A, Hex::from_offset(10, 9), 4);
-    let far = add_city(&mut w.s, C, Hex::from_offset(18, 9), 4);
     let base = |s: &mut GameState, city: CityId, kind: UnitKind| {
         crate::rules::air::base_new(s, city, kind);
         s.aircraft.last().unwrap().id
     };
     base(&mut w.s, near, UnitKind::Fighter);
     let ours = base(&mut w.s, home, UnitKind::Bomber);
-    let theirs = base(&mut w.s, far, UnitKind::Bomber);
     let (from, to) = (w.s.cities[&near].pos, w.s.cities[&home].pos);
     spawn_unit(&mut w.s, B, UnitKind::Scout, from.neighbors()[0]);
-    spawn_unit(&mut w.s, C, UnitKind::Scout, to.neighbors()[0]);
+    let taker = spawn_unit(&mut w.s, C, UnitKind::Spearman, to.neighbors()[0]);
     let lost = |hp: i32| {
         let mut s = w.s.clone();
         s.aircraft.iter_mut().find(|a| a.id == ours).unwrap().hp = hp;
-        let strike = |plane, target| Order::AirStrike { plane, target };
-        let (s, _) = turn(&s, &[(B, strike(ours, from)), (C, strike(theirs, to))]);
-        assert!(!s.cities.contains_key(&home) && s.aircraft.iter().all(|a| a.id != ours));
+        let strike = Order::AirStrike {
+            plane: ours,
+            target: from,
+        };
+        let walk = Order::MoveUnit { unit: taker, to };
+        let (s, _) = turn(&s, &[(B, strike), (C, walk)]);
+        assert!(s.cities[&home].owner == C && s.aircraft.iter().all(|a| a.id != ours));
         let units = |by: PlayerId| {
             let (b, by) = (s.team_of(B), s.team_of(by));
             limited_wars::weariness(&s, b, by).unwrap().units / 4

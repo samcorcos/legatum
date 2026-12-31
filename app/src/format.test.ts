@@ -1172,7 +1172,7 @@ describe('upgrade report', () => {
   });
 });
 
-describe('air strike volleys and bombardment city destruction (#1719)', () => {
+describe('air strike volleys and bombardment (#1719)', () => {
   const b = (total: number) => ({ total, parts: [] });
   const strike = (attacker: number, damage: number, hpAfter: number): Event => ({
     type: 'Battle',
@@ -1283,7 +1283,7 @@ describe('air strike volleys and bombardment city destruction (#1719)', () => {
     expect(unknownCityLines[0].text).toBe("Your 2 Bombers struck Hollow Crown's city Tithe Station at this tile: 75 total damage (0 health left)");
   });
 
-  it('keeps surviving-city bombardment loss and folds last-population bombardment with bombed CityRazed, covering killing-strike overkill', () => {
+  it('reports bombardment losses, killing-strike overkill, and a shot at the last population', () => {
     const surviving: Event[] = [
       { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 2, overkill: 1 },
     ];
@@ -1292,16 +1292,25 @@ describe('air strike volleys and bombardment city destruction (#1719)', () => {
     expect(survivingLines[0].text).toBe("Hollow Crown's city Tithe Station lost 1 population to your air strikes spilling past its garrison: 2 left");
     expect(survivingLines[0].details[0]).toContain('damage to spare');
 
-    const fatal: Event[] = [
-      { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 0, overkill: 1 },
-      { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, bombed: true },
-    ];
-    const fatalLines = formatEvents(fatal, ctx);
-    expect(fatalLines).toHaveLength(1);
-    expect(fatalLines[0].text).toBe("You destroyed Hollow Crown's city Tithe Station: its last population killed by air strikes spilling past its garrison");
-    expect(fatalLines[0].details[0]).toContain('damage to spare');
+    const last = formatEvent({ type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }, ctx);
+    expect(last.text).toBe("Hollow Crown's city Tithe Station lost no population to your bombardment: ranged attacks can't kill the last one");
+    expect(last.details[0]).toBe('Move a melee unit in to take it.');
+    const ours = formatEvent({ type: 'CityBombarded', city: 1, owner: 0, by: 2, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }, ctx);
+    expect(ours.details[0]).toBe('An enemy melee unit can capture it. Move a unit in.');
+    const watched = formatEvent({ type: 'CityBombarded', city: 1, owner: 2, by: 3, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }, ctx);
+    expect(watched.details[0]).toBe('Only a melee unit can take it.');
+    // A shot that did nothing gets no line of its own; without the city's line, it takes no health off.
+    const wasted: Event = { type: 'Battle', attacker: 10, attacker_owner: 0, defender: { kind: 'City', city: 1, owner: 2 }, at: { q: 2, r: 2 }, attacker_at: { q: 0, r: 0 },
+      attacker_strength: { total: 30, parts: [] }, defender_strength: { total: 20, parts: [] }, attacker_roll: 0, defender_roll: 0, meeting: false,
+      damage_to_attacker: 0, damage_to_defender: 0, attacker_hp_after: 100, defender_hp_after: 0, ranged: true };
+    const lines = formatEvents([wasted, { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }], { ...ctx, cityHpBefore: () => 0 });
+    expect(lines.map((l) => l.text)).toEqual([last.text]);
+    const alone = formatEvents([wasted], { ...ctx, cityHpBefore: () => 0 })[0];
+    expect(alone.text).toMatch(/: no damage \(already at 0 health\)$/);
+    expect(alone.hp).toBeUndefined();
+    expect(alone.tone).toBe('neutral');
 
-    // Non-bombardment raze stays separate from CityBombarded.
+    // A sack the same turn is its own line.
     const sack: Event[] = [
       { type: 'CityBombarded', city: 1, owner: 2, by: 0, at: { q: 2, r: 2 }, population_lost: 1, population_left: 1 },
       { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 100 },

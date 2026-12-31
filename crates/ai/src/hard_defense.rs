@@ -532,7 +532,6 @@ impl Planner<'_> {
         )
     }
 
-    // If ranged attackers join this melee-only forecast, score city_destroyed as a loss too.
     pub(crate) fn supported_score(f: &legatum_core::CityAssaultForecast) -> i64 {
         i64::from(100 - f.capture_chance) * 100
             + i64::from(f.city_hp_after) * 2
@@ -1915,7 +1914,6 @@ mod tests {
             .supported_forecast(&v.cities[0], &p.ctx.enemy_units, &[], None)
             .unwrap();
         assert_eq!(f.capture_chance, 100);
-        assert!(!f.city_destroyed);
     }
 
     #[test]

@@ -1727,7 +1727,6 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         camp: None,
         ordered: false,
         occupied: false,
-        bombed: false,
     });
 }
 

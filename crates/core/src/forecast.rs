@@ -96,7 +96,7 @@ pub fn project_wars_on_view(view: &mut PlayerView, declared: &[TeamId]) {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattleForecast {
     /// Whom the city goes back to: a friend this capture frees it for, or the empire that gets it
-    /// if the visible garrison falls without relief, capture or destruction of the city.
+    /// if the visible garrison falls without relief or capture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub liberated_to: Option<PlayerId>,
     /// Visible enemy shooters can kill the conquering unit on the fallen city.
@@ -147,36 +147,32 @@ pub struct BattleForecast {
     pub bombard: Option<BombardForecast>,
     /// Overkill carried over (rules 147, `rules::bombard`): this air strike kills the visible
     /// garrison of a city at 0 HP and 0 Walls HP with damage to spare, so it kills population as if the
-    /// city stood empty (the city is destroyed by the strike that kills its last). Counted alone:
+    /// city stood empty. Omitted when the city has no population left to lose to it. Counted alone:
     /// another strike that kills the garrison first leaves this one the same result. Omitted for
     /// every other attack.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spill: Option<BombardForecast>,
 }
 
-/// A bombarding hit (rules 141): one population killed per hit, the city destroyed by the hit
-/// that kills its last; an empty camp destroyed outright. No XP, no Gold. A ground shot at an
+/// A bombarding hit (rules 141): one population killed per hit, never the last one
+/// (`rules::bombard::POPULATION_FLOOR`); an empty camp destroyed outright. No XP, no Gold. A ground shot at an
 /// empty city still waits for a defender who slips in that turn (`rules::battle::HeldShot`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BombardForecast {
     /// The city's population before the hit (0 for a camp).
     pub population: i32,
-    /// Population the hit kills.
+    /// Population the hit kills: 0 when the city is already at the floor.
     pub population_lost: i32,
-    /// The hit destroys the city (its last population) or the camp.
-    pub destroys: bool,
-    /// The target is an empty barbarian camp.
+    /// The target is an empty barbarian camp, which the hit destroys.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub camp: bool,
 }
 
 impl BombardForecast {
     fn city(population: i32) -> Self {
-        let lost = crate::rules::bombard::POPULATION_PER_HIT.min(population.max(0));
         BombardForecast {
             population,
-            population_lost: lost,
-            destroys: population - lost <= 0,
+            population_lost: crate::rules::bombard::population_lost(population, 1),
             camp: false,
         }
     }
@@ -611,7 +607,9 @@ fn spill_forecast(view: &PlayerView, f: &BattleForecast, target: Hex) -> Option<
         f.defender_strength.total,
         combat::ROLL_MIN,
     );
-    (damage > g.hp).then(|| BombardForecast::city(city.population))
+    (damage > g.hp)
+        .then(|| BombardForecast::city(city.population))
+        .filter(|b| b.population_lost > 0)
 }
 
 /// The Air Defence duel an aircraft's strike on `target` would meet, if a visible enemy city
@@ -871,7 +869,6 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
                 bombard: Some(BombardForecast {
                     population: 0,
                     population_lost: 0,
-                    destroys: true,
                     camp: true,
                 }),
             });
@@ -958,7 +955,13 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
     let city_hp_percent = (matches!(defender, Defender::City { .. })
         && crate::data::city_hp_damage_percent(att.kind) != 100)
         .then(|| crate::data::city_hp_damage_percent(att.kind));
-    let odds = if matches!(defender, Defender::City { .. }) {
+    let bombard = match defender {
+        Defender::City { hp, population, .. } if ranged && hp <= 0 => {
+            Some(BombardForecast::city(population))
+        }
+        _ => None,
+    };
+    let mut odds = if matches!(defender, Defender::City { .. }) {
         let city_odds = primitive_odds_city(
             attacker_strength.total,
             defender_strength.total,
@@ -985,6 +988,12 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         )
     };
 
+    // A hit that finds only the last population does nothing, even to Walls that have recovered.
+    if bombard.as_ref().is_some_and(|b| b.population_lost == 0) {
+        walls = None;
+        odds.exp_to_def = 0;
+    }
+
     Some(BattleForecast {
         attacker_strength,
         defender_strength,
@@ -1004,12 +1013,7 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         spill: None,
         liberated_to: None,
         garrison_at_risk: false,
-        bombard: match defender {
-            Defender::City { hp, population, .. } if ranged && hp <= 0 => {
-                Some(BombardForecast::city(population))
-            }
-            _ => None,
-        },
+        bombard,
     })
 }
 

@@ -2446,11 +2446,18 @@ impl Planner<'_> {
                 continue;
             }
             // At zero HP a city needs occupation (or its garrison shot, above). With nobody in
-            // it, a shot kills population (rules 141, `bombard_shot_value`); the shot waits for
-            // a defender who slips in and never spoils our own capture that turn.
+            // it, a shot kills population down to 1 (rules 141, `bombard_shot_value`); the shot
+            // waits for a defender who slips in and never spoils our own capture that turn. At 1,
+            // counting the shots already ordered, only a unit that walks in is any use.
             if c.hp <= 0 {
+                let ordered = self
+                    .orders
+                    .iter()
+                    .filter(|o| matches!(o, Order::RangedAttack { target, .. } if *target == c.pos))
+                    .count() as i32;
                 // A garrison's standing auto-fire never bombards: only an explicit or planned shot.
                 if !automatic
+                    && c.population - ordered > 1
                     && let Some(f) = forecast_attack_mode_quiet(
                         &self.attack_view(),
                         u.id,

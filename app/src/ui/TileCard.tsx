@@ -266,7 +266,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
           <span className="swatch" style={{ background: BARBARIAN_INK.blood }} /> <b>Barbarian camp</b>
           {!camp.visible && <span className="muted"> · last seen</span>}
           <div className="muted" data-testid="camp-prize">{emptyCampAt(view, hex)
-            ? watching ? <>Nobody guards it. Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" />.</> : <Amounts text={emptyCampLine(view, hex)} />
+            ? watching ? <>Nobody guards it. Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" after="." /></> : <Amounts text={emptyCampLine(view, hex)} />
             : watching ? <>Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</> : <Amounts text={guardedCampLine(view, hex)} />}</div>
         </div>
       )}
