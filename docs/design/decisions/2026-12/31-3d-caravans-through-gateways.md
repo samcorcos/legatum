@@ -4,7 +4,9 @@
 
 **Decision (the lead).** A caravan has one size, everywhere and always. It comes out of a town through a covered gateway and goes into the next one the same way, nose first. What is still inside is cut off behind the dark opening.
 
-- One gateway stands on each side of a town where goods come or go. It stands past the last house beside the road. In a walled town it stands in the wall. It never stands on a bridge.
+- One gateway stands on each side of a town where goods come or go. It stands past the last house beside the road. In a walled town it stands in the wall. It never stands over the water. Where a bridge begins close by, the gateway of a walled town stands on the foot of the bridge, and that of any other town just before it.
+- The few small houses that a gateway would touch make way for it, as they do for a garrison.
+- Nobody shows until the gateways have loaded, or a caravan would end in a flat cut in the open.
 - There are four: mud (Ancient and Classical), stone (Medieval and Renaissance), brick (Industrial to World War) and concrete (Modern and Future). The town's own age picks one.
 - A gateway has room for one. Two caravans that go opposite ways never meet in it. They pass each other on the road.
 - A caravan that leaves the land in sight fades out over a short stretch of road, at full size. Nothing on the land could hide it there. The same goes for the end of another empire's road that is seen only in part.
