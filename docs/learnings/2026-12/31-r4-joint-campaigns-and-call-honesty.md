@@ -71,11 +71,11 @@ Re-verified on the 6 frozen Round 3 tapes (`/home/sam/.t3/diplomacy/legatum/r3/f
 
 (`1C` controls and `1D-offer` controls are intentionally out of scope because `1C` is deferred to Round 5 and `offers_unfightable_call` was dropped.)
 
-### 2. Unpooled Fresh 120-Seed & 180-Seed Confirmation (`2388001..=2388120` and `2388001..=2388180`)
+### 2. Unpooled Fresh 120-Seed, 180-Seed, & Matched 240-Seed Confirmations (`2388001..=2388240`)
 
-Strictly unpooled fresh confirmation seeds (never used for tuning; never touching `3100001+`/`3200001+`). All games ran 6-player `--random-all-factions --difficulty hard` with Industry, Missions, and Deals on `master` (`1925ba4051`) vs `1A + 1B + 1D` (`0` panics across all 360 games). Because `crates/core/src/diplomacy.rs` attaches `proposal.settlement = Some(...)` to every `TreatyKind::Peace` proposal, the harness tracks the exact originating order (`ProposeTreaty` vs `ProposeSettlement`) and caller weariness (`< 60` vs `>= TIRED_AT 60`) separately.
+Strictly unpooled fresh confirmation seeds (never used for tuning; never touching `3100001+`/`3200001+`). All games ran 6-player `--random-all-factions --difficulty hard` with Industry, Missions, and Deals (`0` panics across all 480 games). The 120-seed/180-seed table below ran on `master` (`1925ba4051`) vs `5d6545e3c8` (prior to the 1-line `PeaceCooldown` fix in `555d062056`); the matched 240-seed extension (`2388001..=2388240`, below) ran directly on actual candidate `555d062056` vs `3835ba6868` and matched `5d6545e3c8` identically on all 180-seed totals (`peaces`, `paid`, `acc`, `no_ans`, `alliances`, `pacts`). Because `crates/core/src/diplomacy.rs` attaches `proposal.settlement = Some(...)` to every `TreatyKind::Peace` proposal, the harness tracks the exact originating order (`ProposeTreaty` vs `ProposeSettlement`) and caller weariness (`< 60` vs `>= TIRED_AT 60`) separately.
 
-| Metric | `00` (120s) | `1A+1B+1D` (120s) | 120s Δ | `00` (180s) | `1A+1B+1D` (180s) | 180s Δ | Stop Rule |
+| Metric (`1925ba4051` vs `5d6545e3c8`) | `00` (120s) | `1A+1B+1D` (120s) | 120s Δ | `00` (180s) | `1A+1B+1D` (180s) | 180s Δ | Stop Rule |
 |---|---:|---:|---|---:|---:|---|---|
 | Panics / Avg turns | 0 / 271.8t | 0 / 274.3t | 0 / +2.5t | 0 / 273.9t | 0 / 274.1t | 0 / +0.2t | 0 panics (**PASS**) |
 | 1A Contradictions (dec / acc) | 9 / 25 | 0 / 0 | **0 / 0** | 13 / 34 | 0 / 0 | **0 / 0** | `0` (**PASS**) |
@@ -83,9 +83,6 @@ Strictly unpooled fresh confirmation seeds (never used for tuning; never touchin
 | 1B Vol ord `ProposeTreaty` exits `<=2t` (`w<60`) | 11/322 (3.42%) | 1/312 (0.32%) | **-90.6% rate / -90.9% per game** | 20/471 (4.25%) | 1/455 (0.22%) | **-94.8% rate / -95.0% per game** | `>=50%` drop (**PASS**) |
 | 1B Same-boundary / tired `ProposeSettlement` (`w>=60`) / city / imp | 2 / 4 / 3 / 0 | 1 / 2 / 3 / 0 | preserved | 3 / 7 / 5 / 0 | 1 / 3 / 5 / 0 | preserved | Tired & city kept (**PASS**) |
 | 1B Immediate caller exits (`<=2t`) vs active Victory Hold target (all / vol-ord) | 0 / 0 | 0 / 0 | **0 -> 0** | 0 / 0 | 0 / 0 | **0 -> 0** | No increase (**PASS**) |
-| Bloodless paid Peace / game — both sides 0 dmg, `gold > 0 \|\| gpt > 0` (proposer pays) | 7/120 (0.0583/g) | 7/120 (0.0583/g) | **0.00%** | 12/180 (0.0667/g) | 12/180 (0.0667/g) | **0.00%** | `<= +10%` (**PASS**) |
-| Bloodless paid Peace / game — both sides 0 dmg, `gold != 0 \|\| gpt != 0` (either dir; same as any transfer) | 9/120 (0.0750/g) | 10/120 (0.0833/g) | +1 (+11.11%) | 16/180 (0.0889/g) | 18/180 (0.1000/g) | +2 (+12.50%, total paid 339->337, -0.6%) | Low-N noise (SE ~5.8); reported in full |
-| Bloodless paid Peace / game — payer 0 dmg, `gold != 0 \|\| gpt != 0` | 11/120 (0.0917/g) | 15/120 (0.1250/g) | +4 (+36.36%) | 20/180 (0.1111/g) | 25/180 (0.1389/g) | +5 (+25.00%) | Reported in full |
 | Accepted calls (raw) | 322 | 312 | **96.9%** | 471 | 455 | **96.6%** | `>=70%` (**PASS**) |
 | Raw contributing call joins | 232 | 229 | **98.7%** | 335 | 326 | **97.3%** | `>=95%` raw (**PASS**) |
 | Combined contributing (`contrib + aw_contrib`) | 271 | 273 | **100.7%** | 391 | 389 | **99.5%** | `>=95%` (**PASS**) |
@@ -96,11 +93,29 @@ Strictly unpooled fresh confirmation seeds (never used for tuning; never touchin
 | Shared wars both contrib | 665/975 (68.2%) | 668/994 (67.2%) | -1.0 pp | 996/1,476 (67.5%) | 985/1,485 (66.3%) | -1.2 pp | — |
 | Avg war duration / Betrayals | 14.84t / 51 | 14.93t / 55 | +0.6% / +4 | 14.85t / 74 | 14.95t / 71 | +0.7% / -3 | — |
 
-**Exact `No answer` call lapse audit (`2388001..=2388180`, 180s):** Every single `No answer` lapse in both arms (`7/7` in `00`, `11/11` in `1A+1B+1D`) is a `units_inside` territory hold (`"You can't join this War while you have units in their territory"`): `7/7` (`00`) and `9/11` (`1A+1B+1D`) had `units_inside > 0` on both the `created` and `respond_by` turns (Join blocked by core while leaving territory), and `2/11` (`1A+1B+1D`: `seed=2388004 T=309 #580`, `seed=2388151 T=200 #192`) cleared `units_inside` to `0` by `respond_by` and submitted `RespondToProposal(accept=true)` which failed at resolution with units-in-territory. There are `0` avoidable timeouts, `0` failed `DeclareWar` drops, `0` active-pact drops, and `0` illegal-join (`truce`/`alliance`) lapses in either arm (`5` events are identical across both arms; `2` occur only in `00`; `6` occur only in `1A+1B+1D`, all late-game `T188..309` trajectory-diverged `units_inside` holds).
+#### Matched 240-Seed Audit on Actual Head `555d062056` (`2388001..=2388240` vs `3835ba6868`, 480 games, `0` panics)
+
+Per the spec's sparse-cell rule (`< 30` baseline events -> extend in matched 60-game blocks to `240` games/cell, then report **inconclusive** if still sparse), we evaluated the exact campaign `chronicle.py` bloodless paid-Peace metric (`abs(gold) + 30*abs(gpt) > 0` in either direction with `0` unit dmg, `0` city dmg, and `0` kills on both sides) and all retained §3 guardrails directly on `555d062056`:
+
+| Metric (`3835ba6868` vs `555d062056`) | `180s` (`2388001..=180`) | `60s` ext (`2388181..=240`) | **`240s` (`2388001..=240`)** | 240s Verdict |
+|---|---|---|---|---|
+| **Exact `chronicle.py` bloodless paid Peace** (`abs(g)+30*abs(gpt)>0`, 0 dmg & 0 kills both sides) | `14/180 (0.0778/g)` -> `17/180 (0.0944/g)` (`+21.4%`) | `2/60 (0.0333/g)` -> `4/60 (0.0667/g)` | **`16/240 (0.0667/g, 922g)` -> `21/240 (0.0875/g, 1,259g)` (`+5`, `+31.25%`)** | **Inconclusive (sparse: baseline `N=16 < 30` at 240g cap; discordant `6` vs `11`, McNemar `p=0.332`)** |
+| Subset: proposer-paid (`gold > 0 \|\| gpt > 0`) | `10/180` -> `11/180` (`+10.0%`) | `2/60` -> `2/60` (`0.0%`) | `12/240 (0.0500/g)` -> `13/240 (0.0542/g)` (`+8.3%`) | Supplemental (sparse `N=12 < 30`) |
+| Total paid Peaces / Total Peaces | `339 -> 337` / `5,406 -> 5,494` | `101 -> 100` / `1,775 -> 1,786` | **`440 -> 437 (-0.68%)`** / `7,181 -> 7,280 (+1.38%)` | Paid Peaces decreased |
+| 1A Contradictions (`dec / acc`) | `13/34 -> 0/0` | `1/5 -> 0/0` | **`14/39 -> 0/0`** | **PASS** |
+| 1A `No answer` call lapses | `7 -> 11` | `4 -> 5` | **`11 -> 16`** | **PASS** (`100%` `units_inside`: `11/11` in `00`; `14` blocked + `2` boundary `OrderFailed` in `1A+1B+1D`; `0` avoidable timeouts, `0` 1A lapses) |
+| 1B Vol ord `ProposeTreaty` `<=2t` (`w<60`, excl. same-bnd) | `17 -> 0` | `2 -> 0` | **`19 -> 0` (`-100.0%`)** | **PASS** |
+| 1B Immediate caller exits (`<=2t`) vs active Victory Hold | `0/0 -> 0/0` | `0/0 -> 0/0` | **`0/0 -> 0/0`** | **PASS** |
+| Accepted calls / Raw contributing call joins | `471->455 (96.6%)` / `315->309 (98.1%)` | `151->136 (90.1%)` / `90->87 (96.7%)` | **`622->591 (95.0%)`** / **`405->396 (97.8%)`** | **PASS** (`>=70%` / `>=95%` raw) |
+| Alliances formed / Pact launches | `1,154->1,168 (101.2%)` / `358->370 (103.4%)` | `412->399 (96.8%)` / `128->124 (96.9%)` | **`1,566->1,567 (100.1%)`** / **`486->494 (101.6%)`** | **PASS** (`>=90%` / `>=95%`) |
+
+Of the `21` candidate bloodless paid Peaces in 240 games, `10` are identical across both arms (`6` `00`-only vs `11` `1A+1B+1D`-only, McNemar `p = 0.332`), and `10` of the `11` candidate-only events occur at `war_age = 4..16` (median `8t`, outside the 2-turn `1B` recruiter window; the single `age = 2` event is `seed=2388099 T=263`, recipient-paid `g = -34`). Because baseline `N = 16 < 30` even at the spec's 240-game cap, the exact `chronicle.py` bloodless paid-Peace guardrail is reported explicitly as **sparse / inconclusive** rather than `PASS`.
+
+**Exact `No answer` call lapse audit (`2388001..=2388240`, 240s):** Every single `No answer` lapse in both arms (`11/11` in `00`, `16/16` in `1A+1B+1D`; `7/7` and `11/11` on `180s`) is a `units_inside` territory hold (`"You can't join this War while you have units in their territory"`): `11/11` (`00`) and `14/16` (`1A+1B+1D`) had `units_inside > 0` on both `created` and `respond_by`, and `2/16` (`seed=2388004 T=309 #580`, `seed=2388151 T=200 #192`) cleared `units_inside` to `0` by `respond_by` and submitted `Join` which failed at resolution with units-in-territory. There are `0` avoidable timeouts, `0` failed `DeclareWar` drops, `0` active-pact drops, and `0` illegal-join lapses in either arm.
 
 ### 3. Fresh 1,200-Seed (`2,400`-Game) Half-Roster Swap H2H on GitHub Actions (`ai-bench.yml`)
 
-- **Actions Run:** [`52996659423`](https://github.com/samcorcos/legatum/actions/runs/52996659423) (`20/20` shards × `60` games = `1,200` paired seeds `2389001..=2390200`, `2,400` total games, `6p` `--random-all-factions`, `--difficulty hard`, Industry + Deals + Missions, `0` panics, `0/1` draws).
+- **Actions Run:** [`52996659423`](https://github.com/samcorcos/legatum/actions/runs/52996659423) (`20/20` shards × `60` games = `1,200` paired seeds `2389001..=2390200`, `2,400` total games, `6p` `--random-all-factions`, `--difficulty hard`, Industry + Deals + Missions, `0` panics, `0/1` draws; measured on `5d6545e3c8` prior to the 1-line `PeaceCooldown` fix in `555d062056`, which showed zero divergence across `2388001..=2388180`).
 - **Temporary scratch swap SHAs (deleted remotely and locally):** Arm A `d69fbdf328` (7 ON: Switzerland, India, Byzantium, Germany, Celts, Mongols, Sparta; 6 OFF) vs Arm B `62cc741f19` (swapped), branched from `1925ba4051` vs finalized `1A + 1B + 1D`.
 - **Headline (`ci_lo > -1.50 pp/seat` gate: PASS):**
   - **ON:** `1,234 / 7,200` (`17.139%/seat`), mean VP `6.127`
