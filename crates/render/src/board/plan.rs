@@ -1368,6 +1368,7 @@ mod tests {
                         let plan = of(&lots, look, &site);
                         let new = fill::fill(&plan, &small, &site);
                         assert_eq!(new, fill::fill(&plan, &small, &site));
+                        let new: Vec<Place> = new.into_iter().map(|(_, p)| p).collect();
                         street += new.iter().filter(|p| small[p.lot].street).count();
                         assert!(new.len() > plan.places.len() / 3, "{look:?}: {}", new.len());
                         // Over a side of the hex without Walls, no further than today's houses.
@@ -1383,7 +1384,7 @@ mod tests {
                         for (n, p) in new.iter().enumerate() {
                             let others = plan.places.iter().chain(&new[..n]);
                             assert!(!others.into_iter().any(|o| o.meets(p, 0.)));
-                            // Nor on a road where it has left the hex and is still inside the Walls.
+                            // Nor on a road where it has left the hex and is still in the town.
                             for e in (0..6).filter(|e| roads >> e & 1 == 1) {
                                 let beyond = stretches(square(tile), e)[2];
                                 assert!(!beyond.meets(p, 0.), "{look:?} {tile}, side {e}");

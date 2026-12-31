@@ -277,9 +277,9 @@ impl Board {
                 pieces.push(stand(k, own, p, Some(DRESSING), false));
             }
         }
-        for (k, p) in fill::fill(&town.plan, &small, &site).iter().enumerate() {
+        for (k, p) in fill::fill(&town.plan, &small, &site) {
             let model = small[p.lot].model.clone();
-            pieces.push(stand(k + 1000, model, p, Some(GAPS), true));
+            pieces.push(stand(k + 1000, model, &p, Some(GAPS), true));
         }
         let scale = site.scale;
         let walls = (city.walls, self.roads[tile as usize]);

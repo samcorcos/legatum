@@ -43,8 +43,8 @@ pub fn small(pack: &Pack) -> Option<Vec<Small>> {
     Vec::deserialize(pack.manifest.get("fill")?).ok()
 }
 
-/// Set them out. The lot of each place is its number in `small`.
-pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<Place> {
+/// Set them out, each with a number of its own. The lot of each place is its number in `small`.
+pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<(usize, Place)> {
     let dice = |salt: i64, n: usize| rnd(site.tile as i64, n as i64, 1200 + salt) as f32;
     let middle = square(site.tile);
     let reach = site.room.reach;
@@ -64,22 +64,18 @@ pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<Place> {
         [0, 1, 2, 3, 4, 5].map(|e| far[e].max(own[e]))
     });
     let long = |p: &Place| p.half[0].hypot(p.half[1]);
-    // Large Walls take in some of the next hex, and the road there. `from_roads` ends where the hex does.
-    let roads = (0..6).filter(|e| site.roads >> e & 1 == 1);
-    let beyond: Vec<Place> = roads.map(|e| stretches(middle, e)[2]).collect();
     let open = |p: &Place| {
-        !beyond.iter().any(|road| road.meets(p, 0.))
-            && p.corners(0.).iter().chain([&p.at]).all(|&c| {
-                site.room.inside(c) > EDGE
-                    && c[0].hypot(c[1]) < furthest + 1.5
-                    && (site.room.dry)(c) > BANK
-                    && match &plan.walls {
-                        Some(w) => w.holds(c),
-                        None => over(c).iter().zip(sides).all(|(own, far)| *own <= far),
-                    }
-                    && from_roads(c, middle, site.roads) > ROAD
-                    && plan.lanes.iter().all(|way| from_way(c, way) > PATH)
-            })
+        p.corners(0.).iter().chain([&p.at]).all(|&c| {
+            site.room.inside(c) > EDGE
+                && c[0].hypot(c[1]) < furthest + 1.5
+                && (site.room.dry)(c) > BANK
+                && match &plan.walls {
+                    Some(w) => w.holds(c),
+                    None => over(c).iter().zip(sides).all(|(own, far)| *own <= far),
+                }
+                && from_roads(c, middle, site.roads) > ROAD
+                && plan.lanes.iter().all(|way| from_way(c, way) > PATH)
+        })
     };
     let mut set: Vec<Place> = Vec::new();
     // First rooms that share a wall with a house, on any side but its front, so that houses join into blocks.
@@ -199,5 +195,10 @@ pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<Place> {
             }
         }
     }
-    set
+    // A large town takes in some of the next hex, and the road there, but `from_roads` ends where the hex does. What stands on
+    // that road goes last, so that all the rest keeps its place and its number.
+    let roads = (0..6).filter(|e| site.roads >> e & 1 == 1);
+    let beyond: Vec<Place> = roads.map(|e| stretches(middle, e)[2]).collect();
+    let clear = |(_, p): &(usize, Place)| !beyond.iter().any(|road| road.meets(p, 0.));
+    set.into_iter().enumerate().filter(clear).collect()
 }
