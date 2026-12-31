@@ -17,7 +17,7 @@ fn planner(v: &PlayerView) -> Planner<'_> {
 }
 
 fn brain(v: &PlayerView) -> Vec<Order> {
-    let out = ScriptedBrain::with_difficulty(v.faction_of(ME), 7, ME, AiDifficulty::Hard).orders(v);
+    let out = ScriptedBrain::with_difficulty(v.faction_of(ME), 7, ME, AiDifficulty::Normal).orders(v);
     assert_valid(v, &out);
     out
 }

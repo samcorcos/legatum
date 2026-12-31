@@ -170,7 +170,7 @@ pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
                 is_human: p.is_human,
                 // Public, and it sets the seat's handicap (`legatum_core::handicap`).
                 difficulty: p.difficulty,
-                // Rollout seats are plain scripted Hard: search never nests.
+                // Rollout seats are plain scripted Normal: search never nests.
                 search: false,
                 experimental: false,
             })
@@ -1508,7 +1508,7 @@ mod tests {
     #[test]
     fn determinize_keeps_every_seats_handicap() {
         let mut setup = GameSetup::all_ai(42);
-        let levels = [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard];
+        let levels = [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal];
         for (p, level) in setup.players.iter_mut().zip(levels.into_iter().cycle()) {
             p.difficulty = level;
         }

@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .next_u64();
     let mut brain =
-        ScriptedBrain::with_difficulty(view.faction_of(view.me), seed, view.me, AiDifficulty::Hard);
+        ScriptedBrain::with_difficulty(view.faction_of(view.me), seed, view.me, AiDifficulty::Normal);
     if let Some(path) = args.get(3) {
         let overrides: serde_json::Map<String, serde_json::Value> =
             serde_json::from_reader(reader(path)?)?;

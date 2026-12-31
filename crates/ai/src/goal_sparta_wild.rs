@@ -139,9 +139,9 @@ impl Planner<'_> {
         })
     }
 
-    /// Production value of the Agoge in `c` (Hard Sparta builds in its top 2 Prod hubs for L2 units).
+    /// Production value of the Agoge in `c` (Normal Sparta builds in its top 2 Prod hubs for L2 units).
     pub(crate) fn agoge_value(&self, c: &CityView) -> i32 {
-        if self.difficulty == legatum_core::AiDifficulty::Hard
+        if self.difficulty == legatum_core::AiDifficulty::Normal
             && self.faction == Faction::Sparta
             && !Self::city_has_agoge(c)
             && self
@@ -179,7 +179,7 @@ impl Planner<'_> {
         {
             return 0;
         }
-        if self.difficulty == legatum_core::AiDifficulty::Hard {
+        if self.difficulty == legatum_core::AiDifficulty::Normal {
             220
         } else {
             i32::from(self.view().actions.retire.is_some()) * AGOGE_TRAINING_BONUS
@@ -205,11 +205,11 @@ impl Planner<'_> {
                     && !self.unit_protected_by_allocation(u.id)
             })
             .collect();
-        let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
+        let normal = self.difficulty == legatum_core::AiDifficulty::Normal;
         let skip = |id| self.unit_protected_by_allocation(id);
         if need == 0
             || !goal_actions::enough_to_retire(self.view(), veterans.len(), need, skip)
-            || !goal_actions::retire_window(self.view(), hard)
+            || !goal_actions::retire_window(self.view(), normal)
         {
             return;
         }
@@ -229,7 +229,7 @@ impl Planner<'_> {
                 Some(((u.pos.distance(to), u.level, u.hp, u.id), u, to))
             })
             .collect();
-        if hard {
+        if normal {
             chosen.sort_by_key(|(k, _, _)| *k);
             chosen.truncate(need);
         }
@@ -285,7 +285,7 @@ impl Planner<'_> {
             }) || goal_actions::wild_window(
                 self.view(),
                 &self.decisions,
-                self.difficulty == legatum_core::AiDifficulty::Hard,
+                self.difficulty == legatum_core::AiDifficulty::Normal,
             ))
     }
 

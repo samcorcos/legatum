@@ -6,7 +6,7 @@ use legatum_core::{
     AiDifficulty, GameSetup, GameState, PlayerView, ai_view, new_game, player_view_with,
     public_view, resolve_turn,
 };
-use legatum_wasm::session::{BrainKind, make_brain_with_hard_search};
+use legatum_wasm::session::{BrainKind, make_brain_with_normal_search};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -57,13 +57,13 @@ fn assert_same_rules_and_views(
     let views = views_for(alternative);
     let mut normalized = alternative.clone();
     for p in &mut normalized.setup.players {
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
     }
     assert_eq!(&normalized, reference);
     for (mut view, expected) in views.into_iter().zip(reference_views) {
         for (p, seat) in view.players.iter_mut().zip(&alternative.setup.players) {
             assert_eq!(p.difficulty, seat.difficulty);
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
         }
         assert_eq!(view, *expected);
     }
@@ -93,40 +93,40 @@ fn a_level_changes_nothing_but_the_ai_handicap() {
         }
         new_game(&setup)
     };
-    let mut hard = game(AiDifficulty::Hard);
-    let mut alternatives = [AiDifficulty::Easy, AiDifficulty::Normal].map(game);
-    let mut brains: Vec<_> = (hard.players.iter())
+    let mut normal = game(AiDifficulty::Normal);
+    let mut alternatives = [AiDifficulty::VeryEasy, AiDifficulty::Easy].map(game);
+    let mut brains: Vec<_> = (normal.players.iter())
         .map(|p| {
-            let search = legatum_ai::search::SearchConfig::fast_hard();
-            let brain = make_brain_with_hard_search(BrainKind::Scripted, &hard, p.id, search);
+            let search = legatum_ai::search::SearchConfig::fast_normal();
+            let brain = make_brain_with_normal_search(BrainKind::Scripted, &normal, p.id, search);
             (p.id, brain)
         })
         .collect();
-    assert_all_same_rules_and_views(&hard, &alternatives);
+    assert_all_same_rules_and_views(&normal, &alternatives);
     for _ in 0..600 {
-        if hard.finished {
+        if normal.finished {
             break;
         }
         // After ordinary settlement, expose every late-game option in this synthetic fixture.
         // Apply the identical fixture change to all three states; the production game does
         // not grant technologies. This avoids relying on a particular AI research route.
-        if hard.turn == 31 {
-            for state in std::iter::once(&mut hard).chain(alternatives.iter_mut()) {
+        if normal.turn == 31 {
+            for state in std::iter::once(&mut normal).chain(alternatives.iter_mut()) {
                 for player in &mut state.players {
                     player.techs = legatum_core::TechId::ALL.into_iter().collect();
                     player.researching = None;
                 }
             }
-            assert_all_same_rules_and_views(&hard, &alternatives);
+            assert_all_same_rules_and_views(&normal, &alternatives);
         }
         let orders: std::collections::BTreeMap<_, _> = std::thread::scope(|scope| {
-            let (hard, handles) = (
-                &hard,
-                Vec::from_iter(brains.iter_mut().filter(|(p, _)| hard.player(*p).alive)),
+            let (normal, handles) = (
+                &normal,
+                Vec::from_iter(brains.iter_mut().filter(|(p, _)| normal.player(*p).alive)),
             );
             let handles: Vec<_> = handles
                 .into_iter()
-                .map(|(p, brain)| scope.spawn(move || (*p, brain.orders(&ai_view(hard, *p)))))
+                .map(|(p, brain)| scope.spawn(move || (*p, brain.orders(&ai_view(normal, *p)))))
                 .collect();
             handles.into_iter().map(|h| h.join().unwrap()).collect()
         });
@@ -135,23 +135,23 @@ fn a_level_changes_nothing_but_the_ai_handicap() {
                 .iter()
                 .map(|state| scope.spawn(|| resolve_turn(state, &orders)))
                 .collect();
-            let (next, events) = resolve_turn(&hard, &orders);
+            let (next, events) = resolve_turn(&normal, &orders);
             let alt_results: Vec<_> = alt_handles
                 .into_iter()
                 .map(|handle| handle.join().unwrap())
                 .collect();
             (next, events, alt_results)
         });
-        hard = next;
+        normal = next;
         for (state, (next, alternative_events)) in alternatives.iter_mut().zip(alt_results) {
             assert_eq!(events, alternative_events);
             *state = next;
         }
-        assert_all_same_rules_and_views(&hard, &alternatives);
+        assert_all_same_rules_and_views(&normal, &alternatives);
     }
-    assert!(hard.finished, "check through natural victory");
+    assert!(normal.finished, "check through natural victory");
     assert!(
-        hard.players.iter().any(|p| p
+        normal.players.iter().any(|p| p
             .techs
             .iter()
             .any(|t| legatum_core::eras::era_of_tech(*t) >= 5)),
@@ -191,14 +191,14 @@ fn an_easier_ai_starts_equal_but_for_the_handicap() {
         }
         new_game(&setup)
     };
-    let hard = game(AiDifficulty::Hard);
-    for level in [AiDifficulty::Easy, AiDifficulty::Normal] {
+    let normal = game(AiDifficulty::Normal);
+    for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy] {
         let easier = game(level);
         let mut same_level = easier.clone();
-        same_level.setup = hard.setup.clone();
-        assert_eq!(same_level, hard, "{level:?} starts with the same world");
+        same_level.setup = normal.setup.clone();
+        assert_eq!(same_level, normal, "{level:?} starts with the same world");
         let mut changed = BTreeSet::new();
-        for (l, r) in views_for(&easier).iter().zip(&views_for(&hard)) {
+        for (l, r) in views_for(&easier).iter().zip(&views_for(&normal)) {
             let json = |v: &PlayerView| serde_json::to_value(v).unwrap();
             differences(&json(l), &json(r), "", &mut changed);
         }

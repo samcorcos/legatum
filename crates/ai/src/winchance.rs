@@ -40,7 +40,7 @@ pub const FEATURES: [&str; 9] = [
 ];
 
 /// Milli-logits per permille of each feature (a weight of 3000 means a full share is worth
-/// three logits). Fitted by `winchance_fit` on 300 Standard Hard games (seeds 6100001+),
+/// three logits). Fitted by `winchance_fit` on 300 Standard Normal games (seeds 6100001+),
 /// checked on held-out Standard seeds (6200001+).
 ///
 /// Fit (2026-10-04, master 0826fbe6, every 5 turns): Brier skill over uniform +26.2% on
@@ -50,7 +50,7 @@ pub const FEATURES: [&str; 9] = [
 pub const WEIGHTS: [i32; 9] = [1464, 1511, 2979, 2806, 8047, 2480, 528, 3206, -76];
 
 /// Weights for two-team games (1v1), fitted separately: each player count gets its own.
-/// Fit (2026-10-06, claude/search-ai 0c37432c, every 5 turns): 512 Small-map Standard Hard
+/// Fit (2026-10-06, claude/search-ai 0c37432c, every 5 turns): 512 Small-map Standard Normal
 /// duels over all 64 faction pairs (seeds 7300001+), held out on 256 (7400001+). Held-out
 /// Brier 0.1858 with `WEIGHTS`, 0.1656 with these (skill over uniform +25.7% → +33.8%).
 /// In 1v1 the army and science shares carry almost no weight; economy, late VP progress and

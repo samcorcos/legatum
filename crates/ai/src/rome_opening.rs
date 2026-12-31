@@ -13,7 +13,7 @@ impl Planner<'_> {
 
     pub(crate) fn rome_opening_active(&self) -> bool {
         self.conquest_opening_faction()
-            && self.difficulty == AiDifficulty::Hard
+            && self.difficulty == AiDifficulty::Normal
             && self.view().turn <= self.rome_opening_last_turn()
             && self.campaigns.rome_opening_target.is_some()
     }
@@ -97,7 +97,7 @@ impl Planner<'_> {
         true
     }
 
-    /// Hard Rome (or Sparta with `sparta_opening_search`): the opening has no victim in sight yet.
+    /// Normal Rome (or Sparta with `sparta_opening_search`): the opening has no victim in sight yet.
     pub(crate) fn sparta_opening_seeking(&self) -> bool {
         let enabled = self.faction == Faction::Rome
             || (self.faction == Faction::Sparta && self.decisions.sparta_opening_search > 0);
@@ -108,7 +108,7 @@ impl Planner<'_> {
         };
         enabled
             && self.conquest_opening_faction()
-            && self.difficulty == AiDifficulty::Hard
+            && self.difficulty == AiDifficulty::Normal
             && self.campaigns.rome_opening_target.is_none()
             && self.view().turn <= last_turn
     }
@@ -142,7 +142,7 @@ impl Planner<'_> {
     }
 
     pub(crate) fn choose_rome_opening(&mut self) {
-        if !self.conquest_opening_faction() || self.difficulty != AiDifficulty::Hard {
+        if !self.conquest_opening_faction() || self.difficulty != AiDifficulty::Normal {
             return;
         }
         // Gene `rome_opening_finish`: the war on the opening's city names the victim.
@@ -413,7 +413,7 @@ mod tests {
     fn opening_keeps_the_nearest_target_until_walls_require_a_softer_one() {
         let mut view = opening_view();
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.choose_rome_opening();
         assert_eq!(planner.campaigns.rome_opening_target, Some(CityId(2)));
         assert!(planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
@@ -424,7 +424,7 @@ mod tests {
             .unwrap()
             .walls = true;
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.campaigns = memory;
         planner.choose_rome_opening();
         assert_eq!(planner.campaigns.rome_opening_target, Some(CityId(3)));
@@ -441,12 +441,12 @@ mod tests {
     fn opening_declaration_waits_for_three_melee_and_two_close() {
         let mut view = opening_view();
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.choose_rome_opening();
         assert!(planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
         view.units.retain(|u| u.id.0 != 3);
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.choose_rome_opening();
         assert!(!planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
     }
@@ -459,7 +459,7 @@ mod tests {
         // an unwalled, un-garrisoned city before Walls can finish.
         view.units.iter_mut().find(|u| u.id.0 == 3).unwrap().pos = off(1, 8);
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.choose_rome_opening();
         assert!(planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
 
@@ -473,7 +473,7 @@ mod tests {
         archer.pos = off(10, 8);
         view.units.push(archer);
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.choose_rome_opening();
         assert!(!planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
 
@@ -484,7 +484,7 @@ mod tests {
         war.b = TeamId(3);
         ally.diplomacy.relations.push(war);
         let mut planner = Planner::new(&ally, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.choose_rome_opening();
         assert!(!planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
 
@@ -494,14 +494,14 @@ mod tests {
         fourth.pos = off(3, 8);
         view.units.push(fourth);
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.choose_rome_opening();
         assert!(!planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
 
         // Moving the 4th melee unit into the staging area makes the ranged-garrisoned assault ready.
         view.units.iter_mut().find(|u| u.id.0 == 4).unwrap().pos = off(7, 8);
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.choose_rome_opening();
         assert!(planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
     }
@@ -526,7 +526,7 @@ mod tests {
             betrayed_teams: Vec::new(),
         });
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         assert!(!planner.ctx.reachable(off(8, 8), off(10, 8)));
         planner.choose_rome_opening();
         assert_eq!(planner.campaigns.rome_opening_target, Some(CityId(2)));
@@ -534,17 +534,17 @@ mod tests {
     }
 
     #[test]
-    fn sparta_plays_the_opening_on_hard_and_may_strike_with_two() {
+    fn sparta_plays_the_opening_on_normal_and_may_strike_with_two() {
         let mut view = opening_view();
         view.units.retain(|u| u.id.0 != 3);
         let knobs = Knobs::for_faction(Faction::Sparta);
         let mut planner = Planner::new(&view, knobs, Faction::Sparta, 1);
-        planner.difficulty = AiDifficulty::Normal;
+        planner.difficulty = AiDifficulty::Easy;
         planner.choose_rome_opening();
         assert_eq!(planner.campaigns.rome_opening_target, None);
 
         let mut planner = Planner::new(&view, knobs, Faction::Sparta, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.decisions.sparta_opening_ready = 0;
         planner.choose_rome_opening();
         assert_eq!(planner.campaigns.rome_opening_target, Some(CityId(2)));
@@ -569,7 +569,7 @@ mod tests {
             Faction::Sparta,
             1,
         );
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.campaigns.rome_victim = Some(PlayerId(99));
         planner.choose_rome_opening();
         assert_eq!(planner.campaigns.rome_opening_target, Some(CityId(2)));
@@ -587,7 +587,7 @@ mod tests {
             Faction::Sparta,
             1,
         );
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.campaigns.rome_victim = Some(ENEMY);
         planner.campaigns.rome_walled_peace_window = true;
         planner.choose_rome_opening();
@@ -604,7 +604,7 @@ mod tests {
             Faction::Sparta,
             1,
         );
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.decisions.sparta_opening_search = 10;
         planner.choose_rome_opening();
         assert!(planner.sparta_opening_seeking());
@@ -615,7 +615,7 @@ mod tests {
             Faction::Sparta,
             1,
         );
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.decisions.sparta_opening_search = 10;
         planner.choose_rome_opening();
         assert!(!planner.sparta_opening_seeking());
@@ -626,12 +626,12 @@ mod tests {
         let mut view = opening_view();
         view.cities.retain(|c| c.owner == ME);
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.choose_rome_opening();
         assert!(planner.sparta_opening_seeking());
         let known = opening_view();
         let mut planner = Planner::new(&known, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.choose_rome_opening();
         assert!(!planner.sparta_opening_seeking());
     }
@@ -645,7 +645,7 @@ mod tests {
             .unwrap()
             .occupation_lock = Some(ENEMY);
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.choose_rome_opening();
         let city = planner.rome_opening_city().unwrap();
         assert!(!planner.rome_opening_ready(city));
@@ -667,7 +667,7 @@ mod tests {
             Faction::Sparta,
             1,
         );
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.decisions.sparta_opening_search = 10;
         planner.campaigns.rome_victim = Some(ENEMY);
         planner.choose_rome_opening();

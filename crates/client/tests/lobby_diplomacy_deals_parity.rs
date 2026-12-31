@@ -33,11 +33,11 @@ use std::collections::{BTreeMap, BTreeSet};
 // ---- lobby helpers ----
 
 fn solo(seed: &str) -> Lobby {
-    new_lobby(LobbyMode::Solo, seed.into(), AiDifficulty::Hard)
+    new_lobby(LobbyMode::Solo, seed.into(), AiDifficulty::Normal)
 }
 
 fn host(seed: &str) -> Lobby {
-    new_lobby(LobbyMode::Host, seed.into(), AiDifficulty::Hard)
+    new_lobby(LobbyMode::Host, seed.into(), AiDifficulty::Normal)
 }
 
 fn patch_kind(kind: SlotKind) -> SlotPatch {
@@ -110,7 +110,7 @@ fn lobby_defaults_solo_host_teams_and_turn_limit() {
     assert!(
         s.slots[1..]
             .iter()
-            .all(|x| x.difficulty == AiDifficulty::Hard)
+            .all(|x| x.difficulty == AiDifficulty::Normal)
     );
     let setup = build_setup(&s).unwrap();
     assert_eq!(setup.players.len(), 6);
@@ -147,7 +147,7 @@ fn lobby_defaults_solo_host_teams_and_turn_limit() {
     assert!(teams(&h).iter().all(|t| t.target == 10));
     assert_eq!(build_setup(&h).unwrap().turn_limit, None);
     let converted = set_slot(&h, 1, &patch_kind(SlotKind::Ai));
-    assert_eq!(converted.slots[1].difficulty, AiDifficulty::Hard);
+    assert_eq!(converted.slots[1].difficulty, AiDifficulty::Normal);
 
     let together = coop(h);
     let ts = teams(&together);
@@ -257,12 +257,12 @@ fn lobby_player_ordering_closed_seats_validation_and_host_stability() {
     );
 
     // Difficulty applies to all AIs and never enables search.
-    let easy = set_difficulty(&solo("5"), AiDifficulty::Easy);
-    let easy_setup = build_setup(&easy).unwrap();
+    let very_easy = set_difficulty(&solo("5"), AiDifficulty::VeryEasy);
+    let very_easy_setup = build_setup(&very_easy).unwrap();
     assert!(
-        easy_setup.players[1..]
+        very_easy_setup.players[1..]
             .iter()
-            .all(|p| p.difficulty == AiDifficulty::Easy && !p.search)
+            .all(|p| p.difficulty == AiDifficulty::VeryEasy && !p.search)
     );
 }
 

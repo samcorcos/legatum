@@ -132,7 +132,7 @@ impl Planner<'_> {
             let military = matches!(item, ProductionItem::Unit { unit } if self.view().rule_experiments.unit_stats_for(self.faction, unit).military);
             let minimum = self.ctx.own_cities.len()
                 + usize::from(
-                    self.difficulty == AiDifficulty::Hard && self.ctx.own_cities.len() >= 3,
+                    self.difficulty == AiDifficulty::Normal && self.ctx.own_cities.len() >= 3,
                 );
             if !military
                 && self.goal_unit_pipeline(|u| {
@@ -187,7 +187,7 @@ impl Planner<'_> {
 
     fn diwan_steps(&self, steps: &mut Vec<(CityId, ProductionItem)>) {
         if self.faction != Faction::India
-            || self.difficulty != AiDifficulty::Hard
+            || self.difficulty != AiDifficulty::Normal
             || self.decisions.india_diwan_commit == 0
             || !self.goal_pending()
             || self.view().turn < self.decisions.india_diwan_defer_turn.max(55) as u32

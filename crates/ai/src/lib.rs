@@ -60,7 +60,7 @@ mod diplomacy;
 mod door;
 mod dual;
 mod focus;
-mod hard_defense;
+mod normal_defense;
 pub mod hold;
 mod investment;
 mod knobs;
@@ -146,7 +146,7 @@ mod fixture;
 #[cfg(test)]
 mod focus_tests;
 #[cfg(test)]
-mod hard_defense_tests;
+mod normal_defense_tests;
 #[cfg(test)]
 mod hollow_tests;
 #[cfg(test)]
@@ -249,7 +249,7 @@ pub trait Brain: Send {
     fn campaign_events(&self) -> &[campaign::CampaignEvent] {
         &[]
     }
-    /// Goal-driven plan switches and blocked purchases (Hard scripted seats).
+    /// Goal-driven plan switches and blocked purchases (Normal scripted seats).
     fn plan_events(&self) -> &[plan::PlanEvent] {
         &[]
     }
@@ -262,7 +262,7 @@ pub trait Brain: Send {
     fn blocked_expenses(&self) -> u32 {
         0
     }
-    /// Hard+Search rollouts, one per searched plan review point.
+    /// Normal+Search rollouts, one per searched plan review point.
     fn search_events(&self) -> &[search::SearchEvent] {
         &[]
     }
@@ -421,7 +421,7 @@ pub trait Brain: Send {
         orders
     }
 
-    /// The same live call with optional observer data. Only scripted Hard overrides this.
+    /// The same live call with optional observer data. Only scripted Normal overrides this.
     fn orders_with_decision_trace(
         &mut self,
         view: &PlayerView,

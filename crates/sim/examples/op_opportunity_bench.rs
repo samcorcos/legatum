@@ -3,7 +3,7 @@
 //! Samples real branch positions from deterministic 6p self-play seeds (at turns `20,40,60,80,100`)
 //! and/or local tape / save JSON files. At each branch position, enumerates all feasible competing
 //! candidate operations strictly from the seat's fog-safe `PlayerView`:
-//! - `continue` (incumbent shipped Hard `SearchConfig::experimental_full()`, unmodified)
+//! - `continue` (incumbent shipped Normal `SearchConfig::experimental_full()`, unmodified)
 //! - `strike` (`OperationKind::Strike` on top nearest/highest-VP enemy cities within range)
 //! - `defend` (`OperationKind::Defend { city, reserve: 0 }` on threatened own cities)
 //! - `expand` (`OperationKind::Pin { plan: PlanKind::Economy }`)
@@ -67,7 +67,7 @@ struct Cli {
     start_seed: u64,
 
     /// Number of paired rollout seeds (salts) per branch position.
-    /// Salt 0 uses exact unmodified shipped Hard brain seeds; salts 1..S-1 use shared salted seeds.
+    /// Salt 0 uses exact unmodified shipped Normal brain seeds; salts 1..S-1 use shared salted seeds.
     /// G2 split-salt confirmation requires >= 4 total salts (>= 2 discovery + >= 2 confirmation).
     #[arg(long, alias = "salts", default_value_t = 4)]
     seeds: usize,
@@ -249,7 +249,7 @@ fn setup_selfplay(seed: u64, players: usize) -> GameSetup {
     }
     for (player, faction) in setup.players.iter_mut().zip(factions) {
         player.faction = faction;
-        player.difficulty = AiDifficulty::Hard;
+        player.difficulty = AiDifficulty::Normal;
         player.search = false;
         player.is_human = false;
     }
@@ -358,10 +358,10 @@ fn build_paired_session(
     op_turns: u32,
     strike_radius: i32,
 ) -> Session {
-    let mut session = Session::from_state_with_hard_search(
+    let mut session = Session::from_state_with_normal_search(
         pos.state.clone(),
         |_| BrainKind::Scripted,
-        SearchConfig::fast_hard(),
+        SearchConfig::fast_normal(),
     );
     session.history = None;
 
@@ -372,7 +372,7 @@ fn build_paired_session(
         let pid = player.id;
         let seed = seat_seed_for_salt(pos.state.setup.seed, pid, salt_idx);
         let mut base =
-            ScriptedBrain::with_difficulty(player.faction, seed, pid, AiDifficulty::Hard);
+            ScriptedBrain::with_difficulty(player.faction, seed, pid, AiDifficulty::Normal);
         if let Some(mem) = pos.memories.get(&pid) {
             base.restore_opponent_memory(mem.clone());
         }
@@ -508,7 +508,7 @@ fn collect_selfplay_positions(
     let setup = setup_selfplay(seed, players);
     let max_turn = *sample_turns.last().unwrap_or(&100);
     let mut session =
-        Session::new_with_hard_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_hard());
+        Session::new_with_normal_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_normal());
     session.history = None;
 
     let mut positions = Vec::new();
@@ -582,13 +582,13 @@ fn load_tape_flexible(path: &Path) -> Result<Tape, String> {
     ))
 }
 
-fn normalize_all_hard(state: &mut GameState) {
+fn normalize_all_normal(state: &mut GameState) {
     for p in &mut state.players {
         p.is_human = false;
     }
     for sp in &mut state.setup.players {
         sp.is_human = false;
-        sp.difficulty = AiDifficulty::Hard;
+        sp.difficulty = AiDifficulty::Normal;
         sp.search = false;
     }
 }
@@ -612,7 +612,7 @@ fn push_tape_turn_positions(
         .filter_map(|(&pid, (brain, _))| brain.opponent_memory().map(|m| (pid, m)))
         .collect();
     let mut branch_state = state.clone();
-    normalize_all_hard(&mut branch_state);
+    normalize_all_normal(&mut branch_state);
 
     for p in branch_state.players.iter().filter(|p| p.alive) {
         if !seat_selected(ctx.seat_filter, p.id, ctx.human_seats) {
@@ -685,7 +685,7 @@ fn collect_tape_positions(
                 p.faction,
                 brain_seed(map_seed, p.id),
                 p.id,
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
             );
             let brain: Box<dyn Brain> =
                 Box::new(SearchBrain::new(base, SearchConfig::experimental_full()));
@@ -1131,7 +1131,7 @@ fn record_test_tape(seed: u64, players: usize, human_indices: &[usize], turns: u
         setup.players[idx].is_human = true;
     }
     let mut session =
-        Session::new_with_hard_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_hard());
+        Session::new_with_normal_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_normal());
     while !session.state.finished && session.state.turn <= turns {
         let orders = session.ai_orders();
         session.step(&orders);
@@ -1265,7 +1265,7 @@ fn run_self_test() -> Result<(), String> {
     // 1. Run uninterrupted 6-player control Session with recording enabled to `check_until`.
     let setup = setup_selfplay(seed, 6);
     let mut control =
-        Session::new_with_hard_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_hard());
+        Session::new_with_normal_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_normal());
 
     let mut snap_state: Option<GameState> = None;
     let mut snap_memories: BTreeMap<PlayerId, OpponentMemory> = BTreeMap::new();

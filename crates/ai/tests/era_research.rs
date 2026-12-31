@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 fn ais_keep_researching_and_finish_each_era_they_leave() {
     let mut setup = GameSetup::all_ai(31);
     for p in &mut setup.players {
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
     }
     let mut state = new_game(&setup);
     let mut brains: Vec<_> = state
@@ -22,7 +22,7 @@ fn ais_keep_researching_and_finish_each_era_they_leave() {
                 p.faction,
                 31 ^ u64::from(p.id.0),
                 p.id,
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
             )
         })
         .collect();

@@ -2,7 +2,7 @@
 //! a human per turn. The case table records the native AI's expected decisions.
 mod common;
 
-use common::normal_brain;
+use common::easy_brain;
 use legatum_ai::{ALLIANCE_ACQUAINTANCE_TURNS, Brain, alliance_acquainted, offer_slot_open};
 use legatum_core::diplomacy::TreatyKind;
 use legatum_core::*;
@@ -64,7 +64,7 @@ fn ais_open_without_alliances_and_never_send_a_human_two_offers_in_one_turn() {
                 // This archived seed set guarantees offers to the waiting human under
                 // its original diplomacy policy. Keep that source of offers fixed so
                 // the test continues to exercise pacing as valuations evolve.
-                let mut brain = normal_brain(&state, player);
+                let mut brain = easy_brain(&state, player);
                 brain.decisions.second_front_siege_price = 0;
                 brain.decisions.rival_redeclare_percent = 0;
                 brain.decisions.peace_withdraw_price = 0;

@@ -34,7 +34,7 @@ pub struct SeatRecord {
     pub buildings_completed: u32,
     /// Roman non-capital foundations observed from city founding events.
     pub roman_foundations: u32,
-    /// First resolved military foundation, for the T60 Hard expansion check.
+    /// First resolved military foundation, for the T60 Normal expansion check.
     pub first_roman_foundation_turn: Option<u32>,
     /// First turn a Roman melee unit earned promotion level 1.
     pub first_roman_promotion_turn: Option<u32>,
@@ -61,13 +61,13 @@ pub struct SeatRecord {
     /// Persistent campaign starts and explicit endings from the scripted seat.
     #[serde(default)]
     pub campaign_events: Vec<legatum_ai::CampaignEvent>,
-    /// Goal-driven plan switches (each with its reason) and blocked purchases (Hard).
+    /// Goal-driven plan switches (each with its reason) and blocked purchases (Normal).
     #[serde(default)]
     pub plan_events: Vec<legatum_ai::plan::PlanEvent>,
     /// Every purchase the plan layer blocked, including those not kept as events.
     #[serde(default)]
     pub blocked_expenses: u32,
-    /// Hard+Search rollouts at plan review points (`--search`).
+    /// Normal+Search rollouts at plan review points (`--search`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub search_events: Vec<legatum_ai::search::SearchEvent>,
     /// Wall time of this seat's decisions per turn (ms); only in games with a search seat.

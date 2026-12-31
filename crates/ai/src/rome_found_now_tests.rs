@@ -5,7 +5,7 @@ use legatum_core::{AiDifficulty, UnitKind};
 
 const HOME: Hex = Hex::new(10, 8);
 
-/// A Hard Rome with `cities` cities in a row four hexes apart (the tightest legal spacing),
+/// A Normal Rome with `cities` cities in a row four hexes apart (the tightest legal spacing),
 /// the first at `HOME`, each with a level-0 guard inside.
 fn rome(cities: u32) -> ViewBuilder {
     let mut b = ViewBuilder::new(48, 24).faction(Faction::Rome);
@@ -26,9 +26,9 @@ fn veteran(b: ViewBuilder, id: u32, pos: Hex, hp: i32) -> ViewBuilder {
     ViewBuilder { view: v }
 }
 
-fn hard(v: &PlayerView, gene: i32) -> Planner<'_> {
+fn normal(v: &PlayerView, gene: i32) -> Planner<'_> {
     let mut p = planner(v, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.decisions.rome_found_now = gene;
     p
 }
@@ -74,12 +74,12 @@ fn every_veteran_founds_up_to_six_cities_then_stays_a_soldier() {
     let base = at_peace(rome(4).build());
     let (a, b) = sites(&base);
     let v = at_peace(veteran(veteran(rome(4), 1, a, 100), 2, b, 100).build());
-    let mut on = hard(&v, 1);
+    let mut on = normal(&v, 1);
     on.plan_settlers();
     assert!(founds(&on, 1) && founds(&on, 2), "{:?}", on.orders);
     // At 10+ cities, veterans stay as soldiers instead of founding past the cap.
     let v10 = at_peace(veteran(veteran(rome(10), 1, a, 100), 2, b, 100).build());
-    let mut capped = hard(&v10, 1);
+    let mut capped = normal(&v10, 1);
     capped.plan_settlers();
     assert!(
         !founds(&capped, 1) && !founds(&capped, 2),
@@ -109,7 +109,7 @@ fn one_city_rome_keeps_a_standing_army_and_respects_public_war_through_fog() {
         )
         .build(),
     );
-    let mut p_solo = hard(&solo, 1);
+    let mut p_solo = normal(&solo, 1);
     p_solo.plan_settlers();
     assert!(
         !founds(&p_solo, 1),
@@ -119,7 +119,7 @@ fn one_city_rome_keeps_a_standing_army_and_respects_public_war_through_fog() {
 
     // Adding a capital guard lets 1-city Rome found at peace (leaving 1 soldier).
     let peace_two = at_peace(veteran(rome(1), 1, a, 100).build());
-    let mut p_peace = hard(&peace_two, 1);
+    let mut p_peace = normal(&peace_two, 1);
     p_peace.plan_settlers();
     assert!(
         founds(&p_peace, 1),
@@ -132,7 +132,7 @@ fn one_city_rome_keeps_a_standing_army_and_respects_public_war_through_fog() {
     let war_fogged = veteran(rome(1), 1, a, 100).build();
     assert!(war_fogged.at_war(ME, ENEMY));
     assert!(war_fogged.cities.iter().all(|c| c.owner == ME));
-    let mut p_war = hard(&war_fogged, 1);
+    let mut p_war = normal(&war_fogged, 1);
     p_war.plan_settlers();
     assert!(
         !founds(&p_war, 1),
@@ -149,7 +149,7 @@ fn a_veteran_off_a_site_walks_to_the_nearest_one_and_keeps_it() {
     let start = Hex::new(a.q, a.r - 1);
     assert!(!legal(&base, start));
     let v = at_peace(veteran(rome(2), 1, start, 100).build());
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.plan_settlers();
     let to = walks(&p, 1).expect("a march to a site");
     assert!(legal(&v, to) && start.distance(to) <= 2, "{to:?}");
@@ -161,7 +161,7 @@ fn a_veteran_off_a_site_walks_to_the_nearest_one_and_keeps_it() {
         .into_iter()
         .find(|h| *h != to && legal(&v, *h))
         .expect("a second site beside it");
-    let mut again = hard(&v, 1);
+    let mut again = normal(&v, 1);
     again.campaigns.rome_found_sites.insert(UnitId(1), other);
     again.plan_settlers();
     assert_eq!(walks(&again, 1), Some(other));
@@ -173,7 +173,7 @@ fn a_remembered_site_that_stops_being_legal_is_replaced() {
     let (a, _) = sites(&base);
     let start = Hex::new(a.q, a.r - 1);
     let v = at_peace(veteran(rome(2), 1, start, 100).build());
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     // A tile inside the first city's spacing: no longer a site.
     let stale = Hex::new(HOME.q, HOME.r + 2);
     assert!(!legal(&v, stale));
@@ -204,7 +204,7 @@ fn two_veterans_never_take_sites_inside_each_others_spacing() {
         )
         .build(),
     );
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.plan_settlers();
     assert!(founds(&p, 1), "{:?}", p.orders);
     assert!(!founds(&p, 2), "found orders within spacing all fail");
@@ -227,7 +227,7 @@ fn the_garrison_of_a_city_under_attack_and_a_wounded_veteran_do_not_found() {
     )
     .build();
     assert!(v.at_war(ME, ENEMY));
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     assert_eq!(p.rome_founder_kept(&v.units[1]), Some(Kept::Garrison));
     p.plan_settlers();
     assert!(!p.rome_founders_now.contains(&UnitId(1)));
@@ -236,7 +236,7 @@ fn the_garrison_of_a_city_under_attack_and_a_wounded_veteran_do_not_found() {
     let base = rome(2).build();
     let (a, _) = sites(&base);
     let v = veteran(rome(2), 1, a, 60).build();
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.plan_settlers();
     assert!(!founds(&p, 1), "{:?}", p.orders);
 }
@@ -250,7 +250,7 @@ fn a_wounded_veteran_leaves_a_siege_below_half_health_but_not_a_fallen_city() {
     for (hp, city_hp, stays) in [(70, 100, true), (40, 100, false), (40, 0, true)] {
         let mut v = veteran(rome(3).city(50, ENEMY, rival, 3), 1, at, hp).build();
         v.cities.iter_mut().find(|c| c.pos == rival).unwrap().hp = city_hp;
-        let mut p = hard(&v, 1);
+        let mut p = normal(&v, 1);
         // `rome_opening_finish` rests wounded units at the siege; off, to test this rule alone.
         p.decisions.rome_opening_finish = 0;
         p.campaigns.rome_opening_target = Some(legatum_core::CityId(50));
@@ -266,7 +266,7 @@ fn replacement_melee_override_stops_past_early_expansion() {
     // Past 5 cities, Rome stops forcing melee-only replacement builds so cities can invest in
     // buildings, science, and combined arms.
     let v = rome(6).build();
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.plan_cities();
     let melee_orders = p
         .orders
@@ -323,7 +323,7 @@ fn enter(p: &mut Planner<'_>, unit: u32) -> bool {
 #[test]
 fn the_veteran_captures_the_fallen_city_itself_with_a_recruit_in_reach() {
     let v = fallen_city(Some(1));
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     assert!(enter(&mut p, 1));
     assert_eq!(walks(&p, 1), Some(FALLEN));
     assert!(walks(&p, 2).is_none());
@@ -350,7 +350,7 @@ fn second_veteran_founds_when_first_takes_the_last_spare_iron() {
         10,
         0,
     ));
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.plan_settlers();
     let upgrades: Vec<UnitId> = p
         .orders
@@ -403,7 +403,7 @@ fn wounded_veteran_heals_before_founding_in_order_generation_and_turn_resolution
         Faction::Rome,
         1,
         ME,
-        legatum_core::AiDifficulty::Hard,
+        legatum_core::AiDifficulty::Normal,
     );
 
     // Turn 1: veteran is wounded (85 HP < 100 HP) — must not issue FoundCity, and turn
@@ -464,7 +464,7 @@ fn wounded_veteran_heals_before_founding_in_order_generation_and_turn_resolution
 }
 
 #[test]
-fn hard_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_enabled() {
+fn normal_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_enabled() {
     let base = at_peace(rome(10).build());
     let (a, _) = sites(&base);
     // Level-3 veteran on a qualifying Colonia border site founds even at 10 cities (+2 VP).
@@ -480,7 +480,7 @@ fn hard_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_
     let idx = v10.index(rival_hex).unwrap();
     v10.tiles[idx].explored = true;
     v10.tiles[idx].owner = Some(ENEMY);
-    let mut p10 = hard(&v10, 1);
+    let mut p10 = normal(&v10, 1);
     p10.plan_settlers();
     assert!(
         founds(&p10, 1),
@@ -497,7 +497,7 @@ fn hard_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_
         .find(|u| u.id == UnitId(1))
         .unwrap()
         .hp = 60;
-    let mut p_off = hard(&v_wounded, 1);
+    let mut p_off = normal(&v_wounded, 1);
     p_off.decisions.rome_found_now = 0;
     p_off.plan_settlers();
     assert!(
@@ -514,7 +514,7 @@ fn hard_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_
         .find(|u| u.id == UnitId(1))
         .unwrap()
         .level = 2;
-    let mut p6_off = hard(&v6, 1);
+    let mut p6_off = normal(&v6, 1);
     p6_off.decisions.rome_found_now = 0;
     p6_off.plan_settlers();
     assert!(
@@ -527,7 +527,7 @@ fn hard_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_
     // legal Colonia sites must NOT be pulled out of combat to heal.
     let mut v10_no_site = v_wounded.clone();
     v10_no_site.tiles[idx].owner = None;
-    let mut p10_no_site = hard(&v10_no_site, 1);
+    let mut p10_no_site = normal(&v10_no_site, 1);
     p10_no_site.plan_settlers();
     assert!(
         p10_no_site.orders.is_empty(),
@@ -537,7 +537,7 @@ fn hard_rome_opportunistically_founds_colonia_at_ten_cities_only_when_found_now_
 }
 
 #[test]
-fn hard_rome_upgrades_wounded_veteran_inside_castrum_for_instant_heal() {
+fn normal_rome_upgrades_wounded_veteran_inside_castrum_for_instant_heal() {
     let mut v = at_peace(veteran(rome(2).gold(200), 1, HOME, 60).build());
     v.cities[0].walls = true;
     let u = v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
@@ -545,7 +545,7 @@ fn hard_rome_upgrades_wounded_veteran_inside_castrum_for_instant_heal() {
     u.upgrade_cost = Some(40);
     // Test through the real caller (`plan_settlers`) so Castrum upgrade-heal runs BEFORE
     // safe-wounded `SkipUnit` claims the veteran.
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.plan_settlers();
     assert!(
         p.orders.contains(&Order::UpgradeUnit { unit: UnitId(1) }),
@@ -561,7 +561,7 @@ fn hard_rome_upgrades_wounded_veteran_inside_castrum_for_instant_heal() {
     // Expenditure guard: insufficient gold must fall back to SkipUnit without upgrading.
     let mut v_poor = v.clone();
     v_poor.economy.gold = 10;
-    let mut p_poor = hard(&v_poor, 1);
+    let mut p_poor = normal(&v_poor, 1);
     p_poor.plan_settlers();
     assert!(
         !p_poor
@@ -574,7 +574,7 @@ fn hard_rome_upgrades_wounded_veteran_inside_castrum_for_instant_heal() {
     // Without Walls (no Castrum), the wounded veteran must rest rather than upgrade here.
     let mut v_open = v.clone();
     v_open.cities[0].walls = false;
-    let mut p_open = hard(&v_open, 1);
+    let mut p_open = normal(&v_open, 1);
     p_open.plan_settlers();
     assert!(
         !p_open
@@ -590,7 +590,7 @@ fn hard_rome_upgrades_wounded_veteran_inside_castrum_for_instant_heal() {
         .rule_experiments
         .faction_rules_off
         .insert(legatum_core::experiments::FactionRule::RomeCastrum);
-    let mut p_off = hard(&v_off, 1);
+    let mut p_off = normal(&v_off, 1);
     p_off.plan_settlers();
     assert!(
         !p_off
@@ -602,7 +602,7 @@ fn hard_rome_upgrades_wounded_veteran_inside_castrum_for_instant_heal() {
 }
 
 #[test]
-fn hard_rome_sparta_capital_rush_prioritizes_masonry_and_releases_melee_stream() {
+fn normal_rome_sparta_capital_rush_prioritizes_masonry_and_releases_melee_stream() {
     // 1. Neutral Spartan military unit within 8 hexes with NO known Spartan city:
     //    must boost Masonry by +300 in research.rs.
     let mut v_unit = at_peace(
@@ -615,11 +615,11 @@ fn hard_rome_sparta_capital_rush_prioritizes_masonry_and_releases_melee_stream()
     v_unit.cities[0].walls = false;
     v_unit.players[ENEMY.0 as usize].faction = Faction::Sparta;
     v_unit.research.known.clear();
-    let masonry_sparta_unit = hard(&v_unit, 1).tech_value(legatum_core::TechId::Masonry);
+    let masonry_sparta_unit = normal(&v_unit, 1).tech_value(legatum_core::TechId::Masonry);
 
     let mut v_egypt_unit = v_unit.clone();
     v_egypt_unit.players[ENEMY.0 as usize].faction = Faction::Egypt;
-    let masonry_egypt_unit = hard(&v_egypt_unit, 1).tech_value(legatum_core::TechId::Masonry);
+    let masonry_egypt_unit = normal(&v_egypt_unit, 1).tech_value(legatum_core::TechId::Masonry);
     assert!(
         masonry_sparta_unit >= masonry_egypt_unit + 300,
         "neutral Spartan unit near unwalled 1-city capital must boost Masonry by +300 (sparta={masonry_sparta_unit}, egypt={masonry_egypt_unit})"
@@ -636,7 +636,7 @@ fn hard_rome_sparta_capital_rush_prioritizes_masonry_and_releases_melee_stream()
     v_mate.cities[0].walls = false;
     v_mate.players[crate::fixture::MATE.0 as usize].faction = Faction::Sparta;
     v_mate.research.known.clear();
-    let masonry_mate = hard(&v_mate, 1).tech_value(legatum_core::TechId::Masonry);
+    let masonry_mate = normal(&v_mate, 1).tech_value(legatum_core::TechId::Masonry);
     assert_eq!(
         masonry_mate, masonry_egypt_unit,
         "teammate Spartan city must not trigger the Masonry rush boost"
@@ -678,7 +678,7 @@ fn hard_rome_sparta_capital_rush_prioritizes_masonry_and_releases_melee_stream()
             });
     }
     assert!(v_ally.allied(ME, ENEMY));
-    let masonry_ally = hard(&v_ally, 1).tech_value(legatum_core::TechId::Masonry);
+    let masonry_ally = normal(&v_ally, 1).tech_value(legatum_core::TechId::Masonry);
     assert_eq!(
         masonry_ally, masonry_egypt_unit,
         "allied Spartan city must not trigger the Masonry rush boost"
@@ -714,7 +714,7 @@ fn hard_rome_sparta_capital_rush_prioritizes_masonry_and_releases_melee_stream()
     v_prod.players[ENEMY.0 as usize].faction = Faction::Sparta;
     use crate::Brain as _;
     let mut brain_sparta =
-        crate::ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Hard);
+        crate::ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Normal);
     let orders_sparta = brain_sparta.plan(&v_prod);
     assert!(
         orders_sparta.contains(&Order::SetProduction {
@@ -729,7 +729,7 @@ fn hard_rome_sparta_capital_rush_prioritizes_masonry_and_releases_melee_stream()
     let mut v_prod_egypt = v_prod.clone();
     v_prod_egypt.players[ENEMY.0 as usize].faction = Faction::Egypt;
     let mut brain_egypt =
-        crate::ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Hard);
+        crate::ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Normal);
     let orders_egypt = brain_egypt.plan(&v_prod_egypt);
     assert!(
         !orders_egypt.contains(&Order::SetProduction {
@@ -747,7 +747,7 @@ fn rome_founds_with_a_veteran_on_every_difficulty() {
     let base = at_peace(rome(2).build());
     let (a, _) = sites(&base);
     let v = at_peace(veteran(rome(2), 1, a, 100).build());
-    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
         let mut p = planner(&v, 7);
         p.difficulty = difficulty;
         p.plan_settlers();

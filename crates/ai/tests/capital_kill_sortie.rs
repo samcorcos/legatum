@@ -2,15 +2,15 @@
 //! `docs/learnings/2026-12/02-nonlethal-defensive-sortie.md`).
 //!
 //! Healthy Byzantine Spearmen stand beside their capital with a Mongol Keshig screen next to
-//! them; one Keshig (the target) is wounded far enough that Hard's `focus_fire` pass may order a
-//! joint kill. Three Byzantine arms: `Hard` is the shipped brain, `Hold` is the same brain with
-//! the Spearmen's first-turn orders replaced by Skip, and `Unreached` keeps Hard's first-turn
+//! them; one Keshig (the target) is wounded far enough that Normal's `focus_fire` pass may order a
+//! joint kill. Three Byzantine arms: `Normal` is the shipped brain, `Hold` is the same brain with
+//! the Spearmen's first-turn orders replaced by Skip, and `Unreached` keeps Normal's first-turn
 //! attacks only when no other visible enemy unit could reach the attacker's end tile next turn
 //! (its moves plus its range, from Byzantium's own view); otherwise that unit holds too. After
-//! the first turn every arm replans with default Hard from its own view for five turns, each turn
+//! the first turn every arm replans with default Normal from its own view for five turns, each turn
 //! through the full `resolve_turn`, with every order set validated. The Mongols are either
-//! default Hard (adaptive) or a screen whose Keshigs hold and shoot the weakest Byzantine unit in
-//! range while Hard runs the rest.
+//! default Normal (adaptive) or a screen whose Keshigs hold and shoot the weakest Byzantine unit in
+//! range while Normal runs the rest.
 //!
 //! The paired table is an ignored diagnostic:
 //! `cargo test --release -p legatum-ai --test capital_kill_sortie -- --ignored --nocapture`.
@@ -130,7 +130,7 @@ fn scenario(layout: &Layout, salt: u64) -> Start {
             setup.barbarians = false;
             setup.legacy_all_war = true;
             for player in &mut setup.players {
-                player.difficulty = AiDifficulty::Hard;
+                player.difficulty = AiDifficulty::Normal;
             }
         },
     );
@@ -207,9 +207,9 @@ fn scenario(layout: &Layout, salt: u64) -> Start {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Arm {
-    Hard,
+    Normal,
     Hold,
-    /// Hard's first-turn attacks, kept only where no other visible enemy can reach the
+    /// Normal's first-turn attacks, kept only where no other visible enemy can reach the
     /// attacker's end tile next turn.
     Unreached,
 }
@@ -286,10 +286,10 @@ fn screen_order(state: &GameState, k: UnitId) -> Order {
     Order::SkipUnit { unit: k }
 }
 
-const ARMS: [Arm; 3] = [Arm::Hard, Arm::Hold, Arm::Unreached];
+const ARMS: [Arm; 3] = [Arm::Normal, Arm::Hold, Arm::Unreached];
 
-fn hard(faction: Faction, me: PlayerId) -> ScriptedBrain {
-    ScriptedBrain::with_difficulty(faction, AI_SEED, me, AiDifficulty::Hard)
+fn normal(faction: Faction, me: PlayerId) -> ScriptedBrain {
+    ScriptedBrain::with_difficulty(faction, AI_SEED, me, AiDifficulty::Normal)
 }
 
 /// Byzantium's first-turn orders under `arm`, and how many attacks they keep.
@@ -308,7 +308,7 @@ fn first_orders(
         orders.push(Order::SkipUnit { unit: u });
     };
     match arm {
-        Arm::Hard => {}
+        Arm::Normal => {}
         Arm::Hold => {
             for &s in &start.spears {
                 replace(&mut orders, s);
@@ -337,8 +337,8 @@ fn first_orders(
 fn run(layout: &Layout, salt: u64, arm: Arm, mode: Mode) -> Outcome {
     let start = scenario(layout, salt);
     let mut state = start.state.clone();
-    let mut byz = hard(Faction::Byzantium, BYZ);
-    let mut mon = hard(Faction::Mongols, MON);
+    let mut byz = normal(Faction::Byzantium, BYZ);
+    let mut mon = normal(Faction::Mongols, MON);
     let mut out = Outcome::default();
     for turn in 0..TURNS {
         let b = if turn == 0 {
@@ -439,7 +439,7 @@ fn capital_kill_sortie_paired_table() {
     let n = salts();
     let only = std::env::var("CKS_LAYOUT").ok();
     println!(
-        "| Layout | Mode | Arm | Runs with a turn-1 attack /{n} | Target killed turn 1 /{n} | Capital lost /{n} | Defenders lost (mean) | Screen killed (mean) | Discordant vs Hard (arm lost only / Hard lost only) |"
+        "| Layout | Mode | Arm | Runs with a turn-1 attack /{n} | Target killed turn 1 /{n} | Capital lost /{n} | Defenders lost (mean) | Screen killed (mean) | Discordant vs Normal (arm lost only / Normal lost only) |"
     );
     println!("|---|---|---|---|---|---|---|---|---|");
     for layout in layouts() {
@@ -477,10 +477,10 @@ fn layout(name: &str) -> Layout {
 }
 
 #[test]
-fn every_layout_builds_and_default_hard_orders_are_valid() {
+fn every_layout_builds_and_default_normal_orders_are_valid() {
     for l in layouts() {
         let start = scenario(&l, 0);
-        let orders = hard(Faction::Byzantium, BYZ).orders(&player_view(&start.state, BYZ));
+        let orders = normal(Faction::Byzantium, BYZ).orders(&player_view(&start.state, BYZ));
         assert!(
             validate_orders(&start.state, BYZ, &orders).is_empty(),
             "{}",
@@ -491,17 +491,17 @@ fn every_layout_builds_and_default_hard_orders_are_valid() {
 }
 
 #[test]
-fn hard_attacks_a_wounded_keshig_and_unreached_holds_only_when_others_can_punish() {
-    // At target HP 35 Hard's `focus_fire` orders a turn-1 attack; with the rest of the screen
+fn normal_attacks_a_wounded_keshig_and_unreached_holds_only_when_others_can_punish() {
+    // At target HP 35 Normal's `focus_fire` orders a turn-1 attack; with the rest of the screen
     // in reach the Unreached arm drops it, and with the target alone it keeps it.
     let screened = layout("west T35");
     let lone = layout("west T35, lone target");
     let attacks = |l: &Layout, arm| {
         let start = scenario(l, 0);
         let state = start.state.clone();
-        first_orders(&state, &start, arm, &mut hard(Faction::Byzantium, BYZ)).1
+        first_orders(&state, &start, arm, &mut normal(Faction::Byzantium, BYZ)).1
     };
-    assert!(attacks(&screened, Arm::Hard) > 0);
+    assert!(attacks(&screened, Arm::Normal) > 0);
     assert_eq!(attacks(&screened, Arm::Unreached), 0);
     assert_eq!(attacks(&screened, Arm::Hold), 0);
     assert!(attacks(&lone, Arm::Unreached) > 0);
