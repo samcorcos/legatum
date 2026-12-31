@@ -57,8 +57,8 @@ export function LeaderRibbon({
       continue;
     }
     const rel = row.isMine ? null : relationOf(row);
-    const unmet = row.unmet && !rel?.declared;
-    if (!observing && unmet && row.vp === 0 && !row.isMine) {
+    // A War you have queued on an empire not met yet keeps its own unknown medallion, so the order stays in sight.
+    if (!observing && row.unmet && !rel?.declared && row.vp === 0 && !row.isMine) {
       unmetZeroRows.push(row);
     } else {
       visibleRows.push(row);
@@ -73,12 +73,12 @@ export function LeaderRibbon({
         {visibleRows.map((row) => {
           const s = teamStats(view, row);
           const rel = row.isMine ? null : relationOf(row);
-          const unmet = row.unmet && !rel?.declared;
+          const unmet = row.unmet, queuedWar = !!unmet && !!rel?.declared;
           const inspected = observing && observerPerspective !== 'god' && row.members.some((m) => m.id === observerPerspective);
           const strong = !observing && !row.isMine && !unmet && myArmy >= 0 && s.army > 0 && s.army >= myArmy * STRONG_ARMY_RATIO;
           const label = observing
             ? (unmet ? 'Unknown' : empireTitle(view, row.team))
-            : row.isMine ? (row.members.length > 1 ? 'Your team' : 'You') : unmet ? 'Unknown' : row.unmet ? empireTitle(view, row.team) : row.label;
+            : row.isMine ? (row.members.length > 1 ? 'Your team' : 'You') : unmet ? 'Unknown' : row.label;
           const stanceClass = row.isMine && !observing
             ? 'mine'
             : rel?.kind === 'war' ? 'war'
@@ -91,7 +91,7 @@ export function LeaderRibbon({
 
           const tipContent = unmet ? (
             <div className="lr-tip">
-              <div className="lr-tip-head"><b>Unknown empire</b><span>{`${row.vp}/${row.target} VP`}</span></div>
+              <div className="lr-tip-head"><b>Unknown empire</b>{queuedWar && <span className="lr-tip-rel war">{rel!.text}</span>}<span>{`${row.vp}/${row.target} VP`}</span></div>
               {!row.fought && <div className="lr-tip-note">{NOT_FOUGHT}</div>}
               <div className="lr-tip-sub">Not met yet · Click to toggle Rivals ledger</div>
             </div>
@@ -135,7 +135,7 @@ export function LeaderRibbon({
             : row.isMine
             ? `${label}: ${row.vp} of ${row.target} VP, Gold ${s.gold}, army ${s.army}, ${s.cities} cities, Science ${s.science}. Toggle Rivals ledger`
             : unmet
-            ? `Unknown empire: ${row.vp} of ${row.target} VP. Toggle Rivals ledger`
+            ? `Unknown empire: ${row.vp} of ${row.target} VP${queuedWar ? `, ${rel!.text}` : ''}. Toggle Rivals ledger`
             : `${label}: ${row.vp} of ${row.target} VP${rel ? `, ${rel.text}` : ''}, Gold ${s.gold}, army ${s.army}, ${s.cities} cities, Science ${s.science}. Open Diplomacy`;
 
           return (
@@ -160,7 +160,7 @@ export function LeaderRibbon({
                   ) : row.members[0] ? (
                     <PortraitRoundel faction={row.members[0].faction} size={30} color={row.members[0].ink} />
                   ) : null}
-                  {rel && !unmet && (rel.kind === 'war' || rel.kind === 'alliance') && (
+                  {rel && (!unmet || queuedWar) && (rel.kind === 'war' || rel.kind === 'alliance') && (
                     <span className={`lr-stance-badge ${rel.kind}`} aria-hidden="true">
                       <TreatyEmblem kind={rel.kind === 'war' ? 'War' : 'Alliance'} size={13} />
                     </span>

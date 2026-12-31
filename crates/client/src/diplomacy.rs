@@ -61,12 +61,14 @@ pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {
 }
 
 /// The seat name that tells an empire from another team's of the same people ("AI 2"), or none when no other team
-/// plays it (TS `twinSeat`).
+/// this seat has met plays it (TS `twinSeat` over `knownPlayers`): the suffix would say that a second one plays.
+/// Someone who only watches and a finished game know everyone.
 pub fn twin_seat<'a>(view: &PlayerView, p: &'a PlayerPublic) -> Option<&'a str> {
-    let twin = view
-        .players
-        .iter()
-        .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
+    let all = view.finished || !view.players.iter().any(|q| q.team == view.team);
+    let known = |q: &PlayerPublic| all || !unmet_team(view, q.team);
+    let twin = known(p)
+        && (view.players.iter())
+            .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction && known(o));
     (twin && p.name != legatum_core::data::faction_name(p.faction)).then_some(p.name.as_str())
 }
 

@@ -81,7 +81,7 @@ import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel } from './feel';
 import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
-import { declaredWarTeams, unmetSeats, withDeclaredWars } from './empires';
+import { declaredWarTeams, unmetSeats } from './empires';
 import { setSeatFactions } from './theme';
 import { prepareTurnView } from './turnPrep';
 import { rustMapFlag } from './rustmap/flag';
@@ -3727,10 +3727,8 @@ export const pendingAlarms = (s: Pick<State, 'report' | 'seat' | 'alarmSeen' | '
 // Empire colours follow the faction: tell the colour helpers who is who before any component renders the new views.
 useGame.subscribe((state, previous) => {
   const view = state.views?.[state.seat] ?? state.views?.[0];
-  const orders = state.orders[state.seat];
-  const errors = state.errors[state.seat];
-  if (view?.players && (state.views !== previous.views || state.seat !== previous.seat || orders !== previous.orders[previous.seat] || errors !== previous.errors[previous.seat])) {
-    setSeatFactions(view.players.map((p) => p.faction), unmetSeats(withDeclaredWars(view, orders, errors)));
+  if (view?.players && (state.views !== previous.views || state.seat !== previous.seat)) {
+    setSeatFactions(view.players.map((p) => p.faction), unmetSeats(view));
   }
   const n = state.notice;
   if (n?.declaredWarTeam !== undefined && state.errors !== previous.errors) {

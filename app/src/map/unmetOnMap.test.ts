@@ -130,7 +130,9 @@ describe('an empire not met yet on the map', () => {
     const town = (met: number[], extra = {}, faction = 'Switzerland') => {
       const v = view(met);
       (v.players[1] as { faction: string }).faction = faction;
-      return cityRow(v, { ...v.cities[0], ...extra }, 27)?.slice(4, 6);
+      Object.assign(v.cities[0], extra);
+      const drawn = hideUnmetLandmarks(v);
+      return cityRow(drawn, drawn.cities[0]!, 27)?.slice(4, 6);
     };
     expect([town([]), town([1])]).toEqual([[null, 1], ['Switzerland', 4]]);
     // Nor do the Walls of Constantinople give Byzantium away.
@@ -170,31 +172,23 @@ describe('an empire not met yet on the map', () => {
     expect(stale).toHaveLength(1);
   });
 
-  it('reveals colours, emblem, unit figure and borders once War is queued, and reverts on undo (#2805)', () => {
+  it('stays grey while War on it is only queued, apart from the landmarks (#4553)', () => {
     const base = view([]);
-    const declared = withDeclaredWars(base, [{ type: 'DeclareWar', against: 1 }]);
-    show(base);
+    Object.assign(base.cities[0], { constantinople_walls: true });
+    const order = [{ type: 'DeclareWar', against: 1 }] as const;
+    const drawn = hideUnmetLandmarks(base, withDeclaredWars(base, order));
+    show(drawn);
     expect(mapPlayerColor(1)).toBe(GREY);
-    expect(factionsOnMap(base).get(1)).toBeUndefined();
-    expect(ownerGlyph(factionsOnMap(base).get(1))).toBe('mark-invalid');
-
-    show(declared);
-    expect(mapPlayerColor(1)).not.toBe(GREY);
-    expect([...unmetSeats(declared)]).toEqual([]);
-    expect(factionsOnMap(declared).get(1)).toBe('Switzerland');
-    expect(ownerGlyph(factionsOnMap(declared).get(1))).toBe('glyph-switzerland');
-    expect(unitPiece(declared, { id: 1, owner: 1, kind: 'Pikeman', pos: fromOffset(1, 1), military: true } as UnitView).faction).toBe('Switzerland');
-
-    const undone = withDeclaredWars(base, []);
-    show(undone);
-    expect(mapPlayerColor(1)).toBe(GREY);
-    expect([...unmetSeats(undone)]).toEqual([1]);
-
-    // A whole-plan validation error (index -1) grants zero contact and keeps seat colours grey.
-    const wholePlanFailed = withDeclaredWars(base, [{ type: 'DeclareWar', against: 1 }], [{ index: -1 }]);
-    expect(wholePlanFailed).toBe(base);
-    show(wholePlanFailed);
-    expect(mapPlayerColor(1)).toBe(GREY);
-    expect([...unmetSeats(wholePlanFailed)]).toEqual([1]);
+    expect([...unmetSeats(drawn)]).toEqual([1]);
+    expect(factionsOnMap(drawn).get(1)).toBeUndefined();
+    expect(unitPiece(drawn, { id: 1, owner: 1, kind: 'Pikeman', pos: fromOffset(1, 1), military: true } as UnitView).faction).toBeNull();
+    // The Walls of Constantinople show, on the 3D map too, on a grey town of no people.
+    const row = cityRow(drawn, drawn.cities[0]!, 27)!;
+    expect([row[4], row[5], row[8]]).toEqual([null, 9, [136, 136, 136]]);
+    const refused = hideUnmetLandmarks(base, withDeclaredWars(base, order, [{ index: -1 }]));
+    expect(cityRow(refused, refused.cities[0]!, 27)![5]).toBe(1);
+    // The battle preview counts the War as in force, and that is no contact either.
+    const war = view([], { diplomacy: { met: [], proposals: [], relations: [{ a: 0, b: 1, state: 'War', guarantee_until: 0, queued: true }] } as unknown as PlayerView['diplomacy'] });
+    expect([...unmetSeats(war)]).toEqual([1]);
   });
 });

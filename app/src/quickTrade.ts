@@ -241,10 +241,9 @@ export function buildQuickTradeRows(
   kind: TreatyKind,
   /** Online games: the host's quotes so far (undefined = asked, not answered yet; null = no reply). */
   hostQuote?: (to: number) => DealSuggestion | null | undefined,
-  errors?: readonly { index: number }[],
 ): TradeRow[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
   const canQuery = typeof client?.suggestDealGold === 'function' || !!hostQuote;
 
   const rows = metTeams.map((standing): TradeRow => {
@@ -513,9 +512,9 @@ export function nearestTeamCityHex(view: PlayerView, team: TeamId): Hex | null {
 }
 
 /** Strategic resources at least one met living rival has some of to sell. */
-export function buyableResources(view: PlayerView, orders: readonly Order[], errors?: readonly { index: number }[]): BuyableResource[] {
+export function buyableResources(view: PlayerView): BuyableResource[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
   const out: BuyableResource[] = [];
   for (const resource of STRATEGIC_RESOURCES) {
     let totalFree = 0;
@@ -624,14 +623,13 @@ export function buildResourceTradeRows(
   side: TradeSide,
   resource: TradeItem,
   paymentMode: PaymentMode,
-  errors?: readonly { index: number }[],
   /** Online games: the host's quotes so far. */
   hostQuote?: ResourceQuote,
   quantity = tradeStep(resource),
 ): ResourceTradeRow[] {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > (resource === 'Food' ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE)) return [];
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
   const terms = tradeTerms(resource, side, quantity);
   const { resources, food } = terms;
   const rows: ResourceTradeRow[] = [];

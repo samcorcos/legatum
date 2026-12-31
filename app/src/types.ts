@@ -921,6 +921,8 @@ export interface Relation {
   version: number;
   war_id: number | null;
   declarers: TeamId[];
+  /** Only in a battle preview (`diplomacy.ts::withQueuedWars`): this War is an order you can still cancel, so it is no contact (`unmetTeam`). */
+  queued?: true;
 }
 /** `OpenBorders` exists only with deals on (core `GameSetup::deals`, rules 61). */
 export type TreatyKind = 'Peace' | 'Alliance' | 'OpenBorders' | 'Trade';
