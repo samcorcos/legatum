@@ -204,7 +204,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   // The first province: its governor builds alone, and what it puts first is the player's to say.
   const province = !ctx.placingBuild && available('provinceFocus') ? v.provinces?.provinces[0] : undefined;
-  const governed = province && cities.find((c) => province.cities.includes(c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
+  const governed = province && cities.find((c) => province.cities.includes(c.id) && !movesThisTurn(ctx.orders, 'RunByHand', c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
   if (governed) return lesson('provinceFocus', `Guide ${province.name}`,
     `A governor develops this province for you. Choose what comes first: ${orList(provinceFocuses(faction).filter((f) => f !== 'Balanced'))}.`,
     [

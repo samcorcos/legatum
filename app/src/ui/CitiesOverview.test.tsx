@@ -85,6 +85,20 @@ it('groups cities by who runs them, sets a province’s focus, and offers no Aut
   expect(host.querySelector('[data-testid="run-by-hand-chosen"]')!.textContent).toContain('Second city');
 });
 
+it('undoes one of two cities taken in a turn, not both', async () => {
+  const view = await citiesView(), [first, second, third] = view.cities.filter((c) => c.owner === view.me);
+  second!.detail!.province = third!.detail!.province = 3;
+  view.provinces = { hand_run: [first!.id], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [second!.id, third!.id] }], next_name: null, replacements: [second!.id, third!.id], offer: false };
+  const take = (id: number): Order => ({ type: 'RunByHand', city: id });
+  await openOverview(view);
+  act(() => useGame.setState({ orders: [[take(second!.id), take(third!.id)]] }));
+  const chosen = () => [...host.querySelectorAll('[data-testid="run-by-hand-chosen"]')];
+  expect(chosen().map((p) => p.querySelector('b')!.textContent)).toEqual(['Second city', 'Third city']);
+  act(() => chosen()[1]!.querySelector('button')!.click());
+  expect(useGame.getState().orders[0]).toEqual([take(second!.id)]);
+  expect(chosen()).toHaveLength(1);
+});
+
 it.each([['Inca', ['Balanced', 'Food', 'Industry', 'Science']], ['Egypt', ['Balanced', 'Food', 'Gold', 'Science']]] as const)('offers %s only what its governors can put first', async (faction, offered) => {
   const view = await citiesView(), mine = view.cities.filter((c) => c.owner === view.me);
   view.players.find((p) => p.id === view.me)!.faction = faction;

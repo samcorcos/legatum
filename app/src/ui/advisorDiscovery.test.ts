@@ -1448,6 +1448,11 @@ describe('feature discovery', () => {
       steps: [{ target: { kind: 'tile', hex: city.pos } }, { target: { kind: 'control', name: 'provinceFocus' } }] });
     ctx.selection = { kind: 'city', id: city.id };
     expect(discoverySuggestion(ctx, left, [], {})?.current).toBe(1);
+    // A city you take over this turn has no focus buttons to point at; Undo brings the lesson back.
+    ctx.orders = [{ type: 'RunByHand', city: city.id }];
+    expect(discoverySuggestion(ctx, left, [], {})?.id).not.toBe('provinceFocus');
+    ctx.orders = [];
+    expect(discoverySuggestion(ctx, left, [], {})?.id).toBe('provinceFocus');
     // It names only what this people's governors can put first.
     const me = view.players.find((p) => p.id === view.me)!, people = me.faction;
     for (const [faction, list] of [['Rome', 'Food, Industry, Gold or Science'], ['Inca', 'Food, Industry or Science'], ['Egypt', 'Food, Gold or Science']] as const) {
