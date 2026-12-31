@@ -16,7 +16,6 @@ import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { RankMark } from './RankMark';
-import { Amounts } from './Amounts';
 import { forecastLines, fortifyText, type WhyNote, type WhyRule } from '../forecastWhy';
 import { assaultText, capturedNow, combinedSummary, forecastModel, healthSplit, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
 
