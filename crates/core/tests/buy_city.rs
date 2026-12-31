@@ -1742,10 +1742,14 @@ fn the_stakes_never_tell_what_an_unseen_town_is() {
         }
         let mut stakes = view.byzantine_capitals;
         let known = view.diplomacy.limited.clone().unwrap().standings;
+        for f in stakes.iter().filter(|f| f.charge.is_some()) {
+            let public = conquest_charge::charge(&f.standings, view.team, f.conquests, 0);
+            assert_eq!(f.charge, Some(public));
+        }
         for r in stakes.iter_mut().flat_map(|f| &mut f.standings) {
             r.cities -= known.iter().find(|k| k.player == r.player).unwrap().cities;
         }
-        // The weight follows from those public numbers.
+        // The weight follows from those public numbers, as just checked.
         for c in stakes.iter_mut().filter_map(|f| f.charge.as_mut()) {
             (c.position, c.points) = (position::position(&[], TeamId(0)), 0);
         }

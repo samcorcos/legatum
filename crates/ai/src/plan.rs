@@ -1342,13 +1342,49 @@ impl Planner<'_> {
         false
     }
 
+    /// Cached `(leader, diversion_cost)` for opening a discretionary new side war while a met
+    /// public `coalition_target` is in credible strike reach (computed once per planning pass).
+    /// Requires both `helper_reach_percent(v.team, leader) > 0` and `can_strike_war_target(leader)`
+    /// (so distant inherited wars, impassable barriers, and unarmed/Scout-only empires are never
+    /// charged), and returns `None` when the planner itself is allied to `leader`.
+    fn runaway_diversion_target(&self) -> Option<(TeamId, i32)> {
+        *self.runaway_diversion.get_or_init(|| {
+            let v = self.view();
+            let leader = legatum_core::diplomacy::coalition::target_view(v)?;
+            if leader == v.team || !alive(v, leader) || !v.diplomacy.met.contains(&leader) {
+                return None;
+            }
+            if v.diplomacy
+                .relations
+                .iter()
+                .any(|r| r.state == RelationState::Alliance && r.between(v.team, leader))
+            {
+                return None;
+            }
+            let reach = self.helper_reach_percent(v.team, leader);
+            if reach <= 0 || !self.can_strike_war_target(leader) {
+                return None;
+            }
+            let prog =
+                v.standings
+                    .iter()
+                    .find(|s| s.team == leader && s.target > 0)
+                    .map_or(60, |s| (100 * s.vp / s.target).clamp(60, 95)) as i32;
+            let cost = (200 + (prog - 60) * 6) * reach / 100;
+            (cost > 0).then_some((leader, cost))
+        })
+    }
+
     /// Bounded opportunity-cost penalty for opening a discretionary new side war while a rival is
-    /// on an active `VictoryHold`, or below Hold against a rival observably fighting a 1-VP-short
-    /// public leader (Hard only).
-    /// - Preserves attacks against EVERY rival Hold holder, existing wars, credible defensive
-    ///   necessities, and attacks on any 1-VP-short rival.
-    /// - Bounded (not a hard veto) so decisive captures (own-Hold closeouts, capitals, large goal
-    ///   swings) still clear.
+    /// on an active `VictoryHold`, while a met public `coalition_target` is in credible strike
+    /// reach, or below Hold against a rival observably fighting a 1-VP-short public leader
+    /// (Hard planner only; since #4324 every selectable lobby AI seat constructs Hard).
+    /// - Hold branch still charges `-RIVAL_HOLD_SIDE_WAR_PENALTY` (`-500`) on non-holders while
+    ///   preserving attacks against every Hold holder, existing wars, and defensive necessities.
+    /// - Below Hold, the diversion term tops out at `-410` (strictly below Hold) and never
+    ///   penalizes the coalition target itself, the public `pact.target`, any ally of the
+    ///   coalition target, any 1-VP-short rival, or a planner allied to the coalition target.
+    /// - Never adds extra protection for a name-only (paper) war against the leader.
     pub(crate) fn imminent_victory_side_war_penalty(
         &self,
         team: TeamId,
@@ -1374,6 +1410,18 @@ impl Planner<'_> {
         if target_imminent {
             return None;
         }
+        let runaway_penalty = self.runaway_diversion_target().and_then(|(leader, cost)| {
+            if team == leader
+                || v.diplomacy.pact.as_ref().is_some_and(|p| p.target == team)
+                || v.diplomacy
+                    .relations
+                    .iter()
+                    .any(|r| r.state == RelationState::Alliance && r.between(team, leader))
+            {
+                return None;
+            }
+            Some(("runaway side war", -cost))
+        });
         let fighting_imminent_leader = v.standings.iter().any(|s| {
             s.team != v.team
                 && s.team != team
@@ -1383,10 +1431,16 @@ impl Planner<'_> {
                 && alive(v, s.team)
                 && self.observably_fighting_leader(team, s.team)
         });
-        fighting_imminent_leader.then_some((
+        let imminent_penalty = fighting_imminent_leader.then_some((
             "side war on leader fighter",
             -IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY,
-        ))
+        ));
+        match (runaway_penalty, imminent_penalty) {
+            (Some(a), Some(b)) => Some(if a.1 <= b.1 { a } else { b }),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        }
     }
 
     /// Terms for opening a new war: the visible aggressor attracts containment, a war on

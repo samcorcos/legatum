@@ -142,6 +142,12 @@ it('says what taking Constantinople adds to your conquests, as the peace table w
   // Where the fall leaves you weighs it, as at a Peace.
   v.byzantine_capitals = [{ ...fall, conquests: 1200, charge: charge(1200, 125), joiners: [2] }];
   expect(backlashText(v, fallBacklash(v, 7)!)).toMatch(/^Your conquest points: 4 → 19\. You are well ahead of the empires you know, so this counts 1\.25 times\. /);
+  // Before contact the line would say who holds the city (#4553).
+  const { met, relations } = v.diplomacy;
+  Object.assign(v.diplomacy, { met: [2], relations: [] });
+  expect(fallBacklash(v, 7)).toBeNull();
+  Object.assign(v.diplomacy, { met, relations });
+  expect(fallBacklash(v, 7)).not.toBeNull();
   // Another city, or a capital that costs nothing (your own team's): no line.
   expect(fallBacklash(v, 8)).toBeNull();
   v.byzantine_capitals = [fall];
