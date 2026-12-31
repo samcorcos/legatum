@@ -1059,14 +1059,15 @@ fn new_houses_from_close_by_are_there_when_the_dust_clears() {
     let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
     let size = [960, 600];
     let (small, large) = (
-        vec![(tile, 4, 1, 1, "Rome", 0, 1, 0)],
+        vec![(tile, 10, 1, 1, "Rome", 0, 1, 0)],
         vec![(tile, 10, 2, 1, "Rome", 0, 1, 0)],
     );
     let send = |board: &mut Board, cities: &Vec<_>| {
         (board.update_cities(&serde_json::json!([0, cities]).to_string())).unwrap();
     };
     for (case, before, late) in [
-        ("founded", &vec![], false),
+        // Nothing asks for the finer pack before the town is there.
+        ("founded", &vec![], true),
         ("grown", &small, false),
         ("grown as the pack comes", &small, true),
     ] {
@@ -1095,6 +1096,7 @@ fn new_houses_from_close_by_are_there_when_the_dust_clears() {
             send(&mut board, &large);
             for k in 1..=150 {
                 if late && k == 20 {
+                    assert_eq!(board.packs_close().len(), usize::from(close_ups), "{case}");
                     gpu.install(&mut board, &close);
                 }
                 let now = gpu.picture_at(&mut board, size, 1. + k as f32 / 60.);
@@ -1111,6 +1113,12 @@ fn new_houses_from_close_by_are_there_when_the_dust_clears() {
         });
         // As long as the dust is thin the old houses stand there as they were, finer or not. Only trees make way at once.
         assert_eq!(fine.1, light.1, "{case}");
+        let finer = fine.0[4].pixels().zip(light.0[4].pixels());
+        let finer = finer.filter(|(a, b)| a != b).count();
+        assert!(
+            finer > 20_000,
+            "{case}: {finer} pixels are finer in the end"
+        );
         let [fine, light] = [fine.0, light.0];
         // Where the new houses are, and how much of that looks as it did before they came.
         let apart = |a: &image::Rgba<u8>, b: &image::Rgba<u8>| {
