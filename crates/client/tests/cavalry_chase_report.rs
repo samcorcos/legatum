@@ -197,3 +197,47 @@ fn a_target_the_player_sees_fall_is_reported_as_that() {
     assert!(seen.events.contains("UnitDestroyed"), "{}", seen.events);
     assert!(!seen.events.contains("AttackPursuit"), "{}", seen.events);
 }
+
+#[test]
+fn a_target_that_its_own_shot_reveals_is_not_called_out_of_sight() {
+    // The turn 112 case: the target shoots, so the player sees it when the turn ends.
+    let mut s = field();
+    forest(&mut s, [6, 7]);
+    let horse = spawn_unit(&mut s, 0, UnitKind::Horseman, hex(0, 5));
+    let spotter = spawn_unit(&mut s, 0, UnitKind::Scout, hex(8, 3));
+    let archer = spawn_unit(&mut s, 1, UnitKind::Archer, hex(8, 5));
+    let seen = play(
+        s,
+        &BTreeMap::from([
+            (
+                ME,
+                vec![
+                    Order::MoveUnit {
+                        unit: horse,
+                        to: hex(8, 5),
+                    },
+                    walk(spotter, &[hex(8, 2), hex(8, 1), hex(8, 0)]),
+                ],
+            ),
+            (
+                PlayerId(1),
+                vec![Order::RangedAttack {
+                    unit: archer,
+                    target: hex(8, 3),
+                }],
+            ),
+        ]),
+    );
+    let view = player_view(&seen.after, ME);
+    assert!(
+        view.units.iter().any(|u| u.id == archer),
+        "its shot shows it"
+    );
+    let line = |l: &&String| l.contains("Horseman") && l.contains("Archer");
+    let told: Vec<_> = seen.report.iter().filter(line).collect();
+    assert_eq!(told.len(), 1, "{:?}", seen.report);
+    assert!(
+        told[0].starts_with("Your Horseman couldn't reach Rome's Archer"),
+        "{told:?}"
+    );
+}

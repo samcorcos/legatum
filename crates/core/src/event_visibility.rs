@@ -303,6 +303,7 @@ pub fn visible_events(
                 }
                 // A target that got away unseen is named as the player last saw it: an upgrade or a
                 // capture out of sight stays hidden. If the player sees it fall, that is the news.
+                // One seen after the turn all the same (its shot reveals it) only wasn't reached.
                 Event::AttackPursuit {
                     owner,
                     target,
@@ -320,12 +321,27 @@ pub fn visible_events(
                     if let Event::AttackPursuit {
                         target_owner,
                         target_kind,
+                        target_at,
+                        outcome,
                         ..
                     } = &mut told
-                        && let Some(seen) = before.units.iter().find(|u| u.id == *target)
                     {
-                        *target_owner = seen.owner;
-                        *target_kind = seen.kind;
+                        let find = |v: &'_ PlayerView| {
+                            let u = v.units.iter().find(|u| u.id == *target)?;
+                            Some((u.owner, u.kind, u.pos))
+                        };
+                        let (then, now) = (find(before), find(after));
+                        if let Some((seen_owner, kind, pos)) = now {
+                            *outcome = if then.is_some_and(|t| t.2 == pos) {
+                                PursuitOutcome::OutOfReach
+                            } else {
+                                PursuitOutcome::Followed
+                            };
+                            *target_at = Some(pos);
+                            (*target_owner, *target_kind) = (seen_owner, kind);
+                        } else if let Some((seen_owner, kind, _)) = then {
+                            (*target_owner, *target_kind) = (seen_owner, kind);
+                        }
                     }
                     return Some(VisibleEvent::Complete(told));
                 }
