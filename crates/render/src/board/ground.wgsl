@@ -21,7 +21,7 @@ const WALLED = 128u;
 // How much ground a town's map covers (`works::TOWN`).
 const ROUND = 130.;
 // The layers of `yards` that are land works' (`works::YARDS`). Then one for each town.
-const YARDS = 16u;
+const YARDS = 30u;
 // Natural wonders, in the order of their pack. Then every one an empire built (`GROUND` in landmarks.rs).
 const BUILT = 15u;
 const ULURU = 1u;

@@ -5386,7 +5386,7 @@ mod tests {
             let ruin = serde_json::json!([0, [{"tile": RUIN, "kind": "Ruin"}]]);
             board.update_sites(&ruin.to_string()).unwrap();
             let mut roads = [0u8; 56];
-            roads[RUIN] = 0b010101;
+            roads[RUIN] = 0b101010;
             board.update_roads(&roads).unwrap();
             board.prepare(d, q);
         };

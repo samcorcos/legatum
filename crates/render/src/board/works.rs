@@ -329,8 +329,12 @@ mod tests {
     }
 
     #[test]
-    fn the_shader_reads_a_towns_map_as_wide_as_it_is() {
+    fn the_shader_reads_a_towns_map_as_wide_as_it_is_and_after_the_works() {
         let shader = include_str!("ground.wgsl");
+        assert!(
+            shader.contains(&format!("const YARDS = {YARDS}u;")),
+            "{YARDS}"
+        );
         assert!(
             shader.contains(&format!("const ROUND = {TOWN}.;")),
             "{TOWN}"
