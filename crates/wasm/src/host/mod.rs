@@ -886,6 +886,7 @@ impl Host {
         // Validate before replacing the live game or disconnecting anyone.
         let game = Game::from_session(session)?;
         let previous = self.preserve_current_history();
+        self.resolved_turn = None;
         for (_, connection) in std::mem::take(&mut self.connections) {
             connection
                 .sender
@@ -1951,6 +1952,7 @@ impl Host {
             };
         }
         let previous = self.preserve_current_history();
+        self.resolved_turn = None;
         self.save = Some(game.save_json());
         let room = self.room.take().expect("room exists");
         let started: Vec<_> = room

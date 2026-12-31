@@ -1008,6 +1008,8 @@ export function introEnabled(): boolean {
 }
 
 export const useGame = create<State>((set, get) => {
+  /** Online the engine checks an edit a moment later: the edit the turn's counts still wait to hear about. */
+  let uncheckedEdit: { orders: Order[]; changed: number[] } | null = null;
   let pendingPurchase: { orders: string; changed: number[] } | null = null;
   /** Open one aircraft from the queue (Return or the move-on after an order): its card, and the strike picker when it has a target. */
   const openAircraft = (id: number) => {
@@ -1995,6 +1997,8 @@ export const useGame = create<State>((set, get) => {
         const view = s.views?.[0];
         const submitted = view ? withAirHealing(view, seatOrders, s.airHeld[view.me]) : seatOrders;
         if (validatedOrders && JSON.stringify(validatedOrders) !== JSON.stringify(submitted)) return;
+        if (uncheckedEdit?.orders === seatOrders && errs.some((e) => uncheckedEdit!.changed.includes(e.index))) workloadFor(s)?.refused();
+        uncheckedEdit = null;
         const prevErrors = lastValidatedErrors.length ? lastValidatedErrors : (s.errors[0] ?? []);
         lastValidatedErrors = errs;
         const dropNotice = !!s.notice && s.notice.seat === 0 && s.notice.declaredWarTeam !== undefined
@@ -3133,6 +3137,7 @@ export const useGame = create<State>((set, get) => {
         seatErrors.some((err) => changed.includes(err.index)),
         next.length < curOrders.length,
       );
+      uncheckedEdit = isRemote ? { orders: next, changed } : null;
       set({ orders: o, errors: e, error, ready: r, airHeld, endTurnConfirmation: null, notice: null });
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {

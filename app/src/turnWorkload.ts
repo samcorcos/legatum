@@ -29,7 +29,7 @@ const DECISION_KIND: Record<Order['type'], DecisionKind> = {
 
 function decisionKind(order: Order, view: PlayerView): DecisionKind {
   if (order.type === 'Action' && order.action.action === 'ChooseFreeTechs') return 'research';
-  // A move onto a rival's unit or city is an attack.
+  // A move onto the unit or city of barbarians or another team is an attack.
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath') && view.units.some((u) => u.id === order.unit && u.military)) {
     const { q, r } = order.to;
     const hostile = [...view.units, ...view.cities].some((x) => x.pos.q === q && x.pos.r === r && atWar(view, x.owner));
@@ -62,6 +62,8 @@ export class TurnWorkload {
   }
 
   cityOpened() { this.counts.city_opens++; }
+  /** An online edit the engine refused, heard after `edit`. */
+  refused() { this.counts.invalid_edits++; }
   prompted() { this.counts.end_turn_prompts++; }
 
   // Count an edit once even when a single action changes several orders. Keep

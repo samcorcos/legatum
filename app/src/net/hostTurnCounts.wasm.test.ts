@@ -41,14 +41,18 @@ describe.skipIf(!available)('host turn counts (WASM)', () => {
     await reach(1);
     await s().toggleReady();
     await reach(2);
-    s().editOrders((orders) => [...orders, { type: 'SetResearch', tech: 'Philosophy' }]);
+    s().editOrders((orders) => [...orders, { type: 'SetResearch', tech: 'Irrigation' }]);
+    s().editOrders((orders) => [...orders, { type: 'SkipUnit', unit: 99_999 }]);
+    await vi.waitFor(() => expect(s().errors[0]).toHaveLength(1));
+    s().editOrders((orders) => orders.slice(0, 1));
+    await vi.waitFor(() => expect(s().errors[0]).toHaveLength(0));
     await s().toggleReady();
     await reach(3);
 
     const rows = JSON.parse(hostedGameSave()!).archive.turn_times;
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ turn: 1, workload: { partial: true } });
-    expect(rows[1]).toMatchObject({ turn: 2, era: 1, workload: { order_edits: 1, invalid_edits: 0, cities: 1, decisions: { research: 1, attacks: 0 } } });
+    expect(rows[1]).toMatchObject({ turn: 2, era: 1, workload: { order_edits: 3, invalid_edits: 1, cancellations: 1, cities: 1, decisions: { research: 1, attacks: 0 } } });
     expect(rows[1].workload.partial).toBeUndefined();
   }, 60_000);
 });

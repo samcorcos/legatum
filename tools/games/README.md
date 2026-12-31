@@ -52,8 +52,8 @@ In an online game:
 - **Guests are not counted.** The host's browser writes the record, and no message carries a guest's counts to it.
   Counting them would need a new message of totals from guest to host, checked by the host, and a row per seat
   instead of one per turn.
-- The first turn after hosting starts, or after the host reloads the page, is partial. A reload also loses the row of
-  the turn before it.
+- The first turn after hosting starts, or after the host reloads the page, is partial. A reload can also lose
+  the row of the turn before it: the saved game gets that row only when the game is next saved.
 - Inputs and active seconds run until the turn resolves, so they include what the host does while waiting for others.
 
 | Measure | What it counts |
@@ -72,7 +72,7 @@ In an online game:
 | `builds` | City builds, build automation, razing |
 | `purchases` | Items, tiles and cities bought |
 | `units` | Moves and every other unit or aircraft order that is not an attack, such as skip, sleep, settle, upgrade and promote |
-| `attacks` | Ranged attacks, air strikes, pillaging, and a military unit's move onto a rival's unit or city |
+| `attacks` | Ranged attacks, air strikes, pillaging, and a military unit's move onto a unit or city of the barbarians or another team, at War or not |
 | `research` | Technologies, goals and what Science turns into |
 | `diplomacy` | War, treaties, offers, gifts and the world market |
 | `missions` | Missions and great deeds |
@@ -82,7 +82,7 @@ The kinds are set in `DECISION_KIND` in `app/src/turnWorkload.ts`.
 
 The report covers all measured turns (`all_cities`), groups them by empire size, and repeats both within each era. It
 gives the median and 90th percentile per turn (nearest rank) of inputs, of clicks and taps, and of decisions, in total
-and by kind. `decisions.turns` is how many of the turns had decisions counted. Other counts are totals. Divide by `turns` for per-turn rates,
+and by kind. `decisions.turns` is how many of the turns had decisions counted. Other counts are totals. Divide by `turns` (decision totals by `decisions.turns`) for per-turn rates,
 or divide `city_inputs` by `cities` for interactions per owned city per turn. `cities` and `units` sum the player's
 pre-resolution counts across turns. Use one checkpoint per campaign to avoid counting earlier turns twice.
 
