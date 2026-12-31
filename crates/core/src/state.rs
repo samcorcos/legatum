@@ -399,6 +399,18 @@ impl Map {
         self.get(h).is_some_and(Tile::is_road)
     }
 
+    /// Full-turn bonus at this tile, including when a crossing must wait until next turn.
+    pub(crate) fn turn_start_bonus(
+        &self,
+        h: Hex,
+        rules: &crate::experiments::RuleExperiments,
+        railways: bool,
+    ) -> i32 {
+        self.get(h).map_or(0, |t| {
+            data::turn_start_bonus(t.is_road(), rules.embarked_on(t.terrain), railways)
+        })
+    }
+
     /// Mark a river edge symmetrically between `a` and `a.neighbor(dir)`.
     pub fn set_river_edge(&mut self, a: Hex, dir: usize) {
         let dir = dir % 6;
@@ -1563,6 +1575,12 @@ impl GameState {
     /// The moves `u` gets a turn.
     pub fn unit_moves_of(&self, u: &Unit) -> i32 {
         self.unit_stats_of(u).moves + crate::rules::promotion::movement_bonus(&u.promotions)
+    }
+
+    pub(crate) fn knows_railways(&self, owner: PlayerId) -> bool {
+        self.players
+            .get(owner.0 as usize)
+            .is_some_and(|p| p.techs.contains(&TechId::Railways))
     }
 
     /// Whether `owner` has researched Coast embarkation (`data::EMBARK_TECH`).

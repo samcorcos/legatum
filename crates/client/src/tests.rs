@@ -897,3 +897,74 @@ fn an_attack_on_a_strangers_unit_never_names_its_people() {
     view.diplomacy.met = vec![TeamId(0)];
     assert!(said(&view).contains("the enemy Phalangite "));
 }
+
+#[test]
+fn road_crossing_forecast_matches_resolution() {
+    // A Spearman needs three moves to pass a friend and land on Hills.
+    // The corridor used to succeed only because the planner fell back to the terrain path.
+    for (corridor, on_road, railways) in [
+        (true, true, false),
+        (false, true, false),
+        (false, false, false),
+        (false, true, true),
+    ] {
+        let mut s = game_with(&[0, 1], &[Faction::India], RelationState::War);
+        let (from, friend, to) = (hex(3, 5), hex(4, 5), hex(5, 5));
+        if corridor {
+            for tile in &mut s.map.tiles {
+                tile.terrain = Terrain::Mountains;
+            }
+            terrain(&mut s, from, Terrain::Grassland);
+            terrain(&mut s, friend, Terrain::Grassland);
+        }
+        if on_road {
+            road(&mut s, from);
+        }
+        if railways {
+            s.player_mut(PlayerId(0)).techs.insert(TechId::Railways);
+            terrain(&mut s, friend, Terrain::Hills);
+        }
+        terrain(&mut s, to, Terrain::Hills);
+        let mover = unit(&mut s, 0, UnitKind::Spearman, from);
+        let parked = unit(&mut s, 0, UnitKind::Spearman, friend);
+        let view = view_of(s.clone(), 0);
+        let preview = preview_route(&view, &[], mover, to);
+        let path = preview.path.unwrap();
+        if on_road {
+            assert_eq!(preview.turns, 1);
+            assert_eq!(path, [friend, to]);
+        } else {
+            assert_eq!(preview.turns, 2);
+            assert!(!path.contains(&friend));
+        }
+        let stop = preview
+            .steps
+            .iter()
+            .find(|step| step.ends_turn)
+            .unwrap()
+            .hex;
+        for order in [
+            Order::MoveUnit { unit: mover, to },
+            Order::MoveUnitPath {
+                unit: mover,
+                to,
+                path,
+                stop_on_block: false,
+            },
+        ] {
+            let (after, events) =
+                rules::resolve_tactical_turn(&s, &[(PlayerId(0), vec![order])].into());
+            assert_eq!(after.units[&parked].pos, friend);
+            assert_eq!(after.units[&mover].pos, stop, "{events:?}");
+        }
+        let held = preview_route(&view, &[], mover, friend);
+        assert!(held.risk.is_some_and(|risk| risk.destination));
+        let order = Order::MoveUnit {
+            unit: mover,
+            to: friend,
+        };
+        let (after, _) = rules::resolve_tactical_turn(&s, &[(PlayerId(0), vec![order])].into());
+        assert_eq!(after.units[&mover].pos, from);
+        assert_eq!(after.units[&parked].pos, friend);
+    }
+}

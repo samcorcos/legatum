@@ -10,7 +10,7 @@ import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview, setCi
 import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem, ProductionOption, Resource, ImprovementKind, UnavailableOption } from '../types';
 import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
-import { projectedPopulationForRaze } from '../razeLosses';
+import { projectedPopulationForRaze, razeReward } from '../razeLosses';
 import { RazeConfirm, RazeForecast } from './RazeConfirm';
 import { useFocusBack } from '../useFocusBack';
 import { queuedRaze as queuedRazeOrder, withRaze, withoutRaze } from '../razeOrders';
@@ -41,7 +41,7 @@ import { CapitalNote, CapitalStarGlyph, KickerDot } from './CapitalStar';
 import { capitalLine, capitalMark, replacementKickerLine, unseated } from '../capitalMark';
 import { HALL_CARD_TEXT, hallStands } from './goalText';
 import { otherWonderSite, yamRelayHint } from '../wonderLocks';
-import { captureBounty } from '../foreignCity';
+import { bountyUnit, captureBounty } from '../foreignCity';
 import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOrders } from '../goalCities';
 import { plannedGrowth } from '../citiesOverview';
 import { COST, costText, freeStock, shortKind } from '../stockpile';
@@ -184,7 +184,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const exposed = cityExposedLine(reader, city);
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
-  const bounty = captureBounty(contactView, city);
+  const bounty = captureBounty(contactView, city), bountyPays = bountyUnit(view, city);
   const col = playerInk(city.owner);
   const d = city.detail;
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
@@ -327,13 +327,13 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const showingRazing = city.owner === view.me ? effectiveRazing : Boolean(city.visible && city.razing);
   const projectedRazePop = city.owner === view.me ? projectedPopulationForRaze(city, orders, tombStopped, view) : city.population;
   const razeTurns = Math.max(1, projectedRazePop);
-  const cut = razeCutShort(view, city, razeTurns);
+  const cut = razeCutShort(view, city, razeTurns), reward = razeReward(view, city, orders);
   const turnLabel = cut ? `${cut.burns} before Peace` : razeTurns === 1 ? '1 turn left' : `${razeTurns} turns left`;
   // Healing, fire and bounty scroll with the list instead of riding in the sticky head: the head stays a name and three numbers, so the build cards keep the room.
   const status = (
     <>
       {showingRazing && <div className="cp-status cp-exposed" data-testid="city-razing-status">
-        <span>Razing — loses 1 population/turn ({turnLabel}){city.owner === view.me ? ` · +10 ${noGold ? 'Food' : 'Gold'}/turn` : ''}</span>
+        <span>Razing — loses 1 population/turn ({turnLabel}){city.owner === view.me && reward ? ` · +${RULES.razeGoldPerPopulation} ${reward}/turn` : ''}</span>
       </div>}
       {capMark && !(capMark.founder === reader.me && city.owner === reader.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
       {/* Mission trees: the mission this city hosts, and any that score while it is held. */}
@@ -364,12 +364,13 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {fire && <Tip content={CITY_STRIKE_RULE}>
           <span className={`cp-fire ${fire.fires ? 'fires' : 'quiet'}`} data-testid="city-fire">{fire.text}</span>
         </Tip>}
-        {bounty !== null && <Tip content="A Swiss city pays its captor treasury × this city's share of the empire's population, doubled for a capital, at most the whole treasury.">
+        {bounty !== null && bountyPays && <Tip content="A Swiss city pays its captor treasury × this city's share of the empire's population, doubled for a capital, at most the whole treasury.">
           {/* From the viewer's side: a prize to take from a rival, a loss to defend at home. */}
           <span className={`cp-bounty ${owner?.team === view.team ? 'risk' : 'gain'}`}>
-            <span aria-hidden="true"><ToneIcon tone={owner?.team === view.team ? 'bad' : 'good'} /> </span>Capture bounty ~<Amount n={bounty} unit={noGold && owner?.team !== view.team ? 'Food' : 'Gold'} />
+            <span aria-hidden="true"><ToneIcon tone={owner?.team === view.team ? 'bad' : 'good'} /> </span>Capture bounty ~<Amount n={bounty} unit={bountyPays} />
           </span>
         </Tip>}
+        {bounty !== null && !bountyPays && <span data-testid="no-bounty">You gain no Food for capturing it: you have no unoccupied city.</span>}
         {city.greece_captive_at_risk && <span className="cp-captive-risk">If a rival captures this city: +1 free technology for them</span>}
       </div>}
     </>
@@ -407,18 +408,18 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         </div>;
       }
       return <div className="raze-row">
-        <p>Razing is on: loses 1 population each turn ({turnLabel}){razePause}{noGold ? ', +10 Food/turn.' : ', +10 Gold/turn.'}</p>
+        <p>Razing is on: loses 1 population each turn ({turnLabel}){razePause}{reward ? `, +${RULES.razeGoldPerPopulation} ${reward}/turn.` : '.'}</p>
         <button className="btn" disabled={view.finished} onClick={() => editOrders((list) => withRaze(list, city.id, false), 'commit')}>Stop razing</button>
       </div>;
     }
     if (queuedRaze && queuedRaze.razing !== false) {
       return <div className="raze-row">
-        <p>Razing starts this turn: −1 population/turn ({turnLabel}){razePause}{noGold ? ', +10 Food/turn.' : ', +10 Gold/turn.'}</p>
+        <p>Razing starts this turn: −1 population/turn ({turnLabel}){razePause}{reward ? `, +${RULES.razeGoldPerPopulation} ${reward}/turn.` : '.'}</p>
         <button className="btn" aria-label="Undo raze" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Raze ordered · Undo</button>
       </div>;
     }
     return <div className="raze-row">
-      <p><RazeForecast turns={razeTurns} noGold={noGold} occupied={isOccupied(city)} burns={cut?.burns} /></p>
+      <p><RazeForecast turns={razeTurns} reward={reward} occupied={isOccupied(city)} burns={cut?.burns} /></p>
       <button ref={razeButton.ref} className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirmCity(city.id)}>Raze city</button>
     </div>;
   })();
@@ -431,7 +432,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         view={view}
         city={city}
         orders={orders}
-        noGold={noGold}
+        reward={reward}
         onCancel={() => { razeButton.back(); setRazeConfirmCity(null); }}
         onConfirm={() => {
           editOrders((list) => withRaze(list, city.id, true), 'commit');

@@ -1180,9 +1180,19 @@ pub fn path_turns(
 /// Edge-aware `path_turns`, passing `(prev, next)` to `step_cost` so river crossings are priced.
 pub fn path_turns_by_step(
     path: &[Hex],
+    step_cost: impl FnMut(Hex, Hex) -> i32,
+    start: (Hex, i32, i32),
+    on_road: impl Fn(Hex) -> bool,
+    crossable: impl Fn(Hex) -> bool,
+) -> i32 {
+    path_turns_with_bonus(path, step_cost, start, |h| i32::from(on_road(h)), crossable)
+}
+
+fn path_turns_with_bonus(
+    path: &[Hex],
     mut step_cost: impl FnMut(Hex, Hex) -> i32,
     (from, moves_left, max_moves): (Hex, i32, i32),
-    on_road: impl Fn(Hex) -> bool,
+    start_bonus: impl Fn(Hex) -> i32,
     crossable: impl Fn(Hex) -> bool,
 ) -> i32 {
     let mut turns = 1;
@@ -1204,8 +1214,7 @@ pub fn path_turns_by_step(
         };
         if !affordable {
             turns += 1;
-            // A unit that starts its turn on a road has +1 move (`rules::units::reset_turn`).
-            moves = max_moves + i32::from(on_road(at));
+            moves = max_moves + start_bonus(at);
         }
         moves = (moves - cost).max(0);
         at = path[end];
@@ -1354,6 +1363,7 @@ pub fn route_around_friends_scaled_dir(
         map.width,
         map.height,
         map.has_roads(),
+        false,
         from,
         to,
         &cost,
@@ -1375,6 +1385,7 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
     width: i32,
     height: i32,
     has_roads: bool,
+    railways: bool,
     from: Hex,
     to: Hex,
     cost: &C,
@@ -1402,6 +1413,10 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
     let cost_hex = |a: Hex, b: Hex| {
         a.direction_to(b)
             .and_then(|dir| cost.edge_cost(idx(a), idx(b), dir))
+    };
+    let start_bonus = |h: Hex| {
+        let (road, coast) = tile_flags(idx(h));
+        crate::data::turn_start_bonus(road, coast, railways)
     };
     let blocked_hex = |h: Hex| blocked(idx(h));
     let passable_hex = |h: Hex| passable(idx(h));
@@ -1518,7 +1533,7 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
                 blocked_hex,
                 passable_hex,
                 max_moves,
-                |h| i32::from(tile_flags(idx(h)).1) * crate::data::COAST_MOVES,
+                start_bonus,
             );
             match faults.iter().find(|f| !waiting(idx(**f))) {
                 None => return Some((path, !faults.is_empty())),
@@ -1531,25 +1546,11 @@ pub fn route_around_friends_on_grid_scaled_dir_cost<C: IndexedCost>(
         None
     };
     let walk = |p: &[Hex], waits: bool| {
-        let mut prev_hex = from;
-        let mut prev = idx(from);
-        path_turns(
+        path_turns_with_bonus(
             p,
-            |h| {
-                let hi = idx(h);
-                let c = prev_hex
-                    .direction_to(h)
-                    .and_then(|dir| cost.edge_cost(prev, hi, dir))
-                    .unwrap_or(1);
-                prev_hex = h;
-                prev = hi;
-                c
-            },
+            |a, b| cost_hex(a, b).unwrap_or(1),
             (from, moves_left, max_moves),
-            |h| {
-                let (road, coast) = tile_flags(idx(h));
-                road || coast
-            },
+            start_bonus,
             // Waiting behind a friend is plain steps: it clears before the unit gets there.
             |h| !waits && passable(idx(h)),
         )
