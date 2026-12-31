@@ -8,7 +8,7 @@
 // that window in front and the machine alone. The size is 2880 x 1800. The city is Thun, the largest of its save. For 1.25x, 2.4x,
 // 4.8x and a sway from the first to the last, in milliseconds at p50, p95 and p99:
 //   mapBetween   from one picture of the map to the next, and `over17` how many of them took more than 17.5
-//   gpu          the graphics chip's own time for all passes of a picture (`timestamp-query`)
+//   gpu          the graphics chip's own time for all passes of a picture (`timestamp-query`), but for the passes in `missed`
 // Then the strokes and triangles of a picture, shadows included.
 import { readFileSync as read, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -32,7 +32,7 @@ const rows=[], game=currentSave(gunzipSync(read(`${app}/e2e/saves/${save}.curren
 const probe=()=>{
   // Every pass writes its start and end, read back after the frame is sent.
   const P=GPUAdapter.prototype, ask=P.requestDevice;
-  window.gpuMs=[]; window.calls=0; window.tris=0; window.watch=false; window.stamped=false;
+  window.gpuMs=[]; window.calls=0; window.tris=0; window.watch=false; window.stamped=false; window.missed=0;
   P.requestDevice=async function(o={}){
     const can=this.features.has('timestamp-query'); window.stamped=can;
     const d=await ask.call(this,{...o,requiredFeatures:[...(o.requiredFeatures??[]),...(can?['timestamp-query']:[])]});
@@ -40,11 +40,8 @@ const probe=()=>{
     const N=128, pool=[]; let now=null;
     const make=()=>({set:d.createQuerySet({type:'timestamp',count:N}),to:d.createBuffer({size:N*8,usage:GPUBufferUsage.QUERY_RESOLVE|GPUBufferUsage.COPY_SRC}),
       read:d.createBuffer({size:N*8,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST}),n:0});
-    const take=()=>{if(!window.watch) return; now??=pool.pop()??make(); if(now.n+2>N) return; const at=now.n; now.n+=2; return {querySet:now.set,beginningOfPassWriteIndex:at,endOfPassWriteIndex:at+1}};
-    for(const name of ['beginRenderPass','beginComputePass']){
-      const E=GPUCommandEncoder.prototype, was=E[name];
-      E[name]=function(desc={}){const t=desc.timestampWrites?undefined:take(); return was.call(this,t?{...desc,timestampWrites:t}:desc)};
-    }
+    const take=()=>{if(!window.watch) return; now??=pool.pop()??make(); if(now.n+2>N){window.missed++; return} const at=now.n; now.n+=2; return {querySet:now.set,beginningOfPassWriteIndex:at,endOfPassWriteIndex:at+1}};
+    window.stamp=take;
     const submit=GPUQueue.prototype.submit;
     window.closeFrame=()=>{
       const own=now; now=null; if(!own||!own.n) return;
@@ -58,6 +55,11 @@ const probe=()=>{
     };
     return d;
   };
+  // The page asks for a device twice and gives the first one back, so only the newest is timed.
+  for(const name of ['beginRenderPass','beginComputePass']){
+    const E=GPUCommandEncoder.prototype, was=E[name];
+    E[name]=function(desc={}){const t=desc.timestampWrites?undefined:window.stamp?.(); return was.call(this,t?{...desc,timestampWrites:t}:desc)};
+  }
   for(const name of ['draw','drawIndexed']){
     const R=GPURenderPassEncoder.prototype, was=R[name];
     R[name]=function(n,many=1,...a){window.calls++; window.tris+=n*many/3; return was.call(this,n,many,...a)};
@@ -89,12 +91,12 @@ const run=(page,scene,seconds)=>page.evaluate(async({scene,seconds,hex:[q,r]})=>
   };
   const go=async(for_,seen,drawn)=>{const t0=performance.now(); let last=t0, shown=0; while(last-t0<for_*1000){move((last-t0)/1000); const n=m.perf.frames; await raf(); window.closeFrame?.(); const now=performance.now(); seen?.push(now-last); if(m.perf.frames>n){if(shown) drawn?.push(now-shown); shown=now} last=now}};
   window.watch=true;
-  await go(Math.min(10,seconds)); await new Promise(f=>setTimeout(f,300));
-  window.gpuMs=[]; window.calls=0; window.tris=0; const f0=m.perf.frames, seen=[], drawn=[];
-  await go(seconds,seen,drawn);
+  await go(Math.min(10,seconds));
+  window.closeFrame?.(); window.gpuMs=[]; window.missed=0; window.calls=0; window.tris=0; const f0=m.perf.frames, seen=[], drawn=[];
+  await go(seconds,seen,drawn); window.watch=false;
   await new Promise(f=>setTimeout(f,300));
   const n=m.perf.frames-f0, at=(a,p)=>{a=[...a].sort((x,y)=>x-y); return +(a[Math.floor((a.length-1)*p)]??NaN).toFixed(2)}, ps=a=>[.5,.95,.99].map(p=>at(a,p));
-  return {frames:n,rafs:seen.length,mapBetween:ps(drawn),over17:drawn.filter(s=>s>17.5).length,pageBetween:ps(seen),gpu:ps(window.gpuMs),gpuFrames:window.gpuMs.length,stamped:window.stamped,calls:Math.round(window.calls/n),triangles:Math.round(window.tris/n),
+  return {frames:n,rafs:seen.length,mapBetween:ps(drawn),over17:drawn.filter(s=>s>17.5).length,pageBetween:ps(seen),gpu:ps(window.gpuMs),gpuFrames:window.gpuMs.length,missed:window.missed,stamped:window.stamped,calls:Math.round(window.calls/n),triangles:Math.round(window.tris/n),
     canvas:[document.querySelector('[data-map-surface="3d"]')?.width,document.querySelector('[data-map-surface="3d"]')?.height],dpr:devicePixelRatio,shown:document.visibilityState};
 },{scene,seconds,hex});
 try{

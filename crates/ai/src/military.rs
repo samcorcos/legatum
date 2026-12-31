@@ -277,6 +277,8 @@ impl Planner<'_> {
             self.pass("siege_war#3");
             self.siege_war(&army, false);
         }
+        self.pass("fetch_captives");
+        self.fetch_captives(&army);
         // Funded campaigns and sworn regiments leave after emergency home defense.
         // A routine empty-city garrison must not consume the assault wing.
         if (self.stages_campaigns()

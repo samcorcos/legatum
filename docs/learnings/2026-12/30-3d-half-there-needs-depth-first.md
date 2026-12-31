@@ -11,7 +11,7 @@
   through its hull at 70% gone. So the shadow sinks most of the way as the fade begins (cubed), and what is left of it is small before the hull lets
   the ground through. `the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him` draws every frame of a fade.
 - Contact shade does the same: under a horse's raised legs it is as dark over a small gap as over a wide one, so the depth is all but flat on the ground
-  by the time the piece is half gone. Never quite: on one plane no surface hides another, and the layers add up again. A reviewer saw it, the evenness test did not.
+  by the time the piece is half gone (not so for the Horseman: `30-3d-flattened-depth-comes-within-reach-of-the-shade.md`). Never quite: on one plane no surface hides another, and the layers add up again. A reviewer saw it, the evenness test did not.
   `what_fades_still_hides_its_own_parts` draws a piece for two owners and looks for colour where the solid piece hides it.
 - A figure's own shade goes before he does, so his picture at half gone is not half-way between the first and the last. His picture at nine tenths
   gone, times ten, gives the colour he began with, and the test measures him only where no shadow fell. That sum also makes ten of every level

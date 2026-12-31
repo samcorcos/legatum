@@ -89,6 +89,22 @@ def skin(name, level, bones):
     return out.tobytes()
 
 
+def include_rest(models, mesh, skin, rest):
+    """Keep the original bounds and include every level as it stands in row zero."""
+    if not np.any(rest != np.eye(3, 4)):
+        return
+    points = np.frombuffer(mesh, CORNER)['pos']
+    links = np.frombuffer(skin, SKIN)
+    for model in models.values():
+        for level in model['levels']:
+            first, count = level['corners']
+            v, link = points[first:first + count], links[first:first + count]
+            m = np.einsum('ij,ijkl->ikl', link['weights'] / 255., rest[link['bones']])
+            x, y, z = (np.einsum('ijk,ik->ij', m[:, :, :3], v) + m[:, :, 3]).T
+            model['radius'] = max(model['radius'], round(float(np.hypot(x, y).max()), 3))
+            model['high'] = max(model['high'], round(float(z.max()), 3))
+
+
 def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=None, **more):
     """Write one pack. `lossy` is a WebP quality, for a sheet too large to keep exact. `beside` is more files, bytes by
     name, and `more` joins the manifest. `grows_from` there names the pack with the lighter copies of these models. Each level then has
@@ -139,6 +155,8 @@ def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=Non
             'high': round(float(every[:, 2].max()), 3),
             'levels': rows,
         }
+    if poses is not None and not round_:
+        include_rest(listed, files['mesh.v'], files['skin.v'], poses[0])
     out.mkdir(parents=True, exist_ok=True)
     for file, data in files.items():
         (out / file).write_bytes(data)

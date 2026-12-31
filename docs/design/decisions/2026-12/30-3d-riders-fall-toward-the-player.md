@@ -12,5 +12,5 @@
 - The Horseman differs. His fall to the right has a lower horse, with bent legs and its tail down, and both judges preferred it facing E, SE and NE
   (6 of 6 answers). A new fall to his left did not pass. In the first panel for it one judge preferred the older fall facing SW and NW. It was
   changed once, so that he took his spear over with him. Then both preferred it facing W and SW, but one preferred the older fall facing NW,
-  by 6 to 4. The rule set before the scores allowed no loss of more than 1. So facing W, SW and NW he keeps the older fall, away from the
-  player. His pack holds it as `fall-left`, so no code has to know.
+  by 6 to 4. The rule set before the scores allowed no loss of more than 1. Later the same day he got a
+  new fall for W and SW: `30-3d-the-horseman-has-three-falls.md`.

@@ -89,6 +89,7 @@ class Rig:
         self.knight = knight
         self.glass = False  # Whether this is how a mirror shows him: `in_the_glass` in rider_fall.py.
         self.low = False  # Whether his horse comes down low whichever side it falls to: `fall_low` in rider_fall.py.
+        self.kneels = False  # Whether his horse goes down on its knees first: `kneel` in rider_fall.py.
         self.arms = None  # What sets arms and weapon as he falls, for a rider whose own are unlike the others'.
         # The off fore stands lifted: what brings its hoof down flat on the stone beside the other's.
         self.flat, near, off = 46. if knight else 58., self.J['fl.fetlock'], self.J['fr.fetlock']

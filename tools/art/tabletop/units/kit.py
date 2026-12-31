@@ -70,10 +70,11 @@ class Pack:
 
     def stand(self, edit):
         """`edit(row, clip, share)` changes one row of poses in place. The standing row, with no clip, is the new stance."""
-        new = np.tile(np.eye(3, 4), (self.list['bones'], 1, 1))
+        new = self.poses[0].copy()
         edit(new, None, 0.)
         whole = lambda m: np.concatenate([m, np.tile([[[0, 0, 0, 1.]]], (len(m), 1, 1))], 1)  # noqa: E731
         back = np.linalg.inv(whole(new))
+        self.poses[0] = np.eye(3, 4)  # The mesh itself will now stand in this pose.
         for clip, c in self.list['clips'].items():
             for k in range(c['count']):
                 row = self.poses[c['first'] + k].copy()

@@ -26,10 +26,10 @@ The fall of the Horseman, Cataphract and Knight, carried to the Cuirassier and t
   the tail raised, and one judge preferred the older fall there by 6 to 4. What fixed it: the tail hangs behind the fall and ends on the ground,
   the horse pitches less, and it swings round to lie across the screen (`TAIL` and `TOWARD`). Then both judges preferred the new one, facing W
   and SW, in both units. In their fall to the right these two still have the raised tail. The Horseman's has the low horse (`fall_low`), and it won.
-- **What he holds should land where he does.** In the Horseman's left fall, which did not ship, the spear first dropped on the far side of the horse
+- **What he holds should land where he does.** In the first try at the Horseman's left fall the spear first dropped on the far side of the horse
   while he fell on the near one, and a judge named it in all three headings.
-- **A new fall can win on one side only.** Put the older fall in the pack as `fall-left`. Those headings then look as before, and nobody ships a view
-  that was not judged. It costs the same 41 KB, compressed, as a second new fall.
+- **A new fall can win in some facings only.** Keep the older fall in the pack for the others, under the name the engine plays there (`fell` in
+  `crates/render/src/board.rs`). Those headings then look as before, and nobody ships a view that was not judged. It costs the same 41 KB, compressed, as a second new fall.
 - **Film a fall where no city banner covers it.** Facing NW, a banner hid nearly all of a new fall and only the horse in the old one, so the pair
   could not be judged. Look at one full frame of each heading before the films go to judges.
 - **Give a weapon open ground to land on.** The pistol lay just behind a hoof, and on the screen it seemed to stand on it.
