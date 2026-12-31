@@ -1,35 +1,15 @@
-**The positions the AI imagines now have the real technology prices (`search/determinize.rs::determinize_with`, #4797, 2026-12-31, no new parameters). No AI level in the game changes, and no gain in strength was measured.**
+**The positions the AI imagines now have the real price for most discounted technologies (`search/determinize.rs::determinize_with`, #4797, 2026-12-31, no new parameters). No AI level in the game changes, and no gain in strength was measured.**
 
-When the AI looks ahead by playing imagined positions forward, it has to fill in what it can't see. It gave every rival exactly its own technologies, so no rival ever knew one it still had to research, and the discount for an empire joined by an open trade road was always missing. Now each empire the AI's view names as making a technology cheaper (`TechOption::cheaper_from`) knows that technology there. Nothing else is assumed: `known_by` is a count without names, so it is not used.
+When the AI plays imagined positions forward, it gave every rival exactly its own technologies, so the discount for an empire joined by an open trade road was always missing. Now each empire the view names as making a technology cheaper (`TechOption::cheaper_from`) knows it there. It also gets that technology's prerequisites, if the AI knows them or the empire's people skip them (`data::tech_skipped`). The view names any other prerequisite the empire has, so an unnamed one is never added.
 
-**Who uses this.** Only the search settings that play whole imagined positions forward: `k` of 1 or more, or stance search (`s`). The live game (`SearchConfig::live_normal`) and the simulator's default (`fast_normal`) use `k=0`, so they never build one. The battle search builds its own small positions and is unchanged.
+**Who uses this.** Only search settings that play whole positions forward: `k` of 1 or more, or stance search (`s`). The live game (`live_normal`) and the simulator's default (`fast_normal`) use `k=0` and never build one.
 
-**Prices, on 69 saved positions, two imagined positions for each living empire:**
+**Prices.** 235 of 274 discounted prices now match the view (before: 0). None of the 2,872 undiscounted ones gained a discount. The other 39 are 12% to 33% too high, as before this change, because no open road joins the two empires in the imagined position. The rival's joined city is unseen and stands elsewhere there (17), the road crosses unseen land (11), an imagined army stands on it (8), or a road tile has the wrong owner (3). We accept these: the view says a road is open, never which one.
 
-| | Before | Now |
-| --- | --- | --- |
-| Discounted technologies open to research with the real price | 0 of 274 | 235 of 274 |
-| Technologies with a discount the view doesn't show | 0 of 2,872 | 0 of 2,872 |
+**How it was measured.** The inputs are 69 saved positions: the 59 files in `scenarios/` that have a state and a map of at least 300 tiles, `playtest3-g2-turn6.current.json`, `retreat-t243-state.json`, `sparta-colony11-t186.json`, and the seven `playtest-8.9.*-state.json` files in `crates/sim/tests/fixtures/decisive/`. They were loaded with the converting readers (`scenario::decode_state_unchecked`, `json::parse_state_for_rehash`), which give an empire the technologies later split from one it knows, such as Sailing for Currency. For every living empire and seeds 0 and 1, `economy::tech_cost` in `determinize(view, prior_map(view, seed), seed)` was compared with each price in `view.research.available`. **Without that conversion there is nothing to compare:** read as stored, the 59 scenarios offer 1,416 prices and no discount, because no empire in them has Sailing, which later technologies need.
 
-In the other 39 the empire does know the technology, but no open road joins it to the AI in the imagined position. The price there is 13% to 33% too high (12 to 88 Science), never too low, and never worse than before this change. We replaced the imagined facts with the true ones, one kind at a time, until the price was right:
+**What else changes in an imagined position.** A rival can use the units, buildings and yields its extra technologies allow, and its public progress counts them. Barbarians use a technology once half the living empires know it, so they can get one sooner. Its cities and army start the same, except with the `e` option: `calibrate_economy` picks starting buildings from the technologies a rival has, and they differ in 25 of the 69 positions.
 
-| What closes the road | Prices | Saved positions |
-| --- | --- | --- |
-| The rival's joined city is one the AI hasn't seen, and the imagined one stands elsewhere, off the road | 17 | `swiss-hold-biel` (6), `swiss-walls-athens` (6), `celts-break-the-reserve` (2), `war-swiss-hold-biel` (2), `war-golden-horde-thin` (1) |
-| Part of the road is land the AI hasn't seen, so the imagined map has no road there | 11 | `mongols-wide-india` (4), `athens-after-the-riflemen` (2), `celts-stop-the-horde` (2), `india-concentrate-early-tanks` (1), `india-finish-early-tanks` (1), `war-golden-horde-thin` (1) |
-| An army placed there stands on the road | 8 | `war-swiss-tepid-t180` (4), `athens-take-german-city` (2), `war-swiss-tepid-t220` (2) |
-| A road tile belongs to a different empire than in the real game, one at War with either side | 3 | `athens-break-the-hold` (1), `india-concentrate-early-tanks` (1), `india-finish-early-tanks` (1) |
+**Turn time,** 22 empires on 4 of these positions, measured before the skipped prerequisites were added: the live setting took 131 ms in total before and 130 ms after. The experimental `in_app` setting took 3,130 ms and 3,217 ms. Two empires took 8% and 32% longer because their imagined games went differently; the other 20 were unchanged.
 
-We accept all four as limits. The view says that a road is open, never which one, so a repair would have to guess the route, the rival's city or where armies are not.
-
-**What else a rival's extra technologies change there.** All of it follows from something the AI knows to be true:
-
-- The rival can build the units and buildings, and gets the yields, that those technologies allow. Its army and cities at the start are the same.
-- Its public progress (era and number of technologies), which the win estimate reads, gets closer to the real figure: the average error falls from 294 to 262 points, where an era is worth 1,000. Too low an era happens less often (386 instead of 500 of 3,740 rivals), too high slightly more often (508 instead of 500). It can be too high because rivals still also get everything the AI knows, as before.
-- Barbarians use a technology once half the living empires know it. In 26 cases an imagined position now passes that mark for a technology the AI lacks.
-
-**Prerequisites.** The view names every technology a joined empire has and the AI lacks, prerequisites included. The first version also filled in prerequisites that weren't named. It gave 25 wrong discounts, in old saved positions whose empires lack a prerequisite, so a prerequisite the AI lacks is only given when it is named. A teammate, which otherwise starts with no technologies there, also gets the prerequisites the AI knows.
-
-**Turn time,** 22 empires on 4 saved positions (turns 140 to 243), best of 9 runs each, on one 4-core machine: the live setting took 131 ms in total before and 130 ms after. The experimental setting that plays positions forward (`in_app`) took 3,130 ms and 3,217 ms. 20 of the 22 were unchanged. The other two, both on the turn-168 position, took 8% and 32% longer (210 to 227 ms and 214 to 283 ms), because the imagined games went differently. All 22 empires gave the same orders in both settings.
-
-**Checks.** `human_bench.py` against master `ede815ce18`: `Gate: PASS`, every recorded-game figure identical, as expected when the code isn't reached. No recorded game changed. Balance and paired strength simulations are paused, so none were run.
+`human_bench.py` against master `21d5b33e45` gives `Gate: PASS`, as expected because it never reaches this code. No recorded game changed. Balance and paired strength simulations are paused, so none were run.

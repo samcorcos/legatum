@@ -12,8 +12,8 @@
 //! - unseen rival units: remembered sightings stay where they were last seen; wartime rivals
 //!   and the top threat place a weighted share of the remaining public army toward a front,
 //!   and the rest is garrisoned at cities;
-//! - rival treasuries scale ours by their public economy value; rivals know our technologies, plus
-//!   those the view says they make cheaper for us (`TechOption::cheaper_from`);
+//! - rival treasuries are public; rivals know our technologies, plus those the view says they make
+//!   cheaper for us (`TechOption::cheaper_from`);
 //! - rival cities hold no buildings beyond the Walls levels we've seen;
 //! - an empire we have not met plays a people drawn from those we have not met, and its public VP
 //!   come from missions of that people. Its other numbers are the view's guesses
@@ -387,13 +387,18 @@ pub(crate) fn determinize_with(
             .collect();
     }
     // Teammates share our research view only through what's public: treat like rivals.
-    // The view names every empire that makes a technology cheaper for us, so those know it, and what
-    // we know of its requirements. A requirement we lack is named too, or they don't have it.
+    // The view names every empire that makes a technology cheaper for us, so those know it, and of its
+    // requirements what we know and what their people skip. It names any other they have.
+    let rules = view.rule_experiments;
     for option in &view.research.catalog {
         for &giver in &option.cheaper_from {
-            let techs = &mut state.player_mut(giver).techs;
-            let path = legatum_core::eras::research_path(view.rule_experiments, techs, option.tech);
-            techs.extend((path.into_iter()).filter(|t| *t == option.tech || my_techs.contains(t)));
+            let player = state.player_mut(giver);
+            let faction = player.faction;
+            let mut path = legatum_core::eras::research_path(rules, &player.techs, option.tech);
+            path.retain(|&t| {
+                t == option.tech || my_techs.contains(&t) || data::tech_skipped(rules, faction, t)
+            });
+            player.techs.extend(path);
         }
     }
 
@@ -1921,6 +1926,38 @@ mod tests {
             listed.unwrap().cheaper_from.clear();
             let state = determinize(&pv, &prior_map(&pv, 7), 7);
             assert!(!state.player(other).techs.contains(&unnamed));
+        }
+    }
+
+    /// Egypt starts with Bronze Working, which its people skip, so the view never names Egypt for it.
+    /// A sampled Egypt that knows Iron Working has it too, and still makes only Iron Working cheaper.
+    #[test]
+    fn a_sampled_rival_has_the_requirements_its_people_skip() {
+        use legatum_core::economy;
+        let (bronze, iron) = (TechId::BronzeWorking, TechId::IronWorking);
+        let mut real = joined_empires();
+        for p in &mut real.players {
+            p.techs.remove(&bronze);
+            p.techs.remove(&iron);
+        }
+        let egypt = PlayerId(1);
+        real.setup.players[1].faction = Faction::Egypt;
+        real.player_mut(egypt).faction = Faction::Egypt;
+        let rules = real.setup.rule_experiments;
+        assert!(data::tech_skipped(rules, Faction::Egypt, bronze));
+        real.player_mut(egypt).techs.extend([bronze, iron]);
+
+        let (pv, state, again) = sampled(&real);
+        assert_eq!(price(&pv, iron).cheaper_from, [egypt]);
+        assert!(price(&pv, bronze).cheaper_from.is_empty());
+        assert!(state.player(egypt).techs.contains(&iron));
+        assert!(!economy::tech_available(&state, egypt, bronze));
+        for tech in [bronze, iron] {
+            assert_eq!(price(&again, tech).cost, price(&pv, tech).cost);
+            assert_eq!(
+                price(&again, tech).cheaper_from,
+                price(&pv, tech).cheaper_from
+            );
         }
     }
 }
