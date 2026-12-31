@@ -772,6 +772,10 @@ fn defence_of(state: &GameState, d: &crate::state::Unit) -> i32 {
             d.kind,
             combat::in_or_adjacent_own_territory(state, d.owner, d.pos),
         )
+        + crate::handicap::strength_change(
+            crate::handicap::of(state, d.owner).strength,
+            data::unit_stats_made_by_rules(off, faction, made_by, d.kind).strength,
+        )
 }
 
 /// Strength of barbarian `u` attacking (barbarians never promote: level 0).
@@ -805,7 +809,8 @@ fn blow(state: &GameState, v: &crate::state::Unit, u: &crate::state::Unit, at: H
     let faction = state.player(v.owner).faction;
     let made_by = state.made_by(v);
     let level = super::promotion::level_for_rules(off, faction, v.xp);
-    let ranged = data::unit_stats_made_by_rules(off, faction, made_by, v.kind).ranged > 0;
+    let stats = data::unit_stats_made_by_rules(off, faction, made_by, v.kind);
+    let ranged = stats.ranged > 0;
     let total = if ranged {
         combat::unit_ranged_total_rules
     } else {
@@ -819,6 +824,10 @@ fn blow(state: &GameState, v: &crate::state::Unit, u: &crate::state::Unit, at: H
             made_by,
             v.kind,
             combat::in_or_adjacent_own_territory(state, v.owner, v.pos),
+        )
+        + crate::handicap::strength_change(
+            crate::handicap::of(state, v.owner).strength,
+            if ranged { stats.ranged } else { stats.strength },
         );
     combat::base_damage(attack, stand(state, u, at))
 }

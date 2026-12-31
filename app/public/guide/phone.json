@@ -36,7 +36,7 @@
     },
     {
      "k": "p",
-     "t": "See hosted games by name, including full games and games under way. Choose the game your host named that has an open seat, or open their invite link. If this computer remembers your seat in a game under way, choose Rejoin beside the game, even if it is full. You need no private code to take back that seat. To take a new seat in a Locked game, ask the host for the private code. Choose your faction in your own row, then press Ready. If another player is not connected, the game tells you: the turn can end without them. A Hard AI plays their empire until they rejoin, unless the host has removed them. It builds, researches, moves and defends, but never declares war or makes or answers a treaty offer for them."
+     "t": "See hosted games by name, including full games and games under way. Choose the game your host named that has an open seat, or open their invite link. If this computer remembers your seat in a game under way, choose Rejoin beside the game, even if it is full. You need no private code to take back that seat. To take a new seat in a Locked game, ask the host for the private code. Choose your faction in your own row, then press Ready. If another player is not connected, the game tells you: the turn can end without them. The AI plays their empire until they rejoin, unless the host has removed them. It builds, researches, moves and defends, but never declares war or makes or answers a treaty offer for them."
     },
     {
      "k": "h",
@@ -48,7 +48,7 @@
     },
     {
      "k": "p",
-     "t": "**AI level.** Easy, Normal or Hard: how well the AI empires play. A higher level plans better and never gets extra yields."
+     "t": "**AI level.** Every level uses the same AI. Very Easy and Easy only weaken its cities and units. On Very Easy, AI cities make 25% less Production, Gold and Science. AI units lose 20% of their strength before bonuses. On Easy, AI cities make 10% less Production, Gold and Science. AI units lose 5% of their strength before bonuses. Normal AI empires play by the same rules as you. No level gets a bonus."
     },
     {
      "k": "p",
@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. The AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
     },
     {
      "k": "p",

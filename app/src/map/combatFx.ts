@@ -57,6 +57,8 @@ export interface FxShot {
   target: number | null;
   /** The firing unit, which recoils as it fires (null for a city). */
   shooter: number | null;
+  /** The report names no unit and no city as its source: this seat saw neither, before the turn or after it. An aircraft is seen or not where it flies (`launchSeen`). */
+  unseen?: true;
   /** An air strike's aircraft kind, whose it is, and whom it strikes. */
   craft?: (typeof AIR_CRAFT)[number];
   owner?: number;
@@ -404,7 +406,7 @@ function planFor({ events, walkers, fighters }: Sorted, before: PlayerView | nul
       from = { x: from.x + (to.x - from.x) / d * HEX_SIZE * 0.55, y: from.y + (to.y - from.y) / d * HEX_SIZE * 0.55 };
     }
     const fieldCannon = pace.solid && kind === 'ball' && !city && !siege && shooter?.kind === 'FieldCannon';
-    shots.push({ kind, from, to, launch, flight, ...(fieldCannon && { fieldCannon: true }), hit: e.damage_to_defender > 0 || bombarded(e.at), city: !!city, atCity, target: e.defender.kind === 'Unit' ? e.defender.unit : null, shooter: city ? null : id, seed, ...(kind === 'bombs' ? { craft: asCraft(craftOf.get(id ?? -1), rivalStrikeCraft(e, before, after)), owner: e.attacker_owner, struck: e.defender.owner } : {}) });
+    shots.push({ kind, from, to, launch, flight, ...(fieldCannon && { fieldCannon: true }), hit: e.damage_to_defender > 0 || bombarded(e.at), city: !!city, atCity, target: e.defender.kind === 'Unit' ? e.defender.unit : null, shooter: city ? null : id, seed, ...(!city && !shooter && kind !== 'bombs' && { unseen: true }), ...(kind === 'bombs' ? { craft: asCraft(craftOf.get(id ?? -1), rivalStrikeCraft(e, before, after)), owner: e.attacker_owner, struck: e.defender.owner } : {}) });
     impact.set(i, launch + flight);
     firstAt(e.at, launch + flight);
   });

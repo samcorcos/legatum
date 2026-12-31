@@ -620,6 +620,9 @@ pub struct UnitView {
     pub ranged: i32,
     pub range: i32,
     pub military: bool,
+    /// Percent off its base strength because its owner is an easier AI (`handicap`).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero_i32")]
+    pub handicap: i32,
     /// Promotion level (0..=5, or 6 for Sparta), public like Civ 6's promotion pips: every forecast against
     /// this unit includes it.
     #[serde(default)]
@@ -721,6 +724,7 @@ impl UnitView {
             ranged: self.ranged,
             range: self.range,
             military: self.military,
+            handicap: self.handicap,
             level: self.level,
             xp: self.xp,
             xp_next: self.xp_next,
@@ -2560,7 +2564,7 @@ impl PlayerView {
     /// `rules::units::reset_turn` refreshes movement and applies any road/Coast start-of-turn
     /// bonus. (`UnitView::moves_left` reflects what remained after *last* turn's resolution — 0 for
     /// any unit that attacked, fired, or exhausted its moves.)
-    pub(crate) fn next_turn_moves(&self, u: &UnitView, at: Hex) -> i32 {
+    pub fn next_turn_moves(&self, u: &UnitView, at: Hex) -> i32 {
         if u.max_moves <= 0 {
             return 0;
         }
@@ -4386,6 +4390,7 @@ fn unit_view(
         ranged: stats.ranged,
         range: stats.range,
         military: stats.military,
+        handicap: crate::handicap::of(state, u.owner).strength,
         level: crate::rules::promotion::level_for_rules(
             state.setup.rule_experiments.faction_rules_off,
             state.player(u.owner).faction,

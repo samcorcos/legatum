@@ -1337,7 +1337,7 @@ impl<'a> Planner<'a> {
             };
         }
         if e.ranged > 0 && dist <= e.range + 1 {
-            score += 200 + e.ranged * 2;
+            score += 200 + legatum_core::handicap::cut_strength(e.handicap, e.ranged) * 2;
         }
         score + (100 - remaining_hp).clamp(0, 100) * 3
     }
@@ -1855,12 +1855,7 @@ impl<'a> Planner<'a> {
                         .iter()
                         .filter(|e| e.owner == *owner)
                         .map(|e| {
-                            legatum_core::combat::unit_attack_total(
-                                self.view().faction_of(e.owner),
-                                e.kind,
-                                e.hp,
-                                e.level,
-                            )
+                            crate::strength::attack_total(self.view().faction_of(e.owner), e, e.hp)
                         })
                         .sum::<i32>(),
                     Reverse(*owner),

@@ -10,6 +10,7 @@
 
 use super::{CityView, PlayerPublic, PlayerView, TileView, UnitView};
 use crate::diplomacy::{NewWar, RelationState};
+use crate::handicap::strength_change;
 use crate::{AiDifficulty, Faction, Order, PlayerId, TeamId, combat};
 
 /// Stands for the people of an unmet empire (`PlayerPublic::unmet`). It says nothing about who plays: it is the
@@ -346,6 +347,11 @@ pub fn hide_unmet(view: &mut PlayerView) {
             if of_unmet(u.owner) {
                 // A unit's card shows the moves it will have next turn, not what it had left.
                 u.moves_left = u.max_moves;
+                // Its handicap is on screen only where it takes a point off; elsewhere it would tell the AI level.
+                let cut = |base| strength_change(u.handicap, base);
+                if cut(u.strength) == 0 && cut(u.ranged) == 0 {
+                    u.handicap = 0;
+                }
             }
             u.owner = seats.of(u.owner);
             u.occupation_lock = u.occupation_lock.map(|p| unnamed(p, Some(u.owner)));
@@ -516,6 +522,9 @@ struct Guess {
     advancement: i32,
     science: i32,
     power: i32,
+    /// The strongest level of an AI empire the seat knows, its own included; without one, the level that has no
+    /// handicap. The level sets the empire's (`handicap`).
+    level: AiDifficulty,
     /// Whether an unmet empire is taken to hold its original capital: yes, unless nothing the seat knows shows that
     /// this game records them. A save from before that has none for anyone, and an unmet empire must not look like the
     /// only one with a capital.
@@ -527,9 +536,11 @@ impl Guess {
         let mut sums = [0i64; 8];
         let mut n = 0i64;
         let mut capital_stands = false;
+        let mut level = None;
         for p in known {
             n += 1;
             capital_stands |= p.capital_stands;
+            level = level.max((!p.is_human).then_some(p.difficulty));
             for (sum, x) in sums.iter_mut().zip([
                 i64::from(p.cities),
                 i64::from(p.era),
@@ -563,6 +574,7 @@ impl Guess {
             advancement,
             science,
             power,
+            level: level.unwrap_or(AiDifficulty::Hard),
             capital_stands,
         }
     }
@@ -581,7 +593,7 @@ impl Guess {
             // Hidden.
             name: String::new(),
             faction: UNMET_PEOPLE,
-            difficulty: AiDifficulty::default(),
+            difficulty: self.level,
             search: false,
             vp_sources: Vec::new(),
             capitals_taken: Vec::new(),

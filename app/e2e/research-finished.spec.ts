@@ -6,13 +6,13 @@ import { expect, test } from './fixtures';
 import { dismissInterstitials } from './turnActions';
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
-  for (const industry of [false, true]) test(`${industry ? 'Industry: ' : ''}finished Research fits all five rows with Science choices at ${size.width}x${size.height}`, async ({ page }) => {
+  for (const [industry, chips] of [[false, 0], [true, 10], [true, 0]] as const) test(`${industry ? `Industry, ${chips} Microchips: ` : ''}finished Research fits all five rows with Science choices at ${size.width}x${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
     const game = researchFixture('Switzerland');
     game.players[0].techs = treeTechs(industry);
     if (industry) {
       game.setup.rule_experiments = { ...game.setup.rule_experiments, industry: true };
-      game.players[0].stock = { Microchips: 10 };
+      game.players[0].stock = { Microchips: chips };
     }
     await openGame(page, coreFixture(game), { turn: 2, waitTurn: false });
     await dismissInterstitials(page);
@@ -27,8 +27,15 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await production.click();
     await expect(production).toHaveAttribute('aria-pressed', 'true');
 
-    if (industry) {
-      const again = page.getByTestId('recursive-ai-again');
+    const again = page.getByTestId('recursive-ai-again');
+    if (industry && !chips) {
+      // Short of chips, the choice says where to get them, and all of it can be read.
+      await expect(again).toBeDisabled();
+      await expect(again).toContainText('Needs 10 Microchips: you have 0.');
+      await expect(again).toContainText('Or buy Microchips at the world market.');
+      expect(await again.evaluate((el) => [el.scrollWidth <= el.clientWidth, el.scrollHeight <= el.clientHeight])).toEqual([true, true]);
+      if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/again-${size.width}.png` });
+    } else if (industry) {
       await again.click();
       await expect(again).toHaveAttribute('aria-pressed', 'true');
       await expect(again).toBeInViewport({ ratio: 1 });

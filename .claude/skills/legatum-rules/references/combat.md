@@ -397,7 +397,7 @@ apart from its health ("−40 Walls · −20 city health"; a certain result read
 city assault block shows the pooled hits and the part that carries to the garrison (`forecastWarnings.ts::assaultSummary`, "−N, M of it carried over"). The turn report
 (`app/src/format.ts::formatEvents`) gives one line per combined assault, named by place, and only
 that line says destroyed: "… was destroyed at Tessitura in a combined assault by your 3
-Spartan Hoplites; the attackers shared its counterattack: −7 each"; a city taken with its garrison in that round
+Spartan Hoplites. The attackers shared its counterattack: −7 each"; a city taken with its garrison in that round
 reads "Tessitura fell to a combined assault by …; its garrison was destroyed and the city
 captured."
 
@@ -441,7 +441,7 @@ rotation); v2–v5 are retired.
 rival with a city within 8 hexes is at war with us, has declared any war, or masses 2+ military
 within 6 hexes (`development.rs::aggressive_neighbour`, used in `production.rs` Walls score,
 `infrastructure_bonus`, and Masonry research), and for Hard when a watched or top
-threat (§10, `threat.rs`) can reach the city. Easy/Normal wartime campaign targets prefer
+threat (§10, `threat.rs`) can reach the city. Scripted brains without plan routing (no game seat since 2026-12-30) prefer
 unwalled cities: a walled city counts 6 hexes farther (`campaign.rs::wartime_campaign_city`,
 `WALLED_DETOUR`), and scripted campaigns weight walled targets 1.5x
 (`military.rs::campaign_target_for`). AI exposure estimates also use the shared LOS function for

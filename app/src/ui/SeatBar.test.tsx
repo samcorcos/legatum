@@ -150,6 +150,17 @@ it('stale confirmations cannot ready an edited plan or a new view', () => {
   act(() => useGame.setState({ views: [structuredClone(useGame.getState().views![0])] }));
   act(confirmEndTurn);
   expect(useGame.getState().ready).toEqual([false]);
+  expect(useGame.getState().error).toMatch(/changed/i);
+});
+
+it('clears the refusal on retry while another seat is still planning', () => {
+  act(readyAndPass);
+  act(() => useGame.setState({ views: structuredClone(useGame.getState().views!) }));
+  act(confirmEndTurn);
+  expect(useGame.getState().error).toMatch(/changed/i);
+  act(readyAndPass);
+  act(confirmEndTurn);
+  expect(useGame.getState()).toMatchObject({ ready: [true, false, false], busy: null, error: null });
 });
 
 it('seat readiness buttons use the same review, and unready does not need confirmation', () => {

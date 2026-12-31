@@ -977,6 +977,7 @@ fn material_weighted(state: &GameState, me: PlayerId, city: i32, hp_x2: i32) -> 
     }
     let side = |p: PlayerId| -> i32 {
         let faction = state.player(p).faction;
+        let handicap = legatum_core::handicap::of(state, p).strength;
         let army: i32 = state
             .units
             .values()
@@ -984,7 +985,8 @@ fn material_weighted(state: &GameState, me: PlayerId, city: i32, hp_x2: i32) -> 
             .map(|u| {
                 let s = legatum_core::data::unit_stats_for(faction, u.kind);
                 if s.military {
-                    s.strength.max(s.ranged) * u.hp / 100
+                    legatum_core::handicap::cut_strength(handicap, s.strength.max(s.ranged)) * u.hp
+                        / 100
                 } else {
                     0
                 }
@@ -1137,6 +1139,15 @@ impl Brain for SearchBrain {
 
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
         self.inner.add_air_orders(view, orders);
+    }
+
+    fn finish_orders(
+        &mut self,
+        view: &PlayerView,
+        affordable: &PlayerView,
+        orders: &mut Vec<legatum_core::Order>,
+    ) {
+        self.inner.finish_orders(view, affordable, orders);
     }
 
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {

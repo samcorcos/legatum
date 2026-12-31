@@ -6,7 +6,8 @@ import { fxUnits, SOLID_PACE, world, type CombatPlan } from './combatFx';
 import { hexAt } from '../hex';
 import type { RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
-import { unitPoser } from './unitPoses';
+import type { UnitPiece } from './unitModel';
+import { homeEarly, unitPoser } from './unitPoses';
 
 /** Who can win a melee on foot or mounted, of which people, and the figure of each (`piece` in crates/render/src/board/cast.rs). A `null` people is the barbarians. */
 const WINNERS: [string, string | null, string][] = [
@@ -18,6 +19,8 @@ const WINNERS: [string, string | null, string][] = [
   ['Cuirassier', 'Rome', 'cuirassier'], ['Cavalry', 'Rome', 'cavalry'],
 ];
 const FRAME = 1000 / 30, BLOW = 1700, LEAVES = 982;
+/** How far the shaft of a weapon may turn in one thirtieth of a second on the way back, in degrees. */
+const TURN = 15;
 
 /** How far the busiest twentieth of its corners go in each thirtieth of a second, from the end of the thrust until it sets off. */
 function busy(kind: string, people: string | null, name: string): number[] {
@@ -40,12 +43,46 @@ function busy(kind: string, people: string | null, name: string): number[] {
     const x = share * (strike.count - 1), a = Math.min(strike.count - 2, Math.floor(x));
     return rows[a]!.map((v, k) => v + (rows[a + 1]![k]! - v) * (x - a));
   };
-  const clip = progress(kind, people), poseAt = Array.from({ length: Math.floor((LEAVES - 250) / FRAME) + 1 }, (_, i) => pose(clip(LEAVES - 1 - i * FRAME))).reverse();
+  const poseAt = shares(kind, people).map(pose);
   return poseAt.slice(1).map((now, i) => {
     const far = Array.from({ length: count }, (_, c) => Math.hypot(now[c * 3]! - poseAt[i]![c * 3]!, now[c * 3 + 1]! - poseAt[i]![c * 3 + 1]!, now[c * 3 + 2]! - poseAt[i]![c * 3 + 2]!)).sort((a, b) => b - a);
     const top = far.slice(0, Math.max(1, Math.floor(count / 20)));
     return top.reduce((a, b) => a + b, 0) / top.length;
   });
+}
+
+/** How far his strike has run in each of those thirtieths of a second. */
+function shares(kind: string, people: string | null): number[] {
+  const clip = progress(kind, people);
+  return Array.from({ length: Math.floor((LEAVES - 250) / FRAME) + 1 }, (_, i) => clip(LEAVES - 1 - i * FRAME)).reverse();
+}
+
+/** How many degrees the shaft of his weapon turns in each of them. The weapon is the longest thing that hangs on one bone. */
+function turns(kind: string, people: string | null, name: string): number[] {
+  const pack = resolve(__dirname, `../../../assets/tabletop/unit-${name}`), { bones, clips: { strike }, models } = JSON.parse(readFileSync(resolve(pack, 'manifest.json'), 'utf8'));
+  const [poses, mesh, skin] = ['poses.f32', 'mesh.v', 'skin.v'].map(f => readFileSync(resolve(pack, f))) as [Buffer, Buffer, Buffer];
+  const [first, count] = models[name === 'barbarian-spearman' ? name : Object.keys(models)[0]!].levels[0].corners as [number, number];
+  const hung = Array.from({ length: bones }, () => [] as number[][]);
+  for (let c = first; c < first + count; c++) {
+    let most = 0;
+    for (let j = 1; j < 4; j++) if (skin[c * 8 + 4 + j]! > skin[c * 8 + 4 + most]!) most = j;
+    hung[skin[c * 8 + most]!]!.push([0, 4, 8].map(o => mesh.readFloatLE(c * 24 + o)));
+  }
+  // From the corner furthest from one of them to the one furthest from that.
+  const lines = hung.map(all => {
+    const from = (p: number[]) => all.reduce((a, b) => Math.hypot(b[0]! - p[0]!, b[1]! - p[1]!, b[2]! - p[2]!) > Math.hypot(a[0]! - p[0]!, a[1]! - p[1]!, a[2]! - p[2]!) ? b : a, p);
+    if (!all.length) return [0, 0, 0];
+    const end = from(all[0]!), other = from(end);
+    return end.map((v, k) => v - other[k]!);
+  });
+  const long = lines.map(l => Math.hypot(...l)), bone = long.indexOf(Math.max(...long));
+  expect(bone, 'the longest thing is his weapon, not his body').toBeGreaterThan(17);
+  const line = (row: number) => [0, 1, 2].map(r => [0, 1, 2].reduce((n, k) => n + poses.readFloatLE((((strike.first + row) * bones + bone) * 12 + r * 4 + k) * 4) * lines[bone]![k]!, 0));
+  const way = shares(kind, people).map(share => {
+    const x = share * (strike.count - 1), a = Math.min(strike.count - 2, Math.floor(x)), next = line(a + 1), v = line(a).map((n, k) => n + (next[k]! - n) * (x - a));
+    return v.map(n => n / Math.hypot(...v));
+  });
+  return way.slice(1).map((v, i) => Math.acos(Math.min(1, v.reduce((n, k, r) => n + k * way[i]![r]!, 0))) * 180 / Math.PI);
 }
 
 /** How far the winner's strike has run, by the time since the blow. */
@@ -71,4 +108,10 @@ it.each(WINNERS)('keeps the weapon of the winning %s of %s moving until he sets 
   // Never frozen as he waits to go: a seventh of a second at most, and about that long anywhere on the way.
   expect((still.length - 1 - last) * FRAME, moves.map(v => v.toFixed(1)).join(' ')).toBeLessThanOrEqual(140);
   expect(longest * FRAME, moves.map(v => v.toFixed(1)).join(' ')).toBeLessThanOrEqual(170);
+});
+
+// The slower start leaves the rest of the way to the last few frames, so a weapon that still has far to go then would snap home.
+it.each(WINNERS.filter(([kind, people]) => homeEarly({ kind, faction: people, ...(!people && { raider: true }) } as UnitPiece)))('brings the weapon of the winning %s of %s back without a jerk (%s)', (kind, people, name) => {
+  const way = turns(kind, people, name);
+  expect(Math.max(...way), way.map(v => v.toFixed(1)).join(' ')).toBeLessThan(TURN);
 });
