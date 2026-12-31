@@ -13,7 +13,9 @@ import { EmpireMark } from './EmpireIdentity';
 import { Icon, Kbd, ToneIcon } from './bits';
 import { CATEGORY_ICON } from '../reportIcons';
 import { RingMedallion, TreatyEmblem } from './ringMedallion';
-import { StarDivider } from './premium';
+import { PortraitRoundel, StarDivider } from './premium';
+import { TradeIcon } from './TradeIcon';
+import './peacePayments.css';
 import { useCoarsePointer } from './useCoarsePointer';
 import { Amounts } from './Amounts';
 import { RankMark } from './RankMark';
@@ -294,16 +296,17 @@ export function TurnReport() {
                       }}
                     >
                       <span className="rline-main">
-                        <span className={`rline-tone ${l.tone}`} aria-hidden="true">{l.treaty ? <TreatyEmblem kind={l.treaty} size={26} /> : <RingMedallion icon={l.icon ?? CATEGORY_ICON[l.category]} tone={l.tone} size={26} />}</span>
+                        <span className={`rline-tone ${l.tone}`} aria-hidden="true">{l.treaty ? <TreatyEmblem kind={l.treaty} size={26} /> : l.goods ? <span className="rline-goods">{l.goods.map((g) => <TradeIcon key={g} item={g} size={26} />)}</span> : l.face ? <PortraitRoundel faction={l.face} size={26} /> : <RingMedallion icon={l.icon ?? CATEGORY_ICON[l.category]} tone={l.tone} size={26} />}</span>
                         {mark.label && <span className="sr-only">{mark.label}: </span>}
                         {l.empire !== undefined && seatView && <EmpireMark view={seatView} team={l.empire} size={18} />}
                         {l.promotion && <RankMark level={l.promotion.level} faction={l.promotion.faction} compact />}
-                        <span>
+                        <span className={l.note ? 'rline-noted' : undefined}>
                           {lineSegments(l).map((p, k) => p.tone
                             ? <b key={k} className={`hp-delta ${p.tone}`}>{p.text}</b>
                             : p.literal
                               ? <span key={k}>{p.text}</span>
-                              : <span key={k}><Amounts text={keepTurns(p.text)} /></span>)}
+                              : <span key={k}>{l.note ? keepTurns(p.text) : <Amounts text={keepTurns(p.text)} />}</span>)}
+                          {l.note && <span className="rline-note">{keepTurns(l.note)}</span>}
                         </span>
                       </span>
                       {l.details.length > 0 && <span className="rline-more">{isOpen ? '−' : '+'}</span>}

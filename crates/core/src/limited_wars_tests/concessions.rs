@@ -121,11 +121,15 @@ fn three_cities_go_home_for_gold_and_a_delivery_every_turn() {
     for c in &w.b {
         assert_eq!((s.cities[c].owner, s.cities[c].occupied_from), (B, None));
     }
+    // One line tells the Gold and the first delivery.
+    let last = before.turn + TURNS - 1;
+    let news: Vec<_> = delivered(&events).collect();
     assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, Event::ConcessionDelivered { .. })),
-        "a full payment is no news: {events:?}"
+        matches!(news[..], [Event::ConcessionDelivered {
+            gold: 250, gold_due: 0, due: 3, paid: 3, first: true, at_once: false,
+            through: Some(through), total: None, ..
+        }] if *through == last),
+        "{news:?}"
     );
     let r = &records(&s)[0];
     assert_eq!((r.gold_paid, r.received(), r.left()), (250, 3, TURNS - 1));
@@ -448,6 +452,12 @@ fn exhaust(s: &mut GameState) {
     }
 }
 
+fn delivered(events: &[Event]) -> impl Iterator<Item = &Event> {
+    events
+        .iter()
+        .filter(|e| matches!(e, Event::ConcessionDelivered { .. }))
+}
+
 /// What the two were told of a payment each turn: due and paid.
 fn told(events: &[Event]) -> Vec<(i32, i32)> {
     let row = |e: &Event| match e {
@@ -483,7 +493,7 @@ fn a_short_turn_is_told_once_and_never_made_up() {
     assert_eq!(
         news,
         [
-            quiet.clone(),
+            vec![(4, 4)],
             quiet.clone(),
             vec![(4, 1)],
             quiet.clone(),
@@ -495,6 +505,65 @@ fn a_short_turn_is_told_once_and_never_made_up() {
     assert_eq!(iron_of(&s, A), 17);
     assert_eq!(iron_of(&s, B), 42, "nothing is owed for the short turns");
     assert_eq!(records(&s)[0].left(), TURNS - 7);
+}
+
+#[test]
+fn the_last_payment_says_what_came_in_all() {
+    let mut w = beaten();
+    deposits(&mut w.s, w.b[1], 2);
+    let (mut s, first) = agree(&w.s, &[], pays(0, iron(4)));
+    let ends = s.turn + TURNS - 2;
+    assert!(delivered(&first).all(|e| matches!(e,
+        Event::ConcessionDelivered { through: Some(t), .. } if *t == ends)));
+    // All but the last three are behind it, and one of those was two short.
+    let r = &mut s.diplomacy.as_mut().unwrap().concessions[0];
+    r.paid = vec![4; TURNS as usize - 3];
+    r.paid[5] = 2;
+    let mut news = Vec::new();
+    for _ in 0..4 {
+        let (next, events) = turn(&s, &[]);
+        news.push(delivered(&events).cloned().collect::<Vec<_>>());
+        s = reload(&next);
+    }
+    assert_eq!(news.iter().map(Vec::len).collect::<Vec<_>>(), [0, 0, 1, 0]);
+    let all = 4 * TURNS as i32 - 2;
+    assert!(matches!(&news[2][0],
+        Event::ConcessionDelivered { total: Some(n), first: false, gold: 0, .. } if *n == all));
+    assert_eq!(records(&s)[0].received(), all);
+}
+
+#[test]
+fn gold_alone_is_told_with_what_was_asked() {
+    let mut w = overrun();
+    for (has, paid, due) in [(400, 200, 0), (100, 50, 200), (0, 0, 200)] {
+        w.s.player_mut(B).gold = has;
+        let (s, events) = turn(&w.s, &[(A, impose(&w.s, &[], pays(200, None)))]);
+        let taken = records(&s)[0].gold_paid;
+        assert!((paid..=paid + 5).contains(&taken), "{taken} of {has}");
+        let news: Vec<_> = delivered(&events).collect();
+        assert!(
+            matches!(news[..], [Event::ConcessionDelivered { gold, gold_due, resource: None, at_once: true, .. }]
+                if *gold == taken && *gold_due == due),
+            "{news:?}"
+        );
+    }
+}
+
+#[test]
+fn only_the_two_sides_are_told() {
+    let mut w = beaten();
+    deposits(&mut w.s, w.b[1], 2);
+    let (before, _) = turn(&w.s, &[(A, offer(&w.s, B, &[], pays(10, iron(4))))]);
+    let (after, events) = turn(&before, &[(B, answer(&before, true))]);
+    for (p, told) in [(A, 1), (B, 1), (C, 0)] {
+        let see = |s: &GameState| crate::event_visibility::event_visibility_view(s, p);
+        let seen = crate::event_visibility::visible_events(&events, &see(&before), &see(&after));
+        let lines = seen
+            .iter()
+            .filter_map(|e| e.as_event())
+            .filter(|e| matches!(e, Event::ConcessionDelivered { .. }));
+        assert_eq!(lines.count(), told, "{p:?}");
+    }
 }
 
 /// Something a city can build out of Iron.
@@ -600,6 +669,7 @@ fn a_resource_at_once_comes_from_stock_whatever_becomes_of_the_deposits() {
     let (s, events) = agree(&w.s, &keep, lump(0, 50));
     assert_eq!((iron_of(&s, A) - 8, iron_of(&s, B)), (50, 0));
     assert!(told(&events).is_empty());
+    assert_eq!(delivered(&events).count(), 1);
     let r = &records(&s)[0];
     assert_eq!((r.received(), r.left(), r.ended.is_some()), (50, 0, true));
     assert_eq!(points_of(&s, A), 400 + 200, "more than 20 is harsh");
@@ -799,11 +869,9 @@ fn war_between_the_two_ends_it_and_a_war_elsewhere_does_not() {
     let had = iron_of(&s, A);
     let (s, events) = turn(&s, &[]);
     assert_eq!(iron_of(&s, A), had);
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Event::ConcessionCancelled { left, .. } if *left == TURNS - 2))
-    );
+    assert!(events.iter().any(
+        |e| matches!(e, Event::ConcessionCancelled { left, fallen: None, .. } if *left == TURNS - 2)
+    ));
     assert_eq!((records(&s)[0].left(), records(&s)[0].received()), (0, 4));
 }
 
@@ -814,11 +882,14 @@ fn it_ends_with_the_empire_and_no_teammate_pays_for_it() {
     s.player_mut(B).alive = false;
     let (s, events) = turn(&s, &[]);
     assert_eq!(iron_of(&s, A), 0);
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Event::ConcessionCancelled { from, .. } if *from == B))
-    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::ConcessionCancelled {
+            from: B,
+            fallen: Some(B),
+            ..
+        }
+    )));
 }
 
 #[test]
