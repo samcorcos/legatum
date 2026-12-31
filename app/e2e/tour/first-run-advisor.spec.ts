@@ -537,7 +537,8 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
     const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
     s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me)!.id }, true);
   });
-  await expect(why).toBeVisible();
+  // Clear map can leave room for the full card here, which has no Why? button.
+  await expect(card).toHaveAttribute('data-advisor-id', 'report');
   await card.getByRole('button', { name: 'Got it' }).press('Enter');
   await expect(card).toHaveAttribute('data-advisor-id', 'howToWin');
   await expect(card.locator('h3')).toBeVisible();
