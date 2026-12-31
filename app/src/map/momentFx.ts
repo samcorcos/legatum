@@ -25,7 +25,7 @@ import { wallTierOf } from './cityArt';
 export interface FxFound { city: number; at: Hex; owner: number; tile: number; t: number; seed: number }
 export interface FxBuild { city: number; at: Hex; tile: number; owner: number; item: ProductionItem; wonder: boolean; walls: boolean; from: number; to: number; t: number; seed: number }
 /** A tile changing hands: claimed, founded around, captured or released. */
-export interface FxTile { tile: number; hex: Hex; from: number | null; to: number | null; t: number; origin: Hex; seed: number }
+export interface FxTile { tile: number; hex: Hex; from: number | null; to: number | null; t: number; origin: Hex; seed: number; /** Land that goes with a town: how long after the town falls. */ after?: number }
 export interface FxFlip { city: number; at: Hex; from: number; to: number; t: number }
 /** A town reaching its next size tier, or rebuilt in its owner's new era: the art changes. */
 export interface FxGrow { city: number; at: Hex; tile: number; fromPop: number; fromEra?: number; t: number; seed: number }
@@ -102,6 +102,14 @@ export function buildPhases(b: Pick<FxBuild, 'wonder' | 'walls' | 'to'>) {
   return { done, flourish: Math.round(done * .9), settled: done };
 }
 
+/** A town that changes hands or burns this turn (`to` null), in sight or not, and when. */
+export interface Fall { at: Hex; from: number; to: number | null; t: number }
+/** The fall a tile changed hands with: the nearest town that went the same way. */
+export function fallOf<F extends Fall>(falls: readonly F[], hex: Hex, from: number | null, to: number | null): F | undefined {
+  return falls.filter((f) => f.from === from && f.to === to && distance(f.at, hex) <= 4)
+    .reduce<F | undefined>((best, f) => best && distance(best.at, hex) <= distance(f.at, hex) ? best : f, undefined);
+}
+
 /** When the moves and fights of the turn are over: the combat plan's last step, else the plain glide. */
 export function movesEnd(plan: CombatPlan | null | undefined, glideMs: number): number {
   if (!plan) return glideMs;
@@ -126,6 +134,7 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
 
   const founds: FxFound[] = [];
   const flips: FxFlip[] = [];
+  const falls: Fall[] = [];
   const builds: FxBuild[] = [];
   const beforeSites = new Map(sitesOf(before).map(s => [s.city, s]));
   const afterSites = new Map(sitesOf(after).map(s => [s.city, s]));
@@ -135,8 +144,13 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
       founds.push({ city: e.city, at: e.at, owner: e.owner, tile: tileIndex(e.at, W, H), t: foundAt + Math.min(founds.length * STAGGER, STAGGER_CAP), seed: 11 + i * 7 });
     } else if (e.type === 'CityCaptured' || e.type === 'CityLiberated') {
       const c = cityOf(e.city);
-      if (!c || !visible(c.pos)) return;
-      flips.push({ city: e.city, at: c.pos, from: e.from, to: e.to, t: captureAt?.(c.pos) ?? start });
+      if (!c) return;
+      const fall = { at: c.pos, from: e.from, to: e.to, t: captureAt?.(c.pos) ?? start };
+      falls.push(fall);
+      if (visible(c.pos)) flips.push({ city: e.city, ...fall });
+    } else if (e.type === 'CityRazed') {
+      const t = captureAt?.(e.at);
+      if (t != null) falls.push({ at: e.at, from: e.from, to: null, t });
     } else if (e.type === 'ProductionCompleted' && (e.item.kind === 'Building' || e.item.kind === 'Wonder')) {
       const c = cityOf(e.city);
       const at = e.item.kind === 'Wonder' ? e.item.tile : c?.pos;
@@ -189,22 +203,23 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
     if (!a?.explored || !b?.explored || a.owner === b.owner) continue;
     const hex = hexOf(i, W);
     const found = founds.find((f) => a.owner === f.owner && distance(f.at, hex) <= 3);
-    const flip = flips.find((f) => (a.owner === f.to && b.owner === f.from) && distance(f.at, hex) <= 4);
-    let t: number, origin: Hex;
+    const fall = fallOf(falls, hex, b.owner, a.owner);
+    let t: number, origin: Hex, late: number | undefined;
     if (found) {
       origin = found.at;
       const d = distance(found.at, hex);
       t = found.t + FOUND.ring0 + d * FOUND.ringStep + angleOf(found.at, hex) * 0.18 * FOUND.ringStep;
-    } else if (flip) {
-      origin = flip.at;
-      t = flip.t + FLIP_MS * 0.5 + distance(flip.at, hex) * 240 + angleOf(flip.at, hex) * 60;
+    } else if (fall) {
+      origin = fall.at;
+      late = FLIP_MS * 0.5 + distance(fall.at, hex) * 240 + angleOf(fall.at, hex) * 60;
+      t = fall.t + late;
     } else {
       const city = claims.get(`${hex.q},${hex.r}`);
       const c = city != null ? cityOf(city) : nearestCity(after, hex, a.owner ?? b.owner);
       origin = c?.pos ?? hex;
       t = econ + 300 + Math.min(claimN++ * 220, STAGGER_CAP);
     }
-    tiles.push({ tile: i, hex, from: b.owner, to: a.owner, t, origin, seed: 41 + i });
+    tiles.push({ tile: i, hex, from: b.owner, to: a.owner, t, origin, seed: 41 + i, ...(late === undefined ? {} : { after: late }) });
   }
 
   // Roads: new road tiles, drawn outward from the city that laid them (else the nearest own city).

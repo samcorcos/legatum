@@ -10,7 +10,7 @@ import type { CityView, Event, Hex, PlayerView, TileView, UnitView } from '../ty
 import { burntBy } from './cityOrigin';
 import { captureTime, DEATH_MS, type CombatPlan } from './combatFx';
 import { HEX_SIZE } from './grid';
-import { ECON_MS, FLIP_MS, hexOf, ROAD_MS, type MomentPlan } from './momentFx';
+import { ECON_MS, fallOf, FLIP_MS, hexOf, ROAD_MS, type Fall, type MomentPlan } from './momentFx';
 
 export interface PlayedBoard {
   /** The seat's view before the turn, and the one the playback ends on. */
@@ -62,6 +62,7 @@ export function playedBoard(events: readonly Event[], before: PlayerView | null,
   };
 
   const towns = new Map<number, Track<CityView>>();
+  const falls: Fall[] = [];
   const old = new Map(before.cities.map((c) => [c.id, c]));
   for (const c of after.cities) {
     const was = old.get(c.id);
@@ -84,8 +85,11 @@ export function playedBoard(events: readonly Event[], before: PlayerView | null,
     const hp = plan?.hp.get(`c${c.id}`), wallHp = plan?.hp.get(`w${c.id}`);
     const track = fought(was, { ...was, visible: c.visible, walls_hp: wallHp?.at(-1)?.hp ?? was.walls_hp }, taken === undefined ? undefined : Math.max(taken, breach ?? taken));
     let is = track.at(-1)!.is!;
-    if (taken !== undefined) track.push({ t: Math.max(taken, breach ?? taken), is: c });
-    else {
+    if (taken !== undefined) {
+      const t = Math.max(taken, breach ?? taken);
+      track.push({ t, is: c });
+      falls.push({ at: c.pos, from: was.owner, to: c.owner, t });
+    } else {
       // The turn's production comes after the last blow on the town.
       const quiet = Math.max(econ, breach ?? econ, hp?.at(-1)?.t ?? econ, wallHp?.at(-1)?.t ?? econ);
       const work = Math.max(quiet, moments?.builds.find((b) => b.city === c.id && !b.walls)?.t ?? quiet);
@@ -106,6 +110,7 @@ export function playedBoard(events: readonly Event[], before: PlayerView | null,
     const t = Math.max(plan ? captureTime(plan, c.pos) ?? start : start, plan?.hp.get(`c${c.id}`)?.at(-1)?.t ?? start);
     towns.set(c.id, [...fought(c, { ...c, visible: !!after.tiles[index(c.pos)]?.visible }, t), { t, is: undefined }]);
     gone.push({ c, t });
+    falls.push({ at: c.pos, from: c.owner, to: null, t });
   }
 
   const land = new Map<number, Track<TileView>>();
@@ -123,7 +128,10 @@ export function playedBoard(events: readonly Event[], before: PlayerView | null,
     const seen = a.visible && b.visible;
     const changes: { t: number; set: Partial<TileView> }[] = [];
     let is = a;
-    const hold = (t: number, key: 'improvement' | 'ruin' | 'road' | 'landmark', was: Partial<TileView>) => { is = { ...is, ...was }; changes.push({ t, set: { [key]: a[key] } }); };
+    const hold = (t: number, key: 'owner' | 'improvement' | 'ruin' | 'road' | 'landmark', was: Partial<TileView>) => { is = { ...is, ...was }; changes.push({ t, set: { [key]: a[key] } }); };
+    // The land goes with its town, in sight or not. The moments, where there are any, then colour it hex by hex.
+    const fall = a.owner !== b.owner && fallOf(falls, hexOf(i, W), b.owner, a.owner);
+    if (fall) hold(fall.t, 'owner', { owner: b.owner });
     if ((seen || raided.has(i)) && JSON.stringify(a.improvement ?? null) !== JSON.stringify(b.improvement ?? null)) {
       // Whose land it was decides what may be told about its works.
       const work = b.improvement && a.owner !== b.owner ? { ...b.improvement, upgraded: undefined } : b.improvement;
@@ -209,9 +217,6 @@ export function playedBoard(events: readonly Event[], before: PlayerView | null,
 /** The captures, and the land that goes with them, moved to when the plan now takes each town. */
 function retimed(moments: MomentPlan, plan: CombatPlan): MomentPlan {
   const flips = moments.flips.map((f) => ({ ...f, t: captureTime(plan, f.at) ?? f.t }));
-  const late = (x: MomentPlan['tiles'][number]) => {
-    const k = moments.flips.findIndex((f) => x.from === f.from && x.to === f.to && hexEq(x.origin, f.at));
-    return k < 0 ? x : { ...x, t: x.t + flips[k]!.t - moments.flips[k]!.t };
-  };
-  return { ...moments, flips, tiles: moments.tiles.map(late) };
+  const tiles = moments.tiles.map((x) => x.after === undefined ? x : { ...x, t: (captureTime(plan, x.origin) ?? x.t - x.after) + x.after });
+  return { ...moments, flips, tiles };
 }
