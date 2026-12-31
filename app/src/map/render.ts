@@ -1768,7 +1768,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const origin = 'attacker' in s ? clashStart : shotStart;
         const at = table.board.stand(cam, w, h, posed), start = origin(view, u, factionOf.get(u.owner), posed.home, !far), tip = weaponSpot(at, s, start, defender);
         const rear = start.rear && up(weaponSpot(at, s, start.rear), start.rear.high);
-        return { ...up(tip, start.high), tail: start.tail, strike: start.strike, rear };
+        return { ...up(tip, start.high), tail: start.tail, strike: start.strike, rear, missile: start.missile };
       },
     };
     const { plan } = inp.fx, up = (p: Pt, rise: number) => worldToScreen(cam, w, h, p.x, p.y, rise);

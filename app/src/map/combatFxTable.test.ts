@@ -3,7 +3,7 @@ import type { CombatPlan, FxIntercept, FxShot, Pt, ShotKind } from './combatFx';
 import type { Ground, TableView } from './combatFxTable';
 import type { PlayerView, UnitKind, UnitView } from '../types';
 import { attacksInMelee, landMilitary, unitEraTier, UNIT_KINDS } from '../data';
-import { clashStart, type HandStrike } from './tableMarks';
+import { clashStart, type HandStrike, type Missile } from './tableMarks';
 
 const brush = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => brush }) });
@@ -33,7 +33,7 @@ const everything = () => plan({
 
 type Plane = { solid: boolean; share: number; at: Pt | null };
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike; rear?: Pt }; plane?: Plane | TableView['plane'] } = {}) {
+function calls(p: CombatPlan, t: number, over: { defender?: Pt & { kind?: UnitKind }; previousT?: number; reducedMotion?: boolean; badges?: TableView['badges']; plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean; strike?: HandStrike; rear?: Pt; missile?: Missile }; plane?: Plane | TableView['plane'] } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -687,4 +687,29 @@ it('fires one small ball from the arquebus and raises only the shield puff at th
     expect(Math.hypot(puff.x - 263.5, puff.y - 141.2)).toBeLessThan(2);
   }
   expect(draws(100, 'ball').find(c => c.key === 'table-ball')!.width).toBeGreaterThan(10);
+});
+
+it.each(['sling', 'javelin'] as const)('shows one %s from release to the shield without leaving arrows behind', missile => {
+  const sprite = missile === 'sling' ? 'table-stone' : 'table-javelin';
+  const muzzle = { missile, x: 130, y: 120, rear: { x: 90, y: 125 } };
+  const draws = (dt: number, far = false) => calls(plan({ shots: [shot('arrows')] }), 1000 + dt, {
+    muzzle, far, defender: { x: 271, y: 200 }, hexPx: far ? 12 : 45,
+  }).filter(c => c.name === 'drawImage');
+  const shots = (dt: number, far = false) => draws(dt, far).filter(c => keys.get(c.args[0]) === sprite);
+  for (const far of [false, true]) {
+    expect(shots(8, far)).toHaveLength(0);
+    for (const dt of [9, 60, 300, 699]) expect(shots(dt, far)).toHaveLength(1);
+    expect(shots(700, far)).toHaveLength(0);
+    for (const dt of [60, 410, 710, 900]) {
+      expect(draws(dt, far).some(c => /arrows|lump|fire|smoke/.test(keys.get(c.args[0])!))).toBe(false);
+    }
+  }
+  const [first] = shots(9);
+  if (missile === 'sling') {
+    expect(first!.args[3]! * 84 / 96).toBeCloseTo(5.32, 1);
+    expect(first!.args[1]! + first!.args[3]! / 2).toBeCloseTo(muzzle.x, 0);
+  } else expect(first!.args[3]! * 90 / 96).toBeCloseTo(Math.hypot(40, 5));
+  const puff = draws(710);
+  expect(puff).toHaveLength(3);
+  for (const { args: [, x, y, w, h] } of puff) expect(Math.hypot(x! + w! / 2 - 263.5, y! + h! / 2 - 141.2)).toBeLessThan(2);
 });

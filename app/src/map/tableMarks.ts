@@ -43,10 +43,11 @@ export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | un
   if (kind === 'Knight' && faction === 'India') return TALLEST + (tile?.landmark ? LIFT[tile.landmark.building] ?? 2 : tile?.wonder ? 2 : 0);
   return unitClass(kind) === 'Air' || kind === 'CombatDrone' ? AIRCRAFT : isRigid(kind, faction) ? 27 : 46;
 }
+export type Missile = 'sling' | 'javelin';
 export type HandStrike = 'cut' | 'thrust' | 'throw';
 /** Where a unit strikes or fires, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
  *  starts there, or its feathers where `tail` says so. */
-interface ShotStart { reach: number; side: number; high: number; tail: boolean; strike?: HandStrike; rear?: ShotStart }
+interface ShotStart { reach: number; side: number; high: number; tail: boolean; strike?: HandStrike; rear?: ShotStart; missile?: Missile }
 const from = (reach: number, side: number, high: number, tail = false): ShotStart => ({ reach, side, high, tail });
 const BAYONET = from(36.5, 0.3, 32), SABRE = from(26.6, 15.1, 28), GRENADE = from(5.2, 4.2, 42.6);
 /** Measured on the packs in `assets/tabletop/`, 0.35 of the way through their strike: the end of the barrel, of the tubes, or of the crossbow.

@@ -6,12 +6,15 @@ import { ARC, fallTimes, INTERCEPT_BURSTS, interceptImpacts, interceptPoses, rnd
 import { AIR_HEIGHT, GUNPOWDER, HEAVY, PER_SHOT, visibleAirAt, cachedSprite, drawAircraft, drawInterceptLabel, drawLootAmount, drawPlane, drawRazed, drawTrail, easeOut, playFx, washDab, type AirShade, type FxView } from './combatFxDraw';
 import { airPlanImage } from '../unitArt';
 import { MACHINES, type Poses } from './unitPoses';
+import type { Missile } from './tableMarks';
 import type { Rect } from './compass';
 import { unitClass } from '../data';
 import type { Terrain, UnitKind } from '../types';
 
 /** What goes up in flames where it lands. A stone, a ball and small shot only hit. */
 const BURSTS: ReadonlySet<ShotKind> = new Set(['shell', 'rocket', 'drone', 'bombs']);
+// The throwers' first empty hand is at row 24, just after the firing cue.
+const THROW_RELEASE = 1000 * (24 / 67 - 0.35);
 export type Ground = 'earth' | 'sand' | 'snow' | 'stone' | 'water';
 export interface TableView extends FxView {
   /** Where a point this high over the ground is on screen (world units). */
@@ -132,7 +135,7 @@ const glowSprite = (variant: number) => cachedSprite(`table-glow${variant}`, (g)
 const ARROW_SHADE = 'rgba(24,17,10,0.12)';
 /** An arrow or a crossbow's bolt lying nose to the right, its upper side lit, a little stout for its length so that it reads from
  *  the usual height. One that stands in the ground has its head buried. */
-function shaftSprite(kind: 'arrows' | 'bolts', stuck: boolean): HTMLCanvasElement | null {
+function shaftSprite(kind: 'arrows' | 'bolts' | 'javelin', stuck: boolean): HTMLCanvasElement | null {
   return cachedSprite(`table-${kind}${stuck ? '-stuck' : ''}`, (g) => {
     const bolt = kind === 'bolts', half = bolt ? 4.6 : 3, vane = bolt ? 8.5 : 8, long = bolt ? 24 : 27, neck = bolt ? 72 : 78;
     const fill = (light: string, body: string, dark: string, high: number, points: readonly (readonly [number, number])[]) => {
@@ -144,6 +147,11 @@ function shaftSprite(kind: 'arrows' | 'bolts', stuck: boolean): HTMLCanvasElemen
       g.closePath(); g.fill();
     };
     fill('#d3a86c', '#8d6238', '#3a2616', half, [[5, -half], [neck + 2, -half], [neck + 2, half], [5, half]]);
+    if (kind === 'javelin') {
+      // The Peltast's leaf-shaped iron head, with no feathers.
+      fill('#eceded', '#9aa1a4', '#3f4447', 5, [[neck, -2], [84, -5], [95, 0], [84, 5], [neck, 2]]);
+      return;
+    }
     // Two feathers in sight, the lower in shade.
     fill('#f4ead0', '#dccba4', '#b39c72', vane, [[2, -vane], [long - 6, -vane * 0.9], [long + 5, -half * 0.7], [7, -half * 0.7]]);
     fill('#b8a47c', '#94805c', '#5d4c34', vane, [[7, half * 0.7], [long + 5, half * 0.7], [long - 6, vane * 0.9], [2, vane]]);
@@ -295,10 +303,11 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   };
   /** Something on its way from far away: no smaller than the eye can hold, and the light it leaves behind. Three arrows stand for a volley. They leave the
    *  weapon `held` one after another, and spread out on their way. Where nothing holds one, they start side by side over the middle of the hex. */
-  const flying = (s: FxShot, a: Pt, b: Pt, held?: { tail?: boolean } | null) => {
-    const high = Math.hypot(b.x - a.x, b.y - a.y) * (s.fieldCannon ? 0.05 : ARC[s.kind]) * 4, volley = s.kind === 'arrows' || s.kind === 'bolts' ? s.kind : null;
+  const flying = (s: FxShot, a: Pt, b: Pt, held?: { tail?: boolean; missile?: Missile } | null) => {
+    const high = Math.hypot(b.x - a.x, b.y - a.y) * (s.fieldCannon ? 0.05 : ARC[s.kind]) * 4;
+    const delay = held?.missile ? THROW_RELEASE : 0, volley = !held?.missile && (s.kind === 'arrows' || s.kind === 'bolts') ? s.kind : null;
     for (let j = 0; j < (volley ? 3 : 1); j++) {
-      const k = (t - s.launch) / s.flight - j * 0.07, off = volley ? (j - 1) * hp * 0.2 : 0;
+      const k = (t - s.launch - delay) / (s.flight - delay) - j * 0.07, off = volley ? (j - 1) * hp * 0.2 : 0;
       if (s.fieldCannon && holdBall(s)) {
         const r = Math.max(1.8, hp * 0.11);
         stamp(round(false), b.x, b.y, r, r, 1);
@@ -310,7 +319,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       const at = volley ? laid(p, d, hp * 0.84, k, held?.tail) : p;
       streak({ x: at.x + (back.x - p.x) * long, y: at.y + (back.y - p.y) * long }, at, r * 1.2);
       if (volley) turned(shaftSprite(volley, false), at.x, at.y, hp * 0.42, Math.atan2(d.y, d.x), d.x < 0);
-      else stamp(round(false), p.x, p.y, r, r, 1);
+      else if (held?.missile === 'javelin') turned(shaftSprite('javelin', false), p.x - d.x * hp * 0.45, p.y - d.y * hp * 0.45, hp * 0.48, Math.atan2(d.y, d.x), d.x < 0);
+      else stamp(round(held?.missile === 'sling'), p.x, p.y, r, r, 1);
     }
   };
   const glintAlpha = (k: number, x: number, y: number) => (1 - k) * veil(x, y, hp * 0.17);
@@ -395,13 +405,15 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
 
   const droneBob = (k: number) => Math.sin(k * 18) * hp * 0.03;
   function shot(s: FxShot) {
-    const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
+    const held = v.muzzle?.(s), missile = s.kind === 'arrows' ? held?.missile : undefined;
+    const volley = !missile && (s.kind === 'arrows' || s.kind === 'bolts') ? VOLLEY[s.kind] : null;
+    const a = v.toScreen(s.from), b = v.toScreen(s.to), thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
     const plane = s.kind === 'bombs' ? v.plane?.(s, 'striker', t) : undefined, solid = !!plane?.solid;
     // Bombs let go out of this seat's sight fall unseen, and the others all the way, wherever the aircraft goes meanwhile.
     const release = plane && v.plane?.(s, 'striker', s.launch), dropped = solid && release?.at, unseen = !!release && release.share <= 0;
     const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1, sx = (b.x - a.x) / dist, sy = (b.y - a.y) / dist;
-    // One ball from the arquebus. A siege bombard remains a heavy 'ball'.
-    const single = s.kind === 'shot';
+    // One missile from a hand or an arquebus. Siege engines keep their own heavy shots.
+    const single = s.kind === 'shot' || !!missile;
     const n = single ? 1 : volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind];
     const target = (s.fieldCannon || single) && s.hit && !s.atCity ? v.defender?.(s) : null;
     const height = on === 'water' ? 9 : target?.kind && MACHINES.has(target.kind) ? 13
@@ -410,7 +422,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const contact = struck ? { x: struck.x - sx * hp / 6, y: struck.y - sy * hp / 6 } : null;
     if (v.far) {
       // From the weapon, also where the piece stands beside the middle of its hex.
-      const held = v.muzzle?.(s), out = held ?? { x: a.x, y: a.y - hp * 0.5 };
+      const out = held ?? { x: a.x, y: a.y - hp * 0.5 };
       if (!unseen && (!solid || dropped)) flying(s, dropped || out, contact ?? b, held);
       if (GUNPOWDER.has(s.kind)) speck('smoke', s.seed + 9, s.launch, 800, { x: out.x + (b.x - out.x) * 0.12, y: out.y + (b.y - out.y) * 0.12 + hp * 0.14 }, 3, 0.34, 0.2, 0.85);
       wave(on, s.seed, s.launch + s.flight, b, thick, s.hit && BURSTS.has(s.kind));
@@ -421,10 +433,10 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const shade = (p: Pt, g: Pt) => { const q = v.toScreen({ x: p.x + SHADE.x * 10, y: p.y + SHADE.y * 10 }); return { x: (q.x - g.x) / 10, y: (q.y - g.y) / 10 }; };
     const upA = rise(s.from, a), upB = rise(s.to, b), shA = shade(s.from, a), shB = shade(s.to, b);
     const span = Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y);
-    const arc = s.fieldCannon ? 0.05 * span : ARC[s.kind] * span + (s.kind === 'shot' ? 0 : 4);
+    const arc = missile ? span * (missile === 'sling' ? 0.18 : 0.12) : s.fieldCannon ? 0.05 * span : ARC[s.kind] * span + (s.kind === 'shot' ? 0 : 4);
     const z0 = s.city ? WALL : HAND, z1 = s.atCity ? WALL * 0.6 : n > 1 || HEAVY.has(s.kind) ? 0 : CHEST;
     // A shot leaves the weapon itself where the piece has one in its hands.
-    const held = v.muzzle?.(s), slip = held ? { x: held.x - a.x - upA.x * z0, y: held.y - a.y - upA.y * z0 } : { x: 0, y: 0 };
+    const slip = held ? { x: held.x - a.x - upA.x * z0, y: held.y - a.y - upA.y * z0 } : { x: 0, y: 0 };
     const mouth = { x: a.x + upA.x * z0 + slip.x, y: a.y + upA.y * z0 + slip.y };
     if (GUNPOWDER.has(s.kind)) {
       const big = s.kind !== 'shot';
@@ -442,18 +454,19 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const trail = (path: (q: number) => Pt, t0: number, long: number) => {
       for (let i = 0; i < 30; i++) { const q = (i + 0.4) / 30.6, at = path(q); air('smoke', s.seed + 60 + i, t0 + long * q, 800, at.x, at.y, 1, 0.075, 0.18, 0.04, 0.05, 0.62); }
     };
-    const aimed = held?.rear && volley, rear = aimed && held?.rear;
+    const aimed = held?.rear && volley, rear = (volley || missile) && held?.rear;
+    const heldLength = rear ? Math.hypot(mouth.x - rear.x, mouth.y - rear.y) : 0;
     // Keep the original thickness. The painted part spans 93 of the sprite's 96 pixels.
     const length = !volley ? 0 : shaft * (rear ? volley.ink * 96 / (93 * 60.5) : volley.long);
-    const scale = rear ? dist / (Math.hypot(mouth.x - rear.x, mouth.y - rear.y) || 1) : 0;
+    const scale = rear ? (missile ? Math.hypot(b.x - mouth.x, b.y - mouth.y) : dist) / (heldLength || 1) : 0;
     const droneHit = s.kind === 'drone' && s.hit && !s.atCity && t >= s.launch + s.flight;
     if (single || rear || droneHit) underLabels(a, b);
     // In water they are gone at once, and among the roofs of a town nearly so.
     const stands = on === 'water' ? 320 : s.atCity ? 220 : STANDS;
     for (let j = 0; j < n; j++) {
       // The first shaft reaches the body at the planned hit. Scatter only the later landings.
-      const lj = s.launch + (aimed ? aimed.release + j * aimed.interval : n > 1 ? j * (volley?.gap ?? 26) + rnd(s.seed, j + 10) * 40 : 0);
-      const landAt = aimed ? s.launch + s.flight + j * aimed.interval + (j ? (rnd(s.seed, j + 11) - 0.5) * 12 : 0) : undefined;
+      const lj = s.launch + (missile ? THROW_RELEASE : aimed ? aimed.release + j * aimed.interval : n > 1 ? j * (volley?.gap ?? 26) + rnd(s.seed, j + 10) * 40 : 0);
+      const landAt = single ? s.launch + s.flight : aimed ? s.launch + s.flight + j * aimed.interval + (j ? (rnd(s.seed, j + 11) - 0.5) * 12 : 0) : undefined;
       const fj = landAt == null ? s.flight * (n > 1 ? 0.94 + rnd(s.seed, j + 11) * 0.12 : 1) : landAt - lj, k = (t - lj) / fj;
       if (k < 0) continue;
       // Each missile leaves from across the shooter's figure (or along the wall) and lands across the target hex.
@@ -491,10 +504,10 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         return { x: p.x + slip.x * (1 - q) - sy * out, y: p.y + slip.y * (1 - q) + sx * out };
       };
       const end = ground(1, 0, upA, upB);
-      if (single && k >= 1) {
+      if (single && t >= s.launch + s.flight) {
         // Keep only the upper puff of the old hit, at the end of the flight.
         const at = path(1);
-        air(on === 'water' ? on : 'earth', s.seed + 6, lj + fj, 380, at.x, at.y, 3, 0.032, 0.104, 0.096, 0.06, 0.75 * thick, { x: sx * 0.12, y: 0 });
+        air(on === 'water' || s.atCity ? on : 'earth', s.seed + 6, s.launch + s.flight, 380, at.x, at.y, 3, 0.032, 0.104, 0.096, 0.06, 0.75 * thick, { x: sx * 0.12, y: 0 });
         continue;
       }
       if (s.kind === 'rocket') trail(path, lj, fj);
@@ -544,16 +557,19 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       }
       // At the very moment of launch there is no way behind it to point along: out of a raised bow it points the way it is about to go.
       const p = path(k), q = path(Math.max(0, k - 0.03)), next = k === 0 && (held?.tail || rear) ? path(0.001) : p, dl = Math.hypot(next.x - q.x, next.y - q.y) || 1, d = { x: (next.x - q.x) / dl, y: (next.y - q.y) / dl }, z = high(k), under = ground(k, z, shA, shB);
-      if (s.kind === 'arrows' || s.kind === 'bolts') {
+      if (missile === 'javelin') {
+        // The painted shaft runs from pixel 5 to 95. Put its point at the hit.
+        const r = heldLength * 48 / 90, back = heldLength * 47 / 90;
+        turned(shaftSprite('javelin', false), p.x - d.x * back, p.y - d.y * back, r, Math.atan2(d.y, d.x), d.x < 0, veil(p.x, p.y, r), mark * 0.17);
+      } else if (missile === 'sling' || s.kind === 'shot') {
+        const stone = missile === 'sling', r = Math.max(1.4, mark * (stone ? 0.05 : 0.032));
+        streak(path(Math.max(0, k - 0.095)), p, r * 1.5);
+        stamp(round(stone), p.x, p.y, r, r, veil(p.x, p.y, r));
+      } else if (s.kind === 'arrows' || s.kind === 'bolts') {
         const len = length, mid = laid(p, d, len, k, held?.tail), lead = mid.lead, show = veil(mid.x, mid.y, len * 0.4), back = path(Math.max(0, k - (s.kind === 'bolts' ? 0.3 : 0.17))), ang = Math.atan2(d.y, d.x);
         shades.moveTo(under.x + sx * (lead - len * 0.75), under.y + sy * (lead - len * 0.75)); shades.lineTo(under.x + sx * lead, under.y + sy * lead);
         streak(back, { x: mid.x - d.x * len * 0.05, y: mid.y - d.y * len * 0.05 }, len * 0.13, show);
         turned(shaftSprite(s.kind, false), mid.x, mid.y, len / 2, ang, d.x < 0, show, shaft * volley!.long / 2);
-      } else if (s.kind === 'shot') {
-        const back = path(Math.max(0, k - 0.095));
-        const r = Math.max(1.4, mark * 0.032);
-        streak(back, p, r * 1.5);
-        stamp(round(false), p.x, p.y, r, r, 1);
       } else if (s.kind === 'drone') {
         const img = airPlanImage('drone');
         if (!img) continue;
