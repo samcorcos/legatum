@@ -9,7 +9,7 @@ use std::f32::consts::{PI, TAU};
 
 /// Ground this far from the middle of a Hill is level, for a piece to stand on, and the slope has its own shape again at the
 /// second.
-const STAND: [f32; 2] = [9., 19.];
+const STAND: [f32; 2] = [13., 25.];
 /// How far from its middle a hex counts toward how hilly a place is. The neighbours of the hex a place lies in are then all
 /// that can count, so that it never knows of one the next hex does not.
 const COUNTS: f32 = 72.;
@@ -56,7 +56,7 @@ const LOOKS: [Look; 2] = [
         steep: 0.2,
         sides: [11., 42.],
         edge: 1.,
-        high: [2.2, 17., 1.4],
+        high: [2.2, 15., 1.4],
         steps: 0.09,
         bare: 1.,
         cut: 1.,
@@ -68,6 +68,11 @@ pub const LEDGES: u8 = 1;
 pub const ROLLING: u8 = 0;
 
 impl Look {
+    /// How softly a crest runs into the ridges round it.
+    fn soft(&self) -> f32 {
+        0.2 - 0.1 * self.edge
+    }
+
     /// Which way the ridges run here.
     fn run(&self, x: f32, y: f32) -> f32 {
         self.turn * swell(x / 260., y / 260., 91) - 0.15
@@ -118,6 +123,8 @@ pub fn swell(u: f32, v: f32, salt: i32) -> f32 {
 /// sides reach. Without it a hill far from the ridges of its country would be a hollow.
 struct Crest {
     look: u8,
+    /// The middle of its hex.
+    middle: [f32; 2],
     at: [f32; 2],
     way: [f32; 2],
     high: f32,
@@ -136,6 +143,7 @@ impl Crest {
         let aside = 14. * LOOKS[usize::from(look)].edge;
         Self {
             look,
+            middle: [x, y],
             at: [
                 x + 6. * (luck(2) - 0.5) - aside * s,
                 y + 6. * (luck(3) - 0.5) + aside * c,
@@ -148,24 +156,28 @@ impl Crest {
     }
 
     /// How high it is here, how bare, and how much it keeps other ridges from filling the ground under its edge.
-    fn over(&self, look: &Look, [x, y]: [f32; 2]) -> [f32; 3] {
+    /// `real` is the place itself. Past the hexes beside its own nothing is left of a crest, because others don't know of it.
+    fn over(&self, look: &Look, [x, y]: [f32; 2], real: [f32; 2]) -> [f32; 3] {
+        let far = length(real[0] - self.middle[0], real[1] - self.middle[1]);
         let (dx, dy) = (x - self.at[0], y - self.at[1]);
         let along = dx * self.way[0] + dy * self.way[1];
-        let left = 1. - smooth(8., 50., along.abs());
+        let left = (1. - smooth(8., 50., along.abs())) * (1. - smooth(50., COUNTS, far));
         if left == 0. {
-            return [0.; 3];
+            return [-look.soft(), 0., 0.];
         }
         let across = dy * self.way[0] - dx * self.way[1] - self.bend * along * along;
         let across = across + look.cut(along + 31. * self.high, across);
         let [steep, gentle] = look.sides.map(|side| self.wide * side);
-        let high = self.high * left;
+        // Where it ends it lies under the others, or the soft join would lift them.
+        let (high, sunk) = (self.high * left, look.soft() * (1. - left));
         if across < 0. {
-            return [high * look.rise((1. + across / gentle).max(0.)), 0., 0.];
+            let rise = look.rise((1. + across / gentle).max(0.));
+            return [high * rise - sunk, 0., 0.];
         }
         let [share, bare] = look.drop(across / steep, [x, y]);
         let clear = smooth(0., 0.5 * steep, across) * (1. - smooth(steep, 2.6 * steep, across));
         [
-            high * share,
+            high * share - sunk,
             bare * smooth(0.3, 0.6, left),
             0.85 * look.edge * left * clear,
         ]
@@ -339,11 +351,11 @@ impl Hill {
         ridge *= 0.45 + 0.55 * whole;
         bare *= sure * smooth(0.3, 0.8, whole);
         for crest in self.crests.iter().filter(|crest| crest.look == kind) {
-            let [own, stone, clear] = crest.over(look, bent);
+            let [own, stone, clear] = crest.over(look, bent, [x, y]);
             ridge *= 1. - clear;
             bare *= 1. - clear;
             let under = ridge;
-            let soft = 0.2 - 0.1 * look.edge;
+            let soft = look.soft();
             let t = (0.5 + 0.5 * (own - ridge) / soft).clamp(0., 1.);
             ridge += (own - ridge) * t + soft * t * (1. - t);
             bare = bare * (1. - t) + stone * smooth(-0.25, 0.05, own - under);
@@ -370,7 +382,7 @@ impl Hill {
         }
         let far = (x - self.middle[0]).hypot(y - self.middle[1]);
         let stand = 1. - smooth(STAND[0], STAND[1], far);
-        [z + 0.94 * (self.level - z) * stand, bare * (1. - stand)]
+        [z + 0.96 * (self.level - z) * stand, bare * (1. - stand)]
     }
 }
 

@@ -461,10 +461,8 @@ impl Land {
                 // Mountains reach down into the hills beside them.
                 ranges.extend(near(i));
             }
-            // Hills leave room for a river as soon as its hex is known.
-            if sight.tile(i).is_some_and(|t| t.2 != 0) && near(i).any(hill) {
-                rolling.extend(near(i));
-            }
+            // Hills and their feet leave room for a river as soon as its hex is known, and take it back when it is gone.
+            rolling.extend(near(i).filter(|n| self.hills.contains_key(&(*n as u32))));
             if mountain {
                 ranges.extend(near(i));
                 // One beside it may stand alone no more, and that changes its whole foot.
@@ -1218,7 +1216,7 @@ fn clear_of(
     [x, y]: [f32; 2],
 ) -> f32 {
     let (dx, dy) = (x - cx, y - cy);
-    let mut clear = smooth(16., 31., dx.hypot(dy));
+    let mut clear = smooth(21., 32., dx.hypot(dy));
     for e in (0..6).filter(|&e| roads >> e & 1 == 1) {
         let (s, c) = (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
         if beside([cx + geom::HEX_W * c, cy + geom::HEX_W * s]) {
@@ -1358,12 +1356,15 @@ mod tests {
 
     #[test]
     fn hills_and_mountains_stand_over_the_plain_and_unknown_land_lies_at_nothing() {
-        let land = raised(sight([6, 5], |c, r| match (c, r) {
-            (1, 2) => Some(Terrain::Hills),
-            (3, 2) => Some(Terrain::Mountains),
-            (5, _) => None,
-            _ => Some(Terrain::Plains),
-        }));
+        let on = |ground: Terrain| {
+            raised(sight([6, 5], move |c, r| match (c, r) {
+                (1, 2) => Some(Terrain::Hills),
+                (3, 2) => Some(Terrain::Mountains),
+                (5, _) => None,
+                _ => Some(ground),
+            }))
+        };
+        let land = on(Terrain::Plains);
         let top = |c, r| {
             let [x, y] = geom::center(c, r);
             (0..900)
@@ -1373,20 +1374,25 @@ mod tests {
         assert!((2.0..7.).contains(&top(0, 0)));
         assert!((9. ..24.).contains(&top(1, 2)));
         assert!((30. ..crate::view::HIGHEST).contains(&top(3, 2)));
-        // Plain hills stay covered in their own ground: no bare rock pokes through.
-        let peak_rock = |c, r| {
+        let peak_rock = |land: &Land, c, r, far: usize| {
             let [x, y] = geom::center(c, r);
-            (0..900)
+            (0..4 * far * far)
                 .map(|k| {
-                    let i = (x + (k % 30) as f32 - 15. + MARGIN) as usize;
-                    let j = (y + (k / 30) as f32 - 15. + MARGIN) as usize;
+                    let i = (x + (k % (2 * far)) as f32 - far as f32 + MARGIN) as usize;
+                    let j = (y + (k / (2 * far)) as f32 - far as f32 + MARGIN) as usize;
                     land.lay([i, j, 1, 1])[0][3]
                 })
                 .max()
                 .unwrap_or(0)
         };
-        assert_eq!(peak_rock(1, 2), 0, "plain hill should have no bare rock");
-        assert!(peak_rock(3, 2) > 100, "mountain should keep bare rock");
+        // On dry land a Hill has bare ledges, but only down its side and never so much as a mountain. On any other its own
+        // ground covers all of it.
+        assert_eq!(peak_rock(&land, 1, 2, 6), 0, "a hill's top is bare");
+        let ledge = peak_rock(&land, 1, 2, 30);
+        assert!((60..=108).contains(&ledge), "{ledge}");
+        assert!(peak_rock(&land, 3, 2, 15) > 112, "a mountain lost its rock");
+        let green = on(Terrain::Grassland);
+        assert_eq!(peak_rock(&green, 1, 2, 30), 0, "a green hill is bare");
         let [x, y] = geom::center(5, 2);
         assert_eq!(land.at(x, y), 0.);
         assert_eq!(land.at(-400., 9000.), 0.);
@@ -1442,11 +1448,9 @@ mod tests {
         assert!(land.see(sight([7, 6], after)).0.is_empty());
     }
 
-    /// Every height and stone of a map, and which mountains the paint treats as standing alone.
-    fn look(land: &Land) -> (Vec<f32>, Vec<u8>, Vec<bool>) {
-        let tiles = land.sight.as_ref().unwrap().tiles.len() as u32;
-        let lone = (0..tiles).map(|t| land.lone(t)).collect();
-        (land.z.clone(), land.rock.clone(), lone)
+    /// Every height and stone of a map, and the look of every hill and mountain.
+    fn look(land: &Land) -> (Vec<f32>, Vec<u8>, BTreeMap<u32, u8>) {
+        (land.z.clone(), land.rock.clone(), land.looks.clone())
     }
 
     #[test]
@@ -1467,16 +1471,21 @@ mod tests {
         };
         let mut land = raised(seen(false, Mountains));
         let tile = |c: u32, r: u32| r * 10 + c;
-        assert!(land.lone(tile(3, 3)) && land.lone(tile(6, 3)));
-        assert!(!land.lone(tile(4, 3)));
+        let lone = |land: &Land, t| {
+            let of = land.mountains.get(&t);
+            of.is_some_and(|[_, lone]| lone.as_ref().is_some_and(|m| m.own))
+        };
+        assert!(lone(&land, tile(3, 3)) && lone(&land, tile(6, 3)));
+        assert!(!lone(&land, tile(4, 3)));
         // Whatever lies there, the map before it is found is the same.
         assert!(look(&land) == look(&raised(seen(false, Plains))));
         let known_flat = raised(seen(true, Plains));
-        assert!(known_flat.lone(tile(3, 3)));
+        assert!(lone(&known_flat, tile(3, 3)));
         // Found, it and the first are a range, and the third still stands alone.
         land.see(seen(true, Mountains));
         land.raise(usize::MAX);
-        assert!(!land.lone(tile(3, 3)) && !land.lone(tile(4, 3)) && land.lone(tile(6, 3)));
+        assert!(!lone(&land, tile(3, 3)) && !lone(&land, tile(4, 3)));
+        assert!(lone(&land, tile(6, 3)));
         assert!(look(&land) == look(&raised(seen(true, Mountains))));
         assert!(look(&land).0 != look(&known_flat).0);
         // And the other way round.

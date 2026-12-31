@@ -1,0 +1,11 @@
+# Shaping hills and lone mountains on the 3D map (2026-12-31)
+
+- **A soft join lifts the ground even where one side is nothing.** Joining a mountain's height to flat land with a smooth maximum raised
+  every hex near a lone mountain by about 0.9 units, and showed as faint straight lines where the last hex that knew of the mountain ended.
+  Sink the mountain below the plain by the width of the join before it runs out.
+- **A hex may use only what it and its six neighbours know.** Anything else differs between the two hexes on a shared side. An effect that
+  only one hex knows of has to be nothing on its sides.
+- **Do not measure distance along a direction that changes from place to place.** Map coordinates are in the thousands, so a small change of
+  direction moves the measured distance a long way, and the noise read there turned into rows of stitches.
+- **A smooth maximum between a cliff and the ridge behind it buries the cliff's foot.** Keep the background ridge down under the edge, or the
+  rock is painted on ground that is no longer steep.
