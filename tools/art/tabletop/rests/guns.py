@@ -16,7 +16,6 @@ import hashlib
 import json
 from pathlib import Path
 import sys
-import tempfile
 
 import numpy as np
 
@@ -273,13 +272,7 @@ def write(folder, name):
     poses = np.fromfile(folder / 'poses.f32', '<f4').reshape(-1, listed['bones'], 3, 4)
     if np.array_equal(poses[0], np.broadcast_to(np.eye(3, 4), poses[0].shape)):
         build(folder, name, listed, poses)
-        # Reuse idle.py without writing a half-built pack over the input.
-        with tempfile.TemporaryDirectory() as tmp:
-            stage = Path(tmp)
-            for file in ('manifest.json', 'mesh.v', 'skin.v'):
-                (stage / file).symlink_to((folder / file).resolve())
-            poses.tofile(stage / 'poses.f32')
-            poses, listed = idle.made(stage, name)
+        poses, listed = idle.made(folder, name, poses)
         poses.tofile(folder / 'poses.f32')
         (folder / 'manifest.json').write_text(json.dumps(listed, sort_keys=True) + '\n')
     verify(folder, name)
@@ -292,6 +285,7 @@ HIT = dict(zip(UNITS, ('8bf0d2f0f60e2fa5', '05b4cdb15d604943', 'fbe9ed1eaeef993f
 
 def verify(folder, name):
     poses, listed = idle.made(folder, name)
+    assert listed['models'] == json.loads((folder / 'manifest.json').read_text())['models'], name
     data = np.fromfile(folder / 'poses.f32', '<f4').reshape(poses.shape)
     np.testing.assert_allclose(data, poses, atol=1e-4)
     clip = listed['clips']['strike']

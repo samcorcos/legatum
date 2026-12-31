@@ -12,6 +12,8 @@ from pathlib import Path
 import hashlib, json, sys
 import numpy as np
 
+from pack import include_rest
+
 HERE = Path(__file__).parent
 PACKS = HERE / '../../../assets/tabletop'
 ROWS, SECONDS = 24, 7.  # Two slow breaths and one shift of the weight.
@@ -311,10 +313,11 @@ def lowest(folder, bones, rest):
     return points[points[:, 2] < points[:, 2].min() + .6].mean(0)
 
 
-def made(folder, unit):
+def made(folder, unit, poses=None):
     """A pack's list and poses with the clip in them, whether or not they had it."""
     listed = json.loads((folder / 'manifest.json').read_text())
-    poses = np.frombuffer((folder / 'poses.f32').read_bytes(), '<f4').reshape(-1, listed['bones'], 3, 4)
+    if poses is None:
+        poses = np.frombuffer((folder / 'poses.f32').read_bytes(), '<f4').reshape(-1, listed['bones'], 3, 4)
     clips = listed['clips']
     if old := clips.pop('idle', None):
         poses = poses[:old['first']]
@@ -337,6 +340,7 @@ def made(folder, unit):
         rows = standing(moving, feet, 0 * SHIFT if unit in KNEELS else SHIFT, *UNITS[unit], rest=rest)
     # The clip moves the resting figure. The renderer takes every row directly from the mesh.
     if np.any(rest != np.eye(3, 4)):
+        include_rest(listed['models'], (folder / 'mesh.v').read_bytes(), (folder / 'skin.v').read_bytes(), rest)
         rows[..., 3] += (rows[..., :3] @ rest[..., 3:])[..., 0]
         rows[..., :3] = rows[..., :3] @ rest[..., :3]
     clips['idle'] = {'first': len(poses), 'count': len(rows), 'loop': True, 'seconds': SECONDS}
@@ -354,8 +358,9 @@ if __name__ == '__main__':
         if verify:
             had = np.frombuffer((folder / 'poses.f32').read_bytes(), '<f4')
             # The last bits of a sine differ from one processor to the next.
-            if had.size != data.size or np.abs(had - data.ravel()).max() > 1e-4 or json.loads(
-                    (folder / 'manifest.json').read_text())['clips'] != listed['clips']:
+            original = json.loads((folder / 'manifest.json').read_text())
+            if had.size != data.size or np.abs(had - data.ravel()).max() > 1e-4 or any(
+                    original[key] != listed[key] for key in ('clips', 'models')):
                 sys.exit(f'unit-{unit} is not what the library makes')
             continue
         (folder / 'poses.f32').write_bytes(data.tobytes())
