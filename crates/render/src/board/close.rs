@@ -14,6 +14,7 @@ use super::pack::Model;
 use super::pack::Pack;
 use super::plan::{self, fill};
 use super::relief::smooth;
+use super::scatter::from_road;
 use super::settling::Came;
 use super::windows;
 use super::{Board, Stand, View, built_town, geom, reach, scale, town, towns};
@@ -277,7 +278,19 @@ impl Board {
                 pieces.push(stand(k, own, p, Some(DRESSING), false));
             }
         }
-        for (k, p) in fill::fill(&town.plan, &small, &site) {
+        let next: Vec<_> = (0..6)
+            .filter_map(|e| self.beside(tile, e))
+            .map(|t| {
+                let [a, b] = geom::center(t as i32 % w, t as i32 / w);
+                let road = self.roads[t as usize];
+                ([a - x, b - y], road, self.strays(t as usize))
+            })
+            .collect();
+        let beyond = |[a, b]: [f32; 2]| {
+            let far = |&([i, j], road, strays): &_| from_road([a - i, b - j], road, strays);
+            next.iter().map(far).fold(f32::MAX, f32::min)
+        };
+        for (k, p) in fill::fill(&town.plan, &small, &site, beyond) {
             let model = small[p.lot].model.clone();
             pieces.push(stand(k + 1000, model, &p, Some(GAPS), true));
         }
@@ -420,6 +433,9 @@ impl Closeup {
 mod tests {
     use super::*;
     use crate::board::pack::{self, Pack};
+    use crate::board::{packets, scatter::strays};
+    use crate::noise;
+    use wgpu::TextureFormat;
 
     const LOOKS: [&str; 1] = ["town-ancient"];
 
@@ -523,5 +539,65 @@ mod tests {
         assert!(own.rises());
         (0..2).for_each(|_| own.rise(5., false));
         assert!(!own.rises());
+    }
+
+    /// A large town reaches into the next hexes. When a road there takes a new bend, what fills the town's gaps gets off it, and
+    /// all the rest stays.
+    #[test]
+    fn a_near_town_gets_off_a_new_bend_in_the_next_hex() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        let (town, hill, [w, h]) = (105, 56, [48, 6]);
+        let mut tiles = vec![("Grassland", true, 0); w * h];
+        tiles[hill].0 = "Hills";
+        let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [w, h], "tiles": tiles, "wonders": []});
+        board.update(d, &land.to_string()).unwrap();
+        let size = [1513u32, 171];
+        let dry = [255, 0, 0, 58].repeat((size[0] * size[1]) as usize);
+        (board.update_shores(d, q, size, [0, 0, size[0], size[1]], &dry)).unwrap();
+        let cities = serde_json::json!([0, [{"tile": town, "id": 1, "tier": 3, "era": 1, "faction": null, "walls": 0, "approaches": 0}]]);
+        board.update_cities(&cities.to_string()).unwrap();
+        // Every way out of the town goes to the middle of the next hex, and the one over the hill straight on or round a bend.
+        let mut roads = vec![0u8; w * h];
+        roads[town] = 63;
+        for e in 0..6 {
+            roads[noise::neighbor_index(town, e, w as i32, h as i32).unwrap()] |=
+                1 << ((e + 3) % 6);
+        }
+        let mut bent = roads.clone();
+        bent[hill] = 0b100010;
+        board.update_roads(&roads).unwrap();
+        let look = super::town(&board.cities[0]);
+        let fine = super::pack(&look).unwrap();
+        for name in [&look[..], fine] {
+            (board.install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))).unwrap();
+        }
+        let [x, y] = geom::center(town as i32 % w as i32, town as i32 / w as i32);
+        board.set_view([x, y], 4.8, 50., 0., [1440., 900.]);
+        // The small things, each with its place and its tint.
+        let mut stand = |roads: &[u8]| -> Vec<(String, [f32; 3], [u8; 3])> {
+            board.update_roads(roads).unwrap();
+            board.prepare(d, q);
+            board.close_up(d);
+            let own = &board.closeups[&(town as u32)];
+            assert!(!own.stale);
+            let small = own.pieces.iter().filter(|p| p.yields);
+            small.map(|p| (p.model.clone(), p.at, p.tint)).collect()
+        };
+        let off = |at: [f32; 3]| {
+            let [a, b] = geom::center(hill as i32 % w as i32, hill as i32 / w as i32);
+            let strays = strays(hill, bent[hill], true);
+            from_road([x + at[0] - a, y + at[1] - b], bent[hill], strays)
+        };
+        let (before, after) = (stand(&roads), stand(&bent));
+        assert!(before.iter().any(|p| off(p.1) < 2.), "nothing stood there");
+        assert!(after.iter().all(|p| off(p.1) > 3.1));
+        let far = |p: &&(_, [f32; 3], _)| off(p.1) > 12.;
+        assert!(before.iter().filter(far).eq(after.iter().filter(far)));
+        assert_eq!(stand(&roads), before);
     }
 }

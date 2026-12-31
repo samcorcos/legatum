@@ -43,8 +43,14 @@ pub fn small(pack: &Pack) -> Option<Vec<Small>> {
     Vec::deserialize(pack.manifest.get("fill")?).ok()
 }
 
-/// Set them out, each with a number of its own. The lot of each place is its number in `small`.
-pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<(usize, Place)> {
+/// Set them out, each with a number of its own. The lot of each place is its number in `small`. `beyond` tells how far a place
+/// lies from the roads of the next hexes.
+pub fn fill(
+    plan: &Plan,
+    small: &[Small],
+    site: &Site,
+    beyond: impl Fn([f32; 2]) -> f32,
+) -> Vec<(usize, Place)> {
     let dice = |salt: i64, n: usize| rnd(site.tile as i64, n as i64, 1200 + salt) as f32;
     let middle = square(site.tile);
     let reach = site.room.reach;
@@ -195,10 +201,11 @@ pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<(usize, Place)> {
             }
         }
     }
-    // A large town takes in some of the next hex, and the road there, but `from_roads` ends where the hex does. What stands on
-    // that road goes last, so that all the rest keeps its place and its number.
-    let roads = (0..6).filter(|e| site.roads >> e & 1 == 1);
-    let beyond: Vec<Place> = roads.map(|e| stretches(middle, e)[2]).collect();
-    let clear = |(_, p): &(usize, Place)| !beyond.iter().any(|road| road.meets(p, 0.));
+    // A large town takes in some of the next hexes, and their roads bend. What stands on one goes last, so that all the rest
+    // keeps its place and its number.
+    let clear = |(_, p): &(usize, Place)| {
+        let corners = p.corners(0.);
+        (corners.iter().chain([&p.at])).all(|&c| beyond(c) > ROAD + VERGE)
+    };
     set.into_iter().enumerate().filter(clear).collect()
 }

@@ -1214,8 +1214,8 @@ mod tests {
     use crate::board::bridges::{self, Bridge};
     use crate::board::land::{Land, Yard};
     use crate::board::models::reach_down;
-    use crate::board::{flags, pack, towns};
-    use crate::geom;
+    use crate::board::{flags, pack, scatter, towns};
+    use crate::{geom, noise};
 
     const LOOKS: [(&str, usize, u32); 12] = [
         ("ancient", 0, 1),
@@ -1356,18 +1356,46 @@ mod tests {
         let river = |[_, y]: [f32; 2]| 24. - y;
         let fine = Pack::read(&pack::files("town-ancient-close")).unwrap();
         let small = fill::small(&fine).unwrap();
-        let mut street = 0;
+        let (mut street, mut on_roads) = (0, 0);
         for look in &LOOKS[..1] {
             let lots = town(look.0);
             for people in towns::SIZES {
                 let look = (look.0, look.1, people);
-                for (tile, roads) in [(3, 0), (40, 0b1), (77, 0b1001), (512, 0b10110), (9, 63)] {
+                for (tile, roads) in [
+                    (3, 0),
+                    (40, 0b1),
+                    (77, 0b1001),
+                    (105, 63),
+                    (512, 0b10110),
+                    (9, 63),
+                ] {
+                    // Each of its roads bends over a hill in the next hex.
+                    let next: Vec<_> = (0..6)
+                        .filter(|e| roads >> e & 1 == 1)
+                        .filter_map(|e| {
+                            let back = (e + 3) % 6;
+                            let bend = 1 << back | 1 << ((back + 4) % 6);
+                            let t = noise::neighbor_index(tile, e, 48, 48)?;
+                            let at = gate(e).map(|v| 2. * v);
+                            Some((at, bend, scatter::strays(t, bend, true)))
+                        })
+                        .collect();
+                    let beyond = |[x, y]: [f32; 2]| {
+                        let far = |&([a, b], road, strays): &_| {
+                            scatter::from_road([x - a, y - b], road, strays)
+                        };
+                        next.iter().map(far).fold(f32::MAX, f32::min)
+                    };
                     let open = site(&lots, tile, look, roads, &river);
                     let shut = walled(look, site(&lots, tile, look, roads, &river));
                     for site in [open, shut] {
                         let plan = of(&lots, look, &site);
-                        let new = fill::fill(&plan, &small, &site);
-                        assert_eq!(new, fill::fill(&plan, &small, &site));
+                        let new = fill::fill(&plan, &small, &site, beyond);
+                        assert_eq!(new, fill::fill(&plan, &small, &site, beyond));
+                        // All keep the number they have where no road is near.
+                        let all = fill::fill(&plan, &small, &site, |_| f32::MAX);
+                        assert!(new.iter().all(|own| all.contains(own)));
+                        on_roads += all.len() - new.len();
                         let new: Vec<Place> = new.into_iter().map(|(_, p)| p).collect();
                         street += new.iter().filter(|p| small[p.lot].street).count();
                         assert!(new.len() > plan.places.len() / 3, "{look:?}: {}", new.len());
@@ -1384,14 +1412,10 @@ mod tests {
                         for (n, p) in new.iter().enumerate() {
                             let others = plan.places.iter().chain(&new[..n]);
                             assert!(!others.into_iter().any(|o| o.meets(p, 0.)));
-                            // Nor on a road where it has left the hex and is still in the town.
-                            for e in (0..6).filter(|e| roads >> e & 1 == 1) {
-                                let beyond = stretches(square(tile), e)[2];
-                                assert!(!beyond.meets(p, 0.), "{look:?} {tile}, side {e}");
-                            }
                             for c in p.corners(0.) {
                                 assert!(site.room.inside(c) > EDGE - 0.01 && river(c) > BANK);
                                 assert!(from_roads(c, square(tile), roads) > ROAD - 0.01);
+                                assert!(beyond(c) > ROAD, "{look:?} {tile}");
                                 assert!(plan.walls.as_ref().is_none_or(|w| w.holds(c)));
                             }
                         }
@@ -1400,8 +1424,8 @@ mod tests {
             }
         }
         // Carts, wells and trees on open ground, in forty towns.
-        eprintln!("{street} on open ground");
-        assert!(street > 80, "{street}");
+        eprintln!("{street} on open ground, {on_roads} gone from roads");
+        assert!(street > 80 && on_roads > 0, "{street} {on_roads}");
     }
 
     #[test]

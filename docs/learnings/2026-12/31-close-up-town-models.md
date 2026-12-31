@@ -41,8 +41,11 @@
   breaks, but the browser reports a pipeline error and the warm-up is lost. A test now compares the size.
 - **The ground's pages keep the square root of a colour.** The first near look of the ground was mixed in without it, so it came out far
   darker than its numbers say, and it was liked like that. Square what is read from a page, and take the root of what is laid over it.
-- **A large town stands on two hexes, and "how far is the road" answers for one.** `plan::from_roads` ends where the hex does, so ground
-  on the road beyond it counted as free, and a well stood behind the gate where the caravans walk. The stretch outside is
-  `stretches(..)[2]`. Every new thing in a town has to ask both.
-- **A number that picks a thing's look must not depend on what was left out before it.** Skipping one small piece renumbered all that
-  followed, and the whole town changed its awnings and trees. Set everything out, number it, and only then take pieces away.
+- **A large town reaches into several of the next hexes, and "how far is the road" answers for its own.** `plan::from_roads` ends where
+  the hex does, so ground on the road beyond it counted as free, and a well stood behind the gate where the caravans walk. A straight
+  strip in line with the road was not enough either: in the next hex a road strays and bends, by up to five units. Measure from the
+  road that is drawn there (`scatter::from_road` of that hex), and lay the town out again when that road changes. The houses still
+  keep off a straight strip only (`stretches`).
+- **A number that picks a thing's look must not depend on what was left out before it.** Skipping one small piece in a gap renumbered
+  the others that fill gaps, and with that their tint and the zoom at which each one rises. (What belongs to a house goes by the
+  house's number and stayed.) Set everything out, number it, and only then take pieces away.
