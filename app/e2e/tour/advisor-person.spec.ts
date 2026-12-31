@@ -1,10 +1,12 @@
 // The advisor as a person you can ask (#4350): the question on the card, the answer, and where the figure waits.
 import type { Page } from '@playwright/test';
-import { openSaveFile } from '../autosave';
+import { coreFixture } from '../../src/test/coreFixture';
+import { assaultFixture } from '../../src/test/assaultFixture';
+import { openGame, openSaveFile } from '../autosave';
 import { test, expect } from '../fixtures';
 import { setMapSeed } from '../mapSeed';
 import { endPlanning } from '../turnActions';
-import { SIZES, shot, type GameWindow, type Size } from './helpers';
+import { SIZES, aim, centred, parkMouse, selectThing, shot, type GameWindow, type Size } from './helpers';
 
 const SAVE = 'sidebar-mid-t117.current.legatum.gz';
 const open = (page: Page, url?: string) => openSaveFile(page, SAVE, { waitTurn: 117, timeout: 90_000, hints: true, seenHints: ['welcome', 'report'], url });
@@ -132,6 +134,49 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
     // Two places at most: where it opened, and one move when the map or a panel changes.
     for (const [id, places] of Object.entries(log.moves)) expect(places.length, `${id}: ${places.join(' ')}`).toBeLessThanOrEqual(2);
     expect(log.gone).toBeLessThanOrEqual(2);
+  });
+  test('opens with his advice, not with a flash of his label or his bubble\'s tail', async ({ page }) => {
+    await page.addInitScript(() => {
+      const seen = { label: 0, tail: 0, card: 0, forms: [] as string[] };
+      Object.assign(window, { openingFrames: seen });
+      const opacity = (selector: string) => {
+        const el = document.querySelector(selector), css = el && getComputedStyle(el);
+        return css && css.visibility !== 'hidden' ? +css.opacity : 0;
+      };
+      const look = () => {
+        const card = opacity('[data-testid=advisor]');
+        const form = card > 0 && document.querySelector('[data-testid=advisor]')!.className;
+        if (form && seen.forms.at(-1) !== form) seen.forms.push(form);
+        if (opacity('.advisor-label') > 0) seen.label++;
+        if (opacity('.advisor-tail') > card + 0.5) seen.tail++;
+        if (card === 1) seen.card++;
+        if (seen.card < 30) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await openGame(page, coreFixture(assaultFixture().fixture), { turn: 2, timeout: 60_000, hints: true, seenHints: ['welcome', 'report', 'howToWin'] });
+    const frames = () => page.evaluate(() => (window as unknown as { openingFrames: { label: number; tail: number; card: number; forms: string[] } }).openingFrames);
+    await expect.poll(async () => (await frames()).card, { timeout: 20_000 }).toBe(30);
+    // One card, in one form: not a plain card that turns into the bubble.
+    expect(await frames()).toEqual({ label: 0, tail: 0, card: 30, forms: [expect.any(String)] });
+  });
+  test('his bubble makes way for a battle forecast', async ({ page }) => {
+    const { fixture, open: rival } = assaultFixture();
+    await openGame(page, coreFixture(fixture), { turn: 2, timeout: 60_000, hints: true, seenHints: ['welcome', 'report', 'howToWin'] });
+    await selectThing(page, 'unit', rival.first);
+    await centred(page, rival.first);
+    const card = page.getByTestId('advisor'), forecast = page.locator('.forecast');
+    await expect(card).toBeVisible();
+    await expect(card).toHaveClass(/beside/);
+    await aim(page, rival.pos, forecast);
+    await expect(card).toBeHidden();
+    await expect(page.locator('.advisor-tail')).toBeHidden();
+    await expect(page.getByTestId('advisor-ring')).toBeHidden();
+    await expect(page.getByTestId('advisor-figure')).toBeVisible();
+    await shot(page, size, '04-forecast');
+    await parkMouse(page);
+    await expect(forecast).toHaveCount(0);
+    await expect(card).toBeVisible();
   });
   test('waits above the turn box in the desktop frame', async ({ page }) => {
     await open(page, '/?client=wasm&desk=1');

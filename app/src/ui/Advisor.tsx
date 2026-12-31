@@ -233,7 +233,8 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   if (!hit || !(el === hit || el?.contains(hit))) return null;
   // Improve's rows (Upgrade, Siege) sit right under their heading in a small window: the ring lies on the button's edge.
-  if (el?.closest('.improve-row')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, tile: false, inset: true };
+  // A build row's Buy stands close beside its turns.
+  if (el?.closest('.improve-row') || el?.matches('.btn-buy')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, tile: false, inset: true };
   // The ring stays on screen: a control at the window's edge gets a thinner gap on that side.
   const pad = 6, edge = 3;
   const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
@@ -866,7 +867,15 @@ export function Advisor() {
         const panning = performance.now() - moved.current.at < (arrived.current!.done ? 400 : 200) || !!document.querySelector('canvas[data-game-map]:active');
         // A moment for the map to start moving, then until it rests, but not for as long as the player keeps dragging it.
         const age = performance.now() - arrived.current!.at;
-        if (age > (panning ? 1600 : 100)) { arrived.current!.done = true; setSettled(stepKey); } else if (age > 200) setLate(stepKey);
+        // It is drawn once its place has stopped changing: a bubble that finds no clear place becomes a card for a frame before it takes a looser one.
+        const settle = (at: AdvisorPlacement) => {
+          if (age > 1600 || !panning && age > 100 && placementEqual(committedPlacement.current, at)) {
+            // At rest until the map moves again, though the wait after a move is longer from here.
+            if (!panning && !arrived.current!.done) moved.current.at = -Infinity;
+            arrived.current!.done = true;
+            setSettled(stepKey);
+          } else if (age > 200) setLate(stepKey);
+        };
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
         const was: Partial<Extract<AdvisorPlacement, { kind: 'desktop' }>> = activeBaseline.kind === 'desktop' ? activeBaseline : {};
         const bubble = (loose?: 'city' | 'map') => {
@@ -879,6 +888,7 @@ export function Advisor() {
         const spot = bubble(was.beside && was.loose);
         if (spot) {
           nextPlacement = spot;
+          settle(nextPlacement);
           activeBaseline = nextPlacement;
           commit(nextPlacement);
           frame = requestAnimationFrame(measure);
@@ -965,6 +975,7 @@ export function Advisor() {
         nextPlacement = (!was.beside && cardCovers(ownCities, full) ? bubble('city') : null)
           ?? (!was.beside && (cardCovers(panels, full) || over && innerWidth > 960) ? bubble('map') : null)
           ?? { kind: 'desktop', top: next, left: nextLeft, ...(over && { over }) };
+        settle(nextPlacement);
         // The map can start to move just after the choice and push the full card over the open panel. Choose again once it
         // rests, unless the strip was already tried here and its text did not fit.
         const pushed = tried.current !== layout && !panning && cardCovers(panels, full);
@@ -1000,7 +1011,7 @@ export function Advisor() {
   if (!settling) stood.current = { beside: carded ? beside : undefined, over };
   const now = stood.current;
   const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
-  const figure = !takenOver && !modal && !(now.over && !talking && !(settling && late === stepKey)) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  const figure = !takenOver && !modal && !(now.over && !talking && !(settling && late === stepKey)) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
   if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';
