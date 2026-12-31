@@ -3,7 +3,8 @@
 
     python3 tools/art/tabletop/cities/build.py [age ...]
 
-`ancient_close` is not an age of its own: it is the Ancient town from close by (`close_kit.py`).
+`ancient_close` is not an age of its own: it is the Ancient town from close by (`close_kit.py`). `LIGHT` names the pack that such a
+finer one grows out of (`out_of_light.py`), which has to be built first.
 
 Each age is a module here with its paint (`WALLS`, `COLOURS`) and its `LOTS`: what stands on one plot, which the planner lays
 along the streets (`crates/render/src/board/plan.rs`). A lot is (name, kind, half, make):
@@ -105,7 +106,8 @@ def build_close(age, out):
         if name in halves:
             high = pos[:, 2].max() - light['models'][name.split('~')[0]]['high']
             assert abs(high) < 0.35, f'{age} {name} is {high:.2f} higher than its lighter copy'
-    pack(out, models, art.PAINT.image, lossy=88, grows_from=LIGHT[age].name, fill=[dict(model=name, half=list(half), share=share, joins=name in art.JOINS) for name, half, share, _ in art.FILL])
+    pack(out, models, art.PAINT.image, lossy=88, grows_from=LIGHT[age].name, fill=[dict(model=name, half=list(half), share=share, joins=name in art.JOINS) for name, half, share, _ in art.FILL if share] +
+         [dict(model=name, half=list(half), share=share, street=True) for name, half, share in art.STREET])
 
 
 def build(age, out):

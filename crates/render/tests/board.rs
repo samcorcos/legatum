@@ -876,6 +876,16 @@ fn a_town_shows_more_only_from_close_by() {
     assert!(asks.is_empty());
     assert!(apart(&near, &fine) > 20_000, "{}", apart(&near, &fine));
     assert_eq!(apart(&off, &see(&mut board, 1.25).0), 0);
+    // Nor where play zoom leans, and a town stands far nearer than the middle of the view.
+    for lean in [20., 35.] {
+        let pair = [true, false].map(|on| {
+            board.close_ups = on;
+            let [x, y] = middle(tile);
+            (board.set_view([x, y - 150.], 1.25, lean, 0., [480., 300.])).unwrap();
+            gpu.picture(&mut board, [960, 600])
+        });
+        assert_eq!(apart(&pair[0], &pair[1]), 0, "leaning by {lean}");
+    }
     // The switch for a lower drawing quality.
     board.close_ups = false;
     assert_eq!(apart(&near, &see(&mut board, 4.).0), 0);
@@ -962,6 +972,120 @@ fn a_town_never_changes_all_at_once() {
     let whole = *grown.iter().max().unwrap();
     for (k, w) in grown.windows(2).enumerate() {
         assert!(w[1].abs_diff(w[0]) * 4 < whole, "step {k}: {grown:?}");
+    }
+}
+
+/// A board draws again only while it says that something still rises. The first frame after a finer pack comes shows nothing of it,
+/// and on remembered land nothing else moves.
+#[test]
+fn a_finer_pack_that_comes_late_is_drawn_to_the_end() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    for live in [true, false] {
+        let (packet, known) = land(|_| live);
+        let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
+        let mut board = small_board(&gpu, &packet, shores(&known, 4., [128, 0, 0, 0]));
+        let city = serde_json::json!([0, [(tile, 10, 1, 1, "Rome", 1, 1, 0)]]);
+        board.update_cities(&city.to_string()).unwrap();
+        gpu.packs(&mut board);
+        (board.set_view(middle(tile), 4., 50., 0., [480., 300.])).unwrap();
+        let size = [960, 600];
+        gpu.picture_at(&mut board, size, 1.);
+        assert!(!board.rising());
+        let asks = board.packs_close();
+        gpu.install(&mut board, &asks);
+        let mut frames = 0;
+        let last = loop {
+            frames += 1;
+            let now = gpu.picture_at(&mut board, size, 1. + frames as f32 / 60.);
+            if !board.rising() {
+                break now;
+            }
+            assert!(frames < 90, "it never comes to rest");
+        };
+        assert!(frames > 20, "it stopped after {frames}, live: {live}");
+        if !live {
+            let whole = gpu.picture(&mut board, size);
+            let far = (last.pixels().zip(whole.pixels()))
+                .filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 8))
+                .count();
+            assert_eq!(far, 0, "it stopped short");
+        }
+    }
+}
+
+/// While new houses settle in a near view their lighter copies show, whether the town is new, has grown, or grows as its finer pack
+/// comes. The finer ones take their place after that.
+#[test]
+fn new_houses_show_at_once_from_close_by() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (packet, known) = land(|_| true);
+    let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
+    let size = [960, 600];
+    let (small, large) = (
+        vec![(tile, 4, 1, 1, "Rome", 0, 1, 0)],
+        vec![(tile, 10, 2, 1, "Rome", 0, 1, 0)],
+    );
+    let send = |board: &mut Board, cities: &Vec<_>| {
+        (board.update_cities(&serde_json::json!([0, cities]).to_string())).unwrap();
+    };
+    for (case, before, late) in [
+        ("founded", &vec![], false),
+        ("grown", &small, false),
+        ("grown as the pack comes", &small, true),
+    ] {
+        // The same with the finer pack and without.
+        let [fine, light] = [true, false].map(|close_ups| {
+            let mut board = small_board(&gpu, &packet, shores(&known, 4., [128, 0, 0, 0]));
+            board.close_ups = close_ups;
+            for cities in [&large, before] {
+                send(&mut board, cities);
+                gpu.packs(&mut board);
+            }
+            (board.set_view(middle(tile), 4., 50., 0., [480., 300.])).unwrap();
+            let close = ["town-ancient-close".to_string()];
+            if !late {
+                gpu.install(&mut board, &close);
+            }
+            // At rest, and seen, before anything comes.
+            let mut frames = vec![gpu.picture(&mut board, size)];
+            gpu.picture_at(&mut board, size, 1.);
+            send(&mut board, &large);
+            for k in 1..=150 {
+                if late && k == 20 {
+                    gpu.install(&mut board, &close);
+                }
+                let now = gpu.picture_at(&mut board, size, 1. + k as f32 / 60.);
+                if [15, 30, 40, 150].contains(&k) {
+                    frames.push(now);
+                }
+            }
+            assert!(!board.rising(), "{case}: it never comes to rest");
+            frames
+        });
+        // Where the new houses are, and how much of that looks as it does without the finer pack.
+        let apart = |a: &image::Rgba<u8>, b: &image::Rgba<u8>| {
+            (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap()
+        };
+        let new = |x, y| apart(light[0].get_pixel(x, y), light[4].get_pixel(x, y)) > 40;
+        let new: Vec<_> = (0..size[0] * size[1])
+            .map(|i| (i % size[0], i / size[0]))
+            .filter(|&(x, y)| new(x, y))
+            .collect();
+        assert!(new.len() > 2000, "{case}: {} pixels are new", new.len());
+        let alike = |k: usize| {
+            let same = |&&(x, y): &&(u32, u32)| {
+                apart(fine[k].get_pixel(x, y), light[k].get_pixel(x, y)) <= 24
+            };
+            new.iter().filter(same).count() * 100 / new.len()
+        };
+        let seen = [1, 2, 3, 4].map(alike);
+        eprintln!("{case}: {seen:?}% as without the finer pack");
+        assert!(seen[..3].iter().all(|&v| v > 60), "{case}: {seen:?}");
+        assert!(seen[3] < 60, "{case}: they never turned finer, {seen:?}");
     }
 }
 

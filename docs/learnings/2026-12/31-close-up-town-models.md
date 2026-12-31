@@ -27,6 +27,15 @@
   frames beside it (`a_town_never_changes_all_at_once`).
 - **Fine stairs turn into a grid from further off.** Steps under about two pixels, light on top and dark in front, run together into a
   lattice. Fewer, larger steps with softer fronts hold at every zoom.
+- **The board paints its ground in pages, each for a range of zooms, so nothing that should come gradually may be painted there.** The
+  trodden look of a town's ground was, and it changed at one blow where a page of the next fineness took over. It also showed at play zoom
+  on a sharp screen. What goes by zoom is laid over the kept paint in each frame (`lived_in` in `ground.wgsl`).
+- **Compare play zoom with the last build of master, not with a switch in the new one.** The switch turned the finer models off and left the
+  new ground on, so "0 pixels differ" said nothing about the ground. Compare a leaning view too: its near side is half as near again.
+- **The board draws another frame only while it says something still moves.** A model that starts hidden shows nothing in its first frame, so
+  "something visible still rises" is false there, and a late pack stopped before it began.
+- **Two copies of a town have to agree on which houses are new.** The lighter mesh keeps the houses a town had apart from those it has just
+  built. The finer copy worked that out by itself, differently for a pack that came late, and the new houses were missing for a moment.
 - **The page has its own copy of the renderer's vertex layouts.** `precompileHeavyShaders` in `app/src/map/mapSurface.ts` warms the
   pipelines before the renderer asks for them. If a layout in `gpu.rs` changes and that one does not, nothing breaks, but the browser
   reports a pipeline error and the warm-up is lost.

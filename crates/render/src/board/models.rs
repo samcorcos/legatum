@@ -776,7 +776,19 @@ impl Models {
         let mut starting: Vec<Corner> = vec![];
         let mut levels = vec![];
         let mut parts: [Vec<Level>; 2] = Default::default();
+        // Models of one copy each make a town of one, which stands for both.
+        let named = (houses.iter().map(|h| h.0)).chain(
+            walls
+                .iter()
+                .flat_map(|(_, pieces)| pieces.iter().map(|p| p.0)),
+        );
+        let one = (named.filter_map(|name| pack.models.get(name))).all(|m| m.levels.len() < 2);
         for level in 0..2 {
+            if one && level > 0 {
+                levels.extend_from_within(..);
+                parts.iter_mut().for_each(|p| p.extend_from_within(..));
+                break;
+            }
             let first = [corners.len(), indices.len()];
             let mut put = |model: &str,
                            large: f32,
@@ -902,6 +914,7 @@ impl Models {
             own.pack.models.clear();
             own.corners = buffer(d, name, &[], BufferUsages::VERTEX);
             own.order = buffer(d, name, &[], BufferUsages::INDEX);
+            own.from = None;
         }
     }
 

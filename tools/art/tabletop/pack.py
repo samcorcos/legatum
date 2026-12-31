@@ -8,9 +8,9 @@ A level is a dict of numpy arrays, finest level first:
   extra (n,4), optional    bytes: share of the owner's colour, gloss, share of the land's own colour, then 255 where the
                            land shows through the picture as its fourth channel says, else 0
   bones, weights (n,4)     only in a pack that bends: bone numbers, and shares that add up to 1
-  start, under, optional   in a pack that does not bend but grows out of the pack named by `grows_from`: where each corner starts on
-                           the coarser copy (pos, normal, open, uv, extra, and late (n,), 0 to 1), and how many of the last
-                           triangles are that copy, drawn only while it grows. `poses_of` works both out by itself.
+  start, optional          in a pack that does not bend but grows out of the pack named by `grows_from`: another level, where each
+                           corner starts on that coarser copy, with `late` (n,), 0 to 1, for how late it comes through. For
+                           towns `cities/out_of_light.py` works it out.
 `pos` is the mesh before posing. A pack that bends brings `poses`, (rows, bones, 3, 4). Each row takes a mesh corner
 straight to its place. Row 0 is the resting pose.
 A pack with parts that move brings `poses` and `round`, the seconds they take together. It has no bones: the last byte of a

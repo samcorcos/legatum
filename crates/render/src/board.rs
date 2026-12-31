@@ -92,6 +92,7 @@ struct Uniform {
     shadow_texel: f32,
     reach: [f32; 4],
     marks: [f32; 4],
+    near: [f32; 4],
     windows: [[f32; 4]; windows::MOST],
 }
 
@@ -703,6 +704,9 @@ impl Board {
                 self.models.raze(d, &built_town(tile));
                 self.models.raze(d, &built_walls(tile));
             }
+            for tile in std::mem::take(&mut self.closeups).into_keys() {
+                self.models.raze(d, &close::built_ring(tile));
+            }
             self.burnt.clear();
             self.landmarks.clear();
             self.fish.clear();
@@ -1094,8 +1098,15 @@ impl Board {
     /// Make a town's meshes, or let go of them if it is gone.
     fn put_together(&mut self, d: &Device, tile: u32) {
         let city = self.cities.iter().find(|c| c.tile == tile);
-        if let Some(own) = self.closeups.get_mut(&tile) {
-            own.stale = true;
+        let fine = city.and_then(|c| close::pack(&town(c)));
+        match self.closeups.get_mut(&tile) {
+            Some(own) if fine == Some(own.pack) => own.stale = true,
+            // It is gone, or of an age that shows no more from close by.
+            Some(_) => {
+                self.closeups.remove(&tile);
+                self.models.raze(d, &close::built_ring(tile));
+            }
+            None => {}
         }
         let name = built_town(tile);
         let rings = built_walls(tile);
@@ -1144,8 +1155,7 @@ impl Board {
             }
         } else {
             self.flags.set(tile, vec![]);
-            self.closeups.remove(&tile);
-            for name in [name, rings, close::built_ring(tile)] {
+            for name in [name, rings] {
                 self.models.raze(d, &name);
             }
         }
@@ -1610,6 +1620,11 @@ impl Board {
         } else {
             None
         };
+        if close::is(name) {
+            let from = pack.grows_from.as_ref();
+            close::check(&pack, from.and_then(|from| self.lots.get(from)))
+                .map_err(|e| format!("{name}: {e}"))?;
+        }
         self.models.install(d, q, name, pack, pictures)?;
         if name == towns::WORKS {
             let ringed = self.cities.iter().filter(|c| c.walls > 4);
@@ -2310,6 +2325,7 @@ impl Board {
                 view.depth() * density,
             ],
             marks: self.marks,
+            near: [if self.close_ups { view.zoom } else { 0. }, density, 0., 0.],
             windows: self.windows.rows(),
         }
     }
@@ -2981,6 +2997,7 @@ impl Board {
             let close = close::nearness(
                 view.depth() / glam::Vec3::from(view.eye_at()).distance(at.into()),
                 near(at),
+                view.zoom,
             );
             let close = (self.closeups.get(&city.tile))
                 .filter(|own| self.close_ups && !own.stale)
@@ -2994,11 +3011,11 @@ impl Board {
                     burnt: city.burnt,
                     others: &shown,
                 };
-                let mut visible = false;
                 own.each(models, &here, |pack, model, body| {
-                    visible |= stand(pack, model, body, ONE_COPY, 1.);
+                    stand(pack, model, body, ONE_COPY, 1.);
                 });
-                self.rising |= visible && own.rises();
+                // Also while nothing of it is out of the lighter houses yet: the first frame shows none.
+                self.rising |= own.rises() && view.sees()(at, towns::MOST);
             }
             let sinks = |fresh| match close {
                 Some((own, near)) => own.sunk(near, fresh),
@@ -3032,8 +3049,8 @@ impl Board {
                     let sunk = match (town, builds && part == models::TOWN) {
                         (false, _) => Some(0.),
                         // It stays to hide them, just inside the houses that are done.
-                        (_, true) => Some(sinks(false).map_or(0.5, |v| v.min(0.5))),
-                        _ => sinks(part == models::FRESH),
+                        (_, true) => Some(sinks(Some(false)).map_or(0.5, |v| v.min(0.5))),
+                        _ => sinks((part != models::TOWN).then_some(part == models::FRESH)),
                     };
                     let Some(sunk) = sunk else { continue };
                     let at = [x, y, at[2] - down];

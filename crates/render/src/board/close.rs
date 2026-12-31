@@ -11,8 +11,10 @@
 //! gaps.
 use super::models::{GROWN, Models};
 use super::pack::Model;
+use super::pack::Pack;
 use super::plan::{self, fill};
 use super::relief::smooth;
+use super::settling::Came;
 use super::windows;
 use super::{Board, Stand, View, built_town, geom, reach, scale, town, towns};
 use crate::noise::rnd;
@@ -48,9 +50,23 @@ pub fn is(name: &str) -> bool {
     name.ends_with("-close")
 }
 
-/// How near a town is, in pixels to a map unit, or none if it is too far off to show more.
-pub fn nearness(page: f32, device: f32) -> Option<f32> {
-    let near = page.min(device * FROM / SHARP);
+/// Whether a finer pack has all that a town needs of it. Else it is no pack, and the town stays as it is.
+pub fn check(pack: &Pack, lots: Option<&Vec<plan::Lot>>) -> Result<(), String> {
+    let lots = lots.ok_or("its town is not here")?;
+    pack.grows_from.as_ref().ok_or("it grows out of nothing")?;
+    let small = fill::small(pack).ok_or("no list of what stands in the gaps")?;
+    (lots.iter().map(|l| &*l.model))
+        .chain(small.iter().map(|s| &*s.model))
+        .chain(["wall", "gate"])
+        .find(|&name| !pack.models.contains_key(name))
+        .map_or(Ok(()), |name| Err(format!("no model {name}")))
+}
+
+/// How near a town is, in pixels to a map unit, or none if it is too far off to show more. `zoom` is that of the middle of the
+/// view: what stands nearer in a view that leans shows no more for it, or play zoom would. `lived_in` in ground.wgsl goes by the
+/// same.
+pub fn nearness(page: f32, device: f32, zoom: f32) -> Option<f32> {
+    let near = page.min(device * FROM / SHARP).min(zoom);
     (near > FROM).then_some(near)
 }
 
@@ -85,7 +101,7 @@ impl Piece {
 
 /// A town laid out for a near view.
 pub struct Closeup {
-    pack: &'static str,
+    pub pack: &'static str,
     scale: f32,
     pieces: Vec<Piece>,
     /// How far its Walls have caught up, and what they were made for: their level and the roads through them.
@@ -125,7 +141,7 @@ impl Board {
             self.cities.iter().filter_map(move |c| {
                 let [x, y] = geom::center(c.tile as i32 % w, c.tile as i32 / w);
                 let at = [x, y, self.land.at(x, y)];
-                (near(at) > from && sees(at, towns::MOST)).then(|| (c.tile, town(c)))
+                (near(at).min(view.zoom) > from && sees(at, towns::MOST)).then(|| (c.tile, town(c)))
             })
         })
     }
@@ -199,9 +215,26 @@ impl Board {
             [pale + warm, pale, pale - warm].map(|v| v as u8)
         };
         let old = self.closeups.get(&tile);
+        // While a town settles its lighter mesh is in two parts, and each house has to be in the same one as there.
+        let (came, numbers) = (self.settling.town(tile), town.plan.numbers());
+        let settles = came.map(
+            |came| move |k: usize| !matches!(came, Came::Lots(had) if had.contains(&numbers[k])),
+        );
         let stand = |k: usize, model: String, p: &plan::Place, stage: Option<[f32; 3]>, yields| {
             let at = [p.at[0], p.at[1], p.foot(&ground)];
             let was = old.and_then(|old| old.pieces.iter().find(|o| o.is(&model, at, p.turn)));
+            let fresh = match &settles {
+                Some(fresh) if !yields => fresh(k),
+                _ => {
+                    (old.is_some() || came.is_some())
+                        && was.is_none_or(|was| was.fresh && was.up < 1.)
+                }
+            };
+            // One that stood here in another shape goes on from as far as the others are.
+            let up = was.map_or_else(
+                || old.filter(|_| !fresh).map_or(0., Closeup::caught_up),
+                |was| was.up,
+            );
             let over = stage.map_or([FROM, HOUSES], |[first, last, long]| {
                 let from = first + (last - first) * dice(k, 4);
                 [from, from + long]
@@ -212,10 +245,10 @@ impl Board {
                 turn: p.turn,
                 tint: tint(k),
                 over,
-                up: was.map_or(0., |was| was.up),
+                up,
                 house: stage.is_none(),
                 yields,
-                fresh: old.is_some() && was.is_none_or(|was| was.fresh && was.up < 1.),
+                fresh,
             }
         };
         let cleared = self.cleared.get(&tile).map_or(&[][..], |c| c);
@@ -306,6 +339,12 @@ impl Closeup {
         self.ring = 1.;
     }
 
+    /// How far the houses that stood here before have caught up.
+    fn caught_up(&self) -> f32 {
+        let own = self.pieces.iter().filter(|p| p.house && !p.fresh);
+        own.map(|p| p.up).reduce(f32::min).unwrap_or(0.)
+    }
+
     /// Whether something in it has yet to catch up.
     pub fn rises(&self) -> bool {
         self.ring < 1. || self.pieces.iter().any(|p| p.up < 1.)
@@ -321,15 +360,14 @@ impl Closeup {
         ((near - FROM) / (HOUSES - FROM)).clamp(0., 1.) * self.ring
     }
 
-    /// How far the lighter copy of its new houses, or that of all the others, has sunk, or none once it is hidden.
-    pub fn sunk(&self, near: f32, fresh: bool) -> Option<f32> {
-        let own = self.pieces.iter().filter(|p| p.house && p.fresh == fresh);
-        let least = own.map(|p| p.grown(near)).fold(1., f32::min);
-        sunk(if fresh {
-            least
-        } else {
-            least.min(self.ring(near))
-        })
+    /// How far a part of its lighter copy has sunk, or none once it is hidden: that of its new houses, or that of the others with
+    /// the Walls, or without `fresh` the whole.
+    pub fn sunk(&self, near: f32, fresh: Option<bool>) -> Option<f32> {
+        let own = (self.pieces.iter()).filter(|p| p.house && fresh.is_none_or(|v| v == p.fresh));
+        let ring = (fresh != Some(true)).then(|| self.ring(near));
+        let least = own.map(|p| p.grown(near)).chain(ring).reduce(f32::min);
+        // Without a finer house to take its place, it stays.
+        sunk(least.unwrap_or(0.))
     }
 
     /// Hand every piece to `stand`, with its model.
@@ -412,12 +450,34 @@ mod tests {
     }
 
     #[test]
+    fn a_finer_pack_that_lacks_something_is_refused() {
+        let [light, fine] = [LOOKS[0], super::pack(LOOKS[0]).unwrap()].map(pack::files);
+        let lots = plan::lots(&Pack::read(&light).unwrap()).unwrap();
+        let read = || Pack::read(&fine).unwrap();
+        assert_eq!(check(&read(), Some(&lots)), Ok(()));
+        assert!(check(&read(), None).is_err());
+        for name in ["temple", "wall", "gate"] {
+            let mut pack = read();
+            pack.models.remove(name);
+            assert_eq!(check(&pack, Some(&lots)), Err(format!("no model {name}")));
+        }
+        let mut pack = read();
+        pack.grows_from = None;
+        assert!(check(&pack, Some(&lots)).is_err());
+        let mut pack = read();
+        pack.manifest.as_object_mut().unwrap().remove("fill");
+        assert!(check(&pack, Some(&lots)).is_err());
+    }
+
+    #[test]
     fn a_town_grows_bit_by_bit_and_not_at_all_at_play_zoom() {
-        assert_eq!(nearness(1.25, 2.5), None);
-        assert_eq!(nearness(1.6, 3.2), None);
+        assert_eq!(nearness(1.25, 2.5, 1.25), None);
+        assert_eq!(nearness(1.6, 3.2, 1.6), None);
+        // The near side of a view that leans at play zoom.
+        assert_eq!(nearness(1.9, 3.8, 1.25), None);
         // A screen too coarse to show it, and later one that shows it from where the pixels are as small.
-        assert_eq!(nearness(1.75, 1.75), None);
-        assert!(nearness(1.85, 1.85).unwrap() < 1.7);
+        assert_eq!(nearness(1.75, 1.75, 2.), None);
+        assert!(nearness(1.85, 1.85, 2.).unwrap() < 1.7);
         // The lighter town starts as it is and goes in before it goes down. Nothing jumps on the way.
         assert_eq!(sunk(0.), Some(0.));
         assert_eq!(sunk(DOWN), Some(0.5));

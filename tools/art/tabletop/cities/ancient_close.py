@@ -137,7 +137,7 @@ def planks(colour, bars=5):
     return picture(a)
 
 
-MADDER, INDIGO, OCHRE, CREAM = (158, 62, 48), (60, 82, 116), (206, 154, 70), (226, 212, 180)
+MADDER, INDIGO, OCHRE, CREAM = (144, 72, 56), (74, 90, 112), (196, 152, 82), (222, 208, 176)
 LIME, STONE, DARK = (224, 207, 174), (196, 180, 148), (44, 35, 30)
 PAINT = Paint(
     dict(mud=plaster(MUD, 0.25), pale=plaster(PALE, 0.0), warm=plaster(WARM, 0.55), lime=plaster(LIME, 0.0, 0.035),
@@ -148,12 +148,12 @@ PAINT = Paint(
          gold=cloth(OCHRE, ((0.1, 0.18, MADDER), (0.82, 0.9, MADDER))), cream=cloth(CREAM, ((0.45, 0.55, (176, 120, 84)),)),
          reed=cloth((186, 160, 108), tuple((k / 10, k / 10 + 0.03, (128, 104, 68)) for k in range(10))), rust=cloth((182, 128, 92)),
          olive=leaves((118, 128, 84), (138, 146, 100), (92, 106, 66)), green=leaves((102, 130, 68), (124, 148, 78), (84, 112, 60)),
-         bloom=leaves((186, 106, 104), (200, 128, 118), (124, 142, 80), (108, 128, 70)), palm=leaves((146, 160, 88), (166, 176, 102), (124, 142, 76)),
+         bloom=leaves((142, 88, 76), (136, 126, 82), (118, 120, 74), (108, 118, 70)), palm=leaves((146, 160, 88), (166, 176, 102), (124, 142, 76)),
          crop=leaves((132, 146, 76), (112, 132, 66), (152, 156, 86)), grain=plain((208, 172, 96)), dates=plain((150, 82, 44)), dark=plain(DARK),
          clay=plain((172, 104, 70)), pot=plain((196, 142, 100)), door=planks((134, 98, 64)), reddoor=planks((142, 68, 50)), water=plain((82, 116, 122)),
          teeth=frieze(LIME, MADDER, INDIGO, 'teeth'), cones=frieze((206, 180, 138), INDIGO, MADDER, 'cones'), glaze=frieze((74, 106, 130), CREAM, OCHRE, 'cones'),
-         bronze=plain((168, 122, 62))),
-    ('olive', 'green', 'bloom', 'palm', 'crop'))
+         bronze=plain((168, 122, 62)), dry=leaves((150, 142, 94), (134, 130, 82), (164, 152, 106), (122, 122, 76))),
+    ('olive', 'green', 'bloom', 'palm', 'crop', 'dry'))
 COATS = ('mud', 'pale', 'warm', 'mud')
 # Strong dyes are for the temple, the palace and the market. On every house they are specks all over the town, and it looks like noise.
 CLOTHS = ('rust', 'stripe', 'reed', 'bars', 'gold', 'cream', 'rust')
@@ -759,8 +759,8 @@ def flight(m, x, y0, y1, z0, z1, w, many):
     run, rise = (y1 - y0) / many, (z1 - z0) / many
     for k in range(many):
         y, z = y0 + run * k, z0 + rise * (k + 1)
-        m.face([(x - w / 2, y, z - rise), (x + w / 2, y, z - rise), (x + w / 2, y, z), (x - w / 2, y, z)], (0, 0.5, 0.85), 'stone', shade=0.9)
-        m.face([(x - w / 2, y, z), (x + w / 2, y, z), (x + w / 2, y + run, z), (x - w / 2, y + run, z)], (0, 0, 1), 'stone')
+        m.face([(x - w / 2, y, z - rise), (x + w / 2, y, z - rise), (x + w / 2, y, z), (x - w / 2, y, z)], (0, 0.5, 0.85), 'roof', shade=0.72)
+        m.face([(x - w / 2, y, z), (x + w / 2, y, z), (x + w / 2, y + run, z), (x - w / 2, y + run, z)], (0, 0, 1), 'roof', shade=0.86)
     for s in (-1, 1):
         a, b = x + s * w / 2, x + s * (w / 2 + 0.3)
         up = 0.32
@@ -797,7 +797,7 @@ def temple():
 
     def more(m):
         for x, y, z, r, kind in ((-4.6, 3.9, 2.0, 0.62, 'green'), (4.6, 3.9, 2.0, 0.62, 'green'), (-4.65, -3.7, 2.0, 0.7, 'olive'), (4.65, -3.7, 2.0, 0.66, 'olive'),
-                                 (-3.0, 2.35, 3.9, 0.45, 'bloom'), (3.0, 2.35, 3.9, 0.45, 'bloom'), (-5.0, 0.4, 2.0, 0.5, 'bloom'), (5.0, 0.4, 2.0, 0.5, 'bloom')):
+                                 (-3.0, 2.35, 3.9, 0.45, 'dry'), (3.0, 2.35, 3.9, 0.45, 'dry'), (-5.0, 0.4, 2.0, 0.5, 'bloom'), (5.0, 0.4, 2.0, 0.5, 'dry')):
             m.block(x, y, r * 1.5, r * 1.5, z, z + 0.32, 'brick', 'soil')
             tree(m, x, y, r, kind, 0.35, z + 0.25)
         for x in (-2.6, 2.6):
@@ -985,14 +985,34 @@ JOINS = ('shed-a', 'shed-b', 'shed-c', 'shed-d')
 FILL = [
     ('shed-a', (0.98, 0.93), 1.5, shed(1.7, 1.55, 1.55, 0, DOOR, 1)), ('shed-b', (1.1, 0.98), 1.4, shed(1.95, 1.65, 1.8, 1, SIDE, 3)),
     ('shed-c', (0.95, 0.9), 1.3, shed(1.6, 1.5, 1.4, 2, DOOR, 2)), ('shed-d', (1.25, 0.95), 1.3, shed(2.25, 1.6, 1.65, 3, DOOR, 0)),
-    ('court-a', (1.36, 1.16), 1.6, court('mud', 'rust', 'bloom')), ('court-b', (1.36, 1.16), 1.4, court('pale', 'bars', 'green')),
-    ('stall-a', (0.94, 0.74), 0.55, stall('stripe', ('dates', 'grain', 'rust'))), ('stall-b', (0.94, 0.74), 0.5, stall('blue', ('grain', 'crop', 'dates'))),
-    ('stall-c', (0.94, 0.74), 0.45, stall('gold', ('rust', 'dates', 'grain'))), ('bed', (1.13, 0.78), 0.6, garden),
+    ('court-a', (1.36, 1.16), 1.6, court('mud', 'rust', 'dry')), ('court-b', (1.36, 1.16), 1.4, court('pale', 'bars', 'green')),
+    ('stall-a', (0.94, 0.74), 0.75, stall('stripe', ('dates', 'grain', 'rust'))), ('stall-b', (0.94, 0.74), 0.7, stall('blue', ('grain', 'crop', 'dates'))),
+    ('bed', (1.13, 0.78), 0.6, garden),
     ('palm-a', (0.42, 0.42), 0.5, lambda m: palm(m, 0, 0, 3.1)), ('palm-b', (0.42, 0.42), 0.4, lambda m: palm(m, 0, 0, 2.4, 9, 0.95)),
-    ('bloom', (0.45, 0.45), 0.5, lambda m: tree(m, 0, 0, 0.72, 'bloom', 0.45)), ('fig', (0.45, 0.45), 0.9, lambda m: tree(m, 0, 0, 0.62, 'green', 0.5)),
+    ('bush', (0.45, 0.45), 0.5, lambda m: bush(m, 0, 0, 0.42, 'dry')), ('fig', (0.45, 0.45), 0.9, lambda m: tree(m, 0, 0, 0.62, 'green', 0.5)),
     ('jars', (0.5, 0.52), 0.9, jars), ('oven', (0.7, 0.5), 0.5, shaded_oven), ('rack', (0.82, 0.2), 0.7, rack), ('heap', (0.62, 0.62), 0.35, heap),
     ('shrub', (0.32, 0.32), 0.7, lambda m: bush(m, 0, 0, 0.32, 'olive')),
 ]
+
+
+def cart(m):
+    """Two solid wheels, a bed with rails, and its load of straw and jars."""
+    m.block(-0.15, 0, 1.3, 0.74, 0.44, 0.53, 'wood', under=True)
+    for s in (-1, 1):
+        m.beam((-0.15, s * 0.43, 0.36), (-0.15, s * 0.52, 0.36), 0.36, 'wood', 10)
+        m.beam((-0.15, s * 0.52, 0.36), (-0.15, s * 0.58, 0.36), 0.09, 'bronze', 6)
+        m.beam((0.5, s * 0.3, 0.48), (1.18, s * 0.2, 0.14), 0.035, 'wood', 4)
+        m.block(-0.15, s * 0.35, 1.3, 0.05, 0.53, 0.78, 'door')
+    m.block(-0.78, 0, 0.05, 0.68, 0.53, 0.78, 'door')
+    m.lathe(-0.42, 0.02, [(0.5, 0.34), (0.86, 0.3), (1.04, 0.1)], 'thatch', 8)
+    jar(m, 0.2, 0.14, 0.14, 0.53)
+    jar(m, 0.24, -0.16, 0.13, 0.53, 'clay')
+
+
+FILL.append(('cart', (1.0, 0.6), 0.0, cart))
+# What stands on open ground: beside the road, on a square, inside the Walls where no house is near.
+STREET = [('cart', (1.0, 0.6), 1.0), ('well', (0.75, 0.75), 0.5), ('palm-a', (0.9, 0.9), 0.9), ('palm-b', (0.8, 0.8), 0.6), ('fig', (0.6, 0.6), 1.0),
+          ('olive-0', (0.7, 0.7), 1.0), ('jars', (0.5, 0.52), 0.6), ('heap', (0.62, 0.62), 0.4), ('stall-a', (0.94, 0.74), 0.4), ('bush', (0.5, 0.5), 0.8)]
 
 
 # ---- The Walls -------------------------------------------------------------------------------------------------------------
@@ -1117,7 +1137,13 @@ def gate(m):
             for py in (-1, 1):
                 m.block(x + px * 0.5, y + py * 0.44, 0.28, 0.24, 2.44, 2.64, 'lime', taper=0.8)
         # A door leaf, swung in, and its standard.
-        m.block(s * 1.16, 0.84, 0.09, 0.98, FOOT, 1.42, 'reddoor')
+        turn = -s * 0.42
+        along = lambda t, o=0.0: np.add((s * 1.12, 0.4), m.turn(o, t, turn))
+        for k, high in enumerate((1.26, 1.33, 1.36, 1.32)):
+            m.block(*along(0.13 + 0.245 * k), 0.1, 0.225, FOOT, high, 'wood', a=turn)
+        for z in (0.3, 0.98):
+            m.block(*along(0.5), 0.16, 0.98, z, z + 0.09, 'bronze', a=turn)
+        m.beam((*along(-0.04), FOOT), (*along(-0.04), 1.5), 0.08, 'wood', 6)
         m.block(s * 1.21, 0.0, 0.1, 1.06, FOOT, 1.5, 'stone')
         m.beam((x, -0.62, FOOT), (x, -0.62, 2.75), 0.045, 'wood')
         m.both([(x - 0.22, -0.64, 2.7), (x + 0.22, -0.64, 2.7), (x + 0.22, -0.64, 1.55), (x - 0.22, -0.64, 1.55)], (0, -1, 0), 'red',

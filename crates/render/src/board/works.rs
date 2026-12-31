@@ -106,11 +106,14 @@ const ROUND: f32 = 72.;
 /// A town's trodden edge goes a little past its last house.
 pub const TOWN: f32 = 2. * (super::towns::MOST + 5.);
 
+/// How far the paving of a town without Walls goes.
+const OPEN: f32 = 14.;
+
 /// How many of the maps are the works'. A town's own come after them.
 pub const YARDS: usize = WORN.len();
 
 /// The map of one yard: how far off each place lies from what stands there, how dark its earth is, and how far off the line of
-/// a town's Walls lies.
+/// a town's Walls lies, and last how far inside it. A town without them counts from a circle about its middle.
 pub fn yard(
     round: f32,
     dark: u8,
@@ -121,8 +124,13 @@ pub fn yard(
     (0..YARD * YARD)
         .map(|k| {
             let place = [at(k % YARD), at(k / YARD)];
-            let [far, walls] = [(far(place) + 2.) * 14., walls(place).abs() * 25.];
-            [far as u8, dark, walls as u8, 0]
+            let out = walls(place);
+            let inside = match out {
+                f32::MAX => OPEN - place[0].hypot(place[1]),
+                out => -out,
+            };
+            let [far, walls] = [(far(place) + 2.) * 14., out.abs() * 25.];
+            [far as u8, dark, walls as u8, (25. * inside) as u8]
         })
         .collect()
 }

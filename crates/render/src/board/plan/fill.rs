@@ -15,6 +15,12 @@ const WIDE: f32 = 0.85;
 /// A house with half its size at least this has rooms built on to it, this far from its wall.
 const HOUSE: f32 = 0.9;
 const JOINT: f32 = 0.03;
+/// What stands on open ground comes last: from one try to the next, how clear of all else it stays and how far from another of its
+/// kind, and how far from the houses where no Walls close the town in.
+const STREET: f32 = 2.3;
+const ALONE: f32 = 0.7;
+const AGAIN: f32 = 7.;
+const OUT: f32 = 5.5;
 
 /// One of the pieces there are: half its size over the ground, and how often it is picked, against the others.
 #[derive(Deserialize)]
@@ -25,6 +31,9 @@ pub struct Small {
     /// Whether it may be built on to a house.
     #[serde(default)]
     pub joins: bool,
+    /// Whether it stands on open ground away from the houses: a cart by the road, a well on a square.
+    #[serde(default)]
+    pub street: bool,
 }
 
 /// What a finer pack has for the gaps.
@@ -81,6 +90,7 @@ pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<Place> {
     // The wide pieces go round three times, so that few gaps stay large enough for one.
     for (round, wide) in [true, true, true, false].into_iter().enumerate() {
         let own: Vec<usize> = (0..small.len())
+            .filter(|&s| !small[s].street)
             .filter(|&s| (small[s].half[0].max(small[s].half[1]) >= WIDE) == wide)
             .collect();
         let whole: f32 = own.iter().map(|&s| small[s].share).sum();
@@ -127,6 +137,35 @@ pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<Place> {
                     break;
                 }
             }
+        }
+    }
+    let own: Vec<usize> = (0..small.len()).filter(|&s| small[s].street).collect();
+    let whole: f32 = own.iter().map(|&s| small[s].share).sum();
+    let cells = (reach / STREET).ceil() as i32;
+    let tries = (-cells..=cells).flat_map(|j| (-cells..=cells).map(move |i| [i, j]));
+    for (n, cell) in tries.enumerate() {
+        let n = 3 * n + 200_000;
+        let at = [0, 1].map(|k| STREET * (cell[k] as f32 + 0.7 * (dice(k as i64, n) - 0.5)));
+        let far = (plan.places.iter()).fold(f32::MAX, |far, p| far.min(p.distance(at)));
+        let mut pick = whole * dice(2, n + 1);
+        let Some(&s) = own.iter().find(|&&s| {
+            pick -= small[s].share;
+            pick <= 0.
+        }) else {
+            continue;
+        };
+        if plan.walls.is_none() && far > OUT {
+            continue;
+        }
+        let half = small[s].half.map(|h| h * site.scale);
+        let place = Place::new(s, at, 2. * PI * dice(3, n + 2), half);
+        let alone = |o: &Place| (o.at[0] - at[0]).hypot(o.at[1] - at[1]) > AGAIN;
+        let free = |o: &Place| !o.meets(&place, ALONE) && (o.lot != s || alone(o));
+        if plan.places.iter().all(|o| !o.meets(&place, ALONE))
+            && set.iter().all(free)
+            && open(&place)
+        {
+            set.push(place);
         }
     }
     set

@@ -107,8 +107,13 @@ outline and height for every lot, dressings that stick out of it (`lot+a` to `lo
 in the gaps (`plan/fill.rs`). The page fetches it when a view first comes near such a town (`packs_close`), after a picture is up. Above
 1.6 page pixels to a unit it grows out of the lighter town, which stays drawn until nothing of it shows: `out_of_light.py` works out where each
 corner starts, and `close.rs` over which zoom each piece grows. `tools/art/tabletop/cities/ancient_close.py` makes it. **For another
-age**, write such a module, add it to `AGES` in `build.py` and to `close::pack`. The build refuses a house with another outline or height
-than its lighter copy.
+age**, write such a module, add it to `AGES` and, with the pack it grows out of, to `LIGHT` in `build.py`, and to `close::pack`. The
+build refuses a house with another outline or height than its lighter copy, and the board refuses a pack that lacks a house, `wall`,
+`gate` or `fill` (`close::check`).
+
+How near a town counts as is `close::nearness`: never more than the zoom in the middle of the view, so a view that leans at play zoom
+shows nothing of it. The ground between the houses goes by the same number (`lived_in` in `ground.wgsl`). That look is laid on in every
+frame and never kept in the ground's pages: a page is painted once for a whole range of zooms, so the change would come at one blow.
 
 Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
 `update_cities`. They stream with the wind that sways the woods (`wind.wgsl`). `ROOFS` names the places a pole can stand on
