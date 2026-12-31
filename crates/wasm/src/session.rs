@@ -5,8 +5,7 @@
 use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::rng::{Rng, purpose};
 use legatum_core::{
-    AiDifficulty, Event, GameSetup, GameState, Order, PlayerId, new_game, resolve_turn,
-    try_new_game,
+    AiDifficulty, Event, GameSetup, GameState, Order, PlayerId, new_game, try_new_game,
 };
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -1195,6 +1194,7 @@ pub(crate) fn live_hard_battle() -> Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use legatum_core::resolve_turn;
     use std::sync::{Arc, Mutex};
 
     /// Notes, for each view it is handed, whether the charts' record came with it.
