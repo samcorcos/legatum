@@ -330,9 +330,9 @@ class Man:
             once, twice = np.sin(2 * np.pi * i / n), np.sin(4 * np.pi * i / n)
             for s, way in (('r', 1), ('l', -1)):
                 h = {**e[f'hand_{s}'], **e.get(f'march_{s}', {})}
-                if 'butt' in h:  # He lifts it off the stone and carries it as it stood.
+                if 'butt' in h:  # He lifts it off the stone and carries it as it stood, or as `march_r` says.
                     del h['butt']
-                    h |= self.carried
+                    h = self.carried | h
                 h['at'] = np.array(h['at'], float) + [0, .6 * way * once, .3 * twice]
                 if s == 'l':
                     h['turn'] = np.array(h['turn'], float) + [2 * once, 1.5 * np.sin(4 * np.pi * (i / n - .1)), 0]
@@ -375,7 +375,7 @@ MEN = {
         'foot_l': (3.8, 1.6, 24), 'foot_r': (-3.2, -1.2, -20), 'over': (-.2, -.3), 'straight': .99,
         'hips': (-3, 0, -2), 'chest': (-2, -7, 1), 'head': (-6, 3, 0),
         'hand_r': {'at': (-7.2, 3.6, -1.5), 'pole': (-1, -.3, -.7), 'butt': (-9.0, 6.0)},
-        'march_r': {'at': (-6.6, 3.8, 1.5)},
+        'march_r': {'at': (-4.0, 5.0, -5.2), 'pole': (-.25, -1, -.6), 'd': (-.04, 0, 1), 'slide': 3.1},  # At his chest, elbow in.
         'hand_l': {'at': (4.4, 1.6, -11.3), 'pole': (.8, -1, 0), 'turn': (-8, 0, 0)}},
     'gaesatae': {
         'fall': {'go': 9, 'land': 27, 'aside': -10},
