@@ -685,6 +685,7 @@ impl ViewBuilder {
             asks_forge: false,
 
             idle_yields: None,
+            corruption: None,
             growth_breakdown: Default::default(),
             yields: CityYields {
                 total: Yields::new(5, production, 2, 2),
@@ -758,6 +759,7 @@ impl ViewBuilder {
                             focus: CityFocus::Balanced,
                             focus_reason: "test fixture".into(),
                         },
+                        gain: None,
                         supply_need: None,
                         supply_needs: Vec::new(),
                         resource_blocker: None,

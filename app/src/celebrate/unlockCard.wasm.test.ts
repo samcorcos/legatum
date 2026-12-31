@@ -53,7 +53,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(castrum).toEqual(['Build a Castrum in any city: +10 city strength, same as Walls. Upgrading a melee unit here restores 50 health']);
     expect(sentence('Rome', 'Masonry').join(' ').match(/restores 50 health/g)).toHaveLength(1);
     // India's Revenue Office card keeps the one rule it adds, which only the comparison states.
-    expect(TECHS.flatMap((tech) => sentence('India', tech)).find((line) => line?.includes('Revenue Office'))).toMatch(/Same as the Market, plus corruption in its city is halved$/);
+    expect(TECHS.flatMap((tech) => sentence('India', tech)).find((line) => line?.includes('Revenue Office'))).toMatch(/Same as the Market, plus it wins back half of what a city far from the capital loses to corruption$/);
     expect(sentence('India', 'Masonry').find((line) => line?.startsWith('Build Walls'))).toMatch(/^Build Walls in any city: \+10 city strength/);
     expect(sentence('Germany', 'BronzeWorking')).toEqual(['Build a Workshop in any city: +2 Production']);
     expect(sentence('Germany', 'IronWorking').some((line) => line?.includes('Ruhr Foundry'))).toBe(true);

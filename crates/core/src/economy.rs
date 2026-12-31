@@ -470,7 +470,7 @@ fn yields_in<const FULL: bool, const NEED_WORKED: bool>(
     squatted: &[Hex],
     wonders: Option<&[(usize, crate::wonders::Wonder)]>,
 ) -> CityYields {
-    let base = yields_base::<FULL, NEED_WORKED>(state, city, research, squatted, wonders);
+    let base = yields_base::<FULL, NEED_WORKED>(state, city, research, squatted, wonders, true);
     yields_for_item::<FULL>(state, city, item, base, 0, research)
 }
 
@@ -483,8 +483,101 @@ pub(crate) fn city_totals_with_wonders_denials_and_export(
     denials: &[Hex],
     corridor_export: i32,
 ) -> Yields {
-    let base = yields_base::<false, false>(state, city, None, denials, Some(wonders));
+    let base = yields_base::<false, false>(state, city, None, denials, Some(wonders), true);
     yields_for_item::<false>(state, city, city.producing, base, corridor_export, None).total
+}
+
+/// Runs the ordinary yield rules on one city as it stands and with changes, so a forecast is
+/// always a real before and after.
+pub(crate) struct YieldForecast<'a> {
+    pub state: &'a GameState,
+    /// What the city works on in both halves of a comparison.
+    pub item: Option<ProductionItem>,
+    pub wonders: Vec<(usize, crate::wonders::Wonder)>,
+    pub denials: Vec<Hex>,
+    pub corridor_export: i32,
+}
+
+/// What a finished building changes in its city, each turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildingGain {
+    /// The city's yields with it, less its yields now. Food it then shares by road is not counted.
+    pub total: Yields,
+    /// The part of `total` that is corruption no longer taken. Negative where corruption takes a
+    /// share of what the building makes.
+    #[serde(default, skip_serializing_if = "is_no_yield")]
+    pub won_back: Yields,
+}
+
+/// What corruption costs an Indian city each turn, and why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CityCorruption {
+    /// Tiles from the capital.
+    pub distance: i32,
+    /// The city's yields without corruption, less its yields now.
+    pub lost: Yields,
+}
+
+fn is_no_yield(y: &Yields) -> bool {
+    *y == Yields::ZERO
+}
+
+impl YieldForecast<'_> {
+    fn totals(&self, city: &City, corrupt: bool) -> Yields {
+        let base = yields_base::<false, false>(
+            self.state,
+            city,
+            None,
+            &self.denials,
+            Some(&self.wonders),
+            corrupt,
+        );
+        yields_for_item::<false>(
+            self.state,
+            city,
+            self.item,
+            base,
+            self.corridor_export,
+            None,
+        )
+        .total
+    }
+
+    fn lost(&self, city: &City) -> Yields {
+        self.totals(city, false) - self.totals(city, true)
+    }
+
+    pub fn corruption(&self, city: &City) -> Option<CityCorruption> {
+        let distance = self.corrupt_distance(city)?;
+        Some(CityCorruption {
+            distance,
+            lost: self.lost(city),
+        })
+    }
+
+    fn corrupt_distance(&self, city: &City) -> Option<i32> {
+        let rules = self.state.setup.rule_experiments;
+        if self.state.player(city.owner).faction != Faction::India
+            || rules.rule_off(FactionRule::IndiaCorruption)
+        {
+            return None;
+        }
+        let distance = self.state.capital_of(city.owner)?.pos.distance(city.pos);
+        (distance > INDIA_CAPITAL_RADIUS).then_some(distance)
+    }
+
+    pub fn building(&self, city: &City, building: BuildingKind) -> BuildingGain {
+        let mut built = city.clone();
+        install_building(&mut built, building);
+        BuildingGain {
+            total: self.totals(&built, true) - self.totals(city, true),
+            won_back: if self.corrupt_distance(city).is_some() {
+                self.lost(city) - self.lost(&built)
+            } else {
+                Yields::ZERO
+            },
+        }
+    }
 }
 
 /// `city_yields_squatted`, or with `full` false only what decisions read: totals, worked
@@ -515,9 +608,9 @@ pub(crate) fn city_yields_base_mode_with_wonders(
     full: bool,
 ) -> CityYields {
     if full {
-        yields_base::<true, true>(state, city, None, squatted, wonders)
+        yields_base::<true, true>(state, city, None, squatted, wonders, true)
     } else {
-        yields_base::<false, true>(state, city, None, squatted, wonders)
+        yields_base::<false, true>(state, city, None, squatted, wonders, true)
     }
 }
 
@@ -993,13 +1086,15 @@ pub fn decadence_growth(threshold: i32, pct: i32) -> i32 {
 }
 
 /// Everything in a city's yields that doesn't depend on the build (`yields_for_item` adds
-/// the rest). The focus and its reason are placeholders.
+/// the rest). The focus and its reason are placeholders. `corrupt` false leaves India's corruption
+/// out, to show what it takes.
 fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     state: &GameState,
     city: &City,
     research: Option<TechId>,
     squatted: &[Hex],
     wonders: Option<&[(usize, crate::wonders::Wonder)]>,
+    corrupt: bool,
 ) -> CityYields {
     let owner = state.player(city.owner);
     let knows = |tech| owner.techs.contains(&tech) || research == Some(tech);
@@ -1176,6 +1271,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         || {
             state
                 .capital_of(city.owner)
+                .filter(|_| corrupt)
                 .map(|cap| cap.pos.distance(city.pos))
         },
         silk_road(state, city),

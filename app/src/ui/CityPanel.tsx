@@ -6,7 +6,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type R
 import { liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview, setCityAutomation } from '../automation';
-import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem, ProductionOption, Resource, ImprovementKind, UnavailableOption } from '../types';
+import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem, ProductionOption, Resource, ImprovementKind, UnavailableOption, Yields } from '../types';
 import { pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
 import { projectedPopulationForRaze, razeReward } from '../razeLosses';
@@ -42,12 +42,13 @@ import { capitalLine, capitalMark, replacementKickerLine, unseated } from '../ca
 import { HALL_CARD_TEXT, hallStands } from './goalText';
 import { otherWonderSite, yamRelayHint } from '../wonderLocks';
 import { bountyUnit, captureBounty } from '../foreignCity';
-import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOrders } from '../goalCities';
+import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOrders, tombWorking } from '../goalCities';
 import { plannedGrowth } from '../citiesOverview';
 import { andList } from '../rivalWin';
 import { costText, shortKind } from '../stockpile';
 import { shortReason } from '../whereToBuild';
 import { cityAfterOrders, yieldsAfterTombOrder } from '../tombForecast';
+import { corruptionRule, corruptionText, lineHere, officeText } from '../buildingGain';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
 import { industryForecast, isPermanentlyUnavailable, missingForQueue, heldProgress, nestBuildingUpgrades, progressText, queueEditBlocker, siteOption, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
@@ -704,6 +705,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     // Placing a world wonder keeps the city panel open so the player sees it in Great Works.
     else if (!buildNow(o.item) && o.item.kind !== 'Wonder') advanceAfterBuild();
   };
+  const corruptionLine = corruptionText(city.name, d.corruption);
   const industryFood = (item: ProductionItem) =>
     owner?.faction === 'Germany' && (item.kind === 'Building' || item.kind === 'Wonder') && isProductionBuilding(item.building);
   const fortName = itemName({ kind: 'Building', building: 'Walls' }, owner?.faction);
@@ -852,12 +854,21 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       const line = yieldsText({ food: y.food ?? 0, production: y.production ?? 0, gold: y.gold ?? 0, science: y.science ?? 0 });
       return line === 'no yield' ? '' : line;
     })();
+    const plainYields = buildingYieldLine || terrainChange || gains || summaryOf(o.item, owner?.faction);
+    // The engine's own before and after for this city, in place of the listed yields where they differ. It knows the
+    // Royal Tomb's work only as it stands, so an order that changes that leaves the listed numbers.
+    const cityGain = o.gain && tombOnAfterOrders(view, orders) === tombWorking(view) ? o.gain : null;
+    const listed = o.item.kind === 'Building' && owner ? buildingStatsFor(owner.faction, o.item.building).yields : null;
+    const revenueOffice = owner?.faction === 'India' && o.item.kind === 'Building' && o.item.building === 'Market';
+    const hereLine = !cityGain || !listed ? null
+      : revenueOffice ? officeText(cityGain, !!d.corruption)
+        : lineHere(plainYields, listed, cityGain, industryFood(o.item) ? { food: -1 } : {});
     const cardLineBase = site && isGreatWork(site.building)
       ? `${summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '')}`
       : industryRecipe
-        ? [keeps, buildingYieldLine || terrainChange || gains, industryRecipe].filter(Boolean).join(' · ')
-        : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
-    const cardLine = industryForecast(o, city.id, view.industry) ?? (industryFood(o.item) ? `${cardLineBase} · −1 Food` : cardLineBase);
+        ? [keeps, hereLine ?? (buildingYieldLine || terrainChange || gains), industryRecipe].filter(Boolean).join(' · ')
+        : [keeps, hereLine ?? plainYields].filter(Boolean).join(' · ');
+    const cardLine = industryForecast(o, city.id, view.industry) ?? (industryFood(o.item) && !hereLine ? `${cardLineBase} · −1 Food` : cardLineBase);
     // A unit's class says what it beats, so the row keeps only what is special about this one; the rest is in its details.
     const rowLine = o.item.kind === 'Unit' ? [keeps, rowSummary(o.item, summaryOf(o.item, owner?.faction))].filter(Boolean).join(' · ') : cardLine;
     const industryUnit = industryMode && o.item.kind === 'Unit' ? o.item.unit : null;
@@ -893,19 +904,22 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </button>
     </>;
     // Everything the row leaves out, on hover, on keyboard focus, and behind its ⓘ for a click or a tap.
-    const details = <RowDetails lines={[o.item.kind === 'Unit' && rowLine === cardLine ? null : cardLine, detail,
+    const usual = hereLine && !revenueOffice && listed ? `${yieldsText({ food: 0, production: 0, gold: 0, science: 0, ...listed })} before this city’s bonuses and losses.` : null;
+    const details = <RowDetails lines={[o.item.kind === 'Unit' && rowLine === cardLine ? null : cardLine, usual, detail,
       imp || site ? null : 'Build time if started now, at current yields; queued items may change it.',
       o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') ? 'Mass Conscription: requires population 2+ and consumes 1 population on completion or purchase.' : null,
       materialsTip, upkeepLine ?? (!noGold && (imp || o.item.kind === 'Unit') ? 'No upkeep.' : null)]}>
       {o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence"><Amounts text={classSentence(o.item.unit)!} /></p>}
       {vs && <p><PieceVsLine comparison={vs} /></p>}
     </RowDetails>;
+    const now = d.yields.total;
+    const built = afterYields && cityGain ? { ...afterYields, total: Object.fromEntries(YIELD_KEYS.map((k) => [k, now[k] + cityGain.total[k]])) as unknown as Yields } : afterYields;
     const hasBuy = !noGold && (!site || !isGreatWork(site.building));
     const hasSecondary = touch || hasBuy || !!queueAll;
     const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
       <Tip as="div" placement="right" info={`Details of ${name}`} summary={details}
-        content={after && o.item.kind === 'Building' ? <>{details}<YieldsAfter now={d.yields.total} after={afterYields!} /><p>Food left over after feeding the population: {afterYields!.total.food - 2 * city.population}.</p></> : details}>{card}</Tip>
+        content={after && o.item.kind === 'Building' ? <>{details}<YieldsAfter now={now} after={built!} /><p>Food left over after feeding the population: {built!.total.food - 2 * city.population}.{cityGain?.total.food && d.shared_food ? ' Roads may share some of the change with your other cities.' : ''}</p></> : details}>{card}</Tip>
       {hasSecondary && <div className="production-secondary">
         {touch && <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title={duplicate ? isUpgradeWalls(o.item) ? 'Every upgrade left is in the queue' : 'Already in the queue' : resourceBlocked && headOnly ? 'Queue it behind another build: it starts once you have enough' : 'Add to the end of the production queue'} disabled={view.finished || duplicate || queue.length >= 50 || (resourceBlocked && headOnly)} onClick={(event) => unplaced ? openPlace('queue') : append(o.item, event.currentTarget)}>
           {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}
@@ -1309,6 +1323,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         Under attack · {meterName(producing)} paused
       </div>}
       </>)}
+      {corruptionLine && <Tip as="div" className="cp-corruption" content={corruptionRule(d.buildings.some((b) => buildingFamily(b) === 'Market'))}><span data-testid="city-corruption"><Amounts text={corruptionLine} /></span></Tip>}
       {status}
       {!observerActive && city.owner === view.me && !held && !runsItself(view, city) && !effectiveRazing && !view.finished && <AskCity key={city.id}
         view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={yields} idle={d.idle_yields ?? d.yields} queue={queue} producing={producing}

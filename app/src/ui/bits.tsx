@@ -183,7 +183,8 @@ export function YieldsAfter({ now, after }: { now: Yields; after: CityYields }) 
         </div>
       ))}
       <TileFocusNote yields={after} />
-      {changed.map((k) => <YieldSourceTable key={k} yields={after} k={k} context={false} />)}
+      {/* The listed sources are for a city with nothing in production: left out where a project or shared Food makes them add up to another total. */}
+      {changed.filter((k) => after.sources.reduce((n, s) => n + s.yields[k], 0) === after.total[k]).map((k) => <YieldSourceTable key={k} yields={after} k={k} context={false} />)}
       <CityDecadenceNote sources={after.sources} />
     </div>
   );

@@ -12,13 +12,14 @@ use std::collections::BTreeSet;
 
 /// All an easier AI level may change in the players' first views: yields, the turns they take to
 /// finish something, the units' handicap and the army points that count it. Never Gold in hand, costs, sight or choices.
-const ALLOWED: [&str; 21] = [
+const ALLOWED: [&str; 22] = [
     ".army_breakdown[].combat_strength",
     ".army_breakdown[].full_health",
     ".army_breakdown[].handicap",
     ".army_breakdown[].value",
     ".cities[].detail.building_rate",
     ".cities[].detail.idle_yields.",
+    ".cities[].detail.options[].gain.",
     ".cities[].detail.options[].turns",
     ".cities[].detail.options[].yields.",
     ".cities[].detail.yields.",

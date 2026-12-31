@@ -116,4 +116,37 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     await expect(page.locator('.tip-bubble:not([hidden])')).toBeVisible();
     await shot(page, size, '11-office-build-card-details');
   });
+
+  test('what corruption takes, and what an Office wins back', async ({ page }) => {
+    const { fixture, noOffice } = eightCities();
+    await loadFixture(page, coreFixture(fixture), 2);
+    await selectThing(page, 'city', noOffice);
+    const panel = page.locator('.city-panel');
+    const office = panel.locator('.production-choice[data-item="b:Market"]');
+    await expect(panel.getByTestId('city-corruption')).toHaveText(/ is \d+ tiles from the capital, so corruption takes .+ a turn\.$/);
+    await parkMouse(page);
+    await shot(page, size, '12-corruption-line');
+    await panel.getByTestId('city-corruption').hover();
+    await expect(page.locator('.tip-bubble:visible')).toContainText('A Revenue Office halves that.');
+    await shot(page, size, '13-corruption-tip');
+    await parkMouse(page);
+    await office.scrollIntoViewIfNeeded();
+    await expect(office.locator('.prod-effect')).toContainText('wins back');
+    await shot(page, size, '14-office-wins-back');
+  });
+
+  test('an Office close to the capital has no corruption to halve', async ({ page }) => {
+    const { fixture } = eightCities();
+    const near = fixture.cities.find((c) => c.owner === 0 && !c.isCapital && c.buildings.includes('Market'))!;
+    near.buildings = near.buildings.filter((b) => b !== 'Market');
+    near.producing = null;
+    await loadFixture(page, coreFixture(fixture), 2);
+    await selectThing(page, 'city', near.id);
+    const office = page.locator('.city-panel .production-choice[data-item="b:Market"]');
+    await office.scrollIntoViewIfNeeded();
+    await expect(office.locator('.prod-effect')).toContainText('+3 Gold. No corruption here to halve');
+    await expect(page.getByTestId('city-corruption')).toHaveCount(0);
+    await parkMouse(page);
+    await shot(page, size, '15-office-no-corruption');
+  });
 });

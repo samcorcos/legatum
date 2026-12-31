@@ -344,6 +344,15 @@ impl CityCache {
         &self.key.squatted
     }
 
+    /// The city's wonders by map index, as the yield rules take them.
+    pub(crate) fn wonders(&self, state: &GameState) -> Vec<(usize, Wonder)> {
+        self.key
+            .wonders
+            .iter()
+            .filter_map(|&(h, w)| state.map.index(h).map(|i| (i, w)))
+            .collect()
+    }
+
     /// `city_totals_squatted(state, variant, item, None, squatted)` for `city` at
     /// `population` and `resistance` (growth forecasts walk those).
     pub(crate) fn totals(
@@ -368,12 +377,7 @@ impl CityCache {
             let mut variant = city.clone();
             variant.population = population;
             variant.resistance = resistance;
-            let ws: Vec<_> = self
-                .key
-                .wonders
-                .iter()
-                .filter_map(|&(h, w)| state.map.index(h).map(|i| (i, w)))
-                .collect();
+            let ws = self.wonders(state);
             economy::city_totals_squatted_with_wonders(
                 state,
                 &variant,
@@ -407,12 +411,7 @@ impl CityCache {
             if let Some(building) = installed {
                 economy::install_building(&mut variant, building);
             }
-            let ws: Vec<_> = self
-                .key
-                .wonders
-                .iter()
-                .filter_map(|&(h, w)| state.map.index(h).map(|i| (i, w)))
-                .collect();
+            let ws = self.wonders(state);
             economy::city_yields_mode_with_wonders(
                 state,
                 &variant,
@@ -441,12 +440,7 @@ impl CityCache {
         full: bool,
     ) -> economy::CityYields {
         let fresh = || {
-            let ws: Vec<_> = self
-                .key
-                .wonders
-                .iter()
-                .filter_map(|&(h, w)| state.map.index(h).map(|i| (i, w)))
-                .collect();
+            let ws = self.wonders(state);
             economy::city_yields_base_mode_with_wonders(
                 state,
                 city,

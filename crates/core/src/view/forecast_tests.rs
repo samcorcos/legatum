@@ -2,6 +2,7 @@ use super::tests::{P0, P1, P2, add_city, at, test_state};
 use super::*;
 use crate::events::Event;
 use crate::game::spawn_unit;
+use crate::orders::Order;
 use crate::rules::cities::process_cities;
 
 fn detail(state: &GameState, id: CityId) -> CityDetail {
@@ -606,4 +607,115 @@ fn the_food_breakdown_shows_what_a_city_sends_and_what_comes_back() {
         let sum: i32 = d.yields.sources.iter().map(|s| s.yields.food).sum();
         assert_eq!(sum, d.yields.total.food);
     }
+}
+
+/// #4755: what a build row promises is what the city makes on the next turn. The same turn is
+/// played with and without buying the building, and the two cities are compared.
+#[test]
+fn a_bought_building_gives_exactly_the_gain_its_row_showed() {
+    let mut won_back = 0;
+    let mut floor_met = false;
+    let capital = at(2, 5);
+    for (distance, population, late, wonder, item) in [
+        (3, 5, false, false, None),
+        (5, 1, false, false, None),
+        (6, 5, false, false, Some(IndustryProject::Gold)),
+        (8, 7, true, false, Some(IndustryProject::Science)),
+        (9, 8, true, true, None),
+        (12, 8, false, true, Some(IndustryProject::Gold)),
+        (14, 6, true, false, None),
+        (16, 6, false, false, None),
+    ] {
+        let mut s = test_state(24, 16);
+        s.players[0].faction = Faction::India;
+        s.setup.players[0].faction = Faction::India;
+        add_city(&mut s, P2, at(20, 14), 1);
+        add_city(&mut s, P0, capital, 3);
+        let id = add_city(&mut s, P0, at(2 + distance, 5), population);
+        let p = s.player_mut(P0);
+        p.gold = 5_000;
+        p.techs.insert(TechId::Currency);
+        p.techs.insert(TechId::BronzeWorking);
+        if late {
+            p.techs.extend([
+                TechId::PrintingPress,
+                TechId::Philosophy,
+                TechId::Irrigation,
+            ]);
+        }
+        if wonder {
+            let i = s.map.index(at(2 + distance, 5).within(1)[1]).unwrap();
+            s.map.tiles[i].wonder = Some(crate::wonders::Wonder::ALL[0]);
+        }
+        s.cities.get_mut(&id).unwrap().producing =
+            item.map(|project| ProductionItem::Project { project });
+        // Let the new cities claim the land their people are owed, with enough Food stored that they
+        // neither grow nor starve.
+        for _ in 0..3 {
+            s = crate::resolve_turn(&s, &BTreeMap::new()).0;
+            for c in s.cities.values_mut() {
+                c.food_stored = data::growth_threshold(c.population) / 2;
+            }
+        }
+        let now = detail(&s, id);
+        assert_eq!(now.corruption.is_some(), distance > 4);
+        for building in [
+            BuildingKind::Market,
+            BuildingKind::Workshop,
+            BuildingKind::Granary,
+        ] {
+            let item = ProductionItem::Building { building };
+            let gain = now.options.iter().find(|o| o.item == item).unwrap().gain;
+            let gain = gain.expect("a building's gain");
+            let play = |orders: Vec<Order>| {
+                let orders = [(P0, orders)].into_iter().collect();
+                let (next, _) = crate::resolve_turn(&s, &orders);
+                detail(&next, id)
+            };
+            let without = play(Vec::new());
+            let with = play(vec![Order::BuyItem { city: id, item }]);
+            assert!(with.buildings.contains(&building));
+            // Nothing else changed in the city that turn, so the building explains the difference.
+            assert_eq!(without.yields, now.yields, "{distance} tiles");
+            assert_eq!(
+                with.yields.total - without.yields.total,
+                gain.total,
+                "{building:?} at {distance} tiles"
+            );
+            // What it wins back is the fall in what the city loses.
+            let lost = |d: &CityDetail| d.corruption.map_or(Yields::ZERO, |c| c.lost);
+            assert_eq!(lost(&without) - lost(&with), gain.won_back);
+            if building == BuildingKind::Market {
+                won_back += gain.won_back.food + gain.won_back.gold;
+            } else {
+                floor_met |= gain.total.production == 0 && building == BuildingKind::Workshop;
+            }
+        }
+    }
+    assert!(won_back > 0);
+    assert!(
+        floor_met,
+        "a Workshop under the 3 Production floor adds nothing"
+    );
+}
+
+#[test]
+fn only_a_human_view_of_an_indian_city_far_from_its_capital_shows_corruption() {
+    let mut s = test_state(24, 16);
+    s.players[0].faction = Faction::India;
+    add_city(&mut s, P2, at(20, 14), 1);
+    let capital = add_city(&mut s, P0, at(2, 5), 3);
+    let near = add_city(&mut s, P0, at(6, 5), 3);
+    let far = add_city(&mut s, P0, at(12, 5), 6);
+    assert_eq!(detail(&s, capital).corruption, None);
+    assert_eq!(detail(&s, near).corruption, None);
+    let hit = detail(&s, far).corruption.unwrap();
+    assert_eq!(hit.distance, 10);
+    assert!(hit.lost.food > 0 && hit.lost.gold >= 0);
+    // Without the rule there is nothing to show.
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::IndiaCorruption);
+    assert_eq!(detail(&s, far).corruption, None);
 }

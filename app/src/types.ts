@@ -518,6 +518,15 @@ export interface UpkeepPreview {
 /** Core `economy::BuyBlock`, serialized snake_case. */
 export type BuyBlock = 'already_bought' | 'resistance' | 'settler_population' | 'not_buyable' | 'walls_need_production' | 'no_spawn_tile' | 'resource' | 'not_enough_gold' | 'egypt_buildings_need_food' | 'under_threat';
 
+/** Core `economy::BuildingGain`: the city's yields with the building, less its yields now. */
+export interface BuildingGain {
+  total: Yields;
+  /** The part of `total` that is corruption no longer taken; negative where corruption takes a share of what it makes. */
+  won_back?: Yields;
+}
+/** Core `economy::CityCorruption`: what corruption takes from an Indian city each turn. */
+export interface CityCorruption { distance: number; lost: Yields }
+
 export interface ProductionOption {
   /** Strategic Industry forecasts supplied by the engine for these two buildings only. */
   fertilizer_food?: number;
@@ -535,6 +544,8 @@ export interface ProductionOption {
   buy_block?: BuyBlock;
   buy_quote?: { production: Breakdown; gold_percent: number; discount_percent?: number; additional_settler_production: number } | null;
   yields: CityYields;
+  /** What a building changes in this city's yields once it stands (core `economy::BuildingGain`); absent for other items. */
+  gain?: BuildingGain;
   turns: number;
   /** The strategic resource the item costs. */
   supply_need?: Resource | null;
@@ -608,6 +619,8 @@ export interface CityDetail {
   raze_blocker?: string;
   yields: CityYields;
   idle_yields?: CityYields | null;
+  /** Absent close to the capital, and for every people but India. */
+  corruption?: CityCorruption | null;
   food_stored: number;
   growth_threshold: number;
   growth_breakdown?: Breakdown;

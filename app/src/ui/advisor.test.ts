@@ -6,7 +6,7 @@ import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngi
 import { improvementCity } from '../test/improvementsFixture';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
 import { hexEq, neighbors, tileIndex } from '../hex';
-import type { BuildingKind, Order, PlayerView, TechId } from '../types';
+import type { BuildingKind, Order, PlayerView, ProductionOption, TechId } from '../types';
 import { TECH_NAME } from '../data';
 import { itemName } from '../data';
 import { ownerName } from '../barbarians';
@@ -34,14 +34,14 @@ async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
 }
 
 describe("India's Revenue Office", () => {
-  it('names the corruption it halves only in a city that suffers it', async () => {
+  it('says what this city gets, with what it wins back from corruption (#4755)', async () => {
     const { view, city } = await opening();
     view.players.find((p) => p.id === view.me)!.faction = 'India';
     const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Market' } };
     expect(advisorWhy(order, view, city)).toBe(`Revenue Office adds 3 Gold in ${city.name}.`);
-    const yields = city.detail!.yields;
-    const distant = { ...city, detail: { ...city.detail!, yields: { ...yields, sources: [...yields.sources, { label: 'Corruption: 9 tiles from the capital (−50%)', yields: { food: -2, production: -1, gold: -1, science: 0 } }] } } };
-    expect(advisorWhy(order, view, distant)).toBe(`Revenue Office adds 3 Gold and halves corruption in ${city.name}.`);
+    const gain = { total: { food: 2, production: 1, gold: 5, science: 0 }, won_back: { food: 2, production: 1, gold: 2, science: 0 } };
+    const distant = { ...city, detail: { ...city.detail!, options: [{ item: order.item, gain } as ProductionOption] } };
+    expect(advisorWhy(order, view, distant)).toBe(`Revenue Office adds 3 Gold and wins back 2 Food, 1 Production and 2 Gold in ${city.name}.`);
   });
 });
 
