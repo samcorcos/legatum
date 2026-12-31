@@ -35,7 +35,78 @@
 .advisor-card.in-dialog .advisor-actions, .advisor-card.in-placement .advisor-actions { margin: 0; padding: 0; border: 0; flex: none; gap: 12px; }
 .advisor-card.in-dialog .advisor-link, .advisor-card.in-placement .advisor-link { white-space: nowrap; }
 .advisor-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: var(--display-weight) 21px/1.15 var(--display); }
-.advisor-seal { display: inline-flex; flex: none; }
+/* The words start below the face, so a paragraph never breaks round it. */
+.advisor-card h3 { min-height: 46px; }
+.advisor-seal { display: inline-flex; flex: none; float: left; margin: -4px 10px 2px -6px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.advisor-card.in-dialog .advisor-seal, .advisor-card.in-placement .advisor-seal { margin: 0; }
+.advisor-seal:hover { filter: brightness(1.06); }
+.advisor-card p.advisor-detail { display: flow-root; }
+/* A short window has no height to spare: the smaller face sits up beside the title. */
+@media (max-height: 700px) {
+  .advisor-card h3 { min-height: 28px; }
+  .advisor-card:not(.in-dialog, .in-placement) .advisor-seal { margin: -8px 9px 0 -8px; }
+  .advisor-card:not(.in-dialog, .in-placement) .advisor-face { width: 38px; height: 38px; }
+  .advisor-reply { padding-block: 4px; }
+  .advisor-card:has(.advisor-reply) .advisor-actions { margin-top: 8px; padding-top: 6px; }
+}
+/* The question a click asks: it opens the command bar on the answer. */
+.advisor-reply { order: -1; flex: 1 0 100%; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 4px; background: var(--panel); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.advisor-reply:hover { border-color: var(--accent); }
+/* And no row to spare for the question: it sits with the links. */
+@media (max-height: 700px) { .advisor-card:not(.beside, .in-dialog, .in-placement) .advisor-reply { order: 0; flex: 0 1 auto; } }
+/* His face alone, in the top bar, the command bar and a strip. */
+.advisor-face { display: inline-block; width: var(--face); height: var(--face); flex: none; box-sizing: border-box; overflow: hidden; border: 1.5px solid var(--gilt); border-radius: 50%; background: var(--panel-3); }
+.advisor-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* The advisor himself, standing behind This Turn, or forward for a big moment. The map stays clickable round him. */
+.advisor-figure { position: fixed; z-index: 63; margin: 0; padding: 0; border: 0; background: none; pointer-events: none; }
+.advisor-figure.audience { z-index: 72; }
+.advisor-body, .advisor-body img { position: absolute; inset: 0; }
+.advisor-body { overflow: hidden; }
+.advisor-body img { width: 100%; height: auto; opacity: 0; }
+.advisor-body img.on { opacity: 1; }
+/* Painted facing the viewer's right; standing on the right of the map, he is mirrored to look in at it. */
+.advisor-figure:not(.audience) .advisor-body img { transform: scaleX(-1); }
+.advisor-hit { position: absolute; z-index: 1; inset: 4% 18% 0; cursor: pointer; pointer-events: auto; }
+.advisor-figure:disabled .advisor-hit { cursor: default; pointer-events: none; }
+.advisor-figure:not(:disabled):hover .advisor-body { filter: brightness(1.05); }
+.advisor-figure:focus-visible { outline: none; }
+.advisor-figure:focus-visible .advisor-hit { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
+.advisor-label { position: absolute; right: calc(100% - 14px); bottom: 34px; padding: 5px 11px; border: 1px solid var(--rule-2); border-radius: 4px; background: var(--tip-bg); color: var(--accent); font: 600 13px/1.35 var(--sans); white-space: nowrap; opacity: 0; }
+.advisor-label.on { cursor: pointer; pointer-events: auto; }
+.advisor-label.on, .advisor-figure:hover .advisor-label, .advisor-figure:focus-visible .advisor-label { opacity: 1; }
+
+/* What he says, as a bubble whose tail comes from his mouth. How it works is one question away. */
+.advisor-card:not(.beside) .advisor-show { display: none; }
+/* Named like the question beside it, as in the conversation. */
+.advisor-show { text-transform: none; letter-spacing: normal; }
+/* One filled button: Got it, where there is one. */
+.advisor-show:has(~ .btn.primary), .advisor-show:has(~ .btn.primary):hover:not(:disabled) { border-color: var(--accent); background: var(--panel); color: var(--accent); box-shadow: none; outline: none; }
+.advisor-card.beside .advisor-seal, .advisor-card.beside .advisor-detail.told, .advisor-card.beside:not(.welcome) .advisor-off { display: none; }
+.advisor-card.beside { width: 386px; padding: 13px 17px 12px; border: 1px solid var(--rule-2); border-radius: 7px; }
+.advisor-card.beside.slim { width: 332px; }
+.advisor-card.beside h3 { min-height: 0; margin-bottom: 5px; }
+.advisor-card.beside .advisor-actions { justify-content: flex-start; margin-top: 11px; padding-top: 0; border-top: 0; }
+.advisor-card.beside .advisor-reply { order: 0; flex: none; padding: 7px 13px; border-color: var(--accent); border-radius: 3px; }
+.advisor-card.beside .advisor-link { padding: 7px 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
+.advisor-card.beside .advisor-link:hover { color: var(--ink); text-decoration: underline; }
+.advisor-tail { position: fixed; inset: 0; z-index: 65; width: 100%; height: 100%; pointer-events: none; }
+.advisor-tail path { fill: var(--tip-bg); stroke: var(--rule-2); }
+
+/* It is drawn once, in its place: until the map has come to rest it only takes measure. */
+.advisor-card.settling { visibility: hidden; animation: none !important; }
+:is(.advisor-ring, .advisor-tail):has(~ .settling) { visibility: hidden; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .advisor-figure:not(.still) { transition: left 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.55s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .advisor-figure:not(.still) .advisor-body { transform-origin: 50% 100%; animation: advisor-arrive 0.45s ease-out, advisor-breath 5.2s ease-in-out infinite; }
+  .advisor-figure:not(.still) .advisor-body img { transition: opacity 0.35s; }
+  .advisor-label { transition: opacity 0.3s; }
+  .advisor-figure:not(.still) ~ .advisor-card.beside { transform-origin: 95% 50%; animation: advisor-says 0.38s cubic-bezier(0.2, 1.2, 0.35, 1); }
+}
+@keyframes advisor-breath { 50% { transform: scale(1.004, 1.009); } }
+@keyframes advisor-arrive { from { opacity: 0; } }
+@keyframes advisor-says { from { opacity: 0; scale: 0.92; } }
 
 .advisor-card p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
 .advisor-card p.advisor-detail { margin-top: 6px; padding-left: 9px; border-left: 2px solid var(--gilt); }
@@ -85,7 +156,7 @@
 .hint-settings-foot button, .menu-pop .hint-settings-foot button { padding: 4px 0; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; color: var(--accent); }
 /* Clear of an open city or unit panel at the slot in the middle of a small window: 320px at 1000 wide, 280px at 960. */
 @media (min-width: 700px) and (max-width: 1100px) {
-  .advisor-card, .advisor-card.welcome { width: clamp(280px, calc(100vw - 680px), 320px); }
+  .advisor-card:not(.beside) { width: clamp(280px, calc(100vw - 680px), 320px); }
 }
 
 .advisor-step { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 8px; margin-top: 10px; }
