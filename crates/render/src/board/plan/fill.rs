@@ -51,13 +51,28 @@ pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<Place> {
     let furthest = (plan.places.iter())
         .map(|p| p.at[0].hypot(p.at[1]))
         .fold(0., f32::max);
+    // Over each side of its hex it goes no further than the houses do.
+    let over = |c: [f32; 2]| {
+        [0, 1, 2, 3, 4, 5].map(|e| {
+            let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+            cos * c[0] + sin * c[1]
+        })
+    };
+    let corners = plan.places.iter().flat_map(|p| p.corners(0.));
+    let sides = corners.fold([0.5 * HEX_W; 6], |far, c| {
+        let own = over(c);
+        [0, 1, 2, 3, 4, 5].map(|e| far[e].max(own[e]))
+    });
     let long = |p: &Place| p.half[0].hypot(p.half[1]);
     let open = |p: &Place| {
         p.corners(0.).iter().chain([&p.at]).all(|&c| {
             site.room.inside(c) > EDGE
                 && c[0].hypot(c[1]) < furthest + 1.5
                 && (site.room.dry)(c) > BANK
-                && plan.walls.as_ref().is_none_or(|w| w.holds(c))
+                && match &plan.walls {
+                    Some(w) => w.holds(c),
+                    None => over(c).iter().zip(sides).all(|(own, far)| *own <= far),
+                }
                 && from_roads(c, middle, site.roads) > ROAD
                 && plan.lanes.iter().all(|way| from_way(c, way) > PATH)
         })

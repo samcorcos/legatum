@@ -1323,6 +1323,16 @@ mod tests {
                         assert_eq!(new, fill::fill(&plan, &small, &site));
                         street += new.iter().filter(|p| small[p.lot].street).count();
                         assert!(new.len() > plan.places.len() / 3, "{look:?}: {}", new.len());
+                        // Over a side of the hex without Walls, no further than today's houses.
+                        for e in (0..6).filter(|_| plan.walls.is_none()) {
+                            let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+                            let far = |all: &[Place], least: f32| {
+                                let corners = all.iter().flat_map(|p| p.corners(0.));
+                                corners.fold(least, |far, [x, y]| far.max(cos * x + sin * y))
+                            };
+                            let today = far(&plan.places, 0.5 * HEX_W);
+                            assert!(far(&new, 0.) <= today + 0.001, "{look:?}, side {e}");
+                        }
                         for (n, p) in new.iter().enumerate() {
                             let others = plan.places.iter().chain(&new[..n]);
                             assert!(!others.into_iter().any(|o| o.meets(p, 0.)));
