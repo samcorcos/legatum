@@ -241,6 +241,8 @@ const GEAR_WIDE: f32 = 11.5;
 /// The widest base of a unit, and that of an aircraft.
 const WIDEST: f32 = 20.;
 const AIR_WIDE: f32 = 13.;
+/// A rim can overlap a neighbouring stone. Keep the two tops off the same depth.
+const AIR_LIFT: f32 = 0.1;
 const BERTH: f32 = 1.5;
 
 /// Who stands in a large town, or on a hex beside one.
@@ -252,6 +254,7 @@ struct Garrison {
     base: f32,
     /// The base of that aircraft.
     air: Option<f32>,
+    wings: Option<plan::Wings>,
     gear: bool,
 }
 
@@ -274,7 +277,7 @@ impl Garrison {
                 1 => AIR_BESIDE,
                 _ => AIR_BEHIND,
             };
-            all.push(plan::Taken::aircraft(at, air));
+            all.push(plan::Taken::aircraft(at, air, self.wings));
         }
         if !all.is_empty() {
             all.push(plan::Taken::ground([0.; 2], plan::PARADE));
@@ -298,6 +301,7 @@ impl Garrison {
                     units,
                     base: WIDEST,
                     air,
+                    wings: None,
                     gear,
                 })
             });
@@ -1128,6 +1132,10 @@ impl Board {
                 let base = loaded.and_then(|m| m.1.base).map_or(0., |b| b.radius);
                 if self.flies(p) {
                     own.air = Some(base);
+                    own.wings = loaded.and_then(|(_, m)| m.wings).map(|mut w| {
+                        w.heading = p.turn(w.heading);
+                        w
+                    });
                     continue;
                 }
                 own.units += 1;
@@ -1160,7 +1168,7 @@ impl Board {
             let at = [x - a, y - b];
             all.insert(
                 p.home,
-                vec![plan::Taken::aircraft(at, base.map_or(0., |b| b.radius))],
+                vec![plan::Taken::ground(at, base.map_or(0., |b| b.radius))],
             );
         }
         all
@@ -2701,7 +2709,8 @@ impl Board {
                 let high = model.high * scale - buried;
                 let sinks = piece == "ship";
                 let down = if sinks { p.sunk(high, base) } else { 0. };
-                let at = [x, y, at[2] - down];
+                let lift = if loaded.aloft.is_some() { AIR_LIFT } else { 0. };
+                let at = [x, y, at[2] - down + lift];
                 room.push(scatter::Stand {
                     at: [x, y],
                     base,
@@ -4348,7 +4357,7 @@ mod tests {
                     } else {
                         // The houses under its stone have made way.
                         board.make_way();
-                        let stone = plan::Taken::aircraft(plane, AIR_WIDE);
+                        let stone = plan::Taken::ground(plane, AIR_WIDE);
                         let places = board.towns[&40].plan.places.iter().enumerate();
                         let mut under = places.filter(|(_, p)| p.under(&stone));
                         assert!(

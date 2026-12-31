@@ -4,7 +4,7 @@ use super::gpu::{self, Draw, Halver, Into, Picture, Rows};
 use super::idle::{self, Idle};
 use super::march::{self, Gait};
 use super::pack::{Corner, Hold, Level, Model, Pack, Pictures};
-use super::plan::Place;
+use super::plan::{Place, Wings};
 use super::towns::WALLS;
 use super::walls::Walls;
 use std::collections::BTreeMap;
@@ -165,6 +165,7 @@ pub struct Loaded {
     pub flight: Option<Flight>,
     /// What of it leaves its stand (`flight::aloft`).
     pub aloft: Option<Model>,
+    pub wings: Option<Wings>,
     pub base: Option<Base>,
     pub gait: Option<Gait>,
     /// How many it bends by, before `Gait::mount`.
@@ -604,6 +605,9 @@ impl Models {
         let make = |contents: &[u8], usage| buffer(d, name, contents, usage);
         let [paint, poses] = [paint, poses].map(|t| t.create_view(&Default::default()));
         let loaded = Loaded {
+            wings: base
+                .filter(|_| aloft.is_some())
+                .map(|b| Wings::of(&pack, b)),
             idle,
             flight,
             aloft,
@@ -757,6 +761,7 @@ impl Models {
             idle: Default::default(),
             flight: None,
             aloft: None,
+            wings: None,
             base: None,
             gait: None,
             bones: 0,
