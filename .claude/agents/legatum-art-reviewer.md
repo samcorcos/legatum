@@ -57,6 +57,11 @@ Start from the `impact` list, then read the diff yourself, because the script on
 For each, say what the art should now show, and whether the branch must fix it before merging (anything a player would see in this build) or it can go to a follow-up (say which).
 
 ## Job 3: front-door media
+**Judge quality before faults.** A picture with correct hands and armour can still look cheap: the 2026-12-30 header passed this review and the maintainer called it "AI slop". Read `docs/design/brand-guide.md`, then, before reading the author's description:
+1. Put each new or changed picture, and a frame of each changed video and end card, beside the version it replaces (`git show origin/master:<path>`) and beside the title painting, at display size.
+2. Write in your report which of the two is better and why, and whether it looks like the same game as the title screen. "Correct" is not an answer. If it is not clearly better, or you can tell at a glance that a model made it, the verdict is FAIL.
+3. Check it against each section of the guide: name, type, colour, pictures, people. Breaking a rule there is a blocker.
+
 When the branch touches `README.md`, `docs/media/`, `app/public/og.jpg` or the media scripts in `docs/media/src/` (`tools/gates/check.py` requires you for these), open every image and a frame from every clip the README shows, at the size GitHub shows them (880 px wide, light and dark), and judge them as a stranger seeing the project for the first time. Apply legatum-art "Front-door media looks like the game": block on eyebrow or kicker labels, filler feature strips, boxes-and-arrows or flowchart diagrams, gradient or pastel cards, empty or uneven cards, slogan headlines, decorative badges, and anything that looks like a generic AI-made slide rather than Legatum. Ask of each picture: would a real studio put this on its store page? If a screenshot from the game or a sentence would say it better, the fix is to replace or remove the picture. Also read the media scripts' HTML and SVG templates, because they make the next version of each picture.
 
 ## Report (your final message)
@@ -65,7 +70,7 @@ When the branch touches `README.md`, `docs/media/`, `app/public/og.jpg` or the m
 - **Art that should have changed:** each item with the change that implies it and what the art should show.
 - **Proposed skill updates:** rules you inferred, for the lead to fold into `legatum-art`.
 
-Blockers: front-door media that breaks legatum-art "Front-door media looks like the game", art that does not belong to its set at display size, a wrong subject, forbidden content, missing alpha, a missing or placeholder piece for something the build shows, stale art for a renamed or re-themed kind.
+Blockers: front-door media that breaks `docs/design/brand-guide.md`, is not better than what it replaces, or breaks legatum-art "Front-door media looks like the game", art that does not belong to its set at display size, a wrong subject, forbidden content, missing alpha, a missing or placeholder piece for something the build shows, stale art for a renamed or re-themed kind.
 
 ## Gate verdict
 Use the canonical top-level PR comment format in `docs/ops/multi-agent.md`: `Legatum review: <family> at <full_head_sha>`, then `legatum-art-reviewer: PASS` or `legatum-art-reviewer: FAIL`, then a blank line and the findings. Use uppercase PASS only when there are no blockers; put nonblocking follow-ups in the findings. If you cannot post, report your actual verdict and full SHA to the lead, who relays it in the canonical format under the lead’s family. This specialist verdict does not establish independent peer approval. Any later commit requires reviewing the delta and issuing a verdict for the new head; unchanged review evidence can be reused after checking the delta.

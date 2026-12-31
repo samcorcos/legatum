@@ -17,6 +17,7 @@ Current principles and decisions, one line each with date and who. The user's fu
 
 The [principles charters](../../../docs/design/design-doc.md#principles-charters) come first. Where a ruling here disagrees with a charter, the charter wins; fix the ruling.
 
+- **From tactics to grand strategy** (Sam, 2026-12-31, #4798): the overall goal is to "gracefully transition over the course of a game from tactical stuff into grand strategy", ending with "no tactical anything", in war as well as cities. The most the game should ask for is about 10 clicks and decisions a turn, "and they should be new and diverse as the game progresses". `docs/design/decisions/2026-12/31-from-tactical-to-grand-strategy.md`.
 - **Holding a captured city** (Sam, 2026-12-29, #4111). The lock stays. If the garrison dies, replace it by the end of movement or the city goes back. This supersedes the lock-only decision of 2026-11-09. See `docs/design/decisions/2026-12/29-occupied-city-garrison-loss.md`.
 
 - **Mission actions** (Sam, 2026-12-29, #4020, #4022). Obsolete unit purchases for VP are busywork — require current-era or newer units. Enduring faction-identity and non-arbitrary ambition rules live in `docs/design/principles-of-victory.md` (Principles 2 and 4).
