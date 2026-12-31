@@ -11,6 +11,7 @@
 //! only while its city is held.
 
 mod auto;
+pub mod demand;
 pub mod fixture;
 pub(crate) use auto::{fill, wants};
 pub mod grammar;
@@ -19,6 +20,7 @@ pub mod targets;
 pub mod text;
 pub mod trees;
 
+pub use demand::{Demand, DemandView};
 pub use grammar::*;
 pub use reach::{Reach, Way};
 pub use targets::{Retarget, Target, TargetView};
@@ -36,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// record keeps its counts by the deed's place and its mission by the slot, so a game begun with
 /// other trees would be misread. **Raise it whenever a tree's deeds or slots change**; a test
 /// (`the_edition_changes_with_the_deeds`) fails until you do.
-pub const EDITION: u32 = 3;
+pub const EDITION: u32 = 4;
 
 /// Why a saved game's missions can't be read here: they are of other trees than these.
 pub fn check_edition(state: &GameState) -> Result<(), String> {
@@ -315,6 +317,9 @@ pub struct MissionRecord {
     /// The rival cities `Take` names, in the order they were named.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<Target>,
+    /// Who has to pay what, for a `Concession`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub demand: Option<Demand>,
     /// Units on a `Voyage` or a `Tour`, and the cities each has been to since it left the
     /// mission's city. A voyage notes its own city once it is far enough out.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -597,7 +602,16 @@ fn blocker_seeing(state: &GameState, seen: &Reach, slot: Slot, city: CityId) -> 
 fn move_blocker(state: &GameState, seen: &Reach, slot: Slot, c: &City) -> Option<String> {
     let p = seen.p;
     let r = record(state, p, slot).filter(|r| r.active && r.city != c.id)?;
-    let names = targets::preview(seen, slot.mission(state.player(p).faction)).ok()?;
+    let mission = slot.mission(state.player(p).faction);
+    if let Some(Ok(quote)) = demand::preview(seen, mission) {
+        let terms = |d: &Demand| (d.payer, d.resource);
+        let same = r.demand.as_ref().map(terms) == Some(terms(&quote.demand));
+        return (!same).then(|| {
+            "It would ask for another payment here. Stop the mission first, then begin it again"
+                .into()
+        });
+    }
+    let names = targets::preview(seen, mission).ok()?;
     let ids = |t: &[Target]| t.iter().map(|t| t.city).collect::<BTreeSet<_>>();
     (ids(&names) != ids(&r.targets)).then(|| {
         "It would name other cities here. Stop the mission first, then begin it again".into()
@@ -635,6 +649,9 @@ fn unfit_seeing(state: &GameState, seen: &Reach, slot: Slot, c: &City) -> Option
             data::building_name_for(state.player(p).faction, b)
         ));
     }
+    if let Some(Err(reason)) = demand::preview(seen, mission) {
+        return Some(reason);
+    }
     match targets::preview(seen, mission) {
         Err(reason) => return Some(reason),
         Ok(names) => {
@@ -661,17 +678,13 @@ fn holds_its_work(state: &GameState, p: PlayerId, mission: &Mission, c: &City) -
 
 /// A mission begun in `c` now, with the names it would get.
 fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> MissionRecord {
-    let names = targets::preview(&Reach::new(state, p), mission);
-    record_with(state, p, c, mission, names.unwrap_or_default())
+    record_with(state, c, mission, &Reach::new(state, p))
 }
 
-fn record_with(
-    state: &GameState,
-    p: PlayerId,
-    c: &City,
-    mission: &Mission,
-    targets: Vec<Target>,
-) -> MissionRecord {
+/// The record of a mission begun in `c`. What it names comes from the state `seen` reads, which the
+/// player saw.
+fn record_with(state: &GameState, c: &City, mission: &Mission, seen: &Reach) -> MissionRecord {
+    let p = seen.p;
     MissionRecord {
         city: c.id,
         city_name: c.name.clone(),
@@ -685,7 +698,10 @@ fn record_with(
         ran: None,
         auto: state.player(p).is_human,
         cut_off: false,
-        targets,
+        targets: targets::preview(seen, mission).unwrap_or_default(),
+        demand: demand::preview(seen, mission)
+            .and_then(Result::ok)
+            .map(|quote| quote.demand),
         travellers: BTreeMap::new(),
         gifts: BTreeMap::new(),
         done_in: None,
@@ -748,15 +764,7 @@ pub(crate) fn apply_order(
     };
     drop_great_deed(state, p, slot);
     let mission = slot.mission(state.player(p).faction);
-    // What the player saw when it gave the order.
-    let names = targets::preview(&Reach::new(seen, p), mission);
-    let mut fresh = record_with(
-        state,
-        p,
-        &state.cities[&city],
-        mission,
-        names.unwrap_or_default(),
-    );
+    let mut fresh = record_with(state, &state.cities[&city], mission, &Reach::new(seen, p));
     fresh.done = done;
     fresh.done_in = done_in;
     let named = fresh.targets.clone();
@@ -766,6 +774,7 @@ pub(crate) fn apply_order(
         route,
         city,
         name: fresh.city_name.clone(),
+        asks: fresh.demand.as_ref().map(|d| (d.payer, d.resource)),
     });
     let auto = fresh.auto;
     state.player_mut(p).missions.insert(slot.key(), fresh);
@@ -895,6 +904,8 @@ fn progress(
         Deed::Peace(turns) => of(counted, turns as i32),
         Deed::Friends(n) => of(friends(state, p), n.min(rival_teams(state, p)).max(1)),
         Deed::Found(n) | Deed::Work(_, n) | Deed::Buy(n) => of(counted, n as i32),
+        // How far it is stands in `MissionView::demand`.
+        Deed::Concession(_) => of(i32::from(r.demand.as_ref().is_some_and(|d| d.done)), 1),
         // How far each city is stands beside its name (`MissionView::targets`).
         Deed::Take { cities, .. } => of(
             (r.targets.iter().filter(|t| t.done).count() as i32).min(cities.into()),
@@ -1215,6 +1226,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
     let mut started = Vec::new();
     let mut running = BTreeSet::new();
     for (p, faction) in players {
+        demand::follow(state, p, events);
         let claims = rout_claims(state, p, faction, events);
         for slot in Slot::all() {
             let Some(r) = record(state, p, slot) else {
@@ -1277,12 +1289,17 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                         state.player_mut(p).mission_cities.insert(t.city, war);
                     }
                 }
-                if targets::short(&r, mission) {
+                let off = r
+                    .demand
+                    .as_ref()
+                    .and_then(|d| demand::impossible(state, p, d).map(|why| (d.payer, why)));
+                if off.is_some() || targets::short(&r, mission) {
                     news.push(Event::MissionCancelled {
                         player: p,
                         chapter: slot.chapter,
                         route: slot.route,
                         lost: lost.into_iter().map(|(t, why)| (t.name, why)).collect(),
+                        payer: off,
                     });
                     stop(state, p, slot);
                     auto::release(state, freed, None, &mut started);
@@ -1302,7 +1319,9 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                 }
                 // Said once each time the way closes. An AI empire reads it from its view.
                 if state.player(p).is_human {
-                    let cut = targets::cut_off(&Reach::new(state, p), &r, mission);
+                    let reach = Reach::new(state, p);
+                    let cut = targets::cut_off(&reach, &r, mission)
+                        || (r.demand.as_ref()).is_some_and(|d| demand::cut_off(&reach, d));
                     if cut && !r.cut_off {
                         news.push(Event::MissionCutOff {
                             player: p,
@@ -1332,6 +1351,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     r.scoring = true;
                     r.counts.clear();
                     r.targets.clear();
+                    r.demand = None;
                     r.cut_off = false;
                     r.travellers.clear();
                     r.gifts.clear();
@@ -1893,6 +1913,10 @@ pub struct MissionView {
     /// The rival cities it names. Public, as far as you know the city and have met its owner.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<TargetView>,
+    /// The payment it asks for, for a `Concession`: before it begins, what it would ask for now.
+    /// Public once begun, to those who have met both empires.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub demand: Option<DemandView>,
     /// Your own units on its `Voyage` or `Tour`, with the cities each has been to since it left.
     /// A voyage notes the mission's own city once the unit is far enough out.
     /// A list, since a view inside a tagged request can't be read back with numbers as keys.
@@ -1957,7 +1981,8 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                     Status::Locked => locked(state, q.id, slot),
                     // It names the same cities whichever city hosts it.
                     Status::Available | Status::Lost if own => {
-                        targets::preview(&reach, mission).err()
+                        let unpaid = demand::preview(&reach, mission).and_then(Result::err);
+                        unpaid.or_else(|| targets::preview(&reach, mission).err())
                     }
                     _ => None,
                 },
@@ -1991,6 +2016,12 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                         ))
                     })
                     .unwrap_or_default(),
+                demand: match r.filter(|r| r.active) {
+                    Some(r) => (r.demand.as_ref())
+                        .and_then(|d| demand::view(state, me, q.id, d, own.then_some(&reach))),
+                    None if own && open => demand::preview_view(&reach, mission),
+                    None => None,
+                },
                 travellers: r
                     .filter(|r| own && r.active)
                     .map(|r| r.travellers.clone().into_iter().collect())
@@ -2026,8 +2057,7 @@ fn host_cities(reach: &Reach, slot: Slot, mission: &Mission, visible: &BitSet) -
                     && unfit_seeing(state, reach, slot, c).is_none()
                     && move_blocker(state, reach, slot, c).is_none());
             let deeds: Vec<DeedProgress> = if fits {
-                let names = targets::preview(reach, mission).unwrap_or_default();
-                let fresh = record_with(state, p, c, mission, names);
+                let fresh = record_with(state, c, mission, reach);
                 if let Some((_, aim, _, _)) = targets::take(mission) {
                     targets = targets::views(state, p, p, aim, &fresh.targets, Some(reach));
                 }

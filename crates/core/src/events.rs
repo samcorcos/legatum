@@ -746,13 +746,17 @@ pub enum Event {
         era: u8,
         first: PlayerId,
     },
-    /// Mission trees (`missions`): an empire began a mission in `city`, called `name`. Own team only.
+    /// Mission trees (`missions`): an empire began a mission in `city`, called `name`. `asks` is
+    /// the rival it wants a payment from in a Peace, and the resource a turn, or 100 Gold. Own team
+    /// only, and the team of that rival, which learns the city only if it knows it.
     MissionBegun {
         player: PlayerId,
         chapter: u8,
         route: u8,
         city: CityId,
         name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asks: Option<(PlayerId, Option<crate::diplomacy::ResourceTerm>)>,
     },
     /// A mission was completed in `city`, or (`again`) a finished one scores once more. Public.
     MissionCompleted {
@@ -786,12 +790,15 @@ pub enum Event {
         why: crate::missions::Retarget,
     },
     /// A mission ended by itself because it can't be done any more: the cities it named that `lost`
-    /// lists left too few. Told to the empire's own team.
+    /// lists left too few, or `payer` can never pay it. Told to the empire's own team.
     MissionCancelled {
         player: PlayerId,
         chapter: u8,
         route: u8,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         lost: Vec<(String, crate::missions::Retarget)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        payer: Option<(PlayerId, crate::missions::Retarget)>,
     },
     /// No known route leads an army to the cities a mission names any more. It goes on. Told to the
     /// empire's own team, once each time the way closes.

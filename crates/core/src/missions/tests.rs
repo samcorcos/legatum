@@ -4,6 +4,8 @@ use crate::rules::cities::tests::{P0, P1, at, found, test_game};
 use crate::{resolve_turn, scoring, validate_orders};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The payment a mission asks for in a Peace.
+mod demand;
 /// The rival cities a mission names.
 mod named;
 /// Limited wars: what an army holds before a Peace gives it the city.
@@ -128,6 +130,7 @@ fn problems(f: Faction) -> Vec<String> {
         note("", "title over 40 or ambition over 130 characters".into());
     }
     let (mut work, mut garrison, mut great, mut peace, mut wonder, mut fights) = (0, 0, 0, 0, 0, 0);
+    let mut concessions = 0;
     let mut keeps: Vec<u8> = Vec::new();
     let mut fights_in = [0; CHAPTERS as usize];
     let mut sets: BTreeMap<String, &str> = BTreeMap::new();
@@ -227,6 +230,15 @@ fn problems(f: Faction) -> Vec<String> {
             > 1
         {
             say("one mission names one set of cities".into());
+        }
+        if let Some((_, want)) = super::demand::want(m) {
+            concessions += 1;
+            if m.deeds.iter().any(|d| matches!(d, Deed::Take { .. })) {
+                say("one War for two sets of cities".into());
+            }
+            if want != Want::Resource && f == Faction::Inca {
+                say("the Inca have no Gold".into());
+            }
         }
         if matches!(m.prize, Prize::Units { .. }) && !fight {
             say("units for a mission without a fight".into());
@@ -388,6 +400,11 @@ fn problems(f: Faction) -> Vec<String> {
                 "{work} projects, {garrison} garrisons, {great} great deeds, {peace} of Peace, {wonder} wonders, {fights} that need a fight"
             ),
         );
+    }
+    // One Peace never pays for two missions, and Gold paid in it counts as tribute too.
+    let tribute = deeds(f).any(|(_, m)| m.deeds.iter().any(|d| matches!(d, Deed::Tribute(_))));
+    if concessions > 1 || (concessions > 0 && tribute) {
+        note("", format!("{concessions} concessions, tribute: {tribute}"));
     }
     keeps.sort_unstable();
     if keeps.len() > 2 || keeps.windows(2).any(|w| w[1] - w[0] < 2) {

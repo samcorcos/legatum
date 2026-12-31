@@ -280,6 +280,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             count(n, "rival team", "rival teams")
         ),
         Deed::Take { aim, cities, terms } => take(whose, faction, aim, cities, terms),
+        Deed::Concession(want) => concession(whose, want),
         Deed::Ring(n) => {
             format!("Before it falls, have units on {n} land tiles beside it, or on all if fewer")
         }
@@ -386,8 +387,27 @@ fn take(whose: Whose, faction: Faction, aim: Aim, cities: u8, terms: Terms) -> S
     format!("{verb} {which}{end}")
 }
 
-/// "one of the 3 nearest rival cities on the coast". Nearest is by the
-/// army's route from any city at home, and only cities it can get to are named (`reach`).
+/// What a `Concession` asks for. The rival and the amount stand in the view (`demand`).
+fn concession(whose: Whose, want: Want) -> String {
+    let (you, gold) = (whose.pick("you", "them"), demand::GOLD);
+    match want {
+        Want::Resource => format!(
+            "Take a city from a rival with supplies {} lack, then give it back in a Peace that pays {you} in them, or {gold} Gold if nobody has any",
+            whose.subject()
+        ),
+        Want::Gold => format!(
+            "Take a city from the nearest rival, then give it back in a Peace that pays {you} {gold} Gold"
+        ),
+        Want::Richest => format!(
+            "Take a city from the richest rival {} can reach, then give it back in a Peace that pays {you} {gold} Gold",
+            whose.subject()
+        ),
+    }
+}
+
+/// "one of the nearest rival cities on the coast (up to 3 named)". Fewer may be known, and a mission
+/// loses names that can't be done any more. Nearest is by the army's route from any city at home,
+/// and only cities it can get to are named (`reach`).
 pub fn target_rule(whose: Whose, aim: Aim, cities: u8) -> String {
     let named = usize::from(cities) + super::targets::SPARE;
     let n = match cities {
@@ -395,23 +415,25 @@ pub fn target_rule(whose: Whose, aim: Aim, cities: u8) -> String {
         2 => "two".into(),
         n => n.to_string(),
     };
-    match aim {
-        Aim::Nearest => format!("{n} of the {named} nearest rival cities"),
-        Aim::Port => format!("{n} of the {named} nearest rival cities on the coast"),
-        Aim::River => format!("{n} of the {named} nearest rival cities on a river"),
-        Aim::Heights => {
-            format!("{n} of the {named} nearest rival cities next to Hills or Mountains")
-        }
+    let nearest = format!("{n} of the nearest");
+    let which = match aim {
+        Aim::Nearest => format!("{nearest} rival cities"),
+        Aim::Port => format!("{nearest} rival cities on the coast"),
+        Aim::River => format!("{nearest} rival cities on a river"),
+        Aim::Heights => format!("{nearest} rival cities next to Hills or Mountains"),
         Aim::Largest => format!(
-            "{n} of the {named} nearest cities of the largest rival {} can reach",
+            "{nearest} cities of the largest rival {} can reach",
             whose.subject()
         ),
-        Aim::Capital => format!("{n} of the {named} nearest rival capitals"),
-        Aim::Lost => format!(
-            "back a city {} lost (if none, {n} of the {named} nearest rival cities)",
-            whose.subject()
-        ),
-    }
+        Aim::Capital => format!("{nearest} rival capitals"),
+        Aim::Lost => {
+            return format!(
+                "back a city {} lost, or if none {nearest} rival cities (up to {named} named)",
+                whose.subject()
+            );
+        }
+    };
+    format!("{which} (up to {named} named)")
 }
 
 /// The people's great deed (`goals`) as a deed.
@@ -499,6 +521,9 @@ pub struct MissionText {
     /// Which deed names rival cities, if one does (`MissionView::targets`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub take: Option<usize>,
+    /// Which deed asks a rival for a payment, if one does (`MissionView::demand`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub concession: Option<usize>,
     /// What must happen to them once taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terms: Option<Terms>,
@@ -555,6 +580,7 @@ pub fn tree(faction: Faction) -> TreeText {
                     subsidy: m.deeds.iter().any(|d| matches!(d, Deed::Subsidy(_))),
                     grow: m.deeds.iter().position(|d| matches!(d, Deed::Grow(_))),
                     take: m.deeds.iter().position(|d| matches!(d, Deed::Take { .. })),
+                    concession: demand::want(m).map(|(i, _)| i),
                     terms: m.deeds.iter().find_map(|d| match d {
                         Deed::Take { terms, .. } => Some(*terms),
                         _ => None,

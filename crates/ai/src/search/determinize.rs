@@ -1115,6 +1115,7 @@ fn finished_mission(
         auto: false,
         cut_off: false,
         targets: Vec::new(),
+        demand: None,
         travellers: Default::default(),
         gifts: Default::default(),
         done_in: None,
@@ -1703,6 +1704,7 @@ mod tests {
         }
         v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().cities = 2;
         v.missions.push(MissionView {
+            demand: None,
             targets: Vec::new(),
             travellers: Default::default(),
             player: ENEMY,

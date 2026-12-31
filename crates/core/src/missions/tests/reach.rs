@@ -253,3 +253,61 @@ fn a_full_tree_searches_once_for_each_rival() {
     );
     assert_eq!(super::super::reach::searches() - before, 2);
 }
+
+/// What a full view of the missions costs on a large map: eight empires with eight towns each, all
+/// of it known, and three Wars. Run it by hand, before and after a change to the search:
+/// `cargo test -p legatum-core --release a_large_map -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement"]
+fn a_large_map_is_searched_quickly() {
+    let people = [
+        Faction::Russia,
+        Faction::Rome,
+        Faction::India,
+        Faction::Egypt,
+        Faction::Athens,
+        Faction::Celts,
+        Faction::Germany,
+        Faction::Sparta,
+    ];
+    let seats: Vec<_> = people.into_iter().zip(0..).collect();
+    let mut s = crate::rules::test_support::war_game(7, 120, 80, &seats);
+    for (seat, _) in people.iter().enumerate() {
+        let (x, y) = (15 + 28 * (seat as i32 % 4), 10 + 40 * (seat as i32 / 4));
+        for n in 0..8 {
+            found(
+                &mut s,
+                PlayerId(seat as u8),
+                at(x + 6 * (n % 4) - 9, y + 7 * (n / 4)),
+            );
+        }
+    }
+    (0..s.map.len()).for_each(|i| s.player_mut(P0).explored.set(i));
+    let teams = s.teams();
+    let mut d = crate::diplomacy::DiplomacyState::new(teams.iter().copied());
+    for a in &teams {
+        for b in teams.iter().filter(|b| *b > a) {
+            d.meet(*a, *b);
+        }
+    }
+    s.diplomacy = Some(d);
+    for (war, foe) in [1, 2, 5].into_iter().enumerate() {
+        set_war(&mut s, PlayerId(foe), Some(war as u32 + 1));
+    }
+    open_age(&mut s, 9);
+    let seen = s.player(P0).explored.clone();
+    let before = super::super::reach::searches();
+    let mut times: Vec<_> = (0..15)
+        .map(|_| {
+            let start = std::time::Instant::now();
+            std::hint::black_box(views(&s, P0, &seen));
+            start.elapsed()
+        })
+        .collect();
+    times.sort();
+    let searches = (super::super::reach::searches() - before) / times.len();
+    println!(
+        "median {:?}, {searches} searches a view",
+        times[times.len() / 2]
+    );
+}

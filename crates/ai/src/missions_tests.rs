@@ -28,6 +28,7 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
     v.diplomacy.met = vec![TeamId(2)];
     v.missions.push(MissionView {
         targets: Vec::new(),
+        demand: None,
         travellers: Default::default(),
         player: ME,
         chapter: s.chapter,
@@ -816,6 +817,7 @@ fn the_first_of_a_pair_is_worth_more_than_a_leftover() {
     let leftover = Slot::new(2, 2).unwrap();
     let mut done = MissionView {
         targets: Vec::new(),
+        demand: None,
         travellers: Default::default(),
         player: ME,
         chapter: 2,
@@ -1210,6 +1212,7 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
             auto: false,
             cut_off: false,
             targets: Vec::new(),
+            demand: None,
             travellers: Default::default(),
             gifts: BTreeMap::new(),
             done_in: None,

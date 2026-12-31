@@ -275,6 +275,7 @@ mod late_capture_value_tests {
         }
         if held {
             view.missions.push(MissionView {
+                demand: None,
                 targets: Vec::new(),
                 travellers: Default::default(),
                 player: ENEMY,

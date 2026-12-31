@@ -173,6 +173,14 @@ impl Concession {
     }
 }
 
+/// Whether `p` has seen the Mine of the deposit on tile `i` working.
+pub(crate) fn works_as_seen(p: &crate::state::Player, i: usize, resource: Resource) -> bool {
+    (p.tile_memory.get(i).and_then(Option::as_ref)).is_some_and(|m| {
+        let kind = crate::improvements::kind_for(resource);
+        m.improved && !m.pillaged && m.terrain_improvement.is_none_or(|k| k == kind)
+    })
+}
+
 /// Each city's strategic output a turn in `payer`'s hands, as far as both empires can tell: the
 /// deposits both know, and the Mines both have seen working. What only the payer knows, such as a
 /// technology that adds to it, is left out.
@@ -199,12 +207,7 @@ fn known_output(
             .cities
             .get(&city)
             .is_some_and(|c| state.map.index(c.pos) == Some(i));
-        let mine = |p: &&crate::state::Player| {
-            (p.tile_memory.get(i).and_then(Option::as_ref)).is_some_and(|m| {
-                let kind = crate::improvements::kind_for(resource);
-                m.improved && !m.pillaged && m.terrain_improvement.is_none_or(|k| k == kind)
-            })
-        };
+        let mine = |p: &&crate::state::Player| works_as_seen(p, i, resource);
         let mined = centre || both.iter().all(mine);
         let faction = state.player(payer).faction;
         *out.entry(city).or_default().entry(resource).or_default() +=

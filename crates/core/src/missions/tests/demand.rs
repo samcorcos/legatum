@@ -1,0 +1,849 @@
+//! The payment a mission asks for in a Peace (`missions::demand`): whom it asks and for how much,
+//! what counts as paid, and what ends it.
+use super::super::demand::{self, Demand, GOLD, IMPOSED_NEEDS, Quote};
+use super::named::{Field, field, set_war};
+use super::*;
+use crate::concessions::{Concession, RATE_PER_CITY, Record};
+use crate::diplomacy::ResourceTerm;
+use crate::game::spawn_unit;
+use crate::industry::SupplyKind;
+use crate::limited_wars::WarToll;
+use crate::resources::Resource;
+use crate::rules::battle;
+use crate::rules::test_support::stock;
+use crate::stockpile;
+
+const P2: PlayerId = PlayerId(2);
+
+/// The field with trade on and an empty treasury each.
+fn arena() -> Field {
+    let mut f = field();
+    f.s.setup.deals = true;
+    for p in [P0, P1, P2] {
+        f.s.player_mut(p).gold = 0;
+    }
+    f
+}
+
+fn quote(s: &GameState, want: Want) -> Result<Quote, String> {
+    let town = s.cities_of(P0).last().unwrap().id;
+    let (_, m) = hand_made(s, town, &[Deed::Concession(want)]);
+    demand::preview(&Reach::new(s, P0), &m).unwrap()
+}
+
+/// Whom it asks, and for what a turn (None is Gold).
+fn asked(s: &GameState, want: Want) -> (PlayerId, Option<(Resource, i32)>) {
+    let d = quote(s, want).unwrap().demand;
+    (d.payer, d.resource.map(|t| (t.resource, t.amount)))
+}
+
+fn ally(s: &mut GameState, foe: PlayerId) {
+    let teams = (s.team_of(P0), s.team_of(foe));
+    s.diplomacy
+        .as_mut()
+        .unwrap()
+        .start_alliance(teams.0, teams.1);
+}
+
+/// `n` deposits in the land of `city`, not worked.
+fn deposits(s: &mut GameState, city: CityId, resource: Resource, n: usize) -> Vec<Hex> {
+    let at = s.cities[&city].pos;
+    let mut ring: Vec<Hex> = at.neighbors().into_iter().collect();
+    ring.sort();
+    ring.truncate(n);
+    for h in &ring {
+        s.map.get_mut(*h).unwrap().resource = Some(resource);
+    }
+    ring
+}
+
+/// P0 and P1 know Iron and P0 can train a unit that needs it, with none in stock.
+fn short_of_iron(s: &mut GameState) {
+    for p in [P0, P1, P2] {
+        s.player_mut(p).techs.insert(TechId::IronWorking);
+    }
+    crate::rules::test_support::know_eras_before(s, P0, 3);
+    stock(s, P0, &[]);
+}
+
+#[test]
+fn gold_is_asked_of_the_nearest_empire_that_uses_it() {
+    let mut f = arena();
+    assert_eq!(asked(&f.s, Want::Gold), (P1, None));
+    let close = found(&mut f.s, P2, at(16, 4));
+    let q = quote(&f.s, Want::Gold).unwrap();
+    assert_eq!((q.demand.payer, q.city), (P2, close));
+    // An ally is never asked, nor an empire without Gold.
+    let mut friends = f.s.clone();
+    ally(&mut friends, P2);
+    assert_eq!(asked(&friends, Want::Gold), (P1, None));
+    let mut inca = f.s.clone();
+    inca.player_mut(P2).faction = Faction::Inca;
+    assert_eq!(asked(&inca, Want::Gold), (P1, None));
+    inca.player_mut(P0).faction = Faction::Inca;
+    let why = quote(&inca, Want::Gold).unwrap_err();
+    assert_eq!(why, "No rival you can reach could pay you");
+}
+
+/// No treasury blocks a mission for Gold: a signed Peace may wait until the 100 are there.
+#[test]
+fn the_richest_is_the_empire_with_the_most_gold_the_army_can_get_to() {
+    let mut f = arena();
+    let close = found(&mut f.s, P2, at(16, 4));
+    let gold = |one, two| {
+        let mut s = f.s.clone();
+        s.player_mut(P1).gold = one;
+        s.player_mut(P2).gold = two;
+        s
+    };
+    let poor = quote(&gold(GOLD - 1, 0), Want::Richest).unwrap_err();
+    assert_eq!(poor, "No rival you can reach has 100 Gold");
+    assert_eq!(asked(&gold(GOLD, 99), Want::Richest), (P1, None));
+    assert_eq!(asked(&gold(300, 301), Want::Richest), (P2, None));
+    // Equal: the nearer one.
+    assert_eq!(asked(&gold(300, 300), Want::Richest), (P2, None));
+    // The richest behind mountains gives way.
+    let mut shut = gold(200, 900);
+    for h in shut.cities[&close].pos.neighbors() {
+        shut.map.get_mut(h).unwrap().terrain = Terrain::Mountains;
+    }
+    assert_eq!(asked(&shut, Want::Richest), (P1, None));
+}
+
+#[test]
+fn a_resource_is_asked_of_the_nearest_supplier_at_the_rate_one_city_brings() {
+    let mut f = arena();
+    let close = found(&mut f.s, P2, at(16, 4));
+    short_of_iron(&mut f.s);
+    // Nobody has it: 100 Gold instead.
+    assert_eq!(asked(&f.s, Want::Resource), (P2, None));
+    for (n, rate) in [(1, 2), (2, 4), (4, 4)] {
+        let mut s = f.s.clone();
+        deposits(&mut s, f.near, Resource::Iron, n);
+        let q = quote(&s, Want::Resource).unwrap();
+        assert_eq!(
+            asked(&s, Want::Resource),
+            (P1, Some((Resource::Iron, rate)))
+        );
+        assert_eq!((q.lacks, q.output), (stockpile::COST, 2 * n as i32));
+        assert!(rate <= RATE_PER_CITY);
+        // The nearer supplier is asked, though it has less.
+        deposits(&mut s, close, Resource::Iron, 1);
+        assert_eq!(asked(&s, Want::Resource), (P2, Some((Resource::Iron, 2))));
+    }
+}
+
+#[test]
+fn what_is_in_stock_or_owed_already_is_not_asked_for() {
+    let mut f = arena();
+    short_of_iron(&mut f.s);
+    deposits(&mut f.s, f.near, Resource::Iron, 2);
+    let iron = |n| (P1, Some((Resource::Iron, n)));
+    assert_eq!(asked(&f.s, Want::Resource), iron(4));
+    let mut full = f.s.clone();
+    stock(&mut full, P0, &[(SupplyKind::Iron, stockpile::COST)]);
+    assert_eq!(asked(&full, Want::Resource), (P1, None));
+    let mut few = f.s.clone();
+    stock(&mut few, P0, &[(SupplyKind::Iron, stockpile::COST - 1)]);
+    assert_eq!(quote(&few, Want::Resource).unwrap().lacks, 1);
+    // What it pays this team already is taken off.
+    let mut owing = f.s.clone();
+    let running = record_of(&owing, Some(2), 0, vec![f.far]);
+    owing.diplomacy.as_mut().unwrap().concessions.push(running);
+    assert_eq!(asked(&owing, Want::Resource), iron(2));
+}
+
+/// A shortage of something nobody can use or see yet is no shortage.
+#[test]
+fn oil_is_asked_for_only_once_combustion_shows_it() {
+    let mut f = arena();
+    for p in [P0, P1] {
+        f.s.player_mut(p).techs.extend(TechId::ALL);
+        f.s.player_mut(p).techs.remove(&TechId::Combustion);
+    }
+    let all: Vec<_> = [
+        SupplyKind::Iron,
+        SupplyKind::Niter,
+        SupplyKind::Coal,
+        SupplyKind::Silicon,
+    ]
+    .map(|k| (k, 99))
+    .into();
+    stock(&mut f.s, P0, &all);
+    deposits(&mut f.s, f.near, Resource::Oil, 2);
+    assert_eq!(asked(&f.s, Want::Resource), (P1, None));
+    f.s.player_mut(P0).techs.insert(TechId::Combustion);
+    assert_eq!(asked(&f.s, Want::Resource), (P1, None), "Rome can't see it");
+    f.s.player_mut(P1).techs.insert(TechId::Combustion);
+    assert_eq!(asked(&f.s, Want::Resource), (P1, Some((Resource::Oil, 4))));
+}
+
+/// Two games the player can't tell apart show the same cards.
+#[test]
+fn deposits_in_the_fog_or_on_free_land_change_nothing() {
+    let mut f = arena();
+    short_of_iron(&mut f.s);
+    open_age(&mut f.s, 9);
+    f.s.player_mut(P0).faction = Faction::Byzantium;
+    f.s.player_mut(P0).techs.insert(TechId::IronWorking);
+    let i = |s: &GameState, h| s.map.index(h).unwrap();
+    let spots: Vec<Hex> = f.s.cities[&f.near].pos.neighbors().into_iter().collect();
+    let mut seen = BitSet::new(f.s.map.len());
+    for n in 0..f.s.map.len() {
+        if spots.iter().all(|h| i(&f.s, *h) != n) {
+            seen.set(n);
+        }
+    }
+    f.s.player_mut(P0).explored = seen;
+    // One side stays open, so there is a way.
+    let gap = i(&f.s, spots[0]);
+    f.s.player_mut(P0).explored.set(gap);
+    let shown = |s: &GameState| {
+        let v = views(s, P0, &s.player(P0).explored);
+        serde_json::to_string(&v).unwrap()
+    };
+    let plain = shown(&f.s);
+    assert!(plain.contains("\"demand\""), "{plain}");
+    let mut fog = f.s.clone();
+    for h in &spots[1..] {
+        fog.map.get_mut(*h).unwrap().resource = Some(Resource::Iron);
+    }
+    assert_eq!(shown(&fog), plain);
+    // In sight, but nobody's.
+    let mut free = f.s.clone();
+    free.map.get_mut(at(12, 7)).unwrap().resource = Some(Resource::Iron);
+    free.map.get_mut(at(12, 7)).unwrap().owner = None;
+    free.map.get_mut(at(12, 7)).unwrap().city = None;
+    assert_eq!(asked(&free, Want::Resource), (P1, None));
+    let seen = f.s.map.len();
+    (0..seen).for_each(|n| fog.player_mut(P0).explored.set(n));
+    assert_eq!(asked(&fog, Want::Resource), (P1, Some((Resource::Iron, 4))));
+}
+
+#[test]
+fn nobody_to_ask_says_why() {
+    let f = arena();
+    for want in [Want::Resource, Want::Gold, Want::Richest] {
+        let mut off = f.s.clone();
+        off.setup.deals = false;
+        assert_eq!(quote(&off, want).unwrap_err(), crate::diplomacy::DEALS_OFF);
+        let mut friends = f.s.clone();
+        ally(&mut friends, P1);
+        assert_eq!(
+            quote(&friends, want).unwrap_err(),
+            "Needs a rival city you have found. Explore to find one"
+        );
+        let mut shut = f.s.clone();
+        for x in 0..20 {
+            shut.map.get_mut(at(x, 7)).unwrap().terrain = Terrain::Mountains;
+        }
+        assert_eq!(
+            quote(&shut, want).unwrap_err(),
+            "No known route to a rival that could pay"
+        );
+    }
+}
+
+/// The mission of each people that asks for a payment.
+fn concession_slot(faction: Faction) -> Option<Slot> {
+    Slot::all().find(|s| super::super::demand::want(s.mission(faction)).is_some())
+}
+
+#[test]
+fn six_peoples_ask_for_a_payment() {
+    let asks: Vec<_> = Faction::ALL
+        .into_iter()
+        .filter_map(|f| {
+            let slot = concession_slot(f)?;
+            let want = super::super::demand::want(slot.mission(f))?.1;
+            Some((f, (slot.chapter, slot.route), want))
+        })
+        .collect();
+    for wanted in [
+        (Faction::Aztecs, (2, 2), Want::Gold),
+        (Faction::Byzantium, (5, 1), Want::Resource),
+        (Faction::Germany, (5, 1), Want::Gold),
+        (Faction::Rome, (6, 1), Want::Richest),
+        (Faction::Russia, (6, 2), Want::Resource),
+        (Faction::Switzerland, (3, 1), Want::Gold),
+    ] {
+        assert!(asks.contains(&wanted), "{wanted:?} in {asks:?}");
+    }
+    assert_eq!(asks.len(), 6);
+}
+
+/// A record in the ledger of what Rome pays P0: a resource a turn, or Gold.
+fn record_of(s: &GameState, rate: Option<i32>, gold: i32, returned: Vec<CityId>) -> Record {
+    Record {
+        proposal: crate::diplomacy::ProposalId(9),
+        war: Some(1),
+        signed_turn: s.turn,
+        terms: Concession {
+            payer: P1,
+            recipient: P0,
+            gold,
+            resource: rate.map(|amount| ResourceTerm {
+                resource: Resource::Iron,
+                amount,
+            }),
+            at_once: false,
+        },
+        returned,
+        imposed: false,
+        gold_paid: gold,
+        paid: rate.into_iter().collect(),
+        ended: None,
+    }
+}
+
+/// A mission for a payment under way since last turn, at War with Rome, and a town of Rome's taken
+/// by hand.
+struct Attempt {
+    s: GameState,
+    slot: Slot,
+    town: CityId,
+    taken: CityId,
+}
+
+fn attempt(faction: Faction) -> Attempt {
+    let Field {
+        mut s, town, near, ..
+    } = arena();
+    s.turn = 10;
+    s.player_mut(P0).faction = faction;
+    s.player_mut(P1).gold = 400;
+    let (a, b) = (s.team_of(P0), s.team_of(P1));
+    s.diplomacy.as_mut().unwrap().limited.tolls = vec![WarToll {
+        a: a.min(b),
+        b: a.max(b),
+        since: 1,
+        units_lost: [0; 2],
+        cities_destroyed: [0; 2],
+        countdown: None,
+    }];
+    open_age(&mut s, 9);
+    let slot = concession_slot(faction).unwrap();
+    begin(&mut s, slot, town);
+    Attempt {
+        s,
+        slot,
+        town,
+        taken: near,
+    }
+}
+
+impl Attempt {
+    fn demand(&self) -> &Demand {
+        let r = record(&self.s, P0, self.slot).expect("the mission goes on");
+        r.demand.as_ref().unwrap()
+    }
+
+    /// The army takes the town by assault, and the turn ends.
+    fn storm(&mut self) {
+        let mut events = vec![battle_with(P1, 10)];
+        battle::capture_city(&mut self.s, self.taken, P0, &mut events);
+        let at = self.s.cities[&self.taken].pos;
+        spawn_unit(&mut self.s, P0, UnitKind::Spearman, at);
+        update(&mut self.s, &mut events);
+        self.s.turn += 1;
+    }
+
+    fn offer(&self, imposed: bool, gold: i32) -> Order {
+        Order::ProposeSettlement {
+            to: self.s.team_of(P1),
+            cities: Vec::new(),
+            impose: imposed,
+            concession: Some(Concession {
+                payer: P1,
+                recipient: P0,
+                gold,
+                resource: None,
+                at_once: false,
+            }),
+        }
+    }
+
+    fn turn(&mut self, orders: &[(PlayerId, Order)]) -> Vec<Event> {
+        let mut by: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
+        for (p, o) in orders {
+            by.entry(*p).or_default().push(o.clone());
+        }
+        for (p, list) in &by {
+            let bad = validate_orders(&self.s, *p, list);
+            assert!(bad.is_empty(), "{list:?}: {bad:?}");
+        }
+        let (s, events) = resolve_turn(&self.s, &by);
+        self.s = s;
+        events
+    }
+
+    /// P0 offers, and Rome signs the turn after.
+    fn sign(&mut self, gold: i32) -> Vec<Event> {
+        let offer = self.offer(false, gold);
+        self.turn(&[(P0, offer)]);
+        let open = &self.s.diplomacy.as_ref().unwrap().proposals;
+        let yes = Order::RespondToProposal {
+            proposal: open.first().unwrap().id,
+            accept: true,
+            explanation: None,
+        };
+        self.turn(&[(P1, yes)])
+    }
+
+    /// The Peace is made by hand with this in the ledger, and the turn ends.
+    fn settle(&mut self, r: Record) {
+        let city = self.s.cities.get_mut(&self.taken).unwrap();
+        city.owner = P1;
+        city.occupied_from = None;
+        set_war(&mut self.s, P1, None);
+        let d = self.s.diplomacy.as_mut().unwrap();
+        d.concessions.push(r);
+        update(&mut self.s, &mut Vec::new());
+    }
+}
+
+fn battle_with(foe: PlayerId, damage: i32) -> Event {
+    Event::Battle {
+        attacker: UnitId(900).into(),
+        attacker_owner: P0,
+        defender: Defender::Unit {
+            unit: UnitId(901),
+            owner: foe,
+            unit_kind: UnitKind::Spearman,
+        },
+        at: at(9, 9),
+        attacker_at: None,
+        attacker_strength: Default::default(),
+        defender_strength: Default::default(),
+        damage_to_attacker: 0,
+        damage_to_defender: damage,
+        attacker_roll: 0,
+        defender_roll: 0,
+        attacker_hp_after: 0,
+        defender_hp_after: 0,
+        ranged: false,
+        air_strike: false,
+        meeting: false,
+        defender_leaving: false,
+    }
+}
+
+/// The whole of it, through real turns: a town taken, given back, and 100 Gold signed for it.
+#[test]
+fn a_signed_hundred_for_a_town_given_back_finishes_it() {
+    let mut a = attempt(Faction::Switzerland);
+    a.storm();
+    assert!(a.demand().fought && a.demand().taken.contains(&a.taken));
+    let v = views(&a.s, P0, &a.s.player(P0).explored);
+    let card = v
+        .iter()
+        .find(|m| m.demand.as_ref().is_some_and(|d| !d.taken.is_empty()));
+    let card = card.unwrap().demand.clone().unwrap();
+    assert_eq!(
+        (card.gold, card.fought, card.taken),
+        (GOLD, true, vec![a.taken])
+    );
+    a.sign(GOLD);
+    assert!(a.demand().done);
+    assert!(!a.s.at_war(P0, P1));
+    assert_eq!(a.s.cities[&a.taken].owner, P1);
+    // Reloaded, it still is, and one more turn takes nothing back.
+    let json = serde_json::to_string(&a.s).unwrap();
+    a.s = serde_json::from_str(&json).unwrap();
+    crate::validation::check_state(&a.s).unwrap();
+    a.turn(&[]);
+    assert!(a.demand().done);
+    // Its other deed was all that was missing.
+    let town = a.s.cities.get_mut(&a.town).unwrap();
+    (town.walls_level, town.walls_upgrades) = (1, 1);
+    let events = a.turn(&[]);
+    let finished = |e: &Event| matches!(e, Event::MissionCompleted { player: P0, .. });
+    assert!(events.iter().any(finished), "{events:?}");
+}
+
+/// 99 signed ends the attempt, not the mission: another War can still do it.
+#[test]
+fn ninety_nine_is_not_a_hundred_and_another_war_may_try_again() {
+    let mut a = attempt(Faction::Switzerland);
+    a.storm();
+    a.sign(GOLD - 1);
+    let d = a.demand().clone();
+    assert!(
+        !d.done && !d.fought && d.taken.is_empty() && d.war.is_none(),
+        "{d:?}"
+    );
+    set_war(&mut a.s, P1, Some(2));
+    a.s.player_mut(P1).gold = 400;
+    a.storm();
+    assert!(a.demand().fought);
+    a.sign(GOLD);
+    assert!(a.demand().done);
+}
+
+/// An imposed Peace takes at most half the treasury.
+#[test]
+fn an_imposed_peace_needs_two_hundred_in_the_treasury() {
+    for (gold, done) in [(IMPOSED_NEEDS, true), (IMPOSED_NEEDS - 1, false)] {
+        let mut a = attempt(Faction::Switzerland);
+        a.storm();
+        // Rome holds no free city, so it can't refuse.
+        let left: Vec<CityId> = a.s.cities_of(P1).map(|c| c.id).collect();
+        for city in left {
+            battle::capture_city(&mut a.s, city, P0, &mut Vec::new());
+            let at = a.s.cities[&city].pos;
+            spawn_unit(&mut a.s, P0, UnitKind::Spearman, at);
+        }
+        a.s.player_mut(P1).gold = gold;
+        let order = a.offer(true, GOLD);
+        a.turn(&[(P0, order)]);
+        assert!(!a.s.at_war(P0, P1));
+        assert_eq!(a.demand().done, done, "{gold}: {:?}", a.demand());
+    }
+}
+
+/// The army must do it all itself, in one War: fight, take the town, and give that town back.
+#[test]
+fn a_payment_nobody_fought_for_does_not_count() {
+    let paid = |a: &Attempt, city| record_of(&a.s, None, GOLD, vec![city]);
+    // No battle.
+    let mut a = attempt(Faction::Switzerland);
+    let mut fall = Vec::new();
+    battle::capture_city(&mut a.s, a.taken, P0, &mut fall);
+    update(&mut a.s, &mut fall);
+    a.s.turn += 1;
+    let r = paid(&a, a.taken);
+    a.settle(r);
+    assert!(!a.demand().done);
+    // A battle without damage.
+    let mut a = attempt(Faction::Switzerland);
+    update(&mut a.s, &mut vec![battle_with(P1, 0), battle_with(P2, 10)]);
+    assert!(!a.demand().fought);
+    // Another city given back than the one it took.
+    let mut a = attempt(Faction::Switzerland);
+    a.storm();
+    let other = a.s.cities_of(P1).next().unwrap().id;
+    let r = paid(&a, other);
+    a.settle(r);
+    assert!(!a.demand().done);
+    // Another empire is paid.
+    let mut a = attempt(Faction::Switzerland);
+    a.storm();
+    let mut r = paid(&a, a.taken);
+    r.terms.recipient = P2;
+    a.settle(r);
+    assert!(!a.demand().done);
+    // Everything as it should be.
+    let mut a = attempt(Faction::Switzerland);
+    a.storm();
+    let r = paid(&a, a.taken);
+    a.settle(r);
+    assert!(a.demand().done);
+}
+
+/// What happens on the turn it begins comes before it.
+#[test]
+fn a_town_taken_as_the_mission_begins_does_not_count() {
+    let mut a = attempt(Faction::Switzerland);
+    let started = a.s.turn;
+    let key = a.slot.key();
+    a.s.player_mut(P0).missions.get_mut(&key).unwrap().started = started;
+    a.storm();
+    assert!(!a.demand().fought && a.demand().taken.is_empty());
+}
+
+/// Russia's Iron: the first turn's payment has to arrive in full, and a sum at once is another deal.
+#[test]
+fn a_resource_counts_when_the_first_payment_arrives_in_full() {
+    let run = |change: &dyn Fn(&mut Record)| {
+        let mut a = attempt(Faction::Russia);
+        short_of_iron(&mut a.s);
+        let key = a.slot.key();
+        let term = ResourceTerm {
+            resource: Resource::Iron,
+            amount: 4,
+        };
+        let far = a.s.cities_of(P1).next().unwrap().id;
+        deposits(&mut a.s, far, Resource::Iron, 2);
+        let r = a.s.player_mut(P0).missions.get_mut(&key).unwrap();
+        r.demand.as_mut().unwrap().resource = Some(term);
+        a.storm();
+        let mut r = record_of(&a.s, Some(4), 0, vec![a.taken]);
+        change(&mut r);
+        a.settle(r);
+        a.demand().done
+    };
+    assert!(run(&|_| ()));
+    assert!(!run(&|r| r.paid = vec![3]), "a short first turn");
+    assert!(!run(&|r| r.paid.clear()));
+    assert!(!run(&|r| r.terms.at_once = true), "all at once");
+    let less = |r: &mut Record| {
+        r.terms.resource.as_mut().unwrap().amount = 3;
+        r.paid = vec![3];
+    };
+    assert!(!run(&less));
+    assert!(!run(
+        &|r| r.terms.resource.as_mut().unwrap().resource = Resource::Niter
+    ));
+    assert!(!run(&|r| r.signed_turn -= 1), "an older Peace");
+}
+
+/// Real turns with a real delivery, in full and short.
+#[test]
+fn a_real_delivery_finishes_or_fails_it() {
+    for (deposits_left, done) in [(true, true), (false, false)] {
+        let mut a = attempt(Faction::Russia);
+        short_of_iron(&mut a.s);
+        let home = a.s.cities_of(P1).next().unwrap().id;
+        let ring = deposits(&mut a.s, home, Resource::Iron, 2);
+        begin(&mut a.s, a.slot, a.town);
+        let term = a.demand().resource.unwrap();
+        assert_eq!((term.resource, term.amount), (Resource::Iron, 4));
+        a.storm();
+        stock(&mut a.s, P1, &[]);
+        let mut offer = a.offer(false, 0);
+        if let Order::ProposeSettlement { concession, .. } = &mut offer {
+            concession.as_mut().unwrap().resource = Some(term);
+        }
+        a.turn(&[(P0, offer)]);
+        if !deposits_left {
+            // Raiders on both tiles this turn: nothing arrives.
+            stock(&mut a.s, P1, &[]);
+            for h in &ring {
+                spawn_unit(&mut a.s, P2, UnitKind::Spearman, *h);
+            }
+        }
+        let open = &a.s.diplomacy.as_ref().unwrap().proposals;
+        let yes = Order::RespondToProposal {
+            proposal: open.first().unwrap().id,
+            accept: true,
+            explanation: None,
+        };
+        a.turn(&[(P1, yes)]);
+        let ledger = &a.s.diplomacy.as_ref().unwrap().concessions;
+        let first = ledger[0].paid[0];
+        assert_eq!(a.demand().done, first >= 4, "paid {first}");
+        assert_eq!(first >= 4, done, "paid {first}");
+    }
+}
+
+/// Once begun, the payer and the sum stay whatever the game does.
+#[test]
+fn nothing_changes_the_payer_or_the_sum_once_it_has_begun() {
+    let mut a = attempt(Faction::Rome);
+    a.s.player_mut(P1).faction = Faction::India;
+    let before = a.demand().clone();
+    assert_eq!((before.payer, before.resource), (P1, None));
+    found(&mut a.s, P2, at(16, 4));
+    a.s.player_mut(P2).gold = 900;
+    a.s.player_mut(P1).gold = 0;
+    a.turn(&[]);
+    assert_eq!(a.demand().payer, P1);
+    // Stopped and begun again, it asks the richest there is now, and nothing is kept.
+    a.storm();
+    let stop = Order::PursueMission {
+        chapter: a.slot.chapter,
+        route: a.slot.route,
+        city: None,
+    };
+    a.turn(&[(P0, stop)]);
+    assert!(record(&a.s, P0, a.slot).is_none_or(|r| !r.active));
+    begin(&mut a.s, a.slot, a.town);
+    let after = a.demand();
+    assert_eq!(
+        (after.payer, after.fought, after.taken.len()),
+        (P2, false, 0)
+    );
+}
+
+fn cancelled(events: &[Event]) -> Option<(PlayerId, Retarget)> {
+    events.iter().find_map(|e| match e {
+        Event::MissionCancelled { payer, .. } => *payer,
+        _ => None,
+    })
+}
+
+#[test]
+fn it_ends_only_when_that_empire_can_never_pay() {
+    let end = |change: &dyn Fn(&mut Attempt)| {
+        let mut a = attempt(Faction::Switzerland);
+        change(&mut a);
+        let mut events = Vec::new();
+        update(&mut a.s, &mut events);
+        assert_eq!(
+            cancelled(&events).is_some(),
+            !record(&a.s, P0, a.slot).is_some_and(|r| r.active)
+        );
+        cancelled(&events)
+    };
+    assert_eq!(end(&|_| ()), None);
+    assert_eq!(
+        end(&|a| a.s.player_mut(P1).gold = 0),
+        None,
+        "a poor empire may earn it"
+    );
+    assert_eq!(end(&|a| set_war(&mut a.s, P1, None)), None, "Peace");
+    assert_eq!(end(&|a| ally(&mut a.s, P1)), Some((P1, Retarget::Allied)));
+    let fallen = end(&|a| a.s.player_mut(P1).alive = false);
+    assert_eq!(fallen, Some((P1, Retarget::Fallen)));
+}
+
+#[test]
+fn a_resource_mission_ends_when_the_deposits_are_gone_for_good() {
+    let end = |change: &dyn Fn(&mut GameState, &[Hex])| {
+        let mut a = attempt(Faction::Russia);
+        short_of_iron(&mut a.s);
+        let ring = deposits(&mut a.s, a.taken, Resource::Iron, 2);
+        begin(&mut a.s, a.slot, a.town);
+        assert_eq!(a.demand().resource.unwrap().amount, 4);
+        change(&mut a.s, &ring);
+        let mut events = Vec::new();
+        update(&mut a.s, &mut events);
+        cancelled(&events)
+    };
+    let near = attempt(Faction::Russia).taken;
+    assert_eq!(end(&|_, _| ()), None);
+    let raided = |s: &mut GameState, ring: &[Hex]| {
+        ring.iter()
+            .for_each(|h| s.map.get_mut(*h).unwrap().pillaged = true)
+    };
+    assert_eq!(end(&raided), None);
+    // Held by an army, the town may still go home in the Peace.
+    assert_eq!(
+        end(&|s, _| battle::capture_city(s, near, P0, &mut Vec::new())),
+        None
+    );
+    assert_eq!(
+        end(&|s, _| s.cities.get_mut(&near).unwrap().owner = P2),
+        Some((P1, Retarget::Barren))
+    );
+}
+
+/// One Peace pays one mission: the older of the two that wait for it.
+#[test]
+fn one_city_given_back_pays_one_mission() {
+    let returns = |s: &Slot| {
+        targets::take(s.mission(Faction::Germany)).is_some_and(|(.., t)| t == Terms::Return)
+    };
+    let other = Slot::all().find(returns).unwrap();
+    for older_first in [true, false] {
+        let mut a = attempt(Faction::Germany);
+        a.storm();
+        let home = a.s.cities_of(P0).next().unwrap().id;
+        let mut r = record(&a.s, P0, a.slot).unwrap().clone();
+        r.city = home;
+        r.demand = None;
+        r.targets = vec![Target {
+            taken: Some(a.s.turn - 1),
+            city: a.taken,
+            name: String::new(),
+            owner: P1,
+            own: false,
+            captor: None,
+            ringed: false,
+            done: false,
+        }];
+        r.started = if older_first { 1 } else { 10 };
+        let key = other.key();
+        a.s.player_mut(P0).missions.insert(key, r);
+        let r = record_of(&a.s, None, GOLD, vec![a.taken]);
+        a.settle(r);
+        let target = &record(&a.s, P0, other).unwrap().targets;
+        let gave = target.first().is_some_and(|t| t.done);
+        assert_eq!((a.demand().done, gave), (!older_first, older_first));
+    }
+}
+
+/// A new rival city or a full treasury can never close a tree: whoever has nobody to ask still
+/// finishes the seventh Age and opens the last.
+#[test]
+fn every_people_finishes_without_anybody_to_ask() {
+    let alone: [fn(&mut GameState); 4] = [
+        |s| s.cities.retain(|_, c| c.owner == P0),
+        |s| {
+            ally(s, P1);
+            ally(s, P2);
+        },
+        |s| s.setup.deals = false,
+        |s| s.players.iter_mut().for_each(|p| p.gold = 0),
+    ];
+    for f in Faction::ALL {
+        for (n, change) in alone.iter().enumerate() {
+            let Field { mut s, town, .. } = arena();
+            let third = found(&mut s, P0, at(17, 4));
+            let fourth = found(&mut s, P0, at(4, 9));
+            s.player_mut(P0).faction = f;
+            s.player_mut(P0).techs.extend(TechId::ALL);
+            open_age(&mut s, 9);
+            change(&mut s);
+            let open = |x: &Slot| x.chapter == CHAPTERS - 1 && always_open(x.mission(f));
+            let seventh = Slot::all().find(open).expect("an independent mission");
+            finish(&mut s, slot(6, 1), third);
+            let why = |x| city_blocker(&s, P0, x, town);
+            assert_eq!(why(seventh), None, "{f:?} {n}");
+            let last = slot(CHAPTERS, 1);
+            assert!(locked(&s, P0, last).is_some());
+            begin(&mut s, seventh, town);
+            do_deeds(&mut s, seventh, town, &[third, fourth]);
+            let mut events = Vec::new();
+            update(&mut s, &mut events);
+            let r = record(&s, P0, seventh).unwrap();
+            assert!(
+                r.done.is_some(),
+                "{f:?} {n}: {:?}",
+                seventh.mission(f).deeds
+            );
+            assert_eq!(locked(&s, P0, last), None, "{f:?} {n}");
+        }
+    }
+}
+
+/// Do everything an independent mission asks for, by hand.
+fn do_deeds(s: &mut GameState, x: Slot, town: CityId, others: &[CityId]) {
+    let deeds = x.mission(s.player(P0).faction).deeds;
+    let hub = s.cities[&town].pos;
+    for (i, d) in deeds.iter().enumerate() {
+        let mut counted = 0;
+        let city = s.cities.get_mut(&town).unwrap();
+        match *d {
+            Deed::Grow(n) => city.population += n,
+            Deed::Build(b) => drop(city.buildings.insert(b)),
+            Deed::Fortify(n) => (city.walls_level, city.walls_upgrades) = (1, n),
+            Deed::Road | Deed::Link(_) => {
+                let mut ends: Vec<Hex> = others.iter().map(|c| s.cities[c].pos).collect();
+                ends.extend(home(s, P0).map(|c| c.pos).filter(|h| *h != hub));
+                crate::roads::connect(&mut s.map, hub, &ends);
+            }
+            Deed::Treasury(n) => s.player_mut(P0).gold += n,
+            Deed::Improve(kind, n) => {
+                let own = |t: &&mut crate::state::Tile| t.city == Some(town);
+                for t in s.map.tiles.iter_mut().filter(own).take(n as usize + 1) {
+                    (t.improved, t.terrain_improvement) = (true, Some(kind));
+                }
+            }
+            Deed::Garrison { units, turns } => {
+                counted = turns as u32;
+                for _ in 0..units {
+                    spawn_unit(s, P0, UnitKind::Spearman, hub);
+                }
+            }
+            Deed::Work(_, n) => counted = n as u32,
+            Deed::Voyage(_) => counted = 2,
+            Deed::Tour(n) => counted = n as u32 + 1,
+            Deed::Wonder(_) => {
+                let building = BuildingKind::GreatLibrary;
+                s.player_mut(P0).great_work_completed = Some(building);
+                let near = hub.neighbors().into_iter().next().unwrap();
+                s.map.get_mut(near).unwrap().landmark = Some(crate::landmarks::Landmark {
+                    of: P0,
+                    building,
+                    city: town,
+                });
+            }
+            _ => unreachable!("{d:?} is not independent"),
+        }
+        let key = x.key();
+        let r = s.player_mut(P0).missions.get_mut(&key).unwrap();
+        r.counts.resize(deeds.len(), 0);
+        r.counts[i] = counted;
+    }
+}

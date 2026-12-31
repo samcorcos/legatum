@@ -56,6 +56,10 @@ pub enum Retarget {
     Missed,
     /// The unit that was to come home in triumph is gone.
     Victor,
+    /// The empire that was to pay has fallen (`Deed::Concession`).
+    Fallen,
+    /// It has lost the land the payment was to come from.
+    Barren,
 }
 
 /// What `Take` asks for in this mission.
@@ -72,7 +76,7 @@ pub fn take(mission: &Mission) -> Option<(usize, Aim, usize, Terms)> {
 
 /// The empire `p` would take `c` from: its owner by law, or for a city of `p`'s own the empire
 /// whose army holds it.
-fn against(state: &GameState, p: PlayerId, c: &City) -> PlayerId {
+pub(super) fn against(state: &GameState, p: PlayerId, c: &City) -> PlayerId {
     match crate::limited_wars::legal_owner(state, c) {
         of if of == p => c.owner,
         of => of,
@@ -81,7 +85,7 @@ fn against(state: &GameState, p: PlayerId, c: &City) -> PlayerId {
 
 /// Whether `c` is a city `p` could be asked to take: one it knows, of a rival it has met and is not
 /// allied with. An explored city's name and owner are public through the fog, like its place.
-fn rival_city(state: &GameState, p: PlayerId, c: &City, aim: Aim) -> bool {
+pub(super) fn rival_city(state: &GameState, p: PlayerId, c: &City, aim: Aim) -> bool {
     let of = against(state, p, c);
     !of.is_barbarian()
         && !state.same_team(p, of)
@@ -101,17 +105,23 @@ fn rival_city(state: &GameState, p: PlayerId, c: &City, aim: Aim) -> bool {
 }
 
 /// Whether a mission of `p`'s may name `c` now: a rival city that has not counted in this War.
-fn nameable(state: &GameState, p: PlayerId, c: &City, aim: Aim) -> bool {
+pub(super) fn nameable(state: &GameState, p: PlayerId, c: &City, aim: Aim) -> bool {
     rival_city(state, p, c, aim) && !credited_now(state, p, c.id, against(state, p, c))
 }
 
 /// Whether a mission of the empire may ask it to go to `c`: the one test of it.
-fn reachable(reach: &Reach, c: &City) -> bool {
-    way(reach, c).is_some()
+pub(super) fn reachable(reach: &Reach, c: &City) -> bool {
+    distance(reach, c).is_some()
+}
+
+/// Moves to `c`, then steps on water.
+pub(super) fn distance(reach: &Reach, c: &City) -> Option<(u32, u32)> {
+    let path = reach.path(c, against(reach.state, reach.p, c));
+    path.map(|path| path.cost)
 }
 
 /// How the army gets to `c` now, or None.
-fn way(reach: &Reach, c: &City) -> Option<Way> {
+pub(super) fn way(reach: &Reach, c: &City) -> Option<Way> {
     reach.way(c, against(reach.state, reach.p, c))
 }
 
@@ -122,7 +132,7 @@ fn credited_now(state: &GameState, p: PlayerId, city: CityId, of: PlayerId) -> b
     credited.is_some_and(|war| state.at_war(p, of) && *war == war_with(state, p, of))
 }
 
-/// The number of the War between `p` and `of`, or of their last; 0 without treaties.
+/// The number of the War between `p` and `of`; 0 at Peace, which wipes it.
 pub(super) fn war_with(state: &GameState, p: PlayerId, of: PlayerId) -> u32 {
     let (a, b) = (state.team_of(p), state.team_of(of));
     let relations = state.diplomacy.iter().flat_map(|d| &d.relations);
@@ -183,6 +193,21 @@ pub(super) fn preview(reach: &Reach, mission: &Mission) -> Result<Vec<Target>, S
     let Some((_, aim, n, terms)) = take(mission) else {
         return Ok(Vec::new());
     };
+    let found = reach.names.borrow().get(mission.name).cloned();
+    found.unwrap_or_else(|| {
+        let names = find(reach, mission, aim, n, terms);
+        reach.names.borrow_mut().insert(mission.name, names.clone());
+        names
+    })
+}
+
+fn find(
+    reach: &Reach,
+    mission: &Mission,
+    aim: Aim,
+    n: usize,
+    terms: Terms,
+) -> Result<Vec<Target>, String> {
     let (state, p) = (reach.state, reach.p);
     let out = choose(reach, aim, terms, n, &elsewhere(state, p, mission));
     if out.len() >= n {
@@ -237,45 +262,28 @@ pub(super) fn stale(
 /// city is.
 pub fn choose(reach: &Reach, aim: Aim, terms: Terms, n: usize, not: &[CityId]) -> Vec<Target> {
     let (state, p) = (reach.state, reach.p);
-    let known: Vec<&City> = state
-        .cities
-        .values()
-        .filter(|c| nameable(state, p, c, aim) && reachable(reach, c))
+    let known: Vec<(&City, (u32, u32))> = (state.cities.values())
+        .filter(|c| nameable(state, p, c, aim))
+        .filter_map(|c| Some((c, distance(reach, c)?)))
         .collect();
-    // Moves, then steps on water.
-    let far = |c: &City| way(reach, c).map_or((u32::MAX, 0), |w| (w.cost, w.water));
-    let mut size: BTreeMap<PlayerId, (usize, Reverse<(u32, u32)>)> = BTreeMap::new();
-    for c in &known {
-        let of = against(state, p, c);
-        let near = size.entry(of).or_insert_with(|| {
-            // Every city of its the empire knows, whether an army can get there or not.
-            let all = state
-                .cities
-                .values()
-                .filter(|c| against(state, p, c) == of && rival_city(state, p, c, aim));
-            (all.count(), Reverse((u32::MAX, 0)))
-        });
-        near.1 = near.1.max(Reverse(far(c)));
-    }
-    let largest = size
-        .iter()
-        .max_by_key(|(id, size)| (**size, Reverse(**id)))
-        .map(|(id, _)| *id);
+    let largest = (aim == Aim::Largest)
+        .then(|| largest(state, p, &known))
+        .flatten();
     let used = &state.player(p).mission_cities;
     let mut out: Vec<Target> = Vec::new();
-    let some_fit = known.iter().any(|c| fits(state, p, c, aim, largest));
+    let some_fit = known.iter().any(|(c, _)| fits(state, p, c, aim, largest));
     while out.len() < n + SPARE {
         let spare = out.len() >= n;
         let next = known
             .iter()
-            .filter(|c| !not.contains(&c.id) && !out.iter().any(|t| t.city == c.id))
-            .filter(|c| {
+            .filter(|(c, _)| !not.contains(&c.id) && !out.iter().any(|t| t.city == c.id))
+            .filter(|(c, _)| {
                 !spare
                     || (!some_fit && n > 0 || fits(state, p, c, aim, largest))
                         && !used.contains_key(&c.id)
                         && !(terms == Terms::Keep && aim != Aim::Capital && c.original_capital)
             })
-            .min_by_key(|c| {
+            .min_by_key(|(c, far)| {
                 (
                     // A city the empire really lost comes before any other.
                     aim == Aim::Lost && c.founder != p,
@@ -285,11 +293,11 @@ pub fn choose(reach: &Reach, aim: Aim, terms: Terms, n: usize, not: &[CityId]) -
                     !fits(state, p, c, aim, largest),
                     // A second city comes from the same empire if it can.
                     !spare && out.first().is_some_and(|t| t.owner != against(state, p, c)),
-                    far(c),
+                    *far,
                     c.id,
                 )
             });
-        let Some(c) = next else { break };
+        let Some((c, _)) = next else { break };
         out.push(Target {
             city: c.id,
             name: c.name.clone(),
@@ -302,6 +310,28 @@ pub fn choose(reach: &Reach, aim: Aim, terms: Terms, n: usize, not: &[CityId]) -
         });
     }
     out
+}
+
+/// The rival with the most cities `p` knows, whether an army can get to them all or not, among those
+/// with one it can get to. The nearer comes first.
+fn largest(state: &GameState, p: PlayerId, known: &[(&City, (u32, u32))]) -> Option<PlayerId> {
+    let mut size: BTreeMap<PlayerId, (usize, Reverse<(u32, u32)>)> = BTreeMap::new();
+    for (c, far) in known {
+        let near = size
+            .entry(against(state, p, c))
+            .or_insert((0, Reverse(*far)));
+        near.1 = near.1.max(Reverse(*far));
+    }
+    for c in state.cities.values() {
+        if let Some(size) = size.get_mut(&against(state, p, c))
+            && rival_city(state, p, c, Aim::Largest)
+        {
+            size.0 += 1;
+        }
+    }
+    size.into_iter()
+        .max_by_key(|(id, size)| (*size, Reverse(*id)))
+        .map(|(id, _)| id)
 }
 
 /// The unit of `p` that stands in the city, or beside it when a Peace has just sent it out.
@@ -399,6 +429,10 @@ fn judge(
         || events.iter().any(
             |e| matches!(e, Event::CityCaptured { city, to, .. } if *city == t.city && *to == p),
         );
+    if captured && begun_now {
+        // Named the very turn it falls: its owner never had a turn to answer.
+        return Turn::Drop(t, Retarget::Missed);
+    }
     let Some(c) = state.cities.get(&t.city) else {
         if sacked && terms == Terms::Taken && (ring.is_none() || t.ringed) {
             t.done = true;
@@ -428,6 +462,9 @@ fn judge(
             _ => None,
         });
         captured |= freed == Some(None) && fought;
+        if captured && begun_now {
+            return Turn::Drop(t, Retarget::Missed);
+        }
         if t.taken.is_none() && !captured && !(c.owner == t.owner && of == p) {
             let why = match (freed.is_some(), of == p) {
                 (true, _) => Retarget::Missed,
@@ -436,10 +473,6 @@ fn judge(
             };
             return Turn::Drop(t, why);
         }
-    }
-    if captured && begun_now {
-        // Named the very turn it falls: its owner never had a turn to answer.
-        return Turn::Drop(t, Retarget::Missed);
     }
     if captured {
         if ring.is_some() && !t.ringed {
@@ -538,6 +571,16 @@ pub(super) fn tend(
         _ => None,
     });
     let home = home(state, p).map(|c| c.pos);
+    // The payment of this turn's Peace took the credit for this city (`demand::follow`).
+    let spent = |t: &Target| {
+        let credited = state.player(p).mission_cities.get(&t.city);
+        let ledger = state.diplomacy.iter().flat_map(|d| &d.concessions);
+        ledger
+            .filter(|r| r.signed_turn == state.turn && r.terms.recipient == p)
+            .any(|r| {
+                r.returned.contains(&t.city) && credited.is_some() && r.war.as_ref() == credited
+            })
+    };
     let begun_now = r.started == state.turn;
     let mut lost = Vec::new();
     let mut kept: Vec<Target> = Vec::new();
@@ -547,6 +590,12 @@ pub(super) fn tend(
             continue;
         }
         match judge(state, p, t, terms, ring, home, begun_now, events) {
+            Turn::Keep(t) if t.done && spent(&t) => kept.push(Target {
+                taken: None,
+                captor: None,
+                done: false,
+                ..t
+            }),
             // Nobody takes a city from an ally. A victor already marching home may finish.
             Turn::Keep(t)
                 if !t.done

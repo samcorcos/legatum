@@ -13,7 +13,9 @@ use legatum_core::data::{
     unit_name,
 };
 use legatum_core::diplomacy::pact::PactChange;
-use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
+use legatum_core::diplomacy::{
+    PeaceProposal, Relation, RelationState, ResourceTerm, TreatyKind, WarCall,
+};
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{
     Defender, FoodReward, GuardExit, PursuitOutcome, RuinReward, TileContestRule,
@@ -3051,6 +3053,8 @@ fn dropped(ctx: &Ctx, name: &str, why: legatum_core::missions::Retarget) -> Stri
         Allied => format!("{name} belongs to your ally now"),
         Missed => format!("{name} fell before the terms were met"),
         Victor => format!("the unit that held {name} was lost"),
+        Fallen => format!("{name} has fallen"),
+        Barren => format!("{name} has lost the deposits it was to pay from"),
     }
 }
 
@@ -3063,11 +3067,21 @@ fn mission_trouble_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             chapter,
             route,
             lost,
+            payer,
         } => {
-            let why: Vec<String> = lost
+            let mut why: Vec<String> = lost
                 .iter()
                 .map(|(name, why)| dropped(ctx, name, *why))
                 .collect();
+            why.extend(payer.map(|(payer, why)| match why {
+                legatum_core::missions::Retarget::Allied if ctx.watching => {
+                    format!("{} is their ally now", ctx.whom(payer))
+                }
+                legatum_core::missions::Retarget::Allied => {
+                    format!("{} is your ally now", ctx.whom(payer))
+                }
+                why => dropped(ctx, &ctx.whom(payer), why),
+            }));
             let colon = if why.is_empty() { "" } else { ": " };
             let what = format!("was cancelled{colon}{}", why.join(", "));
             (player, chapter, route, what)
@@ -3149,12 +3163,30 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     let at = |city: &CityId| owner.and_then(|_| ctx.city_pos(*city));
     let who = ctx.who(*player);
     Some(match e {
-        Event::MissionBegun { city, .. } => line(
-            Category::Victory,
-            format!("{who} began a mission{place}{title}"),
-        )
-        .at(at(city))
-        .players([*player]),
+        Event::MissionBegun { city, asks, .. } => {
+            let begun = format!("{who} began a mission{place}{title}");
+            let asked = |(payer, resource): (PlayerId, Option<ResourceTerm>)| {
+                let sum = resource.map_or_else(
+                    || format!("{} Gold", legatum_core::missions::demand::GOLD),
+                    |t| format!("{} {} a turn", t.amount, resources::name(t.resource)),
+                );
+                format!(". It asks {} for {sum} in a Peace", ctx.whom(payer))
+            };
+            let mut players = vec![*player];
+            players.extend(asks.map(|(payer, _)| payer));
+            let out = line(
+                Category::Victory,
+                begun + &asks.map(asked).unwrap_or_default(),
+            )
+            .at(at(city))
+            .players(players);
+            // Told to the empire that is to pay, too.
+            if asks.is_some_and(|(payer, _)| ctx.mine(payer)) {
+                out.weight(2).tone(Tone::Bad)
+            } else {
+                out
+            }
+        }
         Event::MissionCompleted {
             city,
             vp,

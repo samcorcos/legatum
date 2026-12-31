@@ -2404,6 +2404,7 @@ mod tests {
                     route: 1,
                     city: legatum_core::CityId(1),
                     name: String::new(),
+                    asks: None,
                 },
             );
         }

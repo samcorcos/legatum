@@ -383,6 +383,7 @@ mod tests {
         use legatum_core::missions::{HELD_FROM, MissionView, Status};
         let mut v = view(&[]);
         v.missions = vec![MissionView {
+            demand: None,
             targets: Vec::new(),
             travellers: Default::default(),
             player: ME,

@@ -8697,6 +8697,7 @@ mod tests {
             prize_given: false,
             muster: None,
             prize_use: None,
+            demand: None,
             targets: Vec::new(),
             travellers: Default::default(),
             deeds,
@@ -9104,6 +9105,7 @@ mod tests {
                     })
                     .collect(),
                 stand_in: None,
+                demand: None,
                 targets: vec![],
                 travellers: Default::default(),
                 next: None,
@@ -10214,6 +10216,7 @@ mod tests {
                 prize_given: false,
                 muster: None,
                 prize_use: None,
+                demand: None,
                 targets: Vec::new(),
                 travellers: Default::default(),
                 deeds,
