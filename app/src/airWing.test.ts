@@ -587,6 +587,22 @@ describe('strike targets: one per tile', () => {
     // A rival at Peace elsewhere in reach doesn't hide why the city itself is no target.
     if (state === 'Peace') { v.units.find((u) => u.owner === 3)!.pos = fromOffset(10, 8); expect(noTargetReason(v, city, 'Bomber')).toBe('Surat is at 1 population. Only a melee unit can take it.'); }
   });
+  it('War queued this turn on a city\'s owner, or on the ally it fights beside, says why its empty city at 1 population is no target (#4590)', () => {
+    const { v, city } = wing(null, (view) => {
+      Object.assign(addCity(view, 2, 'Surat', fromOffset(11, 8)), { hp: 0, population: 1 });
+      view.players.forEach((p) => { p.team = p.id; });
+      view.team = 0;
+      const [onOwner, onAlly] = wars([2, 3], view.turn);
+      view.diplomacy = { ...view.diplomacy, legacy: false, met: [1, 2, 3], strangers: [], relations: [2, 3].map((b) => ({ a: 0, b, state: 'Peace', guarantee_until: 0 })),
+        actions: [onOwner, { ...onAlly, new_wars: [{ team: 2, enemy: 0 }] }] } as unknown as PlayerView['diplomacy'];
+    });
+    const why = (...against: number[]) => noTargetReason(v, city, 'Bomber', against.map((team) => ({ type: 'DeclareWar', against: team, breach: false })));
+    expect(why()).toBe('No enemy unit or city is visible within 8 tiles of Bern.');
+    expect(why(2)).toBe('Surat is at 1 population. Only a melee unit can take it.');
+    expect(why(3)).toBe('Surat is at 1 population. Only a melee unit can take it.');
+    v.diplomacy.actions.forEach((a) => { a.effective_turn = v.turn + 1; });
+    expect(why(2)).toBe('No enemy unit or city is visible within 8 tiles of Bern.');
+  });
   it('a strike an Air Defence stops comes after every strike that can land', () => {
     const { v, city } = wing(null, (view) => {
       for (const col of [9, 10, 11]) addUnit(view, 2, 'Spearman', fromOffset(col, 8));

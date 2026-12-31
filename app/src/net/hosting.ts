@@ -139,6 +139,11 @@ export function hostNextGameWithFeedback(on: boolean) {
   nextGameFeedback = on;
 }
 
+/** The id in the uploaded games of the online game this tab hosts, or null: a guest's tab has none. */
+export function hostedGameId(): string | null {
+  return activeHost() ? feedback.game : null;
+}
+
 /** The host's Live game feedback for the game this tab hosts. */
 export function hostedFeedback(): Pick<HostedFeedback, 'on' | 'notes'> {
   return feedback;
