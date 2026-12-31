@@ -21,7 +21,7 @@ import { cityMissionLines, missionSeal, targetSeal } from './missions/model';
 import { MissionsPage } from './missions/MissionsPage';
 import { useMissionsUi } from './missions/state';
 import { deliberateClicks } from './test/deliberateClicks';
-import { guestSave, openRoom, type Told } from './test/onlineGuest';
+import { formingCoalition, guestSave, openRoom, type Told } from './test/onlineGuest';
 import type { Order, PlayerView } from './types';
 import { strategyTip } from './ui/advisorTips';
 import { CityPanel } from './ui/CityPanel';
@@ -161,6 +161,26 @@ describe('an online guest', () => {
     const [mine, full] = [told.endTurn(), all.endTurn()];
     same(news(told.first, mine), news(all.first, full));
     same(screens(mine.view), screens(full.view));
+    told.free(); all.free();
+  });
+
+  // The strip adds up the armies of the members it knows; the guest is sent no other (#4682).
+  it.each([
+    ['a member', 4, [3, 7], /at least [\d,]+\u00a0of\u00a0[\d,]+\. You haven't met every member\./],
+    ['the leader', 7, [1, 3], /You haven't met the leader\. Its army strength is unknown\./],
+  ] as const)('reads the same coalition strip when it has not met %s', (_, leader, members, line) => {
+    // Empire 6 has met 0, 2, 3 and 4, but not 1, 5 and 7.
+    const guest = 6;
+    const save = formingCoalition(guestSave('p892-race-panel-t203', guest, false), leader, [...members]);
+    const [told, all] = [openRoom(save, guest, false), openRoom(save, guest, true)];
+    const unmet = (team: number) => unmetPlayer(told.first, told.first.players.find((p) => p.team === team)!.id);
+    const armies = (view: PlayerView) => view.diplomacy.pact!.parts!.map((p) => p.army);
+    expect.soft(armies(all.first).every((n) => n > 0)).toBe(true);
+    expect.soft(armies(told.first)).toEqual(armies(all.first).map((n, i) => (unmet(members[i]!) ? 0 : n)));
+    expect.soft(armies(told.first).filter((n) => n === 0)).toHaveLength(1);
+    const seen = screens(told.first);
+    expect.soft((seen.race as string).replace(/<[^>]+>/g, '').replaceAll('&nbsp;', '\u00a0')).toMatch(line);
+    same(seen, screens(all.first));
     told.free(); all.free();
   });
 });
