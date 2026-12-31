@@ -62,9 +62,10 @@ def skin(name, level, bones):
     return out.tobytes()
 
 
-def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=None, **more):
+def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=None, poses_of=None, **more):
     """Write one pack. `lossy` is a WebP quality, for a sheet too large to keep exact. `beside` is more files, bytes by
-    name, and `more` joins the manifest."""
+    name, and `more` joins the manifest. `poses_of` names the unit whose finer copy this is: it brings the same poses, which are
+    checked and left to that pack. Test it with close_check.py."""
     out = Path(out_dir)
     clear = {'exact': True} if paint.mode == 'RGBA' else {}
     paint = paint if clear else paint.convert('RGB')
@@ -74,12 +75,12 @@ def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=Non
         poses = np.asarray(poses, '<f4')
         check(poses.ndim == 4 and poses.shape[2:] == (3, 4) and np.isfinite(poses).all(), 'poses are not rows of 3 by 4')
         check(len(poses) > 0, 'missing resting pose')
-        files |= {'poses.f32': poses.tobytes()} | ({} if round_ else {'skin.v': bytearray()})
+        files |= ({} if poses_of else {'poses.f32': poses.tobytes()}) | ({} if round_ else {'skin.v': bytearray()})
         if round_:
             check(abs(poses[0] - np.eye(3, 4)).max() < 1e-4, 'parts must start in the mesh pose')
             check(abs(poses[-1] - poses[0]).max() < 1e-4 and 2 < len(poses) <= 256, 'the parts do not come round')
             more['round'] = round_
-        more |= {'bones': poses.shape[1], 'poses': poses.shape[0]}
+        more |= {'bones': poses.shape[1], **({'poses_of': poses_of} if poses_of else {'poses': poses.shape[0]})}
     for name, levels in models.items():
         rows = []
         for level in levels:
