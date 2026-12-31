@@ -823,6 +823,39 @@ it.each([
   } finally { setMapProjector(null); }
 });
 
+it('never clears an open map legend by covering the tile the step is about (#4822)', () => {
+  vi.stubGlobal('innerWidth', 720);
+  vi.stubGlobal('innerHeight', 600);
+  const layout: Record<string, DOMRect> = {
+    'lens-legend': new DOMRect(16, 232, 336, 184), 'map-lenses': new DOMRect(22, 426, 241, 26), minimap: new DOMRect(16, 421, 285, 163),
+    'leader-ribbon': new DOMRect(528, 62, 176, 64), 'ms-side': new DOMRect(392, 132, 312, 74), 'turn-action-dock': new DOMRect(480, 496, 224, 94),
+  };
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  setMapProjector(() => ({ x: 560, y: 310, radius: 32 }));
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const name = Object.keys(layout).find((k) => this.classList.contains(k));
+    if (name) return layout[name];
+    if (!this.matches('.advisor-card')) return new DOMRect();
+    return new DOMRect((parseFloat(this.style.left) || 360) - 140, parseFloat(this.style.top) || 76, 280, 252);
+  });
+  try {
+    const scout = view.units.find((u) => u.owner === view.me && u.kind === 'Scout')!;
+    act(() => useAdvisor.setState({ seen: ['welcome'] }));
+    act(() => useGame.setState({ selection: { kind: 'unit', id: scout.id } }));
+    render(<div className="game">
+      <div className="leader-ribbon" /><div className="ms-side" /><div className="minimap"><div className="map-lenses" data-docked="true"><div className="lens-legend" /></div></div>
+      <div className="turn-action-dock" /><Advisor />
+    </div>);
+    const card = screen.getByTestId('advisor');
+    expect(useAdvisor.getState().tileTarget).toBe(true);
+    for (let i = 0; i < 5; i++) {
+      expect(cardCovers([new DOMRect(528, 278, 64, 64)], card.getBoundingClientRect())).toBe(false);
+      act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
+    }
+  } finally { setMapProjector(null); }
+});
+
 it('dodges on desktop without restarting the RAF loop', () => {
   vi.stubGlobal('innerWidth', 1000);
   vi.stubGlobal('innerHeight', 600);
