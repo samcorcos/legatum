@@ -37,15 +37,12 @@ describe('the barbarian raid film', () => {
     expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
-  it('waits for a playback held on its sprite sheets, then for the battle on the playback clock', () => {
+  it('waits for the battle on the playback clock', () => {
     vi.useFakeTimers();
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     const plan = { total: 1000 } as never;
-    useGame.setState({ anim: { start: performance.now() - 5000, duration: 0, paths: new Map(), plan, moments: null, hold: true } });
+    useGame.setState({ anim: { start: performance.now(), duration: 0, paths: new Map(), plan, moments: null } });
     render(<RaidFilm moment={moment} campaign="game-e" dismiss={() => {}} />);
-    act(() => { vi.advanceTimersByTime(3000); });
-    expect(screen.queryByTestId('raid-film')).toBeNull();
-    act(() => { useGame.getState().releaseHeldAnim(plan, performance.now()); });
     act(() => { vi.advanceTimersByTime(990); });
     expect(screen.queryByTestId('raid-film')).toBeNull();
     act(() => { vi.advanceTimersByTime(20); });

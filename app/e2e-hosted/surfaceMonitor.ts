@@ -86,7 +86,7 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
   const claiming = () => {
     const { anim } = w.legatum.getState();
     // A second for the last claim to reach the screen.
-    return !!anim?.moments && (anim.hold || (anim.offset ?? 0) + (performance.now() - anim.start) * (anim.rate ?? 1) < anim.moments.total + 1000);
+    return !!anim?.moments && (anim.offset ?? 0) + (performance.now() - anim.start) * (anim.rate ?? 1) < anim.moments.total + 1000;
   };
   const told = (v: View): Told => {
     const { report, seat } = w.legatum.getState();

@@ -935,10 +935,10 @@ test.describe('optional Rust map surface', () => {
       const queue = anim?.plan?.queue;
       if (!anim || !queue) return null;
       return {
-        replay: !!queue.replay, skipped: !!queue.skipped, held: !!anim.hold,
+        replay: !!queue.replay, skipped: !!queue.skipped,
         rate: anim.rate, ended: queue.end > 0 && performance.now() - anim.start >= queue.end,
       };
-    }), { timeout: 30_000 }).toEqual({ replay, skipped: false, held: false, rate: 1, ended: true });
+    }), { timeout: 30_000 }).toEqual({ replay, skipped: false, rate: 1, ended: true });
     await expect(page.getByTestId('fight-strip')).toHaveCount(0);
   }
 
