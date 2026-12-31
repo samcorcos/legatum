@@ -65,6 +65,8 @@ choose() {
     scenery) filter=("${scenery[@]}") ;;
     nightly) filter=(--exact "${nightly[@]}") ;;
     rest|all)
+      # `all` has no check that it misses nothing, so it skips only these exact names.
+      if [ "$1" = all ]; then filter=(--exact); fi
       for name in "${nightly[@]}"; do filter+=(--skip "$name"); done
       if [ "$1" = rest ]; then
         for name in "${hidden_land[@]}" "${growing[@]}" "${scenery[@]}"; do filter+=(--skip "$name"); done
@@ -80,7 +82,7 @@ if [ "$part" = build ]; then
   every="$("${cargo_test[@]}" -- --list --format terse | sort)"
   split="$(for p in hidden-land growing scenery rest nightly; do
     choose "$p"
-    "${cargo_test[@]}" -- --list --format terse "${filter[@]}"
+    "${cargo_test[@]}" -- --list --format terse "${filter[@]}" || exit
   done | sort)"
   if [ -z "$every" ] || ! diff <(echo "$every") <(echo "$split"); then
     echo "FAILED: a test runs in no part (<) or in more than one (>)" >&2

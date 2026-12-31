@@ -19,7 +19,7 @@ So neither the number of tests at once nor our own code's optimization holds the
 
 | | Slowest `render-3d` job of a run | All its jobs together |
 | --- | --- | --- |
-| Three jobs, 16 pull request runs on 31 December | 19.2 min (15.6 to 26.7) | about 50 min |
+| Three jobs, 16 passing CI runs on 31 December (11 pull requests, 5 pushes to `master`) | 19.2 min (15.6 to 26.7) | about 50 min |
 | Four jobs, two rounds ([run](https://github.com/samcorcos/legatum/actions/runs/53029076202)) | 14.5 and 16.6 min | about 50 min a round |
 
 The four jobs average 12 to 13 minutes. Two rounds are few, and this only shortens a pull request when `render-3d` finishes last, which is mostly in quiet hours (`31-ci-last-job-depends-on-load.md`).
