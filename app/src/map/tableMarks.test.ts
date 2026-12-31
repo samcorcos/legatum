@@ -89,8 +89,8 @@ describe('a unit\'s badge', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer' }]), at = v.units[0], usual = { reach: 14, side: 0, high: pieceHeight(v, at, 'Rome') * 0.6, tail: false };
     expect(shotStart(v, at, 'Rome')).toEqual(usual);
     // The Chariot's bow is behind its horses, not over them, and its arrows leave by the feathers so the shafts don't lie over the cart.
-    expect(shotStart(v, at, 'Egypt')).toEqual({ reach: -1.07, side: 2 * 1.07, high: 27 * 1.07, tail: true });
-    expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(25 * 1.12);
+    expect(shotStart(v, at, 'Egypt')).toEqual({ reach: -1, side: 2, high: 27, tail: true });
+    expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(25 * 1.2);
     v.tiles[21].terrain = 'Coast';
     for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, high: 17 * 0.6 });
   });
@@ -378,7 +378,7 @@ describe('a unit\'s badge', () => {
   it('goes no higher than before over the other teams and guns', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), at = v.units[0]!;
     expect(pieceHeight(v, at, 'Rome')).toBe(46);
-    expect(pieceHeight(v, { ...at, kind: 'Archer' }, 'Egypt')).toBeCloseTo(27 * 1.07);
+    expect(pieceHeight(v, { ...at, kind: 'Archer' }, 'Egypt')).toBe(27);
     expect(pieceHeight(v, { ...at, kind: 'Tank' }, 'India')).toBeCloseTo(37.8);
     // Turning the table moves only the War Elephant's.
     const c = cam(50, 0), p = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);

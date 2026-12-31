@@ -58,7 +58,6 @@ const machineScale = {
 } satisfies Record<GunKind, number>;
 
 export function groundScale(kind: UnitKind, faction?: Faction): number {
-  if (kind === 'Archer' && faction === 'Egypt') return sizes['unit-chariot'];
   if (kind === 'Tank' && faction === 'Germany') return sizes['unit-panzer'];
   return isGunKind(kind) ? machineScale[kind] : 1;
 }

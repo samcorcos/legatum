@@ -993,7 +993,10 @@ export function unitPoser() {
           total = Number(m.left);
         }
 
-        const facing = fighting ? beat.heading + (water ? 0 : gunTurn(u.kind, base.piece.faction)) : leg ? heading(leg.a, leg.b) : undefined;
+        // A winning tank straightens its gun before it starts driving into the hex.
+        const aim = fighting && !water ? gunTurn(u.kind, base.piece.faction) : 0;
+        const aside = aim && beat === wait?.strike ? aim * smooth(clamp((wait.until - t) / TURN_MS)) : aim;
+        const facing = fighting ? beat.heading + aside : leg ? heading(leg.a, leg.b) : undefined;
         // Whoever strikes faces his mark by then, however little time he has: his shot leaves along that line.
         const due = !fighting || beat.clip !== Clip.Strike ? 0 : t >= beat.at ? 1 : went / (beat.at - t + went);
         if (heavy) {

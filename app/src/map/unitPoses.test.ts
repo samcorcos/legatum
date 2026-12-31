@@ -1123,7 +1123,10 @@ it('folds a machine for the road as it sets off and brings it up once it stands,
       if (r.t > 160 && r.t <= ends) expect(folded(r), who).toBeCloseTo(1, 5);
       if (r.t >= ends + 300) expect(r.clip, who).toBe(REST);
       // It goes as far, as soon, and turns its wheels as any other.
-      expect([r.x, r.y, r.rolled, r.facing, r.turned], who).toEqual([tank[i]!.x, tank[i]!.y, tank[i]!.rolled, tank[i]!.facing, tank[i]!.turned]);
+      expect([r.x, r.y, r.rolled, r.turned], who).toEqual([tank[i]!.x, tank[i]!.y, tank[i]!.rolled, tank[i]!.turned]);
+      // Artillery turns through a larger angle from its own rest to the same eastward heading.
+      const share = (way: number, rest: number) => (way - rest) / (-Math.PI / 2 - rest);
+      expect(share(r.facing, kind === 'Artillery' ? -0.55 : RESTS), who).toBeCloseTo(share(tank[i]!.facing, RESTS), 5);
     });
     expect(rows.filter(r => r.t > ends && r.clip === WALK).length, who).toBeGreaterThan(200 / dt);
     expect(rows.at(-1)!.settling).toBe(false);
@@ -1929,7 +1932,8 @@ it('holds a winning vehicle on its own hex until it drives in, and turns it back
       rest = row.facing * row.turned;
     }
     // It keeps to its line until it slows down, and turns on after it stands.
-    turnedAt = ways.findIndex(way => Math.abs(way - ways[73]!) > 0.02) * 10;
+    expect(ways[0]! - ways[73]!, kind).toBeCloseTo(kind === 'MainBattleTank' ? Math.PI / 36 : 0, 2);
+    turnedAt = ways.findIndex((way, i) => i >= 73 && Math.abs(way - ways[73]!) > 0.02) * 10;
     expect(turnedAt, kind).toBeGreaterThan(1250);
     expect(turnedAt, kind).toBeLessThan(1500);
     expect(Math.abs(rest - ways[143]!), kind).toBeGreaterThan(0.3);
