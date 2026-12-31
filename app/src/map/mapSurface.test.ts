@@ -616,6 +616,26 @@ it('fetches the files a pack lists, its pictures unpacked with their numbers as 
   surface.dispose();
 });
 
+it('asks for the finer models of a near town only once a picture is up, and draws without them', async () => {
+  const slow = pending(), asked: string[] = [];
+  const boot = activation(async (name) => { asked.push(name); if (name.endsWith('-close')) await slow.wait; return {}; });
+  boot.map.packs_wanted.mockReturnValueOnce(['town-ancient']);
+  boot.map.packs_close.mockReturnValue(['town-ancient-close']);
+  boot.map.draw_view.mockImplementation(() => { expect(asked).not.toContain('town-ancient-close'); return true; });
+  const surface = await boot.start();
+  surface.draw(frame(surface, land()));
+  expect(boot.map.draw_view).toHaveBeenCalledOnce();
+  expect(asked).toEqual(['town-ancient', 'town-ancient-close']);
+  // Later frames neither wait for it nor ask again.
+  boot.map.draw_view.mockImplementation(() => true);
+  surface.draw(frame(surface, land()));
+  expect(boot.map.draw_view).toHaveBeenCalledTimes(2);
+  expect(asked).toHaveLength(2);
+  slow.finish();
+  await vi.waitFor(() => { surface.draw(frame(surface, land())); expect(boot.map.install_pack).toHaveBeenCalledWith('town-ancient-close', {}); });
+  surface.dispose();
+});
+
 it('asks for the finer models of a near unit only once a picture is up, and draws without them', async () => {
   const slow = pending(), asked: string[] = [];
   const boot = activation(async (name) => { asked.push(name); if (name.endsWith('-close')) await slow.wait; return {}; });
