@@ -929,6 +929,10 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .map_or(0, |b| b.price),
             Order::GiveGold { amount, .. } => (*amount).max(0),
             Order::ProposeTreaty { gold, .. } => (*gold).max(0),
+            Order::ProposeSettlement {
+                concession: Some(c),
+                ..
+            } if c.payer == view.me => c.gold,
             Order::RespondToProposal {
                 proposal,
                 accept: true,
@@ -938,7 +942,10 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .proposals
                 .iter()
                 .find(|p| p.id == *proposal)
-                .map_or(0, |p| (-p.gold).max(0)),
+                .map_or(0, |p| {
+                    let pay = crate::payment::ours(p.settlement.as_ref(), view.me);
+                    (-p.gold).max(0) + pay.map_or(0, |c| c.gold)
+                }),
             _ => 0,
         })
         .sum()

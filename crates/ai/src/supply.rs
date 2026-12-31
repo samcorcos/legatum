@@ -2,6 +2,7 @@
 //! spends more of a material than the empire has free. This is a rules requirement, not tuning:
 //! a start, purchase or upgrade without the materials is an invalid order.
 
+use legatum_core::diplomacy::{PeaceProposal, ResourceTerm};
 use legatum_core::kind_set::KindSet;
 use legatum_core::stockpile::{
     COST, bought_build, comes_in_beside, has_input, works_inputs, works_take,
@@ -99,7 +100,8 @@ impl Stock {
             .proposals
             .iter()
             .filter(|p| p.proposer == view.me);
-        for term in offered.flat_map(|p| &p.resources).filter(|t| t.amount > 0) {
+        let given = offered.flat_map(|p| p.resources.iter().copied().chain(lump(view, p)));
+        for term in given.filter(|t| t.amount > 0) {
             if let Some(row) =
                 SupplyKind::from_resource(term.resource).and_then(|kind| rows.get_mut(&kind))
             {
@@ -231,6 +233,12 @@ pub(crate) fn within_budget(view: &PlayerView, orders: Vec<Order>) -> Vec<Order>
         .collect()
 }
 
+/// What we hand over at once for our cities if `p` is signed.
+fn lump(view: &PlayerView, p: &PeaceProposal) -> Option<ResourceTerm> {
+    let pay = crate::payment::ours(p.settlement.as_ref(), view.me)?;
+    pay.resource.filter(|_| pay.at_once)
+}
+
 /// Which orders the materials pay for, and what is left after them.
 fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
     let mut stock = Stock::of(view);
@@ -250,15 +258,15 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
         else {
             continue;
         };
-        let terms = view
-            .diplomacy
-            .proposals
-            .iter()
-            .filter(|p| p.id == *proposal && p.proposer != view.me)
-            .flat_map(|p| &p.resources);
-        for term in terms.filter(|t| t.amount < 0) {
-            if let Some(kind) = SupplyKind::from_resource(term.resource) {
-                stock.add(&[kind], term.amount);
+        let signed = (view.diplomacy.proposals.iter())
+            .filter(|p| p.id == *proposal && p.proposer != view.me);
+        for p in signed {
+            let sold = p.resources.iter().filter(|t| t.amount < 0);
+            let sold = sold.map(|t| (t.resource, -t.amount));
+            for (resource, n) in sold.chain(lump(view, p).map(|t| (t.resource, t.amount))) {
+                if let Some(kind) = SupplyKind::from_resource(resource) {
+                    stock.add(&[kind], -n);
+                }
             }
         }
     }

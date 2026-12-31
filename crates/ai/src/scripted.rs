@@ -2128,6 +2128,8 @@ pub(crate) struct Planner<'a> {
     pub(crate) food_bought: i32,
     /// Outgoing strategic resources committed this turn by accepted demands or outgoing offers.
     pub(crate) resource_committed: BTreeMap<legatum_core::Resource, i32>,
+    /// What we agreed this turn to pay of each resource every turn for cities coming back.
+    pub(crate) rates_committed: BTreeMap<legatum_core::Resource, i32>,
     /// Incoming strategic resources already accepted or requested this turn (for marginal bid pricing).
     pub(crate) resource_bought_committed: BTreeMap<legatum_core::Resource, i32>,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
@@ -2469,6 +2471,7 @@ impl<'a> Planner<'a> {
             signed: BTreeSet::new(),
             payments: BTreeMap::new(),
             resource_committed: BTreeMap::new(),
+            rates_committed: BTreeMap::new(),
             food_sold: 0,
             food_bought: 0,
             resource_bought_committed: BTreeMap::new(),
