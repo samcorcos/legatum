@@ -27,8 +27,8 @@ it('groups the factions that need an account, and reads them without choosing th
   const group = host.querySelector('[aria-label="Factions that need a free account"]')!;
   expect([...group.querySelectorAll('[role=option]')].map((o) => o.getAttribute('data-faction')).sort()).toEqual(['Egypt', 'Rome']);
   expect(host.querySelector('[data-testid="fs-sign-up"]')?.textContent).toBe('2 moreCreate a free account');
-  expect(tile('Rome').getAttribute('aria-disabled')).toBe('true');
-  expect(tile('Sparta').hasAttribute('aria-disabled')).toBe(false);
+  // Not marked disabled: a click opens its sheet.
+  expect(tile('Rome').hasAttribute('aria-disabled')).toBe(false);
   act(() => tile('Rome').click());
   expect(onChange).not.toHaveBeenCalled();
   // Its sheet opens to read, with the way to get it; the seat keeps its faction.

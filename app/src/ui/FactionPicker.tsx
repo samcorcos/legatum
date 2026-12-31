@@ -136,7 +136,6 @@ export function FactionPicker({
         data-faction={f}
         tabIndex={current === i ? 0 : -1}
         aria-selected={current === i}
-        aria-disabled={isLocked(f) || undefined}
         aria-describedby={current === i ? sheetId : undefined}
         className={`fs-tile ${current === i ? 'on' : ''} ${isLocked(f) ? 'locked' : ''} ${preview === f ? 'previewing' : ''}`}
         // The click is the selection. Focus is set by hand because Safari does not focus a
