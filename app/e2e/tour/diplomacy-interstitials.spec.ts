@@ -113,6 +113,8 @@ for (const size of SIZES) test.describe(`diplomacy moments ${size.name}`, () => 
       { kind: 'alliance', label: 'alliance-formed', event: { type: 'TreatyActivated', relation: relation(0, 2, 'Alliance') } },
       { kind: 'callDeclined', label: 'call-declined', event: call(7, false) },
     ];
+    // The price the engine quotes once the two have met.
+    view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === 2)!.upkeep = 4;
     const modal = page.getByTestId('alarm-screen');
     for (const { kind, label, event } of cases) {
       const alarms = alarmsForTurn([event], view, view);
@@ -131,7 +133,7 @@ for (const size of SIZES) test.describe(`diplomacy moments ${size.name}`, () => 
         await expect(modal).toContainText('No treaty stood between you, so the war began at once and the attacks you ordered took place this turn.');
       }
       if (kind === 'alliance') {
-        await expect(modal.locator('.alarm-fact.bad')).toContainText('Each empire pays 1 Gold a turn for each city of the smallest empire in the Alliance, and never less than 1 Gold.');
+        await expect(modal.locator('.alarm-fact.bad')).toContainText('You pay 4 Gold a turn.');
       }
       if (kind === 'allianceEnded') {
         await expect(modal.locator('.alarm-title')).toContainText('Alliance ended');

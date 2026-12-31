@@ -17,19 +17,19 @@ export function allianceTerms() {
 }
 
 /**
- * Gold a turn each empire pays for an Alliance between your team and `partner`, before any waiver: one for each city of the
- * smallest empire in it, never less than one. As the core's `PlayerView::treaty_upkeep`.
+ * Gold a turn an Alliance between your team and `partner` costs each empire, before any waiver: the engine's own quote on the
+ * Alliance action it lists for every living empire you have met, allies included. Undefined when it lists none.
  */
-export function allianceUpkeep(view: Pick<PlayerView, 'players' | 'team'>, partner: TeamId): number {
-  const cities = view.players.filter((p) => p.alive && (p.team === view.team || p.team === partner)).map((p) => p.cities - (p.occupied_cities ?? 0));
-  return Alliance.upkeep * Math.max(1, Math.min(...cities));
+export function allianceUpkeep(view: Pick<PlayerView, 'diplomacy'>, partner: TeamId): number | undefined {
+  return view.diplomacy?.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === partner)?.upkeep;
 }
 
 export const ALLIANCE_SHARES = 'Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders.';
 
 export const TREATY_DEFINITION = {
   Peace: `You can’t attack each other. Peace signed after a War starts a ${guaranteeTurns}-turn truce; neither side can declare War or be pulled into War with the other during it. After it ends, a declaration starts War at once.`,
-  Alliance: `${ALLIANCE_SHARES} Each ally pays ${Alliance.upkeep} Gold a turn for each city of the smallest empire in the Alliance. Neither pays while either is at War with an empire close to winning.`,
+  /** No price: each place shows the reader's own beside it, and the Inca pay none. How to Play holds the rule. */
+  Alliance: ALLIANCE_SHARES,
   War: `You can attack each other, and so can the allies who joined each side. A Peace treaty ends only the war between its two teams once both agree, then starts a ${guaranteeTurns}-turn truce for that pair. Other wars continue.`,
   /** Deals only (rules 61). */
   OpenBorders: 'Your units may enter each other’s land. Either side can close the borders for free.',

@@ -1651,12 +1651,17 @@ pub(crate) fn city_snapshot(state: &GameState) -> CitySnapshot {
     }
 }
 
-/// `process_cities`, returning the Production each empire's cities made this turn (from the same
-/// yield snapshot the cities spend; a city in resistance makes none) for `history::record`.
-pub(crate) fn process_cities_recorded(
-    state: &mut GameState,
-    events: &mut Vec<Event>,
-) -> BTreeMap<PlayerId, i32> {
+/// What the city phase made and charged, by empire. Never saved.
+pub(crate) struct CityPhase {
+    /// Production each empire's cities made (from the same yield snapshot the cities spend; a
+    /// city in resistance makes none), for `history::record`.
+    pub production: BTreeMap<PlayerId, i32>,
+    /// Gold each empire was charged for its Alliances, after any waiver. Only those charged.
+    pub alliance_upkeep: BTreeMap<PlayerId, i32>,
+}
+
+/// `process_cities`, returning what it made and charged.
+pub(crate) fn process_cities_recorded(state: &mut GameState, events: &mut Vec<Event>) -> CityPhase {
     crate::diplomacy::cancel_lapsed_gpt_deals(state);
     crate::provinces::reconcile(state, events);
     crate::provinces::schedule(state, None, events);
@@ -1677,6 +1682,12 @@ pub(crate) fn process_cities_recorded(
                 economy::base_player_income_with_yields(state, p.id, &yields),
             )
         })
+        .collect();
+    // Read beside the incomes it is part of: the cities as they stand when Gold is paid.
+    let alliance_upkeep = incomes
+        .iter()
+        .map(|(p, _)| (*p, economy::treaty_upkeep(state, *p).total))
+        .filter(|(_, gold)| *gold > 0)
         .collect();
     let mut production: BTreeMap<PlayerId, i32> = BTreeMap::new();
     for (id, y) in &yields {
@@ -1775,7 +1786,10 @@ pub(crate) fn process_cities_recorded(
     scale_walls_to_era(state);
     repair_walls(state);
     constantinople_walls_turn(state);
-    production
+    CityPhase {
+        production,
+        alliance_upkeep,
+    }
 }
 
 /// The base Walls level for `owner`'s current era (Ancient I .. Future IX).

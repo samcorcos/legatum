@@ -244,6 +244,8 @@ pub struct Session {
     cached_hash: Cell<Option<u64>>,
     /// The orders the last `step` resolved (`last_orders`).
     last_orders: OrderMap,
+    /// Gold each empire was charged for its Alliances in the last `step` (only those charged).
+    pub last_alliance_upkeep: BTreeMap<PlayerId, i32>,
     /// Each AI seat's planning time in ms (view plus brain) in the last `ai_orders`, and whether
     /// it ran a search. Filled only with the `seat-timing` feature (measurement builds).
     pub last_seat_ms: Vec<(PlayerId, f64, bool)>,
@@ -373,6 +375,7 @@ impl Session {
             view_caches: BTreeMap::new(),
             cached_hash: Cell::new(Some(initial_hash)),
             last_orders: OrderMap::new(),
+            last_alliance_upkeep: BTreeMap::new(),
             last_seat_ms: Vec::new(),
             ai_plan: AiPlanState::Idle,
             outcomes: Default::default(),
@@ -1035,8 +1038,10 @@ impl Session {
                 crate::campaigns::expand(&view, os);
             }
         }
-        let (next, events) = resolve_turn(&self.state, &effective);
+        let (next, events, alliance_upkeep) =
+            legatum_core::rules::resolve_turn_with_upkeep(&self.state, &effective);
         self.state = next;
+        self.last_alliance_upkeep = alliance_upkeep;
         self.ai_plan = AiPlanState::Idle;
         self.invalidate_state_hash();
         if let Some(history) = &mut self.history {

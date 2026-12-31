@@ -44,7 +44,8 @@ export type ForYou = { tone: 'cost' | 'gain' | 'note'; text: string; icon?: stri
  */
 export function allianceCosts(action: DiplomaticAction | undefined, view: PlayerView, partner: TeamId | null = action ? otherTeam(view, action.order) : null): ForYou[] {
   if (isNoGoldPlayer(view)) return [];
-  const upkeep = action?.upkeep ?? (partner === null ? allianceTerms().upkeep : allianceUpkeep(view, partner));
+  const upkeep = action?.upkeep ?? (partner === null ? undefined : allianceUpkeep(view, partner));
+  if (upkeep === undefined) return [];
   return [{ tone: 'cost', text: `Upkeep ${upkeepPrice(upkeep, upkeepWaiver(view, partner))}`, icon: 'yield-gold' }];
 }
 
@@ -274,7 +275,8 @@ function stateText(relation: Relation, view: PlayerView, { security = true }: { 
   const { breachCost } = allianceTerms();
   const s = relation.security;
   const waiver = upkeepWaiver(view, other);
-  const upkeep = noGold ? '.' : waiver ? ` (${waiver.replace(/^none/, 'no upkeep')}).` : `; you pay ${allianceUpkeep(view, other)} Gold a turn: ${allianceTerms().upkeep} for each city of the smallest empire in it.`;
+  const price = allianceUpkeep(view, other);
+  const upkeep = noGold || price === undefined ? '.' : waiver ? ` (${waiver.replace(/^none/, 'no upkeep')}).` : `; you pay ${price} Gold a turn: ${allianceTerms().upkeep} for each city of the smallest empire in it.`;
   const lines = [`Shared sight, open borders and mutual defence${upkeep}`];
   if (s && security) {
     // Leaving costs Gold while the exit (next turn) would land before protected_until.

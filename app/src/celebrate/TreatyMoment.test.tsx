@@ -95,16 +95,12 @@ it('reduced motion stands the card still', async () => {
   render();
   expect(host.querySelector('.moment-lane')!.classList.contains('reduced')).toBe(true);
   expect(host.querySelector('[aria-label="Alliance emblem"]')).not.toBeNull();
-  // An Alliance is the framed big card, and states the upkeep that starts now (one Gold for each city of the smaller empire, minimum one).
+  // An Alliance is the framed big card, and states the upkeep that starts now, as the engine quotes it.
   const card = host.querySelector('.moment-card')!;
   expect(card.getAttribute('data-tier')).toBe('major');
-  const cities = Math.max(1, Math.min(...view().players.filter((p) => p.team <= 1).map((p) => p.cities)));
-  expect(card.querySelector('[data-testid=moment-treaty-upkeep]')!.textContent).toBe(`Upkeep −${cities} Gold a turn`);
+  expect(card.querySelector('[data-testid=moment-treaty-upkeep]')!.textContent).toBe('Upkeep −4 Gold a turn');
   const after = { ...view(), diplomacy: { ...view().diplomacy, upkeep_waivers: [[1, 2]] as [number, number][] } };
   expect(treatyMoment(useGame.getState().report!.events[0], 0, 0, after)!.treaty!.upkeep).toBe(0); // "No upkeep for now"
-  // A city only occupied (Limited wars) is not one to pay for.
-  const held = { ...view(), players: view().players.map((p) => ({ ...p, cities: p.cities + 1, occupied_cities: 1 })) };
-  expect(treatyMoment(useGame.getState().report!.events[0], 0, 0, held)!.treaty!.upkeep).toBe(cities);
   // The Inca use no Gold, so they pay no upkeep.
   const inca = { ...view(), players: view().players.map((p) => (p.id === 0 ? { ...p, faction: 'Inca' as const } : p)) };
   expect(treatyMoment(useGame.getState().report!.events[0], 0, 0, inca)!.treaty!.upkeep).toBeUndefined();
