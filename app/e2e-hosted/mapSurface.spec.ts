@@ -1769,7 +1769,10 @@ test.describe('optional Rust map surface', () => {
         expect(hostView.me).toBe(0);
         expect(hostView.fog).toContain(0);
         expect(god.turn).toBe(alive.turn + 1);
-        expect(god.players[1].alive).toBe(false);
+        // Only the guest has fallen, and it is told so.
+        expect(god.players.filter(p => !p.alive).map(p => p.id)).toEqual([1]);
+        expect(await guest.evaluate(() => { const s = (window as unknown as Host).legatum.getState(); return s.report?.events[s.seat]; }))
+          .toContainEqual(expect.objectContaining({ type: 'PlayerEliminated', player: 1 }));
         expect(lawfulCities(god, 1)).toEqual([]);
         expect(god.finished).toBe(false);
         await audit.verdict(freeze === 'elimination');
