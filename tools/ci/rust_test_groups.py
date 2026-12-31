@@ -36,17 +36,19 @@ def test_targets():
 
 
 def group_of(target):
-    pkg, kind, _ = target
+    pkg, kind, name = target
     if pkg == "legatum-core":
         return "core"
     if pkg == AI:
         if kind == "lib":
             return "ai-lib"  # separate from integration tests so legatum-ai isn't compiled twice in one runner
         return "ai-tests"  # integration tests, examples with tests, bins (~3.3m under ci-test opt-level 1)
-    if pkg in ("legatum-sim", "legatum-rl"):
-        return "sim"  # sim already depends on legatum-rl; keeps legatum-rl off the heavier render runner
-    if pkg in ("legatum-wasm", "legatum-archive", "legatum-analysis"):
-        return "wasm"
+    if pkg == "legatum-sim":
+        if kind == "test" and name == "builds_agree":
+            return "builds-agree"  # builds release legatum-sim and compares games; keep off the heavy sim runner
+        return "sim"
+    if pkg in ("legatum-wasm", "legatum-archive", "legatum-analysis", "legatum-rl"):
+        return "wasm"  # legatum-rl depends only on core, ai, rayon (already built here); keeps sim single-package
     return "platform"  # client, render, map-web, painted-map-web, and any new crate
 
 
