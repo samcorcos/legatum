@@ -462,7 +462,7 @@ fn rome_keeps_the_last_defender_of_a_threatened_city() {
         .unwrap()
         .level = 1;
     let mut p = planner(&view);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     assert!(!p.roman_unit_can_leave(p.ctx.own_units[0]));
     p.plan_settlers();
     assert!(
@@ -499,7 +499,7 @@ fn rome_values_a_safe_site_for_a_spare_veteran_below_the_settler_floor() {
         .build();
     view.units[0].level = 1;
     let mut p = planner(&view);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.decisions.settler_min_site_score = 1000;
     let site = p
         .choose_site(&view.units[0])
@@ -520,7 +520,7 @@ fn rome_founds_at_once_with_a_spare_veteran_on_a_safe_site() {
     view.diplomacy.legacy = false;
     view.units[0].level = 1;
     let mut p = planner(&view);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.decisions.settler_min_site_score = 1000;
     assert!(legatum_core::settlement::known_legal_site(&view, site));
     p.plan_settlers();
@@ -534,7 +534,7 @@ fn rome_founds_at_once_with_a_spare_veteran_on_a_safe_site() {
 /// The Roman genes this stream added, set explicitly so a test reads one at a time.
 fn rome_planner(view: &PlayerView) -> Planner<'_> {
     let mut p = planner(view);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.decisions.roman_hunt_radius = 8;
     p.decisions.roman_promotion_value = 100;
     p

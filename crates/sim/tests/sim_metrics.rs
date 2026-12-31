@@ -347,10 +347,10 @@ fn normal_run_reports_turn_50_and_preserves_turn_75_replay_data() {
             .len(),
         8
     );
-    let mut session = Session::new_with_hard_search(
+    let mut session = Session::new_with_normal_search(
         &setup,
         |_| BrainKind::Scripted,
-        legatum_ai::search::SearchConfig::fast_hard(),
+        legatum_ai::search::SearchConfig::fast_normal(),
     );
     for turn in 1..=75 {
         let orders = session.ai_orders();
@@ -460,10 +460,10 @@ fn difficulty_rotation_reaches_brains_tapes_and_report_denominators() {
                 &fs::read_to_string(tapes.join(format!("game-{i:05}-seed-{seed}.json"))).unwrap(),
             )
             .unwrap();
-            let mut session = Session::new_with_hard_search(
+            let mut session = Session::new_with_normal_search(
                 &tape.setup,
                 |_| BrainKind::Scripted,
-                legatum_ai::search::SearchConfig::fast_hard(),
+                legatum_ai::search::SearchConfig::fast_normal(),
             );
             for turn in &tape.turns {
                 assert_eq!(turn.orders, session.ai_orders());
@@ -474,7 +474,7 @@ fn difficulty_rotation_reaches_brains_tapes_and_report_denominators() {
                 let difficulty = ["Easy", "Normal", "Hard"][(seat + offset) % 3];
                 assert_eq!(player["difficulty"], difficulty);
                 assert_eq!(
-                    format!("{:?}", tape.setup.players[seat].difficulty),
+                    serde_json::to_value(tape.setup.players[seat].difficulty).unwrap(),
                     difficulty
                 );
                 let won = u64::from(player["team"] == game["winner_team"]);
@@ -679,7 +679,7 @@ fn industry_runner_records_both_selectors_and_replays_each_tree() {
                 "--threads",
                 "1",
                 "--difficulty",
-                "hard",
+                "normal",
                 "--turn-limit",
                 "2",
                 "--tape-out",

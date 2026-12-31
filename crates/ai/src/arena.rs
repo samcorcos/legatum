@@ -93,7 +93,7 @@ impl Arena {
     pub(crate) fn order_in(&self, o: &Order) -> Option<Order> {
         Some(match o {
             // A move out of the window heads for the passable arena tile nearest its real
-            // destination, so Hard's "leave the fight" stays a move away rather than a hold.
+            // destination, so Normal's "leave the fight" stays a move away rather than a hold.
             Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
                 if self.to_arena(*to).is_none() =>
             {

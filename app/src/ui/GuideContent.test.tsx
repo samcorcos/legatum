@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { expect, it } from 'vitest';
-import { DECADENCE_FOOD_RULE, FACTION_INFO, RULES, UNIT_NAME, UNIT_STATS, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, decadencePercent, tileRingPercent } from '../data';
+import { FACTION_INFO, RULES, UNIT_NAME, UNIT_STATS, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent } from '../data';
 import { TREATY_DEFINITION, allianceTerms } from '../treaties';
 import { eraResource } from '../resources';
 import { useGame } from '../store';
@@ -209,30 +209,6 @@ it('keeps the Guide free of the retired Mercenary Companies and thin levies', ()
   expect(turns).toContain('A Peace offer is between two teams');
   expect(turns).toContain('Making Peace on your own is not a betrayal');
   expect(turns).not.toContain('120%');
-});
-
-it('hides decadence by default and explains the opted-in rule from the core mirror', () => {
-  const defaultVictory = renderToStaticMarkup(<GuideContent section="victory" />);
-  expect(defaultVictory).not.toContain('Decadence');
-  const original = useGame.getState().views;
-  const originalSeat = useGame.getState().seat;
-  useGame.setState({ seat: 0, views: [{ rule_experiments: { decadence_slope: 45 } } as PlayerView] });
-  const host = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(host);
-  act(() => root.render(<GuideContent section="victory" />));
-  const victory = host.innerHTML.replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
-  act(() => root.unmount());
-  host.remove();
-  useGame.setState({ views: original, seat: originalSeat });
-  expect(victory).toContain('<b>Decadence.</b>');
-  for (const w of ['slows growth (smaller families)', 'Production (sloth)', 'Gold (luxury)', 'Science (complacency)']) expect(victory).toContain(w);
-  expect(victory).toContain(`${decadencePercent(30, { decadenceSlope: 45 })}% at 30% ahead, ${decadencePercent(60, { decadenceSlope: 45 })}% at 60% ahead, ${decadencePercent(100, { decadenceSlope: 45 })}% at double the average and ${decadencePercent(200, { decadenceSlope: 45 })}% at triple`);
-  expect(victory).toContain('The rate is in proportion to your lead, with no maximum: twice as far ahead, twice the rate.');
-  expect(victory).not.toContain('never reaches');
-  expect(victory).toContain('The same rate is taken from income that is not a city yield, such as Switzerland’s interest');
-  expect(victory).toContain(DECADENCE_FOOD_RULE);
-  expect(victory).toContain('a unit deserts each turn, and the treasury forecast warns you before it happens');
-  expect(victory).not.toMatch(/share of your Gold income/);
 });
 
 it('always shows the occupation lock', () => {

@@ -23,7 +23,7 @@ fn last_turn() -> (GameState, UnitId) {
         &[Faction::Sparta, Faction::Mongols, Faction::Rome],
         |setup| {
             for player in &mut setup.players {
-                player.difficulty = AiDifficulty::Hard;
+                player.difficulty = AiDifficulty::Normal;
             }
             setup.barbarians = false;
             setup.legacy_all_war = true;

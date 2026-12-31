@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recorded-rush gate: replay real early conquests against a Hard change.
+"""Recorded-rush gate: replay real early conquests against a Normal change.
 
     tools/ai-quality/rush_replays.py CELLS.json --bin RUSH_LADDER --arm base --arm NAME:gene=v,...
                                      [--salts 32] [--turns 60] [--grace 5] [--out DIR]
@@ -9,7 +9,7 @@ they are player recordings). Each cell: `tape` (the recording's inner `tape` JSO
 `victim` seats, `war` (first turn the two were at war) and `capture` (the recorded capture turn).
 
 Each cell is played on its recorded lobby and map with `rush_ladder --mode rush --tape`: the
-human's seat plays Hard with the scripted rusher on top (`legatum_wasm::rusher`), declaring on the
+human's seat plays Normal with the scripted rusher on top (`legatum_wasm::rusher`), declaring on the
 recorded victim at the recorded war turn and storming its nearest city; every seat plays the
 arm's genes (`--all 1`, so the victim and its neighbours carry the change). Salts reseed every
 brain and the dice, the same way in every arm, so arms are paired run for run.

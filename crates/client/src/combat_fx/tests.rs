@@ -22,7 +22,7 @@ fn field(units: &[(PlayerId, UnitKind, Hex)]) -> (PlayerView, Vec<UnitId>) {
         faction: [Faction::Switzerland, Faction::Mongols][i],
         team: TeamId(i as u8),
         is_human: i == 0,
-        difficulty: legatum_core::AiDifficulty::Hard,
+        difficulty: legatum_core::AiDifficulty::Normal,
         search: false,
         experimental: false,
     });

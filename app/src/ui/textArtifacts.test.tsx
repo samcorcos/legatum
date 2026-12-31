@@ -9,7 +9,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { artifactsIn, auditBlocks, auditCopy, copyIssuesIn, htmlBlocks } from '../test/textArtifacts';
-import { wallsText, coreInterfaceText, diplomacyText, factionText, guideText, interfaceText, itemText, renderedSheetText, reportText, techText, victoryText, type TextGroup } from '../test/playerText';
+import { wallsText, coreInterfaceText, diplomacyText, factionText, guideText, interfaceText, itemText, renderedSheetText, reportText, techText, combatText, type TextGroup } from '../test/playerText';
 import { FactionSheetView } from './FactionPicker';
 
 const report = (hits: string[]) => expect(hits, hits.join('\n')).toEqual([]);
@@ -89,8 +89,8 @@ it('core city breakdowns and building refusals read cleanly', async () => {
   report(audit(groups));
 });
 
-it('decadence, eras and Great Works and combat rules read cleanly', () => {
-  report(audit(victoryText()));
+it('combat rules read cleanly', () => {
+  report(audit(combatText()));
 });
 
 it('diplomacy and treaty texts read cleanly', () => {

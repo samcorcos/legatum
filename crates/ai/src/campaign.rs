@@ -113,7 +113,7 @@ pub struct CampaignMemory {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub captured_from: Option<legatum_core::PlayerId>,
     pub events: Vec<CampaignEvent>,
-    /// Hard's goal-driven plan (`plan.rs`).
+    /// Normal's goal-driven plan (`plan.rs`).
     pub plan: crate::plan::PlanMemory,
     /// The turn each rival city was last in sight (gene `stale_intel`; filled only while it
     /// is on). A city first noted out of sight starts its clock on that turn.
@@ -140,7 +140,7 @@ pub struct CampaignMemory {
     /// kept until it founds there or the site stops being legal.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub rome_found_sites: std::collections::BTreeMap<UnitId, legatum_core::Hex>,
-    /// Plain Hard's Settler guard (`hard_defense.rs`): the escort kept beside each Settler, by
+    /// Plain Normal's Settler guard (`normal_defense.rs`): the escort kept beside each Settler, by
     /// Settler, until it founds its city or is back in one of ours. Absent when no Settler
     /// has an escort, so saves without one keep their shape.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -167,7 +167,7 @@ pub struct CampaignMemory {
 pub fn favorable_visible_capture(view: &PlayerView, against: TeamId) -> bool {
     let faction = view.faction_of(view.me);
     let mut planner = Planner::new(view, crate::Knobs::for_faction(faction), faction, 0);
-    planner.difficulty = AiDifficulty::Hard;
+    planner.difficulty = AiDifficulty::Normal;
     view.cities.iter().any(|city| {
         if !city.visible || view.team_of(city.owner) != against || !view.at_war(view.me, city.owner)
         {
@@ -437,7 +437,7 @@ impl Planner<'_> {
     /// capture; the last city also removes an opponent's whole future economy.
     pub(crate) fn sparta_walled_prize(&self, city: &legatum_core::view::CityView) -> bool {
         self.decisions.walled_prize > 0
-            && self.hard_defense()
+            && self.normal_defense()
             && city.walls
             && (city.is_capital
                 || city.population >= 3
@@ -558,7 +558,7 @@ impl Planner<'_> {
     ) -> Option<Vec<UnitId>> {
         let pct = self.decisions.finish_kill;
         if pct == 0
-            || !self.hard_defense()
+            || !self.normal_defense()
             || !city.visible
             || city.hp * 100 > pct * city.max_hp.max(1)
         {
@@ -767,7 +767,7 @@ impl Planner<'_> {
                         || self.sparta_opening_byzantium(c)
                         || self.sparta_open_followup(c)
                         || self.sparta_chain_target(c)
-                        || (self.decisions.campaign_persist > 0 && self.hard_defense())
+                        || (self.decisions.campaign_persist > 0 && self.normal_defense())
                     {
                         active.committed.extend(self.campaign_force(c));
                         active.committed.sort_unstable();
@@ -899,7 +899,7 @@ impl Planner<'_> {
         }
     }
 
-    /// Nearest reachable rival city for non-plan-routed seats (Easy/Normal), treating
+    /// Nearest reachable rival city for non-plan-routed seats (Very Easy/Easy), treating
     /// firing walled cities as `WALLED_DETOUR` hexes farther.
     fn wartime_campaign_city(&self) -> Option<&legatum_core::view::CityView> {
         const WALLED_DETOUR: i32 = 6;

@@ -47,7 +47,7 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(new RegExp(`^The Mongols.* have 3 military units near ${city.name}\\.`));
   });
 
-  it('explains support the first times Hard would support, then shortens it', async () => {
+  it('explains support the first times the AI would support, then shortens it', async () => {
     const { v, city, supporter, plan, spearman } = await siege();
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
     expect(tip.id).toBe(`tip:support:${city.id}`);
@@ -100,7 +100,7 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, { [`support:${city.id}`]: v.turn - 1, '#support': 5, 'army': v.turn - 1 }, false, null, [], null, {}, [], plan)?.id).toBe(`tip:support:${city.id}`);
   });
 
-  it('stays quiet once ordered, without a Hard support move, or without a garrison or an enemy near', async () => {
+  it('stays quiet once ordered, without a support move in the AI\'s plan, or without a garrison or an enemy near', async () => {
     const { v, city, garrison, supporter, enemies, plan } = await siege();
     const id = `tip:support:${city.id}`;
     expect(strategyTip(v, {}, false, null, [{ type: 'MoveUnit', unit: supporter.id, to: city.pos }], null, {}, [], plan)?.id).not.toBe(id);
@@ -114,7 +114,7 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(id);
   });
 
-  it('suggests a melee defender beside a city held only by its garrison, from the Hard plan', async () => {
+  it('suggests a melee defender beside a city held only by its garrison, from the AI\'s plan', async () => {
     const { v, city, supporter, enemies } = await siege();
     v.units = v.units.filter((u) => u.id !== supporter.id);
     const ring2 = v.tiles.map((_, i) => hexAt(i, v.width)).filter((p) => distance(p, city.pos) === 2);
@@ -143,7 +143,7 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:defender:${city.id}`);
   });
 
-  it('suggests buying the defender when the Hard plan buys one, since a bought unit supports the city this turn', async () => {
+  it('suggests buying the defender when the AI\'s plan buys one, since a bought unit supports the city this turn', async () => {
     const { v, city, supporter, enemies } = await siege();
     v.units = v.units.filter((u) => u.id !== supporter.id && u.id !== enemies[2].id);
     const ring2 = v.tiles.map((_, i) => hexAt(i, v.width)).filter((p) => distance(p, city.pos) === 2);

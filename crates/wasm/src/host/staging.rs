@@ -68,7 +68,7 @@ pub struct StagingSeat {
     pub team: u32,
     #[serde(default)]
     pub difficulty: AiDifficulty,
-    /// Hard+Search (see `PlayerSetup::search`); omitted when false.
+    /// Normal+Search (see `PlayerSetup::search`); omitted when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
 }
@@ -692,7 +692,7 @@ mod faction_tests {
                     FactionChoice::Random
                 },
                 team: i,
-                difficulty: AiDifficulty::Hard,
+                difficulty: AiDifficulty::Normal,
                 search: false,
             })
             .collect();
@@ -948,7 +948,7 @@ mod faction_tests {
                     name: "Host".into(),
                     faction: FactionChoice::Rome,
                     team: 0,
-                    difficulty: AiDifficulty::Hard,
+                    difficulty: AiDifficulty::Normal,
                     search: false,
                 },
                 StagingSeat {
@@ -956,7 +956,7 @@ mod faction_tests {
                     name: "Guest".into(),
                     faction: FactionChoice::Random,
                     team: 1,
-                    difficulty: AiDifficulty::Hard,
+                    difficulty: AiDifficulty::Normal,
                     search: false,
                 },
             ],

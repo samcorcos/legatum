@@ -22,9 +22,9 @@ METRICS = {
                           "(Proxy v6, 1v1 mode; higher = stronger)", None, True),
     "duel_1v1_vs_proxy7": ("Second benchmark: 1v1 score against Proxy v7, the conqueror (the user's "
                            "playtest-8.2 playbook; higher = stronger)", None, True),
-    "proxy_v7_8p": ("Proxy v7 (conqueror) win rate against 7 Hard AIs, 8 players (lower = stronger AI)",
+    "proxy_v7_8p": ("Proxy v7 (conqueror) win rate against 7 Normal AIs, 8 players (lower = stronger AI)",
                     None, False),
-    "duel_1v1_vs_hard": ("Regression check (primary until 2026-10-06): 1v1 score against plain Hard "
+    "duel_1v1_vs_hard": ("Regression check (primary until 2026-10-06): 1v1 score against plain Normal "
                          "(50% = even, higher = stronger)", 0.5, True),
     "duel_1v1_vs_byzantium": ("1v1: non-Byzantium side A's win rate against the Byzantium (exploit check)",
                             0.5, True),
@@ -32,17 +32,17 @@ METRICS = {
                                     0.5, True),
     "budget_curve_k3_vs_proxy": ("Search budget curve, candidate set ~3: 1v1 score against Proxy v6 "
                                  "(held-out seeds 9100001+, 2,048 games each)", None, True),
-    "budget_curve_k3_vs_hard": ("Search budget curve, candidate set ~3: 1v1 score against plain Hard "
+    "budget_curve_k3_vs_hard": ("Search budget curve, candidate set ~3: 1v1 score against plain Normal "
                                 "(held-out seeds 9100001+, 2,048 games each)", 0.5, True),
     "budget_curve_wide_vs_proxy": ("Wider candidate set (plans x overlays): 1v1 score against Proxy v6 by "
                                    "candidate count and budget (tune seeds, 2,048 games each)", None, True),
     "nr_search_vs_proxy6": ("New rules (2026-10-07): search settings vs Proxy v6, 1v1, tune seeds", None, True),
     "nr_search_vs_proxy7": ("New rules (2026-10-07): search settings vs Proxy v7, 1v1, tune seeds", None, True),
-    "nr_search_vs_hard": ("New rules (2026-10-07): search settings vs plain Hard, 1v1, tune seeds", 0.5, True),
-    "duel_1v1_seat_bias": ("1v1 plain Hard vs plain Hard: seat 0 win rate (bias check)", 0.5, True),
-    "proxy_v6_8p": ("Proxy v6 win rate against 7 Hard AIs, 8 players (lower = stronger AI)",
+    "nr_search_vs_hard": ("New rules (2026-10-07): search settings vs plain Normal, 1v1, tune seeds", 0.5, True),
+    "duel_1v1_seat_bias": ("1v1 plain Normal vs plain Normal: seat 0 win rate (bias check)", 0.5, True),
+    "proxy_v6_8p": ("Proxy v6 win rate against 7 Normal AIs, 8 players (lower = stronger AI)",
                     None, False),
-    "h2h_8p_vs_hard": ("8 players: search seat win rate against 7 plain Hard (fair 12.5%)",
+    "h2h_8p_vs_hard": ("8 players: search seat win rate against 7 plain Normal (fair 12.5%)",
                        0.125, True),
 }
 

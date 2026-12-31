@@ -24,7 +24,7 @@ fn game() -> GameState {
             faction: *f,
             team: TeamId(i as u8),
             is_human: i == 0,
-            difficulty: legatum_core::AiDifficulty::Hard,
+            difficulty: legatum_core::AiDifficulty::Normal,
             search: false,
             experimental: false,
         })

@@ -1,5 +1,5 @@
-//! What an easier AI level costs an AI empire. Every level plays the Hard AI (`crates/ai`); Easy
-//! and Normal only make less in their cities and field weaker units. Hard plays by exactly the
+//! What an easier AI level costs an AI empire. Every level plays the same AI (`crates/ai`); Very Easy
+//! and Easy only make less in their cities and field weaker units. Normal plays by exactly the
 //! rules a human does, and no level ever gets a bonus (Principles of AI Empires, principle 2).
 //! Barbarians fight with the strength cut of the game's hardest AI empire.
 
@@ -24,15 +24,15 @@ impl Handicap {
 
     pub const fn of(level: AiDifficulty) -> Self {
         match level {
-            AiDifficulty::Easy => Handicap {
+            AiDifficulty::VeryEasy => Handicap {
                 yields: 25,
                 strength: 20,
             },
-            AiDifficulty::Normal => Handicap {
+            AiDifficulty::Easy => Handicap {
                 yields: 10,
                 strength: 5,
             },
-            AiDifficulty::Hard => Self::NONE,
+            AiDifficulty::Normal => Self::NONE,
         }
     }
 
@@ -59,8 +59,8 @@ impl Handicap {
 /// The breakdown label of a cut of `percent`, by the level's name on screen (the app's
 /// `lobby.ts::LEVEL_LABEL`). No two levels share a cut, so the cut names its level.
 pub fn label(percent: i32) -> String {
-    let easy = Handicap::of(AiDifficulty::Easy);
-    let level = if percent == easy.yields || percent == easy.strength {
+    let very_easy = Handicap::of(AiDifficulty::VeryEasy);
+    let level = if percent == very_easy.yields || percent == very_easy.strength {
         "Very Easy"
     } else {
         "Easy"
@@ -129,17 +129,33 @@ mod tests {
         new_game(&setup)
     }
 
+    /// Saves, tapes and online rooms from before the levels were renamed say these words.
     #[test]
-    fn hard_and_humans_pay_nothing_and_easy_pays_more_than_normal() {
-        assert_eq!(Handicap::of(AiDifficulty::Hard), Handicap::NONE);
-        let (easy, normal) = (
+    fn levels_are_stored_under_their_old_names() {
+        for (level, stored) in [
+            (AiDifficulty::VeryEasy, "\"Easy\""),
+            (AiDifficulty::Easy, "\"Normal\""),
+            (AiDifficulty::Normal, "\"Hard\""),
+        ] {
+            assert_eq!(serde_json::to_string(&level).unwrap(), stored);
+        }
+    }
+
+    #[test]
+    fn normal_and_humans_pay_nothing_and_very_easy_pays_more_than_easy() {
+        assert_eq!(Handicap::of(AiDifficulty::Normal), Handicap::NONE);
+        let (very_easy, easy) = (
+            Handicap::of(AiDifficulty::VeryEasy),
             Handicap::of(AiDifficulty::Easy),
-            Handicap::of(AiDifficulty::Normal),
         );
-        assert!(easy.yields > normal.yields && normal.yields > 0);
-        assert!(easy.strength > normal.strength && normal.strength > 0);
+        assert!(very_easy.yields > easy.yields && easy.yields > 0);
+        assert!(very_easy.strength > easy.strength && easy.strength > 0);
         let me = PlayerId(0);
-        for level in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        for level in [
+            AiDifficulty::VeryEasy,
+            AiDifficulty::Easy,
+            AiDifficulty::Normal,
+        ] {
             for is_human in [false, true] {
                 let s = with_seat(|p| (p.is_human, p.difficulty) = (is_human, level));
                 let expected = if is_human {
@@ -156,12 +172,12 @@ mod tests {
 
     #[test]
     fn barbarians_take_the_strength_cut_of_the_hardest_ai_empire() {
-        use AiDifficulty::{Easy, Hard, Normal};
+        use AiDifficulty::{Easy, Normal, VeryEasy};
         // The second level is the human seat's, which never counts.
         for (levels, expected) in [
-            ([Easy, Hard, Easy], Easy),
-            ([Easy, Hard, Normal], Normal),
-            ([Hard, Easy, Easy], Hard),
+            ([VeryEasy, Normal, VeryEasy], VeryEasy),
+            ([VeryEasy, Normal, Easy], Easy),
+            ([Normal, VeryEasy, VeryEasy], Normal),
         ] {
             let mut setup = GameSetup::all_ai(930001);
             setup.players.truncate(3);
@@ -197,24 +213,24 @@ mod tests {
             let c = s.cities_of(PlayerId(0)).next().unwrap();
             economy::city_yields(&s, c)
         };
-        let hard = city(AiDifficulty::Hard);
-        for level in [AiDifficulty::Easy, AiDifficulty::Normal] {
+        let normal = city(AiDifficulty::Normal);
+        for level in [AiDifficulty::VeryEasy, AiDifficulty::Easy] {
             let y = city(level);
             let pct = Handicap::of(level).yields;
-            let cut = economy::decadence_cut(hard.total, pct);
+            let cut = economy::handicap_cut(normal.total, pct);
             assert!(cut.production > 0);
-            assert_eq!(y.total, hard.total - cut, "{level:?}");
-            assert_eq!(y.total.food, hard.total.food);
+            assert_eq!(y.total, normal.total - cut, "{level:?}");
+            assert_eq!(y.total.food, normal.total.food);
             assert!(y.sources.iter().any(|x| x.label == label(pct)));
         }
-        assert!(!hard.sources.iter().any(|x| x.label.contains(" level (")));
+        assert!(!normal.sources.iter().any(|x| x.label.contains(" level (")));
     }
 
     #[test]
     fn a_cut_is_labelled_with_its_levels_name_on_screen() {
         for (level, name) in [
-            (AiDifficulty::Easy, "Very Easy"),
-            (AiDifficulty::Normal, "Easy"),
+            (AiDifficulty::VeryEasy, "Very Easy"),
+            (AiDifficulty::Easy, "Easy"),
         ] {
             let h = Handicap::of(level);
             for cut in [h.yields, h.strength] {
@@ -240,6 +256,6 @@ mod tests {
             assert_eq!(c.combat_strength, base + c.promotion_bonus + c.handicap);
             total
         };
-        assert!(army(AiDifficulty::Easy) < army(AiDifficulty::Hard));
+        assert!(army(AiDifficulty::VeryEasy) < army(AiDifficulty::Normal));
     }
 }

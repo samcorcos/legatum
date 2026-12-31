@@ -1,6 +1,6 @@
 //! Goal-driven plans (step 2): one strategic objective at a time, chosen by its effect on
 //! this seat's estimated chance to win (`winchance.rs`), kept with commitment and ended only
-//! for an explicit, recorded reason. Hard only.
+//! for an explicit, recorded reason. Normal only.
 //!
 //! Every candidate is priced in the same currency, hundredths of a percentage point of win
 //! chance, by projecting its outcomes onto the seat's own public facts and scoring them again:
@@ -55,13 +55,13 @@ const MAX_ALLY_EXTRA_ARRIVAL_PERMILLE: i32 = 250;
 /// Conservative staging-city reach allowance relative to visible combat-unit reach (percent).
 const STAGING_CITY_REACH_PERCENT: i32 = 60;
 /// Bounded side-war opportunity-cost penalty in `new_war_terms` when a living rival holds an
-/// active `VictoryHold` and `team` is not a rival holder (Hard only). Discourages routine side
+/// active `VictoryHold` and `team` is not a rival holder (Normal only). Discourages routine side
 /// wars and Settler snipes while letting decisive captures (own-Hold closeouts, capitals,
 /// large goal swings) still clear.
 pub(crate) const RIVAL_HOLD_SIDE_WAR_PENALTY: i32 = 500;
 /// Smaller bounded side-war opportunity-cost penalty in `new_war_terms` below Hold when a
 /// living met rival is 1 VP short of victory (`vp + 1 >= target`, no active rival Hold) and
-/// `team` has observable fighting or meaningful combat deployment against that leader (Hard only).
+/// `team` has observable fighting or meaningful combat deployment against that leader (Normal only).
 pub(crate) const IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY: i32 = 200;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,7 +83,7 @@ pub enum PlanKind {
         settler: UnitId,
         by: UnitId,
     },
-    /// Hard+Search only (`SearchConfig::holds`): keep a defender in a threatened city, by
+    /// Normal+Search only (`SearchConfig::holds`): keep a defender in a threatened city, by
     /// moving the nearest unit that can arrive or buying one. Diplomatically like Economy.
     Hold {
         city: CityId,
@@ -115,7 +115,7 @@ mod supply_race_cap_tests {
             Faction::Athens,
             7,
         );
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         let alesia = |p: &Planner| {
             p.plan_candidates()
                 .into_iter()
@@ -131,8 +131,8 @@ mod supply_race_cap_tests {
                 .unwrap()
         };
         let capped = alesia(&planner);
-        // Only Hard caps the supply term.
-        planner.difficulty = AiDifficulty::Normal;
+        // Only Normal caps the supply term.
+        planner.difficulty = AiDifficulty::Easy;
         let uncapped = alesia(&planner);
         let term =
             |c: &Candidate, name: &str| c.terms.iter().find(|(label, _)| label == name).unwrap().1;
@@ -169,7 +169,7 @@ mod supply_race_cap_tests {
         ));
         let seed = Rng::derive(7150772683161427, &[purpose::AI, view.me.0 as u64]).next_u64();
         let mut brain =
-            ScriptedBrain::with_difficulty(Faction::Athens, seed, view.me, AiDifficulty::Hard);
+            ScriptedBrain::with_difficulty(Faction::Athens, seed, view.me, AiDifficulty::Normal);
         brain.restore_opponent_memory(memory);
         // `reachable_wars` also keeps this campaign off Alesia; off here so it cannot hide a broken supply cap.
         brain.decisions.reachable_wars = 0;
@@ -307,7 +307,7 @@ mod late_capture_value_tests {
     fn priced_city(view: &PlayerView, gene: i32, target: CityId) -> Candidate {
         let faction = view.faction_of(ME);
         let mut planner = Planner::new(view, crate::Knobs::for_faction(faction), faction, 7);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.decisions.late_capture_value = gene;
         let mut base = WinFacts::of(view)
             .with_relative(&planner.decisions)
@@ -446,7 +446,7 @@ pub enum PlanReason {
     WarIllegal,
     /// The plan's objective is no longer on offer (force too weak, leader no longer leads).
     Infeasible,
-    /// Hard+Search: rollouts preferred it to the running plan at a review point.
+    /// Normal+Search: rollouts preferred it to the running plan at a review point.
     Search,
 }
 
@@ -488,30 +488,30 @@ pub struct PlanMemory {
     pub events: Vec<PlanEvent>,
     /// Every blocked purchase, including those no longer kept as events.
     pub blocked_expenses: u32,
-    /// Hard+Search: the objectives rolled out at the last search. Until the next review a
+    /// Normal+Search: the objectives rolled out at the last search. Until the next review a
     /// challenger among them doesn't reopen the decision.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub searched: Vec<PlanKind>,
     /// A rollout seat's candidate plan, kept until it ends or the horizon passes (`search`).
     #[serde(skip)]
     pub(crate) forced: Option<crate::search::ForcedPlan>,
-    /// Hard+Search information triggers: what the seat saw last turn.
+    /// Normal+Search information triggers: what the seat saw last turn.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signals: Option<Signals>,
-    /// Hard+Search with the collapse trigger: the win chance (0-10,000) at the last search.
+    /// Normal+Search with the collapse trigger: the win chance (0-10,000) at the last search.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub searched_chance: Option<i32>,
-    /// Hard+Search tactics: this turn's stance (None = the scripted default).
+    /// Normal+Search tactics: this turn's stance (None = the scripted default).
     #[serde(skip)]
     pub(crate) stance: Option<crate::search::Stance>,
-    /// Hard+Search with fronts: every enemy city a campaign could open on is a candidate.
+    /// Normal+Search with fronts: every enemy city a campaign could open on is a candidate.
     #[serde(skip)]
     pub(crate) fronts: bool,
-    /// Hard+Search with holds: Hold candidates are offered (set for search seats and kept by
+    /// Normal+Search with holds: Hold candidates are offered (set for search seats and kept by
     /// their rollout copies).
     #[serde(skip)]
     pub(crate) holds: bool,
-    /// Hard+Search: the posture rollouts chose for the knobs (None = the personality).
+    /// Normal+Search: the posture rollouts chose for the knobs (None = the personality).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub posture: Option<Posture>,
     /// Genes `war_pressure` and `war_siege`: per enemy team, the last turn our units attacked it
@@ -567,7 +567,7 @@ pub struct PlanMemory {
     pub quick_alliance_exits: BTreeMap<TeamId, Vec<(u32, u8)>>,
 }
 
-/// A searched lean on the scripted knobs, held until the next search (Hard+Search only).
+/// A searched lean on the scripted knobs, held until the next search (Normal+Search only).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Posture {
@@ -634,7 +634,7 @@ impl Posture {
     }
 }
 
-/// What a Hard+Search seat watches between plan reviews (all from its own view).
+/// What a Normal+Search seat watches between plan reviews (all from its own view).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Signals {
     /// Rivals met.
@@ -754,7 +754,7 @@ pub(crate) struct Forecast {
 /// turn on the road (the defender sees it coming).
 pub(crate) fn capture_odds(turns: i32, march: i32) -> i32 {
     let raw = (85 - 6 * (turns - march)).clamp(35, 85) * (100 - 10 * march).max(10) / 100;
-    // Calibrated on matched 100-game Standard Hard cohorts (seeds 5200001+): the raw
+    // Calibrated on matched 100-game Standard Normal cohorts (seeds 5200001+): the raw
     // forecast overstates new wars (61%+ took the city 38% of the time, 41-60% 11%), and
     // a first correction to (raw - 35) x 1.1 understated them (its 28% average took 37%).
     ((raw - 30) * 6 / 5).clamp(0, 70)
@@ -763,7 +763,7 @@ pub(crate) fn capture_odds(turns: i32, march: i32) -> i32 {
 /// The lowest capture odds (percent) at which a forecast campaign is offered. In four games
 /// every forced war at 15% or more started a campaign; those at 12% or less never did (the plan
 /// dropped them within 2 to 23 turns, leaving the war on paper).
-/// Campaign targets offered per decision with Hard+Search fronts.
+/// Campaign targets offered per decision with Normal+Search fronts.
 const FRONT_TARGETS: usize = 3;
 
 fn adjust(f: &mut WinFacts, team: TeamId, change: impl FnOnce(&mut TeamFacts)) {
@@ -791,7 +791,7 @@ impl Planner<'_> {
         self.unit_army_value(base) * (gold * 1000 / unit_gold) / 1000
     }
 
-    /// The plan the planner routes through: Hard only, set by `choose_plan`.
+    /// The plan the planner routes through: Normal only, set by `choose_plan`.
     /// The field force stages toward a chosen Campaign city, at Peace and at war (gene
     /// `planned_stage`, or `march_past_reach`, whose march forecast needs the army brought up).
     pub(crate) fn stages_campaigns(&self) -> bool {
@@ -813,7 +813,7 @@ impl Planner<'_> {
     }
 
     /// Turns a plan looks ahead at the fixed Standard pace.
-    /// Hard+Search with `stagger`: the first plan's review comes a few turns later for each seat
+    /// Normal+Search with `stagger`: the first plan's review comes a few turns later for each seat
     /// (seat number modulo the review interval), so the seats' searches don't all fall on one
     /// turn. Later plans keep whatever offset their reviews have drifted to.
     fn review_stagger(&self) -> u32 {
@@ -867,12 +867,12 @@ impl Planner<'_> {
 
     /// Direct defensive allies that would automatically join `target` against us on a legal
     /// surprise declaration (`Order::DeclareWar { against: target, breach: false }`), read from
-    /// core's derived `DiplomaticAction::new_wars` (gene `ally_deterrence`, Hard only).
+    /// core's derived `DiplomaticAction::new_wars` (gene `ally_deterrence`, Normal only).
     /// Returns empty when already at war, when `ally_deterrence` is off, or when `target` is a
     /// leader/contender (`diplomatic_target`, victory hold, `contain_leader`, `urgent_vp_contender`,
     /// or within `NEAR_VICTORY_VP` of its public VP target; pillar 11: never shield a leader).
     pub(crate) fn defensive_allies_joining(&self, target: TeamId) -> Vec<TeamId> {
-        if self.decisions.ally_deterrence == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.decisions.ally_deterrence == 0 || self.difficulty != AiDifficulty::Normal {
             return Vec::new();
         }
         let v = self.view();
@@ -1058,7 +1058,7 @@ impl Planner<'_> {
         (total / 2).min(1000)
     }
 
-    /// Hard Byzantium: expected win-chance loss (non-negative bps) when `team` visibly threatens
+    /// Normal Byzantium: expected win-chance loss (non-negative bps) when `team` visibly threatens
     /// Constantinople with other cities riding on it (`ByzantiumCollapse`). Returns 0 otherwise.
     pub(crate) fn byz_collapse_retaliation_loss(
         &self,
@@ -1066,7 +1066,7 @@ impl Planner<'_> {
         team: TeamId,
         committed: &[UnitId],
     ) -> i32 {
-        if self.faction != Faction::Byzantium || self.difficulty != AiDifficulty::Hard {
+        if self.faction != Faction::Byzantium || self.difficulty != AiDifficulty::Normal {
             return 0;
         }
         let Some(cap) = self
@@ -1379,7 +1379,7 @@ impl Planner<'_> {
     /// Bounded opportunity-cost penalty for opening a discretionary new side war while a rival is
     /// on an active `VictoryHold`, while a met public `coalition_target` is in credible strike
     /// reach, or below Hold against a rival observably fighting a 1-VP-short public leader
-    /// (Hard planner only; since #4324 every selectable lobby AI seat constructs Hard).
+    /// (Normal planner only; since #4324 every selectable lobby AI seat constructs Normal).
     /// - Hold branch still charges `-RIVAL_HOLD_SIDE_WAR_PENALTY` (`-500`) on non-holders while
     ///   preserving attacks against every Hold holder, existing wars, and defensive necessities.
     /// - Below Hold, the diversion term tops out at `-410` (strictly below Hold) and never
@@ -1390,7 +1390,7 @@ impl Planner<'_> {
         &self,
         team: TeamId,
     ) -> Option<(&'static str, i32)> {
-        if self.difficulty != AiDifficulty::Hard {
+        if self.difficulty != AiDifficulty::Normal {
             return None;
         }
         let v = self.view();
@@ -2229,7 +2229,7 @@ impl Planner<'_> {
                 -self.decisions.campaign_wall_cost,
             ));
         }
-        if self.difficulty == AiDifficulty::Hard {
+        if self.difficulty == AiDifficulty::Normal {
             let race = terms
                 .iter()
                 .filter(|(name, _)| {
@@ -2278,7 +2278,7 @@ impl Planner<'_> {
     /// turn. Only the running campaign is ever priced this way, never a new war.
     pub(crate) fn grind_forecast(&self, city: &CityView, committed: &[UnitId]) -> Option<Forecast> {
         let persist = self.decisions.campaign_persist;
-        if persist == 0 || !self.hard_defense() || city.hp <= 0 {
+        if persist == 0 || !self.normal_defense() || city.hp <= 0 {
             return None;
         }
         if self.siege_local_margin(city, committed)? < persist {
@@ -2751,7 +2751,7 @@ impl Planner<'_> {
                 cities.push((city.id, None));
             }
         }
-        // Hard+Search with fronts: every enemy city a campaign could open on, soonest first
+        // Normal+Search with fronts: every enemy city a campaign could open on, soonest first
         // (at most `FRONT_TARGETS`), so search chooses where to strike.
         if self.campaigns.plan.fronts {
             let mut open: Vec<CampaignOutlook> = v
@@ -2810,7 +2810,7 @@ impl Planner<'_> {
     /// the war goes on. Not after a capture (the army holds the city first).
     fn reaim_enemy(&self, open: &[Candidate]) -> Option<(TeamId, CityId)> {
         if self.decisions.war_reaim == 0
-            || !self.hard_defense()
+            || !self.normal_defense()
             || self.campaigns.held_capture.is_some()
         {
             return None;
@@ -3207,7 +3207,7 @@ impl Planner<'_> {
         }
     }
 
-    /// The strict public VP leader at `contain_leader_percent` of its target or more (Hard).
+    /// The strict public VP leader at `contain_leader_percent` of its target or more (Normal).
     pub(crate) fn contain_leader(&self) -> Option<TeamId> {
         let mut percent = self.decisions.contain_leader_percent;
         if percent <= 0 {
@@ -3374,7 +3374,7 @@ impl Planner<'_> {
                 // Gene `settler_stalk`: a declaration lands only on contact. A unit that
                 // starts the turn beside the Settler pins it (`movement.rs`, contact pins);
                 // from two hexes a moving Settler walks away from an equally fast pursuer
-                // (8.9.24: Hard in the Swiss seat declared at T41 in 48 of 48 runs with a
+                // (8.9.24: Normal in the Swiss seat declared at T41 in 48 of 48 runs with a
                 // Scout three hexes off and took nothing). Farther Settlers are stalked at
                 // Peace until one is adjacent, as the designer did.
                 let contact = !self.stalk_contact()
@@ -3421,7 +3421,7 @@ impl Planner<'_> {
         let turns = self.decisions.settler_stalk;
         if turns == 0
             || self.decisions.settler_raid == 0
-            || !self.hard_defense()
+            || !self.normal_defense()
             || self.ctx.threat.iter().any(|t| *t > 0)
             || matches!(
                 self.routed_plan().map(|p| &p.kind),
@@ -3777,7 +3777,7 @@ impl Planner<'_> {
     /// repositioning penalty so single-turn forecast jitter does not thrash between rival cities.
     fn campaign_commitment(&self, out: &mut [Candidate]) {
         let weight = self.decisions.campaign_commit;
-        if weight <= 0 || !self.hard_defense() {
+        if weight <= 0 || !self.normal_defense() {
             return;
         }
         let v = self.view();
@@ -3991,8 +3991,8 @@ impl Planner<'_> {
         fronts
     }
 
-    /// Hard+Search: hold the most threatened city (visible enemy pressure within the threat
-    /// radius, after hard defence), priced like the quiet plan; rollouts decide its worth.
+    /// Normal+Search: hold the most threatened city (visible enemy pressure within the threat
+    /// radius, after Normal defence), priced like the quiet plan; rollouts decide its worth.
     fn hold_candidate(&self, quiet: &Candidate) -> Option<Candidate> {
         let (i, _) = self
             .ctx
@@ -4184,7 +4184,7 @@ impl Planner<'_> {
         best: &Candidate,
         candidates: &[Candidate],
     ) -> bool {
-        if plan.misses > 0 || !self.hard_defense() {
+        if plan.misses > 0 || !self.normal_defense() {
             return false;
         }
         let v = self.view();
@@ -4309,7 +4309,7 @@ impl Planner<'_> {
         near.len() >= 3 && near.iter().any(|u| crate::composition::charges(u.kind))
     }
 
-    /// Choose this turn's plan (Hard only), after the campaign is reconciled. The current
+    /// Choose this turn's plan (Normal only), after the campaign is reconciled. The current
     /// plan stands unless it has become infeasible or a challenger beats it by the margin.
     pub(crate) fn choose_plan(&mut self) {
         if !self.plan_routing {
@@ -4813,7 +4813,7 @@ impl Planner<'_> {
         self.start_planned_campaign();
     }
 
-    /// Hard+Search: at a review point (the first plan, an ended plan, the review turn, or a
+    /// Normal+Search: at a review point (the first plan, an ended plan, the review turn, or a
     /// challenger not yet rolled out) the top candidates and the running plan are played
     /// forward, and the best horizon win chance decides. Elsewhere the plan stands.
     fn search_decision(
@@ -4936,7 +4936,7 @@ impl Planner<'_> {
             }
             pool.push(c.clone());
         }
-        // The plan plain Hard would pick is always among them.
+        // The plan plain Normal would pick is always among them.
         let analytic_pick = match &decision {
             Decision::Switch(next, _) => next.clone(),
             Decision::Better { best, .. } => best.clone(),
@@ -5045,7 +5045,7 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard+Search with composite candidates (`c=N`): plans and postures searched together.
+    /// Normal+Search with composite candidates (`c=N`): plans and postures searched together.
     /// The first N of: every plan in the pool with the current posture, then every plan with
     /// each other posture in turn. The pick sets both the plan and the posture.
     fn search_composites(
@@ -5133,7 +5133,7 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard+Search with postures: with the plan settled, roll out each posture (and none)
+    /// Normal+Search with postures: with the plan settled, roll out each posture (and none)
     /// under it and keep the best; it applies from this turn.
     fn search_posture(
         &mut self,
@@ -5306,7 +5306,7 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard+Search tactics: on a turn our military is engaged (within 2 hexes of a visible
+    /// Normal+Search tactics: on a turn our military is engaged (within 2 hexes of a visible
     /// enemy unit or city at war), roll out each stance a few turns and keep the one with the
     /// best material balance. Otherwise the default stance.
     pub(crate) fn choose_stance(&mut self) {
@@ -5539,9 +5539,9 @@ impl Planner<'_> {
     }
 }
 
-/// Planning is Hard's: the plan layer routes war, peace and purchases only there.
+/// Planning is Normal's: the plan layer routes war, peace and purchases only there.
 pub(crate) fn routes_plans(difficulty: AiDifficulty) -> bool {
-    difficulty == AiDifficulty::Hard
+    difficulty == AiDifficulty::Normal
 }
 
 #[cfg(test)]
@@ -5603,7 +5603,7 @@ mod walled_siege_continuation_tests {
             declarers: vec![view.team],
         });
         let mut planner = crate::fixture::planner(&view, 7);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.decisions.war_siege = 100;
         let kind = PlanKind::Campaign {
             against,
@@ -5671,7 +5671,7 @@ mod wall_staging_tests {
             declarers: vec![view.team],
         });
         let mut planner = crate::fixture::planner(&view, 7);
-        planner.difficulty = AiDifficulty::Hard;
+        planner.difficulty = AiDifficulty::Normal;
         planner.decisions.war_siege = 100;
         planner.decisions.siege_rounds = 1;
         let city = view.cities.iter().find(|c| c.id == CityId(9)).unwrap();
@@ -5733,7 +5733,7 @@ mod sparta_expedition_tests {
             betrayed_teams: Vec::new(),
         });
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.decisions.sparta_force_campaign = 0;
         assert!(
             !p.plan_candidates()
@@ -5811,7 +5811,7 @@ mod march_past_reach_tests {
                 Faction::Mongols,
                 1,
             );
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.decisions.march_past_reach = gene;
             p.campaign_forecast(&city, None)
         };
@@ -5838,7 +5838,7 @@ mod march_past_reach_tests {
             .unit(4, ME, UnitKind::Spearman, off(5, 6))
             .build();
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         let city = v.cities.iter().find(|c| c.id == CityId(2)).unwrap();
 
         let fast = p.earliest_winning_march(&v, city);
@@ -5907,7 +5907,7 @@ mod march_past_reach_tests {
             .unit(3, ME, UnitKind::Spearman, off(7, 5))
             .build();
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         let city = v.cities.iter().find(|c| c.id == CityId(2)).unwrap();
 
         // Outside the guard, memoization is inactive and does not populate the cache.
@@ -5973,7 +5973,7 @@ mod march_past_reach_tests {
             Faction::Mongols,
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.campaigns.plan.active = Some(Plan {
             kind: PlanKind::Campaign {
@@ -6067,7 +6067,7 @@ mod march_past_reach_tests {
             Faction::Mongols,
             1,
         );
-        p_endangered.difficulty = AiDifficulty::Hard;
+        p_endangered.difficulty = AiDifficulty::Normal;
         p_endangered.plan_routing = true;
         assert!(p_endangered.endangered());
         assert!(
@@ -6115,7 +6115,7 @@ mod march_past_reach_tests {
             Faction::Mongols,
             1,
         );
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.campaigns.active = Some(crate::campaign::Campaign {
             target: CityId(2),
@@ -6202,7 +6202,7 @@ mod march_past_reach_tests {
                 Faction::Mongols,
                 1,
             );
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             p.plan_routing = true;
             p.campaigns.held_capture =
                 Some((CityId(2), vec![UnitId(1), UnitId(2), UnitId(3), UnitId(4)]));
@@ -6330,7 +6330,7 @@ mod march_past_reach_tests {
             Faction::Mongols,
             1,
         );
-        p_capture.difficulty = AiDifficulty::Hard;
+        p_capture.difficulty = AiDifficulty::Normal;
         p_capture.plan_routing = true;
         p_capture.end_campaign(
             crate::campaign::Campaign {
@@ -6456,7 +6456,7 @@ mod march_past_reach_tests {
                 Faction::Rome,
                 1,
             );
-            p.difficulty = AiDifficulty::Hard;
+            p.difficulty = AiDifficulty::Normal;
             let mut terms = Vec::new();
             p.new_war_terms(TeamId(1), 2000, &mut terms);
             terms

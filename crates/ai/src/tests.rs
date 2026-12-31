@@ -43,7 +43,11 @@ fn every_difficulty_picks_opening_capital_production_without_founding() {
     let state = new_game(&GameSetup::all_ai(4545));
     let view = player_view(&state, PlayerId(0));
     let capital = state.capital_of(PlayerId(0)).unwrap().id;
-    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
         let mut brain = ScriptedBrain::with_difficulty(
             state.player(PlayerId(0)).faction,
             4545,
@@ -132,7 +136,7 @@ fn military_does_not_duplicate_a_scouts_ruin_order() {
 }
 
 #[test]
-fn hard_sparta_opening_search_takes_adjacent_ruin_before_walking_to_fog() {
+fn normal_sparta_opening_search_takes_adjacent_ruin_before_walking_to_fog() {
     let capital = off(5, 3);
     let field_pos = off(4, 6);
     let ruin = off(4, 7);
@@ -146,7 +150,7 @@ fn hard_sparta_opening_search_takes_adjacent_ruin_before_walking_to_fog() {
         .ruin(ruin)
         .build();
     view.turn = 5;
-    let mut brain = ScriptedBrain::with_difficulty(Faction::Sparta, 7, ME, AiDifficulty::Hard);
+    let mut brain = ScriptedBrain::with_difficulty(Faction::Sparta, 7, ME, AiDifficulty::Normal);
     let orders = brain.orders(&view);
     assert_valid(&view, &orders);
     assert_eq!(
@@ -676,7 +680,7 @@ fn safe_opening_expands_then_reinforces_even_after_the_settler_is_gone() {
 }
 
 #[test]
-fn hard_reinforces_a_known_rival() {
+fn normal_reinforces_a_known_rival() {
     let capital = off(5, 8);
     let site = off(5, 2);
     let mut view = ViewBuilder::new(24, 16)
@@ -702,7 +706,7 @@ fn hard_reinforces_a_known_rival() {
         // The reinforcement policy without the priced colony: with `colony_compound` on, a
         // one-Spearman capital at peace trains its Settler first (`colony_compound_tests`).
         brain.decisions.colony_compound = 0;
-        // The plain Hard reinforcement, not the Redoubt garrison (`swiss_playbook`,
+        // The plain Normal reinforcement, not the Redoubt garrison (`swiss_playbook`,
         // `walls_garrison`).
         brain.decisions.swiss_playbook = 0;
         brain.decisions.walls_garrison = 0;
@@ -711,7 +715,7 @@ fn hard_reinforces_a_known_rival() {
         production_for(&orders, 1)
     };
     assert_eq!(
-        decide(&view, AiDifficulty::Normal, 100),
+        decide(&view, AiDifficulty::Easy, 100),
         Some(ProductionItem::Unit {
             unit: UnitKind::Spearman
         })
@@ -727,7 +731,7 @@ fn hard_reinforces_a_known_rival() {
         // Both policies reinforce. Squared strength favors the Spearman's 20 points
         // over the Archer's 11 here; zero preserves the old ranged-composition bonus.
         assert_eq!(
-            decide(&view, AiDifficulty::Hard, modernization),
+            decide(&view, AiDifficulty::Normal, modernization),
             Some(ProductionItem::Unit {
                 unit: if modernization == 0 {
                     UnitKind::Archer
@@ -800,7 +804,7 @@ fn opening_defense_prices_reinforcements_without_speculative_buying() {
     // The third Settler costs twice a Spearman: the relation this test was written for.
     settlers_trained(&mut view, 2);
     let f = Faction::Switzerland;
-    let orders = ScriptedBrain::with_difficulty(f, 7, ME, AiDifficulty::Easy).orders(&view);
+    let orders = ScriptedBrain::with_difficulty(f, 7, ME, AiDifficulty::VeryEasy).orders(&view);
     assert_valid(&view, &orders);
     assert_eq!(
         production_for(&orders, 1),
@@ -809,12 +813,12 @@ fn opening_defense_prices_reinforcements_without_speculative_buying() {
         })
     );
     for modernization in [0, 100] {
-        for difficulty in [AiDifficulty::Normal, AiDifficulty::Hard] {
+        for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
             let mut brain = ScriptedBrain::with_difficulty(f, 7, ME, difficulty);
             brain.decisions.modernization_value = modernization;
             // The opening-defense policy without the priced colony (`colony_compound`).
             brain.decisions.colony_compound = 0;
-            // The plain Hard reinforcement, not the Redoubt garrison (`swiss_playbook`,
+            // The plain Normal reinforcement, not the Redoubt garrison (`swiss_playbook`,
             // `walls_garrison`).
             brain.decisions.swiss_playbook = 0;
             brain.decisions.walls_garrison = 0;
@@ -823,7 +827,7 @@ fn opening_defense_prices_reinforcements_without_speculative_buying() {
             assert_eq!(
                 production_for(&orders, 1),
                 Some(ProductionItem::Unit {
-                    unit: if difficulty == AiDifficulty::Hard && modernization == 0 {
+                    unit: if difficulty == AiDifficulty::Normal && modernization == 0 {
                         UnitKind::Archer
                     } else {
                         UnitKind::Spearman
@@ -853,15 +857,15 @@ fn opening_defense_prices_reinforcements_without_speculative_buying() {
             unit: UnitKind::Spearman,
         },
     };
+    let easy = ScriptedBrain::with_difficulty(f, 7, ME, AiDifficulty::Easy).orders(&v);
     let normal = ScriptedBrain::with_difficulty(f, 7, ME, AiDifficulty::Normal).orders(&v);
-    let hard = ScriptedBrain::with_difficulty(f, 7, ME, AiDifficulty::Hard).orders(&v);
+    assert_valid(&v, &easy);
     assert_valid(&v, &normal);
-    assert_valid(&v, &hard);
-    assert!(!normal.contains(&buy));
-    assert!(!hard.contains(&buy), "no forecast emergency");
+    assert!(!easy.contains(&buy));
+    assert!(!normal.contains(&buy), "no forecast emergency");
     v.economy.gold = 38;
     assert!(
-        !ScriptedBrain::with_difficulty(f, 7, ME, AiDifficulty::Hard)
+        !ScriptedBrain::with_difficulty(f, 7, ME, AiDifficulty::Normal)
             .orders(&v)
             .contains(&buy),
         "cannot buy without enough earned gold"
@@ -2080,7 +2084,11 @@ fn private_enemy_state_cannot_change_the_view_or_decision() {
     }
     let after = player_view(&changed, ME);
     assert_eq!(before, after);
-    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [
+        AiDifficulty::VeryEasy,
+        AiDifficulty::Easy,
+        AiDifficulty::Normal,
+    ] {
         let mut brain =
             ScriptedBrain::with_difficulty(state.players[0].faction, 711, ME, difficulty);
         let orders = brain.orders(&before);
@@ -2228,7 +2236,7 @@ mod colony_compound_tests {
         settlers_trained(&mut view, 1);
         let pick = |gene: i32| {
             let mut brain =
-                ScriptedBrain::with_difficulty(Faction::Switzerland, 7, ME, AiDifficulty::Hard);
+                ScriptedBrain::with_difficulty(Faction::Switzerland, 7, ME, AiDifficulty::Normal);
             brain.decisions.colony_compound = gene;
             let orders = brain.orders(&view);
             assert_valid(&view, &orders);
