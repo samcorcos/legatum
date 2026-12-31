@@ -1392,7 +1392,7 @@
     },
     {
      "k": "p",
-     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The strip lists the members and the army points they have pledged near the leader; hover the figure to see each member’s share. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
+     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The strip lists the members and the army points they have pledged near the leader; hover the figure to see each member’s share. If you haven’t met every member, the figure counts only those you know. If you haven’t met the leader, there is no figure. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
     },
     {
      "k": "p",
