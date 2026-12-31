@@ -8,26 +8,30 @@ const size = { w: 1000, h: 600 }, home = { x: 10, y: 20, zoom: 1.2 };
 beforeEach(forgetWholeMap);
 
 describe('what the Whole map button remembers', () => {
-  it('a look round from far out keeps the place the player left first', () => {
-    wholeMapShown(home);
-    movedFromWholeMap(0.15, false);
-    expect(useWholeMap.getState()).toEqual({ on: false, home, zoom: 1.2 });
-    wholeMapShown({ x: 99, y: 99, zoom: 0.15 });
-    expect(useWholeMap.getState()).toEqual({ on: true, home, zoom: 1.2 });
+  it('a look round from far out keeps the place the player left first, also on a wide screen where the whole map is not so small', () => {
+    for (const fitted of [0.15, 0.4]) {
+      forgetWholeMap();
+      wholeMapShown(home, fitted);
+      movedFromWholeMap(fitted, false);
+      movedFromWholeMap(fitted * 1.1, true);
+      expect(useWholeMap.getState()).toMatchObject({ on: false, home, zoom: 1.2 });
+      wholeMapShown({ x: 99, y: 99, zoom: fitted }, fitted);
+      expect(useWholeMap.getState()).toMatchObject({ on: true, home, zoom: 1.2 });
+    }
   });
   it('a player who pans close enough to play is at a new place, and one who zooms has a zoom of their own', () => {
-    wholeMapShown(home);
-    movedFromWholeMap(0.5, false);
-    expect(useWholeMap.getState()).toEqual({ on: false, home: null, zoom: 1.2 });
-    movedFromWholeMap(0.6, true);
+    wholeMapShown(home, 0.2);
+    movedFromWholeMap(0.8, false);
+    expect(useWholeMap.getState()).toMatchObject({ on: false, home: null, zoom: 1.2 });
+    movedFromWholeMap(0.8, true);
     expect(useWholeMap.getState().zoom).toBeNull();
   });
   it('a move of the game ends it, and does nothing without it', () => {
     leaveWholeMap();
-    expect(useWholeMap.getState()).toEqual({ on: false, home: null, zoom: null });
-    wholeMapShown(home);
+    expect(useWholeMap.getState()).toMatchObject({ on: false, home: null, zoom: null });
+    wholeMapShown(home, 0.2);
     leaveWholeMap();
-    expect(useWholeMap.getState()).toEqual({ on: false, home: null, zoom: 1.2 });
+    expect(useWholeMap.getState()).toMatchObject({ on: false, home: null, zoom: 1.2 });
   });
 });
 

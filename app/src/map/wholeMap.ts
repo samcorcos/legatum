@@ -1,7 +1,6 @@
 // The button beside the minimap that shows the whole known map, and goes back (issue 4798). MapCanvas moves the camera;
 // this file only remembers what the button and the game's own camera moves need to know.
 import { create } from 'zustand';
-import { MIN_ZOOM } from './gestures';
 import type { Point, Size } from './view';
 
 export interface Place extends Point { zoom: number }
@@ -12,8 +11,10 @@ interface WholeMap {
   home: Place | null;
   /** The zoom they were playing at, for when the game itself moves the view next. */
   zoom: number | null;
+  /** From this zoom inward the player is close enough to play: halfway from the whole map to `zoom`. */
+  near: number;
 }
-const CLOSE_IN: WholeMap = { on: false, home: null, zoom: null };
+const CLOSE_IN: WholeMap = { on: false, home: null, zoom: null, near: 0 };
 export const useWholeMap = create<WholeMap>()(() => CLOSE_IN);
 
 /** A new map, or the view is close in again. */
@@ -22,17 +23,17 @@ export const forgetWholeMap = () => useWholeMap.setState(CLOSE_IN);
 /** The game itself takes the view somewhere: the place left behind no longer counts. Its zoom does until `forgetWholeMap`, when the view is there. */
 export const leaveWholeMap = () => { if (useWholeMap.getState().zoom !== null) useWholeMap.setState({ on: false, home: null }); };
 
-/** The whole map comes up. A player who only looked round from there still goes back to the place they left first. */
-export function wholeMapShown(from: Place): void {
-  const { home, zoom } = useWholeMap.getState();
-  useWholeMap.setState({ on: true, home: home ?? from, zoom: zoom ?? from.zoom });
+/** The whole map comes up, at `fitted` zoom. A player who only looked round from there still goes back to the place they left first. */
+export function wholeMapShown(from: Place, fitted: number): void {
+  const s = useWholeMap.getState(), zoom = s.zoom ?? from.zoom;
+  useWholeMap.setState({ on: true, home: s.home ?? from, zoom, near: Math.sqrt(fitted * zoom) });
 }
 
 /** The player moved the map by hand, to this zoom. Once they are close enough to play there, that is their place. */
 export function movedFromWholeMap(zoom: number, zoomed: boolean): void {
   const s = useWholeMap.getState();
   if (s.zoom === null) return;
-  if (zoom < MIN_ZOOM) useWholeMap.setState({ on: false });
+  if (zoom < s.near) useWholeMap.setState({ on: false });
   else useWholeMap.setState(zoomed ? CLOSE_IN : { on: false, home: null });
 }
 

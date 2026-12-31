@@ -1338,7 +1338,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           const area = clearArea(size.current, hudObstacles(canvas, game), { w: bounds.maxX - bounds.minX, h: bounds.maxY - bounds.minY });
           const { x, y, zoom } = fitWorldCamera(bounds, size.current, 8, from.table, area);
           to = { x, y, zoom };
-          wholeMapShown({ x: from.x, y: from.y, zoom: from.zoom });
+          wholeMapShown({ x: from.x, y: from.y, zoom: from.zoom }, zoom);
         }
         const end = to!, t0 = performance.now(), dur = 380;
         const arrived = () => { if (back) forgetWholeMap(); };
