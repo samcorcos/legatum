@@ -109,6 +109,9 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
   const next: HandOrder | null = !quote ? null : { type: side === 'sell' ? 'MarketSell' : 'MarketBuy', kind, amount: amount! };
   const gold = goldFor(view, orders, kind);
   const price = quote && (side === 'buy' ? quote.cost : quote.receipt);
+  // The rule sells beside a sale by hand, and rests while you buy.
+  const above = sellAbove(row, orders);
+  const byRule = quote && side === 'sell' && above !== null ? standingQuote(row, free, amount!, above)?.sold ?? 0 : 0;
   const why = amount === null || amount < 1 || amount > MOST_A_TURN ? `You can ${side} 1 to ${MOST_A_TURN} ${kind} a turn.`
     : side === 'sell' ? (amount > free ? `You have ${thousands(free)} ${kind} free to sell.` : null)
       : quote && (quote.cost === null || quote.cost > gold) ? `${amount} ${kind} costs ${quote.cost === null ? 'more Gold than anyone has' : `${thousands(quote.cost)} Gold`}. You have ${thousands(gold)} free.` : null;
@@ -130,7 +133,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
       {most > 0 && amount !== most && <button type="button" className="link" onClick={() => setAmount(String(most))}>{side === 'sell' && free <= MOST_A_TURN ? `All ${free} free` : `${MOST_A_TURN}, the most a turn`}</button>}
     </div>
     {why ? <p className="market-refused" role="alert"><Icon name="ui-alert" size={14} className="ui-mark" /> <Amounts text={why} /></p>
-      : quote && <p className="market-move">Next turn {LOT} {side === 'buy' ? 'cost' : 'sell for'} {lotPrice({ kind, q: row.q + (side === 'buy' ? amount! : -amount!) }, side)} Gold, if nobody else trades {kind}.</p>}
+      : quote && <p className="market-move">Next turn {LOT} {side === 'buy' ? 'cost' : 'sell for'} {lotPrice({ kind, q: row.q + (side === 'buy' ? amount! : -amount! - byRule) }, side)} Gold, if nobody else trades {kind}.</p>}
     <div className="market-actions">
       <button type="submit" className="btn primary" disabled={!next || !!why}>
         <Amounts text={`${side === 'sell' ? 'Sell' : 'Buy'} ${next ? `${amount} ` : ''}${kind}${next && price !== null ? ` for ${thousands(price)} Gold` : ''}`} />

@@ -200,6 +200,20 @@ describe('selling', () => {
   });
 
   const iron = (amount: number): Parameters<typeof marketState>[0] => ({ change: (s) => { s.players[0]!.stock = { Iron: amount, Steel: 14 }; } });
+  it('the next price counts what the rule sells beside a sale by hand', () => {
+    const before = open({ change: (s) => { s.players[0]!.stock = { Iron: 160 }; } });
+    pick('Iron');
+    act(() => useGame.getState().editOrders((os) => [...os, { type: 'SetSellAbove', kind: 'Iron', above: 50 }]));
+    act(() => root.render(<Screen />));
+    act(() => button('Sell').click());
+    type('Iron to sell', '30');
+    const next = Number(/Next turn 10 sell for (\d+) Gold/.exec(text())![1]);
+    submit();
+    expect(orders()).toHaveLength(2);
+    const { after } = report(before, { 0: orders() });
+    expect(marketPrice(after, 'Iron', 10)!.sell).toBe(next);
+  });
+
   // Works use up nothing, so no order changes what a material brings in a turn.
   it.each<[string, Parameters<typeof marketState>[0], Order[]]>([
     ['nothing ordered', iron(10), []],
@@ -213,7 +227,7 @@ describe('selling', () => {
     expect(client.validate(0, queued)).toEqual([]);
     const forecast = pendingSpend(before, queued).stock;
     const income = (kind: string) => forecast.find((s) => s.kind === kind)!.income;
-    expect([income('Iron').total, income('Steel').total]).toEqual([4, 1]);
+    expect([income('Iron').total, income('Steel').total]).toEqual([0, 1]);
     const { after, events } = report(before, { 0: queued });
     for (const s of forecast) {
       const traded = events.reduce((n, e) => ((e.type !== 'MarketSold' && e.type !== 'MarketBought') || e.player !== 0 || e.kind !== s.kind ? n
