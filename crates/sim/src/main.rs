@@ -3,6 +3,7 @@
 
 mod barbarian_telemetry;
 mod border_telemetry;
+mod capital_fall;
 mod clock;
 mod goal_city_telemetry;
 mod hold_telemetry;
