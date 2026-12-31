@@ -3714,15 +3714,26 @@ impl Planner<'_> {
         }
         out.extend(self.contain_candidates(&base, c0));
         out.extend(self.snipe_candidates(&base, c0));
-        // A Settler snipe plans an immediate attack, which diplomacy lets through.
-        // Remove blocked wars before pricing the alternatives they would displace.
+        // Military orders come later. Keep Snipes, strikes and campaigns already in
+        // reach for diplomacy to check against the attacks we actually order.
         if out.len() > 1
             && let Some(hook) = self.search.filter(|h| h.config.win_plan)
         {
             let veto = crate::search::win_plan::peaceful_war_veto(self.view(), hook.brain.win_plan);
             out.retain(|c| match c.kind {
-                PlanKind::Campaign { against, .. } | PlanKind::Contain { against } => {
-                    !veto(against)
+                PlanKind::Campaign { against, target } if veto(against) => {
+                    self.strike_against(against)
+                        .is_some_and(|s| s.city == target)
+                        || self
+                            .view()
+                            .cities
+                            .iter()
+                            .find(|city| city.id == target)
+                            .and_then(|city| self.campaign_outlook(city))
+                            .is_some_and(|o| o.march == 0)
+                }
+                PlanKind::Contain { against } => {
+                    !veto(against) || self.strike_against(against).is_some()
                 }
                 _ => true,
             });

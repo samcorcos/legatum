@@ -18,7 +18,7 @@
 //! Design invariants:
 //! - Strictly `PlayerView`-only (zero fog cheating).
 //! - 100% deterministic integer math (no floats, no hash-map iteration order).
-//! - Opt-in behind `SearchConfig::win_plan`; shipped `AiDifficulty::Hard` never calls this module.
+//! - Both Fast and Live Hard enable `SearchConfig::win_plan`.
 
 use crate::allocation::{OperationAllocation, ProductionConstraint};
 use crate::search::value_fn::PositionFeatures;
@@ -727,12 +727,11 @@ fn refine_diplomacy(
     }
     if byz_cap_threatened {
         for o in orders.iter() {
-            if let Order::DeclareWar { against, .. } = *o {
-                if !vp_threat(view, ctx, against)
-                    && !has_same_turn_attack_against(view, orders, against)
-                {
-                    vetoed_targets.insert(against);
-                }
+            if let Order::DeclareWar { against, .. } = *o
+                && !vp_threat(view, ctx, against)
+                && !has_same_turn_attack_against(view, orders, against)
+            {
+                vetoed_targets.insert(against);
             }
         }
         orders.retain(

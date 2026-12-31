@@ -2799,3 +2799,52 @@ fn coalition_target_boundary_plan_choices_on_consecutive_turns() {
         "after T181 declares war, T182 (6 vs 4) and T183 (6 vs 5) must stay on a stable war plan: {plans:?}"
     );
 }
+
+#[test]
+fn peaceful_campaign_scoring_keeps_active_urgent_and_immediate_wars() {
+    use crate::search::{SearchConfig, SearchHook};
+    use legatum_core::{Faction, diplomacy::RelationState};
+    let mut v = ViewBuilder::new(24, 16)
+        .city(1, ME, off(2, 8), 6)
+        .city(2, ENEMY, off(13, 8), 1)
+        .unit(10, ME, UnitKind::Spearman, off(5, 8))
+        .unit(11, ME, UnitKind::Spearman, off(6, 8))
+        .unit(12, ME, UnitKind::Spearman, off(6, 9))
+        .unit(13, ME, UnitKind::Archer, off(5, 9))
+        .build();
+    v.turn = 25;
+    let team = v.team_of(ENEMY);
+    crate::fixture::set_armies(&mut v, &[(ME, 80), (ENEMY, 160)]);
+    v.diplomacy.legacy = false;
+    v.diplomacy.met = vec![team];
+    v.diplomacy.actions.push(make_decl_action(team, v.turn));
+    v.diplomacy.relations = vec![make_rel(v.team, team, RelationState::Peace, 1)];
+    v.standings = vec![make_standing(v.team, ME, 1), make_standing(team, ENEMY, 1)].into();
+    let brain = ScriptedBrain::with_difficulty(Faction::Athens, 7, ME, AiDifficulty::Hard);
+    let offered = |view: &legatum_core::PlayerView, win_plan| {
+        let mut p = make_runaway_planner(view, Faction::Athens, AiDifficulty::Hard);
+        p.campaigns.plan.fronts = true;
+        p.search = Some(SearchHook {
+            brain: &brain,
+            config: SearchConfig {
+                win_plan,
+                ..SearchConfig::fast_hard()
+            },
+            oracle: None,
+        });
+        p.plan_candidates()
+            .iter()
+            .any(|c| matches!(c.kind, PlanKind::Campaign { against, .. } if against == team))
+    };
+    assert!(offered(&v, false));
+    assert!(!offered(&v, true));
+    v.standings[1].vp = 9;
+    assert!(offered(&v, true));
+    v.standings[1].vp = 1;
+    let mut war = v.clone();
+    war.diplomacy.relations = vec![make_rel(v.team, team, RelationState::War, 1)];
+    war.diplomacy.actions.clear();
+    assert!(offered(&war, true));
+    v.cities[1].pos = off(7, 8);
+    assert!(offered(&v, true));
+}
