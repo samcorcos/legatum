@@ -12,6 +12,7 @@ use crate::diplomacy::{
 };
 use legatum_core::diplomacy::pact::PactView;
 use legatum_core::diplomacy::{DiplomaticAction, RelationState, TreatyKind};
+use legatum_core::position::points_text;
 use legatum_core::view::PlayerView;
 use legatum_core::{Faction, Order, TeamId};
 
@@ -278,8 +279,9 @@ pub fn coalition_line(view: &PlayerView, r: &RivalWin) -> String {
         if let Some(conquest) = pact_against(view, r.team).and_then(|p| p.conquest) {
             let memory = view.diplomacy.limited.as_ref().map_or(0, |l| l.memory);
             return format!(
-                "{name} {} {conquest} conquests in {memory} turns.",
-                if unmet { "has" } else { "have" }
+                "{name} {} {} conquest points from the last {memory} turns.",
+                if unmet { "has" } else { "have" },
+                points_text(conquest)
             );
         }
         return format!(

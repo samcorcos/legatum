@@ -765,9 +765,9 @@ describe('feature discovery', () => {
     expect(advice!.steps[0].instruction).toBe('Click Declare War and join under their row in the Victory race.');
     expect(advice!.why).toContain('are pulling ahead.');
     // Limited wars: a pact over conquests gives that reason instead.
-    view.diplomacy.pact = { ...pact, conquest: 4 };
+    view.diplomacy.pact = { ...pact, conquest: 1200 };
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
-    expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('4 conquests in 20 turns. Declare War and join:');
+    expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('12 conquest points from the last 20 turns. Declare War and join:');
     view.diplomacy.pact = pact;
     // Not when the lead is under 3 VP, nor once seen, nor once joined.
     view.standings = view.standings.map((x) => ({ ...x, vp: x.team === leader ? 4 : 2 }));
@@ -800,9 +800,9 @@ describe('feature discovery', () => {
     const advice = discoverySuggestion(ctx, seen, [], {});
     expect(advice).toMatchObject({ id: 'coalition', steps: [{ target: { kind: 'control', name: 'coalition' } }] });
     expect(advice!.why).toContain('are pulling ahead. Joining is free.');
-    view.diplomacy.pact = { ...pact, conquest: 4 };
+    view.diplomacy.pact = { ...pact, conquest: 1200 };
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
-    expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('4 conquests in 20 turns. Joining is free.');
+    expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('12 conquest points from the last 20 turns. Joining is free.');
     view.diplomacy.pact = pact;
     // Not once a pledge is queued (and the pledge counts as using the feature), once a member, or when joining is blocked.
     ctx.orders = [{ type: 'Coalition', against: leader, join: true }];
@@ -957,8 +957,8 @@ describe('feature discovery', () => {
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     const settling = (holder: number) => discoverySuggestion({ ...ctx, canSuggestDeal: true, view: { ...peaceOnlyView, diplomacy: { ...peaceOnlyView.diplomacy,
       limited: { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: tired, theirs: tired, cities: [{ city: 9, name: 'Bern', legal: rival.id, holder, points: 1 }] }] } } } }, afterDiplomacy, [], {})!;
-    expect(settling(view.me).why).toContain('Offer Peace and choose who keeps each city.');
-    expect(settling(rival.id).why).not.toContain('who keeps each city');
+    expect(settling(view.me).why).toBe('Offer Peace and choose who keeps each city. You can ask for payment for one you give back.');
+    expect(settling(rival.id).why).not.toContain('ask for payment');
     // Only Impose Peace is on that table, and no closed offer slot stops it.
     const imposing = discoverySuggestion({ ...ctx, canSuggestDeal: true, view: { ...peaceOnlyView, diplomacy: { ...peaceOnlyView.diplomacy,
       actions: [{ ...peaceOnlyView.diplomacy.actions[0]!, blocked_reason: 'An offer is already outstanding.' }],
@@ -1029,6 +1029,47 @@ describe('feature discovery', () => {
     expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Alliance', gold_per_turn: -3 }])).toContain('deals');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }] }, afterDiplomacy, [], {})).toBeNull();
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: rival.team, kind: 'Peace', gold_per_turn: 4 }] }, afterDiplomacy, [], {})).toBeNull();
+  });
+
+  it('teaches asking for payment when a city of theirs is there to give back', async () => {
+    const { ctx, view } = await fixture();
+    const rival = view.players.find((p) => p.team !== view.team && p.alive)!, tired = { total: 0, turns: 0, units: 0, cities: 0 };
+    const known = DISCOVERY_IDS.filter((id) => id !== 'peacePayment');
+    rival.gold = 90;
+    const at = (over: object = {}, blocked: string | null = null, proposals: object[] = [], holder = view.me) => {
+      const legal = holder === view.me ? rival.id : view.me;
+      return { ...ctx, view: { ...view, diplomacy: { ...view.diplomacy, deals: true, met: [view.team, rival.team], proposals, spare_supply: {},
+        actions: [{ order: { type: 'ProposeTreaty', to: rival.team, kind: 'Peace' }, effective_turn: 9, cost: 0, blocked_reason: blocked }],
+        limited: { target: 1200, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: rival.team, mine: tired, theirs: tired, joiners: [], enemy_joiners: [],
+          cities: [{ city: 9, name: 'Bern', legal, holder, points: 400 }], payments: [{ payer: legal, recipient: holder, cities: [], elsewhere: {}, owed: {} }], ...over }] } } } } as unknown as typeof ctx;
+    };
+    const lesson = (c: typeof ctx, seen: readonly string[] = known) => discoverySuggestion(c, seen, [], {});
+    // Even once Diplomacy and deals are known. The step rings their row and names the control on the table.
+    expect(lesson(at())).toMatchObject({ id: 'peacePayment', steps: [{ instruction: expect.stringMatching(/then Make a deal, and set the amounts under Payment\.$/), target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } }] });
+    expect(lesson(at(), [])?.id, 'before lessons that can wait').toBe('peacePayment');
+    // The War's last turn: no offer can be sent, but Peace can still be imposed.
+    const closed = 'Peace can’t be offered on the last turn';
+    expect(lesson(at({}, closed))).toBeNull();
+    expect(lesson(at({ impose: true }, closed))?.why).toMatch(/^When you impose Peace/);
+    // Their own offer is answered with it, whatever else is known; without this lesson to give, it is the usual answer.
+    const offer = { id: 7, kind: 'Peace', from: rival.team, to: view.team, proposer: rival.id, created_turn: 99, respond_by: 102, relation_version: 0, consents: [rival.team], needs: [view.team], settlement: { cities: [], claims: [{ city: 9, legal: rival.id, holder: view.me }] } };
+    const answering = at({}, null, [offer]), all = ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS];
+    expect(advisorSuggestion(answering, all.filter((id) => id !== 'peacePayment'), [])?.id).toBe('peacePayment');
+    expect(advisorSuggestion(answering, all, [])?.id).toBe('answer:diplomacy:7');
+    expect(advisorSuggestion(at({ impose: true }, closed, [offer]), all.filter((id) => id !== 'peacePayment'), [])?.id).toBe('peacePayment');
+    // A choice that must be made this turn still comes first.
+    const urgent = at();
+    urgent.view = { ...urgent.view, actions: { ...urgent.view.actions, free_techs: { pending: 1, from: null, choices: [] } } };
+    expect(advisorSuggestion(urgent, all.filter((id) => id !== 'peacePayment'), [])?.id).toBe('answer:freeTechs:');
+    // Not while only they hold a city, with nothing to pay with, or with an order to them queued.
+    expect(lesson(at({}, null, [], rival.id))).toBeNull();
+    expect(lesson(at({}, null, [], rival.id), known.filter((id) => id !== 'deals'))?.why).toBe('Offer Peace and choose who keeps each city. You can pay to get one back.');
+    const terms = { type: 'ProposeSettlement' as const, to: rival.team, cities: [] };
+    expect(lesson({ ...at(), orders: [terms] })).toBeNull();
+    rival.gold = 0;
+    expect(lesson(at())).toBeNull();
+    expect(discoveriesUsed([terms])).not.toContain('peacePayment');
+    expect(discoveriesUsed([{ ...terms, concession: { payer: rival.id, recipient: view.me, gold: 10 } }])).toContain('peacePayment');
   });
 
   it('teaches Quick Trade comparison after deals when at least two met AI rivals have unblocked treaty offers', async () => {

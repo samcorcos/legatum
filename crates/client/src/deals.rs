@@ -10,8 +10,8 @@
 //! The parity test `app/src/client.wasm.test.ts` checks the forecasts, the chips and the verdicts against the TS.
 
 use crate::diplomacy::{
-    ai_deal_target, diplomacy_slot, empire_name, free_gold, relation_misfit, relation_with,
-    treaty_name,
+    ai_deal_target, diplomacy_slot, empire_name, free_gold, peace_lump, relation_misfit,
+    relation_with, treaty_name,
 };
 use crate::report::with_the;
 use crate::stock::PlannedStock;
@@ -246,7 +246,10 @@ pub fn pending_outgoing_resources(view: &PlayerView, resource: SupplyKind) -> i3
         .proposals
         .iter()
         .filter(|p| p.proposer == view.me)
-        .map(|p| given(&p.resources, resource))
+        .map(|p| {
+            let peace = p.settlement.as_ref().and_then(|s| s.concession);
+            given(&p.resources, resource) + peace_lump(view, peace, resource)
+        })
         .sum()
 }
 
@@ -256,6 +259,7 @@ pub fn promised_resources(view: &PlayerView, orders: &[Order], resource: SupplyK
         .iter()
         .map(|o| match o {
             Order::ProposeTreaty { resources, .. } => given(resources, resource),
+            Order::ProposeSettlement { concession, .. } => peace_lump(view, *concession, resource),
             Order::MarketSell { kind, amount } if *kind == resource => *amount,
             Order::RespondToProposal {
                 proposal,
@@ -271,6 +275,11 @@ pub fn promised_resources(view: &PlayerView, orders: &[Order], resource: SupplyK
                         .into_iter()
                         .find(|t| t.resource == resource)
                         .map_or(0, |t| (-t.amount).max(0))
+                        + peace_lump(
+                            view,
+                            p.settlement.as_ref().and_then(|s| s.concession),
+                            resource,
+                        )
                 }),
             _ => 0,
         })

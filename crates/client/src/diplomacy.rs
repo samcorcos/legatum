@@ -7,12 +7,13 @@
 //!
 //! The parity test `app/src/client.wasm.test.ts` checks the offers and calls left to answer against the TS.
 
+use legatum_core::concessions::Concession;
 use legatum_core::diplomacy::{
     DiplomaticAction, PeaceProposal, ProposalId, Relation, RelationState, TreatyKind, WarCall,
 };
 pub use legatum_core::diplomacy::{plural_name, plural_people};
 use legatum_core::view::{PlayerPublic, PlayerView, TeamStanding};
-use legatum_core::{Faction, Order, PlayerId, TeamId};
+use legatum_core::{Faction, Order, PlayerId, SupplyKind, TeamId};
 use serde::Serialize;
 
 /// Whether `team` is a rival this seat has not met (TS `unmetTeam`): not met, and no War, Alliance or Peace truce
@@ -421,6 +422,20 @@ pub fn gold_for_viewer(view: &PlayerView, p: &PeaceProposal) -> i32 {
     if p.from == view.team { -p.gold } else { p.gold }
 }
 
+/// `c`, if the viewer pays it (TS `peacePaidBy`).
+pub(crate) fn peace_paid(view: &PlayerView, c: Option<Concession>) -> Option<Concession> {
+    c.filter(|c| c.payer == view.me)
+}
+
+/// The part of it that leaves the stock at once (TS `lumpOf`).
+pub(crate) fn peace_lump(view: &PlayerView, c: Option<Concession>, resource: SupplyKind) -> i32 {
+    peace_paid(view, c)
+        .filter(|c| c.at_once)
+        .and_then(|c| c.resource?.lump())
+        .filter(|t| t.resource == resource)
+        .map_or(0, |t| t.amount)
+}
+
 /// Gold that queued orders already promise (TS `promisedGold`): gifts, offers you pay for, accepting an offer
 /// that asks you for Gold, and Byzantium's city purchase. Not market purchases: they are paid last, from what is left.
 pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
@@ -434,6 +449,9 @@ pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
                 .find(|b| b.city == *city && b.buyer == view.me)
                 .map_or(0, |b| b.price),
             Order::ProposeTreaty { gold, .. } => (*gold).max(0),
+            Order::ProposeSettlement { concession, .. } => {
+                peace_paid(view, *concession).map_or(0, |c| c.gold)
+            }
             Order::RespondToProposal {
                 proposal,
                 accept: true,
@@ -443,7 +461,11 @@ pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
                 .proposals
                 .iter()
                 .find(|p| p.id == *proposal)
-                .map_or(0, |p| (-gold_for_viewer(view, p)).max(0)),
+                .map_or(0, |p| {
+                    let peace = p.settlement.as_ref().and_then(|s| s.concession);
+                    (-gold_for_viewer(view, p)).max(0)
+                        + peace_paid(view, peace).map_or(0, |c| c.gold)
+                }),
             _ => 0,
         })
         .sum()

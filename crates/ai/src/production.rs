@@ -4,6 +4,7 @@ use crate::analysis::{attack_power, defense_power};
 use crate::composition;
 use crate::purchase_defense::purchased_defender;
 use crate::scripted::{Planner, tag};
+use crate::settlement::Burnt;
 use legatum_core::data;
 use legatum_core::view::{CityDetail, CityView, ProductionOption, UnitView};
 use legatum_core::{
@@ -2631,8 +2632,9 @@ impl Planner<'_> {
         let mut raze_on = Vec::new();
         let mut raze_off = Vec::new();
         let mut active_raze_cities = Vec::new();
+        let now = self.view().turn;
         // Occupied cities already burning: each is a conquest, a razed city of our own is not.
-        let mut burning = 0;
+        let mut burning = Vec::new();
         for (i, city) in self.ctx.own_cities.iter().enumerate() {
             let Some(detail) = &city.detail else { continue };
             let occupied = detail.occupied;
@@ -2646,7 +2648,8 @@ impl Planner<'_> {
             // irreplaceable empire capacity (audit showed Hard Rome razing >50% of captures).
             // Only allow razing if the city is forecast to fall this exact turn.
             let want_raze = if occupied {
-                !self.rome_finish_keeps(detail.former_owner) && self.raze_occupied(i, city, burning)
+                !self.rome_finish_keeps(detail.former_owner)
+                    && self.raze_occupied(i, city, &burning)
             } else if (self.faction == Faction::Rome
                 && self.hard_defense()
                 && !self.defense_risk(city, None).falls)
@@ -2679,7 +2682,7 @@ impl Planner<'_> {
                 self.raze_by_value(i, city)
             };
             if want_raze {
-                burning += i32::from(occupied);
+                burning.extend(Burnt::of(city, now).filter(|_| occupied));
                 active_raze_cities.push((city.id, city.population <= 1));
                 if !city.razing {
                     raze_on.push(city.id);

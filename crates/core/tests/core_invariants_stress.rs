@@ -1215,6 +1215,7 @@ fn generate_exhaustive_fuzz_orders(
             to: pick_team(&mut rng),
             cities: vec![sample_city],
             impose: false,
+            concession: None,
         });
         list.push(Order::Coalition {
             against: pick_team(&mut rng),

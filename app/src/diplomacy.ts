@@ -32,7 +32,7 @@ export function diplomaticCost(view: PlayerView, order: Order): number | null {
 /** Team IDs and player IDs differ in team games. Public does not mean personal. */
 export function diplomaticTeams(event: Event): TeamId[] {
   if ('relation' in event) return [event.relation.a, event.relation.b];
-  if ('proposal' in event) return event.proposal.required_teams?.length
+  if ('proposal' in event && typeof event.proposal === 'object') return event.proposal.required_teams?.length
     ? event.proposal.required_teams : [event.proposal.from, event.proposal.to];
   if ('call' in event) return [event.call.ally, event.call.team];
   switch (event.type) {

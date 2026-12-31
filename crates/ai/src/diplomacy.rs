@@ -1,7 +1,7 @@
 //! Diplomatic objectives use public standings and the same fogged view as the army.
 use crate::scripted::Planner;
 use legatum_core::diplomacy::coalition::pressure_view as coalition_pressure;
-use legatum_core::diplomacy::{RelationState, TreatyKind};
+use legatum_core::diplomacy::{PeaceProposal, ProposalId, RelationState, TreatyKind};
 use legatum_core::{Hex, Order, PlayerView, TeamId, UnitKind};
 use std::collections::BTreeSet;
 
@@ -209,6 +209,9 @@ pub(crate) const PRE_HOLD_PEACE_PREMIUM: i32 = 50;
 /// Maximum idle turns (since last fight or war start) for a ground-reachable war to count as
 /// an active front for `pre_hold_peace_premium` before units reach immediate contact range.
 const PRE_HOLD_ACTIVE_WAR_IDLE_TURNS: u32 = 8;
+
+/// The order incoming offers are answered in: the best first, then the oldest.
+type IncomingRank = (std::cmp::Reverse<i32>, ProposalId);
 
 /// Whether we have known the other teams long enough to offer an Alliance.
 pub fn alliance_acquainted(view: &PlayerView) -> bool {
@@ -1902,6 +1905,25 @@ impl Planner<'_> {
         }
     }
 
+    /// When an incoming offer is answered among the others: the best treaty first.
+    fn incoming_rank(&self, p: &PeaceProposal, open: &TreatyBudget) -> IncomingRank {
+        let other = self.view().diplomacy.counterparty(p, self.view().team);
+        let accept = Order::RespondToProposal {
+            proposal: p.id,
+            accept: true,
+            explanation: None,
+        };
+        let first = self.treaty_score(other, p.kind, &accept, open);
+        (std::cmp::Reverse(first.unwrap_or(i32::MIN)), p.id)
+    }
+
+    /// Answer the offers that come before `p`, to ask about `p` with what those leave. Its own answer
+    /// would set its payment aside twice.
+    pub(crate) fn answer_incoming_before(&mut self, p: &PeaceProposal) {
+        let rank = self.incoming_rank(p, &TreatyBudget::of(self.view()));
+        self.prepare_and_answer_incoming(Some(rank), None);
+    }
+
     /// Prepare and answer incoming proposals in priority order, reserving Gold and updating the
     /// Alliance count after each earlier accepted offer. When `stop_before` is set, stops before a
     /// hypothetical incoming proposal's `(Reverse(first_score), id)` sort key so `suggest_deal_gold`
@@ -1911,7 +1933,7 @@ impl Planner<'_> {
     /// unanswered.
     pub(crate) fn prepare_and_answer_incoming(
         &mut self,
-        stop_before: Option<(std::cmp::Reverse<i32>, legatum_core::diplomacy::ProposalId)>,
+        stop_before: Option<IncomingRank>,
         skip_team: Option<TeamId>,
     ) -> (TreatyBudget, Vec<Order>, BTreeSet<TeamId>) {
         let v = self.view();
@@ -1933,14 +1955,8 @@ impl Planner<'_> {
                 p.needs.contains(&v.team) && skip_team != Some(v.diplomacy.counterparty(p, v.team))
             })
             .map(|p| {
-                let other = v.diplomacy.counterparty(p, v.team);
-                let accept = Order::RespondToProposal {
-                    proposal: p.id,
-                    accept: true,
-                    explanation: None,
-                };
-                let first = self.treaty_score(other, p.kind, &accept, &open);
-                (std::cmp::Reverse(first.unwrap_or(i32::MIN)), p.id, p)
+                let (first, id) = self.incoming_rank(p, &open);
+                (first, id, p)
             })
             .collect();
         incoming.sort_by_key(|(first, id, _)| (*first, *id));
@@ -1982,7 +1998,22 @@ impl Planner<'_> {
             if signs && p.kind == TreatyKind::Peace {
                 self.note_signed(p, other);
             }
-            if (p.settlement.is_some() && !self.settles_for_team())
+            if !agreed
+                && p.settlement.is_some()
+                && let Some(counter) = self.counter_payment(p, other)
+            {
+                if let Order::ProposeSettlement {
+                    cities, concession, ..
+                } = &counter
+                {
+                    self.note_offered(other, cities, *concession, false);
+                    self.commit_payment(*concession);
+                }
+                decisions.push(counter);
+                handled.insert(other);
+                continue;
+            }
+            if (p.settlement.is_some() && !self.answers(p))
                 || (!agreed && self.settlement_left_open(p, other))
             {
                 handled.insert(other);
@@ -2004,6 +2035,7 @@ impl Planner<'_> {
                 if matches!(order, Order::RespondToProposal { accept: true, .. }) {
                     let pays_us = if p.from == other { p.gold } else { -p.gold };
                     self.gold_left -= (-pays_us).max(0);
+                    self.commit_payment(p.settlement.as_ref().and_then(|s| s.concession));
                     let gpt_pays_us = if p.from == other {
                         p.gold_per_turn
                     } else {
@@ -2190,8 +2222,15 @@ impl Planner<'_> {
                 continue;
             }
             if let Some(order) = self.settlement_offer(enemy) {
-                if let Order::ProposeSettlement { cities, impose, .. } = &order {
-                    self.note_offered(enemy, cities, *impose);
+                if let Order::ProposeSettlement {
+                    cities,
+                    impose,
+                    concession,
+                    ..
+                } = &order
+                {
+                    self.note_offered(enemy, cities, *concession, *impose);
+                    self.commit_payment(*concession);
                 }
                 decisions.push(order);
                 handled.insert(enemy);
@@ -2491,6 +2530,7 @@ impl Planner<'_> {
                         + if coalition { 5 * expansion.min(3) } else { 0 }
                         + (hubs / 5).min(20)
                         + (bounty / 20).min(40)
+                        + self.relief(against)
                         + denial / 5
                         + (ratio - 100).clamp(-50, 50) / 2
                         + war_land_value(nearest_known(v, against), progress(v, against))
