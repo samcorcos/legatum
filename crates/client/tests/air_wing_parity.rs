@@ -970,6 +970,20 @@ fn spots_deduplication_twin_suffix_and_surprise_war_strikes() {
     );
     let (h_war, _) = spots_in(&vp, city_view(&vp, cp).pos, Some(5), &declare);
     assert!(h_war[0].surprise);
+    // So does a War on their ally that draws them in this turn (#4531).
+    let mut drawn = vp.clone();
+    drawn.diplomacy.actions = vec![war_action(9, vp.turn, None)];
+    drawn.diplomacy.actions[0].new_wars = vec![legatum_core::diplomacy::NewWar {
+        team: TeamId(1),
+        enemy: vp.team,
+    }];
+    let on_ally = [Order::DeclareWar {
+        against: TeamId(9),
+        breach: false,
+    }];
+    let from = city_view(&drawn, cp).pos;
+    assert!(spots_in(&drawn, from, Some(5), &on_ally).0[0].surprise);
+    assert!(spots_in(&drawn, from, Some(5), &[]).0.is_empty());
     vp.diplomacy.actions[0].effective_turn = vp.turn + 1;
     assert!(matches!(
         air_state(

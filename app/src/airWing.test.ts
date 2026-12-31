@@ -637,6 +637,15 @@ describe('a strike on the turn war is declared', () => {
     expect(airOverlayFor(v, city.id, { plane: 51, what: 'strike', hover: null }, orders)!.candidates).toEqual([fromOffset(10, 8)]);
   });
 
+  it('a War on their ally that draws them in this turn opens the strike too (#4531)', () => {
+    const { v, city, bomber } = peace();
+    const team = v.players.find((p) => p.id === 2)!.team, against = 99;
+    v.diplomacy!.relations.push({ ...v.diplomacy!.relations[0], b: against });
+    v.diplomacy!.actions = [{ ...v.diplomacy!.actions[0], order: { type: 'DeclareWar', against, breach: false }, new_wars: [{ team, enemy: v.team }] }];
+    expect(airState(v, city, bomber, [], undefined)).toMatchObject({ kind: 'idle', targets: 0 });
+    expect(airState(v, city, bomber, [{ type: 'DeclareWar', against, breach: false }], undefined)).toMatchObject({ kind: 'ready', targets: 1 });
+  });
+
   it('a War that only starts next turn does not open the strike', () => {
     const { v, city, bomber } = peace();
     (v.diplomacy as unknown as { actions: { effective_turn: number }[] }).actions[0].effective_turn = v.turn + 1;

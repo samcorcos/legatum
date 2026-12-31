@@ -85,7 +85,7 @@ function decides what an attack on a hostile city's tile damages:
   ranged fire at an empty fallen city is held for whoever comes in (next bullet).
 - **Bombardment kills population (rules 141, 2026-12-11; `rules/bombard.rs`).** A ranged hit
   (ground shot, held shot released after movement, or air strike) on a hostile city whose
-  health is already 0 in the running stage, with no military unit of the city's side on the
+  health is already 0 in the running stage, with no military unit the attacker is at War with on the
   tile (`bombard::garrisoned`), kills `POPULATION_PER_HIT` = 1 population per hit
   (`battle.rs::apply_stage` collects the hits, `bombard::apply` runs after `grant_xp`), but never
   its last (`POPULATION_FLOOR`, #4380, 2026-12-30). The floor holds for every weapon, for all the hits of

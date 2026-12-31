@@ -6,7 +6,7 @@
 //!
 //! Hold is a local answer for this turn. Heal is an order because it stands Fighters down during raids.
 
-use crate::diplomacy::{relation_with, war_declaration, war_queued, war_queued_now};
+use crate::diplomacy::{queued_war_teams, relation_with, war_declaration, war_queued};
 use crate::rel::{allied_owner, at_war, team_of};
 use crate::stock::PlannedStock;
 use legatum_core::data::{
@@ -189,9 +189,9 @@ pub fn spots_in(
     }
     spots.retain(|s| team_of(view, s.owner) != Some(view.team));
     // War on an ally starts next turn, so it opens no strike now.
+    let wars = queued_war_teams(view, orders);
     let surprise = |s: &Spot| {
-        !at_war(view, s.owner)
-            && team_of(view, s.owner).is_some_and(|t| war_queued_now(view, orders, t))
+        !at_war(view, s.owner) && team_of(view, s.owner).is_some_and(|t| wars.contains(&t))
     };
     let (mut hostile, peaceful): (Vec<Spot>, Vec<Spot>) = spots
         .into_iter()
