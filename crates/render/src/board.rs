@@ -510,7 +510,19 @@ impl Pose {
     /// that it is seen to lie there, and at last out of sight on a slope too. Every other piece fades where it lies, all of it at
     /// once: sunk by degrees, its stand goes first, and legs, shields and spears stick out last.
     fn sunk(&self, high: f32, base: f32) -> f32 {
+        if self.clip != Some("fall") {
+            return 0.;
+        }
         self.fade * self.fade * (high + base / 2.)
+    }
+
+    /// How much of it shows. A lost boat or siege gear (`heavy`) stays whole and goes down. One that only goes out of sight fades.
+    fn shows(&self, heavy: bool) -> u8 {
+        if heavy && self.clip == Some("fall") {
+            u8::MAX
+        } else {
+            models::shows(1. - self.fade)
+        }
     }
 
     /// How much of a bridge's lift it takes. A river may wander close to where a wide piece rests: there it stands on the
@@ -2775,8 +2787,8 @@ impl Board {
                 // Keep the top of the stone at the same height on land, on a bridge or at sea.
                 let buried = loaded.base.map_or(0., |b| (scale - 1.) * b.high);
                 let high = model.high * scale - buried;
-                let sinks = piece == "ship";
-                let down = if sinks { p.sunk(high, base) } else { 0. };
+                let boat = piece == "ship";
+                let down = if boat { p.sunk(high, base) } else { 0. };
                 let lift = if loaded.aloft.is_some() { AIR_LIFT } else { 0. };
                 let at = [x, y, at[2] - down + lift];
                 room.push(scatter::Stand {
@@ -2800,9 +2812,7 @@ impl Board {
                         true,
                     )
                 };
-                if !sinks {
-                    body.tint[3] = models::shows(1. - p.fade);
-                }
+                body.tint[3] = p.shows(boat);
                 if gait.is_some() {
                     [body.tint[0], body.tint[1]] = march::rolled(rolled);
                 } else if belts {
@@ -2846,7 +2856,7 @@ impl Board {
                     lap = (shown > 0.).then_some(afloat::Lap {
                         at: [x, y],
                         base,
-                        shown,
+                        shown: shown * f32::from(p.shows(true) - 128) / 127.,
                         tip: body.tip,
                     });
                 } else {
@@ -2887,7 +2897,8 @@ impl Board {
                     base: model.radius,
                     high: (model.high - down).max(0.),
                 });
-                let body = Stand::new([x, y, land.at(x, y) - down], 0., true);
+                let mut body = Stand::new([x, y, land.at(x, y) - down], 0., true);
+                body.tint[3] = p.shows(true);
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
             }
         }
@@ -3586,16 +3597,24 @@ mod tests {
 
     #[test]
     fn a_lost_boat_lies_a_moment_and_then_goes_under() {
-        let down = |fade| {
+        let pose = |clip, fade| {
             let row = [
-                1., 0., 0., 0., 0., 0., 4., 1., 1., 0., fade, 0., 0., 0., 0., 0., 0.,
+                1., 0., 0., 0., 0., 0., clip, 1., 1., 0., fade, 0., 0., 0., 0., 0., 0.,
             ];
-            Pose::read(&row).unwrap().sunk(38., 14.)
+            Pose::read(&row).unwrap()
         };
+        let down = |fade| pose(4., fade).sunk(38., 14.);
         assert_eq!(down(0.), 0.);
         // A man's body reaches the ground at two fifths of the fade, and is a good 10 high there.
         assert!(down(0.4) < 8.);
         assert!(down(1.) > 38.);
+        assert_eq!(pose(4., 0.5).shows(true), 255);
+        // One at rest, or just struck, that goes out of sight is not lost: it stays afloat and fades.
+        for clip in [0., 2., 3.] {
+            let leaves = pose(clip, 0.5);
+            assert_eq!(leaves.sunk(38., 14.), 0.);
+            assert_eq!(leaves.shows(true), models::shows(0.5));
+        }
     }
 
     #[test]

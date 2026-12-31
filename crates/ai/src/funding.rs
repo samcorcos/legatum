@@ -270,6 +270,16 @@ impl Planner<'_> {
         projected_net_gold_for(self.view(), self.faction, &self.orders, extra_units)
     }
 
+    /// The army's upkeep over the shortest runway the AI plans to keep.
+    pub(crate) fn upkeep_runway(&self) -> i32 {
+        let v = self.view();
+        let paid = |u: &&legatum_core::view::UnitView| {
+            u.owner == v.me && legatum_core::data::pays_upkeep(u.kind)
+        };
+        let army = v.units.iter().filter(paid).count() as i32;
+        RUNWAY_FLOOR as i32 * engine_military_upkeep_for(v, self.faction, army)
+    }
+
     /// Gold kept to cover a projected per-turn deficit across `reserve_deficit_turns`.
     pub(crate) fn deficit_reserve(&self) -> i32 {
         self.decisions.reserve_deficit_turns * (-self.planned_net_gold(0)).max(0)

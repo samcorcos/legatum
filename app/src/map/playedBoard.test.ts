@@ -47,14 +47,14 @@ describe('the board as far as the turn has played', () => {
   });
 
   it('burns a town further only as the blows land', () => {
-    const before = view({ town: { walls: false } }), after = view({ town: { walls: false, hp: 50 } }), blows = [[-Infinity, 100], [700, 99], [900, 60], [1100, 55], [1300, 40]].map(([t, hp]) => ({ t: t!, hp: hp! }));
+    const before = view({ town: { walls: false } }), after = view({ town: { walls: false, hp: 50 } }), blows = [[-Infinity, 100], [700, 99], [900, 60], [1100, 55], [1300, 30]].map(([t, hp]) => ({ t: t!, hp: hp! }));
     const board = playedBoard([], before, after, 1000, fight({ hp: new Map([['c4', blows]]) }), null)!;
     const burnt = (t: number) => cityRow(board.at(t), town(board.at(t))!, at(TOWN))![7];
     expect([0, 800, 900, 1200, 1300].map(burnt)).toEqual([0, 0, 2, 2, 3]);
     // Nothing is worked out for a blow that changes nothing.
     expect(board.at(0)).toBe(board.at(800));
     expect(board.at(900)).toBe(board.at(1200));
-    expect(town(board.at(1300))!.hp).toBe(40);
+    expect(town(board.at(1300))!.hp).toBe(30);
     expect(board.at(board.total)).toBe(after);
   });
 
