@@ -15,7 +15,7 @@ Slots are `<Age 1 to 8>-<route 1 or 2>`, with 1 the Classical Age and 8 the Futu
 | rome-4-2 | Breach the old wall | OpenAI (#4190) |
 | rome-5-1 | Hold the river line | OpenAI (#4190) |
 | rome-5-2 | Keep faith with soldiers | OpenAI (#4190) |
-| rome-6-1 | Rise in the north | OpenAI (#4190) |
+| rome-6-1 | Win from the richest | OpenAI (#4507) |
 | rome-6-2 | Free the bay yourselves | OpenAI (#4190) |
 | rome-7-1 | Drive the sun motorway | existing, moved from 7-2 |
 | rome-7-2 | Unite old enemies | existing, moved from 8-2 |
@@ -111,9 +111,6 @@ Flooded Piave, northern Italy in June 1918. Two Italian artillery observers in g
 ### rome-5-2: Keep faith with soldiers
 Italian farmland in late 1917. A single Italian peasant conscript seen entirely from the back in grey green wool tunic, matching breeches and puttees, soft military field cap, small khaki satchel. He rests his hands on a rough wooden fence looking across neat furrows to a distant terracotta roofed farmstead and poplars in the Po valley. An old wooden plough rests nearby, muted autumn haze, mood uncertain. No weapons, banners, paper or medals.
 
-### rome-6-1: Rise in the north
-Genoa Italy April 1945. A small group of Italian resistance fighters in dark civilian work jackets, trousers and cloth caps with rifles on leather slings seen entirely from behind walking downhill on stone steps between tall pale ochre shuttered apartment buildings. Below them the harbour with 1940s dockside cranes, cargo ships and distant square stone Lanterna lighthouse. Quiet overcast daylight, no celebration, violence, emblems or flags.
-
 ### rome-6-2: Free the bay yourselves
 Naples September 1943. View from behind the backs of a civilian in rolled shirt sleeves and an Italian soldier wearing a grey green uniform and smooth rounded M33 helmet taking shelter behind an improvised barricade of overturned wooden carts and cobblestones on a steep lane. Faded stucco houses, laundry overhead, bay of Naples and double peaked Mount Vesuvius beyond. A single wood stocked rifle rests against the wall. Sombre, no shooting, casualties or propaganda.
 
@@ -122,3 +119,10 @@ Correct the soldier on the right, Naples September 1943. He is Italian. Paint a 
 
 ### rome-8-2: Bring the soldier home
 Rural Italy at night, autumn 1921. A slow black steam locomotive with a single warm headlight approaching a small railway platform. Several ordinary villagers in black wool coats, brimmed hats and dark headscarves stand with backs to us beside the tracks holding small bunches of white flowers, heads bowed in silent remembrance of the Unknown Soldier. Oblique view, distant shadowed carriages, soft steam and lantern light. No visible coffin, bodies, insignia, numbers, writing, flags or celebration.
+
+## OpenAI painting for #4507
+
+2026-12-31 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+### rome-6-1: Win from the richest
+The silver payments of Carthage to Republican Rome, North Africa 201 BC. Against a bright turquoise bay and distant chalk white flat roofed Punic hillside houses, in a shaded quayside portico, a bronze equal-arm balance suspended from a timber crossbeam by its central ring, its two broad shallow bronze pans hanging on fine cords in clear silhouette at the centre, one with a small heap of rough bright silver pieces and one with dark bronze weights. From behind at left a Punic treasurer in ivory linen tunic with thin dark purple edging and short curly dark hair, at right a Roman observer with short hair in a simple russet wool mantle over a tunic. Both study the scales, hands out of sight. Close view, sun catching silver and bronze. No gold, no imperial armour, no grand Roman architecture, no writing. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
