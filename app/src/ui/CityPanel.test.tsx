@@ -18,7 +18,7 @@ import { projectRate } from '../cityProgress';
 import { WALLS_UNDER_ATTACK_NOTE } from '../format';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { pickerClick } from '../map/tilePickers';
-import type { CityView, Faction, PlayerView } from '../types';
+import type { CityView, Faction, Order, PlayerView } from '../types';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -214,6 +214,8 @@ it('shows razing and Swiss capture rewards in Food for moneyless Inca Mit’a', 
   city.original_capital = false;
   city.detail!.captured = true;
   city.detail!.raze_blocker = undefined;
+  const home = { ...city, id: 92, name: 'Cusco', detail: null } as CityView;
+  view.cities = [city, home];
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).not.toContain('Gold');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
@@ -229,7 +231,7 @@ it('shows razing and Swiss capture rewards in Food for moneyless Inca Mit’a', 
 
   // Enemy Swiss city with a capture_bounty on the view must not advertise Gold to Inca.
   const swissCity = { ...city, id: 91, owner: 1, visible: true, capture_bounty: 240, detail: null };
-  view.cities = [swissCity];
+  view.cities = [swissCity, home];
   view.diplomacy.met = view.players.map((p) => p.team);
   act(() => root.render(<CityPanel city={swissCity} view={view} />));
   expect(container.textContent).toMatch(/Capture bounty.*Food/);
@@ -242,6 +244,44 @@ it('shows razing and Swiss capture rewards in Food for moneyless Inca Mit’a', 
   expect(container.textContent).toMatch(/Capture bounty.*240 Gold/);
   act(() => root.render(<TileCard view={view} hex={swissCity.pos} />));
   expect(container.textContent).toMatch(/Capture bounty.*240 Gold/);
+});
+
+it('promises the Inca no Food when no city of theirs can take it (#4434)', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const { city, view } = await renderCity();
+  view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : { ...p, faction: 'Switzerland', team: view.team + 1 }));
+  Object.assign(city, { population: 3, original_capital: false, occupied_from: 1, razing: false });
+  Object.assign(city.detail!, { captured: true, raze_blocker: undefined });
+  const home = { ...city, id: 92, name: 'Cusco', occupied_from: undefined, detail: null } as unknown as CityView;
+  const text = (cities: CityView[], orders: Order[] = []) => {
+    useGame.setState({ orders: [orders] });
+    act(() => root.render(<CityPanel city={city} view={{ ...view, cities }} />));
+    return container.textContent!;
+  };
+  const start: Order = { type: 'Raze', city: city.id, razing: true };
+  expect(text([city, home])).toContain('+10 Food a turn');
+  expect(text([city, home], [start])).toContain('+10 Food/turn');
+  // Nothing left but this city, an occupied home, or one being razed or ordered to be.
+  const none: [CityView[], Order[]][] = [
+    [[city], []], [[city, { ...home, owner: 1, occupied_from: view.me }], []], [[city, { ...home, occupied_from: 1 }], []],
+    [[city, { ...home, razing: true }], []], [[city, home], [{ type: 'Raze', city: home.id, razing: true }]],
+  ];
+  for (const [cities, orders] of none) {
+    expect(text(cities, orders)).not.toContain('10 Food');
+    expect(text(cities, [...orders, start])).not.toContain('10 Food');
+  }
+  text([city]);
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('You gain no Food: no other city of yours can take it.');
+
+  const swiss = { ...home, id: 91, owner: 1, visible: true, capture_bounty: 240 } as CityView;
+  const lost = { ...view, cities: [swiss, { ...home, owner: 1, occupied_from: view.me }] };
+  lost.diplomacy = { ...view.diplomacy, met: view.players.map((p) => p.team) };
+  act(() => root.render(<CityPanel city={swiss} view={lost} />));
+  expect(container.querySelector('[data-testid="no-bounty"]')!.textContent).toBe('You gain no Food for capturing it: you have no unoccupied city.');
+  expect(container.querySelector('.cp-bounty')).toBeNull();
+  act(() => root.render(<TileCard view={lost} hex={swiss.pos} />));
+  expect(container.textContent).not.toContain('Capture bounty');
 });
 
 it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is switched off', async () => {
@@ -261,7 +301,15 @@ it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is sw
   expect(text()).toMatch(/once its guard is gone/);
   view.barbarian_camps = [{ pos: campPos, visible: true }];
   view.units = [...view.units, { ...view.units[0], id: 9999, owner: 255, kind: 'Spearman', pos: campPos }];
-  expect(text()).toMatch(/once its guard is gone/);
+  expect(text()).toMatch(/for 50\s*Gold once its guard is gone/);
+  // The Inca get Food only while a city of theirs can take it.
+  view.rule_experiments = { ...view.rule_experiments, faction_rules_off: [] } as typeof view.rule_experiments;
+  expect(text()).toMatch(/for 50\s*Food in your nearest city once its guard is gone/);
+  view.cities = view.cities.map((c) => ({ ...c, occupied_from: 1 }));
+  for (const visible of [true, false]) {
+    view.barbarian_camps = [{ pos: campPos, visible }];
+    expect(text()).toContain('Clear it with a military unit once its guard is gone.');
+  }
 });
 
 it('shows public identity but no remembered city health or population under fog', async () => {

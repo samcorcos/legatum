@@ -8,6 +8,7 @@ import { buildLabel } from './buildLabel';
 import { momentsForTurn, type Moment } from './celebrate/moments';
 import { alarmsForTurn, type Alarm } from './celebrate/alarms';
 import { hitsForTurn, type CityHit } from './siege';
+import { lastCitiesOccupied } from './limitedWars';
 // UI state: which seat is commanding, each seat's pending orders and Ready flag, selection,
 // the last turn report and the unit-slide animation. The game itself lives in the GameClient.
 import { create } from 'zustand';
@@ -979,7 +980,8 @@ function capitalOrUnit(v: PlayerView): Hex | null {
   const c = v.cities.find((c) => c.owner === v.me && c.is_capital) ?? v.cities.find((c) => c.owner === v.me);
   if (c) return c.pos;
   const u = v.units.find((u) => u.owner === v.me && u.kind === 'Settler') ?? v.units.find((u) => u.owner === v.me);
-  return u?.pos ?? null;
+  // With nothing left but a city an army occupies, that is the place to look at.
+  return u?.pos ?? lastCitiesOccupied(v)[0]?.pos ?? null;
 }
 
 /**
