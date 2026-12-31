@@ -1066,7 +1066,7 @@
     },
     {
      "k": "p",
-     "t": "Select or point at a military unit to see its era as a Roman numeral (I for Ancient up to IX for Future). On the 2D map, every military unit always shows it. Each era’s unit has its own figure, so a newer unit of the same class is easy to tell apart at a glance."
+     "t": "Select or point at a military unit to see its era as a Roman numeral (I for Ancient up to IX for Future). On the 2D map, every military unit always shows it. Each era’s unit has its own figure or icon, so a newer unit of the same class is easy to tell apart at a glance."
     },
     {
      "k": "p",
@@ -3058,7 +3058,7 @@
     },
     {
      "k": "p",
-     "t": "Gameplay shortcuts work from the map or page background. Enter and Space activate the control that has keyboard focus, and Escape returns focus to the map. Panning also works from plain buttons. Dialogs and menus pause gameplay shortcuts. The turn report does not, though the first Return or Escape closes it. While your fights play, that first Escape only skips them. Numbered roundels identify players 1–8 on units and cities. The separate city square or diamond shows population."
+     "t": "Gameplay shortcuts work from the map or page background. Enter and Space activate the control that has keyboard focus, and Escape returns focus to the map. Panning also works from plain buttons. Dialogs and menus pause gameplay shortcuts. The turn report does not, though the first Return or Escape closes it. While your fights play, that first Escape only skips them. Each empire has its own colour on borders, cities and units. An empire you have not met is grey with a dashed border. On the 2D map, soldiers are square counters and civilians are round. A city’s sign shows its empire’s emblem and its population."
     },
     {
      "k": "h",
