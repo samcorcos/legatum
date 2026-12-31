@@ -36,12 +36,13 @@ SEATED = 1.5  # The same turns for a rider, who takes all of the spine's at the 
 # on. The rest is taken up by the elbows. One that stands on the ground only leans about its foot: below the hand, or its own lowest
 # end. An empty hand goes with the chest, or with the head it touches. Then the bones that hang on the chest, and on the pelvis,
 # and what swings below a hand.
-SHIELD, THROWN, BOW = ('l', [20], .7, ''), ('r', [19], .6, ''), ('lr', [19, 20, 21, 22, 23, 24], .8, '')
+SHIELD, THROWN, BOW = ('l', [20], .7, ''), ('r', [19], .6, ''), ('l', [19, 20, 21, 22, 23], .8, '')
+FREE = 'r', [24], 1, 'spine_03'  # The arrow is hidden at the free hand until he reaches for it.
 EMPTY = 'l', [], 1, 'spine_03'
 UNITS = {
     'foot': ([('r', [19], .45, 'hand'), ('l', [20], 1., '')], []),
-    'archer': ([BOW], []),
-    'rifleman': ([('lr', [19, 20], .6, '')], []),
+    'archer': ([BOW, FREE], []),
+    'rifleman': ([('r', [19, 20], .4, 'end'), EMPTY], []),
     'legionary': ([('r', [19], .45, 'end'), SHIELD], []),
     'spartan-hoplite': ([('r', [19], .45, 'end'), SHIELD], [21, 22]),  # And his cloak.
     'phalangite': ([('lr', [19, 20], .7, 'end')], []),  # His shield hangs on the arm that holds the pike, and keeps clear of it.
@@ -52,18 +53,17 @@ UNITS = {
     'gaesatae': ([('r', [19], .45, 'end'), SHIELD], []),
     'eagle-warrior': ([THROWN, SHIELD], []),
     'warakaq': ([('r', [19, 21], .6, ''), SHIELD], [], (), ([22, 23], 'r', 5)),  # Both ends of his sling are in his fist. Its cradle and the stone swing below.
-    'composite-archer': ([BOW], []),
+    'composite-archer': ([BOW, FREE], []),
     'barbarian-spearman': ([('r', [19], .45, 'end'), SHIELD], [21, 22]),  # And the pelt on his back.
-    'barbarian-archer': ([BOW], []),
+    'barbarian-archer': ([BOW, FREE], []),
     'crossbowman': ([('r', [19, 20], .4, 'end'), ('l', [22], .2, 'end')], [], [21]),  # His next bolt is in the case at his belt.
     'arquebusier': ([('r', [19, 20], .45, 'end'), ('l', [], 1, 'spine_01')], []),  # His left hand is on his hip.
-    'musketman': ([('lr', [19, 20, 21], .5, 'end')], []),  # The foot of the rest under his musket stays where it stands.
+    'musketman': ([('r', [19, 20], .4, 'end'), ('l', [21], .4, 'end')], []),  # Gun and fork stand separately.
     'infantry': ([('l', [19], .4, 'end'), ('r', [20], .8, '')], []),
     'trench-infantry': ([('r', [19, 20], .4, 'end'), EMPTY], []),
-    'scout': ([('r', [20], .45, 'end'), ('l', [], 1, 'Head')], [19, 21]),
+    'scout': ([('r', [20], .45, 'end'), EMPTY], [19, 21]),
     'settler': ([('r', [20], .45, 'end'), EMPTY], [19]),
 }
-KNEELS = 'composite-archer',  # His hips can't shift without his knee sliding on the stone.
 
 # The bones of a horse's tail. Then its rider's hips, chest and head, what goes with the chest, and a hand with its weapon.
 MOUNTED = dict.fromkeys(('horseman', 'cataphract', 'cavalry', 'cuirassier'), ([4, 5], 18, 19, 20, [21, 22, 25, 26], [27, 30]))
@@ -313,10 +313,11 @@ def lowest(folder, bones, rest):
     return points[points[:, 2] < points[:, 2].min() + .6].mean(0)
 
 
-def made(folder, unit):
+def made(folder, unit, poses=None):
     """A pack's list and poses with the clip in them, whether or not they had it."""
     listed = json.loads((folder / 'manifest.json').read_text())
-    poses = np.frombuffer((folder / 'poses.f32').read_bytes(), '<f4').reshape(-1, listed['bones'], 3, 4)
+    if poses is None:
+        poses = np.frombuffer((folder / 'poses.f32').read_bytes(), '<f4').reshape(-1, listed['bones'], 3, 4)
     clips = listed['clips']
     if old := clips.pop('idle', None):
         poses = poses[:old['first']]
@@ -325,7 +326,7 @@ def made(folder, unit):
     for _, bones, _, on in UNITS.get(unit, [[]])[0]:
         if on == 'hand':
             poses = unspun(folder, listed, poses, bones[0])
-    moving = np.concatenate([poses[c['first']:][:c['count']] for n, c in clips.items() if n not in ('fall', 'fall-left')]).astype(float)
+    moving = np.concatenate([poses[c['first']:][:c['count']] for n, c in clips.items() if not n.startswith('fall')]).astype(float)
     rest = poses[0].astype(float)
     if unit == 'elephant':
         rows = elephant(rest)
@@ -336,7 +337,7 @@ def made(folder, unit):
                        lowest(folder, [MOUNTED[unit][3]], rest), *MOUNTED[unit], throws=TOSS.get(unit), rest=rest)
     else:
         feet = [lowest(folder, bones, rest) if on == 'end' else None for _, bones, _, on in UNITS[unit][0]]
-        rows = standing(moving, feet, 0 * SHIFT if unit in KNEELS else SHIFT, *UNITS[unit], rest=rest)
+        rows = standing(moving, feet, SHIFT, *UNITS[unit], rest=rest)
     # The clip moves the resting figure. The renderer takes every row directly from the mesh.
     if np.any(rest != np.eye(3, 4)):
         include_rest(listed['models'], (folder / 'mesh.v').read_bytes(), (folder / 'skin.v').read_bytes(), rest)

@@ -494,6 +494,7 @@ fn ui_rules_match_core() {
         "calendarLabels": (0..=CALENDAR_LABEL_TURNS).map(legatum_core::calendar::calendar_label).collect::<Vec<_>>(),
         "techDiffusionPerEmpire": data::TECH_DIFFUSION_PER_EMPIRE,
         "techDiffusionMax": data::TECH_DIFFUSION_MAX,
+        "recursiveAiPercent": legatum_core::recursive_ai::PERCENT,
         "hoplitePhalanxStrength": data::HOPLITE_PHALANX_STRENGTH,
         "railwayMoves": data::RAILWAY_MOVES,
         "techOrder": TechId::ALL.iter().map(|t| format!("{t:?}")).collect::<Vec<_>>(),
@@ -611,8 +612,9 @@ fn ui_rules_match_core() {
         "campClearGold": legatum_core::rules::barbarians::CAMP_CLEAR_GOLD,
         "firstCampTurn": legatum_core::rules::barbarians::FIRST_CAMP_TURN,
         "barbarians": {
-            "retreatHp": legatum_core::rules::barbarians::RETREAT_HP,
+            "restedHp": legatum_core::rules::barbarians::RESTED_HP,
             "armyCap": legatum_core::rules::barbarians::MAX_ARMY,
+            "killGoldPercent": legatum_core::rules::barbarians::KILL_GOLD_PERCENT,
             "burnGoldPerPop": legatum_core::rules::barbarians::BURN_GOLD_PER_POP,
             "lootGoldPerPop": legatum_core::rules::barbarians::LOOT_GOLD_PER_POP,
             "lootRespite": legatum_core::rules::barbarians::LOOT_RESPITE,

@@ -7,11 +7,11 @@ import { BreakdownTable } from './bits';
 import { RingMedallion } from './ringMedallion';
 import { VpSeal } from './vpParts';
 import { captureHoldLine } from '../holdSources';
-import { playerColor } from '../theme';
+import { playerInk } from '../theme';
 import { useGame } from '../store';
 import { WALLS_STONE } from '../map/siegeMark';
 import { teammateMayMeetDefence } from '../airWing';
-import { assaultShareLines, bombardText, compassFrom, garrisonHeadline, homecoming } from './forecastWarnings';
+import { assaultShareLines, bombardText, compassFrom, garrisonHeadline, homecoming, liberationLine } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
@@ -36,7 +36,7 @@ export function AftermathLine({ m }: { m: ReturnType<typeof forecastModel> }) {
   );
 }
 
-/** The widths a hover forecast tries when its own would cover the selected unit's card: 300 px fits beside a 1000 px map's
+/** The widths a hover forecast tries to clear the unit card, missions and turn dock: 300 px fits beside a 1000 px map's
  * unit card, and the tallest whole-fight card needs 320 px to keep its foot (#2539). */
 const NARROW = [300, 320];
 
@@ -205,14 +205,15 @@ export function ForecastCard({
   const lines = forecastLines(f, m, view, unit, target, { ranged, routeWarning, bowNote });
   const n: Partial<Record<string, WhyNote>> = Object.fromEntries(lines.notes.map((x) => [x.key, x]));
   const rule = (key: WhyRule['key']) => lines.rules.find((r) => r.key === key)?.text;
+  const shotHit = shot ? bombardText(shot, city?.name ?? null, false) : null;
   const shotAlt = shot && shotM && <div className="forecast-alt" data-testid="forecast-shot-alt">
     {/* The other order for the same target, in one line: one order a turn, so the player picks (pillar 5: nothing chosen silently). */}
     <div className="forecast-alt-head"><b>Or shoot instead</b> <span className="forecast-key">{touch ? 'Ranged Attack, then tap' : 'R, then click'}</span></div>
-    <div className="forecast-alt-line">
+    {shotHit ? <div className="forecast-alt-line"><span className="forecast-alt-title">{shotHit.title}.</span> {shotHit.note}</div> : <div className="forecast-alt-line">
       Strength <b className="num">{shot.attacker_strength.total}</b> vs <b className="num">{shot.defender_strength.total}</b> · <span className={`forecast-alt-title ${shotM.tone}`}>{shotM.headline.title}.</span>{' '}
       <span className={`forecast-outcome ${shotM.headline.tradeTone}`}>{tradeMark(shotM.headline.tradeTone)}{shotM.headline.detail}</span>
-    </div>
-    {city && <div className="forecast-alt-note">A shot can't take a city.</div>}
+    </div>}
+    {city && !shotHit && <div className="forecast-alt-note">A shot can't take a city.</div>}
   </div>;
   if (!ranged && reachTurns && reachTurns > 1) {
     return (
@@ -229,6 +230,7 @@ export function ForecastCard({
   }
   return (
     <div className="forecast" ref={placed.ref} style={placed.style} data-verdict={m.verdict}>
+      <div className="forecast-result">
       <div className={`forecast-head ${m.tone}`}>
         <span className="forecast-kind">{ranged ? 'Ranged strike' : shot ? <>Charge <span className="forecast-key">{touch ? 'Tap twice' : 'Right-click'}</span></> : 'Attack'}</span>
         <div className="forecast-verdict" data-testid="forecast-headline">{m.headline.title}</div>
@@ -250,6 +252,8 @@ export function ForecastCard({
       {n.era &&
         // A newer, stronger unit leads the card (user, 2026-10-11: he attacked a Phalangite with a Hoplite without noticing).
         <div className="forecast-era bad" data-testid="forecast-era">{n.era.text}</div>}
+      </div>
+      <div className="forecast-figures">
       <div className="forecast-sides">
         <Side
           name={m.unitLabel}
@@ -257,7 +261,7 @@ export function ForecastCard({
           faction={faction}
           owner="You"
           era={unit.military ? unitEra(unit.kind as UnitKind) : undefined}
-          color={playerColor(unit.owner)}
+          color={playerInk(unit.owner)}
           strength={m.strengths.you.total}
           hp={f.attacker_hp}
           max={100}
@@ -273,7 +277,7 @@ export function ForecastCard({
           faction={defFaction}
           owner={m.ownerName}
           era={m.defUnit?.military ? unitEra(m.defUnit.kind as UnitKind) : undefined}
-          color={unmetPlayer(view, m.defOwner) ? undefined : playerColor(m.defOwner)}
+          color={unmetPlayer(view, m.defOwner) ? undefined : playerInk(m.defOwner)}
           strength={m.strengths.them.total}
           strengthLabel={m.intercepted ? 'Air Defence' : undefined}
           hp={f.defender_hp}
@@ -319,8 +323,9 @@ export function ForecastCard({
       {rule('visible') && <div className="forecast-foot forecast-note">{rule('visible')}</div>}
       {/* With the whole-fight block the card already says whether the city is captured; the capture rules fold away (they scroll open when wanted). */}
       {city && !m.assault && rule('capture') && <div className={`forecast-foot${ranged || !attacksInMelee(unit.kind) ? '' : ' forecast-note'}`}>{rule('capture')}</div>}
-      {opens && city && m.assault && !m.assault.city_destroyed && <details className="forecast-foot forecast-strike forecast-note" data-testid="forecast-capture-rules"><summary>{m.sacked ? 'How sacking works' : 'How capture works'}</summary><span className="forecast-strike-math">{rule('capture')}</span></details>}
+      {opens && city && m.assault && <details className="forecast-foot forecast-strike forecast-note" data-testid="forecast-capture-rules"><summary>{m.sacked ? 'How sacking works' : 'How capture works'}</summary><span className="forecast-strike-math">{rule('capture')}</span></details>}
       {rule('pursuit') && <div className="forecast-foot forecast-pursuit forecast-note">{rule('pursuit')}</div>}
+      </div>
     </div>
   );
 }
@@ -335,7 +340,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
   if (bombard && assault?.sack_gold == null) {
     return (
       <div className="forecast-summary" data-testid="forecast-summary" data-verdict="bombard">
-        <div className="forecast-summary-line"><b className="forecast-summary-verdict">{bombard.title}</b><span>{bombard.detail}</span></div>
+        <div className="forecast-summary-line"><b className="forecast-summary-verdict">{bombard.title}</b><span>{f.liberated_to != null ? liberationLine(view, view.cities.find((c) => hexEq(c.pos, target))!.name, f.liberated_to) : bombard.detail}</span></div>
         {bombard.note && <div className="forecast-summary-shield" data-testid="forecast-bombard-note">{bombard.note}</div>}
       </div>
     );
@@ -351,7 +356,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
   }
   // The same line as the card, which leaves it out when your attacks break the Walls together.
   const wallsNote = f.walls && f.walls.covered > 0 ? forecastLines(f, m, view, unit, target, { ranged }).notes.find((x) => x.key === 'walls') : undefined;
-  const hold = m.city && !m.assault?.city_destroyed && !m.sacked && !ranged && attacksInMelee(unit.kind) ? captureHoldLine(view, m.city, compact) : null;
+  const hold = m.city && !m.sacked && !ranged && attacksInMelee(unit.kind) ? captureHoldLine(view, m.city, compact) : null;
   const brief = compact && hold;
   const warnings = <>
     {m.lockWarning && <div className="forecast-summary-shield" data-testid="forecast-occupation-lock">{m.lockWarning}</div>}
@@ -378,7 +383,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
       {m.fortify && <div className="forecast-summary-shield forecast-fortify" data-testid="forecast-fortify">This assumes the {m.defName} stays fortified (+{m.fortify.bonus} strength).</div>}
       {m.city && m.assault && <div className={`forecast-summary-shield forecast-assault-capture ${assaultText(m, view, homecoming(m.city, unit, ranged))!.captureTone}`} data-testid="forecast-assault">{assaultText(m, view, homecoming(m.city, unit, ranged))!.capture}</div>}
       {m.homeLine && !capturedNow(m) && <div className="forecast-vp" data-testid="forecast-homecoming">{m.homeLine}</div>}
-      {m.city && !m.assault?.city_destroyed && !ranged && attacksInMelee(unit.kind) && m.city.owner !== unit.owner && !m.sacked && captureUpkeepForecast(view, m.city, unit.owner) && <div className="forecast-summary-shield" data-testid="capture-city-upkeep"><Amounts text={captureUpkeepForecast(view, m.city, unit.owner)!} /></div>}
+      {m.city && !ranged && attacksInMelee(unit.kind) && m.city.owner !== unit.owner && !m.sacked && captureUpkeepForecast(view, m.city, unit.owner) && <div className="forecast-summary-shield" data-testid="capture-city-upkeep"><Amounts text={captureUpkeepForecast(view, m.city, unit.owner)!} /></div>}
       {!hold && warnings}
       {m.city && !m.assault && f.garrison && <div className="forecast-summary-shield">{garrisonHeadline(f, view, m.city.name, ranged, unitClass(unit.kind as UnitKind) === 'Air', m.sacked)}</div>}
       {/* The touch card has no room to spare: it names the walls only when Siege changes the fight; the numbers above already show the halving. */}
@@ -397,10 +402,10 @@ function BombardCard({ f, view, unit, target, placed }: { f: BattleForecast; vie
   const t = bombardText(f, city?.name ?? null, unitClass(unit.kind as UnitKind) === 'Air')!;
   return (
     <div className="forecast forecast-bombard" ref={placed.ref} style={placed.style} data-verdict="bombard" data-testid="forecast-bombard">
-      <div className="forecast-head good">
+      <div className={`forecast-head ${f.bombard!.camp || f.bombard!.population_lost > 0 ? 'good' : 'even'}`}>
         <span className="forecast-kind">Ranged strike</span>
         <div className="forecast-verdict" data-testid="forecast-headline">{t.title}</div>
-        <div className="forecast-outcome" data-testid="forecast-outcome">{t.detail}</div>
+        <div className="forecast-outcome" data-testid="forecast-outcome">{f.liberated_to != null && city ? liberationLine(view, city.name, f.liberated_to) : t.detail}</div>
       </div>
       {t.note && <div className="forecast-shield" data-testid="forecast-bombard-note">{t.note}</div>}
     </div>
@@ -456,7 +461,7 @@ function Side({
   const shot = Math.min(fire ?? 0, hp);
   return (
     <div className={`fside ${right ? 'right' : ''}`}>
-      <div className="fside-name" style={{ color }}>
+      <div className="fside-name" style={{ color: color && `color-mix(in srgb, ${color} 75%, var(--ink))` }}>
         <RankMark level={level ?? 0} faction={faction} compact />{name}
       </div>
       <div className="fside-owner">{owner}{era !== undefined && <> <EraTab era={era} /></>}</div>

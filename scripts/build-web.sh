@@ -5,8 +5,7 @@
 #   1. the WASM engine (crates/wasm -> app/src/wasm-pkg)
 #   2. the third-party licence notices (app/public/THIRD_PARTY_LICENSES.txt)
 #   3. the web UI, with the relay's address baked in (app/src/platform/online.ts)
-#   4. the host files from app/hosted/ (_headers, whose connect-src names the relay, and 404.html)
-#   5. the teaser video the README links to (docs/media/legatum-teaser.mp4 -> media/legatum-teaser.mp4)
+#   4. the host files from app/hosted/ (_headers, whose connect-src names the relay, _redirects and 404.html)
 # LEGATUM_GAMES_URL (optional) is the game-upload Worker (infra/games): every game played on the build is sent
 # there (app/src/platform/gameUpload.ts), and _headers lets the page connect to it. Unset, nothing is uploaded.
 # LEGATUM_ACCOUNTS_URL (optional) is the accounts & cloud-saves Worker (infra/accounts): when set, players can
@@ -25,8 +24,8 @@
 # its own rules. LEGATUM_BUILD_ID overrides the id (default: the commit).
 # LEGATUM_SKIP_LICENSES=1 (CI only; requires a non-empty pre-generated app/public/THIRD_PARTY_LICENSES.txt)
 # reuses an already-generated licence notice file instead of invoking cargo metadata again.
-# LEGATUM_SKIP_VERSION_ARCHIVE=1 (CI map-3d only) skips copying dist/ to v/<id>/ and the teaser mp4; deploy and
-# local builds leave it unset so every shipped build still publishes v/<id>/ and media/legatum-teaser.mp4.
+# LEGATUM_SKIP_VERSION_ARCHIVE=1 (CI map-3d only) skips copying dist/ to v/<id>/; deploy and
+# local builds leave it unset so every shipped build still publishes v/<id>/.
 # LEGATUM_RELAY_URL overrides the relay (default: the live one below); set it to "none" for a build without
 # online play (Multiplayer is disabled when there is no relay).
 # Needs: Rust (cargo + wasm-pack), Node/npm. Check the result with: cd app && npm run e2e:hosted
@@ -110,7 +109,7 @@ found="$(find dist -name 'mapSurface*' -o -name 'legatum_map*' | wc -l | tr -d '
 if [ "$found" -ne $((map * 3)) ]; then echo "the site holds $found files of the 3D map; expected $((map * 3))" >&2; exit 1; fi
 if [ "$map" = 1 ]; then diff -r ../assets/tabletop dist/map-gpu/board; elif [ -e dist/map-gpu ]; then echo "the site holds the 3D map's models" >&2; exit 1; fi
 
-cp hosted/404.html dist/
+cp hosted/404.html hosted/_redirects dist/
 if [ -z "$relay" ]; then
   sed -e "s| $default_relay||; s| ${default_relay/https/wss}||" hosted/_headers > dist/_headers
 else
@@ -134,10 +133,6 @@ if [ "${LEGATUM_SKIP_VERSION_ARCHIVE:-0}" != 1 ]; then
   # a kept v/<id>/ build page above.
   if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" \
     ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
-  # The README's teaser poster links to the video on the site: GitHub's own page for an mp4 this size shows
-  # "can't show files this big" instead of playing it. Copied after keep-builds so it is not repeated under v/<id>/.
-  mkdir -p dist/media
-  cp ../docs/media/legatum-teaser.mp4 dist/media/legatum-teaser.mp4
 fi
 # Every file the build points to must be in it (a missing one is a broken image in the game).
 node ../tools/release/check-dist-refs.mjs dist

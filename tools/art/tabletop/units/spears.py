@@ -1574,6 +1574,9 @@ def build(name, folder):
     (folder / 'manifest.json').write_text(json.dumps(listed, sort_keys=True) + '\n')
     if name in throwers.MEN:  # He stands at ease.
         throwers.written(folder, name)
+    if name == 'phalangite':  # He grounds his pike.
+        from rests import guns
+        guns.write(folder, name)
     return {k: (folder / k).read_bytes() for k in files}
 
 

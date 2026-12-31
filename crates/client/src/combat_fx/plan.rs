@@ -335,11 +335,6 @@ fn plan_for(
     let bombarded = |at: Hex| {
         events.iter().any(|x| match x {
             Event::CityBombarded { at: a, .. }
-            | Event::CityRazed {
-                at: a,
-                bombed: true,
-                ..
-            }
             | Event::BarbarianCampCleared {
                 at: a,
                 bombed: true,

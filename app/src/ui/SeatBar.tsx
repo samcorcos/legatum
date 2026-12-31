@@ -1,4 +1,4 @@
-import { demandName } from '../limitedWars';
+import { demandName, lastCitiesOccupied, lastCityWarning } from '../limitedWars';
 import { isWonderRelease, withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
 import { keepTurns } from '../format';
@@ -33,7 +33,7 @@ import { useReducedMotion } from './useReducedMotion';
 import { motionStill } from './motion';
 import { coarsePointer, useCoarsePointer } from './useCoarsePointer';
 import { useAdvisor } from './advisorModel';
-import { LastTurnButton } from './TurnReport';
+import { LastTurnButton, UrgentNews } from './TurnReport';
 import { useScrollHint } from './useScrollHint';
 import { counted } from '../plural';
 import { foreignCityChoice } from './ForeignCityActions';
@@ -205,6 +205,9 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
     cta = call
       ? { label: 'Answer call to arms', sub: `${teamName(view, call.ally)} · war on ${withThe(teamName(view, call.target))} · by turn ${call.respond_by}`, onClick: goToPending, kind: 'todo' }
       : { label: offer && demandName(view, offer) ? 'Answer demands' : 'Answer offer', sub: offer ? `${teamName(view, next.team)} · by turn ${offer.respond_by}` : next.label, onClick: goToPending, kind: 'todo' };
+  } else if (next?.kind === 'siege' && next.occupied) {
+    const last = lastCityWarning(view, lastCitiesOccupied(view));
+    cta = { label: last.title, sub: `Go to ${last.city.name}`, onClick: goToPending, kind: 'todo' };
   } else if (next?.kind === 'siege') {
     // A city an enemy can strike next turn outranks every routine decision (user, 2026-10-08).
     const alarm = alarms.find((a) => a.cityId === next.id);
@@ -254,6 +257,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   ) : <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       {/* Once a turn has resolved, the subtitle line becomes the way back to its report. */}
       <PanelHead title="This Turn" sub={report && !railList ? <LastTurnButton /> : race || railList ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
+      {!railList && <UrgentNews />}
       {/* Everything that grows (seats, cities, orders, reviews) scrolls in this body on desktop, so
           the turn's primary action below stays pinned in view (styles.css, "Seats, orders"). */}
       <div ref={body} className={`turn-body${bodyScrolls ? ' scrolls' : ''}`}>
@@ -268,6 +272,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
         </li>)}</ul>
       </section>}
       {railList && report && <LastTurnButton className="rail-turn-row" />}
+      {railList && <UrgentNews />}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
       <TradeAlerts view={view} />

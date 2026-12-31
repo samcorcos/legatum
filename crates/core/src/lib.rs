@@ -42,6 +42,7 @@ pub mod path;
 pub mod projects;
 pub mod province_names;
 pub mod provinces;
+pub mod recursive_ai;
 pub mod research;
 pub mod resources;
 pub mod rivers;
@@ -286,6 +287,8 @@ mod aztecs_tests;
 mod industry_tests;
 #[cfg(test)]
 mod pillage_tests;
+#[cfg(test)]
+mod recursive_ai_tests;
 #[cfg(test)]
 mod rome_tests;
 #[cfg(test)]

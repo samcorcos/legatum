@@ -86,22 +86,29 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
             .max()
             .unwrap_or(0)
     };
-    // Known barbarian camps and recent sightings of armies now out of sight: places a
-    // scout keeps away from. Unlike a live army, being near one retreats without stopping.
+    // The camp buffer is optional when no other route remains. A recent army
+    // sighting still calls for retreat even after the army slips into fog.
     let spared = view.barbarians_spare_me();
     let camp_safe = camp_safe_distance(view);
-    let lurking_at = |h: Hex| {
+    let camp_at = |h: Hex| {
         view.barbarian_camps
             .iter()
             .filter(|_| !spared)
             .map(|c| (camp_safe - h.distance(c.pos)).max(0))
-            .chain(ctx.remembered_threats.iter().map(|o| {
-                let s = legatum_core::data::unit_stats(o.kind);
-                (s.range.max(s.moves).max(1) + 1 - h.distance(o.pos)).max(0)
-            }))
             .max()
             .unwrap_or(0)
     };
+    let remembered_at = |h: Hex| {
+        ctx.remembered_threats
+            .iter()
+            .map(|o| {
+                let s = legatum_core::data::unit_stats(o.kind);
+                (s.range.max(s.moves).max(1) + 1 - h.distance(o.pos)).max(0)
+            })
+            .max()
+            .unwrap_or(0)
+    };
+    let lurking_at = |h: Hex| camp_at(h).max(remembered_at(h));
     let live_danger_at = danger_at;
     let danger_at = |h: Hex| live_danger_at(h).max(lurking_at(h));
     let unsafe_at = |h: Hex| danger_at(h) > 0;
@@ -124,7 +131,8 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
         }
         view.unit_step_cost_from(scout, from, to)
     };
-    let live_unsafe = |h: Hex| live_danger_at(h) > 0;
+    let army_risk = |h| (live_danger_at(h), remembered_at(h));
+    let threatened = |h| army_risk(h) != (0, 0);
     // A fully fortified military unit (normally two turns standing still) is not
     // about to move: waiting for it is capped there, and it then counts like terrain.
     let settled = |h: Hex| {
@@ -216,10 +224,9 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
         t.into_iter().map(|(_, h)| h).collect()
     };
     let explore = |path: Vec<Hex>| automation_order(scout, path, None);
-    let threatened = live_unsafe(scout.pos);
-    if scout.hp < 100 || threatened {
+    if scout.hp < 100 || threatened(scout.pos) {
         let hurt = scout.hp < 100;
-        // A healthy unit that sees an army keeps exploring if this turn ends out of reach.
+        // A healthy unit keeps exploring if this turn ends out of reach.
         if !hurt
             && let Some(path) = targets(&dist, &unsafe_at)
                 .into_iter()
@@ -269,10 +276,10 @@ pub fn explore_step(view: &PlayerView, unit: UnitId) -> Option<Order> {
     if let Some(&h) = targets(&dist, &unsafe_at).first() {
         return Some(explore(route(&prev, h)));
     }
-    // Only land near known camps or remembered armies is left: explore it, still keeping out
-    // of reach of every army in sight.
-    let (near_dist, near_prev) = field(&|h| (live_danger_at(h), 0), false)?;
-    if let Some(&h) = targets(&near_dist, &live_unsafe).first() {
+    // Camps can persist forever. Relax only their buffer. A retreat can put an army
+    // back in fog, so keep its route blocked until the sighting clears or expires.
+    let (near_dist, near_prev) = field(&army_risk, false)?;
+    if let Some(&h) = targets(&near_dist, &threatened).first() {
         return Some(explore(route(&near_prev, h)));
     }
     // Land is left but an army or a unit is in the way this turn: wait for it to move, unless
@@ -694,6 +701,71 @@ mod tests {
         // A unit that has stood there two turns (fully fortified) is not moving: stop waiting.
         v.units[1].fortify = legatum_core::data::FORTIFY_MAX;
         assert_eq!(plan(&v), (vec![], Some(ExploreStopReason::Complete)));
+    }
+
+    // With unchanged terrain and frontier, moving along a shortest path reduces the
+    // chosen goal's cost by the full step cost. No competing goal can gain more.
+    #[test]
+    fn explore_continues_to_the_same_safe_ruin_until_collected() {
+        let goal = off(11, 5);
+        let mut v = ViewBuilder::new(18, 10)
+            .unit(1, ME, UnitKind::Scout, off(6, 5))
+            .ruin(goal)
+            .ruin(off(0, 5))
+            .build();
+        let first = plan(&v).0;
+        v.units[0].pos = *first.last().unwrap();
+        assert_eq!(plan(&v).0.last(), Some(&goal));
+        v.units[0].pos = goal;
+        let i = v.index(goal).unwrap();
+        v.tiles[i].ruin = false;
+        assert!(!plan(&v).0.is_empty());
+    }
+
+    // Rome-2 recorded a threatened retreat followed by a fresh Explore order.
+    // Reproduce that reversal when the only route crosses the last sighting.
+    #[test]
+    fn explore_does_not_walk_straight_back_into_a_remembered_army() {
+        let foe = off(9, 5);
+        let mut b = ViewBuilder::new(16, 10)
+            .faction(legatum_core::Faction::Rome)
+            .unexplored_from_col(12)
+            .unit(1, ME, UnitKind::Scout, off(8, 5))
+            .unit(2, ENEMY, UnitKind::Horseman, foe);
+        for row in [4, 6] {
+            for col in 0..12 {
+                b = b.terrain(off(col, row), Terrain::Mountains);
+            }
+        }
+        let mut v = b.build();
+        let (retreat, stop) = plan(&v);
+        assert_eq!(stop, None);
+        assert_eq!(retreat.last(), Some(&off(5, 5)));
+        v.units[0].pos = off(5, 5);
+        v.units.pop();
+        let i = v.index(foe).unwrap();
+        v.tiles[i].visible = false;
+        v.observed_threats
+            .push(legatum_core::state::ThreatObservation {
+                unit: UnitId(2),
+                owner: ENEMY,
+                kind: UnitKind::Horseman,
+                pos: foe,
+                seen_turn: v.turn,
+            });
+        let seen = v.turn;
+        v.turn += 1;
+        let (escape, stop) = plan(&v);
+        assert_eq!(stop, None);
+        assert_eq!(escape, [off(4, 5)]);
+        v.units[0].pos = escape[0];
+        assert!(
+            v.units[0].pos.distance(foe) > legatum_core::data::unit_stats(UnitKind::Horseman).moves
+        );
+        v.turn = seen + legatum_core::visibility::THREAT_MEMORY_TURNS - 1;
+        assert_eq!(plan(&v), (vec![], None));
+        v.turn += 1;
+        assert_eq!(plan(&v).0.last(), Some(&off(7, 5)));
     }
 
     /// When the only unexplored land lies near a known barbarian camp, the explorer goes there

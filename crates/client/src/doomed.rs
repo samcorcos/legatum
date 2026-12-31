@@ -97,7 +97,8 @@ pub(crate) fn can_shoot(view: &PlayerView, unit: &UnitView) -> bool {
 }
 
 /// TS `hasRangedShot`: the unit can make a ranged attack this turn at a target at War in sight,
-/// in range, with a clear line (`shotBlockReason` is null).
+/// in range, with a clear line (`shotBlockReason` is null). An empty city whose last population no
+/// shot can kill is no target.
 pub fn has_ranged_shot(view: &PlayerView, unit: &UnitView) -> bool {
     if !can_shoot(view, unit) {
         return false;
@@ -114,7 +115,7 @@ pub fn has_ranged_shot(view: &PlayerView, unit: &UnitView) -> bool {
         .chain(
             view.cities
                 .iter()
-                .filter(|c| at_war(view, c.owner))
+                .filter(|c| at_war(view, c.owner) && !crate::look::city_at_floor(view, c))
                 .map(|c| c.pos),
         )
         .chain(

@@ -168,6 +168,14 @@ p {
   border-bottom: 1px solid var(--rule-2);
 }
 
+/* The units that hold up a War, each with a way to it (ui/UnitsInside.tsx). */
+.units-inside { font: 500 13px/1.35 var(--sans); }
+.units-inside p, .units-inside ul { margin: 0; padding: 0; list-style: none; }
+.units-inside ul { max-height: 132px; overflow-y: auto; }
+.units-inside li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+.units-inside li span { text-align: left; }
+.units-inside .link { flex: none; }
+
 /* ---------- Buttons ---------- */
 .btn {
   display: inline-flex;
@@ -1815,7 +1823,7 @@ dialog.settings-modal {
   scrollbar-width: none;
 }
 /* A build brought into view stops below the sticky head, never under it. */
-.city-panel :is(.production-choice, .production-choice *) { scroll-margin-top: var(--cp-head-h, 0px); }
+.city-panel :is(.production-choice, .production-choice *) { scroll-margin-block: var(--cp-head-h, 0px) 10px; }
 .city-panel::-webkit-scrollbar {
   display: none;
 }
@@ -3370,6 +3378,31 @@ dialog.settings-modal {
 .forecast {
   max-height: calc(100% - 72px);
   overflow: hidden;
+}
+/* If neither side has room, leave a clear strip across the fight between the two parts. */
+.forecast-result, .forecast-figures { display: contents; }
+.forecast[data-split] {
+  display: flex; flex-direction: column; justify-content: space-between;
+  height: calc(100% - 72px); background: transparent; border: 0; box-shadow: none;
+  & > div { display: block; flex: none; background: var(--tip-bg); border: var(--slip-border); }
+  :is(.forecast-head, .forecast-alt, .forecast-sides, .forecast-bd) { padding: 4px 8px; }
+  .forecast-verdict { font-size: 18px; }
+  .forecast-shield { margin: 4px 8px; }
+  :is(.forecast-outcome, .forecast-alt, .forecast-shield) { font-size: 12px; line-height: 1.2; }
+  .forecast-bd .bd-row { min-height: 16px; line-height: 16px; gap: 4px; font-size: 12px; }
+  .forecast-bd .bd-title { padding-bottom: 1px; margin-bottom: 1px; font-size: 14px; }
+  @media (max-height: 660px) {
+    .forecast-head { gap: 1px; }
+    .forecast-verdict { font-size: 17px; }
+    :is(.forecast-head, .forecast-alt, .forecast-sides, .forecast-bd) { padding: 3px 6px; }
+    :is(.forecast-outcome, .forecast-alt, .forecast-shield) { line-height: 1.1; }
+    .forecast-shield { margin: 3px 6px; padding-left: 5px; }
+    .fside-str { margin: 2px 0; font-size: 18px; }
+    .fside-name { font-size: 16px; }
+    .forecast-bd .bd-row:not(.bd-total) { min-height: 15px; line-height: 15px; }
+  }
+  /* Both totals appear above the health bars. */
+  .forecast-bd .bd-total { display: none; }
 }
 /* A Walls bar puts "Alpine Redoubt 100 → 0" in the defender's column, wider than that column's share of the 320 px card: it pushed that whole
    side against the card's edge (#2539). The card takes the wider measure, as it does for a hold. A hover card takes 300 or 320 px

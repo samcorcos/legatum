@@ -1,7 +1,9 @@
 // What stands upright over the pieces of the 3D table: one badge for each unit and one plate for each town. A piece is a
 // painted miniature, so its badge alone has to say what it is, whose, how hurt and how seasoned.
+import { groundScale, gunTurn, onStone } from './gunKind';
+import sizes from '../../../crates/render/unitScale.json';
 import { isBarbarian } from '../barbarians';
-import { isWaterTerrain, unitClass, unitIconName } from '../data';
+import { isWaterTerrain, unitIconName } from '../data';
 import { isColoniaFounder } from '../goalCities';
 import { hexToPixel, tileIndex } from '../hex';
 import { rankLevel } from '../rankInsignia';
@@ -21,8 +23,21 @@ import { worldToScreen, type Camera, type Point } from './view';
 const TALLEST = 50;
 /** Its stone, and how far out its two men reach at each height. They go round with the piece and the table, so a badge clears them on every side. */
 const TALLEST_BASE = 20, TALLEST_MEN = [[8.5, 50], [10.5, 45], [10.5, 33]] as const;
-/** The body of an aircraft on its rod: `pieceSpot` knows one by this. Then how far out its cabin and fins, and its nose, tail and wingtips, reach at each height. */
-const AIRCRAFT = 41, AIRCRAFT_REACH = [[9, 31.5], [19, 30.5], [20, 25]] as const;
+/** The most a cabin or fin, then a nose, tail or wing can reach from the rod at its height.
+ * The stone stays 2.772 high. Keep the reach in model units until the pack's size is known. */
+function aircraft(scale: number) {
+  const high = (z: number) => onStone(z, scale);
+  return { high: high(31.5), half: 20 * scale, reach: [[9 * scale, high(31.5)], [19 * scale, high(30.5)], [20 * scale, high(25)]] as const };
+}
+const AIRCRAFT: Partial<Record<UnitKind, ReturnType<typeof aircraft>>> = {
+  Biplane: aircraft(sizes['unit-biplane']), Fighter: aircraft(sizes['unit-fighter']),
+  JetFighter: aircraft(sizes['unit-jet-fighter']), StealthFighter: aircraft(sizes['unit-stealth-fighter']),
+  Bomber: aircraft(sizes['unit-bomber']), JetBomber: aircraft(sizes['unit-jet-bomber']),
+  StealthBomber: aircraft(sizes['unit-stealth-bomber']), CombatDrone: aircraft(sizes['unit-drones']),
+};
+const LARGEST_AIRCRAFT = Object.values(AIRCRAFT).reduce((a, b) => a.high >= b.high ? a : b);
+const SHIP = { high: onStone(17, sizes['unit-ship']), half: 22.5 * sizes['unit-ship'] };
+type PieceShape = number | typeof SHIP | ReturnType<typeof aircraft>;
 
 /** A bridge lifts a piece this high at most (`BANK` + `OVER` in crates/render/src/board). Always counted, so that no badge jumps on the way over. */
 const BRIDGE = 7.3;
@@ -34,14 +49,21 @@ const tileOf = (view: PlayerView, u: UnitView, home: number) => view.tiles[home 
 
 /** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship.
  * `home` is the tile it is drawn on while it moves, which is not yet the one it is going to. */
-export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): number {
+export function pieceShape(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): PieceShape {
   const kind = u.kind as UnitKind;
   const tile = tileOf(view, u, home);
-  if (isWaterTerrain(tile?.terrain)) return 17;
+  if (isWaterTerrain(tile?.terrain)) return SHIP;
   // The man who serves it stands taller than the gun.
   if (kind === 'FieldCannon') return 40;
   if (kind === 'Knight' && faction === 'India') return TALLEST + (tile?.landmark ? LIFT[tile.landmark.building] ?? 2 : tile?.wonder ? 2 : 0);
-  return unitClass(kind) === 'Air' || kind === 'CombatDrone' ? AIRCRAFT : isRigid(kind, faction) ? 27 : 46;
+  const plane = AIRCRAFT[kind];
+  if (plane) return plane;
+  if (!isRigid(kind, faction)) return 46;
+  return onStone(27, groundScale(kind, faction));
+}
+export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): number {
+  const shape = pieceShape(view, u, faction, home);
+  return typeof shape === 'number' ? shape : shape.high;
 }
 export type HandStrike = 'cut' | 'thrust' | 'throw';
 /** Where a unit strikes or fires, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
@@ -55,6 +77,9 @@ const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
   Crossbowman: from(22, 7, 35), Arquebusier: from(26, 1, 34.5), Musketman: from(31, -0.3, 31.5), Rifleman: from(28.5, 0, 34.5),
   TrenchInfantry: BAYONET, Cavalry: SABRE, Infantry: GRENADE,
   FieldCannon: from(24, 0, 14.5), Howitzer: from(27, 0, 25.5), Artillery: from(25, 0, 23),
+  // The Early Tank also has a gun on either side. Use the one in the centre of its cab.
+  CombatDrone: from(14, 0, 24.6),
+  EarlyTank: from(14.73, 0, 12), MechanisedInfantry: from(6.76, -0.78, 13.5),
   Tank: from(17.5, 0, 15.8), MainBattleTank: from(26.2, 0, 11.5), AutonomousArmour: from(18.3, 0, 12.8),
   RocketArtillery: from(-6, 0, 21.5), HunterKiller: from(11, 0, 21.3),
 };
@@ -93,7 +118,11 @@ export function shotStart(view: PlayerView, u: UnitView, faction: Faction | unde
     : kind === 'Cataphract' && faction === 'Mongols' ? KESHIG_SHOT
     : kind === 'Tank' && faction === 'Germany' ? PANZER_SHOT
     : SHOT_START[kind];
-  return own && !isWaterTerrain(tileOf(view, u, home)?.terrain) ? own : from(14, 0, pieceHeight(view, u, faction, home) * 0.6);
+  if (isWaterTerrain(tileOf(view, u, home)?.terrain)) return from(14 * sizes['unit-ship'], 0, onStone(17 * 0.6, sizes['unit-ship']));
+  const scale = groundScale(kind, faction), turn = gunTurn(kind, faction);
+  if (own && turn) return from(own.reach * scale * Math.cos(turn), own.reach * scale * Math.sin(turn), onStone(own.high, scale));
+  return own ? from(own.reach * scale, own.side * scale, onStone(own.high, scale), own.tail)
+    : from(14 * scale, 0, pieceHeight(view, u, faction, home) * 0.6);
 }
 // Only a clash can put a weapon at the defender. An unseen faction’s Keshig shoots as a plain Cataphract.
 export function clashStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
@@ -143,14 +172,16 @@ const HEM_ROOM = 7;
 export const badgeRadius = (hexPx: number) => Math.round(Math.max(8, Math.min(13, hexPx * 0.26)) * 2) / 2;
 
 /** Where a piece posed at a world point shows, and where its badge goes: clear of its head, and of the whole piece from straight above. */
-export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high: number): { foot: Point; front: Point; badge: Point } {
+export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, shape: PieceShape): { foot: Point; front: Point; badge: Point; half: number } {
+  const high = typeof shape === 'number' ? shape : shape.high;
   const at = cam.table!.board.stand(cam, w, h, posed);
   const r = badgeRadius(HEX_SIZE * cam.zoom);
   const foot = worldToScreen(cam, w, h, at.x, at.y), head = worldToScreen(cam, w, h, at.x, at.y, high);
-  if (high >= TALLEST) head.y = topOf(cam, w, h, at, Math.max(cam.table!.board.under(at.x, at.y, TALLEST_BASE), BRIDGE) + high - TALLEST, TALLEST_MEN);
-  if (high === AIRCRAFT) head.y = topOf(cam, w, h, at, cam.table!.board.under(at.x, at.y, TALLEST_BASE), AIRCRAFT_REACH);
+  if (typeof shape !== 'number' && 'reach' in shape) head.y = topOf(cam, w, h, at, cam.table!.board.under(at.x, at.y, TALLEST_BASE), shape.reach);
+  else if (high >= TALLEST) head.y = topOf(cam, w, h, at, Math.max(cam.table!.board.under(at.x, at.y, TALLEST_BASE), BRIDGE) + high - TALLEST, TALLEST_MEN);
   const base = PIECE_BASE * cam.zoom * Math.sin(cam.table!.lean * Math.PI / 180);
-  return { foot, front: { x: foot.x, y: foot.y + base }, badge: { x: head.x, y: Math.min(head.y - r - HEM_ROOM, foot.y - base - r) } };
+  const half = typeof shape === 'number' ? PIECE_BASE : shape.half;
+  return { foot, half, front: { x: foot.x, y: foot.y + base }, badge: { x: head.x, y: Math.min(head.y - r - HEM_ROOM, foot.y - base - r) } };
 }
 
 /** The highest point on the screen that a piece can reach, whichever way it is turned: `reach` says how far out it comes at each height over `stone`. */
@@ -168,8 +199,9 @@ function topOf(cam: Camera, w: number, h: number, at: Point, stone: number, reac
 export function pieceRise(cam: Camera, w: number, h: number): number {
   const top = standardBox(badgeRadius(HEX_SIZE * cam.zoom), 6).top;
   return Math.max(...[h / 2, 0].map((y) => {
-    const { foot, badge } = pieceSpot(cam, w, h, cam.table!.board.level(cam, w, h, w / 2, y), TALLEST);
-    return foot.y - badge.y - top;
+    const at = cam.table!.board.level(cam, w, h, w / 2, y);
+    const { foot, badge } = pieceSpot(cam, w, h, at, TALLEST);
+    return foot.y - Math.min(badge.y, pieceSpot(cam, w, h, at, LARGEST_AIRCRAFT).badge.y) - top;
   }));
 }
 
@@ -199,7 +231,7 @@ export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, c
   for (const u of view.units) {
     const at = posed.get(u.id);
     if (!at) continue;
-    const { foot, front, badge } = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner), at.home));
+    const { foot, front, badge } = pieceSpot(cam, w, h, at, pieceShape(view, u, factions.get(u.owner), at.home));
     // Out to a gun's trail or a spear's point.
     const rx = 1.7 * PIECE_BASE * cam.zoom, ry = 0.62 * (front.y - badge.y), y = (front.y + badge.y) / 2;
     if (foot.x < -rx || foot.x > w + rx || y < -ry || y > h + ry) continue;
@@ -236,7 +268,7 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
     const at = hexToPixel(u.pos, HEX_SIZE);
     if (slot !== null) { const o = (towns.has(key) ? townStack : pieceOffset)(slot); at.x += o.x; at.y += o.y; }
     if (slot === null && u.kind === 'Knight' && elephantWithGear(view, unitPiece(view, u), tileIndex(u.pos, view.width, view.height))) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
-    const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
+    const spot = pieceSpot(cam, w, h, at, pieceShape(view, u, factions.get(u.owner)));
     if (towns.has(key) && isFar(hexPx)) { const p = hexToPixel(u.pos, HEX_SIZE); spot.badge = bySeal(worldToScreen(cam, w, h, p.x, p.y), hexPx, u === plane, alarm); }
     if (spot.foot.x < -100 || spot.foot.x > w + 100 || spot.foot.y < -100 || spot.foot.y > h + 200) return;
     // Your own units always keep the room for an order, so that giving one does not change the overlap.
@@ -252,8 +284,8 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
 interface PieceBox { pos: Hex; rect: Rect; badge: Rect; id: number }
 
 /** The full silhouette from the top of the standard to the front of the base. */
-export function pieceRect({ foot, front }: ReturnType<typeof pieceSpot>, badge: Rect, zoom: number): Rect {
-  const half = PIECE_BASE * zoom, x = Math.min(badge.x, foot.x - half);
+export function pieceRect({ foot, front, half: reach }: ReturnType<typeof pieceSpot>, badge: Rect, zoom: number): Rect {
+  const half = reach * zoom, x = Math.min(badge.x, foot.x - half);
   return { x, y: badge.y, w: Math.max(badge.x + badge.w, foot.x + half) - x, h: front.y - badge.y };
 }
 
