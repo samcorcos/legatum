@@ -190,6 +190,12 @@ right, make way for one coming towards them and bear out round a piece. They fol
 natural wonder, whose road has a course of its own. While one is in view it asks for 12 frames a second, and while a
 road with goods is in view with nobody on it, for 3, so that the next one sets off.
 
+Each has one size, which never changes (`caravans::size`). It leaves and enters a town through a covered gateway (#4440), one on each side of
+the town that goods use. `Caravans::lay` finds the place: past the last house beside the road, in the wall of a walled town, and never on a
+bridge (`Plan::edge`). In a town and its gateway nobody shows: the part still inside is cut off (`CUT` in `models.wgsl`). A gateway takes one at a time, so
+`compare` also keeps two that go opposite ways apart there. At the edge of the land in sight, and on a natural wonder, one fades instead.
+`tools/art/caravans/gates.py` makes the four gateways (`assets/tabletop/caravan-gates`): mud, stone, brick and concrete, by the town's age.
+
 One pack holds the four models (`assets/tabletop/caravans`): the packhorse to the Medieval era, the wagon to the Industrial era,
 the lorry through the World War era and the semi after it. `tools/art/caravans/tabletop.py` builds it with Blender. The two horses walk with
 the legs of the Horseman's march, at the stride their speed asks for.

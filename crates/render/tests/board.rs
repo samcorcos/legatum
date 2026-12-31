@@ -4318,6 +4318,11 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         assert_eq!(board.ambient(), 0);
         let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 8}]]);
         board.update_caravans(&row.to_string()).unwrap();
+        let gates = "caravan-gates".to_string();
+        assert!(
+            board.packs_wanted().contains(&gates),
+            "no gateways for the towns"
+        );
         gpu.install(&mut board, &["caravans".to_string()]);
         let (mut waited, mut came) = (false, false);
         let until = now + 70.;

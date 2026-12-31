@@ -1487,7 +1487,7 @@ impl Board {
             names.insert("wonders".into());
         }
         if !self.caravans.is_empty() {
-            names.insert(caravans::PACK.into());
+            names.extend([caravans::PACK, caravans::GATES].map(String::from));
         }
         names.extend(self.landmarks.iter().map(Landmark::pack));
         names.retain(|n| self.models.find(n).is_none());
@@ -2009,6 +2009,7 @@ impl Board {
             self.ground.write_hexes(q, &self.hexes);
         }
         if std::mem::take(&mut self.bridges_changed) {
+            self.caravans.stir();
             self.bridges = {
                 let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
                 let square = |i| town(i).then(|| plan::square(i));
@@ -2031,21 +2032,50 @@ impl Board {
         let mut caravans = std::mem::take(&mut self.caravans);
         let [w, h] = self.size();
         let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
-        caravans.lay(|tile, before, after| {
-            let i = tile as usize;
-            let square = town(i).then(|| plan::square(i));
-            let bits = self.roads[i] & 63;
-            let side =
-                |to: u32| (0..6).find(|&e| noise::neighbor_index(i, e, w, h) == Some(to as usize));
-            let way = |e| bridges::course(i, w, bits, e, square, self.strays(i));
-            let mut whole = before.and_then(side).map(way).unwrap_or_default();
-            // A road with only two sides is one bend, which that already followed to its end.
-            let bend = square.is_none() && bits.count_ones() == 2 && before.is_some();
-            if let Some(out) = after.and_then(side).filter(|_| !bend) {
-                whole.extend(way(out).into_iter().rev());
-            }
-            whole
-        });
+        caravans.lay(
+            |tile, before, after| {
+                let i = tile as usize;
+                let bits = self.roads[i] & 63;
+                let side = |to: u32| {
+                    (0..6).find(|&e| noise::neighbor_index(i, e, w, h) == Some(to as usize))
+                };
+                let way = |e: usize| {
+                    if town(i) {
+                        // Straight, so that one is in line with its gateway before it shows.
+                        let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
+                        let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+                        let far = geom::HEX_W / 2.;
+                        return vec![[x + far * cos, y + far * sin], [x, y]];
+                    }
+                    bridges::course(i, w, bits, e, None, self.strays(i))
+                };
+                let mut whole = before.and_then(side).map(way).unwrap_or_default();
+                // A road with only two sides is one bend, which that already followed to its end.
+                let bend = !town(i) && bits.count_ones() == 2 && before.is_some();
+                if let Some(out) = after.and_then(side).filter(|_| !bend) {
+                    whole.extend(way(out).into_iter().rev());
+                }
+                whole
+            },
+            |tile, at| {
+                let city = self.cities.iter().find(|c| c.tile == tile)?;
+                // No gateway stands on a bridge.
+                if bridges::lift(&self.bridges, at, 1.) > 0. {
+                    return Some(-1.);
+                }
+                let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
+                let at = [at[0] - x, at[1] - y];
+                let Some(town) = self.towns.get(&tile) else {
+                    return Some((reach(city) - at[0].hypot(at[1])).max(0.));
+                };
+                Some(town.plan.edge(at))
+            },
+            // Nobody is seen in the fog, nor on a natural wonder, where the road has a way of its own.
+            |tile| {
+                let there = self.land.sight.as_ref().and_then(|s| s.tile(tile));
+                there.is_some_and(|t| t.1) && self.land.wonder(tile).is_none()
+            },
+        );
         caravans.go(seconds);
         self.caravans = caravans;
     }
@@ -2779,6 +2809,16 @@ impl Board {
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
             }
         }
+        if let Some((pack, loaded)) = models.find(caravans::GATES) {
+            for (tile, [x, y], turn) in self.caravans.gates() {
+                let Some(city) = self.cities.iter().find(|c| c.tile == tile) else {
+                    continue;
+                };
+                let model = &loaded.pack.models[caravans::gateway(age(city))];
+                let body = Stand::new([x, y, land.under(x, y, 4.)], turn, live(tile));
+                stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
+            }
+        }
         if let Some((pack, loaded)) = models.find(caravans::PACK) {
             let on_view = |tile: u32| {
                 let w = land.width();
@@ -2791,7 +2831,6 @@ impl Board {
             // A wide town's own garrison stands well inside its gate, out of everyone's way.
             let gate = |c: &&City| plan::wide(reach(c));
             let towns: Vec<_> = self.cities.iter().filter(gate).collect();
-            let gates = towns.iter().map(|c| (c.tile, 0.9 * reach(c))).collect();
             let inside = |p: &scatter::Stand| {
                 towns.iter().any(|c| {
                     let [x, y] =
@@ -2800,26 +2839,27 @@ impl Board {
                 })
             };
             let on_road: Vec<_> = room.iter().filter(|p| !inside(p)).copied().collect();
-            for c in self.caravans.shown(&on_road, &gates) {
+            for c in self.caravans.shown(&on_road) {
                 let [x, y] = c.at;
                 let (col, row) = geom::tile_at(x, y);
                 let tile = (row * land.width() + col) as u32;
-                // Nobody is seen in the fog, nor on a natural wonder, where the road has a way of its own.
-                let Some(model) = (loaded.pack.models.get(c.model))
-                    .filter(|_| c.scale > 0. && live(tile) && land.wonder(tile).is_none())
-                else {
+                if c.share == 0. || !live(tile) {
                     continue;
-                };
+                }
+                let model = &loaded.pack.models[c.model];
                 let over = match bridges::lift(&self.bridges, c.at, 4.) {
                     0. => f32::MIN,
                     up => land::BANK + up,
                 };
+                let size = caravans::size(c.model);
                 let (rows, part) = (loaded.clips.get(c.model))
-                    .map_or(([0; 2], 0), |clip| clip.at(c.rolled / clip.stride));
+                    .map_or(([0; 2], 0), |clip| clip.at(c.rolled / (clip.stride * size)));
                 let [r, g, b, _] = Stand::new([0.; 3], 0., true).owner;
                 let body = Stand {
                     rows,
-                    scale: c.scale,
+                    scale: size,
+                    tip: c.ends.map(|v| (v.clamp(-32., 32.) / 32. * 32767.) as i16),
+                    tint: [128, 128, caravans::CUT, models::shows(c.share)],
                     owner: [r, g, b, part],
                     ..Stand::new([x, y, land.under(x, y, 3.).max(over)], c.turn, true)
                 };

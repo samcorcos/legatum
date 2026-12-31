@@ -7,6 +7,7 @@
 //! A plan follows only from the hex, its size, its Walls, the roads into it and what lies round it, all of which the seat sees. A
 //! road can come in from six sides only, so every building has its place, or a few in order, before any road does. A new road
 //! moves or removes what stands in its way and nothing else.
+use super::caravans;
 use super::pack::{Corner, Pack};
 use super::towns;
 use super::walls::Walls;
@@ -1031,10 +1032,28 @@ impl Plan {
         self.places.iter().map(next).collect()
     }
 
+    /// How much farther out the gateway of the caravans has to stand than this place on a road out of the town: past the last
+    /// house beside the road and out among the outer houses, or in the wall.
+    pub fn edge(&self, at: [f32; 2]) -> f32 {
+        match &self.walls {
+            Some(walls) => (caravans::WALL - walls.outside(at)).max(0.),
+            None if self.houses(at) < caravans::WIDE => caravans::DEEP,
+            None => {
+                let far = self.places.iter().map(|p| p.at[0].hypot(p.at[1]));
+                (0.85 * far.fold(0., f32::max) - at[0].hypot(at[1])).max(0.)
+            }
+        }
+    }
+
+    /// How far a place, counted from the hex's middle, lies from the nearest house.
+    fn houses(&self, at: [f32; 2]) -> f32 {
+        let house = self.places.iter().map(|p| p.distance(at));
+        house.fold(f32::MAX, f32::min)
+    }
+
     /// How far a place, counted from the hex's middle, lies from the town's trodden ground, 0 or less on it.
     pub fn distance(&self, at: [f32; 2]) -> f32 {
-        let house = self.places.iter().map(|p| p.distance(at));
-        let house = house.fold(f32::MAX, f32::min);
+        let house = self.houses(at);
         // A lane is lost in the grass a little past the last house.
         let lanes = self.lanes.iter().filter(|_| house < 5.);
         let lanes = lanes.map(|way| from_way(at, way) - LANE);
@@ -1709,5 +1728,54 @@ mod tests {
                 .all(|p| lots[p.lot].kind != Some(Kind::Peak))
         );
         assert_eq!(plan.places.len(), 32);
+    }
+
+    /// The gateways of the caravans: every one stands clear of the houses, close to the last of them or in the wall.
+    #[test]
+    fn a_gateway_touches_no_house() {
+        use crate::board::caravans::{Caravans, Route};
+        let dry = |_: [f32; 2]| f32::MAX;
+        for look in LOOKS {
+            let pack = Pack::read(&pack::files(&towns::pack(look.0))).unwrap();
+            let lots = lots(&pack).unwrap();
+            for (tile, ring) in (0..12).flat_map(|t| [(t, false), (t, true)]) {
+                let mut site = site(&lots, tile, look, 63, &dry);
+                site.room.shut = 0;
+                if ring {
+                    site = walled(look, site);
+                }
+                let plan = of(&lots, look, &site);
+                for e in 0..6 {
+                    let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+                    let mut c = Caravans::default();
+                    let path = vec![0, 1];
+                    c.set(vec![Route {
+                        path,
+                        load: 1,
+                        era: 0,
+                    }]);
+                    let far = |t: u32| [HEX_W * t as f32 * cos, HEX_W * t as f32 * sin];
+                    let own = |t, at| (t == 0).then(|| plan.edge(at));
+                    c.lay(|t, _, _| vec![far(t)], own, |_| true);
+                    let (_, front, turn) = c.gates().next().unwrap();
+                    let named = format!("{look:?} {tile} {ring} {e}: {front:?}");
+                    let place = |x: f32, y: f32| {
+                        let [x, y] = turned([x, y], turn);
+                        [front[0] + x, front[1] + y]
+                    };
+                    for (x, y) in (0..=9).flat_map(|x| (-9..=9).map(move |y| (x, y))) {
+                        let at = place(-0.5 * x as f32, 0.5 * y as f32);
+                        assert!(ring || plan.houses(at) > 0., "{named}");
+                    }
+                    let before = place(1., 0.);
+                    match &plan.walls {
+                        Some(walls) => {
+                            assert!((1. ..6.).contains(&walls.outside(before)), "{named}")
+                        }
+                        None => assert!(plan.houses(before) < 18., "{named}"),
+                    }
+                }
+            }
+        }
     }
 }
