@@ -691,6 +691,10 @@
      "t": "You can start a mission in a province city. The governor then builds what the mission needs first, at normal speed. If you lose a city you run, you may choose a neighbouring province city to run in its place."
     },
     {
+     "k": "p",
+     "t": "From your Industrial era, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. Any build in progress finishes first. A project stops, so the governor can choose. To run any province city yourself, select it and choose Run this city yourself. You can run up to five."
+    },
+    {
      "k": "h",
      "t": "Improvements: resources and terrain"
     },
