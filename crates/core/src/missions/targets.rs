@@ -93,6 +93,12 @@ fn nameable(state: &GameState, p: PlayerId, c: &City, aim: Aim) -> bool {
         && !credited_now(state, p, c.id, of)
 }
 
+/// Whether a Peace could still give `c` back. Taking Constantinople ends Byzantium, so
+/// nobody is left to have it (`buy_city::collapse`).
+fn returnable(state: &GameState, c: &City) -> bool {
+    !crate::buy_city::falls_with(state, c)
+}
+
 /// Whether a finished `Take` was already credited with `city` in the War `p` fights with `of` now.
 /// Otherwise losing a city and taking it again would pay every time.
 fn credited_now(state: &GameState, p: PlayerId, city: CityId, of: PlayerId) -> bool {
@@ -173,6 +179,7 @@ pub fn choose(
         .cities
         .values()
         .filter(|c| nameable(state, p, c, aim))
+        .filter(|c| terms != Terms::Return || returnable(state, c))
         .collect();
     let mut size: BTreeMap<PlayerId, (i32, i32)> = BTreeMap::new();
     for c in &known {
@@ -308,9 +315,9 @@ fn judge(
     if t.taken.is_none() && !t.ringed {
         t.ringed = ring_closed(state, p, &t, ring);
     }
-    // The Celts sack the cities they take, and that is a capture. A raze or a bombardment is not.
+    // The Celts sack the cities they take, and that is a capture. A raze is not.
     let sacked = events.iter().any(|e| {
-        matches!(e, Event::CityRazed { city, by, ordered: false, bombed: false, .. }
+        matches!(e, Event::CityRazed { city, by, ordered: false, .. }
             if *city == t.city && *by == p)
     });
     let mut captured = sacked

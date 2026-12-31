@@ -229,10 +229,11 @@ mod tests {
             at: legatum_core::Hex { q: 0, r: 0 },
             original_capital: false,
             food: None,
-            bombed: false,
             sack_gold: None,
             camp: None,
             ordered,
+            occupied: false,
+            legal: None,
         };
         assert!(sacked_from(&raze(false), PlayerId(0)));
         assert!(!sacked_from(&raze(true), PlayerId(0)));

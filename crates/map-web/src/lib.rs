@@ -80,7 +80,9 @@ mod wasm {
             let _ = lost.call1(&JsValue::UNDEFINED, &"The graphics device was lost".into());
         });
         surface.configure(&device, &config);
-        let board = Board::with_quality(&device, config.format, low);
+        let mut board = Board::with_quality(&device, config.format, low);
+        // Nothing waits for this: the graphics chip works on it while the page sends the land and the models.
+        board.warm(&device, &queue);
         Ok(WebMap {
             device,
             queue,

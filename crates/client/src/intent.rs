@@ -33,23 +33,28 @@ pub enum TapMode {
     Move,
 }
 
-/// TS `enemyAt`: a city or unit at War on the tile.
+/// TS `enemyAt`: a city or unit at War on the tile, that a move there attacks. A city at Peace is asked
+/// about first, even with an enemy's guard in it.
 pub fn enemy_at(view: &PlayerView, h: Hex) -> bool {
-    view.cities
-        .iter()
-        .any(|c| c.pos == h && at_war(view, c.owner))
-        || view
+    match view.cities.iter().find(|c| c.pos == h) {
+        Some(c) if at_war(view, c.owner) => true,
+        Some(_) if peaceful_at(view, h) => false,
+        _ => view
             .units
             .iter()
-            .any(|u| u.pos == h && at_war(view, u.owner))
+            .any(|u| u.pos == h && at_war(view, u.owner)),
+    }
 }
 
-/// TS `peacefulAt`: a unit or city of another team not at War on the tile.
+/// TS `peacefulAt`: a unit or city of another team not at War on the tile. In a city only its owner
+/// counts: another empire's guard gives way (`rel::guard_gives_way`).
 pub fn peaceful_at(view: &PlayerView, h: Hex) -> bool {
     let peaceful =
         |owner| team_of(view, owner).is_some_and(|t| t != view.team) && !at_war(view, owner);
-    view.units.iter().any(|u| u.pos == h && peaceful(u.owner))
-        || view.cities.iter().any(|c| c.pos == h && peaceful(c.owner))
+    match view.cities.iter().find(|c| c.pos == h) {
+        Some(c) => peaceful(c.owner),
+        None => view.units.iter().any(|u| u.pos == h && peaceful(u.owner)),
+    }
 }
 
 /// TS `pointerIntent`.

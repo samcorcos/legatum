@@ -204,7 +204,7 @@ it('an incoming offer says its Gold in its row and on the answering table', asyn
   const row = () => container.querySelector('.answer-row')!, card = () => container.querySelector('[data-testid=answer-table]')!;
   expect(row().querySelector('h4')!.textContent).toMatch(/asks 40 Gold for Open Borders$/);
   act(() => button('Answer')!.click());
-  expect(card().querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value).toBe('40');
+  expect(card().querySelector('[data-testid=deal-you-give] .nt-amount')!.textContent).toBe('40');
   expect(card().textContent).not.toContain('You have');
   expect(card().querySelector('[data-testid=answer-accept]')).toBeTruthy();
   act(() => root.unmount()); root = createRoot(container);
@@ -300,7 +300,7 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron, queries su
 
   // Empty Trade is blocked with clear guidance.
   expect(propose()!.disabled).toBe(true);
-  expect(verdict()!.textContent).toContain('Add Gold, Food or a strategic resource');
+  expect(verdict()!.textContent).toContain('Add Gold, Food or a material');
 
   // Add Iron on our side; Niter (their spare) is available on their side.
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());

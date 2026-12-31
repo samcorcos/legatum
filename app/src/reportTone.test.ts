@@ -72,6 +72,18 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['you lose one', ev({ type: 'WarSettled', forced: true, ceded: [{ city: 4, name: 'Bern', legal: 0, holder: 2, to: 2 }], returned: [] }), 'bad'],
     ['both', ev({ type: 'WarSettled', forced: false, ceded: [{ city: 4, name: 'Lyon', legal: 2, holder: 0, to: 0 }], returned: [{ city: 5, name: 'Nantes', legal: 2, holder: 0, to: 2 }] }), 'neutral'],
   ],
+  ConcessionDelivered: [
+    ['they pay you in full', ev({ type: 'ConcessionDelivered', proposal: 4, from: 2, to: 0, resource: 'Iron', due: 40, paid: 40, at_once: true }), 'good'],
+    ['they fall short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 2, to: 0, resource: 'Iron', due: 3, paid: 1 }), 'bad'],
+    ['you fall short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 0, to: 2, resource: 'Iron', due: 3, paid: 1 }), 'bad'],
+    ['you pay in full', ev({ type: 'ConcessionDelivered', proposal: 4, from: 0, to: 2, resource: 'Iron', due: 3, paid: 3, first: true }), 'neutral'],
+    ['a teammate falls short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 1, to: 2, resource: 'Iron', due: 3, paid: 1 }), 'neutral'],
+  ],
+  ConcessionCancelled: [
+    ['theirs to you end', ev({ type: 'ConcessionCancelled', proposal: 4, from: 2, to: 0, resource: 'Iron', left: 12 }), 'bad'],
+    ['yours end', ev({ type: 'ConcessionCancelled', proposal: 4, from: 0, to: 2, resource: 'Iron', left: 12 }), 'neutral'],
+  ],
+  ConquestsCounted: [['your points', ev({ type: 'ConquestsCounted', team: 0, conquest: { team: 0, turn: 12, points: 560, cities: 400, weight: 140 }, position: { power: 100, army: 100, cities: 220, average: 140, weight: 140 }, total: 560 }), 'neutral']],
   WarWearied: [['deadline', ev({ type: 'WarWearied', a: 0, b: 2, tired: 2, ends_turn: 42 }), 'neutral']],
   BordersOpened: [['open borders', ev({ type: 'BordersOpened', a: 0, b: 2, effective_turn: 12 }), 'neutral']],
   BordersClosed: [['borders closed', ev({ type: 'BordersClosed', a: 0, b: 2, effective_turn: 12, reason: 'They went to War' }), 'neutral']],
@@ -197,8 +209,6 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CityRazed: [
     ['yours sacked', ev({ type: 'CityRazed', city: 1, from: 0, by: 2, at }), 'bad'],
     ['you sacked', ev({ type: 'CityRazed', city: 1, from: 2, by: 0, at }), 'good'],
-    ['yours bombarded to ruins', ev({ type: 'CityRazed', city: 1, from: 0, by: 2, at, bombed: true }), 'bad'],
-    ['you bombarded theirs to ruins', ev({ type: 'CityRazed', city: 1, from: 2, by: 0, at, bombed: true }), 'good'],
   ],
   CityRazeTick: [
     ['you razing', ev({ type: 'CityRazeTick', city: 1, owner: 0, from: 2, at, population_left: 2, gold: 10 }), 'neutral'],
@@ -242,6 +252,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CityBombarded: [
     ['your city bombarded', ev({ type: 'CityBombarded', city: 1, owner: 0, by: 2, at, population_lost: 1, population_left: 2 }), 'bad'],
     ['you bombarded theirs', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 1, population_left: 1 }), 'good'],
+    ['you shot at their last population', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 0, population_left: 1 }), 'neutral'],
     ['your strikes outlasted their garrison', ev({ type: 'CityBombarded', city: 5, owner: 2, by: 0, at, population_lost: 2, population_left: 1, overkill: 2 }), 'good'],
   ],
   CityLooted: [
@@ -309,6 +320,16 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   BarbarianRaidLaunched: [['raid on you', ev({ type: 'BarbarianRaidLaunched', camp: 1, city: 1, owner: 0, direction: 'north' }), 'bad']],
   BarbarianCampCleared: [['you cleared it', ev({ type: 'BarbarianCampCleared', camp: 1, at, by: 0, unit: 7, gold: 50 }), 'good']],
   ResourcesRevealed: [['yours', ev({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 2 }), 'good']],
+  MarketBought: [
+    ['filled', ev({ type: 'MarketBought', player: 0, kind: 'Iron', asked: 10, filled: 10, gold: 50, max_gold: 60 }), 'neutral'],
+    ['yours, the last ones went to others', ev({ type: 'MarketBought', player: 0, kind: 'Iron', asked: 4, filled: 3, gold: 14, max_gold: 60, short: 'Shared' }), 'bad'],
+    ['yours, short', ev({ type: 'MarketBought', player: 0, kind: 'Iron', asked: 10, filled: 8, gold: 50, max_gold: 60, short: 'Limit' }), 'bad'],
+  ],
+  MarketSold: [
+    ['sold', ev({ type: 'MarketSold', player: 0, kind: 'Iron', asked: 10, filled: 10, gold: 30 }), 'neutral'],
+    ['the price fell', ev({ type: 'MarketSold', player: 0, kind: 'Iron', asked: 10, filled: 4, standing: 4, gold: 5, short: 'Price' }), 'neutral'],
+    ['not enough in stock', ev({ type: 'MarketSold', player: 0, kind: 'Iron', asked: 10, filled: 4, gold: 12, short: 'Stock' }), 'bad'],
+  ],
   UnitPromoted: [['yours', ev({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Archer', level: 2, healed: 0, at }), 'good']],
   UnitSpecialized: [['yours', ev({ type: 'UnitSpecialized', unit: 7, owner: 0, unit_kind: 'Spearman', perk: 'Shock', at }), 'good']],
   UnitNamed: [['yours', ev({ type: 'UnitNamed', unit: 7, owner: 0, unit_kind: 'Spearman', name: 'Ironsides of Amyclae', deed: 'HeldGround', place: 'Amyclae', at }), 'good']],

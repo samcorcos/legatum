@@ -134,6 +134,10 @@ file, and a fallback that fails only warns. Pass it in `scripts/build-web.sh` fo
 deploy is live and logged the files as restored, with no `stopped asking` warning: the live site then carries them
 itself. Used once, on 2026-12-28 (issue 2764, 109 stylesheets).
 
+Cloudflare Pages refuses a deployment of more than 20,000 files. `scripts/build-web.sh` ends by running
+`tools/release/check-file-count.sh`, which stops the build when the whole site holds more than 19,500, kept builds
+included, and says what to do.
+
 ## The desktop app (Windows, macOS, Linux)
 
 The desktop app is the web build inside an Electron shell (`desktop/`, see its README), for Steam and other stores

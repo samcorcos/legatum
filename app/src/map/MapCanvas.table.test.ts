@@ -14,6 +14,8 @@ import { CITY_SHIMMER_MS } from './cityShimmer';
 import { HEX_SIZE } from './grid';
 import { IDLE_FPS } from './idleLife';
 import { classifySurfaceReason, MapCanvas, settlerFoundTile } from './MapCanvas';
+import { buildCombatPlan } from './combatFx';
+import { buildMomentPlan, movesEnd } from './momentFx';
 import { drawCityPins } from './pinDraw';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { playedBoard } from './playedBoard';
@@ -148,6 +150,35 @@ it('stays exactly where it is when a unit in clear view is selected', () => {
         expect({ x: hook().camera.x, y: hook().camera.y }).toEqual(before);
       }
     }
+  } finally { vi.useRealTimers(); }
+});
+
+it.each([false, true])('waits for the focus frame before revealing a unit (mouse moved: %s)', (moved) => {
+  const game = map.closest('.map-wrap')!.parentElement!;
+  game.classList.add('game');
+  const target = hexToPixel(other.pos, HEX_SIZE);
+  act(() => centerOnWorld(target.x + 600, target.y));
+  frame();
+  expect(hook().toScreen(other.pos).x).toBeLessThan(100);
+  const draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    act(() => useGame.setState({ selection: { kind: 'unit', id: other.id }, focus: { hex: other.pos, seq: 2 } }));
+    now += 420; frame();
+    expect(hook().camera.x).toBeCloseTo(target.x);
+    act(() => vi.advanceTimersByTime(420));
+    // A panel opens while the finished glide is still waiting for its first picture.
+    const panel = game.appendChild(document.createElement('div'));
+    panel.className = 'minimap';
+    panel.getBoundingClientRect = () => new DOMRect(0, 0, W / 2, H);
+    if (moved) { press('pointermove', 700, 400); press('pointermove', 730, 400); }
+    draws.mockReturnValue(true);
+    frame();
+    expect(hook().toScreen(other.pos).x).toBeCloseTo(W / 2);
+    rest();
+    const x = hook().toScreen(other.pos).x;
+    if (moved) expect(x).toBeCloseTo(W / 2);
+    else expect(x).toBeGreaterThan(W / 2 + 100);
   } finally { vi.useRealTimers(); }
 });
 
@@ -888,6 +919,26 @@ it('draws the board as far as the turn has played, and the new view from then on
     frame();
     expect(seen[0]).toEqual(drawn);
   }
+});
+
+it.each([['the queue ends', true, false], ['a skip', true, true], ['a skip, with nothing but its moments left to show', false, true]])('holds what the turn built and claimed until %s, and then shows it at once (#4467)', (_, staged, skip) => {
+  const now0 = useGame.getState().views![0]!, field = tileIndex({ q: 8, r: 13 }, now0.width, now0.height), taken = tileIndex({ q: 9, r: 13 }, now0.width, now0.height);
+  const land = (made: boolean) => now0.tiles.map((t, i) => i === field ? { ...t, visible: true, explored: true, improvement: made ? { kind: 'Farm' } : null } : i === taken ? { ...t, visible: true, explored: true, owner: made ? now0.me : null } : t);
+  const before = { ...now0, turn: now0.turn - 1, tiles: land(false) } as unknown as PlayerView, after = { ...now0, tiles: land(true) } as unknown as PlayerView;
+  const foe = now0.units.find((u) => u.id === enemy.id)!;
+  const events = [{ type: 'Battle', attacker: own.id, attacker_owner: now0.me, attacker_at: own.pos, defender: { kind: 'Unit', unit: foe.id, owner: foe.owner }, at: foe.pos, damage_to_attacker: 5, damage_to_defender: 20, attacker_hp_after: 95, defender_hp_after: 80, ranged: false }] as unknown as Event[];
+  const plan = buildCombatPlan(events, before, after, { queue: true })!, end = plan.queue!.end, start = movesEnd(plan, 0);
+  const moments = buildMomentPlan(events, before, after, start, undefined, end), board = staged ? playedBoard(events, before, after, start, plan, moments) : null;
+  let seen: unknown[] = [];
+  surface.draw = (input) => { seen = [input.view === after, !!input.moments?.hold.owner.size]; return true; };
+  const began = now;
+  act(() => useGame.setState({ views: [after], anim: { start: began, duration: 0, rate: 1, paths: new Map(), plan, moments, board } }));
+  while (now < began + (skip ? plan.queue!.beats[0]!.start + 100 : end - 32)) { frame(); expect(seen).toEqual([!staged, true]); }
+  if (skip) act(() => useGame.getState().skipFights());
+  while (!skip && now < began + end) frame();
+  frame();
+  expect(now - began < end).toBe(skip);
+  expect(seen).toEqual([true, false]);
 });
 
 it('plays the turn back with an unmet empire\'s landmarks left out (#2805)', () => {

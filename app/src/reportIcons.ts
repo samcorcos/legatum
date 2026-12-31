@@ -43,6 +43,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'MissionTarget': return 'emblem-captured';
     case 'CapitalTaken': return 'vp';
     case 'GoldGiven': return 'yield-gold';
+    case 'ConcessionDelivered': case 'ConcessionCancelled': return e.resource ? `resource-${e.resource.toLowerCase()}` : 'yield-gold';
     case 'CapitalLost': return 'vp';
     case 'TombStarted': case 'TombPaused': case 'TombRaised': return 'goal-royal-tomb';
     case 'SignalBroadcast': return 'building-lyceum';
@@ -53,11 +54,14 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'RuinExplored': return 'emblem-ruin';
     case 'WonderDiscovered': return `wonder:${e.wonder}`;
     case 'BarbarianCampCleared': return 'emblem-camp';
+    case 'MarketBought': case 'MarketSold': return `resource-${e.kind.toLowerCase()}`;
     case 'ResourcesRevealed': return `resource-${e.resource.toLowerCase()}`;
     case 'CityBought': return 'emblem-captured';
     case 'CapitalFell': return 'emblem-captured';
     case 'WarDeclared': case 'WarJoined': case 'CallToArms': case 'CallAnswered': case 'CallLapsed': return 'unit-spearman';
-    case 'PeaceEstablished': case 'TreatyActivated': case 'WarSettled': case 'WarWearied': return 'treaty-peace';
+    case 'PeaceEstablished': case 'TreatyActivated': case 'WarWearied': case 'ConquestsCounted': return 'treaty-peace';
+    // After an empire falls its cities change hands with no Peace signed.
+    case 'WarSettled': return e.fallen == null ? 'treaty-peace' : 'emblem-captured';
     case 'TreatyEnded': case 'TreatyBreached': case 'AllianceBetrayed': case 'Coalition': return 'ui-alert';
     case 'ProposalCreated': case 'ProposalAccepted': case 'ProposalRejected': case 'ProposalWithdrawn': case 'ProposalExpired': case 'ProposalInvalidated':
       return 'treaty-offer';

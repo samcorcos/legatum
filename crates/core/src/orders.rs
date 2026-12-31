@@ -60,6 +60,10 @@ pub enum Order {
         /// refuse (`limited_wars::impose_blocker`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         impose: bool,
+        /// Deals (`GameSetup::deals`): what the empire that gets cities back pays for them
+        /// (`concessions`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        concession: Option<crate::concessions::Concession>,
     },
     /// Join (`join`) or leave the coalition pact against `against`, the race panel's coalition
     /// target (rules 97, `diplomacy::pact`). Takes effect at the turn boundary; one per turn.
@@ -196,6 +200,27 @@ pub enum Order {
     SetReserve {
         kind: crate::industry::SupplyKind,
         keep: i32,
+    },
+    /// Buy from the world market at the end of the turn (`market::settle`), for at most `max_gold`.
+    /// If the price rises too far, fewer are bought. One hand order per material a turn, to buy or
+    /// to sell. Pauses the material's `SetSellAbove` rule this turn.
+    MarketBuy {
+        kind: crate::industry::SupplyKind,
+        amount: i32,
+        max_gold: i32,
+    },
+    /// Sell free stock to the world market at the end of the turn, at whatever price it makes.
+    MarketSell {
+        kind: crate::industry::SupplyKind,
+        amount: i32,
+    },
+    /// Standing rule: at the end of every turn, from this one on, sell free stock above this amount
+    /// while the market pays at least 1 Gold a unit. None clears it. Separate from `SetReserve`,
+    /// which only limits the empire's own works.
+    SetSellAbove {
+        kind: crate::industry::SupplyKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        above: Option<i32>,
     },
     /// Ranged units only: attack a target within range without moving. No retaliation.
     RangedAttack {

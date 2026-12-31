@@ -39,6 +39,8 @@ export function siegeFixture({ fresh = false, approach = false, alarms = 1 } = {
     city.lastAttackedTurn = f.turn - 1;
     for (const u of f.units.filter((u) => distance(u.pos, city.pos) <= 1)) u.owner = 1;
   }
+  // With your army beside the rival's capital, its Spearmen would go home to defend it.
+  if (fresh) f.units = f.units.filter((u) => u.owner !== 0 || !f.cities.some((c) => c.owner === 1 && distance(c.pos, u.pos) <= 1));
   spawnUnit(f, 0, 'Scout', fromOffset(2, 8), false);
   refreshVision(f);
   return { ...setup, attackers: attackers.map((u) => u.id) };

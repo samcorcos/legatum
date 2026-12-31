@@ -13,6 +13,8 @@ pub mod campaigns;
 pub mod caravans;
 pub mod colonies;
 pub mod combat;
+pub mod concessions;
+pub mod conquest_charge;
 pub mod data;
 pub(crate) mod deal_start;
 pub mod diplomacy;
@@ -27,6 +29,7 @@ pub mod forecast;
 pub mod game;
 pub mod goals;
 pub mod governor;
+pub mod handicap;
 pub mod hex;
 pub mod history;
 pub mod improvements;
@@ -36,9 +39,11 @@ pub mod landmarks;
 pub mod limited_wars;
 pub mod los;
 pub mod mapgen;
+pub mod market;
 pub mod missions;
 pub mod orders;
 pub mod path;
+pub mod position;
 pub mod projects;
 pub mod province_names;
 pub mod provinces;
@@ -261,6 +266,8 @@ mod faction_rules_tests;
 mod keshig_tests;
 #[cfg(test)]
 mod limited_wars_tests;
+#[cfg(test)]
+mod market_tests;
 #[cfg(test)]
 mod modern_era_tests;
 #[cfg(test)]

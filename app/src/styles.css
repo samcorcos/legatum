@@ -3341,6 +3341,12 @@ dialog.settings-modal {
   /* The walled whole fight was still about 19 px over at 1000x600: it drops two lines that repeat numbers shown beside them, the "−N Walls"
      under "Walls 100 → 68" and the attacker's city-fire/attack split (the city-fire and shared-counterattack lines say it). */
   .forecast:has(.forecast-assault):has(.fside-walls-bar) :is([data-testid='forecast-defender-walls'] + .fside-delta, .fside-split) { display: none; }
+  /* The fall of Constantinople under a list of attacks (#4123); its other trims are below, at every height. */
+  .forecast:has(.forecast-assault-shares):has([data-testid='forecast-last-city']) {
+    .forecast-bd .bd-title { padding-bottom: 1px; margin-bottom: 1px; font-size: 14px; }
+    /* The names of the neighbours who may unite can take four lines. */
+    .forecast-included, .forecast-head .forecast-kind:not(:has(.forecast-key)) { display: none; }
+  }
   /* Use narrow side margins even at normal desktop width. With seven attacks and long names,
      extra lines would push the last strength modifier out of the card at 1000x600 (#2539, #3903). */
   .forecast:not(.map-touch-card *):has(.forecast-assault-shares):has(.fside-walls-bar) {
@@ -3352,6 +3358,12 @@ dialog.settings-modal {
    "How city fire works" fold and the plain Walls line (the strength table shows Walls) yield at every height so it stays whole in the window.
    The whole fight at a walled city is as tall (a garrison and two queued attacks ran 46 px past a 1440x900 window), so it yields them too. */
 .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) :is(.forecast-note, details.forecast-strike, .forecast-walls:not(.good)) { display: none; }
+/* The fall of Constantinople adds two warnings to a list of attacks (#4123), so at every height they are set small and two repeats give
+   way: the garrison's note (its "10 → 0" says it) and the capture line when the headline says the same. */
+.forecast:has(.forecast-assault-shares):has([data-testid='forecast-last-city']) {
+  :is([data-testid='forecast-last-city'], [data-testid='forecast-conquests']) { font-size: 12px; line-height: 1.2; }
+  :is(.forecast-assault-note:not(.carry), .repeats-head) { display: none; }
+}
 /* Between short and full-height windows, keep both notes on pooled unwalled hovers.
    Save space vertically so the card can still clear the unit panel at its usual width. */
 @media (min-height: 761px) and (max-height: 880px) {
@@ -4418,7 +4430,6 @@ dialog.gameover::backdrop {
 .prod-vs-item.bad { color: var(--bad); }
 .prod-vs.same { font-weight: 500; color: var(--ink-2); }
 .prod-upkeep.paid { color: var(--accent); font-weight: 600; }
-.prod-upkeep.gain { color: var(--good); font-weight: 600; }
 .prod-upkeep.free, .prod-upkeep.none { color: var(--muted); }
 /* The empire's Gold/turn once this unit exists, when that is negative: red (--accent, as paid upkeep, for contrast) even where the unit's own upkeep is free. */
 .prod-upkeep-after { color: var(--accent); font-weight: 600; }

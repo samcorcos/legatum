@@ -186,6 +186,35 @@ impl Duel {
     }
 }
 
+/// An easier AI's weaker units (`handicap`) are the turn's, attacking and defending.
+#[test]
+fn an_easier_ai_has_the_turns_lines() {
+    let level = |d: &mut Duel, p: PlayerId, level| {
+        d.s.player_mut(p).is_human = false;
+        let seat = &mut d.s.setup.players[p.0 as usize];
+        (seat.is_human, seat.difficulty) = (false, level);
+    };
+    for easy in [crate::AiDifficulty::Easy, crate::AiDifficulty::Normal] {
+        for (kind, mode) in [
+            (Phalangite, AttackMode::Melee),
+            (Archer, AttackMode::Ranged),
+        ] {
+            for side in [P0, P2] {
+                let (mut d, _) =
+                    Duel::new(Faction::India, kind, mode).against(Faction::Athens, Phalangite);
+                level(&mut d, P0, crate::AiDifficulty::Hard);
+                level(&mut d, P2, crate::AiDifficulty::Hard);
+                level(&mut d, side, easy);
+                d.single(&format!("{easy:?} {side:?} {kind:?}"), &["Easier AI"]);
+            }
+        }
+        let (mut d, _) = Duel::new(Faction::India, Phalangite, AttackMode::Melee).at_city(60, 0);
+        level(&mut d, P0, easy);
+        level(&mut d, P2, easy);
+        d.both(&format!("{easy:?} against a city"), &["Easier AI"]);
+    }
+}
+
 #[test]
 fn a_fight_between_units_has_the_turns_lines() {
     use AttackMode::{Melee, Ranged};
@@ -310,6 +339,37 @@ fn rome_has_the_turns_lines_against_barbarians() {
                 .iter()
                 .any(|(l, _)| l == combat::ROME_VS_BARBARIANS_LABEL)
         );
+    }
+}
+
+/// On an easier level barbarians are weaker in the turn and in the forecast alike.
+#[test]
+fn barbarians_have_the_turns_lines_on_an_easier_level() {
+    for (kind, mode, fight_kind) in [
+        (Spearman, AttackMode::Melee, FightKind::Melee),
+        (Archer, AttackMode::Ranged, FightKind::Ranged),
+    ] {
+        let against = |level| {
+            let mut d = Duel::new(Faction::India, kind, mode);
+            for (i, p) in d.s.players.iter_mut().enumerate() {
+                p.is_human = i == 0;
+                let seat = &mut d.s.setup.players[i];
+                (seat.is_human, seat.difficulty) = (i == 0, level);
+            }
+            let b = spawn_unit(&mut d.s, PlayerId::BARBARIAN, Spearman, TO);
+            let f = forecast_attack_mode(&d.view(), d.a, TO, mode).unwrap();
+            let fight = plan_fight(&d.s, d.a, Target::Unit(b), fight_kind);
+            assert_eq!(f.attacker_strength, fight.attacker_strength);
+            assert_eq!(f.defender_strength, fight.defender_strength);
+            f.defender_strength
+        };
+        let full = against(crate::AiDifficulty::Hard);
+        for level in [crate::AiDifficulty::Easy, crate::AiDifficulty::Normal] {
+            let weaker = against(level);
+            assert!(weaker.total < full.total, "{level:?}");
+            let named = |(l, _): &(String, i32)| l.starts_with("Easier game");
+            assert!(weaker.parts.iter().any(named), "{level:?}");
+        }
     }
 }
 
@@ -500,6 +560,9 @@ fn an_air_strike_has_the_turns_lines_and_damage() {
     ] {
         for city_hp in [None, Some(200), Some(0)] {
             let mut s = test_state(24, 16);
+            // The city's own interceptor is weaker too when an easier AI holds it.
+            s.player_mut(P2).is_human = false;
+            s.setup.players[P2.0 as usize].difficulty = crate::AiDifficulty::Easy;
             let home = add_city(&mut s, P0, at(4, 5), 3);
             spawn_unit(&mut s, P0, Scout, FROM);
             if let Some(hp) = city_hp {
@@ -1017,7 +1080,7 @@ fn single_bomber_overkill_requires_empty_walls() {
     use crate::rules::test_support::{resolve_units, unit};
 
     for walls in [true, false] {
-        let (mut s, home, c) = recovered_walls(1);
+        let (mut s, home, c) = recovered_walls(2);
         let city = s.cities.get_mut(&c).unwrap();
         if !walls {
             city.buildings.clear();
@@ -1041,15 +1104,13 @@ fn single_bomber_overkill_requires_empty_walls() {
             .filter(|e| matches!(e, Event::CityBombarded { .. }));
         if walls {
             let city = &next.cities[&c];
-            assert_eq!((city.hp, city.walls_hp(), city.population), (0, 1000, 1));
+            assert_eq!((city.hp, city.walls_hp(), city.population), (0, 1000, 2));
             assert!(f.spill.is_none());
         } else {
-            assert!(!next.cities.contains_key(&c));
             let spill = f.spill.unwrap();
-            assert!(spill.destroys);
             assert_eq!(spill.population_lost, 1);
             assert!(matches!(bombards.next(), Some(Event::CityBombarded {
-                city, population_lost: 1, population_left: 0, overkill: 1, ..
+                city, population_lost: 1, population_left: 1, overkill: 1, ..
             }) if *city == c));
         }
         assert!(bombards.next().is_none());
@@ -1093,7 +1154,6 @@ fn recovered_walls_stop_air_overkill_and_held_shots_use_the_surviving_population
         let f = forecast_city_assault(&player_view(&s, P0), attacker, to, mode, &queue).unwrap();
         assert_eq!(next.cities[&c].owner == P0, guarded);
         assert_eq!(f.capture_chance, if guarded { 100 } else { 0 });
-        assert!(!f.city_destroyed);
         let lost: i32 = events
             .iter()
             .filter_map(|e| match e {
@@ -1111,5 +1171,52 @@ fn recovered_walls_stop_air_overkill_and_held_shots_use_the_surviving_population
         if !guarded {
             assert_eq!(f.walls_hp_after, next.cities[&c].walls_hp());
         }
+    }
+}
+
+/// At the last population a hit does nothing at all: recovered Walls keep their health too, no fight is counted, and
+/// both forecasts say so (#4380).
+#[test]
+fn a_hit_at_the_last_population_leaves_recovered_walls_alone() {
+    use crate::Order;
+    use crate::rules::test_support::{resolve_units, unit};
+    for (population, walls_hit) in [(1, false), (2, true)] {
+        let (mut s, home, c) = recovered_walls(population);
+        let to = s.cities[&c].pos;
+        let bow = unit(&mut s, 0, Archer, to.neighbor(3));
+        crate::rules::air::base_new(&mut s, home, Bomber);
+        let plane = s.aircraft.last().unwrap().id;
+        visibility::update_explored(&mut s);
+        let strike = vec![Order::AirStrike { plane, target: to }];
+        assert_eq!(
+            crate::rules::validate_orders(&s, P0, &strike).is_empty(),
+            walls_hit
+        );
+        let shot = vec![Order::RangedAttack {
+            unit: bow,
+            target: to,
+        }];
+        assert!(crate::rules::validate_orders(&s, P0, &shot).is_empty());
+        let (next, events) = resolve_units(&s, &[(P0, shot)].into());
+        assert_eq!(next.cities[&c].population, 1);
+        assert_eq!(next.cities[&c].walls_hp() < 1000, walls_hit);
+        assert_eq!(next.cities[&c].last_attacked_turn.is_some(), walls_hit);
+        let dealt = events
+            .iter()
+            .find_map(|e| match e {
+                Event::Battle {
+                    damage_to_defender, ..
+                } => Some(*damage_to_defender),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(dealt > 0, walls_hit);
+        let view = player_view(&s, P0);
+        let alone = forecast_attack_mode(&view, bow, to, AttackMode::Ranged).unwrap();
+        assert_eq!(alone.expected_damage_to_defender > 0, walls_hit);
+        assert_eq!(alone.walls.is_some(), walls_hit);
+        let pooled = forecast_city_assault(&view, bow, to, AttackMode::Ranged, &[]).unwrap();
+        assert_eq!(pooled.walls_hp_after, next.cities[&c].walls_hp());
+        assert_eq!(pooled.shares[0].population > 0, walls_hit);
     }
 }

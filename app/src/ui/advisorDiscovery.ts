@@ -1,4 +1,5 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
+import { canTrade, howToGet, sellable } from '../market';
 import { cityAutomationFocus, isExploring } from '../automation';
 import { missionAt } from '../missions/model';
 import { RECURSIVE_AI_PERCENT, canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
@@ -7,9 +8,10 @@ import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../dea
 import { proposeAction } from '../quickTrade';
 import { empireTitle, headNameIfMet } from '../empires';
 import { upperFirst } from '../plural';
-import { STRATEGIC_RESOURCES, withArticle, withThe } from '../resources';
+import { withArticle, withThe } from '../resources';
 import { coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
-import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limitedWars';
+import { canImpose, imposeButtons, isOccupied, ours, settlementFront } from '../limitedWars';
+import { payLimits, payPairs } from '../settlementPayment';
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
@@ -21,11 +23,13 @@ import { atWar, incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
-import type { Order, PlayerView } from '../types';
+import type { Order, PlayerView, TeamId } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'worksReserve', 'recursiveAiAgain'] as const;
+export const DISCOVERY_IDS = ['campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'worksReserve', 'recursiveAiAgain', 'market', 'peacePayment'] as const;
+/** How much of a resource or good lies unused before the advisor says it can be sold. */
+const SPARE = 3 * COST;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -39,6 +43,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'SetAutomation' && order.automation === 'Explore') used.add('autoExplore');
     if (order.type === 'UpgradeSiege') used.add('siege');
     if (order.type === 'SetReserve') used.add('worksReserve');
+    if (order.type === 'MarketSell' || order.type === 'SetSellAbove') used.add('market');
     if (order.type === 'SetResearch' && order.tech === 'RecursiveAi') used.add('recursiveAiAgain');
     if (order.type === 'SetProduction' && order.item.kind === 'Project' && !isGrow(order.item)) used.add('projects');
     if ((order.type === 'SetProduction' && isGrow(order.item))
@@ -59,11 +64,27 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0 || (order.gold_per_turn ?? 0) !== 0 || (order.food_per_turn ?? 0) !== 0))
       || (order.type === 'BreakTreaty' && order.agreement === 'OpenBorders')) used.add('deals');
     if (order.type === 'ProposeTreaty' && order.food_per_turn) used.add('foodTrade');
+    if (order.type === 'ProposeSettlement' && order.concession) used.add('peacePayment');
   }
   // Joining a coalition queues a declaration with an Alliance offer (the race strip's one confirm), or a pledge to the pact.
   if (orders.some((o) => o.type === 'Coalition' && o.join)) used.add('coalition');
   if (orders.some((o) => o.type === 'DeclareWar') && orders.some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance')) used.add('coalition');
   return [...used];
+}
+
+/** The first empire you could ask for a payment now: you hold a city of theirs, they have something to pay with, and your terms
+ *  can be sent, as an offer, an answer to theirs or an imposed Peace. The War's last turn leaves only the last of these. */
+export function paymentFrom(v: PlayerView, orders: readonly Order[]): TeamId | undefined {
+  if (!dealsOn(v)) return undefined;
+  return v.diplomacy.met?.find((team) => {
+    const front = team === v.team ? undefined : settlementFront(v, team), peace = proposeAction(v, team, 'Peace');
+    const answered = (o: Order) => o.type === 'RespondToProposal' && v.diplomacy.proposals.some((p) => p.id === o.proposal && p.from === team);
+    if (!front || (!front.impose && (!peace || !!peace.blocked_reason)) || !unqueuedTeams(v, [...orders], [team]).length || orders.some(answered)) return false;
+    return payPairs(v, front, 'get', []).some((pair) => {
+      const limits = payLimits(v, front, pair, [], []);
+      return limits.gold > 0 || Object.values(limits.goods).some((g) => g.rate > 0 || g.once > 0);
+    });
+  });
 }
 
 export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice): Suggestion | null {
@@ -82,6 +103,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
+  // A payment can be asked only while the city is still occupied, so this comes before lessons that can wait.
+  const payer = !ctx.selection && !ctx.placingBuild && available('peacePayment') ? paymentFrom(v, ctx.orders) : undefined;
+  if (payer !== undefined) {
+    const name = withThe(empireTitle(v, payer));
+    return lesson('peacePayment', `Ask ${name} to pay for a city`,
+      `${canImpose(v, payer) ? 'When you impose Peace, you' : 'You'} can take Gold and a strategic resource for a city you give back. It brings far fewer conquest points than keeping the city.`,
+      [{ instruction: `${click} ${name} in the leader ribbon, then Make a deal, and set the amounts under Payment.`, target: control('rivalRow', String(payer)) }], 0);
+  }
   // The 3D map, once its player has made a first move. Only while it is on screen, so its buttons are too.
   if (!ctx.selection && !ctx.placingBuild && ctx.tableView && v.turn >= 2 && available('tableView')) return lesson('tableView', 'Turn and tilt the map',
     'You can look at the 3D map from above or from the side.',
@@ -197,18 +226,20 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
     if (chip) {
       const builds = short.filter((o) => shortKind(o.resource_blocker!) === chip.kind);
-      const deals = dealsOn(v) && STRATEGIC_RESOURCES.some((r) => r === chip.kind);
       const oneTime = builds.some((o) => costs(o.resource_blocker!, chip.kind));
       if (!oneTime && chip.keep > 0 && freeStock(chip) > (chip.works_take ?? 0)) {
         return lesson('stockpiles', `You keep ${chip.keep} ${chip.kind}`,
           `Your buildings only use ${chip.kind} above ${chip.keep}. You can lower that amount or get more.`,
           [{ instruction: `${click} ${chip.kind}, then − to keep less.`, target: control('stockpile', chip.kind) }], 0);
       }
+      const trade = canTrade(v, chip.kind);
       return lesson('stockpiles', `You need more ${chip.kind}`,
         oneTime
-          ? `Something that needs ${chip.kind} costs ${COST} ${chip.kind}, once. Save up, ${deals ? `or buy ${chip.kind} in a deal` : 'then build'}.`
-          : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more first${deals ? ', or buy it in a deal' : ''}.`,
-        [{ instruction: `${click} ${chip.kind} to see where it comes from.`, target: control('stockpile', chip.kind) }], 0);
+          ? `Something that needs ${chip.kind} costs ${COST} ${chip.kind}, once. Save up, ${howToGet(v, chip.kind) ? `or ${howToGet(v, chip.kind)}` : 'then build'}.`
+          : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more first${howToGet(v, chip.kind) ? `, or ${howToGet(v, chip.kind, 'it')}` : ''}.`,
+        [{ instruction: `${click} ${chip.kind} to see where it comes from${trade ? ', and to buy more' : ''}.`, target: control('stockpile', chip.kind) },
+          ...(trade ? [{ instruction: `${click} Buy or sell ${chip.kind}.`, target: control('marketOpen', chip.kind) }] : [])],
+        trade && ctx.openChip === chip.kind ? 1 : 0);
     }
   }
   // More builds wait for a material at once than your own buildings leave you: they turn the rest into a good.
@@ -222,6 +253,21 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         `Your buildings turn ${s.keep > 0 ? `${s.kind} above ${s.keep}` : `all your ${s.kind}`} into ${good}. ${wanting > 1 ? `To pay for ${wanting} builds at once, let` : 'Let'} them use only ${s.kind} above ${wanting * COST}.`,
         [{ instruction: `${click} ${s.kind}, then + beside “Your buildings only use ${s.kind} above”.`, target: control('stockpileKeep', s.kind) }], 0);
     }
+  }
+  // A pile nothing waits for, beyond what your buildings keep: the world market pays Gold for it.
+  if (!ctx.placingBuild && !ctx.selection && available('market')) {
+    // Nor what any city's build is short of: the stockpiles lesson may have just said to keep less of it, or get more.
+    const waits = [...waitingBuilds(v), ...cities.flatMap((c) => c.detail?.options ?? [])].flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
+    // Nor what Recursive AI again takes.
+    const chips = v.research.again?.gain ? v.research.again.microchips : 0;
+    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && m.sell_price >= 100 && !waits.includes(m.kind))
+      .map((m) => ({ kind: m.kind, n: sellable(v, ctx.orders, ctx.errors ?? [], m) - (v.stockpiles?.find((s) => s.kind === m.kind)?.keep ?? 0) - (m.kind === 'Microchips' ? chips : 0) }))
+      .filter((s) => s.n >= SPARE).sort((a, b) => b.n - a.n)[0];
+    if (spare) return lesson('market', `Sell extra ${spare.kind}`,
+      `You have ${spare.n} ${spare.kind} you may not need. You can sell it for Gold at the world market.`,
+      [{ instruction: `${click} ${spare.kind}.`, target: control('stockpile', spare.kind) },
+        { instruction: `${click} Buy or sell ${spare.kind}.`, target: control('marketOpen', spare.kind) }],
+      ctx.openChip === spare.kind ? 1 : 0);
   }
   // Every technology is known and there are chips to spare after this turn's orders: Science has one more use.
   const again = v.research.again;
@@ -359,9 +405,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const why = !roadTo(v, dealRival) && !peaceOnly
         ? 'You can offer a treaty without a road. Trade needs a road that avoids enemy territory.'
         : peaceOnly && canImpose(v, dealRival) ? `Choose which cities to keep, then select ${imposeButtons(v, dealRival)}.`
-        : peaceOnly && settlementFront(v, dealRival) ? 'Offer Peace and choose who keeps each city.'
+        : peaceOnly && settlementFront(v, dealRival) ? (settlementFront(v, dealRival)!.cities ?? []).some((c) => c.holder !== c.legal && ours(v, c.holder))
+          ? 'Offer Peace and choose who keeps each city. You can ask for payment for one you give back.'
+          : 'Offer Peace and choose who keeps each city. You can pay to get one back.'
         : noGold
-        ? (peaceOnly ? 'Offer Peace in Diplomacy.' : 'Offer a treaty or trade strategic resources in Diplomacy.')
+        ? (peaceOnly ? 'Offer Peace in Diplomacy.' : 'Offer a treaty or trade materials in Diplomacy.')
         : canQuote
         ? (peaceOnly
             ? 'Offer Peace, with Gold if you like. If you can pay their price, What would it take? fills it in.'
@@ -385,7 +433,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'quickTrade',
         'Compare prices in Quick deals',
-        `Compare available prices for treaties. ${click} a price to open that deal. On Sell or Buy, set the amount of Food or a strategic resource to compare offers.`,
+        `Compare available prices for treaties. ${click} a price to open that deal. On Sell or Buy, set the amount of Food or a material to compare offers.`,
         [{ instruction, target: control('diplomacy') }],
         0,
       );

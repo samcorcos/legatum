@@ -1040,19 +1040,21 @@ test.describe('optional Rust map surface', () => {
         const report = await page.evaluate(async at => {
           const store = (window as unknown as Host).legatum, s = store.getState();
           const started = s.replayFight(at), anim = store.getState().anim, queue = anim?.plan?.queue;
-          // A short replay can finish before the report makes the round trip to the test runner.
-          // Check the strip before the clock on each frame, even if a long frame spans the end.
+          // The replay lasts about a second, and a page can go longer than that without a frame (#4490). So its end waits
+          // until a frame finds the strip up. The replay then starts over at its own length.
           let visible = false;
           if (started && anim && queue?.replay) {
-            for (;;) {
-              const strip = document.querySelector('[data-testid="fight-strip"]');
-              if (strip?.checkVisibility({ visibilityProperty: true }) && strip.clientWidth && strip.clientHeight) {
-                visible = true;
-                break;
-              }
-              if (performance.now() - anim.start >= queue.end) break;
+            const end = queue.end, giveUp = performance.now() + 20_000;
+            queue.end = 60_000;
+            while (!visible && store.getState().anim === anim && performance.now() < giveUp) {
               await new Promise(requestAnimationFrame);
+              const strip = document.querySelector('[data-testid="fight-strip"]');
+              visible = !!strip?.checkVisibility({ visibilityProperty: true }) && strip.clientWidth > 0 && strip.clientHeight > 0;
             }
+            queue.end = end;
+            // A replay that something else ended or replaced is not started again: that is a failure.
+            visible &&= store.getState().anim === anim;
+            if (visible) store.setState({ anim: { ...anim, start: performance.now() } });
           }
           return { lines: s.report!.lines[s.seat], events: s.report!.events[s.seat], replay: started && queue?.replay, visible };
         }, open.pos);

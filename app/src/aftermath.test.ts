@@ -67,6 +67,17 @@ describe('the aftermath of a melee win', () => {
     expect(a.sources).toHaveLength(1);
   });
 
+  it('an easier AI hits back for less', async () => {
+    const each = async (handicap: number) => {
+      const v = await arenaView('Switzerland');
+      const spear = addUnit(v, 0, 'Spearman', at(8, 5));
+      addUnit(v, 2, 'Archer', at(10, 5));
+      addUnit(v, 2, 'Spearman', at(10, 7)).handicap = handicap;
+      return attackAftermath(v, spear, at(10, 5), forecast(), 100)!.sources[0].each;
+    };
+    expect(await each(20)).toBeLessThan(await each(0));
+  });
+
   it('counts only units in the view (fog is never read)', async () => {
     const v = await arenaView();
     const horse = addUnit(v, 0, 'Horseman', at(8, 5));

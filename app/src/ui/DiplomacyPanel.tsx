@@ -18,7 +18,7 @@ import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive } from '../empi
 import { playerColor, playerInk } from '../theme';
 import { EmpireMark, EmpireWhere } from './EmpireIdentity';
 import { treatyDefinition } from '../treaties';
-import { FACTION_INFO } from '../data';
+import { FACTION_INFO, isNoGoldPlayer } from '../data';
 import { YIELD_COLORS } from '../theme';
 import { PortraitFrame, PortraitRoundel, StarDivider } from './premium';
 import { RelationBadge, RingMedallion, TreatyEmblem } from './ringMedallion';
@@ -35,8 +35,10 @@ import { possessiveName, upperFirst } from '../plural';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
 import { actHeadline, demandName, imposable, ourAct, queuedOffer } from '../limitedWars';
 import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
+import { WorldMarket } from './WorldMarket';
 import { QuickTradeView, TradeCell, useTradeRows } from './QuickTradeView';
 import { VpPips } from './vpParts';
+import { PaymentRows } from './PeacePayments';
 
 export { actionLines, goldTerm, offerForecast, offerHeadline, peaceBorders, respondToOffer, warLines, type ForYou };
 
@@ -240,14 +242,14 @@ export function DiplomacyPanel() {
   const openRowRef = useRef<HTMLLIElement>(null);
   const awaitingReply = useGame((s) => { const v = s.views?.[s.seat]; return !!v && (incomingOffers(v).length > 0 || incomingCalls(v).length > 0); });
   const tab = useGame((s) => s.diplomacyTab);
-  const setTab = (diplomacyTab: DiplomacyTab) => useGame.getState().set({ diplomacyTab, dealsTab: 'treaties', dealsResource: null });
+  const setTab = (diplomacyTab: DiplomacyTab) => useGame.getState().set({ diplomacyTab, dealsTab: 'treaties', dealsResource: null, marketDraft: null });
   // A selected empire stays selected across tabs. Reset while closed so reopening
   // that same empire never mounts Quick deals or requests prices for a stale tab.
   useEffect(() => {
     if (!open && selected !== null && tab !== 'inbox') useGame.getState().set({ diplomacyTab: 'inbox', dealsResource: null });
   }, [open, selected, tab]);
   const visible = open && !!view;
-  const close = () => useGame.getState().set({ diplomacyOpen: false, dealsResource: null });
+  const close = () => useGame.getState().set({ diplomacyOpen: false, dealsResource: null, marketDraft: null });
   const { dialogProps } = useModalDialog({ open: visible, onClose: close, initialFocus: closeButton, restoreFocus: true, backdrop: 'pointerdown', windowEscape: true, trapKeys: true });
   // Opened for one empire (its VP-track row or a city card): keep that empire's row visible in the list.
   // An offer awaiting a reply keeps the inbox at top of the main stage; it is the decision.
@@ -258,7 +260,7 @@ export function DiplomacyPanel() {
   const d = view.diplomacy;
   // An empire not met yet is hidden, as in the rivals table: one line counts them.
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const teams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
+  const teams = living.filter((s) => !hiddenEmpire(view, s.team));
   const unmetCount = living.length - teams.length;
   const team = selected !== null && teams.some((s) => s.team === selected) ? selected : teams[0]?.team;
   const selectedStanding = team === undefined ? undefined : teams.find((s) => s.team === team);
@@ -286,7 +288,8 @@ export function DiplomacyPanel() {
   const teamActions = relation ? d.actions.filter((a) => otherTeam(view, a.order) === team && !('proposal' in a.order) && fitsRelation(a, relation, view)).map((a) => imposable(view, a)) : [];
   const unmet = teamActions.find(blockedByContact);
   const showTrade = !d.legacy && dealsOn(view);
-  const activeTab = tab === 'trade' && !showTrade ? 'inbox' : tab;
+  const showMarket = !!view.market?.length && !isNoGoldPlayer(view);
+  const activeTab = (tab === 'trade' && !showTrade) || (tab === 'market' && !showMarket) ? 'inbox' : tab;
   const openDeal = (targetTeam: TeamId, kind: TreatyKind, gold: number | null, gpt?: number, resources?: ResourceTerm[], food?: number) =>
     useGame.getState().set({
       diplomacyTakeover: {
@@ -307,12 +310,13 @@ export function DiplomacyPanel() {
       <div className="diplomacy-tabs" role="tablist" aria-label={`Team diplomacy, turn ${endTurn(view)}`}>
         <button role="tab" aria-selected={activeTab === 'inbox'} onClick={() => setTab('inbox')}>Empires</button>
         {showTrade && <button role="tab" aria-selected={activeTab === 'trade'} onClick={() => setTab('trade')}>Quick deals</button>}
+        {showMarket && <button role="tab" aria-selected={activeTab === 'market'} onClick={() => setTab('market')}>World market</button>}
         <button role="tab" aria-selected={activeTab === 'relations'} onClick={() => setTab('relations')}>Relations</button>
       </div>
       <button ref={closeButton} className="btn quiet diplo-close" aria-label="Close diplomacy" onClick={close}>Close <Kbd>Esc</Kbd></button>
     </header>
     <div className="report-body diplo-body">
-      {activeTab === 'relations' ? <div className="diplo-relations-wrap"><RelationsView view={view} /></div> : activeTab === 'trade' ? <div className="diplo-trade-wrap"><QuickTradeView view={view} orders={orders} unmetCount={unmetCount} onOpenDeal={openDeal} /></div> : d.legacy ? <div className="diplo-legacy"><p>This save uses the original permanent-war rules.</p></div> : <div className="diplo-grid">
+      {activeTab === 'relations' ? <div className="diplo-relations-wrap"><RelationsView view={view} /></div> : activeTab === 'market' ? <div className="diplo-market-wrap"><WorldMarket view={view} orders={orders} errors={errors} /></div> : activeTab === 'trade' ? <div className="diplo-trade-wrap"><QuickTradeView view={view} orders={orders} unmetCount={unmetCount} onOpenDeal={openDeal} /></div> : d.legacy ? <div className="diplo-legacy"><p>This save uses the original permanent-war rules.</p></div> : <div className="diplo-grid">
         <aside className="diplo-sidebar" aria-label="Living empires">
           <h4 ref={relationRef} className="diplomacy-section">Empires</h4>
           <ul className="empire-list" aria-label="Empires">
@@ -336,10 +340,15 @@ export function DiplomacyPanel() {
                 {/* Where it is (nearest city, Show on map) sits on its own page, not on every row of the list. */}
                 {/* Our recent offers it turned down or let lapse, for a few turns after. */}
                 {recentOfferOutcomes(view, reportHistory, seat, s.team).map((o) => <p className={`offer-outcome ${o.kind}`} data-testid="offer-outcome" key={`${o.turn}-${o.text}`}>{o.text}{o.why && <><br />{o.why}</>}</p>)}
-                {/* Show who committed a betrayal and how long the other team refuses an Alliance. */}
-                {betrayalsBy(view, s.team).filter((b) => isTeamAlive(view, b.against)).map((b) => <p className="betrayal-line" key={`${b.against}-${b.turn}`}>
-                  Betrayal on turn {b.turn}: {b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against))} won't ally until turn {b.until}
-                </p>)}
+                {/* Show who committed a betrayal and how long the other team (or third-party AI empires) remember. */}
+                {betrayalsBy(view, s.team).map((b) => {
+                  const victim = b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against));
+                  return <p className="betrayal-line" key={`${b.against}-${b.turn}`}>
+                    {isTeamAlive(view, b.against)
+                      ? `Betrayal on turn ${b.turn}: ${victim} won't ally until turn ${b.until}`
+                      : `Betrayed ${victim} on turn ${b.turn}. Other AI empires remember until turn ${b.until}.`}
+                  </p>;
+                })}
               </li>;
             })}
             {unmetCount > 0 && <li className="empire-row unmet-summary" data-testid="unmet-empires">
@@ -373,7 +382,7 @@ export function DiplomacyPanel() {
           {d.superseded.map((s, i) => <article className="diplomacy-item" key={`superseded-${i}`}>
             <strong>{possessiveName(name(s.player))} order was dropped</strong>
             <p><Amounts text={describeOrder(s.order, { ...view, turn: s.reported_turn - 1 })} /></p>
-            <p>{name(s.winner)} had the lower-numbered seat: <Amounts text={describeOrder(s.winner_order, { ...view, turn: s.reported_turn - 1 })} />.</p>
+            <p>{name(s.winner)} had the lower-numbered seat: <Amounts text={`${describeOrder(s.winner_order, { ...view, turn: s.reported_turn - 1 })}.`} /></p>
           </article>)}
           {queued.map((s, i) => <p key={`queued-${i}`}>Teammate queued: {name(s.player)} · <OrderText order={s.order} view={forecastView} text={describeOrder(s.order, forecastView)} /></p>)}
           {team !== undefined && relation && selectedStanding ? <section className="empire-detail" id="empire-detail" style={{ ['--empire' as string]: playerColor(selectedLeader?.id) }} aria-label={`${empireTitle(view, team)} diplomacy`}>
@@ -408,6 +417,7 @@ export function DiplomacyPanel() {
                 <p key={`gpt-${i}`} className={`diplomacy-gpt-deal ${sending ? 'cost' : 'gain'}`} data-testid="active-gpt-deal">
                   <span className="for-you-mark" aria-hidden="true">{sending ? '−' : '+'}</span>{' '}<Amounts text={text} />
                 </p>)}
+              <PaymentRows view={view} team={team} />
               {/* An empire you haven't met: say so once; its Alliance offer shows disabled. */}
               {unmet && <p className="diplomacy-blocked-reason">{notMetText(unmet.blocked_reason!, withThe(empireTitle(view, team)))}</p>}
             </div>

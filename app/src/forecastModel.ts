@@ -12,6 +12,7 @@ import { cityFireStatus } from './format';
 import { defenderAt, exactOdds, damage } from './combat';
 import { peakAttackCost, previewPath } from './path';
 import { attackAftermath } from './aftermath';
+import { backlashText, fallBacklash } from './limitedWars';
 import { liberationLine, assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
 
 /** The target's name for titles ("Attack Sunken India"), never raw coordinates. */
@@ -189,8 +190,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     || (y.forecast.attacker_strength.total === x.forecast.attacker_strength.total && y.unit < x.unit) ? y : x);
   const reply = damage(strongest.forecast.defender_strength.total, strongest.forecast.attacker_strength.total, 100);
   // null: the shared share is not known yet (the city's pooled assault has not arrived), so the card shows the lone fight.
-  const destroyed = !!assault?.city_destroyed;
-  const pooledReply = destroyed || (!ranged && !!assault && assault.attacks > 1);
+  const pooledReply = !ranged && !!assault && assault.attacks > 1;
   const sharedCounter: number | null = combinedMe ? combinedMe.damage_to_attacker
     : pooledReply ? assault?.reply ?? 0
     : attackers === 1 ? fullCounter
@@ -210,10 +210,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
       ? assault.can_capture ? assault.capture_chance : assault.garrison ? assault.garrison.destroyed_chance : fire?.win ?? f.win_chance
       : fire?.win ?? f.win_chance;
   const spillWin = f.spill && city
-    ? f.spill.destroys ? `destroy the garrison and ${city.name}`
-      : f.spill.population_lost > 0 ? `destroy the garrison and kill ${f.spill.population_lost} population`
-      : null
-    : null;
+    ? `destroy the garrison and kill ${f.spill.population_lost} population` : null;
   const winLabel = city && assault
     ? assault.can_capture ? 'capture the city' : spillWin ?? (assault.garrison ? 'destroy the garrison' : 'drop it to 0 health')
     : spillWin ?? forecastWinLabel(f, !!city, ranged, !attacksInMelee(unit.kind));
@@ -309,7 +306,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const takenNow = assault ? assault.can_capture && assault.capture_chance >= 100
     : !ranged && win >= 100 && /capture/.test(winLabel);
   // A friend's city goes back to them, so nothing a capture brings applies (core `occupation::freed_for`).
-  const freed = city && !destroyed && !ranged && attacksInMelee(unit.kind) ? city.freed_for ?? null : null;
+  const freed = city && !ranged && attacksInMelee(unit.kind) ? city.freed_for ?? null : null;
   const freedTo = freed === null ? null : withThe(empireIfMet(view, freed));
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
@@ -322,9 +319,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     ? 'bad'
     : youLose > dealt ? 'bad' : dealt > youLose ? 'good' : 'even';
   // The card opens with what happens, in words (user, 2026-11-25: a new player read "Risky, 0% / 0%" and had no idea what it meant).
-  const headline: ForecastHeadline = destroyed && city
-    ? { ...baseHeadline, kind: 'survive', title: `Destroys ${city.name}`, tone: 'even' }
-    : killedBeforeContact
+  const headline: ForecastHeadline = killedBeforeContact
     ? {
         kind: 'loss',
         tone: 'bad',
@@ -373,7 +368,9 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     : attackAftermath(view, unit, target, f, hpAfter, win > 0 || (unfortified ?? 0) > 0, unfortified, landing);
   // Occupation lock experiment: a capture that can happen this turn also locks the capturing unit and freezes the city.
   // Taking an empire's last city eliminates it, which lifts the occupation lock at once: only one of the two rows applies.
-  const rebelWarning = city && assault?.can_capture && assault.capture_chance > 0 ? lastCityWarning(view, city) : null;
+  const rebelWarning = city && assault?.can_capture && assault.capture_chance > 0 ? lastCityWarning(view, city, assault.attacks > 1) : null;
+  // Taking Constantinople keeps its cities at once, so what a Peace table would warn of is said here.
+  const fallPoints = rebelWarning && city ? fallBacklash(view, city.id) : null;
   // A sacked city burns: no garrison stays, so no lock.
   const exposed = (assault ?? f).garrison_at_risk;
   const lockWarning = exposed ? 'Visible ranged units can kill your new garrison next turn. Send relief or lose the city.'
@@ -426,14 +423,14 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     defMax, defAfter, pooledCity, sharedCounter, combinedDefDelta, interceptedWithCombined, wallsLoss, wallsTakeAll, headline,
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
-    hpAfter, peak, aftermath, lockWarning, rebelWarning,
+    hpAfter, peak, aftermath, lockWarning, rebelWarning, conquestWarning: fallPoints && backlashText(view, fallPoints, !!assault && assault.attacks > 1),
     // The words say "sack".
     sacked, sackGold, takenNow,
     // A city you founded comes home with its full population when you retake it (#2105).
-    home: !destroyed && !!city && homecoming(city, unit, ranged),
+    home: !!city && homecoming(city, unit, ranged),
     /** Whom this attack frees the city for, by name; null for an ordinary capture. */
     freedTo,
-    homeLine: destroyed || !city ? null : freedTo ? `If you take it, ${city.name} returns to ${freedTo}.` : homecomingLine(city, unit, ranged),
+    homeLine: !city ? null : freedTo ? `If you take it, ${city.name} returns to ${freedTo}.` : homecomingLine(city, unit, ranged),
     fortify: fortified > 0 && unfortified !== null && defUnit
       ? { bonus: fortified, win: unfortified, shoots: defUnit.ranged > 0 }
       : null,
@@ -548,10 +545,10 @@ export function capturePointFor(view: PlayerView, city: { id: number; owner: num
  * health" at a city), else the damage, with a walled city's Walls apart from its health. */
 /** `walls`: the city owner's name for its Walls ("Alpine Redoubt"). */
 export function strikeOutcome(f: BattleForecast, city: boolean, walls = 'Walls'): string {
-  // Rules 141: nothing defends it, so the strike blows it up: a camp at once, a city one population at a time.
-  if (f.bombard) return f.bombard.camp ? 'Destroys the camp (no Gold)' : f.bombard.destroys ? 'Destroys the city' : `−${f.bombard.population_lost} population`;
+  // Rules 141: nothing defends it, so the strike blows it up: a camp at once, a city one population at a time, but never its last.
+  if (f.bombard) return f.bombard.camp ? 'Destroys the camp (no Gold)' : f.bombard.population_lost === 0 ? (f.bombard.earlier ? 'No effect: your other attacks already take it to 1 population' : "No effect: a strike can't kill the last population") : `−${f.bombard.population_lost} population`;
   // Rules 147: the strike outlasts the fallen city's garrison, and the rest of it reaches the people.
-  if (f.spill) return f.spill.destroys ? 'Destroys the garrison and the city' : `Destroys the garrison · −${f.spill.population_lost} population`;
+  if (f.spill) return `Destroys the garrison · −${f.spill.population_lost} population`;
   if (f.win_chance >= 100) {
     const label = forecastWinLabel(f, city, true, true);
     return label === 'destroy it' ? 'Destroys it' : label === 'destroy the garrison' ? 'Destroys the garrison' : 'Drops it to 0 health';

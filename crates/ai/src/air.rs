@@ -198,14 +198,14 @@ pub(crate) fn covered(avoid: &[legatum_core::Hex], pos: legatum_core::Hex) -> bo
         .any(|x| x.distance(pos) <= data::fighter_guard_radius(UnitKind::Fighter))
 }
 
-/// A strike that kills one population of a fallen, empty enemy city (rules 141), and one that
-/// destroys it: below a typical strike on a unit, so planes hit armies first.
+/// A strike that kills one population of a fallen, empty enemy city (rules 141): below a typical
+/// strike on a unit, so planes hit armies first.
 const BOMBARD_VALUE: i32 = 40;
-const BOMBARD_DESTROY_VALUE: i32 = 90;
 
-/// The population of the fallen enemy city at `pos` when this strike carries past its garrison
-/// (rules 147): the forecast says the strike alone outlasts it, or `outlasts` (the strikes already
-/// planned kill it first, or leave damage to spare together with this strike).
+/// The population strikes can still kill in the fallen enemy city at `pos` (never its last) when
+/// this strike carries past its garrison (rules 147): the forecast says the strike alone outlasts
+/// it, or `outlasts` (the strikes already planned kill it first, or leave damage to spare together
+/// with this strike).
 fn spill_population(
     view: &PlayerView,
     f: &legatum_core::forecast::BattleForecast,
@@ -213,7 +213,7 @@ fn spill_population(
     outlasts: bool,
 ) -> Option<i32> {
     if let Some(s) = &f.spill {
-        return Some(s.population);
+        return Some(s.population - 1);
     }
     if !outlasts || f.garrison.as_ref().is_none_or(|g| g.shielded) {
         return None;
@@ -221,7 +221,7 @@ fn spill_population(
     view.cities
         .iter()
         .find(|c| c.pos == pos && c.hp <= 0 && c.walls_hp <= 0 && view.at_war(view.me, c.owner))
-        .map(|c| c.population)
+        .map(|c| c.population - 1)
 }
 
 /// One of our melee units can walk into the city at `pos` this turn (a bombarding strike would
@@ -515,7 +515,11 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
                 && let Some(f) =
                     forecast_attack_mode_quiet(view, *unit, *target, AttackMode::Ranged)
             {
-                *committed.entry(*target).or_default() += f.expected_damage_to_defender;
+                // On an empty fallen city commitments count population, as for the strikes above.
+                *committed.entry(*target).or_default() += f
+                    .bombard
+                    .as_ref()
+                    .map_or(f.expected_damage_to_defender, |b| b.population_lost);
             }
         }
     }
@@ -684,19 +688,18 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
                 let stopped = duel.is_some();
                 // A fallen enemy city with nobody in it (rules 141): the strike kills population
                 // before the turn's movement, so it never hits a city our own melee can walk
-                // into this turn; otherwise it is worth a little per population, more for the
-                // hit that destroys the city. Commitments count hits, one population each.
+                // into this turn; otherwise it is worth a little per population, down to the last
+                // one, which no strike can kill. Commitments count hits, one population each.
                 if let Some(b) = &f.bombard {
                     let planned = committed.get(&pos).copied().unwrap_or_default();
-                    if b.camp || planned >= b.population || captor_near(view, pos) {
+                    if b.camp || b.population - planned <= 1 || captor_near(view, pos) {
                         return;
                     }
-                    let value = if b.population - planned <= b.population_lost {
-                        BOMBARD_DESTROY_VALUE
+                    let value = if stopped {
+                        drawing(pos, BOMBARD_VALUE)
                     } else {
                         BOMBARD_VALUE
                     };
-                    let value = if stopped { drawing(pos, value) } else { value };
                     if best
                         .as_ref()
                         .is_none_or(|b| (value, b.target) > (b.value, pos))
@@ -743,23 +746,14 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
                     });
                 let spill = spill_population(view, &f, pos, outlasts);
                 let mut spills = false;
-                if let Some(population) = spill {
+                if let Some(killable) = spill {
                     let planned = spilled.get(&pos).copied().unwrap_or_default();
-                    let left = population - planned;
-                    if left > 0 && captor_near(view, pos) {
-                        // Our melee can walk in: never blow up the city it would take. A strike
-                        // that only shrinks it still kills one population, so it is counted.
-                        if left <= 1 {
-                            return;
+                    if killable > planned {
+                        spills = true;
+                        // Shrinking a city our melee can walk into this turn is worth nothing.
+                        if !captor_near(view, pos) {
+                            value += BOMBARD_VALUE;
                         }
-                        spills = true;
-                    } else if left > 0 {
-                        spills = true;
-                        value += if left <= 1 {
-                            BOMBARD_DESTROY_VALUE
-                        } else {
-                            BOMBARD_VALUE
-                        };
                     }
                 }
                 if stopped {
@@ -929,6 +923,10 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .map_or(0, |b| b.price),
             Order::GiveGold { amount, .. } => (*amount).max(0),
             Order::ProposeTreaty { gold, .. } => (*gold).max(0),
+            Order::ProposeSettlement {
+                concession: Some(c),
+                ..
+            } if c.payer == view.me => c.gold,
             Order::RespondToProposal {
                 proposal,
                 accept: true,
@@ -938,7 +936,10 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .proposals
                 .iter()
                 .find(|p| p.id == *proposal)
-                .map_or(0, |p| (-p.gold).max(0)),
+                .map_or(0, |p| {
+                    let pay = crate::payment::ours(p.settlement.as_ref(), view.me);
+                    (-p.gold).max(0) + pay.map_or(0, |c| c.gold)
+                }),
             _ => 0,
         })
         .sum()
@@ -1302,13 +1303,57 @@ mod tests {
             .aircraft(30, UnitKind::Bomber, 1)
             .build();
         v.cities.iter_mut().find(|c| c.owner == RIVAL).unwrap().hp = 0;
-        assert_eq!(
-            air_orders(&v, true),
-            vec![Order::AirStrike {
-                plane: UnitId(30),
-                target: off(10, 8)
-            }]
-        );
+        let strike = |plane| Order::AirStrike {
+            plane: UnitId(plane),
+            target: off(10, 8),
+        };
+        assert_eq!(air_orders(&v, true), vec![strike(30)]);
+        // One strike takes a city of 2 to its last population: the second Bomber stays home,
+        // and nothing flies at a city of 1.
+        let mut two = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .city(2, RIVAL, off(10, 8), 2)
+            .unit(1, ME, UnitKind::Scout, off(8, 8))
+            .aircraft(30, UnitKind::Bomber, 1)
+            .aircraft(31, UnitKind::Bomber, 1)
+            .build();
+        two.cities.iter_mut().find(|c| c.owner == RIVAL).unwrap().hp = 0;
+        assert_eq!(air_orders(&two, true), vec![strike(30)]);
+        two.cities
+            .iter_mut()
+            .find(|c| c.owner == RIVAL)
+            .unwrap()
+            .population = 1;
+        assert!(air_orders(&two, true).is_empty());
+        // An Archer's shot already ordered takes a city of 2 to its last population: no Bomber follows.
+        let mut mixed = ViewBuilder::new(24, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(5, 8), 3)
+            .city(2, RIVAL, off(10, 8), 2)
+            .unit(1, ME, UnitKind::Archer, off(8, 8))
+            .aircraft(30, UnitKind::Bomber, 1)
+            .aircraft(31, UnitKind::Bomber, 1)
+            .build();
+        mixed
+            .cities
+            .iter_mut()
+            .find(|c| c.owner == RIVAL)
+            .unwrap()
+            .hp = 0;
+        let shot = [Order::RangedAttack {
+            unit: UnitId(1),
+            target: off(10, 8),
+        }];
+        let strikes = |v: &PlayerView| air_orders_with_commitments(v, true, true, &shot);
+        assert!(strikes(&mixed).is_empty());
+        mixed
+            .cities
+            .iter_mut()
+            .find(|c| c.owner == RIVAL)
+            .unwrap()
+            .population = 3;
+        assert_eq!(strikes(&mixed), vec![strike(30)]);
         let mut near = ViewBuilder::new(24, 16)
             .faction(Faction::India)
             .city(1, ME, off(5, 8), 3)
@@ -1333,8 +1378,8 @@ mod tests {
     }
 
     /// Rules 147: with Walls down, a strike that outlasts the garrison kills population too, so the
-    /// Bombers keep striking once the garrison is dead, but never blow up a city our melee can
-    /// walk into this turn.
+    /// Bombers keep striking once the garrison is dead. With one population left they still kill
+    /// the garrison for our melee, and stop there.
     #[test]
     fn bombers_carry_past_a_fallen_garrison_unless_our_melee_can_take_the_city() {
         let build = |pop: i32, melee: bool| {
@@ -1364,9 +1409,9 @@ mod tests {
         };
         // The second Bomber strikes the garrison the first already kills: it carries over too.
         assert_eq!(air_orders(&v, true), vec![strike(30), strike(31)]);
-        // A one-population city our Infantry can walk into: no strike would leave it standing.
+        // A one-population city our Infantry can walk into: one strike clears the garrison.
         let mut near = build(1, true);
-        assert!(air_orders(&near, true).is_empty());
+        assert_eq!(air_orders(&near, true), vec![strike(30)]);
 
         // Recovered Walls protect the population, so clear the guard and stop in both cases.
         for view in [&mut v, &mut near] {
@@ -1376,10 +1421,9 @@ mod tests {
     }
 
     #[test]
-    fn a_second_strike_that_outlasts_the_garrison_with_the_first_is_withheld_from_a_city_we_can_take()
-     {
-        // Neither strike alone kills the garrison, but together they leave damage to spare, so
-        // the second would kill the one-population city our Infantry is about to walk into.
+    fn a_second_strike_finishes_the_garrison_of_a_city_we_can_take() {
+        // Neither strike alone kills the garrison. Together they do, and damage to spare can't
+        // hurt the one-population city our Infantry is about to walk into.
         let build = |garrison_hp: i32| {
             let mut v = ViewBuilder::new(24, 16)
                 .faction(Faction::India)
@@ -1406,7 +1450,7 @@ mod tests {
             plane: UnitId(plane),
             target: off(10, 8),
         };
-        // Two strikes leave damage to spare: only the first flies.
+        // Two strikes leave damage to spare: both fly.
         let mut v = build(hit + hit / 2);
         assert!(
             forecast_attack_mode(&v, UnitId(30), off(10, 8), AttackMode::Ranged)
@@ -1414,8 +1458,8 @@ mod tests {
                 .spill
                 .is_none()
         );
-        assert_eq!(air_orders(&v, true), vec![strike(30)]);
-        // Behind recovered Walls the second strike can safely finish the guard.
+        assert_eq!(air_orders(&v, true), vec![strike(30), strike(31)]);
+        // Behind recovered Walls too.
         recover_walls(&mut v);
         assert_eq!(air_orders(&v, true), vec![strike(30), strike(31)]);
         // Two strikes that kill it exactly carry nothing over: both fly. A wounded Tank is

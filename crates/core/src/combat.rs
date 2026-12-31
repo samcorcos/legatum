@@ -1452,6 +1452,8 @@ pub struct Fighter<'a> {
     /// A Cossack in or next to its own territory (`add_cossack_homeland_bonus_rules`).
     pub homeland: bool,
     pub barbarian: bool,
+    /// Percent off its base strength on an easier level (`handicap::Handicap::strength`).
+    pub handicap: i32,
 }
 
 /// How a `Fighter` attacks.
@@ -1490,6 +1492,7 @@ impl Fighter<'_> {
                 off, faction, made_by, kind, hp, level, a.ranged, phalanx, a.city,
             ))
         };
+        self.add_handicap::<PARTS>(&mut b, a.ranged);
         self.add_attack_perks(&mut b, a.ranged, a.city, a.foe);
         add_warakaq_hills_bonus_rules(&mut b, off, made_by, kind, a.ranged, a.from);
         self.add_homeland(&mut b);
@@ -1528,6 +1531,7 @@ impl Fighter<'_> {
                 off, faction, made_by, kind, hp, terrain, fortify, level,
             ))
         };
+        self.add_handicap::<PARTS>(&mut b, false);
         add_defense_perk_bonuses(
             &mut b, off, faction, made_by, kind, promotions, terrain, in_city,
         );
@@ -1548,10 +1552,20 @@ impl Fighter<'_> {
             self.hp,
             self.level,
         );
+        self.add_handicap::<true>(&mut b, false);
         self.add_attack_perks(&mut b, false, false, Some(foe));
         self.add_standing(&mut b);
         self.add_foe(&mut b, foe, false, false);
         b
+    }
+
+    fn add_handicap<const PARTS: bool>(&self, b: &mut Breakdown, ranged: bool) {
+        if self.handicap == 0 {
+            return;
+        }
+        let stats = data::unit_stats_made_by_rules(self.off, self.faction, self.made_by, self.kind);
+        let base = if ranged { stats.ranged } else { stats.strength };
+        crate::handicap::add_strength::<PARTS>(b, self.handicap, base, self.barbarian);
     }
 
     fn add_attack_perks(&self, b: &mut Breakdown, ranged: bool, city: bool, foe: Option<&Fighter>) {

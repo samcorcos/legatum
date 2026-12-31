@@ -3,10 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP } from '../deals';
 import type { DealDraft, DealSide } from '../dealDraft';
 import type { DealForecast } from '../deals';
-import type { Resource } from '../types';
+import type { Resource, SupplyKind } from '../types';
 import { GoldStepper } from '../ui/GoldStepper';
 import { thousands } from '../score';
+import { Amounts } from '../ui/Amounts';
 import { Tip } from '../ui/Tip';
+import { marketPrice } from '../market';
+import { useGame } from '../store';
 import { TradeIcon } from '../ui/TradeIcon';
 import { Half } from './Table';
 
@@ -15,18 +18,19 @@ export type TermInputState =
   | { readonly status: 'synced'; readonly value: number }
   | { readonly status: 'invalid'; readonly text: string; readonly reason: 'empty' | 'not-integer' | 'too-low' | 'too-high' };
 
-export function parseTermInput(text: string, max: number): TermInputState {
+export function parseTermInput(text: string, max: number, min = 1): TermInputState {
   const trimmed = text.trim();
   if (trimmed === '') return { status: 'invalid', text, reason: 'empty' };
   const n = Number(trimmed);
   if (!Number.isFinite(n) || !Number.isInteger(n)) return { status: 'invalid', text, reason: 'not-integer' };
-  if (n < 1) return { status: 'invalid', text, reason: 'too-low' };
+  if (n < min) return { status: 'invalid', text, reason: 'too-low' };
   if (n > max) return { status: 'invalid', text, reason: 'too-high' };
   return { status: 'synced', value: n };
 }
 
-export function termInputError(label: string, max: number, state: TermInputState): string | null {
+export function termInputError(label: string, max: number, state: TermInputState, min = 1): string | null {
   if (state.status === 'synced') return null;
+  if (min === 0) return `Enter a whole number from 0 to ${max} for ${label}.`;
   return `Enter a whole number from 1 to ${max} for ${label}, or remove it.`;
 }
 
@@ -66,16 +70,43 @@ export function useTermErrors() {
   };
 }
 
-type Good = Resource | 'Gold' | 'Food';
+type Good = SupplyKind | 'Gold' | 'Food';
 
 /** A good's picture. What is paid every turn says so on the picture, so Gold a turn is never read as Gold. */
 const Picture = ({ item, name }: { item: Good; name: string }) => <><TradeIcon item={item} size={52} />{name.endsWith(' a turn') && <i className="nt-each" aria-hidden="true">/ turn</i>}</>;
+
+/** An amount to set by its buttons or by typing. Text that isn't a usable number stays in the box, and is told with `onInvalidChange`. */
+export function AmountBox({ termKey, label, value, min = 1, max, step, resource, disabled, syncVersion = 0, onChange, onInvalidChange }: {
+  termKey: string; label: string; value: number; min?: number; max: number; step: number; resource?: Resource; disabled?: boolean; syncVersion?: number;
+  onChange(n: number): void; onInvalidChange(key: string, error: string | null): void;
+}) {
+  const [input, setInput] = useState<TermInputState>({ status: 'synced', value });
+  const [shown, setShown] = useState({ value, syncVersion });
+  if (value !== shown.value || syncVersion !== shown.syncVersion) {
+    setShown({ value, syncVersion });
+    setInput({ status: 'synced', value });
+  }
+  const error = disabled ? null : termInputError(label, max, input, min);
+  useEffect(() => {
+    onInvalidChange(termKey, error);
+    return () => onInvalidChange(termKey, null);
+  }, [termKey, error, onInvalidChange]);
+  const set = (t: string) => {
+    const parsed = parseTermInput(t, max, min);
+    setInput(parsed);
+    if (parsed.status === 'synced') onChange(parsed.value);
+  };
+  return <GoldStepper showIcon={false} disabled={disabled} value={input.status === 'synced' ? String(input.value) : input.text} min={min} max={max} step={step} label={label} resource={resource}
+    onChange={set} onBlur={() => { if (input.status === 'synced') setInput({ status: 'synced', value }); }} />;
+}
 
 /** One good on the table: its picture, its amount and a cross that takes it off. */
 function Term({ termKey, at, item, name, when, label, value, max, step, forecast, syncVersion = 0, fixed, onChange, onRemove, onInvalidChange }: {
   termKey: string; /** Where the keyboard finds it. */ at: string; item: Good; name: string; when: string; label: string; value: number; max: number; step: number; forecast?: DealForecast | null; syncVersion?: number; fixed?: boolean;
   onChange(n: number): void; onRemove(): void; onInvalidChange(key: string, error: string | null): void;
 }) {
+  const view = useGame((s) => s.views?.[s.seat]);
+  const market = view && item !== 'Gold' && item !== 'Food' ? marketPrice(view, item, value) : null;
   const [input, setInput] = useState<TermInputState>({ status: 'synced', value });
   const [shown, setShown] = useState({ value, syncVersion });
   if (value !== shown.value || syncVersion !== shown.syncVersion) {
@@ -100,6 +131,7 @@ function Term({ termKey, at, item, name, when, label, value, max, step, forecast
     <span className="nt-what"><b>{name.replace(/ a turn$/, '')}</b><small>{when}</small></span>
     {fixed ? <b className="nt-amount">{thousands(value)}</b> : <><GoldStepper showIcon={false} value={input.status === 'synced' ? String(input.value) : input.text} onChange={set} onBlur={onBlur} max={max} step={step} label={label} resource={item === 'Gold' || item === 'Food' ? undefined : item} food={item === 'Food'} />
     <button type="button" className="nt-mark nt-remove" aria-label={`Remove ${label}`} onClick={onRemove}>×</button></>}
+    {market && <small className="nt-market" data-testid="term-market"><Amounts text={`World market: ${market.buy !== null ? `buy for ${thousands(market.buy)} Gold, ` : ''}sell for ${thousands(market.sell)} Gold`} /></small>}
   </li>;
 }
 

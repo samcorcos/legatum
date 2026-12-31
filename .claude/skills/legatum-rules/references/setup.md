@@ -19,9 +19,13 @@ and score ledger (`app/src/lobby.ts::newLobby,rememberDifficulty,buildSetup`,
 `app/src/ui/ScoreLedger.tsx`).
 
 **AI levels (2026-11-21; 3-layer search stack promoted to default Hard 2026-12-06, #1018; Asymmetric Compute Budget Fast/Live split 2026-12-26, RFC #3236):**
-players are offered **Easy, Normal and Hard**, and all three plan only from the seat's own
-`PlayerView`. Hard is the default: for human-facing live games (browser WASM `Session`, online
-`Host`), `make_brain` wraps every non-Training Hard seat in `SearchBrain` with
+players are offered **Very Easy, Easy and Normal** (ids `Easy`, `Normal` and `Hard` in code, saves and the simulator; this reference uses the ids; names in `app/src/lobby.ts::LEVEL_LABEL`), and all three plan only from the seat's own
+`PlayerView`. Hard is the default. **Since 2026-12-30 (#4324) every level plays the Hard AI**; Easy and Normal
+only handicap the AI empire (`crates/core/src/handicap.rs::Handicap::of` holds the numbers): a cut from
+each city's Production, Gold and Science (`economy.rs::apply_yields_item_modifiers`, not Food, interest,
+tribute or other income) and from every unit's base strength (`combat.rs::Fighter::add_handicap`; city strength and city shots are not weaker, but an Air Defence's interceptor is). Army points count the weaker strength (`army.rs::effective_strength`). Each shows as an "Easier AI (−N%)" line in the breakdown. Hard
+and human empires (a stand-in for an absent player included) have none. Barbarian units take the strength cut of the hardest AI empire in the game, eliminated ones included (#4481), shown as "Easier game (−N%)"; with no AI empire they take none. For human-facing live
+games (browser WASM `Session`, online `Host`), `make_brain` wraps every non-Training AI seat in `SearchBrain` with
 `SearchConfig::live_hard()` (win plan, deeper `jtd=3,jta` air-aware LiveTactical joint army tactics, and the fitted position
 value, `crates/ai/src/search/`). Headless batch simulations (`legatum-sim`), CI tape pins, and
 training sweeps explicitly construct `SearchConfig::fast_hard()` (`experimental_full()`, `jtd=0`, `jta=false`)

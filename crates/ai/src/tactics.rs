@@ -42,12 +42,11 @@ pub(crate) fn removed_share(remaining: i32, f: &legatum_core::BattleForecast) ->
 }
 
 /// A shot at a fallen enemy city with nobody in it (rules 141, core `rules::bombard`): it kills
-/// one population, and the last one destroys the city. Valued like chipping a city no melee unit
-/// of ours can reach (`city_shot_value` with no captor): the share of its population removed,
-/// double for the hit that destroys it, so any real target ranks first.
+/// one population, never the last. Valued like chipping a city no melee unit of ours can reach
+/// (`city_shot_value` with no captor): the share of its population removed, so any real target
+/// ranks first.
 pub(crate) fn bombard_shot_value(b: &legatum_core::BombardForecast) -> i64 {
-    let share = 100 * 100 * i64::from(b.population_lost.max(1)) / i64::from(b.population.max(1));
-    if b.destroys { share * 2 } else { share / 2 }
+    100 * 100 * i64::from(b.population_lost) / i64::from(b.population.max(1)) / 2
 }
 
 /// How much visible enemy pressure an own city absorbs for its garrison this turn. Core
@@ -147,9 +146,8 @@ impl Planner<'_> {
             return 0;
         }
         let faction = self.view().faction_of(e.owner);
-        let melee = legatum_core::combat::unit_attack_total(faction, e.kind, hp, e.level);
-        let ranged = (e.ranged > 0)
-            .then(|| legatum_core::combat::unit_ranged_total(faction, e.kind, hp, e.level));
+        let melee = crate::strength::attack_total(faction, e, hp);
+        let ranged = (e.ranged > 0).then(|| crate::strength::ranged_total(faction, e, hp));
         // Its charge when it reaches the tile, its shot when the tile is in range: (attack, shot).
         let attacks_on = |pos: Hex| {
             [
@@ -169,14 +167,7 @@ impl Planner<'_> {
                 .tile(u.pos)
                 .and_then(|t| t.terrain)
                 .unwrap_or(Terrain::Grassland);
-            legatum_core::combat::unit_defense_total(
-                self.faction,
-                u.kind,
-                u.hp,
-                terrain,
-                u.fortify,
-                u.level,
-            )
+            crate::strength::defense_total(self.faction, u, u.hp, terrain, u.fortify)
         };
         let mut harm = 0;
         for u in &self.ctx.own_units {
@@ -207,7 +198,8 @@ impl Planner<'_> {
                 ));
             }
         }
-        // Barbarians never assault cities (a public rule).
+        // Barbarians do attack cities, but counting that here lost more towns than it saved
+        // (#4548).
         if e.owner.is_barbarian() {
             return harm;
         }
@@ -366,13 +358,11 @@ impl Planner<'_> {
                 && e.pos.distance(pos) <= e.range
                 && self.ranged_unit_clear(e, e.pos, pos))
             .then(|| {
-                legatum_core::combat::unit_ranged_total(faction, e.kind, e.hp, e.level)
-                    + data::siege_city_bonus(e.kind)
+                crate::strength::ranged_total(faction, e, e.hp) + data::siege_city_bonus(e.kind)
             });
             let charge = || {
-                (composition::charges(e.kind) && self.threat_reaches_this_turn(e, pos)).then(|| {
-                    legatum_core::combat::unit_attack_total(faction, e.kind, e.hp, e.level)
-                })
+                (composition::charges(e.kind) && self.threat_reaches_this_turn(e, pos))
+                    .then(|| crate::strength::attack_total(faction, e, e.hp))
             };
             // A unit with both (the Keshig) uses the stronger; every other unit has one.
             let attack = if composition::dual(e.kind, e.ranged) {
@@ -446,13 +436,12 @@ impl Planner<'_> {
             .and_then(|t| t.terrain)
             .unwrap_or(Terrain::Grassland);
         let defense_at = |hp| {
-            legatum_core::combat::unit_defense_total(
+            crate::strength::defense_total(
                 self.faction,
-                u.kind,
+                u,
                 hp,
                 terrain,
                 if u.pos == pos { u.fortify } else { 0 },
-                u.level,
             )
         };
         let defense = defense_at(u.hp);
@@ -484,18 +473,8 @@ impl Planner<'_> {
             // Its most damaging attack here, with the class bonus of that fight (a shot fights as
             // the ranged class: the Keshig's arrows differ from its charge).
             let attack = [
-                melee.then(|| {
-                    (
-                        legatum_core::combat::unit_attack_total(faction, e.kind, e.hp, e.level),
-                        false,
-                    )
-                }),
-                ranged.then(|| {
-                    (
-                        legatum_core::combat::unit_ranged_total(faction, e.kind, e.hp, e.level),
-                        true,
-                    )
-                }),
+                melee.then(|| (crate::strength::attack_total(faction, e, e.hp), false)),
+                ranged.then(|| (crate::strength::ranged_total(faction, e, e.hp), true)),
             ]
             .into_iter()
             .flatten()
@@ -530,17 +509,12 @@ impl Planner<'_> {
                     .tile(e.pos)
                     .and_then(|t| t.terrain)
                     .unwrap_or(Terrain::Grassland);
-                let enemy_defense = legatum_core::combat::unit_defense_total(
-                    faction,
-                    e.kind,
-                    e.hp,
-                    enemy_terrain,
-                    e.fortify,
-                    e.level,
-                ) + fight_bonuses(u.kind, e.kind, true).1;
+                let enemy_defense =
+                    crate::strength::defense_total(faction, e, e.hp, enemy_terrain, e.fortify)
+                        + fight_bonuses(u.kind, e.kind, true).1;
                 // One volley, even when several enemies could attack the city.
                 counterfire = counterfire.max(expected_damage(
-                    legatum_core::combat::unit_ranged_total(self.faction, u.kind, u.hp, u.level)
+                    crate::strength::ranged_total(self.faction, u, u.hp)
                         + fight_bonuses(u.kind, e.kind, true).0,
                     enemy_defense,
                     e.hp,
@@ -649,14 +623,7 @@ impl Planner<'_> {
             .tile(u.pos)
             .and_then(|t| t.terrain)
             .unwrap_or(Terrain::Grassland);
-        let defense = legatum_core::combat::unit_defense_total(
-            self.faction,
-            u.kind,
-            u.hp,
-            terrain,
-            u.fortify,
-            u.level,
-        );
+        let defense = crate::strength::defense_total(self.faction, u, u.hp, terrain, u.fortify);
         let mut certain = 0;
         let mut capture = false;
         for e in self.ctx.threat_units.iter().filter(|e| e.military) {
@@ -666,9 +633,9 @@ impl Planner<'_> {
                 && e.pos.distance(u.pos) <= e.range
                 && self.ranged_unit_clear(e, e.pos, u.pos);
             let attack = if melee {
-                legatum_core::combat::unit_attack_total(faction, e.kind, e.hp, e.level)
+                crate::strength::attack_total(faction, e, e.hp)
             } else if ranged && shield == CityShield::None {
-                legatum_core::combat::unit_ranged_total(faction, e.kind, e.hp, e.level)
+                crate::strength::ranged_total(faction, e, e.hp)
             } else {
                 continue;
             };

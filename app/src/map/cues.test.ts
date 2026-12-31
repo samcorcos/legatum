@@ -54,13 +54,12 @@ it('a city shot marks only the unit it hit', () => {
   expect(cues).toEqual([expect.objectContaining({ hex: { q: 4, r: 3 }, text: '−31', tone: 'good' })]);
 });
 
-it('a bombarding hit marks the population it killed, and the last one marks the city destroyed', () => {
+it('a bombarding hit marks the population it killed, and one that killed nobody marks nothing', () => {
   const city = { kind: 'City', city: 3, owner: 2 } as unknown as Extract<Event, { type: 'Battle' }>['defender'];
   const hit = battle({ defender: city, damage_to_attacker: 0, damage_to_defender: 0 });
   const bombarded = { type: 'CityBombarded', city: 3, owner: 2, by: 0, at: { q: 4, r: 3 }, population_lost: 1, population_left: 2 } as Event;
   expect(battleCues([hit, bombarded], view)).toEqual([expect.objectContaining({ hex: { q: 4, r: 3 }, text: '−1 population', tone: 'good' })]);
-  const razed = { type: 'CityRazed', city: 3, from: 2, by: 0, at: { q: 4, r: 3 }, bombed: true } as Event;
-  expect(battleCues([hit, razed], view)).toEqual([expect.objectContaining({ text: 'Destroyed', tone: 'good' })]);
+  expect(battleCues([hit, { ...bombarded, population_lost: 0, population_left: 1 } as Event], view)).toEqual([]);
 });
 
 it('each figure belongs to the living unit that lost the health, wherever it now stands', () => {
@@ -217,6 +216,39 @@ it('accepts a little overlap with a marker but goes above the banner to avoid po
   expect(Math.abs(place({ markers: [crowd] }).y - 300)).toBeLessThan(40);
   const { box } = place({ bodies: [crowd] });
   expect(box.y + box.h).toBeLessThan(banner.y);
+});
+
+it('goes beside a fight only when its usual place would hide it, and never at the cost of a banner', () => {
+  const front = { x: 500, y: 308 }, piece = { x: 485, y: 242, w: 30, h: 66 };
+  const place = (fight: { x: number; y: number; w: number; h: number }[], banners: typeof fight = [piece]) => tableCueSpot(front, piece, 116, 18, 1000, 600, banners, { bodies: [piece], loss: true, fight })!;
+  const usual = place([]), clear = { x: 440, y: 200, w: 30, h: 40 }, hidden = { x: 520, y: 290, w: 40, h: 60 };
+  expect(place([clear])).toEqual(usual);
+  const moved = place([hidden]).box;
+  expect(moved).not.toEqual(usual.box);
+  expect(moved.x + moved.w <= hidden.x || moved.y >= hidden.y + hidden.h).toBe(true);
+  // Banners everywhere else: it stays.
+  expect(place([hidden], [piece, { x: 300, y: 100, w: 400, h: 210 }, { x: 300, y: 340, w: 400, h: 200 }, { x: 300, y: 310, w: 190, h: 40 }])).toEqual(place([], [piece, { x: 300, y: 100, w: 400, h: 210 }, { x: 300, y: 340, w: 400, h: 200 }, { x: 300, y: 310, w: 190, h: 40 }]));
+});
+
+it.each([['left', 30, 300, -30, 0], ['right', 970, 300, 30, 0], ['top', 500, 40, 0, -40], ['bottom', 500, 560, 0, 40]] as const)('keeps the reserved place of a number while its unit moves at the %s edge of the screen', (_, x, y, dx, dy) => {
+  // The unit charges in from the edge, strikes half-way and rests just inside. One after another, a figure stands in every place around it.
+  const front = { x, y }, piece = { x: x - 15, y: y - 36, w: 30, h: 36 }, from = { x: x + dx / 2, y: y + dy / 2 }, places = new Set<string>();
+  for (let ox = -70; ox <= 70; ox += 10) for (let oy = -50; oy <= 50; oy += 10) {
+    const at = [0, 0.25, 0.5, 0.75, 1].map((k) => tableCueSpot(front, piece, 36, 18, 1000, 600, [piece], { bodies: [piece], travel: { x: dx, y: dy }, now: { x: x + dx * k, y: y + dy * k }, fight: [{ x: x + ox - 10, y: y + oy - 10, w: 20, h: 20 }], from })!);
+    for (const p of at) {
+      expect(p.box, `a figure at ${ox},${oy}`).toEqual(at[0]!.box);
+      expect(p.x >= 18 && p.x <= 982 && p.y >= 9 && p.y <= 591).toBe(true);
+    }
+    places.add(JSON.stringify(at[0]!.box));
+  }
+  expect(places.size).toBeGreaterThan(1);
+});
+
+it('starts a striker’s own number later than the rest', () => {
+  const cues = battleCues([battle({ attacker_at: view.units[0].pos })], view, '3d');
+  const at = (ms: number) => cuesAt(cues, ms, false, (_, blow) => 500 + (blow ? 200 : 0)).map((c) => [c.unit, c.alpha]);
+  expect(at(600)).toEqual([[9, 1], [7, 0]]);
+  expect(at(701)).toEqual([[9, 1], [7, 1]]);
 });
 
 it('keeps a surrounded loss visible, giving banners priority over crowded bodies', () => {

@@ -103,6 +103,8 @@ pub enum SupplyKind {
     Niter,
     Coal,
     Oil,
+    /// Named Lithium in old saves and recorded offers (see `Resource::Silicon`).
+    #[serde(alias = "Lithium")]
     Silicon,
     Steel,
     Munitions,
@@ -111,6 +113,18 @@ pub enum SupplyKind {
 }
 
 impl SupplyKind {
+    pub const ALL: [SupplyKind; 9] = [
+        Self::Iron,
+        Self::Niter,
+        Self::Coal,
+        Self::Oil,
+        Self::Silicon,
+        Self::Steel,
+        Self::Munitions,
+        Self::Machines,
+        Self::Microchips,
+    ];
+
     pub fn from_resource(r: Resource) -> Option<Self> {
         match r {
             Resource::Iron => Some(Self::Iron),

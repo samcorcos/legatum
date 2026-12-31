@@ -6,7 +6,7 @@
 //!
 //! Hold is a local answer for this turn. Heal is an order because it stands Fighters down during raids.
 
-use crate::diplomacy::{relation_with, war_declaration, war_queued, war_queued_now};
+use crate::diplomacy::{queued_war_teams, relation_with, war_declaration, war_queued};
 use crate::rel::{allied_owner, at_war, team_of};
 use crate::stock::PlannedStock;
 use legatum_core::data::{
@@ -103,7 +103,7 @@ pub struct Spot {
 }
 
 /// TS `spotsIn`: visible enemy military units, cities and empty barbarian camps within `range` of `from` (None: the
-/// whole map), one per tile, never your team's. `hostile` can be struck this turn; `peaceful` needs War first.
+/// whole map), one per tile, never your team's, nor an empty city whose last population no strike can kill. `hostile` can be struck this turn; `peaceful` needs War first.
 pub fn spots_in(
     view: &PlayerView,
     from: Hex,
@@ -124,12 +124,14 @@ pub fn spots_in(
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let mut spots: Vec<Spot> = Vec::new();
-    for c in view
+    let cities: Vec<_> = view
         .cities
         .iter()
         .filter(|c| c.owner != view.me && c.visible && near(c.pos))
-    {
+        .filter(|c| !crate::look::city_at_floor(view, c))
+        .collect();
+    let mut spots: Vec<Spot> = Vec::new();
+    for c in &cities {
         let garrison = kinds_at(c.pos);
         let empire = row_owner(view, c.owner);
         let mut name = if garrison.is_empty() {
@@ -151,12 +153,8 @@ pub fn spots_in(
     }
     for (i, u) in units.iter().enumerate() {
         let first = units.iter().position(|o| o.pos == u.pos) == Some(i);
-        if !first
-            || view
-                .cities
-                .iter()
-                .any(|c| c.pos == u.pos && c.owner != view.me && c.visible && near(c.pos))
-        {
+        // Another empire's guard in a city left out above is a target of its own.
+        if !first || cities.iter().any(|c| c.pos == u.pos) {
             continue;
         }
         spots.push(Spot {
@@ -191,9 +189,9 @@ pub fn spots_in(
     }
     spots.retain(|s| team_of(view, s.owner) != Some(view.team));
     // War on an ally starts next turn, so it opens no strike now.
+    let wars = queued_war_teams(view, orders);
     let surprise = |s: &Spot| {
-        !at_war(view, s.owner)
-            && team_of(view, s.owner).is_some_and(|t| war_queued_now(view, orders, t))
+        !at_war(view, s.owner) && team_of(view, s.owner).is_some_and(|t| wars.contains(&t))
     };
     let (mut hostile, peaceful): (Vec<Spot>, Vec<Spot>) = spots
         .into_iter()
@@ -252,6 +250,7 @@ pub fn aircraft_as_unit(
         fortify: 0,
         created_turn: None,
         strength: stats.strength,
+        handicap: legatum_core::handicap::in_view(view, plane.owner).strength,
         ranged: stats.ranged,
         range: stats.range,
         military: true,
@@ -1082,18 +1081,14 @@ pub fn strike_outcome(
     if let Some(b) = &f.bombard {
         return if b.camp {
             "Destroys the camp (no Gold)".into()
-        } else if b.destroys {
-            "Destroys the city".into()
+        } else if b.population_lost == 0 {
+            "No effect: a strike can't kill the last population".into()
         } else {
             format!("−{} population", b.population_lost)
         };
     }
     if let Some(s) = &f.spill {
-        return if s.destroys {
-            "Destroys the garrison and the city".into()
-        } else {
-            format!("Destroys the garrison · −{} population", s.population_lost)
-        };
+        return format!("Destroys the garrison · −{} population", s.population_lost);
     }
     if f.win_chance >= 100 {
         return if !city {

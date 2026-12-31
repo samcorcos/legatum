@@ -638,7 +638,7 @@ function viewsBefore(plan: MomentPlan, view: PlayerView) {
 export interface Reveal { roads: { before: PlayerView; inside: Path2D } | null; improves: { before: PlayerView; inside: Path2D } | null }
 
 export function revealAt(plan: MomentPlan, t: number, view: PlayerView, v: MomentView): Reveal | null {
-  if (!plan.roads.length && !plan.improves.length) return null;
+  if (t >= plan.shown || !plan.roads.length && !plan.improves.length) return null;
   const before = viewsBefore(plan, view);
   const R = v.hexPx;
   let roads: Reveal['roads'] = null, improves: Reveal['improves'] = null;

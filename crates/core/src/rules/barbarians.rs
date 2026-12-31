@@ -36,7 +36,9 @@
 //!   healed, then attack the city while its Walls can't fire and enough of them are in reach to
 //!   break it. They burn a city they break into ([`burn_city`]) or loot a capital ([`loot_city`]),
 //!   and otherwise pillage its improved tiles out of its Walls' reach. Kills, pillage, burning and
-//!   looting fill the camp's plunder, which buys more raiders (up to [`MAX_ARMY`]). A hurt raider
+//!   looting fill the camp's plunder, which buys more raiders (up to [`MAX_ARMY`]). A scattered Byzantine
+//!   town's camp starts with plunder and spends it on one long raid on its conqueror
+//!   ([`scatter_town`]). A hurt raider
 //!   with no prize worth it goes to a camp, the only place barbarians heal (besides pillaging a
 //!   Farm or Pasture), rests, and then goes again. With no camp left on the map it fights to the
 //!   death (`last_stand`). Captured civilians
@@ -63,7 +65,7 @@ use crate::events::Event;
 use crate::hex::Hex;
 use crate::los;
 use crate::rng::{Rng, purpose};
-use crate::state::{City, GameState, Map};
+use crate::state::{City, GameState, Map, Unit};
 use crate::types::*;
 use crate::visibility;
 use serde::{Deserialize, Serialize};
@@ -97,7 +99,7 @@ pub const KILL_GOLD_PERCENT: i32 = 50;
 /// (docs/learnings/2026-12/31-barbarians-weigh-gold.md).
 const WOUND_PERCENT: i32 = 40;
 /// Raiders attack a raided city only when those in reach would bring it to 0 HP in this many turns.
-const SIEGE_TURNS: i32 = 3;
+pub const SIEGE_TURNS: i32 = 3;
 /// Raiders this close together share the enemy's attention (`Raider::danger`).
 const BAND_RADIUS: i32 = 2;
 /// Raiders prowl this far from the raided city.
@@ -107,6 +109,9 @@ pub const RAID_PROWL: i32 = 2;
 pub const RAID_TURNS: u32 = 12;
 /// The most turns healing can add to one raid.
 pub const RAID_PAUSE_MAX: u32 = 2 * RAID_TURNS;
+/// Turns a scattered Byzantine town's camp may raid the conqueror (`scatter_town`): the longest an
+/// ordinary raid can last, healing included, counted from the fall whatever its raiders do.
+pub const SCATTER_RAID_TURNS: u32 = RAID_TURNS + RAID_PAUSE_MAX;
 /// Turns after a raid ends before the camp can raid again (Civ 6 throttles raids).
 pub const RAID_COOLDOWN: u32 = 30;
 /// Roamers (not raiding) keep at least this far from every city, so a camp's everyday
@@ -200,9 +205,22 @@ pub struct Raid {
     pub next_spawn_turn: u32,
     /// The raiders go home at this turn and the camp can raid again.
     pub until_turn: u32,
+    /// The conqueror a scattered Byzantine town's camp raids (`scatter_town`). When this raid can't
+    /// go on against one of its cities it moves to the next (`muster`). `None` for any other raid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foe: Option<PlayerId>,
     /// Turns the raid's clock has stood still for healing (at most [`RAID_PAUSE_MAX`]).
     #[serde(default, skip_serializing_if = "is_zero_turns")]
     pub paused: u32,
+}
+
+impl Raid {
+    /// Whether its raiders may march on its city now.
+    fn on(&self, state: &GameState, looted: &BTreeMap<CityId, u32>) -> bool {
+        !looted.contains_key(&self.city)
+            && (state.cities.get(&self.city))
+                .is_some_and(|c| self.foe.is_none_or(|foe| c.owner == foe))
+    }
 }
 
 fn is_zero_turns(n: &u32) -> bool {
@@ -530,8 +548,8 @@ pub fn plan_turn(state: &mut GameState, events: &mut Vec<Event>) -> BarbarianPla
         let raid = camp
             .raid
             .as_ref()
-            .map(|r| r.city)
-            .filter(|c| !looted.contains_key(c));
+            .filter(|r| r.on(state, &looted))
+            .map(|r| r.city);
         let hurt_near =
             |u: &crate::state::Unit| u.hp < RESTED_HP && u.pos.distance(camp.pos) <= ROAM_RADIUS;
         let gathering = camp.raiders.iter().any(|id| hurt_near(&state.units[id]))
@@ -696,6 +714,7 @@ fn scout_goto(
                         to_spawn: RAID_SIZE,
                         next_spawn_turn: state.turn,
                         until_turn: state.turn + RAID_TURNS,
+                        foe: None,
                         paused: 0,
                     });
                     events.push(Event::BarbarianRaidLaunched {
@@ -772,17 +791,36 @@ fn defence_of(state: &GameState, d: &crate::state::Unit) -> i32 {
             d.kind,
             combat::in_or_adjacent_own_territory(state, d.owner, d.pos),
         )
+        + crate::handicap::strength_change(
+            crate::handicap::of(state, d.owner).strength,
+            data::unit_stats_made_by_rules(off, faction, made_by, d.kind).strength,
+        )
 }
 
 /// Strength of barbarian `u` attacking (barbarians never promote: level 0).
 fn attack_of(state: &GameState, u: &crate::state::Unit) -> i32 {
     let off = state.setup.rule_experiments.faction_rules_off;
-    let total = if data::unit_stats(u.kind).ranged > 0 {
+    let stats = data::unit_stats(u.kind);
+    let total = if stats.ranged > 0 {
         combat::unit_ranged_total_rules
     } else {
         combat::unit_attack_total_rules
     };
     total(off, Faction::India, Faction::India, u.kind, u.hp, 0)
+        + level_cut(
+            state,
+            if stats.ranged > 0 {
+                stats.ranged
+            } else {
+                stats.strength
+            },
+        )
+}
+
+/// What an easier game takes from a barbarian's `base` strength (zero or negative).
+fn level_cut(state: &GameState, base: i32) -> i32 {
+    let cut = crate::handicap::of(state, PlayerId::BARBARIAN).strength;
+    crate::handicap::strength_change(cut, base)
 }
 
 /// Expected damage to unit `d` and back to barbarian `u` if `u` attacks it. A shot takes no reply.
@@ -805,7 +843,8 @@ fn blow(state: &GameState, v: &crate::state::Unit, u: &crate::state::Unit, at: H
     let faction = state.player(v.owner).faction;
     let made_by = state.made_by(v);
     let level = super::promotion::level_for_rules(off, faction, v.xp);
-    let ranged = data::unit_stats_made_by_rules(off, faction, made_by, v.kind).ranged > 0;
+    let stats = data::unit_stats_made_by_rules(off, faction, made_by, v.kind);
+    let ranged = stats.ranged > 0;
     let total = if ranged {
         combat::unit_ranged_total_rules
     } else {
@@ -819,6 +858,10 @@ fn blow(state: &GameState, v: &crate::state::Unit, u: &crate::state::Unit, at: H
             made_by,
             v.kind,
             combat::in_or_adjacent_own_territory(state, v.owner, v.pos),
+        )
+        + crate::handicap::strength_change(
+            crate::handicap::of(state, v.owner).strength,
+            if ranged { stats.ranged } else { stats.strength },
         );
     combat::base_damage(attack, stand(state, u, at))
 }
@@ -846,7 +889,7 @@ fn stand(state: &GameState, u: &crate::state::Unit, at: Hex) -> i32 {
         state.map.get(at).map_or(Terrain::Plains, |t| t.terrain),
         0,
         0,
-    )
+    ) + level_cut(state, data::unit_stats(u.kind).strength)
 }
 
 /// Strength of `city`, defending or firing.
@@ -1545,9 +1588,21 @@ pub fn call_the_wild(
     plan
 }
 
-/// Raise one camp of `p`'s rite at `pos`, with its guard and scout: the camp Call the warbands
-/// and a Celtic sack both raise. A game with barbarians off gets its camp state here.
+/// Raise one camp of `p`'s rite at `pos`: the camp Call the warbands and a Celtic sack both raise.
 fn raise_rite_camp(state: &mut GameState, p: PlayerId, pos: Hex, events: &mut Vec<Event>) {
+    raise_camp(state, pos, Some(p), Vec::new(), None, events);
+}
+
+/// Raise a camp at `pos` with its guard and scout, and any `raiders` and `raid` it starts with. A
+/// game with barbarians off gets its camp state here. Returns its id.
+fn raise_camp(
+    state: &mut GameState,
+    pos: Hex,
+    rite: Option<PlayerId>,
+    raiders: Vec<UnitId>,
+    raid: Option<Raid>,
+    events: &mut Vec<Event>,
+) -> u32 {
     let mut barb = state.barbarians.take().unwrap_or_default();
     let (melee, _) = unit_kinds(state);
     let id = barb.next_camp_id;
@@ -1560,16 +1615,141 @@ fn raise_rite_camp(state: &mut GameState, p: PlayerId, pos: Hex, events: &mut Ve
         founded_turn: state.turn,
         guard: Some(guard),
         scout,
-        raiders: Vec::new(),
+        raiders,
         scout_report: None,
-        raid: None,
+        raid,
         next_raid_turn: 0,
         next_spawn_turn: state.turn + CAMP_SPAWN_INTERVAL,
-        rite: Some(p),
+        rite,
         plunder: 0,
     });
     state.barbarians = Some(barb);
     events.push(Event::BarbarianCampSpawned { camp: id, at: pos });
+    id
+}
+
+/// Whether this game has barbarians. A Celtic rite or sack raises warband camps even without them.
+pub fn on(state: &GameState) -> bool {
+    state.setup.barbarians && state.barbarians.is_some()
+}
+
+/// The nearest city of `foe` to a camp at `at` that its raiders may march on: none of an empire
+/// barbarians spare, and none they looted lately.
+fn foe_city<'a>(
+    state: &'a GameState,
+    looted: &BTreeMap<CityId, u32>,
+    foe: PlayerId,
+    at: Hex,
+) -> Option<&'a City> {
+    state
+        .cities_of(foe)
+        .filter(|c| !spares(state, foe) && !looted.contains_key(&c.id))
+        .min_by_key(|c| (c.pos.distance(at), c.id))
+}
+
+/// A town the fall of Constantinople leaves behind (`buy_city::collapse`): it is destroyed, and a
+/// camp stands where it stood and raids `captor`'s nearest city. The town's garrison marches out as
+/// the first of the `RAID_SIZE` raiders. The camp starts with plunder for one raider of the day per
+/// population. Its raid is on the empire, not one city, and lasts at most `SCATTER_RAID_TURNS`,
+/// whatever plunder is left (`muster`). Another empire's units leave first, as they leave a city
+/// that is sold. There is no raid on an empire barbarians spare (the Celts), and no camp with
+/// barbarians off.
+pub fn scatter_town(
+    state: &mut GameState,
+    town: CityId,
+    captor: PlayerId,
+    events: &mut Vec<Event>,
+) {
+    let (from, at) = (state.cities[&town].owner, state.cities[&town].pos);
+    let price = data::unit_stats(unit_kinds(state).0).cost;
+    let plunder = state.cities[&town].population * price;
+    let camp = on(state);
+    if camp {
+        let guests: Vec<UnitId> = state
+            .units_at(at)
+            .filter(|u| u.owner != from)
+            .map(|u| u.id)
+            .collect();
+        crate::buy_city::send_away(state, guests, events);
+    }
+    super::cities::remove_city(state, town, events);
+    if camp {
+        let garrison: Vec<UnitId> = state
+            .units_at(at)
+            .filter(|u| is_military(u.kind) && u.kind != UnitKind::Scout)
+            .map(|u| u.id)
+            .collect();
+        let mut raiders = Vec::new();
+        for id in garrison {
+            if let Some(h) = place_near(state, at, true) {
+                let u = state.units.get_mut(&id).expect("garrison");
+                turn_barbarian(u);
+                u.pos = h;
+                raiders.push(id);
+                events.push(Event::UnitMoved {
+                    unit: id,
+                    owner: PlayerId::BARBARIAN,
+                    from: at,
+                    to: h,
+                });
+            }
+        }
+        let looted = state.barbarians.as_ref().map(|b| b.looted.clone());
+        let target =
+            foe_city(state, &looted.unwrap_or_default(), captor, at).map(|c| (c.id, c.pos));
+        let raid = target.map(|(city, _)| Raid {
+            city,
+            to_spawn: RAID_SIZE.saturating_sub(raiders.len() as u8),
+            next_spawn_turn: state.turn,
+            until_turn: state.turn + SCATTER_RAID_TURNS,
+            foe: Some(captor),
+            // No more time for healing: `until_turn` already has it all.
+            paused: RAID_PAUSE_MAX,
+        });
+        let id = raise_camp(state, at, None, raiders, raid, events);
+        let camps = state.barbarians.iter_mut().flat_map(|b| &mut b.camps);
+        for c in camps.filter(|c| c.id == id) {
+            c.plunder = plunder;
+        }
+        if let Some((city, pos)) = target {
+            events.push(Event::BarbarianRaidLaunched {
+                camp: id,
+                city,
+                owner: captor,
+                direction: direction(pos, at).into(),
+            });
+        }
+    }
+    events.push(Event::CityRazed {
+        food: None,
+        city: town,
+        from,
+        by: PlayerId::BARBARIAN,
+        at,
+        original_capital: false,
+        sack_gold: None,
+        camp: camp.then_some(at),
+        ordered: false,
+        occupied: false,
+        legal: None,
+    });
+}
+
+/// `u` changes sides where it stands, with every order it had cleared.
+fn turn_barbarian(u: &mut Unit) {
+    u.owner = PlayerId::BARBARIAN;
+    u.goto = None;
+    u.path.clear();
+    u.path_stop_on_block = false;
+    u.automation = None;
+    u.standing_order = None;
+    u.needs_orders = false;
+    u.blocked_turns = 0;
+    u.attack_target = None;
+    u.fortify = 0;
+    u.attack_revealed_to.clear();
+    u.attack_revealed_turn = None;
+    u.attack_revealed_at = None;
 }
 
 /// How far from a sacked city's site its warband camp may stand.
@@ -1672,14 +1852,15 @@ pub(super) fn strip_fallen(
     }
 }
 
-/// A raid that took its prize ends: the raiders go home with the loot.
+/// A raid that took its prize ends: the raiders go home with the loot. A scattered town's camp
+/// looks for the conqueror's next city instead (`muster`).
 fn end_raid(state: &mut GameState, unit: UnitId, at: Hex) {
     let turn = state.turn;
     if let Some(camp) = state
         .barbarians
         .as_mut()
         .and_then(|b| camp_of(b, unit, at))
-        .filter(|c| c.raid.is_some())
+        .filter(|c| c.raid.as_ref().is_some_and(|r| r.foe.is_none()))
     {
         camp.raid = None;
         camp.next_raid_turn = turn + RAID_COOLDOWN;
@@ -1694,17 +1875,9 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         return;
     };
     let (from, at, original_capital) = (victim.owner, victim.pos, victim.original_capital);
+    let legal = crate::limited_wars::legal_if_occupied(state, victim);
     let gold = BURN_GOLD_PER_POP * victim.population.max(1);
-    super::air::lose_city_aircraft(state, city, events);
-    state.cities.remove(&city);
-    for t in state.map.tiles.iter_mut().filter(|t| t.city == Some(city)) {
-        t.city = None;
-        t.owner = None;
-        t.improved = false;
-        t.terrain_improvement = None;
-        t.pillaged = false;
-        t.landmark = None;
-    }
+    super::cities::remove_city(state, city, events);
     add_plunder(state, unit, at, gold);
     end_raid(state, unit, at);
     events.push(Event::CityRazed {
@@ -1718,7 +1891,7 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         camp: None,
         ordered: false,
         occupied: false,
-        bombed: false,
+        legal,
     });
 }
 
@@ -1821,19 +1994,7 @@ pub fn raise_rebels(state: &mut GameState, p: PlayerId) -> Vec<UnitId> {
     let mut uprisings = Vec::new();
     for id in &rebels {
         let u = state.units.get_mut(id).expect("rebel");
-        u.owner = PlayerId::BARBARIAN;
-        u.goto = None;
-        u.path.clear();
-        u.path_stop_on_block = false;
-        u.automation = None;
-        u.standing_order = None;
-        u.needs_orders = false;
-        u.blocked_turns = 0;
-        u.attack_target = None;
-        u.fortify = 0;
-        u.attack_revealed_to.clear();
-        u.attack_revealed_turn = None;
-        u.attack_revealed_at = None;
+        turn_barbarian(u);
         let pos = u.pos;
         if let Some((city, _)) = targets.iter().min_by_key(|(c, h)| (h.distance(pos), *c)) {
             uprisings.push((*id, *city));
@@ -1975,7 +2136,7 @@ pub fn end_of_turn(before: &GameState, state: &mut GameState, events: &mut Vec<E
     }
     barb.camps = kept;
     spawn_camps(state, &mut barb, events);
-    muster(state, &mut barb);
+    muster(state, &mut barb, events);
     state.barbarians = Some(barb);
 }
 
@@ -2248,8 +2409,9 @@ fn pick_site(state: &GameState, barb: &BarbarianState, seen: &BitSet) -> Option<
 }
 
 /// Raid waves and each camp's slow timer.
-fn muster(state: &mut GameState, barb: &mut BarbarianState) {
+fn muster(state: &mut GameState, barb: &mut BarbarianState, events: &mut Vec<Event>) {
     let (melee, ranged) = unit_kinds(state);
+    let price = data::unit_stats(melee).cost;
     for camp in &mut barb.camps {
         let healing = camp.raiders.iter().any(|id| {
             let u = state.units.get(id);
@@ -2262,6 +2424,28 @@ fn muster(state: &mut GameState, barb: &mut BarbarianState) {
                 raid.paused += 1;
                 raid.until_turn += 1;
             }
+            // Nobody left to raid with, nobody still to come and no plunder to hire anyone.
+            let spent = raid.to_spawn == 0
+                && camp.raiders.is_empty()
+                && (raid.foe.is_none() || camp.plunder < price);
+            // A scattered town's raid moves on when its city is lost, sold or looted.
+            if let Some(foe) = raid.foe
+                && !spent
+                && !raid.on(state, &barb.looted)
+            {
+                match foe_city(state, &barb.looted, foe, camp.pos) {
+                    Some(city) if state.turn < raid.until_turn => {
+                        raid.city = city.id;
+                        events.push(Event::BarbarianRaidLaunched {
+                            camp: camp.id,
+                            city: city.id,
+                            owner: foe,
+                            direction: direction(city.pos, camp.pos).into(),
+                        });
+                    }
+                    _ => raid.until_turn = state.turn,
+                }
+            }
             if !state.cities.contains_key(&raid.city) || state.turn >= raid.until_turn {
                 camp.raid = None;
                 camp.next_raid_turn = state.turn + RAID_COOLDOWN;
@@ -2272,17 +2456,18 @@ fn muster(state: &mut GameState, barb: &mut BarbarianState) {
                         camp.raiders.push(spawn(state, kind, h));
                         raid.to_spawn -= 1;
                         raid.next_spawn_turn = state.turn + RAID_SPAWN_INTERVAL;
-                        // The last to join starts the clock.
-                        raid.until_turn = state.turn + RAID_TURNS;
+                        // The last to join starts the clock, except on a conqueror (`scatter_town`).
+                        if raid.foe.is_none() {
+                            raid.until_turn = state.turn + RAID_TURNS;
+                        }
                     }
                 }
-            } else if camp.raiders.is_empty() {
+            } else if spent {
                 camp.raid = None;
                 camp.next_raid_turn = state.turn + RAID_COOLDOWN;
             }
         }
         // Plunder buys more raiders, up to `MAX_ARMY`: melee, with one ranged unit in the army.
-        let price = data::unit_stats(melee).cost;
         while camp.plunder >= price && camp.raiders.len() < MAX_ARMY {
             let has_ranged = camp
                 .raiders

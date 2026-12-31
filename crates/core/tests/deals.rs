@@ -737,7 +737,7 @@ fn iron_trade(to: u8, gold: i32, amount: i32) -> Order {
         gold,
         0,
         vec![diplomacy::ResourceTerm {
-            resource: Resource::Iron,
+            resource: SupplyKind::Iron,
             amount,
         }],
     )
@@ -757,7 +757,7 @@ fn the_same_teammate_must_have_both_the_road_and_the_requested_iron() {
         0,
         0,
         vec![diplomacy::ResourceTerm {
-            resource: Resource::Iron,
+            resource: SupplyKind::Iron,
             amount: -1,
         }],
     );
@@ -851,7 +851,7 @@ fn a_deal_swaps_one_resource_for_another() {
         TreatyKind::Trade,
         0,
         0,
-        vec![term(Resource::Iron, 12), term(Resource::Niter, -9)],
+        vec![term(SupplyKind::Iron, 12), term(SupplyKind::Niter, -9)],
     );
     let (s, _) = step(&s, &[(0, vec![swap])]);
     let id = proposal_id(&s);
@@ -859,6 +859,103 @@ fn a_deal_swaps_one_resource_for_another() {
     let stock = |p| s.player(PlayerId(p)).stock.clone();
     assert_eq!(stock(0), [(SupplyKind::Niter, 9)].into());
     assert_eq!(stock(1), [(SupplyKind::Iron, 12)].into());
+}
+
+/// Two empires with Industry and every technology, and nothing in stock.
+fn industry_game() -> GameState {
+    let mut s = game(2, true);
+    s.setup.industry = true;
+    s.setup = legatum_core::industry::apply(&s.setup.clone());
+    for p in &mut s.players {
+        p.techs.extend(TechId::ALL);
+    }
+    s
+}
+
+fn one_trade(to: u8, resource: SupplyKind, amount: i32) -> Order {
+    let terms = vec![diplomacy::ResourceTerm { resource, amount }];
+    propose_trade(to, TreatyKind::Trade, 0, 0, terms)
+}
+
+#[test]
+fn a_deal_moves_every_material() {
+    for kind in SupplyKind::ALL {
+        // P0 gives 12, then asks for 12.
+        for (amount, giver, taker) in [(12, 0, 1), (-12, 1, 0)] {
+            let mut s = industry_game();
+            give(&mut s, giver, kind, 15);
+            let (s, _) = step(&s, &[(0, vec![one_trade(1, kind, amount)])]);
+            let id = proposal_id(&s);
+            let (s, _) = step(&s, &[(1, vec![accept(id)])]);
+            let has = |p| held(s.player(PlayerId(p)), kind);
+            assert_eq!((has(giver), has(taker)), (3, 12), "{kind:?}");
+            validation::check_state(&s).unwrap();
+        }
+    }
+}
+
+#[test]
+fn goods_in_a_deal_follow_the_rules_of_raw_resources() {
+    use SupplyKind::{Machines, Oil, Steel};
+    let mut s = industry_game();
+    give(&mut s, 0, Machines, 12);
+    give(&mut s, 1, Machines, 7);
+    let first = |s: &GameState, order| errors(s, 0, &[order]).remove(0);
+    let short = first(&s, one_trade(1, Machines, 13));
+    assert_eq!(short, "This offer gives 13 Machines; you have 12 free");
+    let short = first(&s, one_trade(1, Machines, -8));
+    assert!(
+        short.starts_with("This offer asks for 8 Machines"),
+        "{short}"
+    );
+
+    // Both sides need the technology of the building that makes them, and see the other's free
+    // stock only then.
+    let seen = |s: &GameState| {
+        let v = player_view(s, PlayerId(1));
+        v.diplomacy.spare_supply[&PlayerId(0)]
+            .get(&Machines)
+            .copied()
+    };
+    assert_eq!(seen(&s), Some(12));
+    let tech = market::needs(&s, PlayerId(0), Machines).unwrap();
+    for (lacks, says) in [
+        (0, "You can't make Machines yet"),
+        (1, "Switzerland · AI 2 can't make Machines yet"),
+    ] {
+        let mut s = s.clone();
+        s.player_mut(PlayerId(lacks)).techs.remove(&tech);
+        assert_eq!(first(&s, one_trade(1, Machines, 5)), says);
+        assert_eq!(seen(&s), None);
+    }
+
+    // The works and the market leave alone what an open offer promises.
+    let city = s.cities_of(PlayerId(0)).next().unwrap().id;
+    economy::install_building(s.cities.get_mut(&city).unwrap(), BuildingKind::Factory);
+    give(&mut s, 0, Steel, 30);
+    give(&mut s, 0, Oil, 30);
+    let machines = |s: &GameState| held(s.player(PlayerId(0)), Machines);
+    assert!(machines(&step(&s, &[]).0) > 12, "the Factory runs");
+    let (s, _) = step(&s, &[(0, vec![one_trade(1, Steel, 30)])]);
+    assert_eq!(machines(&s), 12);
+    assert_eq!(market::can_sell(&s, PlayerId(0), Steel), 0);
+}
+
+#[test]
+fn old_offers_of_raw_resources_still_load() {
+    let load = |name: &str| {
+        let json = format!(r#"{{"resource":"{name}","amount":3}}"#);
+        serde_json::from_str::<diplomacy::ResourceTerm>(&json)
+            .unwrap()
+            .resource
+    };
+    for kind in SupplyKind::ALL {
+        if let Some(raw) = kind.as_resource() {
+            let name = serde_json::to_value(raw).unwrap();
+            assert_eq!(load(name.as_str().unwrap()), kind);
+        }
+    }
+    assert_eq!(load("Lithium"), SupplyKind::Silicon);
 }
 
 #[test]
@@ -901,7 +998,7 @@ fn resource_terms_need_the_reveal_the_stock_and_no_double_promise() {
         0,
         0,
         vec![diplomacy::ResourceTerm {
-            resource: Resource::Iron,
+            resource: SupplyKind::Iron,
             amount: 1,
         }],
     );
@@ -918,20 +1015,20 @@ fn resource_terms_need_the_reveal_the_stock_and_no_double_promise() {
         assert!(refused.contains(says), "{refused}");
     }
 
-    // Both reveal Iron: non-strategic resource is refused.
+    // Goods exist only with Industry.
     s.player_mut(PlayerId(1)).techs.insert(TechId::IronWorking);
     s.player_mut(PlayerId(2)).techs.insert(TechId::IronWorking);
-    let bonus = propose_trade(
+    let goods = propose_trade(
         1,
         TreatyKind::Trade,
         0,
         0,
         vec![diplomacy::ResourceTerm {
-            resource: Resource::Wheat,
+            resource: SupplyKind::Steel,
             amount: 1,
         }],
     );
-    assert!(errors(&s, 0, &[bonus])[0].contains("not a strategic resource"));
+    assert!(errors(&s, 0, &[goods])[0].contains("This game has no Steel"));
 
     // Exceeding spare (3 > 2) is refused.
     let too_much = propose_trade(
@@ -940,7 +1037,7 @@ fn resource_terms_need_the_reveal_the_stock_and_no_double_promise() {
         0,
         0,
         vec![diplomacy::ResourceTerm {
-            resource: Resource::Iron,
+            resource: SupplyKind::Iron,
             amount: 3,
         }],
     );
@@ -957,7 +1054,7 @@ fn resource_terms_need_the_reveal_the_stock_and_no_double_promise() {
                 0,
                 0,
                 vec![diplomacy::ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: 2,
                 }],
             ),
@@ -967,7 +1064,7 @@ fn resource_terms_need_the_reveal_the_stock_and_no_double_promise() {
                 0,
                 0,
                 vec![diplomacy::ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: 1,
                 }],
             ),
@@ -998,7 +1095,7 @@ fn public_spare_supply_exposes_met_mutually_revealed_resources_only() {
         v1.diplomacy
             .spare_supply
             .get(&PlayerId(0))
-            .and_then(|m| m.get(&Resource::Iron)),
+            .and_then(|m| m.get(&SupplyKind::Iron)),
         Some(&2)
     );
 
@@ -1121,7 +1218,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
                 0,
                 0,
                 vec![diplomacy::ResourceTerm {
-                    resource: Resource::Niter,
+                    resource: SupplyKind::Niter,
                     amount: 2,
                 }],
             ),
@@ -1132,11 +1229,11 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
                 0,
                 vec![
                     diplomacy::ResourceTerm {
-                        resource: Resource::Iron,
+                        resource: SupplyKind::Iron,
                         amount: 2,
                     },
                     diplomacy::ResourceTerm {
-                        resource: Resource::Niter,
+                        resource: SupplyKind::Niter,
                         amount: 2,
                     },
                 ],
@@ -1147,7 +1244,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
                 0,
                 0,
                 vec![diplomacy::ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: 2,
                 }],
             ),
@@ -1182,11 +1279,11 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
             0,
             vec![
                 diplomacy::ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: -1,
                 },
                 diplomacy::ResourceTerm {
-                    resource: Resource::Niter,
+                    resource: SupplyKind::Niter,
                     amount: -1,
                 },
             ],
@@ -1216,11 +1313,11 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
             0,
             vec![
                 diplomacy::ResourceTerm {
-                    resource: Resource::Niter,
+                    resource: SupplyKind::Niter,
                     amount: 1,
                 },
                 diplomacy::ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: -1,
                 },
             ],
@@ -1242,7 +1339,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
                 0,
                 0,
                 vec![diplomacy::ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: 2,
                 }],
             )],
@@ -1258,7 +1355,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
                 0,
                 0,
                 vec![diplomacy::ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: -2,
                 }],
             )],
@@ -1276,7 +1373,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
                 0,
                 0,
                 vec![diplomacy::ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: -2,
                 }],
             )],
@@ -1307,7 +1404,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
             i32::MIN,
             i32::MIN,
             vec![diplomacy::ResourceTerm {
-                resource: Resource::Iron,
+                resource: SupplyKind::Iron,
                 amount: i32::MIN,
             }],
         )],
@@ -1327,7 +1424,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
                     0,
                     0,
                     vec![diplomacy::ResourceTerm {
-                        resource: Resource::Iron,
+                        resource: SupplyKind::Iron,
                         amount: 2,
                     }],
                 ),
@@ -1337,7 +1434,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
                     0,
                     0,
                     vec![diplomacy::ResourceTerm {
-                        resource: Resource::Iron,
+                        resource: SupplyKind::Iron,
                         amount: 2,
                     }],
                 ),
@@ -1373,7 +1470,7 @@ fn requested_and_bundled_resources_move_with_peace_alliance_and_open_borders() {
         0,
         0,
         vec![diplomacy::ResourceTerm {
-            resource: Resource::Iron,
+            resource: SupplyKind::Iron,
             amount: -1,
         }],
     );
@@ -1392,7 +1489,7 @@ fn requested_and_bundled_resources_move_with_peace_alliance_and_open_borders() {
         0,
         0,
         vec![diplomacy::ResourceTerm {
-            resource: Resource::Iron,
+            resource: SupplyKind::Iron,
             amount: -2,
         }],
     );
@@ -1405,7 +1502,7 @@ fn requested_and_bundled_resources_move_with_peace_alliance_and_open_borders() {
         0,
         0,
         vec![diplomacy::ResourceTerm {
-            resource: Resource::Iron,
+            resource: SupplyKind::Iron,
             amount: 1,
         }],
     );
@@ -1432,7 +1529,7 @@ fn requested_and_bundled_resources_move_with_peace_alliance_and_open_borders() {
         0,
         0,
         vec![diplomacy::ResourceTerm {
-            resource: Resource::Iron,
+            resource: SupplyKind::Iron,
             amount: 1,
         }],
     );
@@ -1853,7 +1950,7 @@ fn cancelling_a_contract_releases_its_food_and_gold_before_signing() {
             gold_per_turn: 1,
             food_per_turn: 1,
             resources: vec![diplomacy::ResourceTerm {
-                resource: Resource::Iron,
+                resource: SupplyKind::Iron,
                 amount: 1,
             }],
         };

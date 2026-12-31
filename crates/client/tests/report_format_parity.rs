@@ -1168,7 +1168,7 @@ fn combined_assault_split_counterattack_and_city_garrison_capture() {
     assert_eq!(lines.len(), 1);
     assert_eq!(
         lines[0].text,
-        "India's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites; the attackers shared its counterattack: −7 each"
+        "India's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites. The attackers shared its counterattack: −7 each"
     );
     assert_eq!(lines[0].tone, Tone::Good);
 
@@ -1181,7 +1181,7 @@ fn combined_assault_split_counterattack_and_city_garrison_capture() {
     assert_eq!(held.len(), 1);
     assert_eq!(
         held[0].text,
-        "India's Spearman held at Tessitura (12 health left) against a combined assault by your Spartan Hoplite and Pikeman; the attackers shared its counterattack: −11, −10"
+        "India's Spearman held at Tessitura (12 health left) against a combined assault by your Spartan Hoplite and Pikeman. The attackers shared its counterattack: −11, −10"
     );
 
     // City + garrison captured in one combined line.
@@ -2814,7 +2814,7 @@ fn city_sacks_and_gradual_razing() {
                 camp: Some(hex(3, 2)),
                 ordered: false,
                 occupied: false,
-                bombed: false,
+                legal: None,
             }
         )
         .text,
@@ -2834,7 +2834,7 @@ fn city_sacks_and_gradual_razing() {
                 camp: None,
                 ordered: true,
                 occupied: false,
-                bombed: false,
+                legal: None,
             }
         )
         .text,
@@ -2855,6 +2855,7 @@ fn city_sacks_and_gradual_razing() {
         ),
         (
             Event::CityRazed {
+                legal: None,
                 city,
                 from: PlayerId(2),
                 by: PlayerId(0),
@@ -2864,7 +2865,6 @@ fn city_sacks_and_gradual_razing() {
                 camp: None,
                 ordered: true,
                 occupied: false,
-                bombed: false,
                 food: Some(10),
             },
             "and gained 10 Food",
@@ -2898,7 +2898,7 @@ fn city_sacks_and_gradual_razing() {
                 ordered: true,
                 occupied: true,
                 food: None,
-                bombed: false,
+                legal: None,
             }
         )
         .text,
@@ -3204,7 +3204,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
         "Your 2 Bombers struck Rome's city Tithe Station: 75 total damage (0 health left)"
     );
 
-    // CityBombarded overkill & folding into bombed CityRazed; non-bombed sack stays separate.
+    // CityBombarded: overkill, a shot at the last population, and a sack the same turn as its own line.
     let surv_bomb = format_one(
         &city_after,
         Event::CityBombarded {
@@ -3221,39 +3221,54 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
         surv_bomb.text,
         "Rome's city Tithe Station lost 1 population to your air strikes spilling past its garrison: 2 left"
     );
-    let fatal_bomb = format_events(
-        None,
+    let floored = format_one(
+        &city_after,
+        Event::CityBombarded {
+            city: foe_city,
+            owner: PlayerId(1),
+            by: PlayerId(0),
+            at: hex(2, 2),
+            population_lost: 0,
+            population_left: 1,
+            overkill: 0,
+        },
+    );
+    assert_eq!(
+        floored.text,
+        "Rome's city Tithe Station lost no population to your bombardment: ranged attacks can't kill the last one"
+    );
+    // A shot that did nothing gets no line of its own; without the city's line, it takes no health off.
+    let folded = format_events(
+        Some(&city_before),
         &city_after,
         &complete(vec![
+            city_strike(bombers[0], 0),
             Event::CityBombarded {
                 city: foe_city,
                 owner: PlayerId(1),
                 by: PlayerId(0),
                 at: hex(2, 2),
-                population_lost: 1,
-                population_left: 0,
-                overkill: 1,
-            },
-            Event::CityRazed {
-                food: None,
-                city: foe_city,
-                from: PlayerId(1),
-                by: PlayerId(0),
-                at: hex(2, 2),
-                original_capital: false,
-                sack_gold: None,
-                camp: None,
-                ordered: false,
-                occupied: false,
-                bombed: true,
+                population_lost: 0,
+                population_left: 1,
+                overkill: 0,
             },
         ]),
     );
-    assert_eq!(fatal_bomb.len(), 1);
-    assert_eq!(
-        fatal_bomb[0].text,
-        "You destroyed Rome's city Tithe Station: its last population killed by air strikes spilling past its garrison"
+    assert_eq!(folded.len(), 1);
+    assert_eq!(folded[0].text, floored.text);
+    let wasted = format_events(
+        Some(&city_before),
+        &city_after,
+        &complete(vec![city_strike(bombers[0], 0)]),
     );
+    assert!(
+        wasted[0]
+            .text
+            .ends_with(": no damage (already at 0 health)"),
+        "{}",
+        wasted[0].text
+    );
+    assert_eq!(wasted[0].tone, Tone::Neutral);
     let separate_sack = format_events(
         None,
         &city_after,
@@ -3278,7 +3293,7 @@ fn air_strike_volleys_bombardment_losses_and_single_death_rules() {
                 camp: None,
                 ordered: false,
                 occupied: false,
-                bombed: false,
+                legal: None,
             },
         ]),
     );
@@ -3645,4 +3660,278 @@ fn interception_report_lines_and_helper_formatters() {
     assert_eq!(plural_unit("Galley"), "Galleys");
     assert_eq!(with_the("Celts"), "the Celts");
     assert_eq!(with_the("Mongols & Rome"), "the Mongols and Rome");
+}
+
+/// Payments for cities handed back, as each reader sees them; the same table is in
+/// `app/src/peacePayments.test.tsx`.
+#[test]
+fn peace_payments_name_who_pays_and_who_is_paid() {
+    use Faction::{Germany, India, Mongols, Rome};
+    let (v, ..) = base_view([Rome, India, Mongols, Germany], [0, 0, 1, 2]);
+    let say = |event: serde_json::Value| {
+        let event = serde_json::from_value::<Event>(event).unwrap();
+        format_one(&v, event)
+    };
+    let paid = |from: u8, to: u8, more: serde_json::Value| {
+        let mut e = serde_json::json!({
+            "type": "ConcessionDelivered", "proposal": 4, "from": from, "to": to,
+            "resource": "Coal", "due": 4, "paid": 4, "through": 148
+        });
+        let more = more.as_object().unwrap().clone();
+        e.as_object_mut().unwrap().extend(more);
+        let line = say(e);
+        (line.text, line.tone)
+    };
+    use Tone::{Bad, Good, Neutral};
+    let cases = [
+        (
+            3,
+            0,
+            r#"{"first":true,"gold":180}"#,
+            "Germany paid 180 Gold and the first 4 Coal",
+            Good,
+        ),
+        (
+            0,
+            3,
+            r#"{"first":true,"gold":180}"#,
+            "You paid Germany 180 Gold and the first 4 Coal",
+            Neutral,
+        ),
+        (
+            2,
+            0,
+            r#"{"first":true,"paid":2}"#,
+            "The Mongols paid 2 of the first 4 Coal",
+            Bad,
+        ),
+        (3, 0, r#"{"paid":2}"#, "Germany paid 2 of 4 Coal", Bad),
+        (0, 3, r#"{"paid":2}"#, "You paid Germany 2 of 4 Coal", Bad),
+        (
+            3,
+            1,
+            r#"{"paid":2}"#,
+            "Germany paid India 2 of 4 Coal",
+            Neutral,
+        ),
+        (3, 0, "{}", "Germany paid the full 4 Coal again", Good),
+        (
+            0,
+            2,
+            "{}",
+            "You paid the Mongols the full 4 Coal again",
+            Neutral,
+        ),
+        (
+            3,
+            0,
+            r#"{"total":118}"#,
+            "Germany made the last Coal payment",
+            Good,
+        ),
+        (
+            0,
+            3,
+            r#"{"total":118,"paid":1}"#,
+            "You made the last Coal payment to Germany",
+            Neutral,
+        ),
+        (
+            3,
+            0,
+            r#"{"at_once":true,"due":40,"paid":15,"gold":45,"gold_due":100}"#,
+            "Germany paid 45 of 100 Gold and 15 of 40 Coal for Peace",
+            Bad,
+        ),
+        (
+            3,
+            0,
+            r#"{"at_once":true,"resource":null,"due":0,"paid":0,"gold":180}"#,
+            "Germany paid 180 Gold for Peace",
+            Good,
+        ),
+    ];
+    for (from, to, more, text, tone) in cases {
+        let more = serde_json::from_str(more).unwrap();
+        assert_eq!(paid(from, to, more), (text.to_string(), tone));
+    }
+    let ended = |from: u8, to: u8, fallen: Option<u8>| {
+        let line = say(serde_json::json!({
+            "type": "ConcessionCancelled", "proposal": 4, "from": from, "to": to,
+            "resource": "Coal", "left": 18, "fallen": fallen
+        }));
+        line.text
+    };
+    assert_eq!(
+        ended(3, 0, None),
+        "War with Germany ended the Coal payments"
+    );
+    assert_eq!(
+        ended(0, 2, None),
+        "War with the Mongols ended the Coal payments"
+    );
+    assert_eq!(
+        ended(3, 1, None),
+        "War between India and Germany ended the Coal payments"
+    );
+    assert_eq!(
+        ended(3, 0, Some(3)),
+        "Germany was eliminated, so the Coal payments ended"
+    );
+    assert_eq!(
+        ended(0, 2, Some(2)),
+        "The Mongols were eliminated, so the Coal payments ended"
+    );
+    assert_eq!(
+        ended(3, 1, Some(3)),
+        "Germany was eliminated, so the Coal payments to India ended"
+    );
+
+    // The Gold that moved has no line of its own beside the payment it belongs to.
+    let gold = |amount| Event::GoldGiven {
+        from: PlayerId(3),
+        to: PlayerId(0),
+        amount,
+    };
+    let payment: Event = serde_json::from_value(serde_json::json!({
+        "type": "ConcessionDelivered", "proposal": 4, "from": 3, "to": 0, "gold": 180, "at_once": true
+    }))
+    .unwrap();
+    let texts = |amount| {
+        let lines = format_events(None, &v, &complete(vec![gold(amount), payment.clone()]));
+        lines.len()
+    };
+    assert_eq!((texts(180), texts(25)), (1, 2));
+}
+
+#[test]
+fn a_short_market_order_says_why() {
+    let (mut v, ..) = base_view(
+        [
+            Faction::Switzerland,
+            Faction::India,
+            Faction::Mongols,
+            Faction::Rome,
+        ],
+        [0, 0, 1, 2],
+    );
+    let bought = |player, short, rivals: &[u8], unmet_rivals| Event::MarketBought {
+        player: PlayerId(player),
+        kind: legatum_core::industry::SupplyKind::Machines,
+        asked: 100,
+        filled: 80,
+        gold: 3_000,
+        max_gold: 3_200,
+        short: Some(short),
+        rivals: rivals.iter().map(|&p| PlayerId(p)).collect(),
+        unmet_rivals,
+    };
+    use legatum_core::events::BuyShort::{Limit, Shared, Treasury};
+    let mine = format_one(&v, bought(0, Limit, &[2], false));
+    assert_eq!(
+        mine.text,
+        "You got only 80 of 100 Machines for 3000 Gold: the Mongols bought too, so all 100 cost more than your limit of 3200 Gold."
+    );
+    assert_eq!((mine.weight, mine.tone), (2, Tone::Bad));
+    assert_eq!(
+        format_one(&v, bought(0, Treasury, &[], false)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: you ran out of Gold."
+    );
+    assert_eq!(
+        format_one(&v, bought(1, Limit, &[2], true)).text,
+        "India got only 80 of 100 Machines for 3000 Gold: the Mongols and others bought too, so all 100 cost more than the limit of 3200 Gold."
+    );
+    assert_eq!(
+        format_one(&v, bought(1, Treasury, &[2], false)).text,
+        "India got only 80 of 100 Machines for 3000 Gold: the Mongols bought too, and India ran out of Gold."
+    );
+    assert_eq!(
+        format_one(&v, bought(0, Shared, &[2], false)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: the Mongols bought too, and the last ones went to them."
+    );
+    assert_eq!(
+        format_one(&v, bought(0, Shared, &[], true)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: other empires bought too, and the last ones went to them."
+    );
+    for (rivals, unmet) in [(&[1, 2, 3][..], false), (&[1, 2][..], true)] {
+        assert_eq!(
+            format_one(&v, bought(0, Limit, rivals, unmet)).text,
+            "You got only 80 of 100 Machines for 3000 Gold: India and others bought too, so all 100 cost more than your limit of 3200 Gold."
+        );
+    }
+    assert_eq!(
+        format_one(&v, bought(0, Limit, &[1, 2], false)).text,
+        "You got only 80 of 100 Machines for 3000 Gold: India and the Mongols bought too, so all 100 cost more than your limit of 3200 Gold."
+    );
+    let none = |asked| Event::MarketBought {
+        player: PlayerId(0),
+        kind: legatum_core::industry::SupplyKind::Machines,
+        asked,
+        filled: 0,
+        gold: 0,
+        max_gold: 5,
+        short: Some(Limit),
+        rivals: Vec::new(),
+        unmet_rivals: false,
+    };
+    assert_eq!(
+        format_one(&v, none(100)).text,
+        "You got none of the 100 Machines: all 100 cost more than your limit of 5 Gold."
+    );
+    assert_eq!(
+        format_one(&v, none(1)).text,
+        "You got no Machines: 1 cost more than your limit of 5 Gold."
+    );
+    let sold = |player, filled, standing, short| Event::MarketSold {
+        player: PlayerId(player),
+        kind: legatum_core::industry::SupplyKind::Iron,
+        asked: 40,
+        filled,
+        standing,
+        gold: filled * 3,
+        short,
+    };
+    use legatum_core::events::SellShort::{Price, Stock};
+    for (event, text) in [
+        (
+            sold(0, 30, 0, Some(Stock)),
+            "You sold 30 of 40 Iron for 90 Gold. You had only 30 free to sell.",
+        ),
+        (
+            sold(1, 0, 0, Some(Stock)),
+            "India sold none of the 40 Iron. India had none free to sell.",
+        ),
+        (
+            sold(0, 40, 40, None),
+            "Your every-turn sale sold 40 Iron for 120 Gold",
+        ),
+        (
+            sold(0, 40, 30, None),
+            "You sold 40 Iron for 120 Gold. Your every-turn sale made up 30 of them.",
+        ),
+        (
+            sold(0, 30, 10, Some(Price)),
+            "You sold 30 of 40 Iron for 90 Gold. You kept 10, which would have sold for less than 1 Gold each.",
+        ),
+        (
+            sold(0, 39, 39, Some(Price)),
+            "Your every-turn sale sold 39 of 40 Iron for 117 Gold. You kept 1, which would have sold for less than 1 Gold.",
+        ),
+        (
+            sold(0, 0, 0, Some(Price)),
+            "You sold none of the 40 Iron, because they would have sold for less than 1 Gold each.",
+        ),
+        (
+            sold(1, 30, 0, Some(Price)),
+            "India sold 30 of 40 Iron for 90 Gold. India kept 10, which would have sold for less than 1 Gold each.",
+        ),
+    ] {
+        assert_eq!(format_one(&v, event).text, text);
+    }
+    // An empire you have not met is never named, even if an event does.
+    v.diplomacy.met.clear();
+    v.diplomacy.relations.clear();
+    let hidden = format_one(&v, bought(0, Limit, &[2], false)).text;
+    assert!(!hidden.contains("Mongol"), "{hidden}");
+    assert!(hidden.contains("other empires bought too"), "{hidden}");
 }
