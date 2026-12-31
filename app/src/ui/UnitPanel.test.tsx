@@ -9,7 +9,9 @@ import { useGame } from '../store';
 import { useAdvisor } from './advisorModel';
 import { RemoteClient } from '../remote';
 import { tileIndex } from '../hex';
-import type { PlayerView, UnitView } from '../types';
+import type { Event, PlayerView, UnitView } from '../types';
+import { buildCombatPlan, fightsOver } from '../map/combatFx';
+import { useCombatFx } from '../feel';
 import { stockRow } from '../test/stockFixture';
 import { unitsNeedingOrders } from '../orders';
 import { foundCitySelected, healBlocker, healForecast, upgradeSelected } from '../commands';
@@ -941,3 +943,39 @@ it('shows Inca Hills/Forest 1-move tooltip with river caveat for Scout and Settl
   }
 });
 
+
+it('keeps the health and battles from before until the unit\'s own fights are over, and every order on the new state (#4453)', async () => {
+  const { view, unit } = await spearman({ tech: true, owned: true, gold: 100 });
+  useCombatFx.getState().update({ enabled: true });
+  const foe = { ...unit, id: 902, owner: 1, pos: { q: unit.pos.q + 1, r: unit.pos.r } };
+  const before = { ...view, units: [{ ...unit, hp: 100, record: undefined }, foe] } as PlayerView;
+  const hurt = { ...unit, hp: 40, record: { battles: 1, kills: 0, cities: 0 } } as unknown as UnitView;
+  const after = { ...view, units: [hurt, foe] } as PlayerView;
+  const events = [{ type: 'Battle', attacker: unit.id, attacker_owner: view.me, defender: { kind: 'Unit', unit: 902, owner: 1, unit_kind: 'Spearman' }, at: foe.pos, attacker_at: unit.pos,
+    damage_to_attacker: 60, damage_to_defender: 10, attacker_hp_after: 40, defender_hp_after: 90, ranged: false, meeting: false }] as unknown as Event[];
+  const plan = buildCombatPlan(events, before, after, { queue: true })!, over = fightsOver(plan, unit.id)!;
+  expect(over).toBeGreaterThan(0);
+  expect(fightsOver(plan, 12345)).toBeNull();
+  const show = (anim: object | null) => act(() => { useGame.setState({ views: [after], seat: 0, orders: [[]], anim: anim as never }); root.render(<UnitPanel unit={hurt} view={after} />); });
+  const seen = () => ({ health: container.querySelector('.hp-bar + b')!.textContent, battles: !!container.querySelector('[data-testid="unit-battle-record"]') });
+  const buttons = () => [...container.querySelectorAll<HTMLButtonElement>('.actions button')].map((b) => `${b.textContent} ${b.disabled}`);
+  const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null, before };
+  show(null);
+  expect(seen()).toEqual({ health: '40', battles: true });
+  const offered = buttons();
+  expect(offered.some((b) => b.startsWith('Heal'))).toBe(true);
+  show({ ...anim, hold: true });
+  act(() => vi.advanceTimersByTime(over + 1000));
+  expect(seen()).toEqual({ health: '100', battles: false });
+  show({ ...anim, start: performance.now() });
+  act(() => vi.advanceTimersByTime(over - 50));
+  expect(seen()).toEqual({ health: '100', battles: false });
+  expect(buttons()).toEqual(offered);
+  act(() => vi.advanceTimersByTime(100));
+  expect(seen()).toEqual({ health: '40', battles: true });
+  // With map animations off there is nothing to wait for.
+  act(() => useCombatFx.getState().update({ enabled: false }));
+  show({ ...anim, start: performance.now() });
+  expect(seen()).toEqual({ health: '40', battles: true });
+  act(() => useCombatFx.getState().update({ enabled: true }));
+});

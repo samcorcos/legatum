@@ -22,8 +22,10 @@ import { cancelFeedback, useCombatFx } from '../feel';
 import { knownLegalSite, settlementSite } from '../settlement';
 import { hexAt } from '../hex';
 import { setOverlay } from './overlays';
-import { buildCombatPlan } from './combatFx';
+import { buildCombatPlan, captureTime } from './combatFx';
+import { playedBoard } from './playedBoard';
 import { Game } from '../wasm-pkg/legatum.js';
+import type { Event, PlayerView } from '../types';
 
 // Settings offers 3D only in a build that asks for it (LEGATUM_WEB_MAP=1), in a browser with a GPU.
 vi.hoisted(() => {
@@ -2039,4 +2041,29 @@ describe('MapCanvas camera driver & gesture hardening (#3254)', () => {
       map.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 6, pointerType: 'mouse', bubbles: true }));
     });
   });
+});
+
+it('keeps a city its owner\'s on the 2D map until the fight that takes it has played (#4453)', () => {
+  const base = useGame.getState().views![0], at = { q: 12, r: 12 }, from = { q: 13, r: 12 };
+  const town = { id: 77, owner: 0, name: 'Aarau', pos: at, population: 3, hp: 20, max_hp: 200, visible: true };
+  const taker = { ...base.units[0]!, id: 902, owner: 1, pos: from, hp: 100 };
+  // Its fall takes it out of sight, as in the sweep: no flip is planned for it, and only the board holds it back.
+  const tiles = base.tiles.map((t, i) => i === tileIndex(at, base.width, base.height) ? { ...t, explored: true, visible: false } : t);
+  const before = { ...base, cities: [town], units: [taker] } as unknown as PlayerView;
+  const after = { ...base, tiles, cities: [{ ...town, owner: 1, hp: 0, visible: false }], units: [{ ...taker, pos: at }] } as unknown as PlayerView;
+  const events = [
+    { type: 'Battle', attacker: 902, attacker_owner: 1, defender: { kind: 'City', city: 77, owner: 0 }, at, attacker_at: from,
+      damage_to_attacker: 0, damage_to_defender: 20, attacker_hp_after: 100, defender_hp_after: 0, ranged: false, meeting: false },
+    { type: 'UnitMoved', unit: 902, owner: 1, from, to: at },
+    { type: 'CityCaptured', city: 77, from: 0, to: 1 },
+  ] as unknown as Event[];
+  const plan = buildCombatPlan(events, before, after, { queue: true })!, falls = captureTime(plan, at)!;
+  expect(falls).toBeGreaterThan(plan.queue!.beats[0]!.start);
+  const start = performance.now(), board = playedBoard(events, before, after, plan.queue!.start, plan, null)!;
+  act(() => useGame.setState({ views: [after], anim: { start, duration: 0, rate: 1, paths: new Map(), plan, moments: null, board } }));
+  const owner = (t: number) => { frame(start + t); return vi.mocked(draw).mock.lastCall![1].view.cities[0]!.owner; };
+  expect(vi.mocked(draw).mock.lastCall![1].cam.table).toBeUndefined();
+  expect([owner(1), owner(falls - 1), owner(board.total + 1)]).toEqual([0, 0, 1]);
+  // The game itself has the new state throughout.
+  expect(useGame.getState().views![0]!.cities[0]!.owner).toBe(1);
 });

@@ -1229,7 +1229,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       get unitBadges() { return unitHits.current; },
       /** The city pins as last drawn. */
       get cityPins() { return pinHits.current; },
-      /** While a turn plays back on the 3D table: this seat's view before it, which the board may still show. */
+      /** While a turn plays back: this seat's view before it, which the board may still show. */
       get playedFrom() { return playedFrom.current; },
       /** Frame timing: { frames, drawMs, maxMs, workMs } since the last reset(). */
       perf,
@@ -1429,9 +1429,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // Map animations Off is the reduced-motion map: units step straight to where they ended.
       // Payoff moments (momentFx.ts) on the same speed-scaled clock as the combat playback.
       const onTable = !!cam.current.table;
-      // The table shows the board as far as the turn has played.
-      const played = onTable && !still && f.anim?.board && hideUnmetLandmarks(f.anim.board.after) === f.view && animT < f.anim.board.total ? f.anim.board : null;
-      const mplan = !still ? (onTable && f.anim?.board?.moments) || f.anim?.moments || null : null;
+      // Both maps show the board as far as the turn has played.
+      const played = !still && f.anim?.board && hideUnmetLandmarks(f.anim.board.after) === f.view && animT < f.anim.board.total ? f.anim.board : null;
+      const mplan = !still ? f.anim?.board?.moments || f.anim?.moments || null : null;
       const mT = mplan && f.anim ? animT : -1;
       const momentsRunning = !!mplan && momentsLive(mplan, mT);
       const glideRunning = !plan && !still && !!f.anim && f.anim.paths.size > 0 && animT < f.anim.duration + 50;

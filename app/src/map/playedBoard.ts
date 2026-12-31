@@ -1,4 +1,4 @@
-// The 3D table while a turn plays back: the board as far as the turn has been played. A town, its walls and its people,
+// The map while a turn plays back, in 2D and in 3D: the board as far as the turn has been played. A town, its walls and its people,
 // a field, a road, a camp or a ruin stays as this seat last saw it until its own event has been on screen (the breach,
 // the capture, the unit's arrival, the production after the moves). Drawn from the new view alone, a siege would show
 // how it ends before the first shot.
