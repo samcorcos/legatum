@@ -98,6 +98,21 @@ describe('a unit\'s badge', () => {
     expect(shotStart(v, at, 'Rome', -1, true).rear).toBeUndefined();
   });
 
+  it('matches each throw to the visible figure, even though the Inca use the Archer icon', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer', owner: 0 }]);
+    for (const [kind, faction, missile] of [['Archer', 'Inca', 'sling']] as const) {
+      const man = { ...v.units[0], kind };
+      for (const near of [false, true]) {
+        expect(shotStart(v, man, faction, -1, near).missile).toBe(missile);
+        expect(shotStart(v, man, undefined, -1, near).missile).toBeUndefined();
+        expect(shotStart(v, { ...man, owner: 255 }, faction, -1, near).missile).toBeUndefined();
+        const water = view([{ pos: { q: 1, r: 1 }, kind, owner: 0 }]);
+        water.tiles[21].terrain = 'Coast';
+        expect(shotStart(water, man, faction, -1, near).missile).toBeUndefined();
+      }
+    }
+  });
+
   it('lets a shot go from the weapon itself, and from the deck on the water', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer' }]), at = v.units[0], usual = { reach: 14, side: 0, high: pieceHeight(v, at, 'Rome') * 0.6, tail: false };
     expect(shotStart(v, at, 'Rome')).toEqual(usual);

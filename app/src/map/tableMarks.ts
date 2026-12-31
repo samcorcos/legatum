@@ -88,6 +88,8 @@ const CHARIOT_SHOT = from(-1, 2, 27, true);
 const KESHIG_SHOT = from(15, -3, 38.5, true);
 /** Germany's Panzer has a longer barrel than the common Tank. */
 const PANZER_SHOT = from(24.4, 0, 14.4);
+// Row 23 is the last pose with the stone in the cradle.
+const SLING: ShotStart = { ...from(10.75, 18.52, 42.53), rear: from(0.75, 18.52, 41.93), missile: 'sling' };
 // Only the near view projects both ends of a held shaft. The point rests at the hand or rail.
 const AIM: Partial<Record<string, ShotStart>> = {
   // Rail at row 22, when the bolt clears the stock.
@@ -101,6 +103,7 @@ export function shotStart(view: PlayerView, u: UnitView, faction: Faction | unde
   const kind = u.kind as UnitKind, own = kind === 'Archer' && faction === 'Egypt' ? CHARIOT_SHOT
     : kind === 'Cataphract' && faction === 'Mongols' ? KESHIG_SHOT
     : kind === 'Tank' && faction === 'Germany' ? PANZER_SHOT
+    : kind === 'Archer' && faction === 'Inca' && !isBarbarian(u.owner) ? SLING
     : near && !isBarbarian(u.owner) ? AIM[unitIconName(kind, faction)] ?? SHOT_START[kind]
     : SHOT_START[kind];
   return own && !isWaterTerrain(tileOf(view, u, home)?.terrain) ? own : from(14, 0, pieceHeight(view, u, faction, home) * 0.6);
