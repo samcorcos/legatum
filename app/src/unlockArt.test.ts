@@ -54,7 +54,9 @@ describe('unlock art lookup', () => {
     expect(effectArtSlugOrUnit('CodeOfLaws', 'Every city claims its best available ring-2 tile')).toEqual({ slug: 'effect-codeoflaws-claim' });
     expect(effectArtSlugOrUnit('IronWorking', 'Mines upgrade: Deep Mine (+1 Production)')).toEqual({ slug: 'improvement-deep-mine' });
     expect(effectArtSlugOrUnit('RecursiveAi', 'Reveal the whole map to your team; units still need sight')).toEqual({ slug: 'effect-recursiveai-map' });
-    expect(effectArtSlugOrUnit('RecursiveAi', '+20% Production in every city')).toEqual({ slug: 'effect-recursiveai' });
+    for (const label of ['+10% Production in every city', '+20% Production in every city', 'After the last technology, research it again: 10% more each time for 10 Microchips']) {
+      expect(effectArtSlugOrUnit('RecursiveAi', label)).toEqual({ slug: 'effect-recursiveai' });
+    }
     expect(effectArtUrl('Irrigation', '+1 Food in every city', 'India', 256)).toMatch(/effect-irrigation-256/);
   });
 

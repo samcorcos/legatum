@@ -208,6 +208,15 @@ impl<'v> PlannedStock<'v> {
         self.shortage(&[kind], None)
     }
 
+    /// Why Recursive AI can't be researched again for want of Microchips.
+    pub(crate) fn microchips_blocker(&self) -> Option<String> {
+        self.shortage(&[SupplyKind::Microchips], None)
+    }
+
+    pub(crate) fn pay_microchips(&mut self) {
+        self.pay(&[SupplyKind::Microchips]);
+    }
+
     /// What `city` builds from now on. The old build's materials are free again.
     pub(crate) fn set_build(&mut self, city: CityId, item: Option<ProductionItem>) {
         match item {
@@ -360,12 +369,24 @@ impl<'v> PlannedStock<'v> {
             .filter_map(|c| Some((c.id, c.detail.as_ref()?.production_queue.clone())))
             .collect();
         let mut bought: BTreeSet<CityId> = BTreeSet::new();
+        // Recursive AI is paid for once: another start is refused, chips or not.
+        let mut repeating = (view.research.again.as_ref()).is_some_and(|again| again.under_way);
         for (index, order) in orders.iter().enumerate() {
             if refused.contains(&index) {
                 continue;
             }
             match order {
                 Order::SetReserve { kind, keep } => self.set_reserve(*kind, *keep),
+                Order::SetResearch {
+                    tech: TechId::RecursiveAi,
+                } if view.research.again.is_some() && !repeating => match self.microchips_blocker()
+                {
+                    Some(reason) => short.push(Shortage { index, reason }),
+                    None => {
+                        self.pay_microchips();
+                        repeating = true;
+                    }
+                },
                 Order::SetProduction { city, item } if queues.contains_key(city) => {
                     if self.start(*city, Some(*item), index, short) {
                         queues.insert(*city, Vec::new());
@@ -587,6 +608,44 @@ mod tests {
             &[0],
             "a build listed before Siege",
         );
+    }
+
+    /// Recursive AI again (`legatum_core::recursive_ai`) takes 10 Microchips from the same stock.
+    #[test]
+    fn a_step_of_recursive_ai_and_a_weapon_share_the_microchips() {
+        let (mut s, [a, _], _) = fixture();
+        s.setup.rule_experiments.industry = true;
+        s.player_mut(ME).techs.extend(TechId::ALL);
+        s.cities.get_mut(&a).unwrap().buildings = [BuildingKind::Factory].into();
+        let again = Order::SetResearch {
+            tech: TechId::RecursiveAi,
+        };
+        let build = Order::SetProduction {
+            city: a,
+            item: ProductionItem::Unit {
+                unit: UnitKind::CombatDrone,
+            },
+        };
+        for orders in [
+            [again.clone(), build.clone()],
+            [build.clone(), again.clone()],
+        ] {
+            for (chips, refused) in [(20, vec![]), (10, vec![1]), (9, vec![0, 1])] {
+                let mut s = s.clone();
+                stock(&mut s, 0, &[(SupplyKind::Microchips, chips)]);
+                assert_as_the_engine(&s, &orders, &refused, &format!("{orders:?}, {chips}"));
+            }
+        }
+        // The engine refuses a second start because one is under way, and it pays no chips.
+        let orders = [again.clone(), again, build];
+        for (chips, refused, short) in [(20, vec![1], vec![]), (10, vec![1, 2], vec![2])] {
+            stock(&mut s, 0, &[(SupplyKind::Microchips, chips)]);
+            let engine = legatum_core::rules::validate_orders(&s, ME, &orders);
+            assert_eq!(engine.iter().map(|e| e.index).collect::<Vec<_>>(), refused);
+            assert!(engine[0].message.contains("already researching"));
+            let (_, planned) = PlannedStock::after(&view_of(s.clone(), 0), &orders, &[]);
+            assert_eq!(planned.iter().map(|s| s.index).collect::<Vec<_>>(), short);
+        }
     }
 
     /// With enough for the first order only, the second is refused and spends no materials.
