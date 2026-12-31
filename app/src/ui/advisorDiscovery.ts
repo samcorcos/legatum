@@ -15,7 +15,7 @@ import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { chipStockpiles, waitingBuilds } from './SupplyChips';
-import { COST, shortKind } from '../stockpile';
+import { COST, freeStock, shortKind } from '../stockpile';
 import { provincesOn } from '../provinces';
 import { pendingSpend } from './productionPurchases';
 import { atWar, incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
@@ -200,9 +200,15 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
     if (chip) {
       const builds = short.filter((o) => shortKind(o.resource_blocker!) === chip.kind);
+      const oneTime = builds.some((o) => costs(o.resource_blocker!, chip.kind));
+      if (!oneTime && chip.keep > 0 && freeStock(chip) > (chip.works_take ?? 0)) {
+        return lesson('stockpiles', `You keep ${chip.keep} ${chip.kind}`,
+          `Your buildings only use ${chip.kind} above ${chip.keep}. You can lower that amount or get more.`,
+          [{ instruction: `${click} ${chip.kind}, then − to keep less.`, target: control('stockpile', chip.kind) }], 0);
+      }
       const trade = canTrade(v, chip.kind);
       return lesson('stockpiles', `You need more ${chip.kind}`,
-        builds.some((o) => costs(o.resource_blocker!, chip.kind))
+        oneTime
           ? `Something that needs ${chip.kind} costs ${COST} ${chip.kind}, once. Save up, ${howToGet(v, chip.kind) ? `or ${howToGet(v, chip.kind)}` : 'then build'}.`
           : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more first${howToGet(v, chip.kind) ? `, or ${howToGet(v, chip.kind, 'it')}` : ''}.`,
         [{ instruction: `${click} ${chip.kind} to see where it comes from${trade ? ', and to buy more' : ''}.`, target: control('stockpile', chip.kind) },
@@ -224,7 +230,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   // A pile nothing waits for, beyond what your buildings keep: the world market pays Gold for it.
   if (!ctx.placingBuild && !ctx.selection && available('market')) {
-    const waits = waitingBuilds(v).flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
+    // Nor what any city's build is short of: the stockpiles lesson may have just said to keep less of it, or get more.
+    const waits = [...waitingBuilds(v), ...cities.flatMap((c) => c.detail?.options ?? [])].flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
     const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && m.sell_price >= 100 && !waits.includes(m.kind))
       .map((m) => ({ kind: m.kind, n: sellable(v, ctx.orders, ctx.errors ?? [], m) - (v.stockpiles?.find((s) => s.kind === m.kind)?.keep ?? 0) }))
       .filter((s) => s.n >= SPARE).sort((a, b) => b.n - a.n)[0];

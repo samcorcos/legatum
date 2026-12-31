@@ -74,6 +74,11 @@ it('a tip offers to save a material only for materials the working works use', (
   expect(keeps({ forge_cities: [1], factory_cities: [1], munitions_cities: [1] })).toEqual(['Iron', 'Niter', 'Steel']);
 });
 
+it('keeps the setting accessible after losing the last Factory', () => {
+  const v = view(4, [stockRow('Steel', 50, { keep: 100 })], {}, { industry: {} });
+  expect(renderToStaticMarkup(stockpileChips(v)[0]!.tip)).toContain('stockpile-keep-Steel');
+});
+
 it('the tooltip gives the hint only when nothing comes in', () => {
   const s = stockRow('Niter', 0, { hint: 'Bring a Niter deposit inside your borders.' });
   const text = dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} />)).textContent;
